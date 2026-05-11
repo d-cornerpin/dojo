@@ -24,6 +24,13 @@
   --cp-bg-secondary-ch: 20 25 41;
   --cp-sidebar-ch: 26 31 53;
 
+  /* ── Foreground / UI accent over the page bg ──
+     White (255 255 255) on dark themes, black (0 0 0) on light themes.
+     Drives every text-ui/X, bg-ui/X, border-ui/X, ring-ui/X utility AND
+     all --glass-* surfaces. A light theme just needs `--ui-on-base-ch: 0 0 0`
+     here and the entire foreground/inset system flips. */
+  --ui-on-base-ch: 255 255 255;
+
   /* ── Accent palette (space-separated RGB channels) ── */
   --cp-amber-ch: 245 166 35;
   --cp-amber-light-ch: 255 186 66;
