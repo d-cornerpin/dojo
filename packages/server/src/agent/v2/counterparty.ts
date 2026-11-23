@@ -15,7 +15,7 @@ import {
 import { conversationIdentityOf, type ConversationIdentity } from '../../memory/conversations.js';
 import { ENGINE_RIDER_INTENTS_SQL } from './engine-riders.js';
 import { abandonedBySql, askIdForMessage, jobOfPieceSql } from '../../work/store.js';
-import { spentDecision, spentRun, spentTask, spentWakeAsk } from './work-lineage.js';
+import { spentRun, spentTask, spentWakeAsk } from './work-lineage.js';
 import { postAgentNotice } from '../agent-notice.js';
 import { spendServe } from './serve-later.js';
 
@@ -259,13 +259,13 @@ function retireOneEngineEvent(
   }
 }
 
-type EventReferent = { run_id: string | null; task_id: string | null; origin_intent: string | null; root_kind: string | null; root_id: string | null; born: number };
-/** A run's prompt is spent by its run, or by its task ending or pausing, never by the task's hand-in. A note rooted in a
- *  task it does not carry as work asks for that task's decision, so a decision made after it spends it. */
+type EventReferent = { run_id: string | null; task_id: string | null; origin_intent: string | null; root_kind: string | null; root_id: string | null };
+/** A run's prompt is spent by its run, or by its task ending or pausing, never by the hand-in; a decide note (task root, no task_id) once its task is not handed in. */
 const spentReferent = (ev: EventReferent): ReturnType<typeof spentRun> => {
   const task = ev.task_id ? spentTask(ev.task_id) : null;
+  const decide = !ev.task_id && ev.root_kind === 'task' && ev.root_id ? spentTask(ev.root_id) : undefined;
   return (ev.run_id ? spentRun(ev.run_id) : null) ?? (ev.run_id && task?.reason === 'task_handed_in' ? null : task) ?? spentWakeAsk(ev)
-    ?? (!ev.task_id && ev.root_kind === 'task' && ev.root_id ? spentDecision(ev.root_id, ev.born) : null);
+    ?? (decide === undefined || decide?.reason === 'task_handed_in' ? null : decide ?? { reason: 'task_decided', state: 'nothing left to decide' });
 };
 
 export function retireSpentEngineEvents(agentId: string): number {
@@ -273,7 +273,7 @@ export function retireSpentEngineEvents(agentId: string): number {
   try {
     const db = getDb();
     const candidates = db.prepare(
-      `SELECT seq AS rowid, task_id, run_id, origin_intent, root_kind, root_id, created_at AS born, ${createdAtText()} FROM messages
+      `SELECT seq AS rowid, task_id, run_id, origin_intent, root_kind, root_id, ${createdAtText()} FROM messages
          WHERE agent_id = @agentId AND ${DELIVERABLE_ENGINE_EVENT_WHERE} AND (task_id IS NOT NULL OR run_id IS NOT NULL OR root_kind = 'task' OR (origin_intent = 'a2a_request' AND root_kind = 'ask'))
        LIMIT 50`,
     ).all({ agentId }) as Array<EventReferent & { rowid: number; created_at: string }>;
@@ -441,7 +441,7 @@ export function getPendingEngineEvent(agentId: string, opts: { pure?: true } = {
      AND delivery_attempts < ${ENGINE_EVENT_MAX_ATTEMPTS}
      AND (next_attempt_at IS NULL OR next_attempt_at <= (unixepoch('now', 'subsec') * 1000))`;
   const rows = db.prepare(
-    `SELECT seq AS rowid, id, task_id, run_id, content, origin_intent, root_kind, root_id, created_at AS born FROM messages
+    `SELECT seq AS rowid, id, task_id, run_id, content, origin_intent, root_kind, root_id FROM messages
        WHERE agent_id = @agentId AND ${DELIVERABLE_ENGINE_EVENT_WHERE} ${engineGates}
      ORDER BY created_at ASC, rowid ASC LIMIT ${opts.pure ? 50 : 1}`,
   ).all({ agentId, sessionStart }) as Array<EventReferent & { rowid: number; id: string; content: string }>;
