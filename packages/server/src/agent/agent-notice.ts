@@ -71,13 +71,14 @@ export function postAgentNotice(opts: AgentNoticeOpts): string | null {
  *  would make it a request owed its own turns until a reply lands, then given up.
  *  It rides as an events-lane engine event, which the one clock serves. Best-effort, never throws. */
 export async function redriveWithoutReply(opts: {
-  toAgentId: string; fromAgentId: string | null; content: string; taskId: string | null;
+  toAgentId: string; fromAgentId: string | null; content: string; taskId: string | null; decides?: string | null;   // decides: rooted in that task, not its work
 }): Promise<boolean> {
   try {
     insertEngineEventIfAbsent({
       id: uuidv4(), agentId: opts.toAgentId, content: opts.content, sourceAgentId: opts.fromAgentId,
       originIntent: 'tracker',
-      work: opts.taskId ? { taskId: opts.taskId, runId: inFlightOccurrence(opts.taskId)?.id ?? null, rootKind: 'task', rootId: opts.taskId } : null,
+      work: opts.taskId ? { taskId: opts.taskId, runId: inFlightOccurrence(opts.taskId)?.id ?? null, rootKind: 'task', rootId: opts.taskId }
+        : opts.decides ? { taskId: null, runId: null, rootKind: 'task', rootId: opts.decides } : null,
     });
     (await import('./v2/owed.js')).armOwedClock();
     return true;

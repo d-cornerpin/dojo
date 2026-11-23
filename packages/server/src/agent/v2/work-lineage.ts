@@ -36,6 +36,14 @@ export function spentTask(taskId: string): Spent | null {
   return null;
 }
 
+/** A request for a task's decision is spent once the task ends or pauses, or once a decision lands after `sinceMs`. */
+export function spentDecision(taskId: string, sinceMs: number): Spent | null {
+  const task = spentTask(taskId);
+  if (task && task.reason !== 'task_handed_in') return task;
+  return getDb().prepare(`SELECT 1 FROM work_events WHERE work_id = ? AND kind = 'decided' AND created_at > ? LIMIT 1`).get(taskId, sinceMs)
+    ? { reason: 'task_decided', state: 'task decided' } : null;
+}
+
 /** An owner's ask is the `work` row `ask:<messageId>`; no row means the ask no longer resolves. */
 export function spentAsk(messageId: string): Spent | null {
   const s = standing(askIdForMessage(messageId));
