@@ -91,7 +91,7 @@ describe('t224: the thrown-turn recovery arm ends a command the turn left runnin
     turnCtx.turnNumber = 1;
     const ctx: TeardownContext = {
       agentId: AGENT, turnCtx, turnNumber: 1, db: mockDb.current!,
-      chosenConvKey: null, chosenConversationId: null, lastAssembledAtIso: null, terminalAnswerRowId: null,
+      chosenConvKey: null, chosenConversationId: null, lastAssembledSeq: null, terminalAnswerRowId: null,
       triggerWorkId: null, toolPhaseEndedByRepeats: false,
       counterparty: { kind: 'user' } as TeardownContext['counterparty'],
       isA2ATurn: false, isEngineTurn: false, turnStartedAt: new Date().toISOString(),

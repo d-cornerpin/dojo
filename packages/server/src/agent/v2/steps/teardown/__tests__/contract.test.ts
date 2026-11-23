@@ -135,7 +135,7 @@ function ctx(over: Partial<TeardownContext> = {}): TeardownContext {
     db: mockDb.current!,
     chosenConvKey: null,
     chosenConversationId: null,
-    lastAssembledAtIso: null,
+    lastAssembledSeq: null,
     terminalAnswerRowId: null,
     triggerWorkId: null,
     toolPhaseEndedByRepeats: false,
@@ -211,7 +211,7 @@ describe('the recorded transition', () => {
       ['inner-throw', () => runTurnTeardown(stateInTeardown(), ctx({
         chosenConvKey: 'conv-1',
         chosenConversationId: 'conv-1',
-        lastAssembledAtIso: new Date().toISOString(),
+        lastAssembledSeq: Number.MAX_SAFE_INTEGER,
       }))],
     ] as Array<[string, () => Promise<{ state: AgentTurnState }>]>) {
       const outcome = await run();
@@ -241,7 +241,7 @@ describe('the exit-request channel: teardown can never ask to leave', () => {
     const handed = ctx({
       chosenConvKey: 'conv-1',
       chosenConversationId: 'conv-1',
-      lastAssembledAtIso: new Date().toISOString(),
+      lastAssembledSeq: Number.MAX_SAFE_INTEGER,
       terminalAnswerRowId: 'msg-a',
     });
     mockDb.current!.close();   // every DB read inside the arms now throws

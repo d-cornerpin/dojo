@@ -68,6 +68,7 @@ vi.mock('../../../../../gateway/ws.js', () => ({ broadcast: (...a: unknown[]) =>
 const emptyStmt = { all: () => [], get: () => undefined, run: () => ({ changes: 0 }) };
 const fakeDb = { prepare: () => emptyStmt } as unknown as AssembleContext['db'];
 vi.mock('../../../../../db/connection.js', () => ({ getDb: () => fakeDb }));
+vi.mock('../../../../../memory/store.js', async (orig) => ({ ...(await orig<object>()), lastMessageSeq: () => 1 }));   // the fake database answers no aggregate
 vi.mock('../../../../../techniques/store.js', () => ({
   listTechniques: () => [],
   getTechniqueDetail: () => null,
@@ -95,7 +96,7 @@ function turnCtxFor(): AssembleContext['turnCtx'] {
   return {
     agentId: FXID.n4,
     conversationId: 'conv-1',
-    lastAssembledAtIso: null,
+    lastAssembledSeq: null,
     freshTailDropWarned: false,
     startAckSteerRequested: false,
     startAckSteersInjected: 0,
@@ -253,7 +254,7 @@ describe('PHASE-6 CUT 6: the `assemble` step\'s contract', () => {
     await runAssemble(freshState(), ctx);
 
     expect(ctx.turnCtx.freshTailDropWarned).toBe(true);
-    expect(ctx.turnCtx.lastAssembledAtIso).toBeTruthy();
+    expect(ctx.turnCtx.lastAssembledSeq).not.toBeNull();
     // Second round, same bag: the banner does NOT fire again.
     broadcastSpy.mockClear();
     await runAssemble(freshState(3), ctx);

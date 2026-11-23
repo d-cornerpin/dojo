@@ -83,7 +83,7 @@ const THE_DRIVER_CARRIES = [
   // trio is the family whose by-value alternative is measurably WRONG in three
   // different ways: the stamp dies at the boundary, the overhead never reaches the next
   // iteration's gate, and the once-per-TURN banner latch resets every round.
-  'lastAssembledAtIso',
+  'lastAssembledSeq',
   'freshTailDropWarned',
   // The F10 start-ack steer's three locals are ONE mechanism split across several spans,
   // and the request flag is written from the wall-clock TIMER — the by-value test's

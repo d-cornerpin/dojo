@@ -26,7 +26,7 @@ export async function finalizeTurnRecord(
   ctx: TeardownContext,
 ): Promise<void> {
   const {
-    agentId, turnCtx, turnNumber, chosenConvKey, chosenConversationId, lastAssembledAtIso,
+    agentId, turnCtx, turnNumber, chosenConvKey, chosenConversationId, lastAssembledSeq,
     terminalAnswerRowId, triggerWorkId, claimedEngineEvent,
     toolPhaseEndedByRepeats, counterparty, isA2ATurn, isEngineTurn, turnStartedAt,
     db,
@@ -98,8 +98,8 @@ export async function finalizeTurnRecord(
     // Settle every ask this turn claimed or assembled (work/ask-settlement.ts). Must precede the answer
     // stamp below, which keys on the served_by_turn the settlement writes.
     try {
-      const assembled = (chosenConvKey && chosenConversationId && lastAssembledAtIso)
-        ? assembledContextAsks(agentId, chosenConvKey, lastAssembledAtIso)
+      const assembled = (chosenConvKey && chosenConversationId && lastAssembledSeq != null)
+        ? assembledContextAsks(agentId, chosenConvKey, lastAssembledSeq)
         : [];
       const askedNothing = triggerWorkId && await inboundAsksNothing(turnCtx) ? triggerWorkId : null;
       settleAsksAtTurnFinalize({ agentId, turnNumber, assembled, askedNothing, ...turnEnd });
