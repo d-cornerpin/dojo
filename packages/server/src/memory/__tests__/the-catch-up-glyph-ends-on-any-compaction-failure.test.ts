@@ -11,7 +11,7 @@ vi.mock('../../db/connection.js', () => ({ getDb: () => { throw new Error('no da
 
 import { reportCompactionDefect, noteCompactionRecovered, compactionFailureReason, __resetCompactionFailuresForTests } from '../compaction-defect.js';
 
-const ZERO = { leafCreated: 0, condensedCreated: 0, tokensReclaimed: 0 };
+const ZERO = { leafCreated: 0, tokensReclaimed: 0 };
 
 beforeEach(() => {
   __resetCompactionFailuresForTests();

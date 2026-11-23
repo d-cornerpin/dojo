@@ -13,7 +13,7 @@ import { compactionDoor, lastForcedPass, compactionBrakeMsLeft, notePassOutcome,
 import { compactionFailureReason } from '../compaction-defect.js';
 
 const AGENT = 'agent-forced-pass';
-const NOTHING = { leafCreated: 0, condensedCreated: 0, tokensReclaimed: 0 };
+const NOTHING = { leafCreated: 0, tokensReclaimed: 0 };
 const fits = async () => ({ assembledTokens: 900, budgetTokens: 1_000 });
 const over = async () => ({ assembledTokens: 2_000, budgetTokens: 1_000 });
 
@@ -21,8 +21,8 @@ beforeEach(() => { __resetBrakesForTests(); });
 
 describe('the owner\'s compact-now waits for a running pass', () => {
   it('the owner\'s compact-now (D18 r5, ruling 4): after the running pass it runs its own unless that pass left the view fitting', async () => {
-    const won = { leafCreated: 1, condensedCreated: 0, tokensReclaimed: 3_000 };
-    const mine = { leafCreated: 2, condensedCreated: 0, tokensReclaimed: 4_000 };
+    const won = { leafCreated: 1, tokensReclaimed: 3_000 };
+    const mine = { leafCreated: 2, tokensReclaimed: 4_000 };
     let release!: () => void;
     const held = compactionDoor(AGENT, () => new Promise<typeof won>((r) => { release = () => r(won); }));
     const still = compactionDoor(AGENT, async () => mine, { measure: over });
@@ -82,7 +82,7 @@ describe('every return shape records', () => {
     await compactionDoor(AGENT, async () => NOTHING, { measure: fits, abortSignal: ctl.signal });
     expect(compactionBrakeMsLeft(AGENT)).toBeNull();
     notePassOutcome(AGENT, true, NOTHING);
-    await compactionDoor(AGENT, async () => { const r = { leafCreated: 1, condensedCreated: 0, tokensReclaimed: 3_000 }; notePassOutcome(AGENT, true, r); return r; }, { measure: fits });
+    await compactionDoor(AGENT, async () => { const r = { leafCreated: 1, tokensReclaimed: 3_000 }; notePassOutcome(AGENT, true, r); return r; }, { measure: fits });
     expect(compactionBrakeMsLeft(AGENT)).toBeNull();
   });
 });

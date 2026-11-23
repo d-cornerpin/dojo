@@ -21,7 +21,7 @@ vi.mock('../../logger.js', async (importOriginal) => {
 
 import { notePassOutcome, __resetBrakesForTests } from '../compaction-brakes.js';
 
-const won = { leafCreated: 0, condensedCreated: 18, tokensReclaimed: 961 };
+const won = { leafCreated: 18, tokensReclaimed: 961 };
 const facts = (stage: string, assembledTokens: number) =>
   ({ stage, assembledTokens, budgetTokens: 15360 }) as unknown as Parameters<typeof notePassOutcome>[3];
 

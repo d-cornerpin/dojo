@@ -67,7 +67,7 @@ export function compactionFailingCardText(stage: string, agentId?: string): stri
  * from a continuing one. */
 export function reportCompactionDefect(
   agentId: string, stage: string, facts: CompactionPassFacts | undefined,
-  result: { leafCreated: number; condensedCreated: number; tokensReclaimed: number },
+  result: { leafCreated: number; tokensReclaimed: number },
 ): CompactionFailure | null {
   const breaker = writerBreaker(facts?.modelId);
   // A pass waiting for a writer is one outage however many passes meet it: error once, then debug.
@@ -75,7 +75,7 @@ export function reportCompactionDefect(
     stage, detail: facts?.detail ?? null,
     assembledTokens: facts?.assembledTokens ?? null, budgetTokens: facts?.budgetTokens ?? null,
     tokensBefore: facts?.tokensBefore ?? null, tokensReclaimed: result.tokensReclaimed,
-    leafCreated: result.leafCreated, condensedCreated: result.condensedCreated,
+    leafCreated: result.leafCreated,
     summaryTokens: facts?.summaryTokens ?? null, admittedSummaryTokens: facts?.admittedSummaryTokens ?? null,
     compactableRows: facts?.compactableRows ?? null,
     summaryWriterModelId: facts?.modelId ?? null, providerBreakerOpen: breaker?.reason ?? null,

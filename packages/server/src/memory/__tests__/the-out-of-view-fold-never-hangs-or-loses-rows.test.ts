@@ -286,7 +286,7 @@ describe('t140 round 3 — recovery: a real summary replaces the placeholder, an
     seedACut();
     await door();
     expect(placeholders().length).toBeGreaterThan(0);
-    notePassOutcome(AGENT, false, { leafCreated: 0, condensedCreated: 0, tokensReclaimed: 0 });   // the brake a pressure pass would arm
+    notePassOutcome(AGENT, false, { leafCreated: 0, tokensReclaimed: 0 });   // the brake a pressure pass would arm
     writers.mode = {};
     // The writers come back; a person's next turn is the change that earns them a retry (round 6).
     clearOn({ kind: 'person-spoke', agentId: AGENT });
@@ -341,7 +341,7 @@ describe('t140 round 3 (re-aimed field fix Y) — a backlog is folded in the bac
 describe('t140 round 3 — the brake and a busy lock', () => {
   it('the 15-minute brake does not block the out-of-view fold', async () => {
     seedACut();
-    notePassOutcome(AGENT, false, { leafCreated: 0, condensedCreated: 0, tokensReclaimed: 0 });
+    notePassOutcome(AGENT, false, { leafCreated: 0, tokensReclaimed: 0 });
     const ctx = await door();
     expect(lostRows(JSON.stringify(ctx.messages))).toEqual([]);
     expect(writers.calls.length, 'the fold ran despite the brake').toBeGreaterThan(0);

@@ -66,7 +66,7 @@ vi.mock('../../../memory/compaction.js', async (importOriginal) => ({
     return (await compactionDoor(agentId, async () => {
       seen.condenses++;
       if (seen.condenseFails) throw new Error('the summary writer did not answer');
-      const result = { leafCreated: seen.progress ? 1 : 0, condensedCreated: 0, tokensReclaimed: 0 };
+      const result = { leafCreated: seen.progress ? 1 : 0, tokensReclaimed: 0 };
       notePassOutcome(agentId, true, result);
       return result;
     }, { measure: async () => ({ assembledTokens: 0, budgetTokens: 1 }) }))!;

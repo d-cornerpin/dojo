@@ -347,7 +347,7 @@ memoryRouter.post('/:agentId/compact', async (c) => {
     return c.json({
       ok: true,
       data: {
-        leafSummariesCreated: result.leafCreated, condensedCreated: result.condensedCreated,
+        leafSummariesCreated: result.leafCreated,
         byRunningPass: result.byRunningPass === true,   // a pass already running did it (its counts)
       },
     });

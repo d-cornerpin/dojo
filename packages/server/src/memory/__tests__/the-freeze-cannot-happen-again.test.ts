@@ -358,7 +358,7 @@ describe('§2 the forced path has a brake and NO terminal state', () => {
   // that every arm of the brake LETS GO, and a pass that reclaims nothing is a defect report.
   it('⚠ THE DEFECT: a forced pass that won nothing arms the brake — under force, and on a clock', () => {
     // Pre-fix this returned nothing and the next prompt ran the identical pass.
-    const defect = notePassOutcome(AGENT, true, { leafCreated: 0, condensedCreated: 0, tokensReclaimed: 16 },
+    const defect = notePassOutcome(AGENT, true, { leafCreated: 0, tokensReclaimed: 16 },
       { assembledTokens: 114_000, budgetTokens: 62_000 });
     expect(defect, 'a forced pass that reclaimed 16 tokens while over budget is a DEFECT to repair').toBeTruthy();
     expect(compactionFailureReason(AGENT), 'named by the stage that refused, not by a state').toBe('no_yield');
@@ -383,7 +383,7 @@ describe('§2 the forced path has a brake and NO terminal state', () => {
     // engine ran out of ideas. So the assertion inverts — nothing user-facing is emitted at
     // all for a stage the owner cannot repair, and the repair audience is the defect log line
     // (`compaction-has-no-bottom.test.ts` §3 drives that line and its fields).
-    notePassOutcome(AGENT, true, { leafCreated: 0, condensedCreated: 0, tokensReclaimed: 0 },
+    notePassOutcome(AGENT, true, { leafCreated: 0, tokensReclaimed: 0 },
       { assembledTokens: 114_000, budgetTokens: 62_000 });
     expect(frames.filter(f => f.type === 'chat:error'), 'no card for a stage the owner cannot act on').toEqual([]);
     expect(compactionFailureReason(AGENT), 'but the platform knows it is failing').toBe('no_yield');
@@ -412,13 +412,13 @@ describe('§2 the forced path has a brake and NO terminal state', () => {
     expect(peers, '43 top-level notes of one depth: a merge pass has peers to merge (compaction-has-no-bottom §1 drives it)').toBeGreaterThan(1);
 
     // A pass that won nothing while over budget is a defect named by the STAGE that refused…
-    expect(notePassOutcome(AGENT, true, { leafCreated: 0, condensedCreated: 0, tokensReclaimed: 0 },
+    expect(notePassOutcome(AGENT, true, { leafCreated: 0, tokensReclaimed: 0 },
       { assembledTokens: 114_000, budgetTokens: 50_000, stage: 'summariser_refused' })).toBeTruthy();
     expect(compactionFailureReason(AGENT)).toBe('summariser_refused');
 
     // …and a pass that WON clears it, whatever the summaries say — the counterexample, pinned.
     __resetBrakesForTests();
-    expect(notePassOutcome(AGENT, true, { leafCreated: 2, condensedCreated: 0, tokensReclaimed: 30_000 }, { assembledTokens: 40_000, budgetTokens: 50_000 }))
+    expect(notePassOutcome(AGENT, true, { leafCreated: 2, tokensReclaimed: 30_000 }, { assembledTokens: 40_000, budgetTokens: 50_000 }))
       .toBeNull();
     expect(compactionFailureReason(AGENT), 'a pass that summarised something is not failing').toBeNull();
   });
@@ -439,7 +439,7 @@ describe('§2 the forced path has a brake and NO terminal state', () => {
     const db = mockDb.current!;
     const latchIt = (): void => {
       __resetBrakesForTests();
-      notePassOutcome(AGENT, true, { leafCreated: 0, condensedCreated: 0, tokensReclaimed: 0 });
+      notePassOutcome(AGENT, true, { leafCreated: 0, tokensReclaimed: 0 });
       expect(compactionIsBraked(AGENT, true), 'precondition: the agent is braked').toBe(true);
     };
 
@@ -472,7 +472,7 @@ describe('§2 the forced path has a brake and NO terminal state', () => {
     seedBox({ messages: 40, summaryTokens: 4_000 });
     const db = mockDb.current!;
     __resetBrakesForTests();
-    notePassOutcome(AGENT, true, { leafCreated: 0, condensedCreated: 0, tokensReclaimed: 0 });
+    notePassOutcome(AGENT, true, { leafCreated: 0, tokensReclaimed: 0 });
     expect(compactionIsBraked(AGENT, true)).toBe(true);
     // The most room an agent can gain. `MAX(seq) - seqAtLatch` goes NEGATIVE, which the
     // six-rows-gained rule read as "nothing changed" and held the latch on an empty history.
@@ -482,10 +482,10 @@ describe('§2 the forced path has a brake and NO terminal state', () => {
   });
 
   it('a pass that WON resets everything — the fix must not become "compaction never runs"', () => {
-    notePassOutcome(AGENT, false, { leafCreated: 0, condensedCreated: 0, tokensReclaimed: 0 });
+    notePassOutcome(AGENT, false, { leafCreated: 0, tokensReclaimed: 0 });
     expect(compactionIsBraked(AGENT, false), 'the 15-minute brake is armed').toBe(true);
     expect(compactionIsBraked(AGENT, true), 'but a real emergency still acts').toBe(false);
-    notePassOutcome(AGENT, false, { leafCreated: 3, condensedCreated: 1, tokensReclaimed: 40_000 });
+    notePassOutcome(AGENT, false, { leafCreated: 3, tokensReclaimed: 40_000 });
     expect(compactionIsBraked(AGENT, false), 'progress clears the brake').toBe(false);
     expect(LOW_YIELD_BACKOFF_MS).toBe(15 * 60_000);
   });
@@ -662,7 +662,7 @@ describe('§4 the controls: the same body that freezes on 64K is quiet on 131K',
     expect(mayDialProvider(LIVE_PROVIDER)).toBe(true);
     expect(frames.filter(f => f.code === 'QUOTA_EXHAUSTED').length, 'no card for a bad minute').toBe(0);
     // And a real summary run clears the brake rather than reporting a defect.
-    expect(notePassOutcome(AGENT, true, { leafCreated: 4, condensedCreated: 0, tokensReclaimed: 52_000 })).toBeNull();
+    expect(notePassOutcome(AGENT, true, { leafCreated: 4, tokensReclaimed: 52_000 })).toBeNull();
     expect(compactionFailureReason(AGENT), 'a pass that won must not be marked failing').toBeNull();
     expect(compactionIsBraked(AGENT, true)).toBe(false);
   });
