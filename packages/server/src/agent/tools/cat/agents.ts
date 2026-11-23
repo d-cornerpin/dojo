@@ -225,6 +225,9 @@ export function accessLine(agentId: string): string {
   // Read via techniqueGrantOf so an older row still reads as the '*' it means, not empty.
   const techs = techniqueGrantOf(g);
   parts.push(`techniques: ${techs === '*' ? 'all' : techs.length === 0 ? 'none' : techs.join(', ')}`);
+  const { file_read: read, file_write: write } = getAgentPermissions(agentId);
+  const folders = (p: string[] | '*' | 'none') => p === '*' ? 'anywhere' : p === 'none' || p.length === 0 ? 'none' : p.join(', ');
+  parts.push(`files: read ${folders(read)}; write ${folders(write)}`);
   return `\nAccess: ${parts.join(' | ')}`;
 }
 
