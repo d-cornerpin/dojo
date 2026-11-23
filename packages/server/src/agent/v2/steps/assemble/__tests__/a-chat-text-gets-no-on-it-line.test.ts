@@ -1,6 +1,6 @@
 // The "on it" line follows one rule on every channel: it is asked for only when a person's turn is still going 30 seconds
 // in with a tool started and nothing said, never at the first call and never when no tool started, whatever the work
-// verdict. On a continued chat question that line, riding the job's calls, is delivered as its answer, not a start line.
+// verdict. On a continued chat question that line is a start line too, and the real answer that follows is the answer.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 const emptyStmt = { all: () => [], get: () => undefined, run: () => ({ changes: 0 }) };
@@ -17,6 +17,7 @@ import { recordWorkVerdict } from '../work-verdict.js';
 import { runStartAck } from '../../preflight/start-ack.js';
 import type { TurnCounterparty } from '../../../counterparty.js';
 import { runTerminalText } from '../../post-call-classify/terminal-text.js';
+import { START_ACK_ORIGIN_INTENT } from '../../../../../memory/origin-intents.js';
 
 const person = (channel: string, senderIsAgent = false): TurnCounterparty => ({
   kind: 'user', name: 'Owner Example', relation: 'owner', channel, senderId: channel === 'dashboard' ? null : '+15550000000', threadId: null, senderIsAgent,
@@ -110,21 +111,24 @@ describe('a chat question whose turn carries a running job', () => {
     clearTimeout(turnCtx.startAckTimer as ReturnType<typeof setTimeout>);
   }
   for (const judged of [false, undefined]) {
-    it(`judged ${String(judged)}: the timer asks for its line, and the line is its answer`, async () => {
+    it(`judged ${String(judged)}: the timer asks for its line, it is the start line, and the next line is the answer`, async () => {
       const turnCtx: Record<string, unknown> = { anyToolStartedThisTurn: true, engineStartAckDeliveredThisTurn: false, state: { explicitSendThisTurn: {} },
         servedJob: 'task-hunt', inboundClassifiedAsWork: judged, startAckSteerRequested: false, root: { kind: 'ask', id: 'm-1' } };
       await pastTheTimer(turnCtx);
       expect(turnCtx.startAckSteerRequested).toBe(true);
-      turnCtx.deferredUserReplyWithTools = '77 clues deep, about two thirds of the way.';
       const sent: Array<string | null> = [];
       const c = { agentId: 'the-agent', turnCtx, turnNumber: 3, db: { prepare: () => emptyStmt }, agent: { id: 'the-agent', name: 'Agent' },
         counterparty: person('dashboard'), counterpartyIsAgentSender: false, hasUnansweredUser: true, isHumanContinuation: true,
-        result: { content: '77 clues deep, about two thirds of the way.', toolCalls: [{ id: 'tc1', name: 'file_append', input: {} }], stopReason: 'tool_use' },
+        result: { content: 'On it, still hunting.', toolCalls: [{ id: 'tc1', name: 'file_append', input: {} }], stopReason: 'tool_use' },
         noteTerminalAnswer: vi.fn(), reArmIfStrandedNoAnswer: vi.fn(), startAckRepliedNow: () => false,
         deliverEngineUserAck: vi.fn(async (_t: string, intent: string | null) => { sent.push(intent); }) };
       const sc = { persistedContent: null, interAgentTurn: false, deliberateSurfaceTurn: false, deliveredAsStartLine: false, hasXmlFallbackTools: false, effectiveModelIdForPersist: 'm' };
-      await runTerminalText({ ...initState({ agentId: 'the-agent' } as Parameters<typeof initState>[0]), loopCount: 2 }, c as never, sc as never);
-      expect([sc.deliveredAsStartLine, sent]).toEqual([false, [null]]);
+      const state = { ...initState({ agentId: 'the-agent' } as Parameters<typeof initState>[0]), loopCount: 2 };
+      await runTerminalText(state, c as never, sc as never);
+      expect([sc.deliveredAsStartLine, sent, c.noteTerminalAnswer.mock.calls.length]).toEqual([true, [START_ACK_ORIGIN_INTENT], 0]);
+      c.result.content = '77 clues deep, about two thirds of the way.';
+      await runTerminalText(state, c as never, { ...sc, deliveredAsStartLine: false } as never);
+      expect([sent, c.noteTerminalAnswer.mock.calls.length]).toEqual([[START_ACK_ORIGIN_INTENT, null], 1]);
     });
   }
 });

@@ -261,12 +261,13 @@ function retireOneEngineEvent(
 
 type EventReferent = { run_id: string | null; task_id: string | null; origin_intent: string | null; root_kind: string | null; root_id: string | null };
 /** A run's prompt is spent by its run, or by its task ending or pausing, never by the hand-in; a decide note (task root, no task_id) once its task is not handed in. */
-const spentReferent = (ev: EventReferent): ReturnType<typeof spentRun> => {
+function spentReferent(ev: EventReferent): ReturnType<typeof spentRun> {
   const task = ev.task_id ? spentTask(ev.task_id) : null;
-  const decide = !ev.task_id && ev.root_kind === 'task' && ev.root_id ? spentTask(ev.root_id) : undefined;
-  return (ev.run_id ? spentRun(ev.run_id) : null) ?? (ev.run_id && task?.reason === 'task_handed_in' ? null : task) ?? spentWakeAsk(ev)
-    ?? (decide === undefined || decide?.reason === 'task_handed_in' ? null : decide ?? { reason: 'task_decided', state: 'nothing left to decide' });
-};
+  const spent = (ev.run_id ? spentRun(ev.run_id) : null) ?? (ev.run_id && task?.reason === 'task_handed_in' ? null : task) ?? spentWakeAsk(ev);
+  if (spent || ev.task_id || ev.root_kind !== 'task' || !ev.root_id) return spent;
+  const decide = spentTask(ev.root_id);
+  return decide?.reason === 'task_handed_in' ? null : decide ?? { reason: 'task_decided', state: 'nothing left to decide' };
+}
 
 export function retireSpentEngineEvents(agentId: string): number {
   let retired = 0;
