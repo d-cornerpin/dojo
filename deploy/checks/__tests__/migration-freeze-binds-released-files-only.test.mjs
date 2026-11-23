@@ -146,3 +146,33 @@ test('a migration only a merged-in release tag shipped may not be removed', () =
     assert.match(r.stderr, /003_stable\.sql shipped at v1\.0\.1 and is GONE/);
   } finally { fs.rmSync(repo.root, { recursive: true, force: true }); }
 });
+
+test('bytes the described tag superseded are printed as debt and the run passes', () => {
+  const repo = scratchRepo();
+  try {
+    repo.write('001_released.sql', 'CREATE TABLE a (id INTEGER, fixed TEXT);\n');
+    repo.commit('amend 001');
+    repo.git('tag', 'v1.0.1');
+    const r = repo.run();
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /HISTORICAL/);
+    assert.match(r.stdout, /001_released\.sql/);
+  } finally { fs.rmSync(repo.root, { recursive: true, force: true }); }
+});
+
+test('superseded bytes a later tag shipped again fail and name that tag', () => {
+  const repo = scratchRepo();
+  try {
+    repo.write('001_released.sql', 'CREATE TABLE a (id INTEGER, fixed TEXT);\n');
+    repo.commit('amend 001');
+    repo.git('tag', 'v1.0.1');
+    repo.git('checkout', '-q', '-b', 'side');
+    repo.write('001_released.sql', 'CREATE TABLE a (id INTEGER);\n');
+    repo.commit('back to the first bytes');
+    repo.git('tag', 'v1.0.2');
+    repo.git('checkout', '-q', '-');
+    const r = repo.run();
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stderr, /001_released\.sql differs .*released in v1\.0\.2\b/);
+  } finally { fs.rmSync(repo.root, { recursive: true, force: true }); }
+});

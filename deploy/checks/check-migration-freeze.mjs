@@ -37,7 +37,7 @@ const files = fs.readdirSync(path.join(ROOT, DIR)).filter((f) => f.endsWith('.sq
 
 // What each release tag shipped: name -> blob -> the tags that hold those bytes. Many tags share
 // one migrations tree, so each tree is listed once.
-const tags = git(['tag', '-l', 'v*']).split('\n').filter(Boolean);
+const tags = git(['tag', '-l', 'v*', '--sort=creatordate']).split('\n').filter(Boolean);
 const trees = tags.length ? execFileSync('git', ['cat-file', '--batch-check'], { cwd: ROOT, encoding: 'utf8', input: tags.map((t) => `${t}:${DIR}`).join('\n') + '\n' }).split('\n') : [];
 const treeEntries = new Map();
 const shipped = new Map();
@@ -59,6 +59,7 @@ tags.forEach((t, i) => {
   }
 });
 const merged = new Set(tag ? git(['tag', '-l', 'v*', '--merged', tag]).split('\n').filter(Boolean) : []);
+const after = new Set(tag ? git(['tag', '-l', 'v*', '--contains', tag]).split('\n').filter((t) => t && t !== tag) : []);
 const sumOfBlob = new Map();
 const blobSum = (blob) => {
   if (!sumOfBlob.has(blob)) sumOfBlob.set(blob, migrationChecksum(git(['cat-file', 'blob', blob])));
@@ -66,7 +67,7 @@ const blobSum = (blob) => {
 };
 
 // Bytes a release tag shipped that differ from the tree fail, except bytes the described tag itself
-// superseded (a tag in its history shipped them, and it holds other bytes): older debt, printed but
+// superseded (a tag in its history shipped them, it holds other bytes, and no later tag holds them): older debt, printed but
 // not failed.
 const changed = [];
 const debt = [];
@@ -82,8 +83,8 @@ for (const name of files) {
     if (sum !== nowSum) bySum.set(sum, [...(bySum.get(sum) ?? []), ...ts]);
   }
   for (const [sum, ts] of bySum) {
-    const row = { name, where: `released in ${ts[0]}`, oldSum: sum, nowSum };
-    if (tagSum !== null && sum !== tagSum && ts.some((t) => merged.has(t))) debt.push(row);
+    const row = { name, where: `released in ${ts.findLast((t) => after.has(t)) ?? ts.at(-1)}`, oldSum: sum, nowSum };
+    if (tagSum !== null && sum !== tagSum && ts.some((t) => merged.has(t)) && !ts.some((t) => after.has(t))) debt.push(row);
     else changed.push(row);
   }
 }
