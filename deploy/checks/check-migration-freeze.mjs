@@ -26,129 +26,92 @@ const git = (args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', m
 const migrationChecksum = (sqlText) =>
   crypto.createHash('sha256').update(sqlText.replace(/\r\n/g, '\n'), 'utf-8').digest('hex');
 
-// A version counts only when its commit is in a release tag; a file with one version in its whole
-// history, equal to the tree, cannot diverge and is skipped without asking git about tags.
+// The described tag (the newest release in this branch's history) names the bytes that superseded
+// older released ones; an untagged clone has shipped nothing, so nothing is frozen.
 let tag = null;
 try {
   tag = git(['describe', '--tags', '--abbrev=0', '--match', 'v*']).trim();
-} catch { /* an untagged clone has shipped nothing, so nothing is frozen */ }
-
-const showAt = (rev, rel) => {
-  try {
-    return execFileSync('git', ['show', `${rev}:${rel}`],
-      { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
-  } catch { return null; }            // the file did not exist at that rev
-};
-// A gate that cannot ask git which tags hold a version refuses rather than assume it never shipped.
-const releasedCache = new Map();
-const isReleased = (rev) => {
-  if (!releasedCache.has(rev)) {
-    let out;
-    try {
-      out = execFileSync('git', ['tag', '-l', 'v*', '--contains', rev],
-        { cwd: ROOT, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
-    } catch (err) {
-      console.error('✗ migration freeze: `git tag -l --contains` failed, so this gate cannot tell a '
-        + 'released version from development iteration. It refuses rather than guessing the '
-        + `reassuring answer: ${err instanceof Error ? err.message : String(err)}`);
-      process.exit(1);
-    }
-    releasedCache.set(rev, out.split('\n').filter(Boolean)[0] ?? null);
-  }
-  return releasedCache.get(rev);
-};
-// True when `rev` is in the described tag's history; git exits 1 for "no" and refuses on anything else.
-const inTagHistory = (rev) => {
-  try { git(['merge-base', '--is-ancestor', rev, tag]); return true; } catch (err) {
-    if (err?.status === 1) return false;
-    console.error(`✗ migration freeze: \`git merge-base --is-ancestor\` failed, so it refuses: ${err?.message ?? err}`);
-    process.exit(1);
-  }
-};
+} catch { /* nothing released */ }
 
 const files = fs.readdirSync(path.join(ROOT, DIR)).filter((f) => f.endsWith('.sql')).sort();
 
-const changed = [];
-const preRelease = [];
-const debt = [];
-let single = 0;
-
-for (const name of files) {
-  const rel = `${DIR}/${name}`;
-  const nowSum = migrationChecksum(fs.readFileSync(path.join(ROOT, rel), 'utf-8'));
-  const revs = git(['log', '--format=%H', '--follow', '--', rel]).split('\n').filter(Boolean);
-  const versions = new Map();                       // checksum -> every rev that produced it, newest first
-  for (const rev of revs) {
-    const text = showAt(rev, rel);
-    if (text === null) continue;
-    const sum = migrationChecksum(text);
-    versions.set(sum, [...(versions.get(sum) ?? []), rev]);
-  }
-  if (versions.size === 1 && versions.has(nowSum)) { single++; continue; }
-  if (versions.size === 0) { single++; continue; }        // never committed: a brand-new migration
-
-  // Every released version that differs from the tree fails, except one the described tag itself
-  // superseded (every released commit of it in the tag's history, other bytes at the tag): older
-  // debt, printed but not failed. A commit in the tag's history shipped in it.
-  const tagText = tag ? showAt(tag, rel) : null;
-  const tagSum = tagText === null ? null : migrationChecksum(tagText);
-  for (const [sum, sumRevs] of versions) {
-    if (sum === nowSum) continue;
-    let rev = null;
-    let outsideTag = false;
-    for (const r of sumRevs) {
-      const inTag = tag !== null && inTagHistory(r);
-      if (!inTag && isReleased(r) === null) continue;
-      rev = r;
-      outsideTag ||= !inTag;
-    }
-    if (rev === null) { preRelease.push({ name, rev: sumRevs[0].slice(0, 8) }); continue; }
-    const row = { name, rev: rev.slice(0, 8), where: `released in ${isReleased(rev)}`, oldSum: sum, nowSum };
-    if (tagSum !== null && sum !== tagSum && !outsideTag) debt.push(row);
-    else changed.push(row);
-  }
-}
-
-// Which release tag, if any, holds each migration name: one listing for the removed rule and the order rule,
-// asked of every release tag (the described one can be a merged-in stable).
-const gone = [...new Set(git(['log', '--no-renames', '--diff-filter=D', '--name-only', '--format=', '--', DIR]).split('\n'))]
-  .filter((rel) => rel && !fs.existsSync(path.join(ROOT, rel)));
-const tags = git(['tag', '-l', 'v*']).split('\n').filter(Boolean);
+// What each release tag shipped: name -> blob -> the tags that hold those bytes. Many tags share
+// one migrations tree, so each tree is listed once.
+const tags = git(['tag', '-l', 'v*', '--sort=creatordate']).split('\n').filter(Boolean);
 const trees = tags.length ? execFileSync('git', ['cat-file', '--batch-check'], { cwd: ROOT, encoding: 'utf8', input: tags.map((t) => `${t}:${DIR}`).join('\n') + '\n' }).split('\n') : [];
-const treeNames = new Map();   // many tags share one migrations tree, so each tree is listed once
+const treeEntries = new Map();
+const shipped = new Map();
 const releasedIn = new Map();
 tags.forEach((t, i) => {
   const [oid, kind] = trees[i].split(' ');
   if (kind !== 'tree') return;
-  if (!treeNames.has(oid)) treeNames.set(oid, git(['ls-tree', '--name-only', oid]).split('\n').filter(Boolean));
-  for (const name of treeNames.get(oid)) if (!releasedIn.has(name)) releasedIn.set(name, t);
+  if (!treeEntries.has(oid)) {
+    treeEntries.set(oid, git(['ls-tree', oid]).split('\n').filter(Boolean).map((line) => {
+      const [meta, name] = line.split('\t');
+      return [name, meta.split(' ')[2]];
+    }));
+  }
+  for (const [name, blob] of treeEntries.get(oid)) {
+    if (!releasedIn.has(name)) releasedIn.set(name, t);
+    if (!shipped.has(name)) shipped.set(name, new Map());
+    const byBlob = shipped.get(name);
+    byBlob.set(blob, [...(byBlob.get(blob) ?? []), t]);
+  }
 });
+const merged = new Set(tag ? git(['tag', '-l', 'v*', '--merged', tag]).split('\n').filter(Boolean) : []);
+const after = new Set(tag ? git(['tag', '-l', 'v*', '--contains', tag]).split('\n').filter((t) => t && t !== tag) : []);
+const sumOfBlob = new Map();
+const blobSum = (blob) => {
+  if (!sumOfBlob.has(blob)) sumOfBlob.set(blob, migrationChecksum(git(['cat-file', 'blob', blob])));
+  return sumOfBlob.get(blob);
+};
+
+// Bytes a release tag shipped that differ from the tree fail, except bytes the described tag itself
+// superseded (a tag in its history shipped them, it holds other bytes, and no later tag holds them): older debt, printed but
+// not failed.
+const changed = [];
+const debt = [];
+for (const name of files) {
+  const byBlob = shipped.get(name);
+  if (!byBlob) continue;
+  const nowSum = migrationChecksum(fs.readFileSync(path.join(ROOT, DIR, name), 'utf-8'));
+  const tagBlob = tag ? [...byBlob].find(([, ts]) => ts.includes(tag))?.[0] : undefined;
+  const tagSum = tagBlob ? blobSum(tagBlob) : null;
+  const bySum = new Map();
+  for (const [blob, ts] of byBlob) {
+    const sum = blobSum(blob);
+    if (sum !== nowSum) bySum.set(sum, [...(bySum.get(sum) ?? []), ...ts]);
+  }
+  for (const [sum, ts] of bySum) {
+    const row = { name, where: `released in ${ts.findLast((t) => after.has(t)) ?? ts.at(-1)}`, oldSum: sum, nowSum };
+    if (tagSum !== null && sum !== tagSum && ts.some((t) => merged.has(t)) && !ts.some((t) => after.has(t))) debt.push(row);
+    else changed.push(row);
+  }
+}
 
 // A file any release tag shipped and the tree no longer has is the `superseded` class: it needs a human.
+const gone = [...new Set(git(['log', '--no-renames', '--diff-filter=D', '--name-only', '--format=', '--', DIR]).split('\n'))]
+  .filter((rel) => rel && !fs.existsSync(path.join(ROOT, rel)));
 const removed = gone.map((rel) => path.basename(rel)).filter((name) => releasedIn.has(name)).map((name) => ({ name, tag: releasedIn.get(name) }));
 // A file in no release tag sorts after every released one, so a fresh install and an updated box apply the same order.
 const lastReleased = [...releasedIn.keys()].sort().at(-1);
 const outOfOrder = files.filter((f) => lastReleased && f < lastReleased && !releasedIn.has(f));
 
 console.log('── migration freeze ──');
-console.log(`  ${single} migration(s) with one version in their whole history (cannot diverge)`);
-console.log(`  ${changed.length} released migration(s) changed, ${removed.length} removed since ${tag ?? 'the tag'}`);
+console.log(`  ${shipped.size} migration(s) in a release tag, ${changed.length} changed, ${removed.length} removed since ${tag ?? 'the tag'}`);
 if (debt.length > 0) {
-  console.log(`  ⚠ ${debt.length} HISTORICAL divergence(s) — a released version differs from the file, `
+  console.log(`  ⚠ ${debt.length} HISTORICAL divergence(s): a released version differs from the file, `
     + `and ${tag} had ALREADY superseded it with other bytes, so the divergence was `
     + 'created by an earlier amendment rather than by the current tree. Pre-existing debt, printed in '
     + 'full every run, not this gate\'s to fail a build over:');
   for (const d of debt) console.log(`     ${d.name}  applied ${d.oldSum.slice(0, 12)}… (${d.where}) vs now ${d.nowSum.slice(0, 12)}…`);
-}
-if (preRelease.length > 0) {
-  console.log(`  ${preRelease.length} version(s) in no release tag, free to change: ` + [...new Set(preRelease.map((p) => p.name))].join(', '));
 }
 if (changed.length === 0 && removed.length === 0 && outOfOrder.length === 0) {
   console.log('✓ migration freeze: no migration a release shipped has changed, and every new one sorts after them');
   process.exit(0);
 }
 for (const u of changed) {
-  console.error(`✗ ${u.name} differs from the version at ${u.rev} (${u.where})`);
+  console.error(`✗ ${u.name} differs from the bytes ${u.where}`);
   console.error(`    applied: ${u.oldSum}`);
   console.error(`    now:     ${u.nowSum}`);
 }
