@@ -1,5 +1,5 @@
 // When the decision model gives no answer, base's word list is the second opinion on "is this work": a request with
-// several action verbs is work and arms the start acknowledgement; anything else stays without a verdict. When the
+// several action verbs is work; anything else stays without a verdict. When the
 // model answers, even between its lines, the list is not read.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -15,7 +15,7 @@ import { runMigrations } from '../../db/migrations.js';
 import '../decision-ask.js';
 import { __forgetResidencyForTests } from '../decide.js';
 import { inboundIsWork } from '../v2/classifiers/inbound-routing.js';
-import { detectMultistepAndScaffold } from '../v2/steps/assemble/multistep-detection.js';
+import { judgeInboundWork } from '../v2/steps/assemble/multistep-detection.js';
 import { advance, initState } from '../v2/state.js';
 import { installDecisionModel, scriptDecisions, yes } from './decision-fake.js';
 
@@ -42,17 +42,14 @@ describe('no answer from the decision model', () => {
     expect(await inboundIsWork({}, 'a1', QUICK)).toBeUndefined();
   });
 
-  it('the assemble step marks the request as work and arms the start acknowledgement', async () => {
+  it('the assemble step records the request as work', async () => {
     const calls = scriptDecisions(() => 'fail');
-    const turnCtx = { startAckSteerArmedThisTurn: false, startAckSteersInjected: 0, startAckSteerInjectedAtLoop: null, inboundClassifiedAsWork: false };
-    await detectMultistepAndScaffold(advance(initState({ agentId: 'a1' } as Parameters<typeof initState>[0]), { loopCount: 1 }), {
-      agentId: 'a1', turnNumber: 1, turnCtx: turnCtx as never, db: mockDb.current! as never,
-      counterparty: { kind: 'user', relation: 'owner', channel: 'dashboard', senderId: null, threadId: null, senderIsAgent: false } as never,
-      counterpartyIsAgentSender: false, lastUserMessageContent: WORK, engineStartAckDeliveredThisTurn: false, staleTaskWindowMinutes: 45,
+    const turnCtx = { inboundClassifiedAsWork: false };
+    await judgeInboundWork(advance(initState({ agentId: 'a1' } as Parameters<typeof initState>[0]), { loopCount: 1 }), {
+      agentId: 'a1', turnCtx: turnCtx as never, lastUserMessageContent: WORK,
     });
     expect(calls).toHaveLength(1);
     expect(turnCtx.inboundClassifiedAsWork).toBe(true);
-    expect(turnCtx.startAckSteerArmedThisTurn).toBe(true);
   });
 });
 

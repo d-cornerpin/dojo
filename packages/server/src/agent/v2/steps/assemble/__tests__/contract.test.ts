@@ -114,7 +114,6 @@ function ctxFor(overrides: Partial<AssembleContext> = {}): AssembleContext {
     contextModelId: 'test-model',
     contextWindow: 200000,
     counterparty: { kind: 'user', id: 'owner', displayName: 'Owner' } as unknown as AssembleContext['counterparty'],
-    counterpartyIsAgentSender: false,
     chosenConvKey: 'ck-1',
     hasUnansweredUser: true,
     isA2ATurn: false,

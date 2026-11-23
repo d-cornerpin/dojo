@@ -55,7 +55,6 @@ function ctxFor(calls: Call[]): ExecuteContext {
     agentId: AGENT,
     turnCtx: { convKey: 'human:owner', startAckSteerArmedThisTurn: false, startAckSteerRequested: false },
     counterparty: USER,
-    counterpartyIsAgentSender: false,
     engineStartAckDeliveredThisTurn: true,
     result: { toolCalls: calls } as unknown as ExecuteContext['result'],
   } as unknown as ExecuteContext;

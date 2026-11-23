@@ -51,7 +51,7 @@ function ctxFor(): AssembleContext {
     agentId: FXID.n4, turnCtx: turnCtxFor(), turnNumber: 7, db: fakeDb, contextModelId: 'test-model',
     contextWindow: 200000,
     counterparty: { kind: 'user', id: 'owner', displayName: 'Owner' } as unknown as AssembleContext['counterparty'],
-    counterpartyIsAgentSender: false, chosenConvKey: 'ck-1', hasUnansweredUser: true, isA2ATurn: false,
+    chosenConvKey: 'ck-1', hasUnansweredUser: true, isA2ATurn: false,
     isEngineTurn: false, isNotificationTurn: false, lastUserMessageContent: 'hello', latestTtsEngine: null,
     latestUserSource: 'dashboard', mostRecentIsA2A: false, pendingEngineEvent: null, waitingConvs: [],
     engineStartAckDeliveredThisTurn: false, startAckRepliedNow: () => false,

@@ -1,5 +1,5 @@
-// One door: one text, one flag triple (written nowhere else), one ladder; openers differ only in WHEN.
-// The steer text is byte-preserved; merging the two opening predicates would invent a third door.
+// One door: one text, one flag triple (written nowhere else), one ladder. Its one opener is the 30-second
+// timer's request (`startAckSteerRequested`, set in preflight/start-ack.ts).
 
 import { broadcast } from '../../../../gateway/ws.js';
 import { createLogger } from '../../../../logger.js';
@@ -30,16 +30,8 @@ export interface StartAckDoorInput {
   readonly engineStartAckDeliveredThisTurn: boolean;
 }
 
-/** The gate half both openers share: not armed this turn, and the ack not delivered by the model. */
-export function startAckDoorOpen(
-  turnCtx: TurnContext,
-  engineStartAckDeliveredThisTurn: boolean,
-): boolean {
-  return !turnCtx.startAckSteerArmedThisTurn && !engineStartAckDeliveredThisTurn;
-}
-
-/** THE DOOR. No gate here, callers ask `startAckDoorOpen` first. Synchronous: the steer rides this call. */
-export function armStartAck(state: AgentTurnState, input: StartAckDoorInput): AgentTurnState {
+/** THE DOOR. Synchronous: the steer rides this call. */
+function armStartAck(state: AgentTurnState, input: StartAckDoorInput): AgentTurnState {
   const { agentId, turnNumber, turnCtx } = input;
   turnCtx.startAckSteerArmedThisTurn = true;
   turnCtx.startAckSteersInjected = 1;
@@ -63,8 +55,8 @@ export function runStartAckLadder(
   // A line is owed only to a person waiting on the turn (the timer is armed only for one); "heard" counts a shown note or start line.
   const shownALine = (): boolean => personShownALineThisTurn(agentId, turnNumber);
 
-  if (turnCtx.startAckSteerRequested && turnCtx.startAckTimer !== null && startAckDoorOpen(turnCtx, engineStartAckDeliveredThisTurn)
-      && !shownALine() && !startAckRepliedNow()) {
+  if (turnCtx.startAckSteerRequested && turnCtx.startAckTimer !== null && !turnCtx.startAckSteerArmedThisTurn
+      && !engineStartAckDeliveredThisTurn && !shownALine() && !startAckRepliedNow()) {
     state = armStartAck(state, input);
     logger.info('v2 start-ack steer injected; the model speaks the start line itself', {
       agentId, turnNumber,
