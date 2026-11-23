@@ -24,6 +24,7 @@ vi.mock('../../../../../gateway/ws.js', () => ({ broadcast: (...a: unknown[]) =>
 const emptyStmt = { all: () => [], get: () => undefined, run: () => ({ changes: 0 }) };
 const fakeDb = { prepare: () => emptyStmt } as unknown as AssembleContext['db'];
 vi.mock('../../../../../db/connection.js', () => ({ getDb: () => fakeDb }));
+vi.mock('../../../../../memory/store.js', async (orig) => ({ ...(await orig<object>()), lastMessageSeq: () => 1 }));   // the fake database answers no aggregate
 vi.mock('../../../../../techniques/store.js', () => ({
   listTechniques: () => [], getTechniqueDetail: () => null, recordTechniqueUsage: () => undefined,
 }));
@@ -41,7 +42,7 @@ vi.mock('../../../../../prompt/registry/assembler.js', async (importOriginal) =>
 
 function turnCtxFor(): AssembleContext['turnCtx'] {
   return {
-    agentId: FXID.n4, conversationId: 'conv-1', lastAssembledAtIso: null, 
+    agentId: FXID.n4, conversationId: 'conv-1', lastAssembledSeq: null, 
     freshTailDropWarned: false, startAckSteerRequested: false, 
     startAckSteersInjected: 0, startAckSteerInjectedAtLoop: 0, inboundClassifiedAsWork: false,
   } as unknown as AssembleContext['turnCtx'];

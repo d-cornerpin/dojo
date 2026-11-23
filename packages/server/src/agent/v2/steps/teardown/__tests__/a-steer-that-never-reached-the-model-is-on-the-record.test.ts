@@ -71,14 +71,14 @@ const turnCtxFor = (over: Record<string, unknown> = {}): Bag => ({
   engineStartAckDeliveredThisTurn: false, startAckSteersInjected: 0,
   anyToolStartedThisTurn: false,
   toolPhaseEndedByRepeats: false,
-  lastAssembledAtIso: null, 
+  lastAssembledSeq: null, 
   ...over,
 });
 
 function ctxFor(turnCtx: Bag, over: Partial<TeardownContext> = {}): TeardownContext {
   return {
     agentId: AGENT, turnCtx: turnCtx as never, turnNumber: TURN, db: mockDb.current!,
-    chosenConvKey: 'imessage:+1555', chosenConversationId: CONV, lastAssembledAtIso: null,
+    chosenConvKey: 'imessage:+1555', chosenConversationId: CONV, lastAssembledSeq: null,
     terminalAnswerRowId: null, triggerWorkId: ASK,
     toolPhaseEndedByRepeats: false,
     counterparty: { kind: 'user', name: FX.n11, relation: 'owner', channel: 'imessage', senderId: '+1555', senderIsAgent: false } as never,

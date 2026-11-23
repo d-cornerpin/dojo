@@ -115,6 +115,10 @@ export function getRecentMessages(agentId: string, count: number, turnCutoff?: s
   return rows.map(rowToMessage);
 }
 
+/** The newest message row of `agentId` (null: none yet): what a read made now can see. */
+export const lastMessageSeq = (agentId: string): number | null =>
+  (getDb().prepare('SELECT MAX(seq) AS s FROM messages WHERE agent_id = ?').get(agentId) as { s: number | null }).s;
+
 /** A conversation row: inbound from agents or a person, or an own row of a conversation turn (partial index 218). */
 const CONVERSATION_ROW = "((role = 'user' AND lane IN ('a2a', 'owner')) OR subject_kind IN ('conv', 'a2a_thread'))";
 

@@ -38,11 +38,11 @@ export async function runOwedInterrupt(
     counterparty.kind === 'user' &&
     !isEngineTurn &&
     (maySteer || mayRecord) &&
-    turnCtx.lastAssembledAtIso &&
+    turnCtx.lastAssembledSeq != null &&
     chosenConvKey &&
     chosenConvKey !== 'engine'
   ) {
-    let owed = getOwedMidTurnArrivals(agentId, chosenConvKey, turnStartedAt, turnCtx.lastAssembledAtIso);
+    let owed = getOwedMidTurnArrivals(agentId, chosenConvKey, turnStartedAt, turnCtx.lastAssembledSeq);
     if (owed.length > 0) {
       // Never quote human text that merely opens with an engine tag back into a re-prompt.
       const { looksLikeEngineMessage } = await import('../../classifiers/multistep.js');

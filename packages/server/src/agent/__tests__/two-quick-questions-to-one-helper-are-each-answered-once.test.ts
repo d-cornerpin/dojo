@@ -15,6 +15,7 @@ import { claimAsk, stampClaimingTurn, openDelegationJoin } from '../../work/stor
 import { owedAtTurnEnd, recordPiecesShown, settleAsksAtTurnFinalize } from '../../work/ask-settlement.js';
 import { deliverA2AMessage } from '../a2a-transport.js';
 import { withHandBackFacts } from '../v2/steps/assemble/hand-back-steer.js';
+import { lastMessageSeq } from '../../memory/store.js';
 import { getWaitingHumanConversations } from '../v2/counterparty.js';
 import { initState } from '../v2/state.js';
 import { markSteerDelivered, nextSteer } from '../v2/steer-queue.js';
@@ -51,7 +52,7 @@ describe('two quick questions to one helper', () => {
       const convKey = getWaitingHumanConversations(AGENT)[0]!.key;
       claimAsk(`ask:${root}`, AGENT);
       stampClaimingTurn(`ask:${root}`, 3);
-      const turnCtx = { root: { kind: 'ask', id: root, sourceMessageId: root, conversationId: CONV }, convKey } as never;
+      const turnCtx = { root: { kind: 'ask', id: root, sourceMessageId: root, conversationId: CONV }, convKey, lastAssembledSeq: lastMessageSeq(AGENT) } as never;
       const steered = withHandBackFacts(initState({ agentId: AGENT } as never), turnCtx, AGENT, 3);
       const entry = nextSteer(steered.steerQueue)!;
       expect(entry.content).toContain('Sunscreen');
