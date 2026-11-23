@@ -87,7 +87,7 @@ const turnCtxFor = (): Bag => ({
   turnNumber: TURN,
   deferredUserReplyWithTools: null, deferredDeliveredByAck: false,
   engineStartAckDeliveredThisTurn: false,
-  startAckSteerArmedThisTurn: false, startAckSteerRequested: false,
+  startAckSteerRequested: false,
   startAckSteersInjected: 0, startAckSteerInjectedAtLoop: null,
   inboundClassifiedAsWork: true,
 });

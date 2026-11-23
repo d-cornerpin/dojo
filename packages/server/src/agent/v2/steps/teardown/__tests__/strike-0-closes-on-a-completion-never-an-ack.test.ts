@@ -47,7 +47,7 @@ function ctxFor(conv: string, channel: string, answerRowId: string | null): Tear
     agentId: AGENT,
     turnCtx: {
       agentId: AGENT, root: undefined, servedWork: undefined, convKey: `${channel}:owner`,
-      startAckSteerRequested: false, startAckSteerArmedThisTurn: false,
+      startAckSteerRequested: false, 
       engineStartAckDeliveredThisTurn: false, startAckSteersInjected: 0,
       anyToolStartedThisTurn: true, toolPhaseEndedByRepeats: false,
       lastAssembledAtIso: null,

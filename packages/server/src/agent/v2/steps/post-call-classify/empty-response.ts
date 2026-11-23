@@ -80,9 +80,7 @@ export function runEmptyResponse(state: AgentTurnState, ctx: PostCallClassifyCon
     if (ctx.turnCtx.forcedReplySpent) return requestExit(state, 'forced-reply-empty');
     // Who is waiting, read once for the whole ladder and for every model, not only reasoning ones.
     const contract = contractForConfiguredModel(ctx.configuredModelId);
-    const startAckOwed =
-      (ctx.turnCtx.startAckSteerRequested || ctx.turnCtx.startAckSteerArmedThisTurn)
-      && !ctx.turnCtx.engineStartAckDeliveredThisTurn;
+    const startAckOwed = ctx.turnCtx.startAckSteerRequested && !ctx.turnCtx.engineStartAckDeliveredThisTurn;
     const owesAPerson =
       !ctx.isA2ATurn && !ctx.isEngineTurn && !ctx.counterpartyIsAgentSender
       && (startAckOwed || ctx.hasUnansweredUser || !!ctx.triggerRow);   // `undefined` when nobody waits

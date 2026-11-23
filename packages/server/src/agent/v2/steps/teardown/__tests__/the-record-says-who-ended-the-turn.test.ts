@@ -60,7 +60,7 @@ const db = (): Database.Database => mockDb.current!;
 interface Bag { [k: string]: unknown }
 const bagFor = (over: Record<string, unknown> = {}): Bag => ({
   agentId: AGENT, root: undefined, servedWork: undefined, convKey: 'dashboard:owner',
-  startAckSteerRequested: false, startAckSteerArmedThisTurn: false,
+  startAckSteerRequested: false, 
   engineStartAckDeliveredThisTurn: false, startAckSteersInjected: 0,
   anyToolStartedThisTurn: false, toolPhaseEndedByRepeats: false,
   lastAssembledAtIso: null,

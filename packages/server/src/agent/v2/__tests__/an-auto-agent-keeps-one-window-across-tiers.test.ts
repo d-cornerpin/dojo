@@ -126,7 +126,7 @@ const setting = (tokens: number): void => {
 const OWNER = { kind: 'user' as const, name: 'the owner', relation: 'owner' as const, channel: 'dashboard' as const, senderId: null, threadId: null, senderIsAgent: false };
 const turnCtx = (): AssembleContext['turnCtx'] => ({
   agentId: AGENT, conversationId: null, lastAssembledAtIso: null, freshTailDropWarned: false,
-  startAckSteerRequested: false, startAckSteerArmedThisTurn: false, startAckSteersInjected: 0,
+  startAckSteerRequested: false, startAckSteersInjected: 0,
   startAckSteerInjectedAtLoop: 0, inboundClassifiedAsWork: false,
 } as unknown as AssembleContext['turnCtx']);
 

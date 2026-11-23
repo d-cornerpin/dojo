@@ -32,7 +32,7 @@ const cutSend = (stopReason: string, over: Record<string, unknown> = {}): PostCa
 const ctxFor = (result: PostCallClassifyContext['result']): PostCallClassifyContext => ({
   agentId: 'helper', turnNumber: 7, chosenConvKey: null, result,
   reArmIfStrandedNoAnswer: reArmSpy,
-  turnCtx: { startAckSteerRequested: false, startAckSteerArmedThisTurn: false, engineStartAckDeliveredThisTurn: false, root: null },
+  turnCtx: { startAckSteerRequested: false, engineStartAckDeliveredThisTurn: false, root: null },
   isA2ATurn: true, isEngineTurn: false, counterpartyIsAgentSender: true, hasUnansweredUser: false, triggerRow: null,
 } as unknown as PostCallClassifyContext);
 

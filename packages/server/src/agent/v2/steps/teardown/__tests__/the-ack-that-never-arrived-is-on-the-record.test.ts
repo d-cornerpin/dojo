@@ -54,7 +54,7 @@ const TURN = 4805;
 interface Bag { [k: string]: unknown }
 const turnCtxFor = (over: Record<string, unknown> = {}): Bag => ({
   agentId: AGENT, root: undefined, servedWork: undefined, convKey: 'imessage:+1555',
-  startAckSteerRequested: false, startAckSteerArmedThisTurn: false,
+  startAckSteerRequested: false, 
   engineStartAckDeliveredThisTurn: false, startAckSteersInjected: 0,
   // The incident's own shape: the turn was WORK. The F10 gate's condition, carried here.
   anyToolStartedThisTurn: true,
@@ -118,20 +118,20 @@ describe('a turn that owed an acknowledgment and never gave one says so, at the 
 
     expect(riderWarns()).toHaveLength(1);
     expect(riderWarns()[0].data).toMatchObject({
-      agentId: AGENT, turnNumber: TURN, owedVia: 'threshold-owed', channel: 'imessage',
+      agentId: AGENT, turnNumber: TURN, channel: 'imessage',
       answered: false, askId: ASK,
     });
     expect(markers()).toHaveLength(1);
     expect(markers()[0]).toMatchObject({
       marker: 'start_ack_owed_undelivered', turn_number: TURN,
-      owed_via: 'threshold-owed', channel: 'imessage', answered: false,
+      channel: 'imessage', answered: false,
     });
   });
 
-  it('a steer that WAS armed and still produced nothing is recorded, and names which half of the window it died in', async () => {
-    const turnCtx = turnCtxFor({ startAckSteerArmedThisTurn: true, startAckSteersInjected: 2 });
+  it('a steer that went out and still produced nothing is recorded with how many steers were sent', async () => {
+    const turnCtx = turnCtxFor({ startAckSteerRequested: true, startAckSteersInjected: 2 });
     await finalizeTurnRecord(state, ctxFor(turnCtx));
-    expect(markers()[0]).toMatchObject({ owed_via: 'steer-armed', steers_injected: 2 });
+    expect(markers()[0]).toMatchObject({ steers_injected: 2 });
   });
 
   it('the record survives a turn that DID answer — the owner\'s incident had an answer and no ack', async () => {
@@ -174,15 +174,9 @@ describe('and stays silent about turns that owed nothing or paid what they owed'
   // a row saying the person heard nothing. The record inherits the F10 gate's OWN condition
   // ("the ack exists for WORK, not conversation") rather than a new one.
   it('CONTROL — a CHAT-SHAPED turn records nothing: no tool ever started, so no ack was owed', async () => {
-    const turnCtx = turnCtxFor({ startAckSteerArmedThisTurn: true, anyToolStartedThisTurn: false });
+    const turnCtx = turnCtxFor({ startAckSteerRequested: true, anyToolStartedThisTurn: false });
     await finalizeTurnRecord(state, ctxFor(turnCtx));
     expect(riderWarns()).toEqual([]);
     expect(markers()).toEqual([]);
-  });
-
-  it('CONTROL — the marker is written ONCE per turn, not once per flag', async () => {
-    const turnCtx = turnCtxFor({ startAckSteerRequested: true, startAckSteerArmedThisTurn: true });
-    await finalizeTurnRecord(state, ctxFor(turnCtx));
-    expect(markers()).toHaveLength(1);
   });
 });

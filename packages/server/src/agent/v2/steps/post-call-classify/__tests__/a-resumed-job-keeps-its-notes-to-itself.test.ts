@@ -27,7 +27,7 @@ import type { PostCallClassifyContext, PostCallScratch } from '../index.js';
 const AGENT = 'agent-t177';
 const turnCtx = { agentId: AGENT, kind: 'user', convKey: 'owner', conversationId: 'conv-owner', root: { kind: 'ask', id: 'ask-1' },
   servedWork: undefined, servedJob: null as string | null, deferredUserReplyWithTools: null, engineStartAckDeliveredThisTurn: false,
-  deferredDeliveredByAck: false, startAckSteerArmedThisTurn: false };
+  deferredDeliveredByAck: false };
 function ctx(): PostCallClassifyContext {
   return {
     agentId: AGENT, turnCtx: turnCtx as unknown as PostCallClassifyContext['turnCtx'], turnNumber: 3, db: fakeDb,

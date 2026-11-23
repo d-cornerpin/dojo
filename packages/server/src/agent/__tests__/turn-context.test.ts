@@ -85,11 +85,10 @@ const THE_DRIVER_CARRIES = [
   // iteration's gate, and the once-per-TURN banner latch resets every round.
   'lastAssembledAtIso',
   'freshTailDropWarned',
-  // The F10 start-ack steer's four locals are ONE mechanism split across FOUR spans,
+  // The F10 start-ack steer's three locals are ONE mechanism split across several spans,
   // and the request flag is written from the wall-clock TIMER — the by-value test's
   // own disqualifier, and T2's named live-read case in the tree's own words.
   'startAckSteerRequested',
-  'startAckSteerArmedThisTurn',
   'startAckSteersInjected',
   'startAckSteerInjectedAtLoop',
   // Written once, straight-line, INSIDE the span and read by `postCallClassify` — the

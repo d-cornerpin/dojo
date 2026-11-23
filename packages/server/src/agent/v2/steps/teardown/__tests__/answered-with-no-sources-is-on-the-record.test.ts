@@ -86,7 +86,7 @@ const TURN = 4931;
 interface Bag { [k: string]: unknown }
 const turnCtxFor = (over: Record<string, unknown> = {}): Bag => ({
   agentId: AGENT, root: undefined, servedWork: undefined, convKey: 'dashboard:owner',
-  startAckSteerRequested: false, startAckSteerArmedThisTurn: false,
+  startAckSteerRequested: false, 
   engineStartAckDeliveredThisTurn: false, startAckSteersInjected: 0,
   // The S1 shape: the turn ran ONE model call and no tools at all.
   anyToolStartedThisTurn: false,

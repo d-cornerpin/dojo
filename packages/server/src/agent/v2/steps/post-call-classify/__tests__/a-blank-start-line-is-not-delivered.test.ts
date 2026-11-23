@@ -25,7 +25,7 @@ import type { PostCallClassifyContext, PostCallScratch } from '../index.js';
 const AGENT = 'agent-t177';
 const turnCtx = { agentId: AGENT, kind: 'user', convKey: 'owner', conversationId: 'conv-owner', root: { kind: 'ask', id: 'ask-1' },
   servedWork: undefined, deferredUserReplyWithTools: null, engineStartAckDeliveredThisTurn: false,
-  deferredDeliveredByAck: false, startAckSteerArmedThisTurn: false };
+  deferredDeliveredByAck: false };
 function ctx(): PostCallClassifyContext {
   return {
     agentId: AGENT, turnCtx: turnCtx as unknown as PostCallClassifyContext['turnCtx'], turnNumber: 3, db: fakeDb,
@@ -52,7 +52,7 @@ let state: AgentTurnState;
 beforeEach(() => { broadcastSpy.mockClear(); insertMessageIfAbsentSpy.mockClear(); state = initState({} as Parameters<typeof initState>[0]); });
 
 describe('t183: a blank text is never delivered as the start line', () => {
-  const armed = { ...turnCtx, startAckSteerArmedThisTurn: true, startAckSteerRequested: true, engineStartAckDeliveredThisTurn: false };
+  const armed = { ...turnCtx, startAckSteerRequested: true, engineStartAckDeliveredThisTurn: false };
   const agentTextRows = () => insertMessageIfAbsentSpy.mock.calls.map((c) => c[0] as { role?: string; content: string }).filter((r) => r.role === 'assistant');
   it('the measured shape: a text that is ONLY a mood tag is not delivered as the start line (no empty assistant row)', async () => {
     const c = ctx(); (c as unknown as { turnCtx: Record<string, unknown> }).turnCtx = { ...armed, deferredUserReplyWithTools: '((mood: calm))' };

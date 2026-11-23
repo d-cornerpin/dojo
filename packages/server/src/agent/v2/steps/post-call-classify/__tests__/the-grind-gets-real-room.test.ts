@@ -28,7 +28,7 @@ const grind = (room: { sent: number; ceiling: number } | null = { sent: 16_384, 
 const ctxFor = (result: PostCallClassifyContext['result']): PostCallClassifyContext => ({
   agentId: 'test-agent', turnNumber: 7, chosenConvKey: null, result,
   reArmIfStrandedNoAnswer: reArmSpy,
-  turnCtx: { startAckSteerRequested: false, startAckSteerArmedThisTurn: false, engineStartAckDeliveredThisTurn: false, root: null },
+  turnCtx: { startAckSteerRequested: false, engineStartAckDeliveredThisTurn: false, root: null },
   isA2ATurn: false, isEngineTurn: false, counterpartyIsAgentSender: false, hasUnansweredUser: false, triggerRow: null,
 } as unknown as PostCallClassifyContext);
 

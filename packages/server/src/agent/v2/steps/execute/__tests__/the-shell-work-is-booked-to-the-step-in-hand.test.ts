@@ -49,7 +49,7 @@ function stateWith(calls: Call[]): AgentTurnState {
 function ctxFor(calls: Call[]): ExecuteContext {
   return {
     agentId: AGENT,
-    turnCtx: { convKey: null, startAckSteerArmedThisTurn: false, startAckSteerRequested: false },
+    turnCtx: { convKey: null, startAckSteerRequested: false },
     counterparty: PEER, engineStartAckDeliveredThisTurn: true,
     result: { toolCalls: calls } as unknown as ExecuteContext['result'],
   } as unknown as ExecuteContext;
