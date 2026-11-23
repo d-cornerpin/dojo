@@ -79,10 +79,9 @@ export async function runTerminalText(
       // noteTerminalAnswer is required: once the turn ends, settlement refuses an agent-text bubble the
       // turn's answer key does not name. A fresh row id: `messageId` holds this iteration's tool_use row.
       // Start line: when a start ack is owed (the 30-second timer passed with nothing heard), the model's own words
-      // riding a tool call are the visible ack, consumed so nothing double-sends; on a continued task only for work.
+      // riding a tool call are the visible ack, consumed so nothing double-sends.
       if (
         turnCtx.startAckSteerRequested &&
-        (!isHumanContinuation || turnCtx.inboundClassifiedAsWork === true) &&
         !turnCtx.engineStartAckDeliveredThisTurn &&
         stripMoodMarker(turnCtx.deferredUserReplyWithTools ?? '').trim() && !isRowLabelOnly(turnCtx.deferredUserReplyWithTools) &&   // a mood tag alone is no start line
         !startAckRepliedNow()
