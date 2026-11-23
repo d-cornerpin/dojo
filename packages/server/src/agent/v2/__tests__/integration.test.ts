@@ -44,7 +44,7 @@ const enforceModelCapabilitiesSpy = vi.fn(() => ({ useTools: true }));
 const recordCostSpy = vi.fn();
 const queueEmbeddingSpy = vi.fn();
 const sendIMessageSpy = vi.fn();
-const checkAndCompactSpy = vi.fn(() => Promise.resolve({ leafCreated: 0, condensedCreated: 0, tokensReclaimed: 0 }));
+const checkAndCompactSpy = vi.fn(() => Promise.resolve({ leafCreated: 0, tokensReclaimed: 0 }));
 const estimateAssembledTokensMock = vi.fn(() => ({
   total: 1000,
   summaryTokens: 0,
@@ -3268,7 +3268,7 @@ describe('PHASE-6 CUT 3: the turn-time budget auto-continues (compacting only wh
     // minutes (tracker #10). OR-LONG-JOBS makes the park invisible housekeeping. The model's
     // half is the task list (half 2 went with its section in v3.3.3); the operator's half is the log line. Both arms —
     // rebuilt history or not — are driven here and both leave no row.
-    checkAndCompactSpy.mockResolvedValueOnce({ leafCreated: 1, condensedCreated: 0, tokensReclaimed: 4000 });
+    checkAndCompactSpy.mockResolvedValueOnce({ leafCreated: 1, tokensReclaimed: 4000 });
     await runAcrossTheBudget();
     const sysOf = (): unknown[] => mockDb.current!
       .prepare("SELECT content FROM messages WHERE agent_id = 'primary' AND role = 'system'").all();

@@ -314,7 +314,7 @@ describe('t178 — the owner\'s compact-now waits its turn instead of reporting 
     let release!: () => void;
     const held = withLock(`compact:${AGENT}`, () => new Promise<void>((r) => { release = r; }), { ifBusy: 'wait' });
     const result = await onTheClock(checkAndCompact(AGENT, OWN, writers.windowNow, {}));
-    expect(result.leafCreated + result.condensedCreated).toBe(0);
+    expect(result.leafCreated).toBe(0);
     release();
     await held;
   });

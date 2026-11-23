@@ -78,7 +78,7 @@ vi.mock('../compaction.js', async () => {
   const actual = await vi.importActual<typeof import('../compaction.js')>('../compaction.js');
   return {
     ...actual,
-    checkAndCompact: () => Promise.resolve({ leafCreated: 0, condensedCreated: 0, tokensReclaimed: 0 }),
+    checkAndCompact: () => Promise.resolve({ leafCreated: 0, tokensReclaimed: 0 }),
     estimateAssembledTokens: () => ({ total: 1000, summaryTokens: 0, freshTailTokens: 1000, briefTokens: 0, freshTailCount: 1, summaryCount: 0 }),
   };
 });

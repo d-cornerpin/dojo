@@ -41,7 +41,7 @@ export async function tryOverBudgetAssemblyRecovery(state: AgentTurnState, error
     // The brake is on and this pass did not throw: nothing can shrink the assembly, so report a compaction defect.
     if (compactionBrakeMsLeft(agentId) !== null && !last.threw) {
       (await import('../../memory/compaction-defect.js')).reportCompactionDefect(agentId, 'nothing_left_to_shrink',
-        { assembledTokens: refusal.refusedDial.tokenTotal, budgetTokens: refusal.refusedDial.budgetTokens }, { leafCreated: 0, condensedCreated: 0, tokensReclaimed: 0 });
+        { assembledTokens: refusal.refusedDial.tokenTotal, budgetTokens: refusal.refusedDial.budgetTokens }, { leafCreated: 0, tokensReclaimed: 0 });
     }
     logger.warn('over-budget assembly: the conversation outgrew the window; condensed, the next turn re-assembles', { agentId, turnNumber, modelId }, agentId);
     // Quiet only after a THROW (the compaction card tells the owner); a genuine stall keeps the existing "stuck" notice.

@@ -90,7 +90,7 @@ function condenseLeavingInBackground(args: {
   })
     .then((result) => {
       logger.info('v2: background condense complete', {
-        agentId, leafCreated: result.leafCreated, condensedCreated: result.condensedCreated, cause: leaving.cause,
+        agentId, leafCreated: result.leafCreated, cause: leaving.cause,
       }, agentId);
     })
     .catch((err) => {

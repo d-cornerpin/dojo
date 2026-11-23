@@ -204,7 +204,7 @@ async function runRoutineCompactionGate(): Promise<{ leafCreated: number; tokens
     const r = await checkAndCompact(AGENT, MODEL, windowNow.value, {
       leaving,
     });
-    return r.leafCreated > 0 || r.condensedCreated > 0
+    return r.leafCreated > 0
       ? { leafCreated: r.leafCreated, tokensReclaimed: r.tokensReclaimed }
       : null;
   } catch {

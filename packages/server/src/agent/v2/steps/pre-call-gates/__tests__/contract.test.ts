@@ -43,7 +43,7 @@ import {
 // Every mock below stands in for a DOOR the span already went through; none of
 // them changes a decision. A unit test must not open the dev database, and the
 // token estimator is a DB reader.
-const checkAndCompactSpy = vi.fn(async () => ({ leafCreated: 0, condensedCreated: 0, tokensReclaimed: 0 }));
+const checkAndCompactSpy = vi.fn(async () => ({ leafCreated: 0, tokensReclaimed: 0 }));
 /** t194: the gauge — the assembler's own dry run — as the gate reads it: `tail` wanted of a 200,000 room. */
 const gauge = (tail: number) => ({
   total: Math.min(tail, 200000), summaryTokens: 0, freshTailTokens: Math.min(tail, 200000), freshTailCount: 1, summaryCount: 0, reserveTokens: 0,
@@ -162,7 +162,7 @@ beforeEach(() => {
   // on somebody else's leftover promise. Re-arming the default here is what
   // `estimateAssembledTokensSpy` and `rowsLeavingViewSpy` already do one line down —
   // this spy was the odd one out.
-  checkAndCompactSpy.mockImplementation(async () => ({ leafCreated: 0, condensedCreated: 0, tokensReclaimed: 0 }));
+  checkAndCompactSpy.mockImplementation(async () => ({ leafCreated: 0, tokensReclaimed: 0 }));
   estimateAssembledTokensSpy.mockClear();
   estimateAssembledTokensSpy.mockImplementation(async () => gauge(1000));
   rowsLeavingViewSpy.mockClear();
@@ -342,7 +342,7 @@ describe('the background condense stays fire-and-forget', () => {
     rowsLeavingViewSpy.mockImplementation(() => LEAVING);
     let resolveDrain: (() => void) | null = null;
     checkAndCompactSpy.mockImplementation(() => new Promise((res) => {
-      resolveDrain = () => res({ leafCreated: 0, condensedCreated: 0, tokensReclaimed: 0 });
+      resolveDrain = () => res({ leafCreated: 0, tokensReclaimed: 0 });
     }) as ReturnType<typeof checkAndCompactSpy>);
 
     const out = await runPreCallGates(stateInStep(), makeCtx());

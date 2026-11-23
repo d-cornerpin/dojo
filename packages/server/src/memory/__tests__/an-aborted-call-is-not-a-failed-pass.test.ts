@@ -189,6 +189,9 @@ describe('t168 (iv) a real writer refusal is logged once; with no writer left, t
     const defects = defectLines();
     expect(defects.length, 'one defect line').toBe(1);
     expect(defects[0].level).toBe('error');
+    for (const f of ['assembledTokens', 'budgetTokens', 'summaryTokens', 'admittedSummaryTokens']) {
+      expect(typeof defects[0].meta[f], `the line carries ${f}`).toBe('number');
+    }
 
     const callsAfterFirst = modelCalls;
     await checkAndCompact(AGENT, MODEL, WINDOW, { force: true, abortSignal: new AbortController().signal });

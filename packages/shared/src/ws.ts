@@ -199,7 +199,6 @@ export interface MemoryCompactionEvent {
   type: 'memory:compaction';
   agentId: string;
   leafCreated: number;
-  condensedCreated: number;
   tokensReclaimed: number;
 }
 

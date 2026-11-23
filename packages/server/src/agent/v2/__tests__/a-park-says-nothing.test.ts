@@ -44,7 +44,7 @@ const enforceModelCapabilitiesSpy = vi.fn(() => ({ useTools: true }));
 const recordCostSpy = vi.fn();
 const queueEmbeddingSpy = vi.fn();
 const sendIMessageSpy = vi.fn();
-const checkAndCompactSpy = vi.fn(() => Promise.resolve({ leafCreated: 0, condensedCreated: 0, tokensReclaimed: 0 }));
+const checkAndCompactSpy = vi.fn(() => Promise.resolve({ leafCreated: 0, tokensReclaimed: 0 }));
 const estimateAssembledTokensMock = vi.fn(() => ({
   total: 1000,
   summaryTokens: 0,

@@ -30,8 +30,8 @@ vi.mock('../../../db/connection.js', () => ({
 }));
 vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => undefined }));
 
-const NONE = { leafCreated: 0, condensedCreated: 0, tokensReclaimed: 0 };
-const WON = { leafCreated: 2, condensedCreated: 1, tokensReclaimed: 5_000 };
+const NONE = { leafCreated: 0, tokensReclaimed: 0 };
+const WON = { leafCreated: 2, tokensReclaimed: 5_000 };
 let nextPass: 'reclaims' | 'nothing' = 'nothing';
 const passes: Array<{ modelId: string; contextWindow: number; options: Record<string, unknown> | undefined }> = [];
 const checkAndCompactSpy = vi.fn(async (agentId: string, modelId: string, contextWindow: number, options?: Record<string, unknown>) => {

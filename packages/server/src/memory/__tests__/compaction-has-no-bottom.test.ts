@@ -275,7 +275,6 @@ describe('§1 a forced pass never merges summaries the view leaves out', () => {
     const result = await checkAndCompact(AGENT, MODEL_64K, 65_536, { force: true });
 
     expect(calls.length, 'no merge call').toBe(0);
-    expect(result.condensedCreated).toBe(0);
     expect(depthsWritten(), 'first-level notes only').toEqual([0]);
     expect(held(), 'and each is kept as it was').toBe(before);
     expect(compactionFailureReason(AGENT), 'nothing refused: there is nothing to repair').toBeNull();
@@ -381,6 +380,7 @@ describe('§3 a failing compaction is a repairable defect, never a dead end', ()
 
     expect(result.leafCreated, 'the rows before the protected recent part are folded').toBeGreaterThan(0);
     expect(compactionFailureReason(AGENT), 'and it is not a failing compaction').not.toBe('no_yield');
+    expect(defectLines(), 'a pass that succeeds logs no defect line').toEqual([]);
     expect(frames.filter(f => f.type === 'chat:error'), 'the owner is not blamed for a tail the platform grew').toEqual([]);
   });
 
@@ -412,7 +412,7 @@ describe('§4 what an ordinary agent pays, and what stays responsive', () => {
 
     const result = await checkAndCompact(AGENT, MODEL_64K, 65_536);
 
-    expect(result).toEqual({ leafCreated: 0, condensedCreated: 0, tokensReclaimed: 0 });
+    expect(result).toEqual({ leafCreated: 0, tokensReclaimed: 0 });
     expect(calls.length, 'no summariser call').toBe(0);
     expect(depthsWritten(), 'no new summary row').toEqual([0]);
     expect(compactionIsBraked(AGENT, false), 'a quiet turn must not arm a brake').toBe(false);
@@ -500,7 +500,7 @@ describe('§6 the D3 line and the I3 card', () => {
 
     const result = await checkAndCompact(AGENT, MODEL_64K, 65_536, { force: true });
 
-    expect(result).toEqual({ leafCreated: 0, condensedCreated: 0, tokensReclaimed: 0 });
+    expect(result).toEqual({ leafCreated: 0, tokensReclaimed: 0 });
     expect(calls.length, 'there is nothing to dial').toBe(0);
     expect(compactionFailureReason(AGENT)).toBe('summary_writer_unresolvable');
     const cards = frames.filter(f => f.code === 'COMPACTION_FAILING');
@@ -550,7 +550,7 @@ describe('§6 the D3 line and the I3 card', () => {
 
     for (let i = 0; i < 3; i++) {
       const r = await checkAndCompact(AGENT, MODEL_64K, 65_536, { force: true });
-      expect(r, `pass ${i + 1} cannot compact`).toEqual({ leafCreated: 0, condensedCreated: 0, tokensReclaimed: 0 });
+      expect(r, `pass ${i + 1} cannot compact`).toEqual({ leafCreated: 0, tokensReclaimed: 0 });
     }
 
     const cards = frames.filter(f => f.code === 'COMPACTION_FAILING');

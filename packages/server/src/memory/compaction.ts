@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
+// Loads summarize.js before compaction-brakes.js: tests that partly mock the model module need it loaded first.
 import { generateSummary } from './summarize.js';
 import { MIN_COMPACTABLE_ROWS, compactionDoor, compactionIsBraked, notePassOutcome,
   summaryWriterUnavailable } from './compaction-brakes.js';
@@ -237,9 +238,9 @@ export interface CheckAndCompactOptions {
   inTheBackground?: boolean;
 }
 
-export type CompactionResult = { leafCreated: number; condensedCreated: number; tokensReclaimed: number; lockBusy?: true; byRunningPass?: boolean };
+export type CompactionResult = { leafCreated: number; tokensReclaimed: number; lockBusy?: true; byRunningPass?: boolean };
 
-const NO_COMPACTION: CompactionResult = { leafCreated: 0, condensedCreated: 0, tokensReclaimed: 0 };
+const NO_COMPACTION: CompactionResult = { leafCreated: 0, tokensReclaimed: 0 };
 
 /**
  * The one site covering every compaction entry point, so the per-agent mutual exclusion lives here: an unforced
@@ -347,7 +348,7 @@ async function runCheckAndCompact(
     const tokensAfter = demand(after);
     const tokensReclaimed = tokensBefore - tokensAfter;
 
-    const result = { leafCreated, condensedCreated: 0, tokensReclaimed: Math.max(tokensReclaimed, 0) };
+    const result = { leafCreated, tokensReclaimed: Math.max(tokensReclaimed, 0) };
 
     const waiting = spanWaitsForAWriter(agentId);   // with no writer able to run, the pass is a wait, never a brake
     const lowYield = result.tokensReclaimed < 2000 && result.leafCreated <= 1;
@@ -362,7 +363,7 @@ async function runCheckAndCompact(
     });
 
     if (
-      (result.leafCreated > 0 || result.condensedCreated > 0 || result.tokensReclaimed > 1000) &&
+      (result.leafCreated > 0 || result.tokensReclaimed > 1000) &&
       shouldShowCompactionDivider(agentId)
     ) {
       insertCompactionDivider(agentId, {
@@ -378,7 +379,7 @@ async function runCheckAndCompact(
   logger.info('Compaction skipped: nothing is leaving the view', {
     assembledTokens: totalTokens, budgetTokens: budget,
   }, agentId);
-  return { leafCreated: 0, condensedCreated: 0, tokensReclaimed: 0 };
+  return { leafCreated: 0, tokensReclaimed: 0 };
 }
 
 /** THE single estimate, memoised on the facts that move it (`assembled-estimate-cache.ts`). */
@@ -429,7 +430,7 @@ export async function leavingViewPass(
     ? pass(modelId) : (await eachWriter(agentId, modelId, pass, options?.abortSignal)).leafCreated);
   if (leafCreated > 0) { ageOutReplayedReasoning(agentId); stubOldToolResultsAtBoundary(agentId); }
 
-  const result = { leafCreated, condensedCreated: 0, tokensReclaimed: 0 };
+  const result = { leafCreated, tokensReclaimed: 0 };
   if (!outOfView && !isStopFenced(agentId)) notePassOutcome(agentId, false, result, { waiting: spanWaitsForAWriter(agentId) }, options?.abortSignal);   // a Stopped pass is not an outcome
   broadcast({ type: 'memory:compaction', agentId, ...result });
   if (leafCreated > 0 && shouldShowCompactionDivider(agentId)) {
@@ -450,7 +451,7 @@ async function foldOldestProtectedGroup(agentId: string, protectedFromSeq: numbe
   while (end + 1 < groups.length && groups[end + 1].messages[0].role !== 'user') end++;
   const oldest = groups.length > 1 ? groups.slice(0, end + 1).flatMap((g) => g.messages) : [];
   const throughSeq = oldest.length > 0 ? oldest[oldest.length - 1].rowid ?? 0 : 0;
-  const result: CompactionResult = { leafCreated: throughSeq > 0 ? await fold(throughSeq) : 0, condensedCreated: 0, tokensReclaimed: 0 };
+  const result: CompactionResult = { leafCreated: throughSeq > 0 ? await fold(throughSeq) : 0, tokensReclaimed: 0 };
   logger.info('forced pass: nothing outside the protected recent part; folded its oldest group', { throughSeq, leafCreated: result.leafCreated, groupsLeft: groups.length - 1 }, agentId);
   notePassOutcome(agentId, true, result, { waiting: spanWaitsForAWriter(agentId) });
   return result;

@@ -13,7 +13,7 @@ vi.mock('../../../../../db/connection.js', () => ({
 vi.mock('../../../../../gateway/ws.js', () => ({ broadcast: vi.fn(), stampPersistedRow: (e: unknown) => e }));
 vi.mock('../context-gates.js', () => ({ runContextGates: async (state: unknown) => ({ directive: 'proceed', state }) }));
 vi.mock('../../../../../memory/compaction.js', () => ({
-  checkAndCompact: vi.fn(async () => ({ leafCreated: 0, condensedCreated: 0, tokensReclaimed: 0 })),
+  checkAndCompact: vi.fn(async () => ({ leafCreated: 0, tokensReclaimed: 0 })),
 }));
 
 import { runMigrations } from '../../../../../db/migrations.js';
