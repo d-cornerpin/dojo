@@ -1,5 +1,5 @@
-// The main agent asked to decide a helper's hand-in is woken for that note until the task is decided, in any turn,
-// and never after; a note that also names a task still waiting stays owed.
+// The main agent asked to decide a helper's hand-in is woken for that note while the task is handed in, in any turn,
+// and never after; a note that also names a task still waiting, or a scheduler note, stays owed.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../../../db/connection.js', async () => (await import('./helpers/done-db.js')).connectionMock());
@@ -45,6 +45,21 @@ describe('a decided hand-in wakes the main agent no more', () => {
     workingTask('task-other-0002', PM, 'Another report');
     await hintOnce(MAIN, [{ workId: TASK, text: 'decide this' }, { workId: 'task-other-0002', text: 'and this' }]);
     await sendBack();
+    expect(dueOf(MAIN).now).toBe(true);
+  });
+
+  it('a scheduler "send it now" note is not retired by a later decision', async () => {
+    await mainAgentDecides();
+    await hintOnce(MAIN, [{ workId: TASK, text: 'a run ended and nothing reached the person, send it now' }], 'undelivered:run-1');
+    await sendBack();
+    expect(dueOf(MAIN).now).toBe(true);
+  });
+
+  it('a decide note for a hand-in made in the same second as the last decision stays owed', async () => {
+    await mainAgentDecides();
+    await sendBack();
+    await handedIn();
+    await hintOnce(MAIN, [{ workId: TASK, text: 'decide this' }]);
     expect(dueOf(MAIN).now).toBe(true);
   });
 });

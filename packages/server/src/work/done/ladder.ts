@@ -170,8 +170,8 @@ export async function hintOnce(agentId: string, rows: Array<{ workId: string; te
   const mine = (workId: string): boolean => agentId === workerOf(workId);
   const content = `[Engine hint: ${rows.map((r) => `${r.text} [${r.workId}]`).join(' ')}]`;
   const worked = rows.find((r) => mine(r.workId))?.workId ?? null;
-  // A one-row note to someone other than the worker asks for that task's decision; a note naming several is not tied to one.
-  const sent = await redriveWithoutReply({ toAgentId: agentId, fromAgentId: null, content, taskId: worked, decides: !worked && rows.length === 1 ? rows[0].workId : null });
+  // A ladder step's one-row note to someone other than the worker asks for that task's decision; a keyed note never does.
+  const sent = await redriveWithoutReply({ toAgentId: agentId, fromAgentId: null, content, taskId: worked, decides: !key && !worked && rows.length === 1 ? rows[0].workId : null });
   const kind = (workId: string): string => (mine(workId) ? LADDER_ENTRY.hint : LADDER_ENTRY.decider);
   if (sent) rows.forEach((r, i) => appendAuditEntry(r.workId, 'engine', { entryKind: kind(r.workId), reason: key ? UNDELIVERED_SAID : SAID[kind(r.workId)], evidenceJson: i === 0 ? mark : null }));
   return sent;
