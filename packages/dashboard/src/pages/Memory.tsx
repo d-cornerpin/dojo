@@ -196,7 +196,7 @@ export const Memory = () => {
     const result = await api.triggerCompaction(agentId);
     if (result.ok) {
       setCompactResult(
-        `Created ${result.data.leafSummariesCreated} leaf, ${result.data.condensedCreated} condensed summaries`,
+        `Created ${result.data.leafSummariesCreated} summaries`,
       );
       loadDag();
     } else {

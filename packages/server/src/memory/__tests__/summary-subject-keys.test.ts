@@ -1,13 +1,12 @@
 // ════════════════════════════════════════════════════════════════════════════════════════
-// t48 — THE THREE KEYS THAT NAME A NOTE'S CONVERSATION, ON THEIR OWN.
+// t48: THE KEYS THAT NAME A NOTE'S CONVERSATION, ON THEIR OWN.
 //
-// rowSubjectKey / lineageOf / subjectBatches in summary-subject.ts are the pure heart of "which
-// conversation a stored message — and so a condensed note — belongs to": get one wrong and two
-// conversations merge into one note. They never touch the database module the file imports at the
+// rowSubjectKey / lineageOf in summary-subject.ts are the pure heart of "which conversation a
+// stored message, and so a note, belongs to": get one wrong and two conversations share a note. They never touch the database module the file imports at the
 // top, so this suite names each one directly, measured on v35.
 // ════════════════════════════════════════════════════════════════════════════════════════
 import { describe, it, expect } from 'vitest';
-import { rowSubjectKey, lineageOf, subjectBatches, SEVERAL_SUBJECTS } from '../summary-subject.js';
+import { rowSubjectKey, lineageOf, SEVERAL_SUBJECTS } from '../summary-subject.js';
 
 /** A row with the columns the key never reads defaulted off, so a test names only the ones that matter. */
 const row = (partial: Omit<Partial<Parameters<typeof rowSubjectKey>[0]>, 'origin'> & { origin?: { kind: string } }): Parameters<typeof rowSubjectKey>[0] =>
@@ -54,40 +53,5 @@ describe('lineageOf — the lineage columns read off a key', () => {
     for (const key of ['a2a:', 'engine', SEVERAL_SUBJECTS, 'unknown', null]) {
       expect(lineageOf(key)).toEqual({ conversationId: null, a2aThreadId: null });
     }
-  });
-});
-
-describe('subjectBatches — the condensation batches', () => {
-  const subj = (subjectKey: string, rebuildState?: string): { subjectKey: string; rebuildState?: string } =>
-    rebuildState === undefined ? { subjectKey } : { subjectKey, rebuildState };
-
-  it('rows in one conversation cut to the size, conversation by conversation', () => {
-    const batches = subjectBatches(['a', 'a', 'a', 'b', 'b'].map((k) => subj(k)), 2).map((b) => b.map((r) => r.subjectKey));
-    expect(batches).toEqual([['a', 'a'], ['b', 'b']]);
-  });
-
-  it('a lone note is dropped while a bigger batch exists', () => {
-    const batches = subjectBatches(['a', 'a', 'b'].map((k) => subj(k)), 5).map((b) => b.map((r) => r.subjectKey));
-    expect(batches).toEqual([['a', 'a']]);
-  });
-
-  it('no two notes in one conversation: the last resort batches across conversations', () => {
-    expect(subjectBatches([subj('a'), subj('b')], 5)).toEqual([[{ subjectKey: 'a' }, { subjectKey: 'b' }]]);
-  });
-
-  it('a note queued for rebuild is left out of the last resort', () => {
-    expect(subjectBatches([subj('a'), subj('b', 'legacy_mixed_rebuild')], 5)).toEqual([[{ subjectKey: 'a' }]]);
-  });
-
-  it('tried notes still count for crossing: a conversation holding four notes, three tried, never crosses to a lone one', () => {
-    const rows = [...['a1', 'a2', 'a3', 'a4'].map((id) => ({ id, subjectKey: 'a' })), { id: 'b1', subjectKey: 'b' }];
-    const tried = new Set(['a1', 'a2', 'a3']);
-    expect(subjectBatches(rows, 2, (r) => !tried.has(r.id)).filter((b) => b.length > 1)).toEqual([]);
-  });
-
-  it('a stuck pair in one conversation does not stop the lone notes of others crossing, in pairs', () => {
-    const rows = [{ id: 'a1', subjectKey: 'a' }, { id: 'a2', subjectKey: 'a' }, ...['b', 'c', 'd'].map((k) => ({ id: `${k}1`, subjectKey: k }))];
-    const stuck = new Set(['a1', 'a2']);
-    expect(subjectBatches(rows, 2, (r) => !stuck.has(r.id)).map((b) => b.map((r) => r.id))).toEqual([['b1', 'c1'], ['d1']]);
   });
 });

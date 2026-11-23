@@ -42,7 +42,7 @@ const recordOf = (agentId: string): PassRecord => {
   return r;
 };
 
-export const progressed = (r: PassResult): boolean => r.leafCreated + r.condensedCreated > 0 || r.tokensReclaimed >= FORCED_YIELD_FLOOR_TOKENS;
+const progressed = (r: PassResult): boolean => r.leafCreated + r.condensedCreated > 0 || r.tokensReclaimed >= FORCED_YIELD_FLOOR_TOKENS;
 
 function brakeFacts(agentId: string): { seq: number; session: string | null; model: string | null } {
   try {
