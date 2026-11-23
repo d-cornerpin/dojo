@@ -168,12 +168,10 @@ export async function finalizeTurnRecord(
     }
     // Audit: an ack owed and never delivered, logged plus a marker on the trigger ask. Gated on a tool
     // having started (the start-ack's own work condition), or every quick chat reply would count.
-    if ((turnCtx.startAckSteerRequested || turnCtx.startAckSteerArmedThisTurn)
-        && !turnCtx.engineStartAckDeliveredThisTurn && turnCtx.anyToolStartedThisTurn) {
-      const owedVia = turnCtx.startAckSteerArmedThisTurn ? 'steer-armed' : 'threshold-owed';
+    if (turnCtx.startAckSteerRequested && !turnCtx.engineStartAckDeliveredThisTurn && turnCtx.anyToolStartedThisTurn) {
       const channel = counterparty.kind === 'user' ? counterparty.channel : null;
       logger.warn('v2: the turn ended owing this person an acknowledgment and never delivered one — they waited and heard nothing from the agent until (if ever) the answer', {
-        agentId, turnNumber, owedVia, channel, exitReason,
+        agentId, turnNumber, channel, exitReason,
         answered: answerRow !== undefined, steersInjected: turnCtx.startAckSteersInjected,
         askId: triggerWorkId,
       }, agentId);
@@ -181,7 +179,7 @@ export async function finalizeTurnRecord(
         try {
           appendWorkEvent(triggerWorkId, 'audit', 'start-ack', {
             marker: 'start_ack_owed_undelivered',
-            turn_number: turnNumber, owed_via: owedVia, channel,
+            turn_number: turnNumber, channel,
             exit_reason: exitReason, answered: answerRow !== undefined,
             steers_injected: turnCtx.startAckSteersInjected,
             reason: 'the start-ack threshold passed with nothing heard, and the turn ended '

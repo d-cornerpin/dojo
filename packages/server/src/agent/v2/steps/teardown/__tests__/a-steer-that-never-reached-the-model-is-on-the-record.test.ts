@@ -67,7 +67,7 @@ const TURN = 5200;
 interface Bag { [k: string]: unknown }
 const turnCtxFor = (over: Record<string, unknown> = {}): Bag => ({
   agentId: AGENT, root: undefined, servedWork: undefined, convKey: 'imessage:+1555',
-  startAckSteerRequested: false, startAckSteerArmedThisTurn: false,
+  startAckSteerRequested: false, 
   engineStartAckDeliveredThisTurn: false, startAckSteersInjected: 0,
   anyToolStartedThisTurn: false,
   toolPhaseEndedByRepeats: false,

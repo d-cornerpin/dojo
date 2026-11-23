@@ -90,7 +90,6 @@ function turnCtxFor(over: Record<string, unknown> = {}): PostCallClassifyContext
     voiceFillerFired: false,
     goingIdleDetectorRanThisTurn: false,
     startAckSteerRequested: false,
-    startAckSteerArmedThisTurn: false,
     phoneStreamCallSid: null,
     ...over,
   } as unknown as PostCallClassifyContext['turnCtx'];
@@ -205,7 +204,7 @@ describe('PHASE-6 CUT 8: the `postCallClassify` step\'s contract', () => {
     // carrier — is written, which is why a by-value hand-off would double-ack.
     const ctx = ctxFor({
       hasUnansweredUser: true,
-      turnCtx: turnCtxFor({ startAckSteerArmedThisTurn: true }),
+      turnCtx: turnCtxFor({ startAckSteerRequested: true }),
       result: modelResult({ toolCalls: [{ id: 'tc-1', name: 'file_read', arguments: {} } as ToolCall], stopReason: 'tool_use' }),
     });
     const out = await runPostCallClassify(freshState(), ctx);

@@ -7,7 +7,7 @@
 // working note. Outside that window the 2026-07-23 ruling stands byte-identical.
 //
 // WHY THE WINDOW EXISTS AT ALL: `startAckSteerRequested` ("the threshold passed with nothing
-// heard") and `startAckSteerArmedThisTurn` ("the steer has been injected") are separated by a
+// heard") and `startAckSteersInjected` ("the steer has been injected") are separated by a
 // WHOLE MODEL CALL — the request is inert until the next loop boundary by design. On the
 // owner's incident (W19, turn 4805) the engine knew at +30 s that he had heard nothing; at
 // +80 s the model wrote him a TRUE line ("the exact probes can't run: sleep is blocked by my
@@ -67,7 +67,7 @@ const turnCtxFor = (over: Record<string, unknown> = {}): Bag => ({
   root: undefined, servedWork: undefined,
   deferredUserReplyWithTools: null, deferredDeliveredByAck: false,
   engineStartAckDeliveredThisTurn: false,
-  startAckSteerArmedThisTurn: false, startAckSteerRequested: false,
+  startAckSteerRequested: false,
   startAckSteersInjected: 0, startAckSteerInjectedAtLoop: null,
   ...over,
 });
@@ -139,13 +139,6 @@ describe('inside the owed window the person hears the model\'s own words, at the
     expect(notesWritten()).toEqual([]);
   });
 
-  it('the 2026-07-22 path is unchanged: an ARMED steer promotes exactly as it did', async () => {
-    const turnCtx = turnCtxFor({ startAckSteerArmedThisTurn: true });
-    await runTerminalText(state, ctxFor(turnCtx), scratchFor());
-    expect(deliverAckSpy).toHaveBeenCalledTimes(1);
-    expect(turnCtx.engineStartAckDeliveredThisTurn).toBe(true);
-  });
-
   it('the dashboard is covered by the same window, and only by the same window (the ruling\'s own scope)', async () => {
     const dash = { kind: 'user', relation: 'owner', channel: 'dashboard', senderId: null, senderIsAgent: false };
     const owed = turnCtxFor({ startAckSteerRequested: true });
@@ -194,7 +187,7 @@ describe('outside the owed window the 2026-07-23 ruling stands, byte for byte', 
   it('CONTROL — a CHAT-SHAPED turn stays quiet: tool-less text is the reply itself, never an ack', async () => {
     // The structural half of option A's hazard answer. A turn that never calls a tool cannot
     // reach this arm at all, so no early line can be manufactured beside the real reply.
-    const turnCtx = turnCtxFor({ startAckSteerRequested: true, startAckSteerArmedThisTurn: true });
+    const turnCtx = turnCtxFor({ startAckSteerRequested: true });
     const sc = scratchFor();
     await runTerminalText(state, ctxFor(turnCtx, { result: modelResult({ toolCalls: [] as ToolCall[] }) }), sc);
     expect(deliverAckSpy).not.toHaveBeenCalled();
@@ -221,7 +214,7 @@ describe('and the engine never tells the person\'s agent they heard nothing righ
     const turnCtx = turnCtxFor({ startAckSteerRequested: true, engineStartAckDeliveredThisTurn: true });
     const out = runSteerCheckpoint(advance(state, { loopCount: 2 }), checkpointInput(turnCtx, true));
     expect((out.state.steerQueue as unknown as { pending: unknown[] }).pending).toEqual([]);
-    expect(turnCtx.startAckSteerArmedThisTurn).toBe(false);
+    expect(turnCtx.startAckSteersInjected).toBe(0);
   });
 
   it('CONTROL — an UNdelivered owed ack still gets its steer, exactly as before', () => {
@@ -229,6 +222,6 @@ describe('and the engine never tells the person\'s agent they heard nothing righ
     const out = runSteerCheckpoint(advance(state, { loopCount: 2 }), checkpointInput(turnCtx, false));
     const pending = (out.state.steerQueue as unknown as { pending: Array<{ floor: string }> }).pending;
     expect(pending.map((p) => p.floor)).toEqual(['start-ack']);
-    expect(turnCtx.startAckSteerArmedThisTurn).toBe(true);
+    expect(turnCtx.startAckSteersInjected).toBe(1);
   });
 });

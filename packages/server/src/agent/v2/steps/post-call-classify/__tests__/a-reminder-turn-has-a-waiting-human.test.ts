@@ -70,7 +70,6 @@ function turnCtxFor(over: Record<string, unknown> = {}): TurnBag {
     deferredUserReplyWithTools: null,
     engineStartAckDeliveredThisTurn: false,
     deferredDeliveredByAck: false,
-    startAckSteerArmedThisTurn: false,
     ...over,
   } as unknown as TurnBag;
 }

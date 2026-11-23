@@ -1,7 +1,6 @@
-// The "on it" line follows one rule on every channel: it is asked for only when work is still going 30 seconds in
-// with nothing said, never at the first call and never for a chat question. A chat question whose turn carries a
-// running job is still asked for its line, and that line, riding the job's calls, is delivered as its answer, never
-// stamped as a start line, whether it was judged not work or could not be judged.
+// The "on it" line follows one rule on every channel: it is asked for only when a person's turn is still going 30 seconds
+// in with a tool started and nothing said, never at the first call and never when no tool started, whatever the work
+// verdict. On a continued chat question that line, riding the job's calls, is delivered as its answer, not a start line.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 const emptyStmt = { all: () => [], get: () => undefined, run: () => ({ changes: 0 }) };
@@ -14,7 +13,7 @@ vi.mock('../../../../../memory/message-store.js', async (orig) => ({ ...(await o
 vi.mock('../../../../../services/imessage-bridge.js', () => ({ stripSystemTags: (s: string) => s }));
 
 import { initState } from '../../../state.js';
-import { judgeInboundWork } from '../multistep-detection.js';
+import { recordWorkVerdict } from '../work-verdict.js';
 import { runStartAck } from '../../preflight/start-ack.js';
 import type { TurnCounterparty } from '../../../counterparty.js';
 import { runTerminalText } from '../../post-call-classify/terminal-text.js';
@@ -25,10 +24,9 @@ const person = (channel: string, senderIsAgent = false): TurnCounterparty => ({
 
 /** The first call of a turn; true when it asked for a start line. */
 async function firstCall(turnCtx: Record<string, unknown> = {}): Promise<boolean> {
-  Object.assign(turnCtx, { startAckSteerArmedThisTurn: false, startAckSteerRequested: false, startAckSteersInjected: 0, startAckSteerInjectedAtLoop: null, inboundClassifiedAsWork: undefined });
-  const state = { ...initState({ agentId: 'the-agent' } as Parameters<typeof initState>[0]), loopCount: 1 };
-  await judgeInboundWork(state, { agentId: 'the-agent', turnCtx: turnCtx as never, lastUserMessageContent: 'Did the internet go down?' });
-  return turnCtx.startAckSteerArmedThisTurn === true || turnCtx.startAckSteerRequested === true;
+  Object.assign(turnCtx, { startAckSteerRequested: false, startAckSteersInjected: 0, startAckSteerInjectedAtLoop: null, inboundClassifiedAsWork: undefined });
+  await recordWorkVerdict({ agentId: 'the-agent', loopCount: 1, turnCtx: turnCtx as never, lastUserMessageContent: 'Did the internet go down?' });
+  return turnCtx.startAckSteerRequested === true;
 }
 
 /** A turn for this person whose tools are running, with the start-line timer started. */
@@ -78,16 +76,25 @@ describe('the "on it" line for work', () => {
   });
 });
 
-describe('the start-line timer on a chat question', () => {
-  it('a dashboard question whose turn works past the timer still gets no "on it" line', async () => {
+describe('the start-line timer on a turn judged one quick action', () => {
+  it('a tool still running past 30 seconds gets one start line', async () => {
     vi.useFakeTimers();
     const turnCtx: Record<string, unknown> = {};
     expect(await firstCall(turnCtx)).toBe(false);
-    const out = timedTurn(person('dashboard'), turnCtx);
-    vi.advanceTimersByTime(30_001);
-    await out.fireStartAckIfOwed('first-tool');
+    expect(turnCtx.inboundClassifiedAsWork).toBe(false);
+    timedTurn(person('dashboard'), turnCtx);
+    await vi.advanceTimersByTimeAsync(30_001);
+    expect(turnCtx.startAckSteerRequested).toBe(true);
+  });
+
+  it('with no tool started at 30 seconds it gets none', async () => {
+    vi.useFakeTimers();
+    const turnCtx: Record<string, unknown> = {};
+    await firstCall(turnCtx);
+    timedTurn(person('dashboard'), turnCtx);
+    turnCtx.anyToolStartedThisTurn = false;
+    await vi.advanceTimersByTimeAsync(30_001);
     expect(turnCtx.startAckSteerRequested).toBe(false);
-    clearTimeout(turnCtx.startAckTimer as ReturnType<typeof setTimeout>);
   });
 });
 

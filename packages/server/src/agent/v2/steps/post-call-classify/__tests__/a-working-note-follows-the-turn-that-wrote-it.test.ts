@@ -52,7 +52,7 @@ function turnCtxFor(over: Record<string, unknown> = {}): Record<string, unknown>
   return {
     agentId: AGENT, kind: 'user', convKey: null, conversationId: null, root: undefined,
     servedWork: undefined, deferredUserReplyWithTools: null, engineStartAckDeliveredThisTurn: false,
-    deferredDeliveredByAck: false, startAckSteerArmedThisTurn: false, ...over,
+    deferredDeliveredByAck: false, ...over,
   };
 }
 

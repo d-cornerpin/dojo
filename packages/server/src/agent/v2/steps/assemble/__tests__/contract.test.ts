@@ -98,7 +98,6 @@ function turnCtxFor(): AssembleContext['turnCtx'] {
     lastAssembledAtIso: null,
     freshTailDropWarned: false,
     startAckSteerRequested: false,
-    startAckSteerArmedThisTurn: false,
     startAckSteersInjected: 0,
     startAckSteerInjectedAtLoop: 0,
     inboundClassifiedAsWork: false,
@@ -271,7 +270,6 @@ describe('PHASE-6 CUT 6: the `assemble` step\'s contract', () => {
     const out = await runAssemble(freshState(4), ctx);
     if (out.directive !== 'proceed') throw new Error('the step did not proceed');
 
-    expect(ctx.turnCtx.startAckSteerArmedThisTurn).toBe(true);
     expect(ctx.turnCtx.startAckSteersInjected).toBe(1);
     expect(ctx.turnCtx.startAckSteerInjectedAtLoop).toBe(4);
     expect(out.state.steerQueue.fired.some((e) => e.floor === 'start-ack')).toBe(true);
@@ -287,7 +285,6 @@ describe('PHASE-6 CUT 6: the `assemble` step\'s contract', () => {
     const out = await runAssemble(freshState(4), ctx);
     if (out.directive !== 'proceed') throw new Error('the step did not proceed');
 
-    expect(ctx.turnCtx.startAckSteerArmedThisTurn).toBe(false);
     expect(ctx.turnCtx.startAckSteersInjected).toBe(0);
     expect(out.state.steerQueue.fired.some((e) => e.floor === 'start-ack')).toBe(false);
   });

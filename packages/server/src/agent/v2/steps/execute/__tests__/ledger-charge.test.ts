@@ -53,7 +53,7 @@ function stateWith(calls: Call[], errored: string[] = []): AgentTurnState {
 function ctxFor(calls: Call[]): ExecuteContext {
   return {
     agentId: AGENT,
-    turnCtx: { convKey: 'human:owner', startAckSteerArmedThisTurn: false, startAckSteerRequested: false },
+    turnCtx: { convKey: 'human:owner', startAckSteerRequested: false },
     counterparty: USER,
     engineStartAckDeliveredThisTurn: true,
     result: { toolCalls: calls } as unknown as ExecuteContext['result'],

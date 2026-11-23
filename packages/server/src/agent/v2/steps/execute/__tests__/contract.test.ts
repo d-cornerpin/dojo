@@ -83,7 +83,6 @@ function turnCtxFor(over: Record<string, unknown> = {}): ExecuteContext['turnCtx
     toolPhaseEndedByRepeats: false,
     anyToolStartedThisTurn: false,
     startAckSteerRequested: false,
-    startAckSteerArmedThisTurn: false,
     ...over,
   } as unknown as ExecuteContext['turnCtx'];
 }

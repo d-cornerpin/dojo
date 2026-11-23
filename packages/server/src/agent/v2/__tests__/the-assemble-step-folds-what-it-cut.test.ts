@@ -140,7 +140,6 @@ function turnCtxFor(): AssembleContext['turnCtx'] {
     lastAssembledAtIso: null,
     freshTailDropWarned: false,
     startAckSteerRequested: false,
-    startAckSteerArmedThisTurn: false,
     startAckSteersInjected: 0,
     startAckSteerInjectedAtLoop: 0,
     inboundClassifiedAsWork: false,

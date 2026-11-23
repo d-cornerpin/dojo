@@ -61,7 +61,7 @@ function ctxFor(toolCalls: ToolCall[]): ExecuteContext {
     turnCtx: {
       agentId: AGENT, convKey: 'ck-1', conversationId: 'conv-1', servedWork: undefined,
       toolPhaseEndedByRepeats: false, anyToolStartedThisTurn: false,
-      startAckSteerRequested: false, startAckSteerArmedThisTurn: false,
+      startAckSteerRequested: false, 
     } as unknown as ExecuteContext['turnCtx'],
     turnNumber: 7,
     db: fakeDb,

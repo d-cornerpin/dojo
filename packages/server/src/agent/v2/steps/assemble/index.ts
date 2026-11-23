@@ -17,7 +17,7 @@ import type { TurnCounterparty } from '../../counterparty.js';
 import { createLogger } from '../../../../logger.js';
 import { injectTechniqueAndGapHints } from './technique-hints.js';
 import { techniqueRoomTokens } from '../../../../memory/technique-room.js';
-import { judgeInboundWork } from './multistep-detection.js';
+import { recordWorkVerdict } from './work-verdict.js';
 import { injectDelegationHintAndAttachments } from './delegation-and-attachments.js';
 import { runSteerCheckpoint } from './steer-checkpoint.js';
 import { withHandBackFacts } from './hand-back-steer.js';
@@ -154,7 +154,7 @@ export async function runAssemble(stateIn: AgentTurnState, ctxIn: AssembleContex
 
   await injectTechniqueAndGapHints(state, { agentId, lastUserMessageContent, mctx, messages, roomTokens: techniqueRoomTokens(ctx) });
 
-  await judgeInboundWork(state, { agentId, turnCtx, lastUserMessageContent });
+  await recordWorkVerdict({ agentId, loopCount: state.loopCount, turnCtx, lastUserMessageContent });
 
   await injectDelegationHintAndAttachments(state, {
     agentId, turnNumber, counterparty, lastUserMessageContent, mctx, messages, roomTokens: ctx.allocation?.budgetTokens,

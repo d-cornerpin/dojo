@@ -76,7 +76,6 @@ export interface TurnContext {
   freshTailDropWarned: boolean;
 
   startAckSteerRequested: boolean;
-  startAckSteerArmedThisTurn: boolean;
   startAckSteersInjected: number;
   startAckSteerInjectedAtLoop: number;
 
@@ -144,7 +143,6 @@ export function openTurnContext(agentId: string): TurnContext {
     pickupSeq: null,
     freshTailDropWarned: false,
     startAckSteerRequested: false,
-    startAckSteerArmedThisTurn: false,
     startAckSteersInjected: 0,
     startAckSteerInjectedAtLoop: 0,
     anyToolStartedThisTurn: false,

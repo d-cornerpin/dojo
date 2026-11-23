@@ -15,8 +15,7 @@ import { runMigrations } from '../../db/migrations.js';
 import '../decision-ask.js';
 import { __forgetResidencyForTests } from '../decide.js';
 import { inboundIsWork } from '../v2/classifiers/inbound-routing.js';
-import { judgeInboundWork } from '../v2/steps/assemble/multistep-detection.js';
-import { advance, initState } from '../v2/state.js';
+import { recordWorkVerdict } from '../v2/steps/assemble/work-verdict.js';
 import { installDecisionModel, scriptDecisions, yes } from './decision-fake.js';
 
 const WORK = 'Plan five weeknight dinners for a family of four and make one shopping list grouped by store section.';
@@ -45,9 +44,7 @@ describe('no answer from the decision model', () => {
   it('the assemble step records the request as work', async () => {
     const calls = scriptDecisions(() => 'fail');
     const turnCtx = { inboundClassifiedAsWork: false };
-    await judgeInboundWork(advance(initState({ agentId: 'a1' } as Parameters<typeof initState>[0]), { loopCount: 1 }), {
-      agentId: 'a1', turnCtx: turnCtx as never, lastUserMessageContent: WORK,
-    });
+    await recordWorkVerdict({ agentId: 'a1', loopCount: 1, turnCtx: turnCtx as never, lastUserMessageContent: WORK });
     expect(calls).toHaveLength(1);
     expect(turnCtx.inboundClassifiedAsWork).toBe(true);
   });

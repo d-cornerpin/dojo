@@ -20,7 +20,7 @@ export function imessageTurn(turnNumber = 1) {
   const turnCtx = {
     agentId: AGENT, kind: 'user', root, address, servedWork: undefined,
     deferredUserReplyWithTools: null, engineStartAckDeliveredThisTurn: false, deferredDeliveredByAck: false,
-    startAckSteerArmedThisTurn: false, startAckSteerRequested: false, earlyAnswerRowId: null, replyFiles: [], state,
+    startAckSteerRequested: false, earlyAnswerRowId: null, replyFiles: [], state,
   } as unknown as Parameters<typeof runTurnClosures>[0];
   const { deliverEngineUserAck } = runTurnClosures(turnCtx, { agentId: AGENT } as never, { terminalAnswerRowId: null } as never, {
     counterparty: counterparty as never, chosenConvKey: 'c', chosenConversationId: root.conversationId, turnNumber, revertTriggerStampOnAbort: () => {},

@@ -222,7 +222,7 @@ describe('t239 — replay of the incident: a cut DELIVERABLE never runs; the who
     } as Parameters<typeof initState>[0]), { phase: 'postCallClassify', loopCount: 1, modelId: 'm' });
     const out = runEmptyResponse(state, {
       agentId: SLOW, turnNumber: 9, chosenConvKey: null, result: cut, reArmIfStrandedNoAnswer: () => {},
-      turnCtx: { startAckSteerRequested: false, startAckSteerArmedThisTurn: false, engineStartAckDeliveredThisTurn: false, root: null },
+      turnCtx: { startAckSteerRequested: false, engineStartAckDeliveredThisTurn: false, root: null },
       isA2ATurn: true, isEngineTurn: false, counterpartyIsAgentSender: true, hasUnansweredUser: false, triggerRow: null,
     } as unknown as PostCallClassifyContext);
     expect(out.directive, 'the cut response is sent back, not executed').toBe('continue');

@@ -42,7 +42,6 @@ type Bag = Record<string, unknown>;
 const bag = (over: Bag = {}): Bag => ({
   startAckTimer: {},   // a person waits on the turn
   startAckSteerRequested: false,
-  startAckSteerArmedThisTurn: false,
   startAckSteersInjected: 0,
   startAckSteerInjectedAtLoop: 0,
   ...over,
@@ -83,7 +82,6 @@ beforeEach(() => { vi.clearAllMocks(); });
 describe('§2 the checkpoint opener still arms exactly as it did', () => {
   it('a REQUESTED steer arms loop-synchronously and records which loop it rode', () => {
     const { state, turnCtx } = runCheckpoint({ turnCtx: bag({ startAckSteerRequested: true }), loopCount: 4 });
-    expect(turnCtx.startAckSteerArmedThisTurn).toBe(true);
     expect(turnCtx.startAckSteersInjected).toBe(1);
     expect(turnCtx.startAckSteerInjectedAtLoop).toBe(4);
     expect(fired(state).map((e) => e.floor)).toEqual(['start-ack']);
@@ -94,7 +92,7 @@ describe('§2 the checkpoint opener still arms exactly as it did', () => {
     const { state, turnCtx } = runCheckpoint({
       turnCtx: bag({ startAckSteerRequested: true }), delivered: true,
     });
-    expect(turnCtx.startAckSteerArmedThisTurn).toBe(false);
+    expect(turnCtx.startAckSteersInjected).toBe(0);
     expect(fired(state)).toEqual([]);
   });
 
@@ -102,7 +100,7 @@ describe('§2 the checkpoint opener still arms exactly as it did', () => {
     const { state, turnCtx } = runCheckpoint({
       turnCtx: bag({ startAckSteerRequested: true }), replied: true,
     });
-    expect(turnCtx.startAckSteerArmedThisTurn).toBe(false);
+    expect(turnCtx.startAckSteersInjected).toBe(0);
     expect(fired(state)).toEqual([]);
   });
 
@@ -114,7 +112,7 @@ describe('§2 the checkpoint opener still arms exactly as it did', () => {
 
   it('no request, no steer — the door does not open itself', () => {
     const { state, turnCtx } = runCheckpoint();
-    expect(turnCtx.startAckSteerArmedThisTurn).toBe(false);
+    expect(turnCtx.startAckSteersInjected).toBe(0);
     expect(fired(state)).toEqual([]);
   });
 });
