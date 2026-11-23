@@ -51,7 +51,6 @@ function ctxFor(toolCalls: ToolCall[], toolPhaseEnded = false): ExecuteContext {
     agent: { id: AGENT, name: null } as unknown as ExecuteContext['agent'],
     // An A2A turn: the PM asked the primary something.
     counterparty: { kind: 'agent', name: 'pm' } as unknown as ExecuteContext['counterparty'],
-    counterpartyIsAgentSender: true,
     chosenConvKey: 'ck-a2a',
     hasUnansweredUser: false,
     triggerRow: null,

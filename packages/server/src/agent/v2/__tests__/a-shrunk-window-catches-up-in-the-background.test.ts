@@ -151,11 +151,11 @@ async function oneTurn(configured: string): Promise<string> {
   let state = advance(initState(AGENT, configured), { phase: ASSEMBLE_PHASE, loopCount: 1 });
   const assembled = await runAssemble(state, {
     agentId: AGENT, turnCtx: tc, turnNumber: 91, db: db(), contextModelId, contextWindow: getContextWindow(contextModelId),
-    counterparty: OWNER, counterpartyIsAgentSender: false, chosenConvKey: null, hasUnansweredUser: true,
+    counterparty: OWNER, chosenConvKey: null, hasUnansweredUser: true,
     isA2ATurn: false, isEngineTurn: false, isNotificationTurn: false, lastUserMessageContent: ASK,
     latestTtsEngine: null, latestUserSource: null, mostRecentIsA2A: false, pendingEngineEvent: null,
     mostRecentInbound: null, waitingConvs: [], engineStartAckDeliveredThisTurn: false,
-    staleTaskWindowMinutes: 60, startAckRepliedNow: () => false, isAutoRouted, revertTriggerStampOnAbort: () => undefined,
+    startAckRepliedNow: () => false, isAutoRouted, revertTriggerStampOnAbort: () => undefined,
   });
   if (assembled.directive !== 'proceed') throw new Error(`assemble exited: ${assembled.reason}`);
   state = advance(assembled.state, { phase: CALL_LLM_PHASE });

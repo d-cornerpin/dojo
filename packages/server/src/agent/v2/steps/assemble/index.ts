@@ -17,7 +17,7 @@ import type { TurnCounterparty } from '../../counterparty.js';
 import { createLogger } from '../../../../logger.js';
 import { injectTechniqueAndGapHints } from './technique-hints.js';
 import { techniqueRoomTokens } from '../../../../memory/technique-room.js';
-import { detectMultistepAndScaffold } from './multistep-detection.js';
+import { judgeInboundWork } from './multistep-detection.js';
 import { injectDelegationHintAndAttachments } from './delegation-and-attachments.js';
 import { runSteerCheckpoint } from './steer-checkpoint.js';
 import { withHandBackFacts } from './hand-back-steer.js';
@@ -41,7 +41,6 @@ export interface AssembleContext {
   readonly contextModelId: string;
   readonly contextWindow: number;
   readonly counterparty: TurnCounterparty;
-  readonly counterpartyIsAgentSender: boolean;
   readonly chosenConvKey: string | null;
   readonly hasUnansweredUser: boolean;
   readonly isA2ATurn: boolean;
@@ -57,7 +56,6 @@ export interface AssembleContext {
   readonly waitingConvs: ReadonlyArray<unknown>;
   /** Safe BY VALUE: its one write site (post-call terminal text) cannot run while this step is awaited. */
   readonly engineStartAckDeliveredThisTurn: boolean;
-  readonly staleTaskWindowMinutes: number;
   /** Driver CLOSURES and helpers, passed as values so bindings stay live and no step points back. */
   readonly startAckRepliedNow: () => boolean;
   /** Chosen here, before the build; `contextModelId` `'__auto__'` is only a stand-in, never built for. */
@@ -85,10 +83,10 @@ export type AssembleOutcome =
 export async function runAssemble(stateIn: AgentTurnState, ctxIn: AssembleContext): Promise<AssembleOutcome> {
   const {
     agentId, turnCtx, turnNumber, db, contextModelId, contextWindow, counterparty,
-    counterpartyIsAgentSender, chosenConvKey, hasUnansweredUser, isA2ATurn, isEngineTurn,
+    chosenConvKey, hasUnansweredUser, isA2ATurn, isEngineTurn,
     isNotificationTurn, lastUserMessageContent, latestTtsEngine, latestUserSource,
     mostRecentIsA2A, pendingEngineEvent, mostRecentInbound, waitingConvs, engineStartAckDeliveredThisTurn,
-    staleTaskWindowMinutes, startAckRepliedNow, isAutoRouted,
+    startAckRepliedNow, isAutoRouted,
   } = ctxIn;
   let state = stateIn;
 
@@ -156,10 +154,7 @@ export async function runAssemble(stateIn: AgentTurnState, ctxIn: AssembleContex
 
   await injectTechniqueAndGapHints(state, { agentId, lastUserMessageContent, mctx, messages, roomTokens: techniqueRoomTokens(ctx) });
 
-  state = await detectMultistepAndScaffold(state, {
-    agentId, turnNumber, turnCtx, db, counterparty, counterpartyIsAgentSender, lastUserMessageContent,
-    engineStartAckDeliveredThisTurn, staleTaskWindowMinutes,
-  });
+  await judgeInboundWork(state, { agentId, turnCtx, lastUserMessageContent });
 
   await injectDelegationHintAndAttachments(state, {
     agentId, turnNumber, counterparty, lastUserMessageContent, mctx, messages, roomTokens: ctx.allocation?.budgetTokens,

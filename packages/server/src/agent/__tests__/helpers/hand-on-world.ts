@@ -70,7 +70,7 @@ export async function respond(agent: string, calls: Array<[string, Record<string
     counterparty: main
       ? { kind: 'user', name: 'Owner', relation: 'owner', channel: 'imessage', senderId: OWNER, threadId: null, senderIsAgent: false }
       : { kind: 'agent', name: 'Orin', relation: 'agent', channel: 'a2a', senderId: 'Orin', threadId: thread, senderIsAgent: false },
-    counterpartyIsAgentSender: false, chosenConvKey: turnCtx.convKey ?? null, hasUnansweredUser: main,
+    chosenConvKey: turnCtx.convKey ?? null, hasUnansweredUser: main,
     triggerRow, triggerWorkId: main ? ASK : null, triggerConversationId: main ? CONV : null,
     turnStartedAt: new Date().toISOString(), persistRoutingMarker: () => undefined,
     engineStartAckDeliveredThisTurn: false, deferredDeliveredByAck: false, refusedOnceSigs: new Set<string>(),

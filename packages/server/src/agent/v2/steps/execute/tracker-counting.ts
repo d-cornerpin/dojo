@@ -32,7 +32,7 @@ export function countTrackerWorkThisIteration(
    *  here would add a module edge. */
   effectsOf: (toolName: string) => readonly ToolEffect[] | undefined = () => undefined,
 ): AgentTurnState {
-  const { agentId, turnCtx, result, counterparty, counterpartyIsAgentSender, engineStartAckDeliveredThisTurn } = ctx;
+  const { agentId, result } = ctx;
 
   const chargeableCallsInThisIter = result.toolCalls.filter(
     (tc) => !isTrackerFamilyCall(tc.name, tc.arguments),
@@ -60,17 +60,6 @@ export function countTrackerWorkThisIteration(
     if (claimedTaskId) {
       recordCallsTouched(claimedTaskId, chargeableCallsInThisIter, roundResults, effectsOf, agentId); // what this round's successes touched
     }
-  }
-  // Start ack when the agent opens its own project on a user turn, deduped by the one-per-turn flags.
-  if (
-    counterparty.kind === 'user' &&
-    !counterpartyIsAgentSender && // no start-ack to an agent-flagged sender
-    !engineStartAckDeliveredThisTurn &&
-    !turnCtx.startAckSteerArmedThisTurn && !turnCtx.startAckSteerRequested &&
-    result.toolCalls.some((tc) => toolOpKey(tc.name, tc.arguments) === 'work_open:project')
-  ) {
-    // The engine detects, the agent speaks: request the steer; the next iteration boundary injects it.
-    turnCtx.startAckSteerRequested = true;
   }
   return state;
 }

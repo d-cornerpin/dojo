@@ -50,7 +50,7 @@ function ctxFor(calls: Call[]): ExecuteContext {
   return {
     agentId: AGENT,
     turnCtx: { convKey: null, startAckSteerArmedThisTurn: false, startAckSteerRequested: false },
-    counterparty: PEER, counterpartyIsAgentSender: true, engineStartAckDeliveredThisTurn: true,
+    counterparty: PEER, engineStartAckDeliveredThisTurn: true,
     result: { toolCalls: calls } as unknown as ExecuteContext['result'],
   } as unknown as ExecuteContext;
 }

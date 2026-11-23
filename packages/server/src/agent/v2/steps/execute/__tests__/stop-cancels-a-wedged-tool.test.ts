@@ -67,7 +67,6 @@ function ctxFor(toolCalls: ToolCall[]): ExecuteContext {
     db: fakeDb,
     agent: { id: AGENT, name: null } as unknown as ExecuteContext['agent'],
     counterparty: { kind: 'user', relation: 'owner', channel: 'dashboard' } as unknown as ExecuteContext['counterparty'],
-    counterpartyIsAgentSender: false,
     chosenConvKey: 'ck-1',
     hasUnansweredUser: true,
     triggerRow: null,

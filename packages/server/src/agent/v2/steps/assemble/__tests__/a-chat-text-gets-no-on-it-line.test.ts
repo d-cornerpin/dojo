@@ -1,7 +1,7 @@
-// The "on it" line follows one rule on every channel: it is armed for a message judged to be work, never for a
-// chat question, whether it came by text or on the dashboard, and the start-line timer keeps the same rule. A chat
-// question whose turn carries a running job is still asked for its line, and that line, riding the job's calls, is
-// delivered as its answer, never stamped as a start line, whether it was judged not work or could not be judged.
+// The "on it" line follows one rule on every channel: it is asked for only when work is still going 30 seconds in
+// with nothing said, never at the first call and never for a chat question. A chat question whose turn carries a
+// running job is still asked for its line, and that line, riding the job's calls, is delivered as its answer, never
+// stamped as a start line, whether it was judged not work or could not be judged.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 const emptyStmt = { all: () => [], get: () => undefined, run: () => ({ changes: 0 }) };
@@ -14,7 +14,7 @@ vi.mock('../../../../../memory/message-store.js', async (orig) => ({ ...(await o
 vi.mock('../../../../../services/imessage-bridge.js', () => ({ stripSystemTags: (s: string) => s }));
 
 import { initState } from '../../../state.js';
-import { detectMultistepAndScaffold } from '../multistep-detection.js';
+import { judgeInboundWork } from '../multistep-detection.js';
 import { runStartAck } from '../../preflight/start-ack.js';
 import type { TurnCounterparty } from '../../../counterparty.js';
 import { runTerminalText } from '../../post-call-classify/terminal-text.js';
@@ -23,51 +23,67 @@ const person = (channel: string, senderIsAgent = false): TurnCounterparty => ({
   kind: 'user', name: 'Owner Example', relation: 'owner', channel, senderId: channel === 'dashboard' ? null : '+15550000000', threadId: null, senderIsAgent,
 } as TurnCounterparty);
 
-async function firstCall(counterparty: TurnCounterparty, turnCtx: Record<string, unknown> = {}): Promise<string[]> {
+/** The first call of a turn; true when it asked for a start line. */
+async function firstCall(turnCtx: Record<string, unknown> = {}): Promise<boolean> {
   Object.assign(turnCtx, { startAckSteerArmedThisTurn: false, startAckSteerRequested: false, startAckSteersInjected: 0, startAckSteerInjectedAtLoop: null, inboundClassifiedAsWork: undefined });
   const state = { ...initState({ agentId: 'the-agent' } as Parameters<typeof initState>[0]), loopCount: 1 };
-  const out = await detectMultistepAndScaffold(state, {
-    agentId: 'the-agent', turnNumber: 3, turnCtx: turnCtx as never, db: {} as never, counterparty,
-    counterpartyIsAgentSender: counterparty.senderIsAgent, lastUserMessageContent: 'Did the internet go down?',
-    engineStartAckDeliveredThisTurn: false, staleTaskWindowMinutes: 45,
+  await judgeInboundWork(state, { agentId: 'the-agent', turnCtx: turnCtx as never, lastUserMessageContent: 'Did the internet go down?' });
+  return turnCtx.startAckSteerArmedThisTurn === true || turnCtx.startAckSteerRequested === true;
+}
+
+/** A turn for this person whose tools are running, with the start-line timer started. */
+function timedTurn(counterparty: TurnCounterparty, turnCtx: Record<string, unknown>): ReturnType<typeof runStartAck> {
+  Object.assign(turnCtx, { anyToolStartedThisTurn: true, engineStartAckDeliveredThisTurn: false, state: { explicitSendThisTurn: {} } });
+  return runStartAck(turnCtx as never, { agentId: 'the-agent', engineStartAckAfterMs: 30_000 } as never, {
+    db: { prepare: () => emptyStmt } as never, counterparty,
+    triggerRow: { rowid: 1, id: 'm-1', conversation_id: 'conv-1' } as never, turnNumber: 3,
   });
-  return out.steerQueue.pending.map((e) => e.floor);
 }
 
 beforeEach(() => { verdict.work = false; });
 afterEach(() => { vi.useRealTimers(); });
 
-describe('the "on it" line on a text', () => {
-  it('a chat question by iMessage arms nothing', async () => {
-    expect(await firstCall(person('imessage'))).toEqual([]);
+describe('the "on it" line for work', () => {
+  it('a chat question asks for nothing at the first call', async () => {
+    expect(await firstCall()).toBe(false);
   });
 
-  it('a work request by iMessage arms one start line on the first call', async () => {
+  it('a quick job asks for nothing at the first call or before 30 seconds, so its answer is the one message', async () => {
     verdict.work = true;
-    expect(await firstCall(person('imessage'))).toEqual(['start-ack']);
+    vi.useFakeTimers();
+    const turnCtx: Record<string, unknown> = {};
+    expect(await firstCall(turnCtx)).toBe(false);
+    expect(turnCtx.inboundClassifiedAsWork).toBe(true);
+    timedTurn(person('dashboard'), turnCtx);
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(turnCtx.startAckSteerRequested).toBe(false);
+    clearTimeout(turnCtx.startAckTimer as ReturnType<typeof setTimeout>);
   });
 
-  it('the dashboard follows the same rule', async () => {
-    expect(await firstCall(person('dashboard'))).toEqual([]);
+  it('work still going at 30 seconds with nothing said is asked for one start line', async () => {
     verdict.work = true;
-    expect(await firstCall(person('dashboard'))).toEqual(['start-ack']);
+    vi.useFakeTimers();
+    const turnCtx: Record<string, unknown> = {};
+    await firstCall(turnCtx);
+    timedTurn(person('imessage'), turnCtx);
+    await vi.advanceTimersByTimeAsync(30_001);
+    expect(turnCtx.startAckSteerRequested).toBe(true);
   });
 
   it('an agent-flagged sender never gets one, work or not', async () => {
     verdict.work = true;
-    expect(await firstCall(person('imessage', true))).toEqual([]);
+    const turnCtx: Record<string, unknown> = {};
+    await firstCall(turnCtx);
+    expect(timedTurn(person('imessage', true), turnCtx).startAckArmed).toBe(false);
   });
 });
 
 describe('the start-line timer on a chat question', () => {
   it('a dashboard question whose turn works past the timer still gets no "on it" line', async () => {
     vi.useFakeTimers();
-    const turnCtx: Record<string, unknown> = { anyToolStartedThisTurn: true, engineStartAckDeliveredThisTurn: false, state: { explicitSendThisTurn: {} } };
-    const out = runStartAck(turnCtx as never, { agentId: 'the-agent', engineStartAckAfterMs: 30_000 } as never, {
-      db: { prepare: () => emptyStmt } as never, counterparty: person('dashboard'),
-      triggerRow: { rowid: 1, id: 'm-1', conversation_id: 'conv-1' } as never, turnNumber: 3,
-    });
-    expect(await firstCall(person('dashboard'), turnCtx)).toEqual([]);
+    const turnCtx: Record<string, unknown> = {};
+    expect(await firstCall(turnCtx)).toBe(false);
+    const out = timedTurn(person('dashboard'), turnCtx);
     vi.advanceTimersByTime(30_001);
     await out.fireStartAckIfOwed('first-tool');
     expect(turnCtx.startAckSteerRequested).toBe(false);
