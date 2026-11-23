@@ -698,7 +698,7 @@ export const toolDefinitions: ToolDefinition[] = [
         },
         permissions: {
           type: 'object',
-          description: 'Optional permission manifest overrides for the sub-agent',
+          description: 'Folders the helper may read and write. By default it reaches only /tmp and its own uploads folder. Name the folders the job needs: {"file_read": ["~/projects/trip/**", "/tmp/**"], "file_write": ["~/projects/trip/**"]}. A field you name replaces its default; the others keep it. Other fields (exec_allow, network_domains, ...) as in update_agent.',
         },
         tools: {
           type: 'object',
@@ -718,7 +718,7 @@ export const toolDefinitions: ToolDefinition[] = [
         },
         grants: {
           type: 'object',
-          description: 'What this sub-agent may REACH beyond its own files. Every new agent starts MOST RESTRICTIVE (files, its scratchpad, and the verbs it needs to report to you and finish), so name here only what the job actually needs. YOU CAN ONLY GRANT WHAT YOU HOLD: anything beyond your own access is refused, named, and written to the audit log. All four sections are optional; use update_agent to widen or narrow later.',
+          description: 'What this sub-agent may REACH beyond its own files. Every new agent starts MOST RESTRICTIVE (file tools in /tmp and its uploads folder, and the verbs it needs to report to you and finish), so name here only what the job actually needs. YOU CAN ONLY GRANT WHAT YOU HOLD: anything beyond your own access is refused, named, and written to the audit log. All four sections are optional; use update_agent to widen or narrow later.',
           properties: {
             tools: { type: 'object', description: 'Tool access by category: {"categories": ["Web", "Gmail", ...]} or {"categories": "*"}, using the labels from your tool index. tools.add (named tools appended to an allow list) does nothing here: a new agent has no allow list (it is unrestricted), and add never narrows or creates one.' },
             integrations: { type: 'object', description: 'Connected services: {"plaud": bool, "credentials": ["service_name", ...] or "*", "google": {"agent": "none"|"read"|"full", "user": same}, "microsoft": same as google}. agent and user are the two connected account slots (the work/personal split).' },
