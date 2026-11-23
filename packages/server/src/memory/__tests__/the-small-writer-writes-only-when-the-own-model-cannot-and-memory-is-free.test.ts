@@ -43,8 +43,6 @@ import { insertMessage } from '../message-store.js';
 import { eligibleSummaryWriters, summaryWriterCandidates, markWaiting, clearOn, providerOf, __resetSummaryWriterHealthForTests } from '../writer.js';
 import { clearOn } from '../writer.js';
 import { pickWriter } from '../writer.js';
-import { createLeafSummary } from '../dag.js';
-import { mergeUntriedNotes } from '../merge-notes.js';
 import { __resetBrakesForTests, compactionIsBraked } from '../compaction-brakes.js';
 import { __resetBreakersForTests } from '../../providers/billing-breaker.js';
 import { backgroundDrains } from '../../agent/shared-state.js';
@@ -128,7 +126,6 @@ describe('N-B: on a 16 GB box the small writer never fits a summary; it is refus
   it('a condensation batch on the small writer with no room: refused, and no other model is asked', async () => {
     markWaiting(AGENT, OWN, '', 'not-answering');   // the agent's own model is not answering: the small writer is next
     const content = 'Earlier summary: the crew counted the depot. '.repeat(200);
-    // A merge goes to the pass's own writer only (`merge-notes.ts`): here the small writer, so its `noRoom` is the merge's.
     const r = await generateSummary({ content, depth: 1, targetTokens: 2_000, agentId: AGENT, modelId: WRITER });
     expect(r).toMatchObject({ ok: false, noRoom: true });
     expect(writers.calls).toEqual([]);
@@ -195,24 +192,10 @@ describe('N-C: the free memory counts what loaded models really hold', () => {
 
 // The memory gate (`writer.ts`) judges only the Dojo's own local writer; a cloud own model is never refused for local memory.
 describe('a cloud own-model writer is never refused for local memory', () => {
-  it('CONTROL: on a 16 GB box with no room for the small writer, the agent\'s own cloud model is dialled and writes', async () => {
+  it('on a 16 GB box with no room for the small writer, the agent\'s own cloud model is dialled and writes', async () => {
     writers.unreachable.clear();
     const r = await generateSummary({ content: 'r'.repeat(4_000), depth: 0, targetTokens: 1_000, agentId: AGENT, modelId: OWN });
     expect(r).toMatchObject({ ok: true });
     expect(writers.calls).toEqual([OWN]);
-  });
-
-  it('a pair the own model cannot hold: not dialled, not handed to the small writer, and not offered again', async () => {
-    writers.unreachable.clear();
-    seed(2);
-    const ids = (db().prepare('SELECT id FROM messages WHERE agent_id = ? ORDER BY seq').all(AGENT) as Array<{ id: string }>).map((r) => r.id);
-    const big = 'Earlier summary: the crew counted the depot and filed the manifests, bay by bay. '.repeat(1_400);   // more than the own 32K model holds as a pair
-    createLeafSummary(AGENT, big, 30_000, [ids[0]], '2026-07-01 00:00:00', '2026-07-01 00:00:01');
-    createLeafSummary(AGENT, big, 30_000, [ids[1]], '2026-07-01 00:00:02', '2026-07-01 00:00:03');
-    const out = await mergeUntriedNotes(AGENT, OWN);
-    expect(out.created).toBe(0);
-    expect(out.stage, 'remembered per note, not reported as the writer refusing').toBeNull();
-    expect(writers.calls, 'neither writer was dialled').toEqual([]);
-    expect(await mergeUntriedNotes(AGENT, OWN), 'and the pair is not offered again').toEqual({ created: 0, tokensReclaimed: 0, stage: null, detail: null, rested: 0 });
   });
 });

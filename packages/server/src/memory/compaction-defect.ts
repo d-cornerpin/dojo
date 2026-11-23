@@ -41,7 +41,7 @@ export const CARD_QUIET_AFTER_MS = 60 * 60_000;
 const lastCardAt = new Map<string, number>();
 
 const REPAIRABLE_BY_THE_OWNER = new Set([
-  'summary_writer_unavailable', 'summariser_refused', 'summariser_threw',
+  'summary_writer_unavailable', 'summariser_threw',
   'summary_writer_unresolvable',
 ]);
 

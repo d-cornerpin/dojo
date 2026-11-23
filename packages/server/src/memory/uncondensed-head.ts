@@ -1,7 +1,7 @@
 // The not-yet-condensed note: its head, its text, and the rule that a real summary wins over it. A leaf
-// module (nothing from the compactor) so the condenser and the leaf fold need not import `out-of-view.ts`.
-// The kind (`summaries.kind`) makes a row a note, never its text; condensation never merges one (it would
-// bury it). The text is built from stored columns only, so nothing a sender wrote or was called reaches it.
+// module (nothing from the compactor) so the leaf fold need not import `out-of-view.ts`.
+// The kind (`summaries.kind`) makes a row a note, never its text. The text is built from stored columns only,
+// so nothing a sender wrote or was called reaches it.
 // One note per row: a real leaf summary over rows a placeholder covers removes them from it; the writer
 // only ever covers rows nothing covers.
 

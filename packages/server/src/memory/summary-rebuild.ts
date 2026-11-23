@@ -234,7 +234,7 @@ async function rebuildOneSummary(flag: FlaggedSummary, modelId: string): Promise
     input = condensedSummaryInput(children);
     spanIds = children.map((c) => `summary:${c.id}`);
     depth = flag.depth;
-    targetTokens = mergeTargetTokens(input, children.length, modelCharsPerToken(modelId));   // a merge, as the live condenser asks
+    targetTokens = mergeTargetTokens(input, children.length, modelCharsPerToken(modelId));   // a merge's target
   }
 
   // Paced by real signals, as the older mixed notes are; the note stays flagged for a later night.

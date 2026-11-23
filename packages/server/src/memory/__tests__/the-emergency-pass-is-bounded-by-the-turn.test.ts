@@ -8,9 +8,9 @@
 // patience, or the transport's standing one) — the same bound the out-of-view fold has had since
 // round 5. Inside it the pass folds as much as it can; what is left continues next turn, as before.
 // A writer that is answering is never cut by a clock of ours; one that is not is ended by its own
-// transport's patience. Merging stays finite by its notes: each is offered once at its depth.
+// transport's patience.
 //
-// THE DOORS: `forcedCompactionOptions` → the real `checkAndCompact`; the real `mergeUntriedNotes`.
+// THE DOORS: `forcedCompactionOptions` → the real `checkAndCompact`.
 // The fixture is `compaction-has-no-bottom.test.ts`'s (t91), copied. Fake clock where time matters.
 //
 // ── t91's fixture header, kept for the harness's context ──
@@ -96,7 +96,6 @@ vi.mock('../summarize.js', async (importOriginal) => {
 
 import { runMigrations } from '../../db/migrations.js';
 import { checkAndCompact } from '../compaction.js';
-import { mergeUntriedNotes } from '../merge-notes.js';
 import { forcedCompactionOptions, __resetBrakesForTests } from '../compaction-brakes.js';
 import { __resetEstimateCacheForTests } from '../assembled-estimate-cache.js';
 import { __resetBreakersForTests } from '../../providers/billing-breaker.js';
@@ -232,35 +231,32 @@ async function onTheClock<T>(p: Promise<T>, maxMs = 900_000): Promise<T> {
   return value as T;
 }
 
+/** `n` older rows of ~1,000 tokens each; the newest 40 are the fresh tail. */
+function seedRows(n: number): void {
+  const db = mockDb.current!;
+  const ins = db.prepare(`INSERT INTO messages (id, agent_id, role, lane, content, display_kind, display_tier,
+    turn_number, provenance, authorized, token_count, created_at) VALUES (?, ?, 'assistant', 'owner', ?, 'agent-text', 'agent-only', 1, 'live', 1, 1000, ?)`);
+  const body = 'The north dock tally, stack by stack. '.repeat(105);
+  db.transaction(() => { for (let i = 0; i < n; i++) ins.run(`old-${i}`, AGENT, body, Date.now() - (2_000_000 - i * 1000)); })();
+  __resetEstimateCacheForTests();
+}
+
 describe('t140 round 6 — the forced pass is bounded by the turn\'s patience', () => {
   it('a writer that answers after 200 s — past t91\'s 3-minute clock, inside a 5-minute patience — has its work kept', async () => {
-    seedSummaries(43, 0, 2_000);
-    const before = held();
+    seedRows(70);
     answer = slowWriter(200_000);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     const opts = forcedCompactionOptions(300_000);
     const result = await onTheClock(checkAndCompact(AGENT, MODEL_64K, 65_536, opts));
-    expect(result.condensedCreated, 'the working writer finished inside the turn\'s patience').toBeGreaterThan(0);
-    expect(held()).toBeLessThan(before);
+    expect(result.leafCreated, 'the working writer finished inside the turn\'s patience').toBeGreaterThan(0);
   });
 
   it('the forced pass carries no chunk cap: more than ten leaf chunks are folded in one pass', async () => {
-    // 400 older rows of ~1,000 tokens outside the 40-row fresh tail: ~13 leaf chunks of 30K.
-    const db = mockDb.current!;
-    const ins = db.prepare(`INSERT INTO messages (id, agent_id, role, lane, content, display_kind, display_tier,
-      turn_number, provenance, authorized, token_count, created_at) VALUES (?, ?, 'assistant', 'owner', ?, 'agent-text', 'agent-only', 1, 'live', 1, 1000, ?)`);
-    const body = 'The north dock tally, stack by stack. '.repeat(105);
-    db.transaction(() => { for (let i = 0; i < 400; i++) ins.run(`old-${i}`, AGENT, body, Date.now() - (2_000_000 - i * 1000)); })();
-    __resetEstimateCacheForTests();
+    seedRows(400);   // ~13 leaf chunks of 30K outside the fresh tail
     const opts = forcedCompactionOptions(300_000);
     await checkAndCompact(AGENT, MODEL_64K, 65_536, opts);
     expect(calls.filter((c) => c.depth === 0).length, 'every leaving chunk, not ten').toBeGreaterThan(10);
     expect((opts as { maxChunksPerRun?: number }).maxChunksPerRun, 'no chunk cap on the forced pass').toBeUndefined();
   });
 
-  it('merging has no per-run call cap: sixty leaves in pairs make thirty merges at depth 1 in one run', async () => {
-    seedSummaries(60, 0, 2_000);
-    await mergeUntriedNotes(AGENT, MODEL_64K);
-    expect(calls.filter((c) => c.depth === 1).length, 'all thirty of the first depth\'s merges').toBe(30);
-  });
 });

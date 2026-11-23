@@ -9,8 +9,7 @@
 // current, OR-TRACKER-1), and rendered the note with no conversation on it.
 //
 // THE DOORS: a migrated DB; the real compaction entry (`checkAndCompact` with the leaving span the
-// gate computes), the real merge loop (`mergeUntriedNotes`), the real assembler, the real nightly job
-// (`runSummaryRebuildBatch`). Only the model is scripted: it records what it was sent.
+// gate computes), the real assembler, the real nightly job (`runSummaryRebuildBatch`). Only the model is scripted: it records what it was sent.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -62,7 +61,6 @@ vi.mock('../../agent/model.js', () => ({
 import { runMigrations } from '../../db/migrations.js';
 import { insertMessage } from '../message-store.js';
 import { checkAndCompact } from '../compaction.js';
-import { mergeUntriedNotes } from '../merge-notes.js';
 import { createLeafSummary } from '../dag.js';
 import { assembleContext } from '../assembler.js';
 import { renderInstant } from '../message-stamp.js';
@@ -210,26 +208,6 @@ describe('t144 — a condensed note never crosses conversations', () => {
     for (const t of tags) expect(t).toMatch(/conversation=\\?"(dashboard conversation with [^"\\]+|email thread with Depot Dispatch[^"\\]*)\\?"/);
   });
 
-  it('W5: condensation merges a conversation\'s notes with its own, carrying the label into the writer\'s input', async () => {
-    interleave(8);
-    const rows = db().prepare('SELECT id, conversation_id AS c, created_at AS at FROM messages WHERE agent_id = ? ORDER BY seq').all(AGENT) as Array<{ id: string; c: string; at: number }>;
-    // Four leaves, two per conversation, written as the post-fix fold writes them (one conversation each).
-    for (const conv of [DASH, MAIL]) {
-      const mine = rows.filter((r) => r.c === conv);
-      for (const half of [mine.slice(0, mine.length / 2), mine.slice(mine.length / 2)]) {
-        createLeafSummary(AGENT, `Leaf of ${conv}: seals logged, manifests filed. `.repeat(8), 600, half.map((r) => r.id), new Date(half[0].at).toISOString(), new Date(half[half.length - 1].at).toISOString());
-      }
-    }
-    await mergeUntriedNotes(AGENT, WRITER);
-    const parents = db().prepare("SELECT id FROM summaries WHERE agent_id = ? AND depth = 1").all(AGENT) as Array<{ id: string }>;
-    expect(parents.length).toBe(2);
-    for (const p of parents) {
-      const convs = (db().prepare(`SELECT DISTINCT m.conversation_id AS c FROM summary_parents sp JOIN summary_messages sm ON sm.summary_id = sp.parent_id
-                                     JOIN messages m ON m.id = sm.message_id WHERE sp.summary_id = ?`).all(p.id) as Array<{ c: string }>);
-      expect(convs, `parent ${p.id}`).toHaveLength(1);
-    }
-    for (const call of model.calls) expect(call.content).toMatch(/conversation="(dashboard conversation with|email thread with Depot Dispatch)/);
-  });
 });
 
 describe('t144 — membership: a fold never leaves a row out of view that nothing stands for', () => {
