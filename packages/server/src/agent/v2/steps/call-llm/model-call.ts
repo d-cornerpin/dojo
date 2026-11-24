@@ -310,8 +310,8 @@ export async function callWithRetryAndFallback(
   // The stop fence on the success path: a stop pressed after the stream ended keeps the reply from being
   // persisted or broadcast. A stop after the row is persisted deletes nothing; the person keeps it.
   if (isStopFenced(agentId)) return abandonForStop('stopped-after-call');
-  // The required reply ends the turn's work: a tool call on it (a transport that could not require the reply) never runs.
-  if (turnCtx.forceReplyPending) result = { ...result, toolCalls: [] };
+  // A required reply that wrote words ends the turn's work, so a call beside them never runs; with no words, its calls run.
+  if (turnCtx.forceReplyPending && result.content.trim()) result = { ...result, toolCalls: [] };
   turnCtx.forceReplyPending = false;
 
   // Learn declared secrets once, before any persist, index or broadcast; stored copies get the sentinel.

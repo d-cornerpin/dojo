@@ -698,10 +698,11 @@ describe('runV2Turn integration', () => {
 
     await runV2Turn('primary');
 
-    // complete_task ends the passes; the person still waiting gets the required reply, whose tool call never runs.
+    // complete_task ends the passes; the person still waiting gets the required reply, which wrote no words, so its
+    // tool call runs and ends the turn again.
     expect(callModelSpy).toHaveBeenCalledTimes(2);
     expect(callModelSpy.mock.calls[1][0].forceReply).toBe(true);
-    expect(executeToolSpy).toHaveBeenCalledTimes(1);
+    expect(executeToolSpy).toHaveBeenCalledTimes(2);
   });
 
   it('PRESERVATION #3: image_create exits the loop (fire-and-forget)', async () => {
@@ -1080,8 +1081,10 @@ describe('runV2Turn integration', () => {
     await runV2Turn('primary');
 
     // Four passes (the nudge resets the counter so the post-nudge sequence repeats): iter 2 nudges, iter 4
-    // breaks with NO_RESULTS. The person still waiting then gets the required reply: a fifth call.
+    // breaks with NO_RESULTS. The person still waiting then gets the required reply: a fifth call, whose search runs,
+    // comes back empty and ends the turn with no second card.
     expect(modelCallCount).toBe(5);
+    expect(executeToolSpy).toHaveBeenCalledTimes(5);
 
     const noResultsErrors = (getBroadcastEventsByType('chat:error') as Array<{ code?: string }>).filter(
       (e) => e.code === 'NO_RESULTS',
