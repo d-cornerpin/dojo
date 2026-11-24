@@ -29,9 +29,10 @@ export async function runOwedInterrupt(
   // the answer, would let that answer close an owed ask it never addressed.
   const hasReply = !!persistedContent && persistedContent.trim().length > 0;
   const mayRecord = hasReply && !state.owedInterruptSubjectsRecorded;
-  const maySteer = !steerFired(state.steerQueue, 'owed-interrupt') && turnWindow(state, agentId, 1) !== 'checkpoint';
   // Riding tool calls must not take the loop: continuing would skip the execute phase and drop them.
   const ridingToolCalls = ctx.result.toolCalls.length > 0;
+  // After the final reply there is no work left to change; a steer would only buy a round (spoken on a call).
+  const maySteer = !(hasReply && !ridingToolCalls) && !steerFired(state.steerQueue, 'owed-interrupt') && turnWindow(state, agentId, 1) !== 'checkpoint';
   if (
     counterparty.kind === 'user' &&
     !isEngineTurn &&

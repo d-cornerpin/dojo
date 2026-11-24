@@ -1059,7 +1059,7 @@ export interface AssembledAsk { workId: string; rowid: number }
 export interface FinalizeSettlementInput extends TurnEnd {
   agentId: string;
   turnNumber: number;
-  /** Every ask that entered this turn's context; rows arriving after the final assembly are absent. */
+  /** Every ask that entered this turn's context; rows stored after the turn's pick-up are absent. */
   assembled?: AssembledAsk[];
   /** The trigger ask whose message asked for nothing (`inboundAsksNothing`). */
   askedNothing?: string | null;
