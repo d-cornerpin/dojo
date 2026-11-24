@@ -83,8 +83,6 @@ export async function finalizeTurnRecord(
     const turnEnd: TurnEnd = {
       retryAt: turnCtx.retryAt, paidBeforeLimit: turnCtx.retryAt !== null && state.loopCount > 1,
       parkedTask: turnParkedTheJob(agentId) ? turnCtx.jobParked : null, jobTurn: turnCtx.servedJob !== null,
-      // The required call returned (a throw or a Stop leaves it pending), nothing cut the turn after it, no answer.
-      forcedEmpty: turnCtx.forcedReplySpent && !turnCtx.forceReplyPending && state.engineCutExit === null && !answerRow,
       silenceAllowed: silenceIsAnAnswer(state.inboundChannel, turnCtx.address, ctx.counterpartyIsAgentSender),
     };
     const cause = handBackCauseOf(exitReason, turnEnd);
