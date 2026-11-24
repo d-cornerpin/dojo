@@ -45,7 +45,7 @@ import {
 } from '../../work/store.js';
 import { engineRelayPreface } from '../../work/join-drive.js';
 import { resolveJoinsAtBoot } from '../a2a-transport.js';
-import { MAX_ASK_RE_SERVES, newestPutBack, recordPiecesShown, settleAsksAtTurnFinalize } from '../../work/ask-settlement.js';
+import { newestPutBack, recordPiecesShown, settleAsksAtTurnFinalize } from '../../work/ask-settlement.js';
 import { turnRow } from '../v2/__tests__/helpers/live-turn.js';
 import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
@@ -74,18 +74,15 @@ const ownerFacing = (): Array<{ content: string; role: string }> =>
         AND lane = 'owner' ORDER BY rowid`,
   ).all(AGENT) as Array<{ content: string; role: string }>;
 
-/** The answer goes back; every turn serving the request is shown it and stays silent, its required reply too, until
- *  the one counter stands it down. */
+/** The answer goes back; the next turn serving the request is shown it and stays silent, its required reply too. */
 async function agentStaysSilent(askId: string, turn = DELEGATING_TURN + 1): Promise<void> {
   await resolveJoinsAtBoot();
   settleAsksAtTurnFinalize({ agentId: AGENT, turnNumber: DELEGATING_TURN });   // the delegating turn ends
-  for (let t = turn; t <= turn + MAX_ASK_RE_SERVES && workRow(askId).state === 'open'; t++) {
-    turnRow(AGENT, t, null);
-    claimAsk(askId, AGENT);
-    stampClaimingTurn(askId, t);
-    recordPiecesShown(askId, AGENT, t, newestPutBack(askId)!.id);
-    settleAsksAtTurnFinalize({ agentId: AGENT, turnNumber: t });
-  }
+  turnRow(AGENT, turn, null);
+  claimAsk(askId, AGENT);
+  stampClaimingTurn(askId, turn);
+  recordPiecesShown(askId, AGENT, turn, newestPutBack(askId)!.id);
+  settleAsksAtTurnFinalize({ agentId: AGENT, turnNumber: turn, forcedEmpty: true });
   await vi.dynamicImportSettled();
   for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
 }

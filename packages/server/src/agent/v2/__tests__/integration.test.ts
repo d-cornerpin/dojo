@@ -927,7 +927,7 @@ describe('runV2Turn integration', () => {
     expect(args[3]).toBe('meaningful response');
   });
 
-  it('PRESERVATION #38: an empty response with a person waiting gets the silent retry, then the required reply, then is served again', async () => {
+  it('PRESERVATION #38: an empty response with a person waiting gets the silent retry, then the required reply, then is held', async () => {
     let modelCallCount = 0;
     callModelSpy.mockImplementation(async () => {
       modelCallCount++;
@@ -939,10 +939,15 @@ describe('runV2Turn integration', () => {
     // The empty call, its silent retry, then the required reply: no nudge in between.
     expect(modelCallCount).toBe(3);
     expect(callModelSpy.mock.calls.map((c) => c[0].forceReply === true)).toEqual([false, false, true]);
-    // The required reply came back empty too: one silent serve on the one counter, handed back, nobody carded yet.
+    // The required reply came back empty too: the request is held and the owner told once, as the Dojo.
     const ask = mockDb.current!.prepare("SELECT state FROM work WHERE agent_id = 'primary' AND kind = 'ask'").get() as { state: string };
-    expect(ask.state).toBe('open');
-    expect(getBroadcastEventsByType('chat:error')).toEqual([]);
+    expect(ask.state).toBe('blocked');
+    const errors = getBroadcastEventsByType('chat:error') as Array<{ code?: string }>;
+    expect(errors.map((e) => e.code)).toEqual(['FLOOR_GHOSTED']);
+    const held = mockDb.current!
+      .prepare("SELECT content FROM messages WHERE agent_id = 'primary' AND role = 'system' AND content LIKE '%stopped trying%'")
+      .all();
+    expect(held).toHaveLength(1);
     const assistantMsgs = mockDb.current!
       .prepare("SELECT * FROM messages WHERE agent_id = 'primary' AND role = 'assistant'")
       .all();

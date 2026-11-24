@@ -23,13 +23,14 @@ export const db = (): Database.Database => {
 };
 export const connectionMock = () => ({ getDb: db, closeDb: () => {}, getDbPath: () => ':memory:' });
 
-/** Every model call; `script` answers them in order, then the model writes nothing. */
-export const model = { calls: [] as Array<{ forceReply?: boolean }>, script: [] as Array<{ content?: string; toolCalls?: ToolCall[] }> };
+/** Every model call; `script` answers them in order (`during` runs while that call is out), then the model writes nothing. */
+export const model = { calls: [] as Array<{ forceReply?: boolean }>, script: [] as Array<{ content?: string; toolCalls?: ToolCall[]; during?: () => void }> };
 export const modelMock = (orig: object) => ({
   ...orig, getContextWindow: () => 200000,
   callModel: async (p: { forceReply?: boolean }) => {
     model.calls.push(p);
     const next = model.script.shift() ?? {};
+    next.during?.();
     const toolCalls = next.toolCalls ?? [];
     return { content: next.content ?? '', toolCalls, inputTokens: 1, outputTokens: 1, stopReason: toolCalls.length ? 'tool_use' : 'end_turn' };
   },
