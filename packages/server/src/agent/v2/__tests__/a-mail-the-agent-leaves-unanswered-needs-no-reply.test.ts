@@ -69,5 +69,6 @@ describe('a mail the agent leaves unanswered needs no reply', () => {
     await runV2Turn(AGENT);
     expect(forcedCalls()).toBe(1);
     expect(toldToWrite()).toBe(true);
+    expect(request(), 'still owed: served again').toBe('open');
   });
 });

@@ -9,7 +9,7 @@ import { vi } from 'vitest';
 import { runMigrations } from '../../../db/migrations.js';
 import { insertMessage } from '../../../memory/message-store.js';
 import { claimAsk, stampClaimingTurn, openDelegationJoin } from '../../../work/store.js';
-import { newestPutBack, recordPiecesShown, settleAsksAtTurnFinalize } from '../../../work/ask-settlement.js';
+import { MAX_ASK_RE_SERVES, newestPutBack, recordPiecesShown, settleAsksAtTurnFinalize } from '../../../work/ask-settlement.js';
 import { deliverA2AMessage } from '../../a2a-transport.js';
 import { freshReplyDb, imessage, testDb, AGENT, PERSON } from '../../v2/__tests__/helpers/reply-sender.js';
 import { turnRow } from '../../v2/__tests__/helpers/live-turn.js';
@@ -56,15 +56,17 @@ export async function helperAnswers(payload: string, thread = THREAD, attachment
   if (!r.delivered) throw new Error('the helper\'s answer was not delivered');
 }
 
-/** A turn serves the request once its answer is back, is shown the pieces, and says nothing, its required reply
- *  empty too: A stands the request down and the Dojo relays the pieces (after commit, so this waits for it). */
+/** Each turn serving the request once its answer is back is shown the pieces and says nothing, its required reply
+ *  empty too, until the one counter stands it down and the Dojo relays the pieces (after commit, so this waits for it). */
 export async function agentStaysSilent(turn = 2): Promise<void> {
-  turnRow(AGENT, turn, null);
-  claimAsk(ASK, AGENT);
-  stampClaimingTurn(ASK, turn);
-  const putBack = newestPutBack(ASK);
-  if (putBack) recordPiecesShown(ASK, AGENT, turn, putBack.id);
-  settleAsksAtTurnFinalize({ agentId: AGENT, turnNumber: turn, forcedEmpty: true });
+  for (let t = turn; t <= turn + MAX_ASK_RE_SERVES && requestState() === 'open'; t++) {
+    turnRow(AGENT, t, null);
+    claimAsk(ASK, AGENT);
+    stampClaimingTurn(ASK, t);
+    const putBack = newestPutBack(ASK);
+    if (putBack) recordPiecesShown(ASK, AGENT, t, putBack.id);
+    settleAsksAtTurnFinalize({ agentId: AGENT, turnNumber: t });
+  }
   await vi.dynamicImportSettled();
   for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
 }

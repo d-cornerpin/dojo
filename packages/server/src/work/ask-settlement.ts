@@ -118,9 +118,9 @@ export interface SettlementContext extends TurnEnd {
 }
 
 /** How the turn ended, beyond its exit word: the provider's reset it met, paid calls before it, the task it parked
- *  its job on, whether it was started from a parked job, and whether its required reply came back with nothing. */
+ *  its job on, and whether it was started from a parked job. */
 export interface TurnEnd {
-  retryAt?: number | null; paidBeforeLimit?: boolean; parkedTask?: string | null; jobTurn?: boolean; forcedEmpty?: boolean;
+  retryAt?: number | null; paidBeforeLimit?: boolean; parkedTask?: string | null; jobTurn?: boolean;
   /** The request may end with no reply (`silenceIsAnAnswer`): the model's silence settles it. */
   silenceAllowed?: boolean;
 }
@@ -669,8 +669,6 @@ export function settleAsk(workId: string, ctx: SettlementContext): AskSettlement
     const r = transition(workId, { to: 'abandoned', by: 'agent', actorId, expectedState: ask.state, reason: why });
     return r.kind === 'applied' ? out('closed', why) : out('unchanged', `settle refused: ${r.kind}`);
   }
-  // The required reply said nothing to the person: held now, the owner told once on the request's own record.
-  if (ctx.forcedEmpty) return standDownReServe(ask, ctx, actorId, reServesSpent(workId, 'silence'), out);
   // Who ended the turn decides which count moves and when it is served again (the exit table).
   const exit = turnExitReason(ask.agent_id, ctx.turnNumber);
   const cause = handBackCauseOf(exit, ctx);

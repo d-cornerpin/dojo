@@ -1,6 +1,6 @@
 // Another Dojo box writing over a human channel looks like a person, but its message never gets the must-answer
 // call, and the agent's silence to it is an allowed answer: the request closes, nothing is owed, served again or
-// carded. A turn cut on it is handed back as usual; a real person's request still gets the call and the card.
+// carded. A turn cut on it is handed back as usual; a real person's request still gets the call and is served again.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 vi.mock('../../../db/connection.js', async () => (await import('./helpers/reply-sender.js')).connectionMock());
@@ -31,7 +31,7 @@ async function silentTurn(counterpartyIsAgentSender: boolean, exit = 'no_reply_i
   const armed = await forcedReplyDue(turnCtx, { agentId: AGENT, turnNumber: 1, latestUserSource: 'text', counterpartyIsAgentSender });
   testDb().prepare(`INSERT INTO turns (agent_id, turn_number, started_at, ended_at, exit_reason, answered)
     VALUES (?, 1, datetime('now'), datetime('now'), ?, 0)`).run(AGENT, exit);
-  settleAsksAtTurnFinalize({ agentId: AGENT, turnNumber: 1, forcedEmpty: armed, silenceAllowed: counterpartyIsAgentSender });
+  settleAsksAtTurnFinalize({ agentId: AGENT, turnNumber: 1, silenceAllowed: counterpartyIsAgentSender });
   return armed;
 }
 
@@ -65,8 +65,9 @@ describe('a peer box is never made to answer and never carded', () => {
     expect(ask().due).not.toBeNull();
   });
 
-  it('CONTROL: the same silent turn on a real person\'s message makes the call, and its empty answer is carded', async () => {
+  it('CONTROL: the same silent turn on a real person\'s message makes the call, and its empty answer is served again', async () => {
     expect(await silentTurn(false)).toBe(true);
-    expect(cards()).toBe(1);
+    expect(ask().state).toBe('open');
+    expect(cards()).toBe(0);
   });
 });
