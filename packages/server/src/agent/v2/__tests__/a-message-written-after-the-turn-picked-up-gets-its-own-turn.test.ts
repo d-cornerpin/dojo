@@ -45,6 +45,8 @@ vi.mock('../../../logger.js', () => ({
 import { runV2Turn } from '../loop.js';
 import { runMigrations } from '../../../db/migrations.js';
 import { submitUserMessage } from '../../../gateway/routes/chat.js';
+import { getRecentMessages, newestMessageSeq } from '../../../memory/store.js';
+import { insertMessage } from '../../../memory/message-store.js';
 
 const AGENT = 'agent-desk';
 const FIRST = 'Ten kite-flying tips, please.';
@@ -105,5 +107,28 @@ describe('a message written after the turn picked up gets its own turn', () => {
     oneCall('I ended the helper and handed the job to a new one.');
     await runV2Turn(AGENT);
     expect(ask(SECOND).state).toBe('done');
+  });
+
+  it('a message stored during the final reply call costs that turn no further call and is answered next', async () => {
+    expect((await submitUserMessage(AGENT, FIRST)).ok).toBe(true);
+    oneCall('Here are ten kite-flying tips.', () => submitUserMessage(AGENT, SECOND));
+    await runV2Turn(AGENT);
+    expect(callModelSpy.mock.calls.length, 'the reply was final, so no steer round follows').toBe(1);
+    expect(ask(SECOND)).toEqual({ state: 'open', served: null });
+
+    oneCall('I ended the helper and handed the job to a new one.');
+    await runV2Turn(AGENT);
+    expect(ask(SECOND).state).toBe('done');
+  });
+
+  it('the view hides a person row stored after pick-up and keeps a later assistant row', async () => {
+    expect((await submitUserMessage(AGENT, FIRST)).ok).toBe(true);
+    const pickupSeq = newestMessageSeq(AGENT)!;
+    expect((await submitUserMessage(AGENT, SECOND)).ok).toBe(true);
+    insertMessage({ agentId: AGENT, role: 'assistant', content: 'Working on the tips.' });
+    const view = getRecentMessages(AGENT, 50, pickupSeq).map((m) => m.content);
+    expect(view).toContain(FIRST);
+    expect(view).not.toContain(SECOND);
+    expect(view).toContain('Working on the tips.');
   });
 });
