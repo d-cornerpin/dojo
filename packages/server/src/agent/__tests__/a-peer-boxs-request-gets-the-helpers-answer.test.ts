@@ -38,7 +38,7 @@ describe('a peer box\'s request gets the helper\'s answer', () => {
     expect(requestState()).toBe('done');
   });
 
-  it('a mail sender the agent leaves unanswered is sent nothing by the Dojo', async () => {
+  it('a request where silence is allowed, not from a peer box, gets no relay', async () => {
     await silentAfterTheAnswer(false);
     expect(requestState()).toBe('abandoned');
     await vi.dynamicImportSettled();

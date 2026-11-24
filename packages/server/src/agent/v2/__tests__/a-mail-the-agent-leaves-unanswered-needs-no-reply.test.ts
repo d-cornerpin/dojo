@@ -1,7 +1,8 @@
 // Answering mail is the agent's choice: a mail from an approved sender (an automatic reply among them) that the agent
 // reads for a while and leaves unanswered gets no start-line prompt or hold, no must-answer call, no card, no email, no
 // "do not do this" mark and no later turn; so does the owner's confirmed mail that only copies the agent. His confirmed
-// mail to the agent alone stays owed like his texts. Driven through the real mail record and the real turn entry.
+// mail to the agent alone stays owed like his texts, with no start line (it cannot reach him by mail).
+// Driven through the real mail record and the real turn entry.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 vi.mock('../../../db/connection.js', async () => (await import('./helpers/scripted-turn.js')).connectionMock());
@@ -87,9 +88,11 @@ describe('a mail the agent leaves unanswered needs no reply', () => {
     expect(request()).toBe('abandoned');
   });
 
-  it('the owner\'s confirmed mail to the agent alone is owed: made to answer, then held with a card that says "you"', async () => {
+  it('the owner\'s confirmed mail to the agent alone, left past 30 seconds: no start-line prompt, made to answer, then held with a card that says "you"', async () => {
     await mailArrives(OWNER, 'Can you book the room?', { state: 'confirmed', words: 'Can you book the room?', reread: true });
+    model.script.push({ toolCalls: [read(1)], during: () => { skew = 31_000; } }, { toolCalls: [read(2)] });
     await runV2Turn(AGENT);
+    expect(toldToSayOnIt()).toBe(false);
     expect(forcedCalls()).toBe(1);
     expect(toldToWrite()).toBe(true);
     expect(request()).toBe('blocked');
