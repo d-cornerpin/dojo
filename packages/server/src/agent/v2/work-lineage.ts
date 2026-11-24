@@ -1,22 +1,22 @@
 // Is the work a message is about still open? One reader for the serve boundary (counterparty.ts) and the
 // approval decision (approval-decision.ts); an ask is the `work` row `ask:<messageId>`, spent once terminal.
 import { getDb } from '../../db/connection.js';
-import { abandonedBySql, askIdForMessage, type WorkState } from '../../work/store.js';
+import { abandonedBySql, askIdForMessage, SETTLED_BY_SILENCE, type WorkState } from '../../work/store.js';
 import { taskScope, STATE_TO_STATUS_SQL } from '../../work/tracker-view.js';
 import { isTerminalTaskStatus } from '../tool-helpers.js';
 import type { TurnRoot } from '../turn-context.js';
 
 export interface Spent { reason: string; state: string }
 
-export type Standing = 'live' | 'answered' | 'called_off' | 'ended' | 'failed';
+export type Standing = 'live' | 'answered' | 'called_off' | 'ended' | 'left' | 'failed';
 
-/** Is the work still open, and if not how it ended: called off by the owner, ended by anyone else (abandoned), or
- *  failed (it ended without reaching the person). The one reader for every view and push. */
+/** Is the work still open, and if not how it ended: called off by the owner, left unanswered by the agent where silence
+ *  is an answer, ended by anyone else (abandoned), or failed (it ended without reaching the person). The one reader. */
 export function standing(workId: string): Standing | null {
-  const r = getDb().prepare(`SELECT w.state, ${abandonedBySql('w', 'owner')} AS his FROM work w WHERE w.id = ?`)
-    .get(workId) as { state: WorkState; his: number } | undefined;
+  const r = getDb().prepare(`SELECT w.state, ${abandonedBySql('w', 'owner')} AS his, w.notes IS ? AS left FROM work w WHERE w.id = ?`)
+    .get(SETTLED_BY_SILENCE, workId) as { state: WorkState; his: number; left: number } | undefined;
   return !r ? null : r.state === 'done' ? 'answered' : r.state === 'failed' ? 'failed'
-    : r.state === 'abandoned' ? (r.his ? 'called_off' : 'ended') : 'live';
+    : r.state === 'abandoned' ? (r.his ? 'called_off' : r.left ? 'left' : 'ended') : 'live';
 }
 
 export function spentRun(runId: string): Spent | null {

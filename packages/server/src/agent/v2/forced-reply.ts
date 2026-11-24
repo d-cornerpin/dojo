@@ -10,10 +10,9 @@ import { turnParkedTheJob } from './engine-exit.js';
 import { advance } from './state.js';
 import { userWords, type TurnAddress } from './turn-address.js';
 
-/** May this request end with no reply: another Dojo box (two boxes made to answer each other never stop), or mail,
- *  which the agent answers by choice unless it is the owner's own words his mail provider confirmed. */
+/** May this request end with no reply: a peer box (two boxes made to answer each other never stop), or mail, unless the owner's own confirmed words to the agent alone. */
 export const silenceIsAnAnswer = (inboundChannel: string | null, address: TurnAddress | undefined, peerBox: boolean): boolean =>
-  peerBox || (inboundChannel === 'email' && address?.isOwner !== true);
+  peerBox || (inboundChannel === 'email' && (address?.isOwner !== true || address.inboundContext?.chatType === 'group'));
 
 /** A live call (voice, phone) and a request that may end with no reply are never given the must-answer call. */
 export const replyCanBeRequired = (latestUserSource: string | null, inboundChannel: string | null, address: TurnAddress | undefined, peerBox: boolean): boolean =>

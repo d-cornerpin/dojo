@@ -1,7 +1,8 @@
 // Answering mail is the agent's choice: a mail from an approved sender (an automatic reply among them) that the agent
-// leaves unanswered gets no must-answer call, no card, no email and no later turn. The owner's own mail that his
-// provider confirmed stays owed like his texts. Driven through the real mail record and the real turn entry.
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+// reads for a while and leaves unanswered gets no start-line prompt or hold, no must-answer call, no card, no email, no
+// "do not do this" mark and no later turn; so does the owner's confirmed mail that only copies the agent. His confirmed
+// mail to the agent alone stays owed like his texts. Driven through the real mail record and the real turn entry.
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 vi.mock('../../../db/connection.js', async () => (await import('./helpers/scripted-turn.js')).connectionMock());
 vi.mock('../../model.js', async (orig) => (await import('./helpers/scripted-turn.js')).modelMock(await orig()));
@@ -19,17 +20,19 @@ import { dueOf, personsWaiting } from '../owed.js';
 import { recordMail } from '../../../services/mail-record.js';
 import type { MailItem } from '../../../services/mail-watcher.js';
 import type { OwnerEmailOutcome } from '../../../services/mail-owner-intake.js';
-import { AGENT, cards, db, forcedCalls, freshDesk, model } from './helpers/scripted-turn.js';
+import { LabelFacts } from '../../../memory/row-label.js';
+import { AGENT, cards, db, forcedCalls, freshDesk, model, toolsRun } from './helpers/scripted-turn.js';
 
 const OWNER = 'owner@example.com';
 const VIEW = { id: 'ms-agent', kind: 'agent' as const, email: 'agent@example.com', enabled: true, connected: true, watchEmail: true, services: { outlook: true } };
 
 /** One mail to the agent's mailbox from `from`, recorded as the watcher records it. */
-async function mailArrives(from: string, subject: string, owner: OwnerEmailOutcome = { state: 'none' }): Promise<void> {
+async function mailArrives(from: string, subject: string, owner: OwnerEmailOutcome = { state: 'none' }, placement: 'to' | 'cc' = 'to'): Promise<void> {
   const mail: MailItem = {
     id: `mail-${subject.length}`, threadRoot: `thread-${subject.length}`, from: `Someone <${from}>`, fromAddr: from, subject,
     date: '2026-11-20', snippet: 'I am away from the office until Monday.', receivedAt: Date.now(),
-    addressing: { to: [{ address: VIEW.email }], cc: [], placement: 'to', authenticationResults: [] } as never,
+    addressing: { to: placement === 'to' ? [{ address: VIEW.email }] : [{ address: 'pat@example.com' }], cc: placement === 'cc' ? [{ address: VIEW.email }] : [],
+      placement, authenticationResults: [] } as never,
     owner: async () => owner,
   };
   expect(await recordMail({ name: 'outlook', company: 'Microsoft' }, VIEW, mail)).toBe('wakes');
@@ -37,9 +40,16 @@ async function mailArrives(from: string, subject: string, owner: OwnerEmailOutco
 const emails = (): number => (db().prepare("SELECT COUNT(*) AS n FROM deliveries WHERE channel = 'email'").get() as { n: number }).n;
 const request = (): string => (db().prepare("SELECT state FROM work WHERE kind = 'ask'").get() as { state: string }).state;
 const toldToWrite = (): boolean => db().prepare("SELECT 1 FROM messages WHERE content LIKE '%Write it now%'").get() !== undefined;
+const toldToSayOnIt = (): boolean => db().prepare("SELECT 1 FROM messages WHERE content LIKE '%has not heard anything from you yet%'").get() !== undefined;
+const read = (n: number) => ({ id: `c-${n}`, name: 'outlook_read', arguments: { message_id: `mail-${n}` } });
+let skew = 0;
+const realNow = Date.now.bind(Date);
+afterEach(() => vi.restoreAllMocks());
 
 beforeEach(() => {
   freshDesk(runMigrations);
+  skew = 0;
+  vi.spyOn(Date, 'now').mockImplementation(() => realNow() + skew);
   db().prepare("INSERT INTO microsoft_accounts (id, kind, position, email, connected, watch_email, send_email) VALUES (?, 'agent', 0, ?, 1, 1, 1)").run(VIEW.id, VIEW.email);
   db().prepare('INSERT INTO config (key, value) VALUES (?, ?)')
     .run(`outlook_approved_senders_${VIEW.id}`, JSON.stringify([{ address: OWNER, name: 'Owner' }, { address: 'pat@example.com', name: 'Pat' }]));
@@ -50,10 +60,13 @@ describe('a mail the agent leaves unanswered needs no reply', () => {
     ['an approved sender', 'pat@example.com', 'Lunch next week?'],
     ['an automatic reply from the owner\'s own address', OWNER, 'Automatic reply: Tomorrow brief'],
   ] as const) {
-    it(`${who}: no must-answer call, no card, no email, and no later turn`, async () => {
-      await mailArrives(from, subject);
+    it(`${who}: read past 30 seconds, then left: no prompt, hold or must-answer call, no card, no email, no later turn`, async () => {
+      await mailArrives(from, subject, from === OWNER ? { state: 'unconfirmed', reason: 'check_failed' } : { state: 'none' });
+      model.script.push({ toolCalls: [read(1)], during: () => { skew = 31_000; } }, { toolCalls: [read(2)] }, { toolCalls: [read(3)] });
       await runV2Turn(AGENT);
-      expect(model.calls, 'one call, no silent retry').toHaveLength(1);
+      expect(toolsRun, 'every read ran: nothing was held for a start line').toHaveLength(3);
+      expect(toldToSayOnIt()).toBe(false);
+      expect(model.calls, 'no silent retry after the empty answer').toHaveLength(4);
       expect(forcedCalls()).toBe(0);
       expect(toldToWrite()).toBe(false);
       expect(cards()).toEqual([]);
@@ -61,14 +74,25 @@ describe('a mail the agent leaves unanswered needs no reply', () => {
       expect(request()).toBe('abandoned');
       expect(dueOf(AGENT), 'nothing wakes the agent for it again').toEqual({ now: false, next: null });
       expect(personsWaiting(AGENT)).toBe(0);
+      const root = (db().prepare("SELECT root_id FROM work WHERE kind = 'ask'").get() as { root_id: string }).root_id;
+      expect(new LabelFacts(AGENT).mark({ id: root, role: 'user' } as never), 'no "ended: do not do this" mark').toBe('');
     });
   }
 
-  it('the owner\'s own mail that his provider confirmed still gets the must-answer call', async () => {
+  it('the owner\'s confirmed mail that only copies the agent is its choice too', async () => {
+    await mailArrives(OWNER, 'Notes from today', { state: 'confirmed', words: 'Notes from today, for the record.', reread: true }, 'cc');
+    await runV2Turn(AGENT);
+    expect(forcedCalls()).toBe(0);
+    expect(cards()).toEqual([]);
+    expect(request()).toBe('abandoned');
+  });
+
+  it('the owner\'s confirmed mail to the agent alone is owed: made to answer, then held with a card that says "you"', async () => {
     await mailArrives(OWNER, 'Can you book the room?', { state: 'confirmed', words: 'Can you book the room?', reread: true });
     await runV2Turn(AGENT);
     expect(forcedCalls()).toBe(1);
     expect(toldToWrite()).toBe(true);
-    expect(request(), 'still owed: served again').toBe('open');
+    expect(request()).toBe('blocked');
+    expect(cards()).toEqual([expect.stringContaining('Desk stopped trying to answer you about "Can you book the room?": it wrote no answer, even when asked once more.')]);
   });
 });

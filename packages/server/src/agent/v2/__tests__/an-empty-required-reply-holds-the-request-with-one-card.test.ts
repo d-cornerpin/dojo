@@ -1,5 +1,5 @@
-// A request the agent keeps leaving unanswered, even when made to answer, is served again until the one counter's
-// limit, then held with one card that names who asked, what about, and why it stopped; no further turn is spent.
+// A request the agent leaves unanswered even when made to answer is held at once, with one card that names who asked,
+// what about, and that it was asked once more; no further turn is spent until the person writes again.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 vi.mock('../../../db/connection.js', async () => (await import('./helpers/scripted-turn.js')).connectionMock());
@@ -15,28 +15,27 @@ vi.mock('../../../logger.js', async () => (await import('./helpers/scripted-turn
 import { runV2Turn } from '../loop.js';
 import { runMigrations } from '../../../db/migrations.js';
 import { submitUserMessage } from '../../../gateway/routes/chat.js';
-import { MAX_ASK_RE_SERVES } from '../../../work/ask-settlement.js';
 import { dueOf } from '../owed.js';
 import { AGENT, cards, db, forcedCalls, freshDesk } from './helpers/scripted-turn.js';
 
-const request = (): string => (db().prepare("SELECT state FROM work WHERE kind = 'ask'").get() as { state: string }).state;
-
 beforeEach(() => freshDesk(runMigrations));
 
-describe('a request ignored to the limit ends in one card that says why', () => {
-  it('each serve is made to answer and writes nothing; the last holds it and tells the owner once, plainly', async () => {
+const request = (): string => (db().prepare("SELECT state FROM work WHERE kind = 'ask' ORDER BY rowid").get() as { state: string }).state;
+
+describe('an empty required reply holds the request with one card', () => {
+  it('made to answer, it writes nothing: held at once, the owner told once, plainly; the next message tries again', async () => {
     expect((await submitUserMessage(AGENT, 'Which of the three quotes should I take?')).ok).toBe(true);
     db().prepare("UPDATE work SET title = 'Pick one of the three quotes' WHERE kind = 'ask'").run();
-    for (let serve = 1; serve <= MAX_ASK_RE_SERVES + 1; serve++) {
-      expect(request(), `serve ${serve} finds it waiting`).toBe('open');
-      await runV2Turn(AGENT);
-      expect(forcedCalls(), `serve ${serve} was made to answer`).toBe(serve);
-    }
+    await runV2Turn(AGENT);
+    expect(forcedCalls()).toBe(1);
     expect(request()).toBe('blocked');
-    expect(cards()).toEqual([expect.stringContaining(
-      'Desk stopped trying to answer you about "Pick one of the three quotes" after 4 tries: it wrote no answer any of those times.',
-    )]);
+    expect(cards()).toEqual([expect.stringContaining('Desk stopped trying to answer you about "Pick one of the three quotes": '
+      + 'it wrote no answer, even when asked once more. It tries again on the next message in that conversation.')]);
     expect(cards()[0]).not.toContain('[');
     expect(dueOf(AGENT), 'no further turn is spent on it').toEqual({ now: false, next: null });
+    expect((await submitUserMessage(AGENT, 'Hello?')).ok).toBe(true);
+    for (let turn = 0; turn < 3 && dueOf(AGENT).now; turn++) await runV2Turn(AGENT);
+    expect(request(), 'served again, and held again').toBe('blocked');
+    expect(cards().filter((c) => c.includes('three quotes')), 'no second card about it').toHaveLength(1);
   });
 });

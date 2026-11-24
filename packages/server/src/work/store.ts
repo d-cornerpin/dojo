@@ -426,6 +426,8 @@ export function firstServedAt(workId: string): number | null {
     .get(workId) as { at: number | null }).at;
 }
 
+export const SETTLED_BY_SILENCE = 'settled by silence';   // the note on a request left unanswered where silence is an answer
+
 /** SQL: row `w` was moved to abandoned by `by` (owner, scheduler, ...), by its own record. */
 export const abandonedBySql = (w: string, by: string): string => `EXISTS (SELECT 1 FROM work_events e WHERE e.work_id = ${w}.id
   AND e.kind = 'transition' AND json_extract(e.payload, '$.to') = 'abandoned' AND json_extract(e.payload, '$.by') = '${by}')`;
