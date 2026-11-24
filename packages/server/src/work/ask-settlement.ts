@@ -339,7 +339,7 @@ function recordReServe(workId: string, attempt: number, cause: HandBackCause, wh
 
 function standDownReServe(
   ask: AskRow, ctx: Pick<SettlementContext, 'agentId' | 'turnNumber'>, actorId: string, spent: number,
-  out: (v: AskSettlementVerdict, d: string, id?: string | null) => AskSettlementOutcome,
+  out: (v: AskSettlementVerdict, d: string, id?: string | null) => AskSettlementOutcome, cause: HandBackCause = 'silence',
 ): AskSettlementOutcome {
   const reason = `re-serve stood down after ${spent + 1} ${spent === 0 ? 'serve' : 'serves'}: turn ${ctx.turnNumber ?? '?'} finalized `
     + 'without delivering an answer. The ask is NOT answered and is '
@@ -355,7 +355,7 @@ function standDownReServe(
     const putBack = newestPutBack(ask.id);
     afterCommit(() => void import('../agent/a2a-transport.js').then((m) => m.relayPiecesWhole(ask.id, putBack?.kind ?? 'compile', putBack?.evidence ?? null))
       .catch((err: unknown) => logger.warn('the stood-down request\'s pieces were not relayed', { workId: ask.id, error: String(err) })));
-  } else tellOwnerStoodDown(ask, ctx.turnNumber, spent + 1);
+  } else tellOwnerStoodDown(ask, ctx.turnNumber, spent + 1, cause);
   // `warn`: the bound working, not a fault, but a person is unanswered; `reServesSpent`'s fault path must
   // never log quieter. Pinned by `work/__tests__/the-stand-down-is-the-bound-working-not-a-fault.test.ts`.
   logger.warn('ask re-serve bound reached: the agent did not answer within its serve budget, so the ask is now HELD owed and will stop being re-served', {
@@ -365,19 +365,23 @@ function standDownReServe(
   return out('held', reason);
 }
 
-/** The owner is told once, on the request's own record, that the agent stopped trying it. */
-function tellOwnerStoodDown(ask: AskRow, turnNumber: number | null, tries: number): void {
+const STOOD_DOWN_WHY: Partial<Record<HandBackCause, string>> = { cut: 'its turn was cut short each time', crash: 'its turn failed each time' };
+
+/** The owner is told once, on the request's own record, that the agent stopped trying it: who, what about, and why. */
+function tellOwnerStoodDown(ask: AskRow, turnNumber: number | null, tries: number, cause: HandBackCause): void {
   if (getDb().prepare(`SELECT 1 FROM work_events WHERE work_id = ? AND kind = 'floor_ghosted'
     AND json_extract(payload, '$.floor') = 'request-stood-down'`).get(ask.id)) return;
   const r = getDb().prepare(
-    `SELECT a.name AS agent, m.content AS content, c.counterparty_name AS who FROM agents a
-       LEFT JOIN messages m ON m.id = ? AND m.agent_id = a.id LEFT JOIN conversations c ON c.id = ? WHERE a.id = ?`,
-  ).get(ask.root_id, ask.conversation_id, ask.agent_id) as { agent: string; content: string | null; who: string | null } | undefined;
-  const who = r?.who ?? 'the person';
+    `SELECT a.name AS agent, NULLIF(w.title, w.id) AS title, json_extract(m.inbound_meta, '$.emailSubject') AS subject,
+            CASE c.counterparty_id WHEN 'owner' THEN 'you' ELSE COALESCE(c.counterparty_name, c.counterparty_id) END AS who
+       FROM agents a JOIN work w ON w.id = ? LEFT JOIN messages m ON m.id = w.root_id LEFT JOIN conversations c ON c.id = w.conversation_id
+      WHERE a.id = ?`,
+  ).get(ask.id, ask.agent_id) as { agent: string; title: string | null; subject: string | null; who: string | null } | undefined;
+  const about = r?.title ?? r?.subject;
   recordFloorGhost({
     agentId: ask.agent_id, turnNumber, floor: 'request-stood-down', workId: ask.id, attempts: tries,
-    ownerLine: `${r?.agent ?? ask.agent_id} could not answer ${who}'s message ("${(r?.content ?? '').slice(0, 80)}") after ${tries} ${tries === 1 ? 'try' : 'tries'}, `
-      + `so it has stopped trying. It answers when ${who} writes again.`,
+    ownerLine: `${r?.agent ?? ask.agent_id} stopped trying to answer ${r?.who ?? 'a person'}${about ? ` about "${about}"` : ''} after ${tries} tries: `
+      + `${STOOD_DOWN_WHY[cause] ?? 'it wrote no answer any of those times'}. It tries again on the next message in that conversation.`,
   }, { broadcast });
 }
 
@@ -392,7 +396,7 @@ export function handBackAsk(workId: string, p: { agentId: string; turnNumber: nu
   const counted = p.cause !== 'wait' && p.cause !== 'free';
   const spent = counted ? reServesSpent(workId, group) : 0;
   const bound = group === 'silence' ? MAX_ASK_RE_SERVES : MAX_ENGINE_HAND_BACKS;
-  if (counted && spent >= bound) return standDownReServe(ask, { agentId: p.agentId, turnNumber: p.turnNumber }, p.actorId, spent, out);
+  if (counted && spent >= bound) return standDownReServe(ask, { agentId: p.agentId, turnNumber: p.turnNumber }, p.actorId, spent, out, p.cause);
   if (ask.state !== 'open') {
     const reason = counted ? `${p.reason} (serve ${spent + 2} of ${bound + 1})` : p.reason;
     const r = transition(workId, { to: 'open', by: 'agent', actorId: p.actorId, expectedState: ask.state, reason });
