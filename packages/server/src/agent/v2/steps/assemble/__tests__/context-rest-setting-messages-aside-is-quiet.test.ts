@@ -41,7 +41,7 @@ vi.mock('../../../../../prompt/registry/assembler.js', async (importOriginal) =>
 
 function turnCtxFor(): AssembleContext['turnCtx'] {
   return {
-    agentId: FXID.n4, conversationId: 'conv-1', lastAssembledAtIso: null, 
+    agentId: FXID.n4, conversationId: 'conv-1',
     freshTailDropWarned: false, startAckSteerRequested: false, 
     startAckSteersInjected: 0, startAckSteerInjectedAtLoop: 0, inboundClassifiedAsWork: false,
   } as unknown as AssembleContext['turnCtx'];

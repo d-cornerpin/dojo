@@ -94,16 +94,16 @@ export function rowToMessage(row: MessageRow): Message {
 }
 
 
-/** The newest `count` rows for an agent, oldest-first, above the session boundary; `turnCutoff` drops user
- *  rows that arrived after the turn started. `@boundary` and `@cutoff` are TEXT and converted at the
- *  comparison: unwrapped, `<integer> >= '<datetime>'` is false for every row and the tail comes back empty. */
-export function getRecentMessages(agentId: string, count: number, turnCutoff?: string): Message[] {
+/** The newest `count` rows for an agent, oldest-first, above the session boundary; `pickupSeq` drops user
+ *  rows that arrived after the turn picked up. `@boundary` is TEXT and converted at the comparison:
+ *  unwrapped, `<integer> >= '<datetime>'` is false for every row and the tail comes back empty. */
+export function getRecentMessages(agentId: string, count: number, pickupSeq?: number): Message[] {
   const db = getDb();
   const sessionBoundary = sessionBoundaryText(agentId);
   const params: Record<string, unknown> = { agentId, count };
   const clauses = ['agent_id = @agentId'];
   if (sessionBoundary) { clauses.push('created_at >= (unixepoch(@boundary) * 1000)'); params.boundary = sessionBoundary; }
-  if (turnCutoff) { clauses.push("NOT (role = 'user' AND created_at > (unixepoch(@cutoff) * 1000))"); params.cutoff = turnCutoff; }
+  if (pickupSeq != null) { clauses.push("NOT (role = 'user' AND seq > @pickupSeq)"); params.pickupSeq = pickupSeq; }
 
   const rows = db.prepare(`
     SELECT * FROM (
@@ -114,6 +114,11 @@ export function getRecentMessages(agentId: string, count: number, turnCutoff?: s
   `).all(params) as MessageRow[];
   return rows.map(rowToMessage);
 }
+
+/** The newest message row of `agentId`, or of every agent when none is named (null: no row yet). */
+export const newestMessageSeq = (agentId?: string): number | null => ((agentId
+  ? getDb().prepare('SELECT MAX(seq) AS s FROM messages WHERE agent_id = ?').get(agentId)
+  : getDb().prepare('SELECT MAX(seq) AS s FROM messages').get()) as { s: number | null }).s;
 
 /** A conversation row: inbound from agents or a person, or an own row of a conversation turn (partial index 218). */
 const CONVERSATION_ROW = "((role = 'user' AND lane IN ('a2a', 'owner')) OR subject_kind IN ('conv', 'a2a_thread'))";

@@ -113,7 +113,7 @@ function freshState(over: Partial<AgentTurnState> = {}): AgentTurnState {
 function ctxFor(over: Partial<PostCallClassifyContext> = {}): PostCallClassifyContext {
   return {
     agentId: AGENT,
-    turnCtx: { lastAssembledAtIso: new Date().toISOString(), conversationId: CONV, root: undefined },
+    turnCtx: { conversationId: CONV, root: undefined },
     turnNumber: TURN,
     db: db(),
     agent: { id: AGENT, name: FX.n4 },
@@ -148,6 +148,11 @@ function ctxFor(over: Partial<PostCallClassifyContext> = {}): PostCallClassifyCo
   } as unknown as PostCallClassifyContext;
 }
 
+// A reply that rides a tool call: after a final reply (no tool calls) the seam steers no round at all.
+const ctxRiding = (): PostCallClassifyContext => ctxFor({ result: {
+  content: null, toolCalls: [{ id: 'tc-1', name: 'file_read', arguments: {} }], inputTokens: 1, outputTokens: 1, stopReason: 'tool_use',
+} } as never);
+
 function scratchFor(over: Partial<PostCallScratch> = {}): PostCallScratch {
   return {
     persistedContent: null,
@@ -168,7 +173,7 @@ describe('§1 the owed-interrupt seam records the round it granted, by identity'
   it('the grant names the arrival rows, the loop, and that a reply had already landed', async () => {
     owedArrivals.current = [{ id: 'm-b', content: 'Never mind, forget the earbuds — one good podcast?' }];
     const out = await runOwedInterrupt(
-      freshState({ loopCount: 3 }), ctxFor(),
+      freshState({ loopCount: 3 }), ctxRiding(),
       scratchFor({ persistedContent: 'Darknet Diaries — true stories from the dark side of the internet.' }),
     );
     const grant = out.state.owedInterruptGrant as OwedInterruptGrant;
@@ -176,13 +181,13 @@ describe('§1 the owed-interrupt seam records the round it granted, by identity'
     expect(grant.atLoop).toBe(3);
     expect(grant.messageIds).toEqual(['m-b']);
     expect(grant.afterReply).toBe(true);
-    expect(out.directive).toBe('continue');   // the round really was bought
+    expect(out.directive).toBe('proceed');   // the riding tool calls run; the loop goes on through them
   });
 
   it('nothing owed → no grant at all (the record is never speculative)', async () => {
     owedArrivals.current = [];
     const out = await runOwedInterrupt(
-      freshState({ loopCount: 3 }), ctxFor(), scratchFor({ persistedContent: 'Here you go.' }),
+      freshState({ loopCount: 3 }), ctxRiding(), scratchFor({ persistedContent: 'Here you go.' }),
     );
     expect(out.state.owedInterruptGrant).toBeNull();
     expect(out.directive).toBe('proceed');
@@ -191,11 +196,11 @@ describe('§1 the owed-interrupt seam records the round it granted, by identity'
   it('CONTROL — one steer per turn: a latched seam grants nothing and writes nothing', async () => {
     owedArrivals.current = [{ id: 'm-b', content: 'and a podcast?' }];
     const first = await runOwedInterrupt(
-      freshState({ loopCount: 3 }), ctxFor(), scratchFor({ persistedContent: 'Answer.' }),
+      freshState({ loopCount: 3 }), ctxRiding(), scratchFor({ persistedContent: 'Answer.' }),
     );
     expect(steersFiled(first), 'the first pass files exactly one').toBe(1);
     const second = await runOwedInterrupt(
-      { ...first.state, loopCount: 4 } as AgentTurnState, ctxFor(), scratchFor({ persistedContent: 'More.' }),
+      { ...first.state, loopCount: 4 } as AgentTurnState, ctxRiding(), scratchFor({ persistedContent: 'More.' }),
     );
     expect(second.directive).toBe('proceed');
     expect(steersFiled(second), 'the latched seam files no second steer').toBe(1);
@@ -210,7 +215,7 @@ describe('§1 the owed-interrupt seam records the round it granted, by identity'
 describe('§2 the steer text', () => {
   const steer = async (): Promise<string> => {
     owedArrivals.current = [{ id: 'm-b', content: 'Never mind, forget the earbuds — one good podcast?' }];
-    const out = await runOwedInterrupt(freshState({ loopCount: 3 }), ctxFor(), scratchFor({ persistedContent: 'Answer.' }));
+    const out = await runOwedInterrupt(freshState({ loopCount: 3 }), ctxRiding(), scratchFor({ persistedContent: 'Answer.' }));
     return steerOf(out)!;
   };
 
@@ -218,7 +223,7 @@ describe('§2 the steer text', () => {
   it('T53: the re-prompt reaches the model on the QUEUE only, and stays on the record', async () => {
     owedArrivals.current = [{ id: 'm-b', content: 'Never mind, forget the earbuds — one good podcast?' }];
     const out = await runOwedInterrupt(
-      freshState({ loopCount: 3 }), ctxFor(), scratchFor({ persistedContent: 'Answer.' }),
+      freshState({ loopCount: 3 }), ctxRiding(), scratchFor({ persistedContent: 'Answer.' }),
     );
     const text = steerOf(out)!;
     // CHANNEL 1, the delivery, unchanged — including the sentence at the END of the text,
@@ -278,12 +283,12 @@ describe('§2 the steer text', () => {
 
   it('the seam still records its subjects for T25 — the eighth narrowing is not weakened', async () => {
     // The ask row does not exist in this fixture, so the recorder no-ops; what is asserted is
-    // that the call still happens on the granting pass and the step still buys the round.
+    // that the call still happens on the granting pass and the step lets the riding tool calls run.
     owedArrivals.current = [{ id: 'm-b', content: 'and a podcast?' }];
     const out = await runOwedInterrupt(
-      freshState({ loopCount: 3 }), ctxFor(), scratchFor({ persistedContent: 'Answer.' }),
+      freshState({ loopCount: 3 }), ctxRiding(), scratchFor({ persistedContent: 'Answer.' }),
     );
-    expect(out.directive).toBe('continue');
+    expect(out.directive).toBe('proceed');
   });
 });
 
