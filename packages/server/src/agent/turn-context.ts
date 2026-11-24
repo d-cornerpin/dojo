@@ -70,8 +70,7 @@ export interface TurnContext {
 
   deferredNoteId: string | null;
 
-  // The last message seq the newest build could read, stamped by assemble before it reads; null: no build yet.
-  lastAssembledSeq: number | null;
+  // The newest message row at pick-up: the turn's view and its answer cover rows at or below it, never later ones.
   pickupSeq: number | null;
   freshTailDropWarned: boolean;
 
@@ -139,7 +138,6 @@ export function openTurnContext(agentId: string): TurnContext {
     repeatGraceCalls: 2,
     deferredUserReplyWithTools: null,
     deferredNoteId: null,
-    lastAssembledSeq: null,
     pickupSeq: null,
     freshTailDropWarned: false,
     startAckSteerRequested: false,

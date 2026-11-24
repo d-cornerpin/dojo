@@ -56,16 +56,16 @@ function stripRecallEnvelope(content: string): string {
 
 // Memoised on turnBoundary: mid-turn tool iterations push the human row out of the window, so recomputing
 // would pick a different row each iteration and churn the prompt. No boundary outside a turn, so no memo.
-const perTurnRecallQuery = new Map<string, { boundary: string; query: string }>();
+const perTurnRecallQuery = new Map<string, { boundary: number; query: string }>();
 
 export function buildPerTurnRecallQuery(agentId: string): string {
   const boundary = turnBoundary.get(agentId);
-  if (boundary) {
+  if (boundary != null) {
     const memo = perTurnRecallQuery.get(agentId);
     if (memo && memo.boundary === boundary) return memo.query;
   }
   const query = deriveRecallQuery(agentId);
-  if (boundary) perTurnRecallQuery.set(agentId, { boundary, query });
+  if (boundary != null) perTurnRecallQuery.set(agentId, { boundary, query });
   return query;
 }
 

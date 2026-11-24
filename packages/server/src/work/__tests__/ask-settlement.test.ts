@@ -45,7 +45,7 @@ import {
 } from '../ask-settlement.js';
 import { reconcileOrphanedClaims } from '../orphaned-claims.js';
 import { insertMessage } from '../../memory/message-store.js';
-import { lastMessageSeq } from '../../memory/store.js';
+import { newestMessageSeq } from '../../memory/store.js';
 import { turnRow } from '../../agent/v2/__tests__/helpers/live-turn.js';
 import { assembledContextAsks } from '../../agent/v2/counterparty.js';
 import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
@@ -388,11 +388,11 @@ describe('invocation (b): the turn-finalize adjudicator', () => {
     expect(workFor('m-b3').state).toBe('done');
   });
 
-  it('OPEN-12: a row that arrived AFTER the final assembly is not in the set and keeps its own turn', () => {
+  it('OPEN-12: a row that arrived AFTER the turn picked up is not in the set and keeps its own turn', () => {
     insertMessage(ownerInbound({ id: 'm-in' }) as never);
-    const throughSeq = lastMessageSeq(AGENT)!;   // what the final build could read
-    insertMessage(ownerInbound({ id: 'm-late-arrival' }) as never);   // same second, after the read
-    const set = assembledContextAsks(AGENT, 'owner', throughSeq);
+    const pickupSeq = newestMessageSeq(AGENT)!;   // the turn picks up
+    insertMessage(ownerInbound({ id: 'm-late-arrival' }) as never);   // same second, after the pick-up
+    const set = assembledContextAsks(AGENT, 'owner', pickupSeq);
     expect(set.map((s) => s.workId)).toEqual([askIdForMessage('m-in')]);
     expect(workFor('m-late-arrival').state).toBe('open');
   });

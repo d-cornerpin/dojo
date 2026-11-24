@@ -63,14 +63,13 @@ const bagFor = (over: Record<string, unknown> = {}): Bag => ({
   startAckSteerRequested: false, 
   engineStartAckDeliveredThisTurn: false, startAckSteersInjected: 0,
   anyToolStartedThisTurn: false, toolPhaseEndedByRepeats: false,
-  lastAssembledSeq: null,
   ...over,
 });
 
 function ctxFor(over: Partial<TeardownContext> = {}, bag: Record<string, unknown> = {}): TeardownContext {
   return {
     agentId: AGENT, turnCtx: bagFor(bag) as never, turnNumber: TURN, db: db(),
-    chosenConvKey: 'dashboard:owner', chosenConversationId: CONV, lastAssembledSeq: null,
+    chosenConvKey: 'dashboard:owner', chosenConversationId: CONV,
     terminalAnswerRowId: null, triggerWorkId: null,
     toolPhaseEndedByRepeats: false,
     counterparty: {
