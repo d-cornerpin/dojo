@@ -121,7 +121,8 @@ export interface SettlementContext extends TurnEnd {
  *  its job on, whether it was started from a parked job, and whether its required reply came back with nothing. */
 export interface TurnEnd {
   retryAt?: number | null; paidBeforeLimit?: boolean; parkedTask?: string | null; jobTurn?: boolean; forcedEmpty?: boolean;
-  peerBox?: boolean;
+  /** The request may end with no reply (`silenceIsAnAnswer`): the model's silence settles it. */
+  silenceAllowed?: boolean;
 }
 
 interface AskRow {
@@ -660,10 +661,10 @@ export function settleAsk(workId: string, ctx: SettlementContext): AskSettlement
     return h.kind === 'applied' ? out('held', why) : out('unchanged', `hold refused: ${h.kind}`);
   }
   if (ask.state === 'open') return out('unchanged', 'already open and waiting');
-  if ((ctx.askedNothing === true || ctx.peerBox === true) && turnEndedInModelSilence(ask.agent_id, ctx.turnNumber)) {
-    // A helper's answer owed to a peer box's request is still sent (the answer only): it wins over the silence.
-    if (ctx.peerBox && (joinState(workId)?.landed ?? 0) > 0) return standDownReServe(ask, ctx, actorId, reServesSpent(workId, 'silence'), out);
-    const why = ctx.peerBox ? 'settled: the agent chose not to answer another Dojo box, and silence to a peer box is an allowed answer'
+  if ((ctx.askedNothing === true || ctx.silenceAllowed === true) && turnEndedInModelSilence(ask.agent_id, ctx.turnNumber)) {
+    // A helper's answer owed to such a request is still sent (the answer only): it wins over the silence.
+    if (ctx.silenceAllowed && (joinState(workId)?.landed ?? 0) > 0) return standDownReServe(ask, ctx, actorId, reServesSpent(workId, 'silence'), out);
+    const why = ctx.silenceAllowed ? 'settled: the agent chose not to answer, and silence is an allowed answer here (another Dojo box, or mail)'
       : 'settled: the message asked for nothing (it only declined or acknowledged) and the agent stayed silent';
     const r = transition(workId, { to: 'abandoned', by: 'agent', actorId, expectedState: ask.state, reason: why });
     return r.kind === 'applied' ? out('closed', why) : out('unchanged', `settle refused: ${r.kind}`);

@@ -24,7 +24,7 @@ describe('a peer box\'s request gets the helper\'s answer', () => {
     stampClaimingTurn(ASK, 2);
     recordPiecesShown(ASK, AGENT, 2, newestPutBack(ASK)!.id);
     testDb().prepare("INSERT INTO turns (agent_id, turn_number, answered, effectful_calls, exit_reason, ended_at) VALUES (?, 2, 0, 0, 'no_reply_intended', datetime('now'))").run(AGENT);
-    settleAsksAtTurnFinalize({ agentId: AGENT, turnNumber: 2, peerBox: true });
+    settleAsksAtTurnFinalize({ agentId: AGENT, turnNumber: 2, silenceAllowed: true });
     expect(requestState()).toBe('blocked');
     await vi.dynamicImportSettled();
     for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));

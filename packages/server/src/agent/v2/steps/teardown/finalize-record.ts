@@ -10,6 +10,7 @@ import { assembledContextAsks, recordEngineEventDeliveryFailure } from '../../co
 import { serveLater } from '../../serve-later.js';
 import { handBackCauseOf } from '../../../../work/exit-attribution.js';
 import { inboundAsksNothing } from '../../classifiers/inbound-routing.js';
+import { silenceIsAnAnswer } from '../../forced-reply.js';
 import {
   pauseDriveWorkWaitingOnOwner, stillClaimedWork, terminalDeliveryForTurn,
 } from '../../answered-edge.js';
@@ -84,7 +85,7 @@ export async function finalizeTurnRecord(
       parkedTask: turnParkedTheJob(agentId) ? turnCtx.jobParked : null, jobTurn: turnCtx.servedJob !== null,
       // The required call returned (a throw or a Stop leaves it pending), nothing cut the turn after it, no answer.
       forcedEmpty: turnCtx.forcedReplySpent && !turnCtx.forceReplyPending && state.engineCutExit === null && !answerRow,
-      peerBox: ctx.counterpartyIsAgentSender,
+      silenceAllowed: silenceIsAnAnswer(state.inboundChannel, turnCtx.address, ctx.counterpartyIsAgentSender),
     };
     const cause = handBackCauseOf(exitReason, turnEnd);
     // A job turn the engine cut: a job that moved resumes at the provider's reset or in a minute, as does one whose

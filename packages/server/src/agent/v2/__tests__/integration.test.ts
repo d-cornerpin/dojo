@@ -1185,8 +1185,8 @@ describe('runV2Turn integration', () => {
 
     await runV2Turn('primary');
 
-    // The empty call and its silent retry, then the turn ends.
-    expect(callModelSpy).toHaveBeenCalledTimes(2);
+    // Silence is an allowed answer here: the empty call ends the turn, with no silent retry.
+    expect(callModelSpy).toHaveBeenCalledTimes(1);
     expect(getBroadcastEventsByType('chat:error')).toHaveLength(0);
     // The peer flag reached the required-reply check and finalize: no forced call, the request closed, no card.
     expect(callModelSpy.mock.calls.some((c) => c[0].forceReply === true)).toBe(false);

@@ -11,7 +11,7 @@ import { clearSteerQueueFor, steerFired, type SteerFloorId } from '../../steer-q
 import { outputTruncationClassifier } from '../../classifiers/output.js';
 import { continueLoop, proceed, requestExit, type StepOutcome } from '../step-outcome.js';
 import type { PostCallClassifyContext } from './index.js';
-import { replyCanBeRequired } from '../../forced-reply.js';
+import { replyCanBeRequired, silenceIsAnAnswer } from '../../forced-reply.js';
 
 const logger = createLogger('v2-loop');
 
@@ -110,6 +110,8 @@ export function runEmptyResponse(state: AgentTurnState, ctx: PostCallClassifyCon
       // Work done with nobody waiting is a clean exit; an owed person falls into the ladder below.
       if (!owesAPerson) return requestExit(state, 'empty-response-after-tools');
     }
+    // Silence where it is an allowed answer (another Dojo box, mail) ends the turn: no retry, no nudge; finalize settles it.
+    if (silenceIsAnAnswer(ctx.inboundChannel, ctx.turnCtx.address, ctx.counterpartyIsAgentSender)) return requestExit(state, 'empty-response-silence-allowed');
     // Silent retry first, since many empties are transient; a contract `emptyRetryBudget` of 0 forbids it.
     if (!state.retriedEmptyResponse && contract.emptyRetryBudget > 0) {
       logger.warn('v2: model returned empty response, retrying silently', {
@@ -118,13 +120,11 @@ export function runEmptyResponse(state: AgentTurnState, ctx: PostCallClassifyCon
       state = advance(state, { retriedEmptyResponse: true });
       return continueLoop(state);
     }
-    // Silence to another Dojo box is an allowed answer: no nudge, no toast; finalize settles its request.
-    if (ctx.counterpartyIsAgentSender) return requestExit(state, 'empty-response-peer-box');
     // The nudge asks for a reply to someone: an engine or notification turn addresses nobody and ends instead.
     const to = ctx.turnCtx.address;
     if (!to || to.kind === 'engine' || to.kind === 'notification') return requestExit(state, 'empty-response-no-person');
     // A person still owed is answered by the required reply at the loop's exit, where one follows.
-    const followed = replyCanBeRequired(ctx.latestUserSource, ctx.inboundChannel, ctx.counterpartyIsAgentSender);
+    const followed = replyCanBeRequired(ctx.latestUserSource, ctx.inboundChannel, ctx.turnCtx.address, ctx.counterpartyIsAgentSender);
     if (owesAPerson && followed) return requestExit(state, 'empty-response-owed');
     // Then one explicit nudge, as a steer.
     if (!steerFired(state.steerQueue, 'empty-response')) {

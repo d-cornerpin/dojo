@@ -31,7 +31,7 @@ async function silentTurn(counterpartyIsAgentSender: boolean, exit = 'no_reply_i
   const armed = await forcedReplyDue(turnCtx, { agentId: AGENT, turnNumber: 1, latestUserSource: 'text', counterpartyIsAgentSender });
   testDb().prepare(`INSERT INTO turns (agent_id, turn_number, started_at, ended_at, exit_reason, answered)
     VALUES (?, 1, datetime('now'), datetime('now'), ?, 0)`).run(AGENT, exit);
-  settleAsksAtTurnFinalize({ agentId: AGENT, turnNumber: 1, forcedEmpty: armed, peerBox: counterpartyIsAgentSender });
+  settleAsksAtTurnFinalize({ agentId: AGENT, turnNumber: 1, forcedEmpty: armed, silenceAllowed: counterpartyIsAgentSender });
   return armed;
 }
 
@@ -51,7 +51,7 @@ describe('a peer box is never made to answer and never carded', () => {
     expect(ask()).toEqual({ state: 'abandoned', due: null });
     expect(cards()).toBe(0);
     const last = testDb().prepare("SELECT payload FROM work_events WHERE work_id = ? AND kind = 'transition' ORDER BY id DESC").get(ASK) as { payload: string } | undefined;
-    expect(last?.payload ?? '').toContain('the agent chose not to answer another Dojo box');
+    expect(last?.payload ?? '').toContain('the agent chose not to answer, and silence is an allowed answer here');
     // A restart serves nothing: the boot arm leaves it, and the clock sees nothing owed.
     reconcileOrphanedClaims({ agentId: AGENT });
     expect(ask().state).toBe('abandoned');
