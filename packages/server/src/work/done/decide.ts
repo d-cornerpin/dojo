@@ -186,7 +186,7 @@ export function decide(input: DecideInput): DecideResult {
 
   if (input.verdict === 'cancel' || input.verdict === 'owner_done') {
     const ended = input.verdict === 'cancel' && (row.thread ? resultForEndedRequest(row.worker, row.thread)   // its piece was called off
-      : ['called_off', 'ended'].includes(standing(askIdForMessage(row.request ?? '')) ?? ''));
+      : ['called_off', 'ended', 'left'].includes(standing(askIdForMessage(row.request ?? '')) ?? ''));
     if (!who.owner && !ended) return refused(`only the owner cancels or closes ${name} directly. Nothing changed.`);
     if (isTerminal(row.state)) return refused(`${name} is already closed (${row.state}).`);
   } else {

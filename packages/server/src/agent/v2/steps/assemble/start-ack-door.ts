@@ -16,11 +16,11 @@ const logger = createLogger('v2-loop');
 export const START_ACK_STEER_TEXT =
   '[Engine hint: the user has not heard anything from you yet this turn, and their request is being worked as a tracked job. In your next response, open with ONE short line in your own voice letting them know you are on it, then continue the work. Keep it to a single brief sentence; the full answer comes when the work is done.]';
 
-/** The same hint naming who is waiting and where the line lands (a start line is never emailed); the generic text when no person is. */
+/** The same hint naming who is waiting and where the line lands; the generic text when no person is. */
 export function startAckSteerText(turnCtx: TurnContext): string {
   const addr = turnCtx.address;
   if (!addr || addr.kind !== 'person') return START_ACK_STEER_TEXT;
-  return `[Engine hint: ${addr.name} has not heard anything from you yet this turn, and their request is being worked as a tracked job. In your next response, open with ONE short line in your own voice letting them know you are on it (it reaches them by ${deliveryLabel(addr.deliveryChannel === 'email' ? 'dashboard' : addr.deliveryChannel)}), then continue the work. Keep it to a single brief sentence; the full answer comes when the work is done.]`;
+  return `[Engine hint: ${addr.name} has not heard anything from you yet this turn, and their request is being worked as a tracked job. In your next response, open with ONE short line in your own voice letting them know you are on it (it reaches them by ${deliveryLabel(addr.deliveryChannel)}), then continue the work. Keep it to a single brief sentence; the full answer comes when the work is done.]`;
 }
 
 /** THE LADDER, one `if / else if` that must stay one: the hold of one pass (`runRefusalGates`) presumes the first
