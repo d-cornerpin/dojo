@@ -113,7 +113,7 @@ function freshState(over: Partial<AgentTurnState> = {}): AgentTurnState {
 function ctxFor(over: Partial<PostCallClassifyContext> = {}): PostCallClassifyContext {
   return {
     agentId: AGENT,
-    turnCtx: { lastAssembledSeq: Number.MAX_SAFE_INTEGER, conversationId: CONV, root: undefined },
+    turnCtx: { conversationId: CONV, root: undefined },
     turnNumber: TURN,
     db: db(),
     agent: { id: AGENT, name: FX.n4 },

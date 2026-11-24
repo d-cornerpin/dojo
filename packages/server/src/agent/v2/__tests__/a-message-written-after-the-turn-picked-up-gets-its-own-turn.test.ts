@@ -1,6 +1,6 @@
-// The owner writes again while the turn makes its last call, in the same second as that call's build: no call
-// of the turn saw the message, so the turn's reply does not close it, and the next turn answers it. Through
-// the real turn entry (`runV2Turn`) with a scripted provider.
+// The owner writes again after the turn picked up its work: no call of the turn saw the message, so the
+// turn's reply does not close it, and the next turn answers it. Through the real turn entry (`runV2Turn`)
+// with a scripted provider.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
@@ -54,11 +54,13 @@ const ask = (content: string): { state: string; served: number | null } => mockD
   `SELECT w.state, m.served_by_turn AS served FROM work w JOIN messages m ON m.id = w.root_id
     WHERE w.kind = 'ask' AND m.agent_id = ? AND m.content = ?`).get(AGENT, content) as { state: string; served: number | null };
 
-/** One call that writes `reply`; `during` runs inside the call, after its view was built. */
-function oneCall(reply: string, during?: () => Promise<unknown>): void {
+/** One call that writes `reply` (riding a tool call when `tool`); `during` runs inside the call, after its view
+ *  was built. Every later call of the turn writes nothing. */
+function oneCall(reply: string, during?: () => Promise<unknown>, tool = false): void {
   callModelSpy.mockImplementationOnce(async () => {
     await during?.();
-    return { content: reply, toolCalls: [], inputTokens: 1, outputTokens: 1, stopReason: 'end_turn' };
+    const toolCalls = tool ? [{ id: 'tc-1', name: 'file_read', arguments: { path: '/tips.txt' } }] : [];
+    return { content: reply, toolCalls, inputTokens: 1, outputTokens: 1, stopReason: tool ? 'tool_use' : 'end_turn' };
   });
 }
 
@@ -73,10 +75,11 @@ beforeEach(() => {
   db.prepare(`INSERT INTO agents (id, name, model_id, status, config, classification) VALUES (?, 'Desk', 'm', 'idle', '{}', 'sensei')`).run(AGENT);
   db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('primary_agent_id', ?)").run(AGENT);
   callModelSpy.mockReset();
+  callModelSpy.mockImplementation(async () => ({ content: '', toolCalls: [], inputTokens: 1, outputTokens: 1, stopReason: 'end_turn' }));
 });
 afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 
-describe('a message written after the last build gets its own turn', () => {
+describe('a message written after the turn picked up gets its own turn', () => {
   it('a second message in the same second as the build is not closed by the reply and is answered next', async () => {
     await runV2Turn(AGENT);   // loads the turn's modules, so the timed turn below fits inside one second
     while (Date.now() % 1000 > 50) await new Promise((r) => setTimeout(r, 5));
@@ -85,6 +88,19 @@ describe('a message written after the last build gets its own turn', () => {
     await runV2Turn(AGENT);
     expect(ask(FIRST).state).toBe('done');
     expect(ask(SECOND), 'no call of that turn saw it').toEqual({ state: 'open', served: null });
+
+    oneCall('I ended the helper and handed the job to a new one.');
+    await runV2Turn(AGENT);
+    expect(ask(SECOND).state).toBe('done');
+  });
+
+  it('a second message stored between two calls of one turn is not closed by its reply and is answered next', async () => {
+    expect((await submitUserMessage(AGENT, FIRST)).ok).toBe(true);
+    oneCall('Here are ten kite-flying tips.', () => submitUserMessage(AGENT, SECOND), true);   // the turn builds and calls again
+    await runV2Turn(AGENT);
+    expect(callModelSpy.mock.calls.length).toBeGreaterThan(1);
+    expect(ask(FIRST).state).toBe('done');
+    expect(ask(SECOND), 'the later build does not show it').toEqual({ state: 'open', served: null });
 
     oneCall('I ended the helper and handed the job to a new one.');
     await runV2Turn(AGENT);

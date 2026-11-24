@@ -5,6 +5,7 @@ import {
   logBoundedFallback, FTS_CANDIDATE_ROWS,
 } from './search-bounds.js';
 import { ftsSafeQuery } from './fts-query.js';
+import { newestMessageSeq } from './store.js';
 import { renderInstant } from './message-stamp.js';
 import { pickWriter, summaryRoom } from './writer.js';
 import { readerPoolAvailable, readerQuery } from './reader-pool.js';
@@ -271,8 +272,7 @@ async function searchMessagesLike(
   // by other agents (an empty chunk) is not read as "nothing older" and does not end the search.
   // MIN and MAX are two statements: SQLite's min/max optimisation does not apply to one `SELECT MIN(x), MAX(x)`, which
   // walks every matching index entry (tens of ms), and EXPLAIN QUERY PLAN cannot show the difference.
-  const maxSeq = (db.prepare('SELECT MAX(seq) AS r FROM messages WHERE agent_id = ?')
-    .get(agentId) as { r: number | null } | undefined)?.r ?? 0;
+  const maxSeq = newestMessageSeq(agentId) ?? 0;
   const oldestSeq = (db.prepare('SELECT MIN(seq) AS r FROM messages WHERE agent_id = ?')
     .get(agentId) as { r: number | null } | undefined)?.r ?? 1;
   // Exclusive, so the agent's own oldest row is still inside the walk.

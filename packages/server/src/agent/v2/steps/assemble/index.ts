@@ -4,7 +4,6 @@
 
 import { assembleContext, type AssembledContext } from '../../../../memory/assembler.js';
 import { assembleWithNothingOutOfViewUnsummarised } from '../../../../memory/out-of-view.js';
-import { lastMessageSeq } from '../../../../memory/store.js';
 import { buildAssemblyContext } from '../../../../prompt/registry/assembler.js';
 import type { AssemblyContext } from '../../../../prompt/registry/types.js';
 import type { PromptTurnContext } from '../../../../prompt/assembler.js';
@@ -127,7 +126,6 @@ export async function runAssemble(stateIn: AgentTurnState, ctxIn: AssembleContex
   const modelId = routed.selection.modelId;
   const dialWindow = modelId === contextModelId ? contextWindow : agentTurnWindow(agentId, modelId);   // one window for every pick
   // The assembly this turn dials never leaves a row out of view without a bounded, awaited summary.
-  const viewSeq = lastMessageSeq(agentId);   // taken before the read: a row written during the build is not shown
   const ctx = await assembleWithNothingOutOfViewUnsummarised(agentId, dialWindow,
     () => assembleContext(agentId, modelId, sharedTurnContext));
   // ASSEMBLY IS A READ; THE TURN OWNS THE WRITE: the assembler REPORTS what it consumed, this clears once.
@@ -135,7 +133,6 @@ export async function runAssemble(stateIn: AgentTurnState, ctxIn: AssembleContex
   // THE VOLATILE BOUNDARY for the prefix gate: everything the ALLOCATOR produced is the cacheable region;
   // everything appended below is the volatile tail, re-emitted every iteration, never prefix churn.
   const volatileFrom = ctx.messages.length;
-  turnCtx.lastAssembledSeq = viewSeq;
   let systemPrompt = ctx.systemPrompt;
   const messages = ctx.messages;
   // Older fresh-tail groups dropped to fit: nothing lost, the owner hears nothing; logged once per turn.

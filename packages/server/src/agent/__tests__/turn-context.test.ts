@@ -83,7 +83,6 @@ const THE_DRIVER_CARRIES = [
   // trio is the family whose by-value alternative is measurably WRONG in three
   // different ways: the stamp dies at the boundary, the overhead never reaches the next
   // iteration's gate, and the once-per-TURN banner latch resets every round.
-  'lastAssembledSeq',
   'freshTailDropWarned',
   // The F10 start-ack steer's three locals are ONE mechanism split across several spans,
   // and the request flag is written from the wall-clock TIMER — the by-value test's
@@ -218,7 +217,7 @@ describe('PHASE-6 T1: the other direction — what must NOT be in the bag', () =
     openTurnContext(A);
 
     // One that lives in `turn-state.ts` on purpose.
-    turnBoundary.set(A, '2026-08-04 00:00:00');
+    turnBoundary.set(A, 1);
 
     // Eleven that live in `shared-state.ts`, shared with the v1 runtime.
     activeRuns.add(A);
