@@ -8,12 +8,16 @@ import { personShownALineThisTurn } from './person-shown-this-turn.js';
 import { persistEngineSteer } from './engine-steer.js';
 import { turnParkedTheJob } from './engine-exit.js';
 import { advance } from './state.js';
-import { userWords } from './turn-address.js';
+import { userWords, type TurnAddress } from './turn-address.js';
 
-/** A live call (voice, phone) and another Dojo box on a human channel (its silence is allowed: two boxes made to answer
- *  each other never stop) are never given the must-answer call; everywhere else it follows a silent end. */
-export const replyCanBeRequired = (latestUserSource: string | null, inboundChannel: string | null, peerBox: boolean): boolean =>
-  latestUserSource !== 'voice' && inboundChannel !== 'phone' && !peerBox;
+/** May this request end with no reply: another Dojo box (two boxes made to answer each other never stop), or mail,
+ *  which the agent answers by choice unless it is the owner's own words his mail provider confirmed. */
+export const silenceIsAnAnswer = (inboundChannel: string | null, address: TurnAddress | undefined, peerBox: boolean): boolean =>
+  peerBox || (inboundChannel === 'email' && address?.isOwner !== true);
+
+/** A live call (voice, phone) and a request that may end with no reply are never given the must-answer call. */
+export const replyCanBeRequired = (latestUserSource: string | null, inboundChannel: string | null, address: TurnAddress | undefined, peerBox: boolean): boolean =>
+  latestUserSource !== 'voice' && inboundChannel !== 'phone' && !silenceIsAnAnswer(inboundChannel, address, peerBox);
 
 /** The required reply: a turn ending silent with someone owed makes one more call requiring the answer, steered so
  *  the model writes it. Armed spent first, so a pass that leaves early never arms a second; it re-enters past the gates. */
@@ -24,7 +28,7 @@ export async function forcedReplyDue(
   const state = turnCtx.state!;
   if (turnCtx.forcedReplySpent || state.engineCutExit !== null || turnParkedTheJob(p.agentId)) return false;
   if (state.lastAssistantTextForIM || turnCtx.deferredUserReplyWithTools || personShownALineThisTurn(p.agentId, p.turnNumber) || turnDeliveredToPerson(p.agentId, p.turnNumber)) return false;
-  if (!replyCanBeRequired(p.latestUserSource, state.inboundChannel, p.counterpartyIsAgentSender)) return false;
+  if (!replyCanBeRequired(p.latestUserSource, state.inboundChannel, turnCtx.address, p.counterpartyIsAgentSender)) return false;
   const owesItsDeliverable = turnCtx.root?.kind === 'occurrence'
     && DELIVERABLE_OWING_TASK_KINDS.includes(turnCtx.servedWork?.taskKind ?? '')
     && !turnDeliveredToPerson(p.agentId, p.turnNumber);
