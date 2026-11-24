@@ -33,8 +33,7 @@ describe('a request the brake keeps cutting stands down at the sixth and the own
     expect(askOf('m-1').state).toBe('blocked');
     expect(toldRecords()).toBe(1);
     expect(ownerLines()).toHaveLength(1);
-    expect(ownerLines()[0]).toContain(`${AGENT} could not answer Sam's message ("Compare the three quotes`);
-    expect(ownerLines()[0]).toContain('after 6 tries, so it has stopped trying. It answers when Sam writes again.');
+    expect(ownerLines()[0]).toContain(`${AGENT} stopped trying to answer you after 6 tries: its turn was cut short each time.`);
     turnEnds(7, 'brake');
     expect(toldRecords(), 'a later finalize tells nothing more').toBe(1);
     expect(countsOf('m-1')).toEqual({ silence: 0, engine: 5 });
