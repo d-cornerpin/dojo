@@ -161,7 +161,6 @@ function turnCtxFor(): AssembleContext['turnCtx'] {
   return {
     agentId: AGENT,
     conversationId: null,
-    lastAssembledAtIso: null,
     freshTailDropWarned: false,
     startAckSteerRequested: false,
     startAckSteersInjected: 0,

@@ -95,7 +95,6 @@ function turnCtxFor(): AssembleContext['turnCtx'] {
   return {
     agentId: FXID.n4,
     conversationId: 'conv-1',
-    lastAssembledAtIso: null,
     freshTailDropWarned: false,
     startAckSteerRequested: false,
     startAckSteersInjected: 0,
@@ -253,7 +252,6 @@ describe('PHASE-6 CUT 6: the `assemble` step\'s contract', () => {
     await runAssemble(freshState(), ctx);
 
     expect(ctx.turnCtx.freshTailDropWarned).toBe(true);
-    expect(ctx.turnCtx.lastAssembledAtIso).toBeTruthy();
     // Second round, same bag: the banner does NOT fire again.
     broadcastSpy.mockClear();
     await runAssemble(freshState(3), ctx);

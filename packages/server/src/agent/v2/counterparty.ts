@@ -154,10 +154,10 @@ export function askRoot(agentId: string, messageId: string): { row: WaitingConve
   return { row: r, key: conversationKey(o.channel, o.senderId, o.senderName, o.threadId), owner: o.relation === 'owner', state: r.state };
 }
 
-/** THE ASSEMBLED-CONTEXT SET: asks in front of the model when this turn replied; later siblings
- *  are absent and get their own turn. Reports only: settlement decides, closes and stamps. */
+/** THE ASSEMBLED-CONTEXT SET: asks in front of the model when this turn replied, rows at or below its
+ *  pick-up seq; later rows get their own turn. Reports only: settlement decides, closes and stamps. */
 export function assembledContextAsks(
-  agentId: string, convKey: string, assembledAtIso: string,
+  agentId: string, convKey: string, pickupSeq: number,
 ): Array<{ workId: string; rowid: number }> {
   const db = getDb();
   const sessionStart = sessionStartOf(agentId);
@@ -165,8 +165,8 @@ export function assembledContextAsks(
     `SELECT ${WAITING_COLS}
        FROM ${WAITING_HUMAN_CANDIDATE_FROM}
       WHERE ${WAITING_HUMAN_CANDIDATE_WHERE}
-        AND m.created_at <= (unixepoch(@assembledAt) * 1000)`,
-  ).all({ agentId, sessionStart, assembledAt: assembledAtIso }) as Array<WaitingConversation['latest']>;
+        AND m.seq <= @pickupSeq`,
+  ).all({ agentId, sessionStart, pickupSeq }) as Array<WaitingConversation['latest']>;
   const set: Array<{ workId: string; rowid: number }> = [];
   for (const r of rows) {
     const o = originOfCandidate(r);
@@ -177,26 +177,23 @@ export function assembledContextAsks(
   return set;
 }
 
-/** Authorized-human rows of THIS turn's conversation that arrived after the turn start and were
- *  pulled into the answered context, yet may never have been addressed. Reports only. */
+/** Authorized-human rows of THIS turn's conversation written after its pick-up: never in its view,
+ *  each owed its own turn. Reports only. */
 export function getOwedMidTurnArrivals(
   agentId: string,
   convKey: string,
-  turnStartedAt: string,
-  assembledAtIso: string,
+  pickupSeq: number,
   // `id` rides out with the row: quoted prose is otherwise the only trace, and no predicate reads it.
 ): Array<{ rowid: number; id: string; content: string }> {
   const db = getDb();
   const sessionStart = sessionStartOf(agentId);
-  // Same window as `assembledContextAsks`, plus the strict start bound so only mid-turn arrivals qualify.
   const rows = db.prepare(
     `SELECT ${WAITING_COLS}
        FROM ${WAITING_HUMAN_CANDIDATE_FROM}
       WHERE ${WAITING_HUMAN_CANDIDATE_WHERE}
-        AND m.created_at > (unixepoch(@turnStartedAt) * 1000)
-        AND m.created_at <= (unixepoch(@assembledAt) * 1000)
-      ORDER BY m.created_at ASC, m.seq ASC`,
-  ).all({ agentId, sessionStart, turnStartedAt, assembledAt: assembledAtIso }) as Array<WaitingConversation['latest']>;
+        AND m.seq > @pickupSeq
+      ORDER BY m.seq ASC`,
+  ).all({ agentId, sessionStart, pickupSeq }) as Array<WaitingConversation['latest']>;
   const owed: Array<{ rowid: number; id: string; content: string }> = [];
   for (const r of rows) {
     const o = originOfCandidate(r);

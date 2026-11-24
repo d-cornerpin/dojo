@@ -91,14 +91,13 @@ const turnCtxFor = (over: Record<string, unknown> = {}): Bag => ({
   // The S1 shape: the turn ran ONE model call and no tools at all.
   anyToolStartedThisTurn: false,
   toolPhaseEndedByRepeats: false,
-  lastAssembledAtIso: null, 
   ...over,
 });
 
 function ctxFor(turnCtx: Bag, over: Partial<TeardownContext> = {}): TeardownContext {
   return {
     agentId: AGENT, turnCtx: turnCtx as never, turnNumber: TURN, db: mockDb.current!,
-    chosenConvKey: 'dashboard:owner', chosenConversationId: CONV, lastAssembledAtIso: null,
+    chosenConvKey: 'dashboard:owner', chosenConversationId: CONV,
     terminalAnswerRowId: 'answer-1', triggerWorkId: ASK,
     toolPhaseEndedByRepeats: false,
     counterparty: { kind: 'user', name: FX.n11, relation: 'owner', channel: 'dashboard', senderId: 'owner', senderIsAgent: false } as never,

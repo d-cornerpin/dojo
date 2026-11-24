@@ -30,7 +30,6 @@ export interface TeardownContext {
   readonly db: ReturnType<typeof getDb>;
   readonly chosenConvKey: string | null;
   readonly chosenConversationId: string | null;
-  readonly lastAssembledAtIso: string | null;
   readonly terminalAnswerRowId: string | null;
   readonly triggerWorkId: string | null;
   /** The engine event this turn won at pickup (null: none); finalize hands it back by the turn's exit. */

@@ -70,8 +70,7 @@ export interface TurnContext {
 
   deferredNoteId: string | null;
 
-  // Stamped by assemble, read by teardown to claim in-window rows; null is legal, so a lost write is silent.
-  lastAssembledAtIso: string | null;
+  // The newest message row at pick-up: the turn's view and its answer cover rows at or below it, never later ones.
   pickupSeq: number | null;
   freshTailDropWarned: boolean;
 
@@ -139,7 +138,6 @@ export function openTurnContext(agentId: string): TurnContext {
     repeatGraceCalls: 2,
     deferredUserReplyWithTools: null,
     deferredNoteId: null,
-    lastAssembledAtIso: null,
     pickupSeq: null,
     freshTailDropWarned: false,
     startAckSteerRequested: false,

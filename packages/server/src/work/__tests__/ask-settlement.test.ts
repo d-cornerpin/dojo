@@ -45,6 +45,7 @@ import {
 } from '../ask-settlement.js';
 import { reconcileOrphanedClaims } from '../orphaned-claims.js';
 import { insertMessage } from '../../memory/message-store.js';
+import { newestMessageSeq } from '../../memory/store.js';
 import { turnRow } from '../../agent/v2/__tests__/helpers/live-turn.js';
 import { assembledContextAsks } from '../../agent/v2/counterparty.js';
 import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
@@ -387,27 +388,19 @@ describe('invocation (b): the turn-finalize adjudicator', () => {
     expect(workFor('m-b3').state).toBe('done');
   });
 
-  it('OPEN-12: a row that arrived AFTER the final assembly is not in the set and keeps its own turn', () => {
+  it('OPEN-12: a row that arrived AFTER the turn picked up is not in the set and keeps its own turn', () => {
     insertMessage(ownerInbound({ id: 'm-in' }) as never);
-    const assembledAt = new Date().toISOString();
-    // …and one that lands after it
-    mockDb.current!.prepare('UPDATE messages SET created_at = ? WHERE id = ?')
-      .run(Date.now() + 60_000, 'm-in');
-    insertMessage(ownerInbound({ id: 'm-late-arrival' }) as never);
-    mockDb.current!.prepare('UPDATE messages SET created_at = ? WHERE id = ?')
-      .run(Date.now() + 60_000, 'm-late-arrival');
-    mockDb.current!.prepare('UPDATE work SET opened_at = ? WHERE id IN (?, ?)')
-      .run(Date.now() + 60_000, askIdForMessage('m-in'), askIdForMessage('m-late-arrival'));
-    const set = assembledContextAsks(AGENT, 'owner', assembledAt);
-    expect(set.map((s) => s.workId)).not.toContain(askIdForMessage('m-late-arrival'));
-    expect(set.map((s) => s.workId)).not.toContain(askIdForMessage('m-in'));
+    const pickupSeq = newestMessageSeq(AGENT)!;   // the turn picks up
+    insertMessage(ownerInbound({ id: 'm-late-arrival' }) as never);   // same second, after the pick-up
+    const set = assembledContextAsks(AGENT, 'owner', pickupSeq);
+    expect(set.map((s) => s.workId)).toEqual([askIdForMessage('m-in')]);
     expect(workFor('m-late-arrival').state).toBe('open');
   });
 
   it('the assembled-context read WRITES NOTHING — it reports the set, the authority decides', () => {
     insertMessage(ownerInbound({ id: 'm-1' }) as never);
     const before = mockDb.current!.prepare("SELECT count(*) AS c FROM work_events").get() as { c: number };
-    const set = assembledContextAsks(AGENT, 'owner', new Date(Date.now() + 60_000).toISOString());
+    const set = assembledContextAsks(AGENT, 'owner', Number.MAX_SAFE_INTEGER);
     expect(set.map((s) => s.workId)).toContain(askIdForMessage('m-1'));
     expect(workFor('m-1').state, 'the read must not claim anything').toBe('open');
     const after = mockDb.current!.prepare("SELECT count(*) AS c FROM work_events").get() as { c: number };

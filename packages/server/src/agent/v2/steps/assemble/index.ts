@@ -133,7 +133,6 @@ export async function runAssemble(stateIn: AgentTurnState, ctxIn: AssembleContex
   // THE VOLATILE BOUNDARY for the prefix gate: everything the ALLOCATOR produced is the cacheable region;
   // everything appended below is the volatile tail, re-emitted every iteration, never prefix churn.
   const volatileFrom = ctx.messages.length;
-  turnCtx.lastAssembledAtIso = new Date().toISOString(); // see assembledContextAsks
   let systemPrompt = ctx.systemPrompt;
   const messages = ctx.messages;
   // Older fresh-tail groups dropped to fit: nothing lost, the owner hears nothing; logged once per turn.

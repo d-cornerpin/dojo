@@ -792,7 +792,7 @@ async function assembleMessageContext(
     },
     tail: () => {
       if (tailCache) return tailCache;
-      // User messages newer than this turn's start are excluded; they get their own run via the wakeup.
+      // User rows written after this turn's pick-up are excluded; they get their own run via the wakeup.
       const turnCutoff = turnBoundary.get(agentId);
       // The tail's front is the compaction boundary, not a scrolling row window (a row cap would re-prefill the
       // cache every turn). `memory/tail-horizon.ts` carries the derivation; the read stops at twice the content
