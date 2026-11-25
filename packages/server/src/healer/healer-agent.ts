@@ -21,7 +21,8 @@ import { setConfigValue } from '../config/config-value.js';
 import { insertMessageIfAbsent } from '../memory/message-store.js';
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
-import { compileDiagnosticReport } from './diagnostic.js';
+import { compileDiagnosticReport, getFreshDiagnosticSnapshot } from './diagnostic.js';
+import type { DiagnosticItem } from './item-cap.js';
 import { runAutoFixes } from './auto-fix.js';
 import { postAgentNotice } from '../agent/agent-notice.js';
 import { getAgentRuntime } from '../agent/runtime.js';
@@ -374,12 +375,15 @@ export function ensureHealerAgentRunning(): void {
 
 // ── Run Healing Cycle ──
 
+const issueKey = (i: DiagnosticItem): string => `${i.code}\0${i.agentId ?? ''}`;
+
 export async function runHealingCycle(): Promise<{ diagnosticId: string; autoFixCount: number; llmTriggered: boolean }> {
   logger.info('Starting healing cycle');
 
   const config = getHealerConfig();
 
-  // Step 1: Compile diagnostic report
+  // Step 1: Compile diagnostic report, after reading what the last run raised (none after a restart)
+  const raisedBefore = new Set((getFreshDiagnosticSnapshot(Infinity)?.items ?? []).map(issueKey));
   const report = compileDiagnosticReport();
   logger.info('Diagnostic compiled', {
     criticalCount: report.criticalCount,
@@ -486,9 +490,9 @@ export async function runHealingCycle(): Promise<{ diagnosticId: string; autoFix
     autoFixCount = autoResult.fixCount;
   }
 
-  // Step 3: wake the permanent Healer when warnings/critical items remain OR approved-but-unapplied proposals
-  // wait (an approval with no new issue must still get executed).
-  const remainingIssues = report.items.filter(i => i.severity !== 'info');
+  // Step 3: wake the permanent Healer for a warning or critical item the last run did not raise, OR when
+  // approved-but-unapplied proposals wait (an approval with no new issue must still get executed).
+  const remainingIssues = report.items.filter(i => i.severity !== 'info' && !raisedBefore.has(issueKey(i)));
   // Only proposals still under the re-wake cap (MAX_APPROVAL_REWAKES) can trigger a wake; a stuck one no longer counts.
   const pendingApprovals = (() => {
     try {

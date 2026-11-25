@@ -3,6 +3,8 @@
 // in a `finally` so a throwing tick cannot wedge the clock.
 
 import { createLogger } from '../logger.js';
+import { renderInstant } from '../memory/message-stamp.js';
+import { tellOwner } from '../healer/owner-notices.js';
 import { kickBalanceCheck, kickMemoryRecheck, kickLivenessSweep, backgroundChecksSettled } from './background-checks.js';
 
 const logger = createLogger('scheduler-clock');
@@ -15,6 +17,17 @@ type TickBody = () => Promise<void>;
 let timer: ReturnType<typeof setInterval> | null = null;
 let inFlight = false;
 let overlapsSkipped = 0;
+let lastTickMs: number | null = null;
+
+/** Timers stop while the Mac sleeps, so a gap this long between two ticks of this process is a sleep. A start
+ *  has no tick before it, so an update's long first start tells nothing. */
+const SLEPT_MS = 10 * 60_000;
+function noticeSleep(nowMs: number): void {
+  const before = lastTickMs;
+  lastTickMs = nowMs;
+  if (before === null || nowMs - before < SLEPT_MS) return;
+  tellOwner(`slept:${before}`, `The Mac was asleep from ${renderInstant(before)} to ${renderInstant(nowMs)}, so the Dojo did nothing in that time.`);
+}
 
 export function schedulerClockState(): {
   running: boolean; inFlight: boolean; overlapsSkipped: number; everyMs: number;
@@ -35,6 +48,7 @@ const defaultBody: TickBody = async () => {
 
 /** Run one tick unless one is in flight (`'skipped'`). Never throws: a `setInterval` rejection is unhandled. */
 export async function runSchedulerTick(body: TickBody = defaultBody): Promise<'ran' | 'skipped'> {
+  noticeSleep(Date.now());
   if (inFlight) {
     overlapsSkipped += 1;
     logger.warn('Scheduler tick skipped: the previous tick is still running', {
