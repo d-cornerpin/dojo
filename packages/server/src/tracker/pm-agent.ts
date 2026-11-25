@@ -11,7 +11,8 @@ import { appendAuditEntry } from '../work/audit-trail.js';
 import { heldDeliveryLine } from './owed-delivery.js';
 import { getDb } from '../db/connection.js';
 import { writeAgentStatus } from '../agent/agent-status.js';
-import { taskScope, holdWordsSql, holdWords, heldByOwnerSql, msToUtcText } from '../work/tracker-view.js';
+import { taskScope, holdWordsSql, holdWords, heldByOwnerSql } from '../work/tracker-view.js';
+import { renderInstant } from '../memory/message-stamp.js';
 import { agentActivity } from './liveness.js';
 import { planStepLineOf } from '../work/plan-store.js';
 import { ownerWordsLines, projectOf, workFile } from '../work/project-file.js';
@@ -224,7 +225,7 @@ function stallBlock(id: string, n: number): string {
   const act = agentActivity(workerOf(id));
   return `${n}. STALLED: "${w.title ?? id}" [${id}], worked by ${workerOf(id)}, has made no progress past its patience bound since the engine's hint.`
     + `${w.hold ? ` It is held: ${holdWords(w)}.` : ''}`
-    + `\n  Its worker was last seen: ${act.lastWhat}${act.lastAt ? ` at ${msToUtcText(act.lastAt)}` : ''}.`
+    + `\n  Its worker was last seen: ${act.lastWhat}${act.lastAt ? ` at ${renderInstant(act.lastAt)}` : ''}.`
     + (refused.length > 0 ? `\n  Its refused hand-ins:\n${refused.map((r, i) => `    ${i + 1}. ${r}`).join('\n')}` : '')
     + taskLines(id);
 }

@@ -18,7 +18,8 @@ import { DORMANT_MS } from '@dojo/shared';
 import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
 import { getPrimaryAgentId, getPMAgentId } from '../../config/platform.js';
-import { taskScope, msToUtcText, heldByOwnerSql, holdWordsSql, holdWords, holdSetBySql } from '../tracker-view.js';
+import { taskScope, heldByOwnerSql, holdWordsSql, holdWords, holdSetBySql } from '../tracker-view.js';
+import { renderInstant } from '../../memory/message-stamp.js';
 import { taskMovedAtSql, stallSinceSql, cardedSinceStallSql, LADDER_ANCHOR_SQL } from '../task-freshness.js';
 import { appendAuditEntry, AUDIT_KIND } from '../audit-trail.js';
 import { recordValidationEscalation } from '../tracker-store.js';
@@ -188,7 +189,7 @@ const rowOf = (workId: string) => getDb().prepare(`SELECT w.title, w.state, ${ho
 function hintText({ id, due }: Due): string {
   const row = rowOf(id), title = row.title ?? id;
   if (due === 'hint') {
-    const since = msToUtcText(row.moved);
+    const since = renderInstant(row.moved) ?? 'it was opened';
     return row.hold ? LADDER_HINT.held(title, since, holdWords(row)) : LADDER_HINT.stalled(title, since);
   }
   const reasons = sendBacks(id).map((b) => b.reason);
