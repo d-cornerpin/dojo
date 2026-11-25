@@ -102,8 +102,6 @@ export const holdWordsSql = (a: string): string => `CASE WHEN ${a}.hold_kind IS 
   || ', waiting on: ' || rtrim(COALESCE(${a}.hold_reason, ''), '.') END`;
 export const holdWords = (r: { hold: string; until: number | null }): string => (r.hold && r.until ? `${r.hold}, until ${renderInstant(r.until)}` : r.hold);
 
-export const msToUtcText = (ms: number): string => `${new Date(ms).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
-
 export function tsToMs(text: string | null | undefined): number | null {
   if (text == null || text === '') return null;
   const ms = Date.parse(/[TZ]|[+-]\d\d:?\d\d$/.test(text) ? text : `${text}Z`);

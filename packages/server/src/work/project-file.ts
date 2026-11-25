@@ -10,7 +10,8 @@ import { resolveAgentDisplayName } from '../agent/tool-helpers.js';
 import { readAuditTrail } from './audit-trail.js';
 import { pmQuestions } from './done/who-decides.js';
 import { planOfProject } from './plan-store.js';
-import { msToUtcText, tsToMs } from './tracker-view.js';
+import { tsToMs } from './tracker-view.js';
+import { renderInstant } from '../memory/message-stamp.js';
 
 const OWNER_WORDS_EXCERPT_CHARS = 400;   // a display excerpt; history_get returns the whole message
 const EXCHANGE_EXCERPT_CHARS = 500;      // a question or an answer in the file, cut here
@@ -70,13 +71,13 @@ function reviewLines(tasks: Array<{ id: string; title: string | null }>): Dated[
 /** The PM's questions about these tasks with their answers. */
 function exchangeLines(taskIds: string[]): Dated[] {
   return taskIds.flatMap((taskId) => pmQuestions(taskId).map((q) => {
-    const asked = `\n    ${msToUtcText(q.at)} you asked ${q.typed} about [${taskId}]: "${q.text.slice(0, EXCHANGE_EXCERPT_CHARS)}"`;
+    const asked = `\n    ${renderInstant(q.at)} you asked ${q.typed} about [${taskId}]: "${q.text.slice(0, EXCHANGE_EXCERPT_CHARS)}"`;
     const said = q.answers.map((a) => {
       const words = (extractPayloadFromA2AMessage(a.content) ?? a.content).slice(0, EXCHANGE_EXCERPT_CHARS);
-      return `\n      ${msToUtcText(a.at)} ${resolveAgentDisplayName(a.from) ?? a.from} answered: ${words}`;
+      return `\n      ${renderInstant(a.at)} ${resolveAgentDisplayName(a.from) ?? a.from} answered: ${words}`;
     }).join('');
     const none = q.until > Date.now()
-      ? `\n      waiting for an answer until ${msToUtcText(q.until)}`
+      ? `\n      waiting for an answer until ${renderInstant(q.until)}`
       : '\n      no answer';
     return { at: q.answers[q.answers.length - 1]?.at ?? q.at, text: asked + (said || none) };
   }));
