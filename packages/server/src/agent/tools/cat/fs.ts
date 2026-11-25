@@ -72,7 +72,7 @@ async function executeShellScript(agentId: string, args: Record<string, unknown>
     argv: ['-c', script],
     timeout, cwd, note,
     audit: processAuditFor(agentId),
-    personFirst: personFirstFor(agentId, `shell script "${script.length > 200 ? `${script.slice(0, 200)}...` : script}"`),
+    personFirst: personFirstFor(agentId, `shell script "${script}"`),
   });
 }
 

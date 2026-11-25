@@ -82,6 +82,7 @@ export const GoogleWorkspaceSettings = () => {
   const [showActivity, setShowActivity] = useState(false);
   const [connecting, setConnecting] = useState<ConnectingState | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   // Which account card the message belongs under (a refusal on a user account must not appear under the agent's).
   const [errorKind, setErrorKind] = useState<Slot>('agent');
   const { isCollapsed, toggle } = usePanelCollapse('channels.collapse.google', true);
@@ -112,7 +113,7 @@ export const GoogleWorkspaceSettings = () => {
 
   const loadStatus = async () => {
     const data = await api.request<GoogleStatus>('/google/status');
-    if (data.ok) setStatus(data.data);
+    if (data.ok) { setLoadError(null); setStatus(data.data); } else setLoadError(data.error);
   };
 
   const openOAuth = (authUrl: string) => window.open(authUrl, '_blank', 'width=600,height=700');
@@ -164,7 +165,19 @@ export const GoogleWorkspaceSettings = () => {
     await loadStatus();
   };
 
-  if (!status) return <div className="loading-state">Loading...</div>;
+  // A failed load says so and offers Retry; only a load still in flight shows Loading.
+  if (!status) {
+    if (!loadError) return <div className="loading-state">Loading...</div>;
+    return (
+      <div className="tile">
+        <h3 className="scard__title">Google</h3>
+        <div className="mt-2 space-y-2">
+          <p className="text-xs text-ui/55">Could not load your Google accounts: {loadError}</p>
+          <button className="btn btn--sm" onClick={loadStatus}>Retry</button>
+        </div>
+      </div>
+    );
+  }
 
   const renderAccount = (acc: AccountView) => {
     const isPrimary = acc.position === 1;

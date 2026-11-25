@@ -137,7 +137,7 @@ describe('E19: Stop cancels an in-flight screen-control call', () => {
     process.env.E19_SLEEP = '0';
     const { raced } = await callAndStop('keyboard_type', { text: 'done' }, null);
     expect(raced.stopped).toBe(false);
-    if (!raced.stopped) expect(JSON.stringify(raced.outcome)).toContain('Typed: \\"done\\"');
+    if (!raced.stopped) expect(JSON.stringify(raced.outcome)).toContain('Typed 4 characters.');
     notifyUserStop(AGENT);   // a later Stop finds nothing of this call to cut
     expect(cutOffNotices()).toEqual([]);
     expect(stopWaiterCount(AGENT)).toBe(0);

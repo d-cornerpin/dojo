@@ -1870,19 +1870,13 @@ async function callOpenAIModel(
       inputTokensEstimated = true;
     }
 
-    const costPerM = getOpenAICost(modelInfo.apiModelId);
-    const totalCost = (uncachedInputTokens / 1_000_000) * costPerM.input
-      + ((cacheReadTokens ?? 0) / 1_000_000) * costPerM.input * 0.1
-      + (outputTokens / 1_000_000) * costPerM.output;
-
     const db = getDb();
     db.prepare(`
-      INSERT INTO audit_log (id, agent_id, action_type, target, result, detail, cost, created_at)
-      VALUES (?, ?, 'model_call', ?, 'success', ?, ?, datetime('now'))
+      INSERT INTO audit_log (id, agent_id, action_type, target, result, detail, created_at)
+      VALUES (?, ?, 'model_call', ?, 'success', ?, datetime('now'))
     `).run(
       uuidv4(), agentId, modelInfo.apiModelId,
       JSON.stringify({ inputTokens, outputTokens, cacheReadTokens: cacheReadTokens ?? null, latencyMs }),
-      totalCost,
     );
 
     recordCost({
@@ -1922,7 +1916,6 @@ async function callOpenAIModel(
     logger.info('OpenAI call completed', {
       model: modelInfo.apiModelId,
       inputTokens, outputTokens, latencyMs,
-      cost: totalCost.toFixed(6),
       toolCallCount: toolCalls.length,
       reasoningChars: fullReasoning.length,
       finishReason: providerFinishReason, stopReason,
@@ -2014,24 +2007,6 @@ async function callOpenAIModel(
       provider: facts,
     });
   }
-}
-
-// OpenAI pricing per million tokens
-function getOpenAICost(apiModelId: string): { input: number; output: number } {
-  const id = apiModelId.toLowerCase();
-  if (id.includes('gpt-5')) return { input: 10.0, output: 40.0 };
-  if (id.includes('gpt-4.1-nano')) return { input: 0.10, output: 0.40 };
-  if (id.includes('gpt-4.1-mini')) return { input: 0.40, output: 1.60 };
-  if (id.includes('gpt-4.1')) return { input: 2.0, output: 8.0 };
-  if (id.includes('gpt-4o-mini')) return { input: 0.15, output: 0.60 };
-  if (id.includes('gpt-4o')) return { input: 2.50, output: 10.0 };
-  if (id.includes('o4-mini')) return { input: 1.10, output: 4.40 };
-  if (id.includes('o3-mini')) return { input: 1.10, output: 4.40 };
-  if (id.includes('o3')) return { input: 10.0, output: 40.0 };
-  if (id.includes('o1-mini')) return { input: 1.10, output: 4.40 };
-  if (id.includes('o1-pro')) return { input: 100.0, output: 400.0 };
-  if (id.includes('o1')) return { input: 15.0, output: 60.0 };
-  return { input: 2.50, output: 10.0 }; // default to gpt-4o pricing
 }
 
 // ── Agent SDK Call Path ──
@@ -2512,30 +2487,15 @@ async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
       }, agentId);
     }
 
-    const inputCost = modelInfo.apiModelId.includes('opus')
-      ? (inputTokens / 1_000_000) * 15.0
-      : modelInfo.apiModelId.includes('sonnet')
-        ? (inputTokens / 1_000_000) * 3.0
-        : (inputTokens / 1_000_000) * 0.80;
-
-    const outputCost = modelInfo.apiModelId.includes('opus')
-      ? (outputTokens / 1_000_000) * 75.0
-      : modelInfo.apiModelId.includes('sonnet')
-        ? (outputTokens / 1_000_000) * 15.0
-        : (outputTokens / 1_000_000) * 4.0;
-
-    const totalCost = inputCost + outputCost;
-
     const db = getDb();
     db.prepare(`
-      INSERT INTO audit_log (id, agent_id, action_type, target, result, detail, cost, created_at)
-      VALUES (?, ?, 'model_call', ?, 'success', ?, ?, datetime('now'))
+      INSERT INTO audit_log (id, agent_id, action_type, target, result, detail, created_at)
+      VALUES (?, ?, 'model_call', ?, 'success', ?, datetime('now'))
     `).run(
       uuidv4(),
       agentId,
       modelInfo.apiModelId,
       JSON.stringify({ inputTokens, outputTokens, latencyMs }),
-      totalCost,
     );
 
     recordCost({
@@ -2579,7 +2539,6 @@ async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
       inputTokens,
       outputTokens,
       latencyMs,
-      cost: totalCost.toFixed(6),
       stopReason: finalMessage.stop_reason,
       toolCallCount: toolCalls.length,
     }, agentId);

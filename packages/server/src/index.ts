@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Server as HttpServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
-import { createLogger, setLogBroadcast } from './logger.js';
+import { createLogger, setLogBroadcast, setLogScrub } from './logger.js';
+import { redactText } from './inspect/redact.js';
 import { getDb } from './db/connection.js';
 import { resetWorkingAgentsToIdleAtBoot } from './agent/agent-status.js';
 import { stampedStartMs, writeBootStamp } from './boot-stamp.js';
@@ -188,6 +189,7 @@ async function bindPortFirst(fetchHandler: (request: Request, env: unknown) => R
 }
 
 async function main(): Promise<void> {
+  setLogScrub((text, agentId) => redactText(text, agentId ? [agentId] : []));
   // The process stamps its start, pid, version and build sha first, so "which code is this server running?" is
   // answered by the process itself; the dead process's start is read before it is replaced, for the boot sweep.
   const previousStartMs = stampedStartMs();

@@ -7,7 +7,7 @@ import { getDb } from '../db/connection.js';
 import { setConfigValue } from '../config/config-value.js';
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
-import { runPlaudCommand, runPlaudJson } from './client.js';
+import { PLAUD_NPM_PACKAGE, runPlaudCommand, runPlaudJson } from './client.js';
 import { bumpToolConfigGeneration } from '../agent/tool-config-generation.js';
 
 const logger = createLogger('plaud-auth');
@@ -183,7 +183,7 @@ export async function startPlaudLogin(): Promise<{ started: boolean; alreadyRunn
   }
 
   pendingLoginUrl = null;
-  const child = spawn('npx', ['-y', '@plaud-ai/cli@latest', 'login'], {
+  const child = spawn('npx', ['-y', PLAUD_NPM_PACKAGE, 'login'], {
     env: {
       ...process.env,
       PATH: `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH ?? ''}`,

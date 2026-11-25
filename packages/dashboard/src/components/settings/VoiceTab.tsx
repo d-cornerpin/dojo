@@ -1,4 +1,4 @@
-// ── Settings → The Voice tab. VAD options, STT labels and `formatBytes` live with it: all call sites here.
+// ── Settings → The Voice tab. VAD options, STT labels and `formatBytes` come from voice-options.ts.
 
 import { noteVoiceInstallFailure } from '../../lib/voice-install-failures';
 import { useState, useEffect, useRef } from 'react';
@@ -43,6 +43,9 @@ export const VoiceTab = () => {
   // Active downloads keyed `${kind}/${id}`: an entry exists only while that download is in flight.
   const [downloads, setDownloads] = useState<Record<string, { downloaded: number; total: number }>>({});
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+  // Ends this screen's download polls when it closes; made inside the effect so a second mount gets a live one.
+  const installWait = useRef<AbortController | null>(null);
+  useEffect(() => { const ac = new AbortController(); installWait.current = ac; return () => ac.abort(); }, []);
 
   const refreshModels = async () => {
     const m = await api.getVoiceModels();
@@ -352,7 +355,7 @@ export const VoiceTab = () => {
   const handleInstall = async (kind: 'whisper' | 'kokoro' | 'moonshine', id: string) => {
     setInstallError(null);
     setInstalling(`${kind}/${id}`);
-    const res = await api.installVoiceModel(kind, id);
+    const res = await api.installVoiceModel(kind, id, installWait.current?.signal);
     if (!res.ok) setInstallError(res.error);
     await refreshModels();
     // A refused request sends no websocket event, so the placeholder bar would never be cleared.

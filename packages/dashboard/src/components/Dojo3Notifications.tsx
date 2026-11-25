@@ -1,14 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useToast, type ToastAction } from '../hooks/useToast';
+import { useEffect, useRef } from 'react';
+import { useToast } from '../hooks/useToast';
 import { useDojoOrb } from './orb/OrbProvider';
-
-// Button classes reused from the Vitals card (HealerVitals.tsx) so a decision
-// toast's Approve / Decline match the Healer surface's approve / deny exactly.
-const ACTION_BTN_CLASS: Record<ToastAction['variant'], string> = {
-  primary: 'px-3 py-1 text-xs rounded glass-btn-primary disabled:opacity-50',
-  secondary:
-    'px-3 py-1 text-xs rounded bg-ui/[0.08] text-ui/55 hover:text-ui/70 border border-ui/[0.10] hover:border-ui/[0.15] transition-colors disabled:opacity-50',
-};
 
 // The dojo3 notification surface: tiered glass cards under the orb that drive its reaction, fed by the
 // shared toast queue (useToast). info/success: teal and a pulse; warning and a plain error: amber and a
@@ -17,25 +9,6 @@ const ACTION_BTN_CLASS: Record<ToastAction['variant'], string> = {
 export function Dojo3Notifications() {
   const { toasts, removeToast } = useToast();
   const dojoOrb = useDojoOrb();
-
-  // Per-toast in-flight guard for decision-toast buttons: stops a
-  // double-fire and shows a disabled state while the approve/deny request runs.
-  const [busy, setBusy] = useState<Record<number, boolean>>({});
-  const runAction = useCallback(async (toastId: number, action: ToastAction) => {
-    setBusy(prev => {
-      if (prev[toastId]) return prev;
-      return { ...prev, [toastId]: true };
-    });
-    try {
-      await action.onClick();
-    } finally {
-      setBusy(prev => {
-        const next = { ...prev };
-        delete next[toastId];
-        return next;
-      });
-    }
-  }, []);
 
   // Orb reaction on each NEWLY-arrived toast.
   const seen = useRef<Set<number>>(new Set());
@@ -75,35 +48,11 @@ export function Dojo3Notifications() {
     <div className="dojo3-notes" role="region" aria-label="Notifications">
       {toasts.map((t) => {
         const tier = t.level === 'success' ? 'info' : t.level === 'error' && !t.alertOrb ? 'warning' : t.level;
-        const hasActions = !!t.actions && t.actions.length > 0;
         return (
-          <div
-            key={t.id}
-            className={`dojo3-note dojo3-note--${tier}`}
-            role={t.level === 'error' ? 'alert' : 'status'}
-            // A decision toast is a multi-line card, so top-align the dot/x.
-            // The base .dojo3-note rule beats Tailwind items-start, so this goes inline.
-            style={hasActions ? { alignItems: 'flex-start' } : undefined}
-          >
-            <span className="dojo3-note__dot" aria-hidden="true" style={hasActions ? { marginTop: '6px' } : undefined} />
+          <div key={t.id} className={`dojo3-note dojo3-note--${tier}`} role={t.level === 'error' ? 'alert' : 'status'}>
+            <span className="dojo3-note__dot" aria-hidden="true" />
             <div className="dojo3-note__msg">
-              {t.title && <div className="font-semibold mb-0.5">{t.title}</div>}
               <span>{t.message}</span>
-              {hasActions && (
-                <div className="flex gap-2 mt-2">
-                  {t.actions!.map((a, i) => (
-                    <button
-                      key={i}
-                      type="button"
-                      onClick={() => void runAction(t.id, a)}
-                      disabled={!!busy[t.id]}
-                      className={ACTION_BTN_CLASS[a.variant]}
-                    >
-                      {a.label}
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
             <button
               type="button"
