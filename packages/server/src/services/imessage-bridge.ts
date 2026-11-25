@@ -25,7 +25,7 @@ import { sanitizeForIMessage } from './imessage-sanitize.js';
 import { recordAtDoor, withOutboundAsync, withOutboundAsyncIfAbsent, PLATFORM_SENDER, recordedId } from '../agent/v2/outbound.js';
 import { runMessagesProgram, wasCutByTheStop, wasNeverStarted, getImsgPath, IMSG_CANDIDATE_PATHS, convertHeicToJpeg } from './imessage-run.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { inboundIMessageText, strangerIMessageContent } from '../tools/inbound-fences.js';
+import { inboundIMessageText, strangerTextNotice } from '../tools/inbound-fences.js';
 import { homeDir } from '../home.js';
 import {
   type SafeSender, parseSafeSenders, findSafeSenderByAddress, ownerIMessageRecord, recipientKind,
@@ -652,7 +652,7 @@ export async function processInboundIMessage(
   const theirText = inboundIMessageText(senderRecord?.is_primary === true, senderLabel, textForModel);
   let msgContent = senderRecord
     ? `[SOURCE: IMESSAGE FROM ${senderLabel} - this person texted YOUR OWN iMessage account (the DOJO bridge - YOUR phone, not the user's). The text arrived via iMessage, not the dashboard chat. ${policyLine} ${replyHint} ${updateDiscipline} Respond to THIS topic only; do not pull in unrelated dashboard conversation context.] ${theirText}`
-    : strangerIMessageContent(primaryName, sender, textForModel);
+    : strangerTextNotice(`[SOURCE: IMESSAGE FROM ${sender}]`, primaryName, sender, textForModel);
   if (input.staleSentAtIso) {
     // The row keeps its real send time in-band (absolute, cache-safe) so the model reads it as history, not a fresh ask.
     msgContent = `[Delivered late: sent ${input.staleSentAtIso}, ingested when this Mac reconnected. Old context, not a fresh message; it was NOT answered at the time.] ${msgContent}`;
