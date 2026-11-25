@@ -502,8 +502,8 @@ async function recordInjury(
   } else {
     noteForRetry(
       agentId,
-      `[System: Your last turn hit an unexpected error that the platform could not classify or auto-recover. ` +
-      `Apologize to ${userWords(currentAddress(agentId))}, end your turn cleanly, and the Healer will look into it.]`,
+      `[System: Your last turn stopped on an error the Dojo could not sort out. What ` +
+      `${userWords(currentAddress(agentId))} asked is still waiting: answer it now, or say plainly what you could not do.]`,
     );
   }
 
