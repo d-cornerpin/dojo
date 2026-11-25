@@ -396,7 +396,7 @@ describe('t94 §2 — the lifecycle probes', () => {
   it('compaction UNAVAILABLE: the tail grows, and the token trim cuts LARGE and RARE', async () => {
     // 200 turns = 400 rows. Two bounds exist and the clause does not care which one bites:
     // the ROW ceiling at 40 × 8 = 320 rows, and the TOKEN grant, which on this fixture's
-    // 32K window runs out first (a ~290-row tail against a 25,624-token assembly budget).
+    // 32K window runs out first (at a tail of about 290 rows).
     // Either way the claim is the same one, and it is about CADENCE: a whole block off the
     // front, then a long stable run. Driven long enough that the clause is about a trim that
     // actually happened rather than one the run never reached.
@@ -429,15 +429,14 @@ describe('t94 §2 — the lifecycle probes', () => {
 
     // AND THE CADENCE, PINNED IN BOTH DIRECTIONS (review I2). The FIRST cut takes the whole
     // half-the-tail bound — 140 groups of a 288-group span, seven blocks — where the margin
-    // rule this replaced took 40, and that size IS the cadence: the next front move is 15
-    // turns later and is a 20-row `maxDrop` step, after which the row ceiling caps the loaded
-    // span and the drop stabilises for the remaining 40 turns. A smaller cut rule reds this.
+    // rule this replaced took 40. A smaller cut rule reds this.
     expect(bad[0].droppedFromFront).toBe(7 * TOKEN_BLOCK_GROUPS);
-    // t207: with no row ceiling to cap the loaded span, the front keeps moving by one WHOLE block each time the
-    // tail has grown a block past the budget (never a nibble), at least 15 turns apart.
-    expect(bad.length).toBeGreaterThanOrEqual(2);
+    // After it the read front sets the pace: one WHOLE block each time the tail has grown two blocks of rows
+    // (never a nibble), at least 15 turns apart. The first of these follows the big cut by however many turns
+    // the system prompt's size puts between the two, so only the gaps after it are pinned.
+    expect(bad.length).toBeGreaterThanOrEqual(3);
     for (const d of bad.slice(1)) expect(d.droppedFromFront % TOKEN_BLOCK_GROUPS).toBe(0);
-    for (let i = 1; i < bad.length; i++) expect(bad[i].turn - bad[i - 1].turn).toBeGreaterThanOrEqual(15);
+    for (let i = 2; i < bad.length; i++) expect(bad[i].turn - bad[i - 1].turn).toBeGreaterThanOrEqual(15);
 
     // RARE: fewer than one turn in twenty rewrites the prefix. PRE-t94 this run front-trimmed
     // on every turn past row 40, i.e. 180 of these 199.

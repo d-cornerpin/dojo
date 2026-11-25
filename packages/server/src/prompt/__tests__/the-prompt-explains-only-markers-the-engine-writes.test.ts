@@ -16,9 +16,10 @@ describe('the prompt explains only markers the engine writes', () => {
   });
 
   it('the message sources name no marker nothing writes', () => {
-    const sources = renderMessageSources();
+    const sources = renderMessageSources(true);
     expect(sources).not.toContain('[ENGINE RENAME REQUEST]');
     expect(sources).not.toContain('[Engine ack]');
+    expect(sources).not.toContain('[SYSTEM NOTE:');
     expect(sources).toContain('defined ONCE in the Instruction Precedence section above');
   });
 });

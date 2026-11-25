@@ -1330,7 +1330,7 @@ describe('runV2Turn integration', () => {
     // table). For vision_mismatch the body explains the model can't see
     // images and points to Settings.
     const sysMsgs = mockDb.current!
-      .prepare("SELECT content FROM messages WHERE agent_id = 'primary' AND role = 'system' ORDER BY rowid DESC LIMIT 1")
+      .prepare("SELECT content FROM messages WHERE agent_id = 'primary' AND origin_intent = 'agent_notice' ORDER BY rowid DESC LIMIT 1")
       .all() as Array<{ content: string }>;
     expect(sysMsgs).toHaveLength(1);
     expect(sysMsgs[0].content).toMatch(/can't see images|cannot see images/i);
@@ -1359,7 +1359,7 @@ describe('runV2Turn integration', () => {
     expect(pendingWakeups.has('primary')).toBe(true);
 
     const sysMsgs = mockDb.current!
-      .prepare("SELECT content FROM messages WHERE agent_id = 'primary' AND role = 'system' ORDER BY rowid DESC LIMIT 1")
+      .prepare("SELECT content FROM messages WHERE agent_id = 'primary' AND origin_intent = 'agent_notice' ORDER BY rowid DESC LIMIT 1")
       .all() as Array<{ content: string }>;
     expect(sysMsgs).toHaveLength(1);
     // Either the tool_format_rejected or tool_args_schema_mismatch template
@@ -1411,7 +1411,7 @@ describe('runV2Turn integration', () => {
 
     // Give-up note persisted before the injury cascade.
     const sysMsgs = mockDb.current!
-      .prepare("SELECT content FROM messages WHERE agent_id = 'primary' AND role = 'system' ORDER BY rowid ASC")
+      .prepare("SELECT content FROM messages WHERE agent_id = 'primary' AND origin_intent = 'agent_notice' ORDER BY rowid ASC")
       .all() as Array<{ content: string }>;
     const giveUp = sysMsgs.find((m) =>
       /(tried this recovery|approach and it keeps failing|Healer is being notified)/i.test(m.content),
@@ -2089,11 +2089,11 @@ describe('runV2Turn integration', () => {
     await runV2Turn('primary');
 
     const sysMsgs = mockDb.current!
-      .prepare("SELECT content FROM messages WHERE agent_id = 'primary' AND role = 'system' ORDER BY rowid DESC LIMIT 1")
+      .prepare("SELECT content FROM messages WHERE agent_id = 'primary' AND origin_intent = 'agent_notice' ORDER BY rowid DESC LIMIT 1")
       .all() as Array<{ content: string }>;
     expect(sysMsgs).toHaveLength(1);
-    // The unclassified-error note tells the agent to apologize and end cleanly.
-    expect(sysMsgs[0].content).toMatch(/unexpected error|Apologize|Healer/i);
+    // The unclassified-error note tells the agent its request is still waiting.
+    expect(sysMsgs[0].content).toMatch(/could not sort out|still waiting/i);
     // No JSON or stack-trace material in the agent-facing note either.
     expect(sysMsgs[0].content).not.toMatch(/[{}]/);
   });
@@ -2263,7 +2263,7 @@ describe('runV2Turn integration', () => {
 
     // System note explains output budget exhaustion.
     const sysMsgs = mockDb.current!
-      .prepare("SELECT content FROM messages WHERE agent_id = 'primary' AND role = 'system' ORDER BY rowid DESC LIMIT 1")
+      .prepare("SELECT content FROM messages WHERE agent_id = 'primary' AND origin_intent = 'agent_notice' ORDER BY rowid DESC LIMIT 1")
       .all() as Array<{ content: string }>;
     expect(sysMsgs).toHaveLength(1);
     expect(sysMsgs[0].content).toMatch(/output token limit/i);

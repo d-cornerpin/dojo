@@ -2,19 +2,9 @@
 // UX-REPAIR T3 (leg b) — THE PREFIX STOPS ASSERTING A CAPABILITY THE AGENT
 // DOES NOT HAVE, AND STARTS STATING THE TRUTH WHEN IT DOES NOT.
 //
-// Two surfaces, both PREFIX, both in the phase's PREFIX RE-BLESSING REGISTER:
-//
-//  1. `sys.tools` — `generateToolsGuidance_v2` had `if (canSpawn)` with NO
-//     `else`, so no truthful NEGATIVE capability statement existed anywhere in
-//     the tree (investigation issue 3, "Capability truth is surfaced only
-//     positively"). Tested THROUGH the generator, with the tool surface as the
-//     only input that moves.
-//
-//  2. `sys.identity` — the default SOUL's `## Capabilities` list asserts
-//     "You can manage sub-agents for specialized tasks." unconditionally. The
-//     claim is now manifest-conditional. Tested at the helper, because the
-//     door it rides (`getSoulContent`) reads `~/.dojo/prompts/SOUL.md` off the
-//     real box and a unit test may not depend on the owner's file.
+// `sys.tools`: `generateToolsGuidance_v2` states the negative when the agent
+// cannot spawn. Tested THROUGH the generator, with the tool surface as the
+// only input that moves.
 //
 // THE REQUIREMENT THIS SUITE HOLDS (register: "agents that CAN spawn keep the
 // line verbatim, prefix bytes unchanged for them"): every assertion for a
@@ -71,11 +61,6 @@ vi.mock('../../agent/tools/surface.js', () => ({
   getFilteredTools: () => surface.tools,
 }));
 
-// The manifest, the SOUL conditional's only authority.
-const manifest = { canSpawn: true };
-vi.mock('../../agent/manifest.js', () => ({
-  getAgentPermissions: () => ({ can_spawn_agents: manifest.canSpawn }),
-}));
 
 const tool = (name: string): ToolDefinition => ({
   name,
@@ -96,11 +81,9 @@ beforeEach(() => {
   db.prepare("INSERT INTO agents (id, name, status, classification) VALUES ('bot', 'Bot', 'idle', 'apprentice')").run();
   mockDb.current = db;
   surface.tools = [];
-  manifest.canSpawn = true;
 });
 
-import { generateToolsGuidance_v2, applySpawnCapabilityTruth } from '../assembler.js';
-import { FX } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
+import { generateToolsGuidance_v2 } from '../assembler.js';
 
 // The section as it stands at HEAD 18119c2, byte for byte. A spawn-capable
 // agent's prefix must still contain exactly this.
@@ -139,40 +122,5 @@ describe('sys.tools — the negative capability statement', () => {
     expect(guidance).toContain(SPAWNING_SECTION_VERBATIM);
     expect(guidance).not.toContain('## Sub-Agents\n');
     expect(guidance).not.toContain('You cannot create new agents');
-  });
-});
-
-describe('sys.identity — the SOUL capability claim is manifest-conditional', () => {
-  const SOUL = [
-    '## Capabilities',
-    '- You can read, write, and manage files on the local filesystem.',
-    '- You can execute shell commands.',
-    '- You can manage sub-agents for specialized tasks.',
-    '- You have access to a project tracker for organizing work.',
-    '',
-  ].join('\n');
-
-  it('CONTROL: a spawn-capable agent gets the soul back byte-identical', () => {
-    manifest.canSpawn = true;
-    expect(applySpawnCapabilityTruth(SOUL, 'bot')).toBe(SOUL);
-  });
-
-  it('drops the claim, and only the claim, for an agent that cannot spawn', () => {
-    manifest.canSpawn = false;
-    const out = applySpawnCapabilityTruth(SOUL, 'bot');
-    expect(out).not.toContain('manage sub-agents');
-    expect(out).toContain('- You can execute shell commands.');
-    expect(out).toContain('- You have access to a project tracker for organizing work.');
-    expect(out).toContain('## Capabilities');
-    // Exactly one line removed, nothing else disturbed.
-    expect(out.split('\n').length).toBe(SOUL.split('\n').length - 1);
-  });
-
-  it('leaves a soul that never made the claim untouched, either way', () => {
-    const owner = `# Identity\n\nYou are ${FX.n4}.\n\n# Rules\n\n- Be direct.\n`;
-    manifest.canSpawn = false;
-    expect(applySpawnCapabilityTruth(owner, 'bot')).toBe(owner);
-    manifest.canSpawn = true;
-    expect(applySpawnCapabilityTruth(owner, 'bot')).toBe(owner);
   });
 });

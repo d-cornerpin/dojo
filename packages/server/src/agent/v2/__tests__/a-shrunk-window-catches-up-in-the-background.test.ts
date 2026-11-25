@@ -113,7 +113,9 @@ const ASK = 'Which bay is free for the next crate?';
 const CARD_KEY = `memory-catch-up:${AGENT}`;
 const db = (): Database.Database => mockDb.current!;
 
-/** A grown history: 90 exchanges of about 1,500 tokens (about 135K), no summaries — what a 1M window held whole. */
+/** A grown history: 90 exchanges of about 3,000 tokens (about 270K), no summaries — what a 1M window held whole.
+ *  At that size the 64K window never holds the 40 rows a routine trim needs, so no routine condense starts
+ *  whatever the system prompt's size: the backlog is the catch-up folder's alone. */
 function seed(configured: string): void {
   // A closed loopback port: a call that ever slipped past the scripted provider could not leave this machine.
   db().prepare(`INSERT INTO providers (id, name, type, auth_type, base_url, is_validated, created_at, updated_at)
@@ -131,7 +133,7 @@ function seed(configured: string): void {
                 VALUES (?, 'Dock Desk', ?, 'idle', '{}', datetime('now'), datetime('now'))`).run(AGENT, configured);
   for (let t = 1; t <= 90; t++) {
     insertMessage({ agentId: AGENT, role: 'user', lane: 'owner', senderId: 'owner', content: `[ask ${t}] Read me the manifest for bay ${t}.`, turnNumber: t });
-    insertMessage({ agentId: AGENT, role: 'assistant', lane: 'owner', content: `[reply ${t}] ${'Crate, bay, weight, seal number, inspector initials, remarks. '.repeat(100)}`, turnNumber: t });
+    insertMessage({ agentId: AGENT, role: 'assistant', lane: 'owner', content: `[reply ${t}] ${'Crate, bay, weight, seal number, inspector initials, remarks. '.repeat(200)}`, turnNumber: t });
   }
   insertMessage({ agentId: AGENT, role: 'user', lane: 'owner', senderId: 'owner', content: ASK, turnNumber: 91 });
 }
