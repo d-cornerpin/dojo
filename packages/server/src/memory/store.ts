@@ -123,14 +123,19 @@ export const newestMessageSeq = (agentId?: string): number | null => ((agentId
 /** A conversation row: inbound from agents or a person, or an own row of a conversation turn (partial index 218). */
 const CONVERSATION_ROW = "((role = 'user' AND lane IN ('a2a', 'owner')) OR subject_kind IN ('conv', 'a2a_thread'))";
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /** The view of an agent whose memory is its board (`memory/pm-view.ts`), oldest-first above the session boundary:
- *  its conversation, front moving in whole blocks (`block` to `2 * block - 1` rows), and the present turn. */
+ *  its conversation, front moving in whole blocks (`block` to `2 * block - 1` rows), and the present turn. The
+ *  conversation is read from the start of the day a week ago, so the read stays level and its front moves once a day. */
 export function boardAgentRows(
   agentId: string, block: number, turnNumber: number | null, triggerId: string | null,
 ): { tail: Message[]; present: Message[] } {
   const db = getDb();
-  const params = { agentId, turn: turnNumber, trigger: triggerId, boundary: sessionBoundaryText(agentId) };
+  const since = (Math.floor(Date.now() / DAY_MS) - 7) * DAY_MS;
+  const params = { agentId, turn: turnNumber, trigger: triggerId, boundary: sessionBoundaryText(agentId), since };
   const where = `agent_id = @agentId AND ${CONVERSATION_ROW}
+    AND seq >= (SELECT MIN(seq) FROM messages WHERE agent_id = @agentId AND created_at >= @since)
     AND (@boundary IS NULL OR created_at >= (unixepoch(@boundary) * 1000))
     AND (@turn IS NULL OR turn_number IS NOT @turn)`;
   const n = (db.prepare(`SELECT COUNT(*) AS n FROM messages WHERE ${where}`).get(params) as { n: number }).n;
