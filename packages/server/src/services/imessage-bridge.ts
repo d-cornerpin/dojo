@@ -831,8 +831,8 @@ async function pollMessages(): Promise<void> {
     const chatDb = new Database(CHAT_DB_PATH, { readonly: true, fileMustExist: true });
 
     try {
-      // Every text after the cursor is read, whoever sent it; a sender not approved at THIS moment is passed over for
-      // good below, so a removed sender's texts are never delivered later. No text filter: image-only rows hold U+FFFC.
+      // Every text after the cursor is read, whoever sent it; a sender not approved at THIS moment is recorded as a
+      // notice, never delivered, so a removed sender's texts never wake the agent later. No text filter: image-only rows hold U+FFFC.
 
       // Also selects associated_message_type, item_type and guid, which the filters below use.
       const messages = chatDb.prepare(`
@@ -859,7 +859,7 @@ async function pollMessages(): Promise<void> {
       }>;
 
       // Advance-after-persist: a row's cursor advances in exactly one of two places: (a) a deliberate skip path
-      // (non-safe-sender, empty reaction row, handled command, persist given up after retries) via advancePastRow, or
+      // (empty reaction row, handled command, persist given up after retries) via advancePastRow, or
       // (b) the persist path, inside the SAME SQLite transaction as the message INSERT. A crash before the commit
       // leaves no row and an unmoved cursor (re-read); a crash after it leaves both durable and the boot re-drain
       // serves the waiting row, so the cursor is never past an unpersisted message.
