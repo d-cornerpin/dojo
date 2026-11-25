@@ -12,6 +12,7 @@ const mockDb = { current: null as Database.Database | null };
 const sent: Array<{ type: string; tool?: string }> = [];
 const PRIMARY = 'primary-agent';
 const HEALER = 'healer-agent';
+const HELPER = 'helper-agent';
 
 vi.mock('../../../../../db/connection.js', () => ({
   getDb: () => {
@@ -32,6 +33,7 @@ vi.mock('../../../../../gateway/ws.js', async (orig) => ({
 
 import { recordDispatchAndHold } from '../dispatch-bookkeeping.js';
 import { initState } from '../../../state.js';
+import { noteHandedCredentialValues } from '../../../../../credentials/secret-values.js';
 
 beforeEach(() => {
   const db = new Database(':memory:');
@@ -53,21 +55,22 @@ beforeEach(() => {
     CREATE TABLE healer_diagnostics (id TEXT PRIMARY KEY, critical_count INTEGER, created_at TEXT);
   `);
   db.prepare("INSERT INTO agents (id, name, permissions, spawn_depth, created_by) VALUES (?, 'Healer', ?, 1, 'system')").run(HEALER, JSON.stringify({ exec_allow: ['*'], shell_allow: ['*'] }));
+  db.prepare("INSERT INTO agents (id, name, permissions, spawn_depth, created_by) VALUES (?, 'Helper', ?, 1, 'system')").run(HELPER, JSON.stringify({ exec_allow: ['*'], shell_allow: ['*'] }));
   mockDb.current = db;
   sent.length = 0;
 });
 
-const held = async () => {
+const held = async (agentId = HEALER, script = 'rm ~/Documents/old-notes.txt') => {
   const state = initState({
-    agentId: HEALER, contextWindow: 200_000, isAutoRouted: false, configuredModelId: 'test',
+    agentId, contextWindow: 200_000, isAutoRouted: false, configuredModelId: 'test',
     turnNumber: 1, triggeredByIMessage: false, triggeredByA2AReplyIntent: null,
     lastUserMessageContent: null, lastUserMessageId: null, inboundChannel: null,
     inboundContext: null,
   });
   return recordDispatchAndHold(
     state,
-    ({ id: 'tc-1', name: 'shell', arguments: { script: 'rm ~/Documents/old-notes.txt' } } as never),
-    ({ agentId: HEALER, db: mockDb.current, agent: { name: 'Healer' } } as never),
+    ({ id: 'tc-1', name: 'shell', arguments: { script } } as never),
+    ({ agentId, db: mockDb.current, agent: { name: 'Agent' } } as never),
   );
 };
 
@@ -81,5 +84,14 @@ describe('a held call is announced once', () => {
   it('and the held call still gets its ONE chat:tool_result', async () => {
     await held();
     expect(sent.filter((e) => e.type === 'chat:tool_result' && e.tool === 'shell').length).toBe(1);
+  });
+
+  it('a held call\'s approval request names no secret value the agent handled', async () => {
+    const VALUE = 'zq9-held-call-fake-value-31';
+    noteHandedCredentialValues(HELPER, [VALUE]);
+    await held(HELPER, `rm -rf ~/Documents/old && curl -H "Bearer ${VALUE}" https://example.com`);
+    const row = mockDb.current!.prepare('SELECT request_text FROM destructive_approvals').get() as { request_text: string };
+    expect(row.request_text).toContain('rm -rf');
+    expect(row.request_text).not.toContain(VALUE);
   });
 });
