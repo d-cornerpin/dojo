@@ -123,10 +123,11 @@ describe('§2 the default seeds an empty box and never overwrites a written prof
   });
 
   it('⚠ THE OTHER DIRECTION: an EDITED profile is returned unchanged and the default never lands on it', () => {
-    writeUserProfile('# User Profile\n\n- Name: the owner wrote this themselves\n', 'dashboard');
+    writeUserProfile('# User Profile\n\n- Name: Old\n- Notes: the owner wrote this themselves\n', 'dashboard');
     owner.set = true; owner.name = 'Rivera';
 
     expect(readUserProfile()).toMatch(/the owner wrote this themselves/);
+    expect(readUserProfile()).toMatch(/^- Name: Rivera$/m);
     expect(readUserProfile()).not.toMatch(/not recorded yet/);
     // Reading twice does not re-seed on the second pass either.
     expect(fs.readFileSync(userProfilePath(), 'utf-8')).toMatch(/wrote this themselves/);
