@@ -3,6 +3,7 @@ import * as api from '../lib/api';
 import { GoogleActivityLog } from './GoogleActivityLog';
 import { ChannelSafeSenders } from './ChannelSafeSenders';
 import { CollapseToggle, usePanelCollapse } from './CollapseToggle';
+import { LoadFailedTile } from './LoadFailedTile';
 import { formatDateShort } from '../lib/dates';
 
 type Slot = 'agent' | 'user';
@@ -168,15 +169,7 @@ export const GoogleWorkspaceSettings = () => {
   // A failed load says so and offers Retry; only a load still in flight shows Loading.
   if (!status) {
     if (!loadError) return <div className="loading-state">Loading...</div>;
-    return (
-      <div className="tile">
-        <h3 className="scard__title">Google</h3>
-        <div className="mt-2 space-y-2">
-          <p className="text-xs text-ui/55">Could not load your Google accounts: {loadError}</p>
-          <button className="btn btn--sm" onClick={loadStatus}>Retry</button>
-        </div>
-      </div>
-    );
+    return <LoadFailedTile title="Google" message="Could not load your Google accounts" error={loadError} onRetry={loadStatus} />;
   }
 
   const renderAccount = (acc: AccountView) => {
