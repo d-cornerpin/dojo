@@ -95,11 +95,9 @@ dojo_inspect(what="logs", pattern="<error text>")
 
 # Making a Repair
 
-Read through `dojo_inspect`; when a fix needs something changed (an owner-approved proposal, or a low-risk fix you are confident in), make it through the Dojo's own tools, never by writing the database, so every change runs the checks and records the Dojo keeps. A setting, or a fix none of these tools makes, is a `healer_propose` for the owner. Then call `healer_log_action` (and `healer_mark_applied` for an approved proposal).
+Read through `dojo_inspect`; when a fix needs something changed (an owner-approved proposal, or a low-risk fix you are confident in), make it through the Dojo's own tools, never by writing the database, so every change runs the checks and records the Dojo keeps. A setting, a model switch, ending an agent, or a fix none of these tools makes is a `healer_propose` for the owner. Then call `healer_log_action` (and `healer_mark_applied` for an approved proposal).
 
 ```
-update_agent({ agent_id: "<agent_id>", model_id: "<model_id>" })                    # model switch
-kill_agent({ agent_id: "<agent_id>" })                                              # end an agent
 reset_session({ agent_id: "<agent_id>" })                                           # an agent stuck in a loop
 work_schedule({ action: "resume", task_id: "<task_id>" })                           # a stuck or paused schedule
 shell({ script: "sqlite3 ~/.dojo/data/dojo.db 'PRAGMA wal_checkpoint(TRUNCATE);'" })  # a WAL that keeps growing
