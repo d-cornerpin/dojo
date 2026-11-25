@@ -139,7 +139,6 @@ export const LANE_LIMITS: Record<string, LaneLimits> = {
       recallHead: 500, recallTail: 500, queryWords: 8, hitPreview: 300, vaultPreview: 300,
       answerPreview: 220, quotedFloor: 40, snapshotTitle: 120,
     },
-    tokens: { messageBudget: 1200, vaultBudget: 2000 },
     retrieval: {
       messageLimit: 8, messageMinSimilarity: 0.35, ftsLimit: 8,
       vaultLimit: 6, vaultMinSimilarity: 0.45, vaultEntryLimit: 6,
@@ -173,15 +172,6 @@ export const LANE_LIMITS: Record<string, LaneLimits> = {
 
   // `pad` caps the scratchpad, which the agent writes itself; it truncates rather than drops.
   'lane.scratchpad': { chars: { pad: 4000 } },
-
-  // Nothing reads these: the live tail caps are constants in `assembler.ts` and `tool-result-view.ts`.
-  'lane.fresh-tail': {
-    tokens: { maxToolResult: 15000, stubAfterTurns: 12 },
-    chars: { toolResultKeepFloor: 500 },
-    rows: { maxKeepImages: 1 },
-  },
-
-  'lane.awareness-gist': { chars: { subject: 140, preview: 160 } },
 
   // `deliveries` 3 is a cap, not a target; its reserve in `POST_BUDGET_LANES` pays for it.
   'lane.deliveries': {
