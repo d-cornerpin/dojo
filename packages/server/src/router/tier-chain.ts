@@ -3,12 +3,18 @@
 
 import { getDb } from '../db/connection.js';
 
-// Every tier can fall back downward: a rate-limited heavy model falls back to standard, not a crash.
+// A first pick walks the whole chain (an empty tier is passed over); a retry after a failure walks `retryChain`.
 export const TIER_FALLBACK: Record<string, string[]> = {
   light: ['light', 'standard', 'heavy'],
   standard: ['standard', 'heavy', 'light'],
   heavy: ['heavy', 'standard', 'light'],
 };
+const DEAREST_FIRST = ['heavy', 'standard', 'light'];
+/** The tiers a retry after `failedModelId` failed may walk: the one it ran on, then the cheaper ones, never a dearer one. */
+export function retryChain(tier: string, failedModelId: string): string[] {
+  const ran = TIER_FALLBACK[tier].find((t) => getTierModels(t).some((m) => m.model_id === failedModelId)) ?? tier;
+  return DEAREST_FIRST.slice(Math.max(0, DEAREST_FIRST.indexOf(ran)));
+}
 
 export interface TierModelRow {
   model_id: string;
