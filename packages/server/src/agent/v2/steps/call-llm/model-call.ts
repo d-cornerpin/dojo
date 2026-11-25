@@ -201,20 +201,18 @@ export async function callWithRetryAndFallback(
       state = advance(state, { lockedModelId: null, lockedTier: null });
       const { selectModel } = await import('../../../../router/selector.js');
       const fallbackTier = routerTier ?? state.lockedTier ?? 'standard';
-
-      // The fallback pick is judged on fit too, against the array in hand (it may already be re-fitted for
-      // another model), as one more predicate in the selector's walk.
+      // Every pick of this retry is judged on fit against the array in hand (unless `fit` is false), and never
+      // walks above the tier the failed model ran on.
+      const pick = (fit = true): ReturnType<typeof selectModel> => selectModel(fallbackTier, agentId, excludedModels, ['tools'],
+        fit ? estimateAssembledArrayTokens(systemPrompt, messages) : undefined, fit ? getContextWindow : undefined, modelId);
       const tooSmallToHold: string[] = [];
-      let fallback = selectModel(
-        fallbackTier, agentId, excludedModels, ['tools'],
-        estimateAssembledArrayTokens(systemPrompt, messages), getContextWindow,
-      );
+      let fallback = pick();
 
       if (!fallback) {
         // Rescue: when the fit filter empties the pick, select ignoring fit and re-fit that candidate; one
         // whose window cannot hold the prompt and tools is excluded and the next tried, bounded.
         for (let rescue = 0; rescue < 8 && !fallback; rescue++) {
-          const fitExcluded = selectModel(fallbackTier, agentId, excludedModels, ['tools']);
+          const fitExcluded = pick(false);
           if (!fitExcluded) break;
           let reassembly: Awaited<ReturnType<typeof reassembleForFitIfNeeded>>;
           try {
@@ -235,10 +233,7 @@ export async function callWithRetryAndFallback(
             volatileFrom = reassembly.volatileFrom;
           }
           // Select again with the new estimate: the smaller array may now fit a higher-priority candidate.
-          fallback = selectModel(
-            fallbackTier, agentId, excludedModels, ['tools'],
-            estimateAssembledArrayTokens(systemPrompt, messages), getContextWindow,
-          );
+          fallback = pick();
           if (!fallback) break;
         }
       }
@@ -262,10 +257,7 @@ export async function callWithRetryAndFallback(
           if (!(refitErr instanceof SystemPromptTooLargeError)) throw refitErr;
           excludedModels.push(fallback.modelId);
           tooSmallToHold.push(fallback.modelId);
-          fallback = selectModel(
-            fallbackTier, agentId, excludedModels, ['tools'],
-            estimateAssembledArrayTokens(systemPrompt, messages), getContextWindow,
-          );
+          fallback = pick();
         }
       }
 
