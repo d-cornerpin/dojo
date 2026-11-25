@@ -33,8 +33,9 @@ const setRaw = (value: string) =>
   getDb().prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('imessage_approved_senders', ?)").run(value);
 const clearList = () =>
   getDb().prepare("DELETE FROM config WHERE key = 'imessage_approved_senders'").run();
-const stored = (needle: string): boolean =>
-  getDb().prepare('SELECT 1 FROM messages WHERE content LIKE ? LIMIT 1').get(`%${needle}%`) !== undefined;
+// Delivered: stored as the sender's own message. A text from someone not approved is only recorded as a notice.
+const delivered = (needle: string): boolean =>
+  getDb().prepare('SELECT 1 FROM messages WHERE content LIKE ? AND authorized = 1 LIMIT 1').get(`%${needle}%`) !== undefined;
 async function until(cond: () => boolean, ms: number): Promise<void> {
   const end = Date.now() + ms;
   while (!cond() && Date.now() < end) await new Promise((r) => setTimeout(r, 25));
@@ -78,7 +79,7 @@ describe('a saved empty approved list survives a restart', () => {
     await new Promise((r) => setTimeout(r, 300)); // the initial poll runs on the empty list
     addText(101, 1, 'text-when-nobody-was-approved');
     await new Promise((r) => setTimeout(r, 6500)); // longer than one poll interval
-    expect(stored('text-when-nobody-was-approved')).toBe(false);
+    expect(delivered('text-when-nobody-was-approved')).toBe(false);
     stopIMBridge();
   }, 15000);
 
@@ -87,8 +88,8 @@ describe('a saved empty approved list survives a restart', () => {
     startIMBridge(OWNER);
     await new Promise((r) => setTimeout(r, 300)); // the initial poll runs on the fallback recipient
     addText(102, 1, 'text-from-a-fresh-install');
-    await until(() => stored('text-from-a-fresh-install'), 8000);
-    expect(stored('text-from-a-fresh-install')).toBe(true);
+    await until(() => delivered('text-from-a-fresh-install'), 8000);
+    expect(delivered('text-from-a-fresh-install')).toBe(true);
     stopIMBridge();
   }, 15000);
 
@@ -97,8 +98,8 @@ describe('a saved empty approved list survives a restart', () => {
     startIMBridge(OWNER);
     await new Promise((r) => setTimeout(r, 300)); // the initial poll runs on the fallback recipient
     addText(103, 1, 'text-from-an-unreadable-list');
-    await until(() => stored('text-from-an-unreadable-list'), 8000);
-    expect(stored('text-from-an-unreadable-list')).toBe(true);
+    await until(() => delivered('text-from-an-unreadable-list'), 8000);
+    expect(delivered('text-from-an-unreadable-list')).toBe(true);
     stopIMBridge();
   }, 15000);
 });
