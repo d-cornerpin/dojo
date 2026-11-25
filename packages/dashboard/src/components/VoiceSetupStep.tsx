@@ -11,14 +11,7 @@ import { noteVoiceInstallFailure } from '../lib/voice-install-failures';
 import { useEffect, useRef, useState } from 'react';
 import * as api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
-
-function formatBytes(b: number): string {
-  if (!b) return '0 B';
-  if (b < 1024) return `${b} B`;
-  if (b < 1024 * 1024) return `${(b / 1024).toFixed(0)} KB`;
-  if (b < 1024 * 1024 * 1024) return `${(b / (1024 * 1024)).toFixed(0)} MB`;
-  return `${(b / (1024 * 1024 * 1024)).toFixed(1)} GB`;
-}
+import { formatBytes } from './settings/voice-options';
 
 type Status = 'idle' | 'granted' | 'denied' | 'unsupported';
 

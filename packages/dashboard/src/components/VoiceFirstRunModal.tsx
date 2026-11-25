@@ -14,20 +14,13 @@ import { noteVoiceInstallFailure } from '../lib/voice-install-failures';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
+import { formatBytes } from './settings/voice-options';
 
 interface VoiceFirstRunModalProps {
   /** Called when all required models are installed (or user dismisses). */
   onComplete: () => void;
   /** Called when the user cancels the setup without installing. */
   onCancel: () => void;
-}
-
-function formatBytes(b: number): string {
-  if (!b) return '0 B';
-  if (b < 1024) return `${b} B`;
-  if (b < 1024 * 1024) return `${(b / 1024).toFixed(0)} KB`;
-  if (b < 1024 * 1024 * 1024) return `${(b / (1024 * 1024)).toFixed(0)} MB`;
-  return `${(b / (1024 * 1024 * 1024)).toFixed(1)} GB`;
 }
 
 const MIN_FREE_GB = 2;
