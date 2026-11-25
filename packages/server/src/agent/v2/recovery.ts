@@ -4,6 +4,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { OWNER_ALERT_DOJO_PREFIX, stripInboundChannelMarker } from '@dojo/shared';
 import { tellAgentWhatDojoSent } from '../dojo-voice.js';
+import { postAgentNotice } from '../agent-notice.js';
 import { createLogger } from '../../logger.js';
 import { markTurnDied } from './turn-record.js';
 import { broadcast } from '../../gateway/ws.js';
@@ -297,7 +298,7 @@ async function tryOutputTruncationRecovery(
     `[System: Your last response was rejected because it exceeded the output token limit. ` +
     `Be more concise — produce a shorter response, or break the task into smaller pieces. ` +
     `If a tool result is too large to summarize in one turn, call complete_task or update the person you are talking to with what you've done so far and continue next turn.]`;
-  persistAndBroadcastSystemNote(agentId, note);
+  noteForRetry(agentId, note);
   queueSelfWake(agentId, 'recovery-output-cap-note');
   return true;
 }
@@ -346,7 +347,7 @@ async function tryProviderRecovery(
       `[System: We have tried this recovery ${newCount} times with the same approach and it keeps failing. ` +
       `The Healer is being notified to investigate. ` +
       `If ${userWords(currentAddress(agentId))} is waiting, apologize and tell them you ran into a problem you cannot work around right now.]`;
-    persistAndBroadcastSystemNote(agentId, giveUpNote);
+    noteForRetry(agentId, giveUpNote);
     // Fall through: recordInjury persists the Tier B note and keeps the agent recoverable, not 'error'.
     return false;
   }
@@ -378,7 +379,7 @@ async function tryProviderRecovery(
   const recoveryKindAsErrorKind = recovery.kind as ErrorKind;
   const tierBBody = formatTierBNoteForAgent(recoveryKindAsErrorKind, recovery.context ?? {});
   const systemNote = `[System: ${tierBBody}]`;
-  persistAndBroadcastSystemNote(agentId, systemNote);
+  noteForRetry(agentId, systemNote);
 
   // Tier B: NO status change; queue a wakeup so the agent retries with the note in context.
   queueSelfWake(agentId, 'recovery-tier-b-retry');
@@ -499,10 +500,10 @@ async function recordInjury(
     persistAndBroadcastSystemNote(agentId, honestFail);
     tellAgentWhatDojoSent({ agentId, recipient: 'the person who asked (on the dashboard)', text: honestFail, why: 'because your model could not finish this answer' });
   } else {
-    persistAndBroadcastSystemNote(
+    noteForRetry(
       agentId,
-      `[System: Your last turn hit an unexpected error that the platform could not classify or auto-recover. ` +
-      `Apologize to ${userWords(currentAddress(agentId))}, end your turn cleanly, and the Healer will look into it.]`,
+      `[System: Your last turn stopped on an error the Dojo could not sort out. What ` +
+      `${userWords(currentAddress(agentId))} asked is still waiting: answer it now, or say plainly what you could not do.]`,
     );
   }
 
@@ -549,6 +550,9 @@ async function recordInjury(
     retryable: false,
   });
 }
+
+/** A note to the agent itself rides its next turn's view (a system row is never shown to the model). */
+const noteForRetry = (agentId: string, brief: string): void => { postAgentNotice({ toAgentId: agentId, fromName: 'Recovery', brief, selfIntro: false }); };
 
 function persistAndBroadcastSystemNote(agentId: string, content: string): void {
   try {

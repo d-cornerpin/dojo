@@ -58,7 +58,7 @@ vi.mock('../../db/connection.js', () => ({
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
 
 import { runMigrations } from '../../db/migrations.js';
-import { getSoulContent, soulFileForAgent, trainerSoulDefaultFrom } from '../assembler.js';
+import { getSoulContent, soulFileForAgent, shippedSoulDefault } from '../assembler.js';
 import { readAgentPromptSurface, writeAgentPromptSurface } from '../agent-prompt-surface.js';
 import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
@@ -156,19 +156,17 @@ describe('the Trainer runs on its whole soul', () => {
     const soul = soulFileForAgent(TRAINER);
     expect(soul?.file).toBe('TRAINER-SOUL.md');
     expect(soul?.reseedUnsubstituted).toBe(true);
-    expect(soul?.spawnTruth).toBe(false);
     // The declared fallback is the SHIPPED template, substituted — not the in-code stub.
     expect(soul!.fallback).toContain('# You Own Techniques (With the Main Agent)');
     expect(soul!.fallback).not.toContain('{{');
   });
 
-  it('the last-resort stub is substituted too, and it is not silent', () => {
+  it('a missing template is said loudly and no in-code copy stands in', () => {
     const logs: string[] = [];
 
-    const soul = trainerSoulDefaultFrom(() => null, (msg) => logs.push(msg));
+    const soul = shippedSoulDefault('TRAINER-SOUL.md', () => null, (msg) => logs.push(msg));
 
-    expect(soul).not.toContain('{{');
-    expect(soul).toContain(FX.n6);
+    expect(soul).toBe('');
     expect(logs.join(' ')).toMatch(/TRAINER-SOUL\.md/);
   });
 });

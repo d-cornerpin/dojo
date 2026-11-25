@@ -28,15 +28,17 @@ vi.mock('../../../db/connection.js', () => ({
 const dialed = vi.hoisted(() => [] as string[]);
 vi.mock('../../model.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../model.js')>()),
-  callModel: async (p: { modelId: string }) => {
-    dialed.push(p.modelId);
+  callModel: async (p: { modelId: string; purpose?: string }) => {
+    // The turn's own picks; a background condense's summary writer is not a pick.
+    if (p.purpose !== 'memory_summarize') dialed.push(p.modelId);
     return { content: 'Bay four is free.', toolCalls: [], inputTokens: 10, outputTokens: 4, stopReason: 'end_turn' };
   },
 }));
 
 /** Per turn: the window the assemble step sized the turn for, and what the assembler left out of view. */
 const turns = vi.hoisted(() => [] as Array<{ window: number; budget?: number; outOfView?: number }>);
-vi.mock('../../../memory/out-of-view.js', () => ({
+vi.mock('../../../memory/out-of-view.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../memory/out-of-view.js')>()),
   assembleWithNothingOutOfViewUnsummarised: async (_a: string, window: number, build: () => Promise<{ allocation?: { budgetTokens: number }; outOfViewThroughSeq?: number }>) => {
     const built = await build();
     turns.push({ window, budget: built.allocation?.budgetTokens, outOfView: built.outOfViewThroughSeq ?? 0 });

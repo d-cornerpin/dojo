@@ -69,7 +69,7 @@ import { getSoulContent, soulFileForAgent, readSoulFile, writeSoulFile } from '.
 import { readAgentPromptSurface, writeAgentPromptSurface } from '../agent-prompt-surface.js';
 import { PM_ALLOWED_WORK_OPS } from '../../tracker/pm-agent.js';
 import { WORK_OPS } from '../../tools/work-verbs.js';
-import { pmSoulDefaultFrom, platformTemplateSearchPaths } from '../assembler.js';
+import { shippedSoulDefault, platformTemplateSearchPaths } from '../assembler.js';
 import * as platform from '../../config/platform.js';
 import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
@@ -165,13 +165,12 @@ describe('the PM runs on its whole soul', () => {
     expect(readAgentPromptSurface(PM)).toBe(soul);
   });
 
-  it('the last-resort stub is substituted too, and it is not silent', async () => {
+  it('a missing template is said loudly and no in-code copy stands in', async () => {
     const logs: string[] = [];
 
-    const soul = pmSoulDefaultFrom(() => null, (msg) => logs.push(msg));
+    const soul = shippedSoulDefault('PM-SOUL.md', () => null, (msg) => logs.push(msg));
 
-    expect(soul).not.toContain('{{');
-    expect(soul).toContain(FX.n5);
+    expect(soul).toBe('');
     expect(logs.join(' ')).toMatch(/PM-SOUL\.md/);
   });
 

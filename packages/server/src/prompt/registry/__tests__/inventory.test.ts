@@ -24,6 +24,7 @@ const EXPECTED_SYSTEM = [
   'sys.time',
   'sys.vision-cap',
   'sys.identity',
+  'sys.dojo-rules',
   'sys.tools',
   'sys.user-profile',
   'sys.precedence-ladder',

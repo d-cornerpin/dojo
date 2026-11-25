@@ -11,6 +11,7 @@ import {
   renderTimeHeader,
   renderCurrentTimeMessage,
   generateToolsGuidance_v2,
+  renderDojoRules,
   getSoulContent,
   renderPrecedenceLadder,
   renderVisibility,
@@ -62,6 +63,13 @@ const SYSTEM_ENTRIES: SystemInjection[] = [
       'sub-agent, the synthesized identity + owner standing rules. Defines who ' +
       'the agent is and its base conduct.',
     render: (ctx) => getSoulContent(ctx.agentId),
+  },
+  {
+    id: 'sys.dojo-rules',
+    target: 'system',
+    slot: SystemSlot.DojoRules,
+    reason: 'The Dojo\'s own rules, shipped with each version so an update corrects them without touching any soul; the owner-talk sections render for the main agent only.',
+    render: (ctx) => renderDojoRules(ctx.agentId),
   },
   {
     id: 'sys.group',
@@ -143,10 +151,8 @@ const SYSTEM_ENTRIES: SystemInjection[] = [
     id: 'sys.message-sources',
     target: 'system',
     slot: SystemSlot.MessageSources,
-    reason:
-      'Decodes the [SOURCE: ...] tag taxonomy + the hard inter-agent reply rule; ' +
-      'defers routing to the reply-destination tag and the prefix taxonomy to the ladder.',
-    render: () => renderMessageSources(),
+    reason: 'The inter-agent tags and the hard reply rule for every agent; the owner-channel [SOURCE: ...] tags for the main agent only.',
+    render: (ctx) => renderMessageSources(ctx.isPrimary),
   },
   {
     id: 'sys.pm-awareness',

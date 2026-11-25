@@ -16,6 +16,7 @@ export enum SystemSlot {
   Time = 400,
   VisionCap = 500,
   Identity = 600,
+  DojoRules = 650,
   Tools = 700,
   UserProfile = 800,
   PrecedenceLadder = 900,

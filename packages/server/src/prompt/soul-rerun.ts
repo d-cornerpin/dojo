@@ -23,7 +23,7 @@ export function writeSoulOnRerun(soul: AgentSoulFile, composed: string, pastFirs
 export function writeOobeSoul(fields: { communicationStyle: string; rules: string }, pastFirstRun: boolean, restyle: boolean): { soul: string; backup: string | null } {
   const primarySoul = soulFileForAgent(getPrimaryAgentId());
   const composed = composePrimarySoul(fields, primarySoul?.fallback || DEFAULT_SOUL_MD);
-  const target = primarySoul ?? { file: 'SOUL.md', fallback: '', spawnTruth: true };
+  const target = primarySoul ?? { file: 'SOUL.md', fallback: '' };
   if (!primarySoul) { writeSoulFile(target, composed); return { soul: composed, backup: null }; }
   const out = writeSoulOnRerun(primarySoul, composed, pastFirstRun, restyle);
   return { soul: out.written ? composed : readSoulFile(primarySoul), backup: out.backup };

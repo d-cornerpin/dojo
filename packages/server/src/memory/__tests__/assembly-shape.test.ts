@@ -63,7 +63,7 @@ function row(agentId: string, role: string, content: string, turn: number): void
     `INSERT INTO messages (id, agent_id, role, lane, sender_id, content, display_kind, display_tier,
                            turn_number, provenance, authorized, created_at)
      VALUES (?, ?, ?, 'owner', 'owner', ?, ?, 'user-visible', ?, 'live', 1, ?)`,
-  ).run(`shape-${seq}`, agentId, role, content, kind, turn, 1785000000000 + seq * 1000);
+  ).run(`shape-${seq}`, agentId, role, content, kind, turn, Date.now() - 600_000 + seq * 1000);
 }
 
 /** The exact shape the PM defect needs: history whose OLDEST surviving row is a pure

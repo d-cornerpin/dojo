@@ -179,8 +179,8 @@ async function wholeArray(window: number, techniqueChars: number): Promise<{ who
 }
 
 describe('a strong technique is inlined only where the room holds it', () => {
-  it('12K window, a 14,000-character technique: the whole array stays inside the budget and the technique is pointed to, not inlined', async () => {
-    const r = await wholeArray(12_000, 14_000);
+  it('12K window, a 24,000-character technique: the whole array stays inside the budget and the technique is pointed to, not inlined', async () => {
+    const r = await wholeArray(12_000, 24_000);
     expect(r.pointed, 'the premise: the match fired and the agent is told how to load it').toBe(true);
     expect(r.inlined).toBe(false);
     expect(assemblyTokens(r.whole as never), 'within the budget the repair enforces').toBeLessThanOrEqual(r.budget);
