@@ -54,7 +54,7 @@ function applySchema(db: Database.Database): void {
   createWorkTable(db);
   db.exec(`
     CREATE TABLE IF NOT EXISTS agents (
-      id TEXT PRIMARY KEY, name TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'idle'
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'idle', parent_agent TEXT
     );
     CREATE TABLE IF NOT EXISTS healer_actions (
       id TEXT PRIMARY KEY, diagnostic_id TEXT, category TEXT, description TEXT,

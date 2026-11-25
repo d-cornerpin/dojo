@@ -50,7 +50,7 @@ export interface ExceededBudget {
 }
 
 /** A model on a local provider, or priced an explicit 0 per unit, costs nothing. */
-function costsNothing(modelId: string): boolean {
+export function costsNothing(modelId: string): boolean {
   const row = getDb().prepare('SELECT m.cost_per_unit AS unit, p.type AS type FROM models m JOIN providers p ON p.id = m.provider_id WHERE m.id = ?')
     .get(modelId) as { unit: number | null; type: string } | undefined;
   return !!row && (row.unit === 0 || LOCAL_PROVIDER_TYPES.has(row.type));
