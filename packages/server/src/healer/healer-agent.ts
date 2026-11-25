@@ -376,7 +376,7 @@ export function ensureHealerAgentRunning(): void {
 // ── Run Healing Cycle ──
 
 const issueKey = (i: DiagnosticItem): string => `${i.code}\0${i.agentId ?? ''}`;
-/** The warnings the Healer was last actually woken for; a warning outside it still wakes it. */
+/** The warnings the Healer was woken for that still stand; a warning outside it (new, or back after clearing) wakes it. */
 let wokenFor = new Set<string>();
 
 export async function runHealingCycle(): Promise<{ diagnosticId: string; autoFixCount: number; llmTriggered: boolean }> {
@@ -493,6 +493,8 @@ export async function runHealingCycle(): Promise<{ diagnosticId: string; autoFix
 
   // Step 3: wake the permanent Healer for a warning or critical item it was not yet woken for, OR when
   // approved-but-unapplied proposals wait (an approval with no new issue must still get executed).
+  const standing = new Set(report.items.filter(i => i.severity !== 'info').map(issueKey));
+  wokenFor = new Set([...wokenFor].filter((k) => standing.has(k)));
   const remainingIssues = report.items.filter(i => i.severity !== 'info' && !wokenFor.has(issueKey(i)));
   // Only proposals still under the re-wake cap (MAX_APPROVAL_REWAKES) can trigger a wake; a stuck one no longer counts.
   const pendingApprovals = (() => {
@@ -586,7 +588,7 @@ export async function runHealingCycle(): Promise<{ diagnosticId: string; autoFix
 
         logger.info('Healer agent woken for cycle', { healerId });
         llmTriggered = true;
-        wokenFor = new Set(report.items.filter(i => i.severity !== 'info').map(issueKey));
+        wokenFor = standing;
 
         // Count this re-presentation of each approved-but-unapplied proposal. At the cap the `rewake_count < ?`
         // filters stop re-waking it and the primary agent is told ONCE the fix is stuck (`next` reaches the cap
