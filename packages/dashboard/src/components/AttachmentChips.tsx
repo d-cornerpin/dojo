@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useRightDock } from './RightDockProvider';
+import { formatFileSize } from './composer-restore';
 
 interface Attachment {
   fileId: string;
@@ -27,12 +28,6 @@ function isAudio(mime: string): boolean {
 }
 function isVideo(mime: string): boolean {
   return VIDEO_TYPES.has(mime) || mime.startsWith('video/');
-}
-
-function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes}B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)}KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)}MB`;
 }
 
 function getFileIcon(category: string, _ext: string): string {
@@ -206,7 +201,7 @@ const AudioChip = ({ att }: { att: Attachment }) => {
       <div className="flex items-center gap-1.5 text-[11px]">
         <span>🎵</span>
         <span className="text-ui/70 truncate flex-1">{att.filename}</span>
-        <span className="text-ui/25">{formatSize(att.size)}</span>
+        <span className="text-ui/25">{formatFileSize(att.size)}</span>
       </div>
       <audio controls preload="metadata" src={url} className="w-full h-8" />
     </div>
@@ -229,7 +224,7 @@ const VideoChip = ({ att }: { att: Attachment }) => {
       <div className="flex items-center gap-1.5 px-2 py-1 text-[11px]">
         <span>🎬</span>
         <span className="text-ui/70 truncate flex-1">{att.filename}</span>
-        <span className="text-ui/25">{formatSize(att.size)}</span>
+        <span className="text-ui/25">{formatFileSize(att.size)}</span>
       </div>
     </div>
   );
@@ -262,7 +257,7 @@ const ImageMediaCard = ({ att, onOpen }: { att: Attachment; onOpen: (src: string
       </div>
       <div className="media__meta">
         <span>{att.filename}</span>
-        <span>{formatSize(att.size)}</span>
+        <span>{formatFileSize(att.size)}</span>
       </div>
     </div>
   );
@@ -277,7 +272,7 @@ const VideoMediaCard = ({ att }: { att: Attachment }) => {
       </div>
       <div className="media__meta">
         <span>{att.filename}</span>
-        <span>{formatSize(att.size)}</span>
+        <span>{formatFileSize(att.size)}</span>
       </div>
     </div>
   );
@@ -392,7 +387,7 @@ export const AttachmentChips = ({
                   >
                     <span>{icon}</span>
                     <span className="text-ui/70 truncate max-w-[120px]">{att.filename}</span>
-                    <span className="text-ui/25">{formatSize(att.size)}</span>
+                    <span className="text-ui/25">{formatFileSize(att.size)}</span>
                   </div>
                 );
               })}
@@ -469,7 +464,7 @@ export const AttachmentChips = ({
             >
               <span>{icon}</span>
               <span className="text-ui/70 truncate max-w-[120px]">{att.filename}</span>
-              <span className="text-ui/25">{formatSize(att.size)}</span>
+              <span className="text-ui/25">{formatFileSize(att.size)}</span>
             </div>
           );
         })}
