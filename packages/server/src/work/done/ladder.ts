@@ -18,7 +18,7 @@ import { DORMANT_MS } from '@dojo/shared';
 import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
 import { getPrimaryAgentId, getPMAgentId } from '../../config/platform.js';
-import { taskScope, msToUtcText, heldByOwnerSql, holdWordsSql, holdSetBySql } from '../tracker-view.js';
+import { taskScope, msToUtcText, heldByOwnerSql, holdWordsSql, holdWords, holdSetBySql } from '../tracker-view.js';
 import { taskMovedAtSql, stallSinceSql, cardedSinceStallSql, LADDER_ANCHOR_SQL } from '../task-freshness.js';
 import { appendAuditEntry, AUDIT_KIND } from '../audit-trail.js';
 import { recordValidationEscalation } from '../tracker-store.js';
@@ -181,15 +181,15 @@ function tellOwner(workId: string, thread?: string | null): void {
   if (thread !== undefined) void import('../../agent/a2a-transport.js').then((m) => m.judgeKeptRequests(workerOf(workId), thread));
 }
 
-const rowOf = (workId: string) => getDb().prepare(`SELECT w.title, w.state, ${holdWordsSql('w')} AS hold, ${taskMovedAtSql('w')} AS moved FROM work w WHERE w.id = ?`)
-  .get(workId) as { title: string | null; state: string; hold: string; moved: number };
+const rowOf = (workId: string) => getDb().prepare(`SELECT w.title, w.state, ${holdWordsSql('w')} AS hold, w.paused_until AS until, ${taskMovedAtSql('w')} AS moved FROM work w WHERE w.id = ?`)
+  .get(workId) as { title: string | null; state: string; hold: string; until: number | null; moved: number };
 
 /** The words of a hint step (to the worker) or a decider step (to the main agent). */
 function hintText({ id, due }: Due): string {
   const row = rowOf(id), title = row.title ?? id;
   if (due === 'hint') {
     const since = msToUtcText(row.moved);
-    return row.hold ? LADDER_HINT.held(title, since, row.hold) : LADDER_HINT.stalled(title, since);
+    return row.hold ? LADDER_HINT.held(title, since, holdWords(row)) : LADDER_HINT.stalled(title, since);
   }
   const reasons = sendBacks(id).map((b) => b.reason);
   return LADDER_HINT.decide(title, latestHandIn(id)?.filedBy ?? workerOf(id), reasons.length >= SEND_BACKS_BEFORE_ESCALATION ? `it has been sent back ${reasons.length} times (${reasons.join('; ')})` : 'the project manager gave no verdict after two reviews');

@@ -42,6 +42,8 @@ const STALE_PENDING_MINUTES = 5;
 // Catastrophics are hard-denied by the broker; this covers the destructive-but-legitimate band.
 // mv/cp stay out: benign overwhelmingly, destructive form undetectable.
 const DESTROYERS = /^(?:rm|rmdir|shred|truncate|dd|mkfs(?:\.\w+)?)$/i;
+/** Deletes of mail, files in an account, events or a saved login: no shell line or file path to read. */
+const DELETING_TOOLS = new Set(['outlook_delete', 'drive_delete', 'onedrive_delete', 'calendar_delete', 'calendar_delete_ms', 'credential_delete']);
 
 /** Whether a line runs a deleting program (behind a wrapper like `xargs` or `sudo` too) or forces a git rewrite. */
 function runsDestroyer(line: string): boolean {
@@ -82,6 +84,7 @@ export function isDestructiveCall(
   const raw = door ? args[EXEC_DOOR_ARG[door]] : null;
   const argv = Array.isArray(raw) && raw.every((e) => typeof e === 'string') ? (raw as string[]) : null;
   if (door && text === null) return 'destructive shell command';
+  if (DELETING_TOOLS.has(toolName)) return 'delete call';
   if (shellLinesOf(toolName, args).some(runsDestroyer) || (text !== null && destroysDojoData(argv ?? text))) return 'destructive shell command';
   if (callerAgentId && isHealerAgent(callerAgentId) && text !== null && writesCoreDojoRows(argv ?? text)) return 'change to the Dojo\'s own records';
   // A login key lets whoever holds it sign in to the Mac: a write onto one is held, whatever door writes it.

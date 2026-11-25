@@ -28,7 +28,7 @@ import { setAgentModel, modelKeyAgentId } from '../../agent/model-switch.js';
 import { parsePrice } from '../../services/price-per-million.js';
 import { refuseBadClockTime, CLOCK_TIME_SETTING_KEYS } from '../../config/clock-time.js';
 import { refuseStaleWholeDocument } from './whole-document-guard.js';
-import { readUserProfile, readUserProfileForEditor, writeUserProfile, composeUserProfile, userProfileIsEngineSeeded, renameOwnerInProfile } from '../../prompt/user-profile.js';
+import { readUserProfile, readUserProfileForEditor, writeUserProfile, composeUserProfile, userProfileIsEngineSeeded } from '../../prompt/user-profile.js';
 import { ownerMailboxes } from '../../services/owner-mailboxes.js';
 import { TERMINAL_JOB_STATUS_SQL } from '../../services/media-job-status.js';
 import { setConfigValue } from '../../config/config-value.js';
@@ -2060,12 +2060,7 @@ configRouter.put('/settings/:key', async (c) => {
     }
   }
 
-  const previousName = key === 'owner_name' ? (db.prepare("SELECT value FROM config WHERE key = 'owner_name'").get() as { value: string } | undefined)?.value ?? '' : '';
   setConfigValue(key, body.value);
-  if (key === 'owner_name') {
-    try { renameOwnerInProfile(previousName, body.value); }   // the name is saved either way; an unreadable USER.md keeps its old line
-    catch (err) { logger.warn('The owner name was saved but USER.md could not be updated', { error: err instanceof Error ? err.message : String(err) }); }
-  }
 
   // Mirror channel safe-sender lists into the contacts store so a name the user
   // just trusted (e.g. "Alex" on the iMessage list) resolves when they later

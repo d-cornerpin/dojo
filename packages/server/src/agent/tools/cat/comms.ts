@@ -32,7 +32,7 @@ import { getPrimaryMicrosoftAccount } from '../../../microsoft/accounts.js';
 import { parseSafeSenders, reloadApprovedSenders, getSafeSenders, getIMBridgeStatus, findSafeSenderByAddress, sendIMessageWithAttachments, MAX_IMESSAGE_FILE_BYTES } from '../../../services/imessage-bridge.js';
 import { iMessageListHasHumanOwner } from '../../../services/imessage-owner-gate.js';
 import { getSmsReachability, describeSmsRecipients } from '../../../services/capability-registry.js';
-import { queuePendingAttachments } from '../../pending-attachments.js';
+import { queuePendingAttachments, queueLinkArtifact } from '../../pending-attachments.js';
 import { syncSafeSenderToContacts } from '../../../contacts/from-safe-senders.js';
 import type { ToolHandlerMap } from '../handler.js';
 import { homeDir } from '../../../home.js';
@@ -78,8 +78,8 @@ export const commsHandlers: ToolHandlerMap = {
       isError = true;
       return { content, isError, ...(errorCode !== undefined ? { errorCode } : {}) };
     }
-    const filename = path.basename(sharePath);
-    content = `Download link for ${filename}: ${downloadUrl}\n\n${linkReach(downloadUrl)}`;
+    queueLinkArtifact(agentId, sharePath, { url: downloadUrl });
+    content = `Download link for ${path.basename(sharePath)}: ${downloadUrl}\n\n${linkReach(downloadUrl)}`;
     auditLog(agentId, 'share_file', sharePath, 'success', downloadUrl);
     return { content, isError, ...(errorCode !== undefined ? { errorCode } : {}) };
   },

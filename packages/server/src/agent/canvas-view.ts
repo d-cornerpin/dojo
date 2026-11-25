@@ -13,6 +13,7 @@ import { inlineHtmlAssets, canvasMayRead } from '../services/canvas-html.js';
 import { renderOfficeToHtml, isOfficeRenderable } from '../services/office-render.js';
 import { getCurrentCanvas, type CanvasState } from './canvas-state.js';
 import { resolveHomePath } from './path-resolve.js';
+import { captureSiteScreenshot } from './site-snapshot.js';
 
 const logger = createLogger('canvas-view');
 
@@ -170,8 +171,8 @@ export async function viewCanvas(agentId: string, args: Record<string, unknown>)
       return await describeImage(agentId, png.toString('base64'), 'image/png', prompt);
     }
 
-    // A URL (external site or a hosted doc).
-    const png = await renderToPng({ url: target.url! });
+    // A URL: the guarded snapshot every page capture uses.
+    const png = await captureSiteScreenshot(target.url!, agentId);
     return await describeImage(agentId, png.toString('base64'), 'image/png', prompt);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
