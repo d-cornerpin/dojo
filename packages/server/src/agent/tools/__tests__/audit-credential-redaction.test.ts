@@ -114,22 +114,21 @@ describe('auditLog redacts credential values this agent has handled', () => {
     }
   });
 
-  it('4. NEGATIVE CONTROL — a secret-shaped string nobody declared is left alone', () => {
-    // Nothing was noted for this agent, so nothing is known to be secret. A
-    // value matcher would fire here; the declared-value set must not.
+  it('4. a token-shaped string nobody declared is blanked too', () => {
     auditLog(AGENT, 'exec', 'curl -H "Authorization: Bearer sk-live-not-declared-abc"', 'success');
 
     const [row] = rows();
-    expect(row.target).toContain('sk-live-not-declared-abc');
+    expect(row.target).toContain('curl -H');
+    expect(row.target).not.toContain('sk-live-not-declared-abc');
   });
 
   it('5. NEGATIVE CONTROL — one agent\'s credential is not scrubbed from another\'s row', () => {
-    noteHandedCredentialValues(AGENT, [SECRET]);
-    auditLog(OTHER_AGENT, 'exec', `sh run.sh ${SECRET}`, 'success');
+    noteHandedCredentialValues(AGENT, ['plainword-value-42']);
+    auditLog(OTHER_AGENT, 'exec', 'sh run.sh plainword-value-42', 'success');
 
     const [row] = rows();
     expect(row.agent_id).toBe(OTHER_AGENT);
-    expect(row.target).toContain(SECRET);
+    expect(row.target).toContain('plainword-value-42');
   });
 
   it('6. a null target and an absent detail still write a row (no crash on the seam)', () => {

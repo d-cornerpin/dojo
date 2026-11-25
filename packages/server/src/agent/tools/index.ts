@@ -6,7 +6,7 @@
 //   5. The schema boundary: AFTER refusals (a refused call answers "permission
 //      denied"), BEFORE dispatch (no handler sees a shape it could crash on).
 //   6. Dispatch: the handler table, else "unknown tool".
-//   7. The tail: fence, admission, unknown-args warning, audit, for every tool's result;
+//   7. The tail: secret blanking, fence, admission, unknown-args warning, audit, for every tool's result;
 //      handlers must not return early (a context-budget guarantee rides it).
 
 
@@ -24,6 +24,7 @@ import { withOutboundAsyncIfAbsent, outboundIntentForTool } from '../v2/outbound
 import { resolveAgentRef, resolveGroupRef } from '../tool-helpers.js';
 import { gatesForCall } from './gates.js';
 import { redactDeclaredSecretArgs } from '../../credentials/secret-fields.js';
+import { redactText } from '../../inspect/redact.js';
 import { validateToolArgs } from './validate-args.js';
 import { toolDefinitions, toolDefinitionsByName, isBoundaryValidated, getAllToolDefinitions } from './definitions.js';
 import { getFilteredTools, getAgentDenySet } from './surface.js';
@@ -261,9 +262,10 @@ async function executeToolInner(agentId: string, toolCall: ToolCall): Promise<To
     auditLog(agentId, 'tool_call', name, 'error', content);
   }
 
+  // A secret in any result is blanked here, before the agent, the store or the live frame sees it.
   // Admission: a result longer than its view is kept WHOLE and the agent sees its pointer.
   // The other-people's-text fence applies HERE, before admission, so a whole is stored fenced.
-  content = fenceOutsideSpan(name, args, content, toolCall);
+  content = fenceOutsideSpan(name, args, redactText(content, [agentId]), toolCall);
   const admitted = admitToolResult(name, id, content, isError);
   content = admitted.content;
   const keptWhole = admitted.keptWhole;

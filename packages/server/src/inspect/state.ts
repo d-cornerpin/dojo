@@ -12,7 +12,7 @@
 import type Database from 'better-sqlite3';
 import { getReadOnlyDb } from '../db/connection.js';
 import { getOllamaLock } from '../services/ollama-lock.js';
-import { redactRows, redactText } from './redact.js';
+import { redactRows } from './redact.js';
 import { agentLabel, agentNames, short, toMs, utc } from './scope.js';
 import { pointerLine, sourceRef } from './source-remote.js';
 
@@ -83,7 +83,7 @@ export function state(db: Database.Database = getReadOnlyDb()): string {
     Budgets: or(rows(db, 'SELECT id, scope, limit_usd, period FROM budgets ORDER BY id').map((b) => `- ${b.id} · ${b.scope} · $${b.limit_usd} ${b.period}`), 'No budgets.'),
     'Integrations and switches': or(config.filter((c) => SWITCH_KEY.test(c.key as string)).map((c) => `- ${c.key}: ${c.value}`), 'No integration switches set.'),
     Settings: or(settings(config.filter((c) => !MODEL_KEY.test(c.key as string) && !SWITCH_KEY.test(c.key as string))), 'No other settings.'),
-    Ollama: redactText(JSON.stringify(getOllamaLock().getStatus())),
+    Ollama: JSON.stringify(getOllamaLock().getStatus()),
     'Healer diagnostics': (() => {
       const [d] = rows(db, 'SELECT report, created_at, critical_count, warning_count FROM healer_diagnostics ORDER BY created_at DESC LIMIT 1');
       if (!d) return 'No diagnostic has run.';

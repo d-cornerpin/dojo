@@ -177,6 +177,8 @@ export function namedFileSecrets(command: string, cwd?: string): string[] {
 export function redactText(s: string, agentIds: readonly string[] = [], literals: readonly string[] = []): string {
   if (!s) return s;
   let out = s;
+  // Handled values first, so each keeps its own tagged placeholder before a shape rule could blank it.
+  for (const a of new Set(agentIds)) out = redactHandedCredentials(a, out);
   for (const v of [...literals, ...secretsFileValues()]) out = out.split(v).join(REDACTED_CREDENTIAL);
   for (const p of PATTERNS) {
     out = out.replace(p.regex, (match: string, ...rest: unknown[]) => {
@@ -188,7 +190,6 @@ export function redactText(s: string, agentIds: readonly string[] = [], literals
       return `${match.slice(0, at)}${REDACTED_CREDENTIAL}${match.slice(at + value.length)}`;
     });
   }
-  for (const a of new Set(agentIds)) out = redactHandedCredentials(a, out);
   return out;
 }
 
