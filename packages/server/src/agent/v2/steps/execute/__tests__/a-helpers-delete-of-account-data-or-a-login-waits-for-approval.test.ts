@@ -1,5 +1,5 @@
-// A helper's delete through mail, Drive, OneDrive, calendar, kill_agent or credential_delete is a held call;
-// the main agent's same call runs. Driven through the dispatcher's gate step.
+// A helper's delete through mail, Drive, OneDrive, calendar or credential_delete is a held call; the main agent's
+// same call runs, and so does a helper's kill_agent (ending an agent keeps its records). Driven through the dispatcher's gate step.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
@@ -59,15 +59,19 @@ const DELETES: Array<[string, Record<string, unknown>]> = [
   ['onedrive_delete', { item_id: 'i-1' }],
   ['calendar_delete', { event_id: 'e-1' }],
   ['calendar_delete_ms', { event_id: 'e-1' }],
-  ['kill_agent', { agent_id: 'some-helper' }],
   ['credential_delete', { service: 'example' }],
 ];
 
-describe("a helper's delete of account data, an agent or a login waits for approval", () => {
+describe("a helper's delete of account data or a login waits for approval", () => {
   it.each(DELETES)('%s by a helper is held and files one approval request', async (name, args) => {
     const out = await dispatch(HELPER, name, args);
     expect(out.refusal?.content).toMatch(/HELD by engine/);
     expect(mockDb.current!.prepare('SELECT tool_name FROM destructive_approvals').all()).toEqual([{ tool_name: name }]);
+  });
+
+  it('kill_agent by a helper is not held: ending an agent destroys no data', async () => {
+    expect((await dispatch(HELPER, 'kill_agent', { agent_id: 'some-helper' })).refusal).toBeNull();
+    expect(mockDb.current!.prepare('SELECT COUNT(*) AS n FROM destructive_approvals').get()).toEqual({ n: 0 });
   });
 
   it('the main agent is never held for the same deletes', async () => {
