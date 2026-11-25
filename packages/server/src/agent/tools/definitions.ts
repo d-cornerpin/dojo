@@ -105,7 +105,7 @@ export function isBoundaryValidated(name: string): boolean {
 export const toolDefinitions: ToolDefinition[] = [
   {
     name: 'approve_destructive_action',
-    description: 'Decide a destructive-action approval request (primary agent only). The engine holds non-primary agents\' destructive tool calls (file deletion, destructive shell commands) and sends you a request with a token. Approve only when the action clearly serves the assigned work; use your judgment about checking with the owner first. Approval is one-shot and expires in 60 minutes.',
+    description: 'Decide a destructive-action approval request (primary agent only). The engine holds non-primary agents\' destructive tool calls (such as file deletion, destructive shell commands, writes to login-key files, and deletes of Outlook mail, Drive and OneDrive files, calendar entries and saved logins) and sends you a request with a token. Approve only when the action clearly serves the assigned work; use your judgment about checking with the owner first. Approval is one-shot and expires in 60 minutes.',
     effects: [],
     input_schema: {
       type: 'object',
