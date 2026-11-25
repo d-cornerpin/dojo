@@ -3,7 +3,7 @@
 // because input_schema goes to the provider verbatim. Only stored copies change; the executor gets real values.
 
 import { resolveToolAlias } from '../tools/aliases.js';
-import { declaredSecretFieldsByTool, effectsFor } from '../agent/tools/registry.js';
+import { declaredSecretFieldsByTool } from '../agent/tools/registry.js';
 import { getCredentialByService } from './store.js';
 // secret-values.ts is a leaf so credentials/tools.ts reaches it without a cycle through the tool registry.
 import {
@@ -86,20 +86,24 @@ export function redactDeclaredSecretArgs(
   return out ?? args;
 }
 
-// The effects that run something with an argument: a command, a script or a web address.
-const RUNS = new Set(['proc', 'shell', 'applescript', 'net']);
+// The arguments a saved login is filled into: what a command, a web call or typing runs with. Never a stored or sent field.
+const FILLED: Readonly<Record<string, readonly string[]>> = {
+  exec: ['argv'], shell: ['script'], applescript_run: ['script'],
+  web_fetch: ['url'], web_browse: ['url', 'text'], keyboard_type: ['text'],
+};
 
-/** The args a call runs with: each saved-login name in an argument a command or web call reads becomes its value,
- *  which joins the values blanked wherever the engine writes text out. An unknown name is left as written. */
-export function fillCredentialNames(agentId: string, toolName: string, args: Record<string, unknown>): Record<string, unknown> {
-  const runArgs = new Set((effectsFor(toolName) ?? []).filter((e) => RUNS.has(e.kind) && e.from.startsWith('args.'))
-    .map((e) => e.from.slice(5).split(/[.[]/)[0]));
+/** The args a call runs with: each saved-login name in a FILLED argument becomes its value, which joins the values
+ *  blanked wherever the engine writes text out. `missing` is the first name no saved login answers; then nothing is filled. */
+export function fillCredentialNames(agentId: string, toolName: string, args: Record<string, unknown>):
+  { args: Record<string, unknown>; missing: { service: string; field: string } | null } {
+  const runArgs = new Set(FILLED[toolName] ?? []);
   const filled: string[] = [];
+  let missing: { service: string; field: string } | null = null;
   const fill = (v: unknown): unknown => {
     if (typeof v === 'string') {
       return v.replace(CREDENTIAL_NAME, (name, service: string, field: string) => {
         const value = getCredentialByService(service, agentId)?.credentials[field];
-        if (value === undefined) return name;
+        if (value === undefined) { missing ??= { service, field }; return name; }
         filled.push(typeof value === 'string' ? value : JSON.stringify(value));
         return filled[filled.length - 1];
       });
@@ -108,8 +112,9 @@ export function fillCredentialNames(agentId: string, toolName: string, args: Rec
     return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x)])) : v;
   };
   const out = Object.fromEntries(Object.entries(args).map(([k, v]) => [k, runArgs.has(k) ? fill(v) : v]));
+  if (missing) return { args, missing };
   noteHandedCredentialValues(agentId, filled);
-  return filled.length > 0 ? out : args;
+  return { args: filled.length > 0 ? out : args, missing: null };
 }
 
 /** Register declared secret values for the value scrub before any persist, index or broadcast; idempotent. */

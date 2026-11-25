@@ -248,7 +248,7 @@ export class BrowserSession {
 
     try {
       await this.page.fill(selector, text);
-      return `Typed "${text.length > 100 ? text.slice(0, 100) + '...' : text}" into ${selector}`;
+      return `Typed ${text.length} characters into ${selector}`;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       return `Error typing into "${selector}": ${outsideSpan(msg)}`;   // Playwright quotes the page's HTML

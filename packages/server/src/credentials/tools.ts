@@ -20,7 +20,7 @@ export const credentialsToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'credential_get',
-    description: 'Look up a saved credential by service name. Returns a name for each field, {{cred:<service>.<field>}}, never the value: put the name where the value goes in a shell, exec, applescript_run or web_fetch call and the Dojo fills it in as the call runs. Every read is audit-logged.',
+    description: 'Look up a saved credential by service name. Returns a name for each field, {{cred:<service>.<field>}}, never the value: put the name where the value goes in a shell, exec, applescript_run, web_fetch or typing call and the Dojo fills it in as it runs. Every read is audit-logged.',
     effects: [{ kind: 'secrets', from: 'derived:the encrypted credential store' }],
     input_schema: {
       type: 'object',
@@ -125,7 +125,7 @@ export async function executeCredentialTool(
       const names = Object.keys(record.credentials).map((field) => `  ${field}: ${credentialName(serviceName, field)}`).join('\n');
       return (
         `Credential "${serviceName}":\n${names}\n\n` +
-        'Write a name where its value goes in a shell, exec, applescript_run or web_fetch call: the Dojo puts the value in as the call runs and blanks it in the result. The value itself is never shown.'
+        'Write a name where its value goes in a shell, exec, applescript_run, web_fetch or typing call: the Dojo puts the value in as the call runs and blanks it in the result. The value itself is never shown.'
       );
     }
 

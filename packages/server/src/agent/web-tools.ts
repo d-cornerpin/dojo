@@ -4,6 +4,7 @@ import { createLogger } from '../logger.js';
 import { openAgentCall, STOPPED_BY_USER } from './abortable-call.js';
 import { stripHtmlTags } from './html-text.js';
 import { outsideSpan } from '../tools/external-content.js';
+import { redactText } from '../inspect/redact.js';
 import { getSearchApiKey } from '../config/loader.js';
 import { checkPermission } from './permissions.js';
 import { SEARCH_HOST } from '@dojo/shared';
@@ -320,7 +321,7 @@ export async function webFetch(
           messages: [
             {
               role: 'user',
-              content: `Extraction prompt: ${prompt}\n\nPage URL: ${url}\n\nPage content:\n${pageSnippet}`,
+              content: `Extraction prompt: ${prompt}\n\nPage URL: ${redactText(url, [agentId])}\n\nPage content:\n${pageSnippet}`,
             },
           ],
           tools: false,
