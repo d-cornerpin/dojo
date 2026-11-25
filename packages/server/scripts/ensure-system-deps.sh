@@ -77,7 +77,7 @@ if command -v imsg &>/dev/null && imsg --help &>/dev/null 2>&1; then
     ((SKIPPED_COUNT++))
 else
     echo "📦 Building imsg $IMSG_TAG (iMessage CLI)..."
-    IMSG_WORK=$(mktemp -d); IMSG_SRC="$IMSG_WORK/src"; IMSG_STAGE="$IMSG_WORK/stage"; IMSG_WHY=""
+    IMSG_WORK=$(mktemp -d); IMSG_SRC="$IMSG_WORK/src"; IMSG_STAGE="$IMSG_WORK/stage"; IMSG_WHY=""; IMSG_SWAP=""
     if ! command -v git &>/dev/null; then IMSG_WHY="git is not installed"
     elif ! git clone --quiet --depth 1 --branch "$IMSG_TAG" "$IMSG_REPO" "$IMSG_SRC" &>/dev/null; then IMSG_WHY="its source could not be downloaded"
     elif [ "$(git -C "$IMSG_SRC" rev-parse HEAD 2>/dev/null)" != "$IMSG_COMMIT" ]; then IMSG_WHY="the downloaded source is not the pinned commit"
@@ -99,11 +99,13 @@ else
             rm -rf "$IMSG_NEW" 2>/dev/null
             if [ -z "$IMSG_DEST" ] || ! cp -R "$IMSG_STAGE" "$IMSG_NEW" 2>/dev/null; then IMSG_WHY="no folder for it can be written"
             else
-                # Copied beside the old one first, then swapped in by rename: the bundle, then the binary.
-                for f in "$IMSG_NEW"/*; do
-                    [ -d "$f" ] && rm -rf "$IMSG_DEST/${f##*/}"
-                    mv -f "$f" "$IMSG_DEST"/ || IMSG_WHY="it could not be moved into $IMSG_DEST"
+                # Copied beside the old one first, then swapped in by rename: bundles first, binary last, stop at a failure.
+                IMSG_SWAP=1
+                for b in "$IMSG_NEW"/*.bundle; do
+                    rm -rf "$IMSG_DEST/${b##*/}" 2>/dev/null
+                    mv -f "$b" "$IMSG_DEST"/ 2>/dev/null || { IMSG_WHY="its resource bundle could not be moved into $IMSG_DEST"; break; }
                 done
+                [ -z "$IMSG_WHY" ] && { mv -f "$IMSG_NEW/imsg" "$IMSG_DEST/imsg" 2>/dev/null || IMSG_WHY="it could not be moved into $IMSG_DEST"; }
             fi
             rm -rf "$IMSG_NEW" 2>/dev/null
         fi
@@ -114,7 +116,8 @@ else
         echo "INSTALLED:imsg"
         ((INSTALLED_COUNT++))
     else
-        echo "⚠️  The new imsg was not installed: $IMSG_WHY. The program in place is unchanged; iMessage text still works through AppleScript."
+        IMSG_LEFT="The program in place is unchanged"; [ -n "$IMSG_SWAP" ] && IMSG_LEFT="The program in place may be partly replaced"
+        echo "⚠️  The new imsg was not installed: $IMSG_WHY. $IMSG_LEFT; iMessage text still works through AppleScript."
         echo "FAILED:imsg"
         ((FAILED_COUNT++))
     fi
