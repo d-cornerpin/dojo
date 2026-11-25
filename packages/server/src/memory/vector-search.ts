@@ -5,7 +5,7 @@ import { createLogger } from '../logger.js';
 import { generateEmbedding } from './embeddings.js';
 import { embeddingSourceAliveSql } from './embedding-sources.js';
 import { ftsSafeQuery } from './fts-query.js';
-import { agentMessagesFloor } from './search-bounds.js';
+import { agentMessagesFloor, FTS_CANDIDATE_ROWS } from './search-bounds.js';
 import { embeddingModelKey } from './embedding-model.js';
 
 const logger = createLogger('vector-search');
@@ -88,7 +88,8 @@ export async function vectorSearch(
     SELECT e.id, e.source_type, e.source_id, e.agent_id, e.content_preview, e.embedding, e.dimensions
     FROM embeddings e
     WHERE ${where}
-  `).all(...params) as Array<{
+    ORDER BY e.rowid DESC LIMIT ?
+  `).all(...params, FTS_CANDIDATE_ROWS) as Array<{
     id: string;
     source_type: string;
     source_id: string;
