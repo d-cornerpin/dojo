@@ -12,17 +12,10 @@
 // `can_spawn_agents`-style: MODEL'S TOOL LIST · executor gate · handler walls ·
 // channel doors take agent identity … · prompt/capability truth"*.
 //
-// TWO MECHANISMS, one idea. The `can_spawn_agents` pattern has always been a
-// PAIR — the tool leaves the advertised list, and the soul's claim about it is
-// spliced out — and A4 generalizes both halves:
-//
-//   THE SURFACE   a `SEND_TO_PEOPLE` tool whose channel is not granted leaves
-//                 `getFilteredTools`. Because `generateToolsGuidance_v2`'s
-//                 per-tool blocks are keyed on that list, the `## iMessage`
-//                 paragraph stops being emitted with no second rule anywhere.
-//   THE SOUL      `applySpawnCapabilityTruth`'s one hard-coded line becomes
-//                 `SOUL_CAPABILITY_CLAIMS`, a register of exact shipped bytes
-//                 and the door that answers each.
+// THE SURFACE: a `SEND_TO_PEOPLE` tool whose channel is not granted leaves
+// `getFilteredTools`. Because `generateToolsGuidance_v2`'s per-tool blocks are
+// keyed on that list, the `## iMessage` paragraph stops being emitted with no
+// second rule anywhere.
 //
 // MEASURED BEFORE BUILDING, on the owner's live database at `ac945a99`: 105 of
 // 111 agents were advertised exactly six tools they hold no grant for —
@@ -31,9 +24,8 @@
 // for those agents at a door that already reads `mayUseChannel`. §3 is that
 // measurement as a property: nothing that is stripped was ever permitted.
 //
-// RED AT `ac945a99`: `applySoulCapabilityTruth` and `SOUL_CAPABILITY_CLAIMS` do
-// not exist (module has no such export), and `getFilteredTools` for an agent
-// with no channel grant still returns `imessage_send`.
+// RED AT `ac945a99`: `getFilteredTools` for an agent with no channel grant
+// still returns `imessage_send`.
 // ════════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -70,8 +62,7 @@ vi.mock('../../../config/platform.js', async () => {
 
 import { runMigrations } from '../../../db/migrations.js';
 import { getFilteredTools } from '../../tools/surface.js';
-import { generateToolsGuidance_v2, applySoulCapabilityTruth, SOUL_CAPABILITY_CLAIMS } from '../../../prompt/assembler.js';
-import { DEFAULT_SOUL_MD } from '../../../prompt/templates.js';
+import { generateToolsGuidance_v2 } from '../../../prompt/assembler.js';
 import { forgetAccessGrants, mayUseChannel } from '../read.js';
 import { channelForTool } from '../channels.js';
 import { deriveLegacyGrants } from '../derive.js';
@@ -116,82 +107,6 @@ beforeEach(() => {
   mockDb.current = new Database(':memory:');
   runMigrations();
   forgetAccessGrants();
-});
-
-// ════════════════════════════════════════════════════════════════════════════════
-// 1 · THE SOUL REGISTER — exact bytes, the door that answers, identity for holders
-// ════════════════════════════════════════════════════════════════════════════════
-
-describe('the soul capability register', () => {
-  it('⚠ EVERY REGISTERED LINE IS EXACT SHIPPED BYTES OF THE DEFAULT SOUL', () => {
-    // The whole safety of splicing is that it matches the PLATFORM'S OWN line
-    // and never a reading of the owner's prose. If `templates.ts` is re-worded
-    // and this register is not, the claim silently stops being conditional —
-    // which is the failure `templates.ts`'s own note warns about.
-    expect(SOUL_CAPABILITY_CLAIMS.length).toBeGreaterThanOrEqual(2);
-    for (const claim of SOUL_CAPABILITY_CLAIMS) {
-      // A retired line no agent holds is the one exception: it is stripped from souls written before it left.
-      expect(DEFAULT_SOUL_MD.includes(claim.line) || !claim.holds('primary'), `templates.ts still ships: ${JSON.stringify(claim.line)}`).toBe(true);
-      expect(claim.line.endsWith('\n'), 'a registered line carries its own newline').toBe(true);
-    }
-  });
-
-  it('the register covers spawn and exec', () => {
-    const lines = SOUL_CAPABILITY_CLAIMS.map((c) => c.line);
-    expect(lines).toContain('- You can manage sub-agents for specialized tasks.\n');
-    expect(lines).toContain('- You can execute shell commands.\n');
-  });
-
-  it('⚠ A HOLDER GETS THE STRING BACK BY IDENTITY — a prefix byte cannot move for it', () => {
-    // The cache-safety property, as a property. The primary holds both claims,
-    // so its soul is the SAME OBJECT out as in.
-    agent('primary', { permissions: { can_spawn_agents: true, exec_allow: ['*'] } });
-    const out = applySoulCapabilityTruth(DEFAULT_SOUL_MD, 'primary');
-    expect(out).toBe(DEFAULT_SOUL_MD);
-  });
-
-  it('an agent with an EMPTY exec_allow loses the exec claim and keeps everything else', () => {
-    agent('reader', { permissions: { can_spawn_agents: true, exec_allow: [] } });
-    const out = applySoulCapabilityTruth(DEFAULT_SOUL_MD, 'reader');
-    expect(out).not.toContain('- You can execute shell commands.');
-    // The claims are independent: spawn is held, so its line stays.
-    expect(out).toContain('- You can manage sub-agents for specialized tasks.');
-    // And nothing else moved: the delta is exactly that line, still an EXACT equality.
-    expect(DEFAULT_SOUL_MD.replace('- You can execute shell commands.\n', '')).toBe(out);
-  });
-
-  it('an agent that holds NEITHER loses both, and the surrounding list survives', () => {
-    agent('narrow', { permissions: { can_spawn_agents: false, exec_allow: [] } });
-    const out = applySoulCapabilityTruth(DEFAULT_SOUL_MD, 'narrow');
-    expect(out).not.toContain('- You can execute shell commands.');
-    expect(out).not.toContain('- You can manage sub-agents for specialized tasks.');
-    expect(out).toContain('## Capabilities');
-    expect(out).toContain('- You can read, write, and manage files on the local filesystem.');
-    expect(out).toContain('- You have persistent memory across conversations.');
-  });
-
-  it('a soul that never carried the line is returned unchanged (the owner\'s own SOUL.md)', () => {
-    // The owner's real file, in shape: identity + rules, no platform capability
-    // list. Nothing in the register matches, so nothing is edited — which is why
-    // his primary's cached prefix cannot move whatever he is granted.
-    agent('narrow', { permissions: { can_spawn_agents: false, exec_allow: [] } });
-    const owner = `# Identity\n\nYou are ${FX.n4}.\n\n# Rules\n\n- Never modify your own system prompt files.\n`;
-    expect(applySoulCapabilityTruth(owner, 'narrow')).toBe(owner);
-  });
-
-  it('⚠ ABSENCE IS NOT EVIDENCE (#15) — an unreadable door leaves the claim alone', () => {
-    // No agent row at all: `getAgentPermissions` answers the sub-agent default
-    // rather than throwing, so this asserts the posture on the one door that can
-    // throw — a claim whose predicate raises must not strip.
-    const claim = { line: '- You can execute shell commands.\n', holds: () => { throw new Error('db down'); } };
-    const register = [claim];
-    // Applied through the same loop shape the module uses.
-    let out = DEFAULT_SOUL_MD;
-    for (const c of register) {
-      try { if (!c.holds()) out = out.split(c.line).join(''); } catch { /* leave alone */ }
-    }
-    expect(out).toBe(DEFAULT_SOUL_MD);
-  });
 });
 
 // ════════════════════════════════════════════════════════════════════════════════

@@ -102,7 +102,7 @@ beforeEach(() => {
   manifest.canSpawn = true;
 });
 
-import { generateToolsGuidance_v2 } from '../assembler.js';
+import { renderDojoRules } from '../assembler.js';
 
 /** THE REGISTERED RE-BLESSING, BYTE FOR BYTE. This string is the whole prefix delta. */
 const CONDUCT_SENTENCE =
@@ -122,22 +122,22 @@ const SURFACES: Array<[string, ToolDefinition[]]> = [
   ['the S1 shape — search available, unused', [tool('web_search'), tool('web_fetch'), tool('history_search')]],
 ];
 
-describe('T61(a): the conduct sentence reaches every agent through sys.tools', () => {
+describe('T61(a): the conduct sentence reaches every agent through sys.dojo-rules', () => {
   for (const [label, tools] of SURFACES) {
     it(`${label} carries it`, () => {
       surface.tools = tools;
-      expect(generateToolsGuidance_v2('bot')).toContain(CONDUCT_SENTENCE);
+      expect(renderDojoRules('bot')).toContain(CONDUCT_SENTENCE);
     });
   }
 
   it('the primary carries it too — engine-owned, so an already-installed agent gets it', () => {
     surface.tools = [tool('spawn_agent'), tool('imessage_send')];
-    expect(generateToolsGuidance_v2('primary')).toContain(CONDUCT_SENTENCE);
+    expect(renderDojoRules('primary')).toContain(CONDUCT_SENTENCE);
   });
 
   it('it is stated ONCE, not repeated per section', () => {
     surface.tools = [tool('send_to_agent'), tool('work_open'), tool('vault_search')];
-    const g = generateToolsGuidance_v2('bot');
+    const g = renderDojoRules('bot');
     expect(g.split(CONDUCT_SENTENCE).length - 1).toBe(1);
   });
 });
@@ -145,7 +145,7 @@ describe('T61(a): the conduct sentence reaches every agent through sys.tools', (
 describe('T61(a): the cache tenet — static prefix, never per-turn', () => {
   it('byte-identical across two assembles of the same agent', () => {
     surface.tools = [tool('web_search')];
-    expect(generateToolsGuidance_v2('bot')).toBe(generateToolsGuidance_v2('bot'));
+    expect(renderDojoRules('bot')).toBe(renderDojoRules('bot'));
   });
 
   it('the BLOCK is the same bytes for every tool surface — nothing volatile rode in with it', () => {
@@ -158,7 +158,7 @@ describe('T61(a): the cache tenet — static prefix, never per-turn', () => {
     };
     const blocks = SURFACES.map(([, tools]) => {
       surface.tools = tools;
-      return blockOf(generateToolsGuidance_v2('bot'));
+      return blockOf(renderDojoRules('bot'));
     });
     expect(new Set(blocks).size, 'one block, one set of bytes').toBe(1);
   });
@@ -167,7 +167,7 @@ describe('T61(a): the cache tenet — static prefix, never per-turn', () => {
     // The prefix delta must be THIS sentence and nothing else. T23's block is the nearest
     // neighbour and the one a careless edit would disturb.
     surface.tools = [tool('web_search')];
-    const g = generateToolsGuidance_v2('bot');
+    const g = renderDojoRules('bot');
     const t23 = 'If your proposal asked the user a question about a specific item, a generic approval '
       + "('yes', 'go ahead') covers only the items you marked unambiguous — act on those, and "
       + 're-ask or leave the questioned item.';
@@ -180,7 +180,7 @@ describe('T61(a): the cache tenet — static prefix, never per-turn', () => {
 describe('T61(a): OR2 and the classification ban — it steers the AGENT and composes nothing', () => {
   it('names no engine-authored user text and quotes no line to emit', () => {
     surface.tools = [tool('web_search')];
-    const g = generateToolsGuidance_v2('bot');
+    const g = renderDojoRules('bot');
     const start = g.indexOf(SECTION);
     const block = g.slice(start, start + 900);
     expect(block).not.toMatch(/say (exactly|verbatim)|tell the user ["“]/i);

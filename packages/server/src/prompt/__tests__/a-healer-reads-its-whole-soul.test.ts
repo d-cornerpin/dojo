@@ -59,7 +59,7 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: 
 
 import { runMigrations } from '../../db/migrations.js';
 import { insertMessage } from '../../memory/message-store.js';
-import { getSoulContent, soulFileForAgent, healerSoulDefaultFrom } from '../assembler.js';
+import { getSoulContent, soulFileForAgent, shippedSoulDefault } from '../assembler.js';
 import { readAgentPromptSurface, writeAgentPromptSurface } from '../agent-prompt-surface.js';
 import { WORKING_NOTE_PREFIX } from '@dojo/shared';
 import { PLATFORM_SOUL_PLACEHOLDERS } from '../assembler.js';
@@ -152,12 +152,11 @@ describe('the Healer runs on its whole soul', () => {
     expect(readAgentPromptSurface(HEALER)).toBe(owned);
   });
 
-  it('the soul file is declared with the re-seed clause, and it is NOT the primary — no spawn truth pass', () => {
+  it('the soul file is declared with the re-seed clause, and it is NOT the primary', () => {
     const soul = soulFileForAgent(HEALER);
 
     expect(soul?.file).toBe('HEALER-SOUL.md');
     expect(soul?.reseedUnsubstituted).toBe(true);
-    expect(soul?.spawnTruth).toBe(false);
     expect(soul!.fallback).toBe(SHIPPED);
   });
 
@@ -178,14 +177,12 @@ describe('the Healer runs on its whole soul', () => {
     expect(fs.readFileSync(path.join(PROMPTS, 'HEALER-SOUL.md'), 'utf-8')).toBe(soul);
   });
 
-  it('the last-resort stub engages only when NO templates directory exists, and it is not silent', () => {
+  it('a missing template is said loudly and no in-code copy stands in', () => {
     const logs: string[] = [];
 
-    const soul = healerSoulDefaultFrom(() => null, (msg) => logs.push(msg));
+    const soul = shippedSoulDefault('HEALER-SOUL.md', () => null, (msg) => logs.push(msg));
 
-    expect(soul).not.toContain('{{');
-    expect(soul).toContain('You are the Healer');
-    expect(soul).toContain('[INJURY ALERT]');
+    expect(soul).toBe('');
     expect(logs.join(' ')).toMatch(/HEALER-SOUL\.md/);
   });
 });
@@ -231,10 +228,9 @@ describe('CONTROLS — the souls that were already right do not move', () => {
     }
   });
 
-  it('the PRIMARY is untouched — SOUL.md, spawn truth ON, no re-seed clause (owner ruling #2)', () => {
+  it('the PRIMARY is untouched: SOUL.md, no re-seed clause', () => {
     const soul = soulFileForAgent(PRIMARY);
     expect(soul?.file).toBe('SOUL.md');
-    expect(soul?.spawnTruth).toBe(true);
     expect(soul?.reseedUnsubstituted).toBeUndefined();
   });
 
