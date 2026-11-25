@@ -2092,8 +2092,8 @@ describe('runV2Turn integration', () => {
       .prepare("SELECT content FROM messages WHERE agent_id = 'primary' AND origin_intent = 'agent_notice' ORDER BY rowid DESC LIMIT 1")
       .all() as Array<{ content: string }>;
     expect(sysMsgs).toHaveLength(1);
-    // The unclassified-error note tells the agent to apologize and end cleanly.
-    expect(sysMsgs[0].content).toMatch(/unexpected error|Apologize|Healer/i);
+    // The unclassified-error note tells the agent its request is still waiting.
+    expect(sysMsgs[0].content).toMatch(/could not sort out|still waiting/i);
     // No JSON or stack-trace material in the agent-facing note either.
     expect(sysMsgs[0].content).not.toMatch(/[{}]/);
   });
