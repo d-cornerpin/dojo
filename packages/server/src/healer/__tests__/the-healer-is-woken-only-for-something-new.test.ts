@@ -1,5 +1,5 @@
-// The daily cycle wakes the Healer for a warning the last run did not raise, never again for the same one; a
-// second new warning wakes it again. Driven through runHealingCycle on the real migration chain.
+// The daily cycle wakes the Healer for a warning it was not yet woken for, never again for the same one; a
+// second new warning wakes it again, and a warning seen while it could not be woken still wakes it later. Driven through runHealingCycle on the real migration chain.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
@@ -41,5 +41,16 @@ describe('the Healer is woken only for something new', () => {
     broken('b');
     expect((await runHealingCycle()).llmTriggered).toBe(true);
     expect(wake.calls).toEqual(['healer', 'healer']);
+  });
+
+  it('a warning first seen in monitor mode wakes the Healer once the mode turns active', async () => {
+    mockDb.current!.prepare("UPDATE config SET value = 'monitor' WHERE key = 'healer_mode'").run();
+    clearPlatformConfigCache();
+    broken('c');
+    expect((await runHealingCycle()).llmTriggered).toBe(false);
+    mockDb.current!.prepare("UPDATE config SET value = 'active' WHERE key = 'healer_mode'").run();
+    clearPlatformConfigCache();
+    expect((await runHealingCycle()).llmTriggered).toBe(true);
+    expect(wake.calls).toEqual(['healer']);
   });
 });

@@ -17,16 +17,17 @@ type TickBody = () => Promise<void>;
 let timer: ReturnType<typeof setInterval> | null = null;
 let inFlight = false;
 let overlapsSkipped = 0;
-let lastTickMs: number | null = null;
+let lastTick: { wall: number; mono: bigint } | null = null;
 
-/** Timers stop while the Mac sleeps, so a gap this long between two ticks of this process is a sleep. A start
- *  has no tick before it, so an update's long first start tells nothing. */
+/** The monotonic clock stops while the Mac sleeps and the wall clock does not, so a gap of this size between
+ *  the two across two ticks is a sleep, never a blocked loop or a debugger pause. A start has no tick before it. */
 const SLEPT_MS = 10 * 60_000;
-function noticeSleep(nowMs: number): void {
-  const before = lastTickMs;
-  lastTickMs = nowMs;
-  if (before === null || nowMs - before < SLEPT_MS) return;
-  tellOwner(`slept:${before}`, `The Mac was asleep from ${renderInstant(before)} to ${renderInstant(nowMs)}, so the Dojo did nothing in that time.`);
+function noticeSleep(): void {
+  const now = { wall: Date.now(), mono: process.hrtime.bigint() };
+  const before = lastTick;
+  lastTick = now;
+  if (!before || (now.wall - before.wall) - Number((now.mono - before.mono) / 1_000_000n) < SLEPT_MS) return;
+  tellOwner('slept', `The Mac was asleep from ${renderInstant(before.wall)} to ${renderInstant(now.wall)}, so the Dojo did nothing in that time.`);
 }
 
 export function schedulerClockState(): {
@@ -48,7 +49,7 @@ const defaultBody: TickBody = async () => {
 
 /** Run one tick unless one is in flight (`'skipped'`). Never throws: a `setInterval` rejection is unhandled. */
 export async function runSchedulerTick(body: TickBody = defaultBody): Promise<'ran' | 'skipped'> {
-  noticeSleep(Date.now());
+  noticeSleep();
   if (inFlight) {
     overlapsSkipped += 1;
     logger.warn('Scheduler tick skipped: the previous tick is still running', {
