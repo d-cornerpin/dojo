@@ -529,13 +529,15 @@ function buildContentLanes(
         let kept = budgetFreshTail(p.rows, maxTokens, tailTrimBlockGroups(freshTailCount));
         // The served owner message is never out of view: if the trim took it (or it sits behind the boundary) it is
         // re-emitted and its cost (attachments via `p.charge`) comes off the rest's room. Served rows share that room:
-        // the message the turn answers first, then newest first; what no longer fits shrinks to its kept-row pointer.
+        // the message the turn answers first, then newest first; what no longer fits shrinks to its kept-row pointer,
+        // whose room is set aside up front so the later pointers never push the lane past its grant.
         const servedOf = (rows: Message[]): Message[] => {
           const all = (p.charge ?? ((r: Message[]) => r))(servedRowsOutOfView(p.agentId, [...rows, ...(p.inEvents ?? [])]));
           const answered = answeredMessageId(p.agentId);
-          let room = maxTokens;
-          const shown = new Map([...all].reverse().sort((a, b) => Number(b.id === answered) - Number(a.id === answered))
-            .map((m) => { const v = overRoomRowView(m, room); room = Math.max(0, room - rowTokens([v])); return [m.id, v] as const; }));
+          const order = [...all].reverse().sort((a, b) => Number(b.id === answered) - Number(a.id === answered));
+          const least = order.map((m) => rowTokens([overRoomRowView(m, 0)]));
+          let room = maxTokens - least.reduce((a, b) => a + b, 0);
+          const shown = new Map(order.map((m, i) => { room += least[i]; const v = overRoomRowView(m, room); room = Math.max(0, room - rowTokens([v])); return [m.id, v] as const; }));
           return all.map((m) => shown.get(m.id) ?? m);
         };
         let served = servedOf(kept);
