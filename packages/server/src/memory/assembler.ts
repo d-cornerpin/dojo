@@ -1089,7 +1089,7 @@ async function assembleMessageContext(
       granted: fired ? l.reserveTokens : 0,
       status: fired ? 'admitted' : 'empty',
       reason: fired
-        ? `post-budget lane fired; ${l.reserveTokens} tokens reserved off the top (${l.measured})`
+        ? `post-budget lane fired; ${l.reserveTokens} tokens reserved off the top`
         : 'post-budget lane did not fire on this turn',
     });
   }
