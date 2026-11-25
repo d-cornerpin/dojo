@@ -43,7 +43,7 @@ import {
   MAX_REPORT_DIRS, REPORT_BUNDLE_MAX_BYTES,
 } from '../bundle.js';
 import {
-  noteHandedCredentialValues, redactedPlaceholderFor, forgetHandedCredentialValues,
+  noteHandedCredentialValues, forgetHandedCredentialValues, REDACTED_CREDENTIAL,
 } from '../../credentials/secret-values.js';
 
 const BRIEF: ReportBrief = {
@@ -413,7 +413,7 @@ describe('the bundle stays on disk and is scrubbed', () => {
       });
       const onDisk = fs.readFileSync(out.path, 'utf8');
       expect(onDisk).not.toContain(SECRET);
-      expect(onDisk).toContain(redactedPlaceholderFor('agent-holder', SECRET));
+      expect(onDisk).toContain(REDACTED_CREDENTIAL);
 
       // CONTROL: another agent never handled it, so nothing is rewritten for them.
       const theirs = createReport('agent-other', 'other', 'ds1-666666666666');

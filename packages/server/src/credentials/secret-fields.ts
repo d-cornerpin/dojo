@@ -4,9 +4,11 @@
 
 import { resolveToolAlias } from '../tools/aliases.js';
 import { declaredSecretFieldsByTool } from '../agent/tools/registry.js';
+import { getCredentialByService } from './store.js';
 // secret-values.ts is a leaf so credentials/tools.ts reaches it without a cycle through the tool registry.
 import {
   REDACTED_CREDENTIAL,
+  CREDENTIAL_NAME,
   noteHandedCredentialValues,
   hasHandedCredentialValues,
   redactHandedCredentials,
@@ -82,6 +84,37 @@ export function redactDeclaredSecretArgs(
   // Unparsed arguments keep their raw text under this key; for a tool that declares a secret it may hold one.
   if (typeof args.__malformed_args === 'string') out = { ...(out ?? args), __malformed_args: REDACTED_CREDENTIAL };
   return out ?? args;
+}
+
+// The arguments a saved login is filled into: what a command, a web call or typing runs with. Never a stored or sent field.
+const FILLED: Readonly<Record<string, readonly string[]>> = {
+  exec: ['argv'], shell: ['script'], applescript_run: ['script'],
+  web_fetch: ['url'], web_browse: ['url', 'text'], keyboard_type: ['text'],
+};
+
+/** The args a call runs with: each saved-login name in a FILLED argument becomes its value, which joins the values
+ *  blanked wherever the engine writes text out. `missing` is the first name no saved login answers; then nothing is filled. */
+export function fillCredentialNames(agentId: string, toolName: string, args: Record<string, unknown>):
+  { args: Record<string, unknown>; missing: { service: string; field: string } | null } {
+  const runArgs = new Set(FILLED[toolName] ?? []);
+  const filled: string[] = [];
+  let missing: { service: string; field: string } | null = null;
+  const fill = (v: unknown): unknown => {
+    if (typeof v === 'string') {
+      return v.replace(CREDENTIAL_NAME, (name, service: string, field: string) => {
+        const value = getCredentialByService(service, agentId)?.credentials[field];
+        if (value === undefined) { missing ??= { service, field }; return name; }
+        filled.push(typeof value === 'string' ? value : JSON.stringify(value));
+        return filled[filled.length - 1];
+      });
+    }
+    if (Array.isArray(v)) return v.map(fill);
+    return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x)])) : v;
+  };
+  const out = Object.fromEntries(Object.entries(args).map(([k, v]) => [k, runArgs.has(k) ? fill(v) : v]));
+  if (missing) return { args, missing };
+  noteHandedCredentialValues(agentId, filled);
+  return { args: filled.length > 0 ? out : args, missing: null };
 }
 
 /** Register declared secret values for the value scrub before any persist, index or broadcast; idempotent. */
