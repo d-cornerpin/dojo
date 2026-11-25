@@ -281,11 +281,14 @@ export function writeAssignee(workId: string, to: MoveTarget | { clear: true }):
     .run(to.agentId, to.agentId, at, workId).changes;
 }
 
-/** A terminated agent's work goes back to the agent that spawned it, else to the primary. */
+/** Who holds an agent's work now: the agent while it lives, else the nearest living agent that spawned it, else the primary. */
 export function workerOfRecord(agentId: string): string {
-  const a = getDb().prepare('SELECT status, parent_agent FROM agents WHERE id = ?').get(agentId) as { status: string; parent_agent: string | null } | undefined;
-  if (!a || a.status !== 'terminated') return agentId;
-  return a.parent_agent ?? getPrimaryAgentId();
+  for (let id: string | null = agentId, hops = 0; id !== null && hops < 16; hops++) {
+    const a = getDb().prepare('SELECT status, parent_agent FROM agents WHERE id = ?').get(id) as { status: string; parent_agent: string | null } | undefined;
+    if (a && a.status !== 'terminated') return id;
+    id = a?.parent_agent ?? null;
+  }
+  return getPrimaryAgentId();
 }
 
 /** Work its holder `from` has ended on goes to `to`, filed as an engine move. */
