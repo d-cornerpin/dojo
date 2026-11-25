@@ -28,8 +28,9 @@ vi.mock('../../../db/connection.js', () => ({
 const dialed = vi.hoisted(() => [] as string[]);
 vi.mock('../../model.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../model.js')>()),
-  callModel: async (p: { modelId: string }) => {
-    dialed.push(p.modelId);
+  callModel: async (p: { modelId: string; purpose?: string }) => {
+    // The turn's own picks; a background condense's summary writer is not a pick.
+    if (p.purpose !== 'memory_summarize') dialed.push(p.modelId);
     return { content: 'Bay four is free.', toolCalls: [], inputTokens: 10, outputTokens: 4, stopReason: 'end_turn' };
   },
 }));
