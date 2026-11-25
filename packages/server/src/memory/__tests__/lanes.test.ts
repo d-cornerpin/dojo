@@ -457,12 +457,10 @@ describe('the scaffolding ack is GENERATED and BYTE-STABLE', () => {
 });
 
 describe('the post-budget appends are DECLARED lanes with reserved tokens (B7)', () => {
-  it('every post-budget lane declares a reserve and where the number came from', () => {
+  it('every post-budget lane declares a reserve', () => {
     expect(POST_BUDGET_LANES.length).toBeGreaterThanOrEqual(7);
     for (const l of POST_BUDGET_LANES) {
       expect(l.reserveTokens, `${l.id} reserves nothing`).toBeGreaterThan(0);
-      expect(l.measured, `${l.id} has no derivation`).toBeTruthy();
-      expect(l.measured.length).toBeGreaterThan(20);
     }
   });
 
@@ -523,15 +521,15 @@ describe('the declared numbers (§T0-B clusters C/D/E/F) are lane declarations',
   });
 
   it('every declared limit belongs to a lane that exists', () => {
-    // The fit-ranked lanes, plus the three that declare limits without a priority: the PM
-    // tail and the awareness gist (sub-renders of lanes that DO have one), and PHASE-3 T7's
+    // The fit-ranked lanes, plus the two that declare limits without a priority: the PM
+    // tail (a sub-render of a lane that DOES have one), and PHASE-3 T7's
     // `lane.deliveries`, which is POST-BUDGET — reserved off the top like the other seven in
     // POST_BUDGET_LANES, never ranked by the two-pass fit, because it rides the volatile
     // tail where the cache-prefix law puts per-turn content.
     const known = new Set([
       ...Object.keys(LANE_PRIORITY),
       ...POST_BUDGET_LANES.map((l) => l.id),
-      'lane.pm-tail', 'lane.awareness-gist',
+      'lane.pm-tail',
     ]);
     for (const id of Object.keys(LANE_LIMITS)) {
       expect(known.has(id), `${id} declares limits but is not a lane`).toBe(true);

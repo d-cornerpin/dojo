@@ -22,9 +22,10 @@ import { settleAsksAtTurnFinalize } from '../../../work/ask-settlement.js';
 import { personTurn } from './helpers/reply-sender.js';
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-  vi.setSystemTime(new Date());
   freshReplyDb(runMigrations);
+  // The clock stands still from here, level with SQLite's after the migrations.
+  vi.useRealTimers();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
 });
 
 /** An answer given early in turn 1, while the turn still runs, that fails all five tries. */

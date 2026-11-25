@@ -133,9 +133,10 @@ describe('the real name is seeded where setup recorded one', () => {
   it('NEGATIVE CONTROL — an existing USER.md on disk is never overwritten', () => {
     const p = path.join(HOME, '.dojo', 'prompts', 'USER.md');
     fs.mkdirSync(path.dirname(p), { recursive: true });
-    fs.writeFileSync(p, '# User Profile\n\n- Name: the owner already wrote this\n', 'utf-8');
+    fs.writeFileSync(p, '# User Profile\n\n- Name: Old\n- Notes: the owner already wrote this\n', 'utf-8');
     owner.set = true; owner.name = 'Rivera';
 
-    expect(renderUserProfile('primary-1')).toMatch(/already wrote this/);
+    expect(renderUserProfile('primary-1')).toBe('# User Profile\n\n- Name: Rivera\n- Notes: the owner already wrote this\n');
+    expect(fs.readFileSync(p, 'utf-8')).toMatch(/- Name: Old\n/);
   });
 });

@@ -5,7 +5,7 @@
 import type { WorkEventKind } from './event-kinds.js';
 import type { WorkState } from './store.js';
 import { taskMovedAtSql } from './task-freshness.js';
-
+import { renderInstant } from '../memory/message-stamp.js';
 
 /** The status words readers see; paused and blocked are holds on Working work (`work/done/hold.ts`). */
 export type TrackerStatus =
@@ -96,10 +96,11 @@ export const holdSetBySql = (a: string): string => `(SELECT e.actor FROM work_ev
   AND json_extract(e.payload, '$.entry_kind') = 'hold_set' ORDER BY e.id DESC LIMIT 1)`;
 /** SQL: the row under alias `a` carries a hold the owner set (the dashboard's actor, or the owner's id). */
 export const heldByOwnerSql = (a: string): string => `(${a}.hold_kind IS NOT NULL AND ${holdSetBySql(a)} IN ('owner', 'user'))`;
-/** SQL: the hold in words for the worker's hint, the PM's report and the owner's card: kind, who, why, until when ('' if none). */
+/** SQL: the hold in words (kind, who, why; '' if none); `holdWords` adds its end (`paused_until AS until`) in local time. */
 export const holdWordsSql = (a: string): string => `CASE WHEN ${a}.hold_kind IS NULL THEN '' ELSE ${a}.hold_kind
   || CASE WHEN ${holdSetBySql(a)} = 'engine' THEN ' by the engine' WHEN ${heldByOwnerSql(a)} THEN ' by the owner' ELSE ' by its worker' END
-  || ', waiting on: ' || rtrim(COALESCE(${a}.hold_reason, ''), '.') || COALESCE(', until ' || strftime('%Y-%m-%d %H:%M', ${a}.paused_until / 1000, 'unixepoch') || ' UTC', '') END`;
+  || ', waiting on: ' || rtrim(COALESCE(${a}.hold_reason, ''), '.') END`;
+export const holdWords = (r: { hold: string; until: number | null }): string => (r.hold && r.until ? `${r.hold}, until ${renderInstant(r.until)}` : r.hold);
 
 export const msToUtcText = (ms: number): string => `${new Date(ms).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 

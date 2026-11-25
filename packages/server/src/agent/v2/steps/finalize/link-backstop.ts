@@ -1,72 +1,72 @@
-// Download-link backstop: file tools return the share URL only in the tool result, which the person
-// never sees, so the engine adds any link the reply left out, from the turn's `turn_artifacts` rows.
+// Download-link backstop: the engine adds a "Download:" line the reply left out, from the turn's `turn_artifacts`
+// rows. A shared file's link is added wherever the reply goes; a written file gets one only when the reply leaves
+// the dashboard (there the opened file is enough), never for a file the reply already carries or a secret file.
 
+import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
 import { createLogger } from '../../../../logger.js';
 import { insertMessageIfAbsent } from '../../../../memory/message-store.js';
+import { sharePathGuard } from '../../../path-guards.js';
+import { registerSharedFile, opensOnlyOnThisMac } from '../../../tools/util.js';
+import type { ReplyDestination } from '../../reply-destination.js';
 import { advance, type AgentTurnState } from '../../state.js';
 import type { FinalizeContext } from './index.js';
 
 const logger = createLogger('v2-loop');
 
-/**
- * Returns the advanced state. The caller has proven the reply text non-null; the throw below
- * re-asserts it once because `advance` widens the type back.
- */
+/** A link only this Mac can open is never sent off it: the line says so instead. */
+const channelLine = (url: string, file: string): string =>
+  opensOnlyOnThisMac(url) ? `Download: ${path.basename(file)} opens only on the Mac running the Dojo until its tunnel is on.` : `Download: ${url}`;
+
+/** Returns the advanced state; the caller has proven the reply text non-null. */
 export async function appendUndeliveredLinks(
   state: AgentTurnState,
   ctx: FinalizeContext,
+  destination: ReplyDestination,
+  replyFiles: readonly string[],
 ): Promise<AgentTurnState> {
   const { agentId, turnNumber, broadcast } = ctx;
-
-  {
-    // Every omitted link rides the channel-routed text (a user on a text channel cannot see the canvas); the
-    // dashboard bubble skips the file already on the canvas, which has its own download button.
-    const { getCurrentCanvas } = await import('../../../canvas-state.js');
-    const { drainTurnLinkArtifacts } = await import('../../../pending-attachments.js');
-    const currentCanvasPath = getCurrentCanvas(agentId)?.path ?? null;
-    const replyText = state.lastAssistantTextForIM as string;
-    const undeliveredForChannel: string[] = [];
-    const undeliveredForDashboard: string[] = [];
-    const seen = new Set<string>();
-    for (const link of drainTurnLinkArtifacts(agentId, turnNumber)) {
-      if (!link.url || seen.has(link.url)) continue;
-      seen.add(link.url);
-      if (replyText.includes(link.url)) continue; // the agent already shared it
-      const shownInCanvas = !!link.path && !!currentCanvasPath && link.path === currentCanvasPath;
-      undeliveredForChannel.push(link.url);
-      if (!shownInCanvas) undeliveredForDashboard.push(link.url);
+  const { getCurrentCanvas } = await import('../../../canvas-state.js');
+  const { drainTurnLinkArtifacts } = await import('../../../pending-attachments.js');
+  const currentCanvasPath = getCurrentCanvas(agentId)?.path ?? null;
+  const replyText = state.lastAssistantTextForIM as string;
+  const forChannel: string[] = [];
+  const forDashboard: string[] = [];
+  const seen = new Set<string>();
+  // A shared row first: a file both written and shared gets its shared link.
+  for (const link of drainTurnLinkArtifacts(agentId, turnNumber).sort((a, b) => Number(!!b.url) - Number(!!a.url))) {
+    const key = link.path ?? link.url;
+    if (!key || seen.has(key) || (link.path && replyFiles.includes(link.path))) continue;
+    seen.add(key);
+    if (link.url) {
+      if (replyText.includes(link.url)) continue;
+      forChannel.push(channelLine(link.url, link.path ?? link.url));
+      if (link.path !== currentCanvasPath) forDashboard.push(`Download: ${link.url}`);
+      continue;
     }
-    // Channel net: inert when the reply stays on the dashboard.
-    if (undeliveredForChannel.length > 0) {
-      const linkBlock = undeliveredForChannel.map(u => `Download: ${u}`).join('\n');
-      state = advance(state, {
-        lastAssistantTextForIM: `${replyText.trimEnd()}\n\n${linkBlock}`,
-      });
-    }
-    // Dashboard link bubble: only for files NOT already on the canvas.
-    if (undeliveredForDashboard.length > 0) {
-      const linkBlock = undeliveredForDashboard.map(u => `Download: ${u}`).join('\n');
-      const linkMsgId = uuidv4();
-      insertMessageIfAbsent({ id: linkMsgId, agentId, role: 'assistant', content: linkBlock, turnNumber });
-      broadcast({
-        type: 'chat:message',
-        agentId,
-        message: {
-          id: linkMsgId, agentId, role: 'assistant' as const,
-          content: linkBlock,
-          tokenCount: null, modelId: null, cost: null, latencyMs: null,
-          createdAt: new Date().toISOString(),
-        },
-      });
-      logger.info('delivered file download link(s) the reply omitted', {
-        agentId, count: undeliveredForDashboard.length, turnNumber,
-      }, agentId);
-    }
+    if (!link.path || destination === 'dashboard' || !(await sharePathGuard(agentId, 'share_file', link.path)).allowed) continue;
+    const url = registerSharedFile(agentId, link.path, link.size);
+    if (!url) continue;
+    forChannel.push(channelLine(url, link.path));
   }
-  if (state.lastAssistantTextForIM === null) {
-    throw new Error('unreachable: lastAssistantTextForIM null after download-link backstop');
+  if (destination !== 'dashboard' && forChannel.length > 0) {
+    state = advance(state, { lastAssistantTextForIM: `${replyText.trimEnd()}\n\n${forChannel.join('\n')}` });
   }
-
+  if (forDashboard.length > 0) {
+    const linkBlock = forDashboard.join('\n');
+    const linkMsgId = uuidv4();
+    insertMessageIfAbsent({ id: linkMsgId, agentId, role: 'assistant', content: linkBlock, turnNumber });
+    broadcast({
+      type: 'chat:message',
+      agentId,
+      message: {
+        id: linkMsgId, agentId, role: 'assistant' as const,
+        content: linkBlock,
+        tokenCount: null, modelId: null, cost: null, latencyMs: null,
+        createdAt: new Date().toISOString(),
+      },
+    });
+    logger.info('delivered shared file link(s) the reply omitted', { agentId, count: forDashboard.length, turnNumber }, agentId);
+  }
   return state;
 }
