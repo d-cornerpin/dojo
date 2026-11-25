@@ -22,9 +22,10 @@ export const THREAD = 'thread-relay-0001';
 /** A person asked by iMessage (`meta` adds to the request's inbound record); the agent asked the helper on `threads`,
  *  delegated it there and its turn ended, holding the request on the delegation. */
 export function delegatedTextRequest(meta: Record<string, unknown> = {}, threads: string[] = [THREAD]): void {
-  // The sender's own timer never fires and the clock stands still: each test drives the sender itself.
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
   freshReplyDb(runMigrations);
+  // The sender's timer never fires and the clock stands still from here, level with SQLite's: each test drives the sender.
+  vi.useRealTimers();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
   testDb().prepare("INSERT INTO agents (id, name, status, classification) VALUES (?, 'Helper', 'idle', 'standard')").run(HELPER);
   testDb().prepare("INSERT INTO conversations (id, agent_id, channel, provider, counterparty_id, created_at) VALUES (?, ?, 'imessage', 'imessage', ?, datetime('now'))")
     .run(CONV, AGENT, PERSON);

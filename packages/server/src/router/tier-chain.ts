@@ -3,7 +3,7 @@
 
 import { getDb } from '../db/connection.js';
 
-// Every tier can fall back downward: a rate-limited heavy model falls back to standard, not a crash.
+// Each tier's walk; an empty tier is passed over.
 export const TIER_FALLBACK: Record<string, string[]> = {
   light: ['light', 'standard', 'heavy'],
   standard: ['standard', 'heavy', 'light'],

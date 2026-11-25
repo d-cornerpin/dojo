@@ -1,11 +1,5 @@
-// ════════════════════════════════════════════════════════════════════════════════════════
-// t201 follow-up 3 — THE SCHEDULER RECORDS WHEN IT MOVES A FIRE OFF A GONE ASSIGNEE.
-//
-// When a scheduled task fires and its assignee has been terminated, the scheduler runs the
-// occurrence on the main agent instead. That was a quiet fallback: a log line, and a task-log
-// entry that said "assigned to <main agent>" with no word on who it had been. It now files the
-// same record `moveAssignee` files: the cause (`assignee_gone`), who did it, from and to.
-// ════════════════════════════════════════════════════════════════════════════════════════
+// A scheduled run whose holder has ended moves once, to the nearest living agent that made it (else the main
+// agent): the row's holder is rewritten, so the next run fires on the live one, and the move is on the record.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
@@ -39,13 +33,14 @@ function applySchema(db: Database.Database): void {
   createWorkTable(db);
   db.exec(`
     CREATE TABLE IF NOT EXISTS agents (
-      id TEXT PRIMARY KEY, name TEXT, status TEXT,
+      id TEXT PRIMARY KEY, name TEXT, status TEXT, parent_agent TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT
     );
   `);
   db.prepare("INSERT INTO agents (id, name, status) VALUES ('primary', 'Main', 'idle')").run();
   db.prepare("INSERT INTO agents (id, name, status) VALUES ('gone-worker', 'Gone', 'terminated')").run();
   db.prepare("INSERT INTO agents (id, name, status) VALUES ('live-worker', 'Live', 'idle')").run();
+  db.prepare("INSERT INTO agents (id, name, status, parent_agent) VALUES ('gone-helper', 'Gone Helper', 'terminated', 'live-worker')").run();
 }
 
 const dueTask = (id: string, agentId: string): void => {
@@ -61,6 +56,8 @@ const moves = (taskId: string) => (mockDb.current!.prepare(
   .map((r) => ({ actor: r.actor, ...(JSON.parse(r.payload) as Record<string, string>) }))
   .filter((p) => p.entry_kind === 'reassignment');
 
+const holder = (taskId: string): string => (mockDb.current!.prepare('SELECT agent_id FROM work WHERE id = ?').get(taskId) as { agent_id: string }).agent_id;
+
 const fired = (taskId: string): number => (mockDb.current!.prepare(
   `SELECT COUNT(*) AS n FROM work WHERE kind = 'occurrence' AND parent_id = ?`,
 ).get(taskId) as { n: number }).n;
@@ -70,17 +67,25 @@ beforeEach(() => {
   applySchema(mockDb.current);
 });
 
-describe('a fire moved off a terminated assignee leaves a record', () => {
-  it('records the cause, the scheduler as the actor, the old holder and the new one', async () => {
+describe('a scheduled run on a dead holder moves once', () => {
+  it('records the cause, the fire, the old holder and the new one', async () => {
     dueTask('sched-0001', 'gone-worker');
     await checkScheduledTasks();
     expect(fired('sched-0001'), 'control: the occurrence did fire').toBe(1);
     const recorded = moves('sched-0001');
     expect(recorded, 'the fire happened and the move is on the record, once').toHaveLength(1);
-    expect(recorded[0]!.actor).toBe('scheduler');
+    expect(recorded[0]!.reason).toContain('scheduler fire #1');
     expect(recorded[0]!.reason).toContain('cause=assignee_gone');
     expect(recorded[0]!.action_taken).toContain('gone-worker');
     expect(recorded[0]!.action_taken).toContain('primary');
+    expect(holder('sched-0001'), 'the row now names the live holder, so the next fire does not move it again').toBe('primary');
+  });
+
+  it('a dead helper\'s run goes to the living agent that made it', async () => {
+    dueTask('sched-0003', 'gone-helper');
+    await checkScheduledTasks();
+    expect(holder('sched-0003')).toBe('live-worker');
+    expect(moves('sched-0003')).toHaveLength(1);
   });
 
   it('CONTROL: a fire on a live assignee records no move', async () => {
