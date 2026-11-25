@@ -1,8 +1,7 @@
 // The five credential tools agents call from techniques to manage third-party API credentials.
 
 import type { ToolDefinition } from '../agent/tools/types.js';
-import { CREDENTIAL_FRESH_SENTINEL } from '../memory/compaction.js';
-import { noteHandedCredentialValues } from './secret-values.js';
+import { credentialName } from './secret-values.js';
 import { unchangedReceipt } from './write-doors.js';
 import {
   listCredentials,
@@ -21,7 +20,7 @@ export const credentialsToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'credential_get',
-    description: 'Retrieve a credential by service name. Returns the credential payload (an object with whatever fields the agent stored - api_key, token, secret, etc.). Use this at API-call time inside a technique; do NOT echo the returned values back into chat or store them elsewhere. Every read is audit-logged with timestamp + which agent accessed it.',
+    description: 'Look up a saved credential by service name. Returns a name for each field, {{cred:<service>.<field>}}, never the value: put the name where the value goes in a shell, exec, applescript_run or web_fetch call and the Dojo fills it in as the call runs. Every read is audit-logged.',
     effects: [{ kind: 'secrets', from: 'derived:the encrypted credential store' }],
     input_schema: {
       type: 'object',
@@ -100,7 +99,7 @@ export async function executeCredentialTool(
         const accessed = r.lastAccessedAt ? ` | last accessed ${r.lastAccessedAt}` : '';
         return `- ${r.serviceName}${desc}${accessed}`;
       });
-      return `${records.length} credential(s) stored:\n${lines.join('\n')}\n\nUse credential_get(service_name) to retrieve a value when needed.`;
+      return `${records.length} credential(s) stored:\n${lines.join('\n')}\n\nUse credential_get(service_name) for the names that fill a value into a call.`;
     }
 
     case 'credential_get': {
@@ -123,25 +122,10 @@ export async function executeCredentialTool(
           `with the same name — it will fail the same way until something is stored under it.`
         );
       }
-      const fields = Object.entries(record.credentials)
-        .map(([k, v]) => `  ${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`)
-        .join('\n');
-      // Register the values so any stored copy that inlines them is scrubbed (in-process only).
-      noteHandedCredentialValues(
-        agentId,
-        Object.values(record.credentials).map((v) => (typeof v === 'string' ? v : JSON.stringify(v))),
-      );
-      // A fresh process may first learn a value here, so open ask titles are re-vetted against it.
-      // Dynamic import: a static edge would point the credential store at the work spine, a cycle.
-      void import('../work/ask-title.js')
-        .then((m) => { m.revetOpenAskTitles(agentId); })
-        .catch(() => { /* a re-vet that cannot load may not cost the fetch its answer */ });
-      // The sentinel leads so this result is stubbed if it ages into a compaction summary;
-      // secrets never enter the memory DAG.
+      const names = Object.keys(record.credentials).map((field) => `  ${field}: ${credentialName(serviceName, field)}`).join('\n');
       return (
-        `${CREDENTIAL_FRESH_SENTINEL}\n` +
-        `Credential "${serviceName}":\n${fields}\n\n` +
-        `Use these values to authenticate your API call. Do not echo them back in chat or store them elsewhere - they live in the encrypted credentials store and that is the only authoritative copy.`
+        `Credential "${serviceName}":\n${names}\n\n` +
+        'Write a name where its value goes in a shell, exec, applescript_run or web_fetch call: the Dojo puts the value in as the call runs and blanks it in the result. The value itself is never shown.'
       );
     }
 
@@ -157,7 +141,7 @@ export async function executeCredentialTool(
       const result = addCredential(serviceName, credentials, description, agentId, { overwrite: args.overwrite === true });
       if (!result.ok) return `Error: ${result.error}`;
       if (result.unchanged) return unchangedReceipt(result.record.serviceName, result.descriptionChanged === true);
-      return `Credential "${result.record.serviceName}" stored (id: ${result.record.id.slice(0, 8)}). Retrieve with credential_get(service_name="${result.record.serviceName}") when you need it for an API call.`;
+      return `Credential "${result.record.serviceName}" stored (id: ${result.record.id.slice(0, 8)}). Get its names with credential_get(service_name="${result.record.serviceName}") when you need it for an API call.`;
     }
 
     case 'credential_update': {
@@ -171,7 +155,7 @@ export async function executeCredentialTool(
       const result = updateCredential(serviceName, credentials, description, agentId, { overwrite: args.overwrite === true });
       if (!result.ok) return `Error: ${result.error}`;
       if (result.unchanged) return unchangedReceipt(result.record.serviceName, result.descriptionChanged === true);
-      return `Credential "${result.record.serviceName}" updated — the previous value is gone. Retrieve the new one with credential_get(service_name="${result.record.serviceName}") when you need it for an API call.`;
+      return `Credential "${result.record.serviceName}" updated — the previous value is gone. Its names from credential_get(service_name="${result.record.serviceName}") now fill in the new value.`;
     }
 
     case 'credential_delete': {

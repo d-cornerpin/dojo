@@ -3,10 +3,12 @@
 // because input_schema goes to the provider verbatim. Only stored copies change; the executor gets real values.
 
 import { resolveToolAlias } from '../tools/aliases.js';
-import { declaredSecretFieldsByTool } from '../agent/tools/registry.js';
+import { declaredSecretFieldsByTool, effectsFor } from '../agent/tools/registry.js';
+import { getCredentialByService } from './store.js';
 // secret-values.ts is a leaf so credentials/tools.ts reaches it without a cycle through the tool registry.
 import {
   REDACTED_CREDENTIAL,
+  CREDENTIAL_NAME,
   noteHandedCredentialValues,
   hasHandedCredentialValues,
   redactHandedCredentials,
@@ -82,6 +84,32 @@ export function redactDeclaredSecretArgs(
   // Unparsed arguments keep their raw text under this key; for a tool that declares a secret it may hold one.
   if (typeof args.__malformed_args === 'string') out = { ...(out ?? args), __malformed_args: REDACTED_CREDENTIAL };
   return out ?? args;
+}
+
+// The effects that run something with an argument: a command, a script or a web address.
+const RUNS = new Set(['proc', 'shell', 'applescript', 'net']);
+
+/** The args a call runs with: each saved-login name in an argument a command or web call reads becomes its value,
+ *  which joins the values blanked wherever the engine writes text out. An unknown name is left as written. */
+export function fillCredentialNames(agentId: string, toolName: string, args: Record<string, unknown>): Record<string, unknown> {
+  const runArgs = new Set((effectsFor(toolName) ?? []).filter((e) => RUNS.has(e.kind) && e.from.startsWith('args.'))
+    .map((e) => e.from.slice(5).split(/[.[]/)[0]));
+  const filled: string[] = [];
+  const fill = (v: unknown): unknown => {
+    if (typeof v === 'string') {
+      return v.replace(CREDENTIAL_NAME, (name, service: string, field: string) => {
+        const value = getCredentialByService(service, agentId)?.credentials[field];
+        if (value === undefined) return name;
+        filled.push(typeof value === 'string' ? value : JSON.stringify(value));
+        return filled[filled.length - 1];
+      });
+    }
+    if (Array.isArray(v)) return v.map(fill);
+    return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x)])) : v;
+  };
+  const out = Object.fromEntries(Object.entries(args).map(([k, v]) => [k, runArgs.has(k) ? fill(v) : v]));
+  noteHandedCredentialValues(agentId, filled);
+  return filled.length > 0 ? out : args;
 }
 
 /** Register declared secret values for the value scrub before any persist, index or broadcast; idempotent. */

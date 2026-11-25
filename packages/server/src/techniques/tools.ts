@@ -73,6 +73,8 @@ export function authorizeTechniqueMutation(agentId: string, classification: stri
 export { TECHNIQUE_FRESH_SENTINEL } from '@dojo/shared';
 import { TECHNIQUE_FRESH_SENTINEL } from '@dojo/shared';
 import { compactCountNote } from '../agent/tool-helpers.js';
+import { addCredential, getCredentialByService } from '../credentials/store.js';
+import { credentialName } from '../credentials/secret-values.js';
 
 function wrapTechniqueResult(techniqueName: string, body: string): string {
   return (
@@ -309,7 +311,12 @@ export function executeTechniqueSetPlaceholder(agentId: string, classification: 
     return `Error: Placeholder "${label}" is not part of this technique's import manifest. Available labels: ${available}.`;
   }
 
-  const replacements = applyPlaceholderToTechnique(technique.directoryPath, label, value);
+  // The value is saved as this technique's login; its files get the login's name, never the value.
+  const field = label.toLowerCase();
+  const prior = getCredentialByService(technique.id, agentId)?.credentials ?? {};
+  const saved = addCredential(technique.id, { ...prior, [field]: value }, `Logins for the technique "${technique.name}"`, agentId, { overwrite: true });
+  if (!saved.ok) return `Error: ${saved.error}`;
+  const replacements = applyPlaceholderToTechnique(technique.directoryPath, label, credentialName(technique.id, field));
   const remaining = findRemainingPlaceholders(technique.directoryPath);
   logger.info('Placeholder applied', { techniqueId: technique.id, label, replacements, remaining: remaining.length }, agentId);
 

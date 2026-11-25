@@ -23,7 +23,7 @@ import { workOperation } from '../../tools/work-verbs.js';
 import { withOutboundAsyncIfAbsent, outboundIntentForTool } from '../v2/outbound.js';
 import { resolveAgentRef, resolveGroupRef } from '../tool-helpers.js';
 import { gatesForCall } from './gates.js';
-import { redactDeclaredSecretArgs } from '../../credentials/secret-fields.js';
+import { fillCredentialNames, redactDeclaredSecretArgs } from '../../credentials/secret-fields.js';
 import { redactText } from '../../inspect/redact.js';
 import { validateToolArgs } from './validate-args.js';
 import { toolDefinitions, toolDefinitionsByName, isBoundaryValidated, getAllToolDefinitions } from './definitions.js';
@@ -242,7 +242,8 @@ async function executeToolInner(agentId: string, toolCall: ToolCall): Promise<To
     // definitions, so a name with no handler is unknown. The tail applies to every result.
     const handler = handlerFor(dispatchKey);
     if (handler) {
-      const outcome = await handler({ agentId, name, args, callId: id, toolCall });
+      // A saved login named in the args is filled in only now, after the log line and every gate.
+      const outcome = await handler({ agentId, name, args: fillCredentialNames(agentId, name, args), callId: id, toolCall });
       content = outcome.content;
       isError = outcome.isError;
       if (outcome.errorCode) errorCode = outcome.errorCode;

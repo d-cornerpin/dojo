@@ -2229,7 +2229,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'technique_set_placeholder',
-    description: 'Fill in a {{NEEDS_FROM_USER:LABEL}} placeholder across an imported technique\'s files with a value the user provided. Use this during the setup conversation that follows a technique import: read the IMPORT_MANIFEST.json + README.md in the technique\'s directory, ask the user for each placeholder one at a time, then call this tool with the answer. After every placeholder is filled, call technique_finalize.',
+    description: 'Fill in a {{NEEDS_FROM_USER:LABEL}} placeholder of an imported technique with a value the user provided: the value is saved as a credential and the files get its name. Use this during the setup conversation that follows a technique import: read the IMPORT_MANIFEST.json + README.md in the technique\'s directory, ask the user for each placeholder one at a time, then call this tool with the answer. After every placeholder is filled, call technique_finalize.',
     // Reads the staged manifest and every file the placeholder appears in before
     // substituting; the technique dir resolves through the handler's own reader.
     effects: [

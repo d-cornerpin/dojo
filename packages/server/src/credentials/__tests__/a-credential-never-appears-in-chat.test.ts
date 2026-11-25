@@ -29,11 +29,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   REDACTED_CREDENTIAL,
-  CREDENTIAL_STALE_PLACEHOLDER,
   noteHandedCredentialValues,
   redactHandedCredentials,
-  hydrateHandedCredentials,
-  hydrateCredentialsInMessages,
   forgetHandedCredentialValues,
 } from '../secret-values.js';
 import { redactAssistantBlocksForPersist, redactDeclaredSecretArgs } from '../secret-fields.js';
@@ -61,7 +58,7 @@ describe('a credential never appears in chat, and nothing can make it', () => {
     ]);
     const text = (stored.find((b) => b.type === 'text') as unknown as { text: string }).text;
     expect(text).not.toContain(FETCHED);
-    expect(text).toContain('<redacted-credential:');
+    expect(text).toContain(REDACTED_CREDENTIAL);
   });
 });
 
@@ -73,63 +70,21 @@ describe('and nothing carrying one leaves the box', () => {
     noteHandedCredentialValues(AGENT, [FETCHED]);
     const outbound = redactHandedCredentials(AGENT, `Your building gate code is ${FETCHED}.`);
     expect(outbound).not.toContain(FETCHED);
-    expect(outbound).toContain('<redacted-credential:');
+    expect(outbound).toContain(REDACTED_CREDENTIAL);
   });
 
-  it('keeps the STORE direction redacted, and never hydrates the untagged form', () => {
+  it('keeps the STORE direction redacted', () => {
     noteHandedCredentialValues(AGENT, [TYPED]);
     const args = redactDeclaredSecretArgs('credential_add', {
       service_name: 'gate', credentials: { gate_code: TYPED },
     });
     expect(JSON.stringify(args)).not.toContain(TYPED);
     expect(JSON.stringify(args)).toContain(REDACTED_CREDENTIAL);
-    expect(hydrateHandedCredentials(AGENT, JSON.stringify(args))).not.toContain(TYPED);
   });
 
   it('scopes every value to the agent that handled it', () => {
     noteHandedCredentialValues(AGENT, [FETCHED]);
-    const stored = redactHandedCredentials(AGENT, `key=${FETCHED}`);
-    expect(hydrateHandedCredentials(OTHER, stored)).toBe(`key=${CREDENTIAL_STALE_PLACEHOLDER}`);
+    expect(redactHandedCredentials(AGENT, `key=${FETCHED}`)).toBe(`key=${REDACTED_CREDENTIAL}`);
     expect(redactHandedCredentials(OTHER, `key=${FETCHED}`)).toBe(`key=${FETCHED}`);
-  });
-});
-
-// ════════════════════════════════════════════════════════════════════════════
-// C — THE PLACEHOLDER THE MODEL COPIED (round 8's actual defect)
-// ════════════════════════════════════════════════════════════════════════════
-describe('the model is never handed its own placeholder back', () => {
-  it('hydrates the REPLAYED reasoning field, not only the content', () => {
-    noteHandedCredentialValues(AGENT, [FETCHED]);
-    // Exactly the shape `memory/assembler.ts` rebuilds and `agent/model.ts` sends.
-    const assembled = [{
-      role: 'assistant' as const,
-      content: [{ type: 'tool_use', id: 't1', name: 'exec', input: { argv: ['echo', 'ok'] } }] as never,
-      reasoningContent: redactHandedCredentials(AGENT, `the code is ${FETCHED}, so I will use it`),
-    }];
-    expect(assembled[0].reasoningContent).toContain('<redacted-credential:');
-    const out = hydrateCredentialsInMessages(AGENT, assembled);
-    expect(out[0].reasoningContent).toBe(`the code is ${FETCHED}, so I will use it`);
-    expect(JSON.stringify(out)).not.toContain('<redacted-credential');
-  });
-
-  it('adds no reasoning field to a message that never had one', () => {
-    noteHandedCredentialValues(AGENT, [FETCHED]);
-    const messages = [{ role: 'user' as const, content: `key=${redactHandedCredentials(AGENT, FETCHED)}` }];
-    const out = hydrateCredentialsInMessages(AGENT, messages);
-    expect(out[0].content).toBe(`key=${FETCHED}`);
-    expect(Object.keys(out[0])).toEqual(['role', 'content']);
-  });
-
-  it('still returns the assembler\'s own array BY REFERENCE when neither field carries one (OR7 / roadmap #10)', () => {
-    noteHandedCredentialValues(AGENT, [FETCHED]);
-    const messages = [
-      { role: 'user' as const, content: 'what is the weather' },
-      {
-        role: 'assistant' as const,
-        content: [{ type: 'text', text: 'checking' }] as never,
-        reasoningContent: 'nothing to restore in here',
-      },
-    ];
-    expect(hydrateCredentialsInMessages(AGENT, messages)).toBe(messages);
   });
 });
