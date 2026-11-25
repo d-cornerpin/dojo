@@ -8,7 +8,7 @@ import { assertPublicHttpTarget, NetGuardError } from './net-guard.js';
 import { isPrimaryAgent } from '../config/platform.js';
 
 /** A private address is refused for every agent but the main one, which may show local and home-network pages. */
-const guard = async (url: string, agentId?: string): Promise<void> => { if (!isPrimaryAgent(agentId)) await assertPublicHttpTarget(url); };
+export const guardPageAddress = async (url: string, agentId?: string): Promise<void> => { if (!isPrimaryAgent(agentId)) await assertPublicHttpTarget(url); };
 
 const logger = createLogger('site-snapshot');
 
@@ -20,7 +20,7 @@ const BROWSER_UA =
 export async function isEmbeddable(url: string, agentId?: string): Promise<boolean> {
   // A NetGuardError must LEAVE this function: the catch below answers "let the iframe try",
   // and for a loopback/LAN URL that would hand the target to the dashboard, not refuse it.
-  await guard(url, agentId);
+  await guardPageAddress(url, agentId);
   const slot = agentId === undefined
     ? null
     : openAgentCall(agentId, 'turn', AbortSignal.timeout(8000));
@@ -41,7 +41,7 @@ export async function isEmbeddable(url: string, agentId?: string): Promise<boole
       const loc = hopRes.status >= 300 && hopRes.status < 400 ? hopRes.headers.get('location') : null;
       if (!loc) { res = hopRes; break; }
       current = new URL(loc, current).href;
-      await guard(current, agentId);
+      await guardPageAddress(current, agentId);
     }
     if (!res) return true; // redirect budget exhausted, let the iframe try
     // We only need the headers; let the body be GC'd / connection closed.
@@ -94,7 +94,7 @@ async function getBrowser(): Promise<Browser> {
 
 export async function captureSiteScreenshot(url: string, agentId?: string): Promise<Buffer> {
   // Checked before launch; Playwright follows redirects itself, so this covers the request only.
-  await guard(url, agentId);
+  await guardPageAddress(url, agentId);
   const browser = await getBrowser();
   // goto takes no AbortSignal: the stop is ENACTED by closing the capture's context, rejecting it.
   const slot = agentId === undefined ? null : openAgentCall(agentId, 'turn');

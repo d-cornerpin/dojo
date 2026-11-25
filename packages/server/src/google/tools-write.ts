@@ -25,6 +25,7 @@ import type { AccountSlot } from './auth.js';
 import { homeDir } from '../home.js';
 import { CALENDAR_NOTHING_TO_CHANGE } from '../agent/tools/nothing-to-change.js';
 import { GMAIL_BASE } from './gmail-search.js';
+import { parseAddressList } from '../services/mail-inbound-facts.js';
 
 const CALENDAR_BASE = 'https://www.googleapis.com/calendar/v3';
 const DRIVE_BASE = 'https://www.googleapis.com/drive/v3';
@@ -773,6 +774,7 @@ export async function gmailReplyContext(
 async function gmailAttachmentsWithOverflow(
   paths: readonly string[] | undefined,
   body: string,
+  recipients: string,
   agentId: string,
   agentName: string,
   slot: string,
@@ -786,7 +788,7 @@ async function gmailAttachmentsWithOverflow(
   const { inline, overflow } = partitionForGmail(loaded.attachments);
   const overflowLines: string[] = [];
   for (const att of overflow) {
-    const up = await uploadAttachmentToDrive(att, agentId, agentName, slot);
+    const up = await uploadAttachmentToDrive(att, recipients, agentId, agentName, slot);
     if (!up.ok) return { ok: false, error: `Error uploading attachment "${att.name}" to Drive: ${up.error}` };
     overflowLines.push(`  • ${up.name} (${formatSize(att.size)}), ${up.url}`);
   }
@@ -808,8 +810,8 @@ const gmailAttachSummary = (inlineCount: number, overflowCount: number): string 
 // ── Drive overflow helpers ──
 //
 // When user-supplied attachments exceed Gmail's 25MB inline ceiling, upload
-// the overflow files to a stable folder in the agent's (or user's) Drive
-// and append a shareable "anyone with link" URL to the message body. Folder
+// the overflow files to a stable folder in the agent's (or user's) Drive,
+// share each with the mail's recipients, and append its URL to the body. Folder
 // layout: "DOJO Email Attachments/<YYYY-MM>/<filename>". Folders are
 // created on demand if they don't exist.
 
@@ -856,6 +858,7 @@ async function getOrCreateDriveFolder(
 
 async function uploadAttachmentToDrive(
   att: LocalAttachment,
+  recipients: string,
   agentId: string,
   agentName: string,
   slot: string,
@@ -897,17 +900,11 @@ async function uploadAttachmentToDrive(
   const fileData = upload.data as { id?: string; name?: string; webViewLink?: string } | null;
   if (!fileData?.id) return { ok: false, error: 'upload succeeded but Drive returned no file ID' };
 
-  // Create an "anyone with link, viewer" permission so the recipient can open
-  // the file without signing in. Matches the user's policy preference.
-  const share = await googleWrite(
-    'POST',
-    `${DRIVE_BASE}/files/${encodeURIComponent(fileData.id)}/permissions?supportsAllDrives=true&sendNotificationEmail=false`,
-    { role: 'reader', type: 'anyone', allowFileDiscovery: false },
-    agentId, agentName, 'gmail_attachment_drive_share',
-    { fileId: fileData.id },
-    undefined, slot,
-  );
-  if (!share.ok) return { ok: false, error: `uploaded but share failed: ${share.error}` };
+  // Readable by the mail's own recipients only, never by anyone holding the link.
+  for (const { address } of parseAddressList(recipients)) {
+    const share = await shareDriveFileWithEmail(fileData.id, address, 'reader', agentId, agentName, slot);
+    if (!share.ok) return { ok: false, error: `uploaded but sharing it with ${address} failed: ${share.error}` };
+  }
 
   const url = fileData.webViewLink ?? `https://drive.google.com/file/d/${fileData.id}/view`;
   return { ok: true, url, name: fileData.name ?? att.name };
@@ -1190,7 +1187,7 @@ export async function executeGoogleWriteTool(
       const to = args.to as string;
       const subject = args.subject as string;
 
-      const prepared = await gmailAttachmentsWithOverflow(args.attachments as string[] | undefined, args.body as string, agentId, agentName, slot);
+      const prepared = await gmailAttachmentsWithOverflow(args.attachments as string[] | undefined, args.body as string, [to, args.cc, args.bcc].filter(Boolean).join(', '), agentId, agentName, slot);
       if (!prepared.ok) return prepared.error;
       const { inline, body } = prepared;
       const overflow = { length: prepared.overflowCount };
@@ -1226,7 +1223,7 @@ export async function executeGoogleWriteTool(
       if (!context.ok) return context.error;
       const { threadId, replyTo, replyCc, replySubject, msgIdHeader } = context.ctx;
 
-      const prepared = await gmailAttachmentsWithOverflow(args.attachments as string[] | undefined, args.body as string, agentId, agentName, slot);
+      const prepared = await gmailAttachmentsWithOverflow(args.attachments as string[] | undefined, args.body as string, [replyTo, replyCc].filter(Boolean).join(', '), agentId, agentName, slot);
       if (!prepared.ok) return prepared.error;
       const { inline, body } = prepared;
       const overflow = { length: prepared.overflowCount };
@@ -1286,10 +1283,10 @@ export async function executeGoogleWriteTool(
         return 'Error: a new draft needs both `to` and `subject`. To draft a REPLY on an existing thread, pass `reply_to_message_id` instead and both are taken from that message.';
       }
 
-      const prepared = await gmailAttachmentsWithOverflow(args.attachments as string[] | undefined, args.body as string, agentId, agentName, slot);
+      const draftCc = (args.cc as string | undefined) ?? replyCc;
+      const prepared = await gmailAttachmentsWithOverflow(args.attachments as string[] | undefined, args.body as string, [to, draftCc, args.bcc].filter(Boolean).join(', '), agentId, agentName, slot);
       if (!prepared.ok) return prepared.error;
 
-      const draftCc = (args.cc as string | undefined) ?? replyCc;
       const raw = buildRfc2822Email(to, subject, prepared.body, {
         cc: draftCc,
         bcc: args.bcc as string | undefined,
@@ -1348,7 +1345,7 @@ export async function executeGoogleWriteTool(
 
       const overflowLines: string[] = [];
       for (const att of overflow) {
-        const up = await uploadAttachmentToDrive(att, agentId, agentName, slot);
+        const up = await uploadAttachmentToDrive(att, to, agentId, agentName, slot);
         if (!up.ok) return `Error uploading attachment "${att.name}" to Drive: ${up.error}`;
         overflowLines.push(`  • ${up.name} (${formatSize(att.size)}), ${up.url}`);
       }
