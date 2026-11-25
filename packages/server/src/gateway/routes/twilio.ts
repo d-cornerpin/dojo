@@ -126,7 +126,7 @@ twilioRouter.post('/webhook/voice', async (c) => {
   if (denied) return denied;
 
   const { twimlConnectStream, twimlVoicemail, twimlReject } = await import('../../twilio/twiml.js');
-  const { callerIsAllowlisted, announceCall } = await import('../../twilio/call-session.js');
+  const { announceCall } = await import('../../twilio/call-session.js');
   const { isVoiceEnabled, getTwilioConfig } = await import('../../twilio/auth.js');
 
   if (!isVoiceEnabled()) {
@@ -149,7 +149,7 @@ twilioRouter.post('/webhook/voice', async (c) => {
   const streamUrl = `${wsBase}/api/twilio/voice-stream`;
 
   // Inbound calls branch on the unknown-caller policy. A streamed call is announced so its socket is let in.
-  if (direction.startsWith('outbound') || callerIsAllowlisted(from) || cfg.voiceUnknownCallerAction === 'agent') {
+  if (direction.startsWith('outbound') || senderWakes('phone', null, from) || cfg.voiceUnknownCallerAction === 'agent') {
     announceCall(callSid, from, to);
     return c.text(twimlConnectStream(streamUrl), 200, { 'Content-Type': 'application/xml' });
   }
