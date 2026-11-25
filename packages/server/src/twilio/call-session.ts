@@ -27,6 +27,7 @@ import { getTwilioConfig } from './auth.js';
 import { getTwilioVoiceSafeCallers } from '../services/channel-safe-senders.js';
 import { addressesMatch } from '../services/imessage-bridge.js';
 import { callUtteranceText } from '../tools/inbound-fences.js';
+import { isOwnerIMessageRecipient } from '../services/safe-senders.js';
 import { recordInboundMeta } from '../agent/v2/inbound-channel.js';
 import { insertInboundMessageIfAbsent } from '../work/ask-title.js';
 import { recordAtDoor, recordedId, recordHeld } from '../agent/v2/outbound.js';
@@ -411,6 +412,7 @@ export class CallSession {
         phoneCallSid: this.callSid,
         phoneFromNumber: otherPartyNumber,
         recipientAddress: otherPartyNumber,
+        relation: (isOwnerIMessageRecipient(otherPartyNumber) ? 'owner' : 'known_contact') as 'owner' | 'known_contact',
       };
       // Channel, sender and the auth verdict are stamped in the write from the meta this leg already
       // holds, never re-derived. recordInboundMeta below records the full blob; the external message

@@ -25,7 +25,7 @@ import { sanitizeForIMessage } from './imessage-sanitize.js';
 import { recordAtDoor, withOutboundAsync, withOutboundAsyncIfAbsent, PLATFORM_SENDER, recordedId } from '../agent/v2/outbound.js';
 import { runMessagesProgram, wasCutByTheStop, wasNeverStarted, getImsgPath, IMSG_CANDIDATE_PATHS, convertHeicToJpeg } from './imessage-run.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { inboundIMessageText } from '../tools/inbound-fences.js';
+import { inboundIMessageText, strangerIMessageContent } from '../tools/inbound-fences.js';
 import { homeDir } from '../home.js';
 import {
   type SafeSender, parseSafeSenders, findSafeSenderByAddress, ownerIMessageRecord, recipientKind,
@@ -632,12 +632,8 @@ export async function processInboundIMessage(
         : senderRecord.address) +
       (senderRecord.description ? ` - ${senderRecord.description}` : '')
     : sender;
-  const replyHint = senderRecord
-    ? `To reply, call imessage_send with recipient="${senderRecord.address}", or just write your reply and the engine delivers it. Do NOT pass any other safe-sender's address - that would send to the wrong person.`
-    : `To reply, call imessage_send with recipient="${sender}", or just write your reply and the engine delivers it.`;
-  const policyLine = senderRecord
-    ? buildSharingPolicyLine(senderRecord, safeSenders)
-    : `SHARING POLICY: Unknown sender - this address matched the bridge filter but isn't on the saved safe-sender list. Be cautious; share only what's directly asked. If in doubt, ask the primary user before responding.`;
+  const replyHint = senderRecord ? `To reply, call imessage_send with recipient="${senderRecord.address}", or just write your reply and the engine delivers it. Do NOT pass any other safe-sender's address - that would send to the wrong person.` : '';
+  const policyLine = senderRecord ? buildSharingPolicyLine(senderRecord, safeSenders) : '';
   // Two discipline rules frame every inbound: the SHARING POLICY (what to share WITH the sender) and UPDATING THE
   // PRIMARY USER (whether and how to update them after replying). The default is silent: update only for something
   // they must know or be asked, with full context, since they do not see the iMessage thread.
@@ -654,7 +650,9 @@ export async function processInboundIMessage(
   // No delivery header: the engine auto-routes the model's terminal text back via iMessage (reply-destination.ts).
   // The SOURCE tag below carries policy and sender identity.
   const theirText = inboundIMessageText(senderRecord?.is_primary === true, senderLabel, textForModel);
-  let msgContent = `[SOURCE: IMESSAGE FROM ${senderLabel} - this person texted YOUR OWN iMessage account (the DOJO bridge - YOUR phone, not the user's). The text arrived via iMessage, not the dashboard chat. ${policyLine} ${replyHint} ${updateDiscipline} Respond to THIS topic only; do not pull in unrelated dashboard conversation context.] ${theirText}`;
+  let msgContent = senderRecord
+    ? `[SOURCE: IMESSAGE FROM ${senderLabel} - this person texted YOUR OWN iMessage account (the DOJO bridge - YOUR phone, not the user's). The text arrived via iMessage, not the dashboard chat. ${policyLine} ${replyHint} ${updateDiscipline} Respond to THIS topic only; do not pull in unrelated dashboard conversation context.] ${theirText}`
+    : strangerIMessageContent(primaryName, sender, textForModel);
   if (input.staleSentAtIso) {
     // The row keeps its real send time in-band (absolute, cache-safe) so the model reads it as history, not a fresh ask.
     msgContent = `[Delivered late: sent ${input.staleSentAtIso}, ingested when this Mac reconnected. Old context, not a fresh message; it was NOT answered at the time.] ${msgContent}`;
@@ -792,7 +790,7 @@ export async function processInboundIMessage(
       logger.info('RC-8: damped content-free courtesy from agent sender (no turn taken)', {
         from: recipientKind(sender), name: senderRecord.name,
       });
-    } else if (wakeAgent) {
+    } else if (wakeAgent && senderRecord) {
       // Busy-ack: tell the sender once if this message queued behind a running turn older than 60 s. Never to another
       // Dojo's agent: the line would start a turn on that box.
       try {
@@ -888,11 +886,6 @@ async function pollMessages(): Promise<void> {
           logger.info('iMessage poll cut short: the bridge was stopped mid-batch; remaining texts stay for the next start');
           break;
         }
-        // Not approved now (never was, or removed): passed over for good, before anything is copied or stored.
-        if (!findSafeSenderByAddress(sendersThisPoll, msg.chat_identifier)) {
-          advancePastRow(msg.ROWID);
-          continue;
-        }
         // Offline replay: ingest as a note, or skip when beyond the cap. Before the attachment gate so an overflow message
         // never triggers copying. An undeterminable age (null) is processed normally: dropping a real text is worse.
         const sentAtMs = appleMessageDateToUnixMs(msg.date);
@@ -944,12 +937,20 @@ async function pollMessages(): Promise<void> {
           continue;
         }
 
+        // Not approved now (never was, or removed): a person's text is recorded without its attachments, a group chat
+        // is passed over; neither wakes the agent.
+        const approved = !!findSafeSenderByAddress(sendersThisPoll, msg.chat_identifier);
+        if (!approved && !/@|^\+?\d/.test(msg.chat_identifier)) {
+          advancePastRow(msg.ROWID);
+          continue;
+        }
+
         // Set when the attachment-readiness race is lost below, so never-downloaded files are surfaced to the model.
         let attachmentDownloadGaveUp = false;
 
         // Attachment-readiness gate: if chat.db claims attachments that are not on disk yet, break out of this poll WITHOUT
         // advancing lastSeenRowId so the next poll retries, bounded by MAX_ATTACHMENT_RETRIES.
-        if (msg.cache_has_attachments === 1) {
+        if (approved && msg.cache_has_attachments === 1) {
           const readiness = isMessageAttachmentReady(chatDb, msg.ROWID);
           if (!readiness.ready) {
             const retries = (deferredAttachmentRetries.get(msg.ROWID) ?? 0) + 1;
@@ -977,19 +978,10 @@ async function pollMessages(): Promise<void> {
         const sender = msg.chat_identifier;
         const primaryId = getPrimaryAgentId();
 
-        // Tighten the SQL LIKE filter: the chat_identifier must match a saved safe-sender record (drops group chats).
-        if (!findSafeSenderByAddress(sendersThisPoll, sender)) {
-          logger.warn('iMessage dropped: chat_identifier matched SQL filter but no safe-sender record', {
-            rowid: msg.ROWID,
-          });
-          advancePastRow(msg.ROWID); // deliberate skip, advance as before
-          continue;
-        }
-
         const cleanedText = stripAttachmentPlaceholder(msg.text);
 
         // Each attachment is delivered as bytes (image, PDF, audio, video), inlined text, or mention-only metadata.
-        const attachmentResult = fetchImessageAttachments(chatDb, msg.ROWID, primaryId);
+        const attachmentResult = approved ? fetchImessageAttachments(chatDb, msg.ROWID, primaryId) : { uploadedFiles: [], inlinedTextBlocks: [], mentionedAttachments: [] };
 
         // Retries exhausted: tell the MODEL an attachment was sent but never finished downloading, so it asks for a
         // resend instead of confabulating. Run AFTER the fetch so a late file is delivered and not double-listed.
