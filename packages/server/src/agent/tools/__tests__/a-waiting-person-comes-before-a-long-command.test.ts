@@ -44,6 +44,7 @@ import { recordHandOff, tellAgentsOfCommandsCutByRestart } from '../../backgroun
 import { openAsk } from '../../../work/store.js';
 import { authorizeExecShapedCall, grantFor } from '../../brokers/index.js';
 import { clearPlatformConfigCache } from '../../../config/platform.js';
+import { noteHandedCredentialValues, forgetHandedCredentialValues } from '../../../credentials/secret-values.js';
 
 const db = (): Database.Database => mockDb.current!;
 let n = 0;
@@ -169,6 +170,25 @@ describe('a person\'s message arriving mid-command hands it back, and the comman
     await waitFor(() => engineEvents('background_command_done').length > 0);
     expect(engineEvents('background_command_done')[0]).toContain('finished-late');
     expect(engineEvents('background_command_done')[0]).toContain(`pid ${pid}`);
+    fs.rmSync(g.dir, { recursive: true, force: true });
+  });
+
+  it('a filled saved-login value is in neither the record nor the result of a command handed to the background', async () => {
+    const VALUE = 'zq9-background-fake-value-77';
+    noteHandedCredentialValues(AGENT, [VALUE]);
+    const g = gate();
+    const run = shell(`while [ ! -f '${g.flag}' ]; do sleep 0.05; done; echo "got ${VALUE}"`);
+    await new Promise((r) => setTimeout(r, 50));
+    personWrites(Date.now());
+    noteArrivalWhileBusy(AGENT);
+    await run;
+    const what = (db().prepare('SELECT what FROM background_commands').get() as { what: string }).what;
+    expect(what).not.toContain(VALUE);
+    g.release();
+    await waitFor(() => engineEvents('background_command_done').length > 0);
+    expect(engineEvents('background_command_done')[0]).not.toContain(VALUE);
+    expect(engineEvents('background_command_done')[0]).toContain('<redacted-credential>');
+    forgetHandedCredentialValues(AGENT);
     fs.rmSync(g.dir, { recursive: true, force: true });
   });
 
