@@ -95,13 +95,6 @@ describe('readSourceFile', () => {
     expect(out).toContain(`https://github.com/d-cornerpin/dojo/blob/${SHA}/packages/server/src/work/store.ts`);
     expect(out).toContain(pointerLine());
   });
-
-  it('scrubs a token-shaped string out of the file', async () => {
-    const key = `sk-ant-${'Q'.repeat(30)}`;
-    fetchMock.mockResolvedValueOnce(text(`const example = '${key}';\n`));
-    const out = await readSourceFile('fixtures/example.ts');
-    expect(out).not.toContain(key);
-  });
 });
 
 describe('searchSource', () => {

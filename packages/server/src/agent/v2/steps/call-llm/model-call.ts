@@ -12,7 +12,6 @@ import { latchEngineCut } from '../../engine-exit.js';
 import { isOutputCut } from '../../classifiers/output.js';
 import { broadcast } from '../../../../gateway/ws.js';
 import { isStopFenced, preemptedAgents } from '../../../shared-state.js';
-import { hydrateCredentialsInMessages } from '../../../../credentials/secret-values.js';
 import { noteDeclaredSecretsFromToolCalls } from '../../../../credentials/secret-fields.js';
 import { revetOpenAskTitles } from '../../../../work/ask-title.js';
 import { AgentError } from '../../../errors.js';
@@ -91,8 +90,6 @@ export async function callWithRetryAndFallback(
 
     turnCtx.retryAt = null;   // a reset an earlier attempt met never labels this one
     const abortController = new AbortController();
-    // The one credential read point, as a function of the array, so a re-fitted array is hydrated here too.
-    const forTheWire = (arr: ModelMessage[]): ModelMessage[] => hydrateCredentialsInMessages(agentId, arr);
     if (attempt > 0) forgetTurnArray(turnCtx);
 
     const forceReply = turnCtx.forceReplyPending;
@@ -100,15 +97,13 @@ export async function callWithRetryAndFallback(
       result = await callModel({
         agentId,
         modelId,
-        // Credentials are restored only here, at the wire: assembly, the receipt and stored rows keep the
-        // placeholder. A no-op without a placeholder, so the cached prefix is unaffected.
-        messages: forTheWire(attempt === 0 && input.firstSend ? input.firstSend : messages),
+        messages: attempt === 0 && input.firstSend ? input.firstSend : messages,
         systemPrompt,
         // The budget redirect inside `callModel` dials a free model this array was not sized for; re-fit it.
         refitFor: async (pick) => {
           const r = await reassembleForFitIfNeeded({ agentId, modelId: pick, messages, systemPrompt, volatileFrom, assemblyTurnContext });
           if (r) forgetTurnArray(turnCtx);
-          return r ? { messages: forTheWire(r.messages), systemPrompt: r.systemPrompt } : null;
+          return r ? { messages: r.messages, systemPrompt: r.systemPrompt } : null;
         },
         outputRoomAsk: state.outputTokensEscalated,
         systemVolatile: ctx.systemVolatile,

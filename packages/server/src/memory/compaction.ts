@@ -108,15 +108,8 @@ const logger = createLogger('memory-compaction');
 const TECHNIQUE_SCRUB_STUB =
   '[technique read withheld from summary by engine policy, call technique_read for the current on-disk content; do not paraphrase from this summary]';
 
-// Same risk class: credential_get prepends this sentinel to a raw secret; the engine stubs it deterministically
-// so a persisted summary never rests on the summarizer model's discretion.
-export const CREDENTIAL_FRESH_SENTINEL = '══ CREDENTIAL FRESH READ ══';
-const CREDENTIAL_SCRUB_STUB =
-  '[credential value withheld from summary by engine policy, call credential_get for the current value; never persist or paraphrase a secret]';
-
 function scrubStubFor(content: string): string | null {
   if (content.startsWith(TECHNIQUE_FRESH_SENTINEL)) return TECHNIQUE_SCRUB_STUB;
-  if (content.startsWith(CREDENTIAL_FRESH_SENTINEL)) return CREDENTIAL_SCRUB_STUB;
   return null;
 }
 
