@@ -125,7 +125,7 @@ async function recover(error: unknown, turnNumber = 1): Promise<void> {
 }
 
 const systemNotes = (): string[] => (db().prepare(
-  "SELECT content FROM messages WHERE agent_id = 'helper' AND role = 'system' ORDER BY rowid",
+  "SELECT content FROM messages WHERE agent_id = 'helper' AND (role = 'system' OR origin_intent = 'agent_notice') ORDER BY rowid",
 ).all() as Array<{ content: string }>).map((r) => r.content);
 const agent = (): { status: string; last_error: string | null } =>
   db().prepare("SELECT status, last_error FROM agents WHERE id = 'helper'").get() as { status: string; last_error: string | null };
