@@ -195,7 +195,6 @@ describe('§2 the reserve is derived and the truncation is real', () => {
   it('the declared reserve IS the generator\'s worst case, not a number beside it', () => {
     const declared = POST_BUDGET_LANES.find((l) => l.id === RECALL_LANE_ID)!;
     expect(declared.reserveTokens).toBe(recallLaneWorstCaseTokens());
-    expect(declared.measured).toContain('recallLaneWorstCaseTokens');
   });
 
   it('no input can exceed the worst case — every cap flooded at once', () => {

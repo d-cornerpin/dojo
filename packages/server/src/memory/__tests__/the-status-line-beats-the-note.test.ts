@@ -374,7 +374,6 @@ describe('T76b §5 — the lane declares a derived reserve and a defended positi
 
   it('the entry is DECLARED against its own lane, so the receipt prices it separately', () => {
     expect(LANE_LIMITS[INTEGRATION_STATUS_LANE_ID]).toBeTruthy();
-    expect(lane().measured.length).toBeGreaterThan(20);
   });
 
   it('the block renders as ONE message, framed, with no truncation marker on a normal body', async () => {

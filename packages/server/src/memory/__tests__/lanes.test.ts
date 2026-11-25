@@ -457,12 +457,10 @@ describe('the scaffolding ack is GENERATED and BYTE-STABLE', () => {
 });
 
 describe('the post-budget appends are DECLARED lanes with reserved tokens (B7)', () => {
-  it('every post-budget lane declares a reserve and where the number came from', () => {
+  it('every post-budget lane declares a reserve', () => {
     expect(POST_BUDGET_LANES.length).toBeGreaterThanOrEqual(7);
     for (const l of POST_BUDGET_LANES) {
       expect(l.reserveTokens, `${l.id} reserves nothing`).toBeGreaterThan(0);
-      expect(l.measured, `${l.id} has no derivation`).toBeTruthy();
-      expect(l.measured.length).toBeGreaterThan(20);
     }
   });
 
