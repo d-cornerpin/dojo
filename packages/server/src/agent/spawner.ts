@@ -410,9 +410,9 @@ export function terminateAgent(agentId: string, reason?: string, byOwner = false
   }
   writeAgentStatus(agentId, 'terminated');
 
-  // The steps it held go to its living holder; its other Working tasks stay with it, held paused (never closed).
+  // The steps it held and its notes go to its living holder; its other Working tasks stay with it, held paused (never closed).
   try {
-    returnHeldSteps(agentId, 'helper ended (terminated)');
+    handBackToMaker(agentId, 'helper ended (terminated)');
     const danglers = db.prepare(`
       SELECT w.id AS id FROM work w
       WHERE ${taskScope('w')} AND w.agent_id = ? AND ${workingExpr('w')} AND NOT ${heldExpr('w')}
@@ -559,7 +559,7 @@ export async function completeAgent(
         : `agent "${agent.name}" ended (complete_task ${status}) and this task is not part of its work`,
       { outcome: 'cant_be_done' });
     }
-    if (!isPersistent) returnHeldSteps(agentId, `helper ended (complete_task ${status})`);
+    if (!isPersistent) handBackToMaker(agentId, `helper ended (complete_task ${status})`);
   } catch (err) {
     logger.warn('completeAgent: dangler hand-in failed (non-fatal)', { agentId, error: err instanceof Error ? err.message : String(err) }, agentId);
   }
@@ -971,8 +971,10 @@ export function checkTimeouts(): void {
   }
 }
 
-function returnHeldSteps(agentId: string, door: string): void {
+/** What an ended helper hands its living holder: its held steps and its saved notes. */
+function handBackToMaker(agentId: string, door: string): void {
   const to = workerOfRecord(agentId);
+  getDb().prepare("UPDATE vault_entries SET agent_id = ?, updated_at = datetime('now') WHERE agent_id = ?").run(to, agentId);
   const held = getDb().prepare(`SELECT w.id AS id FROM work w WHERE ${taskScope('w')} AND w.agent_id = ? AND ${workingExpr('w')} AND ${heldExpr('w')}`).all(agentId) as Array<{ id: string }>;
   for (const { id } of held) {
     const moved = moveAssignee({ taskId: id, by: 'engine', actorId: agentId, cause: 'assignee_gone', to: { agentId: to }, door });
