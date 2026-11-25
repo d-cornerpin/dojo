@@ -1,4 +1,4 @@
-// ── Settings → The Voice tab. VAD options, STT labels and `formatBytes` live with it: all call sites here.
+// ── Settings → The Voice tab. VAD options, STT labels and `formatBytes` come from voice-options.ts.
 
 import { noteVoiceInstallFailure } from '../../lib/voice-install-failures';
 import { useState, useEffect, useRef } from 'react';
