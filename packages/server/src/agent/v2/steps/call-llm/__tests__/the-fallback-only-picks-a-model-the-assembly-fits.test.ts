@@ -38,9 +38,6 @@ vi.mock('../../../../model.js', async (importOriginal) => ({
 }));
 
 vi.mock('../../../../../gateway/ws.js', () => ({ broadcast: () => undefined }));
-vi.mock('../../../../../credentials/secret-values.js', () => ({
-  hydrateCredentialsInMessages: (_agentId: string, messages: unknown) => messages,
-}));
 vi.mock('../../../../../credentials/secret-fields.js', () => ({
   noteDeclaredSecretsFromToolCalls: () => undefined,
 }));

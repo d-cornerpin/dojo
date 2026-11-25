@@ -925,15 +925,16 @@ export const getVoiceModels = async (): Promise<ApiResponse<VoiceModelsResponse>
   return res.ok ? { ok: true, data: { ...res.data, missing: res.data.missing ?? [] } } : res;
 };
 
-export const installVoiceModel = async (kind: 'whisper' | 'kokoro' | 'moonshine', id: string): Promise<ApiResponse<{ kind: string; id: string }>> => {
+export const installVoiceModel = async (kind: 'whisper' | 'kokoro' | 'moonshine', id: string, signal?: AbortSignal): Promise<ApiResponse<{ kind: string; id: string }>> => {
   // The server returns 202 at once and streams progress over the `voice:model_download` WS frame
   // (a 1.5GB download held on one HTTP response hits Cloudflare's 524 cap); we poll until it is on disk.
   const kicked = await request<{ kind: string; id: string }>(`/voice/models/${kind}/${encodeURIComponent(id)}`, { method: 'POST' });
   if (!kicked.ok) return kicked;
-  clearVoiceInstallFailure(kind, id);  // no clock: ends on the model landing, a reported failure, or a lost-then-back connection
+  clearVoiceInstallFailure(kind, id);  // no clock: ends on the model landing, a reported failure, a lost-then-back connection, or the caller's signal
   let sawDown = false;
-  for (;;) {
+  while (!signal?.aborted) {
     await new Promise(r => setTimeout(r, 1500));
+    if (signal?.aborted) break;
     const failed = takeVoiceInstallFailure(kind, id);
     if (failed !== undefined) return { ok: false, error: failed };
     const models = await request<VoiceModelsResponse>('/voice/models');
@@ -946,13 +947,14 @@ export const installVoiceModel = async (kind: 'whisper' | 'kokoro' | 'moonshine'
     if (installed) return { ok: true, data: { kind, id } };
     if (sawDown) return { ok: false, error: VOICE_INSTALL_RESTARTED };  // back up, no model: the download died with it
   }
+  return { ok: false, error: 'This screen was closed, so it stopped following the download.' };
 };
 
 // The one installer for the setup screens: one model at a time, since two downloads at once fight over the
 // model cache. The first refusal ends it.
-export const installMissingVoiceModels = async (missing: VoiceMissingModel[]): Promise<ApiResponse<null>> => {
+export const installMissingVoiceModels = async (missing: VoiceMissingModel[], signal?: AbortSignal): Promise<ApiResponse<null>> => {
   for (const m of missing) {
-    const res = await installVoiceModel(m.kind, m.id);
+    const res = await installVoiceModel(m.kind, m.id, signal);
     if (!res.ok) return res;
   }
   return { ok: true, data: null };

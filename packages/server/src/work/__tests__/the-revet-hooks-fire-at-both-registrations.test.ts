@@ -17,22 +17,13 @@
 // No arm calls `revetOpenAskTitles`, so with its hook removed the row simply keeps the leaked
 // title and the clause reds. That is the whole point: the pin fails on behaviour, not on text.
 //
-// THE TWO DOORS ARE DIFFERENT DOORS, which is why neither arm covers the other:
-//
-//   ARM A — the WRITE side (`agent/v2/steps/call-llm/model-call.ts`). A model result whose
-//           tool calls DECLARE a secret field. Driven through `callWithRetryAndFallback`,
-//           the real function, with the real `noteDeclaredSecretsFromToolCalls` behind it.
-//   ARM B — the READ side (`credentials/tools.ts`, `credential_get`). A value stored in an
-//           earlier session entering this process for the first time — a fresh boot. Driven
-//           through the real `executeCredentialTool`.
-//
-// ONE PREMISE CORRECTION for the record: the two hooks are one in EACH file, not two in
-// `credentials/tools.ts`. `grep -rn revetOpenAskTitles src` at this head returns the writer
-// (`model-call.ts:474`), the reader (`credentials/tools.ts:143`) and the definition.
+// THE WRITE-SIDE DOOR (`agent/v2/steps/call-llm/model-call.ts`): a model result whose tool calls
+// DECLARE a secret field, driven through `callWithRetryAndFallback` with the real
+// `noteDeclaredSecretsFromToolCalls` behind it. credential_get hands out names, never values, so
+// it learns nothing and has no hook.
 //
 // WHAT IS MOCKED AND WHY. Only the things that are neither the hook nor the re-vet: the DB
-// connection, the provider dial, the broadcast, the assembler and the tool-doc measurer in
-// ARM A, and the encrypted credential STORE in ARM B (so the arm needs no keychain). Both
+// connection, the provider dial, the broadcast, the assembler and the tool-doc measurer. Both
 // `credentials/secret-fields.ts` and `credentials/secret-values.ts` are REAL in this file —
 // they are the registration, and mocking them would be mocking the subject.
 //
@@ -67,31 +58,11 @@ vi.mock('../../memory/assembler.js', () => ({
   }),
 }));
 
-// ── ARM B's seam: the encrypted store. The HOOK is what this file pins, not the cipher. ──
-const storedCredential: { current: Record<string, unknown> | null } = { current: null };
-vi.mock('../../credentials/store.js', () => ({
-  getCredentialByService: (serviceName: string) => (
-    storedCredential.current
-      ? {
-        id: 'cred-1', serviceName, description: null, createdByAgentId: null,
-        createdAt: '2026-10-06', updatedAt: '2026-10-06', lastAccessedAt: null,
-        lastAccessedByAgentId: null, accessCount: 0,
-        credentials: storedCredential.current,
-      }
-      : null
-  ),
-  listCredentials: () => [],
-  addCredential: vi.fn(),
-  updateCredential: vi.fn(),
-  deleteCredentialByService: vi.fn(),
-}));
-
 import { runMigrations } from '../../db/migrations.js';
 import { openAsk, askIdForMessage } from '../store.js';
 import { forgetHandedCredentialValues } from '../../credentials/secret-values.js';
 import { callWithRetryAndFallback, type ModelCallInputs } from '../../agent/v2/steps/call-llm/model-call.js';
 import { advance, initState, type AgentTurnState } from '../../agent/v2/state.js';
-import { executeCredentialTool } from '../../credentials/tools.js';
 // STATIC on purpose (t119): the READ-side hook reaches this module through a DYNAMIC import,
 // so keeping it in the registry makes that hook's import resolve from cache instead of a cold
 // transform — which is both what makes the flush below deterministic and the exposure that
@@ -181,7 +152,6 @@ const RESULT_DECLARING_A_SECRET = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  storedCredential.current = null;
   mockDb.current = new Database(':memory:');
   runMigrations();
   seedAgentAndModel(db());
@@ -230,54 +200,6 @@ describe('t119 ARM A — the write-side hook fires from the real model call', ()
     // `write_file.content` is not a DECLARED secret field, so nothing is registered and the
     // re-vet has nothing to match. Without this control, ARM A could pass on a hook that
     // rewrote every recent title unconditionally.
-    expect(titleOf(workId)).toBe(LEAKY_TITLE);
-  });
-});
-
-// ════════════════════════════════════════════════════════════════════════════════════════
-// ARM B — THE READ SIDE. `credential_get` on a fresh boot is a first learning too.
-// ════════════════════════════════════════════════════════════════════════════════════════
-
-describe('t119 ARM B — the read-side hook fires from the real credential_get', () => {
-  it('fetching a credential stored in an earlier session re-vets the title (HOOK DRIVEN)', async () => {
-    const workId = openLeakyAsk('msg-hook-b');
-    expect(titleOf(workId)).toBe(LEAKY_TITLE);
-
-    // The fresh-boot shape: the value is in the store and has NEVER been in this process.
-    storedCredential.current = { api_key: FAKE_KEY };
-    const out = await executeCredentialTool('credential_get', { service_name: 'billing' }, AGENT);
-    expect(out, 'the tool must actually have handed the value over').toContain(FAKE_KEY);
-    await flushFireAndForget();
-
-    expect(
-      titleOf(workId),
-      'the read-side hook did not re-vet: a credential_get on a fresh boot registered the '
-      + 'value it handed the model but left the credential-bearing title live',
-    ).toBe(workId);
-  });
-
-  it('CONTROL: fetching a credential no title carries leaves every title alone', async () => {
-    const workId = openAsk({
-      agentId: AGENT, messageId: 'msg-hook-b-ctl', requesterId: 'owner', conversationId: null,
-      title: 'Set up the billing provider', openedAt: Date.now(),
-    });
-    storedCredential.current = { api_key: FAKE_KEY };
-
-    await executeCredentialTool('credential_get', { service_name: 'billing' }, AGENT);
-    await flushFireAndForget();
-
-    expect(titleOf(workId)).toBe('Set up the billing provider');
-  });
-
-  it('a credential_get that finds NOTHING registers nothing and re-vets nothing', async () => {
-    const workId = openLeakyAsk('msg-hook-b-miss');
-    storedCredential.current = null;
-
-    const out = await executeCredentialTool('credential_get', { service_name: 'billing' }, AGENT);
-    expect(out).toContain('No credential found');
-    await flushFireAndForget();
-
-    // The miss path must not reach the re-vet at all: there is no value to have learned.
     expect(titleOf(workId)).toBe(LEAKY_TITLE);
   });
 });

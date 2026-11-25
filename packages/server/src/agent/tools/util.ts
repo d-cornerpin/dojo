@@ -13,9 +13,7 @@ import { getTunnelStatus } from '../../services/tunnel.js';
 import { getCurrentToolCallId } from '../turn-state.js';
 import { turnStamp } from '../turn-context.js';
 import { userWords, currentAddress } from '../v2/turn-address.js';
-// A leaf (imports nothing): importing credentials/secret-fields.ts here would re-open the
-// secret-fields -> registry -> tools cycle.
-import { redactHandedCredentials } from '../../credentials/secret-values.js';
+import { redactText } from '../../inspect/redact.js';
 import { broadcast } from '../../gateway/ws.js';
 import { queueCanvasDoc } from '../pending-attachments.js';
 import { setCurrentCanvas, getCurrentCanvas } from '../canvas-state.js';
@@ -35,10 +33,9 @@ export function auditLog(agentId: string, actionType: string, target: string | n
     const db = getDb();
     // Normalize action_type to match the CHECK constraint
     const normalizedAction = AUDIT_ACTION_MAP[actionType] ?? 'tool_call';
-    // Audit rows are a credential seam: no TTL, they ride the diagnostics export. Redact
-    // against the DECLARED value set, never a value shape; an undeclared string is left alone.
-    const safeTarget = target === null ? null : redactHandedCredentials(agentId, target);
-    const safeDetail = detail === undefined ? null : redactHandedCredentials(agentId, detail);
+    // Audit rows have no TTL and ride the diagnostics export, so a secret is blanked before the row is written.
+    const safeTarget = target === null ? null : redactText(target, [agentId]);
+    const safeDetail = detail === undefined ? null : redactText(detail, [agentId]);
     // Every audit row carries the turn that ran it, the root it served, and the call id.
     const { turnNumber, root } = turnStamp(agentId);
     db.prepare(`
