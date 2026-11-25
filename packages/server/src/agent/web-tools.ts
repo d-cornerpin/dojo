@@ -321,7 +321,7 @@ export async function webFetch(
           messages: [
             {
               role: 'user',
-              content: `Extraction prompt: ${prompt}\n\nPage URL: ${redactText(url, [agentId])}\n\nPage content:\n${pageSnippet}`,
+              content: redactText(`Extraction prompt: ${prompt}\n\nPage URL: ${url}\n\nPage content:\n${pageSnippet}`, [agentId]),
             },
           ],
           tools: false,
