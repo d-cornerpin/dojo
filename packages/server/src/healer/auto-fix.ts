@@ -15,8 +15,7 @@ import { v4 as uuidv4 } from 'uuid';
 import type { DiagnosticItem } from './diagnostic.js';
 import { setTrackerStatus } from '../work/tracker-store.js';
 import { workSettled } from '../work/store.js';
-import { writeAssignee } from '../work/row-authority.js';
-import { recordMove } from '../work/move-record.js';
+import { rehome, workerOfRecord } from '../work/row-authority.js';
 import { DECLARED_PATIENCE_EXCEEDED_CODE } from '../agent/stream-patience.js';
 import { holdOf } from '../work/done/hold.js';
 import { endRoomWaitsThatFit } from '../memory/writer.js';
@@ -187,10 +186,8 @@ function fixErrorAgent(item: DiagnosticItem): AutoFixResult {
 function fixOrphanedTask(item: DiagnosticItem): AutoFixResult {
   if (item.code !== 'ORPHANED_TASK') return { applied: false, description: '' };
 
-  // Unassign tasks from terminated agents: a paused hold stays (the owner paused it on purpose); any
-  // other task returns to on_deck through a recorded transition. The ASSIGNEE is cleared and the
-  // holder kept (work.agent_id is NOT NULL, so nulling it aborts). ORPHANED_TASK_JOIN/_WHERE (shared with
-  // diagnostic.ts) key on the assignee, so a cleared row is no longer selected and the diagnostic agrees.
+  // A task assigned to an ended agent goes to its one living holder: a paused hold stays (the owner paused it on
+  // purpose); any other task returns to on_deck through a recorded transition.
   const db = getDb();
   const orphans = db.prepare(`
     SELECT w.id AS id, w.assignee_agent AS assignee
@@ -208,10 +205,7 @@ function fixOrphanedTask(item: DiagnosticItem): AutoFixResult {
         });
         if (!workSettled(r)) continue;
       }
-      // The gate's one writer clears the assignee (an agent and a group assignee exclude each other),
-      // and the move is recorded like every move.
-      if (writeAssignee(o.id, { clear: true }) === 0) continue;
-      recordMove({ taskId: o.id, actor: 'healer', from: o.assignee, to: null, cause: 'assignee_gone', door: 'healer orphan sweep' });
+      rehome(o.id, o.assignee, workerOfRecord(o.assignee), 'healer orphan sweep');
       changed++;
     } catch (err) {
       logger.warn('healer: could not unassign one orphaned task; the rest of the sweep continues', {
