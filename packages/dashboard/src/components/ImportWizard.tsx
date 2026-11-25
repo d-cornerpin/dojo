@@ -4,6 +4,7 @@ import type { PostMigrationCheck } from '@dojo/shared';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { request, getVersion } from '../lib/api';
 import { waitForRestart } from '../lib/wait-for-restart';
+import { useUnmountSignal } from '../lib/use-unmount-signal';
 import type { ExportManifest } from './PostMigrationBanner';
 import { ModalShell } from './ModalShell';
 
@@ -83,8 +84,7 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
   const [busyCta, setBusyCta] = useState<string | null>(null);
   // The previous Dojo folder the import set aside, while it is still on this Mac.
   const [oldCopy, setOldCopy] = useState<{ path: string; bytes: number } | null>(null);
-  const restartWait = useRef(new AbortController());
-  useEffect(() => () => restartWait.current.abort(), []);
+  const closeSignal = useUnmountSignal();
 
   // Ollama model downloads, mirroring OOBE: one at a time, poll byte progress,
   // surface the real error, retry per model.
@@ -179,7 +179,7 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
       setChecks(result.data.checks || []);
       // The Dojo restarts itself onto the imported data; the installer runs on the new process.
       setRestoreProgress({ progress: 100, message: 'Restored. Dojo is restarting onto your data…' });
-      await waitForRestart({ expectedVersion: null, previousVersion: before.ok ? before.data.version : null, signal: restartWait.current.signal,
+      await waitForRestart({ expectedVersion: null, previousVersion: before.ok ? before.data.version : null, signal: closeSignal(),
         onStatus: (message) => setRestoreProgress({ progress: 100, message }) });
       setStep('deps');
     } else {
