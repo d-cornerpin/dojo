@@ -14,6 +14,7 @@ import { claimAsk, stampClaimingTurn } from '../../work/store.js';
 import { newestPutBack, recordPiecesShown, settleAsksAtTurnFinalize } from '../../work/ask-settlement.js';
 import { deliverDueReplies } from '../v2/channel-sender.js';
 import { testDb, AGENT } from '../v2/__tests__/helpers/reply-sender.js';
+import { turnRow } from '../v2/__tests__/helpers/live-turn.js';
 import { delegatedTextRequest, helperAnswers, relayRows, requestState, textsSent, ASK } from './helpers/text-relay.js';
 
 /** The helper answered; the agent's next turn is shown it and writes nothing, where silence is an allowed answer. */
@@ -23,7 +24,8 @@ async function silentAfterTheAnswer(peerBox: boolean): Promise<void> {
   claimAsk(ASK, AGENT);
   stampClaimingTurn(ASK, 2);
   recordPiecesShown(ASK, AGENT, 2, newestPutBack(ASK)!.id);
-  testDb().prepare("INSERT INTO turns (agent_id, turn_number, answered, effectful_calls, exit_reason, ended_at) VALUES (?, 2, 0, 0, 'no_reply_intended', datetime('now'))").run(AGENT);
+  turnRow(AGENT, 2, null);   // on the test's clock, which stands still while the store's own clock runs on
+  testDb().prepare("UPDATE turns SET answered = 0, exit_reason = 'no_reply_intended' WHERE agent_id = ? AND turn_number = 2").run(AGENT);
   settleAsksAtTurnFinalize({ agentId: AGENT, turnNumber: 2, silenceAllowed: true, peerBox });
 }
 

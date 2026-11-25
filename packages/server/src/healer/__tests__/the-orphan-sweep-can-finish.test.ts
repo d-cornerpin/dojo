@@ -1,30 +1,6 @@
-// ════════════════════════════════════════════════════════════════════════════════════════
-// t129 / S6 — THE HEALER'S ORPHAN SWEEP CAN FINISH.
-//
-// ── THE DEFECT, VERIFIED AT THIS HEAD RATHER THAN INHERITED ──
-// `fixOrphanedTask` unassigned an orphaned task with
-// `patchWork(id, { agent_id: null, assignee_agent: null })`. `work.agent_id` is
-// `TEXT NOT NULL` (`135_work_spine.sql:42`), so that write is a constraint abort:
-//
-//     patchWork('<row>', { agent_id: null, … })
-//       → NOT NULL constraint failed: work.agent_id        [measured, 937e2051]
-//
-// And it THROWS rather than refusing. `patchWork` RETURNS its own refusals, so
-// `noteUnsettled` is the right reader for those — but SQLite's abort comes out of the
-// statement itself, so the exception walked straight past it and out of the function. By then
-// the STATE half had already committed (its own `setTrackerStatus` call, a few lines earlier),
-// which left the row reading `on_deck` while still owned by a terminated agent — and the
-// FIRST orphan ended the whole pass, taking every orphan behind it. Daily cycle,
-// `healerMode === 'active'` only.
-//
-// ── THE FIX IS A PROTOCOL THAT WAS ALREADY WRITTEN DOWN ──
-// M7 / P706, stated in full on `tracker/schema.ts`'s `updateTask`: "nobody in particular is
-// assigned" does not live in `agent_id`, because NOT NULL means that column must always name
-// someone; `assignee_agent` is the nullable column that carries it. So a clear leaves the
-// HOLDER and clears the ASSIGNEE. §1 is that write; §2 is the sweep surviving a row it cannot
-// fix; §3 is idempotence, because a daily "I fixed 1 task" about the same row for ever is its
-// own defect.
-// ════════════════════════════════════════════════════════════════════════════════════════
+// The healer's orphan sweep: a working task whose assignee has ended goes back to Open with its one living holder
+// (the nearest living agent that made the ended one, else the main agent). A paused orphan keeps its pause; one row
+// that cannot be moved does not end the pass; a second pass finds nothing to do.
 
 import { holdOf } from '../../work/done/hold.js';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -50,7 +26,7 @@ function applySchema(db: Database.Database): void {
   createWorkTable(db);
   db.exec(`
     CREATE TABLE IF NOT EXISTS agents (
-      id TEXT PRIMARY KEY, name TEXT, status TEXT,
+      id TEXT PRIMARY KEY, name TEXT, status TEXT, parent_agent TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
     CREATE TABLE IF NOT EXISTS healer_actions (
@@ -59,7 +35,7 @@ function applySchema(db: Database.Database): void {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
-  db.prepare("INSERT INTO agents (id, name, status) VALUES (?, 'Dead', 'terminated')").run(DEAD);
+  db.prepare("INSERT INTO agents (id, name, status, parent_agent) VALUES (?, 'Dead', 'terminated', ?)").run(DEAD, LIVE);
   db.prepare("INSERT INTO agents (id, name, status) VALUES (?, 'Live', 'idle')").run(LIVE);
 }
 
@@ -112,22 +88,19 @@ describe('§1 the orphan sweep unassigns without violating NOT NULL', () => {
     expect(r.description).toContain('1 task');
   });
 
-  it('the CLEAR PROTOCOL is what landed: the assignee is cleared, the holder survives', () => {
+  it('the orphan goes back to Open with the living agent that made its ended holder', () => {
     seedOrphan('orph-0001');
     runSweep();
-    const row = rowOf('orph-0001');
-    expect(row.assignee_agent, 'nobody in particular is assigned now').toBeNull();
-    expect(row.agent_id, 'and NOT NULL is not violated — the holder is the row\'s history').toBe(DEAD);
-    expect(row.state, 'the work is back in Open for reassignment').toBe('open');
+    expect(rowOf('orph-0001')).toEqual({ state: 'open', agent_id: LIVE, assignee_agent: LIVE });
   });
 
-  it('a PAUSED orphan is unassigned but NOT unpaused — the owner paused it on purpose', () => {
+  it('a PAUSED orphan moves but is NOT unpaused — the owner paused it on purpose', () => {
     seedTrackerTask(mockDb.current!, { id: 'orph-0002', title: 'a job whose owner is gone', status: 'in_progress', agentId: DEAD, hold_kind: 'paused', hold_reason: 'waiting on the owner' });
     runSweep();
     const row = rowOf('orph-0002');
     expect(row.state, 'the pause is the owner\'s and the healer does not undo it').toBe('claimed');
     expect(holdOf('orph-0002')?.kind).toBe('paused');
-    expect(row.assignee_agent).toBeNull();
+    expect(row.assignee_agent).toBe(LIVE);
   });
 
   it('CONTROL: a task assigned to a LIVE agent is not touched', () => {
@@ -152,24 +125,22 @@ describe('§2 the first orphan cannot take the rest of the sweep with it', () =>
     expect(r.applied).toBe(true);
     expect(r.description, 'all five, not one').toContain('5 task');
     for (const n of [1, 2, 3, 4, 5]) {
-      expect(rowOf(`orph-many-000${n}`).assignee_agent, `orphan ${n} was reached`).toBeNull();
+      expect(rowOf(`orph-many-000${n}`).assignee_agent, `orphan ${n} was reached`).toBe(LIVE);
     }
   });
 
   it('a row that CANNOT be fixed is logged and skipped — the others still land', () => {
     seedOrphan('orph-bad-0001');
     seedOrphan('orph-ok-0001');
-    // A trigger standing in for any per-row fault: this one row's unassignment aborts. The
-    // clause is about the SWEEP's resilience, so what makes the row fail does not matter —
-    // only that the pass carries on past it.
+    // A trigger standing in for any per-row fault: this one row's move aborts.
     mockDb.current!.exec(`
       CREATE TRIGGER no_unassign_bad BEFORE UPDATE OF assignee_agent ON work
       WHEN NEW.id = 'orph-bad-0001'
-      BEGIN SELECT RAISE(ABORT, 'this row refuses to be unassigned'); END;
+      BEGIN SELECT RAISE(ABORT, 'this row refuses to be moved'); END;
     `);
     const r = runSweep();
     expect(r.applied, 'the pass still did real work').toBe(true);
-    expect(rowOf('orph-ok-0001').assignee_agent, 'the row BEHIND the fault was reached').toBeNull();
+    expect(rowOf('orph-ok-0001').assignee_agent, 'the row BEHIND the fault was reached').toBe(LIVE);
     expect(rowOf('orph-bad-0001').assignee_agent, 'and the faulting row is left as it was').toBe(DEAD);
   });
 });
@@ -184,7 +155,7 @@ describe('§3 the sweep settles', () => {
     seedOrphan('orph-0001');
     expect(runSweep().applied).toBe(true);
     const second = runSweep();
-    expect(second.applied, 'the row it already cleared is not an orphan any more').toBe(false);
+    expect(second.applied, 'the row it already moved is not an orphan any more').toBe(false);
   });
 
   it('and the row is not re-touched by the second pass', () => {

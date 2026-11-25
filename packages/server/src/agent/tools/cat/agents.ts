@@ -1402,15 +1402,15 @@ export const agentsHandlers: ToolHandlerMap = {
       }
     }
 
-    // The tasks of terminated members (or of the group) are handed in as can't be done on the termination
-    // record, and their schedules stop now, so no task is left with a worker that no longer exists.
+    // The group's own tasks are handed in as can't be done on the termination record, and their schedules stop
+    // now; a member's own tasks were held paused by its termination and follow the one holder rule.
     if (args.terminate_members) {
       const orphanedTasks = getDb().prepare(`
         SELECT w.id AS id FROM work w
         WHERE ${taskScope('w')}
-          AND (w.assigned_to_group = ? OR w.agent_id IN (SELECT id FROM agents WHERE group_id = ? AND status = 'terminated'))
+          AND w.assigned_to_group = ?
           AND ${workingExpr('w', true)}
-      `).all(groupId, groupId) as Array<{ id: string }>;
+      `).all(groupId) as Array<{ id: string }>;
       const { terminateLiveScheduleOnFallen } = await import('../../../scheduler/runner.js');
       for (const t of orphanedTasks) {
         engineHandIn(t.id, `the group this task belonged to was deleted by ${agentId} and its members terminated`, { outcome: 'cant_be_done' });
