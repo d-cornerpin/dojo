@@ -52,7 +52,7 @@ import { createTask, createProject, autoCreateAssignTask } from '../../tracker/s
 import { patchWork } from '../tracker-store.js';
 import { createWorkTable } from './work-fixture.js';
 import {
-  noteHandedCredentialValues, forgetHandedCredentialValues, redactedPlaceholderFor,
+  noteHandedCredentialValues, forgetHandedCredentialValues, REDACTED_CREDENTIAL,
 } from '../../credentials/secret-values.js';
 
 const AGENT = 'agent-spine';
@@ -150,7 +150,7 @@ describe('§1 the tracker doors redact every prose column they bind', () => {
     });
 
     const r = rowOf(id);
-    const marker = redactedPlaceholderFor(AGENT, FAKE_A);
+    const marker = REDACTED_CREDENTIAL;
     expect(r.title).not.toContain(FAKE_A);
     expect(r.title).toContain(marker);
     expect(r.description!).not.toContain(FAKE_A);
@@ -170,7 +170,7 @@ describe('§1 the tracker doors redact every prose column they bind', () => {
       level: 1, createdBy: AGENT, origin: ORIGIN,
     });
     expect(proseOf(projectId)).not.toContain(FAKE_A);
-    expect(proseOf(projectId)).toContain(redactedPlaceholderFor(AGENT, FAKE_A));
+    expect(proseOf(projectId)).toContain(REDACTED_CREDENTIAL);
   });
 
   it('the A2A ASSIGN auto-create: the SENDER\'s payload becomes title + description + goal', () => {
@@ -188,7 +188,7 @@ describe('§1 the tracker doors redact every prose column they bind', () => {
     expect(r.title).not.toContain(FAKE_B);
     expect(r.description!).not.toContain(FAKE_B);
     expect(r.goal!).not.toContain(FAKE_B);
-    expect(r.description!).toContain(redactedPlaceholderFor(AGENT, FAKE_B));
+    expect(r.description!).toContain(REDACTED_CREDENTIAL);
     expect(sweepForValue(FAKE_B)).toEqual([]);
   });
 
@@ -203,7 +203,7 @@ describe('§1 the tracker doors redact every prose column they bind', () => {
     });
 
     expect(proseOf(id)).not.toContain(FAKE_A);
-    expect(proseOf(id)).toContain(redactedPlaceholderFor(AGENT, FAKE_A));
+    expect(proseOf(id)).toContain(REDACTED_CREDENTIAL);
     // Still JSON, still readable by the PM.
     expect(() => JSON.parse(rowOf(id).evidence_json!)).not.toThrow();
     expect(sweepForValue(FAKE_A)).toEqual([]);

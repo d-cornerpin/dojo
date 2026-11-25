@@ -10,6 +10,7 @@ import { getEffectiveVisionModel } from '../services/vision-model.js';
 import { assertPublicHttpTarget } from './net-guard.js';
 import { isPrimaryAgent } from '../config/platform.js';
 import { outsideSpan, stripOutsideMarks } from '../tools/external-content.js';
+import { redactText } from '../inspect/redact.js';
 
 const logger = createLogger('browser');
 
@@ -248,7 +249,7 @@ export class BrowserSession {
 
     try {
       await this.page.fill(selector, text);
-      return `Typed "${text.length > 100 ? text.slice(0, 100) + '...' : text}" into ${selector}`;
+      return `Typed ${text.length} characters into ${selector}`;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       return `Error typing into "${selector}": ${outsideSpan(msg)}`;   // Playwright quotes the page's HTML
@@ -409,7 +410,7 @@ export async function executeWebBrowse(
                   'in a compact, structured form. No preamble, no recap of the goal. If the page does not ' +
                   'contain the requested information, say so in one sentence.',
                 messages: [
-                  { role: 'user', content: `Goal: ${goal}\n\nPage content:\n${snippet}` },
+                  { role: 'user', content: redactText(`Goal: ${goal}\n\nPage content:\n${snippet}`, [agentId]) },
                 ],
                 tools: false,
                 // Fail fast to the raw-page fallback below: a busy extractor model must not stall the turn.
