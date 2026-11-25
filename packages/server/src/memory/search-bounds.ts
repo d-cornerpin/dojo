@@ -6,7 +6,7 @@ import { createLogger } from '../logger.js';
 
 const logger = createLogger('search-bounds');
 
-/** Newest messages an FTS query may RANK over; rowid is append-only, so the floor is a cheap time window. */
+/** Newest rows a text or vector search may RANK over; rowid is append-only, so the floor is a cheap time window. */
 export const FTS_CANDIDATE_ROWS = 50_000;
 
 /** Rowids per LIKE chunk, newest first: each call is bounded and the budget can stop the walk partway. */
