@@ -32,12 +32,12 @@ afterEach(() => { fs.rmSync(HOME, { recursive: true, force: true }); });
 describe('editing the owner name', () => {
   it('names the new name in the text the agents are given', async () => {
     await save('owner_name', 'Alex');
-    expect(renderMessageSources()).toContain('direct message from Alex via dashboard');
+    expect(renderMessageSources(true)).toContain('direct message from Alex via dashboard');
     expect(defaultUserProfile()).toContain('- Name: Alex');
 
     await save('owner_name', 'Sam');
-    expect(renderMessageSources()).toContain('direct message from Sam via dashboard');
-    expect(renderMessageSources()).not.toContain('Alex');
+    expect(renderMessageSources(true)).toContain('direct message from Sam via dashboard');
+    expect(renderMessageSources(true)).not.toContain('Alex');
   });
 
   it('updates the profile name line the agents read, but never a line the owner rewrote', async () => {

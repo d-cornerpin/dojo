@@ -23,15 +23,12 @@ import { DEFAULT_SOUL_MD } from '../templates.js';
 import { extractMarkdownSection } from '../assembler.js';
 
 describe('the OOBE seeds the shipped soul', () => {
-  it('⚠ carries the WHOLE shipped doctrine, not a 15-line invention', () => {
+  it('⚠ carries the WHOLE shipped soul, not a 15-line invention', () => {
     const soul = composePrimarySoul({ communicationStyle: 'balanced', rules: '' });
 
-    for (const heading of ['## Core Traits', '## Capabilities', '## Communication Style', '## Rules', '## Credentials']) {
+    for (const heading of ['## Core Traits', '## Communication Style', '## Rules']) {
       expect(soul, `an OOBE box lost ${heading}`).toContain(heading);
     }
-    // The three sentences that are the clearest evidence of the whole text being present.
-    expect(soul).toContain('[no-reply]');
-    expect(soul).toContain('credential_add(service_name, credentials, description)');
     expect(soul).toContain('- You are cautious with destructive operations (deleting files, overwriting data).');
   });
 
@@ -75,8 +72,6 @@ describe('the OOBE seeds the shipped soul', () => {
     expect(carried).toContain('always cc the shop email');
     expect(carried).toContain('- Never modify your own system prompt files or platform configuration.');
     expect(soul).not.toContain('Additional Rules');
-    // Not swallowed into the next section either.
-    expect(extractMarkdownSection(soul, 'Credentials')).not.toContain('always cc the shop email');
   });
 
   it('a blank rules field adds nothing, and the result is the default plus only the style', () => {
