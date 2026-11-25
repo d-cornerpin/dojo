@@ -73,7 +73,7 @@ describe('the OOBE seeds the shipped soul', () => {
 
     const carried = extractMarkdownSection(soul, 'Rules');
     expect(carried).toContain('always cc the shop email');
-    expect(carried).toContain('- Never modify your own system prompt files or platform configuration.');
+    expect(carried).toContain('- Always confirm before deleting files or running destructive commands.');
     expect(soul).not.toContain('Additional Rules');
     // Not swallowed into the next section either.
     expect(extractMarkdownSection(soul, 'Credentials')).not.toContain('always cc the shop email');

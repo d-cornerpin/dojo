@@ -56,7 +56,7 @@ vi.mock('../../config/platform.js', () => ({
 import { trackerUpdateStatus } from '../tools.js';
 import { createWorkTable, seedTrackerTask } from '../../work/__tests__/work-fixture.js';
 import {
-  noteHandedCredentialValues, forgetHandedCredentialValues, redactedPlaceholderFor,
+  noteHandedCredentialValues, forgetHandedCredentialValues, REDACTED_CREDENTIAL,
 } from '../../credentials/secret-values.js';
 
 const AGENT = 'a-t118';

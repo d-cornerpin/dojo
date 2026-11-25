@@ -31,6 +31,7 @@ import { refuseStaleWholeDocument } from './whole-document-guard.js';
 import { readUserProfile, readUserProfileForEditor, writeUserProfile, composeUserProfile, userProfileIsEngineSeeded } from '../../prompt/user-profile.js';
 import { ownerMailboxes } from '../../services/owner-mailboxes.js';
 import { TERMINAL_JOB_STATUS_SQL } from '../../services/media-job-status.js';
+import { setConfigValue } from '../../config/config-value.js';
 
 
 interface ModelUsage {
@@ -2059,10 +2060,7 @@ configRouter.put('/settings/:key', async (c) => {
     }
   }
 
-  db.prepare(`
-    INSERT INTO config (key, value, updated_at) VALUES (?, ?, datetime('now'))
-    ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')
-  `).run(key, body.value);
+  setConfigValue(key, body.value);
 
   // Mirror channel safe-sender lists into the contacts store so a name the user
   // just trusted (e.g. "Alex" on the iMessage list) resolves when they later
@@ -2573,11 +2571,7 @@ configRouter.post('/deepseek/threshold', async (c) => {
   if (!Number.isFinite(body.threshold) || body.threshold < 0) {
     return c.json({ ok: false, error: 'threshold must be zero or more' }, 400);
   }
-  const db = getDb();
-  db.prepare(`
-    INSERT INTO config (key, value, updated_at) VALUES ('deepseek_warning_threshold', ?, datetime('now'))
-    ON CONFLICT(key) DO UPDATE SET value = ?, updated_at = datetime('now')
-  `).run(String(body.threshold), String(body.threshold));
+  setConfigValue('deepseek_warning_threshold', String(body.threshold));
   // The latch is NOT reset here: the background check re-arms on its own when the balance sits above the
   // new line, and a balance still under it after a threshold edit is not a new crossing.
   return c.json({ ok: true });
@@ -2592,11 +2586,7 @@ configRouter.post('/openrouter/threshold', async (c) => {
   if (!Number.isFinite(body.threshold) || body.threshold < 0) {
     return c.json({ ok: false, error: 'threshold must be zero or more' }, 400);
   }
-  const db = getDb();
-  db.prepare(`
-    INSERT INTO config (key, value, updated_at) VALUES ('openrouter_warning_threshold', ?, datetime('now'))
-    ON CONFLICT(key) DO UPDATE SET value = ?, updated_at = datetime('now')
-  `).run(String(body.threshold), String(body.threshold));
+  setConfigValue('openrouter_warning_threshold', String(body.threshold));
   return c.json({ ok: true });
 });
 

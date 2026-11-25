@@ -56,6 +56,7 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: vi.fn() }));
 vi.mock('../../db/connection.js', () => ({ getDb: () => { throw new Error('no db'); } }));
 vi.mock('../../agent/tool-config-generation.js', () => ({ bumpToolConfigGeneration: vi.fn() }));
 vi.mock('../client.js', () => ({
+  PLAUD_NPM_PACKAGE: '@plaud-ai/cli@0.3.15',
   runPlaudCommand: vi.fn(async () => ({ ok: false, stdout: '', stderr: '' })),
   runPlaudJson: vi.fn(async () => ({ ok: false })),
 }));
