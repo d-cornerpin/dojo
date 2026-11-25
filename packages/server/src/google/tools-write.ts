@@ -897,8 +897,8 @@ async function uploadAttachmentToDrive(
   const fileData = upload.data as { id?: string; name?: string; webViewLink?: string } | null;
   if (!fileData?.id) return { ok: false, error: 'upload succeeded but Drive returned no file ID' };
 
-  // Create an "anyone with link, viewer" permission so the recipient can open
-  // the file without signing in. Matches the user's policy preference.
+  // An unguessable "anyone with link, viewer" share: Drive refuses a share by address
+  // for a recipient with no Google account, and the mail would not go out.
   const share = await googleWrite(
     'POST',
     `${DRIVE_BASE}/files/${encodeURIComponent(fileData.id)}/permissions?supportsAllDrives=true&sendNotificationEmail=false`,

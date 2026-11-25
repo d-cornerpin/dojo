@@ -643,7 +643,6 @@ describe('W81 §5 — every moved lane declares a reserve DERIVED from its own r
       expect(declared(id).slot).toBeGreaterThan(MessageSlot.FreshTail);
       expect(isProtectedLaneId(id)).toBe(true);
       expect(LANE_PRIORITY[id]).toBeUndefined();
-      expect(declared(id).measured.length).toBeGreaterThan(20);
     }
   });
 

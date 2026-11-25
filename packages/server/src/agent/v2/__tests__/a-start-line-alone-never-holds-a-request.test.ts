@@ -21,9 +21,10 @@ import { AGENT, PERSON } from './helpers/reply-sender.js';
 import { settleAsksAtTurnFinalize } from '../../../work/ask-settlement.js';
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-  vi.setSystemTime(new Date());
   freshReplyDb(runMigrations);
+  // The clock stands still from here, level with SQLite's after the migrations.
+  vi.useRealTimers();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
 });
 
 describe('a start line alone never holds a request', () => {
