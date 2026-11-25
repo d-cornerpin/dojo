@@ -254,10 +254,8 @@ describe('a balance card outlives the page', () => {
   it('shown on load with the text\'s words; dismissed stays dismissed; a top-up ends it; falling again is a new card', async () => {
     account.openrouter = 2;
     let m = await boot();
-    vi.useFakeTimers({ toFake: ['Date'] });
-    let now = Date.now();
-    const later = async (): Promise<void> => { now += 60 * 60_000; vi.setSystemTime(now); await m.tick(); };
-    vi.setSystemTime(now);
+    vi.useFakeTimers({ toFake: ['Date', 'hrtime'] }); // an awake hour: the wall and the monotonic clock move together
+    const later = async (): Promise<void> => { vi.advanceTimersByTime(60 * 60_000); await m.tick(); };
     await m.tick();
     let shown = await m.cards();
     expect(shown).toHaveLength(1);
