@@ -10,6 +10,7 @@ import { getEffectiveVisionModel } from '../services/vision-model.js';
 import { assertPublicHttpTarget } from './net-guard.js';
 import { isPrimaryAgent } from '../config/platform.js';
 import { outsideSpan, stripOutsideMarks } from '../tools/external-content.js';
+import { redactText } from '../inspect/redact.js';
 
 const logger = createLogger('browser');
 
@@ -407,7 +408,7 @@ export async function executeWebBrowse(
                   'in a compact, structured form. No preamble, no recap of the goal. If the page does not ' +
                   'contain the requested information, say so in one sentence.',
                 messages: [
-                  { role: 'user', content: `Goal: ${goal}\n\nPage content:\n${snippet}` },
+                  { role: 'user', content: redactText(`Goal: ${goal}\n\nPage content:\n${snippet}`, [agentId]) },
                 ],
                 tools: false,
                 // Fail fast to the raw-page fallback below: a busy extractor model must not stall the turn.
