@@ -10,7 +10,7 @@ import { TIER_FALLBACK, getTierModels, type TierModelRow } from './tier-chain.js
 const logger = createLogger('selector');
 export const agentFloor = { mayRun: (_modelId: string): boolean => false };   // the 32K floor, set by router-window.ts so this file stays clear of agent/model.js; refuses until set
 
-export function estimateRequestCost(model: TierModelRow): number {
+export function estimateRequestCost(model: Pick<TierModelRow, 'input_cost_per_m' | 'output_cost_per_m'>): number {
   // 2k input + 1k output per request; an unknown (NULL) price counts as $0, as the biller records it.
   const inputCost = ((model.input_cost_per_m ?? 0) / 1_000_000) * 2000;
   const outputCost = ((model.output_cost_per_m ?? 0) / 1_000_000) * 1000;

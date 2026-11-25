@@ -177,7 +177,7 @@ export function useProviderWire(hooks: Pick<typeof import('vitest'), 'beforeAll'
     runMigrations();
     seedProviders(loader.setProviderCredential);
     resetWire();
-  });
+  }, 300_000);   // the first test pays the cold import of the whole model graph, which a loaded machine makes slow
   hooks.afterEach(() => { db.current?.close(); db.current = null; });
 }
 

@@ -19,7 +19,7 @@ import { writeAgentStatus } from './agent-status.js';
 import { notifyHelperEnded } from '../work/task-ended.js';
 import { taskScope, STATE_TO_STATUS_SQL } from '../work/tracker-view.js';
 import { setHold, heldExpr, workingExpr } from '../work/done/hold.js';
-import { moveAssignee } from '../work/row-authority.js';
+import { moveAssignee, workerOfRecord } from '../work/row-authority.js';
 import { memoryGrep } from '../memory/retrieval.js';
 import { insertMessageIfAbsent } from '../memory/message-store.js';
 import { canSpawnAgent } from '../services/resource-monitor.js';
@@ -410,7 +410,7 @@ export function terminateAgent(agentId: string, reason?: string, byOwner = false
   }
   writeAgentStatus(agentId, 'terminated');
 
-  // The steps it held and its notes go back to the agent that made it; its other Working tasks stay with it, held paused (never closed).
+  // The steps it held and its notes go to its living holder; its other Working tasks stay with it, held paused (never closed).
   try {
     handBackToMaker(agentId, 'helper ended (terminated)');
     const danglers = db.prepare(`
@@ -971,13 +971,13 @@ export function checkTimeouts(): void {
   }
 }
 
-/** What an ended helper hands the agent that made it: its held steps and its saved notes. */
+/** What an ended helper hands its living holder: its held steps and its saved notes. */
 function handBackToMaker(agentId: string, door: string): void {
-  const parentId = (getDb().prepare('SELECT parent_agent AS p FROM agents WHERE id = ?').get(agentId) as { p: string | null } | undefined)?.p;
-  if (parentId) getDb().prepare("UPDATE vault_entries SET agent_id = ?, updated_at = datetime('now') WHERE agent_id = ?").run(parentId, agentId);
-  const held = parentId ? getDb().prepare(`SELECT w.id AS id FROM work w WHERE ${taskScope('w')} AND w.agent_id = ? AND ${workingExpr('w')} AND ${heldExpr('w')}`).all(agentId) as Array<{ id: string }> : [];
+  const to = workerOfRecord(agentId);
+  getDb().prepare("UPDATE vault_entries SET agent_id = ?, updated_at = datetime('now') WHERE agent_id = ?").run(to, agentId);
+  const held = getDb().prepare(`SELECT w.id AS id FROM work w WHERE ${taskScope('w')} AND w.agent_id = ? AND ${workingExpr('w')} AND ${heldExpr('w')}`).all(agentId) as Array<{ id: string }>;
   for (const { id } of held) {
-    const moved = moveAssignee({ taskId: id, by: 'engine', actorId: agentId, cause: 'assignee_gone', to: { agentId: parentId! }, door });
+    const moved = moveAssignee({ taskId: id, by: 'engine', actorId: agentId, cause: 'assignee_gone', to: { agentId: to }, door });
     if (!moved.ok) logger.warn('a held step stays with its ended helper', { agentId, taskId: id, why: moved.text }, agentId);
   }
 }
