@@ -142,9 +142,9 @@ export function openTrackerProject(p: OpenTrackerProjectInput): string {
         id, kind, parent_id, agent_id, requester, requester_id, root_kind, root_id,
         state, intent, wakes, closes_thread, title, description, level, phase_count,
         current_phase, group_id, source_message_id, origin_turn, origin_conv_key, origin_kind,
-        opened_at, updated_at, provenance
+        opened_at, updated_at
       ) VALUES (?, 'project', NULL, ?, ?, ?, ?, ?, 'open', 'tracker', 0, 0, ?, ?, ?, 1, 1,
-                ?, ?, ?, ?, ?, ?, ?, 'live')
+                ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id, p.createdBy, requesterOf(p.createdBy), p.createdBy, TRACKER_ROOT_KIND, id,
       scrubText([p.createdBy], p.title), scrubMaybe([p.createdBy], p.description) ?? null,
@@ -193,9 +193,9 @@ export function openTrackerTask(p: OpenTrackerTaskInput): string {
         title, description, original_description, goal, priority, step_number, total_steps,
         phase, depends_on, assigned_to_group, task_kind, a2a_thread_id,
         source_message_id, origin_turn, origin_conv_key, origin_kind,
-        opened_at, updated_at, provenance
+        opened_at, updated_at
       ) VALUES (?, 'task', ?, ?, ?, ?, ?, ?, ?, ?, 'tracker', 0, 0,
-                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'live')
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id, p.projectId ?? null, p.assignedTo ?? p.createdBy, p.assignedTo ?? null,
       requesterOf(p.createdBy), p.createdBy,
