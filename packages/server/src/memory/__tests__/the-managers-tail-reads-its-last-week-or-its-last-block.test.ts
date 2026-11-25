@@ -1,5 +1,5 @@
-// The project manager lives mostly in the present: its conversation tail reads only the last week, so its
-// reading cost stays level however long it runs. Past decisions reach it through the task file, not the tail.
+// The project manager lives mostly in the present: its conversation tail reads the last week, or its last block of
+// rows when the week holds fewer, so its reading cost stays level and a quiet manager still sees its last exchange.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -32,17 +32,24 @@ beforeEach(() => {
   mockDb.current.prepare("INSERT INTO agents (id, name, status) VALUES ('pm', 'PM', 'idle')").run();
 });
 
-describe("the manager's tail reads only its last week", () => {
-  it('a message from a month ago is not in the tail; this week is', () => {
+describe("the manager's tail reads its last week, or its last block when the week holds fewer", () => {
+  it('a busy week: a message from a month ago is not in the tail; this week is', () => {
     conversationRow('old', 30);
     conversationRow('recent', 2);
     conversationRow('today', 0);
-    const ids = boardAgentRows('pm', 10, null, null).tail.map((m) => m.id);
+    const ids = boardAgentRows('pm', 2, null, null).tail.map((m) => m.id);
     expect(ids).toEqual(['recent', 'today']);
   });
 
-  it('with nothing this week the tail is empty, not the old history', () => {
-    conversationRow('old', 30);
-    expect(boardAgentRows('pm', 10, null, null).tail).toEqual([]);
+  it('a quiet week: the last block of rows still shows, older ones do not', () => {
+    for (let i = 0; i < 4; i++) conversationRow(`old-${i}`, 30 - i);
+    conversationRow('recent', 1);
+    const ids = boardAgentRows('pm', 2, null, null).tail.map((m) => m.id);
+    expect(ids).toEqual(['old-3', 'recent']);
+  });
+
+  it('nothing this week: the tail is the last block, not empty', () => {
+    for (let i = 0; i < 4; i++) conversationRow(`old-${i}`, 30 - i);
+    expect(boardAgentRows('pm', 2, null, null).tail.map((m) => m.id)).toEqual(['old-2', 'old-3']);
   });
 });
