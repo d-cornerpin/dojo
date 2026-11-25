@@ -1,5 +1,5 @@
 // The daily cycle wakes the Healer for a warning it was not yet woken for, never again for the same one; a
-// second new warning wakes it again, and a warning seen while it could not be woken still wakes it later. Driven through runHealingCycle on the real migration chain.
+// second new warning wakes it again, a warning seen while it could not be woken still wakes it later, and one that clears and returns wakes it again. Driven through runHealingCycle on the real migration chain.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
@@ -52,5 +52,15 @@ describe('the Healer is woken only for something new', () => {
     clearPlatformConfigCache();
     expect((await runHealingCycle()).llmTriggered).toBe(true);
     expect(wake.calls).toEqual(['healer']);
+  });
+
+  it('a warning that clears and later comes back wakes the Healer again', async () => {
+    broken('d');
+    expect((await runHealingCycle()).llmTriggered).toBe(true);
+    mockDb.current!.prepare("UPDATE agents SET status = 'idle' WHERE id = 'd'").run();
+    expect((await runHealingCycle()).llmTriggered).toBe(false);
+    mockDb.current!.prepare("UPDATE agents SET status = 'error', updated_at = ? WHERE id = 'd'").run(ago(10));
+    expect((await runHealingCycle()).llmTriggered).toBe(true);
+    expect(wake.calls).toEqual(['healer', 'healer']);
   });
 });
