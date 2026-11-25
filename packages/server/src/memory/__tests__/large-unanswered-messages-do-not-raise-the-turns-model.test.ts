@@ -69,8 +69,9 @@ describe('large unanswered messages do not raise the turn\'s model', () => {
     for (const id of ['ask-1', 'ask-2']) expect(wire, `${id} is shown by its kept-row pointer`).toContain(`msg:${id}`);
   });
 
-  it('a later follow-up that would take the room: the trigger stays whole, the follow-up shrinks', async () => {
-    const { wire } = await servedBehindTheFold([300, 1_350]);
+  it('a later follow-up larger than the whole room: the trigger stays whole, the follow-up shrinks', async () => {
+    const { wire, budget } = await servedBehindTheFold([300, 3_000]);
+    expect(contentOf('ask-1').length / 4, 'precondition: the follow-up alone is well over the room').toBeGreaterThan(1.5 * budget);
     expect(whole(wire, 'ask-0'), 'the message the turn answers is whole').toBe(true);
     expect(wire).toContain('msg:ask-1');
   });
