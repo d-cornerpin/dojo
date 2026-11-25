@@ -8,7 +8,7 @@
  * Entirely skippable. Settings → Voice can do all of this later.
  */
 import { noteVoiceInstallFailure } from '../lib/voice-install-failures';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
 
@@ -32,6 +32,9 @@ export const VoiceSetupStep = () => {
   const [downloadStarted, setDownloadStarted] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Ends this screen's download polls when it closes; made inside the effect so a second mount gets a live one.
+  const installWait = useRef<AbortController | null>(null);
+  useEffect(() => { const ac = new AbortController(); installWait.current = ac; return () => ac.abort(); }, []);
 
   // Initial load: voices + model state + any saved preferred voice
   useEffect(() => {
@@ -104,7 +107,7 @@ export const VoiceSetupStep = () => {
     setDownloadStarted(true);
     setError(null);
     try {
-      const res = await api.installMissingVoiceModels(models.missing);
+      const res = await api.installMissingVoiceModels(models.missing, installWait.current?.signal);
       if (!res.ok) {
         setError(res.error);
         setDownloadStarted(false); // let the person try again
