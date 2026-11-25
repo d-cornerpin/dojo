@@ -10,6 +10,7 @@ import { canonicalToolSignature } from '../../classifiers/loop.js';
 import { advance, type AgentTurnState } from '../../state.js';
 import { createLogger } from '../../../../logger.js';
 import { redactDeclaredSecretArgs } from '../../../../credentials/secret-fields.js';
+import { redactText } from '../../../../inspect/redact.js';
 import type { ToolCall } from '@dojo/shared';
 import type { ExecuteContext, PendingToolResult } from './index.js';
 
@@ -24,7 +25,8 @@ export async function recordDispatchAndHold(
   const { agentId, db } = ctx;
 
   try {
-    broadcast({ type: 'chat:tool_call', agentId, tool: tc.name, args: redactDeclaredSecretArgs(tc.name, tc.arguments) ?? {} });
+    const args = JSON.stringify(redactDeclaredSecretArgs(tc.name, tc.arguments) ?? {}, (_k, v: unknown) => (typeof v === 'string' ? redactText(v, [agentId]) : v));
+    broadcast({ type: 'chat:tool_call', agentId, tool: tc.name, args: JSON.parse(args) as Record<string, unknown> });
   } catch { /* best effort */ }
   // The post-compaction recall flag is only cleared here: recall stays an on-demand tool, never
   // auto-injected (an injection bloats the fresh tail and re-triggers compaction).
