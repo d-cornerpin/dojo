@@ -13,8 +13,6 @@ import { getTunnelStatus } from '../../services/tunnel.js';
 import { getCurrentToolCallId } from '../turn-state.js';
 import { turnStamp } from '../turn-context.js';
 import { userWords, currentAddress } from '../v2/turn-address.js';
-// A leaf (imports nothing): importing credentials/secret-fields.ts here would re-open the
-// secret-fields -> registry -> tools cycle.
 import { redactText } from '../../inspect/redact.js';
 import { broadcast } from '../../gateway/ws.js';
 import { queueCanvasDoc } from '../pending-attachments.js';

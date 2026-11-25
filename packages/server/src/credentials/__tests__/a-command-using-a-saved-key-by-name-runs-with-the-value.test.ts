@@ -22,4 +22,13 @@ describe('a command using a saved key by name runs with the value', () => {
     await dojo.text(MAIN, 'shell', { script: `printf %s '{{cred:weather.api_key}}' > "${out}"` });
     expect(fs.readFileSync(out, 'utf-8')).toBe(VALUE);
   });
+
+  it('a name that matches no saved login is a plain error, and nothing runs', async () => {
+    const out = path.join(dojo.home, 'never.txt');
+    const r = await dojo.run(MAIN, 'shell', { script: `printf %s '{{cred:wether.api_key}}' > "${out}"` });
+    const text = (await import('../../agent/tools/index.js')).toolResultOf(r).content;
+    expect(text).toMatch(/No saved login "wether" has a field "api_key"/);
+    expect(text).toMatch(/Nothing was run/);
+    expect(fs.existsSync(out)).toBe(false);
+  });
 });

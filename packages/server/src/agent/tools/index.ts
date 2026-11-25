@@ -243,10 +243,17 @@ async function executeToolInner(agentId: string, toolCall: ToolCall): Promise<To
     const handler = handlerFor(dispatchKey);
     if (handler) {
       // A saved login named in the args is filled in only now, after the log line and every gate.
-      const outcome = await handler({ agentId, name, args: fillCredentialNames(agentId, name, args), callId: id, toolCall });
-      content = outcome.content;
-      isError = outcome.isError;
-      if (outcome.errorCode) errorCode = outcome.errorCode;
+      const filled = fillCredentialNames(agentId, name, args);
+      if (filled.missing) {
+        content = `No saved login "${filled.missing.service}" has a field "${filled.missing.field}". credential_list shows the saved logins, and credential_get gives their names. Nothing was run.`;
+        isError = true;
+        errorCode = 'INVALID_ARGS';
+      } else {
+        const outcome = await handler({ agentId, name, args: filled.args, callId: id, toolCall });
+        content = outcome.content;
+        isError = outcome.isError;
+        if (outcome.errorCode) errorCode = outcome.errorCode;
+      }
     } else {
       // The SAME classified truth as the load_tool_docs path: `unknown`, or `exists_not_allowed`.
       const allowedToolNames = new Set(getFilteredTools(agentId).map(t => t.name));
