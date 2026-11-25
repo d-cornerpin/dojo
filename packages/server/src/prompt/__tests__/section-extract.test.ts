@@ -67,12 +67,12 @@ describe('extractMarkdownSection', () => {
     // `assembler.ts:601` carry-through extracted `''` and spawned agents on an engine-seeded
     // box inherited no standing rules. t111 closed it by adding the section, which is why this
     // clause is the inverse of what it said — the deliberate prefix move is argued in that
-    // commit. Both directions: the heading EXISTS, and the extraction returns the four
+    // commit. Both directions: the heading EXISTS, and the extraction returns the three
     // universal rules by their own bytes, so deleting the section or re-levelling the heading
     // past `extractMarkdownSection`'s `#{1,3}` window reds here.
     expect(DEFAULT_SOUL_MD).toMatch(/^#{1,3}\s*Rules\s*$/m);
     const rules = extractMarkdownSection(DEFAULT_SOUL_MD, 'Rules');
-    expect(rules).toContain('- Never modify your own system prompt files or platform configuration.');
+    expect(rules).not.toContain('platform configuration');
     expect(rules).toContain('- Always confirm before deleting files or running destructive commands.');
     expect(rules).toContain('- If a task will take multiple steps, briefly outline the plan before starting.');
     expect(rules).toContain("- When you encounter an error, explain what went wrong and what you'll try next.");

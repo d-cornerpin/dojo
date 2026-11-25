@@ -5,20 +5,9 @@ import { createContext, useContext, useState, useCallback, type ReactNode } from
 
 export type ToastLevel = 'info' | 'success' | 'warning' | 'error';
 
-/** One action button on a decision toast. */
-export interface ToastAction {
-  label: string;
-  /** May be async; the rendering surface disables the buttons while it runs. */
-  onClick: () => void | Promise<void>;
-  variant: 'primary' | 'secondary';
-}
-
-/** Options for a persistent decision toast (Approve / Decline style). */
+/** Options for an owner card: one card per dedupeKey. */
 export interface ActionToastOptions {
-  /** Bold headline, plain language (no jargon, no tool names). */
-  title: string;
   message: string;
-  actions: ToastAction[];
   dedupeKey: string;
   /** Card tone; defaults to 'warning' (amber, matching the Vitals pending tone). */
   level?: ToastLevel;
@@ -35,13 +24,7 @@ export interface Toast {
   message: string;
   level: ToastLevel;
   timestamp: number;
-  // Interactive / persistent fields, all optional: plain toasts keep their shape and auto-dismiss.
-  /** Bold headline shown above the message. Plain language, no jargon. */
-  title?: string;
-  /** Action buttons rendered under the message. When present the toast is a
-   *  decision prompt (a generic Approve/Decline-style card for any feature that
-   *  needs an explicit choice). */
-  actions?: ToastAction[];
+  // Owner-card fields, all optional: plain toasts keep their shape and auto-dismiss.
   /** Never auto-dismiss; stays until acted on or removed by key. */
   sticky?: boolean;
   /** Hold the orb's red alert tint while this toast is on screen; the orb surface reads it. */
@@ -63,8 +46,7 @@ const AUTO_DISMISS_MS: Record<ToastLevel, number | null> = {
 interface ToastContextValue {
   toasts: Toast[];
   addToast: (message: string, level: ToastLevel) => void;
-  /** Post a persistent decision toast (Approve / Decline style). Dedupes on
-   *  dedupeKey: a re-emit for the same key refreshes the toast in place. */
+  /** Post an owner card. Dedupes on dedupeKey: a re-emit for the same key refreshes the card in place. */
   addActionToast: (opts: ActionToastOptions) => void;
   removeToast: (id: number) => void;
   /** Remove whatever toast currently carries this dedupeKey (no-op if none). */
@@ -90,7 +72,7 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
     setToasts(prev => prev.filter(t => t.dedupeKey !== dedupeKey));
   }, []);
 
-  // A persistent decision toast (Approve / Decline): deduped on dedupeKey so a re-emit refreshes
+  // An owner card: deduped on dedupeKey so a re-emit refreshes
   // the same card in place (same id + slot: no orb re-startle, no jump). Only a card the person
   // must act on (`needsAction`) stays sticky and red; an informational one leaves on its timer.
   const addActionToast = useCallback((opts: ActionToastOptions) => {
@@ -101,8 +83,6 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
       const fields = {
         message: opts.message,
         level,
-        title: opts.title,
-        actions: opts.actions,
         sticky: needsAction,
         alertOrb: needsAction,
         dedupeKey: opts.dedupeKey,

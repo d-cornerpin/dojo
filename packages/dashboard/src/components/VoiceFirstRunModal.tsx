@@ -11,23 +11,16 @@
  */
 
 import { noteVoiceInstallFailure } from '../lib/voice-install-failures';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
+import { formatBytes } from './settings/voice-options';
 
 interface VoiceFirstRunModalProps {
   /** Called when all required models are installed (or user dismisses). */
   onComplete: () => void;
   /** Called when the user cancels the setup without installing. */
   onCancel: () => void;
-}
-
-function formatBytes(b: number): string {
-  if (!b) return '0 B';
-  if (b < 1024) return `${b} B`;
-  if (b < 1024 * 1024) return `${(b / 1024).toFixed(0)} KB`;
-  if (b < 1024 * 1024 * 1024) return `${(b / (1024 * 1024)).toFixed(0)} MB`;
-  return `${(b / (1024 * 1024 * 1024)).toFixed(1)} GB`;
 }
 
 const MIN_FREE_GB = 2;
@@ -40,6 +33,9 @@ export const VoiceFirstRunModal = ({ onComplete, onCancel }: VoiceFirstRunModalP
   const [error, setError] = useState<string | null>(null);
   const [downloads, setDownloads] = useState<Record<string, { downloaded: number; total: number }>>({});
   const [minimized, setMinimized] = useState(false);
+  // Ends this screen's download polls when it closes; made inside the effect so a second mount gets a live one.
+  const installWait = useRef<AbortController | null>(null);
+  useEffect(() => { const ac = new AbortController(); installWait.current = ac; return () => ac.abort(); }, []);
 
   // Load model status once on mount.
   useEffect(() => {
@@ -120,7 +116,7 @@ export const VoiceFirstRunModal = ({ onComplete, onCancel }: VoiceFirstRunModalP
       }
       return next;
     });
-    const res = await api.installMissingVoiceModels(missing);
+    const res = await api.installMissingVoiceModels(missing, installWait.current?.signal);
     if (!res.ok) { setError(res.error); setInstalling(false); }
   };
 
