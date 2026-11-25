@@ -268,9 +268,10 @@ export class BrowserSession {
     return `Scrolled ${direction} ${amount}px`;
   }
 
-  async extract(): Promise<string> {
+  /** The fenced page text, cut at 50,000 characters; `readNote` says so when the page was longer. */
+  async extract(): Promise<{ page: string; readNote: string }> {
     if (!this.page) {
-      return 'Error: No browser session. Use action "navigate" first.';
+      return { page: 'Error: No browser session. Use action "navigate" first.', readNote: '' };
     }
 
     logger.info('Browser extract', {}, this.agentId);
@@ -285,8 +286,9 @@ export class BrowserSession {
     const content = truncated
       ? outsideSpan(text.substring(0, maxChars)) + `\n\n[Content truncated at ${maxChars} characters]`
       : outsideSpan(text);
+    const readNote = truncated ? ` from the first ${maxChars} of ${text.length} characters; the rest was not read` : '';
 
-    return `Page: ${outsideSpan(`"${title}"`)} (${currentUrl})\n\n${content}`;
+    return { page: `Page: ${outsideSpan(`"${title}"`)} (${currentUrl})\n\n${content}`, readNote };
   }
 
   async close(): Promise<string> {
@@ -386,7 +388,7 @@ export async function executeWebBrowse(
             'A required goal keeps the result small (~1-2K tokens) instead of dumping the raw page.'
           );
         }
-        const raw = await session.extract();
+        const { page: raw, readNote } = await session.extract();
         // The 45s bound is kept: a busy extractor stalls real turns for minutes, and the raw page
         // below is a genuine fallback; the note that rides the result keeps that fallback visible.
         let extractionSkipped: string | null = null;
@@ -416,7 +418,7 @@ export async function executeWebBrowse(
               });
               const extract = result.content?.trim();
               if (extract && extract.length > 0) {
-                return `Extracted (goal: ${goal}):\n\n${outsideSpan(extract)}`;
+                return `Extracted (goal: ${goal})${readNote}:\n\n${outsideSpan(extract)}`;
               }
               extractionSkipped = 'the extractor returned nothing, so the raw page is shown instead';
               logger.warn('web_browse extract: extractor returned empty content — falling back to raw', { agentId });
