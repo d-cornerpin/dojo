@@ -712,7 +712,7 @@ function floatToWav(pcm: Float32Array, sampleRate: number): Buffer {
   return buffer;
 }
 
-/** Whether an incoming caller number is allowlisted for direct agent connect. */
+/** Whether a caller number is on the voice safe-callers list. */
 export function callerIsAllowlisted(fromNumber: string): boolean {
   try {
     const list = getTwilioVoiceSafeCallers();

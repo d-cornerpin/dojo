@@ -197,7 +197,7 @@ export async function callWithRetryAndFallback(
       const { selectModel } = await import('../../../../router/selector.js');
       const fallbackTier = routerTier ?? state.lockedTier ?? 'standard';
       // Every pick of this retry is judged on fit against the array in hand (unless `fit` is false), and never
-      // walks above the tier the failed model ran on.
+      // takes a model priced above the one that failed.
       const pick = (fit = true): ReturnType<typeof selectModel> => selectModel(fallbackTier, agentId, excludedModels, ['tools'],
         fit ? estimateAssembledArrayTokens(systemPrompt, messages) : undefined, fit ? getContextWindow : undefined, modelId);
       const tooSmallToHold: string[] = [];

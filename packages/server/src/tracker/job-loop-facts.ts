@@ -5,7 +5,7 @@ import { ledgerTotals, ledgerListing, type LedgerWorkEntry } from '../work/ledge
 import { layOutInRoom } from '../memory/other-threads-room.js';
 import { parseMeasure, describeMeasure } from '../work/measure.js';
 import { listTaskLog } from './task-log.js';
-import { msToUtcText } from '../work/tracker-view.js';
+import { renderInstant } from '../memory/message-stamp.js';
 
 const fmt = (v: number): string => v.toLocaleString('en-US');
 type Reading = { ok?: boolean; remaining?: number | null; at?: number; error?: string } | null;
@@ -30,12 +30,12 @@ function measureText(taskId: string, touched: number, commands: number, byTool: 
     const good = reads.find((x) => x?.ok === true && typeof x.remaining === 'number');
     const why = reads.find((x) => x?.ok === false)?.error;
     return `${name}: could not be read at close${why ? ` (${why.slice(0, 160)})` : ''} — `
-      + (good ? `last good reading ${fmt(good.remaining as number)} at ${msToUtcText(good.at ?? 0)}` : 'no earlier reading');
+      + (good ? `last good reading ${fmt(good.remaining as number)}${good.at ? ` at ${renderInstant(good.at)}` : ''}` : 'no earlier reading');
   }
   const named = r.measure_remaining === 0 ? undefined
     : listTaskLog(taskId, { kinds: ['observation'] }).map((e) => e.note ?? '').find((x) => x.startsWith('Remainder named at close:'));   // newest first
   return `${name}: ${fmt(r.measure_remaining)} remaining${r.measure_initial === null ? '' : ` of ${fmt(r.measure_initial)} at start`}`
-    + `${r.measure_at ? ` (measured ${msToUtcText(r.measure_at)})` : ''}${named ? `, named by the worker: ${named.slice('Remainder named at close:'.length).trim()}` : ''}`;
+    + `${r.measure_at ? ` (measured ${renderInstant(r.measure_at)})` : ''}${named ? `, named by the worker: ${named.slice('Remainder named at close:'.length).trim()}` : ''}`;
 }
 
 /** What the validator judges a close on: the measure and the ledger of what the task's calls touched. */
