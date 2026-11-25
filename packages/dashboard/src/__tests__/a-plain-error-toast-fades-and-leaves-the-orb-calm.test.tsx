@@ -29,7 +29,7 @@ const Buttons = () => {
   return (
     <>
       <button type="button" onClick={() => toast.error('The save did not go through.')}>plain</button>
-      <button type="button" onClick={() => toast.addActionToast({ title: '', message: 'Sign in again on the Accounts page.', actions: [], dedupeKey: 'k1', level: 'error' })}>action</button>
+      <button type="button" onClick={() => toast.addActionToast({ message: 'Sign in again on the Accounts page.', dedupeKey: 'k1', level: 'error' })}>action</button>
     </>
   );
 };

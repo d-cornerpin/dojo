@@ -257,10 +257,10 @@ export const GlobalAlerts = () => {
     const dedupeKey = `owner-alert:${cardKey ?? words}`;
     if (cardKey) removeToastByKey(dedupeKey);   // new words for the same condition replace the card
     if (cardClass === 'informational') {
-      return addActionToast({ title: '', message: words, actions: [], dedupeKey, level: 'info', needsAction: false });
+      return addActionToast({ message: words, dedupeKey, level: 'info', needsAction: false });
     }
     return addActionToast({
-      title: '', message: words, actions: [], dedupeKey, level: critical ? 'error' : 'warning',
+      message: words, dedupeKey, level: critical ? 'error' : 'warning',
       onDismiss: () => {
         void api.request('/config/owner-notices/dismiss', {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ words, ...(cardKey ? { cardKey } : {}) }),
