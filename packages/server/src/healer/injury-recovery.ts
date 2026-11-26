@@ -442,40 +442,30 @@ export function onAgentInjured(agentId: string, errorMessage: string, code?: str
 export type RecoveryBasis = 'evidence' | 'cooldown';
 
 export function onAgentRecovered(agentId: string, basis: RecoveryBasis = 'evidence'): void {
-  // Evidence only: the attempt ladder must keep escalating to the owner, so a clock may not reset it.
-  if (basis === 'evidence') { setAttempts(agentId, 0); primaryTold.delete(agentId); }
-
-  // Evidence only: clear last_error, the human's only account of what went wrong. Not called on mid-turn retries,
-  // so the diagnostic survives them.
+  // A clock is not evidence: the attempt ladder, last_error (the human's account), the owner's stuck card and the
+  // honest-fail marker (it alone stops a second cold-redial chain) survive it.
   if (basis === 'evidence') {
+    setAttempts(agentId, 0);
+    primaryTold.delete(agentId);
     try { clearAgentLastError(agentId); } catch { /* best effort */ }
+    told.ownerConditionsOnRecovery(agentId);
+    clearDeclaredPatienceHonestFails(agentId);
+    try {
+      const row = getDb().prepare('SELECT name FROM agents WHERE id = ?').get(agentId) as { name: string } | undefined;
+      broadcast({
+        type: 'chat:error', cardClass: 'informational', agentId,
+        error: `${row?.name ?? agentId} recovered and is back to work.`,
+        code: 'AGENT_RECOVERED', severity: 'info', retryable: false,
+      });
+    } catch { /* best effort */ }
   }
 
   healerSuppressedUntil.delete(agentId);
-  if (basis === 'evidence') told.ownerConditionsOnRecovery(agentId); // a clock is not evidence
-
-  // Evidence only: this marker alone stops a second declared-patience cold-redial chain; a clock must not clear it.
-  if (basis === 'evidence') clearDeclaredPatienceHonestFails(agentId);
-
   const wakeTimer = autoWakeTimers.get(agentId);
   if (wakeTimer) {
     clearTimeout(wakeTimer);
     autoWakeTimers.delete(agentId);
   }
-
-  try {
-    const db = getDb();
-    const agentRow = db.prepare('SELECT name FROM agents WHERE id = ?').get(agentId) as { name: string } | undefined;
-    const name = agentRow?.name ?? agentId;
-    broadcast({
-      type: 'chat:error', cardClass: 'informational',
-      agentId,
-      error: `${name} recovered and is back to work.`,
-      code: 'AGENT_RECOVERED',
-      severity: 'info',
-      retryable: false,
-    });
-  } catch { /* best effort */ }
 
   const timer = pendingTimers.get(agentId);
   if (timer) {

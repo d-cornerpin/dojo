@@ -7,6 +7,7 @@ import { createLogger } from '../logger.js';
 import { insertMessageIfAbsent } from '../memory/message-store.js';
 import { archiveAgentConversation } from '../vault/archive.js';
 import { onAgentRecovered, evaluateSessionResetGuard } from '../healer/injury-recovery.js';
+import { ownerConditionsOnRecovery } from '../healer/owner-notices.js';
 import { writeAgentStatus } from './agent-status.js';
 import { activeRuns, pendingWakeups } from './shared-state.js';
 import { buildSessionResetMessage } from './session-reset.js';
@@ -74,7 +75,7 @@ export async function resetSession(targetId: string, opts: ResetSessionOptions):
   if (healed) {
     writeAgentStatus(targetId, 'idle', { clearError: true });
     broadcast({ type: 'agent:status', agentId: targetId, status: 'idle' });
-    try { onAgentRecovered(targetId, 'cooldown'); } catch { /* a reset is not a completed turn; never fails a reset */ }
+    try { onAgentRecovered(targetId, 'cooldown'); ownerConditionsOnRecovery(targetId); } catch { /* never fails a reset */ }
   }
 
   logger.info('Session reset', { callerAgentId: opts.callerAgentId, targetAgentId: targetId, archiveId }, targetId);
