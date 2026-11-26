@@ -3,11 +3,10 @@
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
 import { TIER_FALLBACK, getTierModels, type TierModelRow } from './tier-chain.js';
-import { standingSkip, estimateRequestCost, type RoutedSkip } from './standing-filters.js';
+import { standingSkip, estimateRequestCost, requestPrice, type RoutedSkip } from './standing-filters.js';
 import { turnContext } from '../agent/turn-context.js';
 import { createLogger } from '../logger.js';
 import { checkBudget } from '../costs/budget.js';
-import { costsNothing } from '../costs/spend.js';
 import { standardModelRowId } from '../services/local-standard.js';
 import type { DimensionScore } from './types.js';
 // A leaf import, deliberately not `agent/model.js` (see `providerCeilingTokensFor`).
@@ -118,12 +117,6 @@ export function routedFirstPicks(): string[] {
 
 /** Skips that clear without the agent changing. */
 const PASSING = new Set<RoutedSkip>(['rate_limit', 'provider_down']);
-
-/** A model's price per request by the one estimate; a local or free model, or one not found, is $0. */
-function requestPrice(modelId: string): number {
-  const row = getDb().prepare('SELECT input_cost_per_m, output_cost_per_m FROM models WHERE id = ?').get(modelId) as TierModelRow | undefined;
-  return !row || costsNothing(modelId) ? 0 : estimateRequestCost(row);
-}
 
 export function selectModel(
   tier: string | null | undefined,
