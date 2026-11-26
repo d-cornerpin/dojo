@@ -8,7 +8,7 @@ vi.mock('../../../agent/runtime.js', () => ({ getAgentRuntime: () => ({ handleMe
 
 import { runMigrations } from '../../../db/migrations.js';
 import { deliverA2AMessage } from '../../../agent/a2a-transport.js';
-import { openDelegationJoin } from '../../store.js';
+import { openDelegationJoin, repointJoinPieceToHandOff } from '../../store.js';
 import { questionsHoldUntil } from '../who-decides.js';
 import { freshAgentsDb, askerDelegates, testDb, HELPER, ASKER2 } from '../../../agent/__tests__/helpers/agent-requests.js';
 
@@ -29,5 +29,12 @@ describe("a passed-on job waits for the person's answer before review", () => {
     expect(questionsHoldUntil(second)).toBe(Infinity);
     testDb().prepare("UPDATE work SET state = 'abandoned', closed_at = ? WHERE id = ?").run(Date.now(), ask);
     expect(questionsHoldUntil(second)).toBe(0);
+  });
+
+  it('the first helper\'s job is still held after its piece is handed off to the second helper', async () => {
+    const ask = await askerDelegates('ASSIGN', 'thread-first-0001');
+    const first = jobOf(HELPER, 'thread-first-0001');
+    repointJoinPieceToHandOff({ childId: `piece:${ask}:thread-first-0001`, handOffSender: HELPER, newThreadId: 'thread-second-001', newAssignee: ASKER2 });
+    expect(questionsHoldUntil(first)).toBe(Infinity);
   });
 });
