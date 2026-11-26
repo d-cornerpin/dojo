@@ -20,8 +20,8 @@
 //       what `scheduler/anchor-compensation.ts` had to be because there was nowhere to declare it.
 //   C2  IDEMPOTENT, PROVEN BY DRIVING IT TWICE.
 //   C3  HIS FOUR CHECKS.
-//   C4  HIS SAFETY CONSTRAINTS, VERBATIM: never close a project holding any `in_progress`/
-//       `on_deck` task; never touch task-level data; flag-don't-touch when ambiguous.
+//   C4  HIS SAFETY CONSTRAINTS: never close a project holding any `in_progress`/`on_deck` task;
+//       flag-don't-touch when ambiguous. A task left on an ended agent goes back, paused, to its maker.
 //   C5  REPORT, NEVER REWRITE — except where a STRUCTURAL invariant makes the case unambiguous.
 //   C6  A DENOMINATOR IS MANDATORY, and ONE plain line reaches him the OR2 way.
 // ════════════════════════════════════════════════════════════════════════════════════════
@@ -70,6 +70,7 @@ function applySchema(db: Database.Database): void {
       id TEXT PRIMARY KEY, agent_id TEXT, outcome TEXT, tool TEXT, created_at INTEGER
     );
     CREATE TABLE IF NOT EXISTS turn_artifacts (id TEXT PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS vault_entries (id TEXT PRIMARY KEY, agent_id TEXT, updated_at TEXT);
     CREATE TABLE IF NOT EXISTS adjudications (
       id INTEGER PRIMARY KEY, work_id TEXT, claim_state TEXT, verdict TEXT, by_agent TEXT,
       evidence_ref TEXT, note TEXT, created_at INTEGER
@@ -265,15 +266,16 @@ describe('C4 his safety constraints', () => {
     }
   });
 
-  it('never touches task-level data — the dangling task is REPORTED, not reassigned or closed', async () => {
+  it('a task left on an ended agent goes back, paused and never closed, to the agent that made it', async () => {
     const { runVersionGapReconcile } = await import('../version-gap-reconcile.js');
     const db = mockDb.current!;
     seedProject(db, 'p-ghost-assignee', ['in_progress'], { agentId: 'ghost' });
-    const before = db.prepare('SELECT state, agent_id FROM work WHERE id = ?').get('p-ghost-assignee-t0');
+    const before = db.prepare('SELECT state FROM work WHERE id = ?').get('p-ghost-assignee-t0');
 
     const out = await runVersionGapReconcile();
-    const after = db.prepare('SELECT state, agent_id FROM work WHERE id = ?').get('p-ghost-assignee-t0');
-    expect(after).toEqual(before);
+    const after = db.prepare('SELECT state, agent_id, hold_kind FROM work WHERE id = ?').get('p-ghost-assignee-t0');
+    expect(after).toEqual({ ...before, agent_id: 'primary', hold_kind: 'paused' });
+    expect(out.repaired).toBe(1);
     expect(out.findings.some(f => f.shape === 'dangling-in-progress-dormant-assignee')).toBe(true);
   });
 
@@ -329,7 +331,7 @@ describe('C2 running it twice produces the same result', () => {
 
     expect(snapshotAfterSecond).toEqual(snapshotAfterFirst);
     expect(second.projectsExamined).toBe(first.projectsExamined);
-    expect([first.repaired, second.repaired], 'the finished project settles once, from its tasks').toEqual([1, 0]);
+    expect([first.repaired, second.repaired], 'the finished project settles and the left task goes back, once').toEqual([2, 0]);
   });
 });
 
@@ -378,31 +380,5 @@ describe('C6b the owner hears ONE plain line, through the agent', () => {
     seedProject(mockDb.current!, 'p-healthy', ['in_progress']);
     await runVersionGapReconcile();
     expect(notices.length).toBe(0);
-  });
-});
-
-describe('C7 the healer and this pass do not hold two copies of one predicate', () => {
-
-  // ════════════════════════════════════════════════════════════════════════════════════
-  // ⚠ t129 — THE RULING'S OWN CLAUSE: the diagnostic and the auto-fix select the SAME row
-  //          set, so a row the auto-fix has just fixed cannot still be flagged critical.
-  // ════════════════════════════════════════════════════════════════════════════════════
-  it('⚠ a row the auto-fix has fixed is no longer raised by the diagnostic', async () => {
-    const { runAutoFixes } = await import('../../healer/auto-fix.js');
-    const { ORPHANED_TASK_JOIN, ORPHANED_TASK_WHERE } = await import('../version-gap-reconcile.js');
-    const db = mockDb.current!;
-    seedTrackerTask(db, { id: 'orphan-0001', title: 'left behind', status: 'in_progress', agentId: 'ghost' });
-
-    /** The diagnostic's own row set, read through the shared definition. */
-    const flagged = (): string[] => (db.prepare(
-      `SELECT t.id AS id FROM work t ${ORPHANED_TASK_JOIN('t', 'a')} WHERE ${ORPHANED_TASK_WHERE('t', 'a')}`,
-    ).all() as Array<{ id: string }>).map((r) => r.id);
-
-    expect(flagged(), 'the orphan is flagged before the fix').toEqual(['orphan-0001']);
-    const r = runAutoFixes('diag-conformance', [
-      { code: 'ORPHANED_TASK', severity: 'critical', message: '', detail: '' } as never,
-    ]);
-    expect(r.fixCount, 'the auto-fix acted').toBe(1);
-    expect(flagged(), 'and the diagnostic no longer raises the row it just fixed').toEqual([]);
   });
 });

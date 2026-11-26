@@ -3,8 +3,6 @@
 
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
-// The orphan definition (predicate and join key) comes from its one source.
-import { ORPHANED_TASK_JOIN, ORPHANED_TASK_WHERE } from '../tracker/version-gap-reconcile.js';
 import { broadcast } from '../gateway/ws.js';
 // The Healer's status resets go through the one status writer; the broadcast stays at each site.
 import { writeAgentStatus } from '../agent/agent-status.js';
@@ -13,11 +11,7 @@ import { writeAgentStatus } from '../agent/agent-status.js';
 import { activeRuns } from '../agent/shared-state.js';
 import { v4 as uuidv4 } from 'uuid';
 import type { DiagnosticItem } from './diagnostic.js';
-import { setTrackerStatus } from '../work/tracker-store.js';
-import { workSettled } from '../work/store.js';
-import { rehome, workerOfRecord } from '../work/row-authority.js';
 import { DECLARED_PATIENCE_EXCEEDED_CODE } from '../agent/stream-patience.js';
-import { holdOf } from '../work/done/hold.js';
 import { endRoomWaitsThatFit } from '../memory/writer.js';
 
 const logger = createLogger('healer-autofix');
@@ -167,55 +161,11 @@ function fixErrorAgent(item: DiagnosticItem): AutoFixResult {
   };
 }
 
-function fixOrphanedTask(item: DiagnosticItem): AutoFixResult {
-  if (item.code !== 'ORPHANED_TASK') return { applied: false, description: '' };
-
-  // A task assigned to an ended agent goes to its one living holder: a paused hold stays (the owner paused it on
-  // purpose); any other task returns to on_deck through a recorded transition.
-  const db = getDb();
-  const orphans = db.prepare(`
-    SELECT w.id AS id, w.assignee_agent AS assignee
-      FROM work w ${ORPHANED_TASK_JOIN('w', 'a')}
-     WHERE ${ORPHANED_TASK_WHERE('w', 'a')}
-  `).all() as Array<{ id: string; assignee: string }>;
-  let changed = 0;
-  for (const o of orphans) {
-    // One failing row must not end the sweep: a per-row fault is caught and logged.
-    try {
-      if (holdOf(o.id)?.kind !== 'paused') {
-        const r = setTrackerStatus(o.id, 'on_deck', {
-          by: 'healer', actorId: 'healer',
-          reason: 'assigned agent no longer exists; returned to the deck for reassignment',
-        });
-        if (!workSettled(r)) continue;
-      }
-      rehome(o.id, o.assignee, workerOfRecord(o.assignee), 'healer orphan sweep');
-      changed++;
-    } catch (err) {
-      logger.warn('healer: could not unassign one orphaned task; the rest of the sweep continues', {
-        taskId: o.id, error: err instanceof Error ? err.message : String(err),
-      });
-    }
-  }
-  const orphaned = { changes: changed };
-
-  if (orphaned.changes > 0) {
-    return {
-      applied: true,
-      description: `Unassigned ${orphaned.changes} task(s) that were stuck on agents that no longer exist`,
-    };
-  }
-
-  return { applied: false, description: '' };
-}
-
-
 // ── Fix Dispatcher ──
 
 const FIX_MAP: Record<string, (item: DiagnosticItem) => AutoFixResult> = {
   STUCK_AGENT: fixStuckAgent,
   AGENT_ERROR: fixErrorAgent,
-  ORPHANED_TASK: fixOrphanedTask,
 };
 
 // ── Main Entry Point ──
