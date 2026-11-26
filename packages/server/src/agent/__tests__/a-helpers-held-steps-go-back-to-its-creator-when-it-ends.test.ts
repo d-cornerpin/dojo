@@ -1,6 +1,6 @@
 // A helper that ends, blocked, given up or ended by its creator, hands its held steps to the nearest living agent
 // that made it (else the main agent); the hold and its reason stay on each step and each move is recorded with its
-// cause. A Working task it did not hold stays with it, held paused.
+// cause.
 // Driven through the real completeAgent and terminateAgent on the real migration chain.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
@@ -63,10 +63,9 @@ describe("a helper's held steps go back to its creator when it ends", () => {
     expect(moves('step-1')).toEqual([expect.stringContaining('cause=assignee_gone')]);
   });
 
-  it("a dashboard helper's held steps move to the main agent when it is ended; its Working task stays, paused", () => {
+  it("a dashboard helper's held steps move to the main agent when it is ended", () => {
     seed('idle', null);
     terminateAgent(HELPER, 'no longer needed');
     expect(row('step-2')).toMatchObject({ agent_id: PARENT, hold_kind: 'blocked' });
-    expect(row(TASK)).toMatchObject({ agent_id: HELPER, hold_kind: 'paused' });
   });
 });

@@ -13,13 +13,20 @@ vi.mock('../../services/imessage-bridge.js', () => ({
   sendIMessage: async (_to: string, text: string) => { texts.sent.push(text); return true; },
 }));
 vi.mock('../../agent/dojo-voice.js', () => ({ tellAgentWhatDojoSent: () => undefined }));
+const ran = vi.hoisted(() => ({ calls: [] as Array<{ name: string; arguments: unknown }> }));
+vi.mock('../../agent/tools/index.js', () => ({
+  executeTool: async (_a: string, tc: { id: string; name: string; arguments: unknown }) => {
+    ran.calls.push({ name: tc.name, arguments: tc.arguments });
+    return { kind: 'applied', value: { toolCallId: tc.id, name: tc.name, content: 'done', isError: false } };
+  },
+}));
+vi.mock('../../agent/a2a-notice.js', () => ({ deliverA2ANotice: async () => ({ delivered: true }) }));
 
 const { runMigrations } = await import('../../db/migrations.js');
 const { freshDoneDb, doneDb } = await import('../../work/done/__tests__/helpers/done-db.js');
 const { fileHealerApprovalProposal, describeHeldAction } = await import('../approval-routing.js');
 const { approvedProposals, approvedProposalsSection } = await import('../healer-agent.js');
 const { resolveHealerProposal } = await import('../../gateway/routes/healer.js');
-const { consumeApproval } = await import('../../agent/destructive-gate.js');
 const { canonicalToolSignature } = await import('../../agent/v2/classifiers/loop.js');
 
 const FIRST_PERSON = /\b(I|I'm|I've|I'll|me|my)\b/;
@@ -93,17 +100,11 @@ describe('a held Healer change', () => {
     expect(texts.sent[0]).toContain(`yes ${proposalId.slice(0, 8)}`);
   });
 
-  it('after the owner approves, the Healer is told the exact call, and re-running it is granted once', async () => {
-    vi.useFakeTimers();
+  it('after the owner approves, the Dojo runs the exact call itself and the Healer is not asked to', async () => {
     const args = { argv: ['rm', '-rf', '/tmp/old cache'] };
     const { proposalId } = await hold('exec', args, 'destructive shell command');
     expect(resolveHealerProposal({ id: proposalId, action: 'approve' }).ok).toBe(true);
-    const told = approvedProposalsSection(approvedProposals());
-    expect(told).toContain(`tool exec, arguments ${JSON.stringify(args)}`);
-    expect(told).not.toContain('Delete /tmp');
-    const sig = canonicalToolSignature('exec', args);
-    expect(consumeApproval('healer', sig, JSON.stringify(args))).toBe(true);
-    expect(consumeApproval('healer', sig, JSON.stringify(args))).toBe(false);
-    vi.useRealTimers();
+    await vi.waitFor(() => expect(ran.calls).toEqual([{ name: 'exec', arguments: args }]));
+    expect(approvedProposalsSection(approvedProposals())).toBe('');
   });
 });

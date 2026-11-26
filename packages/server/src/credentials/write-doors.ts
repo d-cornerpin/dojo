@@ -2,6 +2,7 @@
 // access here, store.ts owns the writes. Refusals name what is protected and the exact call that succeeds.
 
 import { openSecret } from './at-rest.js';
+import { stableStringify } from '../agent/v2/repeat-rule.js';
 
 /** The row facts every door text is built from. */
 export interface StoredRowFacts {
@@ -88,16 +89,7 @@ export function isUnchangedWrite(row: StoredRowFacts, credentials: Record<string
   } catch {
     return false;
   }
-  return canonicalJson(stored) === canonicalJson(credentials);
-}
-
-/** Stable key order, so `{a,b}` and `{b,a}` are the one value they are. */
-function canonicalJson(value: unknown): string {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
-  const entries = Object.keys(value as Record<string, unknown>).sort()
-    .map((k) => `${JSON.stringify(k)}:${canonicalJson((value as Record<string, unknown>)[k])}`);
-  return `{${entries.join(',')}}`;
+  return stableStringify(stored) === stableStringify(credentials);
 }
 
 /** The note a no-op write applies, or null. Never clears the stored note: an omitted one arrives as null. */

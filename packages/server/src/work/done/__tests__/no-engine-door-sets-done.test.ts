@@ -50,7 +50,7 @@ describe('no engine door sets done', () => {
     expect(latestHandIn(TASK)?.scope).toBe('schedule');
   });
 
-  it('a deleted group\'s own task is handed in as can\'t be done; a member\'s own task stays with it, paused', async () => {
+  it('a deleted group\'s own task is handed in as can\'t be done; a member\'s own task goes to its maker, paused', async () => {
     freshBoard();
     doneDb().prepare("INSERT INTO agent_groups (id, name, created_by) VALUES ('grp-1', 'crew', ?)").run(MAIN);
     doneDb().prepare("UPDATE agents SET group_id = 'grp-1', classification = 'apprentice' WHERE id = ?").run(WORKER);
@@ -67,6 +67,7 @@ describe('no engine door sets done', () => {
     expect(stateOf('member-1')).toBe('claimed');
     expect(latestHandIn('member-1')).toBeFalsy();
     expect(holdOf('member-1')?.kind).toBe('paused');
+    expect(doneDb().prepare("SELECT agent_id FROM work WHERE id = 'member-1'").get()).toEqual({ agent_id: MAIN });
   });
 
   it('complete_task hands the helper\'s task in as its own and sends the parent the result first', async () => {
