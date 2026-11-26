@@ -19,8 +19,8 @@ vi.mock('../../logger.js', () => ({ createLogger: () => ({ debug: () => {}, info
 
 import { runMigrations } from '../../db/migrations.js';
 import { endTurnContext } from '../../agent/turn-context.js';
-import { closeVoiceSession, handleVoiceMessage } from '../voice-ws.js';
-import { emit, heard, sent, spokenTurn, ws } from './helpers/voice-world.js';
+import { closeVoiceSession } from '../voice-ws.js';
+import { emit, sent, spokenTurn, ws } from './helpers/voice-world.js';
 
 afterEach(() => { closeVoiceSession(ws as never); endTurnContext('agent-1'); });
 
