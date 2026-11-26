@@ -32,7 +32,7 @@ test('the digest of a coined word given by env is loaded and a vendor-shaped key
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dojo-hash-'));
   try {
     const f = path.join(dir, 'h.json');
-    fs.writeFileSync(f, JSON.stringify({ sha256: [crypto.createHash('sha256').update('zergblatt').digest('hex')] }));
+    fs.writeFileSync(f, JSON.stringify({ sha256: [crypto.createHash('sha256').update('quorvantle').digest('hex')] }));
     const r = spawnSync('node', [GATE, '--self-test'], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, DOJO_REAL_NAME_HASHES: f } });
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.doesNotMatch(r.stdout, /✗/);
