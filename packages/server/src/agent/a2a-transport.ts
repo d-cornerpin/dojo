@@ -964,7 +964,10 @@ interface LandInput {
 /** A terminal A2A reply on a delegated thread: advance the join. A reply the join handles wakes nobody: its row's
  *  wake is cleared before any await, and the caller suppresses the ordinary deliverable hint. */
 async function landReplyOnJoin(p: LandInput): Promise<{ handled: boolean; handOff?: { applied: boolean; message: string } }> {
-  const child = findJoinChildByThread(p.agentId, p.threadId);
+  // A live turn that never picked up the asker's newest request on this thread answers an older one: no piece settles.
+  const newest = (getDb().prepare(`SELECT MAX(seq) AS seq FROM messages WHERE agent_id = ? AND source_agent_id = ? AND a2a_thread_id = ?
+    AND a2a_intent IN ('QUESTION', 'ASSIGN', 'BLOCK')`).get(p.fromAgent, p.agentId, p.threadId) as { seq: number | null }).seq ?? 0;
+  const child = newest <= (turnContext(p.fromAgent)?.pickupSeq ?? Infinity) ? findJoinChildByThread(p.agentId, p.threadId) : null;
   const handled = child !== null || deliverLateAnswerIfJoinFailedClosed(p) || updateAfterSendBack(p);
   if (handled && p.messageId) getDb().prepare('UPDATE messages SET a2a_requires_response = 0 WHERE id = ?').run(p.messageId);
   if (!child) {
