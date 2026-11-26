@@ -15,6 +15,7 @@ import { redactHandedCredentials } from '../credentials/secret-values.js';
 import { afterCommit, withUnit } from '../db/unit.js';
 import { createLogger } from '../logger.js';
 import { isPrimaryAgent } from '../config/platform.js';
+import { turnStamp } from '../agent/turn-context.js';
 // `work/outcome.ts` declares the boundary's answer; re-exported here so callers keep one import path.
 import type { WorkEventKind } from './event-kinds.js';
 import { noSuchWorkDetail } from './outcome.js';
@@ -280,7 +281,7 @@ export function transition(workId: string, input: TransitionInput): WorkOutcome 
     );
 
     eventId = appendEvent(workId, 'transition', actorId, {
-      from, to: input.to, by: input.by, reason: input.reason,
+      from, to: input.to, by: input.by, reason: input.reason, turn_number: turnStamp(actorId.replace(/^agent:/, '')).turnNumber,
       evidence_ref: input.evidenceRef ?? null,
       result_delivery_id: input.to === 'done' ? deliveryId : null,
       claim: input.claim ?? null,
