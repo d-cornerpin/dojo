@@ -36,7 +36,7 @@ describe('one text for a failed update and one when rollback worked', () => {
   it('a healthy check sends at most one back text, the most specific that is due', () => {
     expect(healthyCheck(['platform_down', 'auto_rollback'])).toEqual([expect.stringContaining('the rollback worked')]);
     expect(healthyCheck(['auto_rollback', 'auto_rollback_failed', 'platform_down', 'platform_restart_failed']))
-      .toEqual([expect.stringContaining('running again and the box is healthy')]);
+      .toEqual([expect.stringContaining('running again and it is working normally')]);
     expect(healthyCheck(['platform_down', 'platform_restart_failed'])).toEqual([expect.stringContaining('back UP')]);
   });
 

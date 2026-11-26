@@ -151,8 +151,8 @@ export function tellRollbackOutcome(state: WatchdogState, kind: string, text: st
 
 // What the owner is told when Dojo is healthy again, most specific first; he gets at most one per check.
 const BACK_TEXTS: ReadonlyArray<readonly [AlertKey, string]> = [
-  ['auto_rollback_failed', 'Watchdog: Dojo is running again and the box is healthy.'],
-  ['auto_rollback', 'Watchdog: the rollback worked. Dojo is running again on the previous version and the box is healthy.'],
+  ['auto_rollback_failed', 'Watchdog: Dojo is running again and it is working normally.'],
+  ['auto_rollback', 'Watchdog: the rollback worked. Dojo is running again on the previous version and it is working normally.'],
   ['platform_missing', 'Watchdog: the repair worked. Dojo is back up and healthy.'],
   ['platform_down', 'Watchdog: Dojo platform is back UP and healthy.'],
 ];
@@ -177,11 +177,11 @@ export function outageTexts(state: WatchdogState, marker: UpdateMarker | null, n
   if (updateOwnsOutage(marker, state.alertState, nowMs)) return [];
   const texts: Array<[AlertKey, string, string]> = [];
   if (c.failures >= FAILURES_BEFORE_ALERT) {
-    texts.push(['platform_down', `Watchdog: Dojo platform is DOWN (${c.failures} checks failed). Will notify when it recovers.`,
+    texts.push(['platform_down', 'Watchdog: Dojo platform is DOWN. Will notify when it recovers.',
       `Platform down: ${c.failures} checks failed`]);
   }
   if (c.restarts > 0 && c.sinceRestart >= RESTART_GRACE_FAILURES) {
-    texts.push(['platform_restart_failed', `Watchdog: I automatically restarted the Dojo platform ${c.restarts} time(s) but it is still down after ${c.failures} failed checks. It needs manual attention.`,
+    texts.push(['platform_restart_failed', `Watchdog: Dojo platform is still DOWN after I restarted it ${c.restarts} time${c.restarts === 1 ? '' : 's'}. Choose Start Server in the Dojo menu bar; if that does not help, choose Roll Back.`,
       `Auto-restart did not fix platform: ${c.failures} failed checks, ${c.restarts} restart(s)`]);
   }
   return texts;
