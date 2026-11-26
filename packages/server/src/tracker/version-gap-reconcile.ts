@@ -1,10 +1,10 @@
 // Version-gap reconciliation: after an update, reports tracker rows left behind by an older build's
-// defects. (a) an open project whose tasks derive it as settled is settled from them (one whose last task
-// fell stays open by design), and (d) a live task on a terminated assignee is handed back, paused, to the
-// agent that made it, as an ending helper's tasks are. (b) an open project with no tasks and (c) a finished
-// project holding live tasks are reported with a one-call correction and left alone, since a stored state
-// carries no record of intent. Never close a project holding a live task. Every examined project lands in
-// exactly one named bucket (a finding or a named stand-down) and the test asserts that sum.
+// defects. (a) an open project whose tasks derive it as settled is settled from them, the only repair (one
+// whose last task fell stays open by design). (b) an open project with no tasks, (c) a finished project
+// holding live tasks and (d) a live task on a terminated assignee are reported with a one-call correction
+// and left alone, since a stored state carries no record of intent. Never close a project holding a live
+// task, never touch task-level data. Every examined project lands in exactly one named bucket (a finding
+// or a named stand-down) and the test asserts that sum.
 
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
@@ -29,8 +29,6 @@ export interface ReconcileFinding {
   readonly title: string;
   readonly why: string;
   readonly correction: string;
-  /** For a task: the ended agent it is still assigned to. */
-  readonly holder?: string;
 }
 
 export interface ReconcileScan {
@@ -122,17 +120,17 @@ export function scanVersionGap(): ReconcileScan {
     projectStandDown['already closed'] += 1;
   }
 
-  // SHAPE (d): a live task whose assignee is terminated.
+  // SHAPE (d): a live task whose assignee is terminated; reported, never touched.
   const dangling = db.prepare(
-    `SELECT t.id AS id, t.title AS title, a.id AS holder, a.name AS agent_name FROM work t JOIN agents a ON a.id = t.assignee_agent
+    `SELECT t.id AS id, t.title AS title, a.name AS agent_name FROM work t JOIN agents a ON a.id = t.assignee_agent
       WHERE ${taskScope('t')} AND ${workingExpr('t', true)} AND a.status = 'terminated'`,
-  ).all() as Array<Row & { holder: string; agent_name: string | null }>;
+  ).all() as Array<Row & { agent_name: string | null }>;
   for (const t of dangling) {
     findings.push({
-      shape: 'dangling-in-progress-dormant-assignee', subject: 'task', id: t.id, holder: t.holder,
+      shape: 'dangling-in-progress-dormant-assignee', subject: 'task', id: t.id,
       title: t.title ?? t.id,
-      why: `this task was still assigned to ${t.agent_name ?? 'an agent'}, who no longer exists, so nobody was going to pick it up.`,
-      correction: 'none needed: this pass hands it back, paused, to the agent that made it',
+      why: `this task is still assigned to ${t.agent_name ?? 'an agent'}, who no longer exists, so nobody is going to pick it up. Nothing here has been changed: reassigning work on a guess moves real work.`,
+      correction: `work_update(action="reassign", task_id="${t.id}", assigned_to="<an agent who is here>", cause="assignee_gone")`,
     });
   }
 
@@ -150,27 +148,17 @@ export interface ReconcileResult extends ReconcileScan {
   at: string;
 }
 
-// Runs the pass: it settles each shape-(a) project from its tasks and hands each shape-(d) task back through the
-// one hand-back of an ending helper, so a second run repairs nothing. A task the move refuses stays reported.
+// Runs the pass: its one change is settling each shape-(a) project from its tasks, so a second run repairs
+// nothing.
 export async function runVersionGapReconcile(): Promise<ReconcileResult> {
   const scan = scanVersionGap();
   let repaired = 0;
   for (const f of scan.findings) {
-    if (f.shape === 'all-tasks-terminal-but-open' && settleProject(f.id)) repaired++;
+    if (f.shape !== 'all-tasks-terminal-but-open') continue;
+    if (settleProject(f.id)) repaired++;
   }
-  const { handBackToMaker } = await import('../agent/spawner.js');   // loaded only when the pass runs
-  const stays = new Map<string, string>();
-  const dangling = scan.findings.filter((f) => f.shape === 'dangling-in-progress-dormant-assignee');
-  for (const holder of new Set(dangling.map((f) => f.holder ?? ''))) {
-    for (const s of handBackToMaker(holder, 'update-day check')) stays.set(s.taskId, s.why);
-  }
-  repaired += dangling.filter((f) => !stays.has(f.id)).length;
-  const findings = scan.findings.map((f) => (stays.has(f.id) ? {
-    ...f, why: `${f.why} It could not be handed back: ${stays.get(f.id)}`,
-    correction: `work_update(action="reassign", task_id="${f.id}", assigned_to="<an agent who is here>", cause="assignee_gone")`,
-  } : f));
 
-  const result: ReconcileResult = { ...scan, findings, repaired, at: new Date().toISOString() };
+  const result: ReconcileResult = { ...scan, repaired, at: new Date().toISOString() };
 
   logger.info('Version-gap reconcile complete', {
     projectsExamined: result.projectsExamined, tasksExamined: result.tasksExamined,
@@ -196,8 +184,8 @@ export async function runVersionGapReconcile(): Promise<ReconcileResult> {
         `[System] After this update I checked the board (${result.projectsExamined} project(s) `
         + `and ${result.tasksExamined} task(s)): ${parts.join(' and ')} `
         + `${nProjects + nTasks === 1 ? 'looks' : 'look'} left over from an older version`
-        + `${result.repaired > 0 ? `; ${result.repaired} now put right` : ''}. `
-        + `Nothing else changed. If the owner should know, tell them in your own words next turn (as your written reply if that turn is talking to them, otherwise in an explicit send that names them); `
+        + `${result.repaired > 0 ? `, and ${result.repaired} finished project(s) that were never closed out have been closed` : ''}. `
+        + `Nothing else was changed. If the owner should know, tell them in your own words on your next turn (as your written reply if that turn is talking to them, otherwise in an explicit send that names them); `
         + `the detail is on the tracker's reconcile report.`,
     });
   }
