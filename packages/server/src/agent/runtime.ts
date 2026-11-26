@@ -1001,6 +1001,10 @@ export function runStartupRecoverySweep(): void {
   getDb().prepare(`UPDATE healer_proposals SET status = 'auto_resolved', resolved_at = datetime('now'), result_summary = ?
     WHERE agent_id = ? AND approval_token IS NOT NULL AND (status = 'pending' OR (status = 'approved' AND applied_at IS NULL))`,
   ).run('Nothing waits on this request any more, so it was closed. Nothing was changed.', getPrimaryAgentId());
+  // A Healer card approved but never run (a restart cut its run, or an older version left it) closes as failed, unrun.
+  getDb().prepare(`UPDATE healer_proposals SET status = 'failed', resolved_at = datetime('now'), result_summary = ?
+    WHERE agent_id != ? AND approval_token IS NOT NULL AND status = 'approved' AND applied_at IS NULL`,
+  ).run('The Dojo restarted before this approved change could run, so it was not made. Nothing was changed.', getPrimaryAgentId());
 }
 
 let runtimeInstance: AgentRuntime | null = null;
