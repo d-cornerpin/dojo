@@ -379,7 +379,7 @@ export function closeProjectAndOpenTasks(params: {
 export function updateProject(
   id: string,
   updates: Partial<{ status: string; currentPhase: number; title: string; description: string | null }>,
-  actor?: { by: Actor; actorId?: string; reason?: string; resultDeliveryId?: string | null },
+  actor?: { by: Exclude<Actor, 'engine'>; actorId?: string; reason?: string; resultDeliveryId?: string | null },
 ): void {
   const patch: WorkPatch = {};
   if (updates.currentPhase !== undefined) patch.current_phase = updates.currentPhase;

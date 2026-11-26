@@ -293,7 +293,7 @@ export function detachChildren(parentId: string): number {
 
 
 export interface SetStatusInput {
-  by: Actor;
+  by: Exclude<Actor, 'engine'>;   // an engine move goes through transition(), which makes it name its evidence
   actorId?: string | null;
   reason: string;
   evidenceRef?: string | null;

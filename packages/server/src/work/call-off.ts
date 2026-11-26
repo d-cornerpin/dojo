@@ -24,7 +24,7 @@ function endRequest(askId: string, by: CallOffBy, reason: string): DecideResult 
 
 /** THE ONE END OF A PIECE (a call-off, or the engine giving it up: `by` scheduler). A request whose last piece this was
  *  ends as his in this unit when every part of it was his; `judged` false leaves its join to the caller. */
-export function endPiece(pieceId: string, reason: string, by: Actor, actorId: string): PieceSettleResult & { judged: boolean } {
+export function endPiece(pieceId: string, reason: string, by: Exclude<Actor, 'engine'>, actorId: string): PieceSettleResult & { judged: boolean } {
   const s = settlePieceWithoutResult(pieceId, { to: 'abandoned', reason, actorId, by });
   const open = s.result.kind === 'applied' && s.join.complete && !isTerminal(s.join.parentState);
   // His end of its last working part, with nothing come back, ends the request quietly as his.
