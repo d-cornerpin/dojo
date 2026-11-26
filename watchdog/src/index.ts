@@ -403,7 +403,7 @@ function alertDbIntegrity(status: string): void {
   log('error', 'Database integrity check FAILED', { status });
   // Recorded whether or not a text can go (the dashboard's health page and history read it).
   recordAlert(`DB integrity: ${status}`);
-  if (sendAlert(state, 'db_integrity', getImessageRecipient(), `Watchdog: Database integrity check failed, ${status}`, sendIMessage)) saveState();
+  if (sendAlert(state, 'db_integrity', getImessageRecipient(), 'Watchdog: Database integrity check failed.', sendIMessage)) saveState();
 }
 
 function checkDatabaseIntegrity(): void {
