@@ -52,7 +52,7 @@ interface Dated { at: number; text: string }
 function noteLines(projectId: string): Dated[] {
   return listTaskNotes(projectId).map((n) => ({
     at: tsToMs(n.createdAt) ?? 0,
-    text: `\n    ${n.createdAt}: ${n.note}`,
+    text: `\n    ${renderInstant(n.createdAt) ?? n.createdAt}: ${n.note}`,
   }));
 }
 
@@ -64,7 +64,7 @@ function reviewLines(tasks: Array<{ id: string; title: string | null }>): Dated[
   return tasks.flatMap((t) => trail(t.id).map((r) => {
     const what = r.entry_kind === 'directive' ? 'retasked' : DECIDED_AS[r.action_taken ?? ''] ?? 'sent back';
     const reason = (r.reason ?? '').split('\n')[0];
-    return { at: tsToMs(r.created_at) ?? 0, text: `\n    ${r.created_at} "${t.title ?? t.id}" ${what}: ${reason}` };
+    return { at: tsToMs(r.created_at) ?? 0, text: `\n    ${renderInstant(r.created_at) ?? r.created_at} "${t.title ?? t.id}" ${what}: ${reason}` };
   }));
 }
 

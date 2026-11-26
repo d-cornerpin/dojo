@@ -45,11 +45,12 @@ const DESTROYERS = /^(?:rm|rmdir|shred|truncate|dd|mkfs(?:\.\w+)?)$/i;
 /** Deletes of mail, files in an account, events or a saved login: no shell line or file path to read. */
 const DELETING_TOOLS = new Set(['outlook_delete', 'drive_delete', 'onedrive_delete', 'calendar_delete', 'calendar_delete_ms', 'credential_delete']);
 
-/** Whether a line runs a deleting program (behind a wrapper like `xargs` or `sudo` too) or forces a git rewrite. */
+/** Whether a line runs a deleting program or `find -delete` (behind a wrapper like `xargs` or `sudo` too) or forces a git rewrite. */
 function runsDestroyer(line: string): boolean {
   return floorReadings(line).some((command) => {
     const w = commandWords(command);
     return wrappedProgramIndex(w, (bare) => DESTROYERS.test(bare)) !== null || w.some((x) => x.startsWith('--force') || x === '--hard')
+      || (wrappedProgramIndex(w, (bare) => bare === 'find') !== null && w.includes('-delete'))
       || (w[0] === 'git' && w[1] === 'clean' && w.some((x) => /^-[a-z]*f/i.test(x)));
   });
 }

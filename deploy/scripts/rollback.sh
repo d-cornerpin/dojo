@@ -145,6 +145,7 @@ if [ "$PRINT" != 1 ]; then
       printf '%s' "$p"
   }
   on_exit() {
+      trap '' TERM INT HUP   # a second stop signal must not cut the reload short
       if [ "${services_down:-0}" = 1 ]; then reload_services; fi
       # Stopped during the data restore: say what state it left the data in.
       [ -n "$in_restore" ] && stopped "the rollback was stopped before it finished"

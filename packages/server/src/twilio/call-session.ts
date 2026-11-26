@@ -55,9 +55,7 @@ export interface CallSessionInit {
   fromNumber: string;
   toNumber: string;
   send: (msg: string) => void;  // JSON string sender on the WS
-  // Phone-mode context: voicemail is set when AMD resolves, disclosures are owner policy, and purpose
-  // comes from the outbound `voice_call` args.
-  voicemailDetected?: boolean;
+  // Phone-mode context: disclosures are owner policy, and purpose comes from the outbound `voice_call` args.
   disclosuresRequired?: string[];
   purpose?: string;
 }
@@ -121,9 +119,7 @@ export class CallSession {
   // Running transcript stitched at the end into twilio_call_log.transcript.
   private transcript: Array<{ at: string; speaker: 'caller' | 'agent'; text: string }> = [];
 
-  // Phone-mode call context. AMD flips voicemailDetected when its result arrives; the rest is set
-  // at construct time (inbound: defaults; outbound: from voice_call args).
-  voicemailDetected: boolean = false;
+  // Phone-mode call context, set at construct time (inbound: defaults; outbound: from voice_call args).
   disclosuresRequired: string[] = [];
   purpose: string | null = null;
 
@@ -139,7 +135,6 @@ export class CallSession {
     this.fromNumber = init.fromNumber;
     this.toNumber = init.toNumber;
     this.send = init.send;
-    this.voicemailDetected = init.voicemailDetected ?? false;
     this.disclosuresRequired = init.disclosuresRequired ?? [];
     this.purpose = init.purpose ?? null;
     this.logRowId = uuidv4();
@@ -384,14 +379,13 @@ export class CallSession {
     // the opposite side from the badge.
     const trailerToNumber =
       this.direction === 'outbound' ? this.fromNumber : this.toNumber;
-    // Phone-mode context lines, parsed by the prompt assembler (inbound/outbound, voicemail and disclosure
-    // branches); hidden from the user bubble in non-wordy mode along with the SID/To trailer.
+    // Phone-mode context lines, parsed by the prompt assembler (inbound/outbound and disclosure branches);
+    // hidden from the user bubble in non-wordy mode along with the SID/To trailer.
     const callbackNumber = this.direction === 'outbound' ? this.fromNumber : this.toNumber;
     const trailer =
       `Call SID: ${this.callSid}\n` +
       `To: ${trailerToNumber}\n` +
       `Direction: ${this.direction}\n` +
-      `Voicemail: ${this.voicemailDetected ? 'true' : 'false'}\n` +
       `Disclosures: ${this.disclosuresRequired.join(',')}\n` +
       `Their Name: ${otherPartyName ?? ''}\n` +
       `Purpose: ${this.purpose ?? ''}\n` +
