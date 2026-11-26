@@ -6,12 +6,10 @@ import { HELD_CONSENT_EXPIRY_NOTE_TEXT } from '../agent/engine-lines.js';
 import { primaryReady } from '../agent/primary-ready.js';
 import fs from 'node:fs';
 import { CHARS_PER_TOKEN } from '../memory/budget.js'; // shared token-estimate constant
-import { HEALER_WORKING_STUCK_MINUTES } from '../agent/stuck-thresholds.js';
 // The Healer's status writes go through the one status writer.
 import { writeAgentStatus } from '../agent/agent-status.js';
-// The activeRuns concurrency guard, as recoverStuckAgents applies it in agent/runtime.ts. shared-state.ts is a
-// leaf module (imports only the logger), so this import cannot form a cycle.
-import { activeRuns } from '../agent/shared-state.js';
+// shared-state.ts is a leaf module (imports only the logger), so this import cannot form a cycle.
+import { isStaleWorkingRow } from '../agent/shared-state.js';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -228,11 +226,10 @@ const HEALER_PERMISSIONS = JSON.stringify({
 
 // ── Healer self-watchdog ──
 // Bypasses onAgentInjured's self-skip (the Healer cannot heal itself) and applies the Tier 1 auto-fix logic to
-// the Healer directly every 5 minutes: working too long resets it to idle. Its error goes through the one
-// 30-minute rule (auto-fix.ts fixErrorAgent), and no clock resets a pause. No LLM cost.
+// the Healer directly every 5 minutes: a stale `working` row resets it to idle, a live cycle is never touched.
+// Its error goes through the one 30-minute rule (auto-fix.ts fixErrorAgent), and no clock resets a pause. No LLM cost.
 
 const HEALER_WATCHDOG_INTERVAL_MS = 5 * 60 * 1000;
-// From the one stuck-threshold table, which explains why it differs from the engine reaper's 75 minutes.
 let healerWatchdogTimer: ReturnType<typeof setInterval> | null = null;
 
 export function runHealerSelfWatchdog(): void {
@@ -241,36 +238,16 @@ export function runHealerSelfWatchdog(): void {
     const db = getDb();
     const healerId = getHealerAgentId();
     const row = db
-      .prepare('SELECT id, name, status, updated_at FROM agents WHERE id = ?')
-      .get(healerId) as { id: string; name: string; status: string; updated_at: string } | undefined;
+      .prepare('SELECT id, name, status FROM agents WHERE id = ?')
+      .get(healerId) as { id: string; name: string; status: string } | undefined;
     ownerConditionsOnHealerSeen(row?.status ?? null); // back, or healthy, ends the owner's card
     if (!row) return; // Healer doesn't exist yet; ensureHealerAgentRunning will create it
 
-    let shouldReset = false;
-    let reason = '';
-
-    if (row.status === 'working') {
-      const updatedMs = new Date(row.updated_at.replace(' ', 'T') + 'Z').getTime();
-      if (Date.now() - updatedMs > HEALER_WORKING_STUCK_MINUTES * 60 * 1000) {
-        // Never reap a run THIS process knows is live: resetting the row under a running cycle lets a new wake
-        // start a SECOND concurrent cycle. A stale row that is still an active run means the cycle is wedged
-        // here, so leave it to recoverStuckAgents.
-        if (activeRuns.has(healerId)) {
-          logger.warn('Healer self-watchdog: row is stale but run is live in-process, not resetting', {
-            healerId, healerName: row.name,
-          });
-        } else {
-          shouldReset = true;
-          reason = `stuck in working status for >${HEALER_WORKING_STUCK_MINUTES} min`;
-        }
-      }
-    }
-
-    if (shouldReset) {
+    if (isStaleWorkingRow(healerId, row.status)) {
       writeAgentStatus(healerId, 'idle');
       broadcast({ type: 'agent:status', agentId: healerId, status: 'idle' });
-      logger.warn('Healer self-watchdog reset Healer to idle', {
-        healerId, healerName: row.name, prevStatus: row.status, reason,
+      logger.warn('Healer self-watchdog reset Healer to idle: its working row has no live run', {
+        healerId, healerName: row.name,
       });
       // Also clear the Healer's per-agent backoff state (defensive: normally unset, since the Healer's
       // onAgentInjured short-circuits).
