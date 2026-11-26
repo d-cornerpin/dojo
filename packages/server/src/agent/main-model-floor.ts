@@ -175,7 +175,7 @@ export async function moveAgentsOffSmallModels(): Promise<void> {
     const one = small.length === 1;
     tellOwner('smallmodel:stuck', `${names} ${one ? 'is' : 'are'} on a model whose memory window is too small to hold a conversation, `
       + `and no bigger model is switched on to move ${one ? 'it' : 'them'} to. `
-      + 'Switch on a model with a bigger memory window in Settings, or pick one on the agent\'s detail page.');
+      + `Switch on a model with a bigger memory window in Settings, or on the Agents page, open ${one ? small[0].name : 'each one'} and choose its Model.`);
     return;
   }
   await reassignAffectedAgents([...new Set(small.map((a) => a.modelId))], to);
@@ -185,7 +185,7 @@ export async function moveAgentsOffSmallModels(): Promise<void> {
   const paid = (target.cost ?? 0) > 0 ? ', which is a paid model' : '';
   tellOwner('smallmodel:moved', `The Dojo moved ${moved} to ${target.name}${paid}, `
     + 'because a model with so small a memory window cannot hold a conversation. '
-    + 'You can pick a different model for any agent on its detail page.');
+    + `To pick a different one, on the Agents page, open ${small.length === 1 ? small[0].name : 'the agent'} and choose its Model.`);
 }
 
 /** The model a service agent is created or reactivated on: its setting, else the main agent's. One that cannot run an

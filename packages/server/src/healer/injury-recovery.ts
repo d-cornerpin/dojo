@@ -629,7 +629,7 @@ async function notifyHealerOfInjury(agentId: string, errorMessage: string): Prom
         isDedup ? 'info' : 'warning',
         isDedup
           ? `${agent.name} hit the same error again, auto-healer was already notified. Skipping a duplicate message.`
-          : `${agent.name} is stuck and auto-healer couldn't be reached. Send a message or reset the session from the agent's detail page to unstick it.`,
+          : `${agent.name} is stuck and auto-healer couldn't be reached. Send it a message, or open its chat and press Reset in the orb menu to unstick it.`,
         'HEALER_DELIVERY_FAILED',
       );
     }
