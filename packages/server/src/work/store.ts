@@ -69,9 +69,11 @@ const REOPENERS: readonly Actor[] = ['owner', 'pm', 'engine'];
 const isBoardWork = (row: Pick<WorkRow, 'kind' | 'root_kind'>): boolean =>
   (row.kind === 'task' || row.kind === 'project') && row.root_kind !== 'a2a_thread';
 
-export interface TransitionInput {
+/** An engine move names its evidence in the call (`null` when it has none, which G6 refuses), so one that forgets fails to compile. */
+export type TransitionInput = TransitionFields & ({ by: Exclude<Actor, 'engine'> } | { by: 'engine'; evidenceRef: string | null | undefined });
+
+interface TransitionFields {
   to: WorkState;
-  by: Actor;
   reason: string;
   evidenceRef?: string | null;
   resultDeliveryId?: string | null;
@@ -863,7 +865,7 @@ export function landPiece(
  *  countdown like a success; the join's `landed` count still counts only `done` pieces. */
 export function settlePieceWithoutResult(
   childId: string,
-  p: { to: 'failed' | 'abandoned'; reason: string; content?: string | null; actorId?: string | null; by?: Actor },
+  p: { to: 'failed' | 'abandoned'; reason: string; content?: string | null; actorId?: string | null; by?: Exclude<Actor, 'engine'> },
 ): PieceSettleResult {
   const result = loudOnPieceAbort(childId, () => transition(childId, {
     to: p.to, by: p.by ?? 'agent', actorId: p.actorId ?? 'a2a', reason: p.reason,
