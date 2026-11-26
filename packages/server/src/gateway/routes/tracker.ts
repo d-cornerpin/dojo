@@ -395,13 +395,13 @@ trackerRouter.put('/tasks/:id', async (c) => {
           scheduled_start: body.scheduled_start as string, repeat_interval: body.repeat_interval ?? null, repeat_unit: body.repeat_unit ?? null,
           repeat_end_type: body.repeat_end_type ?? 'never', repeat_end_value: body.repeat_end_value ?? null, repeat_days_of_week: repeatDaysOfWeek,
         };
-        const next = nextRunAfterEdit(id, { ...edited, anchor_time: anchorTime, is_paused: 0 });
+        const next = nextRunAfterEdit(id, { ...edited, anchor_time: anchorTime });
 
         // a schedule on a FINISHED task = run it again: reopen + arm land in one unit (or nothing does)
         const armErr = armScheduleOnOwnerSave(id, () => setNextRun(id, {
           at: tsToMs(next?.at ?? body.scheduled_start),
           reason: 'the owner edited the schedule on the dashboard; the fire time was recomputed',
-          alongside: { ...edited, scheduled_start: tsToMs(body.scheduled_start), anchor_local: anchorTime, ...next?.alongside, is_paused: 0 },
+          alongside: { ...edited, scheduled_start: tsToMs(body.scheduled_start), anchor_local: anchorTime, ...next?.alongside },
         }));
         if (armErr) return c.json({ ok: false, error: armErr, data: { taskId: id } }, 409);
       }
