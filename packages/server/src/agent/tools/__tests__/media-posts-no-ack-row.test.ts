@@ -69,7 +69,6 @@ vi.mock('../../../db/connection.js', () => ({
 vi.mock('../../../services/capabilities.js', () => ({ getModelCapabilities: () => [] }));
 vi.mock('../../../services/presence.js', () => ({ getPresence: () => 'present' }));
 vi.mock('../../../services/imessage-bridge.js', () => ({
-  getTurnScopedImRecipient: () => null,
   sendIMessageWithAttachment: () => false,
   getDefaultSender: () => null,
 }));
