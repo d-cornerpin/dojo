@@ -4,7 +4,7 @@
 
 import { getDb } from '../db/connection.js';
 import { summaryCheckLine } from '../memory/summary-check.js';
-import { HEALER_WORKING_STUCK_MINUTES, DORMANT_THRESHOLD_DAYS } from '../agent/stuck-thresholds.js';
+import { DORMANT_THRESHOLD_DAYS } from '../agent/stuck-thresholds.js';
 // The ONE budget owner and the ONE spend reader. See getBudgetStatus.
 import { getBudgets } from '../costs/budget.js';
 import { getDailySpend } from '../costs/tracker.js';
@@ -20,7 +20,7 @@ import { getUpdateCheckHealth } from '../gateway/routes/update.js';
 import { readMarker } from '../update-state.js';
 import { taskScope, msToText } from '../work/tracker-view.js';
 import { workingExpr } from '../work/done/hold.js';
-import { activeRuns } from '../agent/shared-state.js';
+import { isStaleWorkingRow } from '../agent/shared-state.js';
 
 const logger = createLogger('healer-diagnostic');
 
@@ -114,39 +114,14 @@ function getAgentStatusAnomalies(): DiagnosticItem[] {
     }
   }
 
-  // Agents stuck in working state; the threshold is the one healer-agent.ts's self-watchdog also uses.
-  const stuck = db.prepare(`
-    SELECT id, name, updated_at FROM agents
-    WHERE status = 'working'
-      AND updated_at < datetime('now', '-${HEALER_WORKING_STUCK_MINUTES} minutes')
-  `).all() as Array<{ id: string; name: string; updated_at: string }>;
-
-  for (const agent of stuck) {
-    if (activeRuns.has(agent.id)) continue;   // a run live in this process is working, however long the turn
-    // Skip dormant agents unless their status was updated recently (a restart set them to working).
-    const stuckUpdatedMs = new Date(agent.updated_at.includes('Z') ? agent.updated_at : agent.updated_at + 'Z').getTime();
-    const stuckStatusRecent = (Date.now() - stuckUpdatedMs) < DORMANT_THRESHOLD_MS;
-    if (!stuckStatusRecent) {
-      const stuckLastMsg = db.prepare(
-        `SELECT datetime(created_at/1000,'unixepoch') AS created_at FROM messages WHERE agent_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1`
-      ).get(agent.id) as { created_at: string } | undefined;
-      if (stuckLastMsg) {
-        const stuckTs = stuckLastMsg.created_at.includes('Z') ? stuckLastMsg.created_at : stuckLastMsg.created_at + 'Z';
-        if (Date.now() - new Date(stuckTs).getTime() >= DORMANT_THRESHOLD_MS) continue;
-      } else {
-        continue;
-      }
-    }
-
-    const updatedMs = new Date(agent.updated_at.includes('Z') ? agent.updated_at : agent.updated_at + 'Z').getTime();
-    const durationMin = Math.floor((Date.now() - updatedMs) / 60000);
-    const hours = Math.floor(durationMin / 60);
-    const timeStr = hours > 0 ? `${hours} hour${hours > 1 ? 's' : ''}` : `${durationMin} minutes`;
+  // A working row with no live run is stale, the self-watchdog's own predicate: a long turn is never frozen.
+  const working = db.prepare("SELECT id, name, status FROM agents WHERE status = 'working'").all() as Array<{ id: string; name: string; status: string }>;
+  for (const agent of working.filter((a) => isStaleWorkingRow(a.id, a.status))) {
     items.push({
       severity: 'critical',
       code: 'STUCK_AGENT',
-      title: `${agent.name} appears to be frozen (${timeStr})`,
-      detail: `${agent.name} started working on something but never finished. It's been stuck for ${timeStr} and needs to be reset.`,
+      title: `${agent.name} appears to be frozen`,
+      detail: `${agent.name} is marked as working, but no run of it is going. It needs to be reset.`,
       agentId: agent.id,
       agentName: agent.name,
     });
