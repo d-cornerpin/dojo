@@ -3,7 +3,8 @@
 
 import { isHealerAgent, isPrimaryAgent } from '../../../../config/platform.js';
 import { broadcast } from '../../../../gateway/ws.js';
-import { fileHealerApprovalProposal, heldActionSeverity, maybeAutoApproveHealerScratch } from '../../../../healer/approval-routing.js';
+import { fileHealerApprovalProposal, heldActionSeverity } from '../../../../healer/approval-routing.js';
+import { maybeAutoApproveHealerScratch } from '../../../../healer/scratch-zone.js';
 import { consumeApproval, isDestructiveCall, manifestPermitsDestructiveCall, requestApproval } from '../../../destructive-gate.js';
 import { isStructuringTool } from '../../classifiers/hoarding.js';
 import { canonicalToolSignature } from '../../classifiers/loop.js';
