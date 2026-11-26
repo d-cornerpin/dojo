@@ -346,7 +346,7 @@ export function redirectDojoQuestion(agentId: string, command: string | readonly
   const role: DoorRole = isPrimaryAgent(agentId) ? 'main' : isHealerAgent(agentId) ? 'healer' : 'worker';
   const v = dojoDoorVerdict(command, role);
   if (v.outcome === 'untouched' || v.outcome === 'allowed') return null;
-  if (v.outcome === 'credential') return deny('ladder-parity', 'dojo-db-credential-read', 'the Dojo database\'s credential tables stay hidden', v.message ?? FACT_REFUSAL);
-  if (role === 'worker') return deny('ladder-parity', 'dojo-db-shell-read', 'the Dojo database is reached through the shell by the main agent and the Healer only', v.message ?? WORKER_REFUSAL);
-  return deny('ladder-parity', 'dojo-db-shell-shape', 'only a plain read-only sqlite3 SELECT of the Dojo database runs from the shell', v.message ?? FACT_REFUSAL);
+  if (v.outcome === 'credential') return deny('dojo-db-credential-read', 'the Dojo database\'s credential tables stay hidden', v.message ?? FACT_REFUSAL);
+  if (role === 'worker') return deny('dojo-db-shell-read', 'the Dojo database is reached through the shell by the main agent and the Healer only', v.message ?? WORKER_REFUSAL);
+  return deny('dojo-db-shell-shape', 'only a plain read-only sqlite3 SELECT of the Dojo database runs from the shell', v.message ?? FACT_REFUSAL);
 }

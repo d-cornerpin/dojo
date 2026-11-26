@@ -135,7 +135,7 @@ export function privilegeTokenIsQuotedData(raw: string, segments: readonly strin
 
 /** The role wall: administrator rights for the main agent, a refusal for every other agent. */
 export function authorizePrivilege(agentId: string): Verdict {
-  return isPrimaryAgent(agentId) ? allow('sudo-primary') : deny('ladder-parity', 'sudo-not-primary', SUDO_NOT_PRIMARY_REASON);
+  return isPrimaryAgent(agentId) ? allow('sudo-primary') : deny('sudo-not-primary', SUDO_NOT_PRIMARY_REASON);
 }
 
 /** Strip sudo and its options to the command it would run; crude by design, recursing on nested `sudo`. */
