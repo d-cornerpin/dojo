@@ -135,7 +135,7 @@ describe('T81d census row 17 — healer/auto-fix.ts\'s fixStuckAgent', () => {
 // ════════════════════════════════════════════════════════════════════════════
 describe('T81d census row 15 — healer/healer-agent.ts\'s self-watchdog', () => {
   it('RED: a stuck-looking Healer row with a live activeRuns entry survives the self-watchdog untouched', async () => {
-    agedTo(HEALER, 'working', 15); // past HEALER_WORKING_STUCK_MINUTES (10)
+    agedTo(HEALER, 'working', 15);
     activeRuns.add(HEALER); // ...but THIS process still knows the Healer's cycle is live
 
     runHealerSelfWatchdog();
@@ -152,7 +152,7 @@ describe('T81d census row 15 — healer/healer-agent.ts\'s self-watchdog', () =>
   });
 
   it('CONTROL: a healthy (non-stale) Healer row is left alone regardless of activeRuns', async () => {
-    agedTo(HEALER, 'working', 2); // well under HEALER_WORKING_STUCK_MINUTES
+    agedTo(HEALER, 'working', 2);
     activeRuns.add(HEALER);
 
     runHealerSelfWatchdog();
