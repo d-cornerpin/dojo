@@ -399,8 +399,7 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
   const threadId = named || envelope.threadId || servedThreadId || uuidv4();
   // ⚠ READ BEFORE `ensureThread`, and the order is load-bearing: that insert stamps `datetime('now')`
   // when no row exists, so a later read would report a delivery that never happened.
-  // On a request that was called off a result is refused (it is never passed on as news); anything else wakes nobody.
-  // A threadless final reply is judged by the sender's newest piece for the target, unless board work for it is open.
+  // A result on a called-off request (threadless: the sender's newest piece for the target, unless board work is open) is refused.
   const lastPiece = !envelope.threadId && !servedThreadId && FINAL_REPLY_INTENTS.has(effectiveIntent) ? (getDb().prepare(`SELECT p.root_id AS t FROM work p WHERE p.agent_id = ? AND p.assignee_agent = ?
       AND p.root_kind = 'a2a_thread' AND NOT EXISTS (SELECT 1 FROM work w WHERE w.agent_id = p.assignee_agent AND w.requester_id = p.agent_id AND ${workingExpr('w')})
     ORDER BY p.opened_at DESC LIMIT 1`).get(target.id, envelope.fromAgent) as { t: string } | undefined)?.t : undefined;
