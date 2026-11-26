@@ -163,6 +163,7 @@ describe('t239 (a) — a reply-intent send with no thread_id goes on the request
 
   it('NEGATIVE: a request that was already replied to is not resolved to', async () => {
     await seedFanOut();
+    db().prepare("INSERT INTO turns (agent_id, turn_number, started_at, answered, pickup_seq) SELECT ?, 1, datetime('now'), 0, MAX(seq) FROM messages").run(SLOW);
     await deliver({ from: SLOW, to: MAIN, intent: 'DELIVERABLE', payload: 'the story, on its thread', threadId: T_SLOW });
     const r = await deliver({ from: SLOW, to: MAIN, intent: 'DELIVERABLE', payload: 'a second, unrelated delivery' });
     expect(r.threadId).not.toBe(T_SLOW);
