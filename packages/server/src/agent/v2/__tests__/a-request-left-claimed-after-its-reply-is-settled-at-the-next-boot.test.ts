@@ -55,7 +55,7 @@ describe('a request left claimed after its reply is settled at the next boot', (
   it('an inherited request whose run died before this version stays claimed for the update to park', () => {
     const ask = claimedAsk('msg-2', CONV, 2);
     testDb().prepare(
-      `INSERT INTO turns (agent_id, turn_number, kind, started_at, ended_at, exit_reason, answered)
+      `INSERT OR REPLACE INTO turns (agent_id, turn_number, kind, started_at, ended_at, exit_reason, answered)
        VALUES (?, 2, 'user', datetime('now', '-9 days'), datetime('now', '-9 days'), 'terminated', 0)`,
     ).run(AGENT);
 

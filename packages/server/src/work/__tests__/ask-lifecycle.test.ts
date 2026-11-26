@@ -78,7 +78,7 @@ function seedTurn(turnNumber: number, over: Record<string, unknown> = {}): void 
   };
   const cols = Object.keys(row);
   mockDb.current!.prepare(
-    `INSERT INTO turns (${cols.join(', ')}) VALUES (${cols.map((c) => '@' + c).join(', ')})`,
+    `INSERT INTO turns (${cols.join(', ')}, pickup_seq) VALUES (${cols.map((c) => '@' + c).join(', ')}, (SELECT MAX(seq) FROM messages))`,
   ).run(row);
 }
 
@@ -250,6 +250,7 @@ describe('quick asks auto-close on their delivery', () => {
     insertMessage(ownerInbound({ id: 'm-1' }) as never);
     claimAsk(askIdForMessage('m-1'), AGENT);
     stampClaimingTurn(askIdForMessage('m-1'), 4);
+    seedTurn(4);
   });
 
   it('a delivered reply to the ask own conversation closes it, pointing at the delivery', () => {

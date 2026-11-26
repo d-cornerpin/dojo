@@ -16,6 +16,7 @@ import { recordDelivery } from '../v2/deliveries.js';
 import { newestPutBack, recordPiecesShown, settleAsksAtTurnFinalize } from '../../work/ask-settlement.js';
 import { getAgentRuntime } from '../runtime.js';
 import * as shared from '../shared-state.js';
+import { pickedUp } from '../v2/__tests__/helpers/live-turn.js';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -132,6 +133,7 @@ function scriptDelegatingTurn(): () => Promise<void> {
     ctx.turnNumber = turn;
     claimAsk(ASK_A, AGENT);
     stampClaimingTurn(ASK_A, turn);
+    pickedUp(AGENT, turn);
     try {
       openDelegationJoin({
         parentWorkId: ASK_A, agentId: AGENT, replyConversationId: CONV, ttlAt: Date.now() + 60 * 60_000,
@@ -163,6 +165,7 @@ function scriptAnsweringTurn(out: { done: boolean; ownerAtStart: string[] }): ()
     ctx.turnNumber = turn;
     claimAsk(ASK_A, AGENT);
     stampClaimingTurn(ASK_A, turn);
+    pickedUp(AGENT, turn);
     try {
       recordPiecesShown(ASK_A, AGENT, turn, newestPutBack(ASK_A)!.id);
       insertMessage({

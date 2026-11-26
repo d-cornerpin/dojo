@@ -18,6 +18,7 @@ import { routeTerminalReply } from '../steps/finalize/route-reply.js';
 import { deliverDueReplies } from '../channel-sender.js';
 import { freshReplyDb, imessage, personTurn, testDb, AGENT, PERSON } from './helpers/reply-sender.js';
 import { claimedAsk } from './helpers/owner-stop.js';
+import { pickedUp } from './helpers/live-turn.js';
 import { CONV, askRow, dashboardCopy } from './helpers/text-request.js';
 
 const ANSWER = 'The table is booked for eight at the corner place.';
@@ -31,6 +32,7 @@ beforeEach(() => {
 describe('the short closing line is held and the answer goes by iMessage', () => {
   it('holds "All set." after the answer, keeps the request waiting, and closes it on the iMessage row', async () => {
     const ask = claimedAsk('msg-1', CONV, 7);
+    pickedUp(AGENT, 7);
     dashboardCopy(7);
 
     const state = advance(initState({ agentId: AGENT, turnNumber: 7 } as Parameters<typeof initState>[0]), { loopCount: 2 });
