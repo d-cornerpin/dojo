@@ -22,7 +22,7 @@
     "release": "bash deploy/release.sh",
     "release:verify": "bash deploy/verify-release.sh",
     "gates": "npm run gates:block && npm run gates:report",
-    "gates:block": "node deploy/checks/run-gates.mjs blocking",
+    "gates:block": "node deploy/checks/run-gates.mjs blocking && node --test deploy/checks/__tests__/*.test.mjs",
     "gates:report": "node deploy/checks/run-gates.mjs report"
   },
   "devDependencies": {
