@@ -27,6 +27,7 @@
 set -uo pipefail
 
 DOJO_DIR="$HOME/.dojo"
+source "$(dirname "$0")/lib.sh"
 DATA_DIR="$DOJO_DIR/data"
 DB="$DATA_DIR/dojo.db"
 AUTO_BACKUPS="$DATA_DIR/backups"
@@ -167,12 +168,8 @@ echo ""
 # sockets, and a wedged server can hold the port without answering health. Any single
 # positive refuses. Being wrong in the cautious direction costs one `stop.sh`; being wrong
 # the other way costs the database.
-# Read launchd's list into a variable first: under pipefail a `launchctl list | grep -q` can be cut
-# short by the early exit and report "not loaded" for a loaded service, the unsafe direction here.
 live_reason() {
-    local listing
-    listing="$(launchctl list 2>/dev/null)"
-    if grep -Eq '(^|[[:space:]])com\.dojo\.platform$' <<<"$listing"; then
+    if service_loaded platform; then
         echo "the Dojo platform service is loaded in launchd"
     elif lsof -nP -iTCP:"$PORT" 2>/dev/null | grep -q LISTEN; then
         echo "something is already listening on port $PORT"
@@ -199,56 +196,7 @@ if [ -n "$LIVE" ]; then
 fi
 
 # ── 1b. One restore, install or rollback at a time ──
-# The same lock rollback.sh and the installer take (mkdir is atomic; it holds its holder's pid, and
-# a holder that is dead is cleared). Two restores at once once shared a safety-copy name and one
-# deleted the other's good copy of the current data.
-LOCK_DIR="$DOJO_DIR/rollback.lock"
-# A holder that EXISTS but belongs to another user ("Operation not permitted") is alive.
-lock_holder_alive() {
-    local out
-    out="$(kill -0 "$1" 2>&1)" && return 0
-    case "$out" in *"not permitted"*) return 0 ;; esac
-    return 1
-}
-# Taking the lock, and taking over a dead holder's, are both atomic: the only deleter of a stale
-# lock is the one run that wins `mkdir "$LOCK_DIR.takeover"`, and it re-reads the holder inside that
-# exclusive section. (Check-the-holder, delete, re-make let two or three runs through together.)
-# A takeover marker a crashed run left behind goes after a minute, and the run that clears it goes on
-# to try the takeover itself (it is not told "another run is working" when none is).
-take_lock() {
-    # Called by rollback.sh, which already holds the lock and names itself in DOJO_LOCK_HOLDER.
-    [ -n "${DOJO_LOCK_HOLDER:-}" ] && [ "$(cat "$LOCK_DIR/pid" 2>/dev/null)" = "$DOJO_LOCK_HOLDER" ] && return 0
-    mkdir -p "$DOJO_DIR" 2>/dev/null
-    local holder age tk="$LOCK_DIR.takeover" got=1 try
-    if mkdir "$LOCK_DIR" 2>/dev/null; then
-        echo $$ > "$LOCK_DIR/pid"
-        age=$(( $(date +%s) - $(stat -f %m "$tk" 2>/dev/null || date +%s) ))
-        if [ -d "$tk" ] && [ "$age" -ge 60 ] && mv "$tk" "$tk.dead.$$" 2>/dev/null; then rm -rf "$tk.dead.$$"; fi
-        return 0
-    fi
-    for try in 1 2; do
-        holder="$(cat "$LOCK_DIR/pid" 2>/dev/null || true)"
-        if [ -n "$holder" ] && lock_holder_alive "$holder"; then return 1; fi
-        age=$(( $(date +%s) - $(stat -f %m "$LOCK_DIR" 2>/dev/null || date +%s) ))
-        if [ -z "$holder" ] && [ "$age" -lt 60 ]; then return 1; fi
-        if ! mkdir "$tk" 2>/dev/null; then
-            age=$(( $(date +%s) - $(stat -f %m "$tk" 2>/dev/null || date +%s) ))
-            if [ "$age" -ge 60 ] && mv "$tk" "$tk.dead.$$" 2>/dev/null; then rm -rf "$tk.dead.$$"; continue; fi
-            return 1
-        fi
-        holder="$(cat "$LOCK_DIR/pid" 2>/dev/null || true)"
-        age=$(( $(date +%s) - $(stat -f %m "$LOCK_DIR" 2>/dev/null || date +%s) ))
-        if [ -d "$LOCK_DIR" ] && { { [ -n "$holder" ] && lock_holder_alive "$holder"; } || { [ -z "$holder" ] && [ "$age" -lt 60 ]; }; }; then
-            rmdir "$tk" 2>/dev/null; return 1
-        fi
-        echo "   (Clearing a lock left by a process that is no longer running.)"
-        rm -rf "$LOCK_DIR"
-        if mkdir "$LOCK_DIR" 2>/dev/null; then echo $$ > "$LOCK_DIR/pid"; got=0; fi
-        rmdir "$tk" 2>/dev/null
-        return $got
-    done
-    return 1
-}
+# The one lock rollback.sh and the installer take (lib.sh): two restores at once could delete each other's safety copy.
 if ! take_lock; then
     echo "REFUSING: another restore, install or rollback is running ($LOCK_DIR)."
     echo "Wait for it to finish, then run this again. Nothing has been changed."

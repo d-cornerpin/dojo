@@ -12,6 +12,7 @@ DOJO_DIR="$HOME/.dojo"
 PLATFORM_DIR="$DOJO_DIR/platform"
 LAUNCH_DIR="$HOME/Library/LaunchAgents"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+source "$SCRIPT_DIR/scripts/lib.sh"
 # In production, everything runs on one port
 DOJO_PORT=3001
 DASHBOARD_PORT=$DOJO_PORT
@@ -161,9 +162,7 @@ fi
 # "not started" is true. On a reinstall the earlier services are still loaded and the new platform
 # is already switched in, so say what is installed and what is still running.
 say_watchdog_stop_state() {
-    # Read the list into a variable first (no pipe, so no SIGPIPE false "missing"); exact label.
-    local listing; listing="$(launchctl list 2>/dev/null)"
-    if grep -Eq '(^|[[:space:]])com\.dojo\.platform$' <<<"$listing"; then
+    if service_loaded platform; then
         echo "   The new platform is installed, but the watchdog could not be updated. The old watchdog is still in place and the Dojo that was already running is still running (it has not been restarted)."
     else
         echo "   Dojo was not started."
