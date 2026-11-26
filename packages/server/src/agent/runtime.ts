@@ -378,7 +378,10 @@ export function stopByOwner(agentId: string): { ended: number; repliesNotSent: n
     logger.error('stop: the request being served could not be read', { error: String(err) }, agentId);
   }
   const toEnd = s.asks.length + s.runTasks.length + s.requests.length;
-  if (toEnd === 0 && !runIsLive(agentId)) return { ended: 0, repliesNotSent: 0, nothingRunning: true };
+  if (toEnd === 0 && !runIsLive(agentId)) {
+    pendingWakeups.delete(agentId);   // nothing runs, but the agent's own queued wake-ups go
+    return { ended: 0, repliesNotSent: 0, nothingRunning: true };
+  }
   try {
     return withUnit(() => {
       // With a run live or unwinding only the stopped request's replies go; with none, every queued reply is what runs.
