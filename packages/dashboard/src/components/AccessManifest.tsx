@@ -61,7 +61,7 @@ export const ReachManifestItems = ({ state, onChange, editable, note }: Props) =
         name="Open web pages"
         help="Open a page in a background browser and read what is on it."
         on={state.browseOn}
-        set={(v) => edit({ browseOn: v })}
+        set={(v) => edit(v && !state.domainsAll && !state.domainsList.trim() ? { browseOn: v, domainsAll: true } : { browseOn: v })}
       >
         <Scope
           id="acx-domains"
