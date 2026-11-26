@@ -38,8 +38,7 @@ function broadcastProgress(stage: string, progress: number, message: string): vo
 
 
 // Takes a PATH to the zip. unzipper's seek-based reader pulls only the small manifest.json, so a multi-GB
-// export is never read whole (adm-zip would readFileSync the archive; fs reads and crypto.update() cap at
-// 2^31-1 bytes).
+// export is never read whole (a whole-file read caps at 2^31-1 bytes).
 export async function readManifestFromZip(zipPath: string): Promise<ExportManifest> {
   const dir = await unzipper.Open.file(zipPath);
   const manifestEntry = dir.files.find((f) => f.path === 'manifest.json');

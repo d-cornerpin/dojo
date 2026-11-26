@@ -1000,7 +1000,7 @@ export function renderIntegrationReconnect(agentId: string): string[] {
       const displayName: Record<string, string> = {
         google: 'Google Workspace', microsoft: 'Microsoft 365', plaud: 'Plaud',
       };
-      // Sorted by name so this stable slot is byte-deterministic whatever the registry's iteration order.
+      // Sorted by name so these per-turn lines come out in one order whatever the registry's iteration order.
       const integrationStatuses = [...listIntegrationStatuses()].sort((a, b) => a.name.localeCompare(b.name));
       for (const s of integrationStatuses) {
         if (!s.configured || s.connected) continue;
