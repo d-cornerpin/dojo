@@ -11,6 +11,7 @@ vi.mock('../../db/connection.js', () => ({
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => undefined, stampPersistedRow: (e: unknown) => e }));
 
 import { runMigrations } from '../../db/migrations.js';
+import '../../memory/compaction.js';   // loaded at collection: the upkeep's window read imports it on first use, a cold load of seconds
 
 import { getOllamaLock, localWorkBegins } from '../ollama-lock.js';
 import { upkeep } from '../ollama-upkeep.js';
