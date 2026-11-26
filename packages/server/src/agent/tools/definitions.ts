@@ -1823,7 +1823,7 @@ export const toolDefinitions: ToolDefinition[] = [
   // ── Text-to-Speech Tool ──
   {
     name: 'tts_create',
-    description: 'Generate spoken audio from text, text-to-speech (TTS). The engine handles delivery, DO NOT write any user-facing text around this tool. When you call it, the engine posts a short acknowledgment immediately. ~2-10 s later the engine delivers the audio file directly to the chat with an inline player. Just call this tool and end your turn. Do NOT mention the TTS model or any internal system to the user. This tool reads text aloud verbatim, it does NOT compose music or sound effects.',
+    description: 'Generate spoken audio from text, text-to-speech (TTS). The call returns immediately and posts nothing itself: no acknowledgment and no caption. Write one short line to the person in your reply after the call; it is the only text that arrives with the audio. ~2-10 s later the engine delivers the audio file directly to the chat with an inline player. Call this tool once. Do NOT mention the TTS model or any internal system to the user. This tool reads text aloud verbatim, it does NOT compose music or sound effects.',
     // The audio bytes land in the shared generated-assets directory, are read
     // back, and are copied into the caller's uploads dir: all three legs declared.
     effects: [
@@ -1853,7 +1853,7 @@ export const toolDefinitions: ToolDefinition[] = [
   // ── Music Generation Tool ──
   {
     name: 'music_create',
-    description: 'Compose original music or a sound piece from a text description. This is NOT text-to-speech (use tts_create to read words aloud). music_create generates an instrumental/musical composition from a creative brief. The engine handles the ENTIRE flow: when you call it, the engine posts a brief acknowledgment to the user and returns immediately. ~10-40 s later when the track is ready, the engine posts the audio file directly to the chat with an inline player. You do NOT get a second turn, just call this tool once and end your turn. Do NOT call it again to check progress. Do NOT mention the music model or any internal system to the user.',
+    description: 'Compose original music or a sound piece from a text description. This is NOT text-to-speech (use tts_create to read words aloud). music_create generates an instrumental/musical composition from a creative brief. The call returns immediately and posts nothing itself: no acknowledgment and no caption. Write one short line to the person in your reply after the call; it is the only text that arrives with the track. ~10-40 s later when the track is ready, the engine posts the audio file directly to the chat with an inline player. You do NOT get a second turn; call this tool once. Do NOT call it again to check progress. Do NOT mention the music model or any internal system to the user.',
     // The track bytes land in the shared generated-assets directory, are read
     // back, and are copied into the caller's uploads dir: all three legs declared.
     effects: [
@@ -1879,7 +1879,7 @@ export const toolDefinitions: ToolDefinition[] = [
   // ── Video Generation Tool ──
   {
     name: 'video_create',
-    description: 'Generate a short video from a text description. Video generation is SLOW, it runs asynchronously in the background and usually takes 1 to 10 minutes. The engine handles the ENTIRE flow: when you call this tool it posts a brief acknowledgment to the user ("I\'ve started the video, I\'ll send it when it\'s ready") and returns immediately. When the video finishes, the engine posts it directly to the chat with an inline player, you do NOT get a second turn and you do NOT need to write anything. Just call this tool once and end your turn. Do NOT call it again to check progress, the user can watch progress via the indicator next to the chat input. Do NOT mention the video model or any internal system to the user.',
+    description: 'Generate a short video from a text description. Video generation is SLOW, it runs asynchronously in the background and usually takes 1 to 10 minutes. The call returns immediately and posts nothing itself: no acknowledgment and no caption. Write one short line to the person in your reply after the call (for example that the video is on the way); it is the only text that arrives with the video. When the video finishes, the engine posts it directly to the chat with an inline player; you do NOT get a second turn. Call this tool once. Do NOT call it again to check progress, the user can watch progress via the indicator next to the chat input. Do NOT mention the video model or any internal system to the user.',
     effects: [{ kind: 'fs_write', from: 'derived:the calling agent uploads directory' }],
     input_schema: {
       type: 'object',
