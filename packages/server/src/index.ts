@@ -565,7 +565,7 @@ async function main(): Promise<void> {
     const owner = bridgeOwnerAddress();
     logger.info('iMessage bridge startup gate', {
       imEnabled: imEnabled?.value ?? '<missing>',
-      hasRecipient: !!owner,
+      hasOwnerAddress: !!owner,
       willStart: imEnabled?.value === 'true' && !!owner,
     });
     if (imEnabled?.value === 'true' && owner) {
