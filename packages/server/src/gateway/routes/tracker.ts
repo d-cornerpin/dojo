@@ -494,15 +494,18 @@ trackerRouter.delete('/tasks/:id', (c) => {
   const id = c.req.param('id');
   const db = getDb();
 
-  const task = db.prepare(`SELECT w.id AS id FROM work w WHERE ${taskScope('w')} AND w.id = ?`).get(id);
+  const task = db.prepare(`SELECT w.id AS id, w.title, ${workingExpr('w')} AS working FROM work w WHERE ${taskScope('w')} AND w.id = ?`)
+    .get(id) as { id: string; title: string | null; working: number } | undefined;
   if (!task) {
     return c.json({ ok: false, error: 'Task not found' }, 404);
   }
+  const worker = task.working ? workerOf(id) : null;
 
   // No run cascade is owed here: an occurrence is a child of this task, and `deleteTrackerRow` deletes
   // children and their events in one transaction (under a project they are grandchildren, handled in the
   // route above).
   deleteTrackerRow(id);
+  if (worker) postAgentNotice({ toAgentId: worker, fromName: 'the task board', selfIntro: false, brief: `The owner deleted your task "${task.title ?? id}" [${id}]. Stop working on it.` });
 
   logger.info('Task deleted', { taskId: id });
   return c.json({ ok: true, data: { taskId: id } });
