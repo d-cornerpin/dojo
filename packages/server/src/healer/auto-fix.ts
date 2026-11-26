@@ -77,27 +77,11 @@ export function runFrequentAutoFixes(): void {
 
     void endRoomWaitsThatFit();   // a summary writer refused for low memory is asked again once memory is free
 
-    // Long-errored agents (status='error' for >30 min).
-    const longErrored = db.prepare(`
-      SELECT id, name, status, updated_at FROM agents
-      WHERE status = 'error'
-        AND updated_at < datetime('now', '-${ERROR_COOLDOWN_MS / 1000} seconds')
-    `).all() as Array<{ id: string; name: string; status: string; updated_at: string }>;
-
-    for (const a of longErrored) {
-      // Same cause check as the daily-cycle fixer: a clock is not evidence the refusal cleared.
-      const mayError = cooldownSweepMayRecover(a.id);
-      if (!mayError.ok) {
-        logger.info('frequent auto-fix: declining to reset an errored agent', { agentId: a.id, why: mayError.why });
-        continue;
-      }
-      writeAgentStatus(a.id, 'idle');
-      broadcast({ type: 'agent:status', agentId: a.id, status: 'idle' });
-      logger.info('Frequent auto-fix: reset long-errored agent', {
-        agentId: a.id, agentName: a.name, erroredSince: a.updated_at,
-      });
-      void persistAction(`Reset ${a.name}: it had been in an error state for over 30 minutes`, 'success', a.id);
-      clearRecoveryBookkeeping(a.id);
+    // Each agent in error, the Healer included, through the one 30-minute rule.
+    const errored = db.prepare("SELECT id, name FROM agents WHERE status = 'error'").all() as Array<{ id: string; name: string }>;
+    for (const a of errored) {
+      const r = fixErrorAgent({ severity: 'warning', code: 'AGENT_ERROR', title: '', detail: '', agentId: a.id, agentName: a.name });
+      if (r.applied) void persistAction(r.description, 'success', a.id);
     }
   } catch (err) {
     logger.error('runFrequentAutoFixes failed', {
@@ -161,7 +145,7 @@ function fixErrorAgent(item: DiagnosticItem): AutoFixResult {
   if (!agent) return { applied: false, description: '' };
 
   const errorMs = Date.now() - new Date(agent.updated_at.includes('Z') ? agent.updated_at : agent.updated_at + 'Z').getTime();
-  if (errorMs < 30 * 60 * 1000) {
+  if (errorMs < ERROR_COOLDOWN_MS) {
     return { applied: false, description: '' };
   }
 

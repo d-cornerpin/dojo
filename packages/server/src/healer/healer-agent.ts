@@ -228,7 +228,8 @@ const HEALER_PERMISSIONS = JSON.stringify({
 
 // ── Healer self-watchdog ──
 // Bypasses onAgentInjured's self-skip (the Healer cannot heal itself) and applies the Tier 1 auto-fix logic to
-// the Healer directly every 5 minutes: error, paused or working too long resets it to idle. No LLM cost.
+// the Healer directly every 5 minutes: working too long resets it to idle. Its error goes through the one
+// 30-minute rule (auto-fix.ts fixErrorAgent), and no clock resets a pause. No LLM cost.
 
 const HEALER_WATCHDOG_INTERVAL_MS = 5 * 60 * 1000;
 // From the one stuck-threshold table, which explains why it differs from the engine reaper's 75 minutes.
@@ -240,21 +241,15 @@ export function runHealerSelfWatchdog(): void {
     const db = getDb();
     const healerId = getHealerAgentId();
     const row = db
-      .prepare('SELECT id, name, status, updated_at, last_error FROM agents WHERE id = ?')
-      .get(healerId) as { id: string; name: string; status: string; updated_at: string; last_error: string | null } | undefined;
+      .prepare('SELECT id, name, status, updated_at FROM agents WHERE id = ?')
+      .get(healerId) as { id: string; name: string; status: string; updated_at: string } | undefined;
     ownerConditionsOnHealerSeen(row?.status ?? null); // back, or healthy, ends the owner's card
     if (!row) return; // Healer doesn't exist yet; ensureHealerAgentRunning will create it
 
     let shouldReset = false;
     let reason = '';
 
-    if (row.status === 'error') {
-      shouldReset = true;
-      reason = 'in error status';
-    } else if (row.status === 'paused' && !/^\[(?:budget_stop|no_model_fits)\]/.test(row.last_error ?? '')) {   // a parked Healer is not reset by a clock
-      shouldReset = true;
-      reason = 'in paused status';
-    } else if (row.status === 'working') {
+    if (row.status === 'working') {
       const updatedMs = new Date(row.updated_at.replace(' ', 'T') + 'Z').getTime();
       if (Date.now() - updatedMs > HEALER_WORKING_STUCK_MINUTES * 60 * 1000) {
         // Never reap a run THIS process knows is live: resetting the row under a running cycle lets a new wake

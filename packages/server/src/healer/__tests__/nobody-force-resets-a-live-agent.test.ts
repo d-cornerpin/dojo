@@ -151,15 +151,6 @@ describe('T81d census row 15 — healer/healer-agent.ts\'s self-watchdog', () =>
     expect(statusOf(HEALER)).toBe('idle');
   });
 
-  it('CONTROL: the Healer\'s error/paused resets are untouched — this guard is scoped to the working+stale branch only', async () => {
-    mockDb.current!.prepare("UPDATE agents SET status = 'error' WHERE id = ?").run(HEALER);
-    activeRuns.add(HEALER); // even with a live entry, error/paused still reset — no false safety
-
-    runHealerSelfWatchdog();
-
-    expect(statusOf(HEALER), 'the guard must not widen into protecting error/paused too').toBe('idle');
-  });
-
   it('CONTROL: a healthy (non-stale) Healer row is left alone regardless of activeRuns', async () => {
     agedTo(HEALER, 'working', 2); // well under HEALER_WORKING_STUCK_MINUTES
     activeRuns.add(HEALER);
