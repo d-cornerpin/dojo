@@ -1,15 +1,19 @@
 // The one sender of queued replies to a person's channel (iMessage, SMS, email, Teams). A conversation's rows go
 // oldest first and a waiting row holds the ones behind it. Each try runs in a scope that adopts its row and declares
 // the row's own turn; its verdict is written on that row: delivered, due again after a wait, or failed for good.
-// The ledger, the transports and their lookups load on use: this module sits under the live-work reader.
+// The ledger and the transports load on use: this module sits under the live-work reader.
 import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
 import { formatRoutingMarker, withRoutingState, type InboundMeta } from '@dojo/shared';
 import { getDb } from '../../db/connection.js';
+import { afterCommit } from '../../db/unit.js';
 import { createLogger } from '../../logger.js';
 import { broadcast } from '../../gateway/ws.js';
 import { asTurn, type TurnRoot } from '../turn-context.js';
 import { announceLiveWork } from '../live-work.js';
+import { resolveRecipientDisplay } from '../../contacts/resolve-recipient.js';
+import { getDefaultSender } from '../../services/imessage-bridge.js';
+import { insertMessageIfAbsent } from '../../memory/message-store.js';
 import type { FoldedVerdict } from './outbound.js';
 import type { RefusalKind } from '../dojo-voice.js';
 
@@ -66,12 +70,11 @@ function channelAddress(meta: Omit<Partial<InboundMeta>, 'channel'> & { channel:
   }
 }
 
-export async function pillLabel(a: ReplyAddress, to: string | null): Promise<string> {
-  const { resolveRecipientDisplay } = await import('../../contacts/resolve-recipient.js');
+export function pillLabel(a: ReplyAddress, to: string | null): string {
   switch (a.channel) {
     case 'imessage': {
       // An owner-bound reply names the owner now, so its waiting, sent and stopped marks read alike.
-      const who = to ?? (await import('../../services/imessage-bridge.js')).getDefaultSender();
+      const who = to ?? getDefaultSender();
       return `iMessage to ${who ? resolveRecipientDisplay('imessage', who) : 'the owner'}`;
     }
     case 'sms': return `SMS to ${resolveRecipientDisplay('sms', a.to)}`;
@@ -81,16 +84,15 @@ export async function pillLabel(a: ReplyAddress, to: string | null): Promise<str
 }
 
 /** The one writer of the dashboard's routing pill, a `[Reply routed via <label>]` system row. Rows are only added. */
-export async function writeRoutingPill(agentId: string, turnNumber: number | null, label: string): Promise<void> {
+export function writeRoutingPill(agentId: string, turnNumber: number | null, label: string): void {
   const id = uuidv4();
   const content = formatRoutingMarker(label);
   try {
-    const { insertMessageIfAbsent } = await import('../../memory/message-store.js');
     insertMessageIfAbsent({ id, agentId, role: 'system', content, turnNumber });
-    broadcast({
+    afterCommit(() => broadcast({
       type: 'chat:message', agentId,
       message: { id, agentId, role: 'system' as const, content, tokenCount: null, modelId: null, cost: null, latencyMs: null, createdAt: new Date().toISOString() },
-    });
+    }));
   } catch (err) {
     // The pill describes a send; it never breaks one.
     logger.warn('routing pill not written', { agentId, label, error: err instanceof Error ? err.message : String(err) }, agentId);
@@ -307,15 +309,15 @@ async function recordVerdict(row: QueuedRow, address: ReplyAddress | null, to: s
     logger.error('a reply\'s verdict could not be recorded', { deliveryId: row.id, turnNumber: row.turn_number, conversationId: row.conversation_id, error: written.detail }, row.agent_id);
     return false;
   }
-  const label = address ? await pillLabel(address, to).catch(() => address.channel) : 'its channel';
+  const label = address ? pillLabel(address, to) : 'its channel';
   if (v.delivered) {
-    await writeRoutingPill(row.agent_id, row.turn_number, label);
+    writeRoutingPill(row.agent_id, row.turn_number, label);
     return true;
   }
   logger.error('a reply could not be delivered', { deliveryId: row.id, attempts, reason: v.detail }, row.agent_id);
   const { plainWhy, tellOfUndeliveredReply } = await import('../dojo-voice.js');
   const why = plainWhy(v.refusal, address?.channel);
-  await writeRoutingPill(row.agent_id, row.turn_number, withRoutingState(label, 'not delivered', why));
+  writeRoutingPill(row.agent_id, row.turn_number, withRoutingState(label, 'not delivered', why));
   // Telling the owner and the agent never undoes or blocks the verdict.
   try { tellOfUndeliveredReply(row.id, label, why); } catch (err) {
     logger.warn('an undelivered reply was not told', { deliveryId: row.id, error: err instanceof Error ? err.message : String(err) }, row.agent_id);

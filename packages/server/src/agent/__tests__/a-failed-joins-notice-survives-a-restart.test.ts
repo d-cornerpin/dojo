@@ -10,9 +10,9 @@ vi.mock('../access/engine-route.js', () => ({ engineMayRouteTo: () => true, engi
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
 vi.mock('../../memory/embeddings.js', () => ({ generateEmbedding: async () => new Float32Array(8), queueEmbedding: () => {} }));
 // The Dojo stops right after the step commits: nothing after it ever finishes.
-vi.mock('../v2/channel-sender.js', async (orig) => {
-  const real = await orig<typeof import('../v2/channel-sender.js')>();
-  return { ...real, pillLabel: (...a: Parameters<typeof real.pillLabel>) => (down.now ? new Promise<string>(() => {}) : real.pillLabel(...a)) };
+vi.mock('../../db/unit.js', async (orig) => {
+  const real = await orig<typeof import('../../db/unit.js')>();
+  return { ...real, afterCommit: (e: () => void) => { if (!down.now) real.afterCommit(e); } };
 });
 
 import { sweepExpiredJoins } from '../a2a-transport.js';

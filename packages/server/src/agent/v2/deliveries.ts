@@ -184,11 +184,10 @@ export function queueReply(r: QueuedReply): { id: string; held: boolean } | null
     payload: { text, address: r.address, ...(files.length > 0 ? { files } : {}), ...(relay ? { joinId: relay.joinId, reports: relay.reports } : {}) },
   })));
   if (id === null) return null;
-  afterCommit(() => void (async () => {
+  const label = pillLabel(r.address, r.address.to);
+  writeRoutingPill(r.agentId, r.turnNumber, held ? withRoutingState(label, 'not sent', 'another Dojo\'s agent') : withRoutingState(label, 'sending'));
+  if (!held) afterCommit(() => void (async () => {
     // Loaded on use: the sender's clock and the live-work notice sit above the ledger in the import graph.
-    const label = await pillLabel(r.address, r.address.to);
-    await writeRoutingPill(r.agentId, r.turnNumber, held ? withRoutingState(label, 'not sent', 'another Dojo\'s agent') : withRoutingState(label, 'sending'));
-    if (held) return;
     (await import('../live-work.js')).announceLiveWork(r.agentId);
     (await import('./owed.js')).armOwedClock();
   })().catch((err: unknown) => logger.warn('a queued reply\'s pill or wake failed', { agentId: r.agentId, error: String(err) }, r.agentId)));
@@ -271,8 +270,7 @@ export function suppressQueuedReplies(agentId: string, roots?: string[]): { repl
     if (parsed.joinId) askIds.add(parsed.joinId);
     const { address } = parsed;
     if (!address) continue;
-    afterCommit(() => void pillLabel(address, address.to).catch(() => address.channel)
-      .then((label) => writeRoutingPill(agentId, row.turn_number, withRoutingState(label, 'not sent', 'stopped by you'))));
+    writeRoutingPill(agentId, row.turn_number, withRoutingState(pillLabel(address, address.to), 'not sent', 'stopped by you'));
   }
   return { repliesNotSent, askIds: [...askIds] };
 }

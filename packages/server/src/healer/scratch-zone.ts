@@ -9,7 +9,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
-import { resolveRealPathHardened, isProtectedIdentityPath } from '../agent/permissions.js';
+import { resolveRealPathHardened, isProtectedIdentityPath } from '../agent/path-resolve.js';
 import { homeDir } from '../home.js';
 import { execCallText } from '../agent/brokers/exec-seam.js';
 
