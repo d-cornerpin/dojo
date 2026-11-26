@@ -88,7 +88,7 @@ vi.mock('../../work/store.js', () => ({ workSettled: vi.fn() }));
 vi.mock('../../tracker/liveness.js', () => ({ workerBusy: () => false }));
 vi.mock('../main-model-floor.js', () => ({ refuseNonChatModel: () => null, refuseSmallMainModel: () => null }));
 vi.mock('../local-model-fit.js', () => ({ refuseUnfitLocalModel: async () => null }));
-vi.mock('../../work/tracker-view.js', () => ({ taskScope: () => '1=1', STATE_TO_STATUS_SQL: "'open'" }));
+vi.mock('../../work/tracker-view.js', async (orig) => ({ ...(await orig<object>()), taskScope: () => '1=1', STATE_TO_STATUS_SQL: "'open'" }));
 
 // The resource monitor is the OTHER refusal in the same region. It is stubbed
 // ALLOW so a red in this file can only ever be the permission gate — if the

@@ -10,19 +10,18 @@ vi.mock('../../access/engine-route.js', () => ({ engineMayRouteTo: () => true, e
 vi.mock('../steps/finalize/link-backstop.js', () => ({ appendUndeliveredLinks: async (s: unknown) => s }));
 vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
 
-vi.mock('../../../work/store.js', async (orig) => {
-  const real = await orig<typeof import('../../../work/store.js')>();
-  return { ...real, transition: (id: string, input: Parameters<typeof real.transition>[1]) => {
-    if (input.to === 'abandoned') throw new Error('disk I/O error');
-    return real.transition(id, input);
-  } };
-});
-
 import { runMigrations } from '../../../db/migrations.js';
 import { routeTerminalReply } from '../steps/finalize/route-reply.js';
 import { freshReplyDb, personTurn, replyRows, AGENT, PERSON, T0 } from './helpers/reply-sender.js';
 import { askState, claimedAsk, pressStop } from './helpers/owner-stop.js';
 import { stoppedAgents } from '../../shared-state.js';
+import * as store from '../../../work/store.js';
+
+const realTransition = store.transition;
+vi.spyOn(store, 'transition').mockImplementation((id, input) => {
+  if (input.to === 'abandoned') throw new Error('disk I/O error');
+  return realTransition(id, input);
+});
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });

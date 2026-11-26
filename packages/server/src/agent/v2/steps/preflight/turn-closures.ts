@@ -56,7 +56,7 @@ export function runTurnClosures(
   };
 
   // The dashboard's routing pill for this turn; the deliveries row is written by the send's own door.
-  const persistRoutingMarker = (label: string): void => { void writeRoutingPill(agentId, turnNumber, label); };
+  const persistRoutingMarker = (label: string): void => { writeRoutingPill(agentId, turnNumber, label); };
 
   /** The one setter of the truthful-answer key; that key alone decides whether the turn answered. */
   const noteTerminalAnswer = (rowId: string, surface: string): void => {
