@@ -19,8 +19,6 @@ import { getVaultStats, getPoisonedArchiveStats } from '../vault/store.js';
 import { getUpdateCheckHealth } from '../gateway/routes/update.js';
 import { readMarker } from '../update-state.js';
 import { taskScope, msToText } from '../work/tracker-view.js';
-// "What counts as orphaned" has ONE definition, shared with the version-gap reconciliation pass.
-import { ORPHANED_TASK_WHERE, ORPHANED_TASK_JOIN } from '../tracker/version-gap-reconcile.js';
 import { workingExpr } from '../work/done/hold.js';
 import { activeRuns } from '../agent/shared-state.js';
 
@@ -211,26 +209,6 @@ function getTrackerHealth(): DiagnosticItem[] {
       detail: `This task is assigned to ${task.agent_name ?? 'an unknown agent'} but hasn't been updated in over a day. It may be stuck or forgotten.`,
       agentId: task.assigned_to ?? undefined,
       agentName: task.agent_name ?? undefined,
-    });
-  }
-
-  // Tasks assigned to terminated agents. Predicate and JOIN come from the shared definition (also used by
-  // the version-gap pass and the auto-fix), which keys on the assignee so all three agree on what is orphaned.
-  const orphanedTasks = db.prepare(`
-    SELECT t.id, t.title, t.assignee_agent AS assigned_to, a.name as agent_name
-    FROM work t
-    ${ORPHANED_TASK_JOIN('t', 'a')}
-    WHERE ${ORPHANED_TASK_WHERE('t', 'a')}
-  `).all() as Array<{ id: string; title: string; assigned_to: string; agent_name: string }>;
-
-  for (const task of orphanedTasks) {
-    items.push({
-      severity: 'critical',
-      code: 'ORPHANED_TASK',
-      title: `"${task.title}" is assigned to ${task.agent_name}, but that agent no longer exists`,
-      detail: `${task.agent_name} was shut down but this task is still assigned to them. It needs to be reassigned to someone else.`,
-      agentId: task.assigned_to,
-      agentName: task.agent_name,
     });
   }
 
