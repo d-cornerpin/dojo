@@ -838,6 +838,7 @@ function relayToAsker(
       type: 'chat:message', agentId: join.agentId,
       message: { id: copyId, agentId: join.agentId, role, content: text, tokenCount: null, modelId: null, cost: null, latencyMs: null, createdAt: new Date().toISOString() },
     }));
+    if (!address && meta.channel === 'voice') afterCommit(() => void import('../voice/voice-ws.js').then((m) => m.speakLateAnswer(join.agentId, text)));
     if (!address) return `The Dojo (not you) posted this in the dashboard chat for ${asker}: "${text}"`;
     const queued = queueReply({ agentId: join.agentId, turnNumber: null, root, text, address,
       relay: { tool: r.tool, answer: r.answer, joinId: join.id, reports: r.reports }, files: r.files });

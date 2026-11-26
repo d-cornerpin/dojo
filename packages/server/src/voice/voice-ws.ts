@@ -195,6 +195,11 @@ export function pushVoiceFiller(agentId: string, phrase: string): boolean {
   return pushed;
 }
 
+/** A late answer to a spoken request is spoken on each live session of the agent with no burst running. */
+export function speakLateAnswer(agentId: string, text: string): void {
+  for (const s of sessions.values()) if (s.agentId === agentId && !s.activeTts) startTtsForAgent(s, text, { replayEvents: [{ type: 'agent:status', agentId, status: 'idle' }] });
+}
+
 // Only a turn answering a spoken request is read aloud: chunks of any other turn never reach speech.
 function onSpokenEvent(handler: (event: WsEvent) => void): () => void {
   return onBroadcast((event) => {
