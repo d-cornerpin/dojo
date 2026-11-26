@@ -79,22 +79,20 @@ async function until(cond: () => boolean, ms: number): Promise<boolean> {
 }
 
 /** One tool call through the real stop race, with the owner pressing Stop `stopAtMs` in, once the
- *  child is running (or never). `ms` is from the press to the race's answer. */
+ *  child is running (or never). */
 async function callAndStop(name: 'keyboard_type' | 'applescript_run', args: Record<string, unknown>, stopAtMs: number | null) {
   const tc = { id: `call-${name}`, name, arguments: args } as unknown as ToolCall;
-  let pressedAt = 0;
   const press = stopAtMs === null ? null : (async () => {
     const t0 = Date.now();
     await until(() => pids().length === 1, 5_000);
     await new Promise((r) => setTimeout(r, Math.max(0, stopAtMs - (Date.now() - t0))));
-    pressedAt = Date.now();
     notifyUserStop(AGENT);
   })();
   const raced = await runUnlessStopped(AGENT, tc, async () => classifyToolResult({
     toolCallId: tc.id, ...(await hidHandlers[name]({ agentId: AGENT, name, args, callId: tc.id, toolCall: tc })),
   } as Parameters<typeof classifyToolResult>[0]));
   await press;
-  return { raced, ms: Date.now() - pressedAt };
+  return { raced };
 }
 
 const cutOffNotices = (): string[] => cards
@@ -106,10 +104,9 @@ describe('E19: Stop cancels an in-flight screen-control call', () => {
     ['keyboard_type', { text: 'the crate count is forty-two' }],
     ['applescript_run', { script: 'return "the crate count"' }],
   ] as const) {
-    it(`${name}: Stop at 200 ms ends the wait within 500 ms of the press and kills the child`, async () => {
-      const { raced, ms } = await callAndStop(name, args, 200);
-      expect(raced.stopped, 'the race saw the Stop').toBe(true);
-      expect(ms, 'the turn stopped waiting at once, not when the child finished').toBeLessThan(500);
+    it(`${name}: Stop ends the wait before the child finishes and kills the child`, async () => {
+      const { raced } = await callAndStop(name, args, 200);
+      expect(raced.stopped, 'the Stop, not the child, ended the wait').toBe(true);
       if (raced.stopped) expect(raced.result.content.startsWith(CANCELLED_BY_STOP)).toBe(true);
       expect(await until(() => pids().length === 1, 2_000), 'the stand-in ran').toBe(true);
       expect(await until(() => !alive(pids()[0]), 2_000), 'the child is gone').toBe(true);

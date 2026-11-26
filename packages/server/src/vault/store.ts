@@ -10,6 +10,7 @@ import { capEntryContent } from './entry-limit.js';
 import { detectCredentialContent } from './credential-gate.js';
 export { capEntryContent, isOverEntryLimit, ownerEntryTooLongMessage, AGENT_ENTRY_CUT_NOTE } from './entry-limit.js';
 import { getHouseholdAgentIds, isPMAgent, isHealerAgent } from '../config/platform.js';
+import { getAccessGrants } from '../agent/access/read.js';
 import {
   scanVaultCandidates, fetchVaultRowsByIds, vaultLikeScan, vaultLikeScanSync,
   byBestSimilarity, VAULT_CANDIDATE_ROWS, type VaultLikeScanQuery,
@@ -24,7 +25,7 @@ export const OWNER_VAULT_AGENT_ID = 'manual';
 // ── Household recall scope (the single choke point) ──
 // Distilled memory is shared across the household: a MEMBER (an id in getHouseholdAgentIds(): the
 // primaries and the Dreamer) recalls the full household set plus the owner. A NON-member (spawned worker,
-// harness probe) keeps [self, OWNER], so no member's id is in its scope and its id is in no member's.
+// harness probe) keeps [self, OWNER] unless the main agent granted it `household`; its id is in no member's scope.
 // OWNER_VAULT_AGENT_ID is always included; writes keep their author id.
 export function resolveRecallScope(callerAgentId: string): string[] {
   const ids = new Set<string>([callerAgentId, OWNER_VAULT_AGENT_ID]);
@@ -32,10 +33,10 @@ export function resolveRecallScope(callerAgentId: string): string[] {
     const household = getHouseholdAgentIds();
     if (household.includes(callerAgentId)) {
       for (const id of household) ids.add(id);
-    } else if (isPMAgent(callerAgentId) || isHealerAgent(callerAgentId)) {
-      // The PM audits deliverables made of vault entries and the Healer dereferences vault evidence, so
-      // both read the full household scope. Read-only: vault_update / vault_forget stay author-gated at
-      // the tool layer, and neither is added to a member's scope.
+    } else if (isPMAgent(callerAgentId) || isHealerAgent(callerAgentId) || getAccessGrants(callerAgentId).household === true) {
+      // The PM audits deliverables made of vault entries, the Healer dereferences vault evidence, and a helper
+      // may hold the main agent's grant, so each reads the full household scope. Read-only: vault_update /
+      // vault_forget stay author-gated at the tool layer, and none is added to a member's scope.
       for (const id of household) ids.add(id);
     }
   } catch {

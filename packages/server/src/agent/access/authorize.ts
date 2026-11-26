@@ -57,6 +57,7 @@ export const grantsPatchSchema = z.object({
   }).strict().optional(),
   // Same nameList shape as categories: the one subset rule covers both.
   techniques: nameList.optional(),
+  household: z.boolean().optional(),
 }).strict();
 
 export type GrantsPatch = z.infer<typeof grantsPatchSchema>;
@@ -160,6 +161,7 @@ export function grantExcesses(
   if (patch.channels?.master !== undefined && !granterIsPrimary) {
     out.push('channels.master: only the primary agent may set another agent\'s "allowed to talk to humans" switch');
   }
+  if (patch.household !== undefined && !granterIsPrimary) out.push('household: only the primary agent may let another agent read the household memories');
   for (const channel of ACCESS_CHANNELS) {
     const want = patch.channels?.[channel];
     if (want === undefined) continue;
@@ -214,6 +216,7 @@ export function mergeGrants(base: AccessGrants, patch: GrantsPatch): AccessGrant
   if (patch.techniques !== undefined) {
     g.techniques = patch.techniques === '*' ? '*' : [...patch.techniques];
   }
+  if (patch.household !== undefined) g.household = patch.household;
   return g;
 }
 
@@ -345,6 +348,7 @@ export function grantsDelta(before: AccessGrants, after: AccessGrants): string {
   // Through `techniqueGrantOf` on both sides, so a stored object missing the key
   // compares as the `'*'` it means and a no-op edit stays a no-op.
   cmp('techniques', techniqueGrantOf(before), techniqueGrantOf(after));
+  cmp('household', before.household === true, after.household === true);
   return rows.join('; ');
 }
 
