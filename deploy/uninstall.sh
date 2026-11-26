@@ -6,6 +6,8 @@
 
 DOJO_DIR="$HOME/.dojo"
 LAUNCH_DIR="$HOME/Library/LaunchAgents"
+# Run from the package (lib.sh in scripts/) or from ~/.dojo/scripts (lib.sh beside it).
+source "$(dirname "$0")/scripts/lib.sh" 2>/dev/null || source "$(dirname "$0")/lib.sh"
 
 echo ""
 echo "🥋 Agent D.O.J.O. Uninstaller"
@@ -31,13 +33,7 @@ BACKUP_DIR="$HOME/dojo-backup-$(date +%Y%m%d-%H%M%S)"
 echo "💾 Backing up data to $BACKUP_DIR..."
 # A refusal must leave the box running: the services were stopped above, so every "nothing was
 # removed" exit starts both again first and says so.
-# "Up" is decided by launchd's own list (the one rule start.sh and rollback.sh use), not by the exit
-# status of `launchctl load`.
-service_loaded() {
-  local listing
-  listing="$(launchctl list 2>/dev/null)"
-  grep -Eq "(^|[[:space:]])com\.dojo\.$1\$" <<<"$listing"
-}
+# "Up" is decided by launchd's own list (service_loaded, lib.sh), not by the exit status of `launchctl load`.
 restart_services() {
   local svc down=""
   for svc in platform watchdog; do
