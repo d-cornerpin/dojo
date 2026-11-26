@@ -561,16 +561,16 @@ async function main(): Promise<void> {
   {
     const db = getDb();
     const imEnabled = db.prepare("SELECT value FROM config WHERE key = 'imessage_enabled'").get() as { value: string } | undefined;
-    const imRecipient = db.prepare("SELECT value FROM config WHERE key = 'imessage_recipient'").get() as { value: string } | undefined;
+    const { startIMBridge, bridgeOwnerAddress } = await import('./services/imessage-bridge.js');
+    const owner = bridgeOwnerAddress();
     logger.info('iMessage bridge startup gate', {
       imEnabled: imEnabled?.value ?? '<missing>',
-      hasRecipient: !!imRecipient?.value,
-      willStart: imEnabled?.value === 'true' && !!imRecipient?.value,
+      hasRecipient: !!owner,
+      willStart: imEnabled?.value === 'true' && !!owner,
     });
-    if (imEnabled?.value === 'true' && imRecipient?.value) {
+    if (imEnabled?.value === 'true' && owner) {
       try {
-        const { startIMBridge } = await import('./services/imessage-bridge.js');
-        startIMBridge(imRecipient.value);
+        startIMBridge(owner);
         logger.info('iMessage bridge started');
       } catch (err) {
         logger.error('Failed to start iMessage bridge', {

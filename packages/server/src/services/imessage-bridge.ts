@@ -1518,6 +1518,12 @@ export function getDefaultSender(): string | null {
   return ownerIMessageRecord(getSafeSenders())?.address ?? null;
 }
 
+/** The address the bridge starts for: the owner on iMessage, else the old recipient setting. */
+export function bridgeOwnerAddress(): string | null {
+  const legacy = getDb().prepare("SELECT value FROM config WHERE key = 'imessage_recipient'").get() as { value: string } | undefined;
+  return getDefaultSender() ?? (legacy?.value || null);
+}
+
 /** A WARN `owner-notice` entry records why a text did not reach the phone (Vitals log view). */
 const ownerNoticeLog = createLogger('owner-notice');
 
