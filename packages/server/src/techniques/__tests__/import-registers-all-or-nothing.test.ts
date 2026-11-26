@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
-import AdmZip from 'adm-zip';
+import JSZip from 'jszip';
 
 const mockDb = vi.hoisted(() => ({ current: null as unknown }));
 const bc = vi.hoisted(() => ({ fail: false }));
@@ -36,14 +36,14 @@ afterEach(() => {
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
-function pkg(id: string): Buffer {
-  const z = new AdmZip();
-  z.addFile('manifest.json', Buffer.from(JSON.stringify({
+function pkg(id: string): Promise<Buffer> {
+  const z = new JSZip();
+  z.file('manifest.json', Buffer.from(JSON.stringify({
     format: 'dojo-technique', version: 1, exported_at: 'x', placeholders: [],
     technique: { id, name: 'Demo', description: null, tags: [], version: 1, author_agent_name: null },
   })));
-  z.addFile('TECHNIQUE.md', Buffer.from('# Demo\nbody'));
-  return z.toBuffer();
+  z.file('TECHNIQUE.md', Buffer.from('# Demo\nbody'));
+  return z.generateAsync({ type: 'nodebuffer' });
 }
 const db = () => mockDb.current as Database.Database;
 const rows = (id: string) => ({
@@ -54,14 +54,14 @@ const rows = (id: string) => ({
 describe('importing a technique is all or nothing', () => {
   it('a failed second insert leaves no row and no folder', async () => {
     db().exec(`CREATE TRIGGER refuse_version BEFORE INSERT ON technique_versions BEGIN SELECT RAISE(ABORT, 'no room'); END;`);
-    await expect(importTechnique(pkg('half-done'))).rejects.toThrow(/no room/);
+    await expect(importTechnique(await pkg('half-done'))).rejects.toThrow(/no room/);
     expect(rows('half-done').t.n).toBe(0);
     expect(fs.existsSync(path.join(TECHNIQUES_DIR, 'half-done'))).toBe(false);
   });
 
   it('a broadcast failure after registration keeps the folder and the rows', async () => {
     bc.fail = true;
-    const r = await importTechnique(pkg('stays-put'));
+    const r = await importTechnique(await pkg('stays-put'));
     expect(r.techniqueId).toBe('stays-put');
     expect(fs.existsSync(path.join(TECHNIQUES_DIR, 'stays-put', 'TECHNIQUE.md'))).toBe(true);
     const n = rows('stays-put');

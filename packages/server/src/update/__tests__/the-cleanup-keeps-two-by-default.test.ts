@@ -100,6 +100,7 @@ describe('t286: the protected copy is the one rollback.sh itself would pick', ()
   const installScript = (): void => {
     fs.mkdirSync(path.join(home, '.dojo', 'scripts'), { recursive: true });
     fs.copyFileSync(SCRIPT, path.join(home, '.dojo', 'scripts', 'rollback.sh'));
+    fs.copyFileSync(path.join(path.dirname(SCRIPT), 'lib.sh'), path.join(home, '.dojo', 'scripts', 'lib.sh'));
   };
   const clean = async (keep: number): Promise<void> => {
     const { updateRouter } = await import('../../gateway/routes/update.js');

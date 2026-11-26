@@ -11,7 +11,6 @@ const PROBE_INTERVAL_MS = 30 * 60 * 1000;   // re-test benched accounts every ~3
 const FIRST_PROBE_DELAY_MS = 5 * 60 * 1000; // settle after boot before the first sweep
 
 let probeTimer: ReturnType<typeof setInterval> | null = null;
-let firstSweepTimer: ReturnType<typeof setTimeout> | null = null;
 
 async function sweep(): Promise<void> {
   const [
@@ -56,32 +55,9 @@ export function startWorkspaceReconnectProbe(): void {
     return;
   }
   logger.info('Starting workspace reconnect probe', { probeIntervalMs: PROBE_INTERVAL_MS });
-
-  probeTimer = setInterval(() => {
-    sweep().catch(err => {
-      logger.error('Workspace reconnect probe cycle failed', {
-        error: err instanceof Error ? err.message : String(err),
-      });
-    });
-  }, PROBE_INTERVAL_MS);
-
-  firstSweepTimer = setTimeout(() => {
-    sweep().catch(err => {
-      logger.error('Workspace reconnect probe cycle failed', {
-        error: err instanceof Error ? err.message : String(err),
-      });
-    });
-  }, FIRST_PROBE_DELAY_MS);
-}
-
-export function stopWorkspaceReconnectProbe(): void {
-  if (probeTimer) {
-    clearInterval(probeTimer);
-    probeTimer = null;
-    logger.info('Workspace reconnect probe stopped');
-  }
-  if (firstSweepTimer) {
-    clearTimeout(firstSweepTimer);
-    firstSweepTimer = null;
-  }
+  const run = () => sweep().catch(err => {
+    logger.error('Workspace reconnect probe cycle failed', { error: err instanceof Error ? err.message : String(err) });
+  });
+  probeTimer = setInterval(run, PROBE_INTERVAL_MS);
+  setTimeout(run, FIRST_PROBE_DELAY_MS);
 }

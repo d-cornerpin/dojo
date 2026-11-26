@@ -36,7 +36,7 @@ function run(): { status: number | null; out: string } {
   const from = script.indexOf('# Copy watchdog');
   const to = script.indexOf('# ── Generate secrets ──');
   if (from < 0 || to <= from) throw new Error('install.sh no longer has the watchdog block where this test cuts it');
-  const cut = `DOJO_DIR="$HOME/.dojo"\nSCRIPT_DIR="${scratch}/pkg"\nmkdir -p "$DOJO_DIR"\n${script.slice(from, to)}\necho BLOCK_PASSED`;
+  const cut = `DOJO_DIR="$HOME/.dojo"\nSCRIPT_DIR="${scratch}/pkg"\nmkdir -p "$DOJO_DIR"\nsource "${path.join(path.dirname(INSTALL_SH), 'scripts', 'lib.sh')}"\n${script.slice(from, to)}\necho BLOCK_PASSED`;
   const r = spawnSync('/bin/bash', ['-c', cut], {
     env: { PATH: `${path.join(scratch, 'bin')}:/usr/bin:/bin`, HOME: scratch }, encoding: 'utf-8', timeout: 20_000,
   });

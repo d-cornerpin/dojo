@@ -36,7 +36,7 @@ function runBackupBlock(env: Record<string, string>): { status: number | null; o
   const from = script.indexOf('# Backup data');
   const to = script.indexOf('# Remove launchd plists');
   if (from < 0 || to <= from) throw new Error('uninstall.sh no longer has its backup block where this test cuts it');
-  const cut = `DOJO_DIR="$HOME/.dojo"\nLAUNCH_DIR="$HOME/Library/LaunchAgents"\n${script.slice(from, to)}\necho BLOCK_PASSED`;
+  const cut = `DOJO_DIR="$HOME/.dojo"\nLAUNCH_DIR="$HOME/Library/LaunchAgents"\nsource "${path.join(path.dirname(UNINSTALL_SH), 'scripts', 'lib.sh')}"\n${script.slice(from, to)}\necho BLOCK_PASSED`;
   const r = spawnSync('/bin/bash', ['-c', cut], {
     env: { ...env, HOME: scratch },
     encoding: 'utf-8',

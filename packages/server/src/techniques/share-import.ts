@@ -8,7 +8,7 @@
 // walk the user through during the training-mat session.
 
 import path from 'node:path';
-import AdmZip from 'adm-zip';
+import unzipper from 'unzipper';
 import { v4 as uuidv4 } from 'uuid';
 import { createLogger } from '../logger.js';
 import { getDb } from '../db/connection.js';
@@ -70,21 +70,21 @@ export async function importTechnique(zipBuffer: Buffer): Promise<ImportResult> 
   ensureTechniquesDir();
 
   // ── 1. Parse the zip ──
-  let zip: AdmZip;
+  let zip: Awaited<ReturnType<typeof unzipper.Open.buffer>>;
   try {
-    zip = new AdmZip(zipBuffer);
+    zip = await unzipper.Open.buffer(zipBuffer);
   } catch (err) {
     throw new Error(`Not a valid zip file: ${err instanceof Error ? err.message : String(err)}`);
   }
 
-  const manifestEntry = zip.getEntry('manifest.json');
+  const manifestEntry = zip.files.find((f) => f.path === 'manifest.json');
   if (!manifestEntry) {
     throw new Error('Not a Dojo technique package: manifest.json missing.');
   }
 
   let manifest: ImportedManifest;
   try {
-    manifest = JSON.parse(manifestEntry.getData().toString('utf-8'));
+    manifest = JSON.parse((await manifestEntry.buffer()).toString('utf-8'));
   } catch (err) {
     throw new Error(`manifest.json is not valid JSON: ${err instanceof Error ? err.message : String(err)}`);
   }
@@ -116,7 +116,7 @@ export async function importTechnique(zipBuffer: Buffer): Promise<ImportResult> 
   try {
 
     // ── 3. Extract every entry except manifest.json (we store it separately) ──
-    const extracted = extractPackageEntries(zip, dirPath, journal);
+    const extracted = await extractPackageEntries(zip, dirPath, journal);
     extractedCount = extracted.extractedCount;
     const hasInstructions = extracted.hasInstructions;
 
