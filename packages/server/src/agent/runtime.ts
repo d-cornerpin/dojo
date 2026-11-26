@@ -378,7 +378,10 @@ export function stopByOwner(agentId: string): { ended: number; repliesNotSent: n
     logger.error('stop: the request being served could not be read', { error: String(err) }, agentId);
   }
   const toEnd = s.asks.length + s.runTasks.length + s.requests.length;
-  if (toEnd === 0 && !runIsLive(agentId)) return { ended: 0, repliesNotSent: 0, nothingRunning: true };
+  if (toEnd === 0 && !runIsLive(agentId)) {
+    pendingWakeups.delete(agentId);   // nothing runs, but the agent's own queued wake-ups go
+    return { ended: 0, repliesNotSent: 0, nothingRunning: true };
+  }
   try {
     return withUnit(() => {
       // With a run live or unwinding only the stopped request's replies go; with none, every queued reply is what runs.
@@ -998,6 +1001,10 @@ export function runStartupRecoverySweep(): void {
   getDb().prepare(`UPDATE healer_proposals SET status = 'auto_resolved', resolved_at = datetime('now'), result_summary = ?
     WHERE agent_id = ? AND approval_token IS NOT NULL AND (status = 'pending' OR (status = 'approved' AND applied_at IS NULL))`,
   ).run('Nothing waits on this request any more, so it was closed. Nothing was changed.', getPrimaryAgentId());
+  // A Healer card approved but never run (a restart cut its run, or an older version left it) closes as failed, unrun.
+  getDb().prepare(`UPDATE healer_proposals SET status = 'failed', resolved_at = datetime('now'), result_summary = ?
+    WHERE agent_id != ? AND approval_token IS NOT NULL AND status = 'approved' AND applied_at IS NULL`,
+  ).run('The Dojo restarted before this approved change was confirmed as run, so it was not run again. If it is still needed, the Healer can propose it again.', getPrimaryAgentId());
 }
 
 let runtimeInstance: AgentRuntime | null = null;

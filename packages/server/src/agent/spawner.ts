@@ -410,23 +410,11 @@ export function terminateAgent(agentId: string, reason?: string, byOwner = false
   }
   writeAgentStatus(agentId, 'terminated');
 
-  // The steps it held and its notes go to its living holder; its other Working tasks stay with it, held paused (never closed).
+  // Its working tasks, held paused, and its notes go to its living holder.
   try {
-    handBackToMaker(agentId, 'helper ended (terminated)');
-    const danglers = db.prepare(`
-      SELECT w.id AS id FROM work w
-      WHERE ${taskScope('w')} AND w.agent_id = ? AND ${workingExpr('w')} AND NOT ${heldExpr('w')}
-    `).all(agentId) as Array<{ id: string }>;
-    const why = `assigned agent "${agent.name}" was terminated (${reason ?? 'manual'}); reassign or close it from the dashboard`;
-    for (const dt of danglers) {
-      const r = setHold(dt.id, 'paused', why, 'engine');
-      if (!r.ok) logger.warn('terminateAgent: auto-pause refused', { taskId: dt.id, why: r.why });
-    }
-    if (danglers.length > 0) logger.info('terminateAgent: auto-paused in_progress tasks', { agentId, count: danglers.length }, agentId);
-  } catch (autopauseErr) {
-    logger.warn('terminateAgent: task auto-pause failed (non-fatal)', {
-      agentId, error: autopauseErr instanceof Error ? autopauseErr.message : String(autopauseErr),
-    }, agentId);
+    handBackToMaker(agentId, `helper ended (${reason ?? 'terminated'})`);
+  } catch (err) {
+    logger.warn('terminateAgent: hand-back failed (non-fatal)', { agentId, error: err instanceof Error ? err.message : String(err) }, agentId);
   }
 
   const timer = timeoutTimers.get(agentId);
@@ -976,13 +964,17 @@ export function checkTimeouts(): void {
   }
 }
 
-/** What an ended helper hands its living holder: its held steps and its saved notes. */
+/** What an ended helper hands its living holder: its open and working tasks, each held paused, and its saved notes.
+ *  A group's task is paused and stays the group's. */
 function handBackToMaker(agentId: string, door: string): void {
   const to = workerOfRecord(agentId);
   getDb().prepare("UPDATE vault_entries SET agent_id = ?, updated_at = datetime('now') WHERE agent_id = ?").run(to, agentId);
-  const held = getDb().prepare(`SELECT w.id AS id FROM work w WHERE ${taskScope('w')} AND w.agent_id = ? AND ${workingExpr('w')} AND ${heldExpr('w')}`).all(agentId) as Array<{ id: string }>;
-  for (const { id } of held) {
+  const tasks = getDb().prepare(`SELECT w.id AS id, w.hold_kind AS hold, w.assigned_to_group AS grp FROM work w
+    WHERE ${taskScope('w')} AND COALESCE(w.assignee_agent, w.agent_id) = ? AND ${workingExpr('w', true)}`).all(agentId) as Array<{ id: string; hold: string | null; grp: string | null }>;
+  for (const { id, hold, grp } of tasks) {
+    if (!hold) setHold(id, 'paused', `its agent ended (${door}); resume or close it from the dashboard`, 'engine');
+    if (grp) continue;
     const moved = moveAssignee({ taskId: id, by: 'engine', actorId: agentId, cause: 'assignee_gone', to: { agentId: to }, door });
-    if (!moved.ok) logger.warn('a held step stays with its ended helper', { agentId, taskId: id, why: moved.text }, agentId);
+    if (!moved.ok) logger.warn('a task stays with its ended agent', { agentId, taskId: id, why: moved.text }, agentId);
   }
 }

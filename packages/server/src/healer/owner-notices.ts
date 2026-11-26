@@ -39,12 +39,12 @@ export function ownerProgressFrame(phase: 'start' | 'end', progressKey: string, 
 }
 
 /** The words of the Healer's cases; their texts and cards carry the same ones. */
-export const HEALER_BROKEN_WORDS = `The Healer agent is broken and can't auto-fix itself. Open the Healer's detail page to investigate, or restart it from Settings.`;
+export const HEALER_BROKEN_WORDS = `The Healer agent is broken and can't auto-fix itself. Open the Healer's chat and press Reset in the orb menu.`;
 export const stuckWords = (name: string): string =>
   `${name} has been stuck for a few tries and auto-recovery isn't unsticking it. The Dojo will keep trying in the background. You can also send it a message, or open its chat and press Reset in the orb menu.`;
 /** An agent parked because none of its models can hold it; ends when the agent is released. */
 export const noFitWords = (name: string): string =>
-  `${name} can't run: none of its models can hold its instructions and tools. Pick a bigger model for it on its detail page, or give it fewer tools, and it will answer your message.`;
+  `${name} can't run: none of its models can hold its instructions and tools. On the Agents page, open ${name} and pick a bigger model for it, or give it fewer tools, and it will answer your message.`;
 export const NO_BIG_ROUTER_MODEL = 'the router has no model with a memory window of 32K or more, the least an agent needs. Add one to the router in Settings and it will answer';
 /** The same for an agent on automatic model choice: it names the router's smallest model (read through a hook). */
 export const autoNoFitWords = (name: string): string => {

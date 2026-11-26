@@ -89,7 +89,8 @@ import { runMigrations } from '../../db/migrations.js';
 // those three sites must keep paying for a real re-instantiation.
 import { compileDiagnosticReport } from '../diagnostic.js';
 import { runAutoFixes } from '../auto-fix.js';
-import { selectHealerApprovalRouting, evaluateScratchZoneAutoApprove } from '../approval-routing.js';
+import { selectHealerApprovalRouting } from '../approval-routing.js';
+import { evaluateScratchZoneAutoApprove } from '../scratch-zone.js';
 // t265: ONE instance of the recovery module, loaded here at file load, for the single clause
 // whose subject is NOT the restart (the negative control below). See that clause for why.
 import { rehydrateInjuredAgents as rehydrateHoisted } from '../injury-recovery.js';

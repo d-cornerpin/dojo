@@ -16,22 +16,6 @@ import { workingExpr } from '../work/done/hold.js';
 
 const logger = createLogger('version-gap');
 
-// Single source of the orphaned-task predicate; healer/diagnostic.ts and healer/auto-fix.ts import it.
-
-/**
- * SHAPE (d): a task live (`claimed`/`open`, the tracker's in_progress/on_deck) on an assignee whose
- * `agents.status` is 'terminated'. The join key is `assignee_agent`, not the holder `agent_id` (NOT NULL,
- * still the dead agent after an auto-fix); every consumer uses these helpers so all select the same row
- * set.
- */
-export const ORPHANED_TASK_JOIN = (t = 't', a = 'a'): string =>
-  `JOIN agents ${a} ON ${a}.id = ${t}.assignee_agent`;
-
-export const ORPHANED_TASK_WHERE = (t = 't', a = 'a'): string =>
-  `${taskScope(t)} AND ${workingExpr(t, true)}`
-  + ` AND ${t}.assignee_agent IS NOT NULL AND ${a}.status = 'terminated'`;
-
-
 export type ReconcileShape =
   | 'all-tasks-terminal-but-open'
   | 'zero-task-ghost'
@@ -136,17 +120,16 @@ export function scanVersionGap(): ReconcileScan {
     projectStandDown['already closed'] += 1;
   }
 
-  // SHAPE (d): reported, never touched; task-level data is never rewritten.
+  // SHAPE (d): a live task whose assignee is terminated; reported, never touched.
   const dangling = db.prepare(
-    `SELECT t.id AS id, t.title AS title, a.name AS agent_name
-       FROM work t ${ORPHANED_TASK_JOIN('t', 'a')}
-      WHERE ${ORPHANED_TASK_WHERE('t', 'a')}`,
+    `SELECT t.id AS id, t.title AS title, a.name AS agent_name FROM work t JOIN agents a ON a.id = t.assignee_agent
+      WHERE ${taskScope('t')} AND ${workingExpr('t', true)} AND a.status = 'terminated'`,
   ).all() as Array<Row & { agent_name: string | null }>;
   for (const t of dangling) {
     findings.push({
       shape: 'dangling-in-progress-dormant-assignee', subject: 'task', id: t.id,
       title: t.title ?? t.id,
-      why: `this task is still assigned to ${t.agent_name ?? 'an agent'}, who no longer exists, so nobody is going to pick it up. Nothing here has been changed — reassigning work on a guess moves real work.`,
+      why: `this task is still assigned to ${t.agent_name ?? 'an agent'}, who no longer exists, so nobody is going to pick it up. Nothing here has been changed: reassigning work on a guess moves real work.`,
       correction: `work_update(action="reassign", task_id="${t.id}", assigned_to="<an agent who is here>", cause="assignee_gone")`,
     });
   }
@@ -198,8 +181,8 @@ export async function runVersionGapReconcile(): Promise<ReconcileResult> {
       selfIntro: false,
       intent: 'version_gap_reconcile',
       brief:
-        `[System] After this update I checked the whole board — ${result.projectsExamined} project(s) `
-        + `and ${result.tasksExamined} task(s) — and ${parts.join(' and ')} `
+        `[System] After this update I checked the board (${result.projectsExamined} project(s) `
+        + `and ${result.tasksExamined} task(s)): ${parts.join(' and ')} `
         + `${nProjects + nTasks === 1 ? 'looks' : 'look'} left over from an older version`
         + `${result.repaired > 0 ? `, and ${result.repaired} finished project(s) that were never closed out have been closed` : ''}. `
         + `Nothing else was changed. If the owner should know, tell them in your own words on your next turn (as your written reply if that turn is talking to them, otherwise in an explicit send that names them); `

@@ -153,28 +153,6 @@ export function manifestPermitsDestructiveCall(
   return verdict.allowed;
 }
 
-// Mint a one-shot approval for a decided call, bound to (agent, signature): the Healer's owner path.
-// The owner's dashboard approval writes the row the retry consumes, so it passes exactly once.
-// tool_name comes off the signature prefix; display and audit only, never part of the match.
-export function grantApprovalForSignature(input: {
-  agentId: string;
-  signature: string;
-  requestText: string;
-  // A NULL args_json keeps the legacy signature-only consumption for that row.
-  argsJson?: string | null;
-}): void {
-  const token = uuidv4();
-  const toolName = input.signature.slice(0, input.signature.indexOf(':')) || 'unknown';
-  getDb().prepare(`
-    INSERT INTO destructive_approvals
-      (token, agent_id, tool_name, signature, request_text, args_json, status, decided_at)
-    VALUES (?, ?, ?, ?, ?, ?, 'approved', datetime('now'))
-  `).run(token, input.agentId, toolName, input.signature, input.requestText, input.argsJson ?? null);
-  logger.info('destructive-gate: minted consumable approval from owner-approved proposal', {
-    agentId: input.agentId, token,
-  });
-}
-
 /** One-shot check: is there a live approval for this exact call? Consumes it. */
 export function consumeApproval(agentId: string, signature: string, argsJson?: string | null): boolean {
   try {

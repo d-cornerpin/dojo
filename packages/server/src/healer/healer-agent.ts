@@ -228,7 +228,8 @@ const HEALER_PERMISSIONS = JSON.stringify({
 
 // ── Healer self-watchdog ──
 // Bypasses onAgentInjured's self-skip (the Healer cannot heal itself) and applies the Tier 1 auto-fix logic to
-// the Healer directly every 5 minutes: error, paused or working too long resets it to idle. No LLM cost.
+// the Healer directly every 5 minutes: working too long resets it to idle. Its error goes through the one
+// 30-minute rule (auto-fix.ts fixErrorAgent), and no clock resets a pause. No LLM cost.
 
 const HEALER_WATCHDOG_INTERVAL_MS = 5 * 60 * 1000;
 // From the one stuck-threshold table, which explains why it differs from the engine reaper's 75 minutes.
@@ -240,21 +241,15 @@ export function runHealerSelfWatchdog(): void {
     const db = getDb();
     const healerId = getHealerAgentId();
     const row = db
-      .prepare('SELECT id, name, status, updated_at, last_error FROM agents WHERE id = ?')
-      .get(healerId) as { id: string; name: string; status: string; updated_at: string; last_error: string | null } | undefined;
+      .prepare('SELECT id, name, status, updated_at FROM agents WHERE id = ?')
+      .get(healerId) as { id: string; name: string; status: string; updated_at: string } | undefined;
     ownerConditionsOnHealerSeen(row?.status ?? null); // back, or healthy, ends the owner's card
     if (!row) return; // Healer doesn't exist yet; ensureHealerAgentRunning will create it
 
     let shouldReset = false;
     let reason = '';
 
-    if (row.status === 'error') {
-      shouldReset = true;
-      reason = 'in error status';
-    } else if (row.status === 'paused' && !/^\[(?:budget_stop|no_model_fits)\]/.test(row.last_error ?? '')) {   // a parked Healer is not reset by a clock
-      shouldReset = true;
-      reason = 'in paused status';
-    } else if (row.status === 'working') {
+    if (row.status === 'working') {
       const updatedMs = new Date(row.updated_at.replace(' ', 'T') + 'Z').getTime();
       if (Date.now() - updatedMs > HEALER_WORKING_STUCK_MINUTES * 60 * 1000) {
         // Never reap a run THIS process knows is live: resetting the row under a running cycle lets a new wake
@@ -497,15 +492,7 @@ export async function runHealingCycle(): Promise<{ diagnosticId: string; autoFix
   wokenFor = new Set([...wokenFor].filter((k) => standing.has(k)));
   const remainingIssues = report.items.filter(i => i.severity !== 'info' && !wokenFor.has(issueKey(i)));
   // Only proposals still under the re-wake cap (MAX_APPROVAL_REWAKES) can trigger a wake; a stuck one no longer counts.
-  const pendingApprovals = (() => {
-    try {
-      const row = getDb()
-        .prepare(`SELECT COUNT(*) AS cnt FROM healer_proposals
-                  WHERE status = 'approved' AND applied_at IS NULL AND rewake_count < ?`)
-        .get(MAX_APPROVAL_REWAKES) as { cnt: number };
-      return row.cnt;
-    } catch { return 0; }
-  })();
+  const pendingApprovals = (() => { try { return approvedProposals().length; } catch { return 0; } })();
   let llmTriggered = false;
 
   if (config.healerMode === 'active' && (remainingIssues.length > 0 || pendingApprovals > 0)) {
@@ -865,22 +852,18 @@ export function archiveHealerLog(): string | null {
   }
 }
 
-/** Approved, unapplied proposals under the re-wake cap; a token-bearing one is re-run by the Healer from its exact call, never from the owner's sentence. */
+/** Approved, unapplied fixes written in words, under the re-wake cap; a stored call is run by the Dojo at approval. */
 export function approvedProposals() {
   return getDb().prepare(`
-    SELECT id, title, proposed_fix, rewake_count, approval_token, approval_signature, approval_args_json FROM healer_proposals
-    WHERE status = 'approved' AND applied_at IS NULL AND rewake_count < ?
-  `).all(MAX_APPROVAL_REWAKES) as Array<{ id: string; title: string; proposed_fix: string; rewake_count: number; approval_token: string | null; approval_signature: string | null; approval_args_json: string | null }>;
+    SELECT id, title, proposed_fix, rewake_count FROM healer_proposals
+    WHERE status = 'approved' AND applied_at IS NULL AND approval_args_json IS NULL AND rewake_count < ?
+  `).all(MAX_APPROVAL_REWAKES) as Array<{ id: string; title: string; proposed_fix: string; rewake_count: number }>;
 }
 
 export function approvedProposalsSection(approved: ReturnType<typeof approvedProposals>): string {
   if (approved.length === 0) return '';
   return '\n\n═══ APPROVED PROPOSALS, execute these, then call healer_mark_applied(proposal_id) ═══\n' +
-    approved.map((p) =>
-      p.approval_token
-        ? `[ID: ${p.id.slice(0, 8)}] ${p.title}\n   The owner approved this sensitive action. Re-run this exact tool call now to carry it out: tool ${p.approval_signature?.split(':')[0] ?? 'unknown'}, arguments ${p.approval_args_json ?? p.proposed_fix}`
-        : `[ID: ${p.id.slice(0, 8)}] ${p.title}\n   Fix: ${p.proposed_fix}`
-    ).join('\n') +
+    approved.map((p) => `[ID: ${p.id.slice(0, 8)}] ${p.title}\n   Fix: ${p.proposed_fix}`).join('\n') +
     '\n═══ END APPROVED ═══';
 }
 
