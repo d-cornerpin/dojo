@@ -6,9 +6,6 @@ import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
 // The Healer's status resets go through the one status writer; the broadcast stays at each site.
 import { writeAgentStatus } from '../agent/agent-status.js';
-// activeRuns is the in-memory concurrency guard. shared-state.ts is a leaf module (imports only the
-// logger), so importing it here cannot form a cycle with agent/runtime.ts.
-import { activeRuns } from '../agent/shared-state.js';
 import { v4 as uuidv4 } from 'uuid';
 import type { DiagnosticItem } from './diagnostic.js';
 import { DECLARED_PATIENCE_EXCEEDED_CODE } from '../agent/stream-patience.js';
@@ -56,8 +53,7 @@ function cooldownSweepMayRecover(agentId: string): { ok: true } | { ok: false; w
 }
 
 // Frequent sweep: every 5 minutes, outside the daily Healer cycle. Status recovery only (the
-// long-errored); the other auto-fixes need the full diagnostic and stay in the daily cycle.
-// Stuck-working recovery lives in runtime.ts recoverStuckAgents.
+// long-errored); a stale `working` row is reset only by runtime.ts recoverStuckAgents.
 
 const FREQUENT_AUTOFIX_INTERVAL_MS = 5 * 60 * 1000;
 const ERROR_COOLDOWN_MS = 30 * 60 * 1000;
@@ -107,29 +103,6 @@ export function startFrequentAutoFixes(): void {
 
 // ── Individual Fix Functions ──
 
-function fixStuckAgent(item: DiagnosticItem): AutoFixResult {
-  if (item.code !== 'STUCK_AGENT' || !item.agentId) return { applied: false, description: '' };
-
-  // Never reap a run THIS process knows is live: flipping the row to 'idle' under a running turn lets a
-  // new inbound start a SECOND concurrent turn on the same context. Mirrors the recoverStuckAgents guard.
-  if (activeRuns.has(item.agentId)) {
-    logger.warn('Auto-fix STUCK_AGENT: row is stale but run is live in-process, not resetting', {
-      agentId: item.agentId, agentName: item.agentName,
-    });
-    return { applied: false, description: '' };
-  }
-
-  writeAgentStatus(item.agentId, 'idle');
-  broadcast({ type: 'agent:status', agentId: item.agentId, status: 'idle' });
-  clearRecoveryBookkeeping(item.agentId);
-
-  return {
-    applied: true,
-    description: `Unfroze ${item.agentName ?? item.agentId}: it was stuck and not responding`,
-    agentId: item.agentId,
-  };
-}
-
 function fixErrorAgent(item: DiagnosticItem): AutoFixResult {
   if (item.code !== 'AGENT_ERROR' || !item.agentId) return { applied: false, description: '' };
 
@@ -164,7 +137,6 @@ function fixErrorAgent(item: DiagnosticItem): AutoFixResult {
 // ── Fix Dispatcher ──
 
 const FIX_MAP: Record<string, (item: DiagnosticItem) => AutoFixResult> = {
-  STUCK_AGENT: fixStuckAgent,
   AGENT_ERROR: fixErrorAgent,
 };
 

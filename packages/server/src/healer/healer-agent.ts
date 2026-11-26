@@ -8,8 +8,6 @@ import fs from 'node:fs';
 import { CHARS_PER_TOKEN } from '../memory/budget.js'; // shared token-estimate constant
 // The Healer's status writes go through the one status writer.
 import { writeAgentStatus } from '../agent/agent-status.js';
-// shared-state.ts is a leaf module (imports only the logger), so this import cannot form a cycle.
-import { isStaleWorkingRow } from '../agent/shared-state.js';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -39,6 +37,7 @@ import { homeDir } from '../home.js';
 import { serviceAgentModelId } from '../agent/main-model-floor.js';
 import { nextDailyRunDelayMs } from '../config/clock-time.js';
 import { ownerConditionsOnHealerSeen } from './owner-notices.js';
+import { healerRepairs } from './healer-mode.js';
 import { ownerMailboxes } from '../services/owner-mailboxes.js';
 
 const logger = createLogger('healer-agent');
@@ -148,7 +147,6 @@ export function getHealerConfig(): {
   const db = getDb();
   const modelRow = db.prepare("SELECT value FROM config WHERE key = 'healer_model_id'").get() as { value: string } | undefined;
   const timeRow = db.prepare("SELECT value FROM config WHERE key = 'healer_time'").get() as { value: string } | undefined;
-  const modeRow = db.prepare("SELECT value FROM config WHERE key = 'healer_mode'").get() as { value: string } | undefined;
 
   // Provider-isolation check: resolve each model to its provider name.
   let primaryProviderName: string | null = null;
@@ -183,7 +181,7 @@ export function getHealerConfig(): {
   return {
     modelId: modelRow?.value ?? null,
     healerTime: timeRow?.value ?? '04:00',
-    healerMode: (modeRow?.value as HealerMode | undefined) ?? 'active',
+    healerMode: healerRepairs() ? 'active' : 'monitor',
     providerSharedWithPrimary,
     primaryProviderName,
     healerProviderName,
@@ -225,9 +223,8 @@ const HEALER_PERMISSIONS = JSON.stringify({
 });
 
 // ── Healer self-watchdog ──
-// Bypasses onAgentInjured's self-skip (the Healer cannot heal itself) and applies the Tier 1 auto-fix logic to
-// the Healer directly every 5 minutes: a stale `working` row resets it to idle, a live cycle is never touched.
-// Its error goes through the one 30-minute rule (auto-fix.ts fixErrorAgent), and no clock resets a pause. No LLM cost.
+// Every 5 minutes it ends the owner's card on a Healer that is back. A stale `working` row is the runtime sweep's,
+// its error goes through the one 30-minute rule (auto-fix.ts fixErrorAgent), and no clock resets a pause. No LLM cost.
 
 const HEALER_WATCHDOG_INTERVAL_MS = 5 * 60 * 1000;
 let healerWatchdogTimer: ReturnType<typeof setInterval> | null = null;
@@ -235,26 +232,8 @@ let healerWatchdogTimer: ReturnType<typeof setInterval> | null = null;
 export function runHealerSelfWatchdog(): void {
   try {
     if (!isSetupCompleted()) return;
-    const db = getDb();
-    const healerId = getHealerAgentId();
-    const row = db
-      .prepare('SELECT id, name, status FROM agents WHERE id = ?')
-      .get(healerId) as { id: string; name: string; status: string } | undefined;
+    const row = getDb().prepare('SELECT status FROM agents WHERE id = ?').get(getHealerAgentId()) as { status: string } | undefined;
     ownerConditionsOnHealerSeen(row?.status ?? null); // back, or healthy, ends the owner's card
-    if (!row) return; // Healer doesn't exist yet; ensureHealerAgentRunning will create it
-
-    if (isStaleWorkingRow(healerId, row.status)) {
-      writeAgentStatus(healerId, 'idle');
-      broadcast({ type: 'agent:status', agentId: healerId, status: 'idle' });
-      logger.warn('Healer self-watchdog reset Healer to idle: its working row has no live run', {
-        healerId, healerName: row.name,
-      });
-      // Also clear the Healer's per-agent backoff state (defensive: normally unset, since the Healer's
-      // onAgentInjured short-circuits).
-      import('./injury-recovery.js').then((m) => {
-        try { m.onAgentRecovered(healerId); } catch { /* */ }
-      }).catch(() => { /* best effort */ });
-    }
   } catch (err) {
     logger.error('Healer self-watchdog failed', {
       error: err instanceof Error ? err.message : String(err),
@@ -458,7 +437,7 @@ export async function runHealingCycle(): Promise<{ diagnosticId: string; autoFix
 
   // Step 3: Run auto-fixes (Tier 1), no LLM needed
   let autoFixCount = 0;
-  if (config.healerMode === 'active') {
+  if (healerRepairs()) {
     const autoResult = runAutoFixes(report.id, report.items);
     autoFixCount = autoResult.fixCount;
   }
@@ -472,7 +451,7 @@ export async function runHealingCycle(): Promise<{ diagnosticId: string; autoFix
   const pendingApprovals = (() => { try { return approvedProposals().length; } catch { return 0; } })();
   let llmTriggered = false;
 
-  if (config.healerMode === 'active' && (remainingIssues.length > 0 || pendingApprovals > 0)) {
+  if (healerRepairs() && (remainingIssues.length > 0 || pendingApprovals > 0)) {
     try {
       const db = getDb();
       const healerId = getHealerAgentId();

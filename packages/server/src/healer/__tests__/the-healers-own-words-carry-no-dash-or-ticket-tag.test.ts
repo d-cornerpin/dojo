@@ -23,16 +23,16 @@ beforeEach(() => { mockDb.current = new Database(':memory:'); runMigrations(mock
 afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 
 describe("the Healer's own words carry no dash or ticket tag", () => {
-  it('an unfreeze is written in plain words', () => {
+  it('a restart is written in plain words', () => {
     mockDb.current!.prepare(
-      "INSERT INTO agents (id, name, status, config, updated_at) VALUES ('a1', 'helper one', 'working', '{}', datetime('now', '-3 hours'))",
+      "INSERT INTO agents (id, name, status, config, updated_at) VALUES ('a1', 'helper one', 'error', '{}', datetime('now', '-3 hours'))",
     ).run();
-    runAutoFixes('d1', [{ severity: 'critical', code: 'STUCK_AGENT', title: 't', detail: 'd', agentId: 'a1', agentName: 'helper one' }]);
+    runAutoFixes('d1', [{ severity: 'critical', code: 'AGENT_ERROR', title: 't', detail: 'd', agentId: 'a1', agentName: 'helper one' }]);
     const rows = mockDb.current!.prepare(
       "SELECT description FROM healer_actions WHERE diagnostic_id = 'd1'",
     ).all() as Array<{ description: string }>;
     expect(rows).toHaveLength(1);
-    expect(rows[0].description).toBe('Unfroze helper one: it was stuck and not responding');
+    expect(rows[0].description).toBe('Restarted helper one: it had been in an error state and needed a fresh start');
   });
 
   it('the report text has no em-dash', () => {
