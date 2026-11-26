@@ -178,6 +178,8 @@ function findPhrase(transcript: string, phrase: string): { matched: boolean; rem
 }
 
 const sessions = new Map<WSContext, VoiceSession>();
+// A line held as a working note is never spoken: every burst of that agent is cut (watched from the first session).
+let heldLineWatch: (() => void) | null = null;
 
 // Push a filler phrase into the agent's active TTS bursts so the user is not left in silence while a
 // voice turn runs tools. Returns false when no voice session of the agent has a burst running.
@@ -299,6 +301,10 @@ export function verifyAndOpenVoiceSession(ws: WSContext, url: string): boolean {
       customVoiceWarned: false,
     };
     sessions.set(ws, session);
+    heldLineWatch ??= onBroadcast((event) => {
+      if (event.type !== 'chat:workingnote') return;
+      for (const s of sessions.values()) if (s.agentId === event.agentId && s.activeTts) stopSpeaking(s);
+    });
     // Heartbeat every 25s, under typical tunnel and proxy idle timeouts (Cloudflare, nginx's 30s).
     session.pingInterval = setInterval(() => {
       try { sendJson(ws, { type: 'voice:ping', ts: Date.now() }); } catch { /* ignore */ }
