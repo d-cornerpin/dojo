@@ -22,7 +22,7 @@ describe('an approved change a restart cut is closed as failed', () => {
     runStartupRecoverySweep();
     const row = testDb().prepare("SELECT status, applied_at, result_summary FROM healer_proposals WHERE id = 'p-1'").get() as Record<string, unknown>;
     expect(row).toMatchObject({ status: 'failed', applied_at: null });
-    expect(String(row.result_summary)).toMatch(/restarted before this approved change could run/);
+    expect(String(row.result_summary)).toMatch(/restarted before this approved change was confirmed as run/);
     expect(ran).not.toHaveBeenCalled();
   });
 });
