@@ -23,11 +23,6 @@ import type { ToolCall } from '@dojo/shared';
 
 const cards = vi.hoisted(() => [] as Array<Record<string, unknown>>);
 vi.mock('../../gateway/ws.js', () => ({ broadcast: (e: Record<string, unknown>) => { cards.push(e); } }));
-// The bridge's poller is not running in a test; the handler asks whether it is.
-vi.mock('../../services/imessage-bridge.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../services/imessage-bridge.js')>();
-  return { ...actual, getIMBridgeStatus: () => ({ ...actual.getIMBridgeStatus(), running: true, enabled: true, connected: true }) };
-});
 
 import { runMigrations } from '../../db/migrations.js';
 import { getDb } from '../../db/connection.js';
@@ -40,7 +35,11 @@ import { runWithToolCallId } from '../turn-state.js';
 import { attachCallCapability, mintCallCapability } from '../effects/capability.js';
 import { grantsForCall } from '../effects/scopes.js';
 import { effectsFor } from '../tools/registry.js';
-import { sendIMessage } from '../../services/imessage-bridge.js';
+import * as bridge from '../../services/imessage-bridge.js';
+const { sendIMessage } = bridge;
+// The bridge's poller is not running in a test; the handler asks whether it is.
+const realStatus = bridge.getIMBridgeStatus;
+vi.spyOn(bridge, 'getIMBridgeStatus').mockImplementation(() => ({ ...realStatus(), running: true, enabled: true, connected: true }));
 
 const AGENT = 'agent-e19b-imessage';
 const OWNER = '+15550100199';
