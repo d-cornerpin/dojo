@@ -63,6 +63,11 @@ beforeAll(() => {
   text(102, 1, 'hi, can you send me the wifi password?');
   text(103, 2, 'text-in-a-group-chat');
   text(104, 3, 'text-from-the-owner');
+  chat.prepare('INSERT INTO message VALUES (105, ?, 0, ?, 1, 0, 0, ?)').run('\uFFFC', now, 'guid-stranger-105');
+  chat.prepare('INSERT INTO chat_message_join VALUES (1, 105)').run();
+  chat.prepare('INSERT INTO attachment VALUES (1, ?, ?, ?, ?)').run(path.join(homeDir(), 'beach.jpg'), 'image/jpeg', 'beach.jpg', 2048);
+  chat.prepare('INSERT INTO message_attachment_join VALUES (105, 1)').run();
+  fs.writeFileSync(path.join(homeDir(), 'beach.jpg'), 'not really a picture');
   chat.close();
 });
 afterAll(() => { stopIMBridge(); fs.rmSync(chatPath, { force: true }); });
@@ -70,9 +75,9 @@ afterAll(() => { stopIMBridge(); fs.rmSync(chatPath, { force: true }); });
 describe("a stranger's iMessage", () => {
   it('is recorded once with its label and starts no turn, request or reply', async () => {
     startIMBridge(OWNER);
-    await until(() => rows('text-from-the-owner').length > 0, 8000);
+    await until(() => rows('beach.jpg').length > 0, 8000);
     const theirs = getDb().prepare('SELECT authorized, inbound_meta FROM messages WHERE sender_id = ?').all(STRANGER) as Array<{ authorized: number; inbound_meta: string }>;
-    expect(theirs).toHaveLength(2);
+    expect(theirs).toHaveLength(3);
     expect(rows('wifi password')).toHaveLength(1);
     for (const r of theirs) {
       expect(r.authorized).toBe(0);
@@ -84,6 +89,13 @@ describe("a stranger's iMessage", () => {
     const asks = getDb().prepare('SELECT COUNT(*) AS n FROM work').get() as { n: number };
     expect(asks.n).toBe(1);
   }, 15000);
+
+  it('a picture alone is recorded as a notice naming the file, which is never opened', () => {
+    const picture = getDb().prepare('SELECT content FROM messages WHERE content LIKE ?').get('%beach.jpg%') as { content: string };
+    expect(picture.content).toContain('not opened: the sender is not on the approved list');
+    expect(picture.content).not.toContain('let the sender know');
+    expect(fs.existsSync(path.join(homeDir(), 'uploads'))).toBe(false);
+  });
 
   it('a group chat text is still passed over', () => {
     expect(rows('text-in-a-group-chat')).toHaveLength(0);
