@@ -240,7 +240,7 @@ export function transition(workId: string, input: TransitionInput): WorkOutcome 
     const pieces = ends || finished ? db.prepare(`SELECT id FROM work WHERE parent_id = ? AND root_kind = 'a2a_thread' AND state IN ${CHILD_OPEN_STATES}`).all(workId) as Array<{ id: string }> : [];
     for (const p of pieces) {
       transition(p.id, {
-        to: finished ? 'abandoned' : input.to, by: input.by, actorId, evidenceRef: input.evidenceRef,
+        to: finished ? 'abandoned' : input.to, by: finished ? 'engine' : input.by, actorId, evidenceRef: finished ? deliveryId : input.evidenceRef,
         reason: finished ? 'the work it was for is finished' : input.to === 'abandoned' ? 'the request it was for was called off' : 'the request it was for ran out of time',
       });
     }
