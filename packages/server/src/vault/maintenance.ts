@@ -194,10 +194,6 @@ const PROCESSING_GROWTH_FACTOR = 1.5;
 // of its own.
 const MAX_MESSAGE_CHARS = 1500;
 
-// Per-archive char cap: past it the head and tail are kept and the middle elided (decisions live in the
-// bookends).
-const MAX_ARCHIVE_BODY_CHARS = 8000;
-
 // Hard ceiling: raw archive text never exceeds 35% of the model's window, leaving the rest for the system
 // prompt, tools and tool-call accumulation.
 const BATCH_BUDGET_CAP_RATIO = 0.35;
@@ -237,6 +233,7 @@ function truncateMessageContent(content: string): string {
 }
 
 interface ParsedArchiveMessage {
+  id?: string;
   role: string;
   content: string;
   createdAt?: string;
@@ -313,24 +310,24 @@ ${fenceExternal('archive', `the conversation archive ${conv.id}`, body)}
 === END ARCHIVE${partTag} ===`;
 }
 
-function formatArchive(conv: VaultConversation): string | null {
-  const raw = parseArchiveMessages(conv);
-  if (!raw) return null;
-  const messages = preprocessMessages(raw);
-  if (messages.length === 0) return null;
-  let body = messages.map(formatArchiveMessage).join('\n\n');
-
-  // Per-archive hard cap: past MAX_ARCHIVE_BODY_CHARS keep the head (what the user wanted) and the tail
-  // (what was delivered) and elide the middle.
-  if (body.length > MAX_ARCHIVE_BODY_CHARS) {
-    const half = Math.floor(MAX_ARCHIVE_BODY_CHARS / 2);
-    const head = body.slice(0, half);
-    const tail = body.slice(-half);
-    const elided = body.length - head.length - tail.length;
-    body = `${head}\n\n…[mid-archive elided: ${elided} chars of exploration/process between the bookends]…\n\n${tail}`;
+/** The whole conversation in time order: a leaf summary once for the messages it covers, then each message no
+ *  leaf covers (a reset tail) preprocessed as raw lines. */
+function archiveItems(conv: VaultConversation): string[] {
+  const raw = parseArchiveMessages(conv) ?? [];
+  const leafOf = new Map((getDb().prepare(
+    `SELECT sm.message_id AS mid, s.id, s.content, s.earliest_at, s.latest_at FROM summary_messages sm JOIN summaries s ON s.id = sm.summary_id
+      WHERE s.depth = 0 AND sm.message_id IN (SELECT value FROM json_each(?))`,
+  ).all(JSON.stringify(raw.map((m) => m.id ?? ''))) as Array<{ mid: string; id: string; content: string; earliest_at: string; latest_at: string }>)
+    .map((r) => [r.mid, r]));
+  const told = new Set<string>();
+  const items: string[] = [];
+  for (const m of raw) {
+    const leaf = m.id ? leafOf.get(m.id) : undefined;
+    if (leaf && !told.has(leaf.id)) items.push(`[SUMMARY ${leaf.earliest_at} to ${leaf.latest_at}] ${leaf.content}`);
+    if (leaf) { told.add(leaf.id); continue; }
+    items.push(...preprocessMessages([m]).map(formatArchiveMessage));
   }
-
-  return wrapArchive(conv, body);
+  return items;
 }
 
 // Triviality check: returns a reason when an archive can be skipped without calling the Dreamer, else null.
@@ -361,13 +358,9 @@ function classifyTrivial(conv: VaultConversation): string | null {
   return null;
 }
 
-// Splits an oversized archive into parts at message boundaries; each part carries the archive header so the
+// Splits an oversized archive into parts at item boundaries; each part carries the archive header so the
 // Dreamer knows it is a continuation. The caller maps the same archive ID to all parts.
-function splitArchive(conv: VaultConversation, perBatchBudget: number): Array<{ text: string }> {
-  const messages = parseArchiveMessages(conv);
-  if (!messages || messages.length === 0) return [];
-
-  const formatted = messages.map(formatArchiveMessage);
+function splitArchive(conv: VaultConversation, formatted: string[], perBatchBudget: number): Array<{ text: string }> {
   const parts: Array<{ text: string }> = [];
 
   let currentMsgs: string[] = [];
@@ -448,17 +441,16 @@ function batchArchives(unprocessed: VaultConversation[], contextWindow: number):
   };
 
   for (const conv of unprocessed) {
-    const formatted = formatArchive(conv);
-    if (!formatted) continue;
-
+    const items = archiveItems(conv);
+    if (items.length === 0) continue;
+    const formatted = wrapArchive(conv, items.join('\n\n'));
     const archiveTokens = estimateTokens(formatted);
 
-    // An oversized archive is split at message boundaries (nothing is truncated) and spread across Dreamer
-    // cycles.
+    // An oversized archive is split at item boundaries (nothing is cut) and spread across Dreamer cycles.
     if (archiveTokens > budgetTokens) {
       flush();
 
-      const parts = splitArchive(conv, budgetTokens);
+      const parts = splitArchive(conv, items, budgetTokens);
       if (parts.length === 0) continue;
 
       logger.warn('Archive too large for single batch, splitting', {
