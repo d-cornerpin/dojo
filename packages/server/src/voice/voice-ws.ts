@@ -1252,8 +1252,8 @@ function startCloudTtsBurst(session: VoiceSession, settings: VoiceSettings, init
     logger.warn('Cloud TTS failed mid-reply, continuing in the local voice', { error: err.message }, session.agentId);
     const replay: WsEvent[] = finishing
       ? [{ type: 'agent:status', agentId: session.agentId, status: 'idle' }]
-      : bubbleDoneSeen && toolsInFlight === 0
-        ? [{ type: 'chat:chunk', agentId: session.agentId, messageId: session.activeTts?.bubble ?? '', content: '', done: true }] : [];
+      : [{ type: 'chat:chunk', agentId: session.agentId, messageId: session.activeTts?.bubble ?? '', content: '',
+        done: bubbleDoneSeen && toolsInFlight === 0 }];   // a chunk not done only names the bubble for the local burst
     startTtsForAgent(session, unsaid || undefined, { forceLocal: true, replayEvents: replay });
   };
   hume.onDrop = hume.onError;
