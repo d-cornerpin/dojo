@@ -18,16 +18,16 @@ export function authorizeNetDomain(grant: Grant, domain: string): Verdict {
   const verdict = evaluateRules(grant, 'net', (pattern) => matchDomainPattern(pattern, domain));
   if (verdict.decided && verdict.allowed) return allow(verdict.pattern);
   if (verdict.decided && !verdict.allowed) {
-    return deny('ladder-parity', verdict.pattern, `Network access not allowed for domain: ${domain}`);
+    return deny(verdict.pattern, `Network access not allowed for domain: ${domain}`);
   }
   const configured = grant.manifest.network_domains;
   if (configured === 'none') {
-    return deny('ladder-parity', 'network-none', 'Network access is not permitted for this agent');
+    return deny('network-none', 'Network access is not permitted for this agent');
   }
   if (Array.isArray(configured)) {
-    return deny('ladder-parity', 'no-domain-grant', `Network access not allowed for domain: ${domain}`);
+    return deny('no-domain-grant', `Network access not allowed for domain: ${domain}`);
   }
-  return deny('ladder-parity', 'network-unconfigured', 'Network access not configured');
+  return deny('network-unconfigured', 'Network access not configured');
 }
 
 /** The net authorizer: the manifest half, then the public-internet half. */
@@ -37,7 +37,6 @@ export async function authorizeNet(grant: Grant, resource: ResolvedUrl): Promise
 
   if (resource.protocol !== 'http:' && resource.protocol !== 'https:') {
     return deny(
-      'ladder-parity',
       'net-guard:scheme',
       `Blocked: outbound web tools only speak http and https, not "${resource.protocol}" (${resource.raw}).`,
       `[BLOCKED] Blocked: outbound web tools only speak http and https, not "${resource.protocol}" (${resource.raw}).`,
@@ -51,7 +50,6 @@ export async function authorizeNet(grant: Grant, resource: ResolvedUrl): Promise
   const literalClass = privateAddressClass(resource.hostname);
   if (literalClass && literalClass !== 'not an IP address') {
     return deny(
-      'ladder-parity',
       'net-guard:private-address',
       `Blocked: ${resource.raw} points at ${resource.hostname}, which is a ${literalClass} address. Outbound web tools may only reach public internet addresses.`,
       `[BLOCKED] Blocked: ${resource.raw} points at ${resource.hostname}, which is a ${literalClass} address. Outbound web tools may only reach public internet addresses.`,
@@ -62,7 +60,7 @@ export async function authorizeNet(grant: Grant, resource: ResolvedUrl): Promise
     await assertPublicHttpTarget(resource.href);
   } catch (err) {
     if (err instanceof NetGuardError) {
-      return deny('ladder-parity', 'net-guard:private-address', err.message, `[BLOCKED] ${err.message}`);
+      return deny('net-guard:private-address', err.message, `[BLOCKED] ${err.message}`);
     }
     // A genuine DNS failure: nothing was reached; the egress guard gives the friendly message.
     logger.info('net broker deferring an unresolved target to the egress guard', {
