@@ -4,10 +4,9 @@ import { getDb } from '../db/connection.js';
 import { TECHNIQUE_FRESH_SENTINEL } from '@dojo/shared';
 import { createLogger } from '../logger.js';
 import { isPrimaryAgent } from '../config/platform.js';
-import { createEntry, recordVaultUse, semanticSearch, findNearDuplicateEntry, markObsolete, getEntry, updateEntry, isOverEntryLimit, AGENT_ENTRY_CUT_NOTE, listEntriesBounded, lastSemanticSearchWindow, formatCitationSuffix, resolveRecallScope, OWNER_VAULT_AGENT_ID } from './store.js';
+import { createEntry, recordVaultUse, semanticSearch, findNearDuplicateEntry, markObsolete, getEntry, updateEntry, isOverEntryLimit, AGENT_ENTRY_CUT_NOTE, listEntriesBounded, lastSemanticSearchWindow, formatCitationSuffix, resolveRecallScope, OWNER_VAULT_AGENT_ID, refuseCredentialContent, CredentialContentError } from './store.js';
 import { searchUnfiledArchives, UNFILED_ARCHIVE_LABEL, type UnfiledArchiveSnippet } from './retrieval.js';
 import { isObligationNote, obligationTags } from '../work/obligation-memory.js';
-import { detectCredentialContent } from './credential-gate.js';
 
 /** The kinds a saved fact may have. The agent tool and the dashboard check against this one list. */
 export const VAULT_ENTRY_TYPES: readonly string[] = ['fact', 'preference', 'decision', 'procedure', 'relationship', 'event', 'note'];
@@ -164,18 +163,7 @@ export async function executeVaultRemember(
     );
   }
 
-  const credentialPattern = detectCredentialContent(content);
-  if (credentialPattern) {
-    return (
-      `Refused: this content looks like it contains a credential (matched pattern: ${credentialPattern}). ` +
-      `Credentials, API keys, tokens, passwords, and other authentication material do NOT belong in the vault. ` +
-      `Use credential_add(service_name, credentials, description) instead, values are encrypted at rest, never decay, ` +
-      `never appear in vault_search or Dreamer summaries, and are read on-demand at API-call time via credential_get. ` +
-      `If you are saving a NOTE about a credential (e.g. "user prefers OAuth over PATs for GitHub"), rephrase to remove the ` +
-      `credential-shaped substring and try again. ` +
-      `Do not report this as saved or stored; nothing was written.`
-    );
-  }
+  try { refuseCredentialContent(content); } catch (err) { return (err as Error).message; }   // before any model reads it
 
   // Refuse obligations: a promise is kept or dropped, and `work(kind='commitment')` is the ledger that knows.
   // Frozen in the vault it would be recalled as still owed, and recall keeps it alive (hygiene arms are keyed
@@ -435,7 +423,7 @@ export async function executeVaultUpdate(
   }
 
   const cutNote = isOverEntryLimit(newContent) ? `\n${AGENT_ENTRY_CUT_NOTE}` : '';
-  const updated = updateEntry(entryId, { content: newContent });
+  let updated; try { updated = updateEntry(entryId, { content: newContent }); } catch (err) { if (err instanceof CredentialContentError) return err.message; throw err; }
   if (!updated) return `Error: Failed to update vault entry "${entryId}".`;
 
   logger.info('Vault entry updated', { id: entryId, reason, agentId });
