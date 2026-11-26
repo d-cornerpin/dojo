@@ -439,7 +439,7 @@ function undeliveredReply(ask: AskRow, turnNumber: number | null, atVerdict: boo
   return (getDb().prepare(
     `SELECT id, outcome, detail FROM deliveries
       WHERE agent_id = ? AND turn_number = ? AND conversation_id = ? AND tool NOT IN (${excluded.map(() => '?').join(', ')})
-        AND ((outcome = 'failed' AND payload_json IS NOT NULL) OR outcome = 'held')
+        AND ((outcome = 'failed' AND payload_json IS NOT NULL) OR (outcome = 'held' AND channel NOT IN ('phone', 'voice')))
       ORDER BY rowid DESC LIMIT 1`,
   ).get(ask.agent_id, turnNumber, ask.conversation_id, ...excluded) as { id: string; outcome: string; detail: string | null } | undefined) ?? null;
 }
