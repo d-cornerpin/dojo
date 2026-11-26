@@ -176,3 +176,19 @@ test('superseded bytes a later tag shipped again fail and name that tag', () => 
     assert.match(r.stderr, /001_released\.sql differs .*released in v1\.0\.2\b/);
   } finally { fs.rmSync(repo.root, { recursive: true, force: true }); }
 });
+
+test('a released migration deleted from the tree is caught, committed or not', () => {
+  const repo = scratchRepo();
+  try {
+    fs.rmSync(path.join(repo.root, DIR, '001_released.sql'));
+    const unstaged = repo.run();
+    assert.equal(unstaged.status, 1, unstaged.stdout + unstaged.stderr);
+    assert.match(unstaged.stderr, /001_released\.sql shipped at v1\.0\.0 and is GONE/);
+    repo.git('rm', '-q', '--cached', path.join(DIR, '001_released.sql'));
+    const staged = repo.run();
+    assert.equal(staged.status, 1, staged.stdout + staged.stderr);
+    repo.commit('delete a released migration');
+    const committed = repo.run();
+    assert.equal(committed.status, 1, committed.stdout + committed.stderr);
+  } finally { fs.rmSync(repo.root, { recursive: true, force: true }); }
+});
