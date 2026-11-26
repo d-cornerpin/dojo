@@ -104,6 +104,6 @@ describe('CONTROL: a pinned agent keeps its words', () => {
   it('the card, the notice and the text still say to pick a bigger model or fewer tools', () => {
     expect(cardFor('a-pinned')).toMatch(/point it at a model with a bigger context window/);
     expect(noFitOwnerWords('a-pinned')).toMatch(/Pick a bigger model for this agent/);
-    expect(wordsOf('nofit:a-pinned')).toMatch(/detail page/);
+    expect(wordsOf('nofit:a-pinned')).toMatch(/On the Agents page, open/);
   });
 });

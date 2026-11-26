@@ -490,7 +490,7 @@ const statusOf = (id: string): string => (db().prepare('SELECT status FROM agent
 const texts = (): string[] => sendAlertSpy.mock.calls.map((c) => c[0] as string);
 
 const NO_FIT_WORDS = 'Dock Desk can\'t run: none of its models can hold its instructions and tools. '
-  + 'Pick a bigger model for it on its detail page, or give it fewer tools, and it will answer your message.';
+  + 'On the Agents page, open Dock Desk and pick a bigger model for it, or give it fewer tools, and it will answer your message.';
 
 /** The warning shape: the day climbed to 99.5% (the crossing alert was only a warning), then the wall stopped the agent. */
 const gradual = (): void => budget(1.00, 0.995);
