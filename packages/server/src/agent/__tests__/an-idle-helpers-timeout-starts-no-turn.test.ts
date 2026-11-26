@@ -41,7 +41,14 @@ describe("an idle helper's timeout starts no turn", () => {
     mockDb.current!.prepare("UPDATE agents SET status = 'error' WHERE id = 'agent-helper'").run();
     fireSpawnTimeoutDecision('agent-helper');
     fireSpawnTimeoutDecision('agent-helper');
-    expect(notices('agent-main')[0]).toContain('is still working');
+    expect(notices('agent-main')[0]).toContain('is in error');
+    expect(handleMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('a paused helper is named paused, and still wakes its creator once', () => {
+    mockDb.current!.prepare("UPDATE agents SET status = 'paused' WHERE id = 'agent-helper'").run();
+    fireSpawnTimeoutDecision('agent-helper');
+    expect(notices('agent-main')[0]).toContain('is paused');
     expect(handleMessage).toHaveBeenCalledTimes(1);
   });
 });

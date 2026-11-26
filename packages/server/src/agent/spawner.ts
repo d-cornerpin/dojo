@@ -671,6 +671,11 @@ export function extendAgentTimeout(agentId: string, newTimeoutAtIso: string): vo
 // once to the primary so the owner hears about it in-voice. Never auto-kill.
 const SPAWN_TIMEOUT_UNDECIDED_GRACE_MS = 15 * 60 * 1000;
 
+/** A helper's state in plain words for the time-out notices. */
+function helperStateWords(status: string, busy: boolean): string {
+  return status === 'error' ? 'is in error' : status === 'paused' ? 'is paused' : busy ? 'is still working' : 'is idle';
+}
+
 /**
  * The timeout fired: request the creator's decision. Idempotent (guards on
  * timeout_decision_pending) so the in-memory timer, the 30s DB sweep, and the boot re-arm all reach
@@ -719,7 +724,7 @@ export function fireSpawnTimeoutDecision(agentId: string): void {
 
   const chosenPhrase = chosenMinutes ? `${chosenMinutes}-minute ` : '';
   const elapsedPhrase = elapsedMinutes ? ` after about ${elapsedMinutes} min` : '';
-  const brief = `Sub-agent "${agent.name}" (id ${agentId.slice(0, 8)}) reached its ${chosenPhrase}timeout${elapsedPhrase} and ${busy ? 'is still working' : 'is idle'}; ${taskLine}. You created it, so the call is yours: spawn_timeout_decision(agent_id="${agentId}", action="extend", extend_minutes=<n>) to give it more time, or action="terminate" to let it stop. It stays until you decide.`;
+  const brief = `Sub-agent "${agent.name}" (id ${agentId.slice(0, 8)}) reached its ${chosenPhrase}timeout${elapsedPhrase} and ${helperStateWords(agent.status, busy)}; ${taskLine}. You created it, so the call is yours: spawn_timeout_decision(agent_id="${agentId}", action="extend", extend_minutes=<n>) to give it more time, or action="terminate" to let it stop. It stays until you decide.`;
 
   postAgentNotice({
     toAgentId: recipientId,
@@ -765,7 +770,7 @@ export function fireSpawnTimeoutUndecided(agentId: string): void {
     fromName: 'Spawn control',
     selfIntro: false,
     intent: 'spawn_timeout_undecided',
-    brief: `Sub-agent "${agent.name}" (id ${agentId.slice(0, 8)}) passed its timeout about 15 minutes ago and its creator still hasn't decided whether to extend or stop it. It ${workerBusy(agentId, {}) ? 'is still working' : 'is idle'}. Resolve it with spawn_timeout_decision, or the owner can dismiss it from the dashboard.`,
+    brief: `Sub-agent "${agent.name}" (id ${agentId.slice(0, 8)}) passed its timeout about 15 minutes ago and its creator still hasn't decided whether to extend or stop it. It ${helperStateWords(agent.status, workerBusy(agentId, {}))}. Resolve it with spawn_timeout_decision, or the owner can dismiss it from the dashboard.`,
   });
   try {
     getAgentRuntime().handleMessage(primaryId, '[spawn: timeout still undecided]').catch(() => { /* stored, read next turn */ });
