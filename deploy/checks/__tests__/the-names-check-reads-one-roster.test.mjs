@@ -23,6 +23,10 @@ test('a stopped database in a folder named with # and ? gives its roster', () =>
 });
 
 test("the names check's self-test of its roster reads passes", () => {
-  const r = spawnSync(process.execPath, [CHECK, '--self-test'], { encoding: 'utf8' });
-  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
+  // An empty home, so the check never reads a live Dojo's database.
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dojo-names-home-'));
+  try {
+    const r = spawnSync(process.execPath, [CHECK, '--self-test'], { encoding: 'utf8', env: { ...process.env, DOJO_HOME: home } });
+    assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
