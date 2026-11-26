@@ -403,7 +403,7 @@ function alertDbIntegrity(status: string): void {
   log('error', 'Database integrity check FAILED', { status });
   // Recorded whether or not a text can go (the dashboard's health page and history read it).
   recordAlert(`DB integrity: ${status}`);
-  if (sendAlert(state, 'db_integrity', getImessageRecipient(), `Watchdog: Database integrity check failed, ${status}`, sendIMessage)) saveState();
+  if (sendAlert(state, 'db_integrity', getImessageRecipient(), 'Watchdog: Database integrity check failed.', sendIMessage)) saveState();
 }
 
 function checkDatabaseIntegrity(): void {
@@ -446,6 +446,11 @@ function rotateWatchdogLog(): void {
       log('info', 'Watchdog log rotated');
     }
   } catch { /* ignore */ }
+  // launchd holds its output files open, so one over 5 MB is cut in place to its newest 512 KB, never renamed.
+  for (const name of ['platform.stdout.log', 'platform.stderr.log', 'watchdog.stdout.log', 'watchdog.stderr.log']) {
+    const file = path.join(path.dirname(LOG_PATH), name);
+    try { if (fs.statSync(file).size > 5 * 1024 * 1024) fs.writeFileSync(file, fs.readFileSync(file).subarray(-512 * 1024)); } catch { /* missing */ }
+  }
 }
 
 // Quiet health probe (no logging) used as the fallback restart's double-start guard. Separate from

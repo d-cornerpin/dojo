@@ -2112,13 +2112,9 @@ configRouter.put('/settings/:key', async (c) => {
   if (key === 'imessage_enabled') {
     try {
       if (body.value === 'true') {
-        const recipientRow = db
-          .prepare("SELECT value FROM config WHERE key = 'imessage_recipient'")
-          .get() as { value: string } | undefined;
-        if (recipientRow?.value) {
-          const { startIMBridge } = await import('../../services/imessage-bridge.js');
-          startIMBridge(recipientRow.value);
-        }
+        const { startIMBridge, bridgeOwnerAddress } = await import('../../services/imessage-bridge.js');
+        const owner = bridgeOwnerAddress();
+        if (owner) startIMBridge(owner);
       } else {
         const { stopIMBridge } = await import('../../services/imessage-bridge.js');
         stopIMBridge();

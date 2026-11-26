@@ -58,7 +58,7 @@ function skip(gate: ToolGate): GateOutcome {
 }
 
 function denied(rule: string, reason: string, blockedMessage: string | null = null): Verdict {
-  return { allowed: false, basis: 'ladder-parity', rule, reason, blockedMessage };
+  return { allowed: false, rule, reason, blockedMessage };
 }
 
 /** Resource source for a declared effect: `args.<dotted>` walks the argument

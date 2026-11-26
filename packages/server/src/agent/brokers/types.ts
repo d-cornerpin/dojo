@@ -2,9 +2,6 @@
 
 import type { ResolvedPath, ResolvedCommand, ResolvedArgv, ResolvedUrl } from './resolve.js';
 
-/** `ladder-parity`: always enforced; log-only would be the regression. `bypass-hardening`: staged. */
-export type VerdictBasis = 'ladder-parity' | 'bypass-hardening';
-
 export type BrokerEffect =
   | { readonly kind: 'fs_read' | 'fs_write'; readonly resource: ResolvedPath; readonly surface?: 'tool' | 'share' }
   | { readonly kind: 'shell' | 'applescript'; readonly resource: ResolvedCommand }
@@ -16,7 +13,6 @@ export type Verdict =
   | { readonly allowed: true; readonly rule: string }
   | {
       readonly allowed: false;
-      readonly basis: VerdictBasis;
       readonly rule: string;
       /** The agent-facing reason, worded as the guard it replaced worded it. */
       readonly reason: string;
@@ -29,10 +25,9 @@ export function allow(rule: string): Verdict {
 }
 
 export function deny(
-  basis: VerdictBasis,
   rule: string,
   reason: string,
   blockedMessage: string | null = null,
 ): Verdict {
-  return { allowed: false, basis, rule, reason, blockedMessage };
+  return { allowed: false, rule, reason, blockedMessage };
 }

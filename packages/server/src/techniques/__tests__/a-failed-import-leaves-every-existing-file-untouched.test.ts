@@ -1,5 +1,5 @@
 // A failed import never deletes or damages anything it did not create (owner answer 7). Drives the REAL
-// importTechnique with a stub zip (AdmZip drops ".." from real names) through both failure points.
+// importTechnique with a stub zip reader through both failure points.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,21 +11,18 @@ const zipState = vi.hoisted(() => ({ names: [] as string[], withMd: true }));
 vi.mock('../../db/connection.js', () => ({ getDb: () => mockDb.current, getDbPath: () => ':memory:', closeDb: vi.fn() }));
 vi.mock('../../gateway/ws.js', () => ({ broadcast: vi.fn() }));
 vi.mock('../../memory/message-store.js', () => ({ insertMessage: vi.fn() }));
-vi.mock('adm-zip', () => {
-  class FakeZip {
-    getEntry(name: string) {
-      return name === 'manifest.json' ? { getData: () => Buffer.from(JSON.stringify({
-        format: 'dojo-technique', version: 1, exported_at: 'x', placeholders: [],
-        technique: { id: 'imp-id', name: 'Demo', description: null, tags: [], version: 1, author_agent_name: null },
-      })) } : null;
-    }
-    getEntries() {
-      const e = zipState.names.map((n) => ({ isDirectory: false, entryName: n, getData: () => Buffer.from(`PKG:${n}`) }));
-      if (zipState.withMd) e.push({ isDirectory: false, entryName: 'TECHNIQUE.md', getData: () => Buffer.from('# T') });
-      return e;
-    }
-  }
-  return { default: FakeZip };
+vi.mock('unzipper', () => {
+  const file = (p: string, body: string) => ({ type: 'File', path: p, buffer: async () => Buffer.from(body) });
+  const manifest = JSON.stringify({
+    format: 'dojo-technique', version: 1, exported_at: 'x', placeholders: [],
+    technique: { id: 'imp-id', name: 'Demo', description: null, tags: [], version: 1, author_agent_name: null },
+  });
+  const buffer = async () => ({ files: [
+    file('manifest.json', manifest),
+    ...zipState.names.map((n) => file(n, `PKG:${n}`)),
+    ...(zipState.withMd ? [file('TECHNIQUE.md', '# T')] : []),
+  ] });
+  return { default: { Open: { buffer } } };
 });
 
 import { runMigrations } from '../../db/migrations.js';

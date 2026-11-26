@@ -22,14 +22,14 @@ export function authorizeExecShapedCall(grant: Grant, door: ExecDoor, raw: unkno
   if (door === 'proc') {
     const resolved = resolveArgvArg(raw);
     if (!resolved.ok) {
-      return deny('ladder-parity', `exec-shape:${resolved.code}`, resolved.reason);
+      return deny(`exec-shape:${resolved.code}`, resolved.reason);
     }
     const verdict = authorizeArgv(grant, resolved.value, cwd);
     return verdict.allowed ? redirectDojoQuestion(grant.agentId, resolved.value.argv) ?? verdict : verdict;
   }
   const resolved = resolveCommandArg(raw);
   if (!resolved.ok) {
-    return deny('ladder-parity', `shell-shape:${resolved.code}`, resolved.reason);
+    return deny(`shell-shape:${resolved.code}`, resolved.reason);
   }
   const verdict = authorizeProc(grant, resolved.value, cwd);
   // The Dojo database door: asked only of lines the broker allowed, so it can refuse, never permit.

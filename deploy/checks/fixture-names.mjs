@@ -37,14 +37,13 @@ export function loadRegistry(file = REGISTRY_FILE) {
 /** Whole-word, case-insensitive, and an identifier that merely CONTAINS the word (`zergoCount`, `zergo_count`) is not a use. */
 export const wordRe = (word, flags = 'gi') => new RegExp(`(?<![A-Za-z0-9_])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9_])`, flags);
 
-/** The live roster of agent names on this box, or null when there is no database (the gate then falls back to its committed roster). */
-export function readLiveRoster() {
-  const db = path.join(process.env.DOJO_HOME ?? os.homedir(), '.dojo/data/dojo.db');
+/** The live roster of agent names in the database at `db`, or null when there is none (the gate then falls back to its committed roster). */
+export function readLiveRoster(db = path.join(process.env.DOJO_HOME ?? os.homedir(), '.dojo/data/dojo.db')) {
   if (!fs.existsSync(db)) return null;
   // A stopped server leaves a WAL-mode database with no -wal file beside it, and a plain read-only open then cannot start.
   // Open it as an immutable read-only URI in that case; with a -wal file present (server running) keep the normal read-only open.
-  const target = fs.statSync(`${db}-wal`, { throwIfNoEntry: false })?.size ? db : `file:${path.resolve(db)}?mode=ro&immutable=1`;
-  const args = target === db ? ['-readonly', db] : [target];
+  const uri = `file:${path.resolve(db).split('/').map(encodeURIComponent).join('/')}?mode=ro&immutable=1`;
+  const args = fs.statSync(`${db}-wal`, { throwIfNoEntry: false })?.size ? ['-readonly', db] : [uri];
   try {
     return execFileSync('sqlite3', [...args, 'SELECT name FROM agents'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 8 * 1024 * 1024 }).split('\n').map((s) => s.trim()).filter(Boolean);
   } catch (err) {

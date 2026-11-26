@@ -78,7 +78,7 @@ import path from 'node:path';
 import { execFileSync, execSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { checkStandIns, describeCollision } from './fixture-names.mjs';
+import { checkStandIns, describeCollision, readLiveRoster } from './fixture-names.mjs';
 
 const ROOT = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
 const VERBOSE = process.argv.includes('--verbose');
@@ -297,20 +297,11 @@ function readDb(dbPath, sql) {
 }
 
 function liveRoster(dbPath = defaultDbPath()) {
-  // NO DATABASE: fall back to the committed fictional roster rather than to nothing, so the
-  // matching machinery runs in CI. `available` stays FALSE — the run still says out loud that it
-  // could not read a real roster, because a skip must never quietly become silence.
-  if (!fs.existsSync(dbPath)) {
-    return { available: false, source: 'fixture', names: [...FIXTURE_ROSTER], dbPath };
-  }
-  // A database that is THERE but cannot be read is not "no database": falling back would check
-  // invented names while claiming the real roster does not exist. Refuse, and say why.
-  try {
-    const names = readDb(dbPath, 'SELECT name FROM agents').split('\n').map((s) => s.trim()).filter(Boolean);
-    return { available: true, names, dbPath };
-  } catch (err) {
-    throw new Error(`could not read the roster at ${dbPath}: ${err.message}`);
-  }
+  // No database: the committed fictional roster, with `available` false so the run says it read no real one.
+  // A database that is there but cannot be read refuses, naming the path; it never falls back to the fixture.
+  let names;
+  try { names = readLiveRoster(dbPath); } catch (err) { throw new Error(`could not read the roster at ${dbPath}: ${err.message}`); }
+  return names === null ? { available: false, source: 'fixture', names: [...FIXTURE_ROSTER], dbPath } : { available: true, names, dbPath };
 }
 
 // GitHub's own service paths. `github.com/login/device` is the device-flow URL, not a person.
