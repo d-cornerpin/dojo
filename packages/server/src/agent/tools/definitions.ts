@@ -1202,7 +1202,7 @@ export const toolDefinitions: ToolDefinition[] = [
     input_schema: {
       type: 'object',
       properties: {
-        category: { type: 'string', description: 'Category code (e.g., STUCK_AGENT, ORPHANED_TASK)' },
+        category: { type: 'string', description: 'Category code (e.g., STUCK_AGENT, AGENT_ERROR)' },
         description: { type: 'string', description: 'What was done, in plain language' },
         agent_id: { type: 'string', description: 'Which agent was affected (if applicable)' },
         result: { type: 'string', enum: ['success', 'failed', 'partial'], description: 'Outcome of the fix' },
