@@ -38,7 +38,7 @@ interface VoiceSession {
   pcmChunks: Float32Array[];
   pcmSampleRate: number;
   unsubscribeChunk: (() => void) | null;
-  activeTts: { abort: AbortController; messageId: string } | null;
+  activeTts: { abort: AbortController; messageId: string; bubble: string } | null;   // `bubble`: the chat message it speaks now
   splitter: ReturnType<typeof createClauseQueue> | null;
   // Live partials: whisper runs on the in-flight buffer about every second of new audio.
   partialInFlight: boolean;
@@ -178,7 +178,7 @@ function findPhrase(transcript: string, phrase: string): { matched: boolean; rem
 }
 
 const sessions = new Map<WSContext, VoiceSession>();
-// A line held as a working note is never spoken: every burst of that agent is cut (watched from the first session).
+// A line held as a working note is never spoken: a burst speaking it is cut (watched from the first session).
 let heldLineWatch: (() => void) | null = null;
 
 // Push a filler phrase into the agent's active TTS bursts so the user is not left in silence while a
@@ -308,7 +308,7 @@ export function verifyAndOpenVoiceSession(ws: WSContext, url: string): boolean {
     sessions.set(ws, session);
     heldLineWatch ??= onBroadcast((event) => {
       if (event.type !== 'chat:workingnote') return;
-      for (const s of sessions.values()) if (s.agentId === event.agentId && s.activeTts) stopSpeaking(s);
+      for (const s of sessions.values()) if (s.agentId === event.agentId && s.activeTts?.bubble === event.messageId) stopSpeaking(s);
     });
     // Heartbeat every 25s, under typical tunnel and proxy idle timeouts (Cloudflare, nginx's 30s).
     session.pingInterval = setInterval(() => {
@@ -878,7 +878,7 @@ function startTtsForAgent(
 
   const abort = new AbortController();
   const messageId = `tts-${Date.now()}`;
-  session.activeTts = { abort, messageId };
+  session.activeTts = { abort, messageId, bubble: '' };
 
   let started = false;
   // Guards the empty-reply terminal emit: a turn with nothing speakable never starts streaming, so the
@@ -1066,6 +1066,7 @@ function startTtsForAgent(
     if (abort.signal.aborted) return;
     if (event.type === 'chat:chunk') {
       if (event.agentId !== session.agentId) return;
+      if (session.activeTts) session.activeTts.bubble = event.messageId;
       // New content is activity: cancel any pending close until the next done.
       cancelQuietTimer();
       if (event.content) {
@@ -1163,7 +1164,7 @@ function startTtsForAgent(
 function startCloudTtsBurst(session: VoiceSession, settings: VoiceSettings, initialContent?: string): void {
   const abort = new AbortController();
   const messageId = `tts-cloud-${Date.now()}`;
-  session.activeTts = { abort, messageId };
+  session.activeTts = { abort, messageId, bubble: '' };
 
   const sanitizer = new StreamingSpeechBuffer();
   const cueExtractor = createCueExtractor();
@@ -1224,7 +1225,6 @@ function startCloudTtsBurst(session: VoiceSession, settings: VoiceSettings, init
   let toolsInFlight = 0;
   let bubbleDoneSeen = false;
   let finishing = false;
-  let lastMessageId = '';
   let bracketPending = '';
   // The setup after open is synchronous; a failure inside it waits until every pushed text and buffered
   // event is accounted for, then takes the normal path below.
@@ -1253,7 +1253,7 @@ function startCloudTtsBurst(session: VoiceSession, settings: VoiceSettings, init
     const replay: WsEvent[] = finishing
       ? [{ type: 'agent:status', agentId: session.agentId, status: 'idle' }]
       : bubbleDoneSeen && toolsInFlight === 0
-        ? [{ type: 'chat:chunk', agentId: session.agentId, messageId: lastMessageId, content: '', done: true }] : [];
+        ? [{ type: 'chat:chunk', agentId: session.agentId, messageId: session.activeTts?.bubble ?? '', content: '', done: true }] : [];
     startTtsForAgent(session, unsaid || undefined, { forceLocal: true, replayEvents: replay });
   };
   hume.onDrop = hume.onError;
@@ -1404,7 +1404,7 @@ function startCloudTtsBurst(session: VoiceSession, settings: VoiceSettings, init
       if (event.type === 'chat:chunk') {
         if (event.agentId !== session.agentId) return;
         cancelQuietTimer();
-        lastMessageId = event.messageId;
+        if (session.activeTts) session.activeTts.bubble = event.messageId;
         if (event.content) {
           bubbleChars += event.content.length;
           bubbleDoneSeen = false;
@@ -1488,14 +1488,13 @@ function subscribeProactiveWatcher(session: VoiceSession): () => void {
     if (event.agentId !== session.agentId) return;
     if (!event.content) return;        // ignore done-only / empty events
     if (session.activeTts) return;     // burst in flight; its listener handles it
-    unsubscribe();
-    if (session.unsubscribeProactive === unsubscribe) {
-      session.unsubscribeProactive = null;
-    }
+    unsubscribe();   // the burst's start clears the session's watcher
     logger.info('Voice TTS: starting burst for a spoken turn', {
       agentId: session.agentId, chars: event.content.length,
     });
     startTtsForAgent(session, event.content);
+    const tts = (session as VoiceSession).activeTts;   // the burst just started speaks this bubble
+    if (tts) tts.bubble = event.messageId;
   });
   return unsubscribe;
 }
