@@ -41,9 +41,9 @@ function runBounded(script: string, idleMs: number, ceilingMs = 60_000) {
 }
 
 describe('§1 a slow-but-talking transfer survives its window', () => {
-  it('THE RED: a 3-second job under a 1-second idle bound completes — the download is not killed', async () => {
+  it('THE RED: a 2-second job under a 1-second idle bound completes: the download is not killed', async () => {
     // Twenty chunks a tenth of a second apart: TOTAL ~2s against a 1,000ms bound. This is the download's
-    // shape in miniature — every gap is well inside the bound, the total is a multiple of it. The
+    // shape in miniature: every gap is well inside the bound, the total is a multiple of it. The
     // flat clock killed exactly this.
     const { stdout } = await runBounded(
       'for i in $(seq 1 20); do echo "received chunk $i"; sleep 0.1; done',
