@@ -20,6 +20,7 @@ import { recordServingTurnByRowid } from '../memory/message-store.js';
 // file through its own graph, so importing it from there could read it before it is initialized.
 import { START_ACK_ORIGIN_INTENT } from '../memory/origin-intents.js';
 import { afterCommit } from '../db/unit.js';
+import { relayPiecesWhole } from '../agent/a2a-transport.js';
 import { broadcast } from '../gateway/ws.js';
 import { announceAgentLiveWork, serveLater } from '../agent/v2/serve-later.js';
 import { recordFloorGhost } from '../agent/v2/floor-ghost.js';
@@ -353,8 +354,7 @@ function standDownReServe(
   // A helper's answer is owed: the Dojo sends the pieces itself, once, instead of the card; to a peer box, never to a mail sender.
   if ((joinState(ask.id)?.landed ?? 0) > 0 && (ctx.peerBox || !ctx.silenceAllowed)) {
     const putBack = newestPutBack(ask.id);
-    afterCommit(() => void import('../agent/a2a-transport.js').then((m) => m.relayPiecesWhole(ask.id, putBack?.kind ?? 'compile', putBack?.evidence ?? null))
-      .catch((err: unknown) => logger.warn('the stood-down request\'s pieces were not relayed', { workId: ask.id, error: String(err) })));
+    relayPiecesWhole(ask.id, putBack?.kind ?? 'compile', putBack?.evidence ?? null);
   } else if (!ctx.silenceAllowed) tellOwnerStoodDown(ask, ctx.turnNumber, spent + 1, atBound, cause === 'silence' && ctx.forcedEmpty ? 'asked' : cause);
   // `warn`: the bound working, not a fault, but a person is unanswered; never quieter than `reServesSpent`'s fault path.
   logger.warn('ask re-serve bound reached: the agent did not answer within its serve budget, so the ask is now HELD owed and will stop being re-served', {
