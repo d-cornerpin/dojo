@@ -10,6 +10,7 @@ import {
   isOverEntryLimit,
   ownerEntryTooLongMessage,
   updateEntry,
+  CredentialContentError,
   markObsolete,
   deleteEntry,
   getVaultStats,
@@ -54,13 +55,8 @@ vaultRouter.put('/entries/:id', async (c) => {
   if (typeof body.content === 'string' && isOverEntryLimit(body.content)) {
     return c.json({ ok: false, error: ownerEntryTooLongMessage(body.content) }, 400);
   }
-  const updated = updateEntry(c.req.param('id'), {
-    content: body.content,
-    tags: body.tags,
-    isPinned: body.pin,
-    isPermanent: body.permanent,
-    confidence: body.confidence,
-  });
+  let updated; try { updated = updateEntry(c.req.param('id'), { content: body.content, tags: body.tags, isPinned: body.pin, isPermanent: body.permanent, confidence: body.confidence }); }
+  catch (err) { if (err instanceof CredentialContentError) return c.json({ ok: false, error: err.message }, 400); throw err; }
   if (!updated) return c.json({ ok: false, error: 'Entry not found' }, 404);
   return c.json({ ok: true, data: updated });
 });
