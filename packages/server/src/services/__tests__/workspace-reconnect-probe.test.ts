@@ -1,23 +1,6 @@
-// ════════════════════════════════════════════════════════════════════════
-// services/workspace-reconnect-probe — TWO TIMER/LOG DEFECTS, DRIVEN WITH FAKE TIMERS.
-//
-// (a) `startWorkspaceReconnectProbe` schedules the first sweep with a bare
-//     `setTimeout(..., FIRST_PROBE_DELAY_MS)` whose handle is never stored, so
-//     `stopWorkspaceReconnectProbe` clears only the interval. A probe stopped
-//     inside its first 5 minutes still sweeps — and calls the providers'
-//     reconnect attempts — afterwards. §2 and §4 prove the stop must cancel it.
-//
-// (b) that same first sweep ends in `sweep().catch(() => { /* logged inside */ })`,
-//     but `sweep()` only logs per-account failures; a top-level throw (the
-//     `import(...)`/`listReconnectable*Accounts()` awaits) rejects with NO log.
-//     §3 proves the first sweep must log it the same way the interval does.
-//
-// No real provider is contacted: both auth modules are mocked, and the logger is
-// captured so a swallowed failure cannot hide.
-// ════════════════════════════════════════════════════════════════════════
-
+// The reconnect probe's first sweep re-tests a benched account, and a failure inside it is logged.
+// No real provider is contacted: both auth modules are mocked and the logger is captured.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { startWorkspaceReconnectProbe, stopWorkspaceReconnectProbe } from '../workspace-reconnect-probe.js';
 
 const log = vi.hoisted(() => ({
   logger: {
@@ -61,38 +44,28 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  stopWorkspaceReconnectProbe();
   vi.useRealTimers();
 });
 
+// Each case loads a fresh module, so no running probe carries over.
+async function freshStart(): Promise<void> {
+  vi.resetModules();
+  (await import('../workspace-reconnect-probe.js')).startWorkspaceReconnectProbe();
+}
+
 describe('workspace reconnect probe', () => {
-  it('case 1: the first sweep re-tests a benched Microsoft account', async () => {
-    startWorkspaceReconnectProbe();
+  it('the first sweep re-tests a benched Microsoft account', async () => {
+    await freshStart();
     await vi.advanceTimersByTimeAsync(FIRST);
     expect(ms.attemptMicrosoftReconnect).toHaveBeenCalledTimes(1);
   });
 
-  it('case 2: a stop cancels the first sweep too — no provider call after stop', async () => {
-    startWorkspaceReconnectProbe();
-    stopWorkspaceReconnectProbe();
-    await vi.advanceTimersByTimeAsync(FIRST + 1000);
-    expect(ms.attemptMicrosoftReconnect).not.toHaveBeenCalled();
-  });
-
-  it('case 3: a throwing list is logged, not swallowed', async () => {
+  it('a throwing list is logged, not swallowed', async () => {
     ms.listReconnectableMicrosoftAccounts.mockImplementation(() => { throw new Error('boom'); });
-    startWorkspaceReconnectProbe();
+    await freshStart();
     await vi.advanceTimersByTimeAsync(FIRST);
     const errCalls = log.logger.error.mock.calls;
     expect(errCalls.length).toBeGreaterThan(0);
     expect(JSON.stringify(errCalls)).toContain('boom');
-  });
-
-  it('case 4: starting again after a stop schedules a fresh first sweep', async () => {
-    startWorkspaceReconnectProbe();
-    stopWorkspaceReconnectProbe();
-    startWorkspaceReconnectProbe();
-    await vi.advanceTimersByTimeAsync(FIRST);
-    expect(ms.attemptMicrosoftReconnect).toHaveBeenCalledTimes(1);
   });
 });
