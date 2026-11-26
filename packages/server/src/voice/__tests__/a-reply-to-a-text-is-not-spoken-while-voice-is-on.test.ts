@@ -4,51 +4,28 @@
 // stored request.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
-import type { WsEvent } from '@dojo/shared';
 
-const bus = new Set<(e: WsEvent) => void>();
-const emit = (e: WsEvent): void => { for (const h of [...bus]) h(e); };
-const spoken: string[] = [];
 const mockDb: { current: Database.Database | null } = { current: null };
-
 vi.mock('hume', () => ({ HumeClient: class {} }));
-vi.mock('../hume-engine.js', () => ({ isHumeConfigured: () => false, HumeStreamSession: class {} }));
-vi.mock('../tts-service.js', async (orig) => ({
-  ...(await orig<typeof import('../tts-service.js')>()),
-  loadKokoro: async () => ({}),
-  isKokoroLoaded: () => true,
-  async* synthesizeClauseStream(queue: AsyncIterable<string>) {
-    for await (const c of queue) { spoken.push(c); yield { text: c, pcm: new Float32Array(4), sampleRate: 24000 }; }
-  },
-}));
-vi.mock('../stt-service.js', () => ({
-  transcribeBuffer: async () => ({ text: '', durationMs: 1 }), ensureSttReady: async () => {}, DEFAULT_STT_MODEL_KEY: 'moonshine-base',
-  parseSttModelKey: () => ({ kind: 'moonshine' }), pcmFloatToWav: () => Buffer.from('wav'),
-}));
-vi.mock('../smart-turn.js', () => ({ predictTurnComplete: async () => null, TURN_COMPLETE_THRESHOLD: 0.5, warmUpSmartTurn: async () => {} }));
+vi.mock('../hume-engine.js', async () => (await import('./helpers/voice-world.js')).humeEngineMock());
+vi.mock('../tts-service.js', async (orig) => (await import('./helpers/voice-world.js')).ttsMock(await orig()));
+vi.mock('../stt-service.js', async () => (await import('./helpers/voice-world.js')).sttMock());
+vi.mock('../smart-turn.js', async () => (await import('./helpers/voice-world.js')).smartTurnMock());
 vi.mock('../custom-voices.js', () => ({ checkCustomVoiceUsable: () => ({ ok: true }) }));
+vi.mock('../../gateway/ws.js', async () => (await import('./helpers/voice-world.js')).wsMock());
+vi.mock('../../config/loader.js', async (orig) => ({ ...(await orig<object>()), getJwtSecret: () => 'secret' }));
 vi.mock('../../agent/runtime.js', () => ({ preemptAgentForUrgentMessage: () => {} }));
-vi.mock('../../gateway/ws.js', () => ({
-  broadcast: (e: WsEvent) => emit(e),
-  onBroadcast: (h: (e: WsEvent) => void) => { bus.add(h); return () => { bus.delete(h); }; },
-  stampPersistedRow: (e: unknown) => e,
-}));
 vi.mock('../../gateway/routes/chat.js', () => ({ submitUserMessage: vi.fn() }));
-vi.mock('../../config/loader.js', () => ({ getJwtSecret: () => 'secret' }));
 vi.mock('../../agent/v2/outbound.js', () => ({ recordAtDoor: () => ({}), recordedId: () => '' }));
 vi.mock('../../db/connection.js', () => ({ getDb: () => mockDb.current!, closeDb: vi.fn(), getDbPath: () => ':memory:' }));
-vi.mock('../../logger.js', () => {
-  const noop = (): void => {};
-  return { createLogger: () => ({ debug: noop, info: noop, warn: noop, error: noop }) };
-});
+vi.mock('../../logger.js', () => ({ createLogger: () => ({ debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }) }));
 
-const jwt = (await import('jsonwebtoken')).default;
 const { runMigrations } = await import('../../db/migrations.js');
 const { openTurnContext, endTurnContext } = await import('../../agent/turn-context.js');
 const { engineEventRoot } = await import('../../agent/v2/work-lineage.js');
-const { verifyAndOpenVoiceSession, closeVoiceSession } = await import('../voice-ws.js');
+const { closeVoiceSession } = await import('../voice-ws.js');
+const { emit, openVoice, spoken, ws } = await import('./helpers/voice-world.js');
 
-const ws = { send: () => {}, close: () => {} };
 let n = 0;
 
 /** An owner message as its channel stores it. */
@@ -63,11 +40,11 @@ function asked(agentId: string, channel: string): string {
 /** One turn of `agentId` rooted as preflight roots it, replying with `text`; resolves with what was read aloud. */
 async function turnReplies(agentId: string, root: { kind: 'ask' | 'engine'; id: string; sourceMessageId: string | null }, text: string): Promise<string[]> {
   spoken.length = 0;
-  verifyAndOpenVoiceSession(ws as never, `/voice?token=${jwt.sign({ userId: 'u1' }, 'secret')}&agentId=${agentId}`);
+  await openVoice(agentId);
   const bag = openTurnContext(agentId);
   bag.root = root;
   emit({ type: 'chat:chunk', agentId, messageId: `r${n}`, content: text, done: true });
-  emit({ type: 'agent:status', agentId, status: 'idle' } as WsEvent);
+  emit({ type: 'agent:status', agentId, status: 'idle' } as never);
   endTurnContext(agentId);
   await new Promise((r) => setTimeout(r, 30));
   closeVoiceSession(ws as never);

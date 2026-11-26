@@ -139,6 +139,7 @@ describe('t159 I: the assigned ask is served like the owner\'s message', () => {
     const bag = openTurnContext(AGENT);
     expect(servedAssignMessageIds(AGENT), 'a turn of no a2a kind').toEqual([]);
     bag.kind = 'a2a';
+    mockDb.current!.prepare("INSERT INTO turns (agent_id, turn_number, started_at, answered, pickup_seq) SELECT ?, 3, datetime('now'), 0, MAX(seq) FROM messages").run(AGENT);
     bag.servedRequest = agentRequests(AGENT)[0] ?? null;
     expect(servedAssignMessageIds(AGENT)).toEqual(['assign-row']);
     expect(servedOwnerMessageIds(AGENT), 'the owner\'s served ids — what a park carries — are untouched').toEqual([]);

@@ -35,8 +35,9 @@ vi.mock('../../../../services/image-gen-model.js', () => ({
   getEffectiveImageGenModel: () => ({ modelId: 'm-stand', providerId: 'fake-provider', apiModelId: 'x', source: 'failover' }),
 }));
 vi.mock('../../../../services/presence.js', () => ({ getPresence: () => hoisted.presence }));
+vi.mock('../../../../services/media-delivery.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()),
+  iMessageAddressOf: () => (hoisted.recipient ? { channel: 'imessage', to: hoisted.recipient } : null) }));
 vi.mock('../../../../services/imessage-bridge.js', () => ({
-  getTurnScopedImRecipient: () => hoisted.recipient,
   sendIMessageWithAttachment: vi.fn(async () => true),
   sendIMessage: vi.fn(async () => null),
   getDefaultSender: () => null,

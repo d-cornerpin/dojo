@@ -127,7 +127,7 @@ export async function finalizeTurnRecord(
         const { rowid } = claimedEngineEvent;
         if (exitReason === 'stop') {
           sweepByRowid({ rowid, agentId });
-        } else if ((turnCtx.abortHandBack || cause === 'cut') && state.nonIdempotentCallsThisTurn === 0
+        } else if ((turnCtx.abortHandBack || cause === 'cut' || cause === 'wait') && state.nonIdempotentCallsThisTurn === 0
             && releaseEngineEventByRowid({ rowid, agentId, turnNumber: claimedEngineEvent.turnNumber }) > 0) {
           if (cause === 'wait') serveLater({ kind: 'row', agentId, rowid }, turnCtx.retryAt, 'the provider asked to wait; the event is served at its reset');
           else recordEngineEventDeliveryFailure(agentId, rowid, turnCtx.retryAt);

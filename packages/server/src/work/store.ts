@@ -15,6 +15,7 @@ import { redactHandedCredentials } from '../credentials/secret-values.js';
 import { afterCommit, withUnit } from '../db/unit.js';
 import { createLogger } from '../logger.js';
 import { isPrimaryAgent } from '../config/platform.js';
+import { turnStamp } from '../agent/turn-context.js';
 // `work/outcome.ts` declares the boundary's answer; re-exported here so callers keep one import path.
 import type { WorkEventKind } from './event-kinds.js';
 import { noSuchWorkDetail } from './outcome.js';
@@ -239,7 +240,7 @@ export function transition(workId: string, input: TransitionInput): WorkOutcome 
     const pieces = ends || finished ? db.prepare(`SELECT id FROM work WHERE parent_id = ? AND root_kind = 'a2a_thread' AND state IN ${CHILD_OPEN_STATES}`).all(workId) as Array<{ id: string }> : [];
     for (const p of pieces) {
       transition(p.id, {
-        to: finished ? 'abandoned' : input.to, by: input.by, actorId, evidenceRef: input.evidenceRef,
+        to: finished ? 'abandoned' : input.to, by: finished ? 'engine' : input.by, actorId, evidenceRef: finished ? deliveryId : input.evidenceRef,
         reason: finished ? 'the work it was for is finished' : input.to === 'abandoned' ? 'the request it was for was called off' : 'the request it was for ran out of time',
       });
     }
@@ -280,7 +281,7 @@ export function transition(workId: string, input: TransitionInput): WorkOutcome 
     );
 
     eventId = appendEvent(workId, 'transition', actorId, {
-      from, to: input.to, by: input.by, reason: input.reason,
+      from, to: input.to, by: input.by, reason: input.reason, turn_number: turnStamp(actorId.replace(/^agent:/, '')).turnNumber,
       evidence_ref: input.evidenceRef ?? null,
       result_delivery_id: input.to === 'done' ? deliveryId : null,
       claim: input.claim ?? null,
@@ -435,6 +436,11 @@ export const abandonedBySql = (w: string, by: string): string => `EXISTS (SELECT
 /** SQL: task `t` is the helper's own job on piece `p` (its board task on the piece's thread). */
 export const jobOfPieceSql = (t: string, p: string): string => `${t}.kind = 'task' AND ${t}.root_kind <> 'a2a_thread'
   AND ${t}.agent_id = ${p}.assignee_agent AND ${t}.a2a_thread_id = ${p}.root_id`;
+
+/** SQL: the ids of row `w` and every row above it: a job's piece, a piece's parent, and so on to the top. */
+export const rowsAboveSql = (w: string): string => `(WITH RECURSIVE up AS (SELECT * FROM work WHERE id = ${w}.id
+  UNION SELECT n.* FROM up u JOIN work n ON (u.root_kind = 'a2a_thread' AND n.id = u.parent_id) OR (n.root_kind = 'a2a_thread' AND ${jobOfPieceSql('u', 'n')}))
+  SELECT id FROM up)`;
 
 /** SQL: a helper still works on a piece of request `w`; the engine's reaps never end such a request. */
 export const helperWorksOnSql = (w: string): string => `EXISTS (SELECT 1 FROM work x WHERE x.parent_id = ${w}.id

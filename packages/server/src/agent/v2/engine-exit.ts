@@ -38,10 +38,11 @@ function isAbortError(err: unknown): boolean {
 }
 
 // Order decides: stop fence first (an aborted dial looks like a plain failure), watchdog before the provider
-// class ("timeout" would fold to network), then plain abort; `unknown` is never blamed on the provider.
+// class ("timeout" would fold to network), then plain abort; `unknown` is never blamed on the provider, but a
+// provider with no key is.
 export function classifyThrownCut(err: unknown, agentId: string): EngineCutReason | null {
   if (isStopFenced(agentId)) return 'stop';
   if (cutByStreamWatchdog(err)) return 'stream_idle';
   if (isAbortError(err)) return 'abort';
-  return providerClassOf(err) === 'unknown' ? null : 'provider_error';
+  return providerClassOf(err) === 'unknown' && (err as { code?: unknown } | null)?.code !== 'NO_API_KEY' ? null : 'provider_error';
 }

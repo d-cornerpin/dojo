@@ -27,10 +27,11 @@ export function runDelegationTurnEnd(state: AgentTurnState, ctx: ExecuteContext)
   // delivery rows: a2a rows are stored to the whole second, so a clock bound would sweep in the previous turn's sends.
   // Read only when this response delegated: any other tool step proceeds, so the model sees its result and writes its line.
   const delegatedNow = result.toolCalls.some((tc) => tc.name === 'send_to_agent' || tc.name === 'spawn_agent');
-  // An agent's turn serving a task opens its sends under that task, so ending the task ends what it handed on; it goes on.
+  // An agent's turn serving a task, or a question's open piece, opens its sends under it, so ending it ends what it handed on.
   const { root, servedJob } = counterparty.kind === 'agent' && delegatedNow ? ctx.turnCtx : { root: null, servedJob: null };
-  const underTask = servedJob ?? (root?.kind !== 'a2a' ? null : (db.prepare(`SELECT id FROM work WHERE kind = 'task' AND agent_id = ?
-    AND a2a_thread_id = ? AND state NOT IN ('done', 'failed', 'abandoned')`).get(agentId, root.id) as { id: string } | undefined)?.id ?? null);
+  const underTask = servedJob ?? (root?.kind !== 'a2a' ? null : (db.prepare(`SELECT id FROM work WHERE ((kind = 'task' AND agent_id = @a AND a2a_thread_id = @t)
+    OR (root_kind = 'a2a_thread' AND assignee_agent = @a AND root_id = @t)) AND state NOT IN ('done', 'failed', 'abandoned')
+    ORDER BY root_kind = 'a2a_thread' LIMIT 1`).get({ a: agentId, t: root.id }) as { id: string } | undefined)?.id ?? null);
   const parent = underTask ?? triggerWorkId;
   const sentRows = (counterparty.kind === 'agent' && !underTask) || !delegatedNow ? [] : db.prepare(
     `SELECT m.a2a_thread_id AS a2a_thread_id, m.agent_id AS agent_id, m.a2a_intent AS a2a_intent
