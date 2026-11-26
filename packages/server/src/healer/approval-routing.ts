@@ -373,43 +373,15 @@ export async function fileHealerApprovalProposal(
   }
 
   // A NON-error "queued" result so the turn continues: tell the agent to move on, not wait. If the owner
-  // approves, the engine brings the exact call back through the post-approval kick and consume-once retry.
+  // approves, the engine runs the exact call itself.
   const refusal =
     `[Queued for the owner] This ${input.kind} could delete or overwrite something, so it is ` +
     `now waiting in the Healer section of the owner's dashboard for a yes or no. This is not an ` +
     `error and nothing is blocked. Do NOT retry it, do NOT wait on it, and do NOT try another ` +
-    `way around it. Move on to your other work or finish your turn. If the owner approves it ` +
-    `later, the engine will bring this exact action back to you to run then; you do not need to ` +
-    `do anything until that happens.`;
+    `way around it. Move on to your other work or finish your turn. If the owner approves it, ` +
+    `the Dojo runs this exact action itself and tells you the result; you do not need to do anything.`;
 
   return { proposalId, token, urgency: routing.urgency, surface: routing.surface, queued: true, refusal };
-}
-
-/**
- * Close an owner-approved held action that just ran: mark the matching proposal (agent_id +
- * approval_signature) applied so it is not re-presented and the consumed token cannot re-hold.
- */
-export function markHealerProposalAppliedBySignature(agentId: string, signature: string): void {
-  try {
-    const db = getDb();
-    const row = db.prepare(`
-      SELECT id FROM healer_proposals
-      WHERE agent_id = ? AND approval_signature = ? AND status = 'approved' AND applied_at IS NULL
-      ORDER BY created_at DESC LIMIT 1
-    `).get(agentId, signature) as { id: string } | undefined;
-    if (!row) return;
-    db.prepare(`
-      UPDATE healer_proposals
-      SET applied_at = datetime('now'), resolved_at = COALESCE(resolved_at, datetime('now'))
-      WHERE id = ?
-    `).run(row.id);
-    try { broadcast({ type: 'healer:proposal', data: { id: row.id, status: 'applied' } }); } catch { /* */ }
-    logger.info('healer approval-routing: held proposal marked applied on retry', { proposalId: row.id });
-  } catch (err) {
-    logger.warn('healer approval-routing: failed to mark held proposal applied', {
-      error: err instanceof Error ? err.message : String(err),
-    });
-  }
 }
 
 /**

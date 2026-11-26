@@ -7,7 +7,7 @@ import { getHealerConfig, setHealerConfig, scheduleHealingCycle, runHealingCycle
 import { getPrimaryAgentId } from '../../config/platform.js';
 import { getAgentRuntime } from '../../agent/runtime.js';
 import { insertEngineEventIfAbsent } from '../../memory/message-store.js';
-import { grantApprovalForSignature } from '../../agent/destructive-gate.js';
+import { toolResultOf } from '../../agent/tool-outcome.js';
 import { routeFailure } from './route-failure.js';
 import { refuseAgentModel } from '../../agent/main-model-floor.js';
 import { setAgentModel } from '../../agent/model-switch.js';
@@ -136,6 +136,25 @@ healerRouter.post('/report/send', async (c) => {
   }
 });
 
+// The owner's yes runs the held call itself, once: no re-wake, so a restart or a busy Healer brings no second card.
+async function runApprovedCall(id: string, agentId: string, signature: string, argsJson: string): Promise<void> {
+  let summary: string;
+  try {
+    const { executeTool } = await import('../../agent/tools/index.js');
+    const o = await executeTool(agentId, { id: uuidv4(), name: signature.slice(0, signature.indexOf(':')), arguments: JSON.parse(argsJson) });
+    summary = toolResultOf(o).content.slice(0, 500);
+  } catch (err) {
+    summary = `It could not be run: ${err instanceof Error ? err.message : String(err)}`;
+  }
+  getDb().prepare("UPDATE healer_proposals SET applied_at = datetime('now'), result_summary = ? WHERE id = ?").run(summary, id);
+  try { broadcast({ type: 'healer:proposal', data: { id, status: 'applied' } }); } catch { /* best effort */ }
+  const { deliverA2ANotice } = await import('../../agent/a2a-notice.js');
+  await deliverA2ANotice({
+    intent: 'FYI', threadId: `approved-${id}`, requiresResponse: false, toAgent: agentId, fromAgent: 'system',
+    payload: `The owner approved your held change [ID: ${id.slice(0, 8)}] and the Dojo ran it. Result: ${summary}`,
+  }, 'Approved-change notice to the Healer', { proposalId: id });
+}
+
 // Shared proposal-resolution core: the dashboard route (POST /proposals/:id) and the iMessage
 // approve/deny lane (services/imessage-commands.ts) both resolve through this one function so the
 // two surfaces cannot drift. The caller establishes owner authority; this core does no auth.
@@ -159,40 +178,28 @@ export function resolveHealerProposal(input: {
   const title = String(proposal.title ?? 'a sensitive change');
 
   if (input.action === 'approve') {
-    // A held destructive call files a proposal with a one-shot token and the signature of the exact
-    // call. Mint the consumable approval now so the Healer's retry consumes it once. Model-authored
-    // proposals carry no token and skip this.
-    if (proposal.approval_token && proposal.approval_signature && proposal.agent_id) {
-      try {
-        grantApprovalForSignature({
-          agentId: proposal.agent_id as string,
-          signature: proposal.approval_signature as string,
-          requestText: (proposal.proposed_fix as string | null) ?? (proposal.title as string),
-          // The proposal carries the held call's full args, so the grant is exact-call.
-          argsJson: (proposal.approval_args_json as string | null) ?? null,
-        });
-      } catch (err) {
-        logger.error('Failed to mint bound destructive approval for held Healer proposal', {
-          proposalId: id, error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    }
-
     db.prepare("UPDATE healer_proposals SET status = 'approved', resolved_at = datetime('now') WHERE id = ?").run(id);
     logger.info('Healer proposal approved', { proposalId: id, title: proposal.title });
     // Status-stamped broadcast so a pending decision toast drops even when the owner approved from
     // another surface (the Vitals card or an iMessage reply).
     try { broadcast({ type: 'healer:proposal', data: { id, status: 'approved' } }); } catch { /* best effort */ }
 
-    // Approval only flips status; kick a healing cycle after ~30s (lets the status write settle)
-    // so the fix applies soon instead of waiting for the next scheduled cycle.
-    setTimeout(() => {
-      runHealingCycle().catch((err) => {
-        logger.warn('Post-approval healing cycle kick failed', {
-          proposalId: id, error: err instanceof Error ? err.message : String(err),
-        });
+    const signature = proposal.approval_signature as string | null;
+    const argsJson = proposal.approval_args_json as string | null;
+    if (signature && argsJson && proposal.agent_id) {
+      runApprovedCall(id, proposal.agent_id as string, signature, argsJson).catch((err) => {
+        logger.warn('Approved held call did not finish', { proposalId: id, error: err instanceof Error ? err.message : String(err) });
       });
-    }, 30_000);
+    } else {
+      // A fix written in words: wake a healing cycle after ~30s (lets the status write settle) so it applies soon.
+      setTimeout(() => {
+        runHealingCycle().catch((err) => {
+          logger.warn('Post-approval healing cycle kick failed', {
+            proposalId: id, error: err instanceof Error ? err.message : String(err),
+          });
+        });
+      }, 30_000);
+    }
 
     return { ok: true, status: 'approved', title };
   }
