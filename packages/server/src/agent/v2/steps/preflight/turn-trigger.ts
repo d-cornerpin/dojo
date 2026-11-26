@@ -50,7 +50,7 @@ export function runTurnTrigger(
 ): PreflightOutcome<TurnTriggerOutputs> {
   const { agentId, setAgentStatus, startStatusHeartbeat } = ctx;
   const db = getDb();
-  turnCtx.pickupSeq = newestMessageSeq(agentId);
+  turnCtx.pickupSeq = newestMessageSeq();
 
   const agent = db.prepare('SELECT * FROM agents WHERE id = ?').get(agentId) as
     | Record<string, unknown>

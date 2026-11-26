@@ -269,7 +269,9 @@ async function assignedJob(): Promise<{ taskId: string; assignId: string }> {
   const assignId = (db.prepare("SELECT id FROM messages WHERE agent_id = ? AND a2a_intent = 'ASSIGN'").get(WORKER) as { id: string }).id;
   const task = db.prepare('SELECT id FROM work WHERE agent_id = ? AND a2a_thread_id = ?').get(WORKER, THREAD) as { id: string } | undefined;
   expect(task, 'the real ASSIGN delivery opened the job\'s task, tied to the thread').toBeDefined();
-  // The worker has answered the ASSIGN once (a first reply sent): it is not an unreplied request any more.
+  // The worker has answered the ASSIGN once (a first reply sent, from a turn that picked it up): it is not an unreplied request any more.
+  db.prepare(`INSERT INTO turns (agent_id, turn_number, started_at, ended_at, answered, exit_reason, pickup_seq)
+    SELECT ?, 1, datetime('now'), datetime('now'), 1, 'answered', MAX(seq) FROM messages`).run(WORKER);
   insertMessage({   // it lands in the manager's store, as the transport writes it
     agentId: MANAGER, role: 'user', lane: 'a2a', sourceAgentId: WORKER, a2aThreadId: THREAD, a2aIntent: 'ANSWER',
     content: `[A2A:ANSWER thread:${THREAD.slice(0, 8)} from:Worker] on it`,

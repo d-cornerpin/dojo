@@ -51,7 +51,7 @@ beforeEach(() => {
 describe('an assignee works a task across two turns', () => {
   it('timeline(task_id) shows the calls of both turns, and not an unrelated turn', () => {
     finalize(7, TASK);                                              // a continuation serving the job
-    appendWorkEvent(TASK, 'transition', WORKER, { from: 'claimed', to: 'done', reason: 'finished' }, at(13));   // turn 8 closes it itself
+    appendWorkEvent(TASK, 'transition', WORKER, { from: 'claimed', to: 'done', reason: 'finished', turn_number: 8 }, at(13));   // turn 8 closes it itself
     finalize(8);
     const out = timeline({ task_id: TASK }, db);
     expect(out).toContain('tool gmail_search');
@@ -98,8 +98,7 @@ describe('lastTurnEnd and its readers are exactly as before the task turns were 
 
   it('stalled, then a turn that only noted the task: the stall is still the last end and still reported', () => {
     recordStalled(TASK, { remaining: 10412, turnNumber: 7 });
-    appendWorkEvent(TASK, 'activity', WORKER, { note: 'checking in' }, at(12));
-    finalize(8);
+    finalize(8, TASK);
     expect(db.prepare("SELECT COUNT(*) AS n FROM work_events WHERE work_id = ? AND kind = 'claim_turn'").get(TASK)).toEqual({ n: 1 });
     expect(lastTurnEnd(TASK)).toMatchObject({ kind: 'stalled', payload: { remaining: 10412 } });
   });
