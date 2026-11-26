@@ -2,7 +2,7 @@
 // A box whose stored vectors name a different model than the one in use (a restored or imported copy).
 //
 //  1. Search never mixes the vectors of two models, even when their widths are the same.
-//  2. The scheduled drain makes a vector for every memory with none from the current model (a local embedder only).
+//  2. The scheduled drain and the vault refresh make a vector for every memory with none from the current model.
 //
 // The embedding backend is a stubbed `fetch`; nothing leaves the process.
 // ════════════════════════════════════════════════════════════════════════════════════════
@@ -28,6 +28,7 @@ import { runMigrations } from '../../db/migrations.js';
 import { vectorSearch } from '../vector-search.js';
 import { runBackfill } from '../backfill.js';
 import { semanticSearch, createEntry } from '../../vault/store.js';
+import { reembedNullVaultEntries } from '../../vault/embedding-refresh.js';
 
 const AGENT = 'agent-sw';
 const OLD = 'ollama:old-embedder';
@@ -118,5 +119,16 @@ describe('the scheduled drain', () => {
     expect(db().prepare("SELECT COUNT(*) AS c FROM embeddings WHERE source_id = 'msg-0'").get()).toEqual({ c: 1 });
     expect(db().prepare("SELECT id FROM embeddings WHERE source_id = 'msg-current'").get()).toEqual({ id: 'emb-current' });
     expect((await vectorSearch('a message long enough', AGENT, { minSimilarity: 0.1 })).length).toBeGreaterThan(0);
+  });
+});
+
+describe('the vault refresh', () => {
+  it('re-makes a saved memory stamped by another model, which meaning search then finds', async () => {
+    seedOldMemories(1);
+    db().prepare("UPDATE config SET value = ? WHERE key = 'embedding_config'")
+      .run(JSON.stringify({ provider: 'ollama', model: 'new-embedder' }));
+    expect(await reembedNullVaultEntries()).toBe(1);
+    expect(modelsOf('vault_entries')).toEqual(['ollama:new-embedder']);
+    expect((await semanticSearch('harbour ledger', { agentId: AGENT })).map((e) => e.id)).toContain('v-old');
   });
 });
