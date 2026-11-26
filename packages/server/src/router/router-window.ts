@@ -10,8 +10,6 @@
 import { getDb } from '../db/connection.js';
 import { getContextWindow } from '../agent/model.js';
 import { passesMainModelFloor } from '../agent/main-model-floor.js';
-import { agentFloor } from './standing-filters.js';
-import { registerRouterFloorName } from '../healer/owner-notices.js';
 
 export const ROUTER_WINDOW_SETTING = 'router.context_window';
 
@@ -36,10 +34,6 @@ export function routerWindowFloor(): { tokens: number; modelName: string; modelI
   }
   return floor;
 }
-
-// The no-fit text names the router's smallest model (`healer/owner-notices.ts`, a light module).
-registerRouterFloorName(() => routerWindowFloor()?.modelName ?? null);
-agentFloor.mayRun = passesMainModelFloor;
 
 function routerWindowSetting(): number | null {
   try {

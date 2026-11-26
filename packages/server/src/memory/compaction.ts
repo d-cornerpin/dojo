@@ -136,12 +136,8 @@ export function scrubTechniqueContentForSummary(messageContent: string): string 
 
 // ── Defaults: summary SHAPES, not budget ──
 
-const DEFAULTS = {
-  leafChunkTokens: LEAF_CHUNK_TOKENS,
-};
-
 export function getLeafChunkTokens(): number {
-  return DEFAULTS.leafChunkTokens;
+  return LEAF_CHUNK_TOKENS;
 }
 
 /** The target of the largest leaf job (a full chunk, before its facts): what a chunk leaves room for. */

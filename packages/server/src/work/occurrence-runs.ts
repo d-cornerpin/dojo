@@ -3,7 +3,7 @@
 // across a schedule's runs. State changes go through `transition()` via `settleOccurrence`.
 
 import { getDb } from '../db/connection.js';
-import { OCCURRENCE_KIND, OCCURRENCE_EVENT } from './occurrences.js';
+import { OCCURRENCE_KIND, OCCURRENCE_EVENT } from './event-kinds.js';
 import { RUN_STATUS_INCOMPLETE, countOf } from './measure-close-gate.js';
 
 export type RunStatus = 'running' | 'complete' | 'failed' | 'skipped' | 'incomplete';

@@ -18,8 +18,6 @@ import { NOW_MS, createdAtText } from './store.js';
 import { estimateStoredTokens } from './budget.js';
 import { turnContext } from '../agent/turn-context.js';
 
-export { NOW_MS, createdAtText };
-
 /** Owned by `@dojo/shared` so the write side, the read side and the column's CHECK spell it one way. */
 export type Lane = MessageLane;
 export type Role = 'user' | 'assistant' | 'system' | 'tool';

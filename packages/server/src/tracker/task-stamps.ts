@@ -10,7 +10,7 @@ import { recordTurnOnTasks, requestsTakenUpBy, tasksServedBy } from '../work/tas
 import { relAgoFromNow, absInstant } from './task-stamp-time.js';
 // The declared set of bubbles ruled not-an-answer: read, never retyped (see `work/occurrences.ts`).
 import { NON_ANSWERING_DISPLAY_KINDS } from '../work/ask-settlement.js';
-import { workingExpr } from '../work/done/hold.js';
+import { workingExpr } from '../work/terminal-states.js';
 
 const logger = createLogger('task-stamps');
 

@@ -16,7 +16,8 @@ import { userWords } from '../../turn-address.js';
 import { continueLoop, proceed, requestExit, type StepOutcome } from '../step-outcome.js';
 import { continueTheJob } from './job-continues.js';
 import type { PostCallClassifyContext, PostCallScratch } from './index.js';
-import { heldExpr, workingExpr } from '../../../../work/done/hold.js';
+import { heldExpr } from '../../../../work/done/hold.js';
+import { workingExpr } from '../../../../work/terminal-states.js';
 import { occurrenceOwesDeliverable } from '../../../../work/deliverable-declaration.js';
 
 const logger = createLogger('v2-loop');

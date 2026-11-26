@@ -18,10 +18,10 @@ vi.mock('../../../../../tools/tool-docs.js', async (importOriginal) => ({
 
 /** Every writer answers empty unless `answering` says otherwise; outcomes are recorded as the real wrapper does. */
 const summariser = vi.hoisted(() => ({ answering: false, calls: [] as string[] }));
-vi.mock('../../../../../memory/summarize.js', async () => {
-  const health = await import('../../../../../memory/writer.js');
+vi.mock('../../../../../memory/summarize.js', () => {
   return {
     generateSummary: async (args: { agentId: string; modelId?: string; abortSignal?: AbortSignal }) => {
+      const health = await import('../../../../../memory/writer.js');
       summariser.calls.push(args.modelId ?? '?');
       health.settleSummaryCall(summariser.answering ? { ok: true, text: 'a summary', tokenCount: 1 } : { ok: false, reason: 'no answer' }, args.agentId, args.modelId, args.abortSignal);
       return summariser.answering
