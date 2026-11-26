@@ -49,6 +49,7 @@ import { renderTokens } from '../memory/lanes.js';
 import { handInHeard } from '../work/done/effects.js';
 import { latestHandIn } from '../work/done/record.js';
 import { openPieces } from '../tracker/liveness.js';
+import { workingExpr } from '../work/terminal-states.js';
 import { FINAL_REPLY_INTENTS, FINAL_REPLY_SQL, REPLY_NEEDED_INTENTS, stripInboundChannelMarker, type A2AIntent, type A2AEnvelope, type A2ADropReason, type ChannelKind, type InboundMeta } from '@dojo/shared';
 import { resolveRecipientDisplay } from '../contacts/resolve-recipient.js';
 import { compileAskerFromMeta } from '../work/compile-asker.js';
@@ -399,7 +400,11 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
   // ⚠ READ BEFORE `ensureThread`, and the order is load-bearing: that insert stamps `datetime('now')`
   // when no row exists, so a later read would report a delivery that never happened.
   // On a request that was called off a result is refused (it is never passed on as news); anything else wakes nobody.
-  const forEndedRequest = resultForEndedRequest(target.id, threadId);
+  // A threadless final reply is judged by the sender's newest piece for the target, unless board work for it is open.
+  const lastPiece = !envelope.threadId && !servedThreadId && FINAL_REPLY_INTENTS.has(effectiveIntent) ? (getDb().prepare(`SELECT p.root_id AS t FROM work p WHERE p.agent_id = ? AND p.assignee_agent = ?
+      AND p.root_kind = 'a2a_thread' AND NOT EXISTS (SELECT 1 FROM work w WHERE w.agent_id = p.assignee_agent AND w.requester_id = p.agent_id AND ${workingExpr('w')})
+    ORDER BY p.opened_at DESC LIMIT 1`).get(target.id, envelope.fromAgent) as { t: string } | undefined)?.t : undefined;
+  const forEndedRequest = resultForEndedRequest(target.id, lastPiece ?? threadId);
   if (forEndedRequest && FINAL_REPLY_INTENTS.has(effectiveIntent)) { logDrop(envelope, 'REQUEST_ENDED'); return { delivered: false, reason: 'REQUEST_ENDED', threadId }; }
   const lastDeliveryMs = threadLastDeliveryMs(threadId);
   ensureThread(threadId, envelope.fromAgent);
