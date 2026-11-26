@@ -23,6 +23,7 @@ import type { AccountSlot } from './auth.js';
 import { ONEDRIVE_CHUNK_BYTES } from './onedrive-chunk.js';
 import { moveToFolder } from './outlook-conversation.js';
 import { homeDir } from '../home.js';
+import { canonicalizeAgentPath } from '../agent/path-resolve.js';
 import { CALENDAR_NOTHING_TO_CHANGE } from '../agent/tools/nothing-to-change.js';
 
 // ── Tool Definitions ──
@@ -1548,7 +1549,7 @@ export async function executeMicrosoftWriteTool(
       // transcribe_audio without an extra move step.
       const defaultDir = nodePath.join(homeDir(), '.dojo', 'uploads', agentId);
       fs.mkdirSync(defaultDir, { recursive: true });
-      const outPath = (args.save_path as string | undefined) ?? nodePath.join(defaultDir, fileName);
+      const outPath = args.save_path ? canonicalizeAgentPath(args.save_path as string) : nodePath.join(defaultDir, fileName);
       const content = Buffer.from(att.contentBytes, 'base64');
       fs.writeFileSync(outPath, content);
 
@@ -1665,7 +1666,7 @@ export async function executeMicrosoftWriteTool(
       const fileName = safeAttachmentName(att.name, `teams-attachment-${attachmentId.slice(0, 12)}.bin`);
       const defaultDir = nodePath.join(homeDir(), '.dojo', 'uploads', agentId);
       fs.mkdirSync(defaultDir, { recursive: true });
-      const outPath = (args.save_path as string | undefined) ?? nodePath.join(defaultDir, fileName);
+      const outPath = args.save_path ? canonicalizeAgentPath(args.save_path as string) : nodePath.join(defaultDir, fileName);
       fs.writeFileSync(outPath, bytes);
 
       // 4. Type-aware follow-up hint. Same shape as Gmail / Outlook.
