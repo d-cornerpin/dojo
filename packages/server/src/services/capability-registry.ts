@@ -2,21 +2,10 @@
 // connection status). The per-turn prompt block and the channel_inspect tool both read these facts and only own
 // their rendering, so their descriptions cannot drift. The tool surface stays in agent/tools.ts.
 
-import {
-  getGoogleWorkspaceConfig,
-  isGoogleConnected,
-  isGoogleEnabled,
-  isEmailMonitoringEnabled,
-  isEmailSendingEnabled,
-} from '../google/auth.js';
-import {
-  getMicrosoftWorkspaceConfig,
-  isMicrosoftConnected,
-  isMicrosoftEnabled,
-  isMsEmailMonitoringEnabled,
-  isMsEmailSendingEnabled,
-  getMsAccountType,
-} from '../microsoft/auth.js';
+import { isAnyGoogleAccountConnected } from '../google/auth.js';
+import { listGoogleAccounts } from '../google/accounts.js';
+import { isAnyMicrosoftAccountConnected } from '../microsoft/auth.js';
+import { listMicrosoftAccounts } from '../microsoft/accounts.js';
 import { isImessageConfigured } from './presence.js';
 import { getTwilioConfig } from '../twilio/auth.js';
 import { getPlaudStatus } from '../plaud/auth.js';
@@ -57,30 +46,15 @@ export interface IntegrationStatus {
 export function getChannelCapabilities(): ChannelCapabilities {
   const mailboxes: MailboxCapability[] = [];
 
-  for (const slot of ['agent', 'user'] as const) {
-    try {
-      if (!isGoogleConnected(slot)) continue;
-      mailboxes.push({
-        provider: 'gmail',
-        slot,
-        address: getGoogleWorkspaceConfig(slot).accountEmail ?? null,
-        monitorInbound: isEmailMonitoringEnabled(slot),
-        sendOutbound: isEmailSendingEnabled(slot),
-      });
-    } catch { /* slot not configured */ }
-  }
-
-  for (const slot of ['agent', 'user'] as const) {
-    try {
-      if (!isMicrosoftConnected(slot)) continue;
-      mailboxes.push({
-        provider: 'outlook',
-        slot,
-        address: getMicrosoftWorkspaceConfig(slot).accountEmail ?? null,
-        monitorInbound: isMsEmailMonitoringEnabled(slot),
-        sendOutbound: isMsEmailSendingEnabled(slot),
-      });
-    } catch { /* slot not configured */ }
+  // Every connected account of each kind is a mailbox, not only the first one.
+  for (const [provider, list] of [['gmail', listGoogleAccounts], ['outlook', listMicrosoftAccounts]] as const) {
+    for (const slot of ['agent', 'user'] as const) {
+      try {
+        for (const a of list(slot).filter((x) => x.connected)) {
+          mailboxes.push({ provider, slot, address: a.email, monitorInbound: a.watchEmail, sendOutbound: a.sendEmail });
+        }
+      } catch { /* accounts unreadable */ }
+    }
   }
 
   let imessageConfigured = false;
@@ -88,7 +62,7 @@ export function getChannelCapabilities(): ChannelCapabilities {
 
   let teamsAvailable = false;
   try {
-    teamsAvailable = isMicrosoftConnected('agent') && getMsAccountType() === 'entra';
+    teamsAvailable = listMicrosoftAccounts('agent').some((a) => a.connected && a.accountType === 'entra');
   } catch { /* account type unknown */ }
 
   let twilio: ChannelCapabilities['twilio'] = {
@@ -176,16 +150,16 @@ export function listIntegrationStatuses(): IntegrationStatus[] {
   try {
     statuses.push({
       name: 'google',
-      configured: isGoogleEnabled('agent') || isGoogleEnabled('user'),
-      connected: isGoogleConnected('agent') || isGoogleConnected('user'),
+      configured: listGoogleAccounts().some((a) => a.enabled),
+      connected: isAnyGoogleAccountConnected('agent') || isAnyGoogleAccountConnected('user'),
     });
   } catch { /* module unavailable */ }
 
   try {
     statuses.push({
       name: 'microsoft',
-      configured: isMicrosoftEnabled('agent') || isMicrosoftEnabled('user'),
-      connected: isMicrosoftConnected('agent') || isMicrosoftConnected('user'),
+      configured: listMicrosoftAccounts().some((a) => a.enabled),
+      connected: isAnyMicrosoftAccountConnected('agent') || isAnyMicrosoftAccountConnected('user'),
     });
   } catch { /* module unavailable */ }
 
