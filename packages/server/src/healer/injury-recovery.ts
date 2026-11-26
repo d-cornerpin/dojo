@@ -229,6 +229,9 @@ const pendingTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 const autoWakeTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
+// What the main agent was told of each injured agent: it hears once, and again only when the injury becomes a pause.
+const primaryTold = new Map<string, 'injured' | 'paused'>();
+
 // Classifies a persisted error string for the Healer's diagnostic. It holds only the string (the originating status
 // is gone), so it reuses classifyProviderErrorText; the corruption and config buckets are dojo-specific.
 function classifyError(error: string | null, code?: string): string {
@@ -440,7 +443,7 @@ export type RecoveryBasis = 'evidence' | 'cooldown';
 
 export function onAgentRecovered(agentId: string, basis: RecoveryBasis = 'evidence'): void {
   // Evidence only: the attempt ladder must keep escalating to the owner, so a clock may not reset it.
-  if (basis === 'evidence') setAttempts(agentId, 0);
+  if (basis === 'evidence') { setAttempts(agentId, 0); primaryTold.delete(agentId); }
 
   // Evidence only: clear last_error, the human's only account of what went wrong. Not called on mid-turn retries,
   // so the diagnostic survives them.
@@ -513,9 +516,11 @@ async function notifyHealerOfInjury(agentId: string, errorMessage: string): Prom
     }
 
     // Tell the primary agent here, after the grace period, so it hears only about agents that genuinely need help.
-    try {
+    const pausedByLoop = agent.status === 'paused';
+    const prior = primaryTold.get(agentId);
+    if (!prior || (prior === 'injured' && pausedByLoop)) try {
+      primaryTold.set(agentId, pausedByLoop ? 'paused' : 'injured');
       const { getAgentRuntime } = await import('../agent/runtime.js');
-      const pausedByLoop = agent.status === 'paused';
       await getAgentRuntime().notifyPrimaryOfInjury(agentId, agent.last_error ?? errorMessage, pausedByLoop);
     } catch (err) {
       logger.warn('Primary-agent injury notification failed', {
