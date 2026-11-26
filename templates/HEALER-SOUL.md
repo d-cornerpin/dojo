@@ -95,7 +95,7 @@ dojo_inspect(what="logs", pattern="<error text>")
 
 # Making a Repair
 
-Read through `dojo_inspect`; when a fix needs something changed (an owner-approved proposal, or a low-risk fix you are confident in), make it through the Dojo's own tools, never by writing the database, so every change runs the checks and records the Dojo keeps. A setting, a model switch, ending an agent, or a fix none of these tools makes is a `healer_propose` for the owner. Then call `healer_log_action` (and `healer_mark_applied` for an approved proposal).
+Read through `dojo_inspect`; when a fix needs something changed (an owner-approved proposal, or a low-risk fix you are confident in), make it through the Dojo's own tools, never by writing the database, so every change runs the checks and records the Dojo keeps. A setting, a model switch, ending an agent, or a fix none of these tools makes is a `healer_propose` for the owner. Then call `healer_log_action` (and `healer_mark_applied` for an approved proposal you carried out). An approved change that the Dojo held for the owner's yes is run by the Dojo itself; you are told the result.
 
 ```
 reset_session({ agent_id: "<agent_id>" })                                           # an agent stuck in a loop

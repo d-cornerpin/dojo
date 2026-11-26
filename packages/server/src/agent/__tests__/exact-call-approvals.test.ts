@@ -11,7 +11,13 @@ vi.mock('../../db/connection.js', () => ({
   },
 }));
 
-import { consumeApproval, grantApprovalForSignature } from '../destructive-gate.js';
+import { consumeApproval } from '../destructive-gate.js';
+
+/** A decided approval row, as the owner's or main agent's yes leaves it. */
+const grantApprovalForSignature = (r: { agentId: string; signature: string; requestText: string; argsJson?: string }): void => {
+  mockDb.current!.prepare(`INSERT INTO destructive_approvals (token, agent_id, signature, request_text, args_json, status, decided_at)
+    VALUES (?, ?, ?, ?, ?, 'approved', datetime('now'))`).run(`t-${Math.random()}`, r.agentId, r.signature, r.requestText, r.argsJson ?? null);
+};
 
 beforeEach(() => {
   const db = new Database(':memory:');

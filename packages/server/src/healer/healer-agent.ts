@@ -497,15 +497,7 @@ export async function runHealingCycle(): Promise<{ diagnosticId: string; autoFix
   wokenFor = new Set([...wokenFor].filter((k) => standing.has(k)));
   const remainingIssues = report.items.filter(i => i.severity !== 'info' && !wokenFor.has(issueKey(i)));
   // Only proposals still under the re-wake cap (MAX_APPROVAL_REWAKES) can trigger a wake; a stuck one no longer counts.
-  const pendingApprovals = (() => {
-    try {
-      const row = getDb()
-        .prepare(`SELECT COUNT(*) AS cnt FROM healer_proposals
-                  WHERE status = 'approved' AND applied_at IS NULL AND rewake_count < ?`)
-        .get(MAX_APPROVAL_REWAKES) as { cnt: number };
-      return row.cnt;
-    } catch { return 0; }
-  })();
+  const pendingApprovals = (() => { try { return approvedProposals().length; } catch { return 0; } })();
   let llmTriggered = false;
 
   if (config.healerMode === 'active' && (remainingIssues.length > 0 || pendingApprovals > 0)) {
@@ -865,22 +857,18 @@ export function archiveHealerLog(): string | null {
   }
 }
 
-/** Approved, unapplied proposals under the re-wake cap; a token-bearing one is re-run by the Healer from its exact call, never from the owner's sentence. */
+/** Approved, unapplied fixes written in words, under the re-wake cap; a stored call is run by the Dojo at approval. */
 export function approvedProposals() {
   return getDb().prepare(`
-    SELECT id, title, proposed_fix, rewake_count, approval_token, approval_signature, approval_args_json FROM healer_proposals
-    WHERE status = 'approved' AND applied_at IS NULL AND rewake_count < ?
-  `).all(MAX_APPROVAL_REWAKES) as Array<{ id: string; title: string; proposed_fix: string; rewake_count: number; approval_token: string | null; approval_signature: string | null; approval_args_json: string | null }>;
+    SELECT id, title, proposed_fix, rewake_count FROM healer_proposals
+    WHERE status = 'approved' AND applied_at IS NULL AND approval_args_json IS NULL AND rewake_count < ?
+  `).all(MAX_APPROVAL_REWAKES) as Array<{ id: string; title: string; proposed_fix: string; rewake_count: number }>;
 }
 
 export function approvedProposalsSection(approved: ReturnType<typeof approvedProposals>): string {
   if (approved.length === 0) return '';
   return '\n\n═══ APPROVED PROPOSALS, execute these, then call healer_mark_applied(proposal_id) ═══\n' +
-    approved.map((p) =>
-      p.approval_token
-        ? `[ID: ${p.id.slice(0, 8)}] ${p.title}\n   The owner approved this sensitive action. Re-run this exact tool call now to carry it out: tool ${p.approval_signature?.split(':')[0] ?? 'unknown'}, arguments ${p.approval_args_json ?? p.proposed_fix}`
-        : `[ID: ${p.id.slice(0, 8)}] ${p.title}\n   Fix: ${p.proposed_fix}`
-    ).join('\n') +
+    approved.map((p) => `[ID: ${p.id.slice(0, 8)}] ${p.title}\n   Fix: ${p.proposed_fix}`).join('\n') +
     '\n═══ END APPROVED ═══';
 }
 

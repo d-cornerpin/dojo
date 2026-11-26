@@ -63,4 +63,12 @@ describe('the Healer is woken only for something new', () => {
     expect((await runHealingCycle()).llmTriggered).toBe(true);
     expect(wake.calls).toEqual(['healer', 'healer']);
   });
+  it('an approved fix in words wakes the Healer; an approved stored call does not, the Dojo runs it', async () => {
+    const propose = mockDb.current!.prepare(`INSERT INTO healer_proposals (id, category, severity, title, description, proposed_fix, status, approval_args_json)
+      VALUES (?, 'x', 'warning', 't', 'd', 'f', 'approved', ?)`);
+    propose.run('stored', '{"argv":["rm","/tmp/a.log"]}');
+    expect((await runHealingCycle()).llmTriggered).toBe(false);
+    propose.run('words', null);
+    expect((await runHealingCycle()).llmTriggered).toBe(true);
+  });
 });

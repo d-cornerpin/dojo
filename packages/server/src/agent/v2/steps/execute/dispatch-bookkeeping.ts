@@ -3,7 +3,7 @@
 
 import { isHealerAgent, isPrimaryAgent } from '../../../../config/platform.js';
 import { broadcast } from '../../../../gateway/ws.js';
-import { fileHealerApprovalProposal, heldActionSeverity, markHealerProposalAppliedBySignature, maybeAutoApproveHealerScratch } from '../../../../healer/approval-routing.js';
+import { fileHealerApprovalProposal, heldActionSeverity, maybeAutoApproveHealerScratch } from '../../../../healer/approval-routing.js';
 import { consumeApproval, isDestructiveCall, manifestPermitsDestructiveCall, requestApproval } from '../../../destructive-gate.js';
 import { isStructuringTool } from '../../classifiers/hoarding.js';
 import { canonicalToolSignature } from '../../classifiers/loop.js';
@@ -100,10 +100,6 @@ export async function recordDispatchAndHold(
         return { state, refusal: { toolCallId: tc.id, name: tc.name, content: refusal, isError: heldIsError } };
       } else {
         // Approval consumed: the call is cleared to run exactly once.
-        if (isHealerAgent(agentId)) {
-          // Mark the proposal applied: the healing cycle stops re-presenting it and a re-issue can't re-hold.
-          markHealerProposalAppliedBySignature(agentId, gateSig);
-        }
         logger.info('v2: destructive call approved, executing', {
           tool: tc.name,
         }, agentId);
