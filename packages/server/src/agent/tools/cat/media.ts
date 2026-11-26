@@ -28,8 +28,7 @@ import { getEffectiveVideoGenModel } from '../../../services/video-gen-model.js'
 import { standInSentence } from '../../../services/capability-model.js';
 import { getModelGenerationParams, defaultVideoSpecFor, validateCanonicalParams, VIDEO_CANONICAL_PARAMS } from '../../../services/generation-params.js';
 import { getModelVoiceCatalog, defaultVoiceCatalogFor, isKnownVoice, formatVoiceCatalog } from '../../../services/voice-catalog.js';
-import { getTurnScopedImRecipient } from '../../../services/imessage-bridge.js';
-import { deliverMedia } from '../../../services/media-delivery.js';
+import { deliverMedia, iMessageAddressOf } from '../../../services/media-delivery.js';
 import { tellAgentAndWake, requesterReachSentence, isFailureWokenTurn, noteJobStartedIn } from '../../wake-with-notice.js';
 import { resolvePath, isSensitivePath } from '../../path-guards.js';
 import { isPrimaryAgent } from '../../../config/platform.js';
@@ -101,17 +100,12 @@ const handlers = {
       ? `${description}\n\nStyle: ${styleHint}`
       : description;
 
-    // Captured BEFORE the runtime clears the flag: the background delivery needs it
-    // when the flag is long gone. Turn-anchored, so it stays correct even when the
-    // pending map was consumed or overwritten by a newer inbound.
-    // Turn-scoped ONLY, by law: a last-inbound fallback could deliver owner-directed
-    // content to a contact who texted mid-generation. Null means "not an iMessage
-    // reply": the dashboard, never a guessed contact.
-    const requesterIMessage = getTurnScopedImRecipient(agentId);
-    const triggeredByIMessage = requesterIMessage !== null;
     const wokenByFailure = isFailureWokenTurn(agentId);   // captured at CALL time: a failure inside a failure-woken turn does not wake again
     const live = turnContext(agentId);  // captured at CALL time: the result is labelled with the request
     const request = { conversationId: live?.conversationId ?? null, requestMessageId: live?.root?.kind === 'ask' ? live.root.id : null };
+    // The delivery's own reader of the request row: what the agent is told is where the picture goes.
+    const requesterIMessage = iMessageAddressOf(agentId, request.requestMessageId)?.to ?? null;
+    const triggeredByIMessage = requesterIMessage !== null;
 
     auditLog(agentId, 'image_create', null, 'success',
       `Request ${requestId} queued (aspect ${aspectRatio}${styleHint ? `, style ${styleHint}` : ''})`,
