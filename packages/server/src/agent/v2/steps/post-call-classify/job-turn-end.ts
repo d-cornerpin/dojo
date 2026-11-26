@@ -9,7 +9,8 @@ import { ledgerNewItemsSince, recordMeasured } from '../../../../work/ledger-sto
 import { freshResults } from '../../repeat-rule.js';
 import type { AgentTurnState } from '../../state.js';
 import type { PostCallClassifyContext } from './index.js';
-import { heldExpr, workingExpr } from '../../../../work/done/hold.js';
+import { heldExpr } from '../../../../work/done/hold.js';
+import { workingExpr } from '../../../../work/terminal-states.js';
 import { getWaitingHumanConversations, personArrivedSince } from '../../counterparty.js';
 import { turnContext } from '../../../turn-context.js';
 

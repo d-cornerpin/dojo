@@ -11,7 +11,7 @@ import { taskScope } from '../work/tracker-view.js';
 import { ENGINE_SENT_TOOLS, NON_ANSWERING_DISPLAY_KINDS } from '../work/ask-settlement.js';
 import { START_ACK_ORIGIN_INTENT } from '../memory/origin-intents.js';
 import { writeTaskLog } from './task-log.js';
-import { workingExpr } from '../work/done/hold.js';
+import { workingExpr } from '../work/terminal-states.js';
 
 const HELD = 'delivery_held';
 const sqlList = (xs: Iterable<string>): string => [...xs].map((k) => `'${k}'`).join(', ');

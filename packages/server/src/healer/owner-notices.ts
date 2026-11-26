@@ -46,16 +46,6 @@ export const stuckWords = (name: string): string =>
 export const noFitWords = (name: string): string =>
   `${name} can't run: none of its models can hold its instructions and tools. On the Agents page, open ${name} and pick a bigger model for it, or give it fewer tools, and it will answer your message.`;
 export const NO_BIG_ROUTER_MODEL = 'the router has no model with a memory window of 32K or more, the least an agent needs. Add one to the router in Settings and it will answer';
-/** The same for an agent on automatic model choice: it names the router's smallest model (read through a hook). */
-export const autoNoFitWords = (name: string): string => {
-  const model = routerFloorName?.() ?? null;
-  if (!model) return `${name} can't run on automatic model choice: ${NO_BIG_ROUTER_MODEL} your message.`;
-  return `${name} can't run on automatic model choice: the router's smallest model, ${model}, sets a window too small for its instructions and tools. `
-    + `On the Router tab in Settings, raise the "Context window for automatic choice" slider, or raise ${model}'s window or take it off the router, or give it fewer tools, and it will answer your message.`;
-};
-let routerFloorName: (() => string | null) | null = null;
-/** Called once by `router/router-window.ts` at load: the name of the router's smallest model, or null. */
-export function registerRouterFloorName(read: () => string | null): void { routerFloorName = read; }
 /** A task the stall ladder brought to the owner (`work/done/ladder.ts`): one card per task per day. */
 export const stallKey = (workId: string): string => `stall:${workId}`;
 const STALL_TRIED: Record<string, string> = {
@@ -89,15 +79,13 @@ export const budgetStopWords = (budgetId: string): string => budgetId.startsWith
 export const healerMissingWords = (name: string): string =>
   `${name} is stuck and the Healer agent is missing, so nothing is unsticking it. A message to ${name} may get it going again.`;
 
-const nameOf = (id: string): string => (getDb().prepare('SELECT name FROM agents WHERE id = ?').get(id) as { name: string } | undefined)?.name ?? id;
-const isAutoAgent = (id: string): boolean => ['auto', '__auto__'].includes((getDb().prepare('SELECT model_id FROM agents WHERE id = ?').get(id) as { model_id: string | null } | undefined)?.model_id ?? '');
+export const nameOf = (id: string): string => (getDb().prepare('SELECT name FROM agents WHERE id = ?').get(id) as { name: string } | undefined)?.name ?? id;
 
 /** The words a key's card carries when the key alone derives them; '' for a key whose words only its site knows. */
 export function wordsOf(key: string): string {
   const [kind, id = ''] = key.split(/:(.*)/s);
   return kind === 'stuck' ? stuckWords(nameOf(id))
     : kind === 'stall' ? stallWords(id)
-    : kind === 'nofit' ? (isAutoAgent(id) ? autoNoFitWords : noFitWords)(nameOf(id))
     : kind === 'budgetstop' ? budgetStopWords(id)
     : kind === 'healer-missing' ? healerMissingWords(nameOf(id))
     : kind === 'fitunchecked' ? uncheckedFitWords((getDb().prepare('SELECT name FROM models WHERE id = ?').get(id) as { name: string } | undefined)?.name ?? id)

@@ -6,12 +6,8 @@ import { deriveOrigin, legacyOriginInputs, FINAL_REPLY_SQL, type Channel, type R
 import { getOwnerName } from '../../config/platform.js';
 import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
-import {
-  createdAtText,
-  rehomeUndeliveredCreatedAt,
-  sweepByReferent,
-  sweepByRowid,
-} from '../../memory/message-store.js';
+import { rehomeUndeliveredCreatedAt, sweepByReferent, sweepByRowid } from '../../memory/message-store.js';
+import { createdAtText } from '../../memory/store.js';
 import { conversationIdentityOf, type ConversationIdentity } from '../../memory/conversations.js';
 import { ENGINE_RIDER_INTENTS_SQL } from './engine-riders.js';
 import { abandonedBySql, askIdForMessage, jobOfPieceSql } from '../../work/store.js';

@@ -318,7 +318,8 @@ import { serveLater } from './v2/serve-later.js';
 import { taskScope, STATE_TO_STATUS_SQL } from '../work/tracker-view.js';
 import { attachmentFenceOf, bracketed, droppedAttachmentNote } from '../tools/inbound-fences.js';
 import { userWords, currentAddress } from './v2/turn-address.js';
-import { workingExpr, setHold } from '../work/done/hold.js';
+import { setHold } from '../work/done/hold.js';
+import { workingExpr } from '../work/terminal-states.js';
 
 
 export function stopStatusHeartbeat(agentId: string): void {

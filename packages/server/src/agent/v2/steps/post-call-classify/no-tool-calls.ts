@@ -23,10 +23,10 @@ export interface TurnEndingFloor {
 /** Sorted by `steerPriority` (`steer-queue.ts`) at load, so the run order cannot drift from the declared
  *  table. `runGoingIdle` files two floors and is ranked by the higher; that file orders the pair itself. */
 export const TURN_ENDING_FAMILY: readonly TurnEndingFloor[] = Object.freeze(([
-  { floor: 'owed-interrupt',         run: runOwedInterrupt },
-  { floor: 'promise-floor',          run: runPromiseFloor },
-  { floor: 'a2a-missed-reply',       run: runMissedReply },
-  { floor: 'going-idle-in-progress', run: runGoingIdle },
+  { floor: 'owed-interrupt',         run: (...a) => runOwedInterrupt(...a) },
+  { floor: 'promise-floor',          run: (...a) => runPromiseFloor(...a) },
+  { floor: 'a2a-missed-reply',       run: (...a) => runMissedReply(...a) },
+  { floor: 'going-idle-in-progress', run: (...a) => runGoingIdle(...a) },
 ] as TurnEndingFloor[]).sort((a, b) => steerPriority(a.floor) - steerPriority(b.floor)));
 
 /** The turn-ending floor family, in the order the DECLARED TABLE ranks it. */

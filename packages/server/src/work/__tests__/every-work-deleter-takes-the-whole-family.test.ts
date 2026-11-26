@@ -140,7 +140,8 @@ vi.mock('../../logger.js', () => {
 import { runMigrations } from '../../db/migrations.js';
 import { deleteTrackerRow } from '../call-off.js';
 import { deleteAllWorkForAgent } from '../purge-sweep.js';
-import { deleteOccurrencesOf, OCCURRENCE_KIND } from '../occurrences.js';
+import { deleteOccurrencesOf } from '../occurrences.js';
+import { OCCURRENCE_KIND } from '../event-kinds.js';
 
 const db = (): Database.Database => mockDb.current!;
 const NOW = 1_790_000_000_000;

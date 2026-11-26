@@ -31,8 +31,8 @@ import { createWorkTable, seedTrackerTask } from './work-fixture.js';
 import { scheduleRowColumns } from '../tracker-view.js';
 import {
   claimOccurrence, settleOccurrence, occurrenceOf, inFlightOccurrence,
-  OCCURRENCE_KIND, OCCURRENCE_EVENT,
 } from '../occurrences.js';
+import { OCCURRENCE_KIND, OCCURRENCE_EVENT } from '../event-kinds.js';
 
 const W = 'sched-1';
 const AGENT = 'a1';

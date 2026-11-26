@@ -12,7 +12,7 @@ import { postAgentNotice } from '../agent/agent-notice.js';
 import { getPrimaryAgentId } from '../config/platform.js';
 import { projectScope, taskScope } from '../work/tracker-view.js';
 import { deriveProjectState, settleProject } from '../work/done/project-state.js';
-import { workingExpr } from '../work/done/hold.js';
+import { workingExpr } from '../work/terminal-states.js';
 
 const logger = createLogger('version-gap');
 

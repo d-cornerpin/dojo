@@ -691,15 +691,6 @@ export function settleAsk(workId: string, ctx: SettlementContext): AskSettlement
 // delivery must land after the row's `join_complete` event, and it must be an answer at all. The delegating
 // turn's own status line is never the compiled report.
 
-/**
- * The turn that delegated, via `claimingTurnOf` (`store.ts`); `null` when never claimed. The compiled answer
- * must come from a later turn, so the delegating turn's own status line never counts. A delivery with no
- * turn qualifies, and so does the engine's relay of this join even when `recordDelivery` stamped the
- * ambient turn.
- */
-const delegatingTurn = claimingTurnOf;
-
-
 /** When the join's countdown reached zero, from the row's own event; `null` when it never did. */
 function joinCompletedAt(workId: string): number | null {
   const r = getDb().prepare(
@@ -793,9 +784,9 @@ function settleOnJoin(
   } else {
     boundaryMs = ask.opened_at;
   }
-  // The late-answer arm has no delegating-turn constraint: its answer arrived out of band.
+  // The delegating turn's own status line never counts; the late-answer arm arrived out of band, so has no such turn.
   const evidence = compiledDelivery(
-    ask, boundaryMs, ctx.deliveryId, lateAnswer ? null : delegatingTurn(ask.id),
+    ask, boundaryMs, ctx.deliveryId, lateAnswer ? null : claimingTurnOf(ask.id),
   );
   if (!evidence) {
     return out('unchanged', lateAnswer

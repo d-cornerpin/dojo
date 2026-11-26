@@ -44,7 +44,7 @@ const { USER_MAILBOX_READ_TOOLS, AGENT_MAILBOX_READ_TOOLS, prependMailboxOwnerHe
   await import('../mailbox-banner.js');
 const { workspaceHandlers } = await import('../workspace.js');
 
-const table = workspaceHandlers as Record<string, (ctx: { agentId: string; name: string; args: Record<string, unknown>; callId: string }) => Promise<{ content: string; isError: boolean }>>;
+const table = workspaceHandlers() as Record<string, (ctx: { agentId: string; name: string; args: Record<string, unknown>; callId: string }) => Promise<{ content: string; isError: boolean }>>;
 const call = (name: string, args: Record<string, unknown> = {}) => table[name]({ agentId: 'a1', name, args, callId: 'c1' });
 
 /** The sentences that make the user banner an injection guard. They are the

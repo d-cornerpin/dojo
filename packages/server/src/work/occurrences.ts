@@ -11,7 +11,7 @@ import { getDb } from '../db/connection.js';
 import { withUnit } from '../db/unit.js';
 import { clearReferencesToWork } from './work-refs.js';
 import { createLogger } from '../logger.js';
-import type { WorkEventKind } from './event-kinds.js';
+import { OCCURRENCE_KIND, OCCURRENCE_EVENT } from './event-kinds.js';
 // The fire-time advance and its restore live in `work/next-run.ts` and run inside this file's units.
 import { advanceScheduleOnClaim } from './next-run.js';
 import { transition, appendWorkEvent, type WorkOutcome } from './store.js';
@@ -22,18 +22,6 @@ import { servedBy } from './task-turns.js';
 import { turnContext } from '../agent/turn-context.js';
 
 const logger = createLogger('occurrences');
-
-/** `kind` of the rows this module owns; `store.ts:evidenceResolves` admits it as evidence. */
-export const OCCURRENCE_KIND = 'occurrence';
-
-/** The event kinds an occurrence carries; writer and reader share them so they cannot disagree by
- *  typo, and `satisfies` keeps them a view onto `event-kinds.ts`. */
-export const OCCURRENCE_EVENT = {
-  fired: 'occurrence_fired',
-  /** The run closed, carrying ITS OWN outcome word, which `work.state` cannot hold. Payload:
-   *  `{ run_status, summary }`. */
-  settled: 'occurrence_settled',
-} as const satisfies Record<string, WorkEventKind>;
 
 /** The occurrence a due-scan row points at, in epoch ms: the RAW `next_run_at_ms` column, never the
  *  second-resolution `next_run_at` text beside it. */
