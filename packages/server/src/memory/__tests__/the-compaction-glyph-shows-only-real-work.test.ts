@@ -24,9 +24,11 @@ const frames = vi.hoisted(() => [] as Array<{ type: string; data?: { phase?: str
 vi.mock('../../gateway/ws.js', () => ({ broadcast: (e: { type: string }) => { frames.push(e); } }));
 vi.mock('../../tools/tool-docs.js', () => ({ measureAgentToolPayloadTokens: async () => 1000 }));
 const callModelSpy = vi.fn();
-vi.mock('../../agent/model.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../agent/model.js')>()),
+vi.mock('../../agent/model.js', () => ({
   callModel: (...args: unknown[]) => callModelSpy(...args),
+  getContextWindow: () => WINDOW,
+  getModelOutputCap: () => 16_384,
+  getProviderCeilingTokens: () => null,
 }));
 vi.mock('../../vault/archive.js', () => ({
   archiveMessagesBeforeCompaction: vi.fn(() => 'archive-1'),

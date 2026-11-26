@@ -7,6 +7,7 @@ import { createLogger, readLogFiles } from '../logger.js';
 import { embeddingModelKey } from '../memory/embedding-model.js';
 import { generateEmbedding, isEmbeddingBackendUnavailable, warnEmbeddingBackendAbsentOnce } from '../memory/embeddings.js';
 import { capEntryContent } from './entry-limit.js';
+import { detectCredentialContent } from './credential-gate.js';
 export { capEntryContent, isOverEntryLimit, ownerEntryTooLongMessage, AGENT_ENTRY_CUT_NOTE } from './entry-limit.js';
 import { getHouseholdAgentIds, isPMAgent, isHealerAgent } from '../config/platform.js';
 import {
@@ -266,6 +267,21 @@ export function formatCitationSuffix(citation: string | null | undefined): strin
 // Cosine similarity lives in `vault/bounded-reads.ts`, beside the candidate scan that scores with it.
 
 
+/** A memory holding a key is refused at every write door; keys belong in the encrypted credential store. */
+export class CredentialContentError extends Error {}
+export function refuseCredentialContent(content: string): void {
+  const pattern = detectCredentialContent(content);
+  if (pattern) throw new CredentialContentError(
+    `Refused: this content looks like it contains a credential (matched pattern: ${pattern}). ` +
+    `Credentials, API keys, tokens, passwords, and other authentication material do NOT belong in the vault. ` +
+    `Use credential_add(service_name, credentials, description) instead, values are encrypted at rest, never decay, ` +
+    `never appear in vault_search or Dreamer summaries, and are read on-demand at API-call time via credential_get. ` +
+    `If you are saving a NOTE about a credential (e.g. "user prefers OAuth over PATs for GitHub"), rephrase to remove the ` +
+    `credential-shaped substring and try again. ` +
+    `Do not report this as saved or stored; nothing was written.`,
+  );
+}
+
 export async function createEntry(params: {
   agentId: string;
   agentName?: string;
@@ -285,6 +301,7 @@ export async function createEntry(params: {
   /** The writer says this fact differs from a near-identical older one: keep both, never supersede. */
   distinct?: boolean;
 }): Promise<VaultEntry> {
+  refuseCredentialContent(params.content);
   const db = getDb();
   const id = uuidv4();
 
@@ -368,6 +385,7 @@ export function updateEntry(id: string, updates: {
   const db = getDb();
   const sets: string[] = ['updated_at = datetime(\'now\')'];
   const params: unknown[] = [];
+  if (updates.content !== undefined) refuseCredentialContent(updates.content);
   if (updates.content !== undefined) updates = { ...updates, content: capEntryContent(updates.content) };
 
   if (updates.content !== undefined) {

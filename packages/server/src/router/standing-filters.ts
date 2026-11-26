@@ -1,20 +1,25 @@
 // Standing filters and cost estimate shared by the selector and `standardTierChain`: same models offered.
 
 import { createLogger } from '../logger.js';
+import { getDb } from '../db/connection.js';
 import { mayDialProvider } from '../providers/billing-breaker.js';
 import { isRateLimited } from './rate-limits.js';
 import { getModelCapabilities } from '../services/capabilities.js';
-import { exceededBudget } from '../costs/spend.js';
+import { exceededBudget, costsNothing } from '../costs/spend.js';
 import { TIER_FALLBACK, getTierModels, type TierModelRow } from './tier-chain.js';
 
 const logger = createLogger('selector');
 export const agentFloor = { mayRun: (_modelId: string): boolean => false };   // the 32K floor, set by router-window.ts so this file stays clear of agent/model.js; refuses until set
 
-export function estimateRequestCost(model: Pick<TierModelRow, 'input_cost_per_m' | 'output_cost_per_m'>): number {
-  // 2k input + 1k output per request; an unknown (NULL) price counts as $0, as the biller records it.
-  const inputCost = ((model.input_cost_per_m ?? 0) / 1_000_000) * 2000;
-  const outputCost = ((model.output_cost_per_m ?? 0) / 1_000_000) * 1000;
-  return inputCost + outputCost;
+export function estimateRequestCost(model: Pick<TierModelRow, 'input_cost_per_m' | 'output_cost_per_m'>, inTok = 2000, outTok = 1000): number {
+  // An unknown (NULL) price counts as $0, as the biller records it.
+  return ((model.input_cost_per_m ?? 0) * inTok + (model.output_cost_per_m ?? 0) * outTok) / 1_000_000;
+}
+
+/** A model's price per request by the one estimate; a local or free model, or one not found, is $0. */
+export function requestPrice(modelId: string, inTok = 2000, outTok = 1000): number {
+  const row = getDb().prepare('SELECT input_cost_per_m, output_cost_per_m FROM models WHERE id = ?').get(modelId) as TierModelRow | undefined;
+  return !row || costsNothing(modelId) ? 0 : estimateRequestCost(row, inTok, outTok);
 }
 
 export type RoutedSkip = 'provider_down' | 'capability' | 'rate_limit' | 'budget' | 'excluded' | 'too_small';

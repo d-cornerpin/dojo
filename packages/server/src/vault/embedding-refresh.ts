@@ -1,4 +1,4 @@
-// Re-embeds vault entries whose vector is missing.
+// Re-embeds vault entries whose vector is missing or was made by another model.
 
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
@@ -7,12 +7,12 @@ import { embeddingModelKey } from '../memory/embedding-model.js';
 
 const logger = createLogger('vault-embedding-refresh');
 
-// Entries with a NULL embedding never match a semantic vault_search, so re-embed them (best effort, up to `limit`).
+// An entry with no vector, or one from another model, never matches a semantic vault_search: re-embed it (best effort, up to `limit`).
 export async function reembedNullVaultEntries(limit = 200): Promise<number> {
   const db = getDb();
   const rows = db.prepare(
-    'SELECT id, content FROM vault_entries WHERE embedding IS NULL AND is_obsolete = 0 LIMIT ?',
-  ).all(limit) as Array<{ id: string; content: string }>;
+    'SELECT id, content FROM vault_entries WHERE (embedding IS NULL OR embedding_model IS NOT ?) AND is_obsolete = 0 LIMIT ?',
+  ).all(embeddingModelKey(), limit) as Array<{ id: string; content: string }>;
   let fixed = 0;
   for (const row of rows) {
     try {

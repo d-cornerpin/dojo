@@ -58,13 +58,12 @@ vi.mock('../../gateway/ws.js', () => ({
 interface ModelCall { abortSignal?: AbortSignal; utilityTargetTokens?: number }
 let script: (c: ModelCall) => { content: string } = () => ({ content: '' });
 let modelCalls = 0;
-vi.mock('../../agent/model.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../agent/model.js')>();
-  return {
-    ...actual,
-    callModel: async (c: ModelCall) => { modelCalls += 1; return script(c); },
-  };
-});
+vi.mock('../../agent/model.js', () => ({
+  callModel: async (c: ModelCall) => { modelCalls += 1; return script(c); },
+  getContextWindow: () => WINDOW,
+  getModelOutputCap: () => 16_384,
+  getProviderCeilingTokens: () => null,
+}));
 
 import { runMigrations } from '../../db/migrations.js';
 import { checkAndCompact } from '../compaction.js';

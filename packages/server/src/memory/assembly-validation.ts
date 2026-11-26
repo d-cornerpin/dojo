@@ -7,7 +7,7 @@
 // The `'detect'` mode (log only, array untouched) is kept as the one-constant revert path.
 import type Anthropic from '@anthropic-ai/sdk';
 import { createLogger } from '../logger.js';
-import { messageTokens, LANE_PRIORITY, isProtectedLaneId } from './lanes.js';
+import { messageTokens, LANE_PRIORITY, isProtectedLaneId, renderScaffoldingAck } from './lanes.js';
 import { contextWindowPolicy, estimateTokens } from './budget.js';
 import { appendDivergenceRecord } from './assembly-validation-sink.js';
 
@@ -340,6 +340,12 @@ export function repairAssembly(
     kept = next;
     keptLanes = nextLanes;
     droppedLaneIds.push(laneId);
+
+    // The ack names the sections it closes: rewrite it from the lanes kept, or remove it when none is left.
+    const ack = keptLanes.indexOf('lane.scaffolding-ack');
+    const ackText = ack < 0 ? null : renderScaffoldingAck(keptLanes.filter((id): id is string => id !== null));
+    if (ack >= 0 && ackText === null) { kept.splice(ack, 1); keptLanes.splice(ack, 1); }
+    else if (ackText !== null) kept[ack] = { ...kept[ack], content: ackText };
 
     // Re-normalise the head, keeping the lane map aligned as messages leave the front.
     const beforeLen = kept.length;
