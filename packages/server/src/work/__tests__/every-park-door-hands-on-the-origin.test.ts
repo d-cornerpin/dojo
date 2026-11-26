@@ -418,7 +418,7 @@ describe('the origin a park hands on is never a guess', () => {
     expect(occurrences(firstView(firstCall).text, OWNER_ASK), 'the owner\'s question is in view').toBeGreaterThanOrEqual(1);
   });
 
-  it('TWO claimed tasks from two different requests: a park on a turn that serves no request continues nothing', async () => {
+  it('TWO claimed tasks from two different requests: a park on a turn that serves no request continues on its own new task, never a guessed one', async () => {
     await pmJob();
     await pmJob(OTHER_THREAD, 'Please also reconcile the second supplier ledger and list its closing code.', 'Second ledger reconciliation');
     anUnrelatedNotice('notice-two');
@@ -426,7 +426,9 @@ describe('the origin a park hands on is never a guess', () => {
     await runV2Turn(WORKER);
     expect(turnRow(lastTurnNumber()).exit_reason).toBe('iteration_cap');
     expect(parks).toEqual([{ reason: 'turn-budget-continuation' }]);
-    expect(dated(), 'nothing was named and nothing is guessed: no task is dated').toEqual([]);
+    const own = dated();
+    expect(own, 'neither request\'s task is guessed: only a new engine task is dated').toHaveLength(1);
+    expect(own[0].thread).toBeNull();
     script({ reads: 0 });
     await runV2Turn(WORKER);
     const rec = turnRow(lastTurnNumber());
