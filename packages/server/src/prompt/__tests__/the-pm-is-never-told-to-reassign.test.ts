@@ -1,22 +1,5 @@
-// ════════════════════════════════════════════════════════════════════════════════════════
-// t201 follow-up 1 — NOTHING THE PM READS TELLS IT TO REASSIGN (owner decision 1: the PM NEVER
-// moves a task; it keeps the assignee working and escalates to the owner).
-//
-// t193 took the verb away (`PM_ALLOWED_WORK_OPS` has no `work_update:reassign`, and
-// `checkMove` refuses the PM by identity). The words did not follow: the shipped PM soul still
-// said "Reassign it", "hand it to someone else with work_update(action="reassign" …)" and
-// "call work_update(action="reassign" …) if someone else can take it", and the executor's
-// refusal message for a PM listed `work_update(action="reassign")` as one of the PM's own
-// overseer verbs. A prompt that orders a refused call is how a validator gets confused.
-//
-// THE CENSUS (read from source, comments blanked, so prose ABOUT the rule is never a hit):
-//   A. the shipped souls and every template: no `action="reassign"`, and the PM soul never
-//      offers moving a task as something to do;
-//   B. the PM soul says the positive rule: keep the assignee working, escalate;
-//   C. the executor's PM-refusal message does not list reassign among the PM's verbs;
-//   D. the PM's own prompt strings (tracker/pm-agent.ts): every mention of reassigning is a
-//      prohibition.
-// ════════════════════════════════════════════════════════════════════════════════════════
+// Nothing the PM reads tells it to reassign: no shipped template orders work_update(action="reassign"),
+// and the PM soul states the rule (keep the assignee working, escalate, never move a task).
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
