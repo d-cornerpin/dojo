@@ -38,6 +38,7 @@ import { homeDir } from '../home.js';
 import { serviceAgentModelId } from '../agent/main-model-floor.js';
 import { nextDailyRunDelayMs } from '../config/clock-time.js';
 import { ownerConditionsOnHealerSeen } from './owner-notices.js';
+import { healerRepairs } from './healer-mode.js';
 import { ownerMailboxes } from '../services/owner-mailboxes.js';
 
 const logger = createLogger('healer-agent');
@@ -147,7 +148,6 @@ export function getHealerConfig(): {
   const db = getDb();
   const modelRow = db.prepare("SELECT value FROM config WHERE key = 'healer_model_id'").get() as { value: string } | undefined;
   const timeRow = db.prepare("SELECT value FROM config WHERE key = 'healer_time'").get() as { value: string } | undefined;
-  const modeRow = db.prepare("SELECT value FROM config WHERE key = 'healer_mode'").get() as { value: string } | undefined;
 
   // Provider-isolation check: resolve each model to its provider name.
   let primaryProviderName: string | null = null;
@@ -182,7 +182,7 @@ export function getHealerConfig(): {
   return {
     modelId: modelRow?.value ?? null,
     healerTime: timeRow?.value ?? '04:00',
-    healerMode: (modeRow?.value as HealerMode | undefined) ?? 'active',
+    healerMode: healerRepairs() ? 'active' : 'monitor',
     providerSharedWithPrimary,
     primaryProviderName,
     healerProviderName,
@@ -438,7 +438,7 @@ export async function runHealingCycle(): Promise<{ diagnosticId: string; autoFix
 
   // Step 3: Run auto-fixes (Tier 1), no LLM needed
   let autoFixCount = 0;
-  if (config.healerMode === 'active') {
+  if (healerRepairs()) {
     const autoResult = runAutoFixes(report.id, report.items);
     autoFixCount = autoResult.fixCount;
   }
@@ -452,7 +452,7 @@ export async function runHealingCycle(): Promise<{ diagnosticId: string; autoFix
   const pendingApprovals = (() => { try { return approvedProposals().length; } catch { return 0; } })();
   let llmTriggered = false;
 
-  if (config.healerMode === 'active' && (remainingIssues.length > 0 || pendingApprovals > 0)) {
+  if (healerRepairs() && (remainingIssues.length > 0 || pendingApprovals > 0)) {
     try {
       const db = getDb();
       const healerId = getHealerAgentId();
