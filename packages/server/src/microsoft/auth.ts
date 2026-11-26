@@ -543,9 +543,7 @@ export function disconnectMicrosoftAccount(accountId: string): void {
 
 export function getAgentMicrosoftAccessLevel(agentId: string, isPrimary: boolean, _isPM: boolean): 'full' | 'read' | 'none' {
   // Same as the Google twin: connectivity still wins; the tier is this agent's grant.
-  const anyEnabled = isMicrosoftEnabled('agent') || isMicrosoftEnabled('user');
-  const anyConnected = isMicrosoftConnected('agent') || isMicrosoftConnected('user');
-  if (!anyEnabled || !anyConnected) return 'none';
+  if (!isAnyMicrosoftAccountConnected('agent') && !isAnyMicrosoftAccountConnected('user')) return 'none';
   // The main agent holds every account, whatever level is stored for it.
   return isPrimary ? 'full' : widestIntegrationLevel(agentId, 'microsoft');
 }
