@@ -37,6 +37,8 @@ vi.mock('../../db/connection.js', async () => {
 // stubbed broadcast leaves every answered ask open, and the engine then re-serves the oldest
 // one — a world no box is ever in. With no client connected the send itself is a no-op.
 vi.mock('../../gateway/ws.js', async () => vi.importActual('../../gateway/ws.js'));
+// The PM's debounced review would fire after a clause closed its database.
+vi.mock('../../tracker/pm-agent.js', async (orig) => ({ ...(await orig<typeof import('../../tracker/pm-agent.js')>()), armDebouncedReview: vi.fn() }));
 vi.mock('../../agent/model.js', async () => {
   const actual = await vi.importActual<typeof import('../../agent/model.js')>('../../agent/model.js');
   return { ...actual, callModel: (...args: unknown[]) => callModelSpy(...args), getContextWindow: () => world.window };
