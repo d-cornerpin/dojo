@@ -38,6 +38,7 @@ describe('Plaud card, failed and late loads', () => {
     m.getPlaudStatus.mockResolvedValueOnce({ ok: false, error: 'box down' });
     render(<PlaudSettings />);
     await screen.findByText(/Could not load Plaud status: box down/);
+    expect(screen.getByRole('button', { name: 'Retry' }).className).toContain('btn--sm');
     expect(screen.queryByText('Loading…')).toBeNull();
     m.getPlaudStatus.mockResolvedValueOnce({ ok: true, data: status() });
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));

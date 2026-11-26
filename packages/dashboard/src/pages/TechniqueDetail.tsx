@@ -36,13 +36,6 @@ const stateBadge: Record<string, { cls: string; label: string }> = {
   needs_setup: { cls: 'pill--draft', label: 'Needs setup' },
 };
 
-// Thin wrapper over lib/api's request. Keeps the name, the /techniques prefix
-// and the loose return type so the call sites below read unchanged.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function api(path: string, options?: RequestInit): Promise<any> {
-  return request(`/techniques${path}`, options);
-}
-
 type Tab = 'overview' | 'instructions' | 'files' | 'usage' | 'versions';
 
 export const TechniqueDetail = () => {
@@ -56,7 +49,7 @@ export const TechniqueDetail = () => {
 
   const load = async () => {
     if (!id) return;
-    const data = await api(`/${id}`);
+    const data = await request<TechniqueData>(`/techniques/${id}`);
     if (data.ok) setTechnique(data.data);
     // The envelope carries no status (shared/src/api.ts), so the server's own
     // words are the only not-found signal; any other failure is NOT "missing".
@@ -106,8 +99,8 @@ export const TechniqueDetail = () => {
   const handlePublishToggle = async () => {
     setActionError(null);
     const result = isPublished
-      ? await api(`/${id}`, { method: 'PUT', body: JSON.stringify({ state: 'draft' }) })
-      : await api(`/${id}/publish`, { method: 'POST' });
+      ? await request<unknown>(`/techniques/${id}`, { method: 'PUT', body: JSON.stringify({ state: 'draft' }) })
+      : await request<unknown>(`/techniques/${id}/publish`, { method: 'POST' });
     if (!result.ok) { setActionError(result.error); return; }
     load();
   };
@@ -115,7 +108,7 @@ export const TechniqueDetail = () => {
   const handleDelete = async () => {
     if (!confirm('Delete this technique? This cannot be undone.')) return;
     setActionError(null);
-    const result = await api(`/${id}`, { method: 'DELETE' });
+    const result = await request<unknown>(`/techniques/${id}`, { method: 'DELETE' });
     if (!result.ok) { setActionError(result.error); return; }
     navigate('/techniques');
   };

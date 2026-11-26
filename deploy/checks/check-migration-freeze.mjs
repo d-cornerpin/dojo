@@ -89,8 +89,8 @@ for (const name of files) {
   }
 }
 
-// A file any release tag shipped and the tree no longer has is the `superseded` class: it needs a human.
-const gone = [...new Set(git(['log', '--no-renames', '--diff-filter=D', '--name-only', '--format=', '--', DIR]).split('\n'))]
+// A file any release tag shipped that this branch deleted, committed or not, is the `superseded` class: it needs a human.
+const gone = [...new Set([...git(['log', '--no-renames', '--diff-filter=D', '--name-only', '--format=', '--', DIR]).split('\n'), ...git(['diff', '--no-renames', '--diff-filter=D', '--name-only', 'HEAD', '--', DIR]).split('\n')])]
   .filter((rel) => rel && !fs.existsSync(path.join(ROOT, rel)));
 const removed = gone.map((rel) => path.basename(rel)).filter((name) => releasedIn.has(name)).map((name) => ({ name, tag: releasedIn.get(name) }));
 // A file in no release tag sorts after every released one, so a fresh install and an updated box apply the same order.

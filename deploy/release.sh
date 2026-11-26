@@ -58,6 +58,8 @@ done
 CURRENT=""
 BUMPED=0
 COMMITTED=0
+SMOKE_DIR=""
+SMOKE_PID=""
 cleanup() {
   local code=$?
   if [ "$BUMPED" = "1" ] && [ "$COMMITTED" = "0" ]; then

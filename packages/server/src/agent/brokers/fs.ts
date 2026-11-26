@@ -120,7 +120,7 @@ export function authorizeFs(
     'ladder-parity',
     'no-grant',
     configured
-      ? `${legacyKind} not allowed for path: ${resource.raw}`
+      ? `${legacyKind} not allowed for path: ${resource.raw}. Your folders are set by the agent that made you, or by the owner on the Access panel; ask them to widen ${legacyKind}.`
       : `${legacyKind} not configured for this agent`,
   );
 }

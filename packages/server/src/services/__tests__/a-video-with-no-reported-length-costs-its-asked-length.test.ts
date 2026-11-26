@@ -29,8 +29,6 @@ function answerWith(handler: (url: string) => Response | Promise<Response>): voi
   globalThis.fetch = vi.fn(async (input: unknown) => handler(String(input))) as unknown as typeof globalThis.fetch;
 }
 
-const tick = (ms = 10) => new Promise<void>((r) => setTimeout(r, ms));
-
 const json = (body: unknown) => new Response(JSON.stringify(body), {
   status: 200, headers: { 'content-type': 'application/json' },
 });
@@ -63,14 +61,13 @@ function videoRow(): { status: string; duration_seconds: number | null; cost_usd
     .get('vid_len') as { status: string; duration_seconds: number | null; cost_usd: number | null };
 }
 
-/** Runs the real poll loop to the finished row: the first poll is immediate, so 2s is plenty. */
+/** Runs the real poll loop to its end: the first poll answers `completed`, so the loop ends on the finished row. */
 async function driveToSuccess(): Promise<void> {
   answerWith((url) => url.endsWith('/content')
     ? new Response(Buffer.from('fake-mp4-bytes'), { status: 200 })
     : json(STATUS));
   const { enqueueVideoJob } = await import('../video-job-poller.js');
-  enqueueVideoJob('vid_len');
-  for (let i = 0; i < 200 && videoRow().status !== 'succeeded'; i += 1) await tick(10);
+  await enqueueVideoJob('vid_len');
 }
 
 beforeEach(() => {

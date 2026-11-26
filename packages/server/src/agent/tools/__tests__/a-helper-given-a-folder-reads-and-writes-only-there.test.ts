@@ -66,6 +66,7 @@ describe('a helper given a folder reads and writes only there', () => {
 
   it('is refused outside the folder', async () => {
     expect(toolWasBlocked(await call(helper, 'file_read', { path: outside }))).toBe(true);
+    expect(toolResultOf(await call(helper, 'file_read', { path: outside })).content).toContain('ask them to widen file_read');
     expect(toolWasBlocked(await call(helper, 'file_write', { path: path.join(home, 'Private', 'x.md'), content: 'x' }))).toBe(true);
   });
 
