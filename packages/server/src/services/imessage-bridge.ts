@@ -615,10 +615,11 @@ export async function processInboundIMessage(
   const mentionLines = attachmentResult.mentionedAttachments.map(m =>
     `  • ${m.name} (${m.mimeType}, ${formatBytes(m.size)}): ${m.reason}`,
   );
-  if (senderRecord && mentionLines.length > 0) {
-    bodyParts.push(
-      `[Other attachments this model can't directly process — let the sender know if the format isn't supported]:\n${mentionLines.join('\n')}`,
-    );
+  // A stranger's file names are theirs, so they stay inside the fence with the rest of their text.
+  if (mentionLines.length > 0) {
+    bodyParts.push(senderRecord
+      ? `[Other attachments this model can't directly process; let the sender know if the format isn't supported]:\n${mentionLines.join('\n')}`
+      : `Attachments:\n${mentionLines.join('\n')}`);
   }
 
   const textForModel = bodyParts.join('\n\n');
@@ -651,8 +652,7 @@ export async function processInboundIMessage(
   const theirText = inboundIMessageText(senderRecord?.is_primary === true, senderLabel, textForModel);
   let msgContent = senderRecord
     ? `[SOURCE: IMESSAGE FROM ${senderLabel} - this person texted YOUR OWN iMessage account (the DOJO bridge - YOUR phone, not the user's). The text arrived via iMessage, not the dashboard chat. ${policyLine} ${replyHint} ${updateDiscipline} Respond to THIS topic only; do not pull in unrelated dashboard conversation context.] ${theirText}`
-    : strangerTextNotice(`[SOURCE: IMESSAGE FROM ${sender}]`, primaryName, sender, textForModel,
-      mentionLines.length > 0 ? `\nAttachments:\n${mentionLines.join('\n')}` : '');
+    : strangerTextNotice(`[SOURCE: IMESSAGE FROM ${sender}]`, primaryName, sender, textForModel);
   if (input.staleSentAtIso) {
     // The row keeps its real send time in-band (absolute, cache-safe) so the model reads it as history, not a fresh ask.
     msgContent = `[Delivered late: sent ${input.staleSentAtIso}, ingested when this Mac reconnected. Old context, not a fresh message; it was NOT answered at the time.] ${msgContent}`;
