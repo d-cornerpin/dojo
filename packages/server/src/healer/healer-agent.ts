@@ -8,7 +8,6 @@ import fs from 'node:fs';
 import { CHARS_PER_TOKEN } from '../memory/budget.js'; // shared token-estimate constant
 // The Healer's status writes go through the one status writer.
 import { writeAgentStatus } from '../agent/agent-status.js';
-// shared-state.ts is a leaf module (imports only the logger), so this import cannot form a cycle.
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
