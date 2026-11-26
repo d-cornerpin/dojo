@@ -16,19 +16,15 @@
 // IT MAY NOT CONTAIN A PERSONAL NAME. It lives in a PUBLIC repository, so a gate that hard-codes
 // "the names to look for" is the leak it was built to prevent. So:
 //
-//   · THE ROSTER HALF IS READ AT RUNTIME, from `agents.name` in the local database, and nothing is
-//     written down here. On a box with no database the roster half SKIPS, loudly, and says what it
-//     could not check — a skip is never silence.
+//   · NOTHING IS READ FROM A LIVE DOJO, so a build never fails on the state of the box it runs on.
+//     Real agent and owner names are caught by the untracked hash list (HALF 1d); the roster half runs
+//     on the committed fictional roster, which proves its matcher.
 //   · THE PATTERN HALF holds only SHAPES — a home-directory username, an email address, a personal
 //     GitHub handle in prose, a UUID named as an agent's — never an instance of one. Every pattern
 //     has a fixture row below proving what it catches AND what it must ignore (the census-reader law
 //     of this branch: a matcher with no negative fixtures is a matcher nobody has tested).
-//   · TWO MORE RUNTIME READS join the roster, for the same reason it exists (review M1 found all
-//     three of these shapes riding GREEN when planted verbatim from the audit): the box's own GITHUB
-//     HANDLE and git identity, and the LIVE AGENT UUIDs. Both are derived at check time and neither
-//     is written down. Each has a STRUCTURAL partner that works on a box where the read is empty —
-//     `github-handle-beside-our-org` and `agent-uuid-in-context` — because a gate whose cover depends
-//     on the checking box's own data passes trivially in CI.
+//   · THE CHECKOUT'S GIT IDENTITY is derived at check time and never written down. Its STRUCTURAL
+//     partners, `github-handle-beside-our-org` and `agent-uuid-in-context`, need no box data at all.
 //
 // ── WHAT COUNTS AS A SCANNED SURFACE: TWO CORPORA, NOT ONE ──
 // ⚠ THE FIRST CUT OF THIS GATE SCANNED ONLY WHAT REACHES A USER'S DISK, AND THAT WAS HALF THE RULE.
@@ -73,12 +69,11 @@
 // Usage:  node deploy/checks/check-no-personal-names.mjs [--verbose] [--self-test]
 // ════════════════════════════════════════
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, execSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { checkStandIns, describeCollision, readLiveRoster } from './fixture-names.mjs';
+import { checkStandIns, describeCollision } from './fixture-names.mjs';
 
 const ROOT = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
 const VERBOSE = process.argv.includes('--verbose');
@@ -169,23 +164,8 @@ function publicSlug() {
 const ALLOWLIST = [];
 
 /**
- * THE FIXTURE ROSTER — why a gate that reads a live database needs committed names (t111-C3).
- *
- * t101 concern 3, verbatim: "the roster-driven halves SKIP when no database exists, so they have
- * only run on developer boxes." That is the whole defect. On CI, and on any box that has never
- * run the platform, `liveRoster()` returned an EMPTY list, so `rosterNeedles` was empty and the
- * roster half scanned the tree for nothing. The gate printed a loud skip and exited 0 — so the
- * matching machinery that enforces the TOP RULE had never run anywhere but a developer's own
- * machine, where the one roster it reads is the one roster it cannot be tested against.
- *
- * The fallback is three INVENTED names. They are not examples of the rule being broken: they ARE
- * the needles, and the tree containing none of them is the gate passing. Each was measured to
- * have ZERO occurrences in the repository at this commit, so a hit is a real regression — a
- * shipped surface that genuinely gained that word — and never this fixture finding itself.
- *
- * ⚠ G1 / THE TOP RULE: a committed roster may never hold a real name. The live roster still WINS
- * wherever a database exists, so this list never weakens what a real box checks; it only replaces
- * measuring NOTHING with measuring something, on the boxes that were measuring nothing.
+ * THE FIXTURE ROSTER: three INVENTED names, the roster half's only needles. They ARE the needles,
+ * and the tree containing none of them is the gate passing. A committed roster may never hold a real name.
  */
 // ⚠ THE THREE NAMES THEMSELVES LIVE INSIDE THE CORPUS FENCE, far below, and they have to.
 // This file is itself a scanned surface, and the roster half reads prose — so a fictional name
@@ -219,89 +199,12 @@ function rosterNeedleFor(n) {
   };
 }
 
-/**
- * THE SPEED INDEX (t29-names-gate-speed). The roster has ~900 needles and each needle is two regexes tried
- * against every line of ~2,700 files: that was ~90% of the gate's wall time. A needle can only match a line
- * that contains the needle's text (the quoted pass is case-insensitive, so compare lowercased), and then the
- * needle's first three characters are a three-character window of the line. So: index each needle by its
- * lowercased first three characters, take the line's distinct three-character windows, and run the ORIGINAL
- * regexes only on needles whose window is present. A pure prefilter: it can only skip a needle that cannot
- * match, never change a verdict, and candidates come back in needle order so the findings read the same.
- * A needle shorter than three characters is always a candidate.
- */
-function buildNeedleIndex(items, textOf) {
-  const byGram = new Map();
-  const always = [];
-  items.forEach((item, idx) => {
-    const t = String(textOf(item)).toLowerCase();
-    if (t.length < 3) { always.push(idx); return; }
-    const g = t.slice(0, 3);
-    const l = byGram.get(g);
-    if (l) l.push(idx); else byGram.set(g, [idx]);
-  });
-  return { items, byGram, always };
-}
-function candidatesFor(index, line) {
-  const low = line.toLowerCase();
-  const seen = new Set();
-  const picked = new Set(index.always);
-  for (let i = 0; i + 3 <= low.length; i++) {
-    const g = low.slice(i, i + 3);
-    if (seen.has(g)) continue;
-    seen.add(g);
-    const l = index.byGram.get(g);
-    if (l) for (const idx of l) picked.add(idx);
-  }
-  return [...picked].sort((a, b) => a - b).map((idx) => index.items[idx]);
-}
-const NEEDLE_INDEXES = new WeakMap();
-function indexOfNeedles(needles) {
-  let ix = NEEDLE_INDEXES.get(needles);
-  if (!ix) { ix = buildNeedleIndex(needles, (n) => n.name); NEEDLE_INDEXES.set(needles, ix); }
-  return ix;
-}
-
 /** The filters a roster name passes before it becomes a needle. Shared for the same reason. */
 function rosterNeedlesFrom(names, roles) {
   return names
     .filter((n) => n.length >= 3 && /^[A-Za-z][A-Za-z0-9 _-]*$/.test(n))
     .filter((n) => !roles.has(n.toLowerCase()))
     .map(rosterNeedleFor);
-}
-
-// ── HALF ONE: THE LIVE ROSTER (read at runtime, never written down) ─────────
-function defaultDbPath() {
-  return path.join(process.env.DOJO_HOME ?? os.homedir(), '.dojo/data/dojo.db');
-}
-
-/**
- * THE ONE DATABASE READER (t229): every database read in this gate goes through here, and it cannot
- * write. A running server keeps `<db>-wal` and `<db>-shm` beside a WAL-mode database, and
- * `-readonly` is right then. A server that has stopped cleanly removes them, and a read-only open
- * of a WAL database cannot create them: `unable to open database file (14)`. With no `-wal` file
- * (or an empty one) no writer has the database open, so it is opened immutable, which needs no lock and no side file.
- * Throws the sqlite error; each caller decides what an unreadable database means.
- */
-function readDb(dbPath, sql) {
-  const uriPath = dbPath.split('/').map(encodeURIComponent).join('/');
-  const args = fs.statSync(`${dbPath}-wal`, { throwIfNoEntry: false })?.size
-    ? ['-readonly', dbPath, sql]
-    : [`file:${uriPath}?mode=ro&immutable=1`, sql];
-  try {
-    return execFileSync('sqlite3', args,
-      { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
-  } catch (err) {
-    const detail = String(err?.stderr ?? '').trim() || (err instanceof Error ? err.message : String(err));
-    throw new Error(detail);
-  }
-}
-
-function liveRoster(dbPath = defaultDbPath()) {
-  // No database: the committed fictional roster, with `available` false so the run says it read no real one.
-  // A database that is there but cannot be read refuses, naming the path; it never falls back to the fixture.
-  let names;
-  try { names = readLiveRoster(dbPath); } catch (err) { throw new Error(`could not read the roster at ${dbPath}: ${err.message}`); }
-  return names === null ? { available: false, source: 'fixture', names: [...FIXTURE_ROSTER], dbPath } : { available: true, names, dbPath };
 }
 
 // GitHub's own service paths. `github.com/login/device` is the device-flow URL, not a person.
@@ -327,23 +230,11 @@ const NOT_AN_ACCOUNT = new Set([
   'security', 'enterprise', 'collections', 'trending', 'new', 'organizations',
 ]);
 
-/**
- * FILES WHERE A ROSTER NAME IS NOT A LEAK, each with the reason it is exempt.
- *
- * This is a FILE list, never a NAME list — the difference matters, because a name list in a public
- * repo is the leak this gate exists to prevent. The first four entries are the vendor voice catalogues: a
- * TTS voice id such as `am_michael` is a product identifier from Kokoro/OpenAI, and the day
- * somebody on the box names an agent after one, the roster half would otherwise flag the vendor's
- * own vocabulary. The audit settled this class in its §2.
- */
+/** FILES WHERE A ROSTER NAME IS NOT A LEAK, each with the reason (a FILE list, never a NAME list). */
 const ROSTER_EXEMPT_FILES = new Map([
-  ['packages/server/src/voice/tts-service.ts', 'vendor TTS voice ids (Kokoro)'],
-  ['packages/server/src/services/voice-catalog.ts', 'vendor TTS voice catalogue'],
-  ['packages/server/src/services/audio-generation.ts', 'vendor TTS/music voice ids'],
-  ['packages/server/src/services/capabilities.ts', 'names a vendor voice in a capability example'],
   // The registry of coined stand-ins holds the fictional fixture roster's own names, by design, so
-  // the roster half run on that roster would flag the registry itself. A real roster name that
-  // collides with a stand-in is already caught by `checkStandIns`, before this scan runs.
+  // the roster half run on that roster would flag the registry itself. A real name
+  // known by hash that collides with a stand-in is caught by `checkStandIns`, before this scan runs.
   ['deploy/checks/fixture-names.json', 'the registry of coined stand-in names'],
 ]);
 
@@ -352,8 +243,8 @@ const ROSTER_EXEMPT_FILES = new Map([
  *
  * The fenced block is a names-gate TEST CORPUS: every positive row is a deliberate instance of a
  * shape this gate must catch, so pointing the gate at it reports the test suite as the defect. The
- * fence is therefore a REGION, not a file — two sentinel comments, and EVERY HALF (roster, owner,
- * derived identity, live agent id, and the pattern set) skips only the lines between them.
+ * fence is therefore a REGION, not a file — two sentinel comments, and EVERY HALF (roster,
+ * derived identity, hashed names, and the pattern set) skips only the lines between them.
  * Everything else in this file — the doctrine header, the patterns, the matching code, the report —
  * is scanned exactly like any other file in `deploy/checks/**`.
  *
@@ -387,26 +278,13 @@ const CORPUS_FENCE = {
  * half", and the review is right that it cannot be: a GitHub handle is not an agent name, so nothing
  * in the roster would ever match it.
  *
- * It cannot be listed here either — that is this file's one rule. So it is DERIVED, the same way the
- * roster is: from the product's own record of the connected account (`github_account.login`), and from
- * this checkout's git identity. Whatever the box knows about who it is, the gate knows too, and
- * nothing is written down. The product's own org and repo are subtracted, because those are the
- * product's public address rather than anybody's personal handle.
- *
- * ⚠ AND IT IS NOT ENOUGH ON ITS OWN, stated because a derived set can be EMPTY: on the box this was
- * written on, `github_account` holds no row and `git config user.name` is unset, so the derived set is
- * empty and the audit's own line would still ride green. That is what `github-handle-beside-our-org`
- * below is for — a structural shape that needs no name at all.
+ * It cannot be listed here either — that is this file's one rule. So it is DERIVED from this checkout's
+ * git identity, and nothing is written down. The product's own org and repo are subtracted, because those
+ * are the product's public address rather than anybody's personal handle. A derived set can be EMPTY, which
+ * is what `github-handle-beside-our-org` below is for: a structural shape that needs no name at all.
  */
 function derivedIdentities() {
   const out = new Set();
-  const dbPath = path.join(process.env.DOJO_HOME ?? os.homedir(), '.dojo/data/dojo.db');
-  if (fs.existsSync(dbPath)) {
-    try {
-      const rows = readDb(dbPath, 'SELECT login FROM github_account');
-      for (const l of rows.split('\n').map((x) => x.trim()).filter(Boolean)) out.add(l);
-    } catch { /* no table on an older box: the structural shape still runs */ }
-  }
   for (const key of ['user.name', 'user.email']) {
     try {
       const v = execSync(`git config --get ${key}`, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
@@ -417,65 +295,6 @@ function derivedIdentities() {
   const slug = publicSlug();
   if (slug) for (const part of slug.split('/')) out.delete(part);
   return [...out].filter((n) => n.length >= 3 && /^[A-Za-z0-9._-]+$/.test(n));
-}
-
-/**
- * ── HALF 1c: THE OWNER'S OWN NAME, READ AT RUNTIME (v3.3, lane t101) ─────────────────────
- *
- * THE HOLE THIS CLOSES, stated because it is the reason this lane exists: the roster half reads
- * `agents.name`, and the OWNER IS NOT AN AGENT. So `setConfig('owner_name', '<his first name>')` —
- * which two independent reviewers found seeded in seven prompt and gateway fixtures — matched
- * NOTHING. It rode green past a gate named "no personal names" while holding a personal name.
- *
- * On the box this was written on it was caught by accident, and the accident is the argument: the
- * owner's git email local part happens to contain his name, so `derivedIdentities()` covered it.
- * That cover is luck. In CI, and on any box whose git identity is unset or impersonal, the derived
- * set is empty and the seeded name rides again. So the name is read STRUCTURALLY, from the same
- * place the product reads it (`config.owner_name`, the key `config/platform.ts` resolves through
- * `ownerName()`), at check time, and — like the roster — it is never written down here.
- *
- * The product's own FALLBACK is subtracted (`OWNER_NAME_FALLBACK` in `config/platform.ts`, read
- * rather than typed), because a box that never finished setup holds the placeholder, and flagging
- * the placeholder would flag the cure. The anonymising words the scrub itself writes are subtracted
- * for the same reason `HANDLE_PLACEHOLDERS` exists: `the owner`, `a user`, `User`.
- */
-function ownerNames() {
-  const dbPath = path.join(process.env.DOJO_HOME ?? os.homedir(), '.dojo/data/dojo.db');
-  if (!fs.existsSync(dbPath)) return { available: false, names: [] };
-  let fallback = null;
-  try {
-    const src = fs.readFileSync(path.join(ROOT, 'packages/server/src/config/platform.ts'), 'utf8');
-    const m = src.match(/OWNER_NAME_FALLBACK\s*=\s*'([^']+)'/);
-    fallback = m ? m[1].toLowerCase() : null;
-  } catch { /* the roleNames() read above already fails loudly if this file is unreadable */ }
-  try {
-    const out = readDb(dbPath, "SELECT value FROM config WHERE key = 'owner_name'");
-    const names = out.split('\n').map((s2) => s2.trim()).filter(Boolean)
-      .filter((n) => n.length >= 3 && /^[A-Za-z][A-Za-z0-9 ._-]*$/.test(n))
-      .filter((n) => n.toLowerCase() !== fallback)
-      .filter((n) => !OWNER_PLACEHOLDERS.has(n.toLowerCase()));
-    return { available: true, names };
-  } catch { return { available: false, names: [] }; }
-}
-
-/** The anonymising words the scrub writes in an owner's place. Flagging the cure trains people off. */
-const OWNER_PLACEHOLDERS = new Set([
-  'the owner', 'owner', 'a user', 'the user', 'user', 'you', 'me', 'someone', 'somebody',
-  'anyone', 'a person', 'the person', 'redacted', 'example', 'nobody',
-]);
-
-/**
- * Agent UUIDs from the live table (review M1): the audit's §3.1 shipped one FIVE times as a literal.
- * A UUID is an identifier of a specific machine's agent, which is exactly what the rule calls
- * identifiable information — and like the roster, the list is read at check time and never stored.
- */
-function liveAgentIds() {
-  const dbPath = path.join(process.env.DOJO_HOME ?? os.homedir(), '.dojo/data/dojo.db');
-  if (!fs.existsSync(dbPath)) return [];
-  try {
-    const out = readDb(dbPath, 'SELECT id FROM agents WHERE length(id) >= 32');
-    return out.split('\n').map((s) => s.trim()).filter((s) => /^[0-9a-f-]{32,}$/i.test(s));
-  } catch { return []; }
 }
 
 // ── HALF TWO: THE PATTERN SET — shapes only, never instances ────────────────
@@ -786,8 +605,7 @@ const FIX_THROUGH_CASE_CLASS = [
   ['const re = /[Tt]he user/;', 'Zergo', false],
 ];
 /**
- * THE FIXTURE ROSTER (t111-C3) — three INVENTED names, standing in for a live roster on any box
- * that has no database: CI, and every machine that has never run the platform.
+ * THE FIXTURE ROSTER (t111-C3): three INVENTED names, the roster half's needles on every box.
  *
  * It is declared in here because fixture data belongs in the fence and nowhere else: this file is
  * a scanned surface, the roster half reads prose, and a name written outside these sentinels is
@@ -796,8 +614,7 @@ const FIX_THROUGH_CASE_CLASS = [
  * in this gate's own commentary.
  *
  * Each was measured to have ZERO occurrences in the repository outside this block, so a hit is a
- * real regression and never this fixture finding itself. The live roster still WINS wherever a
- * database exists; this only replaces measuring NOTHING with measuring something.
+ * real regression and never this fixture finding itself.
  */
 const FIXTURE_ROSTER = ['Vexworth', 'Plimbrey', 'Thassick'];
 
@@ -889,7 +706,7 @@ function stripComments(text) {
  */
 /**
  * ── HALF 1d: REAL FIRST NAMES KNOWN ONLY BY HASH (lane t29) ──────────────────────────────────
- * The roster, owner and git reads cannot know a real person who merely reported a bug. Their first names are therefore held as
+ * Real agent names, the owner's name, and a person who merely reported a bug are therefore held as
  * SHA-256 hashes of the lowercased word in an UNTRACKED local file (never as words: this file may not contain a name), and every
  * word-token of a scanned line is hashed and looked up. A voice-catalog key (`am_<name>:`) is a vendor identifier and is exempt by shape.
  */
@@ -1029,8 +846,7 @@ function selfTest() {
   // ── THE ROSTER PIPELINE ITSELF, DRIVEN END TO END (t111-C3) ──────────────────────────
   // The tables below prove the SHAPE of a needle with their own inline regexes. This block
   // proves the machinery THE SCAN RUNS: `rosterNeedlesFrom` → `rosterNeedleFor` → match, with
-  // the two filters in place. Before this, that pipeline had only ever executed on a box with a
-  // database, because without one the roster was empty and there was nothing to drive.
+  // the two filters in place.
   console.log('── the roster needle pipeline, end to end on the fictional fixture roster ──');
   const fixtureNeedles = rosterNeedlesFrom(FIXTURE_ROSTER, roles);
   for (const [name, line, want, why] of FIX_ROSTER_PIPELINE) {
@@ -1048,60 +864,14 @@ function selfTest() {
     if (!ok) bad++;
     console.log(`  ${ok ? '✓' : '✗'} ${String(got).padEnd(5)} want ${String(wantCount).padEnd(5)} ${why}`);
   }
-  // ⚠ G1: THE COMMITTED ROSTER MUST STAY FICTIONAL, and the gate refuses rather than trusts a
-  // comment. Checked against the halves that know real identities on a box that has them — so on
-  // a developer box this clause compares the fixture against the LIVE roster and the owner's own
-  // name, and a collision is a RED rather than a silent, permanently-passing needle.
-  const realIdentities = new Set([
-    ...(roster.source === 'fixture' ? [] : roster.names),
-    ...owner.names,
-  ].map((n) => n.toLowerCase()));
+  // ⚠ G1: THE COMMITTED ROSTER MUST STAY FICTIONAL, checked against the real names known by hash.
   for (const fixture of FIXTURE_ROSTER) {
-    const collides = realIdentities.has(fixture.toLowerCase());
+    const collides = REAL_NAME_HASHES.has(sha(fixture));
     if (collides) bad++;
     console.log(`  ${collides ? '✗' : '✓'} ${fixture} is not a real identity on this box`);
   }
 
-  // ── THE ROSTER READER, DRIVEN ON REAL DATABASES IN A TEMP DIR (t229) ────────────────────
-  // A stopped server leaves a WAL-mode database with no side files, and a read-only open of that
-  // cannot create them. The reader must still read it; a database that is THERE but unreadable must
-  // refuse out loud; and only the ABSENCE of a database may fall back to the fictional roster.
   const check = (ok, why) => { if (!ok) bad++; console.log(`  ${ok ? '✓' : '✗'} ${why}`); };
-  console.log('── the roster reader: a stopped WAL database, an unreadable one, and none ──');
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'names-gate-db-'));
-  try {
-    const sideFiles = (p) => ['-wal', '-shm'].filter((x) => fs.existsSync(p + x));
-
-    const walDb = path.join(tmp, 'wal.db');
-    execFileSync('sqlite3', [walDb,
-      `PRAGMA journal_mode=WAL; CREATE TABLE agents(name TEXT); INSERT INTO agents VALUES ('${FIXTURE_ROSTER[0]}');`],
-      { stdio: 'ignore' });
-    // The sqlite3 CLI may leave its side files behind on exit; a cleanly stopped server does not.
-    // Removing them reproduces the stopped server's state: WAL mode in the header, no side files.
-    for (const x of sideFiles(walDb)) fs.rmSync(walDb + x);
-    check(sideFiles(walDb).length === 0, 'the temp WAL database starts with no side files (a stopped server)');
-    let got = null; let err = null;
-    try { got = liveRoster(walDb); } catch (e) { err = e; }
-    check(!err && got && got.available === true && got.source !== 'fixture'
-      && got.names.length === 1 && got.names[0] === FIXTURE_ROSTER[0],
-      'a WAL database with no side files is READ, and its roster is the one used (not the fixture)');
-    check(sideFiles(walDb).length === 0, 'reading it left no side file behind: the gate cannot write');
-
-    const junkDb = path.join(tmp, 'junk.db');
-    fs.writeFileSync(junkDb, Buffer.from('not a database '.repeat(400)));
-    got = null; err = null;
-    try { got = liveRoster(junkDb); } catch (e) { err = e; }
-    check(!got && err && err.message.includes('could not read the roster at') && err.message.includes(junkDb),
-      'a present but unreadable database REFUSES, naming the path (and never the fixture roster)');
-
-    const missing = path.join(tmp, 'absent.db');
-    got = null; err = null;
-    try { got = liveRoster(missing); } catch (e) { err = e; }
-    check(!err && got && got.available === false && got.source === 'fixture'
-      && got.names.join() === FIXTURE_ROSTER.join(),
-      'no database at all: the fictional fixture roster, said out loud (CI)');
-  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-
   // The registry of coined stand-ins holds the fixture roster's own names BY DESIGN. It must not be
   // a finding for the roster half; the same name in any other scanned file must still be one.
   console.log('── the stand-in registry is not a leak, and nothing else is exempted with it ──');
@@ -1129,24 +899,15 @@ function selfTest() {
 
 // ── THE SCAN ────────────────────────────────────────────────────────────────
 const roles = roleNames();
-let roster;
-try { roster = liveRoster(); } catch (err) {
-  console.error(`✗ names gate: ${err.message}`);
-  process.exit(1);
-}
-const owner = ownerNames();
 const handles = derivedIdentities();
-const agentIds = liveAgentIds();
 const files = scannedFiles();
 
 // ── REGISTERED FIXTURE STAND-INS (v3.4 G6) ─────────────────────────────────────────────────────────────────
-// The tests use COINED stand-in names (`deploy/checks/fixture-names.json`). If this box's roster or the owner's name holds one, that is a COLLISION,
-// not a leak: say so, say how many files it is in, and print the one command that repairs it, BEFORE the scan and before the fixture table below
-// trips on the same collision with no way forward. On a box with no database the roster half already fell back to the committed fixture roster,
-// so nothing is compared (`rosterNames: []`) and the line below says the registry was checked against nothing real.
+// The tests use COINED stand-in names (`deploy/checks/fixture-names.json`). If a real name known by hash is one, that is a COLLISION, not a
+// leak: say so, say how many files it is in, and print the one command that repairs it, BEFORE the scan and the fixture table trip on it.
 {
-  const standIns = checkStandIns({ root: ROOT, rosterNames: roster.source === 'fixture' ? [] : roster.names, ownerNames: owner.names, files: null });
-  console.log(`── registered fixture stand-ins: ${standIns.registered} registered stand-ins checked against ${roster.source === 'fixture' ? 'no real roster (no database on this machine)' : `the live roster (${roster.names.length}) and the owner's name`} ──`);
+  const standIns = checkStandIns({ root: ROOT, isReal: (w) => REAL_NAME_HASHES.has(sha(w)), files: null });
+  console.log(`── registered fixture stand-ins: ${standIns.registered} registered stand-ins checked against the real-name hash list (${REAL_NAME_HASHES.size}) ──`);
   if (standIns.collisions.length > 0) {
     for (const c of standIns.collisions) console.error(describeCollision(c));
     process.exit(1);
@@ -1160,8 +921,7 @@ if (selfTestBad > 0) {
 }
 if (process.argv.includes('--self-test')) process.exit(0);
 
-// Roster names worth scanning for: whole words, at least 3 characters, and never a role name.
-const rosterNeedles = rosterNeedlesFrom(roster.names, roles);
+const rosterNeedles = rosterNeedlesFrom(FIXTURE_ROSTER, roles);
 
 /**
  * The roster half's verdict on ONE line of ONE file. Extracted from the scan loop so the self-test
@@ -1170,7 +930,7 @@ const rosterNeedles = rosterNeedlesFrom(roster.names, roles);
 function rosterHitsFor(rel, line, rawLine, lineNo, needles) {
   if (ROSTER_EXEMPT_FILES.has(rel)) return [];
   const hits = [];
-  for (const { name, re, lower } of candidatesFor(indexOfNeedles(needles), line)) {
+  for (const { name, re, lower } of needles) {
     if (re.test(line)) hits.push({ rel, line: lineNo, kind: 'agent-name', detail: name, text: rawLine.trim() });
     // ⚠ THE LOWERCASE PASS, and review M1 is why it exists: the roster match is case-SENSITIVE, so a
     // lowercase vendor voice id is not the agent named after it — and that let the audit's own worst
@@ -1183,22 +943,6 @@ function rosterHitsFor(rel, line, rawLine, lineNo, needles) {
   return hits;
 }
 
-/**
- * The owner's own name, needled exactly like a roster name (lane t101, half 1c). Whole-word and
- * case-SENSITIVE for the bare pass, case-insensitive inside quotes — the same two passes, for the
- * same reason: `setConfig('owner_name', '<name>')` is a display name written as DATA, which is the
- * shape the reviewers actually found, while a lowercase bare word may be an ordinary English one.
- */
-const ownerNeedles = owner.names.map((n) => {
-  const esc = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return {
-    name: n,
-    re: new RegExp(`\\b${esc}\\b`),
-    lower: new RegExp(`['"\`][^'"\`\n]*\\b${esc}\\b[^'"\`\n]*['"\`]`, 'i'),
-  };
-});
-
-const agentIdIndex = buildNeedleIndex(agentIds, (id) => id);
 const findings = [];
 for (const rel of files) {
   const abs = path.join(ROOT, rel);
@@ -1237,17 +981,10 @@ for (const rel of files) {
     // address, a path or a handle) and the line number is untouched because this is per line.
     const line = unescapeForMatching(rawLine);
     findings.push(...rosterHitsFor(rel, line, rawLine, i + 1, rosterNeedles));
-    for (const id of candidatesFor(agentIdIndex, line)) {
-      if (line.includes(id)) findings.push({ rel, line: i + 1, kind: 'live-agent-id', detail: id, text: rawLine.trim() });
-    }
     for (const h of handles) {
       if (new RegExp(`\\b${h.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(line)) {
         findings.push({ rel, line: i + 1, kind: 'derived-identity', detail: h, text: rawLine.trim() });
       }
-    }
-    for (const { name, re, lower } of ownerNeedles) {
-      if (re.test(line)) findings.push({ rel, line: i + 1, kind: 'owner-name', detail: name, text: rawLine.trim() });
-      else if (lower.test(line)) findings.push({ rel, line: i + 1, kind: 'owner-name-in-string', detail: name, text: rawLine.trim() });
     }
     for (const w of hashedNameHits(line)) findings.push({ rel, line: i + 1, kind: 'known-real-name', detail: w, text: rawLine.trim() });
     for (const h of runPatterns(line, codeLines[i] ?? '')) {
@@ -1260,28 +997,12 @@ for (const rel of files) {
 // a class, because this gate's own output is pasted into commit messages and issues.
 console.log(`\n── scanned ${files.length} file(s): what reaches a user's disk AND what reaches the `
   + 'public repository (tests, deploy/checks, the pin files) ──');
-console.log(`  identities derived at check time: ${handles.length} handle(s) (github_account.login + git `
-  + `config, product org/repo subtracted), ${agentIds.length} live agent id(s)`
-  + (handles.length === 0 ? ' — ⚠ NO handle derivable on this box, so the structural '
-    + '`github-handle-beside-our-org` shape is the only handle cover here' : ''));
-console.log(roster.available
-  ? `  roster: ${rosterNeedles.length} live agent name(s) read from the database at check time `
-    + `(${roster.names.length} agent row(s) total; role names excluded, nothing written to this file)`
-  : `  ⚠ roster half ran on the FICTIONAL FIXTURE ROSTER (${rosterNeedles.length} needle(s)) — no `
-    + `database at ${roster.dbPath}, so there is no live roster to read. The matching machinery `
-    + 'DID run and its self-test drove it end to end, which is what makes this half meaningful in '
-    + 'CI at all. But it checked invented names: a real agent name on this box, if there were one, '
-    + 'was NOT checked, so this is not the same assurance as a run on a box with a database.');
-console.log(owner.available
-  ? `  owner half: ${ownerNeedles.length} name(s) read from config.owner_name at check time `
-    + '(the product fallback and the anonymising placeholders subtracted; nothing written down)'
-  : '  ⚠ owner half SKIPPED — no database to read `config.owner_name` from. This is the half that '
-    + 'catches a fixture seeding the owner\'s own first name, and a skip is not a pass.');
-
-
+console.log(`  identities derived at check time: ${handles.length} handle(s) (git config, product org/repo subtracted)`
+  + (handles.length === 0 ? ' — ⚠ NO handle derivable here, so the structural `github-handle-beside-our-org` shape is the only handle cover' : ''));
+console.log(`  roster half: ${rosterNeedles.length} needle(s) from the fictional fixture roster; real agent and owner names are the hash list's`);
 
 // Two shapes catching the same token at the same site is the intended overlap (a derived handle is
-// also structurally a handle beside the org; a live agent id is also a UUID in context) — report each
+// also structurally a handle beside the org) — report each
 // KIND once and no more, so the count is a count of problems rather than of rules.
 const deduped = [];
 const seenFinding = new Set();
@@ -1340,7 +1061,7 @@ console.error(`\n✗ names gate: ${live.length} finding(s) in ${byFile.size} shi
 for (const [rel, list] of byFile) {
   console.error(`  ${rel}`);
   for (const f of list) {
-    const kind = f.kind === 'agent-name' ? 'agent name' : f.kind === 'owner-name' ? 'owner name' : f.kind;
+    const kind = f.kind === 'agent-name' ? 'agent name' : f.kind;
     const shown = VERBOSE ? `${kind} → ${f.detail}` : `${kind}, ${String(f.detail).length} chars`;
     console.error(`    :${f.line}  ${shown}`);
     if (VERBOSE) console.error(`        ${f.text.slice(0, 120)}`);

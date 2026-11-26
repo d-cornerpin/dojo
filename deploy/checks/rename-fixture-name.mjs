@@ -6,12 +6,12 @@
 // merely contains the word, `oldCount` or `old_count`, is left alone), moves the registry (<new> becomes a stand-in and leaves the spare pool, <old>
 // is retired), and re-runs the names gate. It is not a general find-and-replace: <old> must be registered, <new> must not be.
 //
-// Refusals, each by name: <old> is not a registered stand-in; <new> is itself registered; <new> is on this box's roster or already used in the tree
-// (it would only move the collision); <new> is not a coined-looking word.
+// Refusals, each by name: <old> is not a registered stand-in; <new> is itself registered; <new> is already used in the tree (it would
+// only move the collision); <new> is not a coined-looking word. The names gate it re-runs refuses a <new> the real-name hash list holds.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
-import { REGISTRY_FILE, CODED_WORD, loadRegistry, readLiveRoster, trackedTextFiles, usesOf, wordRe } from './fixture-names.mjs';
+import { REGISTRY_FILE, CODED_WORD, loadRegistry, trackedTextFiles, usesOf, wordRe } from './fixture-names.mjs';
 
 const argv = process.argv.slice(2);
 const flag = (n) => { const i = argv.indexOf(n); return i === -1 ? null : (argv[i + 1] ?? null); };
@@ -29,8 +29,6 @@ const lc = (s) => s.toLowerCase();
 if (!registry.standIns.some((w) => lc(w) === lc(oldName))) die(`"${oldName}" is not a registered stand-in (deploy/checks/fixture-names.json lists: ${registry.standIns.join(', ')}). This is not a general find-and-replace.`);
 if (registry.standIns.some((w) => lc(w) === lc(newName))) die(`"${newName}" is itself a registered stand-in; pick a spare coined word (${registry.spare.join(', ')}).`);
 if (!CODED_WORD.test(newName)) die(`"${newName}" does not look like a coined word (one capitalised alphabetic token of 4 to 15 letters).`);
-const roster = readLiveRoster() ?? [];
-if (roster.some((n) => lc(n) === lc(newName))) die(`"${newName}" is on this box's roster: renaming to it would only move the collision. Pick a spare coined word.`);
 
 const files = trackedTextFiles(root);
 // the registry's own spare pool lists <new> by design; it is the one place the word may already be
