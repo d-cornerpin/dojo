@@ -1,5 +1,6 @@
 // A Healer change held for the owner and approved after a restart is run by the Dojo itself, once, with the exact
 // stored call: the proposal is marked applied, the Healer is told the result without a wake, and no cycle re-wakes it.
+// A run that fails is marked failed and wakes the Healer.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
@@ -10,10 +11,11 @@ vi.mock('../../../db/connection.js', () => ({
   getDbPath: () => ':memory:',
 }));
 vi.mock('../../ws.js', () => ({ broadcast: vi.fn(), stampPersistedRow: (e: unknown) => e }));
-const { ran, notices } = vi.hoisted(() => ({ ran: [] as Array<{ name: string; arguments: unknown }>, notices: [] as Array<{ requiresResponse: boolean; payload: string }> }));
+const { ran, notices, fails } = vi.hoisted(() => ({ ran: [] as Array<{ name: string; arguments: unknown }>, notices: [] as Array<{ requiresResponse: boolean; payload: string }>, fails: { now: false } }));
 vi.mock('../../../agent/tools/index.js', () => ({
   executeTool: async (_agent: string, tc: { id: string; name: string; arguments: unknown }) => {
     ran.push({ name: tc.name, arguments: tc.arguments });
+    if (fails.now) return { kind: 'failed', reason: 'error', result: { toolCallId: tc.id, name: tc.name, content: 'rm: permission denied', isError: true } };
     return { kind: 'applied', value: { toolCallId: tc.id, name: tc.name, content: 'removed', isError: false } };
   },
 }));
@@ -33,6 +35,7 @@ const settle = () => new Promise((r) => setImmediate(r));
 
 beforeEach(() => {
   ran.length = 0;
+  fails.now = false;
   notices.length = 0;
   mockDb.current = new Database(':memory:');
   runMigrations(mockDb.current);
@@ -59,6 +62,15 @@ describe('an approved repair runs once after a restart', () => {
     expect((await approve()).status).not.toBe(200);
     await settle();
     expect(ran).toHaveLength(1);
+  });
+
+  it('a failed run is marked failed, never applied, and wakes the Healer', async () => {
+    fails.now = true;
+    expect((await approve()).status).toBe(200);
+    await settle();
+    const row = mockDb.current!.prepare("SELECT status, applied_at, result_summary FROM healer_proposals WHERE id = 'p-1'").get();
+    expect(row).toEqual({ status: 'failed', applied_at: null, result_summary: 'rm: permission denied' });
+    expect(notices.map((n) => n.requiresResponse)).toEqual([true]);
   });
 
   it('an approved stored call left unapplied is never handed back to the Healer to re-run', () => {
