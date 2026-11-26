@@ -1786,7 +1786,7 @@ export const toolDefinitions: ToolDefinition[] = [
   // ── Audio Transcription Tool ──
   {
     name: 'transcribe_audio',
-    description: 'Convert speech in an audio file to text. Pass ONE of: attachment_id (the fileId from a recent chat attachment, preferred when the user just shared the file), path (an absolute local path inside ~/.dojo/uploads/), or url (https only). Common input formats: mp3, wav, m4a, opus, webm, ogg, aac. Returns the transcribed text inline (no new attachment is created). The platform posts a short acknowledgment automatically; you do not need to announce that you are transcribing.',
+    description: 'Convert speech in an audio file to text. Pass ONE of: attachment_id (the fileId from a recent chat attachment, preferred when the user just shared the file), path (an absolute local path inside ~/.dojo/uploads/), or url (https only). Common input formats: mp3, wav, m4a, opus, webm, ogg, aac. Returns the transcribed text inline (no new attachment is created). The call posts nothing to the chat itself; the words come back to you as this tool\'s result.',
     // `attachment_id` names its file INDIRECTLY, so `via` declares the
     // indirection and the gate loop resolves it with the handler's own reader;
     // a stale id resolves to nothing, grants nothing. Every source is
