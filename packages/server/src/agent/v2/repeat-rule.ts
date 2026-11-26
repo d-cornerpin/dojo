@@ -32,7 +32,7 @@ interface Window {
 const windows = new Map<string, Window>();
 
 // Stable JSON with keys sorted at every depth; a JSON.stringify replacer array would erase nested keys.
-function stableStringify(value: unknown): string {
+export function stableStringify(value: unknown): string {
   if (value === null || typeof value !== 'object') return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`;
   const obj = value as Record<string, unknown>;
