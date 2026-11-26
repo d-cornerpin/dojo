@@ -1,11 +1,10 @@
-// Embedding generation via Ollama or OpenAI-compatible APIs.
+// Embedding generation via Ollama.
 
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 import { openAgentCall } from '../agent/abortable-call.js';
 import { localWorkBegins } from '../services/ollama-lock.js';
-import { openAiCompatibleUrl } from '../services/openai-compatible-url.js';
 import { readEmbeddingConfig, embeddingModelKey, type EmbeddingConfig } from './embedding-model.js';
 
 const logger = createLogger('embeddings');
@@ -48,8 +47,7 @@ export function warnEmbeddingBackendAbsentOnce(context: Record<string, unknown>)
   logger.warn('Embedding backend unavailable — embeddings are paused until it answers again', context);
 }
 
-// The one place a non-OK embed response becomes an error. 404 is "no such model" on both backends; some
-// OpenAI-compatible servers say it in prose under another status, so the body is read as a fallback.
+// The one place a non-OK embed response becomes an error: a 404, or a body that says so, is "no such model".
 function embedResponseError(prefix: string, status: number, body: string): Error {
   const msg = `${prefix}: HTTP ${status} ${body.slice(0, 200)}`;
   return status === 404 || /model[^.]{0,40}not found|model_not_found|no such model/i.test(body)
@@ -68,8 +66,6 @@ export async function generateEmbedding(
   // `vault_search`, four a2a). The corpus sweep passes none.
   opts?: { keepAlive?: string | number; timeoutMs?: number; agentId?: string },
 ): Promise<Float32Array> {
-  const slot = opts?.agentId === undefined ? null : openAgentCall(opts.agentId, 'turn');
-  try {
   const config = getEmbeddingConfig();
   const timeoutMs = opts?.timeoutMs ?? DEFAULT_EMBED_TIMEOUT_MS;
 
@@ -78,68 +74,37 @@ export async function generateEmbedding(
   const EMBED_CHAR_CAP = 7000;
   let truncated = text.length > EMBED_CHAR_CAP ? text.slice(0, EMBED_CHAR_CAP) : text;
 
-  if (config.provider === 'ollama') {
-    const baseUrl = config.baseUrl.replace(/\/+$/, '');
-    const endLocalWork = localWorkBegins(baseUrl);   // an Ollama restart waits for it
-    try {
-    // On a token-context overflow, halve the input and retry (up to 3x) so a dense input still embeds.
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const response = await fetch(`${baseUrl}/api/embeddings`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: config.model,
-          prompt: truncated,
-          // keep_alive: how long Ollama holds the model resident after this call (the router warmer passes a window).
-          ...(opts?.keepAlive !== undefined ? { keep_alive: opts.keepAlive } : {}),
-        }),
-        signal: slot ? AbortSignal.any([slot.signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
-      });
-      if (response.ok) {
-        const data = await response.json() as { embedding: number[] };
-        backendAbsenceReported = false; // it ANSWERED, re-arm the absence warning
-        return new Float32Array(data.embedding);
-      }
-      const errorText = await response.text().catch(() => '');
-      if (response.status === 500 && /exceeds the context length/i.test(errorText) && truncated.length > 200) {
-        truncated = truncated.slice(0, Math.floor(truncated.length / 2));
-        continue;
-      }
-      throw embedResponseError('Ollama embedding failed', response.status, errorText);
-    }
-    throw new Error('Ollama embedding failed: input still exceeded the context length after 3 halving retries');
-    } finally { endLocalWork(); }
-  }
-
-  // OpenAI-compatible endpoint: same adaptive halving retry on a context overflow.
+  const baseUrl = config.baseUrl.replace(/\/+$/, '');
+  const slot = opts?.agentId === undefined ? null : openAgentCall(opts.agentId, 'turn');
+  const endLocalWork = localWorkBegins(baseUrl);   // an Ollama restart waits for it
+  try {
+  // On a token-context overflow, halve the input and retry (up to 3x) so a dense input still embeds.
   for (let attempt = 0; attempt < 3; attempt++) {
-    const response = await fetch(openAiCompatibleUrl(config.baseUrl, 'embeddings'), {
+    const response = await fetch(`${baseUrl}/api/embeddings`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: config.model,
-        input: truncated,
+        prompt: truncated,
+        // keep_alive: how long Ollama holds the model resident after this call (the router warmer passes a window).
+        ...(opts?.keepAlive !== undefined ? { keep_alive: opts.keepAlive } : {}),
       }),
-      // The caller's declared `timeoutMs` is honoured on this transport too. An abort is classified by
-      // `isEmbeddingBackendUnavailable` (pausing embedding behind the latch) and `memory/backfill.ts` re-embeds it.
       signal: slot ? AbortSignal.any([slot.signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
     });
     if (response.ok) {
-      const data = await response.json() as { data: Array<{ embedding: number[] }> };
+      const data = await response.json() as { embedding: number[] };
       backendAbsenceReported = false; // it ANSWERED, re-arm the absence warning
-      return new Float32Array(data.data[0].embedding);
+      return new Float32Array(data.embedding);
     }
     const errorText = await response.text().catch(() => '');
-    if ((response.status === 500 || response.status === 400) && /exceeds the (context|maximum context) length|maximum context length|too long/i.test(errorText) && truncated.length > 200) {
+    if (response.status === 500 && /exceeds the context length/i.test(errorText) && truncated.length > 200) {
       truncated = truncated.slice(0, Math.floor(truncated.length / 2));
       continue;
     }
-    throw embedResponseError('Embedding API failed', response.status, errorText);
+    throw embedResponseError('Ollama embedding failed', response.status, errorText);
   }
-  throw new Error('Embedding API failed: input still exceeded the context length after 3 halving retries');
-  } finally { slot?.release(); }   // by identity, across the halving retries
+  throw new Error('Ollama embedding failed: input still exceeded the context length after 3 halving retries');
+  } finally { endLocalWork(); slot?.release(); }   // the slot by identity, across the halving retries
 }
 
 

@@ -1,13 +1,4 @@
-// ════════════════════════════════════════════════════════════════════════════
-// THE EMBEDDING REQUEST REACHES THE RIGHT ADDRESS.
-//
-// An owner pointed memory embeddings at an OpenAI-compatible server, entering the
-// address the way the server prints it (`http://box.example.test:8000/v1`). Chat on
-// the same server worked, but every embed arrived at `/v1/v1/embeddings` and got a
-// 404, so memory search never found anything. `generateEmbedding` appended `/v1` by
-// hand; `openAiCompatibleUrl` (services/openai-compatible-url.ts) is the one
-// builder that knows the address may already end in it.
-// ════════════════════════════════════════════════════════════════════════════
+// The embedding request reaches the Ollama address, whatever provider an old stored setting names.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -45,7 +36,7 @@ beforeEach(() => {
   requested = [];
   globalThis.fetch = vi.fn(async (url: unknown) => {
     requested.push(String(url));
-    return new Response(JSON.stringify({ embedding: [0.1, 0.2], data: [{ embedding: [0.1, 0.2] }] }), { status: 200 });
+    return new Response(JSON.stringify({ embedding: [0.1, 0.2] }), { status: 200 });
   }) as unknown as typeof fetch;
 });
 
@@ -55,21 +46,14 @@ afterEach(() => {
   globalThis.fetch = realFetch;
 });
 
-describe('an OpenAI-compatible embedding address', () => {
-  it.each([
-    ['ends in /v1', 'http://box.example.test:8000/v1'],
-    ['ends in /v1/', 'http://box.example.test:8000/v1/'],
-    ['has no /v1', 'http://box.example.test:8000'],
-    ['has no /v1 and a trailing slash', 'http://box.example.test:8000/'],
-  ])('%s: the request goes to /v1/embeddings once', async (_label, baseUrl) => {
-    configure({ provider: 'openai', model: 'embed-model', baseUrl });
-    expect(await embedAndReturnUrl()).toBe('http://box.example.test:8000/v1/embeddings');
-  });
-});
-
 describe('the Ollama embedding address', () => {
   it('is still {base}/api/embeddings', async () => {
     configure({ provider: 'ollama', model: 'nomic-embed-text', baseUrl: 'http://box.example.test:11434/' });
+    expect(await embedAndReturnUrl()).toBe('http://box.example.test:11434/api/embeddings');
+  });
+
+  it('is used when an old stored setting names another provider', async () => {
+    configure({ provider: 'openai', model: 'nomic-embed-text', baseUrl: 'http://box.example.test:11434' });
     expect(await embedAndReturnUrl()).toBe('http://box.example.test:11434/api/embeddings');
   });
 });
