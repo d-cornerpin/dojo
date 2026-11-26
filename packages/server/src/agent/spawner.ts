@@ -965,21 +965,16 @@ export function checkTimeouts(): void {
 }
 
 /** What an ended helper hands its living holder: its open and working tasks, each held paused, and its saved notes.
- *  A group's task is paused and stays the group's. Returns each task that stays with it and why. */
-export function handBackToMaker(agentId: string, door: string): Array<{ taskId: string; why: string }> {
+ *  A group's task is paused and stays the group's. */
+function handBackToMaker(agentId: string, door: string): void {
   const to = workerOfRecord(agentId);
   getDb().prepare("UPDATE vault_entries SET agent_id = ?, updated_at = datetime('now') WHERE agent_id = ?").run(to, agentId);
   const tasks = getDb().prepare(`SELECT w.id AS id, w.hold_kind AS hold, w.assigned_to_group AS grp FROM work w
     WHERE ${taskScope('w')} AND COALESCE(w.assignee_agent, w.agent_id) = ? AND ${workingExpr('w', true)}`).all(agentId) as Array<{ id: string; hold: string | null; grp: string | null }>;
-  const stays: Array<{ taskId: string; why: string }> = [];
   for (const { id, hold, grp } of tasks) {
     if (!hold) setHold(id, 'paused', `its agent ended (${door}); resume or close it from the dashboard`, 'engine');
     if (grp) continue;
     const moved = moveAssignee({ taskId: id, by: 'engine', actorId: agentId, cause: 'assignee_gone', to: { agentId: to }, door });
-    if (!moved.ok) {
-      stays.push({ taskId: id, why: moved.text });
-      logger.warn('a task stays with its ended agent', { agentId, taskId: id, why: moved.text }, agentId);
-    }
+    if (!moved.ok) logger.warn('a task stays with its ended agent', { agentId, taskId: id, why: moved.text }, agentId);
   }
-  return stays;
 }
