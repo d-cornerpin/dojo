@@ -137,21 +137,23 @@ healerRouter.post('/report/send', async (c) => {
 });
 
 // The owner's yes runs the held call itself, once: no re-wake, so a restart or a busy Healer brings no second card.
+// A failed run never reads as done: the card says failed and the Healer is woken to act on it or tell the owner.
 async function runApprovedCall(id: string, agentId: string, signature: string, argsJson: string): Promise<void> {
   let summary: string;
+  let failed = true;
   try {
     const { executeTool } = await import('../../agent/tools/index.js');
-    const o = await executeTool(agentId, { id: uuidv4(), name: signature.slice(0, signature.indexOf(':')), arguments: JSON.parse(argsJson) });
-    summary = toolResultOf(o).content.slice(0, 500);
+    const r = toolResultOf(await executeTool(agentId, { id: uuidv4(), name: signature.slice(0, signature.indexOf(':')), arguments: JSON.parse(argsJson) }));
+    [summary, failed] = [r.content.slice(0, 500), r.isError];
   } catch (err) {
     summary = `It could not be run: ${err instanceof Error ? err.message : String(err)}`;
   }
-  getDb().prepare("UPDATE healer_proposals SET applied_at = datetime('now'), result_summary = ? WHERE id = ?").run(summary, id);
-  try { broadcast({ type: 'healer:proposal', data: { id, status: 'applied' } }); } catch { /* best effort */ }
+  getDb().prepare(`UPDATE healer_proposals SET ${failed ? "status = 'failed'" : "applied_at = datetime('now')"}, result_summary = ? WHERE id = ?`).run(summary, id);
+  try { broadcast({ type: 'healer:proposal', data: failed ? { id } : { id, status: 'applied' } }); } catch { /* best effort */ }   // the card reloads its row
   const { deliverA2ANotice } = await import('../../agent/a2a-notice.js');
   await deliverA2ANotice({
-    intent: 'FYI', threadId: `approved-${id}`, requiresResponse: false, toAgent: agentId, fromAgent: 'system',
-    payload: `The owner approved your held change [ID: ${id.slice(0, 8)}] and the Dojo ran it. Result: ${summary}`,
+    intent: failed ? 'QUESTION' : 'FYI', threadId: `approved-${id}`, requiresResponse: failed, toAgent: agentId, fromAgent: 'system',
+    payload: `The owner approved your held change [ID: ${id.slice(0, 8)}] and the Dojo ran it${failed ? '; it failed, so act on it or tell the owner' : ''}. Result: ${summary}`,
   }, 'Approved-change notice to the Healer', { proposalId: id });
 }
 
