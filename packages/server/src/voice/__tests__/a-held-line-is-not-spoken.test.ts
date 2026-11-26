@@ -1,5 +1,5 @@
-// A line the engine holds as a working note is never spoken: when it is held, the agent's voice burst is cut and
-// the client is told the burst ended early.
+// A line the engine holds as a working note is never spoken: a burst speaking it is cut and the client is told the
+// burst ended early; a burst already on a later bubble (the answer) goes on.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
 import type { WsEvent } from '@dojo/shared';
@@ -51,5 +51,15 @@ describe('a held line is not spoken', () => {
     sent.length = 0;
     emit({ type: 'chat:workingnote', agentId: 'agent-1', messageId: 'r1', noteId: 'n1', content: 'Let me check the calendar first' } as WsEvent);
     expect(sent).toContainEqual(expect.objectContaining({ type: 'voice:tts_end', agentId: 'agent-1', interrupted: true }));
+  });
+
+  it('an earlier line held at turn end does not cut the answer being spoken', async () => {
+    verifyAndOpenVoiceSession(ws as never, `/voice?token=${jwt.sign({ userId: 'u1' }, 'secret')}&agentId=agent-1`);
+    openTurnContext('agent-1').root = { kind: 'ask', id: 'm1', sourceMessageId: 'm1' };
+    emit({ type: 'chat:chunk', agentId: 'agent-1', messageId: 'r1', content: 'Let me check.', done: true });
+    emit({ type: 'chat:chunk', agentId: 'agent-1', messageId: 'r2', content: 'Friday is clear all day', done: false });
+    sent.length = 0;
+    emit({ type: 'chat:workingnote', agentId: 'agent-1', messageId: 'r1', noteId: 'n1', content: 'Let me check.' } as WsEvent);
+    expect(sent.filter((m) => m.type === 'voice:tts_end')).toEqual([]);
   });
 });
