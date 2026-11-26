@@ -62,6 +62,7 @@ export function hiddenFileDeny(line: string, agentId: string, cwd?: string): Ver
 export function authorizeShellCommandText(grant: Grant, line: string, commands = execSimpleCommands(line), runs = execSimpleCommands(line, false)): Verdict {
   let verdict = allow('exec-grant');
   for (const command of commands) {
+    if (/^cd(\s|$)/.test(command.trim())) continue;   // cd runs no program, so no list entry is asked for it
     verdict = authorizeOneCommand(grant, command, 'shell', [line, ...runs]);
     if (!verdict.allowed) break;
   }
