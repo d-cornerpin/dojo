@@ -18,7 +18,7 @@ import { tagMessageLane } from '../memory/message-lane-tag.js';
 import { rectifyAttachment } from './input-rectification.js';
 import { runV2Turn } from './v2/loop.js';
 import { writeAgentStatus } from './agent-status.js';
-import { STUCK_AGENT_THRESHOLD_MINUTES } from './stuck-thresholds.js';
+import { STOPPED_RUN_UNWIND_MINUTES } from './stuck-thresholds.js';
 import { handBackOrphansOf } from '../work/orphaned-claims.js';
 import { callOff, OWNER } from '../work/call-off.js';
 import { withUnit, afterCommit } from '../db/unit.js';
@@ -304,6 +304,7 @@ import {
   // Turn-scoped marker: patience is decided per turn, never by a stale agents.last_error read.
   declaredPatienceHonestFailTurn,
   noteArrivalWhileBusy,
+  isStaleWorkingRow,
 } from './shared-state.js';
 import { currentTurnNumber, markTurnsTerminated } from './v2/turn-record.js';
 
@@ -865,32 +866,19 @@ export function injectAttachmentBlocks(
   return freshResizes;
 }
 
-// Stuck-agent recovery: resets 'working' rows past the threshold (agent/stuck-thresholds.ts owns it).
+// The one place a stale `working` row is reset: every 5 minutes, whatever the row's age.
 const STUCK_AGENT_CHECK_MS = 5 * 60 * 1000;
 
 function recoverStuckAgents(): string[] {
   const reaped: string[] = [];
   try {
     const db = getDb();
-    const stuck = db.prepare(`
-      SELECT id, name FROM agents
-      WHERE status = 'working'
-        AND updated_at < datetime('now', '-${STUCK_AGENT_THRESHOLD_MINUTES} minutes')
-    `).all() as Array<{ id: string; name: string }>;
-
-    for (const agent of stuck) {
-      // Never reap a run live in THIS process: activeRuns is the concurrency guard; deleting it
-      // starts a second concurrent turn. A stalled heartbeat means wedged in-process: that watchdog's.
-      if (activeRuns.has(agent.id)) {
-        logger.warn('Stuck-agent check: row is stale but run is live in-process, not reaping', { agentId: agent.id, agentName: agent.name });
-        continue;
-      }
+    const working = db.prepare("SELECT id, name, status FROM agents WHERE status = 'working'").all() as Array<{ id: string; name: string; status: string }>;
+    // Read and written in one synchronous step: a row that left `working` (paused, error) is never set idle.
+    for (const agent of working.filter((a) => isStaleWorkingRow(a.id, a.status))) {
       writeAgentStatus(agent.id, 'idle');
-      activeRuns.delete(agent.id);
       pendingWakeups.delete(agent.id);
       broadcast({ type: 'agent:status', agentId: agent.id, status: 'idle' });
-      // The turn this verdict abandons is CLOSED as `terminated`, by `turn-record.ts` (the module owning
-      // `turns`). The stale-row case only; a crash restarted inside the hour is agent-status.ts's boot sweep.
       const closedTurns = markTurnsTerminated(agent.id);
       reaped.push(agent.id);
       logger.warn('Recovered stuck agent from permanent working state', {
@@ -901,11 +889,11 @@ function recoverStuckAgents(): string[] {
     // THE STOPPED-THEN-WEDGED RUN. A stopped run keeps its `working` row and heartbeat alive so a
     // long unwind is not mistaken for a dead turn; the cost: a teardown that genuinely WEDGES is
     // invisible to the stale query and to the activeRuns guard, so nothing else can reap it. Reap
-    // the narrowest case: an EXPLICITLY stopped run past this reaper's own threshold. A stop means
+    // the narrowest case: an EXPLICITLY stopped run past its unwind allowance. A stop means
     // wind down in seconds; hours later nothing is left to protect. Ordinary turns keep the guard.
     // Residual: a merely-catatonic run that resumes can overlap a new turn, bounded because its
     // in-flight calls abort before the entry releases (nothing live to finish) and `finally` is idempotent.
-    const fenceThresholdMs = STUCK_AGENT_THRESHOLD_MINUTES * 60_000;
+    const fenceThresholdMs = STOPPED_RUN_UNWIND_MINUTES * 60_000;
     for (const [agentId, stoppedAt] of stopFencedRuns) {
       const fencedForMs = Date.now() - stoppedAt;
       if (fencedForMs < fenceThresholdMs) continue;
@@ -932,7 +920,7 @@ function recoverStuckAgents(): string[] {
   // Piggyback the Dreamer sweep on this tick: a mid-day stall recovers in minutes, not nightly.
   // The sweep is idempotent, guards live batches, and the dynamic import keeps vault off this module.
   void import('../vault/maintenance.js')
-    .then(m => m.sweepDreamerHealth())
+    .then(m => m.runDreamerContinuationSweep())
     .catch(err => {
       logger.warn('Dreamer health sweep failed (non-fatal)', { error: err instanceof Error ? err.message : String(err) });
     });
@@ -992,10 +980,9 @@ stuckAgentSweep.unref?.();
 const orphanedModelSweep = setInterval(repairOrphanedModelPointers, STUCK_AGENT_CHECK_MS);
 orphanedModelSweep.unref?.();
 
-// Runs once at startup after the port bind and migrations (main() calls it there).
-// Never module-scope: it would run before the bind and flip a serving box's live agents to idle.
+// Runs once at startup after the port bind and migrations (main() calls it there), never module-scope.
+// A `working` row the dead process left is the boot reset's (agent-status.ts): it closes turns by the process stamp.
 export function runStartupRecoverySweep(): void {
-  recoverStuckAgents();
   repairOrphanedModelPointers();
   // A held-call card for the main agent has no consumer (its calls are never held): close it, never re-wake it.
   getDb().prepare(`UPDATE healer_proposals SET status = 'auto_resolved', resolved_at = datetime('now'), result_summary = ?

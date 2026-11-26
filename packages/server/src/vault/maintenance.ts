@@ -13,7 +13,7 @@ import { broadcast } from '../gateway/ws.js';
 import { spawnAgent, jobBrief } from '../agent/spawner.js';
 import { redriveWithoutReply } from '../agent/agent-notice.js';
 import { getAgentRuntime } from '../agent/runtime.js';
-import { activeRuns, pendingWakeups } from '../agent/shared-state.js';
+import { activeRuns } from '../agent/shared-state.js';
 import { rehomeUnclaimedEngineEvents } from '../agent/v2/counterparty.js';
 import {
   getPrimaryAgentId,
@@ -48,13 +48,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const logger = createLogger('vault-dreaming');
 
-// A Dreamer that dies mid-batch stays 'working' and would block every cycle (the cycle advances only via a
-// terminal complete_task). A genuinely running turn keeps the row's updated_at fresh (30s status heartbeat)
-// and holds an activeRuns entry in this process; absent both past this window, there is no live run.
-const DREAMER_STALE_MINUTES = 30;
-// Do not re-arm the continuation sweep on a batch woken within this window (the staleness window, so a slow
-// live batch is never double-woken). Set on every wake in wakeupDreamer, the single choke point.
-const DREAMER_CONTINUATION_QUIET_MS = DREAMER_STALE_MINUTES * 60 * 1000;
+// Do not re-arm the continuation sweep on a batch woken within this window, so a slow live batch is never
+// double-woken. Set on every wake in wakeupDreamer, the single choke point.
+const DREAMER_CONTINUATION_QUIET_MS = 30 * 60 * 1000;
 let lastDreamerWakeMs = 0;
 
 
@@ -829,19 +825,11 @@ export async function runDreamingCycle(): Promise<{ dreamerId: string | null }> 
   ensureDreamerAgentRunning();
 
   const dreamerId = getDreamerAgentId();
-  const dreamerState = db.prepare(`
-    SELECT status,
-      (updated_at < datetime('now', '-${DREAMER_STALE_MINUTES} minutes')) AS is_stale
-    FROM agents WHERE id = ?
-  `).get(dreamerId) as { status: string; is_stale: number } | undefined;
-
-  if (dreamerState?.status === 'working') {
-    // Distinguish a genuinely mid-batch Dreamer from a stuck one: the shared helper resets a corpse;
-    // otherwise skip the cycle.
-    if (!resetStuckDreamerIfDead(dreamerId, dreamerState.is_stale === 1)) {
-      logger.warn('Dreamer is already running, skipping cycle', { dreamerId, liveInProcess: activeRuns.has(dreamerId) });
-      return { dreamerId };
-    }
+  const dreamerStatus = (db.prepare('SELECT status FROM agents WHERE id = ?').get(dreamerId) as { status: string } | undefined)?.status;
+  // A stale `working` row is reset by the runtime's 5-minute sweep; a working Dreamer means a batch in flight.
+  if (dreamerStatus === 'working') {
+    logger.warn('Dreamer is already running, skipping cycle', { dreamerId, liveInProcess: activeRuns.has(dreamerId) });
+    return { dreamerId };
   }
 
   // Store the remaining batches plus the cycle-reporting state used to write one dream_reports row at the
@@ -1525,53 +1513,11 @@ async function runNightlyEngineMaintenance(): Promise<void> {
 }
 
 
-// Resets a Dreamer whose 'working' status is a corpse: no live in-process run AND updated_at past the
-// staleness window. Returns true when the caller may proceed (reset, or not stuck), false when the Dreamer
-// is genuinely mid-batch. Shared by runDreamingCycle (nightly) and sweepDreamerHealth (5-min hook).
-function resetStuckDreamerIfDead(dreamerId: string, isStale: boolean): boolean {
-  const liveInProcess = activeRuns.has(dreamerId);
-  if (liveInProcess || !isStale) return false;
-  logger.warn('Dreamer stuck in working state with no live run past staleness window, resetting to idle', {
-    dreamerId,
-    staleMinutes: DREAMER_STALE_MINUTES,
-  });
-  const db = getDb();
-  db.prepare("UPDATE agents SET status = 'idle', updated_at = datetime('now') WHERE id = ?").run(dreamerId);
-  activeRuns.delete(dreamerId);
-  pendingWakeups.delete(dreamerId);
-  broadcast({ type: 'agent:status', agentId: dreamerId, status: 'idle' });
-  return true;
-}
-
-// The mid-day unstick hook, called from the runtime's periodic stuck-agent sweep: resets a corpse, then
-// re-arms the continuation when unprocessed archives sit with an idle Dreamer and no recent wake. Never
-// touches a live batch.
-export async function sweepDreamerHealth(): Promise<void> {
-  try {
-    const dreamerId = getDreamerAgentId();
-    const db = getDb();
-    const row = db.prepare(`
-      SELECT status,
-        (updated_at < datetime('now', '-${DREAMER_STALE_MINUTES} minutes')) AS is_stale
-      FROM agents WHERE id = ?
-    `).get(dreamerId) as { status: string; is_stale: number } | undefined;
-    if (row?.status === 'working') {
-      resetStuckDreamerIfDead(dreamerId, row.is_stale === 1);
-      return; // reset or genuinely live; either way the continuation sweep waits for idle
-    }
-    await runDreamerContinuationSweep();
-  } catch (err) {
-    logger.warn('sweepDreamerHealth failed (non-fatal)', {
-      error: err instanceof Error ? err.message : String(err),
-    });
-  }
-}
-
 // Re-arms the stateless DB-driven continuation when a batch advance was dropped (a Dreamer that died
 // mid-cycle, a lost in-memory map). Only when dreaming is enabled and setup complete, non-poisoned
 // non-trivial archives remain, the Dreamer is idle (not 'working', no live run) and no batch was woken
 // within the quiet window. The re-send counts as a stalled pass (markDreamerArchivesProcessed), then advances. No timer
-// of its own: it runs on the nightly scheduler tick and on the runtime's stuck-agent sweep (sweepDreamerHealth).
+// of its own: it runs on the nightly scheduler tick and on the runtime's stuck-agent sweep.
 export async function runDreamerContinuationSweep(): Promise<void> {
   try {
     if (!isSetupCompleted()) return;
@@ -1587,7 +1533,7 @@ export async function runDreamerContinuationSweep(): Promise<void> {
     if (activeRuns.has(dreamerId)) return; // a batch is live in this process
     const db = getDb();
     const row = db.prepare('SELECT status FROM agents WHERE id = ?').get(dreamerId) as { status: string } | undefined;
-    if (row?.status === 'working') return; // genuinely mid-batch (staleness handled by runDreamingCycle)
+    if (row?.status === 'working') return; // mid-batch; a stale row is the runtime sweep's to reset
 
     // Marker open, Dreamer idle: non-trivial work must remain (trivial archives are left to normal triage).
     // If nothing non-trivial remains, a finalize crashed before clearing the marker: finalize now. This
