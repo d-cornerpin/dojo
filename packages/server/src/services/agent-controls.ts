@@ -209,16 +209,14 @@ export async function setChannelEnabled(channel: ChannelKey, enabled: boolean): 
   switch (channel) {
     case 'imessage': {
       if (enabled) {
-        const recipient = (getDb()
-          .prepare("SELECT value FROM config WHERE key = 'imessage_recipient'")
-          .get() as { value: string } | undefined)?.value;
-        if (!recipient) {
-          return { ok: false, message: "Can't enable the iMessage bridge yet — no bridge recipient is configured. Set that up in Settings → Channels first." };
+        const { startIMBridge, bridgeOwnerAddress } = await import('./imessage-bridge.js');
+        const owner = bridgeOwnerAddress();
+        if (!owner) {
+          return { ok: false, message: "Can't enable the iMessage bridge yet: there is no owner on the Approved list. Star the owner in Settings → Channels first." };
         }
         setConfigValue('imessage_enabled', 'true');
         try {
-          const { startIMBridge } = await import('./imessage-bridge.js');
-          startIMBridge(recipient);
+          startIMBridge(owner);
         } catch (err) {
           return { ok: false, message: `Saved the setting, but the bridge failed to start: ${err instanceof Error ? err.message : String(err)}` };
         }
