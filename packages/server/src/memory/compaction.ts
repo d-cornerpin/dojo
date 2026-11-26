@@ -1,7 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
-// Loads summarize.js before compaction-brakes.js: tests that partly mock the model module need it loaded first.
-import { generateSummary } from './summarize.js';
 import { MIN_COMPACTABLE_ROWS, compactionDoor, compactionIsBraked, notePassOutcome,
   summaryWriterUnavailable } from './compaction-brakes.js';
 import { cachedAssembledEstimate } from './assembled-estimate-cache.js';
@@ -19,6 +17,7 @@ import { summaryWriterCandidates, eligibleSummaryWriters, ownModel, pickWriter, 
 import { ownerProgressFrame } from '../healer/owner-notices.js';
 import { supersedeUncondensedPlaceholders } from './uncondensed-head.js';
 import { createLeafSummary } from './dag.js';
+import { generateSummary } from './summarize.js';
 import { modelCharsPerToken } from '../services/token-density.js';
 import { LEAF_CHUNK_TOKENS, fullSpanTargetTokens, leafKeepCap, summaryShare, summaryTargetTokens } from './summary-target.js';
 import { authoredInputLines, fitInputToBudget, resultForSummary, resultText } from './summary-authored-text.js';
