@@ -1016,7 +1016,7 @@ export const toolDefinitions: ToolDefinition[] = [
         },
         allow_duplicate: {
           type: 'boolean',
-          description: 'Set true to bypass the near-duplicate guard. The engine refuses creation if you already opened a similarly-titled project in the last 60 minutes (task: 5 minutes) — it catches the post-compaction "I forgot I already opened this" failure mode and runaway loops where an error causes duplicates instead of recovery. Only override when the new work is genuinely unrelated work that happens to share keywords.',
+          description: 'Set true to pass the duplicate guard. The engine refuses a task with the exact title you opened for the same agent in the last 5 minutes, a task for a request another agent already holds as a task, and a second live repeating schedule with the same cadence and deliverable. It has no check for a similar project. Only override when the new work is genuinely separate.',
         },
       },
       required: [],
