@@ -11,8 +11,8 @@ const RECORDED_VERB =
   /\b(recorded|logged|tracked|noted|saved|filed|captured|added|booked|put)\b/i;
 const COMMITMENT_NOUN =
   /\b(commitment|commitments|promise|promised|obligation|follow[-\s]?up|to[-\s]?do)\b/i;
-/** "on the books" / "on my list" carry the claim without either word above. */
-const RECORDED_IDIOM = /\b(on the books|on my list|in the tracker|on the board)\b/i;
+/** "it's on the books" / "is on my list" carry the claim without either word above, only as a state: "rely on my list" is not one. */
+const RECORDED_IDIOM = /\b(?:is|are|['’]s|now|already|put|got)\s+(?:\w+\s+)?(?:on the books|on my list|in the tracker|on the board)\b/i;
 
 // Same-sentence negation or a future marker cancels the claim: the steer itself tells the model
 // to say the promise is NOT tracked, and obeying that must never re-trigger the floor.
