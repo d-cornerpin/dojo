@@ -42,7 +42,7 @@ export function parkJob(agentId: string, reason: string, due: number | 'event', 
   const request = requestOfTurn(agentId);
   const job = jobOfTurn(agentId, request)
     ?? (bag?.turnNumber !== undefined
-      ? openEngineScaffoldTask(agentId, PARKED_JOB_TITLE, bag.turnNumber, { messageId: request, convKey: bag.convKey ?? null, threadId: bag.servedRequest?.threadId })
+      ? openEngineScaffoldTask(agentId, request ? PARKED_JOB_TITLE : 'Long job (opened by the Dojo)', bag.turnNumber, { messageId: request, convKey: bag.convKey ?? null, threadId: bag.servedRequest?.threadId })
       : null);
   if (!job) { logger.info('park: no turn, nothing continues', { agentId, reason }, agentId); return false; }
   serveLater({ kind: 'task', id: job }, due === 'event' ? Date.now() + 15 * 60_000 : due, reason);

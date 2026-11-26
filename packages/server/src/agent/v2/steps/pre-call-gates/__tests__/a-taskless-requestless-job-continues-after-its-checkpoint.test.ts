@@ -1,5 +1,5 @@
 // At the checkpoint a job with no task, on a turn that serves no request, continues like any job: the checkpoint
-// opens the engine's own task for it, with no source message, and dates it for the continuation.
+// opens the engine's own task for it, titled as a job with no source message, and dates it for the continuation.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
@@ -38,8 +38,8 @@ describe('a taskless requestless job continues after its checkpoint', () => {
     const out = await runTurnTimeBudget(state, { agentId: AGENT, turnNumber: 4, configuredModelId: 'm' } as unknown as PreCallGatesContext);
 
     expect(out).toMatchObject({ directive: 'exit', reason: 'turn-time-budget' });
-    const task = mockDb.current!.prepare("SELECT source_message_id, next_attempt_at, state FROM work WHERE agent_id = ? AND root_kind = 'engine_scaffold'").get(AGENT) as Record<string, unknown> | undefined;
-    expect(task).toMatchObject({ source_message_id: null, state: 'claimed' });
+    const task = mockDb.current!.prepare("SELECT title, source_message_id, next_attempt_at, state FROM work WHERE agent_id = ? AND root_kind = 'engine_scaffold'").get(AGENT) as Record<string, unknown> | undefined;
+    expect(task).toMatchObject({ title: 'Long job (opened by the Dojo)', source_message_id: null, state: 'claimed' });
     expect(task?.next_attempt_at).not.toBeNull();
   });
 });
