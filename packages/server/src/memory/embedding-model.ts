@@ -3,7 +3,7 @@
 import { getDb } from '../db/connection.js';
 
 export interface EmbeddingConfig {
-  provider: 'ollama' | 'openai';
+  provider: 'ollama';
   model: string;
   dimensions: number;
   baseUrl: string;
@@ -19,7 +19,7 @@ export function readEmbeddingConfig(): EmbeddingConfig {
     try {
       const parsed = JSON.parse(row.value);
       return {
-        provider: parsed.provider ?? 'ollama',
+        provider: 'ollama',   // the embedder is always Ollama; a stored provider is ignored
         model: parsed.model ?? 'nomic-embed-text',
         dimensions: parsed.dimensions ?? 768,
         baseUrl: parsed.baseUrl ?? 'http://localhost:11434',

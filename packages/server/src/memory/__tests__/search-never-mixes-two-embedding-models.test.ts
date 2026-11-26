@@ -119,13 +119,4 @@ describe('the scheduled drain', () => {
     expect(db().prepare("SELECT id FROM embeddings WHERE source_id = 'msg-current'").get()).toEqual({ id: 'emb-current' });
     expect((await vectorSearch('a message long enough', AGENT, { minSimilarity: 0.1 })).length).toBeGreaterThan(0);
   });
-
-  it('leaves another model\'s vectors alone when the embedder is not local', async () => {
-    seedOldMemories(1);
-    db().prepare("UPDATE config SET value = ? WHERE key = 'embedding_config'")
-      .run(JSON.stringify({ provider: 'openai', baseUrl: 'https://embeddings.example.test/v1', model: 'big-hosted' }));
-    await runBackfill();
-    expect(fetchedModels).toEqual([]);
-    expect(modelsOf('embeddings')).toEqual([OLD]);
-  });
 });
