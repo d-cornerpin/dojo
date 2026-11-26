@@ -446,6 +446,11 @@ function rotateWatchdogLog(): void {
       log('info', 'Watchdog log rotated');
     }
   } catch { /* ignore */ }
+  // launchd holds its output files open, so one over 5 MB is cut in place to its newest 512 KB, never renamed.
+  for (const name of ['platform.stdout.log', 'platform.stderr.log', 'watchdog.stdout.log', 'watchdog.stderr.log']) {
+    const file = path.join(path.dirname(LOG_PATH), name);
+    try { if (fs.statSync(file).size > 5 * 1024 * 1024) fs.writeFileSync(file, fs.readFileSync(file).subarray(-512 * 1024)); } catch { /* missing */ }
+  }
 }
 
 // Quiet health probe (no logging) used as the fallback restart's double-start guard. Separate from
