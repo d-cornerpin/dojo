@@ -436,6 +436,11 @@ export const abandonedBySql = (w: string, by: string): string => `EXISTS (SELECT
 export const jobOfPieceSql = (t: string, p: string): string => `${t}.kind = 'task' AND ${t}.root_kind <> 'a2a_thread'
   AND ${t}.agent_id = ${p}.assignee_agent AND ${t}.a2a_thread_id = ${p}.root_id`;
 
+/** SQL: the ids of row `w` and every row above it: a job's piece, a piece's parent, and so on to the top. */
+export const rowsAboveSql = (w: string): string => `(WITH RECURSIVE up AS (SELECT * FROM work WHERE id = ${w}.id
+  UNION SELECT n.* FROM up u JOIN work n ON (u.root_kind = 'a2a_thread' AND n.id = u.parent_id) OR (n.root_kind = 'a2a_thread' AND ${jobOfPieceSql('u', 'n')}))
+  SELECT id FROM up)`;
+
 /** SQL: a helper still works on a piece of request `w`; the engine's reaps never end such a request. */
 export const helperWorksOnSql = (w: string): string => `EXISTS (SELECT 1 FROM work x WHERE x.parent_id = ${w}.id
   AND x.root_kind = 'a2a_thread' AND x.state IN ('open', 'claimed', 'blocked'))`;
