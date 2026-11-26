@@ -809,11 +809,11 @@ const newestPieceDelivery = (pieces: JoinPiece[]): string | null =>
 
 /** Pass a helper's `answer` (or, with none, a notice) back to whoever asked, in the Dojo's labelled voice, rooted in
  *  the request and in no turn. The labelled copy goes on the dashboard at once; a request by text also gets a queued
- *  reply on its own channel, and the request settles when that row is delivered. One row per join, tool and hand-in.
- *  Returns what the Dojo did, in one sentence for the agent. */
-async function relayToAsker(
+ *  reply on its own channel, and the request settles when that row is delivered. One row per join, tool and hand-in,
+ *  written in the caller's unit. Returns what the Dojo did, in one sentence for the agent. */
+function relayToAsker(
   join: JoinState, r: { tool: string; answer: string; frame: string; files: string[]; reports: string | null },
-): Promise<string> {
+): string {
   const asker = askerOf(join);
   if (r.reports !== null && getDb().prepare(
     `SELECT 1 FROM deliveries WHERE agent_id = ? AND tool = ? AND json_extract(payload_json, '$.joinId') = ?
@@ -824,7 +824,7 @@ async function relayToAsker(
   try { meta = JSON.parse(askRowForJoin(join)?.inbound_meta ?? '{}') as Partial<InboundMeta>; } catch { /* no channel: the dashboard copy is the relay */ }
   const address = meta.channel ? replyAddressFor({ ...meta, channel: meta.channel }) : null;
   const root = { kind: 'ask' as const, id: join.rootId, sourceMessageId: join.rootId, conversationId: join.replyConversationId };
-  return asTurn(join.agentId, { turnNumber: null, root, convKey: null }, async () => {
+  return asTurn(join.agentId, { turnNumber: null, root, convKey: null }, () => {
     // A helper's answer is the agent's own chat bubble, labelled; a notice is a system row.
     const copyId = uuidv4();
     const role = r.answer ? 'assistant' as const : 'system' as const;
@@ -834,12 +834,12 @@ async function relayToAsker(
       recordDelivery({ agentId: join.agentId, tool: r.tool, channel: 'dashboard', recipientId: 'owner', messageId: copyId,
         conversationId: join.replyConversationId, outcome: 'delivered', payload: { joinId: join.id, reports: r.reports } });
     }
-    broadcast({
+    afterCommit(() => broadcast({
       type: 'chat:message', agentId: join.agentId,
       message: { id: copyId, agentId: join.agentId, role, content: text, tokenCount: null, modelId: null, cost: null, latencyMs: null, createdAt: new Date().toISOString() },
-    });
+    }));
     if (!address) return `The Dojo (not you) posted this in the dashboard chat for ${asker}: "${text}"`;
-    const queued = await queueReply({ agentId: join.agentId, turnNumber: null, root, text, address,
+    const queued = queueReply({ agentId: join.agentId, turnNumber: null, root, text, address,
       relay: { tool: r.tool, answer: r.answer, joinId: join.id, reports: r.reports }, files: r.files });
     if (queued?.held) return `The Dojo did NOT send ${asker} this notice, because ${asker} is another Dojo's agent; it is only in the dashboard chat: "${text}"`;
     return queued
@@ -869,12 +869,8 @@ const JOIN_STEER_LABEL = '[Engine]';
 
 const askerOf = (join: JoinState): string => compileAskerFromMeta(askRowForJoin(join)?.inbound_meta ?? null, (ch, handle) => resolveRecipientDisplay(ch as ChannelKind, handle), (ch) => deliveryLabel(ch as ReplyDestination))?.name ?? 'the owner';
 /** A Dojo notice about the request, with no helper's answer in it. */
-const relayNotice = (join: JoinState, text: string): Promise<string> =>
+const relayNotice = (join: JoinState, text: string): string =>
   relayToAsker(join, { tool: 'a2a-join-failed', frame: text, answer: '', files: [], reports: null });
-/** The agent is told exactly what the Dojo sent the asker, and where it really went. */
-const tellAgentWhatTheRelaySent = (join: JoinState, told: string): void => {
-  postAgentNotice({ toAgentId: join.agentId, fromName: 'Dojo message sent', selfIntro: false, brief: `${told} Do not repeat it or claim it as your own words.` });
-};
 
 /** The other half at this seam: THE AGENT IS TOLD and decides whether to speak. The platform
  *  states the fact because no model call exists here; the agent can add more on its next turn. */
@@ -1034,7 +1030,7 @@ async function landReplyOnJoin(p: LandInput): Promise<{ handled: boolean; handOf
     });
     return { handled: true, handOff };
   }
-  await resolveCompletedJoin(join, p.senderName);
+  resolveCompletedJoin(join, p.senderName);
   return { handled: true, handOff };
 }
 
@@ -1092,7 +1088,7 @@ function applyDeclaredHandOff(
 
 /** The countdown reached zero (not ended quietly by `endPiece`): nothing back while another part works, back to its
  *  agent; nothing at all, the fail-closed notice; else the answer goes back to the agent. */
-export async function resolveCompletedJoin(join: JoinState, senderNameHint?: string): Promise<void> {
+export function resolveCompletedJoin(join: JoinState, senderNameHint?: string): void {
   if (join.outcome === 'fail-closed') {
     if (requestParts(join.id) === 'working') {
       handBackAsk(join.id, { agentId: join.agentId, turnNumber: null, cause: 'free', actorId: 'a2a-join', reason: 'a helper\'s part of it ended; the rest still works' });
@@ -1100,9 +1096,10 @@ export async function resolveCompletedJoin(join: JoinState, senderNameHint?: str
       return;
     }
     const failReason = joinFailureReason(joinPieces(join.id));
-    const claimed = failJoinClosed(join.id, { reason: failReason, expectedState: join.parentState });
-    if (claimed.kind !== 'applied') return;
-    tellAgentTheJoinFailed(join, `${failReason}.`, await relayNotice(join, failClosedNotice(join, senderNameHint)));
+    withUnit(() => {
+      if (failJoinClosed(join.id, { reason: failReason, expectedState: join.parentState }).kind !== 'applied') return;
+      tellAgentTheJoinFailed(join, `${failReason}.`, relayNotice(join, failClosedNotice(join, senderNameHint)));
+    });
     return;
   }
   answerBackInView(join, 'compile', newestPieceDelivery(joinPieces(join.id)));
@@ -1112,15 +1109,15 @@ export async function resolveCompletedJoin(join: JoinState, senderNameHint?: str
  *  and a put-back record the steer reads. A request answered or failed before is re-opened on the helper's own
  *  delivery; one too old or too big to put back is relayed instead. */
 function answerBackInView(join: JoinState, kind: PutBackKind, evidence: string | null): void {
-  const relayInstead = withUnit((): boolean => {
+  withUnit((): void => {
     const instead = tooOldOrBigToPutBack(join, kind, evidence);
     if (kind === 'compile') {
       // Only the pass that clears the flag goes on; a Dojo relay on its way, or one already sent, settles the request.
       const relayed = priorEngineJoinRelay(join.id) !== null;
-      if (clearJoinCompilePending(join.id, 'its delegated work is back', instead || relayed ? undefined : { kind, evidence }) === 0) return false;
-      if (relayed && settledOnPriorRelay(join.id)) return false;
+      if (clearJoinCompilePending(join.id, 'its delegated work is back', instead || relayed ? undefined : { kind, evidence }) === 0) return;
+      if (relayed && settledOnPriorRelay(join.id)) return;
     } else if (!instead) appendWorkEvent(join.id, 'compile_resolved', 'engine', { reason: kind === 'late' ? 'its helper answered after all' : 'its helper corrected its work', kind, evidence });
-    if (instead) return true;
+    if (instead) { relayPiecesWhole(join.id, kind, evidence); return; }
     const state = joinState(join.id)?.parentState;
     const reason = 'its delegated work is back';
     if (state === 'blocked') handBackAsk(join.id, { agentId: join.agentId, turnNumber: null, cause: 'free', actorId: 'a2a-join', reason });
@@ -1128,9 +1125,7 @@ function answerBackInView(join: JoinState, kind: PutBackKind, evidence: string |
       transition(join.id, { to: 'open', by: 'engine', actorId: 'a2a-join', evidenceRef: evidence, clearResultDelivery: true, reason });
     }
     serveLater({ kind: 'ask', id: join.id }, Date.now(), reason);
-    return false;
   });
-  if (relayInstead) afterCommit(() => void relayPiecesWhole(join.id, kind, evidence));
 }
 
 /** A first answer the Dojo already relayed: the request settles on that relay. */
@@ -1154,7 +1149,7 @@ function tooOldOrBigToPutBack(join: JoinState, kind: PutBackKind, evidence: stri
 
 /** THE ONE RELAY of a delegated answer: the Dojo sends every piece whole, labelled as its own, and tells the agent.
  *  Its delivery settles the request; a first answer the Dojo already relayed settles on that relay instead. */
-export async function relayPiecesWhole(joinId: string, kind: PutBackKind, evidence: string | null): Promise<void> {
+export function relayPiecesWhole(joinId: string, kind: PutBackKind, evidence: string | null): void {
   const join = joinState(joinId);
   if (!join || (kind === 'compile' && settledOnPriorRelay(join.id))) return;
   const pieces = joinPieces(join.id);
@@ -1162,10 +1157,12 @@ export async function relayPiecesWhole(joinId: string, kind: PutBackKind, eviden
   const answer = pieces.length === 1 ? (pieces[0].content ?? '').trim() : pieces.map(arrivedLine).join('\n\n');
   const frame = kind === 'compile' ? `${engineRelayPreface(pieces.length)}\n\n`
     : `Update: ${helperOf(pieces, evidence)} ${kind === 'late' ? 'answered after all' : 'corrected its work after review'}. `;
-  tellAgentWhatTheRelaySent(join, await relayToAsker(join, {
+  const told = relayToAsker(join, {
     tool: kind === 'compile' ? 'a2a-join-relay' : 'a2a-join-late', frame, answer,
     files: pieceFiles(join.id), reports: kind === 'compile' ? newestPieceDelivery(pieces) : evidence,
-  }));
+  });
+  // The agent is told exactly what the Dojo sent the asker, and where it really went.
+  afterCommit(() => postAgentNotice({ toAgentId: join.agentId, fromName: 'Dojo message sent', selfIntro: false, brief: `${told} Do not repeat it or claim it as your own words.` }));
 }
 
 /** An answer after its request failed for want of one takes the one late road, in one unit that rolls back when the
@@ -1259,10 +1256,10 @@ async function resolveOpenJoin(join: JoinState): Promise<'relayed' | 'failed-clo
   const landed = await landStrandedReplies(joinState(join.id) ?? join);
   if (!landed) return 'already-settled';
   if (landed.complete) {
-    await resolveCompletedJoin(landed);
+    resolveCompletedJoin(landed);
     return 'relayed';
   }
-  for (const p of openPieces(landed.id)) if (!p.alive) await abandonPiece(p.childId, 'its helper\'s work on it has stopped', 'work-reaper');
+  for (const p of openPieces(landed.id)) if (!p.alive) abandonPiece(p.childId, 'its helper\'s work on it has stopped', 'work-reaper');
   const state = joinState(landed.id);
   if (!state || state.complete) return state?.parentState === 'failed' ? 'failed-closed' : 'already-settled';
   extendJoinTtl(state.id);
@@ -1303,17 +1300,13 @@ async function resolveJoinUnderClosedParent(join: JoinState): Promise<'noticed' 
   if (outstanding.length === 0) return 'already-settled';
   if (openPieces(state.id).some((p) => p.alive)) { extendJoinTtl(state.id); return 'already-settled'; }
 
-  // Settle FIRST, deliver second: the guard has to be won before the send, exactly as the
-  // first arm wins `failJoinClosed` before it delivers.
-  let claimed = 0;
-  for (const piece of outstanding) {
-    const r = await abandonPiece(piece.childId, 'its helper\'s work on it stopped after the ask it belonged to was answered', 'work-reaper');
-    if (r.result.kind === 'applied') claimed++;
-  }
-  // Defence in depth: the FINDER is the guard; this covers only the two-scanners-at-once race.
-  if (claimed === 0) return 'already-settled';
-  tellAgentTheJoinFailed(state, 'a delegated piece under an already-answered question never came back.', await relayNotice(state, landedContentNotice(state, snapshot)));
-  return 'noticed';
+  // Settle and write the notice in one unit; the guard is won before the send. No piece claimed covers two scanners at once.
+  return withUnit(() => {
+    const claimed = outstanding.filter((p) => abandonPiece(p.childId, 'its helper\'s work on it stopped after the ask it belonged to was answered', 'work-reaper').result.kind === 'applied');
+    if (claimed.length === 0) return 'already-settled';
+    tellAgentTheJoinFailed(state, 'a delegated piece under an already-answered question never came back.', relayNotice(state, landedContentNotice(state, snapshot)));
+    return 'noticed';
+  });
 }
 
 /** The TTL sweep, keyed on `work.ttl_at` (scheduled in index.ts, every 10 minutes): a deadline is when to look.
@@ -1422,7 +1415,7 @@ export async function failJoinPieceForAbandonedAsk(
     if (!full) return;
     for (const child of childrenForThread(full)) {
       if (isTerminal(child.state)) continue;
-      const settled = await abandonPiece(child.id, reason, askedAgentId ?? null);
+      const settled = abandonPiece(child.id, reason, askedAgentId ?? null);
       if (settled.result.kind === 'applied') logger.info('A2A ABANDONED: delegated piece settled abandoned', { agentId: child.agentId, work: child.id, complete: settled.join.complete });
     }
   } catch (err) {
@@ -1433,9 +1426,9 @@ export async function failJoinPieceForAbandonedAsk(
 }
 
 /** The engine gives a piece up (no answer came; a late one keeps the late road), and judges its request now. */
-async function abandonPiece(childId: string, reason: string, actorId: string | null): Promise<PieceSettleResult> {
+function abandonPiece(childId: string, reason: string, actorId: string | null): PieceSettleResult {
   const s = endPiece(childId, reason, 'scheduler', actorId ?? 'work-reaper');
-  if (!s.judged) await resolveCompletedJoin(s.join, resolveAgentDisplayName(actorId) ?? undefined);
+  if (!s.judged) resolveCompletedJoin(s.join, resolveAgentDisplayName(actorId) ?? undefined);
   return s;
 }
 
