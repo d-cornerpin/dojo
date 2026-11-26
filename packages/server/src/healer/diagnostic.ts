@@ -20,7 +20,6 @@ import { getUpdateCheckHealth } from '../gateway/routes/update.js';
 import { readMarker } from '../update-state.js';
 import { taskScope, msToText } from '../work/tracker-view.js';
 import { workingExpr } from '../work/done/hold.js';
-import { isStaleWorkingRow } from '../agent/shared-state.js';
 
 const logger = createLogger('healer-diagnostic');
 
@@ -112,19 +111,6 @@ function getAgentStatusAnomalies(): DiagnosticItem[] {
         agentName: agent.name,
       });
     }
-  }
-
-  // A working row with no live run is stale, the self-watchdog's own predicate: a long turn is never frozen.
-  const working = db.prepare("SELECT id, name, status FROM agents WHERE status = 'working'").all() as Array<{ id: string; name: string; status: string }>;
-  for (const agent of working.filter((a) => isStaleWorkingRow(a.id, a.status))) {
-    items.push({
-      severity: 'critical',
-      code: 'STUCK_AGENT',
-      title: `${agent.name} appears to be frozen`,
-      detail: `${agent.name} is marked as working, but no run of it is going. It needs to be reset.`,
-      agentId: agent.id,
-      agentName: agent.name,
-    });
   }
 
   return items;
