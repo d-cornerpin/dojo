@@ -167,6 +167,8 @@ async function speakOnCall(state: AgentTurnState & { lastAssistantTextForIM: str
     const session = getCallSession(inbound.phoneCallSid!);
     if (!session || session.isEnded()) {
       logger.warn('phone auto-reply skipped: the call has ended', { agentId, callSid: inbound.phoneCallSid }, agentId);
+      recordedId(recordHeld({ agentId, tool: 'auto-route', channel: 'phone', conversationId: turnCtx.root?.conversationId ?? null }, 'the call had ended'),
+        'v2: phone reply held (call ended)', { agentId });
       tellAgentReplyHeld(agentId, 'phone', 'the call has ended');
     } else if (turnCtx.phoneStreamFlushedAny) {
       const tail = redactHandedCredentials(agentId, turnCtx.phoneStreamBuffer.takeRaw()).trim();
