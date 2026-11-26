@@ -321,10 +321,11 @@ export function fetchImessageAttachments(
 }
 
 // When retries are exhausted the MODEL still gets an honest note that something was sent but never arrived. Run
-// AFTER fetchImessageAttachments so files that did arrive are not duplicated.
+// AFTER fetchImessageAttachments so files that did arrive are not duplicated. A stranger's files are named, never opened.
 function describeUnreadyAttachments(
   chatDb: Database.Database,
   messageRowid: number,
+  strangerReason?: string,
 ): MentionedAttachment[] {
   const rows = chatDb.prepare(`
     SELECT a.ROWID, a.filename, a.mime_type, a.transfer_name, a.total_bytes
@@ -343,12 +344,12 @@ function describeUnreadyAttachments(
   const out: MentionedAttachment[] = [];
   for (const row of rows) {
     const srcPath = row.filename ? expandHomedir(row.filename) : null;
-    if (srcPath && fs.existsSync(srcPath)) continue;
+    if (!strangerReason && srcPath && fs.existsSync(srcPath)) continue;
     out.push({
       name: row.transfer_name || (srcPath ? path.basename(srcPath) : `attachment ${row.ROWID}`),
       mimeType: (row.mime_type ?? 'application/octet-stream').toLowerCase(),
       size: row.total_bytes ?? 0,
-      reason: 'sent but never finished downloading to this Mac (iCloud sync); tell the sender it did not arrive and ask them to resend',
+      reason: strangerReason ?? 'sent but never finished downloading to this Mac (iCloud sync); tell the sender it did not arrive and ask them to resend',
     });
   }
   return out;
@@ -612,19 +613,19 @@ export async function processInboundIMessage(
     bodyParts.push(lines.join('\n\n'));
   }
 
-  if (attachmentResult.mentionedAttachments.length > 0) {
-    const lines = attachmentResult.mentionedAttachments.map(m =>
-      `  • ${m.name} (${m.mimeType}, ${formatBytes(m.size)}) — ${m.reason}`,
-    );
+  const senderRecord = findSafeSenderByAddress(safeSenders, sender);
+  const mentionLines = attachmentResult.mentionedAttachments.map(m =>
+    `  • ${m.name} (${m.mimeType}, ${formatBytes(m.size)}): ${m.reason}`,
+  );
+  if (senderRecord && mentionLines.length > 0) {
     bodyParts.push(
-      `[Other attachments this model can't directly process — let the sender know if the format isn't supported]:\n${lines.join('\n')}`,
+      `[Other attachments this model can't directly process — let the sender know if the format isn't supported]:\n${mentionLines.join('\n')}`,
     );
   }
 
   const textForModel = bodyParts.join('\n\n');
 
   // Sender identity and sharing policy in the framing: who sent it, who they are to the household, the reply recipient.
-  const senderRecord = findSafeSenderByAddress(safeSenders, sender);
   // Avoid "user@example.com (user@example.com)" when the display name is just the address.
   const senderLabel = senderRecord
     ? (senderRecord.name && senderRecord.name !== senderRecord.address
@@ -652,7 +653,8 @@ export async function processInboundIMessage(
   const theirText = inboundIMessageText(senderRecord?.is_primary === true, senderLabel, textForModel);
   let msgContent = senderRecord
     ? `[SOURCE: IMESSAGE FROM ${senderLabel} - this person texted YOUR OWN iMessage account (the DOJO bridge - YOUR phone, not the user's). The text arrived via iMessage, not the dashboard chat. ${policyLine} ${replyHint} ${updateDiscipline} Respond to THIS topic only; do not pull in unrelated dashboard conversation context.] ${theirText}`
-    : strangerTextNotice(`[SOURCE: IMESSAGE FROM ${sender}]`, primaryName, sender, textForModel);
+    : strangerTextNotice(`[SOURCE: IMESSAGE FROM ${sender}]`, primaryName, sender, textForModel,
+      mentionLines.length > 0 ? `\nAttachments:\n${mentionLines.join('\n')}` : '');
   if (input.staleSentAtIso) {
     // The row keeps its real send time in-band (absolute, cache-safe) so the model reads it as history, not a fresh ask.
     msgContent = `[Delivered late: sent ${input.staleSentAtIso}, ingested when this Mac reconnected. Old context, not a fresh message; it was NOT answered at the time.] ${msgContent}`;
@@ -981,7 +983,8 @@ async function pollMessages(): Promise<void> {
         const cleanedText = stripAttachmentPlaceholder(msg.text);
 
         // Each attachment is delivered as bytes (image, PDF, audio, video), inlined text, or mention-only metadata.
-        const attachmentResult = approved ? fetchImessageAttachments(chatDb, msg.ROWID, primaryId) : { uploadedFiles: [], inlinedTextBlocks: [], mentionedAttachments: [] };
+        const attachmentResult = approved ? fetchImessageAttachments(chatDb, msg.ROWID, primaryId)
+          : { uploadedFiles: [], inlinedTextBlocks: [], mentionedAttachments: describeUnreadyAttachments(chatDb, msg.ROWID, 'not opened: the sender is not on the approved list') };
 
         // Retries exhausted: tell the MODEL an attachment was sent but never finished downloading, so it asks for a
         // resend instead of confabulating. Run AFTER the fetch so a late file is delivered and not double-listed.
