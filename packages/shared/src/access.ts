@@ -51,6 +51,8 @@ export interface AccessGrants {
   channels: ChannelGrants;
   /** Techniques this agent may run ('*' = all); absent reads as '*' (techniqueGrantOf). */
   techniques?: string[] | '*';
+  /** Reads the household memories as the main agent does; only the main agent grants it (absent reads as false). */
+  household?: boolean;
 }
 
 
