@@ -148,8 +148,8 @@ function readAsk(workId: string): AskRow | undefined {
   ).get(workId) as AskRow | undefined;
 }
 
-/** The evidence: a delivered send in the ask's own conversation, on the adjudicated turn, postdating the
- *  ask's arrival (whole seconds: `deliveries.created_at` is seconds, `work.opened_at` is epoch-ms). */
+/** The evidence: a delivered send in the ask's own conversation, on the adjudicated turn, written after the
+ *  ask was in that turn's view. */
 function qualifyingDelivery(
   ask: AskRow, turnNumber: number | null,
 ): { id: string; tool: string } | null {
@@ -163,12 +163,10 @@ function qualifyingDelivery(
         AND ${NOT_A_TOOL_CHIP}
         AND ${NOT_A_SUPERSEDED_BUBBLE}
         AND ${NOT_A_START_ACK}
-        AND ${NOT_OWED_PAST_THIS_DELIVERY}
+        AND ${IN_VIEW_BEFORE_THIS_DELIVERY}
         AND ${CHANNEL_MATCHES}
-        AND unixepoch(d.created_at) >= ?
       ORDER BY d.created_at DESC, d.rowid DESC LIMIT 1`,
-  ).get(ask.agent_id, turnNumber, ask.conversation_id, ...excluded,
-    ask.id, turnNumber, Math.floor(ask.opened_at / 1000)) as
+  ).get(ask.agent_id, turnNumber, ask.conversation_id, ...excluded, ask.root_id, ask.id) as
     { id: string; tool: string } | undefined) ?? null;
 }
 
@@ -256,15 +254,18 @@ function taskNow(id: string): { open: boolean; parked: boolean } {
   return { open: !!r && !isTerminal(r.state), parked: r?.due != null };
 }
 
-/** A delivery at or below the rowid high-water `recordOwedInterruptSubjects` stored for this ask predates
- *  the re-prompt that told the model it was still owed (a `spokenOnly` mark voids only voice bursts). Rowid, not
- *  the clock: `created_at` is whole seconds and can tie. Refusing it cannot park the ask: finalize hands it back open. */
-const NOT_OWED_PAST_THIS_DELIVERY =
-  `NOT EXISTS (SELECT 1 FROM work_events oi
-                WHERE oi.work_id = ? AND oi.kind = 'owed_interrupt'
-                  AND json_extract(oi.payload, '$.turnNumber') = ?
-                  AND d.rowid <= json_extract(oi.payload, '$.deliveryHighWater')
-                  AND (json_extract(oi.payload, '$.spokenOnly') IS NULL OR d.tool = 'speech-out'))`;
+/** The ask was in the delivery's turn's view before the delivery was written: its root was at or below the turn's
+ *  pick-up, or the turn was re-prompted with it (`recordOwedInterruptSubjects`), and the delivery came after every
+ *  such re-prompt (rowid high-water; a `spokenOnly` mark voids only voice bursts). Refusing one cannot park the ask:
+ *  finalize hands it back open. */
+const IN_VIEW_BEFORE_THIS_DELIVERY =
+  `(SELECT COALESCE(SUM(d.rowid <= json_extract(oi.payload, '$.deliveryHighWater')
+                        AND (json_extract(oi.payload, '$.spokenOnly') IS NULL OR d.tool = 'speech-out')), 0) = 0
+           AND (COUNT(*) > 0
+                OR EXISTS (SELECT 1 FROM turns tv JOIN messages mv ON mv.id = ?
+                            WHERE tv.agent_id = d.agent_id AND tv.turn_number = d.turn_number AND mv.seq <= tv.pickup_seq))
+      FROM work_events oi
+     WHERE oi.work_id = ? AND oi.kind = 'owed_interrupt' AND json_extract(oi.payload, '$.turnNumber') = d.turn_number)`;
 
 /** The owed-interrupt receipt, written here because `work/` is the spine's single writer and read by the
  *  narrowing above. Best-effort: an owed message with no ask row is skipped; a failure must not cost

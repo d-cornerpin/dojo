@@ -49,6 +49,7 @@ import { askIdForMessage, claimAsk, stampClaimingTurn } from '../store.js';
 import { settleAsk, settleAsksAtTurnFinalize, recordOwedInterruptSubjects } from '../ask-settlement.js';
 import { insertMessage } from '../../memory/message-store.js';
 import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
+import { pickedUp } from '../../agent/v2/__tests__/helpers/live-turn.js';
 
 const AGENT = FXID.n4;
 const CONV = 'conv-1';
@@ -73,6 +74,7 @@ function claimedAsk(messageId: string, turn: number, content?: string): string {
   insertMessage(ownerInbound({ id: messageId, ...(content ? { content } : {}) }) as never);
   claimAsk(askIdForMessage(messageId), AGENT);
   stampClaimingTurn(askIdForMessage(messageId), turn);
+  pickedUp(AGENT, turn);
   return askIdForMessage(messageId);
 }
 
@@ -97,8 +99,8 @@ function bubbleDelivery(
 function finalizedTurn(n: number, answerMessageId: string | null): void {
   db().prepare(
     `INSERT OR REPLACE INTO turns (agent_id, turn_number, started_at, ended_at, exit_reason,
-                                   answered, answer_message_id)
-     VALUES (?, ?, datetime('now','-60 seconds'), datetime('now'), ?, ?, ?)`,
+                                   answered, answer_message_id, pickup_seq)
+     VALUES (?, ?, datetime('now','-60 seconds'), datetime('now'), ?, ?, ?, (SELECT COALESCE(MAX(seq), 0) FROM messages))`,
   ).run(AGENT, n, answerMessageId ? 'answered' : 'no_reply_intended', answerMessageId ? 1 : 0, answerMessageId);
 }
 
@@ -145,6 +147,7 @@ describe('ARM 1 — an ask the engine recorded as OWED is not closed by the deli
 
     claimAsk(askIdForMessage('m-b'), AGENT);
     stampClaimingTurn(askIdForMessage('m-b'), FOLLOW);
+    pickedUp(AGENT, FOLLOW);
     bubbleDelivery('d-math', 'msg-math', '15% of $240 is $36.', { turn: FOLLOW, offsetSeconds: 130 });
     const close = settleAsk(askIdForMessage('m-b'), { agentId: AGENT, turnNumber: FOLLOW, at: 'delivery' });
 
@@ -160,6 +163,7 @@ describe('ARM 1 — an ask the engine recorded as OWED is not closed by the deli
 
     claimAsk(askIdForMessage('m-b'), AGENT);
     stampClaimingTurn(askIdForMessage('m-b'), FOLLOW);
+    pickedUp(AGENT, FOLLOW);
     finalizedTurn(FOLLOW, null);
     settleAsksAtTurnFinalize({ agentId: AGENT, turnNumber: FOLLOW });
 

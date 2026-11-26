@@ -58,6 +58,7 @@ import { insertMessage } from '../../../memory/message-store.js';
 import { writeToolReceipt } from '../../../receipts/store.js';
 import { stampPersistedRow } from '../../../gateway/ws.js';
 import { FX, FXID } from '../../../../../../deploy/checks/fixture-vocabulary.mjs';
+import { pickedUp } from './helpers/live-turn.js';
 
 const AGENT = FXID.n4;
 
@@ -359,6 +360,7 @@ describe('an answered ask reaches done on the dashboard path', () => {
     const askId = askIdForMessage('m-ask');
     expect(claimAsk(askId, AGENT).kind).toBe('applied');
     expect(stampClaimingTurn(askId, 7)).toBe(1);
+    pickedUp(AGENT, 7);
 
     persistAssistant('m-reply');
     emit({
@@ -381,6 +383,7 @@ describe('an answered ask reaches done on the dashboard path', () => {
     const askId = askIdForMessage('m-ask');
     expect(claimAsk(askId, AGENT).kind).toBe('applied');
     expect(stampClaimingTurn(askId, 7)).toBe(1);
+    pickedUp(AGENT, 7);
 
     await withOutboundAsync(
       { agentId: AGENT, tool: 'imessage_send', channel: 'imessage', conversationId: 'conv-im' },

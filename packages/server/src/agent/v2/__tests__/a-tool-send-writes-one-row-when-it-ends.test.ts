@@ -24,8 +24,9 @@ import { executeTool } from '../../tools/index.js';
 import { runMigrations } from '../../../db/migrations.js';
 import { homeDir } from '../../../home.js';
 import { openTurnContext, endTurnContext } from '../../turn-context.js';
-import { openAsk, claimAsk, stampClaimingTurn } from '../../../work/store.js';
 import { freshReplyDb, setApproved, testDb, AGENT, PERSON } from './helpers/reply-sender.js';
+import { claimedAsk } from './helpers/owner-stop.js';
+import { pickedUp } from './helpers/live-turn.js';
 
 const MAIL = 'person@example.com';
 const IMSG = path.join(homeDir(), '.dojo', 'bin', 'imsg');
@@ -50,9 +51,8 @@ const ask = (id: string): { state: string; result_delivery_id: string | null } =
 function requestOn(channel: 'imessage' | 'email', who: string): string {
   const conv = `conv-${channel}`;
   testDb().prepare('INSERT INTO conversations (id, agent_id, channel, counterparty_id) VALUES (?, ?, ?, ?)').run(conv, AGENT, channel, who);
-  const id = openAsk({ agentId: AGENT, messageId: `m-${channel}`, conversationId: conv, requesterId: null, openedAt: Date.now() - 5_000, title: null });
-  claimAsk(id, AGENT);
-  stampClaimingTurn(id, 7);
+  const id = claimedAsk(`m-${channel}`, conv, 7);
+  pickedUp(AGENT, 7);
   endTurnContext(AGENT);
   const turn = openTurnContext(AGENT);
   turn.turnNumber = 7;
