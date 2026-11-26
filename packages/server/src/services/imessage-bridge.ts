@@ -391,10 +391,8 @@ let lastSeenRowId = 0;
 const POLL_INTERVAL_MS = 5000;
 
 // Offline replay: after days offline the cursor is stale. Stale safe-sender rows are INGESTED as notes (real send
-// time, swept from the waiting set: no wake, command or auto-reply). Only the newest IMESSAGE_STALE_BACKLOG_CAP per
-// poll are ingested; the rest are skipped and the cursor advances.
+// time, swept from the waiting set: no wake, command or auto-reply).
 const IMESSAGE_MAX_REPLAY_AGE_MS = 48 * 60 * 60 * 1000;
-const IMESSAGE_STALE_BACKLOG_CAP = 25;
 
 // True while pollMessages is mid-flight: the next tick is skipped so two polls never read chat.db or advance
 // lastSeenRowId concurrently. Turn serialization is the runtime's job (activeRuns + pendingWakeups).
@@ -872,34 +870,14 @@ async function pollMessages(): Promise<void> {
         persistRetries.delete(rowId);
       };
 
-      // Classify the batch's stale rows up front so the cap keeps the NEWEST cap-many (rows arrive oldest-first).
-      const staleRowids = new Set<number>();
-      {
-        const staleAll = messages.filter(m => {
-          const t = appleMessageDateToUnixMs(m.date);
-          return t !== null && Date.now() - t > IMESSAGE_MAX_REPLAY_AGE_MS;
-        }).map(m => m.ROWID);
-        for (const rid of staleAll) staleRowids.add(rid);
-        for (const rid of staleAll.slice(-IMESSAGE_STALE_BACKLOG_CAP)) staleRowids.delete(rid);
-        // staleRowids holds only the beyond-cap overflow (skipped); capped-in stale rows are ingested as notes below.
-      }
       for (const msg of messages) {
         if (!pollTimer) {
           logger.info('iMessage poll cut short: the bridge was stopped mid-batch; remaining texts stay for the next start');
           break;
         }
-        // Offline replay: ingest as a note, or skip when beyond the cap. Before the attachment gate so an overflow message
-        // never triggers copying. An undeterminable age (null) is processed normally: dropping a real text is worse.
+        // Offline replay is ingested as a note. An undeterminable age (null) is processed normally: dropping a real text is worse.
         const sentAtMs = appleMessageDateToUnixMs(msg.date);
         const isStaleReplay = sentAtMs !== null && Date.now() - sentAtMs > IMESSAGE_MAX_REPLAY_AGE_MS;
-        if (isStaleReplay && staleRowids.has(msg.ROWID)) {
-          logger.info('iMessage stale-backlog overflow skipped (beyond the per-poll ingest cap; advancing cursor past it)', {
-            rowid: msg.ROWID,
-            ageHours: Math.round((Date.now() - sentAtMs) / 3_600_000),
-          });
-          advancePastRow(msg.ROWID); // deliberate skip, advance so it is never re-read
-          continue;
-        }
 
         // Contentless-artifact filter: tapbacks, edits, unsends and stickers (associated_message_type 2000-3007) and
         // group/system events (item_type != 0) carry nothing to read, and forwarding them makes a hollow envelope. Drop
