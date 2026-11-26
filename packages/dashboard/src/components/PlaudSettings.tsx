@@ -3,6 +3,7 @@ import * as api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { useToast } from '../hooks/useToast';
 import { formatDateShort } from '../lib/dates';
+import { LoadFailedTile } from './LoadFailedTile';
 
 // Plaud is a meeting-recording / AI-summary service. Single account per Dojo
 // install (no slot model); connecting runs `plaud login` on the Dojo host.
@@ -160,16 +161,11 @@ export const PlaudSettings = () => {
   };
 
   if (!status) {
+    if (loadError) return <LoadFailedTile title="Plaud" message="Could not load Plaud status" error={loadError} onRetry={loadStatus} />;
     return (
       <div className="tile">
         <h3 className="scard__title">Plaud</h3>
-        {loadError ? (
-          <div className="mt-2 space-y-2">
-            <p className="text-xs text-ui/55">Could not load Plaud status: {loadError}</p>
-            <button onClick={loadStatus} className="px-3 py-2 glass-btn text-sm rounded-lg transition-colors">Retry</button>
-          </div>
-        ) : null}
-        {!loadError && <p className="text-xs text-ui/40 mt-2">Loading…</p>}
+        <p className="text-xs text-ui/40 mt-2">Loading…</p>
       </div>
     );
   }
