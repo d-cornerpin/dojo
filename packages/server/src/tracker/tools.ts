@@ -848,10 +848,10 @@ export function trackerAddNotes(agentId: string, args: Record<string, unknown>):
 }
 
 
-/** When a schedule fires next after an edit: its stored fields overlaid with `edited`, counting a run in flight, which
- *  keeps its `running` status for its own close to move on (else the status becomes `waiting`). Null with no such task. */
+/** When a schedule fires next after an edit: its stored fields overlaid with `edited`, counting a run in flight. A
+ *  `running` or `paused` status is kept (a run's own close or a resume moves it on); else it becomes `waiting`, unpaused. */
 export function nextRunAfterEdit(taskId: string, edited: Partial<ScheduledTask> = {}):
-  { at: string | null; scheduledStart: string | null; alongside: { schedule_status?: 'waiting' } } | null {
+  { at: string | null; scheduledStart: string | null; alongside: { schedule_status?: 'waiting'; is_paused?: 0 } } | null {
   const row = getDb().prepare(`
     SELECT id, ${msToText('scheduled_start')} AS scheduled_start, repeat_interval, repeat_unit, repeat_end_type, repeat_end_value,
            repeat_days_of_week, anchor_local AS anchor_time, tz, is_paused, ${msToText('last_run_at')} AS last_run_at,
@@ -860,7 +860,8 @@ export function nextRunAfterEdit(taskId: string, edited: Partial<ScheduledTask> 
       FROM work WHERE id = ?`).get(taskId) as ScheduledTask | undefined;
   if (!row) return null;
   const task = { ...row, ...edited };
-  return { at: calculateNextRun(task), scheduledStart: task.scheduled_start, alongside: row.schedule_status === 'running' ? {} : { schedule_status: 'waiting' } };
+  const keeps = row.schedule_status === 'running' || row.schedule_status === 'paused';
+  return { at: calculateNextRun({ ...task, is_paused: 0 }), scheduledStart: task.scheduled_start, alongside: keeps ? {} : { schedule_status: 'waiting', is_paused: 0 } };
 }
 
 // Edits any structural field on a task: title, description, dependencies, step order, schedule. Status
