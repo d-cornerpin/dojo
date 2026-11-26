@@ -677,7 +677,7 @@ function refreshMaintenanceScripts(src: string, dest: string): void {
   try {
     if (!fs.existsSync(src)) return;
     fs.mkdirSync(dest, { recursive: true });
-    const names = fs.readdirSync(src).filter(n => /\.(sh|md)$/.test(n));
+    const names = fs.readdirSync(src).filter(n => /\.(sh|md)$/.test(n)).sort((a, b) => Number(b === 'lib.sh') - Number(a === 'lib.sh'));
     const temps: string[] = [];
     try {
       for (const name of names) {
