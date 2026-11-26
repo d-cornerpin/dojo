@@ -832,22 +832,11 @@ function startTtsForAgent(
   initialContent?: string,
   opts?: { forceLocal?: boolean; replayEvents?: WsEvent[] },
 ): void {
-  // Pause the proactive watcher for this burst; its teardown re-subscribes it.
+  // A burst still running is cut with its end signal, as a barge-in is; then the proactive watcher pauses for this one.
+  stopSpeaking(session);
   if (session.unsubscribeProactive) {
     session.unsubscribeProactive();
     session.unsubscribeProactive = null;
-  }
-  // Close any prior subscription, splitter and TTS stream first; an unclosed splitter's consumer never
-  // exits.
-  if (session.unsubscribeChunk) session.unsubscribeChunk();
-  session.unsubscribeChunk = null;
-  if (session.splitter) {
-    try { session.splitter.close(); } catch { /* ignore */ }
-    session.splitter = null;
-  }
-  if (session.activeTts) {
-    session.activeTts.abort.abort();
-    session.activeTts = null;
   }
 
   // Cloud (Hume) streams differently (one socket per turn, no clause queue) so it has its own handler.
