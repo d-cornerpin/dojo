@@ -669,20 +669,27 @@ async function downloadAndInstall(o: {
 
 /**
  * The maintenance scripts (~/.dojo/scripts: rollback.sh and siblings) live beside platform/ in the package,
- * so the platform swap does not carry them. Each file is replaced by a rename of a complete copy, never
- * truncated in place: a half-written rollback.sh fails exactly when it is needed. Best-effort: never fails
- * an otherwise-good update.
+ * so the platform swap does not carry them. The scripts source each other, so they change all or nothing:
+ * every file is copied to a temp name first, and only when all copies are complete are they renamed in.
+ * Best-effort: never fails an otherwise-good update.
  */
 function refreshMaintenanceScripts(src: string, dest: string): void {
   try {
     if (!fs.existsSync(src)) return;
     fs.mkdirSync(dest, { recursive: true });
-    for (const name of fs.readdirSync(src).filter(n => /\.(sh|md)$/.test(n))) {
-      const tmp = path.join(dest, `.${name}.${process.pid}.tmp`);
-      fs.copyFileSync(path.join(src, name), tmp);
-      if (name.endsWith('.sh')) fs.chmodSync(tmp, 0o755);
-      fs.renameSync(tmp, path.join(dest, name));
+    const names = fs.readdirSync(src).filter(n => /\.(sh|md)$/.test(n));
+    const temps: string[] = [];
+    try {
+      for (const name of names) {
+        temps.push(path.join(dest, `.${name}.${process.pid}.tmp`));
+        fs.copyFileSync(path.join(src, name), temps.at(-1)!);
+        if (name.endsWith('.sh')) fs.chmodSync(temps.at(-1)!, 0o755);
+      }
+    } catch (err) {
+      for (const t of temps) { try { fs.rmSync(t, { force: true }); } catch { /* not a file this refresh made */ } }
+      throw err;
     }
+    names.forEach((name, i) => fs.renameSync(temps[i], path.join(dest, name)));
     logger.info('Refreshed maintenance scripts from package', { dest });
   } catch (err) {
     logger.warn('Script refresh during update failed (non-fatal)', { error: err instanceof Error ? err.message : String(err) });
