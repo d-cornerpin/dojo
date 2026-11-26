@@ -42,6 +42,14 @@ describe('a helper may cd before a listed command', () => {
     expect(v.reason).toContain('"curl"');
   });
 
+  it('a program run inside the cd argument is still checked against the list', async () => {
+    for (const line of ['cd $(curl x) && ls', 'cd `curl x` && ls']) {
+      const v = await shell(HELPER, line);
+      expect(v.allowed, line).toBe(false);
+      expect(v.reason, line).toContain('"curl"');
+    }
+  });
+
   it('a cd into the Dojo folder still meets the hidden-file check', async () => {
     const v = await shell(HELPER, 'cd ~/.dojo && cat secrets.yaml');
     expect(v.allowed).toBe(false);
