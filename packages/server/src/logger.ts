@@ -25,7 +25,7 @@ export function setLogScrub(scrub: (text: string, agentId?: string) => string): 
   logScrub = scrub;
 }
 
-// ── Buffered async writer ──
+// ── Buffered writer ──
 
 let writeBuffer: string[] = [];
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -70,10 +70,8 @@ function flushBuffer(): void {
 
   ensureLogDir();
   rotateIfNeeded();
-  // Async, so the event loop is never blocked; stderr is the last resort (the logger never logs about itself).
-  fs.appendFile(LOG_FILE, lines, 'utf-8', (err) => {
-    if (err) process.stderr.write(`Logger write error: ${err.message}\n`);
-  });
+  // At once, so a read of the log never misses lines between buffer and file; stderr is the last resort.
+  try { fs.appendFileSync(LOG_FILE, lines, 'utf-8'); } catch (err) { process.stderr.write(`Logger write error: ${(err as Error).message}\n`); }
 }
 
 /** One entry as a JSON line, every string scrubbed of secrets, never throwing: a BigInt or a cycle retries

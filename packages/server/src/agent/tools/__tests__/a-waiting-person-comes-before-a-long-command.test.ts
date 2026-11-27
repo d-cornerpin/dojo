@@ -12,7 +12,7 @@
 //
 // Driven through the real `shell` handler. Children wait on files the test creates, so nothing here
 // bets on wall time.
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -60,11 +60,16 @@ function personWrites(ms: number): void {
 }
 const shell = async (script: string): Promise<string> =>
   (await fsHandlers.shell({ agentId: AGENT, args: { script, timeout: 60_000 } } as never)).content;
-function gate(): { flag: string; release: () => void; dir: string } {
+/** A child waits on `wait` until `release`, or until the test ends: afterEach removes the folder, which ends the wait
+ *  even when the test failed before releasing it. */
+const gateDirs: string[] = [];
+function gate(): { wait: string; release: () => void; dir: string } {
   const dir = fs.mkdtempSync(path.join(process.env.DOJO_TEST_HOME_ROOT || os.tmpdir(), 'bg-cmd-'));
+  gateDirs.push(dir);
   const flag = path.join(dir, 'go');
-  return { dir, flag, release: () => fs.writeFileSync(flag, '') };
+  return { dir, wait: `while [ ! -f '${flag}' ] && [ -d '${dir}' ]; do sleep 0.05; done`, release: () => fs.writeFileSync(flag, '') };
 }
+afterEach(() => { for (const dir of gateDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true }); });
 const waitFor = async (pred: () => boolean): Promise<void> => { while (!pred()) await new Promise((r) => setTimeout(r, 20)); };
 const engineEvents = (intent: string): string[] => (db().prepare(
   'SELECT content FROM messages WHERE agent_id = ? AND origin_intent = ? ORDER BY seq',
@@ -95,17 +100,15 @@ describe('a person\'s message that was already open never sends a command to the
     const step2 = await shell(`echo "step2 saw: $(cat '${log}')"`);
     expect(step1).not.toMatch(/background/);
     expect(step2).toContain('step2 saw: step1');
-    fs.rmSync(g.dir, { recursive: true, force: true });
   });
 
   it('something else arriving mid-command (no new person message) does not hand it back', async () => {
     personWrites(Date.now() - 1000);
     const g = gate();
-    const run = shell(`while [ ! -f '${g.flag}' ]; do sleep 0.05; done; echo finished`);
+    const run = shell(`${g.wait}; echo finished`);
     noteArrivalWhileBusy(AGENT);                      // a peer or an event, not a person
     g.release();
     expect(await run).toContain('finished');
-    fs.rmSync(g.dir, { recursive: true, force: true });
   });
 });
 
@@ -113,14 +116,13 @@ describe('a person\'s message arriving mid-command hands it back, and the comman
   it('THE RED (re-review 4, N1): a message in the SAME second as the command\'s start, stored in whole seconds, hands it back', async () => {
     const g = gate();
     const started = Date.now();
-    const run = shell(`while [ ! -f '${g.flag}' ]; do sleep 0.05; done; echo finished-late`);
+    const run = shell(`${g.wait}; echo finished-late`);
     await new Promise((r) => setTimeout(r, 50));
     personWrites(started);                            // created_at = the start's own second, so below the start in ms
     noteArrivalWhileBusy(AGENT);
     expect(await run).toMatch(/moved to the background/);
     g.release();
     await waitFor(() => engineEvents('background_command_done').length > 0);
-    fs.rmSync(g.dir, { recursive: true, force: true });
   });
 
   it('THE RED (re-review 4, N2): the hand-back names the whole group; `kill -- -<pid>` through the shell ends a two-step script, and the shell door allows it', async () => {
@@ -142,7 +144,7 @@ describe('a person\'s message arriving mid-command hands it back, and the comman
 
   it('the result keeps its lines (re-review 4, LOW)', async () => {
     const g = gate();
-    const run = shell(`while [ ! -f '${g.flag}' ]; do sleep 0.05; done; printf 'line-one\\nline-two\\n'`);
+    const run = shell(`${g.wait}; printf 'line-one\\nline-two\\n'`);
     await new Promise((r) => setTimeout(r, 50));
     personWrites(Date.now());
     noteArrivalWhileBusy(AGENT);
@@ -151,12 +153,11 @@ describe('a person\'s message arriving mid-command hands it back, and the comman
     await waitFor(() => engineEvents('background_command_done').length > 0);
     expect(engineEvents('background_command_done')[0]).toMatch(/line-one\nline-two/);
     expect(db().prepare('SELECT COUNT(*) AS n FROM background_commands').get()).toEqual({ n: 0 });   // cleared once saved
-    fs.rmSync(g.dir, { recursive: true, force: true });
   });
 
   it('hands back with the consequence and the pid; a later failed turn does not end it; its result wakes the agent', async () => {
     const g = gate();
-    const run = shell(`while [ ! -f '${g.flag}' ]; do sleep 0.05; done; echo finished-late`);
+    const run = shell(`${g.wait}; echo finished-late`);
     await new Promise((r) => setTimeout(r, 50));      // the command has started
     personWrites(Date.now());                         // the owner writes during it (stored in whole seconds)
     noteArrivalWhileBusy(AGENT);
@@ -170,14 +171,13 @@ describe('a person\'s message arriving mid-command hands it back, and the comman
     await waitFor(() => engineEvents('background_command_done').length > 0);
     expect(engineEvents('background_command_done')[0]).toContain('finished-late');
     expect(engineEvents('background_command_done')[0]).toContain(`pid ${pid}`);
-    fs.rmSync(g.dir, { recursive: true, force: true });
   });
 
   it('a filled saved-login value is in neither the record nor the result of a command handed to the background', async () => {
     const VALUE = 'zq9-background-fake-value-77';
     noteHandedCredentialValues(AGENT, [VALUE]);
     const g = gate();
-    const run = shell(`while [ ! -f '${g.flag}' ]; do sleep 0.05; done; echo "got ${VALUE}"`);
+    const run = shell(`${g.wait}; echo "got ${VALUE}"`);
     await new Promise((r) => setTimeout(r, 50));
     personWrites(Date.now());
     noteArrivalWhileBusy(AGENT);
@@ -189,7 +189,6 @@ describe('a person\'s message arriving mid-command hands it back, and the comman
     expect(engineEvents('background_command_done')[0]).not.toContain(VALUE);
     expect(engineEvents('background_command_done')[0]).toContain('<redacted-credential>');
     forgetHandedCredentialValues(AGENT);
-    fs.rmSync(g.dir, { recursive: true, force: true });
   });
 
   it('a restart cut a handed-back command (a database row, migration 213): the agent is told which, and that its result will not come', async () => {

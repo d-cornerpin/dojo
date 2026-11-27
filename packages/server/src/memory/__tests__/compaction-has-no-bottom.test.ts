@@ -325,11 +325,6 @@ describe('§4 what an ordinary agent pays, and what stays responsive', () => {
     expect(compactionIsBraked(AGENT, true), 'a reset deserves a fresh start').toBe(false);
     expect(compactionFailureReason(AGENT), 'and carries no failure note forward').toBeNull();
   });
-
-  it('the census for the word lives in the freeze file — this is the cross-reference', () => {
-    // The INCOMPRESSIBLE census lives in the freeze file's §2, kept there rather than duplicated.
-    expect(true).toBe(true);
-  });
 });
 
 // §0: the fixtures themselves are shapes a real box can produce.

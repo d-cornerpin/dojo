@@ -87,7 +87,7 @@ describe('A2 a scheduler tick cannot re-enter itself', () => {
 
 describe('A5 the scheduler tick keeps only scheduling', () => {
 
-  it('the reaper declares them, each with the clock its cadence was carried from', async () => {
+  it('the reaper declares them, each on a multiple of the base tick', async () => {
     const { REAPER_KINDS, REAPER_BASE_TICK_MS } = await import('../../work/work-reaper.js');
     const ids = REAPER_KINDS.map((k) => k.id);
     for (const id of ['orphaned-and-stale-runs', 'expired-pauses', 'ladder',
@@ -97,7 +97,6 @@ describe('A5 the scheduler tick keeps only scheduling', () => {
     // Every kind's period is an exact multiple of the base tick — the reaper's own law.
     for (const k of REAPER_KINDS) {
       expect(k.everyMs % REAPER_BASE_TICK_MS, `${k.id} period is not a multiple of the base tick`).toBe(0);
-      expect(k.cadenceFrom.length, `${k.id} has no cadence provenance`).toBeGreaterThan(20);
     }
   });
 

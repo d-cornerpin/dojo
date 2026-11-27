@@ -1,6 +1,6 @@
 // A core module can be the first thing a fresh process imports: no module-scope read of another module's
 // value meets that module mid-initialization inside an import cycle. A vitest worker already holds the
-// graph, so each arm imports its module in a fresh child through the repo's own `tsx`.
+// graph, so each module is imported in a fresh child through the repo's own `tsx`.
 import { describe, it, expect } from 'vitest';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -12,36 +12,6 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, '..', '..', '..', '..', '..');
 const TSX = path.join(REPO_ROOT, 'node_modules', '.bin', 'tsx');
 const SERVER_SRC = path.resolve(HERE, '..', '..');
-
-/** Import ONE module first in a fresh ESM process; the child's verdict is `'OK'` or `THROW|<message>`.
- *  Async, so the vitest worker keeps answering the runner while the child boots. */
-function importsCleanlyAlone(relFromServerSrc: string): Promise<string> {
-  const target = path.join(SERVER_SRC, relFromServerSrc);
-  expect(fs.existsSync(target), `${relFromServerSrc} exists`).toBe(true);
-  expect(fs.existsSync(TSX), `the repo's own tsx is present at ${TSX}`).toBe(true);
-  return new Promise((resolve, reject) => {
-    const proc = spawn(TSX, ['-e', `
-    import(${JSON.stringify(target)})
-      .then(() => console.log('OK'))
-      .catch((e) => console.log('THROW|' + (e && e.message ? String(e.message).split('\\n')[0] : String(e))));
-  `], { cwd: REPO_ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
-    let stdout = '';
-    let stderr = '';
-    proc.stdout.on('data', (d) => { stdout += String(d); });
-    proc.stderr.on('data', (d) => { stderr += String(d); });
-    const hardStop = setTimeout(() => proc.kill('SIGKILL'), 180_000);
-    proc.on('close', () => {
-      clearTimeout(hardStop);
-      const lines = stdout.trim().split('\n').filter(Boolean);
-      const verdict = lines.reverse().find((l) => l === 'OK' || l.startsWith('THROW|'));
-      if (!verdict) {
-        reject(new Error(`the child printed no verdict for ${relFromServerSrc}\nstdout: ${stdout}\nstderr: ${stderr}`));
-        return;
-      }
-      resolve(verdict);
-    });
-  });
-}
 
 // ── THE GRAPH, AND A POOLED PROBE OVER IT (the census arm below) ────────────────────────────
 /** Resolve a `./x.js` specifier written in TypeScript back to the `.ts` file it means. */
@@ -72,10 +42,10 @@ function relativeValueImports(file: string): string[] {
   return resolved;
 }
 
-/** Every module reachable from `memory/assembler.ts` by relative value imports, itself included. */
-function assemblerGraph(): string[] {
+/** Every module reachable from the core roots by relative value imports. */
+function coreGraph(): string[] {
   const seen = new Set<string>();
-  const stack = [path.join(SERVER_SRC, 'memory', 'assembler.ts')];
+  const stack = CORE_ROOTS.map((r) => path.join(SERVER_SRC, r));
   while (stack.length) {
     const cur = stack.pop()!;
     if (seen.has(cur)) continue;
@@ -83,6 +53,29 @@ function assemblerGraph(): string[] {
     for (const n of relativeValueImports(cur)) stack.push(n);
   }
   return [...seen].sort();
+}
+
+/** The modules that sit in an import cycle (Tarjan's strongly connected components of size two or more). Only
+ *  these can meet another module mid-initialization, whichever module a process imports first. */
+function cycleMembers(graph: string[]): string[] {
+  const index = new Map<string, number>();
+  const low = new Map<string, number>();
+  const stack: string[] = [];
+  const members: string[] = [];
+  const visit = (v: string): void => {
+    index.set(v, index.size);
+    low.set(v, index.get(v)!);
+    stack.push(v);
+    for (const w of relativeValueImports(v)) {
+      if (!index.has(w)) { visit(w); low.set(v, Math.min(low.get(v)!, low.get(w)!)); }
+      else if (stack.includes(w)) low.set(v, Math.min(low.get(v)!, index.get(w)!));
+    }
+    if (low.get(v) !== index.get(v)) return;
+    const component = stack.splice(stack.indexOf(v));
+    if (component.length > 1) members.push(...component);
+  };
+  for (const v of graph) if (!index.has(v)) visit(v);
+  return members.sort();
 }
 
 /** Probe many modules, each FIRST in its own fresh process, a few at a time. Returns the ones
@@ -114,25 +107,17 @@ async function censusOfFirstImportThrows(modules: string[], concurrency = 12): P
   return throwers;
 }
 
-const CORE_ENTRIES = [
-  'memory/assembler.ts', 'memory/message-store.ts', 'work/ask-settlement.ts', 'work/call-off.ts',
-  'agent/v2/channel-sender.ts', 'scheduler/runner.ts', 'tracker/pm-agent.ts',
-];
+const CORE_ROOTS = ['memory/assembler.ts', 'scheduler/runner.ts'];
 
-describe('a core module loads when imported first', () => {
-  for (const entry of CORE_ENTRIES) {
-    it(`${entry} initializes when imported first in a fresh process`, async () => {
-      expect(await importsCleanlyAlone(entry)).toBe('OK');
-    }, 200_000);
-  }
-});
-
-// The census: every module reachable from `memory/assembler.ts`, each imported first in a fresh process.
-describe('every module in the assembler graph loads when imported first', () => {
+// The census: every module in an import cycle of the core graph, each imported first in a fresh process.
+describe('every module in an import cycle of the core graph loads when imported first', () => {
   it('none of them throws', async () => {
-    const graph = assemblerGraph();
-    expect(graph.length, 'the assembler graph is enumerated').toBeGreaterThan(400);
-    const throwers = await censusOfFirstImportThrows(graph);
+    const graph = coreGraph();
+    expect(graph.length, 'the core graph is enumerated').toBeGreaterThan(400);
+    const members = cycleMembers(graph);
+    expect(members, 'the assembler sits in a cycle').toContain(path.join(SERVER_SRC, 'memory', 'assembler.ts'));
+    const roots = CORE_ROOTS.map((r) => path.join(SERVER_SRC, r));   // a root outside every cycle is probed too
+    const throwers = await censusOfFirstImportThrows([...new Set([...members, ...roots])]);
     expect([...throwers].map(([m, e]) => `${m} :: ${e}`).sort()).toEqual([]);
   }, 900_000);
 });

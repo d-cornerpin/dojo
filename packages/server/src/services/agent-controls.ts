@@ -196,7 +196,8 @@ export async function setVoice(opts: { voice?: string; speed?: number }): Promis
 }
 
 // Channels: iMessage needs its bridge process started/stopped in lockstep with the flag (a bare config write
-// does nothing until restart) and a recipient; Twilio is a runtime flag but enabling it needs credentials.
+// does nothing until restart) and the owner starred on the Approved list; Twilio is a runtime flag but enabling it
+// needs credentials.
 
 export type ChannelKey = 'imessage' | 'twilio' | 'sms' | 'voice_calls';
 
