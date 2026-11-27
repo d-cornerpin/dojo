@@ -187,10 +187,8 @@ function computeFilteredTools(agentId: string): ToolDefinition[] {
   if (!hasWebBrowse) removeTools.push('web_browse');
   if (!manifest.can_spawn_agents) removeTools.push('spawn_agent', 'kill_agent', 'spawn_timeout_decision');
 
-  // update_agent self-gates permissions/tools edits on can_assign_permissions inside its handler.
-
   // Only primary gets group, session and presence tools: PRIMARY_ONLY_TOOLS, the SAME constant that
-  // executeToolInner enforces; update_agent and tunnel self-gate mutations; reset_session strips here only.
+  // executeToolInner enforces (update_agent is one of them); tunnel self-gate mutations; reset_session strips here only.
   if (!isPrimaryAgent(agentId)) removeTools.push(...PRIMARY_ONLY_TOOLS);
   if (!holdsResetSession(agentId)) removeTools.push('reset_session');
   if (!holdsDojoInspect(agentId)) removeTools.push(DOJO_INSPECT);   // the main agent, the Healer, and agents whose grant names it

@@ -56,7 +56,8 @@ import { getFilteredTools } from '../surface.js';
 import { TOOL_CATEGORIES } from '../../../tools/categories.js';
 // The grant door: `authorize.ts` owns the schema, the no-escalation rule and the
 // one write; this module owns the wording a model reads and the audit row.
-import { resolveUpdateGrants, grantsDelta, GrantRefusedError } from '../../access/authorize.js';
+import { resolveUpdateGrants, resolveSpawnGrants, grantsDelta, GrantRefusedError } from '../../access/authorize.js';
+import { deriveLegacyGrants } from '../../access/derive.js';
 import { inspectGainRefusal } from '../../../inspect/grant.js';
 import { getAccessGrants, readStoredGrants, mayUseChannel, channelTierFor } from '../../access/read.js';
 import { writeGrants } from '../../access/materialize.js';
@@ -860,14 +861,17 @@ export const agentsHandlers: ToolHandlerMap = {
       const newModelId = args.model_id as string | undefined;
       const newPerms = args.permissions as Record<string, unknown> | undefined;
       const newTools = args.tools as Record<string, unknown> | undefined;
-      const newGrants = args.grants;
+      // The `grants` key inside the permissions document is the whole grants object, as the dashboard stores it:
+      // it REPLACES, and what it does not state reverts to the target's measured access. Given beside the document,
+      // `grants` PATCHES the target's stored object. Either way it is judged and written by the one grant door below.
+      const { grants: permsGrants, ...manifestPart } = newPerms ?? {};
+      const grantsReplace = args.grants === undefined && permsGrants !== undefined;
+      const newGrants = args.grants ?? permsGrants;
       if (newName === undefined && newPrompt === undefined && newModelId === undefined && newPerms === undefined && newTools === undefined && newGrants === undefined) {
         content = 'Error: provide at least one of name, system_prompt, model_id, permissions, tools, or grants to update.';
         isError = true;
         return { content, isError };
       }
-      // The permissions document carries the grants beside the manifest; the grants half is judged below.
-      const { grants: _docGrants, ...manifestPart } = newPerms ?? {};
       const permsCheck = newPerms === undefined ? null : validateManifest(manifestPart);
       if (permsCheck && !permsCheck.ok) return { content: `Error: invalid permission manifest, ${permsCheck.reason}`, isError: true };
       const db = getDb();
@@ -898,16 +902,18 @@ export const agentsHandlers: ToolHandlerMap = {
         if (refused) { content = `Error: ${refused}`; isError = true; return { content, isError }; }
       }
 
-      // THE EDIT DOOR FOR ACCESS, separate from the manifest block below on purpose:
-      // `can_assign_permissions` gates MANIFEST scope, while no-escalation bounds a GRANT
-      // against the caller's own holdings, so even a permission holder cannot grant a
-      // channel it lacks. The writes run first as a dry run via `inspectGainRefusal`.
+      // The edit door for access: a grant is bounded by what the caller holds; the manifest part is merged as sent.
+      // The writes run first as a dry run through `inspectGainRefusal`.
       const applyAccess = (changes: string[]): { content: string; isError: true; errorCode?: 'PERMISSION_DENIED' } | null => {
         if (newGrants !== undefined) {
           const targetGrants = getAccessGrants(target.id);
-          const resolution = resolveUpdateGrants(
-            newGrants, targetGrants, getAccessGrants(agentId), isPrimaryAgent(agentId),
-          );
+          // Replace: the door's named-grant check over the target's derivation as base, so a field the
+          // document omits reverts to measured access, never to the stored or the caller's own object.
+          const resolution = grantsReplace
+            ? resolveSpawnGrants(newGrants, getAccessGrants(agentId), isPrimaryAgent(agentId), undefined, deriveLegacyGrants(target.id))
+            : resolveUpdateGrants(
+                newGrants, targetGrants, getAccessGrants(agentId), isPrimaryAgent(agentId),
+              );
           if (!resolution.ok) {
             auditLog(agentId, 'update_agent', target.id, 'denied', resolution.reason.slice(0, 400));
             return { content: resolution.reason, isError: true, errorCode: 'PERMISSION_DENIED' as const };
@@ -922,11 +928,11 @@ export const agentsHandlers: ToolHandlerMap = {
 
         // Permissions and tools policy (access control).
         if (newPerms !== undefined || newTools !== undefined) {
-          if (newPerms !== undefined) {
+          if (Object.keys(manifestPart).length > 0) {
             const existingPermsRow = db.prepare('SELECT permissions FROM agents WHERE id = ?').get(target.id) as { permissions: string };
-            const merged = { ...JSON.parse(existingPermsRow.permissions || '{}'), ...newPerms };
+            const merged = { ...JSON.parse(existingPermsRow.permissions || '{}'), ...manifestPart };
             db.prepare("UPDATE agents SET permissions = ?, updated_at = datetime('now') WHERE id = ?").run(JSON.stringify(merged), target.id);
-            changes.push(`permissions: ${Object.keys(newPerms).join(', ')}`);
+            changes.push(`permissions: ${Object.keys(manifestPart).join(', ')}`);
           }
           if (newTools !== undefined) {
             const existingToolsRow = db.prepare('SELECT tools_policy FROM agents WHERE id = ?').get(target.id) as { tools_policy: string | null };
