@@ -4,9 +4,12 @@
 import { describe, it, expect } from 'vitest';
 import { WORK_SHARED_PROPERTIES, WORK_EDITABLE_TASK_FIELDS, workProp, WORK_MEASURE_PROP, WORK_MEASURE_REF_PROP } from '../work-verb-schema.js';
 import { WORK_PLAN_PROP } from '../work-plan-schema.js';
+// work_update's close fields as they were, so each older baseline is measured on the schema it came from.
 import BEFORE_901 from './fixtures/work-update-before-901.json' with { type: 'json' };
 const WORK_REMAINDER_PROP = BEFORE_901.changed.remainder;
 
+// The two verbs' input_schema length in chars after each measured change, oldest first;
+// each test checks that its delta is only that change.
 const S2_BASELINE_CHARS = { work_open: 5623, work_update: 7008 };
 const N1_BASELINE_CHARS = { work_open: 5628, work_update: 6310 };
 
