@@ -56,7 +56,8 @@ direct(id, how) AS (
       AND p.opened_at < unixepoch(d.created_at) * 1000 + 1000 AND (p.closed_at IS NULL OR p.closed_at >= unixepoch(d.created_at) * 1000)
      WHERE d.agent_id = @a AND d.turn_number = @n AND d.tool = 'send_to_agent'
   UNION SELECT w.id, 'worked' FROM mine w JOIN work_events e ON e.work_id = w.id AND e.kind = 'transition'
-      AND e.actor IN (@a, 'agent:' || @a) AND json_extract(e.payload, '$.turn_number') = @n
+      AND e.actor IN (@a, 'agent:' || @a) AND (json_extract(e.payload, '$.turn_number') = @n OR (json_extract(e.payload, '$.turn_number') IS NULL
+        AND e.created_at >= (SELECT s_ms FROM t) AND e.created_at < (SELECT e_ms FROM t)))
      WHERE w.kind = 'task' AND w.root_kind <> 'a2a_thread'
   UNION SELECT w.id, 'opened' FROM mine w WHERE w.origin_turn = @n AND w.kind = 'task' AND w.root_kind <> 'a2a_thread' AND w.requester_id = @a
 ),
