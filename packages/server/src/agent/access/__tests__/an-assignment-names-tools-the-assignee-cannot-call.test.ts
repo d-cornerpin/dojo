@@ -13,10 +13,6 @@ vi.mock('../../../db/connection.js', () => ({
   },
   closeDb: vi.fn(),
 }));
-// Nothing in this suite needs the runtime, so its turn loop never loads into the worker.
-vi.mock('../../runtime.js', () => ({
-  getAgentRuntime: () => ({ handleMessage: async () => { /* no-op */ } }),
-}));
 // Stubbed: the real logger queues fs writes, and runMigrations logs enough to flood a worker.
 vi.mock('../../../logger.js', () => ({
   createLogger: () => ({ debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }),
