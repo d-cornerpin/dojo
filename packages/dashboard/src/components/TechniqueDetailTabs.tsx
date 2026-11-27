@@ -16,7 +16,6 @@ interface UsageData {
   agentId: string;
   agentName: string | null;
   usedAt: string;
-  success: boolean | null;
   notes: string | null;
 }
 
