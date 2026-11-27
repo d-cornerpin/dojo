@@ -280,9 +280,8 @@ async function main(): Promise<void> {
   }
   runMigrations();
 
-  // 3b. One-shot crash cleanup: agents left 'working', dangling model pointers. After the port bind (a
-  // duplicate instance must not rewrite the running box's rows) and after the migrations that create the
-  // table.
+  // 3b. One-shot cleanup: dangling model pointers and held-call cards nothing waits on. After the port bind
+  // (a duplicate instance must not rewrite the running box's rows) and after the migrations.
   try {
     const { runStartupRecoverySweep } = await import('./agent/runtime.js');
     runStartupRecoverySweep();
@@ -907,6 +906,12 @@ async function main(): Promise<void> {
   // obligation sweep).
   const { startReaper } = await import('./work/work-reaper.js');
   startReaper();
+  try {
+    const { startRuntimeSweeps } = await import('./agent/runtime.js');
+    startRuntimeSweeps();
+  } catch (err) {
+    logger.warn('Runtime sweeps failed to start', { error: err instanceof Error ? err.message : String(err) });
+  }
 
   const timeoutInterval = setInterval(() => {
     try { checkTimeouts(); } catch (err) {

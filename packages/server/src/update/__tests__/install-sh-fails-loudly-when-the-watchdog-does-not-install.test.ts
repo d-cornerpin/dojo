@@ -1,8 +1,8 @@
 // install.sh ignored the result of the watchdog's dependency install (`npm ci || npm install`) and
 // of its copy, then printed "installed!". A watchdog that cannot start is the thing that performs
 // the automatic rollback, so this must stop with a plain message and a non-zero exit instead.
-// Only the "# Copy watchdog" .. "# ── Generate secrets ──" text of the real deploy/install.sh runs, in a
-// scratch HOME with stub `npm`/`rsync` (nothing is installed, no network, no launchd).
+// install.sh's own install_watchdog (deploy/scripts/install-steps.sh) runs, in a scratch HOME with
+// stub `npm`/`rsync` (nothing is installed, no network, no launchd).
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const INSTALL_SH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../../deploy/install.sh');
+const SCRIPTS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../../deploy/scripts');
 let scratch = '';
 
 beforeEach(() => {
@@ -32,11 +32,7 @@ function stub(name: string, body: string): void {
 }
 
 function run(): { status: number | null; out: string } {
-  const script = fs.readFileSync(INSTALL_SH, 'utf-8');
-  const from = script.indexOf('# Copy watchdog');
-  const to = script.indexOf('# ── Generate secrets ──');
-  if (from < 0 || to <= from) throw new Error('install.sh no longer has the watchdog block where this test cuts it');
-  const cut = `DOJO_DIR="$HOME/.dojo"\nSCRIPT_DIR="${scratch}/pkg"\nmkdir -p "$DOJO_DIR"\nsource "${path.join(path.dirname(INSTALL_SH), 'scripts', 'lib.sh')}"\n${script.slice(from, to)}\necho BLOCK_PASSED`;
+  const cut = `DOJO_DIR="$HOME/.dojo"\nSCRIPT_DIR="${scratch}/pkg"\nmkdir -p "$DOJO_DIR"\nsource "${SCRIPTS}/lib.sh"\nsource "${SCRIPTS}/install-steps.sh"\ninstall_watchdog || exit 1\necho BLOCK_PASSED`;
   const r = spawnSync('/bin/bash', ['-c', cut], {
     env: { PATH: `${path.join(scratch, 'bin')}:/usr/bin:/bin`, HOME: scratch }, encoding: 'utf-8', timeout: 20_000,
   });

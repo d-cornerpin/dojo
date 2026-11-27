@@ -30,6 +30,11 @@ import { resolveProcessCwd } from './process-run.js';
 /** Who holds reset_session (the main agent and the Healer): read by this gate and by the tool surface's strip. */
 export const holdsResetSession = (agentId: string): boolean => isPrimaryAgent(agentId) || isHealerAgent(agentId);
 
+/** The Healer's two routine repairs, made without the owner: end a helper, and switch an agent's model. */
+export const HEALER_REPAIR_TOOLS: ReadonlySet<string> = new Set(['kill_agent', 'update_agent']);
+const isHealerModelSwitch = (agentId: string, name: string, args: Record<string, unknown>): boolean => isHealerAgent(agentId)
+  && name === 'update_agent' && args.model_id !== undefined && ['name', 'system_prompt', 'permissions', 'tools', 'grants'].every((k) => args[k] === undefined);
+
 /** What a gate answered, plus enough to audit and render it. */
 export interface GateOutcome {
   readonly gate: ToolGate;
@@ -171,7 +176,7 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
       return { gate, verdict: authorizeSpawn(grantFor(agentId)), resource: null, errorCode: 'PERMISSION_DENIED', auditAs: 'spawn' };
 
     case 'primary_only':
-      return isPrimaryAgent(agentId)
+      return isPrimaryAgent(agentId) || isHealerModelSwitch(agentId, name, args)
         ? skip(gate)
         : {
             gate,
@@ -271,9 +276,9 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
 
     case 'creator_only': {
       const target = ctx.resolveRef(gate.entity, gate.ref);
+      const byUser = target?.createdBy === 'dashboard' || target?.createdBy === 'user' || target?.createdBy === 'system';
       // An unresolved ref falls through to the handler's own friendlier not-found error; the main agent may end any.
-      if (!target || target.createdBy === agentId || isPrimaryAgent(agentId)) return skip(gate);
-      const byUser = target.createdBy === 'dashboard' || target.createdBy === 'user' || target.createdBy === 'system';
+      if (!target || target.createdBy === agentId || isPrimaryAgent(agentId) || (gate.entity === 'agent' && isHealerAgent(agentId) && !byUser)) return skip(gate);
       const noun = gate.entity === 'agent' ? 'sub-agents you created' : 'squads you created';
       const verb = gate.entity === 'agent' ? 'kill' : 'delete';
       return {

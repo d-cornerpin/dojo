@@ -14,8 +14,7 @@ import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
 const mockDb: { current: Database.Database | null } = { current: null };
-// The reaper's interval is armed when `runtime.js` is imported, so the clock is faked first.
-vi.hoisted(() => { vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] }); });
+vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
 
 vi.mock('../../db/connection.js', async () => {
   const p = await import('node:path');
@@ -40,6 +39,8 @@ import { handBackFactsFor } from '../../work/orphaned-claims.js';
 import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 import * as rt from '../runtime.js';
 import { resetWorkingAgentsToIdleAtBoot } from '../agent-status.js';
+
+rt.startRuntimeSweeps();
 
 const AGENT = FXID.n4;
 const db = (): Database.Database => mockDb.current!;

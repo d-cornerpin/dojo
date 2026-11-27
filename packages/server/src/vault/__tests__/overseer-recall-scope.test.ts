@@ -1,11 +1,5 @@
-// ════════════════════════════════════════
-// RC-15: overseer vault read scope (PM + Healer, owner ruled 2026-07-16)
-//
-// Verifies resolveRecallScope end to end through listEntries against a real
-// (in-memory) DB: the PM and the Healer can READ household-authored entries
-// for validation/diagnosis, a spawned worker still cannot (the W3-4 exclusion),
-// and a household member's own scope never gains the overseers.
-// ════════════════════════════════════════
+// The service agents (PM, Healer, Trainer) read the household's memories through resolveRecallScope and
+// listEntries; a spawned worker still cannot, and a household member's own scope never gains them.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -23,12 +17,6 @@ vi.mock('../../db/connection.js', () => ({
   getDbPath: () => ':memory:',
 }));
 
-vi.mock('../../config/platform.js', () => ({
-  getHouseholdAgentIds: () => ['primary-agent', 'dreamer'],
-  isPMAgent: (id: string) => id === 'pm-agent',
-  isHealerAgent: (id: string) => id === 'healer-agent',
-}));
-
 // The store imports embeddings at module load; recall scope never embeds.
 vi.mock('../../memory/embeddings.js', () => ({
   generateEmbedding: vi.fn(async () => new Float32Array(8)),
@@ -36,6 +24,7 @@ vi.mock('../../memory/embeddings.js', () => ({
 }));
 
 import { resolveRecallScope, listEntries } from '../store.js';
+import { clearPlatformConfigCache } from '../../config/platform.js';
 
 function seedEntry(db: Database.Database, id: string, agentId: string, content: string): void {
   db.prepare(
@@ -70,12 +59,16 @@ beforeEach(() => {
       namespace TEXT,
       citation TEXT
     );
+    CREATE TABLE config (key TEXT PRIMARY KEY, value TEXT);
+    INSERT INTO config VALUES ('primary_agent_id', 'primary-agent'), ('dreamer_agent_id', 'dreamer'),
+      ('pm_agent_id', 'pm-agent'), ('healer_agent_id', 'healer-agent'), ('trainer_agent_id', 'trainer-agent');
   `);
   seedEntry(db, 'e-dreamer', 'dreamer', 'dreamer-distilled household fact');
   seedEntry(db, 'e-primary', 'primary-agent', 'primary-authored fact');
   seedEntry(db, 'e-owner', 'manual', 'owner-authored fact');
   seedEntry(db, 'e-worker', 'worker-1', 'worker private note');
   mockDb.current = db;
+  clearPlatformConfigCache();
 });
 
 describe('resolveRecallScope overseer extension', () => {
@@ -84,9 +77,10 @@ describe('resolveRecallScope overseer extension', () => {
     expect(scope).toEqual(expect.arrayContaining(['pm-agent', 'primary-agent', 'dreamer', 'manual']));
   });
 
-  it('Healer scope covers the household plus owner (owner ruling 2026-07-16)', () => {
-    const scope = resolveRecallScope('healer-agent');
-    expect(scope).toEqual(expect.arrayContaining(['healer-agent', 'primary-agent', 'dreamer', 'manual']));
+  it('Healer and Trainer scopes cover the household plus owner', () => {
+    for (const id of ['healer-agent', 'trainer-agent']) {
+      expect(resolveRecallScope(id)).toEqual(expect.arrayContaining([id, 'primary-agent', 'dreamer', 'manual']));
+    }
   });
 
   it('a spawned worker keeps the W3-4 exclusion: self plus owner only', () => {
