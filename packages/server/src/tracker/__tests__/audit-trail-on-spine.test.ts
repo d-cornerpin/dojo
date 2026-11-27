@@ -232,14 +232,14 @@ describe('what the owner reads is unchanged', () => {
     expect(e.createdAt).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
   });
 
-  it('formatEntryLine keeps its parts and order', () => {
+  it('formatEntryLine keeps its parts and order, its time in the local zone with the zone named', () => {
     seedWork('w1');
     writeTaskLog({
       taskId: 'w1', fromEntity: `agent:${FXID.n4}`, entryKind: 'observation',
       actionTaken: 'notes attached', reason: 'because', note: 'the prose',
     });
     const line = formatEntryLine(listTaskLog('w1')[0]);
-    expect(line).toMatch(new RegExp(`^\\[\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}\\] \\[agent:${FXID.n4}\\] \\[observation\\]`));
+    expect(line).toMatch(new RegExp(`^\\[[A-Z][a-z]{2} \\d{1,2}, \\d{4}, \\d{2}:\\d{2} [AP]M UTC[+-]\\d{2}:\\d{2}\\] \\[agent:${FXID.n4}\\] \\[observation\\]`));
     expect(line).toContain('notes attached');
     expect(line).toContain('reason: because');
     expect(line).toContain('the prose');
