@@ -4,6 +4,7 @@
 // can move without the callers changing.
 
 import { createLogger } from '../logger.js';
+import { renderInstant } from '../memory/message-stamp.js';
 import {
   appendAuditEntry, readAuditTrail, workExists, type TrailRow,
 } from '../work/audit-trail.js';
@@ -134,10 +135,7 @@ export function getRecentTransitions(taskId: string, limit = 10): TaskLogEntry[]
 }
 
 export function formatEntryLine(e: TaskLogEntry): string {
-  const ts = e.createdAt;
-  const who = e.fromEntity;
-  const kind = e.entryKind;
-  const parts: string[] = [`[${ts}] [${who}] [${kind}]`];
+  const parts: string[] = [`[${renderInstant(e.createdAt) ?? e.createdAt}] [${e.fromEntity}] [${e.entryKind}]`];
 
   if (e.fromStatus || e.toStatus) {
     parts.push(`${e.fromStatus ?? '?'} → ${e.toStatus ?? '?'}`);
