@@ -52,11 +52,7 @@ afterEach(() => {
   mockDb.current = null;
 });
 
-// ════════════════════════════════════════════════════════════════════════════════════════
-// §3 — THE CARRIER AND THE CLASSIFIER (the precedence, decided and driven)
-// ════════════════════════════════════════════════════════════════════════════════════════
-
-describe('§3 first writer wins, and the throw is classified in a stated order', () => {
+describe('first writer wins, and the throw is classified in a stated order', () => {
   it('a latch stands against a later one — the site that ENDED the turn names it', () => {
     const first = latchEngineCut(state, 'stop');
     expect(first.engineCutExit).toBe('stop');
@@ -120,11 +116,7 @@ describe('§3 first writer wins, and the throw is classified in a stated order',
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════════════════
-// §4 — THE DB CHECK AND THE TELEMETRY ENUM (D4: the consequences, handled and proven)
-// ════════════════════════════════════════════════════════════════════════════════════════
-
-describe('§4 the column and the telemetry enum admit exactly what the enum declares', () => {
+describe('the column and the telemetry enum admit exactly what the enum declares', () => {
   const ALL_EIGHT = ['stop', 'preempt', 'abort', 'terminated', 'budget', 'provider_error',
     'stream_idle', 'identical_call'] as const;
 
@@ -162,11 +154,7 @@ describe('§4 the column and the telemetry enum admit exactly what the enum decl
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════════════════
-// §5 — THE REAPER'S WRITE, DRIVEN
-// ════════════════════════════════════════════════════════════════════════════════════════
-
-describe('§5 a dead process\'s abandoned turn rows are closed as `terminated`', () => {
+describe('a dead process\'s abandoned turn rows are closed as `terminated`', () => {
   const openTurn = (turn: number): void => {
     mockDb.current!.prepare(
       `INSERT INTO turns (agent_id, turn_number, started_at, answered) VALUES ('a', ?, datetime('now'), 0)`,
