@@ -1,48 +1,5 @@
-// ════════════════════════════════════════════════════════════════════════════════════════
-// A ROUTER TIER CANNOT ERASE WHAT THE CALL WAS — `cost_records.call_purpose` (migration 181).
-//
-// ── THE DEFECT THIS FILE PINS, WHICH IS THE HALF `a-utility-dial-is-not-an-agent-turn` DOES
-//    NOT COVER ──
-// BACKLOG line 61 is about telling a utility dial from a real turn, and its first half is
-// closed: t88's `ModelCallParams.purpose` is declared at the one served-turn dial and every
-// `recordCost` site writes `routerTier ?? purpose ?? 'completion'`, so a probe no longer lands
-// as `agent_turn`. The sibling file holds that property, both ways, by evaluating the
-// expression itself.
-//
-// But that expression is a `??` CHAIN INTO ONE COLUMN, and a chain's leftmost truth erases the
-// ones behind it. `request_type` is being asked to hold three different facts:
-//
-//     routerTier ?? purpose ?? 'completion'
-//     └─ the ROUTER'S DECISION      'light' | 'standard' | 'heavy' | 'budget_fallback'
-//                   └─ the CALL'S PURPOSE   'agent_turn' | 'ask_title' | …
-//                                 └─ "nobody said"
-//
-// So a served agent turn that went through the auto-router records `light`, and THAT IT WAS A
-// TURN IS GONE FROM THE ROW. The consumer question line 61 was filed about — "how big is a real
-// turn on this box" — therefore still had no predicate that answers it: `request_type =
-// 'agent_turn'` silently omits every tiered turn, and `request_type IN ('light', …)` cannot tell
-// a tiered turn from a tiered utility dial. Guessing from the row's SIZE is the heuristic the
-// line says the kit was twice forced into, and it is what a missing axis leaves a reader.
-//
-// ── WHAT IS ASSERTED, AND WHY EACH DIRECTION ──
-// `call_purpose` is the purpose on its own axis. The clauses below are deliberately paired so
-// that neither half can be satisfied by deleting the other:
-//
-//   1. THE ROW SHAPE. A tiered turn stores request_type='light' AND call_purpose='agent_turn' —
-//      the row that was previously unreadable. Driven through the real `recordCost` against a
-//      real migrated body, not asserted about a string.
-//   2. NOTHING MOVED. `request_type` is byte-identical to what it was: same expression, same
-//      value on every shape. A column that holds a fact ALSO being recorded elsewhere must not
-//      be quietly re-pointed, and the only way to know is to assert the old value too.
-//   3. NULL IS A FACT. An undeclared dial stores NULL, not `'completion'` and not a guess. The
-//      writer is forbidden from reconstructing the purpose from `request_type` — that is where
-//      a plausible fiction would enter the column this whole change exists to make trustworthy.
-//   4. EVERY SITE, NOT THE ONES WE REMEMBERED. The source-side clause reads `agent/model.ts`
-//      and requires that the count of `callPurpose:` expressions equals the count of
-//      `requestType:` expressions, and that each one reads `purpose` and NOT `routerTier`.
-//      That is the BOTH-WAYS half (G4): a fifth recordCost site added tomorrow without the new
-//      axis turns this red, which a presence-only clause would not.
-// ════════════════════════════════════════════════════════════════════════════════════════
+// `call_purpose` records the purpose of a call, even when `request_type` holds a router tier.
+// Checks tiered turns and dials, unchanged `request_type` values, and NULL for an undeclared dial.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -68,7 +25,7 @@ import { recordCost } from '../tracker.js';
 
 const db = (): Database.Database => mockDb.current!;
 
-/** A body with one provider, one model and one agent — the minimum `recordCost` needs. */
+// One provider, one model and one agent: the minimum rows `recordCost` needs.
 function seed(): void {
   const d = db();
   d.prepare(`
@@ -88,7 +45,7 @@ function seed(): void {
   `).run();
 }
 
-/** Record one call exactly as `agent/model.ts` does, and read the two axes back. */
+// Records one call the way `agent/model.ts` does and reads both stored columns back.
 function recordAndRead(
   routerTier: string | undefined,
   purpose: string | undefined,
@@ -96,7 +53,7 @@ function recordAndRead(
   recordCost({
     agentId: 'ag', modelId: 'mdl', providerId: 'prov',
     inputTokens: 1_000, outputTokens: 100, latencyMs: 2_000,
-    // THE PRODUCTION EXPRESSIONS, both of them, copied as the shape under test.
+    // Copied from production: the test drives the same expression the real call sites use.
     requestType: routerTier ?? purpose ?? 'completion',
     callPurpose: purpose,
   });
@@ -137,7 +94,7 @@ describe('the row a router tier used to make unreadable', () => {
   });
 
   it('a TIERED UTILITY DIAL is distinguishable from a tiered turn — the other half of the ask', () => {
-    // Both rows carry request_type='heavy'. Before the axis existed they were the same row.
+    // The same tier on both rows, so only `call_purpose` can tell a turn from a utility dial.
     const turn = recordAndRead('heavy', 'agent_turn');
     const dial = recordAndRead('heavy', 'memory_summarize');
     expect(turn.requestType).toBe(dial.requestType);
