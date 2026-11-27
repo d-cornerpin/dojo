@@ -29,7 +29,7 @@ describe('the remembered agent', () => {
     expect(back?.hue).toBeUndefined();
   });
 
-  // Unreadable stored data reads as no selection instead of throwing.
+  // Runs during the first render, so unreadable stored data must read as no selection, never throw.
   it.each([
     ['nothing stored', null],
     ['empty string', ''],
