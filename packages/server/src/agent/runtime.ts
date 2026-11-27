@@ -973,13 +973,14 @@ function repairOrphanedModelPointers(): void {
   }
 }
 
-// BOTH SWEEPS UNREF'D: a ref'd module-scope handle holds the importing process's event loop
-// open forever; production never notices (the listening socket holds it) but a test worker
-// importing this stalls the suite; pinned by __tests__/the-runtime-arms-no-refd-timer-at-import.test.ts.
-const stuckAgentSweep = setInterval(() => handBackOrphansOf(recoverStuckAgents(), (id) => getAgentRuntime().handleMessage(id, '')), STUCK_AGENT_CHECK_MS);
-stuckAgentSweep.unref?.();
-const orphanedModelSweep = setInterval(repairOrphanedModelPointers, STUCK_AGENT_CHECK_MS);
-orphanedModelSweep.unref?.();
+let sweepsStarted = false;
+/** Arms the 5-minute stuck-agent and orphaned-model sweeps, once; the server calls it after the boot reset. */
+export function startRuntimeSweeps(): void {
+  if (sweepsStarted) return;
+  sweepsStarted = true;
+  setInterval(() => handBackOrphansOf(recoverStuckAgents(), (id) => getAgentRuntime().handleMessage(id, '')), STUCK_AGENT_CHECK_MS);
+  setInterval(repairOrphanedModelPointers, STUCK_AGENT_CHECK_MS);
+}
 
 // Runs once at startup after the port bind and migrations (main() calls it there), never module-scope.
 // A `working` row the dead process left is the boot reset's (agent-status.ts): it closes turns by the process stamp.
