@@ -327,6 +327,7 @@ put_back() {
 trap put_back TERM INT HUP
 place_db "$FROM"; placed=$?
 if [ "$placed" = 2 ]; then
+    [ -n "$SAFETY" ] && rm -f "$SAFETY"   # the database was never touched, so its copy is not needed
     echo "REFUSING: the backup could not be copied beside your database (is the disk full?). Nothing has been changed."
     exit 1
 fi
