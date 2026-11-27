@@ -702,16 +702,6 @@ function floatToWav(pcm: Float32Array, sampleRate: number): Buffer {
   return buffer;
 }
 
-/** Whether a caller number is on the voice safe-callers list. */
-export function callerIsAllowlisted(fromNumber: string): boolean {
-  try {
-    const list = getTwilioVoiceSafeCallers();
-    return list.some(s => addressesMatch(s.address, fromNumber));
-  } catch {
-    return false;
-  }
-}
-
 /** Friendly name from the Twilio voice safe-callers list, or null when not listed or the lookup fails. */
 export function resolveTwilioCallerName(fromNumber: string): string | null {
   if (!fromNumber || fromNumber === '(unknown)') return null;
