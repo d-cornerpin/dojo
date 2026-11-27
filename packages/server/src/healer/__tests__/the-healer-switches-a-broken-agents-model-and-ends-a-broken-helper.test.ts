@@ -1,6 +1,6 @@
 // The Healer's two routine repairs run without the owner: it switches the model of, and ends, a helper an
-// agent made. The main agent, a service agent, an owner-made agent, other update_agent fields and the
-// same calls from a helper stay refused.
+// agent made, but never ends one kept for good. The main agent, a service agent, an owner-made agent,
+// other update_agent fields and the same calls from a helper stay refused.
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -37,6 +37,7 @@ beforeAll(() => {
   add.run('agent-owned', 'owned', 'apprentice', MANIFEST, 0, 'dashboard');
   add.run('agent-sensei', 'keeper', 'sensei', MANIFEST, 1, 'system');
   add.run('agent-pm', 'pm', 'sensei', MANIFEST, 1, 'agent-main');
+  db.prepare("INSERT INTO agents (id, name, status, config, classification, permissions, model_id, spawn_depth, created_by) VALUES ('agent-kept', 'kept', 'idle', '{\"persist\":true}', 'apprentice', ?, 'mdl-a', 1, 'agent-main')").run(MANIFEST);
   db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('primary_agent_id', 'agent-main'), ('healer_agent_id', 'agent-healer'), ('pm_agent_id', 'agent-pm')").run();
   clearPlatformConfigCache();
 });
@@ -86,6 +87,13 @@ describe('the Healer\'s routine repairs', () => {
     expect(row('agent-sensei').status).toBe('idle');
     expect((await call('agent-healer', 'kill_agent', { agent_id: 'agent-pm' })).isError).toBe(true);
     expect(row('agent-pm').status).toBe('idle');
+  });
+
+  it('switches the model of a helper kept for good but never ends it', async () => {
+    expect((await call('agent-healer', 'update_agent', { agent_id: 'agent-kept', model_id: 'mdl-b' })).isError).toBe(false);
+    expect(row('agent-kept').model_id).toBe('mdl-b');
+    expect((await call('agent-healer', 'kill_agent', { agent_id: 'agent-kept' })).isError).toBe(true);
+    expect(row('agent-kept').status).toBe('idle');
   });
 
   it('never ends an agent the owner made on the dashboard', async () => {
