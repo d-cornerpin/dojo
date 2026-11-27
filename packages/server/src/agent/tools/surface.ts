@@ -12,8 +12,8 @@ import { PRIMARY_ONLY_TOOLS } from './gates.js';
 import { agentCanSelfComplete } from './util.js';
 import { holdsDojoInspect, DOJO_INSPECT } from '../../inspect/grant.js';
 import { toolDefinitions } from './definitions.js';
-import { isPrimaryAgent, isPMAgent } from '../../config/platform.js';
-import { holdsResetSession } from './gate-eval.js';
+import { isPrimaryAgent, isPMAgent, isHealerAgent } from '../../config/platform.js';
+import { holdsResetSession, HEALER_REPAIR_TOOLS } from './gate-eval.js';
 import { getToolConfigGeneration } from '../tool-config-generation.js';
 import { pdfToolDefinitions } from '../pdf-tools.js';
 import { googleReadToolDefinitions } from '../../google/tools-read.js';
@@ -176,7 +176,7 @@ function computeFilteredTools(agentId: string): ToolDefinition[] {
   const hasSysControl = sysControl.includes('*') || sysControl.length > 0;
   const hasWebBrowse = sysControl.includes('*') || sysControl.includes('web_browse');
 
-  const removeTools: string[] = [];
+  let removeTools: string[] = [];
 
   if (!hasFileRead) removeTools.push('file_read', 'file_list');
   if (!hasFileWrite) removeTools.push('file_write', 'file_append', 'file_patch');
@@ -192,6 +192,7 @@ function computeFilteredTools(agentId: string): ToolDefinition[] {
   if (!isPrimaryAgent(agentId)) removeTools.push(...PRIMARY_ONLY_TOOLS);
   if (!holdsResetSession(agentId)) removeTools.push('reset_session');
   if (!holdsDojoInspect(agentId)) removeTools.push(DOJO_INSPECT);   // the main agent, the Healer, and agents whose grant names it
+  if (isHealerAgent(agentId)) removeTools = removeTools.filter((t) => !HEALER_REPAIR_TOOLS.has(t));
 
   // Technique tools: only Sensei can save/publish/update, everyone can use/list
   const agentClassification = agentRow?.classification ?? undefined;
