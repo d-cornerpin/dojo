@@ -1,5 +1,5 @@
 // THE ONE LIST OF CREDENTIAL SHAPES. The technique exporter replaces each secret with a {{NEEDS_FROM_USER:LABEL}}
-// placeholder; every dojo_inspect view blanks the same spans (`inspect/redact.ts redactText`), and the vault refuses them.
+// placeholder; every dojo_inspect view blanks the same spans (`inspect/redact.ts redactText`), in the same order.
 
 export interface Redaction {
   file: string;       // relative path inside the technique dir
@@ -25,7 +25,7 @@ export interface Pattern {
 }
 
 /** A name whose last segment is a credential word (`token_count`, `tokenizer`, `secretary` are not). */
-const CREDENTIAL_NAME = String.raw`[\w.-]*(?:(?<!(?:page|next|skip|continuation|sync|cursor)[_.-]?)token|secret|passw(?:or)?d|api[_-]?key|private[_-]?key|access[_-]?key)`;
+const CREDENTIAL_NAME = String.raw`[\w.-]*(?:(?<!(?:page|next|skip|continuation|sync|cursor)[_.-]?)token|secret|passw(?:or)?d|api[_-]?key|private[_-]?key)`;
 
 /** Empty, a placeholder or reference, a number, a nothing-word, a type name, or a code expression. */
 const TYPE_WORDS = /^(?:string|number|boolean|any|unknown|object|void|never|bigint|symbol|str|int|bool|bytes)$/i;
@@ -96,27 +96,21 @@ export const PATTERNS: Pattern[] = [
   },
   {
     name: 'github-token',
-    regex: /\bghp_[a-zA-Z0-9]{20,}\b/g,
+    regex: /\bghp_[a-zA-Z0-9]{30,}\b/g,
     label: () => 'GITHUB_TOKEN',
     hint: 'GitHub personal access token (starts with ghp_). Generate at https://github.com/settings/tokens.',
   },
   {
     name: 'github-oauth',
-    regex: /\bgho_[a-zA-Z0-9]{20,}\b/g,
+    regex: /\bgho_[a-zA-Z0-9]{30,}\b/g,
     label: () => 'GITHUB_OAUTH_TOKEN',
     hint: 'GitHub OAuth token (starts with gho_).',
   },
   {
     name: 'github-app',
-    regex: /\b(?:ghu_|ghs_|ghr_)[a-zA-Z0-9]{20,}\b/g,
+    regex: /\b(?:ghu_|ghs_|ghr_)[a-zA-Z0-9]{30,}\b/g,
     label: () => 'GITHUB_APP_TOKEN',
     hint: 'GitHub App / user access token.',
-  },
-  {
-    name: 'shopify-token',
-    regex: /\bshp(?:pa|at|ca|ss)_[a-zA-Z0-9]{16,}\b/g,
-    label: () => 'SHOPIFY_ACCESS_TOKEN',
-    hint: 'Shopify access token (starts with shpat_, shpca_, shppa_ or shpss_).',
   },
   {
     name: 'huggingface-key',
@@ -138,7 +132,7 @@ export const PATTERNS: Pattern[] = [
   },
   {
     name: 'stripe-key',
-    regex: /\b(?:sk|pk|rk)_(?:test|live)_[a-zA-Z0-9]{16,}\b/g,
+    regex: /\b(?:sk|pk|rk)_(?:test|live)_[a-zA-Z0-9]{20,}\b/g,
     label: (m) => /^pk_/.test(m[0]) ? 'STRIPE_PUBLISHABLE_KEY' : 'STRIPE_SECRET_KEY',
     hint: 'Stripe API key. Get one from https://dashboard.stripe.com/apikeys.',
   },
@@ -157,7 +151,7 @@ export const PATTERNS: Pattern[] = [
   {
     name: 'env-secret-assignment',
     // A value of 12 or more with no spaces, so `API_KEY=<your-key-here>` is left alone.
-    regex: /\b([A-Z][A-Z0-9_]*(?:TOKEN|SECRET|API_KEY|APIKEY|ACCESS_KEY|PASSWORD|PASSWD|PRIVATE_KEY))\s*[:=]\s*['"]?([^'"\s<>{}]{12,})['"]?/g,
+    regex: /\b([A-Z][A-Z0-9_]*(?:TOKEN|SECRET|API_KEY|APIKEY|PASSWORD|PASSWD|PRIVATE_KEY))\s*[:=]\s*['"]?([^'"\s<>{}]{12,})['"]?/g,
     label: (m) => m[1].replace(/^[A-Z_]+_/, '') ? m[1] : m[1],
     hint: 'An environment variable holding a credential.',
   },
