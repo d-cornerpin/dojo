@@ -1,33 +1,5 @@
-// ════════════════════════════════════════════════════════════════════════════════════
-// UX-REPAIR / T64b — THE DECLARED PATIENCE CARRIES A REAL CALL.
-//
-// The owner's box does not fail a unit test; it fails a model call. So this file drives the
-// REAL `callModel` against a REAL OpenAI-compatible HTTP server that behaves the way a local
-// inference server behaves: it accepts the request, sends its response headers, and then
-// says nothing at all while it reads the prompt. Token 1 arrives long after.
-//
-// ── THE SHAPE, AND WHY IT IS SCALED ──
-// In the field the standing bound is 90 s and the owner's prompt-processing runs past it.
-// Here the provider row declares a bound of a few hundred milliseconds and the stub is late
-// by more than that: the SAME code path, the SAME watchdog, the SAME translated error, at a
-// size a suite can wait for. The bounds are honoured verbatim by the resolver, so the only
-// thing that changes between the two arms below is the number in the provider row.
-//
-// The rows here are written with direct SQL on purpose, and they hold values the write door
-// would refuse (its floor is 10 s, pinned in `the-response-patience-door.test.ts`). That is
-// legal and it is the whole method: the reader honours any coherent bound, because the floor
-// is a kindness to the person typing rather than a claim about what the engine can obey. This
-// file is not testing the door — it is testing that whatever is IN the row is what the stream
-// is actually bounded by, and writing the row directly is the only way to ask that question
-// at a speed a suite can afford. The full-scale version of the same proof, at the owner's own
-// 90-second bound against a server that sleeps past it, is the out-of-suite driven run
-// recorded in the task report.
-//
-// ── CONTROL ──
-// The NULL row is the one every existing provider has. Its call is made against a prompt
-// stub that answers immediately and it succeeds, and the patience it resolved is asserted to
-// be the two standing constants — the "nothing declared, nothing moved" arm.
-// ════════════════════════════════════════════════════════════════════════════════════
+// Drives the real callModel against a real HTTP stub that stalls like a local
+// inference server, and proves the patience a provider row declares is what bounds the stream.
 import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import http from 'node:http';
@@ -36,9 +8,7 @@ import realOs from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 
-// The platform resolves `~/.dojo` in exactly one place — `src/home.ts` — so that is
-// what a test redirects. Computed inside the factory, which runs before this module's
-// own bindings initialise.
+// src/home.js is the only place ~/.dojo resolves, so mocking it redirects the test home.
 vi.mock('../../home.js', async () => {
   const p = await import('node:path');
   const o = await import('node:os');
@@ -72,17 +42,12 @@ import { resolveStreamPatience, DECLARED_PATIENCE_EXCEEDED_CODE, STREAM_IDLE_TIM
 import { AgentError } from '../errors.js';
 import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
-// Real sockets, a real migration chain per case, and two cases that deliberately wait out a
-// bound. Well inside the default 5 s per case, but the margin is stated rather than assumed.
+// Two cases deliberately wait out a declared bound, so the per-case timeout is raised.
 vi.setConfig({ testTimeout: 20_000 });
 
 const FAKE_DOJO = path.join((process.env.DOJO_TEST_HOME_ROOT || realOs.tmpdir()), 'dojo-t64b-patience', '.dojo');
 
-// ── The stub: a local inference server that thinks before it speaks ──
-//
-// `preFirstChunkMs` is prompt-processing time: headers go out at once (exactly as
-// llama.cpp / vLLM / LM Studio do), then silence. `midStreamStallMs` is a stall AFTER the
-// first token, which is the other bound's case.
+// The stub is a local inference server: headers at once, then silence; the flags pick which silence.
 const behaviour = { preFirstChunkMs: 0, midStreamStallMs: 0, ackOnlyBeforeStall: false };
 
 let server: http.Server;
@@ -110,7 +75,7 @@ beforeAll(async () => {
       return;
     }
     requests += 1;
-    // Drain the request body, then behave like a machine that has to read it.
+    // The body is drained first because a real server has to read the prompt before answering.
     req.on('data', () => {});
     req.on('end', () => {
       res.writeHead(200, {
@@ -118,12 +83,8 @@ beforeAll(async () => {
         'cache-control': 'no-cache',
         connection: 'keep-alive',
       });
-      // Headers are out. From the client's point of view the call has connected and
-      // nothing has been said — the owner's box, mid prompt-processing.
       const finish = (): void => {
-        // The answer arrives in one piece normally, and in two when the stub is asked to
-        // stall MID-stream (see `afterFirst`) — either way the client accumulates exactly
-        // 'It is done.', so every assertion below reads the same.
+        // Sent whole normally, in two pieces when asked to stall: the client still reads 'It is done.'.
         res.write(chunk({ content: behaviour.midStreamStallMs > 0 ? 'is done.' : 'It is done.' }));
         res.write(chunk({}, 'stop'));
         res.write(sse({
@@ -133,21 +94,15 @@ beforeAll(async () => {
         res.end('data: [DONE]\n\n');
       };
       const afterFirst = (): void => {
-        // The CONTENT-FREE ack frame: `delta: {"role":"assistant","content":""}`, which is
-        // what llama.cpp, vLLM, LM Studio and LiteLLM send the instant generation is queued.
-        // It proves the socket is open and nothing else.
+        // Content-free ack frame: local servers send it once generation is queued; proves the socket is open.
         res.write(chunk({ role: 'assistant', content: '' }));
         if (behaviour.ackOnlyBeforeStall) {
-          // Owner's shape (T72b claim 2): the ack lands, then the machine goes on reading
-          // the prompt. Nothing has been GENERATED, so prompt-processing patience is still
-          // the bound that applies.
+          // Only the ack landed: nothing is generated yet, so the first-chunk bound is the one on this wait.
           setTimeout(finish, behaviour.midStreamStallMs);
           return;
         }
         if (behaviour.midStreamStallMs > 0) {
-          // A GENUINE mid-stream stall: real generated text, then silence. Until T72b this
-          // stub never emitted a token before its "mid-stream" pause, so the cases below
-          // were really testing a first-chunk gap and pinning the defect as the contract.
+          // A genuine mid-stream stall: real generated content first, then silence.
           res.write(chunk({ content: 'It ' }));
           setTimeout(finish, behaviour.midStreamStallMs);
         } else finish();
@@ -212,14 +167,9 @@ describe('T64b — the first-token bound is the provider\'s to declare', () => {
   it('RED: a bound shorter than the server\'s prompt processing kills the call', async () => {
     behaviour.preFirstChunkMs = 1_200;
     seedProvider(300, null);
-    // T72b claim 2: this provider DECLARED its first-chunk bound and then exceeded it, so
-    // the error now names that bound instead of borrowing the idle one. The phrase change is
-    // the mechanism by which the v2 loop's cold-restart retry is withheld for this shape —
-    // re-dialling would restart the whole prompt-processing run the box was most of the way
-    // through, to fail at the same declared number again.
     await expect(call()).rejects.toThrow(STREAM_FIRST_CHUNK_TIMEOUT_ERROR);
     await expect(call()).rejects.not.toThrow(STREAM_IDLE_TIMEOUT_ERROR);
-    expect(requests).toBe(2); // callModel itself never retries; one request per call, as before
+    expect(requests).toBe(2); // two calls above, one request each: callModel itself never retries
   });
 
   it('T81a RED: the declared-patience exhaustion carries its OWN code, distinct from idle', async () => {
@@ -227,12 +177,9 @@ describe('T64b — the first-token bound is the provider\'s to declare', () => {
     seedProvider(300, null);
     const err = await call().catch((e: unknown) => e);
     expect(err).toBeInstanceOf(AgentError);
-    // At HEAD (pre-T81a) this was 'stream_idle_timeout' — the same code a genuine dropped
-    // connection carries, which is the GPU livelock incident's root cause: provider-error.ts
-    // and injury-recovery.ts had nothing coded to tell the two apart.
     expect((err as AgentError).code).toBe(DECLARED_PATIENCE_EXCEEDED_CODE);
     expect((err as AgentError).code).not.toBe(STREAM_IDLE_TIMEOUT_CODE);
-    // Never retryable — a cold re-dial of a doomed prefill is never the remedy (P3).
+    // a cold re-dial would restart a doomed prefill, so this error must never be retried
     expect((err as AgentError).retryable).toBe(false);
   });
 
@@ -240,20 +187,12 @@ describe('T64b — the first-token bound is the provider\'s to declare', () => {
     behaviour.preFirstChunkMs = 1_200;
     seedProvider(300, null);
     const err = await call().catch((e: unknown) => e);
-    // The exact token count is not asserted (the stub's tiny prompt is not the point) — only
-    // that the two facts an owner needs to see WHY are both present in the one string that
-    // survives every layer down to `agents.last_error`.
     expect((err as AgentError).message).toMatch(/~\d+ estimated prompt tokens/);
     expect((err as AgentError).message).toContain('declared 300ms first-chunk patience');
   });
 
   it('T72b: an ACK frame does not spend the declared prompt-processing grant', async () => {
-    // THE OWNER'S SHAPE, end to end through the real transport. The server sends
-    // `delta:{"role":"assistant","content":""}` at once — which is what put his abort at
-    // ~166 s: the ack landed, the 200 s declared bound was replaced by the 60 s idle bound,
-    // and the machine was still reading the prompt. Here: the ack is immediate, the real
-    // tokens are 1,200 ms behind it, the declared idle bound is a tenth of that, and the
-    // declared first-chunk bound covers it. At HEAD the idle bound would have cut this.
+    // The declared idle bound is well below the wait: only the first-chunk bound can carry this.
     behaviour.ackOnlyBeforeStall = true;
     behaviour.midStreamStallMs = 1_200;
     seedProvider(6_000, 120);
@@ -269,48 +208,12 @@ describe('T64b — the first-token bound is the provider\'s to declare', () => {
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════════════
-// THE IDLE BOUND — AND THE DEFECT THESE CASES UNCOVERED, NOW FIXED (T65b, 2026-08-31).
-//
-// WHAT THESE CASES ASSERTED WHEN THEY WERE WRITTEN: that a mid-stream stall did NOT raise
-// `STREAM_IDLE_TIMEOUT_ERROR` — it returned the partial text as if it were the whole answer,
-// carrying the synthesised `end_turn` that says "the model finished normally". That was true
-// at HEAD, had nothing to do with T64b, and was pinned rather than fixed here because the
-// remedy moves behaviour for every provider that declares nothing, which is the one thing
-// T64b's controls forbid. It was handed up in the T64b report and became T65b.
-//
-// The cause, read at the source and confirmed by standalone probes against the real SDK
-// (`openai@6.32.0`, `core/streaming.js:74-76`):
-//
-//     catch (e) {
-//       // If the user calls `stream.controller.abort()`, we should exit without throwing.
-//       if (isAbortError(e)) return;
-//
-// When the watchdog aborted DURING iteration, the `for await` in `callOpenAIModel` simply
-// ended and nothing after it consulted `watchdog.timedOut()`, so the function fell through
-// to its success return. The first-chunk case escaped only by accident of timing: there the
-// abort lands on the awaited `create()`, which does reject.
-//
-// WHAT T65b CHANGED: `callOpenAIModel` now asks `streamWasCutByWatchdog` the moment the loop
-// ends and raises what the SDK dropped, so a stall reaches the same translated
-// `stream_idle_timeout` error the first-chunk case has always produced — which also makes
-// the v2 loop's one same-model retry reachable for this shape at last. The full RED-first
-// record of that fix, its controls (the stop button still keeps its partial text) and the
-// Anthropic seam are in `a-stall-is-never-shipped-as-an-answer.test.ts`.
-//
-// THE CASES BELOW ARE UPDATED, NOT DELETED, AND THEY STILL PROVE T64b'S OWN CLAIM: the
-// DECLARED idle bound is the one actually armed. The observable moved from "a truncated
-// success comes back" to "the timeout is raised" — and the argument is the same one, because
-// under the standing 60 s bound a 1,200 ms stall is not a stall at all and the full answer
-// would have arrived.
-// ════════════════════════════════════════════════════════════════════════════════════
+// The declared idle bound, not the standing default, is what actually cuts a stalled stream.
 describe('T64b — the idle bound is separately the provider\'s to declare', () => {
   it('a short declared idle bound cuts the stream at that bound', async () => {
     behaviour.midStreamStallMs = 1_200;
     seedProvider(6_000, 300);
-    // Cut before the content chunk. Under the standing 60 s bound the stub's 1,200 ms pause
-    // would have passed unnoticed and this would be 'It is done.', so the declared 300 ms is
-    // demonstrably the number in force.
+    // A 1,200 ms pause sits under the standing default bound, so the declared 300 ms is what cuts.
     await expect(call()).rejects.toThrow(STREAM_IDLE_TIMEOUT_ERROR);
   });
 
@@ -322,9 +225,6 @@ describe('T64b — the idle bound is separately the provider\'s to declare', () 
   });
 
   it('a generous first-token bound does NOT silently widen the idle bound', async () => {
-    // The two are independent knobs, and this is the case that proves the second one is real
-    // rather than a label on the first: six seconds of patience for prompt processing buys
-    // nothing at all for a stalled stream.
     behaviour.preFirstChunkMs = 400;
     behaviour.midStreamStallMs = 1_200;
     seedProvider(6_000, 300);
@@ -332,19 +232,12 @@ describe('T64b — the idle bound is separately the provider\'s to declare', () 
   });
 
   it('WAS PINNED AS A DEFECT, NOW ASSERTS THE FIX: a mid-stream stall is raised, not shipped', async () => {
-    // This case used to read `expect(result.content).toBe('')` and
-    // `expect(result.stopReason).toBe('end_turn')` — a truncated answer, reported as a
-    // normal completion, returned as a success — with a note saying that when it started
-    // failing because the call rejected instead, the defect had been fixed and the case
-    // should become the timeout assertion. T65b fixed it; this is that assertion.
     behaviour.midStreamStallMs = 1_200;
     seedProvider(6_000, 300);
     const err = await call().catch((e: unknown) => e);
     expect(err).toBeInstanceOf(AgentError);
     expect((err as AgentError).code).toBe('stream_idle_timeout');
     expect((err as AgentError).retryable).toBe(true);
-    // And no fabricated stop reason survives on the abort path: there is no result at all to
-    // carry one. That was the last place TB8 job 1's `end_turn` was still being invented.
     expect((err as AgentError).message).toContain(STREAM_IDLE_TIMEOUT_ERROR);
   });
 
@@ -353,8 +246,7 @@ describe('T64b — the idle bound is separately the provider\'s to declare', () 
     seedProvider(6_000, 300);
     const err = await call().catch((e: unknown) => e);
     expect((err as AgentError).code).not.toBe(DECLARED_PATIENCE_EXCEEDED_CODE);
-    // Not size-driven — a stall after content has already started says nothing about the
-    // prompt, and the message must not guess at a fact it doesn't have.
+    // A mid-stream stall says nothing about prompt size, so the message must not guess at one.
     expect((err as AgentError).message).not.toMatch(/estimated prompt tokens/);
   });
 });
@@ -370,14 +262,9 @@ describe('T64b — CONTROL: a provider that declares nothing is untouched', () =
       .toEqual({
         firstChunkMs: STREAM_FIRST_CHUNK_TIMEOUT_MS,
         idleMs: STREAM_IDLE_TIMEOUT_MS,
-        // T72b claim 2: "declared nothing" is now a fact the resolver states, because it is
-        // what decides whether a first-chunk timeout keeps the loop's retry. A NULL row
-        // declares nothing, so this provider keeps every behaviour it had.
+        // Whether patience was declared decides if the loop's retry survives, so the resolver states it.
         firstChunkDeclared: false,
-        // T83b: the same statement for the idle side, added because a transport whose own
-        // standing bound is not this module's (the Ollama native path) cannot tell a declared
-        // 60,000 from a defaulted one otherwise. `toEqual` is exact on purpose — a field
-        // appearing on this resolver is a fact about every caller, so it lands here.
+        // toEqual is exact: what a defaulted row resolves to is a fact about every caller.
         idleDeclared: false,
       });
   });
@@ -386,9 +273,7 @@ describe('T64b — CONTROL: a provider that declares nothing is untouched', () =
     seedProvider(null, null);
     const result = await call();
     expect(result.content).toBe('It is done.');
-    // The provider says `stop`; `resolveProviderStopReason` synthesises that one to `end_turn`
-    // (TB8 job 1 keeps only the reasons the synthesis could not already say). Asserted as it
-    // is, not as I first assumed it was.
+    // The provider said 'stop'; the stop-reason synthesis turns that into 'end_turn'.
     expect(result.stopReason).toBe('end_turn');
     expect(result.inputTokens).toBe(11);
   });
