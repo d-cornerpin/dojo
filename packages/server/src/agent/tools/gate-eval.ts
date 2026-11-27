@@ -26,6 +26,7 @@ import { holdsDojoInspect, DOJO_INSPECT_REFUSAL } from '../../inspect/grant.js';
 import type { ToolGate } from './gates.js';
 import { callerPaths } from '../effects/scopes.js';
 import { resolveProcessCwd } from './process-run.js';
+import { getDb } from '../../db/connection.js';
 
 /** Who holds reset_session (the main agent and the Healer): read by this gate and by the tool surface's strip. */
 export const holdsResetSession = (agentId: string): boolean => isPrimaryAgent(agentId) || isHealerAgent(agentId);
@@ -34,8 +35,9 @@ export const holdsResetSession = (agentId: string): boolean => isPrimaryAgent(ag
 export const HEALER_REPAIR_TOOLS: ReadonlySet<string> = new Set(['kill_agent', 'update_agent']);
 type AgentRef = { id: string; createdBy: string | null; label: string } | null;
 const ownerMade = (target: AgentRef): boolean => ['dashboard', 'user', 'system'].includes(target?.createdBy ?? '');
-/** By itself the Healer repairs only a helper an agent made: never the main agent, a service agent, or one the owner made. */
+/** By itself the Healer repairs only a helper an agent made (and never ends one kept for good, which carries standing work). */
 const healerMayRepair = (target: AgentRef): boolean => !!target && !ownerMade(target) && !isPrimaryAgent(target.id) && !isSystemServiceAgent(target.id);
+const keptForGood = (id: string): boolean => !!getDb().prepare("SELECT 1 FROM agents WHERE id = ? AND (CASE WHEN json_valid(config) THEN json_extract(config, '$.persist') END) = 1").get(id);
 const isHealerModelSwitch = ({ agentId, name, args, resolveRef }: GateContext): boolean => isHealerAgent(agentId)
   && name === 'update_agent' && args.model_id !== undefined && ['name', 'system_prompt', 'permissions', 'tools', 'grants'].every((k) => args[k] === undefined)
   && healerMayRepair(resolveRef('agent', String(args.agent_id ?? '')));
@@ -283,7 +285,7 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
       const target = ctx.resolveRef(gate.entity, gate.ref);
       const byUser = ownerMade(target);
       // An unresolved ref falls through to the handler's own friendlier not-found error; the main agent may end any.
-      if (!target || target.createdBy === agentId || isPrimaryAgent(agentId) || (gate.entity === 'agent' && isHealerAgent(agentId) && healerMayRepair(target))) return skip(gate);
+      if (!target || target.createdBy === agentId || isPrimaryAgent(agentId) || (gate.entity === 'agent' && isHealerAgent(agentId) && healerMayRepair(target) && !keptForGood(target.id))) return skip(gate);
       const noun = gate.entity === 'agent' ? 'sub-agents you created' : 'squads you created';
       const verb = gate.entity === 'agent' ? 'kill' : 'delete';
       return {
