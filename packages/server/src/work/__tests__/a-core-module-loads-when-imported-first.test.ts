@@ -116,7 +116,8 @@ describe('every module in an import cycle of the core graph loads when imported 
     expect(graph.length, 'the core graph is enumerated').toBeGreaterThan(400);
     const members = cycleMembers(graph);
     expect(members, 'the assembler sits in a cycle').toContain(path.join(SERVER_SRC, 'memory', 'assembler.ts'));
-    const throwers = await censusOfFirstImportThrows(members);
+    const roots = CORE_ROOTS.map((r) => path.join(SERVER_SRC, r));   // a root outside every cycle is probed too
+    const throwers = await censusOfFirstImportThrows([...new Set([...members, ...roots])]);
     expect([...throwers].map(([m, e]) => `${m} :: ${e}`).sort()).toEqual([]);
   }, 900_000);
 });
