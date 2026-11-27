@@ -1,5 +1,6 @@
-// restore-db.sh puts the old database back when the copy of the backup fails part-way, and never says it is
-// unchanged. The real script runs against a scratch HOME with stub `launchctl` and `cp`. Needs macOS (`stat -f`).
+// restore-db.sh changes nothing when the backup cannot be copied in beside the database: the live database and
+// its tail stay, and nothing is put back. The real script runs against a scratch HOME with stub `launchctl` and
+// `cp`. Needs macOS (`stat -f`).
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import Database from 'better-sqlite3';
@@ -63,15 +64,21 @@ function liveMarker(): string {
 
 const BACKUP = (): string => path.join(home, '.dojo', 'data', 'backups', 'dojo-pre-a.db');
 
-describe('restore-db.sh when the copy of the backup fails part-way', () => {
-  it('puts the previous database back from the safety copy, and never says it is unchanged', () => {
+describe('restore-db.sh when the backup cannot be copied in', () => {
+  it('leaves the database and its tail as they were, says nothing was changed, and puts nothing back', () => {
     makeDb(BACKUP(), 'backup');
     makeDb(path.join(home, '.dojo', 'data', 'dojo.db'), 'current');
+    const wal = path.join(home, '.dojo', 'data', 'dojo.db-wal');
+    fs.writeFileSync(wal, '');
     installFailingCp();
     const { status, out } = runRestore(BACKUP());
     expect(status).toBe(1);
-    expect(out).not.toContain('is unchanged');
-    expect(out).toContain('put back from');
+    expect(out).toContain('Nothing has been changed');
+    expect(out).not.toContain('put back');
+    expect(out).not.toContain('COULD NOT PUT IT BACK');
+    expect(fs.existsSync(wal), 'the database\'s own tail is left beside it').toBe(true);
+    expect(fs.existsSync(path.join(home, '.dojo', 'data', 'dojo.db.placing'))).toBe(false);
+    expect(fs.readdirSync(path.join(home, '.dojo', 'data', 'backups')), 'no copy of an untouched database is left').toEqual(['dojo-pre-a.db']);
     expect(liveMarker()).toBe('current');
   });
 

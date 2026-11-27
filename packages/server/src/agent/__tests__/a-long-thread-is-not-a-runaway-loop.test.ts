@@ -374,7 +374,6 @@ describe('§4 dead a2a_threads rows get disposed of', () => {
     expect(kind, 'a sweep with no clock is a sweep that never runs').toBeDefined();
     expect(kind!.everyMs, 'on the hourly clock its sibling prune already declared').toBe(3_600_000);
     expect(kind!.wakes, 'disposing of dead rows speaks to nobody').toBe(false);
-    expect(kind!.cadenceFrom.length, 'and the period is sourced, not chosen').toBeGreaterThan(40);
   });
 });
 

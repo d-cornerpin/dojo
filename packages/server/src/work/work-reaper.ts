@@ -29,8 +29,6 @@ export interface ReaperKind {
   readonly id: string;
   /** How often this kind runs. Always a multiple of the base tick. */
   readonly everyMs: number;
-  /** WHICH existing clock this period was taken from, and why that clock. */
-  readonly cadenceFrom: string;
   /** True if running this kind can queue a WAKEUP. Those obey the storm law. */
   readonly wakes: boolean;
   readonly run: () => Promise<void>;
@@ -40,8 +38,6 @@ export const REAPER_KINDS: readonly ReaperKind[] = [
   {
     id: 'stale-approvals',
     everyMs: 30_000,
-    cadenceFrom:
-      "index.ts's 30s timeout interval, which called sweepStaleApprovals directly before this module owned it — the period is carried, not chosen",
     wakes: true, // it re-wakes the primary once for a stale pending request
     run: async () => {
       const { sweepStaleApprovals } = await import('../agent/destructive-gate.js');
@@ -51,8 +47,6 @@ export const REAPER_KINDS: readonly ReaperKind[] = [
   {
     id: 'unservable-asks',
     everyMs: 5 * 60_000,
-    cadenceFrom:
-      "STUCK_AGENT_CHECK_MS in agent/runtime.ts: the platform's period for repairing rows a dead or ended actor left behind, and an unservable ask is such a row.",
     wakes: false,
     run: async () => {
       const { abandoned, byClass } = abandonUnservableAsks();
@@ -73,8 +67,6 @@ export const REAPER_KINDS: readonly ReaperKind[] = [
   {
     id: 'orphaned-and-stale-runs',
     everyMs: 30_000,
-    cadenceFrom:
-      'the 30s scheduler tick (SCHEDULER_INTERVAL_MS, now scheduler/clock.ts) that hosted both cleanups inside checkScheduledTasks before this module owned them — the period is carried, not chosen',
     // One kind for two functions: both close or recover a run whose actor died or went silent.
     wakes: false,
     run: async () => {
@@ -86,8 +78,6 @@ export const REAPER_KINDS: readonly ReaperKind[] = [
   {
     id: 'expired-pauses',
     everyMs: 30_000,
-    cadenceFrom:
-      'the 30s scheduler tick that hosted resumeExpiredPauses inside checkScheduledTasks; the cliff is the row\'s own paused_until, so the sweep only needs a clock fine enough to honour it',
     wakes: false,
     run: async () => {
       const { resumeExpiredPauses } = await import('../scheduler/runner.js');
@@ -97,8 +87,6 @@ export const REAPER_KINDS: readonly ReaperKind[] = [
   {
     id: 'steps-after-a-dead-step',
     everyMs: 30_000,
-    cadenceFrom:
-      'the 30s scheduler tick that checked a due step\'s dead dependency inside checkScheduledTasks; the period is carried, not chosen',
     wakes: true, // each hand-in arms the decider's review
     run: async () => {
       const { handInStepsAfterADeadStep } = await import('./done/effects.js');
@@ -109,8 +97,6 @@ export const REAPER_KINDS: readonly ReaperKind[] = [
   {
     id: 'ladder',
     everyMs: 30_000,
-    cadenceFrom:
-      'the 30s scheduler tick (REAPER_BASE_TICK_MS); each step\'s own clock is the worker\'s patience bound, which the ladder applies itself, so the tick is only how often it looks',
     // It hints workers, wakes the PM and the main agent, and raises the owner's card.
     wakes: true,
     run: async () => {
@@ -121,8 +107,6 @@ export const REAPER_KINDS: readonly ReaperKind[] = [
   {
     id: 'steered-run-delivery-close',
     everyMs: 30_000,
-    cadenceFrom:
-      'the 30s scheduler tick, which SWEEP CORE-1 CT2 chose for this rung in the same words the other five used — "the tick is the platform\'s existing 30-second clock, a cadence carried, not re-chosen"',
     wakes: false,
     run: async () => {
       const { closeRunsThatDelivered } = await import('../scheduler/runner.js');
@@ -132,8 +116,6 @@ export const REAPER_KINDS: readonly ReaperKind[] = [
   {
     id: 'join-ttl',
     everyMs: 10 * 60_000,
-    cadenceFrom:
-      "index.ts's D13 join TTL reaper interval (10 * 60_000), moved here whole — the period is the timer's own",
     wakes: true, // it relays a deterministic notice on the join's own channel
     run: async () => {
       const { sweepExpiredJoins } = await import('../agent/a2a-transport.js');
@@ -144,8 +126,6 @@ export const REAPER_KINDS: readonly ReaperKind[] = [
     // The disposal rule and both its guards live in `purgeDeadA2AThreads`; this is only its clock.
     id: 'dead-a2a-threads',
     everyMs: 3_600_000,
-    cadenceFrom:
-      "`terminal-task-prune`'s PRUNE_INTERVAL_MS = 3600_000 — the platform's declared period for disposing of rows whose horizon is measured in DAYS (`JOIN_MAX_AGE_DAYS` here). The hour is carried from the sibling with the same shape, not chosen",
     wakes: false,
     run: async () => {
       const removed = purgeDeadA2AThreads();

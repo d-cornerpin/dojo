@@ -446,7 +446,8 @@ function batchArchives(unprocessed: VaultConversation[], contextWindow: number):
     const formatted = wrapArchive(conv, items.join('\n\n'));
     const archiveTokens = estimateTokens(formatted);
 
-    // An oversized archive is split at item boundaries (nothing is cut) and spread across Dreamer cycles.
+    // An oversized archive is split at item boundaries and spread across Dreamer cycles; the split cuts no item
+    // (only a raw message over MAX_MESSAGE_CHARS was already cut to its head, by formatArchiveMessage).
     if (archiveTokens > budgetTokens) {
       flush();
 
