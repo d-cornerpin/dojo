@@ -1,5 +1,5 @@
 // The one place that decides where "home" is: `DOJO_HOME` (absolute) when set, else `os.homedir()`.
-// Tests set it per worker (packages/server/vitest.setup.ts) so they never touch the real home.
+// Tests set it per worker (packages/server/vitest.setup.ts); a test run without it throws rather than reach the real home.
 
 import os from 'node:os';
 import path from 'node:path';
@@ -16,7 +16,7 @@ export function homeDir(): string {
     }
     return override;
   }
-
+  if (process.env.VITEST) throw new Error('REAL-HOME TRIPWIRE: tests must never use the real home folder. This run was started without the package\'s setup (no DOJO_HOME); run vitest from inside packages/server.');
   return os.homedir();
 }
 

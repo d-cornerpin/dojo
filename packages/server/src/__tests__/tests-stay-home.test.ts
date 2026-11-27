@@ -33,7 +33,7 @@ describe('the running suite is somewhere else entirely', () => {
     const saved = process.env.DOJO_HOME;
     delete process.env.DOJO_HOME;
     try {
-      expect(() => homeDir()).toThrow(/REAL-HOME TRIPWIRE/);
+      expect(() => homeDir()).toThrow(/tests must never use the real home folder/);
     } finally {
       process.env.DOJO_HOME = saved;
     }
