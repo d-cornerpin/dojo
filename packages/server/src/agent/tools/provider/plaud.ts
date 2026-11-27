@@ -19,4 +19,4 @@ const plaudBody: ToolHandler = async ({ agentId, name, args }) => {
   return { content, isError: content.startsWith('Error') || content.startsWith('Plaud is no longer connected') };
 };
 
-export const plaudHandlers: ToolHandlerMap = Object.fromEntries(plaudReadToolDefinitions.map((d) => [d.name, plaudBody]));
+export const plaudHandlers = (): ToolHandlerMap => Object.fromEntries(plaudReadToolDefinitions.map((d) => [d.name, plaudBody]));

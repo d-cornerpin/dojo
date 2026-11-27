@@ -8,7 +8,7 @@ import { getDb } from '../../db/connection.js';
 import { broadcast } from '../../gateway/ws.js';
 import { markTurnDied } from './turn-record.js';
 import { sendAlert } from '../../services/imessage-bridge.js';
-import { tellOwner, ownerConditionCleared, wordsOf } from '../../healer/owner-notices.js';
+import { tellOwner, ownerConditionCleared } from '../../healer/owner-notices.js';
 import type { AgentTurnState } from './state.js';
 import { createLogger } from '../../logger.js';
 import { chatLine, noteWaitingOfParked, tellCannotRun } from './honest-stop-notes.js';
@@ -20,7 +20,7 @@ import { routedCandidateCosts } from '../../router/selector.js';
 import { limitTurnsAway } from './limit-turns-away.js';
 import type { PromptTurnContext } from '../../prompt/assembler.js';
 import { honestStopWords, type HonestStopKind } from './error-format.js';
-import { noFitOwnerWords } from '../../router/router-window-words.js';
+import { noFitOwnerWords, noFitCardWords } from '../../router/router-window-words.js';
 import { lockTag, parkedAgents, parkedCauseOf, parkedForFreeDown, BUDGET_STOP_CODE, NO_MODEL_FITS_CODE, FREE_FALLBACK_DOWN_CODE, FREE_DOWN_TAG } from './honest-stop-lock.js';
 
 const logger = createLogger('honest-stop');
@@ -177,7 +177,7 @@ export async function tryHonestStopRecovery(state: AgentTurnState, error: unknow
   await noteInChat(agentId, `[System (platform notice): ${stop.words}]`, state.lastUserMessageId);
   broadcast({ type: 'chat:error', cardClass: 'informational', agentId, error: stop.kind === 'no_model_fits' ? noFitOwnerWords(agentId) : stop.words, code: 'NO_MODEL', severity: 'warning', retryable: false });
   // A no-fit agent is a broken agent the owner must act on: one text and its card.
-  if (stop.kind === 'no_model_fits' && tellOwner(`nofit:${agentId}`, wordsOf(`nofit:${agentId}`))) void sendAlert(wordsOf(`nofit:${agentId}`), 'notice', { kind: 'broken-agent', agentId });
+  if (stop.kind === 'no_model_fits' && tellOwner(`nofit:${agentId}`, noFitCardWords(agentId))) void sendAlert(noFitCardWords(agentId), 'notice', { kind: 'broken-agent', agentId });
   if (stop.kind === 'budget_stop') budgetStopToTell(stop.budget, (words) => void sendAlert(words, 'notice', { kind: 'budget' }));   // once per budget window, however many agents stop
   return true;
 }

@@ -13,6 +13,7 @@ export async function pressStop(): Promise<{ status: number; body: { ok: boolean
 export function claimedAsk(messageId: string, conversationId: string, turnNumber: number): string {
   testDb().prepare("INSERT OR IGNORE INTO conversations (id, agent_id, channel, provider, counterparty_id) VALUES (?, ?, 'imessage', 'imessage', ?)")
     .run(conversationId, AGENT, conversationId);
+  testDb().prepare("INSERT INTO messages (id, agent_id, role, content, conversation_id) VALUES (?, ?, 'user', 'a request', ?)").run(messageId, AGENT, conversationId);
   const id = openAsk({ agentId: AGENT, messageId, conversationId, requesterId: null, openedAt: Date.now(), title: null });
   claimAsk(id, AGENT);
   stampClaimingTurn(id, turnNumber);

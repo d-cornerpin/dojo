@@ -47,6 +47,7 @@ import { openTurnContext, endTurnContext, turnContext } from '../../turn-context
 import { askIdForMessage, claimAsk, stampClaimingTurn } from '../../../work/store.js';
 import { insertMessage } from '../../../memory/message-store.js';
 import { FX, FXID } from '../../../../../../deploy/checks/fixture-vocabulary.mjs';
+import { pickedUp } from './helpers/live-turn.js';
 
 const AGENT = FXID.n4;
 const TURN = 7;
@@ -68,6 +69,7 @@ function seedClaimedAsk(messageId: string): string {
   const workId = askIdForMessage(messageId);
   claimAsk(workId, AGENT);
   stampClaimingTurn(workId, TURN);
+  pickedUp(AGENT, TURN);
   return workId;
 }
 

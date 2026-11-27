@@ -42,7 +42,7 @@ vi.mock('../../agent/runtime.js', () => ({
 }));
 vi.mock('../../services/imessage-bridge.js', () => ({ sendAlert: vi.fn() }));
 vi.mock('../../gateway/ws.js', () => ({ broadcast: vi.fn() }));
-const deliverA2AMessage = vi.fn(async () => ({ delivered: true }));
+const { deliverA2AMessage } = vi.hoisted(() => ({ deliverA2AMessage: vi.fn(async () => ({ delivered: true })) }));
 vi.mock('../../agent/a2a-transport.js', () => ({ deliverA2AMessage }));
 
 import { runMigrations } from '../../db/migrations.js';

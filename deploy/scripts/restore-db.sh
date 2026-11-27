@@ -44,6 +44,12 @@ db_read() {
     sqlite3 "file:$p?mode=ro&immutable=1" "$2"
 }
 
+# THE one way a database is put in place: copied beside it, then renamed over it, so a kill never leaves a cut file.
+place_db() {
+    cp -f "$1" "$DB.placing" && rm -f "$DB-wal" "$DB-shm" && mv -f "$DB.placing" "$DB"
+}
+rm -f "$DB.placing"
+
 FROM=""
 ASSUME_YES=0
 MODE="list"
@@ -304,13 +310,12 @@ echo ""
 echo "Putting the backup in place..."
 # A copy that fails or is stopped part-way (a shutdown sends TERM) puts the set-aside database back.
 put_back() {
-    echo "REFUSING: the copy failed or was stopped part-way, so the database file may be cut off."
-    rm -f "$DB-wal" "$DB-shm"
-    if [ -n "$SAFETY" ] && [ -s "$SAFETY" ] && cp -f "$SAFETY" "$DB"; then
+    echo "REFUSING: the copy failed or was stopped part-way, so the backup was not put in place."
+    if [ -n "$SAFETY" ] && [ -s "$SAFETY" ] && place_db "$SAFETY"; then
         echo "  Your previous database has been put back from $SAFETY"
     elif [ -z "$SAFETY" ]; then
         rm -f "$DB"
-        echo "  There was no database before this run, so the cut-off file was removed."
+        echo "  There was no database before this run, so none was left in place."
     else
         echo "  COULD NOT PUT IT BACK. Your previous database is at:"
         echo "      $SAFETY"
@@ -319,8 +324,7 @@ put_back() {
     exit 1
 }
 trap put_back TERM INT HUP
-rm -f "$DB-wal" "$DB-shm"
-cp -f "$FROM" "$DB" || put_back
+place_db "$FROM" || put_back
 # A manual backup.sh copy may have kept its own tail; bring it along if it is there.
 if [ -f "$FROM-wal" ]; then cp -f "$FROM-wal" "$DB-wal" 2>/dev/null; fi
 trap - TERM INT HUP
@@ -339,8 +343,7 @@ echo "  foreign_key_check  : $NEW_FK row(s)"
 if [ "$NEW_INTEGRITY" != "ok" ] || [ -z "$NEW_CHAIN" ]; then
     echo ""
     echo "THE RESTORE DID NOT VERIFY — putting your database back as it was."
-    rm -f "$DB-wal" "$DB-shm"
-    if [ -n "$SAFETY" ] && [ -s "$SAFETY" ] && cp -f "$SAFETY" "$DB"; then
+    if [ -n "$SAFETY" ] && [ -s "$SAFETY" ] && place_db "$SAFETY"; then
         echo "  Your previous database has been put back from $SAFETY"
     else
         echo "  COULD NOT PUT IT BACK. Your previous database is at:"

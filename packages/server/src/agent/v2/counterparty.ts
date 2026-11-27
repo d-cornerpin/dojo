@@ -6,12 +6,8 @@ import { deriveOrigin, legacyOriginInputs, FINAL_REPLY_SQL, type Channel, type R
 import { getOwnerName } from '../../config/platform.js';
 import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
-import {
-  createdAtText,
-  rehomeUndeliveredCreatedAt,
-  sweepByReferent,
-  sweepByRowid,
-} from '../../memory/message-store.js';
+import { rehomeUndeliveredCreatedAt, sweepByReferent, sweepByRowid } from '../../memory/message-store.js';
+import { createdAtText } from '../../memory/store.js';
 import { conversationIdentityOf, type ConversationIdentity } from '../../memory/conversations.js';
 import { ENGINE_RIDER_INTENTS_SQL } from './engine-riders.js';
 import { abandonedBySql, askIdForMessage, jobOfPieceSql } from '../../work/store.js';
@@ -214,11 +210,14 @@ export const ENGINE_EVENT_BACKOFF_MINUTES = [1, 5, 15, 30, 60];
 
 // Deliverable engine events only: a RIDER never delivers, so it never expires loudly
 // (see `engine-riders.ts`); `served_by_turn IS NULL` is the real serve edge. A Stop ends every queued
-// self-wake made before it; one rooted in a person's request or a run they scheduled still stands.
+// self-wake made before it; one rooted in a person's request, a run they scheduled, or a task opened during or
+// after the stopped turn (a new arrival) still stands.
 const DELIVERABLE_ENGINE_EVENT_WHERE =
   `role = 'user' AND lane = 'events' AND served_by_turn IS NULL
    AND swept_at IS NULL
-   AND (root_kind IN ('ask', 'occurrence') OR created_at >= COALESCE((SELECT (MAX(unixepoch(t.ended_at)) + 1) * 1000 FROM turns t WHERE t.agent_id = messages.agent_id AND t.exit_reason = 'stop'), 0))
+   AND (root_kind IN ('ask', 'occurrence') OR created_at >= COALESCE((SELECT (MAX(unixepoch(t.ended_at)) + 1) * 1000 FROM turns t WHERE t.agent_id = messages.agent_id AND t.exit_reason = 'stop'), 0)
+        OR (root_kind = 'task' AND (SELECT opened_at FROM work w WHERE w.id = messages.root_id) >= (SELECT unixepoch(t.started_at) * 1000 FROM turns t
+              WHERE t.agent_id = messages.agent_id AND t.exit_reason = 'stop' ORDER BY t.ended_at DESC LIMIT 1)))
    AND (origin_intent IS NULL OR origin_intent NOT IN ${ENGINE_RIDER_INTENTS_SQL})`;
 
 // Engine events have ONE home (`messages`, `lane='events'`): every lifecycle mutation hits it.

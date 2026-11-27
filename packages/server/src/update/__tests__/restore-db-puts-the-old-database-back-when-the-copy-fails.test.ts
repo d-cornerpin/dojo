@@ -1,8 +1,5 @@
-// RESTORE-DB.SH PUTS THE OLD DATABASE BACK WHEN THE COPY FAILS. Step 6 deletes dojo.db-wal and
-// dojo.db-shm and then copies the chosen backup over dojo.db. A cp that dies part-way (disk full)
-// left a cut-off file in place, printed "Your database is unchanged", and exited — while the copy
-// step 5 saved aside went unused. The REAL script runs against a scratch HOME with stub `launchctl`
-// and `cp`. Needs macOS: the script reads file facts with `stat -f`.
+// restore-db.sh puts the old database back when the copy of the backup fails part-way, and never says it is
+// unchanged. The real script runs against a scratch HOME with stub `launchctl` and `cp`. Needs macOS (`stat -f`).
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import Database from 'better-sqlite3';
@@ -36,13 +33,13 @@ function makeDb(file: string, marker: string): void {
   db.close();
 }
 
-/** cp that writes a cut-off file and fails when a dojo-pre-* backup is copied onto .../data/dojo.db; otherwise the real cp. */
+/** cp that writes a cut-off file and fails when a dojo-pre-* backup is copied in beside .../data/dojo.db; otherwise the real cp. */
 function installFailingCp(): void {
   fs.writeFileSync(path.join(binDir, 'cp'),
     '#!/bin/sh\n' +
     'for last; do :; done\n' +
     'src="$1"; case "$src" in -*) src="$2";; esac\n' +
-    'case "$(basename "$src")" in dojo-pre-*) case "$last" in */data/dojo.db) printf partial > "$last"; exit 1;; esac;; esac\n' +
+    'case "$(basename "$src")" in dojo-pre-*) case "$last" in */data/dojo.db.placing) printf partial > "$last"; exit 1;; esac;; esac\n' +
     'exec /bin/cp "$@"\n', { mode: 0o755 });
 }
 

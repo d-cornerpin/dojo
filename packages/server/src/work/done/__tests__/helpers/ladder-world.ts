@@ -78,7 +78,7 @@ let reviewTurn = 1000;
 /** The PM's turn took its newest report and ended: the review ran. */
 export function pmReviewEnded(pmId: string): void {
   const n = ++reviewTurn;
-  doneDb().prepare("INSERT INTO turns (agent_id, turn_number, started_at, ended_at, answered, exit_reason) VALUES (?, ?, datetime('now'), datetime('now'), 1, 'answered')").run(pmId, n);
+  doneDb().prepare("INSERT INTO turns (agent_id, turn_number, started_at, ended_at, answered, exit_reason, pickup_seq) VALUES (?, ?, datetime('now'), datetime('now'), 1, 'answered', (SELECT COALESCE(MAX(seq), 0) FROM messages))").run(pmId, n);
   doneDb().prepare("UPDATE messages SET served_by_turn = ? WHERE agent_id = ? AND origin_intent = 'pm_review' AND served_by_turn IS NULL").run(n, pmId);
 }
 

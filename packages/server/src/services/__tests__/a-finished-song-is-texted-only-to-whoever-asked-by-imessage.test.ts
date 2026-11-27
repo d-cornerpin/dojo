@@ -10,7 +10,6 @@ vi.mock('../../db/connection.js', async () => (await import('../../agent/v2/__te
 vi.mock('../imessage-bridge.js', async (orig) => (await import('../../agent/v2/__tests__/helpers/reply-sender.js')).bridgeMock(await orig()));
 vi.mock('../../agent/access/engine-route.js', () => ({ engineMayRouteTo: () => true, engineRouteRefusalReason: () => 'no grant' }));
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
-vi.mock('../../agent/agent-notice.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), postAgentNotice: notice }));
 vi.mock('../../costs/tracker.js', () => ({ recordCost: vi.fn() }));
 vi.mock('../audio-generation.js', () => ({ generateAudio: vi.fn() }));
 
@@ -21,6 +20,9 @@ import { createGenerationJob, enqueueAudioOrMusicJob } from '../generation-jobs.
 import { generateAudio } from '../audio-generation.js';
 import { deliverDueReplies } from '../../agent/v2/channel-sender.js';
 import { freshReplyDb, imessage, replyRows, testDb, AGENT, PERSON } from '../../agent/v2/__tests__/helpers/reply-sender.js';
+import * as agentNotice from '../../agent/agent-notice.js';
+
+vi.spyOn(agentNotice, 'postAgentNotice').mockImplementation(notice as never);
 
 const clip = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dojo-test-song-')), 'clip.wav');
 fs.writeFileSync(clip, 'a short song');

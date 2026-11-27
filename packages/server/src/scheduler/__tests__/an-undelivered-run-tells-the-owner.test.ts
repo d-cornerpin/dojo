@@ -52,7 +52,7 @@ import { runMigrations } from '../../db/migrations.js';
 import { seedTrackerTask } from '../../work/__tests__/work-fixture.js';
 import { declareDeliverableOnSchedule } from '../../work/deliverable-declaration.js';
 import { RUN_STATUS_UNDELIVERED } from '../../work/occurrences.js';
-import { OCCURRENCE_EVENT } from '../../work/occurrences.js';
+import { OCCURRENCE_EVENT } from '../../work/event-kinds.js';
 import { OWNER_ALERT_HEADS_UP_PREFIX } from '@dojo/shared';
 import { turnRow } from '../../agent/v2/__tests__/helpers/live-turn.js';
 

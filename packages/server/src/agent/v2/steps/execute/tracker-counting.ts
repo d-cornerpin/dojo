@@ -9,7 +9,8 @@ import { taskScope, workingTaskOrder } from '../../../../work/tracker-view.js';
 import { recordCallsTouched, type RoundResult } from '../../../../work/ledger-store.js';
 import type { ToolEffect } from '../../../tools/types.js';
 import { jobTaskOf } from '../post-call-classify/job-turn-end.js';
-import { heldExpr, workingExpr } from '../../../../work/done/hold.js';
+import { heldExpr } from '../../../../work/done/hold.js';
+import { workingExpr } from '../../../../work/terminal-states.js';
 
 /** The agent's current claimed task, or null; ordered by `workingTaskOrder`, shared with the job pick. */
 export function resolveCurrentClaimedTaskId(agentId: string): string | null {

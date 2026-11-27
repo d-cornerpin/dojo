@@ -19,7 +19,8 @@ import { recordServingTurnByRowid } from '../memory/message-store.js';
 // Imported from the leaf: `NOT_A_START_ACK` reads it at module scope, and `message-store` reaches this
 // file through its own graph, so importing it from there could read it before it is initialized.
 import { START_ACK_ORIGIN_INTENT } from '../memory/origin-intents.js';
-import { afterCommit } from '../db/unit.js';
+import { afterCommit, withUnit } from '../db/unit.js';
+import { relayPiecesWhole } from '../agent/a2a-transport.js';
 import { broadcast } from '../gateway/ws.js';
 import { announceAgentLiveWork, serveLater } from '../agent/v2/serve-later.js';
 import { recordFloorGhost } from '../agent/v2/floor-ghost.js';
@@ -147,8 +148,8 @@ function readAsk(workId: string): AskRow | undefined {
   ).get(workId) as AskRow | undefined;
 }
 
-/** The evidence: a delivered send in the ask's own conversation, on the adjudicated turn, postdating the
- *  ask's arrival (whole seconds: `deliveries.created_at` is seconds, `work.opened_at` is epoch-ms). */
+/** The evidence: a delivered send in the ask's own conversation, on the adjudicated turn, written after the
+ *  ask was in that turn's view. */
 function qualifyingDelivery(
   ask: AskRow, turnNumber: number | null,
 ): { id: string; tool: string } | null {
@@ -162,12 +163,10 @@ function qualifyingDelivery(
         AND ${NOT_A_TOOL_CHIP}
         AND ${NOT_A_SUPERSEDED_BUBBLE}
         AND ${NOT_A_START_ACK}
-        AND ${NOT_OWED_PAST_THIS_DELIVERY}
+        AND ${IN_VIEW_BEFORE_THIS_DELIVERY}
         AND ${CHANNEL_MATCHES}
-        AND unixepoch(d.created_at) >= ?
       ORDER BY d.created_at DESC, d.rowid DESC LIMIT 1`,
-  ).get(ask.agent_id, turnNumber, ask.conversation_id, ...excluded,
-    ask.id, turnNumber, Math.floor(ask.opened_at / 1000)) as
+  ).get(ask.agent_id, turnNumber, ask.conversation_id, ...excluded, ask.root_id, ask.id) as
     { id: string; tool: string } | undefined) ?? null;
 }
 
@@ -255,15 +254,18 @@ function taskNow(id: string): { open: boolean; parked: boolean } {
   return { open: !!r && !isTerminal(r.state), parked: r?.due != null };
 }
 
-/** A delivery at or below the rowid high-water `recordOwedInterruptSubjects` stored for this ask predates
- *  the re-prompt that told the model it was still owed (a `spokenOnly` mark voids only voice bursts). Rowid, not
- *  the clock: `created_at` is whole seconds and can tie. Refusing it cannot park the ask: finalize hands it back open. */
-const NOT_OWED_PAST_THIS_DELIVERY =
-  `NOT EXISTS (SELECT 1 FROM work_events oi
-                WHERE oi.work_id = ? AND oi.kind = 'owed_interrupt'
-                  AND json_extract(oi.payload, '$.turnNumber') = ?
-                  AND d.rowid <= json_extract(oi.payload, '$.deliveryHighWater')
-                  AND (json_extract(oi.payload, '$.spokenOnly') IS NULL OR d.tool = 'speech-out'))`;
+/** The ask was in the delivery's turn's view before the delivery was written: its root was at or below the turn's
+ *  pick-up, or the turn was re-prompted with it (`recordOwedInterruptSubjects`), and the delivery came after every
+ *  such re-prompt (rowid high-water; a `spokenOnly` mark voids only voice bursts). Refusing one cannot park the ask:
+ *  finalize hands it back open. */
+const IN_VIEW_BEFORE_THIS_DELIVERY =
+  `(SELECT COALESCE(SUM(d.rowid <= json_extract(oi.payload, '$.deliveryHighWater')
+                        AND (json_extract(oi.payload, '$.spokenOnly') IS NULL OR d.tool = 'speech-out')), 0) = 0
+           AND (COUNT(*) > 0
+                OR EXISTS (SELECT 1 FROM turns tv JOIN messages mv ON mv.id = ?
+                            WHERE tv.agent_id = d.agent_id AND tv.turn_number = d.turn_number AND mv.seq <= tv.pickup_seq))
+      FROM work_events oi
+     WHERE oi.work_id = ? AND oi.kind = 'owed_interrupt' AND json_extract(oi.payload, '$.turnNumber') = d.turn_number)`;
 
 /** The owed-interrupt receipt, written here because `work/` is the spine's single writer and read by the
  *  narrowing above. Best-effort: an owed message with no ask row is skipped; a failure must not cost
@@ -346,16 +348,18 @@ function standDownReServe(
     + 'NOT closed: it is held OWED and stays in front of the agent, but the drain will stop '
     + 'serving the same question into the same silence';
   if (ask.state === 'blocked') return out('held', 'already held: the re-serve ladder is spent');
-  const r = transition(ask.id, {
-    to: 'blocked', by: 'agent', actorId, expectedState: ask.state, reason,
+  // The hold and its relay or card are one unit: a stop of the Dojo keeps both or neither.
+  const r = withUnit(() => {
+    const t = transition(ask.id, { to: 'blocked', by: 'agent', actorId, expectedState: ask.state, reason });
+    if (t.kind !== 'applied') return t;
+    // A helper's answer is owed: the Dojo sends the pieces itself, once, instead of the card; to a peer box, never to a mail sender.
+    if ((joinState(ask.id)?.landed ?? 0) > 0 && (ctx.peerBox || !ctx.silenceAllowed)) {
+      const putBack = newestPutBack(ask.id);
+      relayPiecesWhole(ask.id, putBack?.kind ?? 'compile', putBack?.evidence ?? null);
+    } else if (!ctx.silenceAllowed) tellOwnerStoodDown(ask, ctx.turnNumber, spent + 1, atBound, cause === 'silence' && ctx.forcedEmpty ? 'asked' : cause);
+    return t;
   });
   if (r.kind !== 'applied') return out('unchanged', `stand-down refused: ${r.kind}`);
-  // A helper's answer is owed: the Dojo sends the pieces itself, once, instead of the card; to a peer box, never to a mail sender.
-  if ((joinState(ask.id)?.landed ?? 0) > 0 && (ctx.peerBox || !ctx.silenceAllowed)) {
-    const putBack = newestPutBack(ask.id);
-    afterCommit(() => void import('../agent/a2a-transport.js').then((m) => m.relayPiecesWhole(ask.id, putBack?.kind ?? 'compile', putBack?.evidence ?? null))
-      .catch((err: unknown) => logger.warn('the stood-down request\'s pieces were not relayed', { workId: ask.id, error: String(err) })));
-  } else if (!ctx.silenceAllowed) tellOwnerStoodDown(ask, ctx.turnNumber, spent + 1, atBound, cause === 'silence' && ctx.forcedEmpty ? 'asked' : cause);
   // `warn`: the bound working, not a fault, but a person is unanswered; never quieter than `reServesSpent`'s fault path.
   logger.warn('ask re-serve bound reached: the agent did not answer within its serve budget, so the ask is now HELD owed and will stop being re-served', {
     agentId: ask.agent_id, workId: ask.id, serves: spent + 1, bound: MAX_ASK_RE_SERVES + 1,
@@ -691,15 +695,6 @@ export function settleAsk(workId: string, ctx: SettlementContext): AskSettlement
 // delivery must land after the row's `join_complete` event, and it must be an answer at all. The delegating
 // turn's own status line is never the compiled report.
 
-/**
- * The turn that delegated, via `claimingTurnOf` (`store.ts`); `null` when never claimed. The compiled answer
- * must come from a later turn, so the delegating turn's own status line never counts. A delivery with no
- * turn qualifies, and so does the engine's relay of this join even when `recordDelivery` stamped the
- * ambient turn.
- */
-const delegatingTurn = claimingTurnOf;
-
-
 /** When the join's countdown reached zero, from the row's own event; `null` when it never did. */
 function joinCompletedAt(workId: string): number | null {
   const r = getDb().prepare(
@@ -793,9 +788,9 @@ function settleOnJoin(
   } else {
     boundaryMs = ask.opened_at;
   }
-  // The late-answer arm has no delegating-turn constraint: its answer arrived out of band.
+  // The delegating turn's own status line never counts; the late-answer arm arrived out of band, so has no such turn.
   const evidence = compiledDelivery(
-    ask, boundaryMs, ctx.deliveryId, lateAnswer ? null : delegatingTurn(ask.id),
+    ask, boundaryMs, ctx.deliveryId, lateAnswer ? null : claimingTurnOf(ask.id),
   );
   if (!evidence) {
     return out('unchanged', lateAnswer

@@ -48,16 +48,6 @@ vi.mock('../tools/index.js', async () => {
 });
 // The dedup's embedding call is the long await inside the A2A door; a clause holds it open to end the sender there.
 const embedding: { calls: number; hold: Promise<void> | null } = { calls: 0, hold: null };
-vi.mock('../../memory/embeddings.js', async () => {
-  const actual = await vi.importActual<typeof import('../../memory/embeddings.js')>('../../memory/embeddings.js');
-  return {
-    ...actual,
-    generateEmbedding: async () => {   // the new payload and the earlier one embed orthogonally: not a duplicate
-      const n = ++embedding.calls; await embedding.hold; return new Float32Array(n === 1 ? [1, 0, 0, 0] : [0, 1, 0, 0]);
-    },
-    queueEmbedding: () => {},
-  };
-});
 vi.mock('../../logger.js', () => ({
   createLogger: () => ({
     debug: vi.fn(), info: vi.fn(),
@@ -76,6 +66,12 @@ import * as sharedState from '../shared-state.js';
 import { getAgentRuntime, stopAgent } from '../runtime.js';
 import { terminateAgent } from '../spawner.js';
 import { deliverA2AMessage } from '../a2a-transport.js';
+import * as embeddings from '../../memory/embeddings.js';
+
+vi.spyOn(embeddings, 'generateEmbedding').mockImplementation(async () => {   // the new payload and the earlier one embed orthogonally
+  const n = ++embedding.calls; await embedding.hold; return new Float32Array(n === 1 ? [1, 0, 0, 0] : [0, 1, 0, 0]);
+});
+vi.spyOn(embeddings, 'queueEmbedding').mockImplementation(() => {});
 const shared = async (): Promise<typeof import('../shared-state.js')> => sharedState;
 const clearShared = async (): Promise<void> => {
   const s = await shared();

@@ -103,7 +103,7 @@ export async function passesRun(): Promise<void> {
 
 /** The helper's turn `n` took its request on `thread` (every thread when none) and ended as `exit` (null: still running). */
 export function served(exit: string | null = 'answered', n = 1, thread: string | null = null): void {
-  testDb().prepare(`INSERT INTO turns (agent_id, turn_number, started_at, ended_at, answered, exit_reason)
-    VALUES (?, ?, datetime('now', '-60 seconds'), CASE WHEN ? IS NULL THEN NULL ELSE datetime('now') END, 0, ?)`).run(HELPER, n, exit, exit);
+  testDb().prepare(`INSERT INTO turns (agent_id, turn_number, started_at, ended_at, answered, exit_reason, pickup_seq)
+    VALUES (?, ?, datetime('now', '-60 seconds'), CASE WHEN ? IS NULL THEN NULL ELSE datetime('now') END, 0, ?, (SELECT COALESCE(MAX(seq), 0) FROM messages))`).run(HELPER, n, exit, exit);
   testDb().prepare("UPDATE messages SET served_by_turn = ? WHERE agent_id = ? AND a2a_intent = 'QUESTION' AND (? IS NULL OR a2a_thread_id = ?)").run(n, HELPER, thread, thread);
 }
