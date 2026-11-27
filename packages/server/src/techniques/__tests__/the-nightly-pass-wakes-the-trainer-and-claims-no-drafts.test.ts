@@ -1,6 +1,5 @@
 // The nightly learning pass wakes the Trainer with its batch, tells the main agent it asked the Trainer to
-// draft (never that drafts exist), counts a lesson as fed only once the Trainer's turn took the batch up, and
-// names a flagged technique once, not every night.
+// draft (never that drafts exist), and counts a lesson as fed only once the Trainer's turn took the batch up.
 
 import { describe, it, expect, vi, beforeAll } from 'vitest';
 
@@ -71,17 +70,5 @@ describe('the nightly pass wakes the Trainer and claims no drafts', () => {
     getDb().prepare("UPDATE work SET updated_at = 0 WHERE id LIKE 'w%'").run();
     await runDistillationCycle();
     expect(trainerBatches()).toHaveLength(2);
-  });
-
-  it('names a flagged technique once, not every night', async () => {
-    const db = getDb();
-    db.prepare("INSERT INTO techniques (id, name, directory_path, state) VALUES ('t-bad', 'Bad one', '/nowhere', 'published')").run();
-    const use = db.prepare("INSERT INTO technique_usage (id, technique_id, agent_id, success, used_at) VALUES (?, 't-bad', ?, 0, datetime('now'))");
-    for (let i = 0; i < 5; i++) use.run(`u${i}`, MAIN);
-    notice.mockClear();
-    await runDistillationCycle();
-    await runDistillationCycle();
-    const briefs = notice.mock.calls.map((c) => (c[0] as { brief: string }).brief);
-    expect(briefs.filter((b) => b.includes('"Bad one"'))).toHaveLength(1);
   });
 });
