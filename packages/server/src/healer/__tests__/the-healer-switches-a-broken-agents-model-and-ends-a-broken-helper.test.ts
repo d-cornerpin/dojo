@@ -1,5 +1,6 @@
-// The Healer's two routine repairs run without the owner: it switches an agent's model and ends a
-// helper itself. Anything else on update_agent, a sensei, and the same calls from a helper stay refused.
+// The Healer's two routine repairs run without the owner: it switches the model of, and ends, a helper an
+// agent made. The main agent, a service agent, an owner-made agent, other update_agent fields and the
+// same calls from a helper stay refused.
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -35,7 +36,8 @@ beforeAll(() => {
   add.run('agent-third', 'third', 'apprentice', MANIFEST, 1, 'agent-main');
   add.run('agent-owned', 'owned', 'apprentice', MANIFEST, 0, 'dashboard');
   add.run('agent-sensei', 'keeper', 'sensei', MANIFEST, 1, 'system');
-  db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('primary_agent_id', 'agent-main'), ('healer_agent_id', 'agent-healer')").run();
+  add.run('agent-pm', 'pm', 'sensei', MANIFEST, 1, 'agent-main');
+  db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('primary_agent_id', 'agent-main'), ('healer_agent_id', 'agent-healer'), ('pm_agent_id', 'agent-pm')").run();
   clearPlatformConfigCache();
 });
 
@@ -66,6 +68,15 @@ describe('the Healer\'s routine repairs', () => {
     expect(row('agent-helper').model_id).toBe('mdl-b');
   });
 
+  it('never switches the main agent\'s, a service agent\'s or an owner-made agent\'s model', async () => {
+    for (const id of ['agent-main', 'agent-pm', 'agent-owned']) {
+      const refused = await call('agent-healer', 'update_agent', { agent_id: id, model_id: 'mdl-b' });
+      expect(refused.isError).toBe(true);
+      expect(refused.content).toContain('reserved for the primary agent');
+      expect(row(id).model_id).toBe('mdl-a');
+    }
+  });
+
   it('ends a helper an agent made, never a sensei', async () => {
     const ended = await call('agent-healer', 'kill_agent', { agent_id: 'agent-helper' });
     expect(ended.isError, ended.content).toBe(false);
@@ -73,6 +84,8 @@ describe('the Healer\'s routine repairs', () => {
     const sensei = await call('agent-healer', 'kill_agent', { agent_id: 'agent-sensei' });
     expect(sensei.isError).toBe(true);
     expect(row('agent-sensei').status).toBe('idle');
+    expect((await call('agent-healer', 'kill_agent', { agent_id: 'agent-pm' })).isError).toBe(true);
+    expect(row('agent-pm').status).toBe('idle');
   });
 
   it('never ends an agent the owner made on the dashboard', async () => {
