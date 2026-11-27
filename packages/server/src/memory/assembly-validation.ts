@@ -4,12 +4,10 @@
 // refuses when it cannot identify lanes. Unrepairable is a throw (`AssemblyValidationError`), never warn-and-send.
 // Shape is not repaired here: orphan tool blocks are `sanitizeOrphanToolBlocks`'s job, which runs just before.
 // Surviving shape violations are reported; the one shape fix made here is re-normalising the head after a drop.
-// The `'detect'` mode (log only, array untouched) is kept as the one-constant revert path.
 import type Anthropic from '@anthropic-ai/sdk';
 import { createLogger } from '../logger.js';
 import { messageTokens, LANE_PRIORITY, isProtectedLaneId, renderScaffoldingAck } from './lanes.js';
 import { contextWindowPolicy, estimateTokens } from './budget.js';
-import { appendDivergenceRecord } from './assembly-validation-sink.js';
 
 const logger = createLogger('assembly-validation');
 
@@ -18,11 +16,6 @@ export type ValidatedMessage = {
   content: string | Anthropic.ContentBlockParam[];
   reasoningContent?: string;
 };
-
-export type AssemblyValidationMode = 'detect' | 'repair';
-
-/** `'repair'` repairs and throws when it cannot; `'detect'` only logs and leaves the array untouched. */
-export const ASSEMBLY_VALIDATION_MODE: AssemblyValidationMode = 'repair';
 
 export type ViolationCode =
   | 'empty-assembly'
@@ -280,7 +273,7 @@ export function repairAssembly(
   if (!sizeViolation) {
     // A shape violation reaching here survived `sanitizeOrphanToolBlocks` and `applyIntegrityPass`, and this module
     // does not repair shape (a second repairer would duplicate them). Throwing names the defect locally; the
-    // provider answers these shapes with a 400 anyway. In `'detect'` mode this is never reached.
+    // provider answers these shapes with a 400 anyway.
     throw new AssemblyValidationError(
       `assembly has a SHAPE violation this validator cannot repair${who}: ` +
         `${before.violations.map((v) => `${v.code}: ${v.detail}`).join(' | ')}. ` +
@@ -386,29 +379,11 @@ export function repairAssembly(
 
 // The provider boundary: `callModel` calls this once, after the universal orphan sanitizer and above every
 // transport branch, so there is one validation site rather than one per provider.
-// Greppable log tokens: ASSEMBLY_VALIDATION_DIVERGENCE (one per divergent call, with the running checked and
-// diverged counters, so one line yields a rate) and ASSEMBLY_VALIDATION_HEARTBEAT (every 200 clean calls: proof
-// the validator ran, since absence of divergence lines cannot tell clean from never installed). Each divergence
-// is also appended to the durable sink (`assembly-validation-sink.ts`) because dojo.log rotates in minutes.
-// Counters are per process and reset on restart; every sink record carries its `pid`: group by it, never sum.
-
-let checkedCalls = 0;
-let divergentCalls = 0;
-const HEARTBEAT_EVERY = 200;
-
-export function __resetAssemblyValidationCounters(): void {
-  checkedCalls = 0;
-  divergentCalls = 0;
-}
-
-export function assemblyValidationCounters(): { checked: number; diverged: number } {
-  return { checked: checkedCalls, diverged: divergentCalls };
-}
 
 export interface BoundaryCheckInput {
   agentId: string;
   modelId: string;
-  /** Mutated in place in repair mode; see `validateAtProviderBoundary`. */
+  /** Mutated in place; see `validateAtProviderBoundary`. */
   messages: ValidatedMessage[];
   systemPrompt: string;
   contextWindow: number;
@@ -422,10 +397,9 @@ export interface BoundaryCheckInput {
 }
 
 /**
- * The exit boundary. In `'detect'` mode it logs and leaves the array untouched. In `'repair'` mode it repairs in
- * priority order, IN PLACE, and throws when it cannot. In place because every transport branch reads the same
- * `messages` array (as with `sanitizeOrphanToolBlocks`), so a returned copy could be ignored by one branch; the
- * returned validation is the report, not the payload. */
+ * The exit boundary: it repairs in priority order, IN PLACE, and throws when it cannot. In place because every
+ * transport branch reads the same `messages` array (as with `sanitizeOrphanToolBlocks`), so a returned copy could
+ * be ignored by one branch; the returned validation is the report, not the payload. */
 export async function validateAtProviderBoundary(
   input: BoundaryCheckInput,
 ): Promise<AssemblyValidation> {
@@ -440,56 +414,21 @@ export async function validateAtProviderBoundary(
 
   const opts: ValidateOptions = { budgetTokens, laneIds: input.laneIds, agentId: input.agentId };
   const result = validateAssembly(input.messages, opts);
-  checkedCalls++;
+  if (result.ok) return result;
 
-  if (result.ok) {
-    if (checkedCalls % HEARTBEAT_EVERY === 0) {
-      logger.info(
-        `ASSEMBLY_VALIDATION_HEARTBEAT mode=${ASSEMBLY_VALIDATION_MODE} ` +
-        `checked=${checkedCalls} diverged=${divergentCalls}`,
-        { checked: checkedCalls, diverged: divergentCalls, mode: ASSEMBLY_VALIDATION_MODE },
-      );
-    }
-    return result;
-  }
-
-  divergentCalls++;
-  const codeList = [...new Set(result.violations.map((v) => v.code))].sort();
-  const codes = codeList.join(',');
-  const violations = result.violations.map((v) => `${v.code}: ${v.detail}`);
-
-  // Durable record first: the logger's copy can be rotated away in minutes, this cannot.
-  appendDivergenceRecord({
-    at: new Date().toISOString(), pid: process.pid, mode: ASSEMBLY_VALIDATION_MODE,
-    agentId: input.agentId, modelId: input.modelId, codes: codeList, violations,
-    tokenTotal: result.tokenTotal, budgetTokens: result.budgetTokens, overBy: result.overBy,
-    messageCount: input.messages.length, checked: checkedCalls, diverged: divergentCalls,
-  });
-
+  const codes = [...new Set(result.violations.map((v) => v.code))].sort().join(',');
   logger.warn(
-    `ASSEMBLY_VALIDATION_DIVERGENCE mode=${ASSEMBLY_VALIDATION_MODE} codes=${codes} ` +
-    `overBy=${result.overBy} tokens=${result.tokenTotal} budget=${result.budgetTokens} ` +
-    `messages=${input.messages.length} checked=${checkedCalls} diverged=${divergentCalls}`,
+    `ASSEMBLY_VALIDATION_DIVERGENCE codes=${codes} overBy=${result.overBy} tokens=${result.tokenTotal} ` +
+    `budget=${result.budgetTokens} messages=${input.messages.length}`,
     {
       agentId: input.agentId,
       modelId: input.modelId,
-      mode: ASSEMBLY_VALIDATION_MODE,
-      codes,
-      violations,
-      tokenTotal: result.tokenTotal,
-      budgetTokens: result.budgetTokens,
-      overBy: result.overBy,
-      messageCount: input.messages.length,
-      checked: checkedCalls,
-      diverged: divergentCalls,
+      violations: result.violations.map((v) => `${v.code}: ${v.detail}`),
     },
     input.agentId,
   );
 
-  // Detect mode: send anyway. This branch is the one-constant revert path.
-  if (ASSEMBLY_VALIDATION_MODE === 'detect') return result;
-
-  // Repair mode: fix the array the transports are about to read, or throw. The throw must reach the caller:
+  // Fix the array the transports are about to read, or throw. The throw must reach the caller:
   // a boundary that swallows its own loud failure is warn-and-send.
   let repaired: RepairResult;
   try {
@@ -501,8 +440,7 @@ export async function validateAtProviderBoundary(
   }
   input.messages.splice(0, input.messages.length, ...repaired.messages);
   logger.warn(
-    `ASSEMBLY_VALIDATION_REPAIRED mode=${ASSEMBLY_VALIDATION_MODE} ` +
-    `dropped=${repaired.droppedLaneIds.join('|') || 'none'} ` +
+    `ASSEMBLY_VALIDATION_REPAIRED dropped=${repaired.droppedLaneIds.join('|') || 'none'} ` +
     `tokens=${repaired.before.tokenTotal}->${repaired.after.tokenTotal} ` +
     `budget=${repaired.after.budgetTokens}`,
     { agentId: input.agentId, droppedLaneIds: repaired.droppedLaneIds },
@@ -512,20 +450,12 @@ export async function validateAtProviderBoundary(
 }
 
 /**
- * A size refusal as a repairable-defect report with the repair started: a durable sink record under its own
- * code, a named log line, and a forced background condense against the dialed window (it dials a model;
- * skip-if-busy). The caller re-throws; the condense rides the error so recovery re-assembles only after it.
- * Budget 0 is not condensed: no condense helps. */
+ * A size refusal as a repairable-defect report with the repair started: a named log line and a forced background
+ * condense against the dialed window (it dials a model; skip-if-busy). The caller re-throws; the condense rides the
+ * error so recovery re-assembles only after it. Budget 0 is not condensed: no condense helps. */
 function refuseAndCondense(
   input: BoundaryCheckInput, err: AssemblyValidationError, result: AssemblyValidation,
 ): void {
-  appendDivergenceRecord({
-    at: new Date().toISOString(), pid: process.pid, mode: ASSEMBLY_VALIDATION_MODE,
-    agentId: input.agentId, modelId: input.modelId, codes: [err.code.toLowerCase().replace(/_/g, '-')],
-    violations: [err.message], tokenTotal: result.tokenTotal, budgetTokens: result.budgetTokens,
-    overBy: result.overBy, messageCount: input.messages.length,
-    checked: checkedCalls, diverged: divergentCalls,
-  });
   logger.error(
     `ASSEMBLY_VALIDATION_${err.code} tokens=${result.tokenTotal} ` +
     `budget=${result.budgetTokens} dropped=${err.droppedLaneIds.join('|') || 'none'}`,
