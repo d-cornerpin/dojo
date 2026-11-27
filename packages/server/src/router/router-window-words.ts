@@ -42,5 +42,5 @@ export function noFitCardWords(agentId: string): string {
   const model = routerWindowFloor()?.modelName;
   if (!model) return `${name} can't run on automatic model choice: ${NO_BIG_ROUTER_MODEL} your message.`;
   return `${name} can't run on automatic model choice: the router's smallest model, ${model}, sets a window too small for its instructions and tools. `
-    + `On the Router tab in Settings, raise the "Context window for automatic choice" slider, or raise ${model}'s window or take it off the router, or give it fewer tools, and it will answer your message.`;
+    + `On the Router tab in Settings, raise the ${SLIDER} slider, or raise ${model}'s window or take it off the router, or give it fewer tools, and it will answer your message.`;
 }

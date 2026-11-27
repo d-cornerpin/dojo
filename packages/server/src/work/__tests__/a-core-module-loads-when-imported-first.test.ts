@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-/** `packages/server/src/memory/__tests__` → the repo root. */
+/** `packages/server/src/work/__tests__` → the repo root. */
 const REPO_ROOT = path.resolve(HERE, '..', '..', '..', '..', '..');
 const TSX = path.join(REPO_ROOT, 'node_modules', '.bin', 'tsx');
 const SERVER_SRC = path.resolve(HERE, '..', '..');
