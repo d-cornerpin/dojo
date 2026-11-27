@@ -1,33 +1,5 @@
-// ════════════════════════════════════════════════════════════════════════════════════
-// t114 (CENSUS U7 + U16) — THE TWO MEMORY CLOCKS READ THE FACTS BESIDE THEM.
-//
-// WHY THIS FILE EXISTS AT ALL: the whole-package review's Important 1. U7 and U16 were the two
-// fixes done under a WIDENED FENCE, and they shipped with ZERO probe clauses while the report
-// claimed "25 fixed with bidirectional probes". The source was correct; the proof was missing, and
-// missing in exactly the two places the standing order matters most. The count was 23.
-//
-// ── U7: `memory_expand`'s synthesis ──
-//
-// A flat 60 seconds on a call the SAME FUNCTION sizes at up to `maxInputTokens = 100000` sixteen
-// lines above. A local model prefilling 100K tokens cannot finish in a minute on any realistic
-// box, so the bigger the legitimately-retrieved corpus, the MORE CERTAIN the abort. And the
-// failure was invisible: the catch returns the raw material and the agent silently receives
-// unsynthesised text — a quality degradation nobody is told about, worst exactly when recall
-// matters most. The size fact was sixteen lines above the clock and never consulted.
-//
-// ── U16: the embedding deadline ──
-//
-// Census row 8's shape a second time: the OpenAI-compatible transport armed a HARDCODED 30s while
-// the Ollama branch thirty lines above arms the caller's own `timeoutMs`. That parameter exists so
-// a latency-sensitive caller can ask for less and a background embed can tolerate a cold GPU — and
-// on one of the two transports it was silently discarded, so a declared bound meant nothing.
-//
-//   §1 U7, the budget: a big corpus earns real time; a small one is unchanged; still bounded
-//   §2 U7, both directions driven through the real handler: healthy long synthesis SURVIVES its
-//      window, and an abort still ends it with the honest "ran out of time" label reaching the
-//      agent — which is the thing the agent reads and acts on
-//   §3 U16, driven on the wire: the caller's `timeoutMs` is what the OpenAI-compatible path arms
-// ════════════════════════════════════════════════════════════════════════════════════
+// memory_expand's synthesis budget is derived from the corpus size; an abort is reported to the agent.
+// The OpenAI-compatible embed path arms the caller's own timeoutMs, and an abort reads as backend-absent.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -48,11 +20,7 @@ vi.mock('../../logger.js', () => ({
   setLogLevel: () => {}, setLogBroadcast: () => {}, readLogEntries: () => [],
 }));
 
-/**
- * The model call, stubbed to behave like a SLOW BUT HEALTHY provider: it resolves only after
- * `modelDelayMs`, and it respects the `abortSignal` it is handed the way a real transport does.
- * `seenBudgetMs` is how a clause reads the bound the product actually armed.
- */
+// Stubbed model call: resolves after `modelDelayMs` and honours `abortSignal` the way a real transport does.
 const callModelSpy = vi.hoisted(() => ({
   modelDelayMs: 0,
   calls: 0,
@@ -87,13 +55,9 @@ beforeEach(() => {
   callModelSpy.seenSignal = null;
   const db = new Database(':memory:');
   mockDb.current = db;
-  // THE REAL SCHEMA, not a hand-rolled subset. A fixture missing one column the product writes
-  // already cost this lane a false red once this sitting (`agents.last_error_at`, swallowed by a
-  // try/catch), and `memory_expand` reads `summaries` — which a messages-only fixture does not
-  // have. Running the migrations is both cheaper and honest.
+  // The real schema from migrations: `memory_expand` reads `summaries`, so the fixture cannot be a subset.
   runMigrations();
-  // The real schema carries real foreign keys, so `agents.model_id` needs a model and a provider
-  // behind it. Seeding them is the honest cost of using the product's own schema.
+  // The real schema has foreign keys: `agents.model_id` needs a provider and a model seeded behind it.
   db.prepare(
     `INSERT INTO providers (id, name, type, base_url, auth_type)
      VALUES ('prov-mem', 'Test', 'openai-compatible', 'https://example.test/api', 'api_key')`,
@@ -113,17 +77,13 @@ afterEach(() => {
 
 describe('§1 U7 — the budget is derived from the corpus being synthesised', () => {
   it('THE RED: a 100K-token corpus earns minutes, not the flat minute that killed it', () => {
-    // The hurt scenario in arithmetic. `maxInputTokens` is 100000, so this is the LARGEST input
-    // the function will ever hand the model — and under the flat bound it had 60 seconds.
+    // 100000 tokens is the cap the material is cut to: the largest input this path can hand the model.
     const budget = expandSynthesisBudgetMs(100_000);
 
     expect(budget, 'the biggest legitimate corpus must not get the smallest bound')
       .toBeGreaterThan(EXPAND_FLOOR_MS);
     expect(budget, '60s floor + 100 units of per-1K grant').toBe(EXPAND_FLOOR_MS + 100 * EXPAND_MS_PER_1K_TOKENS);
-    // 3.5 minutes against the flat 60 seconds that killed it. MEASURED, not assumed: an earlier
-    // cut of this clause asserted the CEILING here and was wrong — the ceiling is only reached
-    // around 360K tokens, which is past `maxInputTokens`, so in practice the ceiling guards an
-    // absurd ESTIMATE rather than a real corpus. That is worth knowing and is pinned separately.
+    // The ceiling sits past 100000 tokens, the cap the material is cut to, so a real corpus lands below it.
     expect(budget).toBeLessThan(EXPAND_CEILING_MS);
   });
 
@@ -132,8 +92,7 @@ describe('§1 U7 — the budget is derived from the corpus being synthesised', (
   });
 
   it('CONTROL: a small expand is exactly as fast to fail as it was before — W3-1 preserved', () => {
-    // This path blocks a live tool result, so it must still fail FAST. If the fix had made a
-    // small synthesis more patient it would have reintroduced the stall W3-1 measured.
+    // This path blocks a live tool result, so a small synthesis must still fail fast.
     expect(expandSynthesisBudgetMs(0), 'no material, no extra grant').toBe(EXPAND_FLOOR_MS);
     expect(expandSynthesisBudgetMs(500), 'a sub-1K corpus gets one unit of grant and no more')
       .toBe(EXPAND_FLOOR_MS + EXPAND_MS_PER_1K_TOKENS);
@@ -155,7 +114,7 @@ describe('§1 U7 — the budget is derived from the corpus being synthesised', (
 });
 
 describe('§2 U7 — both directions, driven through the real handler', () => {
-  /** Seed enough history that `memory_expand` has material to synthesise. */
+  // Seed enough history that `memory_expand` has material to synthesise.
   function seedMaterial(count: number, size: number): string[] {
     const ids: string[] = [];
     const insert = mockDb.current!.prepare(
@@ -173,8 +132,7 @@ describe('§2 U7 — both directions, driven through the real handler', () => {
   it('THE RED: a synthesis that takes longer than the OLD flat bound still completes', async () => {
     const ids = seedMaterial(6, 4_000);
 
-    // The model takes 400ms — well past nothing, and the point is that it finishes rather than
-    // being cut. The budget for this corpus is minutes, so a healthy slow synthesis survives.
+    // A real 400ms wait the call must ride out: a healthy slow synthesis finishes instead of being cut.
     callModelSpy.modelDelayMs = 400;
 
     const out = await memoryExpand(AGENT, { summary_ids: ids, prompt: 'what happened?' });
@@ -190,23 +148,14 @@ describe('§2 U7 — both directions, driven through the real handler', () => {
     callModelSpy.modelDelayMs = 50;
     await memoryExpand(AGENT, { summary_ids: ids, prompt: 'what happened?' });
 
-    // The signal is the product's own. A flat-60s signal and a derived one are
-    // indistinguishable by type, so the clause reads the SOURCE shape too (§3-style) — but the
-    // live half is that a signal was handed over at all and the call was not left unbounded.
+    // Any real signal bounds the call; the derived value is pinned by the budget tests above.
     expect(callModelSpy.seenSignal, 'the synthesis is still bounded').not.toBeNull();
   });
 
   it('THE OTHER DIRECTION: an abort still ends it, and the AGENT is told it ran out of time', async () => {
     const ids = seedMaterial(4, 2_000);
 
-    // THE ABORT IS DELIVERED THE WAY THE REAL TRANSPORT DELIVERS IT: a `DOMException` named
-    // 'AbortError', which is exactly what `AbortSignal.timeout` produces when the budget expires.
-    //
-    // Why not fake timers: `AbortSignal.timeout` is a platform API, not a patched `setTimeout`, so
-    // `vi.useFakeTimers()` cannot advance it — an earlier cut of this clause tried and simply hung
-    // for the full 30-second test timeout. The budget's own arithmetic is driven in §1 against the
-    // exported seam; what THIS clause owns is the half that only shows up at the boundary: that an
-    // expiry still ends the synthesis and that the agent is told WHICH failure it was.
+    // Fake timers cannot advance `AbortSignal.timeout`, so the abort arrives as a real DOMException.
     (callModel as unknown as { mockImplementationOnce: (f: () => Promise<never>) => void })
       .mockImplementationOnce(async () => {
         throw new DOMException('This operation was aborted', 'AbortError');
@@ -237,7 +186,7 @@ describe('§2 U7 — both directions, driven through the real handler', () => {
 });
 
 describe('§3 U16 — the caller\'s declared bound is what the embed path arms', () => {
-  /** Capture the signal the OpenAI-compatible embed hands `fetch`, and when it aborts. */
+  // Capture the signal the OpenAI-compatible embed hands `fetch`, and when it aborts.
   function stubEmbedFetch(): { abortedAfterMs: () => number | null } {
     let armedAt = 0;
     let abortedAt: number | null = null;
@@ -258,19 +207,13 @@ describe('§3 U16 — the caller\'s declared bound is what the embed path arms',
   afterEach(() => { globalThis.fetch = realFetch; });
 
   it('THE RED: a SHORT declared bound is honoured — it is no longer a hardcoded 30s', async () => {
-    // ROUTE TO THE OPENAI-COMPATIBLE BRANCH, which is the one that carried the defect.
-    //
-    // The key is `embedding_config` and it holds a JSON blob — an earlier cut of this clause wrote
-    // `embedding_provider`, which `getEmbeddingConfig` does not read, so the config fell through to
-    // its `'ollama'` default and the clause silently exercised the branch that was ALREADY correct.
-    // It passed with the defect planted, which is how a vacuous clause looks from the outside.
+    // `getEmbeddingConfig` parses `embedding_config` as JSON; any other key falls through to Ollama.
     mockDb.current!.prepare(
       `INSERT OR REPLACE INTO config (key, value) VALUES ('embedding_config', ?)`,
     ).run(JSON.stringify({ provider: 'openai', model: 'text-embedding-3-small', baseUrl: 'https://example.test/v1' }));
     const probe = stubEmbedFetch();
 
-    // A latency-sensitive caller (the router's FA-R4 path) asks for 150ms. Under the defect this
-    // transport armed 30,000ms regardless and the caller's declaration meant nothing.
+    // The 150ms is the caller's own declared bound: this clause measures that the transport arms exactly it.
     const err = await generateEmbedding('some text', { timeoutMs: 150 }).catch((e: unknown) => e);
 
     expect(err, 'the call is cut').toBeInstanceOf(Error);
@@ -280,12 +223,7 @@ describe('§3 U16 — the caller\'s declared bound is what the embed path arms',
   }, 20_000);
 
   it('THE OTHER DIRECTION: the bound still fires at all — an unanswered embed is not left hanging', async () => {
-    // ROUTE TO THE OPENAI-COMPATIBLE BRANCH, which is the one that carried the defect.
-    //
-    // The key is `embedding_config` and it holds a JSON blob — an earlier cut of this clause wrote
-    // `embedding_provider`, which `getEmbeddingConfig` does not read, so the config fell through to
-    // its `'ollama'` default and the clause silently exercised the branch that was ALREADY correct.
-    // It passed with the defect planted, which is how a vacuous clause looks from the outside.
+    // `getEmbeddingConfig` parses `embedding_config` as JSON; any other key falls through to Ollama.
     mockDb.current!.prepare(
       `INSERT OR REPLACE INTO config (key, value) VALUES ('embedding_config', ?)`,
     ).run(JSON.stringify({ provider: 'openai', model: 'text-embedding-3-small', baseUrl: 'https://example.test/v1' }));
@@ -293,9 +231,7 @@ describe('§3 U16 — the caller\'s declared bound is what the embed path arms',
 
     const err = await generateEmbedding('some text', { timeoutMs: 120 }).catch((e: unknown) => e);
 
-    // And it is CLASSIFIED as the backend being absent, which is what routes it to the
-    // announce-once latch and leaves `memory/backfill.ts` to re-embed — the reason the row was
-    // never permanently lost and the un-honoured bound was the whole defect.
+    // Classified as backend-absent: the latch warns once, and backfill's drain re-embeds the row.
     expect(isEmbeddingBackendUnavailable(err), 'an abort is a backend-absent fact, not a silent drop')
       .toBe(true);
   }, 20_000);
