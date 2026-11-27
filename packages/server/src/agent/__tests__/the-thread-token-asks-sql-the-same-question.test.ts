@@ -1,4 +1,4 @@
-// The SQL matcher and its SQL twin answer one question: does this token identify a stored thread id?
+// The JS matcher and its SQL twin answer one question: does this token identify a stored thread id?
 // The tests check the two agree on every pair, pin each answer, and test the census pattern itself.
 
 import { describe, it, expect } from 'vitest';
