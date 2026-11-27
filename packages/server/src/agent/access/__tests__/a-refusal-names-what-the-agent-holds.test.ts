@@ -12,10 +12,6 @@ vi.mock('../../../db/connection.js', () => ({
   },
   closeDb: vi.fn(),
 }));
-// Nothing in this suite needs the runtime, so this mock keeps that module out of the worker.
-vi.mock('../../runtime.js', () => ({
-  getAgentRuntime: () => ({ handleMessage: async () => { /* no-op */ } }),
-}));
 // The real logger queues async file writes; the stub keeps those handles out of the worker.
 vi.mock('../../../logger.js', () => ({
   createLogger: () => ({ debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }),
