@@ -1,5 +1,4 @@
-// Distillation trigger: repeated task success distills into a draft technique, and techniques that keep
-// failing are flagged for retirement. Constraints:
+// Distillation trigger: repeated task success distills into a draft technique. Constraints:
 //  - outcome-gated: candidates come from the tracker's durable completion record, not conversation mining.
 //  - batched: one engine pass per dreaming cycle, at most one message to the Trainer and one to the primary.
 //  - draft-only: the turn that serves the batch may not publish or change a technique (`nightlyDraftsOnlyRefusal`).
@@ -22,9 +21,6 @@ const MAX_CANDIDATES_PER_CYCLE = 2;
 const SUCCESS_PATTERN_MIN_COMPLETIONS = 3;
 const PATTERN_LOOKBACK_DAYS = 7;
 const COVERED_SIMILARITY = 0.55;
-const RETIRE_MIN_USES = 5;
-const RETIRE_LOOKBACK_DAYS = 30;
-const RETIRE_MAX_SUCCESS_RATE = 0.4;
 
 interface CompletionGroup {
   normTitle: string;
@@ -87,49 +83,6 @@ async function isCoveredByExistingTechnique(group: CompletionGroup): Promise<boo
   }
 }
 
-interface RetireCandidate { id: string; name: string; uses: number; successRate: number }
-
-function findRetirementCandidates(): RetireCandidate[] {
-  const db = getDb();
-  const rows = db.prepare(`
-    SELECT t.id, t.name,
-           COUNT(u.id) AS uses,
-           AVG(COALESCE(u.success, 0)) AS success_rate
-    FROM techniques t
-    JOIN technique_usage u ON u.technique_id = t.id
-      AND u.used_at >= datetime('now', '-${RETIRE_LOOKBACK_DAYS} days')
-      AND u.success IS NOT NULL
-    WHERE t.state = 'published'
-    GROUP BY t.id
-    HAVING uses >= ${RETIRE_MIN_USES} AND success_rate < ${RETIRE_MAX_SUCCESS_RATE}
-  `).all() as Array<{ id: string; name: string; uses: number; success_rate: number }>;
-  return rows.map((r) => ({ id: r.id, name: r.name, uses: r.uses, successRate: r.success_rate }));
-}
-
-// Persist the retirement signal on the technique row: set retire_flagged_at on new candidates (the first
-// flag time is kept) and clear it on any flagged technique that is no longer a candidate. Returns the newly
-// flagged ones, the only ones the owner is told about. Retirement itself stays owner-manual.
-function persistRetirementFlags(candidates: RetireCandidate[]): RetireCandidate[] {
-  const db = getDb();
-  const flaggedIds = new Set(candidates.map((c) => c.id));
-
-  const setStmt = db.prepare(
-    "UPDATE techniques SET retire_flagged_at = datetime('now'), updated_at = datetime('now') WHERE id = ? AND retire_flagged_at IS NULL",
-  );
-  const fresh = candidates.filter((c) => setStmt.run(c.id).changes > 0);
-
-  const stillFlagged = db.prepare(
-    'SELECT id FROM techniques WHERE retire_flagged_at IS NOT NULL',
-  ).all() as Array<{ id: string }>;
-  const clearStmt = db.prepare(
-    "UPDATE techniques SET retire_flagged_at = NULL, updated_at = datetime('now') WHERE id = ?",
-  );
-  for (const row of stillFlagged) {
-    if (!flaggedIds.has(row.id)) clearStmt.run(row.id);
-  }
-  return fresh;
-}
-
 // Lessons the Dreamer wrote about techniques are candidates too. A lesson is fed once per write: the cursor is
 // the latest write time the Trainer's turn has taken up. The last batch is stamped so the next cycle can tell.
 const LESSONS_FED_KEY = 'trainer.lessons_fed_ms';
@@ -168,7 +121,7 @@ export function nightlyDraftsOnlyRefusal(agentId: string, verb: string): string 
 }
 
 // One engine pass per dreaming cycle; never spawns agents. At most one batched A2A to the Trainer (drafts)
-// and one agent notice (not A2A) to the primary (owner-approval relay and retirement flags).
+// and one agent notice (not A2A) to the primary (owner-approval relay).
 export async function runDistillationCycle(): Promise<void> {
   // Repeated success: draft candidates.
   const groups = findRepeatedSuccessGroups();
@@ -186,13 +139,9 @@ export async function runDistillationCycle(): Promise<void> {
     candidates.push(group);
   }
 
-  // Failing published techniques: retirement flags.
-  // Persisted every cycle, before the early return, so a cycle with no candidates still clears recovered ones.
-  const retireFlags = persistRetirementFlags(findRetirementCandidates());
-
   const lessons = unfedTechniqueLessons();
 
-  if (candidates.length === 0 && retireFlags.length === 0 && lessons.length === 0) {
+  if (candidates.length === 0 && lessons.length === 0) {
     logger.debug('distillation: nothing to do this cycle');
     return;
   }
@@ -254,42 +203,17 @@ export async function runDistillationCycle(): Promise<void> {
     }
   }
 
-  // The primary gets a brief heads-up only; the full enumeration goes to the Trainer's thread. The retirement
-  // half names the flagged techniques (capped, with an overflow count) and says nothing is auto-retired.
-  const RETIRE_NAME_CAP = 6;
-  if (candidates.length > 0 || retireFlags.length > 0) {
-    const lines: string[] = ['Nightly learning pass:'];
-    let hadBullet = false;
-    // The Trainer drafts on its own turn: say only that it was asked, and only if the batch reached it.
-    if (candidates.length > 0 && batchDelivered) {
-      lines.push(
-        `• Asked the Trainer to draft ${candidates.length} technique${candidates.length === 1 ? '' : 's'} from repeated task patterns (drafts stay inert until you promote them).`,
-      );
-      hadBullet = true;
-    }
-    if (retireFlags.length > 0) {
-      const named = retireFlags
-        .slice(0, RETIRE_NAME_CAP)
-        .map((r) => `   - "${r.name}": ${r.uses} uses, ${Math.round(r.successRate * 100)}% success`)
-        .join('\n');
-      const overflow = retireFlags.length > RETIRE_NAME_CAP
-        ? `\n   - …and ${retireFlags.length - RETIRE_NAME_CAP} more`
-        : '';
-      lines.push(
-        `• Flagged ${retireFlags.length} published technique${retireFlags.length === 1 ? '' : 's'} for you to review (low success rate lately). ` +
-        `These are suggestions only, nothing was auto-retired:\n${named}${overflow}`,
-      );
-      hadBullet = true;
-    }
-    lines.push('Want me to promote any drafts or archive any flagged ones? Say the word; otherwise nothing changes.');
-    // Nothing drafted and nothing flagged: post nothing.
-    if (!hadBullet) return;
+  // The primary gets a brief heads-up only; the full enumeration goes to the Trainer's thread. The Trainer drafts on its
+  // own turn: say only that it was asked, and only if the batch reached it.
+  if (candidates.length > 0 && batchDelivered) {
     postAgentNotice({
       toAgentId: getPrimaryAgentId(),
       fromName: 'Learning loop',
       selfIntro: false,
       intent: 'learning_loop',
-      brief: lines.join('\n'),
+      brief: ['Nightly learning pass:',
+        `• Asked the Trainer to draft ${candidates.length} technique${candidates.length === 1 ? '' : 's'} from repeated task patterns (drafts stay inert until you promote them).`,
+        'Want me to promote any drafts? Say the word; otherwise nothing changes.'].join('\n'),
     });
   }
 }
