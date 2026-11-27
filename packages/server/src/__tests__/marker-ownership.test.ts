@@ -25,7 +25,7 @@ const MARKERS: Marker[] = [
     name: 'the silent-turn close marker',
     owner: OWNER,
     exports: ['NO_REPLY_CLOSED_MARKER', 'isNoReplyClosedMarker'],
-    // The marker appears with both comma and dash forms, so the pattern must match both.
+    // Matches the comma and the dash spelling, so a copy in either form is caught.
     pattern: /Agent ended turn without replying\s*[,—]/,
     allow: {},
   },
