@@ -55,8 +55,7 @@ export interface CallSessionInit {
   fromNumber: string;
   toNumber: string;
   send: (msg: string) => void;  // JSON string sender on the WS
-  // Phone-mode context: disclosures are owner policy, and purpose comes from the outbound `voice_call` args.
-  disclosuresRequired?: string[];
+  // The call's purpose, from the outbound voice_call args.
   purpose?: string;
 }
 
@@ -119,8 +118,7 @@ export class CallSession {
   // Running transcript stitched at the end into twilio_call_log.transcript.
   private transcript: Array<{ at: string; speaker: 'caller' | 'agent'; text: string }> = [];
 
-  // Phone-mode call context, set at construct time (inbound: defaults; outbound: from voice_call args).
-  disclosuresRequired: string[] = [];
+  // The call's purpose, set at construct time from the outbound voice_call args.
   purpose: string | null = null;
 
   // Soft hangup window: voice_call_end sets this timer instead of disconnecting at once, so the closing
@@ -135,7 +133,6 @@ export class CallSession {
     this.fromNumber = init.fromNumber;
     this.toNumber = init.toNumber;
     this.send = init.send;
-    this.disclosuresRequired = init.disclosuresRequired ?? [];
     this.purpose = init.purpose ?? null;
     this.logRowId = uuidv4();
     this.agentId = getPrimaryAgentId();
@@ -379,14 +376,13 @@ export class CallSession {
     // the opposite side from the badge.
     const trailerToNumber =
       this.direction === 'outbound' ? this.fromNumber : this.toNumber;
-    // Phone-mode context lines, parsed by the prompt assembler (inbound/outbound and disclosure branches);
+    // Phone-mode context lines, parsed by the prompt assembler (inbound or outbound, their name, the purpose);
     // hidden from the user bubble in non-wordy mode along with the SID/To trailer.
     const callbackNumber = this.direction === 'outbound' ? this.fromNumber : this.toNumber;
     const trailer =
       `Call SID: ${this.callSid}\n` +
       `To: ${trailerToNumber}\n` +
       `Direction: ${this.direction}\n` +
-      `Disclosures: ${this.disclosuresRequired.join(',')}\n` +
       `Their Name: ${otherPartyName ?? ''}\n` +
       `Purpose: ${this.purpose ?? ''}\n` +
       `Callback: ${callbackNumber}`;
