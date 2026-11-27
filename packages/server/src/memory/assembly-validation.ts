@@ -434,8 +434,8 @@ export async function validateAtProviderBoundary(
     toolPayloadTokens: input.toolsSent === false ? 0 : await measureAgentToolPayloadTokens(input.agentId),
     maxOutputTokens: input.dialOutputTokens ?? input.maxOutputTokens,
   });
-  // The comparable budget is the assembler's own remaining budget (its allowance minus the system prompt), so a
-  // divergence means the array grew after the allocator decided.
+  // The budget of the model this dial is sent to (its window's allowance minus the system prompt), not the
+  // assembler's: the assembler sizes to the agent's turn window, this asks whether the array fits where it goes.
   const budgetTokens = Math.max(0, policy.assemblyBudgetTokens - estimateTokens(input.systemPrompt));
 
   const opts: ValidateOptions = { budgetTokens, laneIds: input.laneIds, agentId: input.agentId };
