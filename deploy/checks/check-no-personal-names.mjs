@@ -116,7 +116,8 @@ const ROSTER_EXEMPT_FILES = new Map([
   ['deploy/checks/fixture-names.json', 'the registry of coined stand-in names'],
 ]);
 
-// The one corpus exemption: between two sentinels, every half skips its fixture table; built from pieces.
+// The one corpus exemption: every half skips the lines between two sentinels. The sentinels are
+// built from pieces: written whole, each literal would itself match the sentinel it searches for.
 const CORPUS_FENCE = {
   file: 'deploy/checks/check-no-personal-names.mjs',
   open: 'BEGIN NAMES-GATE' + ' TEST CORPUS',
@@ -379,8 +380,6 @@ function stripComments(text) {
   return out;
 }
 
-/** `codeText` is the text with comments removed: the scan runs line by line, and block-comment
- *  inner lines carry no opener to strip from. */
 // Real names are held only as SHA-256 hashes of lowercased word-tokens, from an untracked list
 // (a `--hash` run adds an entry). If it is absent, the other rules run and the gate says so.
 function hashListCandidates() {
@@ -417,6 +416,8 @@ function hashedNameHits(line, hashes = REAL_NAME_HASHES) {
   return out;
 }
 
+/** `codeText` is the text with comments removed: the scan runs line by line, and block-comment
+ *  inner lines carry no opener to strip from. */
 function runPatterns(text, codeText) {
   const hits = [];
   for (const p of PATTERNS) {
