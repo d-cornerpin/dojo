@@ -46,7 +46,8 @@ db_read() {
 
 # THE one way a database is put in place: copied beside it, then renamed over it, so a kill never leaves a cut file.
 place_db() {
-    cp -f "$1" "$DB.placing" && rm -f "$DB-wal" "$DB-shm" && mv -f "$DB.placing" "$DB"
+    cp -f "$1" "$DB.placing" || { rm -f "$DB.placing"; return 2; }   # 2: failed before anything was touched
+    rm -f "$DB-wal" "$DB-shm" && mv -f "$DB.placing" "$DB"
 }
 rm -f "$DB.placing"
 
@@ -324,7 +325,12 @@ put_back() {
     exit 1
 }
 trap put_back TERM INT HUP
-place_db "$FROM" || put_back
+place_db "$FROM"; placed=$?
+if [ "$placed" = 2 ]; then
+    echo "REFUSING: the backup could not be copied beside your database (is the disk full?). Nothing has been changed."
+    exit 1
+fi
+[ "$placed" = 0 ] || put_back
 # A manual backup.sh copy may have kept its own tail; bring it along if it is there.
 if [ -f "$FROM-wal" ]; then cp -f "$FROM-wal" "$DB-wal" 2>/dev/null; fi
 trap - TERM INT HUP
