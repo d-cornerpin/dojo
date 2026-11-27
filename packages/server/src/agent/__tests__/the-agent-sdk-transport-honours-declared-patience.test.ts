@@ -136,7 +136,8 @@ const REAL_SETTLE_BUDGET_MS = 30_000;
 const realSetTimeout = globalThis.setTimeout;
 const waitRealMs = (ms: number): Promise<void> => new Promise<void>((resolve) => { realSetTimeout(resolve, ms); });
 
-/** Advance the fake clock in steps, stopping early once `done` is true. */
+/** Advance the fake clock in steps, stopping early once `done` is true: the timer is armed
+ *  partway through callModel's chain, so only a later step can find it. */
 async function sweepFakeClock(done: () => boolean, totalMs: number, stepMs: number): Promise<void> {
   for (let elapsed = 0; elapsed < totalMs && !done(); elapsed += stepMs) {
     await vi.advanceTimersByTimeAsync(stepMs);
