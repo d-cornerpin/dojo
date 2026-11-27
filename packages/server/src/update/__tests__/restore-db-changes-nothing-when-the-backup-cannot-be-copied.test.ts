@@ -78,6 +78,7 @@ describe('restore-db.sh when the backup cannot be copied in', () => {
     expect(out).not.toContain('COULD NOT PUT IT BACK');
     expect(fs.existsSync(wal), 'the database\'s own tail is left beside it').toBe(true);
     expect(fs.existsSync(path.join(home, '.dojo', 'data', 'dojo.db.placing'))).toBe(false);
+    expect(fs.readdirSync(path.join(home, '.dojo', 'data', 'backups')), 'no copy of an untouched database is left').toEqual(['dojo-pre-a.db']);
     expect(liveMarker()).toBe('current');
   });
 
