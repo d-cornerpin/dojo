@@ -19,7 +19,7 @@ import { recordServingTurnByRowid } from '../memory/message-store.js';
 // Imported from the leaf: `NOT_A_START_ACK` reads it at module scope, and `message-store` reaches this
 // file through its own graph, so importing it from there could read it before it is initialized.
 import { START_ACK_ORIGIN_INTENT } from '../memory/origin-intents.js';
-import { afterCommit } from '../db/unit.js';
+import { afterCommit, withUnit } from '../db/unit.js';
 import { relayPiecesWhole } from '../agent/a2a-transport.js';
 import { broadcast } from '../gateway/ws.js';
 import { announceAgentLiveWork, serveLater } from '../agent/v2/serve-later.js';
@@ -348,15 +348,18 @@ function standDownReServe(
     + 'NOT closed: it is held OWED and stays in front of the agent, but the drain will stop '
     + 'serving the same question into the same silence';
   if (ask.state === 'blocked') return out('held', 'already held: the re-serve ladder is spent');
-  const r = transition(ask.id, {
-    to: 'blocked', by: 'agent', actorId, expectedState: ask.state, reason,
+  // The hold and its relay or card are one unit: a stop of the Dojo keeps both or neither.
+  const r = withUnit(() => {
+    const t = transition(ask.id, { to: 'blocked', by: 'agent', actorId, expectedState: ask.state, reason });
+    if (t.kind !== 'applied') return t;
+    // A helper's answer is owed: the Dojo sends the pieces itself, once, instead of the card; to a peer box, never to a mail sender.
+    if ((joinState(ask.id)?.landed ?? 0) > 0 && (ctx.peerBox || !ctx.silenceAllowed)) {
+      const putBack = newestPutBack(ask.id);
+      relayPiecesWhole(ask.id, putBack?.kind ?? 'compile', putBack?.evidence ?? null);
+    } else if (!ctx.silenceAllowed) tellOwnerStoodDown(ask, ctx.turnNumber, spent + 1, atBound, cause === 'silence' && ctx.forcedEmpty ? 'asked' : cause);
+    return t;
   });
   if (r.kind !== 'applied') return out('unchanged', `stand-down refused: ${r.kind}`);
-  // A helper's answer is owed: the Dojo sends the pieces itself, once, instead of the card; to a peer box, never to a mail sender.
-  if ((joinState(ask.id)?.landed ?? 0) > 0 && (ctx.peerBox || !ctx.silenceAllowed)) {
-    const putBack = newestPutBack(ask.id);
-    relayPiecesWhole(ask.id, putBack?.kind ?? 'compile', putBack?.evidence ?? null);
-  } else if (!ctx.silenceAllowed) tellOwnerStoodDown(ask, ctx.turnNumber, spent + 1, atBound, cause === 'silence' && ctx.forcedEmpty ? 'asked' : cause);
   // `warn`: the bound working, not a fault, but a person is unanswered; never quieter than `reServesSpent`'s fault path.
   logger.warn('ask re-serve bound reached: the agent did not answer within its serve budget, so the ask is now HELD owed and will stop being re-served', {
     agentId: ask.agent_id, workId: ask.id, serves: spent + 1, bound: MAX_ASK_RE_SERVES + 1,
