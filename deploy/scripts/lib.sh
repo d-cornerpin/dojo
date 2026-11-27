@@ -55,3 +55,10 @@ service_loaded() {
     listing="$(launchctl list 2>/dev/null)"
     grep -Eq "(^|[[:space:]])com\.dojo\.$1\$" <<<"$listing"
 }
+
+# The pid launchd lists for a running service, by the same exact name; empty when not loaded or not running.
+service_pid() {
+    local listing
+    listing="$(launchctl list 2>/dev/null)"
+    awk -v label="com.dojo.$1" '$3 == label && $1 != "-" { print $1 }' <<<"$listing"
+}

@@ -175,13 +175,6 @@ describe('SWEEP CORE-2 item 2 — the Healer\'s deterministic tier is unchanged 
     ).run(status, id);
   };
 
-  it('STUCK_AGENT unfreezes immediately — no cooldown, that is the point of it', () => {
-    agedTo(INJURED, 'working', 20);
-    const res = runAutoFixes('diag-stuck', [item('STUCK_AGENT', INJURED)]);
-    expect(res.fixCount).toBe(1);
-    expect(statusOf(INJURED)).toBe('idle');
-  });
-
   it('AGENT_ERROR keeps its 30-minute cooldown, both directions; AGENT_PAUSED is never restarted', () => {
     agedTo(INJURED, 'error', 5);
     expect(runAutoFixes('err-early', [item('AGENT_ERROR', INJURED)]).fixCount).toBe(0);
@@ -196,12 +189,12 @@ describe('SWEEP CORE-2 item 2 — the Healer\'s deterministic tier is unchanged 
   });
 
   it('every applied fix still leaves its healer_actions row — the Vitals panel reads it', () => {
-    agedTo(INJURED, 'working', 20);
-    runAutoFixes('diag-audit', [item('STUCK_AGENT', INJURED)]);
+    agedTo(INJURED, 'error', 45);
+    runAutoFixes('diag-audit', [item('AGENT_ERROR', INJURED)]);
     const row = mockDb.current!.prepare(
       "SELECT category, result, agent_id FROM healer_actions WHERE diagnostic_id = 'diag-audit'",
     ).get() as { category: string; result: string; agent_id: string } | undefined;
-    expect(row).toEqual({ category: 'STUCK_AGENT', result: 'success', agent_id: INJURED });
+    expect(row).toEqual({ category: 'AGENT_ERROR', result: 'success', agent_id: INJURED });
   });
 
   it('approval routing still fails closed on all three arms', () => {

@@ -39,7 +39,7 @@ describe('an upgraded box keeps every standing owner card', () => {
       'signin:google:g-1': 'The Google sign-in expired.',
       [`broken:${MAIN}`]: 'It stopped: the key was refused.',
       [`silent:${MAIN}`]: 'It has been quiet past its window.',
-      [`paused:${SENSEI}`]: `${SENSEI} has been paused after repeated errors. Open the Vitals page to investigate, or resume it from its detail page.`,
+      [`paused:${SENSEI}`]: `${SENSEI} has been paused after repeated errors. Open the Vitals page to investigate, or open its chat and press Reset in the orb menu.`,
       'balance:openrouter_threshold_alerted': 'The balance is at its warning line.',
       'memory-low': 'Critical: System memory below 512MB. Terminate idle sub-agents.',
       'watcher:gmail:g-2': 'Gmail watching has been failing.',

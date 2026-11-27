@@ -1202,7 +1202,7 @@ export const toolDefinitions: ToolDefinition[] = [
     input_schema: {
       type: 'object',
       properties: {
-        category: { type: 'string', description: 'Category code (e.g., STUCK_AGENT, ORPHANED_TASK)' },
+        category: { type: 'string', description: 'Category code (e.g., AGENT_ERROR, AGENT_PAUSED)' },
         description: { type: 'string', description: 'What was done, in plain language' },
         agent_id: { type: 'string', description: 'Which agent was affected (if applicable)' },
         result: { type: 'string', enum: ['success', 'failed', 'partial'], description: 'Outcome of the fix' },
@@ -1229,7 +1229,7 @@ export const toolDefinitions: ToolDefinition[] = [
         severity: { type: 'string', enum: ['critical', 'warning', 'info'], description: 'How urgent is this?' },
         category: { type: 'string', description: 'Category (model_switch, config_change, permission_grant, etc.)' },
         agent_id: { type: 'string', description: 'Which agent this concerns (if applicable). Required if the proposal targets a specific agent. This is how the stale-proposal sweep knows the proposal is still relevant, so always include it when the fix is about one agent.' },
-        diagnostic_code: { type: 'string', description: 'The diagnostic CODE of the anomaly this proposal addresses, exactly as it appears in the diagnostic (e.g. AGENT_PAUSED, TRACKER_STALE, STUCK_AGENT, BUDGET_HIGH). Supply it when the fix responds to a specific diagnostic finding. It is how a future cycle knows the underlying issue has (or has not) cleared, without it, and without an agent_id, the proposal can only be closed by an age cap. If you leave it blank but set agent_id, the engine will fill it from the current diagnostic when it can.' },
+        diagnostic_code: { type: 'string', description: 'The diagnostic CODE of the anomaly this proposal addresses, exactly as it appears in the diagnostic (e.g. AGENT_PAUSED, TRACKER_STALE, AGENT_ERROR, BUDGET_HIGH). Supply it when the fix responds to a specific diagnostic finding. It is how a future cycle knows the underlying issue has (or has not) cleared, without it, and without an agent_id, the proposal can only be closed by an age cap. If you leave it blank but set agent_id, the engine will fill it from the current diagnostic when it can.' },
       },
       required: ['title', 'description', 'proposed_fix', 'evidence', 'confidence', 'severity', 'category'],
     },
@@ -1786,7 +1786,7 @@ export const toolDefinitions: ToolDefinition[] = [
   // ── Audio Transcription Tool ──
   {
     name: 'transcribe_audio',
-    description: 'Convert speech in an audio file to text. Pass ONE of: attachment_id (the fileId from a recent chat attachment, preferred when the user just shared the file), path (an absolute local path inside ~/.dojo/uploads/), or url (https only). Common input formats: mp3, wav, m4a, opus, webm, ogg, aac. Returns the transcribed text inline (no new attachment is created). The platform posts a short acknowledgment automatically; you do not need to announce that you are transcribing.',
+    description: 'Convert speech in an audio file to text. Pass ONE of: attachment_id (the fileId from a recent chat attachment, preferred when the user just shared the file), path (an absolute local path inside ~/.dojo/uploads/), or url (https only). Common input formats: mp3, wav, m4a, opus, webm, ogg, aac. Returns the transcribed text inline (no new attachment is created). The call posts nothing to the chat itself; the words come back to you as this tool\'s result.',
     // `attachment_id` names its file INDIRECTLY, so `via` declares the
     // indirection and the gate loop resolves it with the handler's own reader;
     // a stale id resolves to nothing, grants nothing. Every source is
@@ -2692,7 +2692,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'set_channel',
-    description: 'Turn a communication channel on or off on the user\'s behalf ("turn on the iMessage bridge", "disable SMS", "enable Twilio voice calls"). This is something you DO for the user with this tool, do NOT tell them to go flip it in the dashboard themselves; that is exactly what this tool is for. Channels: imessage (the iMessage bridge, needs a bridge recipient already configured in Settings → Channels), twilio (the Twilio integration master switch, needs Twilio credentials configured), sms (Twilio text messaging), voice_calls (Twilio phone calls). If a prerequisite is missing it tells you what to set up first rather than half-enabling a broken channel. To add someone to a channel\'s allowed-sender list, use add_safe_sender instead.',
+    description: 'Turn a communication channel on or off on the user\'s behalf ("turn on the iMessage bridge", "disable SMS", "enable Twilio voice calls"). This is something you DO for the user with this tool, do NOT tell them to go flip it in the dashboard themselves; that is exactly what this tool is for. Channels: imessage (the iMessage bridge, needs the owner starred on the Approved list in Settings → Channels), twilio (the Twilio integration master switch, needs Twilio credentials configured), sms (Twilio text messaging), voice_calls (Twilio phone calls). If a prerequisite is missing it tells you what to set up first rather than half-enabling a broken channel. To add someone to a channel\'s allowed-sender list, use add_safe_sender instead.',
     effects: [],
     input_schema: {
       type: 'object',

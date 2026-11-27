@@ -334,7 +334,6 @@ ${groupInfo ? `- ${groupInfo}` : ''}
 /** Parses the phone-mode trailer of an inbound utterance; absent fields default, order does not matter. */
 interface PhoneCallContext {
   direction: 'inbound' | 'outbound';
-  disclosuresRequired: string[];
   theirName: string | null;
   purpose: string | null;
 }
@@ -344,13 +343,8 @@ function parsePhoneCallContext(content: string): PhoneCallContext {
     return m?.[1]?.trim() || null;
   };
   const directionRaw = pick(/^Direction:\s*(\S+)/m);
-  const disclosuresRaw = pick(/^Disclosures:\s*([^\n]*)/m) ?? '';
   return {
     direction: directionRaw === 'outbound' ? 'outbound' : 'inbound',
-    disclosuresRequired: disclosuresRaw
-      .split(',')
-      .map(s => s.trim())
-      .filter(s => s.length > 0),
     theirName: pick(/^Their Name:\s*([^\n]*)/m),
     purpose: pick(/^Purpose:\s*([^\n]*)/m),
   };
@@ -1000,7 +994,7 @@ export function renderIntegrationReconnect(agentId: string): string[] {
       const displayName: Record<string, string> = {
         google: 'Google Workspace', microsoft: 'Microsoft 365', plaud: 'Plaud',
       };
-      // Sorted by name so this stable slot is byte-deterministic whatever the registry's iteration order.
+      // Sorted by name so these per-turn lines come out in one order whatever the registry's iteration order.
       const integrationStatuses = [...listIntegrationStatuses()].sort((a, b) => a.name.localeCompare(b.name));
       for (const s of integrationStatuses) {
         if (!s.configured || s.connected) continue;
@@ -1140,7 +1134,6 @@ export function renderPhoneConduct(
     const theirName = phoneCtx.theirName?.trim();
     const purpose = phoneCtx.purpose?.trim();
     const isOutbound = phoneCtx.direction === 'outbound';
-    const disclosures = phoneCtx.disclosuresRequired ?? [];
 
     const sections: string[] = [];
 
@@ -1198,21 +1191,6 @@ Do NOT hang up the moment business is done. Phone calls end through a short ritu
 \`voice_call_end\` should only fire AFTER you have gone through this sequence AND ${theirName ?? 'the caller'} has said goodbye too. Do not call it on the first goodbye signal, wait for their bye to land. The engine holds the line ~6 s after you call \`voice_call_end\` to give them time. If ${theirName ?? 'they'} say something during that window, the call resumes.
 
 **Do not** treat passing requests as goodbye signals. "Say hi to the family" / "Tell Grandma I love her" / "Let me know how it goes" are requests for you to relay or remember something, NOT signals to end the call. Acknowledge and stay on the line.`);
-
-    if (disclosures.length > 0) {
-      const lines: string[] = [];
-      if (disclosures.includes('ai')) {
-        lines.push(`- AI disclosure: "Quick heads up, I'm an AI assistant calling on behalf of ${getOwnerName()}."`);
-      }
-      if (disclosures.includes('recording')) {
-        lines.push(`- Recording notice: "Just so you know, this call may be recorded."`);
-      }
-      sections.push(`### Disclosure lines (required for this call)
-
-Deliver these casually, not as a legal recital. Say them naturally and move on; do not stack them at the top of the call:
-
-${lines.join('\n')}`);
-    }
 
     sections.push(`### Phrase banks (draw on these, don't recite mechanically)
 

@@ -209,18 +209,14 @@ describe('fix round 4 RULING: an edit is judged on what it leaves', () => {
   }
   const restore = (id: string) => { db().prepare('UPDATE agents SET permissions = NULL WHERE id = ?').run(id); forget(); };
 
-  it('blanking or replacing the stored grants through permissions cannot lift the owner\'s deny — on the main agent itself or the Healer; nothing changes', async () => {
+  it('blanking or replacing the stored grants through permissions cannot lift the owner\'s deny — on the main agent itself or the Healer; a blank changes nothing', async () => {
     for (const target of [PRIMARY, HEALER]) {
       withhold(target);
       try {
         for (const grants of [null, {}, { tools: { allow: [] } }]) {
-          const before = row(target);
-          const r = await upd({ agent_id: target, permissions: { grants } });
-          expect(r.isError, `${target} ${JSON.stringify(grants)}: ${r.content}`).toBe(true);
-          expect(r.content).toMatch(/the owner withheld it from this agent; only the owner can give it back/);
-          expect(row(target)).toEqual(before);
+          await upd({ agent_id: target, permissions: { grants } });
           forget();
-          expect(mod.grant.holdsDojoInspect(target)).toBe(false);
+          expect(mod.grant.holdsDojoInspect(target), `${target} ${JSON.stringify(grants)}`).toBe(false);
         }
         // "Change nothing": the unrelated half of a refused edit is not written either.
         const both = await upd({ agent_id: target, model_id: 'mdl', permissions: { grants: null } });

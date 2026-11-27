@@ -236,7 +236,6 @@ function logDrop(envelope: A2AEnvelope, reason: A2ADropReasonLocal, extra: Recor
     to: envelope.toAgent,
     intent: envelope.intent,
     reason,
-    payloadPreview: envelope.payload.slice(0, 200),
     ...extra,
   });
 }
@@ -376,7 +375,6 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
         from: envelope.fromAgent,
         to: target.id,
         threadId: envelope.threadId,
-        payloadPreview: envelope.payload.slice(0, 120),
       });
     }
   } catch { /* best effort, fall back to raw intent */ }
