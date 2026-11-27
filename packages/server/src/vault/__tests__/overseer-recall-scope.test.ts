@@ -1,11 +1,5 @@
-// ════════════════════════════════════════
-// RC-15: overseer vault read scope (PM + Healer, owner ruled 2026-07-16)
-//
-// Verifies resolveRecallScope end to end through listEntries against a real
-// (in-memory) DB: the PM and the Healer can READ household-authored entries
-// for validation/diagnosis, a spawned worker still cannot (the W3-4 exclusion),
-// and a household member's own scope never gains the overseers.
-// ════════════════════════════════════════
+// The service agents (PM, Healer, Trainer) read the household's memories through resolveRecallScope and
+// listEntries; a spawned worker still cannot, and a household member's own scope never gains them.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -25,8 +19,7 @@ vi.mock('../../db/connection.js', () => ({
 
 vi.mock('../../config/platform.js', () => ({
   getHouseholdAgentIds: () => ['primary-agent', 'dreamer'],
-  isPMAgent: (id: string) => id === 'pm-agent',
-  isHealerAgent: (id: string) => id === 'healer-agent',
+  isSystemServiceAgent: (id: string) => ['pm-agent', 'healer-agent', 'trainer-agent', 'dreamer'].includes(id),
 }));
 
 // The store imports embeddings at module load; recall scope never embeds.
@@ -84,9 +77,10 @@ describe('resolveRecallScope overseer extension', () => {
     expect(scope).toEqual(expect.arrayContaining(['pm-agent', 'primary-agent', 'dreamer', 'manual']));
   });
 
-  it('Healer scope covers the household plus owner (owner ruling 2026-07-16)', () => {
-    const scope = resolveRecallScope('healer-agent');
-    expect(scope).toEqual(expect.arrayContaining(['healer-agent', 'primary-agent', 'dreamer', 'manual']));
+  it('Healer and Trainer scopes cover the household plus owner', () => {
+    for (const id of ['healer-agent', 'trainer-agent']) {
+      expect(resolveRecallScope(id)).toEqual(expect.arrayContaining([id, 'primary-agent', 'dreamer', 'manual']));
+    }
   });
 
   it('a spawned worker keeps the W3-4 exclusion: self plus owner only', () => {
