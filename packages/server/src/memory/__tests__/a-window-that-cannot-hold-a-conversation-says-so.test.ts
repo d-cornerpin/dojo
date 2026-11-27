@@ -43,7 +43,6 @@ describe('a window that cannot hold a conversation says so', () => {
     expect(() => assertSystemPromptFits(SYSTEM_PROMPT_TOKENS, HEALTHY_POLICY)).not.toThrow();
   });
 
-  // the starved state broadcasts a card once and marks the agent as starved
   it('cards the person on the starved state', () => {
     expect(reportStarvedWindow(AGENT, SYSTEM_PROMPT_TOKENS, STARVED_POLICY), 'this call is the one that carded').toBe(true);
     expect(sent).toHaveLength(1);
@@ -94,7 +93,6 @@ describe('a window that cannot hold a conversation says so', () => {
     expect(windowIsStarved('never-starved')).toBe(false);
   });
 
-  // the card's words name repairs the person can actually make
   it('names the two repairs the person actually owns', () => {
     const text = starvedWindowCardText(STARVED_POLICY);
     expect(text, 'a shorter tool list').toMatch(/shorter tool list/);
@@ -135,7 +133,6 @@ describe('a window that cannot hold a conversation says so', () => {
       .toMatch(/the system prompt's size/);
   });
 
-  // the card is additive to the refusal, which keeps throwing on the starved state
   it('the engine still REFUSES — a card instead of a refusal would be the worse outcome', () => {
     expect(() => assertSystemPromptFits(SYSTEM_PROMPT_TOKENS, STARVED_POLICY)).toThrow(SystemPromptTooLargeError);
     const err = new SystemPromptTooLargeError(SYSTEM_PROMPT_TOKENS, STARVED_POLICY);
