@@ -15,6 +15,7 @@ import {
   resolveCommandArg, resolveUrlArg, resolveFixedHost,
   grantFor, type Verdict,
 } from '../brokers/index.js';
+import { deny } from '../brokers/types.js';
 import { EFFECT_FROM_ARGS, EFFECT_FROM_FIXED, type EffectKind } from './types.js';
 import {
   mayUseChannel, holdsCredentialGrant,
@@ -57,10 +58,6 @@ function skip(gate: ToolGate): GateOutcome {
   return { gate, verdict: allowed, resource: null, errorCode: null, auditAs: '' };
 }
 
-function denied(rule: string, reason: string, blockedMessage: string | null = null): Verdict {
-  return { allowed: false, rule, reason, blockedMessage };
-}
-
 /** Resource source for a declared effect: `args.<dotted>` walks the argument
  *  object, `fixed:<host>` is a constant; `derived:*` cannot resolve before the
  *  handler runs, so it is never a gate. */
@@ -86,7 +83,7 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
     case 'fs': {
       for (const [resolved, effect] of gate.effects.flatMap((e) => callerPaths(e, args).map((r) => [r, e] as const))) {
         // Present but not a string: refused, never coerced.
-        if (!resolved.ok) return { gate, verdict: denied('arg-not-a-string', resolved.reason), resource: null, errorCode: 'PERMISSION_DENIED', auditAs: name };
+        if (!resolved.ok) return { gate, verdict: deny('arg-not-a-string', resolved.reason), resource: null, errorCode: 'PERMISSION_DENIED', auditAs: name };
         const verdict = authorizeFs(grantFor(agentId), gate.effect, resolved.value, effect.leaves ? 'share' : 'tool', name);
         if (!verdict.allowed) return { gate, verdict, resource: resolved.value.lexical, errorCode: 'PERMISSION_DENIED', auditAs: name };
       }
@@ -119,7 +116,7 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
       const resolved = resolveCommandArg(raw);
       if (!resolved.ok) {
         if (resolved.code === 'not_present') return skip(gate);
-        return { gate, verdict: denied('arg-not-a-string', resolved.reason), resource: null, errorCode: 'PERMISSION_DENIED', auditAs: name };
+        return { gate, verdict: deny('arg-not-a-string', resolved.reason), resource: null, errorCode: 'PERMISSION_DENIED', auditAs: name };
       }
       return {
         gate,
@@ -154,7 +151,7 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
         // An unparseable url is not a permission refusal: bare `isError`, no audit row.
         return {
           gate,
-          verdict: denied('invalid-url', resolved.reason, `Invalid URL: ${String(raw)}`),
+          verdict: deny('invalid-url', resolved.reason, `Invalid URL: ${String(raw)}`),
           resource: null,
           errorCode: null,
           auditAs: name,
@@ -178,7 +175,7 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
         ? skip(gate)
         : {
             gate,
-            verdict: denied(`primary-only:${name}`, `${name} is restricted to the primary agent only`, gate.message),
+            verdict: deny(`primary-only:${name}`, `${name} is restricted to the primary agent only`, gate.message),
             resource: null,
             // Keep per-row: row 9 refuses with no code, rows 7 and 13 with PERMISSION_DENIED.
             errorCode: gate.row === '9' ? null : 'PERMISSION_DENIED',
@@ -192,7 +189,7 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
         ? skip(gate)
         : {
             gate,
-            verdict: denied(`channel:${gate.channel}`, `${name} is restricted to the primary agent only`, gate.message),
+            verdict: deny(`channel:${gate.channel}`, `${name} is restricted to the primary agent only`, gate.message),
             resource: gate.channel,
             errorCode: 'PERMISSION_DENIED',
             auditAs: name,
@@ -204,7 +201,7 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
     case 'credential':
       return holdsCredentialGrant(agentId) ? skip(gate) : {
         gate,
-        verdict: denied(
+        verdict: deny(
           'credential-not-granted',
           'this agent has no access to stored credentials',
           'Permission denied: this agent does not have access to stored credentials. The request was not performed. Ask the primary agent to grant it if this needs to happen.',
@@ -223,7 +220,7 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
       const named = labels.length === 1 ? `"${labels[0]}"` : labels.map((l) => `"${l}"`).join(' or ');
       return {
         gate,
-        verdict: denied(
+        verdict: deny(
           `category-not-granted:${labels[0]}`,
           `${name} is in the ${named} tool group, which is not in this agent's grants`,
           `Permission denied: ${name} is in the ${named} tool group, which is not in this agent's grants.`
@@ -241,7 +238,7 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
         ? skip(gate)
         : {
             gate,
-            verdict: denied(
+            verdict: deny(
               'primary-or-healer:reset_session',
               'reset_session is restricted to the primary agent and the Healer',
               'Permission denied: reset_session is reserved for the primary agent and the platform Healer. The request was not performed.',
@@ -253,7 +250,7 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
 
     case 'inspect_grant':
       return holdsDojoInspect(agentId) ? skip(gate) : {
-        gate, verdict: denied('inspect-grant:dojo_inspect', 'dojo_inspect is held by the main agent, the Healer and agents whose grant names it', DOJO_INSPECT_REFUSAL),
+        gate, verdict: deny('inspect-grant:dojo_inspect', 'dojo_inspect is held by the main agent, the Healer and agents whose grant names it', DOJO_INSPECT_REFUSAL),
         resource: null, errorCode: 'PERMISSION_DENIED', auditAs: name,
       };
 
@@ -262,7 +259,7 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
         ? skip(gate)
         : {
             gate,
-            verdict: denied(
+            verdict: deny(
               `pm-only:${gate.operation}`,
               `${gate.operation} is restricted to the PM agent and the main agent`,
               `Permission denied: only the PM agent and the main agent can call ${gate.operation}. If you think the engine or PM got it wrong, tell the PM why with send_to_agent(agent="${getPMAgentId()}", ...) instead.`,
@@ -281,7 +278,7 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
       const verb = gate.entity === 'agent' ? 'kill' : 'delete';
       return {
         gate,
-        verdict: denied(
+        verdict: deny(
           `creator-only:${gate.entity}`,
           `not the creator (created_by=${target.createdBy})`,
           `You can only ${gate.entity === 'agent' ? 'dismiss' : 'delete'} ${noun}. "${target.label}" was created by ${byUser ? 'the user' : 'a different agent'}, so it is not yours to ${verb}. ${byUser ? 'The user dismisses it from the dashboard.' : 'Ask its creator, or the user can dismiss it from the dashboard.'}`,

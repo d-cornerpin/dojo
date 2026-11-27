@@ -108,8 +108,8 @@ function fixErrorAgent(item: DiagnosticItem): AutoFixResult {
 
   // Only reset error agents that have been in error state for >30 minutes
   const db = getDb();
-  const agent = db.prepare('SELECT updated_at FROM agents WHERE id = ?').get(item.agentId) as { updated_at: string } | undefined;
-  if (!agent) return { applied: false, description: '' };
+  const agent = db.prepare('SELECT status, updated_at FROM agents WHERE id = ?').get(item.agentId) as { status: string; updated_at: string } | undefined;
+  if (!agent || agent.status !== 'error') return { applied: false, description: '' };   // read in the step that writes idle
 
   const errorMs = Date.now() - new Date(agent.updated_at.includes('Z') ? agent.updated_at : agent.updated_at + 'Z').getTime();
   if (errorMs < ERROR_COOLDOWN_MS) {

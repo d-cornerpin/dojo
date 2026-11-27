@@ -59,7 +59,7 @@ export async function runNoReply(
     turnCtx.deferredUserReplyWithTools = null;
     noReplyOverridden = true;
     logger.info('v2: [no-reply] on a served human turn with an undelivered captured answer; promoting it as the reply', {
-      agentId, turnNumber, preview: persistedContent.slice(0, 60),
+      agentId, turnNumber,
     }, agentId);
   }
   if (!noReplyOverridden && isBareNoReply) {

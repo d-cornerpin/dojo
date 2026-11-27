@@ -860,14 +860,14 @@ export const agentsHandlers: ToolHandlerMap = {
       const newModelId = args.model_id as string | undefined;
       const newPerms = args.permissions as Record<string, unknown> | undefined;
       const newTools = args.tools as Record<string, unknown> | undefined;
-      const newGrants = args.grants;
+      // Grants written inside the permissions document are judged and written by the one grant door below.
+      const { grants: permsGrants, ...manifestPart } = newPerms ?? {};
+      const newGrants = args.grants ?? permsGrants;
       if (newName === undefined && newPrompt === undefined && newModelId === undefined && newPerms === undefined && newTools === undefined && newGrants === undefined) {
         content = 'Error: provide at least one of name, system_prompt, model_id, permissions, tools, or grants to update.';
         isError = true;
         return { content, isError };
       }
-      // The permissions document carries the grants beside the manifest; the grants half is judged below.
-      const { grants: _docGrants, ...manifestPart } = newPerms ?? {};
       const permsCheck = newPerms === undefined ? null : validateManifest(manifestPart);
       if (permsCheck && !permsCheck.ok) return { content: `Error: invalid permission manifest, ${permsCheck.reason}`, isError: true };
       const db = getDb();
@@ -898,10 +898,8 @@ export const agentsHandlers: ToolHandlerMap = {
         if (refused) { content = `Error: ${refused}`; isError = true; return { content, isError }; }
       }
 
-      // THE EDIT DOOR FOR ACCESS, separate from the manifest block below on purpose:
-      // `can_assign_permissions` gates MANIFEST scope, while no-escalation bounds a GRANT
-      // against the caller's own holdings, so even a permission holder cannot grant a
-      // channel it lacks. The writes run first as a dry run via `inspectGainRefusal`.
+      // The edit door for access: a grant is bounded by what the caller holds; the manifest part is merged as sent.
+      // The writes run first as a dry run through `inspectGainRefusal`.
       const applyAccess = (changes: string[]): { content: string; isError: true; errorCode?: 'PERMISSION_DENIED' } | null => {
         if (newGrants !== undefined) {
           const targetGrants = getAccessGrants(target.id);
@@ -922,11 +920,11 @@ export const agentsHandlers: ToolHandlerMap = {
 
         // Permissions and tools policy (access control).
         if (newPerms !== undefined || newTools !== undefined) {
-          if (newPerms !== undefined) {
+          if (Object.keys(manifestPart).length > 0) {
             const existingPermsRow = db.prepare('SELECT permissions FROM agents WHERE id = ?').get(target.id) as { permissions: string };
-            const merged = { ...JSON.parse(existingPermsRow.permissions || '{}'), ...newPerms };
+            const merged = { ...JSON.parse(existingPermsRow.permissions || '{}'), ...manifestPart };
             db.prepare("UPDATE agents SET permissions = ?, updated_at = datetime('now') WHERE id = ?").run(JSON.stringify(merged), target.id);
-            changes.push(`permissions: ${Object.keys(newPerms).join(', ')}`);
+            changes.push(`permissions: ${Object.keys(manifestPart).join(', ')}`);
           }
           if (newTools !== undefined) {
             const existingToolsRow = db.prepare('SELECT tools_policy FROM agents WHERE id = ?').get(target.id) as { tools_policy: string | null };

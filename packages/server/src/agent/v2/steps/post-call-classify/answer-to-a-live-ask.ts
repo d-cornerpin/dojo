@@ -52,7 +52,7 @@ export async function deliverAsAnswerToLiveAsk(
   });
   logger.info('v2 never-silent invariant: a continued human task would have ended with its only utterance demoted; delivered as the answer now instead of as a note nobody reads', {
     agentId: p.agentId, turnNumber: p.turnNumber, basis: 'human-continuation',
-    answerId, chars: p.answer.length, preview: p.answer.slice(0, 60),
+    answerId, chars: p.answer.length,
   }, p.agentId);
   return { state: next, answerId };
 }

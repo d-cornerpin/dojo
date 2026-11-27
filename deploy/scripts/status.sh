@@ -1,4 +1,5 @@
 #!/bin/bash
+source "$(dirname "$0")/lib.sh"
 
 echo ""
 echo "🥋 Agent D.O.J.O. Status"
@@ -6,16 +7,16 @@ echo "════════════════════════�
 echo ""
 
 # Platform service
-PLATFORM_PID=$(launchctl list 2>/dev/null | grep com.dojo.platform | awk '{print $1}')
-if [[ -n "$PLATFORM_PID" && "$PLATFORM_PID" != "-" ]]; then
+PLATFORM_PID=$(service_pid platform)
+if [[ -n "$PLATFORM_PID" ]]; then
     echo "  Platform:  ✅ Running (PID: $PLATFORM_PID)"
 else
     echo "  Platform:  ❌ Not running"
 fi
 
 # Watchdog service
-WATCHDOG_PID=$(launchctl list 2>/dev/null | grep com.dojo.watchdog | awk '{print $1}')
-if [[ -n "$WATCHDOG_PID" && "$WATCHDOG_PID" != "-" ]]; then
+WATCHDOG_PID=$(service_pid watchdog)
+if [[ -n "$WATCHDOG_PID" ]]; then
     echo "  Watchdog:  ✅ Running (PID: $WATCHDOG_PID)"
 else
     echo "  Watchdog:  ❌ Not running"

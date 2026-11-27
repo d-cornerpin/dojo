@@ -49,7 +49,7 @@ export function scanVersionGap(): ReconcileScan {
   const findings: ReconcileFinding[] = [];
   const projectStandDown: Record<string, number> = {
     'has live work': 0,
-    'left open on purpose (a task fell — D-K)': 0,
+    'left open on purpose (a task fell)': 0,
     'already closed': 0,
   };
 
@@ -92,7 +92,7 @@ export function scanVersionGap(): ReconcileScan {
     if (emptyIds.has(p.id)) {
       findings.push({
         shape: 'zero-task-ghost', subject: 'project', id: p.id, title,
-        why: 'this project is open and has no tasks at all. It may be wreckage from a build whose close path was broken, or it may be one somebody is building right now — a stored row cannot tell you which, so it is flagged and left alone.',
+        why: 'this project is open and has no tasks at all. It may be wreckage from a build whose close path was broken, or it may be one somebody is building right now. A stored row cannot tell you which, so it is flagged and left alone.',
         correction: 'the owner cancels it from the dashboard project board',
       });
       continue;
@@ -113,7 +113,7 @@ export function scanVersionGap(): ReconcileScan {
         `SELECT COUNT(*) AS c FROM work t WHERE t.parent_id = ? AND t.kind = 'task' AND t.state NOT IN ('done','failed','abandoned')`,
       ).get(p.id) as { c: number };
       if (live.c > 0) projectStandDown['has live work'] += 1;
-      else if (fell.c > 0) projectStandDown['left open on purpose (a task fell — D-K)'] += 1;
+      else if (fell.c > 0) projectStandDown['left open on purpose (a task fell)'] += 1;
       else projectStandDown['has live work'] += 1;   // unreachable in practice; never uncounted
       continue;
     }

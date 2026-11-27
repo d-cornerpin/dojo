@@ -2060,6 +2060,12 @@ configRouter.put('/settings/:key', async (c) => {
     }
   }
 
+  // iMessage goes through the one channel switch: it starts or stops the bridge, and refuses "on" with no owner.
+  if (key === 'imessage_enabled') {
+    const switched = await (await import('../../services/agent-controls.js')).setChannelEnabled('imessage', body.value === 'true');
+    if (!switched.ok) return c.json({ ok: false, error: switched.message }, 400);
+  }
+
   setConfigValue(key, body.value);
 
   // Mirror channel safe-sender lists into the contacts store so a name the user
@@ -2101,29 +2107,6 @@ configRouter.put('/settings/:key', async (c) => {
     } catch (err) {
       const { createLogger } = await import('../../logger.js');
       createLogger('config').error('Failed to reload iMessage approved senders', {
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
-  }
-
-  // iMessage bridge runs from in-memory state. Just writing imessage_enabled
-  // to the config table does nothing, the bridge keeps polling until the
-  // server restarts. Toggle the actual bridge in lockstep with the setting.
-  if (key === 'imessage_enabled') {
-    try {
-      if (body.value === 'true') {
-        const { startIMBridge, bridgeOwnerAddress } = await import('../../services/imessage-bridge.js');
-        const owner = bridgeOwnerAddress();
-        if (owner) startIMBridge(owner);
-      } else {
-        const { stopIMBridge } = await import('../../services/imessage-bridge.js');
-        stopIMBridge();
-      }
-    } catch (err) {
-      // Don't fail the setting write, log and continue. The user can retry.
-      const { createLogger } = await import('../../logger.js');
-      createLogger('config').error('Failed to toggle iMessage bridge in lockstep with setting', {
-        enabled: body.value,
         error: err instanceof Error ? err.message : String(err),
       });
     }
