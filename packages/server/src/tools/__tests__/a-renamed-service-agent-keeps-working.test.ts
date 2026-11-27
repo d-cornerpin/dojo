@@ -1,37 +1,5 @@
-// ════════════════════════════════════════════════════════════════════════════════════════
-// A RENAMED SERVICE AGENT KEEPS WORKING — the owner's rule, made mechanical.
-//
-// THE RULE (owner, 2026-09-26, verbatim): *"nothing about your code should be reliant on any specific
-// agent names"*. Users name their agents whatever they like; the platform ships DEFAULT names
-// (`config/platform.ts`: `Agent`, `PM`, `Trainer`, `Healer`, `Dreamer`) and every
-// one of them is a config value the owner can change in the Settings panel. A comparison against the
-// display-name LITERAL therefore breaks two ways at once, and both are real:
-//
-//   · RENAME the service agent and it silently loses what the platform grants it;
-//   · NAME YOUR OWN agent "Dreamer" and it silently gains it.
-//
-// The v3.2.0 audit found four such sites. The two in `agent/spawner.ts` are one-token deletions (the
-// id predicate is already evaluated beside the name on the same line) and the dashboard one is in
-// `Settings.tsx`; the one that is unit-testable end to end is `tools/tool-docs.ts`'s
-// `getDefaultForAgent`, whose own neighbouring lines resolve EVERY other service agent by config id
-// and whose own comment at the site admitted the exception — *"Non-system agents: check by name
-// (Dreamer) or classification"*.
-//
-// ── WHAT WAS RED, AND ON WHAT ────────────────────────────────────────────────────────────
-// Both behavioural clauses below were written first and measured against the pre-fix tree on a
-// scratch (in-memory) database, which is the same shape the dev box would give:
-//
-//   renamed Dreamer  (id `dreamer`, name `Sandman`)  ->  got SUB_AGENT_ALWAYS_LOADED (9 tools),
-//                                                        LOST 3 of the 12 the Dreamer is granted,
-//                                                        including `vault_write` and `dream_log`
-//   impostor         (id `agent-77`, name `Dreamer`) ->  got DREAMER_AGENT_ALWAYS_LOADED, i.e. a
-//                                                        user's own agent was handed the Dreamer's
-//                                                        vault loadout by naming itself after it
-//
-// ── AND A CENSUS, BECAUSE FOUR SITES MEANS THE SHAPE RECURS ──────────────────────────────
-// §3 forbids the shape itself across every shipped surface, so the fifth site cannot be written
-// quietly. It is the rule's second half enforced by machine rather than by review.
-// ════════════════════════════════════════════════════════════════════════════════════════
+// Service agents are resolved by configured id, never by display name:
+// a rename loses nothing, and a user agent sharing a service name gains no tools and is not hidden.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -65,16 +33,7 @@ function seedAgent(id: string, name: string, classification = 'ronin'): void {
      VALUES (?, ?, 'idle', ?, '1970-01-01')`,
   ).run(id, name, classification);
 }
-/**
- * A config write, INCLUDING the cache invalidation the real write door performs.
- *
- * `config/platform.ts` memoises the whole platform block ("Cached lookups (invalidated on set)"), and
- * the product's own writers call `clearPlatformConfigCache()` — `prompt/agent-rename.ts:165` does it
- * on a rename, `gateway/routes/setup.ts:114` and `migration/import.ts:328` on their writes. A test
- * that pokes the row with raw SQL and skips the invalidation is testing a stale cache, not a rename:
- * the third clause below was RED for exactly that reason before this helper existed, which is worth
- * recording because it looked like a product defect for a minute and was not.
- */
+// Config is memoised and the real writers invalidate it, so a test write must too.
 const setConfig = (key: string, value: string): void => {
   db().prepare('INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)').run(key, value);
   clearPlatformConfigCache();
@@ -86,9 +45,7 @@ beforeEach(() => {
   clearPlatformConfigCache();   // a fresh DB is a fresh platform config
 });
 
-// ════════════════════════════════════════════════════════════════════════════════════════
-// §1 — THE RENAME. The platform's own agent, under a name the owner chose.
-// ════════════════════════════════════════════════════════════════════════════════════════
+// The platform's own agent: renamed or re-keyed, it keeps the granted loadout.
 
 describe('§1 a renamed service agent keeps the loadout the platform grants it', () => {
   it('RED BEFORE THE FIX: the Dreamer renamed to "Sandman" still gets the Dreamer loadout', () => {
@@ -99,7 +56,7 @@ describe('§1 a renamed service agent keeps the loadout the platform grants it',
     const got = getAgentAlwaysLoadedTools('dreamer');
     expect(got.sort(), 'a renamed Dreamer lost its granted tools — the name was the key')
       .toEqual([...DREAMER_AGENT_ALWAYS_LOADED].sort());
-    // Named explicitly, because losing these is what the defect actually costs the user.
+    // Per tool, so a failure names the missing grant.
     for (const tool of DREAMER_AGENT_ALWAYS_LOADED) expect(got).toContain(tool);
   });
 
@@ -110,7 +67,6 @@ describe('§1 a renamed service agent keeps the loadout the platform grants it',
   });
 
   it('a RE-KEYED Dreamer is resolved by its configured id, whatever it is called', () => {
-    // The other half of rename-safety: the owner may also move the id.
     setConfig('dreamer_agent_id', 'night-shift');
     seedAgent('night-shift', 'Dozy');
     expect(getAgentAlwaysLoadedTools('night-shift').sort())
@@ -118,9 +74,7 @@ describe('§1 a renamed service agent keeps the loadout the platform grants it',
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════════════════
-// §2 — THE IMPOSTOR. A user's own agent may be called anything, and must gain nothing by it.
-// ════════════════════════════════════════════════════════════════════════════════════════
+// A user agent named after a service agent gains nothing, and keeps its own loadout.
 
 describe('§2 naming your own agent after a service agent grants it nothing', () => {
   it('RED BEFORE THE FIX: a user agent NAMED "Dreamer" does not get the Dreamer loadout', () => {
@@ -144,25 +98,7 @@ describe('§2 naming your own agent after a service agent grants it nothing', ()
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════════════════
-// §2c — THE FIFTH SITE, WHICH LIVED INSIDE THE ACCESSOR MODULE (review H2).
-//
-// `config/platform.ts` is the module every other fix in this file routes THROUGH, and it carried a
-// name comparison of its own: `getDashboardHiddenAgentIds()` ran
-//
-//     SELECT id FROM agents WHERE name IN ('Dreamer', 'Healer')
-//
-// beside its config-id read, as a "legacy name match" for historical agents. The rename direction was
-// safe (the config arm still resolves a renamed service agent), but the IMPOSTOR direction was not: a
-// user's own agent merely CALLED `Healer` or `Dreamer` lands in the dashboard-hidden set, and its
-// tracker tasks vanish from the owner's view — silently, with no error anywhere.
-//
-// ⚠ AND §3's BANNER WAS FALSE WHILE THIS SITE SAT IN THE TREE. It said "Four sites existed; this is
-// what stops the fifth", and the fifth was already there: the census matched only
-// `name === 'Literal'`, so a name inside a SQL string was invisible to it. The widening is in §3, with
-// the same fixture-table treatment the reader got — because a census whose headline outruns its
-// matcher is worse than no census: it tells the next author the shape is covered.
-// ════════════════════════════════════════════════════════════════════════════════════════
+// The dashboard-hidden set is resolved by configured id, never by display name.
 
 describe('§2c the dashboard-hidden set is resolved by config id, never by display name', () => {
   it('RED BEFORE THE FIX: a user agent NAMED "Healer" is not hidden from the tracker', () => {
