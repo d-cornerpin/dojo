@@ -1,14 +1,8 @@
-// ⚠ THE DEFECT, IN THE NUMBERS THAT WERE MEASURED: 4,693 of 7,487 main-thread profiler samples inside
-// ONE `Statement::JS_all` — `sqlite3_step → sqlite3BtreeNext → moveToChild → getAndInitPage → readDbPage
-// → pread` — on a 729 MB database, with the server DEAF to a health probe for 43 seconds.
-//
-// Both search paths already had a `LIMIT`. That is the finding this file exists to pin: a LIMIT bounds
-// the ANSWER and says nothing about the WORK. The fixture below is generated and fictional; the shape is
-// the box's.
+// A LIMIT bounds the answer, not the work. These clauses pin the row, byte and floor budgets that
+// stop a bounded walk, and the honest report that must come with any answer that stops early.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
-/** Captured warns, so the LOUD-fallback clause reads the same logger the module under test uses. */
 const warns: Array<{ msg: string; meta: Record<string, unknown> }> = [];
 vi.mock('../../logger.js', () => ({
   createLogger: () => ({
@@ -26,12 +20,6 @@ import {
   type BoundedScanChunk, type BoundedScanReport,
 } from '../search-bounds.js';
 
-/**
- * ⚠ STARVED MILLISECONDS — t87's metric, reused rather than reinvented (the brief asks for exactly
- * that). Elapsed wall time minus the time the loop demonstrably serviced, at 10 ms per tick it managed.
- * A responsive loop starves ~0; a loop pinned inside a synchronous scan starves for the whole run. It is
- * the right headline for a fix whose entire purpose is giving the loop back.
- */
 function measureStarvation(work: () => void): { starvedMs: number; elapsedMs: number; ticks: number } {
   let ticks = 0;
   const timer = setInterval(() => { ticks += 1; }, 10);
@@ -43,11 +31,8 @@ function measureStarvation(work: () => void): { starvedMs: number; elapsedMs: nu
 
 describe('the bounds are bounds, and each number is argued where it is set', () => {
   it('the FTS candidate floor is a recency window, and a no-op on a small box', () => {
-    // A box smaller than the window gets floor 0 — the bound costs nothing until a box grows into it,
-    // which is the overwhelming majority of boxes and the reason this is safe to ship.
     expect(ftsCandidateRowidFloor(1_000)).toBe(0);
     expect(ftsCandidateRowidFloor(FTS_CANDIDATE_ROWS)).toBe(0);
-    // Past the window it is a floor, and the window above it is exactly the declared size.
     const floor = ftsCandidateRowidFloor(500_000);
     expect(floor).toBe(500_000 - FTS_CANDIDATE_ROWS);
     expect(500_000 - floor).toBe(FTS_CANDIDATE_ROWS);
@@ -61,30 +46,25 @@ describe('the bounds are bounds, and each number is argued where it is set', () 
 });
 
 describe('⚠ THE ROW AND BYTE BUDGETS ACTUALLY STOP THE WALK', () => {
-  /** A chunk source that always examines a full chunk and never matches — the rare-term worst case. */
+  // Full chunk examined and no match: the rare-term worst case, where the budgets must stop the walk.
   const neverMatches = (bytesPerChunk: number) => (): BoundedScanChunk<string> => ({
     rows: [], rowsExamined: LIKE_CHUNK_ROWS, bytesRead: bytesPerChunk,
   });
 
   it('a search for something that is not there STOPS, instead of walking the table', () => {
-    // This is the incident's shape: a term that appears nowhere, so the LIMIT never fills and the walk
-    // has no reason of its own to stop. Pre-fix that was the whole history; now it is the budget.
     const { rows, report } = boundedRecencyScanSync<string>({
       limit: 60,
-      startRowidCeiling: 5_000_000,            // a box far bigger than the budget
+      startRowidCeiling: 5_000_000,
       fetchChunk: neverMatches(1_000),
     });
     expect(rows).toHaveLength(0);
     expect(report.stoppedBecause).toBe('row_budget');
     expect(report.truncated).toBe(true);
     expect(report.rowsScanned).toBeLessThanOrEqual(LIKE_MAX_ROWS_SCANNED + LIKE_CHUNK_ROWS);
-    // ⚠ AND THE NUMBER IS THE POINT: a bounded walk reads a knowable amount, not "however much exists".
     expect(report.rowsScanned).toBeLessThan(5_000_000);
   });
 
   it('the BYTE budget bites first when the rows are fat, because content is the real cost', () => {
-    // 200,000 small rows and 200,000 half-megabyte rows are different machines. One agent's history can
-    // hold both, so rows alone is not a budget.
     const { report } = boundedRecencyScanSync<string>({
       limit: 60,
       startRowidCeiling: 5_000_000,
@@ -100,15 +80,13 @@ describe('⚠ THE ROW AND BYTE BUDGETS ACTUALLY STOP THE WALK', () => {
       startRowidCeiling: 100_000,
       fetchChunk: () => ({ rows: ['a', 'b', 'c', 'd'], rowsExamined: 120, bytesRead: 4_000 }),
     });
-    expect(rows).toHaveLength(3);                 // the caller's limit, not the chunk's find
+    expect(rows).toHaveLength(3);
     expect(report.stoppedBecause).toBe('satisfied');
     expect(report.truncated).toBe(false);
     expect(report.chunks).toBe(1);
   });
 
   it('an empty tail ENDS the walk rather than spinning on it', () => {
-    // Without this the loop would ask for older rows forever on a table it has already exhausted —
-    // an infinite loop wearing a budget.
     const { report } = boundedRecencyScanSync<string>({
       limit: 60,
       startRowidCeiling: 50,
@@ -131,8 +109,6 @@ describe('⚠ THE FALLBACK IS LOUD, AND CARRIES COUNTS — a warn nobody sees is
     expect(warns[0].msg).toContain('no FTS table');
     expect(warns[0].meta.rowsScanned).toBe(200_000);
     expect(warns[0].meta.truncated).toBe(true);
-    // ⚠ NO PATTERN, NO CONTENT, NO SNIPPET anywhere in the line: it reaches pasted logs, and the brief
-    // forbids user query text in any shipped surface.
     expect(JSON.stringify(warns[0])).not.toMatch(/%|LIKE '/);
   });
 });
@@ -148,8 +124,7 @@ describe('⚠ THE REPRODUCTION — the same search, on a grown fixture, before a
       content TEXT NOT NULL, created_at INTEGER NOT NULL
     )`);
     const ins = db.prepare('INSERT INTO messages (id, agent_id, role, content, created_at) VALUES (?,?,?,?,?)');
-    // Generated, fictional, and deliberately WIDE: the cost of a leading-wildcard LIKE is content bytes
-    // read, so rows of a few hundred bytes are the shape that reproduces the pread storm.
+    // Generated and fictional; rows a few hundred bytes wide are the shape that costs the most bytes.
     const filler = 'the quick brown fox jumps over the lazy dog and then keeps going for a while '.repeat(6);
     db.transaction(() => {
       for (let i = 0; i < ROWS; i += 1) {
@@ -162,8 +137,6 @@ describe('⚠ THE REPRODUCTION — the same search, on a grown fixture, before a
   afterEach(() => { db.close(); });
 
   it('the UNBOUNDED shape walks the whole table for a term that is not there', () => {
-    // The pre-fix query, verbatim in shape: no index can serve a leading wildcard, so SQLite tests every
-    // row and the LIMIT never fills.
     const unbounded = db.prepare(`
       SELECT id FROM messages WHERE agent_id = ? AND content LIKE ?
       ORDER BY created_at DESC LIMIT 60
@@ -172,11 +145,9 @@ describe('⚠ THE REPRODUCTION — the same search, on a grown fixture, before a
       ORDER BY created_at DESC LIMIT 60`).all('agent-fixture', '%nothing-matches-this%') as Array<{ detail: string }>;
     expect(plan.map((p) => p.detail).join(' ')).toMatch(/SCAN messages/);
     const before = measureStarvation(() => { unbounded.all('agent-fixture', '%nothing-matches-this%'); });
-    // Structural, not a bet: one synchronous `.all()` cannot let a timer fire, so this is the same
-    // fact on every machine and load can only make it larger.
+    // structural: one synchronous .all() cannot let a timer fire, so this holds on any machine
     expect(before.starvedMs, 'the fixture is too small to reproduce the pin').toBeGreaterThan(0);
 
-    // The BOUNDED walk over the same table, same term: it stops at the first chunk's worth of budget.
     const chunkStmt = db.prepare(`
       SELECT id FROM messages WHERE agent_id = ? AND content LIKE ? AND rowid <= ? AND rowid > ?
       ORDER BY rowid DESC LIMIT ?
@@ -188,7 +159,8 @@ describe('⚠ THE REPRODUCTION — the same search, on a grown fixture, before a
         limit: 60,
         startRowidCeiling: ROWS,
         chunkRows: 5_000,
-        maxRows: 10_000,                      // a deliberately tight budget, to prove the stop
+        // a deliberately tight budget, to prove the walk stops on it
+        maxRows: 10_000,
         fetchChunk: (ceiling, chunkRows) => {
           const floor = Math.max(0, ceiling - chunkRows);
           const cost = countStmt.get('agent-fixture', ceiling, floor) as { n: number; bytes: number };
@@ -203,36 +175,18 @@ describe('⚠ THE REPRODUCTION — the same search, on a grown fixture, before a
     // eslint-disable-next-line no-console
     console.log(`STARVATION  unbounded ${before.starvedMs}ms of ${before.elapsedMs}ms elapsed `
       + `· bounded ${after.starvedMs}ms of ${after.elapsedMs}ms (${ROWS} fixture rows)`);
-    // ⚠ THE HEADLINE, AND IT IS NOW COUNTED RATHER THAN TIMED — t128.
-    //
-    // This clause used to assert `after.elapsedMs < before.elapsedMs` and the same for `starvedMs`:
-    // a before/after comparison of two WALL-CLOCK measurements on a grown fixture. It failed a
-    // merge gate at 371ms under full-suite load and passed 3/3 alone, which is the whole family's
-    // signature. Under contention the comparison's premise wobbles — both halves are scheduled
-    // against the same starved CPU, so "the bounded one was faster" stops being a property of the
-    // code and becomes a property of the machine that minute.
-    //
-    // THE CLAIM IS UNCHANGED — "the bounded walk reads a FRACTION of the table" — and the bounded
-    // reader already counts exactly that. `BoundedScanReport` (t89's work) carries `rowsExamined`,
-    // `chunks` and `truncated`, so the fraction is a number the scan reports about itself. That is
-    // the same reading on an idle box and a starved one.
-    //
-    // The teaching value of the reproduction is kept: the unbounded statement is still built and
-    // still run, its plan is still asserted to be a full `SCAN messages`, and the starvation
-    // measurement is still printed above. What is gone is the assertion ON the clock.
     const r = report as unknown as BoundedScanReport;
     expect(r, 'the bounded walk reported nothing about itself').not.toBeNull();
-    // THE STRONGEST FORM AVAILABLE: the scan says WHY it stopped, as an enum. `row_budget` means it
-    // hit its own ceiling with the answer incomplete — which is precisely "it did not walk the
-    // table". `exhausted` here would mean it crossed all 60,000 rows after all.
+    // the report names WHY it stopped: `exhausted` here would mean it crossed all the rows after all
     expect(r.stoppedBecause, 'the bounded walk did not stop on its row budget').toBe('row_budget');
     expect(r.truncated, 'a budget that bit must report an incomplete answer').toBe(true);
+    // maxRows plus at most one chunk's overshoot
     expect(r.rowsScanned, 'the bounded walk scanned more than its own budget allowed')
-      .toBeLessThanOrEqual(10_000 + 5_000);     // maxRows, plus at most one chunk's overshoot
-    // …and that budget is a genuine fraction of the table the unbounded shape must cross.
+      .toBeLessThanOrEqual(10_000 + 5_000);
+    // and a genuine fraction of the table the unbounded shape has to cross
     expect(r.rowsScanned, 'the bounded walk read the whole table after all — there is no bound')
       .toBeLessThan(ROWS / 2);
-    // Both directions: a bound that scanned nothing would satisfy the two above and prove nothing.
+    // both directions: a walk that scanned nothing would satisfy the bound above and prove nothing
     expect(r.rowsScanned, 'the bounded walk scanned nothing — the fixture or the window is wrong')
       .toBeGreaterThan(0);
     expect(r.chunks, 'a budget that stops inside one chunk is not a chunked walk').toBeGreaterThan(1);
@@ -241,30 +195,8 @@ describe('⚠ THE REPRODUCTION — the same search, on a grown fixture, before a
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════════════════
-// ⚠ C1 (fix round 1) — THE CHUNKS ARE GLOBAL, THE COUNTS ARE PER-AGENT, AND THE WALK USED TO
-// MISTAKE THE DIFFERENCE FOR THE END OF THE DATA.
-//
-// Reproduced on a 300,000-row two-agent fixture before the fix, with the real `boundedRecencyScanSync`
-// and the production chunk/cost SQL: fifty rows matched in the table, the walk returned ZERO, and the
-// report said `{"stoppedBecause":"exhausted","truncated":false}` with 60,000 rows of budget left — i.e.
-// `logBoundedFallback` announced a COMPLETE answer. The pre-fix unbounded walk, slow as it was, found
-// all fifty. That is a bound bounding the ANSWER, which is the one thing this module must never do.
-//
-// These clauses use a SMALL fixture for the same mechanism, so the needle is genuinely reachable inside
-// the budgets and the claim can be `matched > 0` rather than "the report is now honest". The gap between
-// the two agents' key ranges is deliberately LARGER than `LIKE_CHUNK_ROWS`, because a gap smaller than
-// one chunk cannot reproduce the defect at all — a chunk that spans the gap still examines rows.
-// ════════════════════════════════════════════════════════════════════════════════════════
-
 const GAP_DB = path.join(fs.mkdtempSync(path.join((process.env.DOJO_TEST_HOME_ROOT || os.tmpdir()), 'dojo-t89-c1-')), 'gap.db');
 
-/** Two agents, interleaved by insertion key, with the needle in the OLDER agent-a block.
- *  Built with the production index set for the columns these queries name (migration 133):
- *  `ix_msg_agent_seq`, `idx_messages_agent_id`, `idx_messages_agent_created`,
- *  `idx_messages_created_at`. The rest of the table's indexes are on `task_id`, `run_id`,
- *  `conversation_id`, `turn_number` and `lane` — columns no query here mentions, so they cannot
- *  change a plan. */
 function buildGapFixture(): { aLo: number; aHi: number; needles: number; floor: number } {
   fs.rmSync(GAP_DB, { force: true });
   const db = new Database(GAP_DB);
@@ -276,14 +208,8 @@ function buildGapFixture(): { aLo: number; aHi: number; needles: number; floor: 
   db.exec('CREATE INDEX idx_messages_agent_created ON messages(agent_id, created_at)');
   db.exec('CREATE INDEX idx_messages_created_at ON messages(created_at)');
   const ins = db.prepare('INSERT INTO messages (seq, id, agent_id, role, content, created_at) VALUES (?,?,?,?,?,?)');
-  // THE LAYOUT, and every boundary earns its place:
-  //   agent-b   1 ..  20,000   BELOW everything agent-a owns, so agent-a's own floor is 20,000 and
-  //                            not zero — without this the floor and `ceiling <= 0` behave
-  //                            identically and a clause cannot tell the fix from the old code.
-  //   agent-a  20,001..20,100  the needle lives in 20,001..20,050 — the OLD end of its history.
-  //   agent-b  20,101..60,100  a 40,000-key gap, TWO chunks wide. A gap narrower than one chunk
-  //                            cannot reproduce the defect: a chunk spanning it still examines rows.
-  //   agent-a  60,101..60,200  its recent block, where a search starts.
+  // layout: agent-b below 20,000; agent-a 20,001..20,100 (needle in its first 50), a two-chunk gap,
+  // then agent-a again to 60,200. The gap must stay wider than one chunk, so a chunk inside it is empty.
   const filler = 'generated fixture text, fictional, wide enough to cost bytes ';
   db.transaction(() => {
     for (let seq = 1; seq <= 60_200; seq += 1) {
@@ -299,7 +225,7 @@ function buildGapFixture(): { aLo: number; aHi: number; needles: number; floor: 
   return { aLo: 20_001, aHi: 60_200, needles, floor: 20_000 };
 }
 
-/** The production chunk and cost SQL from `searchMessagesLike`, verbatim in shape. */
+// Shape-for-shape copies of the production chunk and cost SQL from `searchMessagesLike`.
 const GAP_CHUNK_SQL = `
     SELECT id, role, content, datetime(created_at/1000,'unixepoch') AS created_at, seq AS rowid
     FROM messages
@@ -322,7 +248,7 @@ describe('⚠ C1 — A CHUNK OWNED BY ANOTHER AGENT IS NOT THE END OF THIS AGENT
   });
   afterEach(() => { db.close(); });
 
-  /** The production walk, plus the ceilings it asked for — which is how the FLOOR becomes observable. */
+  // The production walk, plus the ceilings it asked for: that is how the floor becomes observable.
   function walk(opts: { floorRowid?: number }): {
     rows: unknown[]; report: BoundedScanReport; ceilings: number[];
   } {
@@ -346,7 +272,6 @@ describe('⚠ C1 — A CHUNK OWNED BY ANOTHER AGENT IS NOT THE END OF THIS AGENT
     return { ...out, ceilings };
   }
 
-  /** The agent's own floor, exactly as `searchMessagesLike` computes it. */
   function agentFloor(): number {
     const lo = (db.prepare('SELECT MIN(seq) AS r FROM messages WHERE agent_id = ?')
       .get('agent-a') as { r: number }).r;
@@ -355,13 +280,9 @@ describe('⚠ C1 — A CHUNK OWNED BY ANOTHER AGENT IS NOT THE END OF THIS AGENT
 
   it('the fixture has BOTH properties the clauses need, or they prove nothing', () => {
     expect(fixture.needles).toBe(50);
-    // (1) a foreign-owned gap wider than one chunk — the C1 defect needs a chunk that examines zero.
     const gap = (db.prepare(
       `SELECT COUNT(*) AS n FROM messages WHERE agent_id = 'agent-b' AND seq > 20100`).get() as { n: number }).n;
     expect(gap, 'the foreign-owned gap must exceed LIKE_CHUNK_ROWS').toBeGreaterThan(LIKE_CHUNK_ROWS);
-    // (2) a NON-ZERO floor — agent-a's oldest row sits above the bottom of the table. Without this,
-    // `floorRowid` and the old `ceiling <= 0` behave identically and no clause can tell them apart.
-    // My first fixture lacked it and a mutant that IGNORED the caller's floor passed all 18 clauses.
     expect(agentFloor(), 'the agent floor must be above zero').toBe(fixture.floor);
   });
 
@@ -373,18 +294,13 @@ describe('⚠ C1 — A CHUNK OWNED BY ANOTHER AGENT IS NOT THE END OF THIS AGENT
       + `· truncated ${report.truncated}`);
     expect(report.matched, 'the walk stopped at a foreign-owned chunk and missed the needle').toBe(50);
     expect(rows).toHaveLength(50);
-    // And it is reported as COMPLETE, truthfully this time: the floor was reached, not a budget.
     expect(report.stoppedBecause).toBe('exhausted');
     expect(report.truncated).toBe(false);
-    // It had to cross the gap to get there, which is what the chunk count proves.
+    // reaching the needle means crossing the gap, which shows up in the chunk count
     expect(report.chunks, 'the walk never crossed the gap').toBeGreaterThan(2);
   });
 
   it('the pre-fix report would have been a LIE, and this pins which kind', () => {
-    // Without a floor the walk stops the moment the ceiling passes 0 — so a fixture whose gap sits
-    // ABOVE zero still walks, and it is the ZERO-ROWS BREAK that produced the lie. That break is
-    // deleted; this clause pins the property it broke: a walk that stops with budget left and
-    // `truncated: false` must have actually reached the caller's floor.
     const { report } = walk({ floorRowid: agentFloor() });
     const budgetLeft = report.rowsScanned < LIKE_MAX_ROWS_SCANNED
       && report.bytesScanned < LIKE_MAX_BYTES_SCANNED;
@@ -394,11 +310,6 @@ describe('⚠ C1 — A CHUNK OWNED BY ANOTHER AGENT IS NOT THE END OF THIS AGENT
   });
 
   it('⚠ THE FLOOR IS USED, NOT JUST ACCEPTED — no chunk is fetched below it', () => {
-    // ⚠ WHY THIS CLAUSE EXISTS, recorded because it is the recurring shape: a mutant that replaced
-    // `ceiling <= floorRowid` with `ceiling <= 0` — i.e. ignored the caller's floor entirely — passed
-    // every other clause in this file, because the needle is found either way and the floor only
-    // changes where the walk STOPS. The floor's whole content is work not done, so the clause has to
-    // observe the work: the ceilings the scan actually asked for.
     const floor = agentFloor();
     const withFloor = walk({ floorRowid: floor });
     const withoutFloor = walk({});
@@ -409,16 +320,13 @@ describe('⚠ C1 — A CHUNK OWNED BY ANOTHER AGENT IS NOT THE END OF THIS AGENT
       expect(c, `a chunk was fetched at ceiling ${c}, below the caller's floor ${floor}`)
         .toBeGreaterThan(floor);
     }
-    // And it is not vacuous: without the floor the walk DOES go below it.
     expect(withoutFloor.ceilings.some((c) => c <= floor),
       'the fixture cannot distinguish a used floor from an ignored one').toBe(true);
-    // Both answers are still complete — the floor removes work, never rows.
     expect(withFloor.report.matched).toBe(fixture.needles);
     expect(withoutFloor.report.matched).toBe(fixture.needles);
   });
 
   it('a floor of 0 still terminates — the old behaviour is the DEFAULT, not a removed guard', () => {
-    // The default `floorRowid` is 0, so a caller that genuinely walks a whole table is unchanged.
     const { report } = walk({});
     expect(report.chunks).toBeGreaterThan(0);
     expect(['exhausted', 'satisfied', 'row_budget', 'byte_budget']).toContain(report.stoppedBecause);
@@ -426,19 +334,6 @@ describe('⚠ C1 — A CHUNK OWNED BY ANOTHER AGENT IS NOT THE END OF THIS AGENT
 });
 
 describe('⚠ I5 — THE COST OF THE POST-FIX QUERIES, MEASURED, ON PRODUCTION INDEXES', () => {
-  // The grown-box rule asks for a plan check on a fixture with the index set production has. These
-  // clauses do that AND report a finding the plan check cannot carry on its own.
-  //
-  // ⚠ EXPLAIN QUERY PLAN IS NOT SUFFICIENT EVIDENCE HERE, and that is worth more than the clauses
-  // themselves. SQLite's min/max optimisation reads a single aggregate off the end of a b-tree, and it
-  // does NOT apply to `SELECT MIN(x), MAX(x)` in one statement — that form walks every index entry the
-  // WHERE matches. Measured on this fixture:
-  //     SELECT MIN(seq), MAX(seq) … WHERE agent_id = ?   23.457 ms
-  //     SELECT MIN(seq)           … WHERE agent_id = ?    0.015 ms
-  //     SELECT MAX(seq)           … WHERE agent_id = ?    0.007 ms
-  // and all THREE print the identical plan: `SEARCH messages USING COVERING INDEX
-  // idx_messages_agent_id (agent_id=?)`. A plan-only clause would have passed the 23 ms form — which
-  // is exactly the form the first cut of the C1 fix used, caught by measuring instead of reading.
   let db: Database.Database;
   beforeEach(() => { db = new Database(GAP_DB, { readonly: true }); });
   afterEach(() => { db.close(); });
@@ -446,17 +341,7 @@ describe('⚠ I5 — THE COST OF THE POST-FIX QUERIES, MEASURED, ON PRODUCTION I
   const plan = (sql: string, params: readonly unknown[]): string =>
     (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...params) as Array<{ detail: string }>)
       .map((r) => r.detail).join(' | ');
-  /**
-   * ⚠ THE BEST OF SEVERAL BATCHES, NOT THE MEAN — because seven lanes share this machine and the
-   * mean of a contended batch measures the scheduler, not the query.
-   *
-   * This clause red once in the full memory suite at 0.472 ms against 0.351 ms (a 1.3x ratio) and
-   * passed alone at 3.0 ms against 0.013 ms (234x) on the same code, twice. Re-running it alone was
-   * the right call and it was not a fix: a clause whose verdict depends on what else is running is a
-   * coin flip, and this project's standing rule is to fix those rather than re-run them. The MINIMUM
-   * batch is the least-contended sample, which is the honest estimate of what the query costs; load
-   * can only make a batch slower, never faster, so the minimum cannot flatter a slow query.
-   */
+  // best of batches, not the mean: under load the mean measures the scheduler, not the query.
   const timeOf = (sql: string, params: readonly unknown[], runs = 20, batches = 5): number => {
     const st = db.prepare(sql);
     let best = Infinity;
@@ -474,7 +359,7 @@ describe('⚠ I5 — THE COST OF THE POST-FIX QUERIES, MEASURED, ON PRODUCTION I
     // eslint-disable-next-line no-console
     console.log(`I5 PLAN  chunk: ${chunk}\nI5 PLAN  cost:  ${cost}`);
     for (const p of [chunk, cost]) {
-      // The property, not the index NAME: a renamed index in a migration is not a defect.
+      // the property, not the index name: a renamed index in a migration is not a defect
       expect(p, 'a chunk that SCANs the table is not a chunk').not.toMatch(/SCAN messages\b(?! USING)/);
       expect(p, 'the key range must be in the plan, or the chunk is not bounded by it')
         .toMatch(/rowid>\?|rowid<\?|seq>\?|seq<\?/);
@@ -485,16 +370,9 @@ describe('⚠ I5 — THE COST OF THE POST-FIX QUERIES, MEASURED, ON PRODUCTION I
     const combined = 'SELECT MIN(seq) AS lo, MAX(seq) AS hi FROM messages WHERE agent_id = ?';
     const lo = 'SELECT MIN(seq) AS r FROM messages WHERE agent_id = ?';
     const hi = 'SELECT MAX(seq) AS r FROM messages WHERE agent_id = ?';
-    // ⚠ MEASURED FOR THE AGENT WITH THE LONG HISTORY, and the choice is the claim's content: the
-    // combined form's cost is O(the agent's own rows), so on `agent-a` — 200 rows across the gap —
-    // both shapes are ~0 and the clause would be vacuous. `agent-b` owns 40,000, which is the shape
-    // of the agent this whole package exists for. (My first cut measured agent-a and read 0.014 ms
-    // against 0.010 ms, i.e. no signal at all; the 23 ms figure in the header is a 240,000-row agent.)
+    // measure agent-b: agent-a owns 200 rows, so both shapes would cost ~0 and the clause proves nothing
     const subject = 'agent-b';
-    // ⚠ THE POINT, ASSERTED RATHER THAN TAKEN ON TRUST: a plan-only clause would pass BOTH shapes.
-    // Both report an indexed covering search with no table scan — which index the planner picks is
-    // fixture- and stats-dependent and is deliberately NOT asserted, because the claim is that the
-    // plan string cannot tell the cheap shape from the expensive one.
+    // both shapes print an indexed search: a plan-only clause cannot tell them apart
     for (const p of [plan(combined, [subject]), plan(lo, [subject]), plan(hi, [subject])]) {
       expect(p, 'a plan-only clause would have to reject this to catch the expensive shape')
         .not.toMatch(/SCAN messages\b(?! USING)/);
@@ -505,41 +383,11 @@ describe('⚠ I5 — THE COST OF THE POST-FIX QUERIES, MEASURED, ON PRODUCTION I
     // eslint-disable-next-line no-console
     console.log(`I5 MEASURED  combined MIN+MAX ${tCombined.toFixed(3)}ms · two statements `
       + `${tSplit.toFixed(3)}ms · identical plans`);
-    // ⚠ t128 — THE RATIO IS NOW A LOGGED OBSERVATION, NOT AN ASSERTION.
-    //
-    // It read `tSplit < tCombined / 10`, and its own note argued that a ratio "is a property of the
-    // query planner and holds under load". That is the same argument the vault's serviced-ratio
-    // clause made before it failed a merge gate, and the same one this file's own reproduction
-    // clause made before it failed one at 371ms: a comparative of two wall-clock measurements is
-    // still wall-clock. The margin here is large (10× asserted against ~1,500× measured) and it has
-    // not redded — but this is the fourth member of the family to materialise, so the family is
-    // being closed rather than re-priced one gate-red at a time.
-    //
-    // NOTHING IS LOST, because this clause was never the enforcement. The plan assertions above
-    // stand (both shapes are indexed, which is the point — a plan-only clause CANNOT tell them
-    // apart), and the clause immediately below is the teeth: it reads the SOURCE and refuses a
-    // combined MIN/MAX on a search path at all. The measurement's job is to justify that rule to a
-    // reader, which is exactly what a `console.log` does. If the rule is ever questioned, the
-    // number is printed above, on whatever machine asked.
     expect(tSplit, 'the measurement did not run').toBeGreaterThan(0);
     expect(tCombined, 'the measurement did not run').toBeGreaterThan(0);
   });
 
   it('⚠ B — BOTH summaries aggregates are INDEXED PROBES, and round 1 said otherwise on a false premise', () => {
-    // ⚠ ROUND 1's CLAIM WAS FALSE AND THIS CLAUSE WAS ITS EVIDENCE, which is the part worth recording.
-    // I wrote that `summaries` has "NO INDEX AT ALL (grep-verified)" and built THIS FIXTURE WITH NO
-    // INDEXES to prove it, printing "(no index on agent_id exists in db/migrations)". Production has
-    // `idx_summaries_agent_depth (agent_id, depth, created_at)` — `migrations/002_memory_engine.sql:31-32`,
-    // SPLIT ACROSS TWO LINES, which is exactly how a one-line grep misses it. "grep-verified" was the
-    // worst word in the sentence, because it asserted a method instead of a result. No later migration
-    // drops or rebuilds the table (115 only ADDs columns, which does not drop indexes).
-    //
-    // So the fixture now carries migration 002's index set (the grown-box rule), and the assertion is
-    // re-aimed at what is TRUE: both aggregates are indexed probes of the same order, which is what
-    // makes finding A's per-agent guard affordable. Measured here, 20,000 rows, agent absent from the
-    // newest rows:
-    //     index PRESENT (production):  per-agent ~0.001 ms   USING COVERING INDEX idx_summaries_agent_depth
-    //     index ABSENT  (my fixture):  per-agent ~19 ms      SEARCH summaries
     const build = (withIndex: boolean): Database.Database => {
       const sdb = new Database(':memory:');
       sdb.exec(`CREATE TABLE summaries (id TEXT PRIMARY KEY, agent_id TEXT NOT NULL, depth INTEGER,
@@ -553,8 +401,7 @@ describe('⚠ I5 — THE COST OF THE POST-FIX QUERIES, MEASURED, ON PRODUCTION I
       })();
       return sdb;
     };
-    // Best-of-batches, for the reason given at `timeOf` above: on a shared machine the mean measures
-    // the scheduler and the minimum measures the query.
+    // best of batches for the reason given at timeOf: the mean measures the scheduler, not the query
     const ms = (sdb: Database.Database, sql: string, params: readonly unknown[]): number => {
       const st = sdb.prepare(sql);
       let best = Infinity;
@@ -584,29 +431,13 @@ describe('⚠ I5 — THE COST OF THE POST-FIX QUERIES, MEASURED, ON PRODUCTION I
       + `· global ${globalIdx.toFixed(4)}ms · per-agent on an INDEX-LESS fixture `
       + `${perAgentBare.toFixed(4)}ms\nB PLAN      ${plan}`);
 
-    // ⚠ WHAT IS TRUE: the index exists and the per-agent read uses it.
     expect(plan, 'the per-agent MAX no longer uses an index — finding A\'s guard is not affordable')
       .toMatch(/USING COVERING INDEX idx_summaries_agent_depth/);
-    // ⚠ t128 — THE TWO TIMING RATIOS BECOME LOGGED OBSERVATIONS, for the same reason as the
-    // MIN/MAX clause above. `perAgentIdx < globalIdx * 50` and `perAgentBare > perAgentIdx * 10`
-    // are both comparatives of wall-clock measurements, and under contention both halves are
-    // scheduled against the same starved CPU.
-    //
-    // THE MECHANISM CARRIES THE CLAIM, and here it genuinely does, in two independent places: the
-    // plan assertion directly above proves the per-agent read USES the covering index (which is
-    // what "one indexed probe" means), and the clause immediately below READS MIGRATION 002 from
-    // disk to prove the index is really shipped rather than remembered. An index-less fixture
-    // cannot satisfy either of those, which is the vacuity the second ratio was guarding against —
-    // so the guard survives its removal.
-    //
-    // The measurements are still taken and still printed, which is where a benchmark belongs.
     expect(perAgentIdx, 'the per-agent measurement did not run').toBeGreaterThan(0);
     expect(perAgentBare, 'the index-less measurement did not run').toBeGreaterThan(0);
   });
 
   it('⚠ B — the index is really in the migrations, read from the file rather than remembered', () => {
-    // The claim that failed was "grep-verified", so the correction is verified by READING THE FILE,
-    // whitespace-normalised so a line break cannot hide it a second time.
     const mig = readFileSync(
       new URL('../../db/migrations/002_memory_engine.sql', import.meta.url), 'utf-8');
     const squashed = mig.replace(/\s+/g, ' ').toLowerCase();
@@ -621,22 +452,6 @@ describe('⚠ I6 — A BOUNDED FTS MISS IS NOT A MISS, AND BOTH AUDIENCES ARE TO
     expect(FTS_CANDIDATE_ROWS).toBe(50_000);
   });
 });
-
-// ════════════════════════════════════════════════════════════════════════════════════════
-// ⚠ ROUND-2 FINDING A — THE CANDIDATE WINDOW MUST NOT SIT ABOVE THE AGENT'S WHOLE HISTORY.
-//
-// Round 1 made the summaries FTS floor GLOBAL (`globalMax − FTS_CANDIDATE_ROWS`) for a sound cost
-// reason: `summaries_fts MATCH` ranks every agent's matching rows before `s.agent_id = ?` filters, so
-// a floor seated on one agent's newest row bounds nothing. What it broke is worse than what it fixed.
-// An agent whose own newest summary is older than that floor is excluded by `AND s.rowid > ?`
-// ENTIRELY — and zero rows is not an error, so nothing threw, nothing fell back, nothing was logged.
-// C1's own disease, reintroduced on another surface by the fix for a different one.
-//
-// The fixture is the PM shape this package exists for: a long-lived box, one agent with few summaries
-// and all of them old. ⚠ IT RUNS THE PRODUCTION SQL THROUGH THE PRODUCTION SCHEMA — migration 002's
-// `summaries`, its `idx_summaries_agent_depth`, and the external-content `summaries_fts` — because a
-// window bug is only visible against a real rowid distribution.
-// ════════════════════════════════════════════════════════════════════════════════════════
 
 const WINDOW_ROWS = 60_000;
 const WINDOW_AGENT_OWNS = 50;
@@ -654,7 +469,7 @@ function buildSummariesWindowFixture(): Database.Database {
   const body = 'generated fixture summary body, fictional, ';
   db.transaction(() => {
     for (let r = 1; r <= WINDOW_ROWS; r += 1) {
-      // The agent owns the OLDEST rows, which is what puts it below a global window.
+      // the agent owns the oldest rows, which is what puts it below a global window
       const agent = r <= WINDOW_AGENT_OWNS ? 'agent-pm' : 'agent-other';
       ins.run(r, `s-${r}`, agent,
         body + (agent === 'agent-pm' ? 'UNIQUEFIXTURETOKEN ' : 'filler ') + r);
@@ -669,15 +484,7 @@ describe('⚠ A — AN AGENT WHOSE SUMMARIES ARE ALL OLD STILL FINDS THEM', () =
   beforeEach(() => { db = buildSummariesWindowFixture(); });
   afterEach(() => { db.close(); });
 
-  /**
-   * ⚠ THE REAL RULE, CALLED — not a copy of it.
-   *
-   * My first cut of this clause restated the policy here, and the mutant that reverted the product to
-   * the global-only floor left every behaviour clause GREEN: the clause owned a second spelling, so
-   * it was testing itself. That is the TB5 drift class this tree keeps removing, and the remedy is
-   * that `ftsAgentCandidateFloor` has ONE owner in `search-bounds.ts` and this reads it. The two
-   * database reads stay here because they are the part the product does at the query.
-   */
+  // THE REAL RULE, CALLED, not a copy of it: restating the policy here would test the copy.
   const windowFor = (agentId: string): { floor: number; reseated: boolean; agentMax: number } => {
     const globalMax = (db.prepare('SELECT MAX(rowid) AS r FROM summaries').get() as { r: number }).r;
     const agentMax = (db.prepare('SELECT MAX(rowid) AS r FROM summaries WHERE agent_id = ?')
@@ -686,7 +493,7 @@ describe('⚠ A — AN AGENT WHOSE SUMMARIES ARE ALL OLD STILL FINDS THEM', () =
     return { floor, reseated, agentMax };
   };
 
-  /** Either production FTS arm's query, verbatim in shape. */
+  // Either production FTS arm's query, verbatim in shape.
   const runArm = (floor: number, limit: number, projection: string): number => {
     const clause = floor > 0 ? 'AND s.rowid > ?' : '';
     const sql = `SELECT ${projection} FROM summaries_fts
@@ -736,9 +543,7 @@ describe('⚠ A — AN AGENT WHOSE SUMMARIES ARE ALL OLD STILL FINDS THEM', () =
   });
 
   it('an agent WITH recent summaries keeps the global floor — the bound is not simply switched off', () => {
-    // ⚠ THE OTHER DIRECTION, and it is the half that keeps this a fix rather than a revert: the cost
-    // argument for the global axis is sound, so the floor must still BE the global one whenever the
-    // agent has anything inside it.
+    // the other direction: with recent rows the global floor must still stand, or this is a revert
     const w = windowFor('agent-other');
     const globalFloor = ftsCandidateRowidFloor(
       (db.prepare('SELECT MAX(rowid) AS r FROM summaries').get() as { r: number }).r);
@@ -749,24 +554,6 @@ describe('⚠ A — AN AGENT WHOSE SUMMARIES ARE ALL OLD STILL FINDS THEM', () =
 });
 
 describe('⚠ ROUND 3 — THE FLOOR IS SPELLED ON THE FTS SIDE, OR IT BOUNDS NOTHING', () => {
-  // ⚠ THE FINDING, MEASURED BEFORE IT WAS FIXED. The floor exists to bound the work; written on the
-  // JOINED table (`m.seq > ?` / `s.rowid > ?`) it does the opposite. fts5 yields every match and
-  // SQLite JOINS each one before discarding it, so the floor adds joins instead of removing them. On
-  // a 293 MB on-disk fixture (60,000 rows × 3 KB content, 2 MB cache, fresh connection per run,
-  // best of 3) with a 10,000-row window:
-  //     no floor              27.2 ms  ·  60,000 rows reach the join
-  //     JOINED-table floor    70.1 ms  ·  60,000 rows reach the join   (2.6× WORSE than no floor)
-  //     FTS-side floor        29.9 ms  ·  10,000 rows reach the join   (6.0× fewer joins)
-  //
-  // ⚠ AND THE LIMIT OF THE CLAIM, because overstating it is how the original cost argument went
-  // unexamined for three rounds: the FTS-side spelling is NOT faster than no floor here, since
-  // `ORDER BY rank` scores the whole doclist either way. What it buys is that the floor stops costing
-  // 2.6× and starts bounding the JOIN count — which is the pread storm the brief describes
-  // (`sqlite3_step → readDbPage → pread`), not the ranking.
-  //
-  // The clause is a PLAN assertion rather than a timing one on purpose: `INDEX 32:M1>` versus
-  // `INDEX 32:M1` is the planner telling us the range went inside the scan, and it is the same
-  // answer on a loaded box as on an idle one.
   let db: Database.Database;
 
   beforeEach(() => {
@@ -799,24 +586,14 @@ describe('⚠ ROUND 3 — THE FLOOR IS SPELLED ON THE FTS SIDE, OR IT BOUNDS NOT
     (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...params) as Array<{ detail: string }>)
       .map((r) => r.detail).join(' | ');
 
-  /** The FTS-side half of each arm's plan — where the range either is or is not pushed. */
+  // The FTS-side half of each arm's plan: where the range either is or is not pushed.
   const ftsStep = (d: string): string => d.split(' | ').find((x) => x.includes('VIRTUAL TABLE')) ?? '';
 
   it('⚠ THE FLOOR IS PUSHED INTO A SCAN, and WHICH scan differs by arm — measured, not assumed', () => {
-    // ⚠ A CORRECTION TO THE FINDING'S PREMISE, FOUND BY MEASURING ALL THREE ARMS INSTEAD OF ONE.
-    // The finding reads "all three arms use the joined-table spelling", which is true as a spelling
-    // observation, but the CONSEQUENCE holds only on summaries:
-    //
-    //   SUMMARIES — `idx_summaries_agent_depth (agent_id, depth, created_at)` has no rowid prefix, so
-    //     there is no `(agent_id=? AND rowid>?)` range for the planner to drive from. It keeps
-    //     `SCAN summaries_fts | SEARCH s USING INTEGER PRIMARY KEY`, and only the FTS-side spelling
-    //     puts the range inside that scan (`INDEX 32:M1>`). The joined-table spelling really did
-    //     filter AFTER the join. This is the defect, and it is real.
     const q = (tbl: string, alias: string, fts: string, clause: string): string =>
       `SELECT ${alias}.id FROM ${fts} INNER JOIN ${tbl} ${alias} ON ${fts}.rowid = ${alias}.rowid
        WHERE ${fts} MATCH ? AND ${alias}.agent_id = ? ${clause} ORDER BY rank LIMIT ?`;
 
-    // ── SUMMARIES: the arm the finding is about. Only the FTS-side spelling pushes. ──
     const sumPushed = detail(q('summaries', 's', 'summaries_fts', 'AND summaries_fts.rowid > ?'),
       ['commonterm', 'agent-a', 100, 20]);
     const sumJoined = detail(q('summaries', 's', 'summaries_fts', 'AND s.rowid > ?'),
@@ -826,15 +603,13 @@ describe('⚠ ROUND 3 — THE FLOOR IS SPELLED ON THE FTS SIDE, OR IT BOUNDS NOT
       + `R3 PLAN  summaries joined   : ${ftsStep(sumJoined)}`);
     expect(ftsStep(sumPushed), 'the range is not inside the summaries FTS scan')
       .toMatch(/VIRTUAL TABLE INDEX \S*>/);
-    // ⚠ The other direction, which is what makes this evidence rather than decoration: the shipped
-    // spelling demonstrably did NOT push. If this ever starts passing, the finding is obsolete and
-    // the comment above must be re-measured before anyone trusts it.
+    // the other direction, which makes this evidence: the shipped spelling did not push
     expect(ftsStep(sumJoined), 'the joined-table spelling pushes too now — re-measure the finding')
       .not.toMatch(/VIRTUAL TABLE INDEX \S*>/);
   });
 
   it('⚠ FEWER ROWS REACH THE JOIN — the pread-storm metric, counted rather than timed', () => {
-    const FLOOR = 400;   // the newest 100 of 500
+    const FLOOR = 400;
     const all = (db.prepare(`SELECT COUNT(*) AS n FROM summaries_fts
       JOIN summaries s ON summaries_fts.rowid = s.rowid
       WHERE summaries_fts MATCH ? AND s.agent_id = ?`).get('commonterm', 'agent-a') as { n: number }).n;
