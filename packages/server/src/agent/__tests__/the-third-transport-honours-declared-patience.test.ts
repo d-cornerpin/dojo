@@ -472,6 +472,7 @@ describe('T83b §G — an undeclared row keeps 300s on both phases, and the log 
   });
 });
 
+// 40s of patience less the 30s transport margin leaves 10s: at 10 tok/s, a 100-token ceiling.
 const DOOM_PATIENCE_MS = 40_000;
 const DOOM_THROUGHPUT_TOK_PER_SEC = 10;
 // The smaller rate is what makes the undeclared-patience case below a real question.
