@@ -198,7 +198,7 @@ afterEach(() => {
   mockDb.current = null;
 });
 
-// ── §0 THE INSTRUMENT ITSELF ───────────────────────────────────────────────────────────//
+// ── §0 THE INSTRUMENT ITSELF ───────────────────────────────────────────────────────────
 
 describe('t94 §0 — the instrument aligns by CONTENT, never by position', () => {
   const snap = (turn: number, contents: string[]): TurnSnapshot => ({
@@ -393,7 +393,7 @@ describe('t94 §3 — the rare large trim is still counted and still loud', () =
   }, 60_000);
 });
 
-// ── §4 THE FLOOR, AND WHY THE UNPRESSURED PREFIX CANNOT HAVE MOVED ────────────────//
+// ── §4 THE FLOOR, AND WHY THE UNPRESSURED PREFIX CANNOT HAVE MOVED ────────────────
 
 describe('t94 §4 — an unpressured agent takes the pre-t94 path exactly', () => {
   it('a conversation shorter than the row cap asks for the row cap and filters nothing', async () => {
@@ -467,7 +467,7 @@ describe('t94 §5 — the trim quanta', () => {
   });
 });
 
-// ── §6 WHICH NUMBER THE TRIMMER ENFORCES, WITH ITS UNIT ───────────────────────────//
+// ── §6 WHICH NUMBER THE TRIMMER ENFORCES, WITH ITS UNIT ───────────────────────────
 
 describe('t94 §6 — the budget, named, with its unit', () => {
   it('the token budget on a declared 131K window is ~104K tokens and never bound at 80K', () => {
@@ -501,6 +501,7 @@ describe('t94 §7 — the seam: a compaction backlog drains across consecutive t
 
     passLog.length = 0;
     summariser.up = true;
+    // A writer that failed is not dialled again until something changes; its model answering is that change.
     clearOn({ kind: 'writer-answered', providerKey: 'p', modelId: MODEL });
     const after = await driveRun({ turns: 25 });
     const deltas = runDeltas([...before.slice(-1), ...after]);
@@ -527,7 +528,7 @@ describe('t94 §7 — the seam: a compaction backlog drains across consecutive t
   }, 300_000);
 });
 
-// ── §8 THE LARGE TRIM IS LOUD IN THE CHANNEL A PERSON READS ──────────────────────────//
+// ── §8 THE LARGE TRIM IS LOUD IN THE CHANNEL A PERSON READS ──────────────────────────
 
 describe('t94 §8 — the horizon\'s large trim reaches FA-M1', () => {
   it('a large trim lands in freshTailDropped, and the number is a whole block', async () => {
