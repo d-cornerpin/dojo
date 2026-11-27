@@ -16,3 +16,8 @@ WITH RECURSIVE line(helper, at, hops) AS (
 )
 UPDATE vault_entries SET agent_id = (SELECT agent FROM heir WHERE heir.helper = vault_entries.agent_id), updated_at = datetime('now')
  WHERE agent_id IN (SELECT helper FROM heir WHERE agent IS NOT NULL AND agent <> helper);
+
+-- A DeepSeek model saved with the old everyday reply cap gets today's; a cap the owner changed is left alone.
+UPDATE models SET max_output_tokens = 32000, updated_at = datetime('now')
+ WHERE api_model_id IN ('deepseek-v4-flash', 'deepseek-v4-pro') AND max_output_tokens = 384000
+   AND provider_id IN (SELECT id FROM providers WHERE base_url LIKE '%deepseek.com%');
