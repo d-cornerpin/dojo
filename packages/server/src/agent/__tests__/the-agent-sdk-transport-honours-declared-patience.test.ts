@@ -1,75 +1,25 @@
-// ════════════════════════════════════════════════════════════════════════════════════
-// T81d (NO-DOOMED-DIALS) — THE THIRD-OF-THREE-BECOMES-FOURTH TRANSPORT HONOURS DECLARED
-// PATIENCE, AND THE PRE-DIAL GATE STOPS BEING INERT ON IT.
-//
-// Census row 35: "No timeout/AbortSignal found in this codebase at all for this path" —
-// `callAnthropicSdkModel` / `providers/anthropic-sdk.ts`'s `callAnthropicViaSdk` had NEITHER a
-// bound derived from `resolveStreamPatience` NOR the T81b pre-dial `refuseIfDoomed` gate the
-// other two transports already carry. This file proves both are now wired in, in the same two
-// tiers `the-third-transport-honours-declared-patience.test.ts` (T79e) uses for the Ollama
-// transport:
-//
-//   §A — THE MECHANISM: `callAnthropicViaSdk` (providers/anthropic-sdk.ts) driven directly,
-//        proving a declared `timeoutMs` genuinely cuts a stalled `query()` call and NAMES the
-//        cut distinctly (not a silent "operation aborted"), at a real but tiny millisecond
-//        scale — no fake timers, no waiting out `resolveTransportTimeouts`'s 300s floor.
-//   §B — THE WIRING: the real `callModel` -> `callAnthropicSdkModel` path, proving the derived
-//        bound actually reaches `query()`'s options as an `abortController`, or — for a NULL
-//        row — that NOTHING is attached at all (R6 byte-preservation: this transport had no
-//        clock before today, so "unchanged" means no `abortController` key, not a lifted one).
-//   §C — THE PRE-DIAL GATE (T81b review-round parked finding, closed): the SAME
-//        `refuseIfDoomed` check the OpenAI-compat and Anthropic-direct transports already
-//        honour, now covering this one too. Mirrors
-//        `a-doomed-request-refuses-before-dialing.test.ts`'s own RED/GREEN/CONTROL shape.
-//
-// SUPERSEDED BY t114 (census row 35): this header used to read "This transport has no per-chunk
-// watchdog (query()'s async generator gives no bump() hook), so — like the Ollama raw-fetch
-// transport — one flat derived ceiling stands in for the LIVE timer". The premise was wrong:
-// `query()` yields a message per chunk, which IS the bump hook. The flat ceiling it described
-// was row 7's defect on a new transport, and a healthy stream was killed on its total duration.
-// The timer now re-arms per message and the two bounds are applied as inter-read gaps. The
-// clauses below are unchanged and still pass — they pin the error TYPE and the
-// first-chunk-vs-idle reconstruction, which is reporting rather than the bound; the bound's own
-// behaviour is pinned by `the-agent-sdk-clock-bounds-a-gap-not-a-total.test.ts`.
-//
-// ── FIX ROUND (CRITICAL, review round) — §D below ──
-// The first cut of this task stopped at "the abort is named" (a plain `Error` with prose
-// mentioning "declared patience") and its own in-code comment claimed the richer
-// `DECLARED_PATIENCE_EXCEEDED_CODE` could not be produced here. Both were wrong, and the
-// reviewer traced the exact chain: a plain `Error` classified 'unknown' in `provider-error.ts`,
-// `recordInjury` never set `declaredPatienceHonestFailTurn` (it keys on the CODE), T81c's
-// restart-decline never fired, and the Healer's 5s blind auto-wake cold-redialled the identical
-// unfinishable prompt — reopening the exact GPU livelock this whole plan exists to close,
-// through the one transport this task was scoped to protect. §D drives the REAL `callModel`
-// dispatch and proves the code now arrives, that `recordInjury`'s downstream reaction still
-// fires for this transport's own error shape, and that a genuine SDK failure (never our own
-// timer) keeps today's classification.
-// ════════════════════════════════════════════════════════════════════════════════════
+// The agent-sdk transport honours declared patience: a declared timeout cuts a stalled query().
+// It names the trip with DECLARED_PATIENCE_EXCEEDED_CODE through the real callModel dispatch.
 import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import realOs from 'node:os';
 import path from 'node:path';
 
-// ── The Claude Agent SDK is mocked module-wide. `agentSdk.mode` switches its one async
-// generator between "answers immediately" and "stalls until its AbortController fires" —
-// every query() call is recorded verbatim so tests can inspect exactly what `options` this
-// transport built, which is the whole fact under test in §B. ──
+// The Claude Agent SDK is scripted module-wide: `mode` flips the generator between answering
+// and stalling, and every query() call is recorded so tests can inspect its options.
 const agentSdk = vi.hoisted(() => ({
   queryCalls: [] as Array<{ prompt: string; options: Record<string, unknown> }>,
   mode: 'answer' as 'answer' | 'stall' | 'stall-after-content' | 'abort-unrelated',
 }));
 
-// The package is scripted through the suite-wide mock in `vitest.setup.ts` (t140 round 2), not a
-// per-file `vi.mock`: a per-file package mock was measured being bypassed, which starts the real CLI.
+// Scripted through the suite-wide mock in `vitest.setup.ts`: a per-file package mock gets bypassed,
+// which would start the real CLI, so no package-level vi.mock is declared here.
 (globalThis as { __scriptedAgentSdk?: unknown }).__scriptedAgentSdk = {
   query: (args: { prompt: string; options: Record<string, unknown> }) => {
     agentSdk.queryCalls.push(args);
     if (agentSdk.mode === 'abort-unrelated') {
-      // A genuine SDK failure that happens to look like an abort but is NEVER caused by our own
-      // `AbortController` — neither by the patience timer nor by T83's external stop signal.
-      // It simulates the third way an "aborted"-sounding error can reach the catch, and §D's
-      // control proves all three stay distinguishable there.
+      // A genuine SDK failure: neither our patience timer nor the external stop signal caused it.
       return (async function* abortUnrelated() {
         throw new Error('The operation was aborted.');
         // eslint-disable-next-line no-unreachable
@@ -79,8 +29,7 @@ const agentSdk = vi.hoisted(() => ({
     if (agentSdk.mode === 'stall' || agentSdk.mode === 'stall-after-content') {
       return (async function* stall() {
         if (agentSdk.mode === 'stall-after-content') {
-          // The model DID start answering before the trip — proves the synthetic watchdog's
-          // `sawAnyContent` distinction is honest, not a hardcoded first-chunk claim.
+          // Content yields first, so a later trip reads as a mid-stream idle, not a first-chunk stall.
           yield {
             type: 'assistant',
             message: { content: [{ type: 'text', text: 'Working on it' }], usage: {} },
@@ -88,12 +37,12 @@ const agentSdk = vi.hoisted(() => ({
         }
         await new Promise<void>((resolve, reject) => {
           const controller = args.options.abortController as AbortController | undefined;
-          if (!controller) return; // no bound armed: a stall here would hang forever, as today
+          if (!controller) return; // no bound armed: a stall here would hang forever
           if (controller.signal.aborted) { reject(new Error('The operation was aborted.')); return; }
           controller.signal.addEventListener('abort', () => reject(new Error('The operation was aborted.')), { once: true });
         });
         // eslint-disable-next-line no-unreachable
-        yield undefined as never; // never reached — the promise above only rejects
+        yield undefined as never; // unreachable: the promise above only rejects
       })();
     }
     return (async function* answer() {
@@ -108,9 +57,7 @@ const agentSdk = vi.hoisted(() => ({
   },
 };
 
-// The platform resolves `~/.dojo` in exactly one place — `src/home.ts` — so that is
-// what a test redirects. Computed inside the factory, which runs before this module's
-// own bindings initialise.
+// `~/.dojo` resolves in exactly one place (`src/home.ts`), so that is what a test redirects.
 vi.mock('../../home.js', async () => {
   const p = await import('node:path');
   const o = await import('node:os');
@@ -152,14 +99,11 @@ vi.setConfig({ testTimeout: 20_000 });
 
 const FAKE_DOJO = path.join((process.env.DOJO_TEST_HOME_ROOT || realOs.tmpdir()), 'dojo-t81d-agent-sdk-patience', '.dojo');
 
-// A short throughput/patience pair, scaled for the suite (same reasoning as T81b's own file):
-// 40s of usable patience after the 30s transport margin leaves 10s, at 10 tok/s that is a
-// 100-token ceiling — small enough that a short user message dials and a long one refuses,
-// with no timer ever armed and no real dispatch delay.
+// Small scaled pair: 40s at 10 tok/s gives a ~100-token ceiling, so LONG_MESSAGE is oversized.
 const SCALED_PATIENCE_MS = 40_000;
 const SCALED_THROUGHPUT_TOK_PER_SEC = 10;
-const SHORT_MESSAGE = 'Is it done?'; // ~3 estimated tokens — well under the ceiling
-const LONG_MESSAGE = 'x'.repeat(2_000); // ~500 estimated tokens — well over the ceiling
+const SHORT_MESSAGE = 'Is it done?'; // ~3 estimated tokens, well under the ceiling
+const LONG_MESSAGE = 'x'.repeat(2_000); // ~500 estimated tokens, well over the ceiling
 
 /** Seed an agent-sdk provider whose row declares (or does not declare) patience/throughput. */
 const seedAgentSdk = (
@@ -182,69 +126,17 @@ const seedAgentSdk = (
   `).run();
 };
 
-/**
- * §D drives the REAL `callModel` chain (DB reads, budget check, dynamic tool-doc imports) BEFORE
- * it ever reaches `callAnthropicViaSdk`'s own `setTimeout` — so the timer this test needs to fire
- * is not yet SCHEDULED at the instant fake timers take over, and `vi.advanceTimersByTimeAsync`
- * cannot discover a timer that gets registered only partway through its own run. Stepping in
- * small increments gives the pending chain a fresh microtask-flush opportunity between each one.
- *
- * MEASURED, and RE-MEASURED 2026-09-26 because the first number here was wrong in a way that
- * mattered. The original note claimed `callModel`'s pre-dispatch chain (DB reads, `checkBudget`,
- * `sanitizeOrphanToolBlocks`, `validateAtProviderBoundary`, the dynamic `tools/tool-docs.js`
- * import) consumed 250,000–300,000ms of ADVANCED fake time on its own, which read as "the budget
- * is mostly overhead, with a wide margin". Instrumented again, the sweep consumes 632,000–635,000
- * of the 2,000,000 — and 630,000 of that IS the largest derived bound this file declares
- * (max(600s, 60s) + 30s margin). The chain's own overhead is 2–5 steps, not 250,000. So the
- * margin is not wide in the dimension that fails: the 1,352–1,369 spare iterations are worth 24ms of
- * REAL time solo and a median 292ms under a full suite, which is why the loop below stops using fake
- * milliseconds as its give-up condition. The
- * actual bound fired is still what §B independently verifies, never the number this loop advances
- * by.
- */
+/** Per-sweep fake-time budget: comfortably past the largest derived bound (630s). */
 const MAX_ADVANCE_MS = 2_000_000;
 
-/**
- * ── THE FLAKE THIS FIXES (backlog wave 1b item 3, 2026-09-26) ──
- * This file flaked 2/7 FULL-SUITE runs ("promise did not settle within 2000000ms of advanced
- * fake time") while passing every solo run, and the cause is in the loop below rather than in
- * anything it tests. MEASURED on the box, with the loop instrumented:
- *
- *   solo                     632,000-633,000 fake ms consumed, in 11-12 ms of REAL time
- *   inside a full-suite run  631,000-648,000 fake ms consumed, in 34-717 ms of REAL time (40 samples)
- *
- * 630,000 of that is the bound this section exists to fire (max(600s, 60s) + 30s margin), so the
- * sweep is ~633 iterations of a 2,000-iteration budget and the spare 1,352-1,369 iterations are the
- * entire margin. Priced in the only currency that matters here — REAL time, at the loop's own
- * measured cost per iteration — that margin is 24ms solo, and 73-1,503ms (median 292ms) under a
- * full suite.
- *
- * That is the defect: the budget is denominated in FAKE milliseconds, and what it is actually
- * waiting for is a REAL chain (`callModel`'s DB reads, the dynamic `tools/tool-docs.js` import,
- * vite's transform RPC to the main process). Fake time advances at the loop's own speed no matter
- * how slowly the real chain moves, so ONE off-thread stall of a few hundred milliseconds — routine
- * when 20 workers share one transform pipeline — exhausts the budget before the chain has armed the
- * timer, and the helper declares a settled promise unsettled. Nothing about the product is involved.
- * (CPU saturation alone does NOT reproduce it, measured 0/11 under 24 and 60 busy cores: hogs slow
- * the loop and the chain alike and so RAISE the margin. Only an off-thread stall breaks the ratio.)
- *
- * THE SHAPE OF THE FIX: a fake-time sweep is no longer the give-up condition, it is one attempt.
- * Between sweeps the helper waits in REAL time — through a `setTimeout` captured before any fake
- * clock was installed — so a chain that is blocked on real work gets the one thing it needs, and
- * the only thing that ends the wait is a REAL deadline. The healthy path is byte-for-byte as fast
- * as before (it settles inside the first sweep), and the failure message now distinguishes "the
- * promise is stuck" from "this loop ran out of turns", which is what cost three ritual rounds of
- * misattribution.
- */
+/** Real-time give-up budget: the chain runs on the real clock, so fake time alone cannot wait it out. */
 const REAL_SETTLE_BUDGET_MS = 30_000;
 
-/** Captured while the clock is still real: `vi.useFakeTimers()` replaces `globalThis.setTimeout`,
- *  and a loop that needs to wait for REAL work cannot do it on the fake one. */
+/** Captured before fake timers install: a real-time wait cannot use the fake clock. */
 const realSetTimeout = globalThis.setTimeout;
 const waitRealMs = (ms: number): Promise<void> => new Promise<void>((resolve) => { realSetTimeout(resolve, ms); });
 
-/** One sweep of the fake clock: advance `totalMs` in `stepMs` steps, stopping early once the
- *  predicate says there is nothing left to wait for. */
+/** Advance the fake clock in steps, stopping early once `done` is true. */
 async function sweepFakeClock(done: () => boolean, totalMs: number, stepMs: number): Promise<void> {
   for (let elapsed = 0; elapsed < totalMs && !done(); elapsed += stepMs) {
     await vi.advanceTimersByTimeAsync(stepMs);
@@ -276,20 +168,7 @@ async function advanceUntilSettled<T>(
   return 'error' in outcome ? (outcome as { error: unknown }).error : (outcome as { value: T }).value;
 }
 
-/**
- * The INVERSE of the helper above, and §B's NULL-row control depends on it: proof that a call
- * does NOT settle however far the clock is pushed. Stepped identically and for the same
- * measured reason — a timer scheduled partway through `callModel`'s own pre-dispatch chain is
- * only discovered by a LATER step — so "it never settled" is a statement about the whole
- * advanced window, not about the instant the chain happened to reach `query()`.
- *
- * It carries the same real-time repair, and it needs it for a SECOND reason: "it never settled"
- * is the ANSWER THIS ONE WANTS, so a chain that stalled before it ever reached `query()` would
- * hand back a true-looking `false`. `dialled` is the caller's proof that the thing whose silence
- * is being measured actually happened — the sweep is not judged until it does, and the real
- * deadline is the only way out. (Today's caller also asserts `queryCalls` afterwards, so the
- * stall shows up as a red rather than a vacuous pass; this makes it neither.)
- */
+/** Whether the promise stays unsettled however far the clock is pushed; `dialled` proves the dial. */
 async function settlesWithin(
   promise: Promise<unknown>, dialled: () => boolean = () => true,
   totalMs = MAX_ADVANCE_MS, stepMs = 1_000, realBudgetMs = REAL_SETTLE_BUDGET_MS,
@@ -307,7 +186,7 @@ async function settlesWithin(
   }
 }
 
-/** Real-time poll — §D's external-abort control needs the dial to have HAPPENED before it cuts it. */
+/** Real-time poll: the caller needs the dial to have happened before it aborts. */
 async function waitUntil(cond: () => boolean, timeoutMs = 5_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (!cond()) {
@@ -342,12 +221,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// ════════════════════════════════════════════════════════════════════════════════════
-// §A — THE MECHANISM: `callAnthropicViaSdk` driven directly. `resolveTransportTimeouts`
-// floors every non-null bound at 300,000ms (real time), so this section passes `timeoutMs`
-// straight to the function under test rather than through the full derivation — exactly how
-// T79e's own §A hand-builds a small `Agent` to stand in for "whatever the real clock is".
-// ════════════════════════════════════════════════════════════════════════════════════
+// `callAnthropicViaSdk` driven directly: a declared timeoutMs cuts a stalled query() and names it.
 describe('T81d §A — the mechanism: a declared timeoutMs genuinely cuts a stalled query(), and names it', () => {
   it('RED: a declared timeoutMs aborts a stalled query() instead of hanging forever', async () => {
     agentSdk.mode = 'stall';
@@ -356,7 +230,7 @@ describe('T81d §A — the mechanism: a declared timeoutMs genuinely cuts a stal
       messages: [{ role: 'user', content: 'hi' }], timeoutMs: 50,
     }).catch((e: unknown) => e);
 
-    // A TYPE, not just prose — this is the fact §D's model.ts branch structurally detects.
+    // The error TYPE, not just prose: model.ts detects this branch structurally.
     expect(err, 'a stalled call with a declared bound must reject, not hang').toBeInstanceOf(AgentSdkPatienceExceededError);
     expect((err as AgentSdkPatienceExceededError).timeoutMs).toBe(50);
     expect((err as AgentSdkPatienceExceededError).sawAnyContent, 'nothing was ever yielded before the trip').toBe(false);
@@ -385,23 +259,16 @@ describe('T81d §A — the mechanism: a declared timeoutMs genuinely cuts a stal
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════════════
-// §B — THE WIRING: the real `callModel` -> `callAnthropicSdkModel` path attaches the derived
-// bound (or nothing, for a NULL row) to the real `query()` call. No case here waits on any
-// clock — each is a fact read off the recorded `query()` invocation, exactly `the-third-
-// transport...`'s §B technique for the Ollama Agent construction.
-// ════════════════════════════════════════════════════════════════════════════════════
+// The real `callModel` path attaches the derived bound (or nothing for a NULL row) to `query()`.
 describe('T81d §B — the real dispatch attaches the derived bound, or nothing for a NULL row', () => {
   it('a declared first-chunk bound of 600s passes a real AbortController into query()', async () => {
-    // Independently verified first, so a wrong hand-computed expectation cannot rubber-stamp
-    // a wrong implementation: firstChunkMs=600_000 (declared), idleMs=60_000 (standing) ->
-    // bodyNeeded = max(600_000, 60_000) + 30_000 margin = 630_000, clears 300_000.
+    // The expected bound is derived here, not hand-computed, so it cannot rubber-stamp the implementation.
     const expected = resolveTransportTimeouts(
       resolveStreamPatience({ firstChunkTimeoutMs: 600_000, streamIdleTimeoutMs: null }),
     )!.bodyTimeoutMs;
     expect(expected).toBe(630_000);
 
-    seedAgentSdk(600_000, null, null); // no throughput declared — the pre-dial gate (§C) stays a no-op here
+    seedAgentSdk(600_000, null, null); // no throughput declared: the pre-dial gate stays a no-op
     const result = await callAgentSdk(SHORT_MESSAGE);
     expect(result.content).toBe('It is done.');
 
@@ -410,18 +277,7 @@ describe('T81d §B — the real dispatch attaches the derived bound, or nothing 
   });
 
   it('CONTROL (byte-preservation): a NULL row still streams its answer through, uncut', async () => {
-    // ⚠ RE-DERIVED, NOT LOWERED (T83 fix round, review CRITICAL A-1). This clause asserted
-    // `'abortController' in call.options === false`, as a proxy for "this transport had no clock
-    // before today". That proxy stopped being equivalent to its requirement: T83 threads the
-    // STOP BUTTON's signal into this transport (it was the one transport that dropped it, so a
-    // stop ran to natural completion while `stopAgent` logged `callsAborted: 1`), and the SDK's
-    // `abortController` is the only cancellation lever `Options` exposes — so a controller is
-    // now present on every call, carrying cancellation that has nothing to do with patience.
-    //
-    // The DERIVATION is anchored independently, the way the sibling control below already
-    // anchored its own: `signal.aborted` read off an instantly-answering mock is false whether a
-    // clock was armed or not, so on its own it discriminates nothing. Fix-round-2 finding NEW-1
-    // is exactly that gap, found by mutation; the clause after this one closes the other half.
+    // The stop signal shares this controller, so its mere presence proves nothing; the derivation is anchored.
     expect(resolveTransportTimeouts(
       resolveStreamPatience({ firstChunkTimeoutMs: null, streamIdleTimeoutMs: null }),
     ), 'a row that declared nothing derives no bound to arm').toBeNull();
@@ -435,21 +291,9 @@ describe('T81d §B — the real dispatch attaches the derived bound, or nothing 
       'a row that declared nothing must never be cut by this transport').toBe(false);
   });
 
-  // t140 round 6 (final review I3, ruling R-V333-15) RE-AIMED THIS CLAUSE: a NULL row used to keep
-  // "no bound at all", and a wedged summary writer then held the agent's compaction lock until a
-  // restart. A NULL row is now bounded by the STANDING patience, as every other transport is, so
-  // the same stall is cut. The discrimination below is unchanged; only the expected answer flips.
+  // A NULL row is bounded by the standing patience: a stalled call is cut, not left hanging.
   it('a NULL row is bounded by the STANDING patience — a stall IS cut (was: never cut)', async () => {
-    // THE DISCRIMINATION, restored (fix round 2, review NEW-1). The sibling clause above reads
-    // facts off a call that ANSWERED, and an answered call clears its timer in the transport's
-    // own `finally` — so no assertion on it can tell "no timer was armed" from "a 630s timer was
-    // armed". A mutant doing exactly that (`transportTimeouts?.bodyTimeoutMs ?? 630_000` at
-    // `model.ts`) survived the whole suite. A stalled call is where the two answers differ: with
-    // a clock this rejects, without one it hangs, which is precisely what "this transport had no
-    // bound before today" MEANS for the row that declares nothing.
-    //
-    // The fake clock is pushed past any bound this file can derive (630s is the largest) and
-    // then two orders of magnitude further, so "it never fired" is not "it had not fired yet".
+    // Only a stalled call tells "no timer armed" from "a timer armed and fired".
     agentSdk.mode = 'stall';
     seedAgentSdk(null, null, null);
     vi.useFakeTimers();
@@ -462,8 +306,7 @@ describe('T81d §B — the real dispatch attaches the derived bound, or nothing 
       vi.useRealTimers();
     }
 
-    // Non-vacuous by construction: the dial has to have HAPPENED for the absence of a cut to
-    // mean anything, and the stall only hangs because a controller is reachable to hang on.
+    // Non-vacuous: the dial must have happened for the absence of a cut to mean anything.
     expect(agentSdk.queryCalls, 'the transport never dialled — the clause would prove nothing').toHaveLength(1);
     const controller = agentSdk.queryCalls.at(-1)!.options.abortController as AbortController | undefined;
     expect(controller, 'T83 keeps the stop lever reachable even with no patience declared').toBeInstanceOf(AbortController);
@@ -472,31 +315,21 @@ describe('T81d §B — the real dispatch attaches the derived bound, or nothing 
   });
 
   it('CONTROL: a declaration the standing 300s transport already covers configures nothing here either', async () => {
-    // Mirrors T73b/T79e's own control for the other transports: 200s/120s needs 230s of
-    // transport headroom and today's default is already 300s, so nothing is lifted.
+    // 200s/120s needs 230s of headroom and the 300s default already covers it, so nothing lifts.
     const patience = resolveStreamPatience({ firstChunkTimeoutMs: 200_000, streamIdleTimeoutMs: 120_000 });
     expect(resolveTransportTimeouts(patience)).toBeNull();
 
     seedAgentSdk(200_000, 120_000, null);
     await callAgentSdk(SHORT_MESSAGE);
     const call = agentSdk.queryCalls.at(-1)!;
-    // Same re-derivation as the clause above: the controller now also carries the stop signal,
-    // so its PRESENCE no longer means "a patience clock was armed". Its signal staying unaborted
-    // is what "nothing is lifted" means.
+    // The controller also carries the stop signal, so only its unaborted signal means "nothing lifted".
     expect(call.options.abortController?.signal.aborted ?? false).toBe(false);
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════════════
-// §C — THE PRE-DIAL GATE, closing the T81b review-round's parked finding. Same shape as
-// `a-doomed-request-refuses-before-dialing.test.ts`'s Anthropic-direct block, one transport
-// over: `providers.tokens_per_sec` was writable on an agent-sdk provider but inert there —
-// this proves it is no longer inert.
-// ════════════════════════════════════════════════════════════════════════════════════
+// The pre-dial doomed-request gate (`refuseIfDoomed`) now covers this transport as well.
 describe('T81d §C — the pre-dial doomed-request gate now covers the agent-sdk transport too', () => {
-  // v3.5 field fix 3 (#11, owner ruling OR-FIELD3 (a)): "Cloud models get their FULL context window; the provider-
-  // ceiling (prefill doom) cap applies to local models only." The Agent SDK is Anthropic's cloud, so its row never arms
-  // the doom ceiling: the prompt this clause once refused now dials (it was RED for the T81d wiring; the ruling retired it).
+  // An agent-sdk row is cloud, so the prefill doom ceiling never arms and the oversized prompt dials.
   it('a cloud row: a declared throughput no longer refuses the oversized prompt; the SDK is queried once', async () => {
     seedAgentSdk(SCALED_PATIENCE_MS, null, SCALED_THROUGHPUT_TOK_PER_SEC);
     const result = await callAgentSdk(LONG_MESSAGE);
@@ -519,18 +352,8 @@ describe('T81d §C — the pre-dial doomed-request gate now covers the agent-sdk
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════════════
-// FIX ROUND 1 — IMPORTANT I1 + CRITICAL C1 ON THE AGENT-SDK DIAL SITE.
-//
-// §C above covers a DECLARED throughput here. Self-calibration (owner ruling 2026-09-22) added a
-// second source for the same number, and the reviewer showed this dial site's wiring to it could
-// be removed with nothing going red. C1 then bounds when that source may arm the gate at all:
-// `Settings.tsx` renders the patience pair only where the stream watchdog arms — which excludes
-// `authType === 'agent-sdk'` — so an agent-sdk provider cannot declare a first-chunk patience
-// from the UI, and a measurement must not refuse its traffic against the standing 90s default.
-// ════════════════════════════════════════════════════════════════════════════════════
 
-/** See the C1 clause below for why the standing-patience arm needs a smaller number. */
+/** A low rate: the standing-patience ceiling stays under LONG_MESSAGE, so the guard is what dials. */
 const C1_THROUGHPUT_TOK_PER_SEC = 5;
 
 /** An agent-sdk provider with NO declared throughput and a measured reading on the row. */
@@ -556,8 +379,7 @@ const seedAgentSdkMeasured = (
 };
 
 describe('fix round 1 §E — the agent-sdk dial site reads the measurement, under C1\'s rule', () => {
-  // v3.5 field fix 3 (#11, OR-FIELD3 (a)): the measured rate is a lower bound off cached cloud calls; on this cloud row it
-  // arms nothing (it was the field box's 13% cap). The oversized prompt dials.
+  // A cloud row arms nothing from a measured rate either: the oversized prompt dials.
   it('a cloud row: patience declared + a measured rate dials the oversized prompt', async () => {
     seedAgentSdkMeasured(SCALED_PATIENCE_MS, SCALED_THROUGHPUT_TOK_PER_SEC);
     await callAgentSdk(LONG_MESSAGE);
@@ -565,11 +387,7 @@ describe('fix round 1 §E — the agent-sdk dial site reads the measurement, und
   });
 
   it('⚠ C1: with patience UNDECLARED — which is every agent-sdk row the UI can make — it dials', async () => {
-    // A lower rate than the clauses around it, and that is what makes this a real question: an
-    // undeclared patience resolves to the STANDING 90s, so the ceiling is 60 × rate. At this
-    // file's usual 10 tok/s that is 600 tokens and `LONG_MESSAGE` (~500) fits inside it, so the
-    // clause would pass with or without the C1 guard. At 5 tok/s the ceiling is 300 and the
-    // prompt is over it — delete the guard and this turns red.
+    // At 5 tok/s the standing-90s ceiling is 300 tokens: delete the guard and this turns red.
     seedAgentSdkMeasured(null, C1_THROUGHPUT_TOK_PER_SEC);
     const result = await callAgentSdk(LONG_MESSAGE);
     expect(result.content).toBe('It is done.');
@@ -591,19 +409,11 @@ describe('fix round 1 §E — the agent-sdk dial site reads the measurement, und
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════════════
-// §D — THE FIX ROUND (CRITICAL, review round): the trip carries DECLARED_PATIENCE_EXCEEDED_CODE
-// structurally, all the way up through the REAL `callModel` dispatch — not just as prose on a
-// plain `Error`, which is what the first cut shipped and what reopened the livelock this whole
-// plan exists to close. Fake timers are used here (unlike §A/§B/§C) because proving the CODE
-// arrives at the `callModel` boundary means letting the real, `resolveTransportTimeouts`-derived
-// (300s-floored) `setTimeout` actually fire — there is no way to observe the catch block's
-// branch decision without it firing.
-// ════════════════════════════════════════════════════════════════════════════════════
+// Drives the real dispatch under fake timers so the derived patience timer genuinely fires.
 describe('T81d §D — FIX ROUND: the trip carries DECLARED_PATIENCE_EXCEEDED_CODE through the real dispatch', () => {
   it('RED: a mid-generation patience trip through the REAL callModel dispatch carries DECLARED_PATIENCE_EXCEEDED_CODE', async () => {
     agentSdk.mode = 'stall';
-    seedAgentSdk(600_000, null, null); // declared, no throughput — the pre-dial gate (§C) is a no-op here
+    seedAgentSdk(600_000, null, null); // patience declared, no throughput: the pre-dial gate stays inert
     vi.useFakeTimers();
     const promise = callAgentSdk(SHORT_MESSAGE);
     promise.catch(() => {}); // avoid an unhandled-rejection warning while time advances
@@ -616,10 +426,7 @@ describe('T81d §D — FIX ROUND: the trip carries DECLARED_PATIENCE_EXCEEDED_CO
   });
 
   it('a trip AFTER the model had already started answering falls to the ordinary retryable STREAM_IDLE_TIMEOUT_CODE, not the honest-fail one', async () => {
-    // The synthetic watchdog's `firstChunkTimedOut` reads whether THIS call ever saw content —
-    // an honest signal, not a hardcoded "every trip is a first-chunk stall" claim. A stall that
-    // starts only after content began is a genuine mid-stream idle case, which keeps the
-    // ordinary retry every OTHER mid-stream stall gets, on either of the other two transports.
+    // The watchdog reads whether this call saw content, so a post-content stall keeps the ordinary retry.
     agentSdk.mode = 'stall-after-content';
     seedAgentSdk(600_000, null, null);
     vi.useFakeTimers();
@@ -634,30 +441,17 @@ describe('T81d §D — FIX ROUND: the trip carries DECLARED_PATIENCE_EXCEEDED_CO
   });
 
   it('CONTROL: an abort NOT caused by our own patience timer (a genuine SDK failure) keeps today\'s classification', async () => {
-    // Three things can end this call with an "aborted"-looking error: our own timer, T83's
-    // external stop signal, and the SDK failing on its own. The first is the clause above, the
-    // second the clause below; this is the third, and it proves it stays classified as it always
-    // was (`MODEL_CALL_FAILED`), never mistaken for a declared-patience trip.
+    // An SDK failure that only looks like an abort must stay MODEL_CALL_FAILED, never a patience trip.
     agentSdk.mode = 'abort-unrelated';
-    seedAgentSdk(600_000, null, null); // patience IS declared — an AbortController is built —
-    const err = await callAgentSdk(SHORT_MESSAGE).catch((e: unknown) => e); // — but never fires
+    seedAgentSdk(600_000, null, null); // patience IS declared: an AbortController is built,
+    const err = await callAgentSdk(SHORT_MESSAGE).catch((e: unknown) => e); // but it never fires
     expect(err).toBeInstanceOf(AgentError);
     expect((err as AgentError).code, 'a genuine SDK failure must not be mistaken for our own timer trip').not.toBe(DECLARED_PATIENCE_EXCEEDED_CODE);
     expect((err as AgentError).code).toBe('MODEL_CALL_FAILED');
   });
 
   it('THE STOP, BEHAVIOURALLY (fix round 2, review NEW-2): an external abort CUTS the call and carries no patience code', async () => {
-    // A-1's own guards read source text — and a source census reading `model.ts` is what passed
-    // while this transport took the signal and dropped it. The shape that would have caught it
-    // already existed one transport over (`the-third-transport-…test.ts`'s own external-abort
-    // control), so it is mirrored here: a REAL external signal, a REAL in-flight call, in real
-    // time.
-    //
-    // Both halves matter. (a) THE CALL IS CUT: the mock stalls until its controller fires, so a
-    // settled promise is proof the stop reached `query()`'s `abortController` — the exact hop
-    // that was missing. (b) IT IS NOT A PATIENCE TRIP: 600s is declared and the timer is armed,
-    // but only the TIMER sets `timedOutByPatience`, so a stop can never mint the code that tells
-    // T81c's restart-decline and the Healer to stand down.
+    // A real signal on a real in-flight call: settling proves the stop reached query() abortController.
     agentSdk.mode = 'stall';
     seedAgentSdk(600_000, null, null);
     const external = new AbortController();
@@ -673,10 +467,7 @@ describe('T81d §D — FIX ROUND: the trip carries DECLARED_PATIENCE_EXCEEDED_CO
     await waitUntil(() => agentSdk.queryCalls.length > 0);
     external.abort();
 
-    // Bounded on purpose: the regression this clause exists for is a call that RUNS ON, and a
-    // 20s suite timeout would report that as "slow test" rather than as the defect. 2s is three
-    // orders of magnitude under the 630s bound that IS declared here, so a settle inside it can
-    // only be the stop.
+    // 2s is far under the 630s bound declared here, so a settle inside it can only be the stop.
     const outcome = await Promise.race([
       promise.then(() => 'cut' as const, () => 'cut' as const),
       new Promise<'ran-on'>((r) => { setTimeout(() => r('ran-on'), 2_000); }),
