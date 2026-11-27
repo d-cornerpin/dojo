@@ -78,6 +78,8 @@ describe('the tool cannot post, structurally', () => {
     expect(DEF!.effects.some(e => e.kind === 'net' || e.kind === 'send')).toBe(false);
   });
 });
+
+// Production serves the description and the dev box serves this .md, so the trigger sentences must be in both.
 const overrideDoc = (): string =>
   fs.readFileSync(path.join(__dirname, '..', '..', '..', 'tools', 'docs', 'dojo_report.md'), 'utf8');
 const TRIGGER_CUES: readonly [string, string][] = [
