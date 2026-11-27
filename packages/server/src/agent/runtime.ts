@@ -320,6 +320,7 @@ import { attachmentFenceOf, bracketed, droppedAttachmentNote } from '../tools/in
 import { userWords, currentAddress } from './v2/turn-address.js';
 import { setHold } from '../work/done/hold.js';
 import { workingExpr } from '../work/terminal-states.js';
+import { healerRepairs } from '../healer/healer-mode.js';
 
 
 export function stopStatusHeartbeat(agentId: string): void {
@@ -690,7 +691,7 @@ class AgentRuntime {
       postAgentNotice({
         toAgentId: primaryId,
         fromName: 'Healer',
-        brief: `${injured.name} got ${stateLabel}${errorHint} and auto-recovery couldn't unstick it.${stalledNote} Want me to reset it or hand its work to another agent? I'm also on it in parallel.`,
+        brief: `${injured.name} got ${stateLabel}${errorHint} and auto-recovery couldn't unstick it.${stalledNote} Want me to reset it or hand its work to another agent?${healerRepairs() ? " I'm also on it in parallel." : ''}`,
         intent: 'agent_health',
       });
 
