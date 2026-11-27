@@ -1,41 +1,9 @@
-// t113 G (t109 hand-up 3, ruled by the orchestrator from the owner's standing honest-UI rules)
-// — A WINDOW THAT CANNOT HOLD A CONVERSATION SAYS SO, TO THE PERSON AND NOT ONLY TO THE LOG.
-//
-// ── THE STATE, MEASURED, AND WHY THE EXISTING REFUSAL WAS NOT THE WHOLE ANSWER ──
-//
-// `budget.ts`'s `assertSystemPromptFits` throws when an agent's system prompt is bigger than
-// everything its model's window has left after the tool-and-output reserve. The refusal is
-// right, it has always been loud, and t109 §D deliberately kept it rather than adding a second
-// log line beside it.
-//
-// It was loud in the LOG. t109 measured the box this actually happens on: a 16K window carries a
-// tool-and-output reserve of about 14,605 tokens, which leaves an assembly budget near 755
-// against a system prompt of roughly 6,093 — so no message can be admitted at all. The person
-// whose agent that is sees an agent that answers with no memory of anything, and nothing
-// anywhere tells them why or what to change. t109 handed the card up because "may the platform
-// nag someone about a box they chose" is a policy question, not a worker's.
-//
-// The reserve scaling t109 built fixes the small-window-with-a-MODEST-surface case. This is the
-// residual it names: a small window with the WHOLE tool surface. The scaling is NOT a claim that
-// a 16K box with every tool enabled holds a conversation — it does not, and this card is how the
-// person finds that out.
-//
-// ── WHAT THIS FILE PINS, IN BOTH DIRECTIONS ──
-//
-// §1  the card fires on the starved state, once per OUTAGE and not once per turn
-// §2  it clears when the configuration changes, so a LATER outage cards again
-// §3  the words: the two repairs the person owns, nothing destructive, no false promise
-// §4  the refusal itself is UNCHANGED — the card is additive, and the throw still happens
-// §5  the wire: the assembler calls both halves, at the one site that knows (G4)
-//
-// The direction that matters most is §1's second half and §2: a card per turn is how a person
-// learns to ignore cards, and a card that never clears is a card that only ever fires once per
-// process — so the two are the same clause asked twice.
+// When a window cannot hold a conversation, the person gets one card per outage naming the
+// repairs they own, cleared when the window fits; the engine's own refusal stays in force.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-// The channel, captured rather than mocked away: the point of the item is that the person is
-// told, so what reaches `broadcast` IS the subject.
+// The channel is captured, not silenced: what reaches `broadcast` is what these tests check.
 const sent: Array<Record<string, unknown>> = [];
 vi.mock('../../gateway/ws.js', () => ({
   broadcast: (ev: Record<string, unknown>) => { sent.push(ev); },
@@ -49,12 +17,11 @@ import {
 
 const AGENT = 'g-starved-agent';
 
-// ── THE MEASURED BOX, carried verbatim from t109 §D so the numbers stay comparable ──
-// A 16K window with the whole tool surface. The reserve is what eats it.
+// A 16K window with the whole tool surface: the reserve leaves nothing for the prompt.
 const STARVED_POLICY = contextWindowPolicy(16_000, { toolPayloadTokens: 13_000, maxOutputTokens: 4_096 });
 const SYSTEM_PROMPT_TOKENS = 6_093;
 
-// And a box that is fine, as the control: the same prompt in a window that holds it.
+// A box that is fine, as the control: the same prompt in a window that holds it.
 const HEALTHY_POLICY = contextWindowPolicy(200_000, { toolPayloadTokens: 13_000, maxOutputTokens: 4_096 });
 
 beforeEach(() => {
@@ -63,10 +30,7 @@ beforeEach(() => {
 });
 
 describe('a window that cannot hold a conversation says so', () => {
-  // ── §0 THE FIXTURE IS THE STATE IT CLAIMS TO BE ──
-  // Without this, every clause below could be testing a healthy box and passing for the wrong
-  // reason. The numbers are asserted as a RELATIONSHIP, not as magic constants, so a change to
-  // the reserve formula reds here with a readable reason instead of silently neutering the file.
+  // the fixture must really be the starved state, or every clause below passes for the wrong reason
   it('the fixture really is starved, and the healthy control really is not', () => {
     expect(STARVED_POLICY.assemblyBudgetTokens, 'a 16K box with the whole surface has almost nothing left')
       .toBeLessThan(SYSTEM_PROMPT_TOKENS);
@@ -79,7 +43,7 @@ describe('a window that cannot hold a conversation says so', () => {
     expect(() => assertSystemPromptFits(SYSTEM_PROMPT_TOKENS, HEALTHY_POLICY)).not.toThrow();
   });
 
-  // ── §1 THE CARD FIRES, AND FIRES ONCE ──
+  // the starved state broadcasts a card once and marks the agent as starved
   it('cards the person on the starved state', () => {
     expect(reportStarvedWindow(AGENT, SYSTEM_PROMPT_TOKENS, STARVED_POLICY), 'this call is the one that carded').toBe(true);
     expect(sent).toHaveLength(1);
@@ -110,17 +74,16 @@ describe('a window that cannot hold a conversation says so', () => {
     expect(sent.map((e) => e.agentId)).toEqual([AGENT, 'another-agent']);
   });
 
-  // ── §2 IT CLEARS, WHICH IS WHAT MAKES "ONCE PER OUTAGE" MEAN PER OUTAGE ──
+  // clearing the note ends an outage, so a later one cards on its own
   it('a later outage cards AGAIN once the configuration has changed in between', () => {
     reportStarvedWindow(AGENT, SYSTEM_PROMPT_TOKENS, STARVED_POLICY);
     expect(sent).toHaveLength(1);
 
-    // somebody shortened the tool list, or moved the agent to a bigger model
+    // a configuration change: a shorter tool list, or a bigger model
     noteWindowHolds(AGENT);
     expect(windowIsStarved(AGENT), 'the note is gone').toBe(false);
     expect(sent, 'and recovering is not itself a card').toHaveLength(1);
 
-    // and then it was changed back, or a new tool was enabled
     expect(reportStarvedWindow(AGENT, SYSTEM_PROMPT_TOKENS, STARVED_POLICY), 'a NEW outage').toBe(true);
     expect(sent).toHaveLength(2);
   });
@@ -131,7 +94,7 @@ describe('a window that cannot hold a conversation says so', () => {
     expect(windowIsStarved('never-starved')).toBe(false);
   });
 
-  // ── §3 THE WORDS. The person has to be able to act on them. ──
+  // the card's words name repairs the person can actually make
   it('names the two repairs the person actually owns', () => {
     const text = starvedWindowCardText(STARVED_POLICY);
     expect(text, 'a shorter tool list').toMatch(/shorter tool list/);
@@ -148,18 +111,16 @@ describe('a window that cannot hold a conversation says so', () => {
   it('makes NO promise that it recovers on its own, because it does not', () => {
     const text = starvedWindowCardText(STARVED_POLICY);
     expect(text).toMatch(/will not start working on its own/i);
-    // the compaction card's sentence, which is true THERE and would be a lie here
+    // a self-recovery sentence is true on the compaction card and a lie here
     expect(text).not.toMatch(/resumes by itself|resumes on its own/i);
-    // and the flag the dashboard reads agrees with the sentence
     reportStarvedWindow(AGENT, SYSTEM_PROMPT_TOKENS, STARVED_POLICY);
     expect(sent[0].retryable, 'a true here would promise a recovery that cannot happen').toBe(false);
   });
 
   it('leads with the cause that is actually the bigger share of the window', () => {
-    // reserve-dominated: the tools took the window, so say tools
+    // reserve-dominated: the tools took the window, so the card says tools
     expect(starvedWindowCardText(STARVED_POLICY)).toMatch(/tools it has been given take up more/);
-    // prompt-dominated: a roomy reserve and a window too small for the instructions themselves.
-    // Sending this person to trim tools would aim them at the wrong thing.
+    // prompt-dominated: a small reserve leaves no room for the instructions, so tools are not the fix
     const promptDominated = contextWindowPolicy(8_000, { toolPayloadTokens: 200, maxOutputTokens: 512 });
     expect(promptDominated.toolAndOutputReserve)
       .toBeLessThan(Math.floor(promptDominated.compactionThreshold * promptDominated.contextWindow) / 2);
@@ -167,20 +128,15 @@ describe('a window that cannot hold a conversation says so', () => {
   });
 
   it('and it never tells them to fix the SYSTEM PROMPT, which is the repair they cannot make', () => {
-    // The engine's own error names three repairs; the third is the agent's soul plus the
-    // platform's rules, which is not a thing a person edits to get their agent back.
     const text = starvedWindowCardText(STARVED_POLICY);
     expect(text).not.toMatch(/system prompt|soul|instructions' size/i);
-    // the engine's message still names it — that audience is whoever repairs the platform
+    // the engine's own message does name it: that audience is whoever repairs the platform
     expect(new SystemPromptTooLargeError(SYSTEM_PROMPT_TOKENS, STARVED_POLICY).message)
       .toMatch(/the system prompt's size/);
   });
 
-  // ── §4 THE REFUSAL IS UNCHANGED. The card is additive. ──
+  // the card is additive to the refusal, which keeps throwing on the starved state
   it('the engine still REFUSES — a card instead of a refusal would be the worse outcome', () => {
-    // t109 §D's whole point: assembling a one-message context and calling it a conversation is
-    // the lie. If this clause ever goes green while §1 does too, somebody has downgraded the
-    // throw to a warning and the agent is back to silently forgetting everything.
     expect(() => assertSystemPromptFits(SYSTEM_PROMPT_TOKENS, STARVED_POLICY)).toThrow(SystemPromptTooLargeError);
     const err = new SystemPromptTooLargeError(SYSTEM_PROMPT_TOKENS, STARVED_POLICY);
     expect(err.message, 'and it still names the window').toMatch(/window 16000/);
