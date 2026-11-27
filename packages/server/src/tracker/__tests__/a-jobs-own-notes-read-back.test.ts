@@ -126,12 +126,12 @@ describe('1 — the notes the agent wrote come back, in order, with their times'
     const out = await get('helper');
     expect(markers(out)).toEqual(['00', '01', '02', '03', '04', '05', '06']);
     for (const t of texts) expect(out).toContain(t);
-    // each line carries a recorded time (the trail's own YYYY-MM-DD HH:MM:SS) and who wrote it
+    // each line carries a recorded time rendered as local time with its UTC offset, and who wrote it
     const noteLines = out.split('\n').filter((l) => /NOTE-\d+/.test(l));
     expect(noteLines).toHaveLength(7);
-    for (const l of noteLines) expect(l).toMatch(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
-    expect(noteLines[6]).toMatch(/PM/i);
-    expect(noteLines[0]).not.toMatch(/PM/i);
+    for (const l of noteLines) expect(l).toMatch(/UTC[+-]\d{2}:\d{2}/);
+    expect(noteLines[6]).toContain('[PM]');
+    expect(noteLines[0]).not.toContain('[PM]');
   });
 
   it('the notes FIELD, when it has content, is still shown beside them', async () => {

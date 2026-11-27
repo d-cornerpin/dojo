@@ -4,6 +4,7 @@ import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 import { taskScope, msToText } from '../work/tracker-view.js';
 import { stripInboundChannelMarker } from '@dojo/shared';
+import { renderInstant } from '../memory/message-stamp.js';
 
 const logger = createLogger('origin-chain');
 
@@ -61,7 +62,7 @@ export function findTaskOriginChain(taskId: string): TaskOriginChain | null {
 export function renderTaskOriginChain(o: TaskOriginChain): string {
   const parts: string[] = [];
   if (o.from) parts.push(`created from ${o.from}`);
-  if (o.originAt) parts.push(`at ${o.originAt} UTC`);
+  if (o.originAt) parts.push(`at ${renderInstant(o.originAt) ?? o.originAt}`);
   const head = parts.join(' ');
   return o.promptExcerpt ? `${head}, asking: "${o.promptExcerpt}"` : head;
 }
