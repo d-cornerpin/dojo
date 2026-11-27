@@ -115,7 +115,7 @@ import { runMigrations } from '../../../../../db/migrations.js';
 import { insertMessage } from '../../../../../memory/message-store.js';
 import { assembleContext } from '../../../../../memory/assembler.js';
 import { callModel, getContextWindow } from '../../../../model.js';
-import { __resetAssemblyValidationCounters, AssemblyValidationError } from '../../../../../memory/assembly-validation.js';
+import { AssemblyValidationError } from '../../../../../memory/assembly-validation.js';
 import { __resetBrakesForTests } from '../../../../../memory/compaction-brakes.js';
 import type { PromptTurnContext } from '../../../../../prompt/assembler.js';
 import { SystemPromptTooLargeError, contextWindowPolicy, CONTEXT_THRESHOLD, estimateTokens } from '../../../../../memory/budget.js';
@@ -226,7 +226,6 @@ beforeEach(() => {
   provider.failNext = 0;
   owner.cards.length = 0;
   assembledFor.length = 0;
-  __resetAssemblyValidationCounters();
   // Module state keyed by agent id: a low-yield brake armed by one clause's fold must not brake
   // the next clause's (the trap the t94 file documents).
   __resetBrakesForTests();
