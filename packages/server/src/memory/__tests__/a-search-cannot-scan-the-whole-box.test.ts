@@ -109,6 +109,7 @@ describe('⚠ THE FALLBACK IS LOUD, AND CARRIES COUNTS — a warn nobody sees is
     expect(warns[0].msg).toContain('no FTS table');
     expect(warns[0].meta.rowsScanned).toBe(200_000);
     expect(warns[0].meta.truncated).toBe(true);
+    // The warn line reaches pasted logs, so it must carry no query text or pattern.
     expect(JSON.stringify(warns[0])).not.toMatch(/%|LIKE '/);
   });
 });
@@ -367,6 +368,8 @@ describe('⚠ I5 — THE COST OF THE POST-FIX QUERIES, MEASURED, ON PRODUCTION I
   });
 
   it('⚠ THE SPAN IS TWO SINGLE-AGGREGATE READS, and the clause MEASURES it because the plan cannot', () => {
+    // SQLite's min/max shortcut does not apply to MIN and MAX in one statement: that form walks every
+    // matching index entry, yet prints the same plan as the two single-aggregate reads.
     const combined = 'SELECT MIN(seq) AS lo, MAX(seq) AS hi FROM messages WHERE agent_id = ?';
     const lo = 'SELECT MIN(seq) AS r FROM messages WHERE agent_id = ?';
     const hi = 'SELECT MAX(seq) AS r FROM messages WHERE agent_id = ?';
