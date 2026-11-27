@@ -152,9 +152,10 @@ const loadCall = (...tools: string[]) => [
 // Calling a tool is a different set, in a different order, from loading it.
 const toolCall = (name: string) => [{ type: 'tool_use', id: `call_${name}_run`, name, input: {} }];
 
+// A simulated restart: the in-memory load set and its rehydrated flag are both gone.
 function restart(agentId: string): void {
   clearSessionLoadedTools(agentId); // drops the set (and marks the agent rehydrated)
-  resetRehydrationForTests(agentId); // the flag clear sets must not outlive the restart
+  resetRehydrationForTests(agentId); // and a restart clears that flag too
 }
 
 describe('T79 — the load sequence survives the process boundary', () => {
