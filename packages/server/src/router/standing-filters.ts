@@ -7,9 +7,9 @@ import { isRateLimited } from './rate-limits.js';
 import { getModelCapabilities } from '../services/capabilities.js';
 import { exceededBudget, costsNothing } from '../costs/spend.js';
 import { TIER_FALLBACK, getTierModels, type TierModelRow } from './tier-chain.js';
+import { passesMainModelFloor } from '../agent/main-model-floor.js';
 
 const logger = createLogger('selector');
-export const agentFloor = { mayRun: (_modelId: string): boolean => false };   // the 32K floor, set by router-window.ts so this file stays clear of agent/model.js; refuses until set
 
 export function estimateRequestCost(model: Pick<TierModelRow, 'input_cost_per_m' | 'output_cost_per_m'>, inTok = 2000, outTok = 1000): number {
   // An unknown (NULL) price counts as $0, as the biller records it.
@@ -33,7 +33,7 @@ export function standingSkip(model: TierModelRow, required: string[], agentId?: 
     }, agentId);
     return 'provider_down';
   }
-  if (required.includes('tools') && !agentFloor.mayRun(model.model_id)) return 'too_small';   // an agent turn, never a helper job
+  if (required.includes('tools') && !passesMainModelFloor(model.model_id)) return 'too_small';   // an agent turn, never a helper job
 
   if (required.length > 0) {
     const caps = getModelCapabilities(model.model_id);

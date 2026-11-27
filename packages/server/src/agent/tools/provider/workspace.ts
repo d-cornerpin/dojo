@@ -39,7 +39,7 @@ function handlersFor(defs: readonly ToolDefinition[], provider: WorkspaceProvide
 }
 
 // Executors and resolvers are called through, so their modules are read when a tool runs, not at table build.
-export const workspaceHandlers: ToolHandlerMap = Object.fromEntries([
+export const workspaceHandlers = (): ToolHandlerMap => Object.fromEntries([
   ...handlersFor(googleReadToolDefinitions, 'google', (...a) => executeGoogleReadTool(...a), (k, e) => resolveGoogleAccountForRead(k, e)),
   ...handlersFor(googleWriteToolDefinitions, 'google', (...a) => executeGoogleWriteTool(...a), (k, e) => resolveGoogleAccountForTool(k, e)),
   ...handlersFor(slidesToolDefinitions, 'google', (...a) => executeGoogleSlidesTool(...a), (k, e) => resolveGoogleAccountForTool(k, e)),

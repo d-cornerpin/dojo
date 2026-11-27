@@ -1,6 +1,6 @@
 // A request the provider is too busy for waits on its own record, uncounted, and the one clock serves it once, when the
 // limit clears. A wait past two minutes puts the Dojo's line on the owner's dashboard with the clock time.
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 vi.mock('../../db/connection.js', async () => (await import('../../agent/v2/__tests__/helpers/reply-sender.js')).connectionMock());
 vi.mock('../../services/imessage-bridge.js', async (orig) => (await import('../../agent/v2/__tests__/helpers/reply-sender.js')).bridgeMock(await orig()));
@@ -24,6 +24,7 @@ beforeEach(() => {
   servedBy('m-1', 1);
   turnEnds(1, 'provider_error', { retryAt: RESET });
 });
+afterEach(() => { vi.useRealTimers(); });
 
 describe('a rate-limited request is served once when the limit clears', () => {
   it('it waits uncounted on its record, and the clock wakes the agent once, at the reset', async () => {

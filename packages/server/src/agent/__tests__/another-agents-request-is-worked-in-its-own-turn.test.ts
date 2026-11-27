@@ -44,15 +44,9 @@ vi.mock('../../db/connection.js', async () => {
 });
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => undefined, stampPersistedRow: (e: unknown) => e }));
 
-/** THE TRANSPORT HOP, the one dial this file controls: a send either reaches the peer (the spy
- *  is called) or it does not. Everything on this side of the hop is real. */
-const deliverSpy = vi.fn();
-vi.mock('../a2a-transport.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../a2a-transport.js')>()),
-  deliverA2AMessage: (...a: unknown[]) => deliverSpy(...(a as [])),
-}));
 
 import { runMigrations } from '../../db/migrations.js';
+import * as transport from '../a2a-transport.js';
 import { insertMessage } from '../../memory/message-store.js';
 import { openTurnContext, endTurnContext, turnContext } from '../turn-context.js';
 import { runPreflight, type PreflightContext } from '../v2/steps/preflight/index.js';
@@ -61,6 +55,10 @@ import { agentsHandlers } from '../tools/cat/agents.js';
 import { recallHandlers } from '../tools/cat/recall.js';
 import { classifyToolResult } from '../tool-outcome.js';
 import { memoryDescribe, memoryGrep } from '../../memory/retrieval.js';
+
+/** The transport hop, the one dial this file controls: a send either reaches the peer (the spy is called) or it
+ *  does not. Everything on this side of the hop is real. */
+const deliverSpy = vi.spyOn(transport, 'deliverA2AMessage');
 
 const AGENT = 'primary';
 const PEER = 'peer-agent-1';

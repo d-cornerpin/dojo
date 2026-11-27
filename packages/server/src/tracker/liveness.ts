@@ -24,7 +24,8 @@ const logger = createLogger('liveness');
 
 export { DEFAULT_SILENT_WINDOW_MINUTES, silentWindowMs } from './silent-window.js';
 import { silentWindowMs } from './silent-window.js';
-import { heldExpr, workingExpr } from '../work/done/hold.js';
+import { heldExpr } from '../work/done/hold.js';
+import { workingExpr } from '../work/terminal-states.js';
 
 const MIN_MS = 60_000;
 const textMs = (col: string): string => `CAST(strftime('%s', ${col}) AS INTEGER) * 1000`;

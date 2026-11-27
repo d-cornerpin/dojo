@@ -19,7 +19,7 @@ import { checkProof, proofFor, type HandInOutcome, type ProofItemInput } from '.
 import { workerOf, unitOrRollback, type HandInRecord, type HandInScope } from './record.js';
 import { onHandedIn } from './effects.js';
 import { isHousekeeping, settleHousekeeping } from './housekeeping.js';
-import { WORKING_STATES, workingExpr } from './hold.js';
+import { WORKING_STATES, workingExpr } from '../terminal-states.js';
 import { serveLater } from '../../agent/v2/serve-later.js';
 
 export type HandInBy = { kind: 'worker'; agentId: string } | { kind: 'engine'; onBehalfOf: string; because: string };

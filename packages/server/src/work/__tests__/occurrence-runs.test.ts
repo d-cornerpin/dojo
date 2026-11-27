@@ -48,8 +48,8 @@ import {
   claimOccurrence, settleOccurrence, inFlightOccurrence,
   skipOpenOccurrences, assignOccurrence,
   sweepOrphanedOccurrences, sweepTerminatedAgentOccurrences, deleteOccurrencesOf,
-  OCCURRENCE_KIND,
 } from '../occurrences.js';
+import { OCCURRENCE_KIND } from '../event-kinds.js';
 import { listOccurrenceRuns, occurrenceRunStatus } from '../occurrence-runs.js';
 
 const W = 'sched-1';

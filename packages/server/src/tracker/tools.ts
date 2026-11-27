@@ -31,7 +31,8 @@ import { taskWriteRefusal, standardEditRefusal, escalationPointer } from '../wor
 import { turnContext, getWorkOriginForAgent } from '../agent/turn-context.js';
 import { WORK_EDITABLE_TASK_FIELDS } from '../agent/work-verb-schema.js';
 import { formatTimeForAgent } from '../services/format-time.js';
-import { setHold, clearHold, ownerAskedToLift, holdOf, workingExpr } from '../work/done/hold.js';
+import { setHold, clearHold, ownerAskedToLift, holdOf } from '../work/done/hold.js';
+import { workingExpr } from '../work/terminal-states.js';
 import { delegatedTaskOf } from '../work/done/who-decides.js';
 import { requestOfTurn } from '../work/job-continuation.js';
 

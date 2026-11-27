@@ -29,8 +29,6 @@ export function holdOf(workId: string): Hold | null {
 export const heldExpr = (a: string, kind?: HoldKind): string =>
   kind ? `(${a}.hold_kind IS '${kind}')` : `(${a}.hold_kind IS NOT NULL)`;
 
-export { WORKING_STATES, workingExpr } from '../terminal-states.js';
-
 const byOwner = (by: string): boolean => by === 'owner' || by === 'user';
 
 const holdable = (workId: string): boolean => !!getDb().prepare(

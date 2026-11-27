@@ -34,10 +34,10 @@ vi.mock('../../../../../tools/tool-docs.js', async (importOriginal) => ({
 
 /** The writer: answers after `slowMs` of (fake) time unless its call is aborted first. */
 const summariser = vi.hoisted(() => ({ slowMs: 0, calls: [] as string[] }));
-vi.mock('../../../../../memory/summarize.js', async () => {
-  const health = await import('../../../../../memory/writer.js');
+vi.mock('../../../../../memory/summarize.js', () => {
   return {
     generateSummary: async (args: { agentId: string; modelId?: string; abortSignal?: AbortSignal }) => {
+      const health = await import('../../../../../memory/writer.js');
       summariser.calls.push(args.modelId ?? '?');
       const ok = await new Promise<boolean>((resolve) => {
         if (summariser.slowMs <= 0) { resolve(true); return; }

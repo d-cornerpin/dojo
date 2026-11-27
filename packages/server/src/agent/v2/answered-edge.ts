@@ -8,7 +8,8 @@ import { askIdForMessage } from '../../work/store.js';
 // The declared not-an-answer bubbles: one owner, three readers; import it, never retype it.
 import { NON_ANSWERING_DELIVERY_TOOLS, NON_ANSWERING_DISPLAY_KINDS } from '../../work/ask-settlement.js';
 import { taskScope, tsToMs } from '../../work/tracker-view.js';
-import { setHold, heldExpr, workingExpr } from '../../work/done/hold.js';
+import { setHold, heldExpr } from '../../work/done/hold.js';
+import { workingExpr } from '../../work/terminal-states.js';
 import { recordedInstant } from '../../memory/message-stamp.js';
 import { withSessionBoundary } from '../../memory/session-boundary.js';
 // Imports the withdrawal QUESTION only: no status literal, no `dojo_reports` SQL in this file.

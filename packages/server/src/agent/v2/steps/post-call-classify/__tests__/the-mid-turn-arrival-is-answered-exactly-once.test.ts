@@ -361,8 +361,8 @@ describe('§3 a second bubble about the arrival never reaches the person', () =>
     delivered('d-spoken', 'speech-out', 'voice', 'tts-burst');
     runCloseoutFloors(freshState({ loopCount: 5, owedInterruptGrant: grantedAfterReply(3) }), ctxFor(),
       scratchFor({ persistedContent: 'That reading is for one city; say which spot you mean.' }));
-    db().prepare(`INSERT INTO turns (agent_id, turn_number, started_at, ended_at, exit_reason, answered, answer_message_id)
-      VALUES (?, ?, datetime('now'), datetime('now'), 'answered', 1, 'msg-weather')`).run(AGENT, TURN);
+    db().prepare(`INSERT INTO turns (agent_id, turn_number, started_at, ended_at, exit_reason, answered, answer_message_id, pickup_seq)
+      VALUES (?, ?, datetime('now'), datetime('now'), 'answered', 1, 'msg-weather', (SELECT seq FROM messages WHERE id = 'm-a'))`).run(AGENT, TURN);
     settleAsksAtTurnFinalize({ agentId: AGENT, turnNumber: TURN, assembled: [{ workId: askIdForMessage('m-b'), rowid: 0 }] });
     const work = (id: string): unknown => db().prepare('SELECT state, result_delivery_id AS receipt FROM work WHERE id = ?').get(askIdForMessage(id));
     expect(work('m-a')).toMatchObject({ state: 'done' });

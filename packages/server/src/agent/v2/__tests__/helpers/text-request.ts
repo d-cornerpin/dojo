@@ -5,14 +5,15 @@ import { recordDelivery } from '../../deliveries.js';
 import { routeTerminalReply } from '../../steps/finalize/route-reply.js';
 import { settleAsksAtTurnFinalize } from '../../../../work/ask-settlement.js';
 import { AGENT, PERSON, personTurn, testDb } from './reply-sender.js';
+import { pickedUp } from './live-turn.js';
 
 export const CONV = `conv-${PERSON}`;
 
 /** The turn's record: ended with an answer, or still open, as a process death leaves it. */
 export function turnRow(turnNumber: number, ended = true): void {
   testDb().prepare(
-    `INSERT INTO turns (agent_id, turn_number, kind, started_at, ended_at, exit_reason, answered)
-     VALUES (?, ?, 'user', datetime('now'), ${ended ? "datetime('now'), 'answered', 1" : 'NULL, NULL, 0'})`,
+    `INSERT OR REPLACE INTO turns (agent_id, turn_number, kind, started_at, ended_at, exit_reason, answered, pickup_seq)
+     VALUES (?, ?, 'user', datetime('now'), ${ended ? "datetime('now'), 'answered', 1" : 'NULL, NULL, 0'}, (SELECT COALESCE(MAX(seq), 0) FROM messages))`,
   ).run(AGENT, turnNumber);
 }
 
@@ -26,6 +27,7 @@ export function dashboardCopy(turnNumber: number, conversationId = CONV): void {
 export async function endTurn(turnNumber: number, text: string): Promise<void> {
   const root = { kind: 'ask' as const, id: `ask-${turnNumber}`, sourceMessageId: null, conversationId: CONV };
   await asTurn(AGENT, { turnNumber, root, convKey: null }, () => routeTerminalReply(...personTurn(text, { channel: 'imessage' }, turnNumber)));
+  pickedUp(AGENT, turnNumber);
   settleAsksAtTurnFinalize({ agentId: AGENT, turnNumber });
 }
 
