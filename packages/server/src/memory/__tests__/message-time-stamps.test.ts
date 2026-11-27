@@ -1,6 +1,7 @@
 // Pins the exact bytes a message time stamp renders, from either instant form.
 // Labels attach to plain text and tool-call rows; tool-result rows pass through.
 
+// The renderer formats in the box's local zone, so the pinned bytes need a fixed zone set before import.
 process.env.TZ = 'UTC';
 
 import { describe, it, expect } from 'vitest';
