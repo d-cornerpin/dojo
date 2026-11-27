@@ -1,34 +1,5 @@
-// t113 A2 — THE THREAD TOKEN ASKS SQL THE SAME QUESTION IT ASKS JAVASCRIPT.
-//
-// ── THE DEFECT, AND WHY IT RAN IN BOTH DIRECTIONS AT ONCE ──
-//
-// A marker carries eight characters of a thread id, and a reader must decide "does this token
-// identify that stored FULL id?". The live readers: `agent/a2a-own-turn.ts` asks it in JavaScript
-// (`a2aThreadTokenMatches`), and `work/done/who-decides.ts` asks it in SQL (`a2aThreadTokenMatchesSql`).
-// The front eight characters of an id `makeThreadId` mints (`thread-<hash>-<seed>`) are `thread-` plus
-// one hash character, so a front-slice compare is wrong both ways: many named ids share a slice, and a
-// current token never equals one. A wrong answer drops a nudge or says the wrong thing to the agent.
-//
-// t109 handed up the one-line fix and named `a2aThreadTokenMatches` as the one answer. Two of
-// the three sites are SQL and cannot call a JS function, so `@dojo/shared` now carries the SQL
-// twin, `a2aThreadTokenMatchesSql`, beside the JS one. A twin is only ONE answer for as long as
-// the two halves agree, and §1 is what holds them together.
-//
-// The genuinely-short legacy row key is named `a2aThreadShortLegacy(threadId)` (read today by
-// `agent/a2a-transport.ts`), so a reader can tell WHICH era's token the line means.
-// `a2a-transport.ts:1770`'s second `IN` member is the same shape and is HANDED UP, not fixed: the live lane `t114-flat-timers` holds
-// that file and a rehearsed `git merge-tree` CONFLICTED on the shared import line. Nothing is
-// wrong there today — both `IN` members are exact, never prefixes — see the clause below.
-//
-// ── UNITS ──
-//
-// §1's unit is (token, stored id) PAIRS: the full cross product of 7 tokens x 8 stored ids = 56
-// pairs, run through both forms and compared pair for pair. It is not a sample — the ids cover
-// every structural case the two implementations can disagree on (prefixed, unprefixed, shorter
-// than eight, exactly eight, prefix-only, prefix-doubled, and two named ids whose front slices
-// COLLIDE while their current tokens do not).
-//
-// §4's unit is FILES scanned for the SQL predicate.
+// The SQL matcher and its SQL twin answer one question: does this token identify a stored thread id?
+// The tests check the two agree on every pair, pin each answer, and test the census pattern itself.
 
 import { describe, it, expect } from 'vitest';
 import Database from 'better-sqlite3';
@@ -43,54 +14,40 @@ import {
 
 const SRC = path.join(__dirname, '..', '..');
 
-/** Comments blanked, length kept, so prose about a query is never read as the query (G4). */
+// Blanks comment text with length kept, so prose about a query is not read as the query.
 const stripComments = (s: string): string => s
   .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
   .replace(/(^|[^:])\/\/[^\n]*/g, (m, p1: string) => p1 + ' '.repeat(m.length - p1.length));
 
-/**
- * A front slice of a thread-id column, in SQL — the defect class in the position where it
- * BITES: a query predicate. Unambiguous, which is why §4 is a SQL census and not a JS one.
- *
- * ⚠ A `.slice(0, 8)` in JavaScript cannot be judged by its shape. Seven live sites truncate a
- * thread id for DISPLAY — six interpolate it into model-facing text (`agent/tools/cat/agents.ts`,
- * `agent/a2a-transport.ts`) and one fills a log meta field (`tracker/tools.ts`'s Key-1 close
- * line) — and a tree-wide ban on those would be enforcing something nobody wrote. So the JS
- * half is pinned per MODULE in §3, by absence, over the modules that had the defect; the
- * tree-wide half is this. Stated plainly because it is a real boundary: a NEW module that keys
- * a lookup on a JS front slice is caught here only if it does so in SQL.
- */
+// Matches a hand-written SQL front slice on a thread-id column; JS slices are pinned per module.
 const FRONT_SLICE_SQL = /substr\(\s*(?:\w+\.)?(?:thread_id|a2a_thread_id)\s*,\s*1\s*,\s*8\s*\)/;
 
-// ── THE STORED IDS. Every structural case, not a sample. ──
-// The two named ids are the point of the exercise: they share their front EIGHT characters
-// (`thread-a`) and differ in the varying region — exactly the pair the front slice could not
-// tell apart and the current token can.
+// Two named ids share a front eight characters and differ only after; a front slice can't tell them apart.
 const NAMED_A = 'thread-a1b2c3d4-first';
 const NAMED_B = 'thread-a9z8y7x6-second';
 const STORED = [
   NAMED_A,
   NAMED_B,
-  'thread-',                                  // the prefix and nothing else
-  '0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0',     // a plain UUID id: both forms are equal
-  'abcdefgh',                                 // exactly 8 — a genuinely-short legacy row
-  'short',                                    // shorter than 8
-  'threadxyz-not-prefixed',                   // close to the prefix but not it
-  'thread-thread-doubled',                    // the prefix twice: a `replace()` form would differ
+  'thread-',
+  '0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0',
+  'abcdefgh',
+  'short',
+  'threadxyz-not-prefixed',
+  'thread-thread-doubled',
 ];
 
 const TOKENS = [
-  a2aThreadShort(NAMED_A),           // the current form of a named id
-  a2aThreadShortLegacy(NAMED_A),     // its pre-t109 form, which collides with NAMED_B's
+  a2aThreadShort(NAMED_A),
+  a2aThreadShortLegacy(NAMED_A),
   a2aThreadShort(NAMED_B),
   a2aThreadShort('0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0'),
   'abcdefgh',
-  'thread-t',                        // the collision bucket itself
-  'zzzzzzzz',                        // matches nothing
+  'thread-t',
+  'zzzzzzzz',
 ];
 
 describe('the thread token asks SQL the same question it asks JavaScript', () => {
-  // ── §1 THE EQUIVALENCE. Why the twin is one answer and not two. ──
+  // The SQL twin and the JS matcher agree on every (token, stored id) pair.
   it('the SQL twin and the JS matcher agree on every (token, stored id) pair', () => {
     const db = new Database(':memory:');
     db.exec('CREATE TABLE rows (thread_id TEXT)');
@@ -115,13 +72,11 @@ describe('the thread token asks SQL the same question it asks JavaScript', () =>
     expect(pairs, 'the cross product is the whole cross product').toBe(56);
   });
 
-  // ── §2 THE BEHAVIOUR THE FIX BUYS, as behaviour and not as agreement ──
-  // §1 alone would stay green if BOTH forms regressed to the front slice together. These say
-  // what the reader must now resolve, and what it must still refuse.
+  // What the reader must now resolve and still refuse, as behaviour and not mere agreement.
   it('a CURRENT token resolves its named thread — the false negative t109 created', () => {
     const current = a2aThreadShort(NAMED_A);
     expect(current, 'the token comes off the varying region').toBe('a1b2c3d4');
-    // the old predicate written out, so the regression is visible rather than described
+    // The front slice written out, to show it does not answer the question.
     expect(NAMED_A.slice(0, 8) === current, 'the bare front slice does NOT answer it').toBe(false);
     expect(a2aThreadTokenMatches(current, NAMED_A)).toBe(true);
   });
@@ -139,15 +94,11 @@ describe('the thread token asks SQL the same question it asks JavaScript', () =>
   });
 
   it('and the leading prefix is stripped ONCE, not everywhere', () => {
-    // a `replace(id, 'thread-', '')` spelling of the twin would strip both occurrences and
-    // answer a different question; the CASE/substr form strips the leading one only, which is
-    // what the JS `/^thread-/` anchor does
+    // Strips the leading prefix once, matching the JS /^thread-/ anchor.
     expect(a2aThreadShort('thread-thread-doubled')).toBe('thread-d');
   });
 
-  // ── §5 THE CENSUS'S OWN CONTROLS ──
-  // A census whose pattern is untested is a census that can go quiet. Each case is the exact
-  // thing a reviewer would ask about.
+  // The census's own controls, so the pattern cannot go quiet.
   describe('the census itself', () => {
     it('catches the SQL front slice, qualified or bare, whitespace or none', () => {
       expect(FRONT_SLICE_SQL.test('WHERE substr(thread_id, 1, 8) = ?')).toBe(true);
@@ -156,13 +107,7 @@ describe('the thread token asks SQL the same question it asks JavaScript', () =>
     });
 
     it('the twin GENERATES a front slice, and that is exactly the point', () => {
-      // ⚠ READ THIS BEFORE "FIXING" §4. The twin's first arm IS `substr(thread_id, 1, 8)` —
-      // markers already in the history carry the legacy token and must keep resolving. So the
-      // front slice is not banned; writing it OUT BY HAND is. §4 scans SOURCE, where the twin
-      // appears as a CALL, so the one hand-written copy of the slice left in the platform is
-      // the one inside `a2aThreadTokenMatchesSql` in `@dojo/shared` — its one home, outside
-      // this walk's corpus by construction. §3 is what pins that the two consuming modules
-      // call it rather than retyping it.
+      // The twin keeps a front-slice arm so already-issued legacy tokens still resolve.
       const twin = `WHERE ${a2aThreadTokenMatchesSql('thread_id')}`;
       expect(FRONT_SLICE_SQL.test(twin), 'the legacy arm is present, named and argued').toBe(true);
       expect(twin, 'and the SECOND arm is the current form, which is what was missing')
@@ -173,8 +118,6 @@ describe('the thread token asks SQL the same question it asks JavaScript', () =>
     });
 
     it('does not read PROSE about the old predicate as the old predicate', () => {
-      // all three fixed sites carry a comment naming the slice they replaced; the stripper is
-      // what keeps this census from failing on its own explanation
       const commented = "// the prior query OR'd in substr(thread_id, 1, 8) = ?\nconst q = 1;";
       expect(FRONT_SLICE_SQL.test(commented), 'raw text trips').toBe(true);
       expect(FRONT_SLICE_SQL.test(stripComments(commented)), 'stripped text does not').toBe(false);
