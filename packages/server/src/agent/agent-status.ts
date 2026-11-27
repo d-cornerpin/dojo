@@ -56,8 +56,8 @@ export function clearAgentLastError(agentId: string): void {
   `).run(agentId);
 }
 
-// Boot sweep: no turn survives a restart (no updated_at bump: the 75-minute reaper reads it). A turn an older process
-// left (started before `previousStartMs`; with no stamp, any but a working agent's newest) closes at its own start.
+// Boot sweep: no turn survives a restart. A turn an older process left (started before `previousStartMs`;
+// with no stamp, any but a working agent's newest) closes at its own start.
 export function resetWorkingAgentsToIdleAtBoot(previousStartMs: number | null = null): number {
   getDb().prepare(`UPDATE turns SET ended_at = started_at, exit_reason = 'terminated', answered = 0 WHERE ended_at IS NULL
     AND (unixepoch(started_at) < @prev OR (@prev IS NULL AND (agent_id NOT IN (SELECT id FROM agents WHERE status = 'working')

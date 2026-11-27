@@ -2,11 +2,9 @@
 // uninstaller copies `dojo.db`, `secrets.yaml`, `prompts` and `techniques` with `|| true` and then
 // `rm -rf "$DOJO_DIR"` no matter what, so a failed database copy (disk full, permissions) still
 // deletes the person's agents and conversations. It also copies only `dojo.db`, not `dojo.db-wal`,
-// so in WAL mode the newest writes are lost. Only the "# Backup data" block of the real
-// `deploy/uninstall.sh` is run here (the text between "# Backup data" and "# Remove launchd
-// plists", cut out of the file as shipped), prefixed with DOJO_DIR. The whole script must never
-// run in a test: it removes /Applications/DOJO.app and ~/.dojo, and these tests only ever touch a
-// scratch HOME.
+// so in WAL mode the newest writes are lost. The uninstaller's own backup_user_data
+// (deploy/scripts/install-steps.sh) is run here. The whole script must never run in a test: it
+// removes /Applications/DOJO.app and ~/.dojo, and these tests only ever touch a scratch HOME.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -15,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 
-const UNINSTALL_SH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../../deploy/uninstall.sh');
+const SCRIPTS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../../deploy/scripts');
 let scratch = '';
 let dojo = '';
 
@@ -32,11 +30,7 @@ function backupDirs(): string[] {
 }
 
 function runBackupBlock(env: Record<string, string>): { status: number | null; out: string } {
-  const script = fs.readFileSync(UNINSTALL_SH, 'utf-8');
-  const from = script.indexOf('# Backup data');
-  const to = script.indexOf('# Remove launchd plists');
-  if (from < 0 || to <= from) throw new Error('uninstall.sh no longer has its backup block where this test cuts it');
-  const cut = `DOJO_DIR="$HOME/.dojo"\nLAUNCH_DIR="$HOME/Library/LaunchAgents"\nsource "${path.join(path.dirname(UNINSTALL_SH), 'scripts', 'lib.sh')}"\n${script.slice(from, to)}\necho BLOCK_PASSED`;
+  const cut = `DOJO_DIR="$HOME/.dojo"\nLAUNCH_DIR="$HOME/Library/LaunchAgents"\nsource "${SCRIPTS}/lib.sh"\nsource "${SCRIPTS}/install-steps.sh"\nbackup_user_data || exit 1\necho BLOCK_PASSED`;
   const r = spawnSync('/bin/bash', ['-c', cut], {
     env: { ...env, HOME: scratch },
     encoding: 'utf-8',
@@ -45,8 +39,15 @@ function runBackupBlock(env: Record<string, string>): { status: number | null; o
   return { status: r.status, out: `${r.stdout}${r.stderr}` };
 }
 
-function failingShims(): { bin: string } {
+/** A scratch bin whose `launchctl` does nothing: a refusal restarts services, never through the real launchd. */
+function binDir(): string {
   const bin = fs.mkdtempSync(path.join(scratch, 'bin-'));
+  fs.writeFileSync(path.join(bin, 'launchctl'), '#!/bin/bash\nexit 0\n', { mode: 0o755 });
+  return bin;
+}
+
+function failingShims(): { bin: string } {
+  const bin = binDir();
   const shim = (name: string): void => {
     fs.writeFileSync(path.join(bin, name), '#!/bin/bash\nexit 1\n', { mode: 0o755 });
   };
@@ -74,7 +75,7 @@ describe('the uninstaller keeps data unless it is backed up', () => {
   it('a healthy box backs up a WAL database, rows in the -wal included, and its secrets', () => {
     const db = openWalDb(3); // kept open through the run: the rows sit uncheckpointed in dojo.db-wal
     writeSecrets();
-    const { status, out } = runBackupBlock({ PATH: process.env.PATH });
+    const { status, out } = runBackupBlock({ PATH: `${binDir()}:${process.env.PATH}` });
     db.close();
     expect(out).toContain('BLOCK_PASSED');
     expect(status).toBe(0);
@@ -107,7 +108,7 @@ describe('the uninstaller keeps data unless it is backed up', () => {
 
   it('a box that never had a database is still uninstallable when its secrets copy succeeds', () => {
     writeSecrets();
-    const { status, out } = runBackupBlock({ PATH: process.env.PATH });
+    const { status, out } = runBackupBlock({ PATH: `${binDir()}:${process.env.PATH}` });
     expect(out).toContain('BLOCK_PASSED');
     expect(status).toBe(0);
     const dirs = backupDirs();
@@ -127,7 +128,7 @@ describe('the uninstaller keeps data unless it is backed up', () => {
   // Review FIX 1: a copy that is CUT SHORT (disk full) leaves a non-empty, broken file; every copy's
   // exit status counts, and the saved database must pass a check.
   it('refuses when the database copy writes half the file and then fails (disk full)', () => {
-    const bin = fs.mkdtempSync(path.join(scratch, 'bin-'));
+    const bin = binDir();
     fs.writeFileSync(path.join(bin, 'sqlite3'), '#!/bin/bash\nexit 1\n', { mode: 0o755 });
     fs.writeFileSync(path.join(bin, 'cp'),
       '#!/bin/bash\nfor last; do :; done\nsrc="${@: -2:1}"\n' +
@@ -141,7 +142,7 @@ describe('the uninstaller keeps data unless it is backed up', () => {
   });
 
   it('refuses when a saved database fails the integrity check, even though the copy exited 0', () => {
-    const bin = fs.mkdtempSync(path.join(scratch, 'bin-'));
+    const bin = binDir();
     // sqlite3: the backup command "succeeds" but writes a torn file; quick_check then reports damage.
     fs.writeFileSync(path.join(bin, 'sqlite3'),
       '#!/bin/bash\ncase "$*" in *quick_check*) echo "database disk image is malformed";; *) f="$(printf %s "$2" | sed "s/.*\'\\(.*\\)\'/\\1/")"; head -c 50 "$1" > "$f";; esac\nexit 0\n', { mode: 0o755 });
@@ -153,7 +154,7 @@ describe('the uninstaller keeps data unless it is backed up', () => {
   });
 
   it('refuses when the prompts folder cannot be copied', () => {
-    const bin = fs.mkdtempSync(path.join(scratch, 'bin-'));
+    const bin = binDir();
     fs.writeFileSync(path.join(bin, 'cp'),
       '#!/bin/bash\ncase "$*" in */prompts*) exit 1;; esac\nexec /bin/cp "$@"\n', { mode: 0o755 });
     fs.mkdirSync(path.join(dojo, 'prompts'), { recursive: true });
@@ -166,7 +167,7 @@ describe('the uninstaller keeps data unless it is backed up', () => {
   });
 
   it('refuses when the techniques folder cannot be copied', () => {
-    const bin = fs.mkdtempSync(path.join(scratch, 'bin-'));
+    const bin = binDir();
     fs.writeFileSync(path.join(bin, 'cp'),
       '#!/bin/bash\ncase "$*" in */techniques*) exit 1;; esac\nexec /bin/cp "$@"\n', { mode: 0o755 });
     fs.mkdirSync(path.join(dojo, 'techniques'), { recursive: true });
@@ -178,7 +179,7 @@ describe('the uninstaller keeps data unless it is backed up', () => {
   });
 
   it('refuses when the -wal file cannot be copied (fallback path)', () => {
-    const bin = fs.mkdtempSync(path.join(scratch, 'bin-'));
+    const bin = binDir();
     fs.writeFileSync(path.join(bin, 'sqlite3'), '#!/bin/bash\nexit 1\n', { mode: 0o755 });
     fs.writeFileSync(path.join(bin, 'cp'),
       '#!/bin/bash\ncase "$*" in *dojo.db-wal*) exit 1;; esac\nexec /bin/cp "$@"\n', { mode: 0o755 });

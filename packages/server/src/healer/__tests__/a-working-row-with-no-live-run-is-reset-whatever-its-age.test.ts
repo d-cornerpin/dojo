@@ -4,8 +4,7 @@ import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
 const mockDb: { current: Database.Database | null } = { current: null };
-// The sweep's interval is armed when `runtime.js` is imported, so the clock is faked first.
-vi.hoisted(() => { vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] }); });
+vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
 vi.mock('../../db/connection.js', async () => {
   const os = await import('node:os');
   const p = await import('node:path');
@@ -21,6 +20,8 @@ vi.mock('../../agent/v2/loop.js', () => ({ runV2Turn: vi.fn(async () => undefine
 import { runMigrations } from '../../db/migrations.js';
 import { activeRuns } from '../../agent/shared-state.js';
 import * as rt from '../../agent/runtime.js';
+
+rt.startRuntimeSweeps();
 
 const AGENT = 'helper-one';
 const DREAMER = 'dreamer';
