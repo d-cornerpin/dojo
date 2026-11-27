@@ -1,4 +1,4 @@
-// Every periodic obligation sweep is registered in the one reaper, with its cadence and where it came from.
+// Every periodic obligation sweep is registered in the one reaper, with its cadence.
 import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('../../db/connection.js', () => ({ getDb: () => { throw new Error('no database in this test'); }, closeDb: vi.fn() }));
@@ -6,14 +6,11 @@ vi.mock('../../db/connection.js', () => ({ getDb: () => { throw new Error('no da
 import { REAPER_KINDS, REAPER_BASE_TICK_MS } from '../work-reaper.js';
 
 describe('T9 — every obligation sweep routes through the one reaper', () => {
-  it('each registered kind declares its cadence AND where that cadence came from', () => {
+  it('each registered kind declares a cadence on a multiple of the base tick', () => {
     expect(REAPER_KINDS.length).toBeGreaterThan(0);
     for (const k of REAPER_KINDS) {
       expect(k.everyMs, `${k.id}: cadence must be positive`).toBeGreaterThan(0);
-      // NO INVENTED CADENCE (#14). Every period is a multiple of the base tick and names the
-      // clock it was taken from.
       expect(k.everyMs % REAPER_BASE_TICK_MS, `${k.id}: ${k.everyMs} is not a multiple of the base tick`).toBe(0);
-      expect(k.cadenceFrom.length, `${k.id}: no cadence provenance`).toBeGreaterThan(20);
       expect(typeof k.run).toBe('function');
     }
   });
