@@ -17,11 +17,6 @@ vi.mock('../../db/connection.js', () => ({
   getDbPath: () => ':memory:',
 }));
 
-vi.mock('../../config/platform.js', () => ({
-  getHouseholdAgentIds: () => ['primary-agent', 'dreamer'],
-  isSystemServiceAgent: (id: string) => ['pm-agent', 'healer-agent', 'trainer-agent', 'dreamer'].includes(id),
-}));
-
 // The store imports embeddings at module load; recall scope never embeds.
 vi.mock('../../memory/embeddings.js', () => ({
   generateEmbedding: vi.fn(async () => new Float32Array(8)),
@@ -29,6 +24,7 @@ vi.mock('../../memory/embeddings.js', () => ({
 }));
 
 import { resolveRecallScope, listEntries } from '../store.js';
+import { clearPlatformConfigCache } from '../../config/platform.js';
 
 function seedEntry(db: Database.Database, id: string, agentId: string, content: string): void {
   db.prepare(
@@ -63,12 +59,16 @@ beforeEach(() => {
       namespace TEXT,
       citation TEXT
     );
+    CREATE TABLE config (key TEXT PRIMARY KEY, value TEXT);
+    INSERT INTO config VALUES ('primary_agent_id', 'primary-agent'), ('dreamer_agent_id', 'dreamer'),
+      ('pm_agent_id', 'pm-agent'), ('healer_agent_id', 'healer-agent'), ('trainer_agent_id', 'trainer-agent');
   `);
   seedEntry(db, 'e-dreamer', 'dreamer', 'dreamer-distilled household fact');
   seedEntry(db, 'e-primary', 'primary-agent', 'primary-authored fact');
   seedEntry(db, 'e-owner', 'manual', 'owner-authored fact');
   seedEntry(db, 'e-worker', 'worker-1', 'worker private note');
   mockDb.current = db;
+  clearPlatformConfigCache();
 });
 
 describe('resolveRecallScope overseer extension', () => {
