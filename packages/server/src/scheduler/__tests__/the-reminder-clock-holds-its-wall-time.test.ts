@@ -24,6 +24,7 @@ function task(over: Partial<ScheduledTask>): ScheduledTask {
 }
 
 // Each calendar unit steps across a real US DST transition and keeps its local hour.
+// Bases are future dates: the walk advances past now, so a past base would walk to the day the suite runs.
 describe('T13: a calendar-unit schedule keeps its wall-clock time across a DST transition', () => {
   it('MONTHLY across fall-back: Nov 1 9:00 AM PDT → Dec 1 9:00 AM PST — the owner\'s shape', () => {
     const next = calculateNextRun(task({
