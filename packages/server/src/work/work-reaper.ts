@@ -52,7 +52,7 @@ export const REAPER_KINDS: readonly ReaperKind[] = [
     id: 'unservable-asks',
     everyMs: 5 * 60_000,
     cadenceFrom:
-      "STUCK_AGENT_CHECK_MS (agent/runtime.ts) — the platform's declared period for repairing rows a dead or terminated actor left behind, which is exactly what an unservable ask is. T6 concern 6 asked for a periodic home and refused to invent a cadence (#14); this is the existing clock whose CLASS matches.",
+      "STUCK_AGENT_CHECK_MS in agent/runtime.ts: the platform's period for repairing rows a dead or ended actor left behind, and an unservable ask is such a row.",
     wakes: false,
     run: async () => {
       const { abandoned, byClass } = abandonUnservableAsks();
