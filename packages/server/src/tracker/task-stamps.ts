@@ -7,7 +7,8 @@ import { taskScope } from '../work/tracker-view.js';
 import { stampTicket } from '../work/tracker-store.js';
 import { servedByNotice } from '../work/task-freshness.js';
 import { recordTurnOnTasks, requestsTakenUpBy, tasksServedBy } from '../work/task-turns.js';
-import { relAgoFromNow, absInstant } from './task-stamp-time.js';
+import { relAgoFromNow } from './task-stamp-time.js';
+import { renderInstant } from '../memory/message-stamp.js';
 // The declared set of bubbles ruled not-an-answer: read, never retyped (see `work/occurrences.ts`).
 import { NON_ANSWERING_DISPLAY_KINDS } from '../work/ask-settlement.js';
 import { workingExpr } from '../work/terminal-states.js';
@@ -201,7 +202,7 @@ export interface TaskStampOptions {
 
 /** The one compact stamp line the model reads. FACTS ONLY (what was sent and when); an ack is never completion. */
 export function renderTaskStamps(t: TaskStampFields, opts?: TaskStampOptions): string {
-  const relAgo = opts?.relative === false ? absInstant : relAgoFromNow;
+  const relAgo = opts?.relative === false ? (at: string) => `at ${renderInstant(at) ?? ''}` : relAgoFromNow;
   if (t.last_answered_turn !== null && t.last_answered_at) {
     if (t.last_delivery_summary) {
       return `answered T${t.last_answered_turn} ${relAgo(t.last_answered_at)}; ${t.last_delivery_summary}`;
