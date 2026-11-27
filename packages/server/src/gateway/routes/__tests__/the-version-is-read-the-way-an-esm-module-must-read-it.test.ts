@@ -1,40 +1,5 @@
-// ════════════════════════════════════════════════════════════════════════════════════════
-// THE PLATFORM CAN READ ITS OWN VERSION, UNDER THE RUNTIME IT ACTUALLY RUNS (T8 LIVE, D-A).
-//
-// ── THE DEFECT, AND WHY NO EXISTING CLAUSE COULD SEE IT ──
-// `getCurrentVersion()`'s dev-mode fallback opened with `let dir = __dirname`, inside a bare
-// `try { … } catch { }`. `packages/server` is `"type": "module"`; a `.ts` file in an ESM
-// package has no `__dirname` under `tsx`, and a `.js` file in one has none under plain `node`
-// over `dist/` either. So the line threw `ReferenceError`, the empty `catch` swallowed it, and
-// the function answered the literal `'0.0.0'`.
-//
-// **THE SUITE WAS STRUCTURALLY BLIND TO IT.** vite-node wraps every module it loads in a
-// function whose parameters INCLUDE `__dirname`, so inside vitest the broken line worked. The
-// suite read `3.1.28`; the running dev box read `0.0.0`. Measured live on 2026-09-26: issues #3
-// and #4 on the scratch tracker are stamped `**Filed from Agent Dojo v0.0.0**`, both report
-// signatures were keyed on `0.0.0`, and every export prefill asked for the label `v0.0.0`.
-//
-// So the first clause here does not run in this process. It spawns the repo's real `tsx` on a
-// child fixture and reads the answer off its stdout, with `typeof __dirname` printed beside it
-// as the control: if that control ever reads anything but `undefined`, the child is not under
-// an ESM loader and its agreement proves nothing. **Re-plant `__dirname` in `update.ts` and
-// clause 1 goes red; vite-node's injection cannot reach a separate process.**
-//
-// ── AND THE OTHER HALF: A VERSION THAT CANNOT BE READ MUST NOT LOOK LIKE A VERSION ──
-// `'0.0.0'` is valid semver, and that is what made it expensive. Three separate honest-absence
-// mechanisms were already in the tree and `'0.0.0'` walked past all three: `reportVersion()`
-// returns null only for a non-version, `issueLabelsFor()` drops the version label only for a
-// non-version, and the telemetry whitelist's `platform.version` pattern admits only a real
-// semver. A sentinel re-arms all three at once, and clauses 3 and 4 hold that — a future
-// `return '0.0.0'` is not merely wrong, it is red.
-//
-// ── THE ARMS, EACH WITH ITS CONTROL ──
-//   1. the repo, under the real runtime   → the version in the root `package.json`, exactly.
-//   2. the source                          → derived from `import.meta.url`; no `__dirname`.
-//   3. an installed platform that declares no version → the SENTINEL, and a logged reason.
-//      (positive control: one that DOES declare a version → that version.)
-//   4. the sentinel is refused by all three of the tree's honest-absence mechanisms.
-// ════════════════════════════════════════════════════════════════════════════════════════
+// Proves the platform reads its real version under the runtime it actually runs, in a child
+// process outside this test runner, and that an unreadable version is an honest sentinel.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -47,12 +12,12 @@ import { issueLabelsFor, REPORT_ISSUE_LABELS, reportVersion } from '../../../rep
 import { TELEMETRY_WHITELIST, UNRECOGNISED } from '../../../report/telemetry-whitelist.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-/** `packages/server/src/gateway/routes/__tests__` → the repo root. */
+// Six levels up from this folder is the repo root.
 const REPO_ROOT = path.resolve(HERE, '..', '..', '..', '..', '..', '..');
 const TSX = path.join(REPO_ROOT, 'node_modules', '.bin', 'tsx');
 const CHILD = path.join(HERE, 'the-version-is-read-the-way-an-esm-module-must-read-it-child.ts');
 
-/** The one authority this file compares against: the repo's own root `package.json`. */
+// The one authority this file compares against: the repo's root package.json.
 const rootPackage = (): { name: string; version: string } =>
   JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')) as { name: string; version: string };
 
@@ -68,14 +33,8 @@ afterEach(() => {
 
 interface ChildAnswer { version: string; runtimeDirname: string; out: string }
 
-/**
- * Run the child under the repo's real `tsx`.
- *
- * `VITEST` is deliberately DELETED from the child's environment: the point of this process is
- * to be the runtime the owner's box runs, not a test runner, and `home.ts`'s real-home tripwire
- * keys on that variable. `DOJO_HOME` and `HOME` both point at the arm's scratch tree, so
- * `PLATFORM_DIR` is whatever the arm staged and the owner's `~/.dojo` is never opened.
- */
+// VITEST is deleted so the child is the plain runtime, not a test runner; HOME points at
+// the scratch tree, so the real home is never opened.
 function runChild(): ChildAnswer {
   const env = { ...process.env, HOME: home, DOJO_HOME: home };
   delete env.VITEST;
@@ -92,27 +51,26 @@ function runChild(): ChildAnswer {
   return { version: grab('VERSION'), runtimeDirname: grab('RUNTIME_DIRNAME'), out };
 }
 
-/** Stage `<home>/.dojo/platform/package.json` with the given raw text. */
+// Stage the package.json where an installed platform's manifest lives.
 function stageInstalledPlatform(raw: string): void {
   const dir = path.join(home, '.dojo', 'platform');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'package.json'), raw);
 }
 
-/** Everything the child's logger flushed on its way out. The durable sink, read after death. */
+// What the child's logger flushed: its durable sink, read after the child exits.
 function childLog(): string {
   const f = path.join(home, '.dojo', 'logs', 'dojo.log');
   return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '';
 }
 
-// ── 1. THE REAL RUNTIME ──────────────────────────────────────────────────────────────────
+// The version read under the repo's real runtime, in a child process outside this runner.
 
 describe('under the runtime the dev box actually runs', () => {
   it('reads the version in the repo root package.json, and NOT 0.0.0', () => {
     const { version, runtimeDirname, out } = runChild();
 
-    // THE CONTROL, FIRST. If this runtime injected `__dirname`, the clause below would pass
-    // over the very defect it exists for — which is exactly what vitest did for one release.
+    // Control first: if this runtime injected __dirname, the clause below would prove nothing.
     expect(runtimeDirname, 'the child is not running as an ESM module, so it cannot tell us '
       + `anything about the ESM bug:\n${out}`).toBe('undefined');
 
@@ -125,23 +83,19 @@ describe('under the runtime the dev box actually runs', () => {
   });
 
   it('answers the SAME version the suite sees — the two runtimes may not disagree', async () => {
-    // The property the release blocker violated, stated directly. Not "the child is right" and
-    // not "the suite is right": that they AGREE. One of them was wrong for a whole release and
-    // nothing compared them.
     expect(runChild().version, 'the suite and the real runtime read different versions')
       .toBe(getCurrentVersion());
   });
 });
 
-// ── 3. NOTHING IS SWALLOWED, AND NOTHING PRETENDS TO BE A VERSION ────────────────────────
+// An unreadable version in an installed manifest answers the sentinel, and says so in the log.
 
 describe('a version that cannot be read is said so, in the real runtime', () => {
   it('an installed manifest that declares no version answers the SENTINEL, not 0.0.0', () => {
     stageInstalledPlatform(JSON.stringify({ name: 'dojo-platform' }));
     const { version, out } = runChild();
     expect(version, `the old \`pkg.version ?? '0.0.0'\` is back:\n${out}`).toBe(VERSION_UNREADABLE);
-    // AND THE REASON IS ON THE RECORD. This is the half the bare `catch` used to eat: the log
-    // is read off the child's own durable sink after it has exited and flushed.
+    // The reason is read from the child's durable log sink, after the child exited.
     const log = childLog();
     expect(log, `nothing was logged about a version the platform could not read:\n${out}`)
       .toContain('cannot read its own version');
@@ -157,8 +111,7 @@ describe('a version that cannot be read is said so, in the real runtime', () => 
   });
 
   it('...and the POSITIVE CONTROL: an installed manifest that DOES declare one is believed', () => {
-    // Without this, every arm above would pass on a function that returned the sentinel
-    // unconditionally, and "the installed platform is read first" would be held by nothing.
+    // Positive control: without it, returning the sentinel always would pass every arm above.
     stageInstalledPlatform(JSON.stringify({ name: 'dojo-platform', version: '9.9.9' }));
     const { version } = runChild();
     expect(version, 'the installed platform manifest is no longer the first authority').toBe('9.9.9');
@@ -166,44 +119,33 @@ describe('a version that cannot be read is said so, in the real runtime', () => 
   });
 });
 
-// ── 4. THE SENTINEL IS REFUSED BY EVERY HONEST-ABSENCE MECHANISM IN THE TREE ─────────────
+// No report or telemetry mechanism treats the sentinel as a real version.
 
 describe('the sentinel cannot be mistaken for a version anywhere it travels', () => {
   it('is not semver, so it takes no label, no header stamp and no trailer', async () => {
 
-    // (a) no GitHub label. `'0.0.0'` asked the public tracker for a label called `v0.0.0`.
     expect(issueLabelsFor(VERSION_UNREADABLE), 'the platform would ask a public tracker for a '
       + `label called v${VERSION_UNREADABLE}`).toEqual([...REPORT_ISSUE_LABELS]);
-    // …and the control, so this is about the SENTINEL and not about the function being broken.
+    // Control: the same function does label a real version.
     expect(issueLabelsFor('3.1.28')).toEqual([...REPORT_ISSUE_LABELS, 'v3.1.28']);
 
-    // (b) the telemetry whitelist refuses it, so the attachment carries `<unrecognised>`.
     const field = TELEMETRY_WHITELIST.find(f => f.path === 'platform.version');
     expect(field?.pattern, 'platform.version lost the pattern this clause reads').toBeTruthy();
     expect(field!.pattern!.test(VERSION_UNREADABLE), 'the telemetry whitelist would publish the '
       + 'sentinel as though it were a version').toBe(false);
     expect(field!.pattern!.test('3.1.28')).toBe(true);
 
-    // (c) the one thing `'0.0.0'` was: valid semver. That is the whole defect, in one line.
+    // A plausible zeroed version is valid semver, so the pattern admits it: the denied premise.
     expect(field!.pattern!.test('0.0.0'), 'this is why a plausible-looking fallback was '
       + 'expensive — every mechanism above admits it').toBe(true);
   });
 
-  // ── F8: AND THE PATH ABOVE IS NOT THE PATH PRODUCTION TAKES ──
-  // (a) hands `issueLabelsFor` the sentinel directly. Production never does: `report/gather.ts`
-  // puts `getCurrentVersion()` into `platform.version`, the whitelist refuses a non-semver
-  // FIRST, and the STORED telemetry carries `UNRECOGNISED`. `reportVersion`/`issueLabelsFor`
-  // read the ROW's telemetry, so the value they actually meet is `'<unrecognised>'`. The
-  // outcome is identical — both are non-semver — which is why this was a wording defect and not
-  // a live one. But a clause asserting a travel path the code does not take is a clause the next
-  // reader builds on, so the real path gets its own arm: the SUBSTITUTED value, refused too.
+  // The readers see the whitelist-substituted value stored in a row, not the raw sentinel.
   it('F8: the value those two readers actually meet is the SUBSTITUTED one, refused as well', async () => {
 
-    // The two strings are different, which is the whole point of this arm.
     expect(UNRECOGNISED, 'the substituted value and the sentinel are the same string, so there '
       + 'is no second path to pin').not.toBe(VERSION_UNREADABLE);
 
-    // THE REAL PATH, through a row's telemetry rather than the raw sentinel.
     const rowWith = (version: string) => ({
       telemetry: { report: { schema: 'dojo-telemetry-1' }, platform: { version } },
     } as unknown as Parameters<typeof reportVersion>[0]);
@@ -213,37 +155,24 @@ describe('the sentinel cannot be mistaken for a version anywhere it travels', ()
     expect(issueLabelsFor(reportVersion(rowWith(UNRECOGNISED)) ?? ''), 'the platform would ask a '
       + `public tracker for a label called v${UNRECOGNISED}`).toEqual([...REPORT_ISSUE_LABELS]);
 
-    // …and the positive control on the SAME path, so this is about the value and not about a
-    // reader that answers null for everything.
     expect(reportVersion(rowWith('3.1.28'))).toBe('3.1.28');
     expect(issueLabelsFor(reportVersion(rowWith('3.1.28')) ?? ''))
       .toEqual([...REPORT_ISSUE_LABELS, 'v3.1.28']);
   });
 });
 
-// ── 5. THE ORDERING PATH HAS ITS OWN MECHANISM NOW (fix round F7) ─────────────────────────
-//
-// §4 pins the three REPORT instruments. The doctrine paragraph read as though the version
-// authority AS A WHOLE failed closed on an unreadable version, and it did not: `parseVersion`
-// clamps non-numeric segments to 0 (FA-D7, for the preflight sort's sake), so
-// `parseVersion(VERSION_UNREADABLE)` is `{ base: [0], pre: null }` — byte-for-byte what
-// `'0.0.0'` produces. On the ordering path the sentinel therefore changed NOTHING, which is the
-// one property it exists to deny. Not a regression, and that is why it was a minor; but the gap
-// was unpinned, so an edit could turn the rollback door's accidental refusal into an acceptance.
+// A clamped parse orders the unreadable version equal to a zeroed one; ordering needs its own check.
 
 describe('a version this box cannot read is not ordered against real releases', () => {
   it('F7: the sentinel is not orderable, and `0.0.0` — the old fallback — is', async () => {
 
     expect(versionIsOrderable(VERSION_UNREADABLE), 'the ordering path cannot tell an unreadable '
       + 'version from a real one').toBe(false);
-    // THE CONTROL THAT IS THE WHOLE DEFECT: the clamp makes these two indistinguishable, so a
-    // predicate that answered `false` for both would prove nothing about the sentinel.
     expect(versionIsOrderable('0.0.0'), 'the predicate refuses a real version').toBe(true);
     expect(versionIsOrderable('3.1.28')).toBe(true);
     expect(versionIsOrderable('3.1.28-preflight.4')).toBe(true);
 
-    // And the clamp really is still there — this clause is not quietly resting on a changed
-    // `parseVersion`. Both compare EQUAL, which is the measurement the review made.
+    // The clamp is pinned: the sentinel compares equal to the zeroed version, premise above holds.
     expect(compareVersions(VERSION_UNREADABLE, '0.0.0'), 'the clamp is gone, so this section is '
       + 'pinning a premise that no longer holds').toBe(0);
   });
@@ -253,17 +182,13 @@ describe('a version this box cannot read is not ordered against real releases', 
     const refused = authorizeRollbackTarget('v3.1.20', VERSION_UNREADABLE);
     expect(refused.ok, 'the rollback door accepted a target it could not order against the '
       + 'installed version').toBe(false);
-    // The refusal names the cause, because "is not earlier than the installed <unreadable>" is
-    // the sentence this arm exists to replace: it reads as a comparison that happened.
     expect(!refused.ok && refused.error, 'the refusal does not say the box cannot read its own '
       + 'version').toMatch(/cannot read its own installed version/);
     expect(!refused.ok && refused.error).toContain('refused rather than guessed');
 
-    // THE POSITIVE CONTROL. A legitimate rollback is the recovery path and must still work.
     const allowed = authorizeRollbackTarget('v3.1.20', '3.1.28');
     expect(allowed.ok, 'a genuine rollback was refused').toBe(true);
     expect(allowed.ok && allowed.targetVersion).toBe('3.1.20');
-    // …and a forward "rollback" is still refused, on the ordinary arm.
     expect(authorizeRollbackTarget('v3.1.30', '3.1.28').ok).toBe(false);
   });
 });

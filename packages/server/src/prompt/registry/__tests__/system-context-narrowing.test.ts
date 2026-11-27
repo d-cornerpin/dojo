@@ -1,34 +1,5 @@
-// ════════════════════════════════════════════════════════════════════════════════════════
-// D15 — a system entry reading a per-turn field is a COMPILE ERROR. PHASE-3 T5 Step 1b.
-//
-// Research 06 requirement D15: "enforce structurally that target:'system' entries cannot
-// read per-turn ctx fields (split the context type)". §4 named why it matters: the system
-// prompt IS the cached prefix (roadmap #10), and one system render reading `ctx.turnContext`
-// silently multiplies every agent's token cost while breaking NO test — the cache-prefix
-// matrix samples nine turn-states, and a volatile field that happens to be constant across
-// those nine sails straight through.
-//
-// A TYPE is only a guarantee if something proves it refuses. TypeScript erases, so a runtime
-// assertion sees nothing, and a test that merely imports `SystemAssemblyContext` proves only
-// that the name exists. So this compiles REAL fixtures with `tsc` and reads its verdict:
-//
-//   POSITIVE CONTROL  a system render reading a STABLE field must COMPILE. Without it, a
-//                     narrowing that broke everything would look like a pass.
-//   NEGATIVE CONTROL  a system render reading EACH volatile field must be REFUSED, with the
-//                     field named in the error — generated from `VOLATILE_TURN_FIELDS`
-//                     itself, so a field added to that list but not actually removed from
-//                     the type fails here instead of silently widening the hole.
-//   SIDE CONTROL      a MESSAGE render reading all of them must still compile, or the
-//                     narrowing is not targeted, it is just breakage.
-//
-// ── ONE DETAIL THAT MATTERS FOR HONESTY ────────────────────────────────────────────────
-// Compiling a fixture pulls in the modules it imports, and those carry pre-existing errors
-// this project's own tsconfig settings do not produce (different lib/types). Asserting on
-// tsc's exit code alone would therefore make the POSITIVE control fail for reasons that
-// have nothing to do with D15 — and, worse, would make the NEGATIVE controls pass whether
-// or not the narrowing works. Every assertion below is scoped to diagnostics naming the
-// FIXTURE FILE, which is the only way this proof means what it says.
-// ════════════════════════════════════════════════════════════════════════════════════════
+// Compiles real fixtures with tsc to prove that target:'system' renders cannot read per-turn
+// ctx fields: stable reads compile, each volatile read is refused by name, message reads compile.
 import { describe, it, expect, beforeAll } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -36,25 +7,12 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { VOLATILE_TURN_FIELDS } from '../types.js';
 
-const SERVER = path.resolve(__dirname, '..', '..', '..', '..');   // packages/server
+const SERVER = path.resolve(__dirname, '..', '..', '..', '..');
 const TSC = path.resolve(SERVER, '..', '..', 'node_modules', '.bin', 'tsc');
 const TYPES = path.join(SERVER, 'src/prompt/registry/types.js').replace(/\\/g, '/');
 
-/**
- * Compile a NAMED SET of fixtures in ONE `tsc` invocation and return, per fixture, only the
- * diagnostics that name that fixture's own file.
- *
- * WHY ONE INVOCATION (t112, 2026-10-05): this file's `beforeAll` spawned `tsc` three times,
- * and each spawn re-parses the lib files and re-resolves `types.ts`'s whole import closure.
- * MEASURED on this box: 17.4s for the file, essentially all of it in those three compiles.
- * `tsc` scopes every diagnostic to the file that produced it, and these fixtures import
- * nothing from each other, so compiling them together is the SAME three compilations minus
- * two redundant cold starts — re-measured at 11.4s for the file. Each fixture keeps a distinct
- * basename so the per-fixture filter stays exact; the filter is still the honesty guard the
- * header describes (diagnostics from the imported modules are never counted), and the
- * POSITIVE control is now also a control ON THE FILTER: a filter that leaked the negative
- * fixture's 18 diagnostics into `positive` would fail it.
- */
+// Compiles all fixtures in one tsc invocation and returns, per fixture, only the diagnostics
+// naming that fixture's own file: the modules they import carry errors of their own.
 function fixtureErrors(fixtures: Record<string, string>): Record<string, string[]> {
   const dir = fs.mkdtempSync(path.join((process.env.DOJO_TEST_HOME_ROOT || os.tmpdir()), 'd15-'));
   const files: string[] = [];
@@ -105,9 +63,7 @@ let negative: string[];
 let messageSide: string[];
 
 beforeAll(() => {
-  // ONE compile, not eighteen and not three: each volatile read sits on its own line in ONE
-  // negative fixture, so tsc emits one diagnostic per field and the per-field clauses read
-  // them; and all three fixtures ride a single `tsc` invocation (see `fixtureErrors`).
+  // One negative fixture reads every volatile field, so tsc emits one diagnostic per read.
   const compiled = fixtureErrors({
     positive: systemFixture(['ctx.agentId', 'ctx.modelId', 'ctx.isPM', 'ctx.ownerName']),
     negative: systemFixture(VOLATILE_TURN_FIELDS.map((f) => `ctx.${f}`)),
@@ -136,8 +92,7 @@ ${VOLATILE_TURN_FIELDS.map((f) => `      String(ctx.${f}),`).join('\n')}
 
 describe('D15 — target:"system" renders cannot see per-turn fields', () => {
   it('the volatile list is non-trivial and names what research 06 §4 named', () => {
-    // A vacuity guard on everything below: a gutted list would make the negative fixture
-    // read nothing and "pass" by not testing.
+    // A gutted field list would make every negative control pass while testing nothing.
     expect(VOLATILE_TURN_FIELDS.length).toBeGreaterThanOrEqual(10);
     for (const named of ['turnContext', 'loopCount', 'turnNumber', 'pendingSteer']) {
       expect(VOLATILE_TURN_FIELDS as readonly string[]).toContain(named);
@@ -154,8 +109,7 @@ describe('D15 — target:"system" renders cannot see per-turn fields', () => {
     (field) => {
       const named = negative.filter((l) => l.includes(`'${field}'`));
       expect(named, `tsc ACCEPTED a system render reading ctx.${field}`).not.toEqual([]);
-      // and the refusal names the NARROWED type by name, so this cannot pass on some
-      // unrelated typo in the fixture.
+      // The error must name SystemAssemblyContext itself, so an unrelated error cannot pass.
       expect(named.join('\n')).toMatch(/does not exist on type 'SystemAssemblyContext'/);
     },
   );
