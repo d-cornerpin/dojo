@@ -47,23 +47,30 @@ export function renderInstant(createdAt: string | number | null | undefined): st
   if (iso === null) return null;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return null;
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const localStr = d.toLocaleString('en-US', {
-    timeZone: tz,
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
-  });
-  return `${localStr} ${utcOffset(d, tz)}`;
+  const f = formatters();
+  return `${f.local.format(d)} ${utcOffset(d, f.offset)}`;
 }
 
-/** `UTC±HH:MM` at `d` in `tz` (`longOffset` prints `GMT-07:00`, or bare `GMT` at zero). */
-function utcOffset(d: Date, tz: string): string {
-  const name = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'longOffset' })
-    .formatToParts(d).find((p) => p.type === 'timeZoneName')?.value ?? 'GMT';
+/** Building an Intl formatter costs about a hundred times a format call, and a turn renders hundreds of stamps:
+ *  one pair per process timezone, rebuilt only when TZ changes. */
+let cached: { tz: string | undefined; local: Intl.DateTimeFormat; offset: Intl.DateTimeFormat } | null = null;
+function formatters(): { local: Intl.DateTimeFormat; offset: Intl.DateTimeFormat } {
+  if (cached === null || cached.tz !== process.env.TZ) {
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    cached = {
+      tz: process.env.TZ,
+      local: new Intl.DateTimeFormat('en-US', {
+        timeZone, year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true,
+      }),
+      offset: new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'longOffset' }),
+    };
+  }
+  return cached;
+}
+
+/** `UTC±HH:MM` at `d` (`longOffset` prints `GMT-07:00`, or bare `GMT` at zero). */
+function utcOffset(d: Date, offset: Intl.DateTimeFormat): string {
+  const name = offset.formatToParts(d).find((p) => p.type === 'timeZoneName')?.value ?? 'GMT';
   const m = /GMT([+-])(\d{1,2}):?(\d{2})?/.exec(name);
   return m ? `UTC${m[1]}${m[2].padStart(2, '0')}:${m[3] ?? '00'}` : 'UTC+00:00';
 }
