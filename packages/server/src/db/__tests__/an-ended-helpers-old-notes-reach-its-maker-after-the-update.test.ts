@@ -1,5 +1,5 @@
 // Notes an older version left under an ended helper (the setup helper's profile facts among them) go to the nearest
-// living agent in its line of makers, else the main agent; persisted agents, agents nobody made and living helpers keep
+// living agent in its line of makers, else the main agent; persistent agents, agents nobody made and living helpers keep
 // theirs; a second run changes nothing.
 import { describe, it, expect, vi, beforeAll } from 'vitest';
 
@@ -17,16 +17,19 @@ const holder = (note: string): string =>
 beforeAll(() => {
   boxBefore901();
   const db = doneDb();
-  const agent = db.prepare('INSERT INTO agents (id, name, status, parent_agent, config, classification) VALUES (?, ?, ?, ?, ?, ?)');
-  agent.run('setup-helper', 'Dreamer', 'terminated', MAIN, '{"persist":false}', 'ronin');
-  agent.run('ended-maker', 'Planner', 'terminated', HELPER, '{}', 'apprentice');
-  agent.run('ended-grandchild', 'Finder', 'terminated', 'ended-maker', '{}', 'apprentice');
-  agent.run('orphaned', 'Stray', 'terminated', GONE, 'not json', 'apprentice');
-  agent.run('ended-persisted', 'Keeper', 'terminated', MAIN, '{"persist":true}', 'apprentice');
-  agent.run('live-helper', 'Worker', 'idle', MAIN, '{}', 'apprentice');
+  const agent = db.prepare('INSERT INTO agents (id, name, status, parent_agent, config, classification, agent_type) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  agent.run('setup-helper', 'Dreamer', 'terminated', MAIN, '{"persist":false}', 'ronin', 'standard');
+  agent.run('ended-maker', 'Planner', 'terminated', HELPER, '{}', 'apprentice', 'standard');
+  agent.run('ended-grandchild', 'Finder', 'terminated', 'ended-maker', '{}', 'apprentice', 'standard');
+  agent.run('orphaned', 'Stray', 'terminated', GONE, 'not json', 'apprentice', 'standard');
+  agent.run('ended-persisted', 'Keeper', 'terminated', MAIN, '{"persist":true}', 'apprentice', 'standard');
+  agent.run('ended-sensei', 'Retired', 'terminated', MAIN, '{}', 'sensei', 'persistent');
+  agent.run('ended-persistent', 'Steady', 'terminated', MAIN, '{}', 'apprentice', 'persistent');
+  agent.run('live-helper', 'Worker', 'idle', MAIN, '{}', 'apprentice', 'standard');
   const note = db.prepare("INSERT INTO vault_entries (id, agent_id, type, content) VALUES (?, ?, 'fact', 'The owner keeps bees.')");
   for (const [id, by] of [['n-setup', 'setup-helper'], ['n-grandchild', 'ended-grandchild'], ['n-orphaned', 'orphaned'],
-    ['n-persisted', 'ended-persisted'], ['n-unmade', GONE], ['n-live', 'live-helper'], ['n-main', MAIN]]) note.run(id, by);
+    ['n-persisted', 'ended-persisted'], ['n-sensei', 'ended-sensei'], ['n-persistent', 'ended-persistent'],
+    ['n-unmade', GONE], ['n-live', 'live-helper'], ['n-main', MAIN]]) note.run(id, by);
   db.prepare('DELETE FROM _migrations WHERE name = ?').run(STEP);
   upgrade();
 });
@@ -44,8 +47,10 @@ describe("an ended helper's old notes reach its maker after the update", () => {
     expect(holder('n-orphaned')).toBe(MAIN);
   });
 
-  it('a persisted agent, an agent nobody made, a living helper and the main agent keep their notes', () => {
+  it('a persistent agent, an agent nobody made, a living helper and the main agent keep their notes', () => {
     expect(holder('n-persisted')).toBe('ended-persisted');
+    expect(holder('n-sensei')).toBe('ended-sensei');
+    expect(holder('n-persistent')).toBe('ended-persistent');
     expect(holder('n-unmade')).toBe(GONE);
     expect(holder('n-live')).toBe('live-helper');
     expect(holder('n-main')).toBe(MAIN);
