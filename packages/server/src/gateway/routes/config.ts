@@ -2060,13 +2060,14 @@ configRouter.put('/settings/:key', async (c) => {
     }
   }
 
-  // iMessage goes through the one channel switch: it starts or stops the bridge, and refuses "on" with no owner.
+  // iMessage goes through the one channel switch: it writes the setting, starts or stops the bridge, and refuses
+  // "on" with no owner.
   if (key === 'imessage_enabled') {
     const switched = await (await import('../../services/agent-controls.js')).setChannelEnabled('imessage', body.value === 'true');
     if (!switched.ok) return c.json({ ok: false, error: switched.message }, 400);
+  } else {
+    setConfigValue(key, body.value);
   }
-
-  setConfigValue(key, body.value);
 
   // Mirror channel safe-sender lists into the contacts store so a name the user
   // just trusted (e.g. "Alex" on the iMessage list) resolves when they later
