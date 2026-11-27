@@ -1,47 +1,5 @@
-// ════════════════════════════════════════════════════════════════════════════════════════
-// GITHUB DROPS THE LABELS WITHOUT SAYING SO, AND THE PLATFORM MEASURES IT (T8 LIVE, D-B).
-//
-// ── WHAT WAS MEASURED, AND WHAT IT OVERTURNS ──
-// On 2026-09-26 the platform posted report `9489b6ff-…` to the scratch tracker. It sent
-// `{title, body, labels:["dojo-report","v0.0.0"]}`. GitHub answered **201**. The created issue
-// has **NO LABELS**. `labelsDropped` was `null`, no warn line was written, and the card showed a
-// clean delivery. GitHub's REST reference for *Create an issue* says why, in its own words:
-//
-//   "Only users with push access can set labels for new issues. Labels are silently dropped
-//    otherwise."
-//
-// Three things follow, and all three were wrong in the tree before this file:
-//
-//   1. **THE BEST-EFFORT RETRY HAS NEVER FIRED.** It triggers on 403/422, and the case it was
-//      written for does not refuse — it succeeds and discards. `grep` over the whole live log
-//      and its rotation for either of its sentences returns 0, including for the owner's own
-//      issue #3, whose empty labels an earlier hand-off attributed to the retry firing. **That
-//      claim is WITHDRAWN.** It did not fire; GitHub took the labelled request and dropped the
-//      labels, exactly as it did for #4.
-//   2. **THE OWNER WAS TOLD NOTHING.** `labelsDropped` was the only channel for "your issue is
-//      missing its labels" and it was null on the one path that actually loses them.
-//   3. **LABEL-BASED TRIAGE SILENTLY MISSES EVERY OUTSIDE REPORT.** Every report filed by a
-//      non-collaborator — i.e. every ordinary user filing against `d-cornerpin/dojo` — arrives
-//      unlabelled. A `dojo-report` label sweep finds none of them. SEARCHING THE `dojo-sig:`
-//      TRAILER DOES, because the trailer is in the body GitHub accepted in full.
-//
-// ── WHY A READ-BACK AND NOT THE CREATE ANSWER'S OWN `labels` FIELD ──
-// GitHub's 201 body is the created issue and very probably carries the drop already. NOBODY
-// CAPTURED IT. Building the branch on an uncaptured response body is precisely the mistake that
-// produced the withdrawn claim above — a mechanism inferred from a status code with the body
-// thrown away — so this asks the question out loud instead: one authenticated GET of the issue
-// that was just created, whose answer for the live issue #4 is `"labels": []`, re-read
-// unauthenticated on 2026-09-25 to confirm the field and its shape.
-//
-// ── AND THE RETRY SURVIVES, DEMOTED ──
-// Its trigger is not a case proven impossible; it is a case whose CAUSE is unknown. The owner
-// met a real 403 on a labelled create at 00:24:13Z and its body was never read. Deleting the
-// one branch that turns that 403 into a delivered report, on the evidence that it has not fired
-// since, would be confusing "has not happened lately" with "cannot happen". What the
-// measurement DOES buy is that the retry is no longer the platform's account of a missing
-// label: this file is. Held below — the retry arm performs no read-back, because the request it
-// succeeded with sent no labels to read back.
-// ════════════════════════════════════════════════════════════════════════════════════════
+// Proves that when GitHub accepts an issue but silently drops its labels, the platform
+// measures the drop, tells the owner, and never lets that check cost or fake the delivery.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import os from 'node:os';
@@ -58,14 +16,7 @@ vi.mock('../../db/connection.js', () => ({
 }));
 
 const logLines: string[] = [];
-/**
- * A MESSAGE WHOSE LOG LINE THROWS, or null. §7's F6 clause needs an escape from
- * `labelsThatDidNotSurvive` that `labelsOnIssue`'s OWN try/catch cannot absorb — a rejecting
- * `fetch` is caught there and answered `null`, so driving the network proves nothing about the
- * containment F6 is on. The measurement log sits OUTSIDE that try, and a throwing `logger.warn`
- * is one of the two escape shapes the review named. Matched on the exact message so only that
- * one line is affected and every other component logs normally.
- */
+// A warn line can be made to throw on purpose: it sits outside the read-back's own try/catch.
 let warnThrowsOn: string | null = null;
 vi.mock('../../logger.js', () => ({
   createLogger: (component: string) => {
@@ -88,7 +39,7 @@ import { githubStatus } from '../status.js';
 import { postApprovedReport } from '../../report/post.js';
 import { DOJO_REPORT_REPO_DEFAULT } from '../../report/repo.js';
 
-/** An invented literal. No real token appears in this file. */
+// An invented literal. No real token appears in this file.
 const TOKEN = 'gho_fixture-token-value-never-real';
 const SIGNATURE = 'ds1-abcdef123456';
 const BRIEF: ReportBrief = {
@@ -102,18 +53,17 @@ const TELEMETRY = {
   report: { schema: 'dojo-telemetry-1', signature: SIGNATURE, lane: 'permission' },
   platform: { version: '3.1.28', os: 'darwin', node_major: 22 },
 };
-/** What `issueLabelsFor(reportVersion(row))` builds for the row above. Both labels. */
+// What `issueLabelsFor(reportVersion(row))` builds for the row above. Both labels.
 const SENT = ['dojo-report', 'v3.1.28'];
 const NOT_ACCESSIBLE = 'Resource not accessible by personal access token';
 const ISSUE = 12;
 
-// ── the stubbed GitHub ───────────────────────────────────────────────────────────────────
-
+// The stubbed GitHub.
 interface RecordedCall { method: string; url: string; body: string; auth: string | null }
 let calls: RecordedCall[] = [];
-/** Answers handed to successive POSTs on `/issues`, in order. The LAST one repeats. */
+// Answers handed to successive POSTs on `/issues`, in order. The LAST one repeats.
 let createAnswers: (() => Response)[] = [];
-/** The answer to the READ-BACK of the created issue. */
+// The answer to the read-back of the created issue.
 let readBack: () => Response;
 const realFetch = globalThis.fetch;
 
@@ -123,14 +73,14 @@ const jsonRes = (status: number, body: unknown): Response =>
 const created = (n = ISSUE): Response =>
   jsonRes(201, { number: n, html_url: `https://github.com/${DOJO_REPORT_REPO_DEFAULT}/issues/${n}` });
 const refused = (status: number, message: string): Response => jsonRes(status, { message });
-/** GitHub's Issue representation, labels as the objects the REST API really returns. */
+// GitHub's Issue representation, labels as the objects the REST API really returns.
 const issueWithLabels = (names: string[]): Response =>
   jsonRes(200, { number: ISSUE, labels: names.map((name, id) => ({ id, name, color: 'ededed' })) });
 
-/** Every POST to the creation endpoint, in order. */
+// Every POST to the creation endpoint, in order.
 const creates = (): RecordedCall[] =>
   calls.filter(c => c.method === 'POST' && /\/repos\/.+\/issues$/.test(c.url));
-/** Every GET of one issue — the read-back. */
+// Every GET of one issue: the read-back.
 const reads = (): RecordedCall[] =>
   calls.filter(c => c.method === 'GET' && /\/repos\/.+\/issues\/\d+$/.test(c.url));
 const payload = (n: number): Record<string, unknown> =>
@@ -153,7 +103,7 @@ function installFetch(): void {
   }) as unknown as typeof fetch;
 }
 
-/** A report sitting exactly where the Post button finds it. */
+// A report sitting exactly where the Post button finds it.
 function approvedReport(): string {
   const r = createReport('agent-1', 'permission', SIGNATURE);
   attachDraft(r.id, {
@@ -165,7 +115,7 @@ function approvedReport(): string {
   return r.id;
 }
 
-/** The note the owner is shown, or null. Reading it off the real outcome, never off a stub. */
+// The note the owner is shown, or null. Reading it off the real outcome, never off a stub.
 async function postAndNote(id: string): Promise<{ note: string | null; kind: string }> {
   const outcome = await postApprovedReport(id);
   return {
@@ -195,21 +145,20 @@ afterEach(() => {
   mockDb.current = null;
 });
 
-// ── 1. THE MEASURED DROP — the live case, on the wire shape it really had ─────────────────
-
+// The measured drop: GitHub 201s and keeps none of the labels.
 describe('GitHub answers 201 and keeps none of the labels', () => {
   it('the report lands, and the owner is told WHICH labels did not survive', async () => {
     readBack = () => issueWithLabels([]);          // exactly what issue #4 answers
     const id = approvedReport();
     const { kind, note } = await postAndNote(id);
 
-    // THE DELIVERY IS UNAFFECTED. Whatever is said about labels, the report posted.
+    // The label story must never disturb the delivery itself.
     expect(kind, JSON.stringify(logLines)).toBe('created');
     expect(getReport(id)?.status).toBe('posted');
     expect(getReport(id)?.issueNumber).toBe(ISSUE);
     expect(creates(), 'a 201 was retried').toHaveLength(1);
 
-    // AND THE SILENCE IS OVER. This is the assertion the defect was: `null` here.
+    // The owner being told is the point of the whole measure, so null must not come back.
     expect(note, 'GitHub kept no labels and the platform said nothing').toBeTruthy();
     for (const label of SENT) {
       expect(note, `the note does not name the dropped label ${label}`).toContain(label);
@@ -217,10 +166,7 @@ describe('GitHub answers 201 and keeps none of the labels', () => {
     expect(note, 'the note does not say the report posted').toMatch(/posted/i);
     expect(note, 'the note does not name write access as GitHub\'s documented reason')
       .toMatch(/write access/i);
-    // THE POSITIVE CONTROL FOR F3's CLAUSE BELOW. A full drop is the ONE case GitHub's documented
-    // rule explains, so this arm must carry the citation. Without this assertion, "delete the
-    // explanation from both branches" would satisfy the partial-drop clause and quietly take away
-    // the only lead the owner has on the case that really is a permission.
+    // Without this clause, deleting the citation from both drop arms would pass the partial one.
     expect(note, 'the full drop stopped citing GitHub\'s own rule for it')
       .toContain('are silently dropped otherwise');
     expect(note, 'the note does not point triage at the trailer').toContain('dojo-sig');
@@ -243,23 +189,13 @@ describe('GitHub answers 201 and keeps none of the labels', () => {
     expect(reads(), 'the created issue was not read back exactly once').toHaveLength(1);
     expect(reads()[0].url).toBe(`https://api.github.com/repos/${DOJO_REPORT_REPO_DEFAULT}/issues/${ISSUE}`);
     expect(reads()[0].auth, 'the read-back went out without the credential').toBe(`Bearer ${TOKEN}`);
-    // ORDER MATTERS: it reads an issue that exists, so it cannot precede the create.
+    // Order matters: it reads an issue that exists, so it cannot precede the create.
     const order = calls.filter(c => /\/repos\/.+\/issues(\/\d+)?$/.test(c.url)).map(c => c.method);
     expect(order, 'the read-back did not follow the create').toEqual(['POST', 'GET']);
   });
 
   it('a PARTIAL drop names only what is actually missing', async () => {
-    // The property is a DIFFERENCE, not a boolean. A version-filtered triage view loses this
-    // report while a `dojo-report` sweep still finds it, and the sentence must say which.
-    //
-    // ⚠ REWRITTEN BY THE FIX ROUND (F2), BECAUSE THE OLD DISCRIMINATING ASSERTION COULD NOT FAIL.
-    // It was `.not.toMatch(/dropped[^.]*\bdojo-report\b/)` — the label name AFTER the word
-    // "dropped" — and the sentence prints the dropped list BEFORE that word, so no label name ever
-    // follows it before the next full stop. The pattern matched neither an honest note nor a
-    // fabricated one, and the mutant `dropped = kept.length < sent.length ? sent : []` ("something
-    // is missing, so blame them all") rode all 21 clauses of this file green. The replacement
-    // reads the STRUCTURED measurement off the log line, where the difference is a JSON array
-    // rather than a turn of phrase, and then reads the sentence as the code actually writes it.
+    // The property is a difference, not a boolean: the sentence must name exactly what went missing.
     readBack = () => issueWithLabels(['dojo-report']);
     const { note } = await postAndNote(approvedReport());
 
@@ -280,14 +216,7 @@ describe('GitHub answers 201 and keeps none of the labels', () => {
   });
 
   it('a PARTIAL drop does not explain itself with a rule the surviving label refutes', async () => {
-    // F3. GitHub's documented rule drops EVERY label from an account without push access, so a
-    // label that came back REFUTES that rule as the cause here. (It does not positively establish
-    // what this account can do — see the N5 arm below; it establishes that the documented
-    // explanation does not fit the measurement.) Citing that
-    // rule here sends the owner to fix a permission they demonstrably have — a fabricated cause in
-    // the module whose sibling states the opposite doctrine: when the body cannot be read it SAYS
-    // the body could not be read rather than filling the hole with a plausible story
-    // (`github/refusal.ts`). The honest answer to "why" here is that nothing measured it.
+    // A kept label refutes GitHub's push-access rule as the cause; citing it blames a permission they have.
     readBack = () => issueWithLabels(['dojo-report']);
     const { note } = await postAndNote(approvedReport());
     expect(note, 'a surviving label was reported as dropped').toBeTruthy();
@@ -295,20 +224,13 @@ describe('GitHub answers 201 and keeps none of the labels', () => {
       expect(note, `a partial drop blamed "${cause}", which the label GitHub kept disproves`)
         .not.toContain(cause);
     }
-    // ...and it does not go quiet either: not knowing is a thing to SAY, not a gap to leave.
+    // Not knowing why is a thing to SAY, not a gap to leave.
     expect(note, 'the sentence neither explains the drop nor admits that nothing measured why')
       .toMatch(/will not guess/);
     expect(note, 'the owner is not told who can put the missing label back')
       .toMatch(/write access/i);
 
-    // ── N5: AND IT MAKES NO CLAIM ABOUT THIS ACCOUNT'S CAPABILITY EITHER ──
-    // The sentence used to add "what GitHub KEPT shows this account can label issues here". That
-    // is an inference wearing a measurement's clothes: it assumes the surviving label was set by
-    // THIS account's create request, and not added by something else in the window between the
-    // create and the read-back — the window this same sentence declines to guess about one line
-    // earlier. Weaker and safer than the cause F3 removed, and the reading most people would
-    // make, but the rule in this module is that the owner-facing sentence carries measurements
-    // only. So: it may say who can FIX it, and it may not say what this account IS.
+    // No capability claim either: a surviving label is no proof of who set it.
     for (const claim of ['this account can', 'shows this account', 'can label issues here']) {
       expect(note, `the partial-drop sentence infers "${claim}" from a label it did not watch `
         + 'GitHub set').not.toContain(claim);
@@ -316,8 +238,7 @@ describe('GitHub answers 201 and keeps none of the labels', () => {
   });
 });
 
-// ── 2. THE CONTROL — labels that survive are not talked about ────────────────────────────
-
+// The control: labels that survive are not talked about.
 describe('a reporter GitHub accepts labels from is told nothing', () => {
   it('both labels come back, so there is no note and no log line', async () => {
     readBack = () => issueWithLabels(SENT);
@@ -332,23 +253,13 @@ describe('a reporter GitHub accepts labels from is told nothing', () => {
   });
 
   it('...even when GitHub answers labels as bare strings instead of objects', async () => {
-    // GitHub's own schemas spell `labels` both ways depending on the endpoint. Reading only one
-    // shape would report a full drop on every collaborator's issue — a false alarm on the
-    // majority case, which is worse than the silence being fixed.
+    // GitHub spells `labels` both ways depending on the endpoint; reading one shape would false-alarm here.
     readBack = () => jsonRes(200, { number: ISSUE, labels: SENT });
     expect((await postAndNote(approvedReport())).note).toBeNull();
   });
 });
 
-// ── 3. NO FABRICATION — a check that could not run claims nothing ────────────────────────
-// ⚠ THE LAST TWO ARMS ARE THE FIX ROUND's F4, AND THEY ARE ABOUT THE ARRAY'S CONTENTS.
-// `null is never "none"` was applied to the PRESENCE of the `labels` array and not to what is in
-// it: an unreadable element was FILTERED AWAY, so `labels:[{"id":1}]` — an issue carrying one label
-// whose name could not be read — answered `[]`, byte-for-byte what a genuinely unlabelled issue
-// answers. The owner was then told "GitHub saved the issue with no labels at all" about an issue
-// that has one, from a measurement that never happened. The mixed arm is the same defect one step
-// quieter: it used to fabricate a PARTIAL drop, which is the harder one to notice.
-
+// No fabrication: a read-back that could not run claims nothing about labels.
 describe('a read-back that cannot be believed says nothing about labels', () => {
   for (const [label, answer] of [
     ['the issue read 404s', () => refused(404, 'Not Found')],
@@ -366,28 +277,24 @@ describe('a read-back that cannot be believed says nothing about labels', () => 
       const id = approvedReport();
       const { kind, note } = await postAndNote(id);
 
-      // THE DELIVERY MUST NOT DEPEND ON THE CHECK. A failed read-back turning a posted report
-      // into a failure would be a strictly worse defect than the silence this replaces.
+      // The delivery must not depend on the check: a failed read-back must not fail a posted report.
       expect(kind, `${label}: a failed read-back broke the delivery`).toBe('created');
       expect(getReport(id)?.status).toBe('posted');
       expect(getReport(id)?.issueUrl).toBeTruthy();
 
-      // AND NOTHING IS INVENTED: no measurement means no claim, in either direction.
+      // And nothing is invented: no measurement means no claim in either direction.
       expect(note, `${label}: a label drop was reported without being measured`).toBeNull();
       for (const line of logLines) {
         expect(line, `${label}: an unmeasured drop was logged as measured: ${line}`)
           .not.toContain('silently dropped');
       }
-      // …but the fact that it could not be checked IS recorded. Silence about the silence is
-      // how this defect existed in the first place.
+      // The unusable check is not silent either: its own line must still be recorded.
       expect(logLines.some(l => l.includes('could not read the labels back')),
         `${label}: the unusable read-back left no trace:\n${logLines.join('\n')}`).toBe(true);
     });
 
     it(`${label}: and the owner's connection is NOT flagged broken`, async () => {
-      // The WRITE succeeded, so the credential works. `looksLikeAuthFailure` reads the ledger to
-      // decide whether to tell the owner to reconnect, and a read of our own issue failing after
-      // a successful post is the false YES the T5 fix round was spent on.
+      // The post succeeded, so the credential works: a failed read-back must not ask for reconnect.
       readBack = answer;
       await postApprovedReport(approvedReport());
       const status = githubStatus();
@@ -401,13 +308,10 @@ describe('a read-back that cannot be believed says nothing about labels', () => 
   }
 });
 
-// ── 4. NOTHING IS READ BACK WHEN NOTHING WAS SENT ────────────────────────────────────────
-
+// Nothing is read back when nothing was sent.
 describe('the read-back exists only where labels were actually asked for', () => {
   it('the retry arm reads nothing back — its successful request carried no labels', async () => {
-    // The retry's own sentence is a controlled experiment and stays exactly as it was. What it
-    // must NOT do is pick up a second, contradictory account of the same labels from a
-    // read-back of an issue that was deliberately filed without them.
+    // The retry sent no labels, so a read-back would contradict its own explanation.
     createAnswers = [() => refused(403, NOT_ACCESSIBLE), () => created(ISSUE)];
     readBack = () => issueWithLabels([]);
     const { kind, note } = await postAndNote(approvedReport());
@@ -439,16 +343,14 @@ describe('the read-back exists only where labels were actually asked for', () =>
   });
 });
 
-// ── 5. TRIAGE DOES NOT DEPEND ON THE LABELS ──────────────────────────────────────────────
-
+// Triage does not depend on the labels: the body trailer survives the drop.
 describe('an unlabelled issue is still findable, by the trailer in its body', () => {
   it('the body GitHub accepted carries the digest a search finds it by', async () => {
     readBack = () => issueWithLabels([]);
     const id = approvedReport();
     await postApprovedReport(id);
     const body = String(payload(0).body);
-    // The label sweep found nothing; this is what does. Same digest `findIssueBySignature`
-    // searches for, so the dedupe and the triage habit read the same key.
+    // Same digest `findIssueBySignature` searches for: dedupe and triage read one key.
     expect(body).toContain(`dojo-sig: ${SIGNATURE}`);
     expect(body).toContain('dojo-report-id: ');
     expect(String(payload(0).title)).toContain('[dojo-report]');
@@ -456,8 +358,7 @@ describe('an unlabelled issue is still findable, by the trailer in its body', ()
   });
 });
 
-// ── 6. THE CREDENTIAL, OVER THE NEW SURFACE ──────────────────────────────────────────────
-
+// The credential over the new surface: the read-back path must never print it.
 describe('nothing on the read-back path can print the credential', () => {
   it('no log line and no owner sentence carries the token', async () => {
     const scripts: [string, () => Response][] = [
@@ -483,33 +384,11 @@ describe('nothing on the read-back path can print the credential', () => {
   });
 });
 
-// ── 7. THE MEASUREMENT RUNS AFTER THE DELIVERY IS RECORDED (fix round F5/F6) ──────────────
-//
-// The read-back bought the owner a true sentence and bought the platform two defects, both of
-// them about WHERE in the sequence it sat rather than what it measured.
-//
-// F5 — THE CRASH WINDOW. It was awaited inside `createIssue`, which put a fresh authenticated
-// HTTP call bounded only by `ISSUE_HTTP_TIMEOUT_MS` (10s) BETWEEN a live public issue and
-// `markPosted`. A process death, supervisor restart or update inside that window left the issue
-// filed and the row still `approved`: excluded from the open list, refused forever by the
-// one-shot approval, and `releaseApproval` never reached because the handler died with the
-// process. The report becomes permanently undecidable and leaves no trace on the card. The gap
-// pre-existed as the sub-millisecond hop from the create response to `record`; the read-back
-// made it a deliberate round-trip on the happy path of EVERY delivered report.
-//
-// F6 — THE INVARIANT WAS ONE TRY/CATCH DEEP. "No failure here may take the delivery back" held
-// by inspection, not by construction: anything that escaped `labelsOnIssue` fell into
-// `createIssue`'s outer catch, turned a LIVE issue into `ok: false`, and sent `unreachable` to
-// write `noteGithubFailure` — contradicting the module's own rule that a failed read-back
-// performs no ledger write. A one-line edit re-opened it silently and no clause drove an escape.
-//
-// Both clauses below are ORDERING and CONTAINMENT clauses, driven through the real poster.
-
+// The read-back must never cost the platform the delivery it already made.
 describe('the label read-back cannot cost the platform the delivery it already made', () => {
   it('F5: the row is already `posted` at the moment the read-back goes out', async () => {
     const id = approvedReport();
-    // The probe runs INSIDE the read-back answer, which is the one moment the old order was
-    // wrong. Reading the row here reads it exactly as a crash in the window would find it.
+    // The probe reads the row inside the read-back answer, as a crash in that window would find it.
     let statusWhenRead: string | undefined;
     let issueNumberWhenRead: number | null | undefined;
     readBack = () => {
@@ -520,18 +399,17 @@ describe('the label read-back cannot cost the platform the delivery it already m
 
     const { kind, note } = await postAndNote(id);
 
-    // Non-vacuity FIRST: a read-back that never happened would satisfy any claim about its
-    // ordering. This is the clause's own control.
+    // Non-vacuity first: without a read-back that really went out, the ordering claim is empty.
     expect(reads().length, 'no read-back went out, so there was no window to order').toBe(1);
     expect(statusWhenRead, 'the probe never ran inside the read-back').toBeDefined();
 
-    // THE PROPERTY. A crash at this instant strands nothing: the row already names the issue.
+    // The property: a crash at this instant strands nothing, the row already names the issue.
     expect(statusWhenRead, 'the read-back ran while the row was still unposted — a crash in that '
       + 'window strands a filed issue against an `approved` row, undecidable forever').toBe('posted');
     expect(issueNumberWhenRead, 'the row did not yet carry the issue number when the read-back '
       + 'went out').toBe(ISSUE);
 
-    // And the measurement still reaches the owner — the fix reorders, it does not disable.
+    // The reorder must not disable the measurement: it still reaches the owner.
     expect(kind).toBe('created');
     expect(note, 'the reordered measurement stopped reaching the owner').toBeTruthy();
     expect(getReport(id)?.status).toBe('posted');
@@ -539,35 +417,28 @@ describe('the label read-back cannot cost the platform the delivery it already m
 
   it('F6: a read-back that THROWS leaves the report delivered and the ledger clean', async () => {
     const id = approvedReport();
-    // THE ESCAPE HAS TO BE A REAL ONE. A rejecting `fetch` is NOT: `labelsOnIssue` has its own
-    // try/catch and answers `null`, so a thrown read-back answer would leave this clause green
-    // with the containment removed — it would be testing nothing. The escape F6 names lives
-    // OUTSIDE that try: the measurement log in `labelsThatDidNotSurvive`, reached only once a
-    // drop has actually been measured. So: measure a real drop, and make that log line throw.
+    // A rejecting fetch is caught by the read-back, so drive the throw from the measurement log line.
     readBack = () => issueWithLabels([]);
     warnThrowsOn = 'github silently dropped labels off an issue it accepted';
 
     const { kind, note } = await postAndNote(id);
 
-    // THE DELIVERY SURVIVES. This is the whole invariant: the issue is public, so the owner
-    // gets its address and the row is spent, whatever happened after.
+    // The delivery survives: the issue is public, so the owner gets its address either way.
     expect(kind, 'a throw in the label read-back took the delivery back — the issue is public and '
       + `the owner was told it failed. ${JSON.stringify(logLines)}`).toBe('created');
     expect(getReport(id)?.status, 'the row was left unspent against a live public issue')
       .toBe('posted');
     expect(getReport(id)?.issueNumber).toBe(ISSUE);
 
-    // NON-VACUITY: the escape really was driven. If the throwing line was never reached, this
-    // clause proves nothing about containment.
+    // Non-vacuity: the throwing log line really was reached, else no escape was driven.
     expect(logLines.some(l => l.includes('github silently dropped labels off an issue it accepted')),
       'the throwing log line was never reached, so no escape was driven').toBe(true);
     expect(reads().length, 'no read-back went out at all').toBe(1);
 
-    // NOT MEASURED IS NOT A DROP. No sentence is invented out of a failure to measure.
+    // Not measured is not a drop: no sentence is invented out of a failed measurement.
     expect(note, 'a measurement that threw was reported to the owner as a label drop').toBeNull();
 
-    // AND NO LEDGER WRITE. The write succeeded, so the credential demonstrably works; a failed
-    // read-back of our own issue must never become "your connection is broken" on the card.
+    // And no ledger write: the post already proved the credential works.
     expect(githubStatus().lastError ?? null, 'a failed read-back wrote a connection failure to '
       + 'the ledger after the POST had already succeeded').toBeNull();
     expect(githubStatus().connected, 'the box was shown as disconnected').toBe(true);
