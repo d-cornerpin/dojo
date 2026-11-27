@@ -1,53 +1,10 @@
-// ════════════════════════════════════════════════════════════════════════════
-// `file_read: 'none'` / `file_write: 'none'` IS DENY-ALL, NOT THE LETTERS N-O-N-E.
-//
-// ── THE DEFECT ──
-// `manifest.ts`'s `withArtifactPath` guarded exactly one scalar, `'*'`, and let
-// everything else fall through to the list branch:
-//
-//   return value.includes(artifact) ? value : [...value, artifact];
-//
-// `'none'` is the OTHER live scalar on these two fields — the zod schema admits it
-// deliberately (`scope.ts`'s `pathList`), the platform writes it itself
-// (`tracker/pm-agent.ts`: `file_write: 'none'`), and 13 rows on the owner's own
-// body carry it. On that value both operations do something quietly wrong:
-// `'none'.includes(artifact)` is `String.prototype.includes` (always false here),
-// and `[...'none', artifact]` ITERATES THE STRING — yielding
-//
-//   ["n", "o", "n", "e", "/Users/<user>/.dojo/uploads/<agentId>/**"]
-//
-// TypeScript could not see it: `PermissionManifest.file_read`/`file_write` were
-// typed `string[] | '*'` while `file_delete` and `network_domains` both already
-// included `'none'`. That divergence between the compiled type and the runtime
-// schema is what let the value reach the spread, so the type was widened to match
-// the schema as part of the same fix.
-//
-// ── WHY IT MATTERS, AND IT IS NOT COSMETIC ──
-// `brokers/grants.ts`'s projection reads `Array.isArray(value)` and pushes one
-// ALLOW rule per element. Four of those elements are single letters, so a deny-all
-// agent was handed literal `allow` patterns `n`, `o`, `n` and `e` — and
-// `brokers/fs.ts`'s `configured` flag flipped from false to true, changing the
-// refusal a real agent sees from "file_write not configured for this agent" to
-// "file_write not allowed for path: …". The corruption is reachable from EVERY
-// read of the manifest, and `manifest.ts`'s `withArtifactPaths` serializes whatever
-// it is handed into a spawned child's own row.
-//
-// ── WHAT DENY-ALL MUST STAY ──
-// `'none'` comes back unchanged: the artifact directory is NOT appended to it.
-// `'none'` is the one value whose entire meaning is that there is nothing to
-// widen, so widening it into "may write one directory" would be this helper
-// overruling a stored decision. The negative controls below prove the T5 artifact
-// widening still happens for the shapes it was written for.
-// ════════════════════════════════════════════════════════════════════════════
+// Proves that file permissions of 'none' survive artifact-path widening as the string, project no
+// allow rules, are refused as not configured, and behave exactly like the empty list at scoping.
 
 import { describe, it, expect, vi } from 'vitest';
 import type { PermissionManifest } from '@dojo/shared';
 
-// `authorizeFs` consults two DB-backed collaborators AFTER the rule ladder: the
-// squad-workspace fallback and the trainer-identity guard. Neither is this
-// suite's subject and both would need an `agents` table, so they answer "no" —
-// which is also the honest answer for an agent in no squad. Stubbed rather than
-// seeded so a verdict here can only have come from the manifest.
+// DB-backed guards answer "no" here: stubbed so a verdict can only come from the manifest itself.
 vi.mock('../squad-workspace.js', () => ({
   hasSquadWorkspaceAccess: () => false,
 }));
@@ -63,19 +20,19 @@ import { resolvePathArg } from '../brokers/resolve.js';
 
 const AGENT = 'deny-all-agent';
 
-/** A manifest that says deny-all on both path fields, as a live row says it. */
+// Deny-all on both path fields; the other fields as a live row stores them.
 function denyAll(): PermissionManifest {
   return { ...PRIMARY_AGENT_PERMISSIONS, file_read: 'none', file_write: 'none' };
 }
 
-/** The real broker verdict for one path, through the real resolver. */
+// The real broker verdict for one path, through the real path resolver.
 function verdict(manifest: PermissionManifest, kind: 'fs_read' | 'fs_write', raw: string) {
   const resolved = resolvePathArg(raw);
   if (!resolved.ok) throw new Error(`fixture did not resolve: ${raw}`);
   return authorizeFs(grantForManifest(AGENT, manifest), kind, resolved.value);
 }
 
-// ── A. THE SHAPE SURVIVES THE ARTIFACT-PATH PASS ─────────────────────────────
+// Every widening path must leave the 'none' scalar intact, not spread it into a list.
 
 describe('A — `none` stays `none` through the artifact-path widening', () => {
   it('does not become a list of characters', () => {
@@ -83,8 +40,6 @@ describe('A — `none` stays `none` through the artifact-path widening', () => {
 
     expect(scoped.file_write).toBe('none');
     expect(scoped.file_read).toBe('none');
-    // Said the other way round, because "is it the string" and "is it not the
-    // char array" fail for different reasons and the second is the regression.
     expect(Array.isArray(scoped.file_write)).toBe(false);
     expect(Array.isArray(scoped.file_read)).toBe(false);
     expect(scoped.file_write).not.toEqual(['n', 'o', 'n', 'e', artifactPathFor(AGENT)]);
@@ -92,12 +47,11 @@ describe('A — `none` stays `none` through the artifact-path widening', () => {
   });
 
   it('NEGATIVE CONTROL — a list parent still gains the artifact directory (T5)', () => {
-    // The guard must not have been bought by disabling the widening it guards.
     const scoped = withArtifactPaths(
       { ...PRIMARY_AGENT_PERMISSIONS, file_read: ['/tmp/**'], file_write: ['/tmp/**'] },
       AGENT,
     );
-    // t189 B5: reads also gain the bare directory (listing is a read of the directory node).
+    // Reads gain the bare directory too: listing a directory is a read of its node.
     expect(scoped.file_read).toEqual(['/tmp/**', artifactPathFor(AGENT), artifactDirFor(AGENT)]);
     expect(scoped.file_write).toEqual(['/tmp/**', artifactPathFor(AGENT)]);
   });
@@ -109,8 +63,7 @@ describe('A — `none` stays `none` through the artifact-path widening', () => {
   });
 
   it('survives the create/spawn path through `resolveChildScope`', () => {
-    // `POST /api/agents` and `spawner.ts` both reach the spread through here, and this is the
-    // object that gets JSON-serialized into the new agent's row: a char array here is a char array ON DISK.
+    // The child's row stores this object as JSON, so the round-trip below must hold too.
     const resolved = resolveChildScope(
       { file_read: 'none', file_write: 'none' },
       PRIMARY_AGENT_PERMISSIONS,
@@ -125,8 +78,6 @@ describe('A — `none` stays `none` through the artifact-path widening', () => {
   });
 
   it('a child of a deny-all parent cannot be widened past it', () => {
-    // The subset rule still bounds the child: `pathSubset` reads `'none'` as
-    // "nothing", so a parent of nothing can hand out nothing.
     const refused = resolveChildScope(
       { file_write: ['/tmp/**'] },
       denyAll(),
@@ -136,7 +87,7 @@ describe('A — `none` stays `none` through the artifact-path widening', () => {
   });
 });
 
-// ── B. THE PROJECTION, WHICH IS WHERE THE LETTERS BECAME PERMISSIONS ─────────
+// Deny-all must project no allow rules, and the refusal must say "not configured".
 
 describe('B — deny-all projects NO allow rule, so the letters are not grants', () => {
   it('yields no fs_write / fs_read allow rows at all', () => {
@@ -147,7 +98,7 @@ describe('B — deny-all projects NO allow rule, so the letters are not grants',
     expect(writes).toEqual([]);
     expect(reads).toEqual([]);
 
-    // The specific garbage this defect minted, named so a partial fix cannot pass.
+    // The letters spreading 'none' would yield, named so none can ever become a pattern.
     const patterns = rules.map((r) => r.pattern);
     for (const letter of ['n', 'o', 'e']) {
       expect(patterns, `single letter ${letter} must never be a pattern`).not.toContain(letter);
@@ -155,10 +106,6 @@ describe('B — deny-all projects NO allow rule, so the letters are not grants',
   });
 
   it('a deny-all agent is refused a write, AND told it is not configured', () => {
-    // The wording is the user-visible half of the defect: with the char array
-    // `authorizeFs`'s `configured` flag flipped true, so the agent was told "not
-    // allowed for path", which reads as a path problem a model will try to route
-    // around, instead of "not configured", which is the truth.
     const scoped = withArtifactPaths(denyAll(), AGENT);
 
     const write = verdict(scoped, 'fs_write', '/tmp/whatever.txt');
@@ -171,8 +118,6 @@ describe('B — deny-all projects NO allow rule, so the letters are not grants',
   });
 
   it('⚠ THE SECURITY CLAUSE — a file literally named `n` is NOT writable', () => {
-    // `[...'none']` put `n`, `o` and `e` in the allow list as patterns, and
-    // `matchPathPattern` is what then had to be relied on to refuse them.
     const scoped = withArtifactPaths(denyAll(), AGENT);
     for (const p of ['/n', '/o', '/e', '/tmp/n']) {
       expect(verdict(scoped, 'fs_write', p).allowed, `write ${p}`).toBe(false);
@@ -192,17 +137,7 @@ describe('B — deny-all projects NO allow rule, so the letters are not grants',
   });
 });
 
-// ── C. `'none'` AND `[]` ARE ONE ANSWER AT THE SUBSET RULE (t111-C2) ─────────
-//
-// BACKLOG wave-1A recorded this as "deliberate but unargued", and measuring it
-// settled which way it goes. Both values grant NOTHING — the broker's own
-// behaviour, asserted below, not a reading of the names — but they used to be
-// answered by different branches on either side of `pathSubset`'s
-// `parent === 'none'` line, so a child asking for nothing was REFUSED when it
-// asked with the empty-list spelling and ALLOWED with the scalar one.
-//
-// The clauses count both ways: the two spellings now agree, AND the refusals
-// that are real security properties still refuse.
+// 'none' and [] both grant nothing, so the subset rule must answer them identically.
 describe('C — the two spellings of "grants nothing" behave identically', () => {
   const EMPTY_SPELLINGS: Array<['none' | never[], string]> = [
     ['none', "the scalar 'none'"],
@@ -210,8 +145,6 @@ describe('C — the two spellings of "grants nothing" behave identically', () =>
   ];
 
   it('⚠ the broker grants nothing for EITHER spelling — this is why they must agree', () => {
-    // The premise the unification rests on. If an empty list were ever read as
-    // "unset, therefore allow", the rest of this block would be an escalation.
     for (const [value, label] of EMPTY_SPELLINGS) {
       const m = { ...PRIMARY_AGENT_PERMISSIONS, file_read: value, file_write: value } as PermissionManifest;
       const v = verdict(m, 'fs_write', '/tmp/anything.txt');
@@ -238,14 +171,11 @@ describe('C — the two spellings of "grants nothing" behave identically', () =>
   });
 
   it('⚠ THE OTHER DIRECTION: what must stay refused is still refused', () => {
-    // These are the two lines the unification did NOT move. If the emptiness
-    // test had been written too broadly, these would have gone green.
     expect(resolveChildScope({ file_write: ['/tmp/**'] }, denyAll(), 'g1').ok).toBe(false);
     expect(resolveChildScope({ file_write: '*' }, denyAll(), 'g2').ok).toBe(false);
     expect(scopeExcesses({ file_write: ['/tmp/**'] }, denyAll()).join('|')).toMatch(/^file_write:/);
     expect(scopeExcesses({ file_write: '*' }, denyAll()).join('|')).toMatch(/^file_write:/);
 
-    // and a non-empty list that leaves a BOUNDED parent is still an excess.
     const bounded = { ...PRIMARY_AGENT_PERMISSIONS, file_write: ['/tmp/**'] } as PermissionManifest;
     expect(scopeExcesses({ file_write: ['/etc/**'] }, bounded).join('|')).toMatch(/^file_write:/);
   });

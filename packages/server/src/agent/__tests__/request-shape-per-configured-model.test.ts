@@ -1,32 +1,5 @@
-// ════════════════════════════════════════════════════════════════════════════════════
-// HL1 — THE REQUEST-SHAPE PIN, ONE ROW PER CONFIGURED MODEL CLASS.
-//
-// HL1 relocates the model client's provider-name branches onto a declared per-model
-// capability contract. A relocation that changes a byte on the wire is not a
-// relocation, so the wire shape is PINNED first (this file + its golden), the branches
-// move second, and the golden is the proof: it is recorded from the pre-migration code
-// and must not move by one byte when the contract lands.
-//
-// This is the W15 roster precedent — pin, migrate, compare.
-//
-// WHAT A ROW PINS, for one configured model:
-//   • `baseUrl`  — what the OpenAI SDK is pointed at (the bare-host `/v1` rule).
-//   • `messages` — the whole `openaiMessages` array, including every `reasoning_content`
-//                  key and the system message's cache marker.
-//   • `extras`   — the provider-shaped request knobs (`thinking`, `extra_body.reasoning`).
-//
-// THE GOLDEN HAS MOVED EXACTLY ONCE, and this is the record of it. HL8 (C) adopted dsh's
-// drop-on-plain replay rule, so every `reasoning_content` key on a PLAIN assistant message
-// (`tool_calls` empty) left the wire — 6,536 -> 6,028 bytes across the roster. Nothing else
-// changed on any row: same base URLs, same request knobs, same message count, and every
-// tool-call message kept its reasoning INCLUDING the `''` 400-guard. The golden is what
-// proved that scope rather than asserting it.
-//
-// THE ROSTER is every model class configured on a real box, taken from the dev box's
-// own `models` table (2026-08-15): DeepSeek Flash and Pro behind `api.deepseek.com`,
-// OpenRouter models with and without the `thinking` capability, a generic
-// openai-compatible provider, and the bare OpenAI default with no base URL.
-// ════════════════════════════════════════════════════════════════════════════════════
+// Pins the OpenAI request shape for each configured model class on the roster: the
+// resolved base URL, the built messages, and the provider request knobs.
 import { describe, it, expect } from 'vitest';
 import type Anthropic from '@anthropic-ai/sdk';
 import type OpenAI from 'openai';
@@ -51,11 +24,7 @@ const ROSTER: RosterEntry[] = [
   { label: 'openai default (no base url)', apiModelId: 'gpt-5-mini', providerBaseUrl: null, thinkingEnabled: false, capabilities: ['tools'] },
 ];
 
-/**
- * The fixture conversation. Every assistant arm the builder has is represented, with
- * and without stored reasoning, because the `reasoning_content` key is exactly what
- * HL1 relocates and what HL8-C later narrows.
- */
+// The fixture conversation: every assistant arm the builder has, with and without stored reasoning.
 const FIXTURE_MESSAGES: Array<{ role: 'user' | 'assistant'; content: string | Anthropic.ContentBlockParam[]; reasoningContent?: string }> = [
   { role: 'user', content: 'What is the weather and then summarise it?' },
   { role: 'assistant', content: 'On it — checking now.', reasoningContent: 'R-PLAIN-STRING' },
@@ -90,11 +59,6 @@ const FIXTURE_MESSAGES: Array<{ role: 'user' | 'assistant'; content: string | An
 
 const SYSTEM_PROMPT = 'You are a test agent.\nBe brief.';
 
-// Before HL1's migration this function reproduced `callOpenAIModel`'s own two
-// provider-name checks (`baseUrl.includes('deepseek.com')` /
-// `baseUrl.includes('openrouter.ai')`) and handed them to the builder as booleans; the
-// golden was recorded from THAT. It now takes the same two decisions through the
-// contract, and the golden file did not move — which is the whole claim of HL1.
 async function shapeFor(entry: RosterEntry): Promise<unknown> {
   const contract = contractForModel(entry);
   const messages = await buildOpenAIMessages(
@@ -137,7 +101,6 @@ describe('HL1 — the request shape is byte-identical per configured model', () 
     expect(byLabel.get('generic openai-compatible')!.baseUrl).toBe('https://api.example.com/v1');
     expect(byLabel.get('openai default (no base url)')!.baseUrl).toBeNull();
 
-    // The thinking toggles.
     expect(byLabel.get('deepseek-v4-flash (thinking on)')!.extras).toEqual({ thinking: { type: 'enabled' } });
     expect(byLabel.get('deepseek-v4-pro (thinking off)')!.extras).toEqual({ thinking: { type: 'disabled' } });
     expect(byLabel.get('openrouter minimax/minimax-m2.7 (thinking capable)')!.extras)

@@ -1,21 +1,5 @@
-// PHASE-1 T8 — the marker-ownership walk. One matcher per marker, enforced.
-//
-// WHY A WALK AND NOT A GREP. The standing lesson from T6b, written into its report as the
-// rule for this task: "a string-literal scan is a starting list, never a completion proof."
-// Three successive scanners there each found sites the previous one could not see. So the
-// completion proof for T8 is not "I grepped and it looked clean" — it is this, a check that
-// RUNS, walks every source file in all three packages, and fails the build the day a second
-// copy of an engine marker appears anywhere.
-//
-// It is the same shape as `memory/__tests__/single-writer-conformance.test.ts`, for the same
-// reason and with the same property: THE ALLOWLIST IS THE ARTEFACT. Every entry names a file,
-// the task that owns removing it, and why it is still standing. Its length is the honest
-// answer to "how much of the display contract is left" — and the entries in it today are
-// exactly SWEEP-E's half of the leak (17 §C4/§C5: the client's own reads), which T8 is not
-// permitted to touch.
-//
-// It reads with fs.readFileSync rather than shelling out to grep, because two of this tree's
-// largest files carry NUL bytes and grep skips them silently.
+// @dojo/shared owns every engine marker: each marker's exports must exist there,
+// every allowlisted copy is a dashboard file, and the SQL display_kind CHECK equals the shared list.
 
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
@@ -23,17 +7,12 @@ import path from 'node:path';
 
 const PKGS = path.join(__dirname, '..', '..', '..');
 
-/** One engine marker: who owns its spelling, how a SECOND copy is recognised, and every file
- *  still holding one. `pattern` deliberately matches only shapes prose cannot produce —
- *  a quoted string literal, or a regex with escaped brackets — so a comment that NAMES a
- *  marker (documentation, which we want) never trips it while a second MATCHER (drift, which
- *  we do not) always does. */
+// pattern matches only quoted-literal and escaped-regex shapes, so prose naming a marker never trips it.
 interface Marker {
   name: string;
   owner: string;
   pattern: RegExp;
-  /** The exported name(s) that ARE this marker in the owner module. Asserted to exist, so
-   *  "the owner owns it" is a fact about the module rather than about this file's opinion. */
+  // The owner exports that are this marker; the test asserts each symbol exists.
   exports: string[];
   /** file -> why it survives, and which task removes it. */
   allow: Record<string, string>;
@@ -46,18 +25,15 @@ const MARKERS: Marker[] = [
     name: 'the silent-turn close marker',
     owner: OWNER,
     exports: ['NO_REPLY_CLOSED_MARKER', 'isNoReplyClosedMarker'],
-    // Both spellings. The comma form is the defect T8 closed; it must never come back either.
+    // Matches the comma and the dash spelling, so a copy in either form is caught.
     pattern: /Agent ended turn without replying\s*[,—]/,
-    // v3.5 field fix 3: the dashboard's inline copy is re-pointed to NO_REPLY_CLOSED_MARKER (the em-dash sweep found it).
     allow: {},
   },
   {
     name: 'the [no-reply] sentinel regex',
     owner: OWNER,
     exports: ['NO_REPLY_BARE_RE', 'NO_REPLY_TAIL_RE', 'isBareNoReplySentinel', 'stripNoReplySentinel'],
-    // The ESCAPED bracket form only ever appears inside a regex. Prompt copy that teaches the
-    // model the sentinel writes it plainly and is untouched — the taxonomy classifies what the
-    // engine emits, it never constrains the vocabulary the prompt teaches.
+    // Only the escaped form is matched: prompt copy writes the sentinel plainly and must stay untouched.
     pattern: /\\\[no-reply\\\]/,
     allow: {},
   },
@@ -77,16 +53,6 @@ const MARKERS: Marker[] = [
     owner: OWNER,
     exports: ['WORKING_NOTE_PREFIX', 'INTERNAL_WORKING_NOTE_PREFIX', 'parseWorkingNote'],
     pattern: /['"`]\[working-note(:internal)?\] /,
-    // ⚠ NO EXCEPTIONS LEFT, and the entry that was here is DELETED rather than kept as a
-    // comment: `dashboard/src/pages/Chat.tsx` declared its own copy of both markers and its own
-    // reader, allowed "pending SWEEP-E". The visibility lane needed a THIRD reader
-    // (`lib/working-note-visibility.ts`, which decides whether a demoted note is dimmed or
-    // hidden), and three copies of a marker that governs whether the owner sees his agent's
-    // words is one drift away from a row rendering as raw `[working-note] …` text at him. So
-    // `Chat.tsx` now imports all three from the owner and the exception is gone — SWEEP-E's
-    // errand for this marker is done. This census's "allowlist entries that no longer match
-    // anything" clause is what required the deletion; leaving a stale entry would have been a
-    // standing permission for the copy to come back.
     allow: {},
   },
   {
@@ -142,11 +108,7 @@ describe('marker ownership — one matcher per marker (17 §C5)', () => {
   });
 });
 
-// ── The taxonomy's two declarations cannot drift ──
-//
-// `DISPLAY_KINDS` in the shared module and the CHECK in migration 132 are the same list
-// written twice, in two languages, which is the exact shape this task exists to remove. It
-// cannot be written once (SQL has no import), so it is asserted equal instead.
+// SQL cannot import DISPLAY_KINDS, so this asserts the migration's CHECK lists exactly the shared values.
 
 describe('the display_kind enum has one meaning in two languages', () => {
   it('migration 132\'s CHECK lists exactly DISPLAY_KINDS', async () => {
