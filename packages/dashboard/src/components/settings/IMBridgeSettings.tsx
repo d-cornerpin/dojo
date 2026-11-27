@@ -219,7 +219,7 @@ export const IMBridgeSettings = ({ onLoaded, onSaved, onDirtyChange, saveLabel =
       hooks.current.onDirtyChange?.(false);
       hooks.current.onSaved?.(enabled, primary?.address ?? '');
     } else {
-      setError('Failed to save settings');
+      setError(results.find(r => !r.ok)?.error || 'Failed to save settings');
     }
     setSaving(false);
   };
