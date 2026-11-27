@@ -95,7 +95,7 @@ export async function runTerminalText(
         // alone shows it as fallback.
         await deliverEngineUserAck(startLine, START_ACK_ORIGIN_INTENT, null, 'agent-text');
         logger.info('v2 start-ack steer: model spoke its start line mid-work; delivered as the visible ack', {
-          agentId, turnNumber, preview: startLine.slice(0, 60),
+          agentId, turnNumber,
         }, agentId);
       } else if (answersLiveAsk && turnCtx.deferredUserReplyWithTools) {
         const answer = turnCtx.deferredUserReplyWithTools.trim();
