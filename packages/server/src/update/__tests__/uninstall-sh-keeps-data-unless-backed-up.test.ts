@@ -2,11 +2,9 @@
 // uninstaller copies `dojo.db`, `secrets.yaml`, `prompts` and `techniques` with `|| true` and then
 // `rm -rf "$DOJO_DIR"` no matter what, so a failed database copy (disk full, permissions) still
 // deletes the person's agents and conversations. It also copies only `dojo.db`, not `dojo.db-wal`,
-// so in WAL mode the newest writes are lost. Only the "# Backup data" block of the real
-// `deploy/uninstall.sh` is run here (the text between "# Backup data" and "# Remove launchd
-// plists", cut out of the file as shipped), prefixed with DOJO_DIR. The whole script must never
-// run in a test: it removes /Applications/DOJO.app and ~/.dojo, and these tests only ever touch a
-// scratch HOME.
+// so in WAL mode the newest writes are lost. The uninstaller's own backup_user_data
+// (deploy/scripts/install-steps.sh) is run here. The whole script must never run in a test: it
+// removes /Applications/DOJO.app and ~/.dojo, and these tests only ever touch a scratch HOME.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -15,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 
-const UNINSTALL_SH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../../deploy/uninstall.sh');
+const SCRIPTS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../../deploy/scripts');
 let scratch = '';
 let dojo = '';
 
@@ -32,11 +30,7 @@ function backupDirs(): string[] {
 }
 
 function runBackupBlock(env: Record<string, string>): { status: number | null; out: string } {
-  const script = fs.readFileSync(UNINSTALL_SH, 'utf-8');
-  const from = script.indexOf('# Backup data');
-  const to = script.indexOf('# Remove launchd plists');
-  if (from < 0 || to <= from) throw new Error('uninstall.sh no longer has its backup block where this test cuts it');
-  const cut = `DOJO_DIR="$HOME/.dojo"\nLAUNCH_DIR="$HOME/Library/LaunchAgents"\nsource "${path.join(path.dirname(UNINSTALL_SH), 'scripts', 'lib.sh')}"\n${script.slice(from, to)}\necho BLOCK_PASSED`;
+  const cut = `DOJO_DIR="$HOME/.dojo"\nLAUNCH_DIR="$HOME/Library/LaunchAgents"\nsource "${SCRIPTS}/lib.sh"\nsource "${SCRIPTS}/install-steps.sh"\nbackup_user_data || exit 1\necho BLOCK_PASSED`;
   const r = spawnSync('/bin/bash', ['-c', cut], {
     env: { ...env, HOME: scratch },
     encoding: 'utf-8',

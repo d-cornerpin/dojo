@@ -1,8 +1,8 @@
 // The uninstaller saved only dojo.db, secrets.yaml, prompts/ and techniques/ and then deleted all of
 // ~/.dojo, so uploads/ (and the rest of data/, memory files, custom voice imports, loose technique
 // scripts) were lost. Now every user-data folder is copied into the dojo-backup-* folder first, and
-// if any of it cannot be copied nothing is removed. Only the "# Backup data" block of the real
-// deploy/uninstall.sh is run, in a scratch HOME (the whole script removes /Applications/DOJO.app).
+// if any of it cannot be copied nothing is removed. The uninstaller's own backup_user_data runs, in a
+// scratch HOME (the whole script removes /Applications/DOJO.app).
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const UNINSTALL_SH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../../deploy/uninstall.sh');
+const SCRIPTS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../../deploy/scripts');
 let scratch = '';
 let dojo = '';
 
@@ -43,10 +43,7 @@ beforeEach(() => {
 afterEach(() => { fs.rmSync(scratch, { recursive: true, force: true }); });
 
 function runBlock(extraPath = ''): { status: number | null; out: string; backup: string | null } {
-  const script = fs.readFileSync(UNINSTALL_SH, 'utf-8');
-  const from = script.indexOf('# Backup data');
-  const to = script.indexOf('# Remove launchd plists');
-  const cut = `DOJO_DIR="$HOME/.dojo"\n${script.slice(from, to)}\necho BLOCK_PASSED`;
+  const cut = `DOJO_DIR="$HOME/.dojo"\nLAUNCH_DIR="$HOME/Library/LaunchAgents"\nsource "${SCRIPTS}/lib.sh"\nsource "${SCRIPTS}/install-steps.sh"\nbackup_user_data || exit 1\necho BLOCK_PASSED`;
   const r = spawnSync('/bin/bash', ['-c', cut], {
     env: { PATH: `${extraPath}${extraPath ? ':' : ''}/usr/bin:/bin`, HOME: scratch }, encoding: 'utf-8', timeout: 20_000,
   });
@@ -96,6 +93,7 @@ describe('the uninstaller keeps the person\'s uploads and other data', () => {
     fs.mkdirSync(bin);
     fs.writeFileSync(path.join(bin, 'cp'),
       '#!/bin/bash\nfor a in "$@"; do case "$a" in */uploads) exit 1;; esac; done\nexec /bin/cp "$@"\n', { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, 'launchctl'), '#!/bin/bash\nexit 0\n', { mode: 0o755 });   // the refusal restarts services: never the real launchd
     const { status, out } = runBlock(bin);
     expect(status).toBe(1);
     expect(out).toContain('uploads');
