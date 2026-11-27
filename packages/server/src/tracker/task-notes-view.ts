@@ -7,6 +7,7 @@
 
 import { TOOL_RESULT_VIEW_CHARS } from '../memory/tool-result-view.js';
 import { listTaskNotes, type TaskLogEntry } from './task-log.js';
+import { renderInstant } from '../memory/message-stamp.js';
 
 function writtenNotes(taskId: string): TaskLogEntry[] {
   return listTaskNotes(taskId).filter((e) => (e.note ?? '').trim().length > 0);
@@ -16,7 +17,7 @@ const noun = (n: number): string => (n === 1 ? 'note' : 'notes');
 
 function renderNoteEntry(e: TaskLogEntry, readerId: string): string {
   const who = e.fromEntity === `agent:${readerId}` ? 'you' : e.fromEntity === 'pm' ? 'PM' : e.fromEntity;
-  return `[${e.createdAt} UTC] [${who}] ${e.note ?? ''}`;
+  return `[${renderInstant(e.createdAt) ?? e.createdAt}] [${who}] ${e.note ?? ''}`;
 }
 
 /** The notes page starting at `offset`, given how much of the result the rest of the page already uses. */

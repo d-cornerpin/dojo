@@ -173,7 +173,7 @@ describe('a hand-in waits while the PM asks', () => {
     const sent = recordDelivery({ agentId: MAIN, tool: 'dashboard', channel: 'dashboard', outcome: 'delivered', conversationId: 'conv-dash', messageId: 'm-reply', recipientDisplay: 'the owner' });
     endTurnContext(MAIN);
     expect(sent.kind).toBe('applied');
-    expect(await review()).toMatch(/The request this was opened for: answered to the owner at .+ UTC \(delivery .+\)/);
+    expect(await review()).toMatch(/The request this was opened for: answered to the owner at .+ UTC[+-]\d{2}:\d{2} \(delivery .+\)/);
   });
 
   it('a request stood down unanswered releases its card to the PM', async () => {

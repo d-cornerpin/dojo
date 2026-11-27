@@ -204,7 +204,7 @@ function handInBlock(id: string, n: number, roomTokens: number): string {
     + `${h?.scope === 'run' ? ' (one run of a recurring task; the schedule goes on whatever you decide)' : ''}.\n  Goal: ${w.goal ?? '(none recorded)'}\n  Note: ${h?.note ?? '(none)'}\n`
     + (items.length > 0 ? `  Proof (open each item before approving):\n${proofLines(items).map((l, i) => `    ${i}. ${l}`).join('\n')}` : '  Proof: none.')
     + `\n  Sent back so far: ${backs.length === 0 ? 'never' : backs.map((b) => `"${b.reason}"`).join('; ')}`
-    + (asked ? `\n  The request this was opened for: ${asked.id ? `answered to ${asked.who ?? 'its sender'} at ${asked.at} UTC (delivery ${asked.id})` : 'not answered'}` : '')
+    + (asked ? `\n  The request this was opened for: ${asked.id ? `answered to ${asked.who ?? 'its sender'} at ${renderInstant(asked.at) ?? asked.at} (delivery ${asked.id})` : 'not answered'}` : '')
     + `${validationMeasureLines(id, roomTokens)}${heldDeliveryLine(id)}${ownerWordsLines(id)}${taskLines(id)}`;
 }
 
