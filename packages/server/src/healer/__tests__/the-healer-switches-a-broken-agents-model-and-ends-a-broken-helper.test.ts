@@ -32,6 +32,7 @@ beforeAll(() => {
   add.run('agent-healer', 'healer', 'sensei', MANIFEST, 1, 'system');
   add.run('agent-helper', 'helper', 'apprentice', MANIFEST, 1, 'agent-main');
   add.run('agent-other', 'other', 'apprentice', MANIFEST, 1, 'agent-main');
+  add.run('agent-third', 'third', 'apprentice', MANIFEST, 1, 'agent-main');
   add.run('agent-sensei', 'keeper', 'sensei', MANIFEST, 1, 'system');
   db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('primary_agent_id', 'agent-main'), ('healer_agent_id', 'agent-healer')").run();
   clearPlatformConfigCache();
@@ -77,6 +78,8 @@ describe('the Healer\'s routine repairs', () => {
     expect((await call('agent-other', 'update_agent', { agent_id: 'agent-sensei', model_id: 'mdl-b' })).isError).toBe(true);
     expect(row('agent-sensei').model_id).toBe('mdl-a');
     expect((await call('agent-other', 'kill_agent', { agent_id: 'agent-sensei' })).isError).toBe(true);
+    expect((await call('agent-other', 'kill_agent', { agent_id: 'agent-third' })).isError).toBe(true);
+    expect(row('agent-third').status).toBe('idle');
     expect(row('agent-sensei').status).toBe('idle');
   });
 });
