@@ -1,35 +1,5 @@
-// ════════════════════════════════════════════════════════════════════════════════════════
-// THE v3.2.3 FREEZE, REPRODUCED — AND THE THREE LAYERS THAT END IT.
-//
-// ── THE INCIDENT THIS FILE IS THE MEMORY OF ──
-// A user's box became practically unusable after ~v3.1.28: **sending any prompt froze the whole
-// dojo for minutes, the dashboard went dead, and the stop button did nothing**. The reporting user's own agent's
-// audit and the platform trace agreed on the shape, and it took three independent defects
-// standing in a line:
-//
-//   1. The reporting user's provider had no balance. It answered **HTTP 402 — 3,604 times over 27 hours** — and
-//      nothing ever stopped dialling it.
-//   2. That agent's context (~4,000 uncompacted messages, ~86K tokens of summaries) sat over the
-//      emergency threshold of a 64K-window model, so the pre-call gate forced a full reactive
-//      compaction. EVERY brake in that path was `!force`-gated, so there was no brake.
-//   3. Each forced pass built a summariser prompt for every chunk and sent it to the dead
-//      provider. The 402 fail-fasts, so the loop lost its only rate limiter and ran at CPU
-//      speed — and because better-sqlite3 is synchronous, the event loop went with it. THAT is
-//      why the dashboard and the stop button died: an `AbortSignal` can interrupt an `await`,
-//      never a synchronous scan.
-//
-// ── WHY THIS IS A TEST AND NOT A NOTE ──
-// Every earlier investigation of this box refuted a hypothesis by measurement and left the cause
-// unfound, because the reproduction was never stood up. This file IS the reproduction: the seeded
-// body, the 64K row, the 402 stub, and — the headline metric — **event-loop lag measured while the
-// pass runs**. The four cells are the ones the investigation named as decisive, and the two
-// control arms are what keep the fix from being "compaction never runs".
-//
-// ⚠ THE LAG NUMBERS ARE A FLOOR, NOT A BENCHMARK. A test box is not the reported box: fewer rows, no other
-// agents, a warm page cache. The clause asserts the SHAPE (the loop terminates, the pass is
-// bounded, the brake holds) and records the measured lag beside it, because a number that moves
-// with the hardware cannot be an assertion — while "the pass stops" is the same fact everywhere.
-// ════════════════════════════════════════════════════════════════════════════════════════
+// Proves that a provider which keeps refusing on money stops being dialled after two such calls,
+// that compaction brakes fire under force and expire, and that the loop keeps running while a pass goes.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -62,10 +32,6 @@ import {
   LOW_YIELD_BACKOFF_MS,
   __resetBrakesForTests,
 } from '../compaction-brakes.js';
-// OR-COMPACT-1 (owner, 2026-10-02): the terminal latch and its "archive or reset" card are
-// gone. `noteForcedOutcome` is `notePassOutcome`, `isIncompressible` is
-// `compactionFailureReason` (a stage to repair, not a state to live in), and
-// `incompressibleCardText` has no successor — a no-yield pass shows NO card at all.
 import { compactionFailureReason, compactionFailingCardText } from '../compaction-defect.js';
 import {
   cachedAssembledEstimate, cachedToolPayloadTokens,
@@ -75,20 +41,17 @@ import {
   noteProviderFailure, permanentFailureReason, mayDialProvider,
   providerBreaker, noteProviderSuccess, PERMANENT_FAILURES_TO_BREAK, __resetBreakersForTests,
 } from '../../providers/billing-breaker.js';
-// t87b reads the position rule directly — see the STILL_ANCHORED table for why.
 import { statusIsAnchored } from '../../agent/provider-error.js';
 
 const AGENT = 'agent-v323-box';
 const DEAD_PROVIDER = 'prov-no-balance';
 const LIVE_PROVIDER = 'prov-paid';
-/** The reported box's shape: a 64K cloud window, and the local 131K row as the control. */
+// The 64K window is the one that freezes; the 131K row is the control that must not.
 const MODEL_64K = 'm-cloud-64k';
 const MODEL_131K = 'm-local-131k';
 
-/** The provider's actual words, as the reported log recorded them. */
 const HTTP_402 = 'API error 402: {"error":{"message":"Insufficient Balance","type":"insufficient_balance"}}';
 
-// ── the seeded body ──────────────────────────────────────────────────────────────────────
 
 function seedBox(opts: { messages: number; summaryTokens: number }): void {
   const db = mockDb.current!;
@@ -105,7 +68,7 @@ function seedBox(opts: { messages: number; summaryTokens: number }): void {
   db.prepare("INSERT OR IGNORE INTO agents (id, name, model_id, status, session_started_at) VALUES (?, 'Box Under Test', ?, 'idle', '1970-01-01')")
     .run(AGENT, MODEL_64K);
 
-  // The backlog. Chunky rows so the body has real bytes in it, as the reported one had.
+  // Chunky rows so the seeded body carries real bytes.
   const insertMsg = db.prepare(
     `INSERT INTO messages (id, agent_id, role, lane, content, display_kind, display_tier,
                            turn_number, provenance, authorized, token_count, created_at)
@@ -133,21 +96,8 @@ function seedBox(opts: { messages: number; summaryTokens: number }): void {
   sumTx();
 }
 
-// ── the headline metric: event-loop lag while work runs ──────────────────────────────────
 
-/**
- * ⚠ THE METRIC, AND WHY IT IS STARVATION RATHER THAN "LAG".
- *
- * The first cut sampled a 10 ms interval and reported the worst gap. Run against the pre-fix
- * shape it reported **0 ms over 0 samples** — and that zero is the whole incident: the work is
- * synchronous, so the interval NEVER FIRED AT ALL. A max-lag number cannot express "the loop did
- * not run once", which is exactly the state a dead dashboard and a dead stop button are in.
- *
- * So the measure is STARVED MILLISECONDS: elapsed wall time minus the time the loop demonstrably
- * serviced (10 ms per tick it managed). A responsive loop starves ~0; a loop blocked by a
- * synchronous scan starves for the whole run, and the number rises with the body — which is what
- * makes it the right headline for a fix whose entire purpose is giving the loop back.
- */
+// Starved ms = elapsed minus serviced ticks; a max-lag number cannot see a loop that never ran.
 async function measureStarvation(work: () => Promise<void>): Promise<{
   starvedMs: number; elapsedMs: number; ticks: number;
 }> {
@@ -163,19 +113,19 @@ async function measureStarvation(work: () => Promise<void>): Promise<{
   return { starvedMs: Math.max(0, elapsedMs - ticks * 10), elapsedMs, ticks };
 }
 
-/** The pre-fix shape of one forced pass: three uncached estimates, all the chunks built. */
+// One forced pass with no brakes at all: three uncached estimates and every chunk prompt built.
 function unbrakedPass(chunks: number): () => Promise<void> {
   return async () => {
     for (let pass = 0; pass < 3; pass += 1) {
       const db = mockDb.current!;
-      // What `estimateAssembledTokens` did three times a pass: every summary row out of SQLite.
+      // Mirrors estimateAssembledTokens' cost: every summary row pulled out of SQLite.
       db.prepare('SELECT * FROM summaries WHERE agent_id = ?').all(AGENT);
       db.prepare('SELECT * FROM messages WHERE agent_id = ? ORDER BY seq DESC LIMIT 40').all(AGENT);
     }
-    // And what the chunk loop did for every chunk of a dead provider's backlog: BUILD the prompt.
+    // Mirrors the chunk loop's cost for a dead provider's backlog: BUILD the prompt.
     const rows = mockDb.current!.prepare('SELECT content FROM messages WHERE agent_id = ?').all(AGENT) as Array<{ content: string }>;
     for (let c = 0; c < chunks; c += 1) {
-      // `buildLeafSummaryInput`'s shape: scrub + condense + join over the chunk's whole text.
+      // Mirrors buildLeafSummaryInput: scrub, condense and join over the chunk's whole text.
       rows.map(r => r.content.replace(/x/g, 'x')).join('\n');
     }
   };
@@ -197,35 +147,18 @@ afterEach(() => {
   mockDb.current = null;
 });
 
-// ── §1 — LAYER 3: the 402 is a wall, and the platform stops walking into it ──────────────
+// A 402 refusal is permanent: after two of them the provider is not dialled again.
 
 describe('§1 a 402 is permanent, and two of them end the dialling', () => {
-  /**
-   * ⚠ THE SAFETY INVERSION THE REVIEW MEASURED (H2), AS FIXTURES.
-   *
-   * `hasStatusToken` is `(?<![\w.])<status>(?![\w.])`, so a HYPHEN or a SPACE is a boundary. Before
-   * the narrowing, all five of these — innocent strings that merely contain a separator-delimited
-   * 401/402/403 — came back PERMANENT through the real `permanentFailureReason`, which now means
-   * taking a working provider off the board. The module's own header forbids exactly that: *"a
-   * breaker that opens on an unrecognised string would take a working provider off the board on a
-   * bad parse"*. The quoted-upstream-status row is the realistic one — provider SDKs routinely put
-   * another hop's status in the message.
-   *
-   * These are CONTROLS, not decoration: each one is a provider that keeps working.
-   */
+  // A number inside a model name or ratio is not a status: each must keep its provider dialable.
   const INNOCENT_SHAPES = [
     'model gpt-402-turbo is unavailable',
     'completed 402 of 500 tokens',
     'GET /v1/403/models returned 500',
     'upstream 401 logged for request 9; this call failed with 503',
     'retry 403 of 500 attempts',
-    // ── t87b: five more the H2 RE-review found still anchoring, closed by two narrowings ──
-    // `exit code` is the realistic one and the reason this round happened: it is a PROCESS exit
-    // code, and the incident box was running a local runtime that reports them.
     'exit code 402 from the local runtime',
     'code 402 of 500 processed',
-    // Anything that merely BEGINS with a number used to announce itself as a status, because the
-    // leading arm accepted any bracket or quote as a prefix. These are log prefixes and counts.
     '"402 items were skipped"',
     '[402] cache entries evicted',
     '(402) rows updated',
@@ -240,13 +173,7 @@ describe('§1 a 402 is permanent, and two of them end the dialling', () => {
     ).toBeNull();
   });
 
-  /**
-   * ⚠ WHAT THE TWO NARROWINGS MUST NOT COST, AND WHAT THEY DELIBERATELY DO NOT CLOSE (t87b).
-   *
-   * These read `statusIsAnchored` directly rather than through `permanentFailureReason`, because the
-   * question is about the POSITION rule itself and the prose arms would answer some of these for
-   * other reasons.
-   */
+  // Reads statusIsAnchored directly: the question here is the position rule itself.
   const STILL_ANCHORED: ReadonlyArray<[string, string]> = [
     ['status code 402', 'the compound introducer — it used to match through the bare `code` that '
       + 'narrowing 1 removed, so removing `code` without adding `status code` back would have taken '
@@ -256,12 +183,7 @@ describe('§1 a 402 is permanent, and two of them end the dialling', () => {
     ['HTTP/1.1 402 is what came back', 'narrowing 2 dropped brackets and quotes, NOT the HTTP '
       + 'version prefix — a message that opens with a real status line still announces one'],
     ['  402 Payment Required', 'leading whitespace is the same message untrimmed, and still counts'],
-    // ⚠ KNOWN AND DELIBERATE. `err`/`error` stay bare introducers because the incident's own string
-    // is `API error 402: {"message":"Insufficient Balance"}` — `error` + separator + number IS the
-    // shape that matters. No rule this function can express separates it from the same words in a
-    // sentence; doing so wants the number's RIGHT-hand side, which is a third narrowing and its own
-    // round. These two rows exist so the gap is a recorded decision rather than an oversight: if a
-    // later round closes it, they go red and whoever closes it updates the doc above with them.
+    // `err` and `error` must stay bare introducers: the real refusal needs them; these two rows are gaps.
     ['err 402 entries queued', 'RESIDUAL, not a pass: `err` is load-bearing for real SDK text'],
     ['the error 402 times in a row', 'RESIDUAL, not a pass: `error` is load-bearing for the '
       + 'incident string itself'],
@@ -272,13 +194,7 @@ describe('§1 a 402 is permanent, and two of them end the dialling', () => {
       + 'and the two residual rows are recorded decisions — see the comment above this table').toBe(true);
   });
 
-  /**
-   * ⚠ ONE FIXTURE MUST NOT DO THREE JOBS (M1). The review deleted `hasStatusToken(lower, 402)` from
-   * the quota branch and the whole suite stayed GREEN, because the single fixture
-   * `API error 402: {"message":"Insufficient Balance"}` satisfies the 402 token, `insufficient
-   * balance` AND `insufficient_balance` at once — so the headline fix was unfalsifiable from its own
-   * corpus. One row per matcher arm, each prose-free or number-free, makes every arm load-bearing.
-   */
+  // One row per matcher arm, prose-free or number-free, so every arm is load-bearing.
   const TRUE_POSITIVES: ReadonlyArray<[string, string]> = [
     ['402 Payment Required', 'the bare status line, no prose at all — the matcher the review killed'],
     ['HTTP 402: payment required for this account', 'a status in a status position, different prose'],
@@ -300,7 +216,7 @@ describe('§1 a 402 is permanent, and two of them end the dialling', () => {
     // The direction that matters for safety: anything unrecognised keeps the retry cascade.
     expect(permanentFailureReason('API error 503: upstream overloaded, try again')).toBeNull();
     expect(permanentFailureReason('socket hang up')).toBeNull();
-    // ⚠ and the trap the classifier was written for: a token count is not a status code.
+    // The trap this guards: a token count inside an error text is not a status code.
     expect(permanentFailureReason('API error 400: prompt is too long: 204015 tokens > 200000 maximum')).toBeNull();
   });
 
@@ -314,7 +230,7 @@ describe('§1 a 402 is permanent, and two of them end the dialling', () => {
     expect(PERMANENT_FAILURES_TO_BREAK).toBe(2);
     expect(mayDialProvider(DEAD_PROVIDER), 'a provider with no balance is not a candidate').toBe(false);
 
-    // ONE card, not one per failure. 3,604 toasts is how an owner learns to ignore toasts.
+    // One card, not one per failure: repeated toasts teach the owner to ignore them.
     const cards = frames.filter(f => f.type === 'chat:error' && f.code === 'QUOTA_EXHAUSTED');
     expect(cards.length).toBe(1);
     expect(cards[0].error).toContain('is out of balance');
@@ -344,29 +260,23 @@ describe('§1 a 402 is permanent, and two of them end the dialling', () => {
     noteProviderFailure(DEAD_PROVIDER, HTTP_402, AGENT);
     noteProviderFailure(DEAD_PROVIDER, HTTP_402, AGENT);
     expect(providerBreaker(DEAD_PROVIDER), 'the model\'s provider is the one that broke').toBeTruthy();
-    // …which is exactly what the chunk loop reads before it builds anything.
     expect(summaryWriterUnavailable(AGENT, MODEL_64K), 'the loop must stop').toBe(true);
     expect(summaryWriterUnavailable(AGENT, MODEL_131K), 'the paid provider is untouched').toBe(false);
   });
 });
 
-// ── §2 — LAYER 1: the brakes work under force, and NO terminal state exists ──────────────
+// The forced path keeps its brake and no terminal state exists.
 
 describe('§2 the forced path has a brake and NO terminal state', () => {
-  // OR-COMPACT-1 re-aim: v3.2.3's §2 asserted "and there is a terminal state". The owner
-  // abolished it. The anti-thrash half is unchanged and still asserted here; what changed is
-  // that every arm of the brake LETS GO, and a pass that reclaims nothing is a defect report.
+  // A pass that wins nothing under force is a defect, and the brake that follows still expires.
   it('⚠ THE DEFECT: a forced pass that won nothing arms the brake — under force, and on a clock', () => {
-    // Pre-fix this returned nothing and the next prompt ran the identical pass.
     const defect = notePassOutcome(AGENT, true, { leafCreated: 0, tokensReclaimed: 16 },
       { assembledTokens: 114_000, budgetTokens: 62_000 });
     expect(defect, 'a forced pass that reclaimed 16 tokens while over budget is a DEFECT to repair').toBeTruthy();
     expect(compactionFailureReason(AGENT), 'named by the stage that refused, not by a state').toBe('no_yield');
-    // And the brake now holds WITH force, which is the v3.2.3 fix, kept.
     expect(compactionIsBraked(AGENT, true), 'force must not bypass a brake the emergency itself armed').toBe(true);
     expect(compactionIsBraked(AGENT, false)).toBe(true);
-    // ⚠ AND IT IS NOT FOR EVER — the whole of OR-COMPACT-1 in one assertion. Fifteen minutes
-    // and one millisecond later the same agent, with nothing else changed, may compact again.
+    // The brake must expire: one with no expiry is a terminal state smuggled back in.
     vi.useFakeTimers();
     try {
       vi.setSystemTime(Date.now() + LOW_YIELD_BACKOFF_MS + 1);
@@ -377,18 +287,12 @@ describe('§2 the forced path has a brake and NO terminal state', () => {
   });
 
   it('OR-COMPACT-1: a no-yield pass shows the owner NO card, and says so in the log instead', () => {
-    // The clause this replaces demanded a card reading "This agent's memory cannot compress
-    // further… Archive this conversation or reset the agent's session to give it room". The
-    // owner deleted that sentence: a person must never be asked to destroy memory because the
-    // engine ran out of ideas. So the assertion inverts — nothing user-facing is emitted at
-    // all for a stage the owner cannot repair, and the repair audience is the defect log line
-    // (`compaction-has-no-bottom.test.ts` §3 drives that line and its fields).
+    // A stage the owner cannot repair gets no card; the defect log line is the audience.
     notePassOutcome(AGENT, true, { leafCreated: 0, tokensReclaimed: 0 },
       { assembledTokens: 114_000, budgetTokens: 62_000 });
     expect(frames.filter(f => f.type === 'chat:error'), 'no card for a stage the owner cannot act on').toEqual([]);
     expect(compactionFailureReason(AGENT), 'but the platform knows it is failing').toBe('no_yield');
-    // And the one card that IS left names a repairable reason and promises nothing destructive.
-    // v3.5 field fix 3 (owner ruling: no summarization setting; the agent's own model writes): a fact, and it retries by itself.
+    // The one card that remains names a repairable reason and promises nothing destructive.
     const failing = compactionFailingCardText('summary_writer_unavailable');
     expect(failing).toContain("own model is not answering for a memory summary");
     expect(failing).toContain('it retries by itself');
@@ -399,39 +303,23 @@ describe('§2 the forced path has a brake and NO terminal state', () => {
   });
 
   it('OR-COMPACT-1: "the summaries are already over budget" is now the CASE FOR condensation', async () => {
-    // ⚠ THE REASON THIS CLAUSE INVERTS. v3.2.3 made "summaries exceed the assembly budget" the
-    // name of a terminal state (`summaries_exceed_budget`), with a card saying the summaries
-    // alone fill the window. The owner's ruling is the opposite reading of the same fact: a
-    // summary is compressible, so a window full of summaries is work to do, not a wall. The
-    // reported shape — 43 leaf summaries, ~86K of tokens — must therefore report itself as
-    // CONDENSABLE, and the reason vocabulary no longer contains the word.
     const { __resetEstimateCacheForTests: resetEst } = await import('../assembled-estimate-cache.js');
     resetEst();
     seedBox({ messages: 40, summaryTokens: 86_000 });
     const peers = (mockDb.current!.prepare('SELECT COUNT(*) AS n FROM summaries WHERE agent_id = ? AND depth = 0 AND id NOT IN (SELECT parent_id FROM summary_parents)').get(AGENT) as { n: number }).n;
     expect(peers, '43 top-level notes of one depth: a merge pass has peers to merge (compaction-has-no-bottom §1 drives it)').toBeGreaterThan(1);
 
-    // A pass that won nothing while over budget is a defect named by the STAGE that refused…
     expect(notePassOutcome(AGENT, true, { leafCreated: 0, tokensReclaimed: 0 },
       { assembledTokens: 114_000, budgetTokens: 50_000, stage: 'summariser_refused' })).toBeTruthy();
     expect(compactionFailureReason(AGENT)).toBe('summariser_refused');
 
-    // …and a pass that WON clears it, whatever the summaries say — the counterexample, pinned.
     __resetBrakesForTests();
     expect(notePassOutcome(AGENT, true, { leafCreated: 2, tokensReclaimed: 30_000 }, { assembledTokens: 40_000, budgetTokens: 50_000 }))
       .toBeNull();
     expect(compactionFailureReason(AGENT), 'a pass that summarised something is not failing').toBeNull();
   });
 
-  /**
-   * ⚠ THE DOORS STILL WORK, AND NOW THEY WORK ON THE BRAKE. (review M2, re-aimed by OR-COMPACT-1)
-   *
-   * v3.2.3 wrote a card promising three things cleared the latch — archive, reset the session,
-   * switch to a bigger model — and the review found `clearIncompressible` had ZERO callers, so
-   * none of them did. The card is deleted, but the three doors are still the three things that
-   * genuinely give an agent room, and each must still let the brake go EARLY rather than waiting
-   * out the fifteen minutes. Driven through the real door, never through the clear function.
-   */
+  // Archive, session reset and a bigger window must each release the backoff, each through its real door.
   it('the three doors that give an agent room each release the backoff early', async () => {
     const { compactionIsBraked, notePassOutcome, __resetBrakesForTests } = await import('../compaction-brakes.js');
     const { archiveAgentConversation } = await import('../../vault/archive.js');
@@ -443,26 +331,19 @@ describe('§2 the forced path has a brake and NO terminal state', () => {
       expect(compactionIsBraked(AGENT, true), 'precondition: the agent is braked').toBe(true);
     };
 
-    // PROMISE 1 — "archive this conversation". The chokepoint all six doors call.
     latchIt();
     archiveAgentConversation(AGENT, true);
     expect(compactionIsBraked(AGENT, true), 'archiving must give the agent room back').toBe(false);
 
-    // PROMISE 2 — "reset the agent's session". The boundary the assembler reads from, moved by
-    // raw SQL exactly as all five reset doors do it — no brake function is called here at all.
     latchIt();
     db.prepare('UPDATE agents SET session_started_at = ? WHERE id = ?').run('2026-01-01T00:00:00Z', AGENT);
     expect(compactionIsBraked(AGENT, true), 'a session reset must give the agent room back').toBe(false);
 
-    // PROMISE 3 — "switching it to a model with a larger context window also clears this". Nine
-    // sites write this column; the latch notices the column, not the sites.
     latchIt();
     db.prepare('UPDATE agents SET model_id = ? WHERE id = ?').run(MODEL_131K, AGENT);
     expect(compactionIsBraked(AGENT, true), 'a bigger window must give the agent room back').toBe(false);
     db.prepare('UPDATE agents SET model_id = ? WHERE id = ?').run(MODEL_64K, AGENT);
 
-    // AND THE CONTROL: none of those happened, so the brake still binds. Without this row the
-    // three above would pass just as well on a brake that never holds at all.
     latchIt();
     expect(compactionIsBraked(AGENT, true), 'an agent given no room stays braked').toBe(true);
   });
@@ -474,8 +355,6 @@ describe('§2 the forced path has a brake and NO terminal state', () => {
     __resetBrakesForTests();
     notePassOutcome(AGENT, true, { leafCreated: 0, tokensReclaimed: 0 });
     expect(compactionIsBraked(AGENT, true)).toBe(true);
-    // The most room an agent can gain. `MAX(seq) - seqAtLatch` goes NEGATIVE, which the
-    // six-rows-gained rule read as "nothing changed" and held the latch on an empty history.
     db.prepare('DELETE FROM messages WHERE agent_id = ? AND seq > (SELECT MIN(seq) FROM messages WHERE agent_id = ?)')
       .run(AGENT, AGENT);
     expect(compactionIsBraked(AGENT, true), 'a purged history is a different question').toBe(false);
@@ -490,11 +369,6 @@ describe('§2 the forced path has a brake and NO terminal state', () => {
     expect(LOW_YIELD_BACKOFF_MS).toBe(15 * 60_000);
   });
 
-  // t140 round 6 (H3, ruling R-V333-15) RE-AIMED THIS CLAUSE: the forced pass was bounded by a
-  // 3-minute clock and a 10-chunk cap. It is now bounded by the turn's patience the caller passes
-  // (the dialed model's own first-chunk patience, `memory/turn-patience.ts`): FIRST, not INFINITE,
-  // still holds — the pass ends when the owner has waited as long as they allow, and continues
-  // next turn. `t140-the-emergency-pass-is-bounded-by-the-turn.test.ts` drives it through the pass.
   it('the forced pass is BOUNDED — by the turn\'s patience it is given, and nothing else', () => {
     vi.useFakeTimers();
     try {
@@ -511,7 +385,6 @@ describe('§2 the forced path has a brake and NO terminal state', () => {
   });
 });
 
-// ── §3 — LAYER 2: the same answer once, and the loop-lag headline ────────────────────────
 
 describe('§3 the CPU: three estimates become one, and the loop stays responsive', () => {
   it('serves the same facts from cache and recomputes the moment a row lands', async () => {
@@ -524,11 +397,10 @@ describe('§3 the CPU: three estimates become one, and the loop stays responsive
         freshTailCount: 40, summaryCount: 43, reserveTokens: 12_000,
       };
     };
-    // The three calls one pass makes.
     for (let i = 0; i < 3; i += 1) await cachedAssembledEstimate(AGENT, 65_536, MODEL_64K, compute);
     expect(computed, 'a pass must compute it ONCE').toBe(1);
 
-    // A new message is a new answer — no TTL, no staleness.
+    // A new message is a new answer: no TTL, no staleness.
     mockDb.current!.prepare(
       `INSERT INTO messages (id, agent_id, role, lane, content, display_kind, display_tier,
                              turn_number, provenance, authorized, token_count, created_at)
@@ -536,7 +408,7 @@ describe('§3 the CPU: three estimates become one, and the loop stays responsive
     ).run(AGENT, Date.now());
     await cachedAssembledEstimate(AGENT, 65_536, MODEL_64K, compute);
     expect(computed, 'a new row must invalidate the estimate').toBe(2);
-    // …and so is a different model or window.
+    // And so is a different model or window.
     await cachedAssembledEstimate(AGENT, 131_072, MODEL_131K, compute);
     expect(computed).toBe(3);
   });
@@ -550,14 +422,7 @@ describe('§3 the CPU: three estimates become one, and the loop stays responsive
     expect(built, 'a changed tool surface is a changed number').toBe(2);
   });
 
-  /**
-   * ⚠ AND THE KEY CAN SEE THE SURFACE IT IS KEYED ON. (review M4)
-   *
-   * The caller used to pass `agentId:modelId`, which moves for NONE of the three things the cache's
-   * own doc names. Each row below moves one of them through its real mechanism and demands a
-   * recompute; the first row demands that an UNCHANGED surface still only pays once, without which
-   * "it recomputes" would pass on a key that is simply always different.
-   */
+  // The key tracks every mover the cache doc names, and the measurement rides that key.
   it('the surface key moves with the generation, the session docs and the agent row', async () => {
     seedBox({ messages: 10, summaryTokens: 1_000 });
     const { toolSurfaceKey } = await import('../assembled-estimate-cache.js');
@@ -569,24 +434,22 @@ describe('§3 the CPU: three estimates become one, and the loop stays responsive
     const first = toolSurfaceKey(AGENT, MODEL_64K);
     expect(toolSurfaceKey(AGENT, MODEL_64K), 'nothing moved, so the key must not').toBe(first);
 
-    // 1. THE GLOBAL SURFACE — an integration connected or removed bumps this counter, which is the
-    //    same one `getFilteredTools` keys its own memo on.
+    // 1. THE GLOBAL SURFACE: an integration connected or removed bumps this counter, the same one
+    //    getFilteredTools keys its own memo on.
     bumpToolConfigGeneration();
     const afterBump = toolSurfaceKey(AGENT, MODEL_64K);
     expect(afterBump, 'a widened or narrowed global tool surface is a different payload').not.toBe(first);
 
-    // 2. `load_tool_docs` IN A SESSION — the doc's second named mover, driven through the module
+    // 2. load_tool_docs IN A SESSION: the doc's second named mover, driven through the module
     //    that owns the session set rather than simulated.
     markToolsLoaded(AGENT, ['vault_search']);
     const afterLoad = toolSurfaceKey(AGENT, MODEL_64K);
     expect(afterLoad, 'loaded tool docs are real tokens in the payload').not.toBe(afterBump);
 
-    // 3. THE PER-AGENT SURFACE — grants materialise onto the agent row, which stamps updated_at.
     db.prepare("UPDATE agents SET permissions = ?, updated_at = '2026-10-02T00:00:01Z' WHERE id = ?")
       .run('{"tools":{"allow":["vault_search"]}}', AGENT);
     expect(toolSurfaceKey(AGENT, MODEL_64K), 'a changed grant is a changed tool set').not.toBe(afterLoad);
 
-    // And the measurement actually rides that key — not a key the call site invents.
     let built = 0;
     const measure = async (): Promise<number> => { built += 1; return 9_000; };
     const k1 = toolSurfaceKey(AGENT, MODEL_64K);
@@ -600,16 +463,12 @@ describe('§3 the CPU: three estimates become one, and the loop stays responsive
   });
 
   it('⚠ THE HEADLINE: event-loop starvation, pre-fix shape vs post-fix shape, one body', async () => {
-    // 400 messages and 86K of summaries — a tenth of the reported backlog, which is the honest scale for a
-    // unit box. The RATIO is the finding; the absolute numbers are recorded, not asserted.
     seedBox({ messages: 400, summaryTokens: 86_000 });
 
-    // PRE-FIX: three uncached estimates + a summariser prompt BUILT for every chunk of a dead
-    // provider's backlog. This is the loop that pinned the reported box's core.
     const before = await measureStarvation(unbrakedPass(40));
 
-    // POST-FIX: the breaker is open, so no chunk is built at all; the estimate is computed once
-    // and served from cache; the pass is latched terminal.
+    // The braked shape: breaker open so no chunk is built, the estimate computed once and
+    // served from cache.
     noteProviderFailure(DEAD_PROVIDER, HTTP_402, AGENT);
     noteProviderFailure(DEAD_PROVIDER, HTTP_402, AGENT);
     let computed = 0;
@@ -635,24 +494,18 @@ describe('§3 the CPU: three estimates become one, and the loop stays responsive
       + `(${after.ticks} ticks) · estimates computed ${computed}`);
 
     expect(computed, 'the post-fix pass computes the estimate once').toBe(1);
-    // Non-vacuity FIRST: if the pre-fix shape stops starving the loop, this reproduction has
-    // stopped reproducing and every comparison below is meaningless.
     expect(before.starvedMs, 'the pre-fix shape did not block the loop — the seeded body is too small')
       .toBeGreaterThan(20);
-    // The fix: the post-fix pass gives the loop back. A dashboard poll and a stop click both live
-    // in the difference between these two numbers.
+    // The fixed pass gives the loop back: a dashboard poll and a stop click live in that
+    // difference.
     expect(after.starvedMs, 'the post-fix pass starves the loop as badly as the pre-fix one')
       .toBeLessThan(before.starvedMs);
   });
 });
 
-// ── §4 — the two control arms ────────────────────────────────────────────────────────────
+// Controls: a bigger window and live provider stay quiet on the same body.
 
 describe('§4 the controls: the same body that freezes on 64K is quiet on 131K', () => {
-  // t194: "the 131K window arm never reaches the emergency gate" stood here, on `compactionGate`'s
-  // arithmetic. The gate's emergency and block arms are DELETED on every window (owner decision 7):
-  // a full view is condensed, never surrendered — `t194-context-gauge-a-small-window-condenses-and-
-  // proceeds.test.ts` drives the 64K body that used to be blocked, and its census pins the deletion.
 
   it('a provider that answers properly is never broken, and compaction proceeds', () => {
     noteProviderFailure(LIVE_PROVIDER, 'API error 503: overloaded', AGENT);
@@ -661,7 +514,7 @@ describe('§4 the controls: the same body that freezes on 64K is quiet on 131K',
     expect(providerBreaker(LIVE_PROVIDER), 'transient failures must never open a breaker').toBeNull();
     expect(mayDialProvider(LIVE_PROVIDER)).toBe(true);
     expect(frames.filter(f => f.code === 'QUOTA_EXHAUSTED').length, 'no card for a bad minute').toBe(0);
-    // And a real summary run clears the brake rather than reporting a defect.
+    // A pass that won clears the brake rather than reporting a defect.
     expect(notePassOutcome(AGENT, true, { leafCreated: 4, tokensReclaimed: 52_000 })).toBeNull();
     expect(compactionFailureReason(AGENT), 'a pass that won must not be marked failing').toBeNull();
     expect(compactionIsBraked(AGENT, true)).toBe(false);
