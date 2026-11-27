@@ -220,6 +220,7 @@ describe('watchdog self-integrity — async errors cannot kill the daemon', () =
     expect(a.stdout, 'the process must still be running after the async error').toContain('ALIVE');
     expect(a.status).toBe(0);
 
+    // Negative control: the same program without the net must die, or the clause above proves nothing.
     const bare = `
       const { spawn } = await import('node:child_process');
       const child = spawn('/definitely/not/a/binary/at/all', []);
