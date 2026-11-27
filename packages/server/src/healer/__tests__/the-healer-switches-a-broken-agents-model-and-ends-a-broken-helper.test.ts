@@ -33,6 +33,7 @@ beforeAll(() => {
   add.run('agent-helper', 'helper', 'apprentice', MANIFEST, 1, 'agent-main');
   add.run('agent-other', 'other', 'apprentice', MANIFEST, 1, 'agent-main');
   add.run('agent-third', 'third', 'apprentice', MANIFEST, 1, 'agent-main');
+  add.run('agent-owned', 'owned', 'apprentice', MANIFEST, 0, 'dashboard');
   add.run('agent-sensei', 'keeper', 'sensei', MANIFEST, 1, 'system');
   db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('primary_agent_id', 'agent-main'), ('healer_agent_id', 'agent-healer')").run();
   clearPlatformConfigCache();
@@ -65,13 +66,20 @@ describe('the Healer\'s routine repairs', () => {
     expect(row('agent-helper').model_id).toBe('mdl-b');
   });
 
-  it('ends a helper the main agent made, never a sensei', async () => {
+  it('ends a helper an agent made, never a sensei', async () => {
     const ended = await call('agent-healer', 'kill_agent', { agent_id: 'agent-helper' });
     expect(ended.isError, ended.content).toBe(false);
     expect(row('agent-helper').status).toBe('terminated');
     const sensei = await call('agent-healer', 'kill_agent', { agent_id: 'agent-sensei' });
     expect(sensei.isError).toBe(true);
     expect(row('agent-sensei').status).toBe('idle');
+  });
+
+  it('never ends an agent the owner made on the dashboard', async () => {
+    const owned = await call('agent-healer', 'kill_agent', { agent_id: 'agent-owned' });
+    expect(owned.isError).toBe(true);
+    expect(owned.content).toContain('created by the user');
+    expect(row('agent-owned').status).toBe('idle');
   });
 
   it('a helper calling the same two is refused as before', async () => {
