@@ -1,45 +1,5 @@
-// ════════════════════════════════════════════════════════════════════════════════════════
-// THE PRIORITY REPAIR READS **BOTH** LANE TABLES — PHASE-6 T13 (the tail-append lane gap).
-//
-// ── THE DEFECT THESE CLAUSES WERE WRITTEN AGAINST ───────────────────────────────────────
-// `repairAssembly` refuses when the lane map carries an id "no lane table declares" (C10:
-// dropping content whose priority is unknown is a guess). It read exactly ONE table —
-// `LANE_PRIORITY`, the twelve ALLOCATOR lanes — while the tree declares TWO: the allocator's
-// and `POST_BUDGET_LANES`, the content added AFTER the budget decision, each entry with its
-// own reserve.
-//
-// PHASE-3 T6 (F23) then tagged every injection at emission, which is what closed the trap:
-// from that commit on, a real engine assembly reaching the boundary carries ids such as
-// `msg.turn-context` and `msg.current-time` — declared in the post-budget table and in the
-// prompt registry, absent from `LANE_PRIORITY`. So the FIRST thing `repairAssembly` did with
-// a real over-budget engine assembly was REFUSE it, before reaching the droppable loop at
-// all. Measured, both arms, at `2b20977`:
-//
-//   tail TAGGED (production shape)   -> throws "carries lane id(s) no lane table declares:
-//                                       msg.current-time"
-//   tail UNTAGGED (pre-T6 shape)     -> repairs: drops `lane.briefing`, keeps the tail
-//
-// `c4680c9` (2026-08-01) flipped the mode to `'repair'` and DELETED both provider
-// front-trimmers in the same commit, so on the engine's own path there is no backstop
-// underneath: an over-budget assembly is a thrown turn where the design says drop the
-// lowest-priority lane and proceed. Requirement C10 has therefore never repaired a real
-// engine assembly.
-//
-// ── WHY "RECOGNISED BUT NEVER DROPPED" IS THE RESTORATION, NOT A NEW CHOICE ─────────────
-// `assembly-validation.ts`'s own header names the case: "a message no lane claims (that is
-// the loop's tail-append — the thing that just arrived, and the FIRST CASUALTY of every
-// oldest-first trimmer this replaces)". Protecting the tail is the design; the tag turned
-// protection into refusal. These clauses assert the design, and the last one asserts that
-// protection did NOT become warn-and-send: when the protected content alone will not fit,
-// C11's loud throw still fires.
-//
-// ── THE CENSUS ─────────────────────────────────────────────────────────────────────────
-// A declared list drifts the moment somebody registers a new injection. So the membership
-// is held BOTH WAYS against the registry AT RUNTIME (a census that greps is a census that
-// lies — T0C), and the three engine-side literals are censused against their own source.
-// A new untagged-and-undeclared injection still hits the refusal, which is the guard's
-// remaining job.
-// ════════════════════════════════════════════════════════════════════════════════════════
+// repairAssembly reads both lane tables: post-budget and tail lane ids survive an over-budget repair,
+// undeclared ids refuse, and a runtime census pins the declared lanes to the prompt registry.
 import { describe, it, expect, vi } from 'vitest';
 import {
   repairAssembly,
@@ -52,33 +12,12 @@ import { getMessageEntries } from '../../prompt/registry/registry.js';
 import '../../prompt/registry/entries.js';
 import { FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
-// ── A TIMEOUT WITH ITS MEASURED REASON (T-PROMISE's side-fix precedent, same class) ──
-// The RUNTIME census clause imports the prompt registry, and that module graph costs
-// **2,885 ms** on a settled machine while every other clause in this file costs 0–4 ms
-// (`npx vitest run <this file> --reporter=verbose`). Under whole-suite load it crossed
-// vitest's 5,000 ms per-test default and failed as a TIMEOUT, never as an assertion —
-// which is real work being slow, not a hang, and is exactly why raising the bound is
-// honest where a re-run is not. 15,000 ms is 5.2× the settled cost: enough for the load
-// excursion, still fast enough to fail a genuine hang. Seen to bite BOTH ways before it
-// was trusted (a planted 6,000 ms delay passes with the raise and fails without it).
-// Three alternatives refused, each for its own reason: a re-run culture; warming the
-// graph in `beforeAll`, which inherits the same seconds against `hookTimeout`; and
-// pinning the timeout on this one clause, which re-arms silently the moment an edit
-// makes a different clause run first.
-// 30s, not 15: two release-gate runs (v3.3 train reviews, 2026-10-02) measured this
-// file at 15,005ms on a box under load — a 5ms overshoot failing a real gate run is
-// a phantom red, and a review that must explain a phantom costs more than the 15
-// extra seconds this budget concedes. The global budget is 30s; a private HALF
-// budget was rigor the measurement refused.
+// The census clause imports the prompt registry, which under load can exceed vitest's default.
 vi.setConfig({ testTimeout: 30_000 });
 
 const user = (c: string): ValidatedMessage => ({ role: 'user', content: c });
 const asst = (c: string): ValidatedMessage => ({ role: 'assistant', content: c });
 
-/**
- * A realistic over-budget assembly: a fat allocator lane (droppable), a live tail, and one
- * post-budget message tagged with `tailId`. 500 tokens of budget against ~4,500 spent.
- */
 const overBudget = (tailId: string): ValidatedMessage[] => [
   tagMessageLane(user('briefing '.repeat(2_000)), 'lane.briefing'),
   tagMessageLane(asst('understood'), 'lane.fresh-tail'),
@@ -105,8 +44,7 @@ describe('the priority repair recognises post-budget lanes instead of refusing',
 
   it('C10.3 the same holds for the engine-side injections and for `lane.deliveries`', () => {
     for (const id of ['engine.open-work', 'engine.recent-outbound', 'engine.recently-answered',
-      // ROUND-4 RED: the report-state lane rides the tail like the three above. A withdrawn
-      // card's true state is not droppable filler — it is the correction the model needs.
+      // report-state rides the tail too: a withdrawn card's true state is the correction the model needs.
       'engine.report-state', 'msg.deliveries']) {
       const r = repair(overBudget(id));
       expect(r.after.ok, `${id} should repair`).toBe(true);
