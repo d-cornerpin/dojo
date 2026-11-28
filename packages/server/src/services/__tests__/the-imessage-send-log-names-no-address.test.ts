@@ -13,8 +13,8 @@ vi.mock('../../logger.js', async (orig) => {
 
 import { runMigrations } from '../../db/migrations.js';
 import { getDb } from '../../db/connection.js';
-import { homeDir } from '../../home.js';
 import { sendIMessage } from '../imessage-bridge.js';
+import { plantImsg } from './imsg-stand-in.js';
 
 const OWNER = '+15550100198';
 const FRIEND = '+15550100777';
@@ -26,9 +26,7 @@ beforeAll(() => {
     { address: OWNER, name: 'Owner', is_primary: true, sharing_level: 'full' },
     { address: FRIEND, name: 'Friend', is_primary: false, sharing_level: 'dont_overshare' },
   ]));
-  const bin = path.join(homeDir(), '.dojo', 'bin');
-  fs.mkdirSync(bin, { recursive: true });
-  fs.writeFileSync(path.join(bin, 'imsg'), '#!/bin/sh\n[ "$1" = "--help" ] && exit 0\nexit 0\n', { mode: 0o755 });
+  plantImsg('exit 0');
 });
 afterAll(() => { fs.rmSync(SCRATCH, { recursive: true, force: true }); });
 

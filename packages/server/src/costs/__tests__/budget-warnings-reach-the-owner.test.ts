@@ -69,7 +69,7 @@ vi.mock('node:child_process', async (importOriginal) => {
   const record = (...a: unknown[]): string => {
     const line = JSON.stringify(a);
     transport.push(line);
-    if (transportFails.on && !line.includes('--help')) throw new Error('transport down');
+    if (transportFails.on && !line.includes('--check-imsg')) throw new Error('transport down');
     return '';
   };
   return { ...orig, default: { ...orig, execSync: record, execFileSync: record }, execSync: record, execFileSync: record };
@@ -175,7 +175,7 @@ function ownerTexts(): Array<{ recipient_id: string; outcome: string; channel: s
     "SELECT recipient_id, outcome, channel FROM deliveries WHERE agent_id = 'platform' AND tool = 'alert' ORDER BY rowid",
   ).all() as Array<{ recipient_id: string; outcome: string; channel: string }>;
 }
-const sentTexts = (): string[] => transport.filter((t) => !t.includes('--help') && !t.includes('which'));
+const sentTexts = (): string[] => transport.filter((t) => !t.includes('--check-imsg'));
 /** The budget's dashboard notification: the owner card the door makes beside each text (t138
  *  round 2; before it, a `cost:alert` frame). Each entry is the percentage the card names. */
 const budgetCards = (): Array<{ percentage: number }> =>

@@ -34,8 +34,9 @@ afterEach(() => { fs.rmSync(home, { recursive: true, force: true }); });
 
 describe('a failed imsg build', () => {
   it('names the build error and leaves the program in place untouched', () => {
-    const r = spawnSync('/bin/bash', [SCRIPT], {
-      env: { PATH: `${binDir}:/usr/bin:/bin`, HOME: home },
+    // The suite's net puts its refusing stand-in first on a child's PATH; the script must find this one instead.
+    const r = spawnSync('/bin/bash', ['-c', 'PATH="$1:/usr/bin:/bin" exec /bin/bash "$2"', 'run', binDir, SCRIPT], {
+      env: { HOME: home },
       encoding: 'utf-8',
       timeout: 20_000,
     });

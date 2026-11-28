@@ -127,7 +127,7 @@ const ownerTexts = async (): Promise<number> => {
     "SELECT COUNT(*) AS n FROM deliveries WHERE agent_id = 'platform' AND tool = 'alert' AND recipient_id = ?",
   ).get(OWNER) as { n: number }).n;
 };
-/** The phone sends (the bridge's own `--help` probe and path lookups are not sends). */
+/** The phone sends (the bridge's own `--check-imsg` probe is not a send). */
 const sent = (): string[] => transport.filter((t) => t.includes('"send"'));
 const cards = (): string[] => broadcasts
   .filter((b) => b.type === 'chat:error' && b.agentId === 'platform' && b.severity !== 'info')

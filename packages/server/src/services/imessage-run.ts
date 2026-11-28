@@ -2,7 +2,10 @@
 // An agent's send is cut by the owner's Stop (`agent/effects/proc-tree.ts`); a platform send binds to no Stop.
 // The spawn and timeout runner is `agent/stop-bound-run.ts`. Also holds the imsg probe and HEIC conversion.
 
-import { execFileSync, execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { homeDir } from '../home.js';
 import { runBoundToTheStop } from '../agent/stop-bound-run.js';
 
@@ -14,21 +17,22 @@ export function runMessagesProgram(program: string, argv: readonly string[], opt
 
 export const IMSG_CANDIDATE_PATHS = ['/opt/homebrew/bin/imsg', '/usr/local/bin/imsg', `${homeDir()}/.dojo/bin/imsg`];
 
+// The script that installs and repairs imsg also answers whether one can send: one probe, not two.
+// At ../../scripts from this file, in dev (src/services) and prod (dist/services).
+export function systemDepsScript(): string | null {
+  const p = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'scripts', 'ensure-system-deps.sh');
+  return fs.existsSync(p) ? p : null;
+}
+
 function findImsg(): string | null {
-  // Pick the first imsg that RUNS (a --help probe), not the first that exists: a broken install must not win.
-  for (const p of IMSG_CANDIDATE_PATHS) {
+  const script = systemDepsScript();
+  for (const p of script ? [...IMSG_CANDIDATE_PATHS, 'imsg'] : []) {
     try {
-      execFileSync(p, ['--help'], { timeout: 10000, encoding: 'utf-8', stdio: 'pipe' });
+      execFileSync('bash', [script!, '--check-imsg', p], { timeout: 10000, stdio: 'ignore' });
       return p;
-    } catch { /* missing, exists but broken, or probe failed: try the next candidate */ }
+    } catch { /* missing or cannot send: try the next candidate */ }
   }
-  try {
-    execSync('which imsg', { encoding: 'utf-8', stdio: 'pipe' });
-    execFileSync('imsg', ['--help'], { timeout: 10000, encoding: 'utf-8', stdio: 'pipe' });
-    return 'imsg';
-  } catch {
-    return null;
-  }
+  return null;
 }
 
 let imsgPathCached: string | null | undefined = undefined;
