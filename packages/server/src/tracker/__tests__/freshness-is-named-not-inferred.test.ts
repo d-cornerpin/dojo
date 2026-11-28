@@ -129,7 +129,7 @@ afterEach(() => {
 const ownerTexts = (): number => (db().prepare(
   "SELECT COUNT(*) AS n FROM deliveries WHERE agent_id = 'platform' AND tool = 'alert' AND recipient_id = ?",
 ).get(OWNER) as { n: number }).n;
-/** The phone sends (the bridge's own `--help` probe and path lookups are not sends). */
+/** The phone sends (the bridge's own `--check-imsg` probe is not a send). */
 
 /** A claimed task on the helper, opened (and last written) at `atMs`. */
 function claimedTask(id: string, title: string, atMs: number, convKey: string): void {

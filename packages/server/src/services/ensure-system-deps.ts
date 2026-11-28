@@ -5,22 +5,12 @@
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
+import { systemDepsScript } from './imessage-run.js';
 
 const execFileAsync = promisify(execFile);
 const logger = createLogger('ensure-system-deps');
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-
-// The script is at ../../scripts from this file, in dev (src/services) and prod (dist/services).
-function resolveScriptPath(): string | null {
-  const candidate = path.join(__dirname, '..', '..', 'scripts', 'ensure-system-deps.sh');
-  return fs.existsSync(candidate) ? candidate : null;
-}
 
 // launchd starts processes with a minimal PATH; brew lives in /opt/homebrew or /usr/local.
 const EXTENDED_PATH = [
@@ -49,7 +39,7 @@ export async function ensureSystemDeps(): Promise<void> {
     return;
   }
 
-  const scriptPath = resolveScriptPath();
+  const scriptPath = systemDepsScript();
   if (!scriptPath) {
     logger.warn('ensure-system-deps.sh not found — skipping dep check');
     return;

@@ -23,6 +23,7 @@ import '../../tools/cat/comms.js';
 import { executeTool } from '../../tools/index.js';
 import { runMigrations } from '../../../db/migrations.js';
 import { homeDir } from '../../../home.js';
+import { plantImsg } from '../../../services/__tests__/imsg-stand-in.js';
 import { openTurnContext, endTurnContext } from '../../turn-context.js';
 import { freshReplyDb, setApproved, testDb, AGENT, PERSON } from './helpers/reply-sender.js';
 import { claimedAsk } from './helpers/owner-stop.js';
@@ -34,9 +35,8 @@ const ORIGINAL_PATH = process.env.PATH;
 const ORIGINAL_FETCH = globalThis.fetch;
 
 beforeAll(() => {
-  // The stand-in: `--help` is the bridge's probe; a send exits with $IMSG_EXIT. Its osascript fallback fails too.
-  fs.mkdirSync(path.dirname(IMSG), { recursive: true });
-  fs.writeFileSync(IMSG, '#!/bin/sh\n[ "$1" = "--help" ] && exit 0\nexit "${IMSG_EXIT:-0}"\n', { mode: 0o755 });
+  // The stand-in: a send exits with $IMSG_EXIT. Its osascript fallback fails too.
+  plantImsg('exit "${IMSG_EXIT:-0}"', IMSG);
   fs.writeFileSync(path.join(path.dirname(IMSG), 'osascript'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   process.env.PATH = `${path.dirname(IMSG)}:${ORIGINAL_PATH}`;
 });

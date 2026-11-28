@@ -21,6 +21,15 @@
 # Note: intentionally NOT using set -e. brew exits non-zero in many
 # normal cases (e.g. already-installed), which would kill the script.
 
+# ── Can this imsg send? (`--check-imsg <path>`: the server asks this, so there is one probe) ─────
+# Its PhoneNumberKit bundle must sit beside the real program (without it every send crashes), and its `send`
+# command must exist: `imsg send` with no recipient stops at "Missing required option" before anything is sent.
+imsg_can_send() {
+    local real; real=$(readlink -f "$(command -v "$1")" 2>/dev/null) && [ -n "$real" ] || return 1
+    [ -d "${real%/*}/PhoneNumberKit_PhoneNumberKit.bundle" ] && "$real" send 2>&1 | grep -q 'Missing required option'
+}
+if [ "$1" = "--check-imsg" ]; then imsg_can_send "$2"; exit; fi
+
 # ── PATH for launchd / Terminal contexts ───────────────────────────
 # launchd starts with a minimal PATH so brew isn't discoverable; the caller's own PATH still comes first.
 export PATH="$PATH:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/local/sbin"
@@ -65,14 +74,17 @@ for pkg in "${REQUIRED_BREW_PACKAGES[@]}"; do
 done
 
 # ── imsg (iMessage CLI: text + attachments) ─────────────────────────
-# Built from one pinned release, never the newest code. Its PhoneNumberKit .bundle must sit next to the binary
-# or it crashes at launch, so the build is staged with its bundle in a temporary folder and run there first;
-# only a build that runs replaces the program in use, and any failure leaves that program exactly as it was.
+# Built from one pinned release and pinned dependency versions, never the newest code (Commander 0.3 removes
+# every command from imsg 0.11.1). An installed imsg that cannot send is rebuilt. The build is staged with its
+# bundle in a temporary folder and probed there; only a build that can send replaces the program in use, and
+# any failure leaves that program exactly as it was.
 IMSG_REPO="https://github.com/steipete/imsg.git"
 IMSG_TAG="v0.11.1"
 IMSG_COMMIT="f97a116dc8dff0909a77d18d536a6d45d9bde9a5"
-if command -v imsg &>/dev/null && imsg --help &>/dev/null 2>&1; then
-    echo "✅ imsg already installed and working"
+IMSG_PINS=(Commander@0.2.4 PhoneNumberKit@4.3.0 SQLite.swift@0.17.0)
+imsg_pin_deps() { local p; for p in "${IMSG_PINS[@]}"; do swift package resolve "${p%@*}" --version "${p#*@}" || return 1; done; }
+if imsg_can_send imsg; then
+    echo "✅ imsg already installed and can send"
     ((SKIPPED_COUNT++))
 else
     echo "📦 Building imsg $IMSG_TAG (iMessage CLI)..."
@@ -81,12 +93,12 @@ else
     elif ! git clone --quiet --depth 1 --branch "$IMSG_TAG" "$IMSG_REPO" "$IMSG_SRC" &>/dev/null; then IMSG_WHY="its source could not be downloaded"
     elif [ "$(git -C "$IMSG_SRC" rev-parse HEAD 2>/dev/null)" != "$IMSG_COMMIT" ]; then IMSG_WHY="the downloaded source is not the pinned commit"
     # Built for this Mac's chip only: imsg's universal `make build` cannot link Intel on a toolchain without Intel libraries.
-    elif ! IMSG_LOG=$(cd "$IMSG_SRC" && { scripts/generate-version.sh && swift package resolve && scripts/patch-deps.sh && swift build -c release --product imsg && codesign --force --sign - --entitlements Resources/imsg.entitlements --identifier com.steipete.imsg .build/release/imsg; } 2>&1); then
+    elif ! IMSG_LOG=$(cd "$IMSG_SRC" && { scripts/generate-version.sh && swift package resolve && imsg_pin_deps && scripts/patch-deps.sh && swift build -c release --product imsg && codesign --force --sign - --entitlements Resources/imsg.entitlements --identifier com.steipete.imsg .build/release/imsg; } 2>&1); then
         IMSG_WHY="the build failed ($( (grep -m1 'error:' <<<"$IMSG_LOG" || tail -n1 <<<"$IMSG_LOG") | sed "s|$IMSG_SRC/||g" | cut -c1-200))"
     else
         mkdir -p "$IMSG_STAGE" && cp "$IMSG_SRC/.build/release/imsg" "$IMSG_STAGE/imsg"
         cp -R "$IMSG_SRC"/.build/release/*.bundle "$IMSG_STAGE"/ 2>/dev/null
-        if ! "$IMSG_STAGE/imsg" --help &>/dev/null; then IMSG_WHY="the new build does not run"
+        if ! imsg_can_send "$IMSG_STAGE/imsg"; then IMSG_WHY="the new build cannot send"
         else
             # Over the program in use (repairs in place), else the first writable folder the engine looks in.
             IMSG_DEST=""

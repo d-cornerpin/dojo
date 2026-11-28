@@ -135,7 +135,7 @@ afterEach(() => {
 // drains the stand-in runner's chain before the transport is read.
 const realSetImmediate = setImmediate;
 const sendsSettle = (): Promise<void> => new Promise((r) => realSetImmediate(r));
-const texts = (): string[] => transport.filter((t) => !t.includes('--help') && !t.includes('which'));
+const texts = (): string[] => transport.filter((t) => !t.includes('--check-imsg'));
 const about = (word: string): string[] => texts().filter((t) => t.includes(word));
 
 describe('memory below 512 MB', () => {
