@@ -7,7 +7,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
-import { systemDepsScript } from './imessage-run.js';
+import { systemDepsScript, forgetImsgPath } from './imessage-run.js';
 
 const execFileAsync = promisify(execFile);
 const logger = createLogger('ensure-system-deps');
@@ -71,6 +71,7 @@ export async function ensureSystemDeps(): Promise<void> {
   // Toast each package installed or failed; broadcast reaches only connected tabs, which is fine since
   // this fires once per boot.
   const { installed, failed } = parseMarkers(stdout);
+  if (installed.includes('imsg')) forgetImsgPath();
   for (const pkg of installed) {
     broadcast({ type: 'system:dep_installed', data: { pkg, status: 'installed' } });
   }
