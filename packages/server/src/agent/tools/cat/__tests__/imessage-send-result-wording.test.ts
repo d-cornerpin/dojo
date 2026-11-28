@@ -116,6 +116,15 @@ describe('imessage_send attachment summary', () => {
     expect(out.content).toContain('failed:');
   });
 
+  it('says files handed over by the plain route are not confirmed, never a count of sent files', async () => {
+    const unconfirmed = `${fileA}, ${fileB} handed to Messages by the plain route, not the imsg helper (no imsg that can send is installed); delivery not confirmed`;
+    bridgeSend.fn.mockResolvedValue({ ok: true, sentFiles: [fileA, fileB], failedFiles: [], textSent: true, unconfirmed });
+    const out = await send();
+    expect(out.content).toContain(unconfirmed);
+    expect(out.content).toContain('ask the recipient');
+    expect(out.content).not.toContain('2/2');
+  });
+
   it('says the words went alone when NONE of the attachments did', async () => {
     bridgeSend.fn.mockResolvedValue({ ok: false, sentFiles: [], failedFiles: [fileA, fileB], textSent: true });
     const out = await send();
