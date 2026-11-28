@@ -6,14 +6,13 @@
 // roster name in dozens of files with nowhere to point. This module is the fix, the small option the owner chose:
 //
 //   · `fixture-names.json` REGISTERS the stand-ins (and a pool of spare coined words);
-//   · `checkStandIns` turns a roster / owner-name hit on a REGISTERED stand-in into a COLLISION (not a leak) and names the one command
+//   · `checkStandIns` turns a real name (known by hash) that is a REGISTERED stand-in into a COLLISION (not a leak) and names the one command
 //     that repairs it, before the gate scans the tree and before its own fixture table trips on it;
 //   · `rename-fixture-name.mjs <old> <new>` renames it whole-word and case-aware across the tracked tree and re-runs the gate.
 //
 // The registry holds coined words only, and it is a scanned file like any other (it lives under deploy/checks/).
 // ════════════════════════════════════════════════════════════════════════════
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -36,22 +35,6 @@ export function loadRegistry(file = REGISTRY_FILE) {
 
 /** Whole-word, case-insensitive, and an identifier that merely CONTAINS the word (`zergoCount`, `zergo_count`) is not a use. */
 export const wordRe = (word, flags = 'gi') => new RegExp(`(?<![A-Za-z0-9_])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9_])`, flags);
-
-/** The live roster of agent names on this box, or null when there is no database (the gate then falls back to its committed roster). */
-export function readLiveRoster() {
-  const db = path.join(process.env.DOJO_HOME ?? os.homedir(), '.dojo/data/dojo.db');
-  if (!fs.existsSync(db)) return null;
-  // A stopped server leaves a WAL-mode database with no -wal file beside it, and a plain read-only open then cannot start.
-  // Open it as an immutable read-only URI in that case; with a -wal file present (server running) keep the normal read-only open.
-  const target = fs.statSync(`${db}-wal`, { throwIfNoEntry: false })?.size ? db : `file:${path.resolve(db)}?mode=ro&immutable=1`;
-  const args = target === db ? ['-readonly', db] : [target];
-  try {
-    return execFileSync('sqlite3', [...args, 'SELECT name FROM agents'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 8 * 1024 * 1024 }).split('\n').map((s) => s.trim()).filter(Boolean);
-  } catch (err) {
-    const why = (err && err.stderr ? String(err.stderr).trim() : '') || (err instanceof Error ? err.message : String(err));
-    throw new Error(`fixture-names gate: cannot read the Dojo database at ${db}: ${why}`);
-  }
-}
 
 /** Tracked text files under `root` (git ls-files), skipping anything binary or huge. */
 export function trackedTextFiles(root) {
@@ -78,23 +61,16 @@ export function usesOf(word, files) {
   return { files: hit, uses };
 }
 
-/** A spare coined word that is not on the roster, not an owner name and not already registered. */
-export function suggestSpare(registry, avoid = []) {
-  const taken = new Set([...avoid, ...registry.standIns].map((w) => String(w).toLowerCase()));
-  return registry.spare.find((w) => !taken.has(w.toLowerCase())) ?? null;
-}
-
 /**
- * The gate's question: does any registered stand-in sit on this box's roster or in the owner's name? `rosterNames` is the LIVE roster
- * (pass [] when the gate fell back to its committed fixture roster). Returns `{ registered, collisions: [{ name, files, uses, command }] }`.
+ * The gate's question: is any registered stand-in a real name? `isReal` answers for one word (the gate passes its hash lookup).
+ * Returns `{ registered, collisions: [{ name, files, uses, command }] }`; the command renames onto a spare word that is not real.
  */
-export function checkStandIns({ root, rosterNames = [], ownerNames = [], registry = loadRegistry(), files = null }) {
-  const real = new Set([...rosterNames, ...ownerNames].map((n) => String(n).toLowerCase()));
-  const hits = registry.standIns.filter((w) => real.has(w.toLowerCase()));
+export function checkStandIns({ root, isReal, registry = loadRegistry(), files = null }) {
+  const hits = registry.standIns.filter(isReal);
   const tree = hits.length > 0 ? (files ?? trackedTextFiles(root)) : [];
+  const spare = registry.spare.find((w) => !isReal(w)) ?? null;
   const collisions = hits.map((name) => {
     const u = usesOf(name, tree);
-    const spare = suggestSpare(registry, [...rosterNames, ...ownerNames]);
     return { name, files: u.files, uses: u.uses, command: spare ? `node deploy/checks/rename-fixture-name.mjs ${name} ${spare}` : null };
   });
   return { registered: registry.standIns.length, collisions };
@@ -103,7 +79,7 @@ export function checkStandIns({ root, rosterNames = [], ownerNames = [], registr
 /** What the gate prints for a collision, then exits non-zero on. */
 export function describeCollision(c) {
   return [
-    `✗ names gate: COLLISION, not a leak. This box's roster (or the owner's name) holds "${c.name}", which the repository uses as a REGISTERED fixture stand-in `
+    `✗ names gate: COLLISION, not a leak. The real-name hash list holds "${c.name}", which the repository uses as a REGISTERED fixture stand-in `
       + `in ${c.files.length} file(s) (${c.uses} use(s)). Nothing real was written down; a coined word met a real name.`,
     c.command
       ? `  Repair it with ONE command (it renames the stand-in whole-word and case-aware across the tracked tree, then re-runs this gate):\n    ${c.command}`

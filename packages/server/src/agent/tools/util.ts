@@ -13,9 +13,7 @@ import { getTunnelStatus } from '../../services/tunnel.js';
 import { getCurrentToolCallId } from '../turn-state.js';
 import { turnStamp } from '../turn-context.js';
 import { userWords, currentAddress } from '../v2/turn-address.js';
-// A leaf (imports nothing): importing credentials/secret-fields.ts here would re-open the
-// secret-fields -> registry -> tools cycle.
-import { redactHandedCredentials } from '../../credentials/secret-values.js';
+import { redactText } from '../../inspect/redact.js';
 import { broadcast } from '../../gateway/ws.js';
 import { queueCanvasDoc } from '../pending-attachments.js';
 import { setCurrentCanvas, getCurrentCanvas } from '../canvas-state.js';
@@ -35,10 +33,9 @@ export function auditLog(agentId: string, actionType: string, target: string | n
     const db = getDb();
     // Normalize action_type to match the CHECK constraint
     const normalizedAction = AUDIT_ACTION_MAP[actionType] ?? 'tool_call';
-    // Audit rows are a credential seam: no TTL, they ride the diagnostics export. Redact
-    // against the DECLARED value set, never a value shape; an undeclared string is left alone.
-    const safeTarget = target === null ? null : redactHandedCredentials(agentId, target);
-    const safeDetail = detail === undefined ? null : redactHandedCredentials(agentId, detail);
+    // Audit rows have no TTL and ride the diagnostics export, so a secret is blanked before the row is written.
+    const safeTarget = target === null ? null : redactText(target, [agentId]);
+    const safeDetail = detail === undefined ? null : redactText(detail, [agentId]);
     // Every audit row carries the turn that ran it, the root it served, and the call id.
     const { turnNumber, root } = turnStamp(agentId);
     db.prepare(`
@@ -67,9 +64,11 @@ function getDownloadUrl(fileId: string): string {
   return `http://localhost:${port}/api/upload/download/${fileId}`;
 }
 
+export const opensOnlyOnThisMac = (url: string): boolean => /^https?:\/\/localhost[:/]/i.test(url);
+
 /** Where a link opens: from anywhere while the Cloudflare tunnel runs, else only on this Mac. */
 export function linkReach(url: string): string {
-  return /^https?:\/\/localhost[:/]/i.test(url)
+  return opensOnlyOnThisMac(url)
     ? 'No tunnel is running, so this link only works on this Mac. To open it from another device, start the Cloudflare tunnel from the dashboard and ask for the link again.'
     : 'The Cloudflare tunnel is active, so this link opens from anywhere on the internet.';
 }
@@ -80,8 +79,8 @@ export function toDashboardPath(downloadUrl: string): string {
   return downloadUrl.replace(/^https?:\/\/[^/]+/, '');
 }
 
-/** Register a file for sharing and return its full download URL */
-export function registerSharedFile(agentId: string, filePath: string): string | null {
+/** Register a file for sharing and return its full download URL. The engine, outside a tool call, passes the size. */
+export function registerSharedFile(agentId: string, filePath: string, size?: number): string | null {
   try {
     const fileId = uuidv4();
     const filename = path.basename(filePath);
@@ -100,12 +99,12 @@ export function registerSharedFile(agentId: string, filePath: string): string | 
       '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
     };
     const mimeType = mimeMap[ext] ?? 'application/octet-stream';
-    const stat = effectFs.statSync(filePath);
+    const bytes = size ?? effectFs.statSync(filePath).size;
     const db = getDb();
     db.prepare(`
       INSERT OR IGNORE INTO shared_files (id, agent_id, file_path, filename, mime_type, size, created_at)
       VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
-    `).run(fileId, agentId, filePath, filename, mimeType, stat.size);
+    `).run(fileId, agentId, filePath, filename, mimeType, bytes);
     return getDownloadUrl(fileId);
   } catch {
     return null;
@@ -209,30 +208,13 @@ export function queueCanvasDocAttachment(agentId: string, filePath: string, down
 
 // Keep the canvas in sync after a write: already showing this exact file, refresh; else if
 // renderable, AUTO-OPEN, so "write me a page" lands in the canvas without canvas_render.
-export function syncCanvasAfterWrite(agentId: string, filePath: string, downloadUrl: string | null): { opened: boolean } {
+export function syncCanvasAfterWrite(agentId: string, filePath: string): { opened: boolean } {
   const cur = getCurrentCanvas(agentId);
-  if (cur?.kind === 'canvas' && cur.path === filePath) {
+  if ((cur?.kind === 'canvas' && cur.path === filePath) || !CANVAS_VIEWABLE_EXTS.has(path.extname(filePath).toLowerCase())) {
     broadcastCanvasUpdate(agentId, filePath);
     return { opened: false };
   }
-  const ext = path.extname(filePath).toLowerCase();
-  if (!CANVAS_VIEWABLE_EXTS.has(ext) || !downloadUrl) {
-    broadcastCanvasUpdate(agentId, filePath);
-    return { opened: false };
-  }
-  let url = downloadUrl;
-  if (/\/api\/upload\/download\/[^?#]+/.test(url) && !/[?&]inline=1\b/.test(url)) {
-    url += (url.includes('?') ? '&' : '?') + 'inline=1';
-  }
-  const title = path.basename(filePath);
-  try {
-    broadcast({ type: 'dock:open', agentId, data: { kind: 'canvas', url, title, path: filePath } });
-    setCurrentCanvas(agentId, { kind: 'canvas', url, path: filePath, title });
-    queueCanvasDocAttachment(agentId, filePath, downloadUrl);
-    return { opened: true };
-  } catch {
-    return { opened: false };
-  }
+  return openFileInCanvas(agentId, filePath);
 }
 
 // Open an on-disk file in the canvas (register, then dock:open), so Office documents

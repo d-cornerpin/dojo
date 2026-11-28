@@ -253,7 +253,7 @@ async function replaceUnderLock(agentId: string, opts: { abortSignal?: AbortSign
   if (!hasUncondensedPlaceholders(agentId)) noteCompactionRecovered(agentId, 0);
   else if (failedWriter) {
     reportCompactionDefect(agentId, 'summary_writer_unavailable', { modelId: failedWriter, detail: 'placeholder notes could not yet be replaced by summaries' },
-      { leafCreated: 0, condensedCreated: 0, tokensReclaimed: 0 });
+      { leafCreated: 0, tokensReclaimed: 0 });
   }
   logger.info('Placeholder replacement pass', { replaced, remaining: hasUncondensedPlaceholders(agentId) }, agentId);
   return replaced;
@@ -366,6 +366,6 @@ async function foldOutOfView(agentId: string, contextWindow: number, throughSeq:
     reportCompactionDefect(agentId, none ? 'summary_writer_unresolvable' : 'summary_writer_unavailable', {
       modelId: failedWriter ?? undefined, waiting: waits,
       detail: `${covered} row(s) left the live view while no summary writer answered; placeholder notes stand in for them`,
-    }, { leafCreated: 0, condensedCreated: 0, tokensReclaimed: 0 });
+    }, { leafCreated: 0, tokensReclaimed: 0 });
   }
 }

@@ -11,7 +11,8 @@ import { broadcast } from '../gateway/ws.js';
 import { clearAgentLastError } from '../agent/agent-status.js';
 import { TRANSIENT_PROVIDER_ERROR_SQL } from './diagnostic.js';
 import { taskScope, STATE_TO_STATUS_SQL } from '../work/tracker-view.js';
-import { workingExpr } from '../work/done/hold.js';
+import { workingExpr } from '../work/terminal-states.js';
+import { healerRepairs } from './healer-mode.js';
 import * as told from './owner-notices.js'; // once per condition, and the owner's cards
 import { brokenWords, noteNoticeOnce, readNotice } from '../agent/agent-owner-cards.js';
 
@@ -229,6 +230,9 @@ const pendingTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 const autoWakeTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
+// What the main agent was told of each injured agent: it hears once, and again only when the injury becomes a pause.
+const primaryTold = new Map<string, 'injured' | 'paused'>();
+
 // Classifies a persisted error string for the Healer's diagnostic. It holds only the string (the originating status
 // is gone), so it reuses classifyProviderErrorText; the corruption and config buckets are dojo-specific.
 function classifyError(error: string | null, code?: string): string {
@@ -439,40 +443,30 @@ export function onAgentInjured(agentId: string, errorMessage: string, code?: str
 export type RecoveryBasis = 'evidence' | 'cooldown';
 
 export function onAgentRecovered(agentId: string, basis: RecoveryBasis = 'evidence'): void {
-  // Evidence only: the attempt ladder must keep escalating to the owner, so a clock may not reset it.
-  if (basis === 'evidence') setAttempts(agentId, 0);
-
-  // Evidence only: clear last_error, the human's only account of what went wrong. Not called on mid-turn retries,
-  // so the diagnostic survives them.
+  // A clock is not evidence: the attempt ladder, last_error (the human's account), the owner's stuck card and the
+  // honest-fail marker (it alone stops a second cold-redial chain) survive it.
   if (basis === 'evidence') {
+    setAttempts(agentId, 0);
+    primaryTold.delete(agentId);
     try { clearAgentLastError(agentId); } catch { /* best effort */ }
+    told.ownerConditionsOnRecovery(agentId);
+    clearDeclaredPatienceHonestFails(agentId);
+    try {
+      const row = getDb().prepare('SELECT name FROM agents WHERE id = ?').get(agentId) as { name: string } | undefined;
+      broadcast({
+        type: 'chat:error', cardClass: 'informational', agentId,
+        error: `${row?.name ?? agentId} recovered and is back to work.`,
+        code: 'AGENT_RECOVERED', severity: 'info', retryable: false,
+      });
+    } catch { /* best effort */ }
   }
 
   healerSuppressedUntil.delete(agentId);
-  if (basis === 'evidence') told.ownerConditionsOnRecovery(agentId); // a clock is not evidence
-
-  // Evidence only: this marker alone stops a second declared-patience cold-redial chain; a clock must not clear it.
-  if (basis === 'evidence') clearDeclaredPatienceHonestFails(agentId);
-
   const wakeTimer = autoWakeTimers.get(agentId);
   if (wakeTimer) {
     clearTimeout(wakeTimer);
     autoWakeTimers.delete(agentId);
   }
-
-  try {
-    const db = getDb();
-    const agentRow = db.prepare('SELECT name FROM agents WHERE id = ?').get(agentId) as { name: string } | undefined;
-    const name = agentRow?.name ?? agentId;
-    broadcast({
-      type: 'chat:error', cardClass: 'informational',
-      agentId,
-      error: `${name} recovered and is back to work.`,
-      code: 'AGENT_RECOVERED',
-      severity: 'info',
-      retryable: false,
-    });
-  } catch { /* best effort */ }
 
   const timer = pendingTimers.get(agentId);
   if (timer) {
@@ -513,9 +507,11 @@ async function notifyHealerOfInjury(agentId: string, errorMessage: string): Prom
     }
 
     // Tell the primary agent here, after the grace period, so it hears only about agents that genuinely need help.
-    try {
+    const pausedByLoop = agent.status === 'paused';
+    const prior = primaryTold.get(agentId);
+    if (!prior || (prior === 'injured' && pausedByLoop)) try {
+      primaryTold.set(agentId, pausedByLoop ? 'paused' : 'injured');
       const { getAgentRuntime } = await import('../agent/runtime.js');
-      const pausedByLoop = agent.status === 'paused';
       await getAgentRuntime().notifyPrimaryOfInjury(agentId, agent.last_error ?? errorMessage, pausedByLoop);
     } catch (err) {
       logger.warn('Primary-agent injury notification failed', {
@@ -523,6 +519,7 @@ async function notifyHealerOfInjury(agentId: string, errorMessage: string): Prom
       });
     }
 
+    if (!healerRepairs()) return;   // Monitor only reports: the primary agent is told, the Healer is not woken
     const healerRow = db.prepare("SELECT value FROM config WHERE key = 'healer_agent_id'")
       .get() as { value: string } | undefined;
     const healerId = healerRow?.value ?? 'healer';
@@ -634,7 +631,7 @@ async function notifyHealerOfInjury(agentId: string, errorMessage: string): Prom
         isDedup ? 'info' : 'warning',
         isDedup
           ? `${agent.name} hit the same error again, auto-healer was already notified. Skipping a duplicate message.`
-          : `${agent.name} is stuck and auto-healer couldn't be reached. Send a message or reset the session from the agent's detail page to unstick it.`,
+          : `${agent.name} is stuck and auto-healer couldn't be reached. Send it a message, or open its chat and press Reset in the orb menu to unstick it.`,
         'HEALER_DELIVERY_FAILED',
       );
     }

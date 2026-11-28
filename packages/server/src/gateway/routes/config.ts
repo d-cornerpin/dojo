@@ -28,9 +28,10 @@ import { setAgentModel, modelKeyAgentId } from '../../agent/model-switch.js';
 import { parsePrice } from '../../services/price-per-million.js';
 import { refuseBadClockTime, CLOCK_TIME_SETTING_KEYS } from '../../config/clock-time.js';
 import { refuseStaleWholeDocument } from './whole-document-guard.js';
-import { readUserProfile, readUserProfileForEditor, writeUserProfile, composeUserProfile, userProfileIsEngineSeeded, renameOwnerInProfile } from '../../prompt/user-profile.js';
+import { readUserProfile, readUserProfileForEditor, writeUserProfile, composeUserProfile, userProfileIsEngineSeeded } from '../../prompt/user-profile.js';
 import { ownerMailboxes } from '../../services/owner-mailboxes.js';
 import { TERMINAL_JOB_STATUS_SQL } from '../../services/media-job-status.js';
+import { setConfigValue } from '../../config/config-value.js';
 
 
 interface ModelUsage {
@@ -2059,14 +2060,13 @@ configRouter.put('/settings/:key', async (c) => {
     }
   }
 
-  const previousName = key === 'owner_name' ? (db.prepare("SELECT value FROM config WHERE key = 'owner_name'").get() as { value: string } | undefined)?.value ?? '' : '';
-  db.prepare(`
-    INSERT INTO config (key, value, updated_at) VALUES (?, ?, datetime('now'))
-    ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')
-  `).run(key, body.value);
-  if (key === 'owner_name') {
-    try { renameOwnerInProfile(previousName, body.value); }   // the name is saved either way; an unreadable USER.md keeps its old line
-    catch (err) { logger.warn('The owner name was saved but USER.md could not be updated', { error: err instanceof Error ? err.message : String(err) }); }
+  // iMessage goes through the one channel switch: it writes the setting, starts or stops the bridge, and refuses
+  // "on" with no owner.
+  if (key === 'imessage_enabled') {
+    const switched = await (await import('../../services/agent-controls.js')).setChannelEnabled('imessage', body.value === 'true');
+    if (!switched.ok) return c.json({ ok: false, error: switched.message }, 400);
+  } else {
+    setConfigValue(key, body.value);
   }
 
   // Mirror channel safe-sender lists into the contacts store so a name the user
@@ -2108,33 +2108,6 @@ configRouter.put('/settings/:key', async (c) => {
     } catch (err) {
       const { createLogger } = await import('../../logger.js');
       createLogger('config').error('Failed to reload iMessage approved senders', {
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
-  }
-
-  // iMessage bridge runs from in-memory state. Just writing imessage_enabled
-  // to the config table does nothing, the bridge keeps polling until the
-  // server restarts. Toggle the actual bridge in lockstep with the setting.
-  if (key === 'imessage_enabled') {
-    try {
-      if (body.value === 'true') {
-        const recipientRow = db
-          .prepare("SELECT value FROM config WHERE key = 'imessage_recipient'")
-          .get() as { value: string } | undefined;
-        if (recipientRow?.value) {
-          const { startIMBridge } = await import('../../services/imessage-bridge.js');
-          startIMBridge(recipientRow.value);
-        }
-      } else {
-        const { stopIMBridge } = await import('../../services/imessage-bridge.js');
-        stopIMBridge();
-      }
-    } catch (err) {
-      // Don't fail the setting write, log and continue. The user can retry.
-      const { createLogger } = await import('../../logger.js');
-      createLogger('config').error('Failed to toggle iMessage bridge in lockstep with setting', {
-        enabled: body.value,
         error: err instanceof Error ? err.message : String(err),
       });
     }
@@ -2578,11 +2551,7 @@ configRouter.post('/deepseek/threshold', async (c) => {
   if (!Number.isFinite(body.threshold) || body.threshold < 0) {
     return c.json({ ok: false, error: 'threshold must be zero or more' }, 400);
   }
-  const db = getDb();
-  db.prepare(`
-    INSERT INTO config (key, value, updated_at) VALUES ('deepseek_warning_threshold', ?, datetime('now'))
-    ON CONFLICT(key) DO UPDATE SET value = ?, updated_at = datetime('now')
-  `).run(String(body.threshold), String(body.threshold));
+  setConfigValue('deepseek_warning_threshold', String(body.threshold));
   // The latch is NOT reset here: the background check re-arms on its own when the balance sits above the
   // new line, and a balance still under it after a threshold edit is not a new crossing.
   return c.json({ ok: true });
@@ -2597,11 +2566,7 @@ configRouter.post('/openrouter/threshold', async (c) => {
   if (!Number.isFinite(body.threshold) || body.threshold < 0) {
     return c.json({ ok: false, error: 'threshold must be zero or more' }, 400);
   }
-  const db = getDb();
-  db.prepare(`
-    INSERT INTO config (key, value, updated_at) VALUES ('openrouter_warning_threshold', ?, datetime('now'))
-    ON CONFLICT(key) DO UPDATE SET value = ?, updated_at = datetime('now')
-  `).run(String(body.threshold), String(body.threshold));
+  setConfigValue('openrouter_warning_threshold', String(body.threshold));
   return c.json({ ok: true });
 });
 

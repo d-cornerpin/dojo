@@ -56,6 +56,7 @@ import {
 } from '../ask-settlement.js';
 import { insertMessage } from '../../memory/message-store.js';
 import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
+import { pickedUp } from '../../agent/v2/__tests__/helpers/live-turn.js';
 
 const AGENT = FXID.n4;
 const PEER = 'worker-a';
@@ -123,6 +124,7 @@ function claimedAsk(messageId: string, turn: number): string {
   const id = askIdForMessage(messageId);
   claimAsk(id, AGENT);
   stampClaimingTurn(id, turn);
+  pickedUp(AGENT, turn);
   return id;
 }
 

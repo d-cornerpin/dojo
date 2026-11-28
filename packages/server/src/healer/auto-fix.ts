@@ -3,22 +3,12 @@
 
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
-// The orphan definition (predicate and join key) comes from its one source.
-import { ORPHANED_TASK_JOIN, ORPHANED_TASK_WHERE } from '../tracker/version-gap-reconcile.js';
 import { broadcast } from '../gateway/ws.js';
 // The Healer's status resets go through the one status writer; the broadcast stays at each site.
 import { writeAgentStatus } from '../agent/agent-status.js';
-// activeRuns is the in-memory concurrency guard. shared-state.ts is a leaf module (imports only the
-// logger), so importing it here cannot form a cycle with agent/runtime.ts.
-import { activeRuns } from '../agent/shared-state.js';
 import { v4 as uuidv4 } from 'uuid';
 import type { DiagnosticItem } from './diagnostic.js';
-import { setTrackerStatus } from '../work/tracker-store.js';
-import { workSettled } from '../work/store.js';
-import { writeAssignee } from '../work/row-authority.js';
-import { recordMove } from '../work/move-record.js';
 import { DECLARED_PATIENCE_EXCEEDED_CODE } from '../agent/stream-patience.js';
-import { holdOf } from '../work/done/hold.js';
 import { endRoomWaitsThatFit } from '../memory/writer.js';
 
 const logger = createLogger('healer-autofix');
@@ -63,8 +53,7 @@ function cooldownSweepMayRecover(agentId: string): { ok: true } | { ok: false; w
 }
 
 // Frequent sweep: every 5 minutes, outside the daily Healer cycle. Status recovery only (the
-// long-errored); the other auto-fixes need the full diagnostic and stay in the daily cycle.
-// Stuck-working recovery lives in runtime.ts recoverStuckAgents.
+// long-errored); a stale `working` row is reset only by runtime.ts recoverStuckAgents.
 
 const FREQUENT_AUTOFIX_INTERVAL_MS = 5 * 60 * 1000;
 const ERROR_COOLDOWN_MS = 30 * 60 * 1000;
@@ -78,27 +67,11 @@ export function runFrequentAutoFixes(): void {
 
     void endRoomWaitsThatFit();   // a summary writer refused for low memory is asked again once memory is free
 
-    // Long-errored agents (status='error' for >30 min).
-    const longErrored = db.prepare(`
-      SELECT id, name, status, updated_at FROM agents
-      WHERE status = 'error'
-        AND updated_at < datetime('now', '-${ERROR_COOLDOWN_MS / 1000} seconds')
-    `).all() as Array<{ id: string; name: string; status: string; updated_at: string }>;
-
-    for (const a of longErrored) {
-      // Same cause check as the daily-cycle fixer: a clock is not evidence the refusal cleared.
-      const mayError = cooldownSweepMayRecover(a.id);
-      if (!mayError.ok) {
-        logger.info('frequent auto-fix: declining to reset an errored agent', { agentId: a.id, why: mayError.why });
-        continue;
-      }
-      writeAgentStatus(a.id, 'idle');
-      broadcast({ type: 'agent:status', agentId: a.id, status: 'idle' });
-      logger.info('Frequent auto-fix: reset long-errored agent', {
-        agentId: a.id, agentName: a.name, erroredSince: a.updated_at,
-      });
-      void persistAction(`Reset ${a.name}: it had been in an error state for over 30 minutes`, 'success', a.id);
-      clearRecoveryBookkeeping(a.id);
+    // Each agent in error, the Healer included, through the one 30-minute rule.
+    const errored = db.prepare("SELECT id, name FROM agents WHERE status = 'error'").all() as Array<{ id: string; name: string }>;
+    for (const a of errored) {
+      const r = fixErrorAgent({ severity: 'warning', code: 'AGENT_ERROR', title: '', detail: '', agentId: a.id, agentName: a.name });
+      if (r.applied) void persistAction(r.description, 'success', a.id);
     }
   } catch (err) {
     logger.error('runFrequentAutoFixes failed', {
@@ -130,39 +103,16 @@ export function startFrequentAutoFixes(): void {
 
 // ── Individual Fix Functions ──
 
-function fixStuckAgent(item: DiagnosticItem): AutoFixResult {
-  if (item.code !== 'STUCK_AGENT' || !item.agentId) return { applied: false, description: '' };
-
-  // Never reap a run THIS process knows is live: flipping the row to 'idle' under a running turn lets a
-  // new inbound start a SECOND concurrent turn on the same context. Mirrors the recoverStuckAgents guard.
-  if (activeRuns.has(item.agentId)) {
-    logger.warn('Auto-fix STUCK_AGENT: row is stale but run is live in-process, not resetting', {
-      agentId: item.agentId, agentName: item.agentName,
-    });
-    return { applied: false, description: '' };
-  }
-
-  writeAgentStatus(item.agentId, 'idle');
-  broadcast({ type: 'agent:status', agentId: item.agentId, status: 'idle' });
-  clearRecoveryBookkeeping(item.agentId);
-
-  return {
-    applied: true,
-    description: `Unfroze ${item.agentName ?? item.agentId}: it was stuck and not responding`,
-    agentId: item.agentId,
-  };
-}
-
 function fixErrorAgent(item: DiagnosticItem): AutoFixResult {
   if (item.code !== 'AGENT_ERROR' || !item.agentId) return { applied: false, description: '' };
 
   // Only reset error agents that have been in error state for >30 minutes
   const db = getDb();
-  const agent = db.prepare('SELECT updated_at FROM agents WHERE id = ?').get(item.agentId) as { updated_at: string } | undefined;
-  if (!agent) return { applied: false, description: '' };
+  const agent = db.prepare('SELECT status, updated_at FROM agents WHERE id = ?').get(item.agentId) as { status: string; updated_at: string } | undefined;
+  if (!agent || agent.status !== 'error') return { applied: false, description: '' };   // read in the step that writes idle
 
   const errorMs = Date.now() - new Date(agent.updated_at.includes('Z') ? agent.updated_at : agent.updated_at + 'Z').getTime();
-  if (errorMs < 30 * 60 * 1000) {
+  if (errorMs < ERROR_COOLDOWN_MS) {
     return { applied: false, description: '' };
   }
 
@@ -184,60 +134,10 @@ function fixErrorAgent(item: DiagnosticItem): AutoFixResult {
   };
 }
 
-function fixOrphanedTask(item: DiagnosticItem): AutoFixResult {
-  if (item.code !== 'ORPHANED_TASK') return { applied: false, description: '' };
-
-  // Unassign tasks from terminated agents: a paused hold stays (the owner paused it on purpose); any
-  // other task returns to on_deck through a recorded transition. The ASSIGNEE is cleared and the
-  // holder kept (work.agent_id is NOT NULL, so nulling it aborts). ORPHANED_TASK_JOIN/_WHERE (shared with
-  // diagnostic.ts) key on the assignee, so a cleared row is no longer selected and the diagnostic agrees.
-  const db = getDb();
-  const orphans = db.prepare(`
-    SELECT w.id AS id, w.assignee_agent AS assignee
-      FROM work w ${ORPHANED_TASK_JOIN('w', 'a')}
-     WHERE ${ORPHANED_TASK_WHERE('w', 'a')}
-  `).all() as Array<{ id: string; assignee: string }>;
-  let changed = 0;
-  for (const o of orphans) {
-    // One failing row must not end the sweep: a per-row fault is caught and logged.
-    try {
-      if (holdOf(o.id)?.kind !== 'paused') {
-        const r = setTrackerStatus(o.id, 'on_deck', {
-          by: 'healer', actorId: 'healer',
-          reason: 'assigned agent no longer exists; returned to the deck for reassignment',
-        });
-        if (!workSettled(r)) continue;
-      }
-      // The gate's one writer clears the assignee (an agent and a group assignee exclude each other),
-      // and the move is recorded like every move.
-      if (writeAssignee(o.id, { clear: true }) === 0) continue;
-      recordMove({ taskId: o.id, actor: 'healer', from: o.assignee, to: null, cause: 'assignee_gone', door: 'healer orphan sweep' });
-      changed++;
-    } catch (err) {
-      logger.warn('healer: could not unassign one orphaned task; the rest of the sweep continues', {
-        taskId: o.id, error: err instanceof Error ? err.message : String(err),
-      });
-    }
-  }
-  const orphaned = { changes: changed };
-
-  if (orphaned.changes > 0) {
-    return {
-      applied: true,
-      description: `Unassigned ${orphaned.changes} task(s) that were stuck on agents that no longer exist`,
-    };
-  }
-
-  return { applied: false, description: '' };
-}
-
-
 // ── Fix Dispatcher ──
 
 const FIX_MAP: Record<string, (item: DiagnosticItem) => AutoFixResult> = {
-  STUCK_AGENT: fixStuckAgent,
   AGENT_ERROR: fixErrorAgent,
-  ORPHANED_TASK: fixOrphanedTask,
 };
 
 // ── Main Entry Point ──

@@ -114,12 +114,13 @@ vi.mock('../../../../../providers/anthropic-sdk.js', async (importOriginal) => (
 import { runMigrations } from '../../../../../db/migrations.js';
 import { insertMessage } from '../../../../../memory/message-store.js';
 import { assembleContext } from '../../../../../memory/assembler.js';
-import { reassembleForFitIfNeeded } from '../reassemble-for-fit.js';
 import { callModel, getContextWindow } from '../../../../model.js';
-import { __resetAssemblyValidationCounters, AssemblyValidationError } from '../../../../../memory/assembly-validation.js';
+import { AssemblyValidationError } from '../../../../../memory/assembly-validation.js';
 import { __resetBrakesForTests } from '../../../../../memory/compaction-brakes.js';
 import type { PromptTurnContext } from '../../../../../prompt/assembler.js';
-import { SystemPromptTooLargeError } from '../../../../../memory/budget.js';
+import { SystemPromptTooLargeError, contextWindowPolicy, CONTEXT_THRESHOLD, estimateTokens } from '../../../../../memory/budget.js';
+import { buildAssemblyContext, assembleSystemFromRegistry } from '../../../../../prompt/registry/assembler.js';
+import { reassembleForFitIfNeeded, estimateAssembledArrayTokens } from '../reassemble-for-fit.js';
 import { __resetStarvedWindowsForTests } from '../../../../../memory/window-starvation-card.js';
 
 const AGENT = 'agent-t140-routed';
@@ -147,6 +148,16 @@ const ROOMY = 'm-roomy-unrouted';
 const ROOMY_WINDOW = 200_000;
 
 const db = (): Database.Database => mockDb.current!;
+
+/** The window whose assembly budget is `budget`, by the policy's own threshold and reserve. */
+function windowWithBudget(budget: number): number {
+  const { toolAndOutputReserve } = contextWindowPolicy(LIGHT_WINDOW, { toolPayloadTokens: TOOL_PAYLOAD_TOKENS, maxOutputTokens: 4096 });
+  return Math.ceil((budget + toolAndOutputReserve) / CONTEXT_THRESHOLD);
+}
+/** A model too small for this agent: its budget is three quarters of the real system prompt, whatever its size. */
+function tooSmallWindow(): number {
+  return windowWithBudget(Math.floor(estimateTokens(assembleSystemFromRegistry(buildAssemblyContext(AGENT, LIGHT)).text) * 3 / 4));
+}
 
 function seedRoutedBox(): void {
   db().prepare(
@@ -215,7 +226,6 @@ beforeEach(() => {
   provider.failNext = 0;
   owner.cards.length = 0;
   assembledFor.length = 0;
-  __resetAssemblyValidationCounters();
   // Module state keyed by agent id: a low-yield brake armed by one clause's fold must not brake
   // the next clause's (the trap the t94 file documents).
   __resetBrakesForTests();
@@ -389,18 +399,17 @@ describe('t140 fix round 1 — I1: the fallback and the budget redirect are re-f
     expectTheNewerHalfOfTheViewKept(provider.requests.filter((r) => shown(r).includes('Runtime Information')).pop());
   });
 
-  it('v3.5 N42: a 12K model on the light tier makes the one router window too small for the agent: refused by name, nothing dialled', async () => {
+  it('v3.5 N42: a too-small model on the light tier makes the one router window too small for the agent: refused by name, nothing dialled', async () => {
     // Round 3: replies long enough that the heavy pick's array (~25K) is over BOTH light
     // candidates' fill lines, so the fit-aware selection comes back empty and the RESCUE runs.
     seedConversation(250, 4);
-    // A 12K model ahead of the 16K one in the light tier: it cannot hold this agent's system
-    // prompt and tools at all, so a selector that judged candidates by declared ceiling alone
-    // would hand it the array, the re-fit would refuse it, and the turn would fail.
+    // A too-small model ahead of the 16K one in the light tier: it cannot hold this agent's system
+    // prompt and tools at all, so the one router window cannot either.
     const SMALLER = 'm-routed-smaller';
     db().prepare(
       `INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, max_output_tokens, is_enabled, created_at, updated_at)
-       VALUES (?, 'prov-routed', 'Routed Smaller', 'sonnet', '["text","tools"]', 44288, 4096, 1, datetime('now'), datetime('now'))`,
-    ).run(SMALLER);
+       VALUES (?, 'prov-routed', 'Routed Smaller', 'sonnet', '["text","tools"]', ?, 4096, 1, datetime('now'), datetime('now'))`,
+    ).run(SMALLER, tooSmallWindow());
     db().prepare("UPDATE router_tier_models SET priority = 1 WHERE tier_id = 'light' AND model_id = ?").run(LIGHT);
     db().prepare("INSERT INTO router_tier_models (tier_id, model_id, priority) VALUES ('light', ?, 0)").run(SMALLER);
     provider.failNext = 1;
@@ -408,16 +417,14 @@ describe('t140 fix round 1 — I1: the fallback and the budget redirect are re-f
     expect(provider.requests.length, 'nothing was dialled at a window that cannot hold the agent').toBe(0);
   });
 
-  it('v3.5 N42: the same 12K tier model with a short conversation: still refused by name, because the window, not the conversation, is too small', async () => {
-    // A SHORT conversation: the array (~6.5K) is under the 12K model's fill line, so the window
-    // check admits it — but 0.96 × 12,288 − (2,000 tools + 4,096 output) is below the ~6K system
-    // prompt, so its re-fit refuses by name. The pick is excluded and the 16K one answers.
+  it('v3.5 N42: the same too-small tier model with a short conversation: still refused by name, because the window, not the conversation, is too small', async () => {
+    // A SHORT conversation: the window's budget is below the system prompt alone, so it refuses by name.
     seedConversation(5);
     const SMALLER = 'm-routed-smaller';
     db().prepare(
       `INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, max_output_tokens, is_enabled, created_at, updated_at)
-       VALUES (?, 'prov-routed', 'Routed Smaller', 'sonnet', '["text","tools"]', 44288, 4096, 1, datetime('now'), datetime('now'))`,
-    ).run(SMALLER);
+       VALUES (?, 'prov-routed', 'Routed Smaller', 'sonnet', '["text","tools"]', ?, 4096, 1, datetime('now'), datetime('now'))`,
+    ).run(SMALLER, tooSmallWindow());
     db().prepare("UPDATE router_tier_models SET priority = 1 WHERE tier_id = 'light' AND model_id = ?").run(LIGHT);
     db().prepare("INSERT INTO router_tier_models (tier_id, model_id, priority) VALUES ('light', ?, 0)").run(SMALLER);
     provider.failNext = 1;
@@ -460,15 +467,15 @@ describe('t140 fix round 1 — M1: a pick that cannot hold even the system promp
 });
 
 describe('t140 fix round 1 — M3: a single-call turn routed to a smaller pick folds what its re-fit set aside, for that window', () => {
-  it('the 16K pick\'s re-fit sets rows aside, and exactly those are folded before it is dialed (round 2: awaited, through the assembly door)', async () => {
+  it('a smaller pick\'s re-fit sets rows aside, and exactly those are folded before it is dialed (round 2: awaited, through the assembly door)', async () => {
     seedConversation(250);
     // v3.5 N42: every TIER pick runs at the 16K router window, so no tier pick is re-fitted. A pick the
-    // router reaches outside its tiers (the budget's free redirect) can still be smaller: a 14K one here.
-    const OFF_TIER = 'm-off-tier-14k';
-    db().prepare(
-      `INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, max_output_tokens, is_enabled, created_at, updated_at)
-       VALUES (?, 'prov-routed', 'Off Tier 14K', 'sonnet', '["text","tools"]', 46336, 4096, 1, datetime('now'), datetime('now'))`,
-    ).run(OFF_TIER);
+    // router reaches outside its tiers (the budget's free redirect) can still be smaller: here one whose
+    // budget lies halfway between the real system prompt and the array as the router window built it.
+    const OFF_TIER = 'm-off-tier-smaller';
+    const asBuilt = await assembleContext(AGENT, '__auto__');
+    const prompt = estimateTokens(asBuilt.systemPrompt);
+    addModel(OFF_TIER, windowWithBudget(Math.floor((prompt + estimateAssembledArrayTokens(asBuilt.systemPrompt, asBuilt.messages as never)) / 2)));
     const dialed = await dialAsRouted(OFF_TIER);
     const summarisedAtDial = summarisedRowCount();
     let folded = 0;
@@ -503,10 +510,10 @@ function lightTierIs(...ids: string[]): void {
 const windowCards = (): number => owner.cards.filter((c) => c.code === 'WINDOW_TOO_SMALL').length;
 
 describe('t140 round 2 — N1: a too-small fallback is passed over quietly when a later pick answers', () => {
-  it('v3.5 N42: a 12K pick on the light tier is the router window, too small for the agent: refused by name and the true card, never a pick dialled', async () => {
+  it('v3.5 N42: a too-small pick on the light tier is the router window, too small for the agent: refused by name and the true card, never a pick dialled', async () => {
     seedConversation(5);
-    addModel('m-routed-12k', 44_288);
-    lightTierIs('m-routed-12k', LIGHT);
+    addModel('m-routed-small', tooSmallWindow());
+    lightTierIs('m-routed-small', LIGHT);
     provider.failNext = 1;
     await expect(dialStep(HEAVY)).rejects.toBeInstanceOf(SystemPromptTooLargeError);
     expect(provider.requests.length).toBe(0);
@@ -532,10 +539,10 @@ describe('t140 round 2 — I1c: the selector judges each candidate against its o
 });
 
 describe('t140 round 2 — when every fallback is too small, the owner is told THAT, not the first wire error', () => {
-  it('v3.5 N42: the 8K and 12K light models make the router window too small: the turn fails naming the window cause before any dial, with the true card', async () => {
+  it('v3.5 N42: the 8K and a too-small light model make the router window too small: the turn fails naming the window cause before any dial, with the true card', async () => {
     seedConversation(5);
-    addModel('m-routed-12k', 44_288);
-    lightTierIs(TINY, 'm-routed-12k');
+    addModel('m-routed-small', tooSmallWindow());
+    lightTierIs(TINY, 'm-routed-small');
     provider.failNext = 1;
     let thrown: unknown = null;
     try { await dialStep(HEAVY); } catch (e) { thrown = e; }

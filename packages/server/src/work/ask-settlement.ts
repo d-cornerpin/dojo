@@ -19,13 +19,15 @@ import { recordServingTurnByRowid } from '../memory/message-store.js';
 // Imported from the leaf: `NOT_A_START_ACK` reads it at module scope, and `message-store` reaches this
 // file through its own graph, so importing it from there could read it before it is initialized.
 import { START_ACK_ORIGIN_INTENT } from '../memory/origin-intents.js';
-import { afterCommit } from '../db/unit.js';
+import { afterCommit, withUnit } from '../db/unit.js';
+import { relayPiecesWhole } from '../agent/a2a-transport.js';
 import { broadcast } from '../gateway/ws.js';
 import { announceAgentLiveWork, serveLater } from '../agent/v2/serve-later.js';
 import { recordFloorGhost } from '../agent/v2/floor-ghost.js';
+import { ownerWords, ROW_COLS } from '../tracker/owner-words.js';
 import {
   abandonedBySql, appendWorkEvent, jobOfPieceSql, askIdForMessage, claimingTurnOf, failJoinClosed, firstServedAt, isTerminal, joinState,
-  transition,
+  SETTLED_BY_SILENCE, transition,
   type WorkState,
 } from './store.js';
 
@@ -117,11 +119,11 @@ export interface SettlementContext extends TurnEnd {
   askedNothing?: boolean;
 }
 
-/** How the turn ended, beyond its exit word: the provider's reset it met, paid calls before it, the task it parked
- *  its job on, whether it was started from a parked job, and whether its required reply came back with nothing. */
+/** How the turn ended, beyond its exit word: the provider's reset it met, paid calls before it, the task it parked its job on,
+ *  whether a parked job started it, whether its required reply came back empty, whether silence answers it, whether a Dojo box asked. */
 export interface TurnEnd {
   retryAt?: number | null; paidBeforeLimit?: boolean; parkedTask?: string | null; jobTurn?: boolean; forcedEmpty?: boolean;
-  peerBox?: boolean;
+  silenceAllowed?: boolean; peerBox?: boolean;
 }
 
 interface AskRow {
@@ -146,8 +148,8 @@ function readAsk(workId: string): AskRow | undefined {
   ).get(workId) as AskRow | undefined;
 }
 
-/** The evidence: a delivered send in the ask's own conversation, on the adjudicated turn, postdating the
- *  ask's arrival (whole seconds: `deliveries.created_at` is seconds, `work.opened_at` is epoch-ms). */
+/** The evidence: a delivered send in the ask's own conversation, on the adjudicated turn, written after the
+ *  ask was in that turn's view. */
 function qualifyingDelivery(
   ask: AskRow, turnNumber: number | null,
 ): { id: string; tool: string } | null {
@@ -161,12 +163,10 @@ function qualifyingDelivery(
         AND ${NOT_A_TOOL_CHIP}
         AND ${NOT_A_SUPERSEDED_BUBBLE}
         AND ${NOT_A_START_ACK}
-        AND ${NOT_OWED_PAST_THIS_DELIVERY}
+        AND ${IN_VIEW_BEFORE_THIS_DELIVERY}
         AND ${CHANNEL_MATCHES}
-        AND unixepoch(d.created_at) >= ?
       ORDER BY d.created_at DESC, d.rowid DESC LIMIT 1`,
-  ).get(ask.agent_id, turnNumber, ask.conversation_id, ...excluded,
-    ask.id, turnNumber, Math.floor(ask.opened_at / 1000)) as
+  ).get(ask.agent_id, turnNumber, ask.conversation_id, ...excluded, ask.root_id, ask.id) as
     { id: string; tool: string } | undefined) ?? null;
 }
 
@@ -254,15 +254,18 @@ function taskNow(id: string): { open: boolean; parked: boolean } {
   return { open: !!r && !isTerminal(r.state), parked: r?.due != null };
 }
 
-/** A delivery at or below the rowid high-water `recordOwedInterruptSubjects` stored for this ask predates
- *  the re-prompt that told the model it was still owed (a `spokenOnly` mark voids only voice bursts). Rowid, not
- *  the clock: `created_at` is whole seconds and can tie. Refusing it cannot park the ask: finalize hands it back open. */
-const NOT_OWED_PAST_THIS_DELIVERY =
-  `NOT EXISTS (SELECT 1 FROM work_events oi
-                WHERE oi.work_id = ? AND oi.kind = 'owed_interrupt'
-                  AND json_extract(oi.payload, '$.turnNumber') = ?
-                  AND d.rowid <= json_extract(oi.payload, '$.deliveryHighWater')
-                  AND (json_extract(oi.payload, '$.spokenOnly') IS NULL OR d.tool = 'speech-out'))`;
+/** The ask was in the delivery's turn's view before the delivery was written: its root was at or below the turn's
+ *  pick-up, or the turn was re-prompted with it (`recordOwedInterruptSubjects`), and the delivery came after every
+ *  such re-prompt (rowid high-water; a `spokenOnly` mark voids only voice bursts). Refusing one cannot park the ask:
+ *  finalize hands it back open. */
+const IN_VIEW_BEFORE_THIS_DELIVERY =
+  `(SELECT COALESCE(SUM(d.rowid <= json_extract(oi.payload, '$.deliveryHighWater')
+                        AND (json_extract(oi.payload, '$.spokenOnly') IS NULL OR d.tool = 'speech-out')), 0) = 0
+           AND (COUNT(*) > 0
+                OR EXISTS (SELECT 1 FROM turns tv JOIN messages mv ON mv.id = ?
+                            WHERE tv.agent_id = d.agent_id AND tv.turn_number = d.turn_number AND mv.seq <= tv.pickup_seq))
+      FROM work_events oi
+     WHERE oi.work_id = ? AND oi.kind = 'owed_interrupt' AND json_extract(oi.payload, '$.turnNumber') = d.turn_number)`;
 
 /** The owed-interrupt receipt, written here because `work/` is the spine's single writer and read by the
  *  narrowing above. Best-effort: an owed message with no ask row is skipped; a failure must not cost
@@ -337,26 +340,27 @@ function recordReServe(workId: string, attempt: number, cause: HandBackCause, wh
 }
 
 function standDownReServe(
-  ask: AskRow, ctx: Pick<SettlementContext, 'agentId' | 'turnNumber'>, actorId: string, spent: number,
-  out: (v: AskSettlementVerdict, d: string, id?: string | null) => AskSettlementOutcome,
+  ask: AskRow, ctx: Pick<SettlementContext, 'agentId' | 'turnNumber' | 'forcedEmpty' | 'silenceAllowed' | 'peerBox'>, actorId: string,
+  spent: number, out: (v: AskSettlementVerdict, d: string, id?: string | null) => AskSettlementOutcome, cause: HandBackCause = 'silence', atBound = true,
 ): AskSettlementOutcome {
   const reason = `re-serve stood down after ${spent + 1} ${spent === 0 ? 'serve' : 'serves'}: turn ${ctx.turnNumber ?? '?'} finalized `
     + 'without delivering an answer. The ask is NOT answered and is '
     + 'NOT closed: it is held OWED and stays in front of the agent, but the drain will stop '
     + 'serving the same question into the same silence';
   if (ask.state === 'blocked') return out('held', 'already held: the re-serve ladder is spent');
-  const r = transition(ask.id, {
-    to: 'blocked', by: 'agent', actorId, expectedState: ask.state, reason,
+  // The hold and its relay or card are one unit: a stop of the Dojo keeps both or neither.
+  const r = withUnit(() => {
+    const t = transition(ask.id, { to: 'blocked', by: 'agent', actorId, expectedState: ask.state, reason });
+    if (t.kind !== 'applied') return t;
+    // A helper's answer is owed: the Dojo sends the pieces itself, once, instead of the card; to a peer box, never to a mail sender.
+    if ((joinState(ask.id)?.landed ?? 0) > 0 && (ctx.peerBox || !ctx.silenceAllowed)) {
+      const putBack = newestPutBack(ask.id);
+      relayPiecesWhole(ask.id, putBack?.kind ?? 'compile', putBack?.evidence ?? null);
+    } else if (!ctx.silenceAllowed) tellOwnerStoodDown(ask, ctx.turnNumber, spent + 1, atBound, cause === 'silence' && ctx.forcedEmpty ? 'asked' : cause);
+    return t;
   });
   if (r.kind !== 'applied') return out('unchanged', `stand-down refused: ${r.kind}`);
-  // A helper's answer is owed to this request: the Dojo sends the pieces itself, once, instead of the card.
-  if ((joinState(ask.id)?.landed ?? 0) > 0) {
-    const putBack = newestPutBack(ask.id);
-    afterCommit(() => void import('../agent/a2a-transport.js').then((m) => m.relayPiecesWhole(ask.id, putBack?.kind ?? 'compile', putBack?.evidence ?? null))
-      .catch((err: unknown) => logger.warn('the stood-down request\'s pieces were not relayed', { workId: ask.id, error: String(err) })));
-  } else tellOwnerStoodDown(ask, ctx.turnNumber, spent + 1);
-  // `warn`: the bound working, not a fault, but a person is unanswered; `reServesSpent`'s fault path must
-  // never log quieter. Pinned by `work/__tests__/the-stand-down-is-the-bound-working-not-a-fault.test.ts`.
+  // `warn`: the bound working, not a fault, but a person is unanswered; never quieter than `reServesSpent`'s fault path.
   logger.warn('ask re-serve bound reached: the agent did not answer within its serve budget, so the ask is now HELD owed and will stop being re-served', {
     agentId: ask.agent_id, workId: ask.id, serves: spent + 1, bound: MAX_ASK_RE_SERVES + 1,
     turnNumber: ctx.turnNumber,
@@ -364,26 +368,30 @@ function standDownReServe(
   return out('held', reason);
 }
 
-/** The owner is told once, on the request's own record, that the agent stopped trying it. */
-function tellOwnerStoodDown(ask: AskRow, turnNumber: number | null, tries: number): void {
+/** The owner is told once, on the request's own record, that the agent stopped trying it: who, about what, why, how often. */
+function tellOwnerStoodDown(ask: AskRow, turnNumber: number | null, tries: number, atBound: boolean, why: HandBackCause | 'asked'): void {
   if (getDb().prepare(`SELECT 1 FROM work_events WHERE work_id = ? AND kind = 'floor_ghosted'
     AND json_extract(payload, '$.floor') = 'request-stood-down'`).get(ask.id)) return;
   const r = getDb().prepare(
-    `SELECT a.name AS agent, m.content AS content, c.counterparty_name AS who FROM agents a
-       LEFT JOIN messages m ON m.id = ? AND m.agent_id = a.id LEFT JOIN conversations c ON c.id = ? WHERE a.id = ?`,
-  ).get(ask.root_id, ask.conversation_id, ask.agent_id) as { agent: string; content: string | null; who: string | null } | undefined;
-  const who = r?.who ?? 'the person';
+    `SELECT a.name AS agent, NULLIF(w.title, w.id) AS title, json_extract(m.inbound_meta, '$.emailSubject') AS subject,
+            COALESCE(c.counterparty_name, c.counterparty_id) AS who
+       FROM agents a JOIN work w ON w.id = ? LEFT JOIN messages m ON m.id = w.root_id LEFT JOIN conversations c ON c.id = w.conversation_id
+      WHERE a.id = ?`,
+  ).get(ask.id, ask.agent_id) as { agent: string; title: string | null; subject: string | null; who: string | null } | undefined;
+  const about = r?.title ?? r?.subject;
+  const root = getDb().prepare(`SELECT ${ROW_COLS} FROM messages WHERE id = ?`).get(ask.root_id) as Parameters<typeof ownerWords>[0] | undefined;
   recordFloorGhost({
     agentId: ask.agent_id, turnNumber, floor: 'request-stood-down', workId: ask.id, attempts: tries,
-    ownerLine: `${r?.agent ?? ask.agent_id} could not answer ${who}'s message ("${(r?.content ?? '').slice(0, 80)}") after ${tries} ${tries === 1 ? 'try' : 'tries'}, `
-      + `so it has stopped trying. It answers when ${who} writes again.`,
+    ownerLine: `${r?.agent ?? ask.agent_id} stopped trying to answer ${root && ownerWords(root, 0) !== null ? 'you' : r?.who ?? 'a person'}`
+      + `${about ? ` about "${about}"` : ''}${atBound ? ` after ${tries} tries` : ''}: ${why === 'asked' ? 'it wrote no answer, even when asked once more'
+      : why === 'silence' ? 'it wrote no answer any of those times' : 'its turn was cut short or failed each time'}. It tries again on the next message in that conversation.`,
   }, { broadcast });
 }
 
 /** THE ONE HAND-BACK of a request the turn did not answer. Counts it (unless the provider asked us to wait), stands it
- *  down at its bound, else re-opens it and says when it may be served again. */
-export function handBackAsk(workId: string, p: { agentId: string; turnNumber: number | null; cause: HandBackCause;
-  retryAt?: number | null; actorId: string; reason: string }): AskSettlementOutcome {
+ *  down at its bound or when its required reply came back empty, else re-opens it and says when it may be served again. */
+export function handBackAsk(workId: string, p: TurnEnd & { agentId: string; turnNumber: number | null; cause: HandBackCause;
+  actorId: string; reason: string }): AskSettlementOutcome {
   const out = (verdict: AskSettlementVerdict, detail: string): AskSettlementOutcome => ({ workId, verdict, deliveryId: null, detail });
   const ask = readAsk(workId);
   if (!ask || ask.kind !== 'ask' || isTerminal(ask.state)) return out('unchanged', 'not a live ask');
@@ -391,7 +399,7 @@ export function handBackAsk(workId: string, p: { agentId: string; turnNumber: nu
   const counted = p.cause !== 'wait' && p.cause !== 'free';
   const spent = counted ? reServesSpent(workId, group) : 0;
   const bound = group === 'silence' ? MAX_ASK_RE_SERVES : MAX_ENGINE_HAND_BACKS;
-  if (counted && spent >= bound) return standDownReServe(ask, { agentId: p.agentId, turnNumber: p.turnNumber }, p.actorId, spent, out);
+  if (counted && (spent >= bound || (p.cause === 'silence' && p.forcedEmpty))) return standDownReServe(ask, p, p.actorId, spent, out, p.cause, spent === bound);
   if (ask.state !== 'open') {
     const reason = counted ? `${p.reason} (serve ${spent + 2} of ${bound + 1})` : p.reason;
     const r = transition(workId, { to: 'open', by: 'agent', actorId: p.actorId, expectedState: ask.state, reason });
@@ -435,7 +443,7 @@ function undeliveredReply(ask: AskRow, turnNumber: number | null, atVerdict: boo
   return (getDb().prepare(
     `SELECT id, outcome, detail FROM deliveries
       WHERE agent_id = ? AND turn_number = ? AND conversation_id = ? AND tool NOT IN (${excluded.map(() => '?').join(', ')})
-        AND ((outcome = 'failed' AND payload_json IS NOT NULL) OR outcome = 'held')
+        AND ((outcome = 'failed' AND payload_json IS NOT NULL) OR (outcome = 'held' AND channel NOT IN ('phone', 'voice')))
       ORDER BY rowid DESC LIMIT 1`,
   ).get(ask.agent_id, turnNumber, ask.conversation_id, ...excluded) as { id: string; outcome: string; detail: string | null } | undefined) ?? null;
 }
@@ -660,16 +668,14 @@ export function settleAsk(workId: string, ctx: SettlementContext): AskSettlement
     return h.kind === 'applied' ? out('held', why) : out('unchanged', `hold refused: ${h.kind}`);
   }
   if (ask.state === 'open') return out('unchanged', 'already open and waiting');
-  if ((ctx.askedNothing === true || ctx.peerBox === true) && turnEndedInModelSilence(ask.agent_id, ctx.turnNumber)) {
-    // A helper's answer owed to a peer box's request is still sent (the answer only): it wins over the silence.
+  if ((ctx.askedNothing === true || ctx.silenceAllowed === true) && turnEndedInModelSilence(ask.agent_id, ctx.turnNumber)) {
+    // A helper's answer owed to another Dojo box's request is still sent (the answer only): it wins over the silence.
     if (ctx.peerBox && (joinState(workId)?.landed ?? 0) > 0) return standDownReServe(ask, ctx, actorId, reServesSpent(workId, 'silence'), out);
-    const why = ctx.peerBox ? 'settled: the agent chose not to answer another Dojo box, and silence to a peer box is an allowed answer'
+    const why = ctx.silenceAllowed ? 'settled: the agent chose not to answer, and silence is an allowed answer here (another Dojo box, or mail)'
       : 'settled: the message asked for nothing (it only declined or acknowledged) and the agent stayed silent';
-    const r = transition(workId, { to: 'abandoned', by: 'agent', actorId, expectedState: ask.state, reason: why });
+    const r = transition(workId, { to: 'abandoned', by: 'agent', actorId, expectedState: ask.state, reason: why, note: SETTLED_BY_SILENCE });
     return r.kind === 'applied' ? out('closed', why) : out('unchanged', `settle refused: ${r.kind}`);
   }
-  // The required reply said nothing to the person: held now, the owner told once on the request's own record.
-  if (ctx.forcedEmpty) return standDownReServe(ask, ctx, actorId, reServesSpent(workId, 'silence'), out);
   // Who ended the turn decides which count moves and when it is served again (the exit table).
   const exit = turnExitReason(ask.agent_id, ctx.turnNumber);
   const cause = handBackCauseOf(exit, ctx);
@@ -678,7 +684,7 @@ export function settleAsk(workId: string, ctx: SettlementContext): AskSettlement
       + 'so the person is still waiting and the ask is visible again rather than parked'
     : `re-opened: the engine ended the turn (${ctx.turnNumber ?? '?'}, ${exit}) before it delivered an answer, `
       + 'so the person is still waiting';
-  const handed = handBackAsk(workId, { agentId: ask.agent_id, turnNumber: ctx.turnNumber, cause, retryAt: ctx.retryAt, actorId, reason });
+  const handed = handBackAsk(workId, { ...ctx, agentId: ask.agent_id, cause, actorId, reason });
   logger.info('ask handed back: its turn finalized without delivering an answer', {
     agentId: ask.agent_id, workId, turnNumber: ctx.turnNumber, from: ask.state, cause, verdict: handed.verdict,
   }, ask.agent_id);
@@ -688,15 +694,6 @@ export function settleAsk(workId: string, ctx: SettlementContext): AskSettlement
 // Join arm: the delegated job's own settlement, on the same rule. All children must have settled, the
 // delivery must land after the row's `join_complete` event, and it must be an answer at all. The delegating
 // turn's own status line is never the compiled report.
-
-/**
- * The turn that delegated, via `claimingTurnOf` (`store.ts`); `null` when never claimed. The compiled answer
- * must come from a later turn, so the delegating turn's own status line never counts. A delivery with no
- * turn qualifies, and so does the engine's relay of this join even when `recordDelivery` stamped the
- * ambient turn.
- */
-const delegatingTurn = claimingTurnOf;
-
 
 /** When the join's countdown reached zero, from the row's own event; `null` when it never did. */
 function joinCompletedAt(workId: string): number | null {
@@ -791,9 +788,9 @@ function settleOnJoin(
   } else {
     boundaryMs = ask.opened_at;
   }
-  // The late-answer arm has no delegating-turn constraint: its answer arrived out of band.
+  // The delegating turn's own status line never counts; the late-answer arm arrived out of band, so has no such turn.
   const evidence = compiledDelivery(
-    ask, boundaryMs, ctx.deliveryId, lateAnswer ? null : delegatingTurn(ask.id),
+    ask, boundaryMs, ctx.deliveryId, lateAnswer ? null : claimingTurnOf(ask.id),
   );
   if (!evidence) {
     return out('unchanged', lateAnswer
@@ -1059,7 +1056,7 @@ export interface AssembledAsk { workId: string; rowid: number }
 export interface FinalizeSettlementInput extends TurnEnd {
   agentId: string;
   turnNumber: number;
-  /** Every ask that entered this turn's context; rows arriving after the final assembly are absent. */
+  /** Every ask that entered this turn's context; rows stored after the turn's pick-up are absent. */
   assembled?: AssembledAsk[];
   /** The trigger ask whose message asked for nothing (`inboundAsksNothing`). */
   askedNothing?: string | null;

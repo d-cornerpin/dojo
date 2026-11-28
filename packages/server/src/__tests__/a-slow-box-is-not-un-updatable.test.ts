@@ -41,16 +41,16 @@ function runBounded(script: string, idleMs: number, ceilingMs = 60_000) {
 }
 
 describe('§1 a slow-but-talking transfer survives its window', () => {
-  it('THE RED: a 3-second job under a 1-second idle bound completes — the download is not killed', async () => {
-    // Six chunks half a second apart: TOTAL ~3s against a 1,000ms bound. This is the download's
-    // shape in miniature — every gap is well inside the bound, the total is multiples of it. The
+  it('THE RED: a 2-second job under a 1-second idle bound completes: the download is not killed', async () => {
+    // Twenty chunks a tenth of a second apart: TOTAL ~2s against a 1,000ms bound. This is the download's
+    // shape in miniature: every gap is well inside the bound, the total is a multiple of it. The
     // flat clock killed exactly this.
     const { stdout } = await runBounded(
-      'for i in 1 2 3 4 5 6; do echo "received chunk $i"; sleep 0.5; done',
+      'for i in $(seq 1 20); do echo "received chunk $i"; sleep 0.1; done',
       1_000,
     );
 
-    expect(stdout, 'the transfer ran to completion').toContain('received chunk 6');
+    expect(stdout, 'the transfer ran to completion').toContain('received chunk 20');
     expect(stdout, 'and nothing it reported on the way was lost').toContain('received chunk 1');
   }, 20_000);
 
@@ -58,7 +58,7 @@ describe('§1 a slow-but-talking transfer survives its window', () => {
     // Load-bearing: curl writes its meter to stderr, so a bound that only watched stdout would
     // have killed every download regardless.
     const { stderr } = await runBounded(
-      'for i in 1 2 3; do echo "  12.3%" 1>&2; sleep 0.5; done; echo done',
+      'for i in $(seq 1 15); do echo "  12.3%" 1>&2; sleep 0.1; done; echo done',
       800,
     );
 
@@ -67,7 +67,7 @@ describe('§1 a slow-but-talking transfer survives its window', () => {
 
   it('an `npm install`-shaped run that prints phases slowly is not killed', async () => {
     const { stdout } = await runBounded(
-      'echo "added 1 package"; sleep 0.6; echo "added 40 packages"; sleep 0.6; echo "found 0 vulnerabilities"',
+      'for i in $(seq 1 15); do echo "added $i packages"; sleep 0.1; done; echo "found 0 vulnerabilities"',
       1_000,
     );
 

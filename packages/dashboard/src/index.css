@@ -384,7 +384,6 @@
      ════════════════════════════════════════ */
 
   /* Text color utilities — use these instead of inline style={{ color: 'var(--text-*)' }} */
-  .text-primary   { color: var(--text-primary); }
   .text-secondary { color: var(--text-secondary); }
   .text-tertiary  { color: var(--text-tertiary); }
 
@@ -2097,8 +2096,7 @@
   background: radial-gradient(circle at 35% 30%, #fff8e8, #ecbe7c 70%);
   box-shadow: 0 0 9px rgba(243, 221, 180, 0.95);
 }
-.dojo3-stage .text-ui,
-.dojo3-stage .text-primary { color: var(--dojo3-ink); }
+.dojo3-stage .text-ui { color: var(--dojo3-ink); }
 .dojo3-stage .text-secondary { color: var(--dojo3-ink-2); }
 .dojo3-stage .text-tertiary { color: var(--dojo3-ink-4); }
 
@@ -2190,7 +2188,6 @@
 }
 .dojo3-panel__body .border-b,
 .dojo3-panel__body .border-t,
-.dojo3-panel__body .border-l,
 .dojo3-panel__body .border-r {
   border-color: rgba(140, 116, 84, 0.14);
 }
@@ -2213,8 +2210,7 @@
   border-color: rgba(140, 116, 84, 0.18);
   color: var(--dojo3-ink);
 }
-.dojo3-panel__body .text-ui,
-.dojo3-panel__body .text-primary {
+.dojo3-panel__body .text-ui {
   color: var(--dojo3-ink);
 }
 .dojo3-panel__body .text-secondary,
@@ -2962,12 +2958,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dojo3-orb,
   .dojo3-fan-btn,
   .dojo3-wordmark__state {
     transition: none;
   }
-  .dojo3-orb__pulse,
   .dojo3-fan-btn--reset.is-confirm {
     animation: none;
   }
@@ -3556,8 +3550,7 @@
     0 40px 90px -30px rgba(80, 54, 28, 0.55),
     0 0 0 1px rgba(255, 250, 240, 0.20);
 }
-.dojo3-stage .glass-modal .text-ui,
-.dojo3-stage .glass-modal .text-primary { color: var(--dojo3-ink); }
+.dojo3-stage .glass-modal .text-ui { color: var(--dojo3-ink); }
 .dojo3-stage .glass-modal .text-secondary,
 .dojo3-stage .glass-modal .text-ui\/55,
 .dojo3-stage .glass-modal .text-ui\/70 { color: var(--dojo3-ink-2); }

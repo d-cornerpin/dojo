@@ -8,6 +8,7 @@
 
 import { getDb } from '../../../db/connection.js';
 import { vaultRememberInNamespace, vaultSearchInNamespace, resolveAgentNamespace } from '../../../vault/namespaces.js';
+import { CredentialContentError } from '../../../vault/store.js';
 import { coerceNumberArg } from '../pagination.js';
 import type { ToolHandlerMap } from '../handler.js';
 
@@ -69,13 +70,9 @@ export const contactsHandlers: ToolHandlerMap = {
     }
     const tags = (args.tags as unknown[] | undefined)?.filter((t): t is string => typeof t === 'string') ?? [];
     const agentRow = getDb().prepare('SELECT name FROM agents WHERE id = ?').get(agentId) as { name: string } | undefined;
-    const entry = await vaultRememberInNamespace({
-      agentId,
-      agentName: agentRow?.name,
-      namespace,
-      content: shareContent,
-      tags,
-    });
+    const entry = await vaultRememberInNamespace({ agentId, agentName: agentRow?.name, namespace, content: shareContent, tags })
+      .catch((err: unknown) => { if (err instanceof CredentialContentError) return err; throw err; });
+    if (entry instanceof CredentialContentError) return { content: entry.message, isError: true };
     return { content: `Shared to ${namespace}. Entry id: ${entry.id}.`, isError: false };
   },
 

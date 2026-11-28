@@ -25,7 +25,7 @@ function getIdentityContext(agentId: string): string {
 - Attribute every statement to the party its tag names: "<that party> asked…", "${agentName} did…"`;
 }
 
-/** The one condensed-input builder (the condenser and the nightly rebuild both read it): each note carries
+/** The one condensed-input builder (the nightly rebuild reads it): each note carries
  *  the conversation it is about and its recorded range. */
 export function condensedSummaryInput(batch: readonly Summary[]): string {
   const labels = new LabelFacts(batch[0]?.agentId ?? '');

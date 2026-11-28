@@ -124,79 +124,6 @@ export function createLeafSummary(
   };
 }
 
-export function createCondensedSummary(
-  agentId: string,
-  content: string,
-  tokenCount: number,
-  parentIds: string[],
-  depth: number,
-  earliestAt: string,
-  latestAt: string,
-): Summary {
-  const db = getDb();
-  const id = `sum_${uuidv4()}`;
-
-  // Count total descendants from parent summaries
-  const parentPlaceholders = parentIds.map(() => '?').join(',');
-  const descendantRow = db.prepare(
-    `SELECT COALESCE(SUM(descendant_count), 0) as total FROM summaries WHERE id IN (${parentPlaceholders})`,
-  ).get(...parentIds) as { total: number };
-
-  // A parent is about the conversation its children share (no vote); older mixed notes stay that; `several` only
-  // at the last resort (`summary-subject.ts` subjectBatches).
-  const kids = db.prepare(`SELECT subject_key, rebuild_state FROM summaries WHERE id IN (${parentPlaceholders})`)
-    .all(...parentIds) as Array<{ subject_key: string | null; rebuild_state: string | null }>;
-  const keys = new Set(kids.map((k) => k.subject_key));
-  const sameState = kids.every((k) => k.rebuild_state === kids[0].rebuild_state) ? kids[0].rebuild_state : null;
-  const rebuildState = kids.some((k) => k.rebuild_state)
-    ? (sameState === 'legacy_mixed_rebuild' || sameState === 'lineage_lost' ? sameState : 'legacy_mixed') : null;
-  const subjectKey = rebuildState ? null : keys.size === 1 ? [...keys][0] : SEVERAL_SUBJECTS;
-  const lineage = lineageOf(subjectKey);
-
-  const insertSummary = db.prepare(`
-    INSERT INTO summaries (id, agent_id, depth, kind, content, token_count, earliest_at, latest_at, descendant_count, conversation_id, a2a_thread_id, subject_key, rebuild_state, created_at)
-    VALUES (?, ?, ?, 'condensed', ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
-  `);
-
-  const insertLink = db.prepare(`
-    INSERT INTO summary_parents (summary_id, parent_id) VALUES (?, ?)
-  `);
-
-  const txn = db.transaction(() => {
-    insertSummary.run(id, agentId, depth, content, tokenCount, earliestAt, latestAt, descendantRow.total, lineage.conversationId, lineage.a2aThreadId, subjectKey, rebuildState);
-
-    for (const parentId of parentIds) {
-      insertLink.run(id, parentId);
-    }
-  });
-
-  txn();
-
-  // Same embed-at-creation rule as leaf summaries.
-  queueEmbedding('summary', id, agentId, content);
-
-  logger.info('Created condensed summary', {
-    summaryId: id,
-    depth,
-    parentCount: parentIds.length,
-    tokenCount,
-  }, agentId);
-
-  return {
-    id,
-    agentId,
-    depth,
-    kind: 'condensed',
-    content,
-    tokenCount,
-    earliestAt,
-    latestAt,
-    descendantCount: descendantRow.total,
-    createdAt: new Date().toISOString(),
-    subjectKey, rebuildState,
-  };
-}
-
 // ── Read Functions ──
 
 export function getSummary(id: string): Summary | null {
@@ -226,23 +153,6 @@ export function getSummariesByAgent(
   }
 
   const rows = db.prepare(sql).all(...params) as SummaryRow[];
-  return rows.map(rowToSummary);
-}
-
-export function getLeafSummariesNotCondensed(agentId: string, depth: number): Summary[] {
-  const db = getDb();
-
-  // Get summaries at the given depth that are NOT yet children (parents) of a higher-depth summary
-  const rows = db.prepare(`
-    SELECT s.* FROM summaries s
-    WHERE s.agent_id = ?
-      AND s.depth = ?
-      AND s.id NOT IN (
-        SELECT parent_id FROM summary_parents
-      )
-    ORDER BY s.earliest_at ASC, s.id ASC
-  `).all(agentId, depth) as SummaryRow[];
-
   return rows.map(rowToSummary);
 }
 

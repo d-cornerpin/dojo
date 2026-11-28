@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto';
 import { createLogger } from '../../logger.js';
 import type { TurnContext } from '../turn-context.js';
+import { markToolsLoaded } from '../../tools/tool-session-set.js';
 
 const logger = createLogger('v2-loop');
 
@@ -32,7 +33,7 @@ interface Window {
 const windows = new Map<string, Window>();
 
 // Stable JSON with keys sorted at every depth; a JSON.stringify replacer array would erase nested keys.
-function stableStringify(value: unknown): string {
+export function stableStringify(value: unknown): string {
   if (value === null || typeof value !== 'object') return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`;
   const obj = value as Record<string, unknown>;
@@ -111,6 +112,7 @@ export function repeatStopRefusal(agentId: string, turn: TurnContext, tool: stri
   const n = due(w, key);
   if (n < stopOf(w, key)) return null;
   w.refused.set(key, (w.refused.get(key) ?? 0) + 1);
+  markToolsLoaded(agentId, [LIFT_TOOL]); // a reset may have dropped the lift from the session's tools
   return `[Engine: not run. ${seenWords(key, n)}, so the engine stopped it; a plain retry does not lift the stop. ${WAYS}]`;
 }
 

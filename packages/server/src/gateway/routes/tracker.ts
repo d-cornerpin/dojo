@@ -395,13 +395,13 @@ trackerRouter.put('/tasks/:id', async (c) => {
           scheduled_start: body.scheduled_start as string, repeat_interval: body.repeat_interval ?? null, repeat_unit: body.repeat_unit ?? null,
           repeat_end_type: body.repeat_end_type ?? 'never', repeat_end_value: body.repeat_end_value ?? null, repeat_days_of_week: repeatDaysOfWeek,
         };
-        const next = nextRunAfterEdit(id, { ...edited, anchor_time: anchorTime, is_paused: 0 });
+        const next = nextRunAfterEdit(id, { ...edited, anchor_time: anchorTime });
 
         // a schedule on a FINISHED task = run it again: reopen + arm land in one unit (or nothing does)
         const armErr = armScheduleOnOwnerSave(id, () => setNextRun(id, {
           at: tsToMs(next?.at ?? body.scheduled_start),
           reason: 'the owner edited the schedule on the dashboard; the fire time was recomputed',
-          alongside: { ...edited, scheduled_start: tsToMs(body.scheduled_start), anchor_local: anchorTime, ...next?.alongside, is_paused: 0 },
+          alongside: { ...edited, scheduled_start: tsToMs(body.scheduled_start), anchor_local: anchorTime, ...next?.alongside },
         }));
         if (armErr) return c.json({ ok: false, error: armErr, data: { taskId: id } }, 409);
       }
@@ -494,15 +494,18 @@ trackerRouter.delete('/tasks/:id', (c) => {
   const id = c.req.param('id');
   const db = getDb();
 
-  const task = db.prepare(`SELECT w.id AS id FROM work w WHERE ${taskScope('w')} AND w.id = ?`).get(id);
+  const task = db.prepare(`SELECT w.id AS id, w.title, ${workingExpr('w')} AS working FROM work w WHERE ${taskScope('w')} AND w.id = ?`)
+    .get(id) as { id: string; title: string | null; working: number } | undefined;
   if (!task) {
     return c.json({ ok: false, error: 'Task not found' }, 404);
   }
+  const worker = task.working ? workerOf(id) : null;
 
   // No run cascade is owed here: an occurrence is a child of this task, and `deleteTrackerRow` deletes
   // children and their events in one transaction (under a project they are grandchildren, handled in the
   // route above).
   deleteTrackerRow(id);
+  if (worker) postAgentNotice({ toAgentId: worker, fromName: 'the task board', selfIntro: false, brief: `The owner deleted your task "${task.title ?? id}" [${id}]. Stop working on it.` });
 
   logger.info('Task deleted', { taskId: id });
   return c.json({ ok: true, data: { taskId: id } });

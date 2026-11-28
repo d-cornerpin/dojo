@@ -1,30 +1,5 @@
-// UX-REPAIR ROUND 2 / T13 — THE REMINDER CLOCK'S DST TRUTH IS PINNED, AND THE DECLARED
-// TIMEZONE STOPS BEING DROPPED.
-//
-// ── WHY THIS FILE EXISTS (investigation-round2.md R2, measured by executing the shipped
-//    engine in two process timezones) ──
-// The owner asked what time a monthly 9 AM reminder fires in December, after the Nov 1 PST
-// switch. The engine's answer is RIGHT — 9:00 AM local, because `calculateNextRun` walks WALL
-// COMPONENTS (instant → wall → +1 month → wall → instant) and `wallToInstant` re-derives the
-// UTC offset AT THE TARGET DATE. But nothing in the tree said so:
-//
-//   * `scheduler/engine.ts` cited a "D21 verification harness" for its DST policy;
-//     `grep -rn "D21" --include=*.ts --include=*.md` returns only prose. The harness is not in
-//     the tree and there is no evidence it ever was.
-//   * NO test exercised `repeat_unit:'months'` or `'years'` at all.
-//   * NO test crossed a DST boundary: grep for `2026-11-01`, `2026-03-08`, `2025-11-02` across
-//     every `*.test.ts` returned 0 hits. The closest, `tracker/__tests__/anchor-time-seam.ts`,
-//     loops two zones with `repeat_unit:'days'` and August dates — i.e. never the transition.
-//
-// A correctness claim whose only proof is a comment naming a file that does not exist is an
-// unpinned claim. These tests are the pin: they assert TODAY'S behaviour, so a future refactor
-// that reaches for `setUTCMonth` on an instant fails here instead of on the owner's calendar.
-//
-// The second half is the defect: the per-task zone was DECLARED and DEAD. `work.tz` existed
-// since migration 135, `resolveLocalWallClock` accepted and correctly defaulted a
-// caller-supplied `local_timezone`, and the resolved zone was DISCARDED at the write. Measured:
-// the same monthly reminder fires 9:00 AM local on this box and 8:00 AM if the process runs
-// `TZ=UTC`, for four months of every year.
+// Calendar-unit schedules (days, weeks, months, years) keep their local wall-clock time across
+// a DST transition, and a task's own tz, not the process timezone, decides how it advances.
 
 import { describe, it, expect } from 'vitest';
 import { calculateNextRun, type ScheduledTask } from '../engine.js';
@@ -32,8 +7,7 @@ import { calculateNextRun, type ScheduledTask } from '../engine.js';
 const LA = 'America/Los_Angeles';
 const TOKYO = 'Asia/Tokyo';
 
-/** What a stored instant reads as on the wall, in a named zone. The assertion vocabulary: the
- *  whole property under test is "the WALL time is held", so the test speaks wall times. */
+// Assertions speak wall times because the property under test is that the wall clock is held.
 function wallIn(iso: string, tz: string): string {
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit',
@@ -49,22 +23,8 @@ function task(over: Partial<ScheduledTask>): ScheduledTask {
   };
 }
 
-// ════════════════════════════════════════════════════════════════════════════════════════
-// 1 · THE WALL CLOCK IS HELD ACROSS BOTH TRANSITIONS, ON EVERY CALENDAR UNIT.
-//
-// A fall-back transition moves the offset −7 → −8; a spring-forward moves it −8 → −7. Every
-// case below steps a schedule ACROSS one of them and asserts the LOCAL HOUR is unchanged —
-// which is what "9 AM every month" means to a person.
-// ════════════════════════════════════════════════════════════════════════════════════════
-
-// ── WHY THE DATES ARE 2035 AND NOT 2026 ──
-// The walk advances until it lands strictly after `max(now, last_run_at)` (`engine.ts:322-328`),
-// so a fixture anchored in the PAST walks all the way to the present and the assertion becomes
-// a statement about the day the suite happens to run. Every base below is therefore a stable
-// future instant, and each pair straddles a real US transition: 2035 fall-back is Nov 4, 2035
-// spring-forward is Mar 11, 2036 fall-back is Nov 2. The owner's own 2026 question is answered
-// in the investigation by executing this same engine; what is pinned here is the MECHANISM that
-// produced that answer.
+// Each calendar unit steps across a real US DST transition and keeps its local hour.
+// Bases are future dates: the walk advances past now, so a past base would walk to the day the suite runs.
 describe('T13: a calendar-unit schedule keeps its wall-clock time across a DST transition', () => {
   it('MONTHLY across fall-back: Nov 1 9:00 AM PDT → Dec 1 9:00 AM PST — the owner\'s shape', () => {
     const next = calculateNextRun(task({
@@ -74,7 +34,7 @@ describe('T13: a calendar-unit schedule keeps its wall-clock time across a DST t
     }), LA);
     expect(next).not.toBeNull();
     expect(wallIn(next!, LA)).toBe('2035-12-01, 09:00');
-    // …and the stored instant really did move an hour, which is the whole point.
+    // The stored instant still moves a real hour even though the wall time holds.
     expect(new Date(next!).toISOString()).toBe('2035-12-01T17:00:00.000Z');
   });
 
@@ -144,8 +104,7 @@ describe('T13: a calendar-unit schedule keeps its wall-clock time across a DST t
   });
 
   it('CONTROL — a TIME-based unit deliberately does NOT hold wall time: "every 24 hours" is 24 REAL hours', () => {
-    // `engine.ts`'s own recorded policy: minutes/hours step the absolute instant, so across
-    // fall-back the local hour moves by one. Pinned so the two policies cannot be conflated.
+    // Time-based units step the absolute instant, so the local hour shifts across fall-back.
     const next = calculateNextRun(task({
       repeat_unit: 'hours', repeat_interval: 24,
       scheduled_start: '2035-11-03T16:00:00.000Z',
@@ -156,11 +115,7 @@ describe('T13: a calendar-unit schedule keeps its wall-clock time across a DST t
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════════════════
-// 2 · THE DECLARED ZONE IS HONOURED. `work.tz` was a column nothing could write and nothing
-//     read; `resolveLocalWallClock` resolved the caller's zone and threw it away.
-// ════════════════════════════════════════════════════════════════════════════════════════
-
+// The schedule row's own timezone, not the process timezone, decides its advance.
 describe('T13: the schedule row\'s own timezone decides its advance', () => {
   const monthly = {
     scheduled_start: '2035-11-01T16:00:00.000Z',
@@ -183,7 +138,6 @@ describe('T13: the schedule row\'s own timezone decides its advance', () => {
   });
 
   it('CONTROL: an EXPLICIT argument still wins over the row\'s own zone', () => {
-    // The one caller that wants "when would this fire in Tokyo?" keeps that answer.
     const explicit = calculateNextRun(task({ ...monthly, tz: LA }), TOKYO);
     expect(wallIn(explicit!, TOKYO)).toBe('2035-12-02, 01:00');
   });

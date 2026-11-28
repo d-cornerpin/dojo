@@ -7,6 +7,7 @@ import type { TurnCounterparty, WaitingConversation } from '../../counterparty.j
 import type { TurnContext } from '../../../turn-context.js';
 import type { PreflightContext } from './index.js';
 import { personShownALineThisTurn } from '../../person-shown-this-turn.js';
+import { channelOfConversation } from '../../../../memory/conversations.js';
 
 const logger = createLogger('v2-loop');
 
@@ -34,8 +35,8 @@ export function runStartAck(
   const { agentId, engineStartAckAfterMs } = ctx;
   const { db, counterparty, triggerRow, turnNumber } = input;
   const ENGINE_START_ACK_AFTER_MS = engineStartAckAfterMs;
-  // Armed only when the turn serves a waiting human now (`triggerRow` set), never toward an agent sender
-  // on a human channel (each ack would wake the peer box). The timer speaks only once tools have started,
+  // Armed only when the turn serves a waiting human now (`triggerRow` set), never on mail (the request's own channel; the line
+  // cannot reach a mail sender) nor toward a peer box (each ack would wake it). The timer speaks only once tools have started,
   // and a later first tool fires the same routine. The handle and first-tool latch live on the bag.
   const counterpartyIsAgentSender = counterparty.kind === 'user' && !!counterparty.senderIsAgent;
   // "Heard" is per ask: not armed when a visible assistant line landed on an earlier turn after the ask.
@@ -48,7 +49,7 @@ export function runStartAck(
       ).get(agentId, triggerRow.rowid, turnNumber, triggerRow.conversation_id, triggerRow.conversation_id);
     } catch { return false; }   // an unreadable probe must not silence a fresh ask
   };
-  const startAckArmed = counterparty.kind === 'user' && !!triggerRow && !counterpartyIsAgentSender
+  const startAckArmed = counterparty.kind === 'user' && !!triggerRow && channelOfConversation(turnCtx.conversationId) !== 'email' && !counterpartyIsAgentSender
     && !askAlreadyHeard();
   const startAckArmedAtMs = Date.now();
   // Heard once a visible assistant row landed this turn or a channel send tool delivered (no text row);
@@ -65,8 +66,7 @@ export function runStartAck(
   `).get(agentId, turnNumber);
   const fireStartAckIfOwed = async (via: 'timer' | 'first-tool'): Promise<void> => {
     try {
-      if (!startAckArmed || (turnCtx.inboundClassifiedAsWork === false && !turnCtx.servedJob)) return;   // not work: no start line, unless it carries a job
-      if (turnCtx.engineStartAckDeliveredThisTurn || turnCtx.startAckSteerRequested || turnCtx.startAckSteerArmedThisTurn || startAckRepliedNow()) return;
+      if (!startAckArmed || turnCtx.engineStartAckDeliveredThisTurn || turnCtx.startAckSteerRequested || startAckRepliedNow()) return;
       // A working note shown, or the delivered start line, counts as heard.
       if (personShownALineThisTurn(agentId, turnNumber)) return;
       // The engine never speaks the ack: it requests a steer that the loop injects at the next iteration

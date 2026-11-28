@@ -28,15 +28,17 @@ vi.mock('../../../db/connection.js', () => ({
 const dialed = vi.hoisted(() => [] as string[]);
 vi.mock('../../model.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../model.js')>()),
-  callModel: async (p: { modelId: string }) => {
-    dialed.push(p.modelId);
+  callModel: async (p: { modelId: string; purpose?: string }) => {
+    // The turn's own picks; a background condense's summary writer is not a pick.
+    if (p.purpose !== 'memory_summarize') dialed.push(p.modelId);
     return { content: 'Bay four is free.', toolCalls: [], inputTokens: 10, outputTokens: 4, stopReason: 'end_turn' };
   },
 }));
 
 /** Per turn: the window the assemble step sized the turn for, and what the assembler left out of view. */
 const turns = vi.hoisted(() => [] as Array<{ window: number; budget?: number; outOfView?: number }>);
-vi.mock('../../../memory/out-of-view.js', () => ({
+vi.mock('../../../memory/out-of-view.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../memory/out-of-view.js')>()),
   assembleWithNothingOutOfViewUnsummarised: async (_a: string, window: number, build: () => Promise<{ allocation?: { budgetTokens: number }; outOfViewThroughSeq?: number }>) => {
     const built = await build();
     turns.push({ window, budget: built.allocation?.budgetTokens, outOfView: built.outOfViewThroughSeq ?? 0 });
@@ -125,8 +127,8 @@ const setting = (tokens: number): void => {
 
 const OWNER = { kind: 'user' as const, name: 'the owner', relation: 'owner' as const, channel: 'dashboard' as const, senderId: null, threadId: null, senderIsAgent: false };
 const turnCtx = (): AssembleContext['turnCtx'] => ({
-  agentId: AGENT, conversationId: null, lastAssembledAtIso: null, freshTailDropWarned: false,
-  startAckSteerRequested: false, startAckSteerArmedThisTurn: false, startAckSteersInjected: 0,
+  agentId: AGENT, conversationId: null, freshTailDropWarned: false,
+  startAckSteerRequested: false, startAckSteersInjected: 0,
   startAckSteerInjectedAtLoop: 0, inboundClassifiedAsWork: false,
 } as unknown as AssembleContext['turnCtx']);
 
@@ -139,11 +141,11 @@ async function oneTurn(configured: string, tier: 'light' | 'standard' | 'heavy')
   let state = advance(initState(AGENT, configured), { phase: ASSEMBLE_PHASE, loopCount: 1 });
   const assembled = await runAssemble(state, {
     agentId: AGENT, turnCtx: tc, turnNumber: 31, db: db(), contextModelId, contextWindow: getContextWindow(contextModelId),
-    counterparty: OWNER, counterpartyIsAgentSender: false, chosenConvKey: null, hasUnansweredUser: true,
+    counterparty: OWNER, chosenConvKey: null, hasUnansweredUser: true,
     isA2ATurn: false, isEngineTurn: false, isNotificationTurn: false, lastUserMessageContent: ASK,
     latestTtsEngine: null, latestUserSource: null, mostRecentIsA2A: false, pendingEngineEvent: null,
     mostRecentInbound: null, waitingConvs: [], engineStartAckDeliveredThisTurn: false,
-    staleTaskWindowMinutes: 60, startAckRepliedNow: () => false, isAutoRouted, revertTriggerStampOnAbort: () => undefined,
+    startAckRepliedNow: () => false, isAutoRouted, revertTriggerStampOnAbort: () => undefined,
   });
   if (assembled.directive !== 'proceed') throw new Error(`assemble exited: ${assembled.reason}`);
   state = advance(assembled.state, { phase: CALL_LLM_PHASE });

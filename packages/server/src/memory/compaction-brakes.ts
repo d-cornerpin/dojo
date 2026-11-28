@@ -22,7 +22,7 @@ export const MIN_COMPACTABLE_ROWS = 6;
 /** A pass reclaiming less than this counts as reclaiming nothing. */
 export const FORCED_YIELD_FLOOR_TOKENS = 1_000;
 
-interface PassResult { leafCreated: number; condensedCreated: number; tokensReclaimed: number }
+interface PassResult { leafCreated: number; tokensReclaimed: number }
 /** What the door answers: the pass's counts, and when the lock was busy, which way that was settled. */
 export type DoorResult = PassResult & { lockBusy?: true; byRunningPass?: boolean };
 
@@ -42,7 +42,7 @@ const recordOf = (agentId: string): PassRecord => {
   return r;
 };
 
-export const progressed = (r: PassResult): boolean => r.leafCreated + r.condensedCreated > 0 || r.tokensReclaimed >= FORCED_YIELD_FLOOR_TOKENS;
+const progressed = (r: PassResult): boolean => r.leafCreated > 0 || r.tokensReclaimed >= FORCED_YIELD_FLOOR_TOKENS;
 
 function brakeFacts(agentId: string): { seq: number; session: string | null; model: string | null } {
   try {
@@ -102,7 +102,7 @@ function armBackoff(agentId: string, bindsUnderForce: boolean, writerModelId: st
 export function notePassOutcome(
   agentId: string, force: boolean, result: PassResult, facts?: CompactionPassFacts & { lowYield?: boolean }, abortSignal?: AbortSignal,
 ): CompactionFailure | null {
-  const created = result.leafCreated + result.condensedCreated;
+  const created = result.leafCreated;
   const wonNothing = created === 0 && result.tokensReclaimed < FORCED_YIELD_FLOOR_TOKENS;
   const cancelled = abortSignal?.aborted === true;
   const stage = cancelled ? null : facts?.stage ?? null;
@@ -170,7 +170,7 @@ async function recordingForcedPass<T extends PassResult>(agentId: string, run: (
     logger.error('a forced compaction pass threw', { error: detail }, agentId);
     const again = r.threw === true;
     r.threw = true;
-    notePassOutcome(agentId, true, { leafCreated: 0, condensedCreated: 0, tokensReclaimed: 0 }, again ? { stage: 'summariser_threw', detail } : undefined);
+    notePassOutcome(agentId, true, { leafCreated: 0, tokensReclaimed: 0 }, again ? { stage: 'summariser_threw', detail } : undefined);
     throw err;
   }
 }
@@ -193,7 +193,7 @@ export async function compactionDoor<T extends PassResult>(agentId: string, run:
   };
   if (!opts) return withLock(lock, () => finish(run), { ifBusy: 'skip' });
   const own = (): Promise<T> => finish(() => recordingForcedPass(agentId, run, opts));
-  if (opts.inTurn) return (await withLock(lock, own, { ifBusy: 'skip' })) ?? { leafCreated: 0, condensedCreated: 0, tokensReclaimed: 0, lockBusy: true } as T & DoorResult;
+  if (opts.inTurn) return (await withLock(lock, own, { ifBusy: 'skip' })) ?? { leafCreated: 0, tokensReclaimed: 0, lockBusy: true } as T & DoorResult;
   const queuedAfter = recordOf(agentId).finished;
   return withLock(lock, async (): Promise<T & DoorResult> => {
     const r = recordOf(agentId);

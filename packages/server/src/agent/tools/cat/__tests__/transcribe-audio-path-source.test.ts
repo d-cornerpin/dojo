@@ -17,7 +17,7 @@ import path from 'node:path';
 const mockDb: { current: Database.Database | null } = { current: null };
 
 // The scratch home `homeDir()` answers, rebound per case.
-const homeRef = vi.hoisted(() => ({ dir: '' }));
+let home = '';
 
 vi.mock('../../../../db/connection.js', async () => {
   const os = await import('node:os');
@@ -34,11 +34,6 @@ vi.mock('../../../../db/connection.js', async () => {
 
 vi.mock('../../../../logger.js', () => ({
   createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
-}));
-
-vi.mock('../../../../home.js', async (orig) => ({
-  ...(await orig()),
-  homeDir: () => homeRef.dir,
 }));
 
 vi.mock('../../../../services/transcription.js', () => ({
@@ -75,8 +70,9 @@ let audioPath = '';
 
 beforeEach(() => {
   mockDb.current = new Database(':memory:');
-  homeRef.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dojo-transcribe-audio-'));
-  const uploads = path.join(homeRef.dir, '.dojo', 'uploads');
+  home = fs.mkdtempSync(path.join(os.tmpdir(), 'dojo-transcribe-audio-'));
+  vi.stubEnv('DOJO_HOME', home);
+  const uploads = path.join(home, '.dojo', 'uploads');
   fs.mkdirSync(uploads, { recursive: true });
   audioPath = path.join(uploads, 'a.mp3');
   fs.writeFileSync(audioPath, Buffer.from('FAKE-AUDIO-BYTES'));
@@ -92,7 +88,8 @@ beforeEach(() => {
 afterEach(() => {
   mockDb.current?.close();
   mockDb.current = null;
-  fs.rmSync(homeRef.dir, { recursive: true, force: true });
+  vi.unstubAllEnvs();
+  fs.rmSync(home, { recursive: true, force: true });
 });
 
 async function callTranscribe(args: Record<string, unknown>, agentId = 'a1') {
@@ -131,7 +128,7 @@ describe('transcribe_audio path source', () => {
   });
 
   it('OR-AUDIT-ANSWERS: the MAIN agent transcribes an audio file anywhere on the Mac', async () => {
-    const desk = path.join(homeRef.dir, 'Desktop');
+    const desk = path.join(home, 'Desktop');
     fs.mkdirSync(desk, { recursive: true });
     fs.writeFileSync(path.join(desk, 'meeting.m4a'), Buffer.from('FAKE-AUDIO-BYTES'));
     const out = await callTranscribe({ path: '~/Desktop/meeting.m4a' }, 'main');
@@ -139,7 +136,7 @@ describe('transcribe_audio path source', () => {
   });
 
   it('OR-AUDIT-ANSWERS (a) "Keep secrets hidden": even the main agent may not hand a key file to the transcriber', async () => {
-    const ssh = path.join(homeRef.dir, '.ssh');
+    const ssh = path.join(home, '.ssh');
     fs.mkdirSync(ssh, { recursive: true });
     fs.writeFileSync(path.join(ssh, 'id_ed25519'), 'KEY');
     const out = await callTranscribe({ path: '~/.ssh/id_ed25519' }, 'main');

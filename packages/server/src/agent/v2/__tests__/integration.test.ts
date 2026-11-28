@@ -44,7 +44,7 @@ const enforceModelCapabilitiesSpy = vi.fn(() => ({ useTools: true }));
 const recordCostSpy = vi.fn();
 const queueEmbeddingSpy = vi.fn();
 const sendIMessageSpy = vi.fn();
-const checkAndCompactSpy = vi.fn(() => Promise.resolve({ leafCreated: 0, condensedCreated: 0, tokensReclaimed: 0 }));
+const checkAndCompactSpy = vi.fn(() => Promise.resolve({ leafCreated: 0, tokensReclaimed: 0 }));
 const estimateAssembledTokensMock = vi.fn(() => ({
   total: 1000,
   summaryTokens: 0,
@@ -210,7 +210,7 @@ vi.mock('../../spawner.js', () => ({
 
 vi.mock('../../errors.js', () => ({
   // t138 r6: recovery.ts words its own pause notice with the owner card's words.
-  pausedWords: (agentId: string) => `${agentId} has been paused after repeated errors. Open the Vitals page to investigate, or resume it from its detail page.`,
+  pausedWords: (agentId: string) => `${agentId} has been paused after repeated errors. Open the Vitals page to investigate, or open its chat and press Reset in the orb menu.`,
   // T81b: brought up to date with the real class's fields (`code`, `retryable`, `provider`,
   // `preDialRefusal`) — this mock previously only stored the raw `options` bag and never
   // assigned any of them to the instance, so `error.code`/`error.preDialRefusal` (which
@@ -698,10 +698,11 @@ describe('runV2Turn integration', () => {
 
     await runV2Turn('primary');
 
-    // complete_task ends the passes; the person still waiting gets the required reply, whose tool call never runs.
+    // complete_task ends the passes; the person still waiting gets the required reply, which wrote no words, so its
+    // tool call runs and ends the turn again.
     expect(callModelSpy).toHaveBeenCalledTimes(2);
     expect(callModelSpy.mock.calls[1][0].forceReply).toBe(true);
-    expect(executeToolSpy).toHaveBeenCalledTimes(1);
+    expect(executeToolSpy).toHaveBeenCalledTimes(2);
   });
 
   it('PRESERVATION #3: image_create exits the loop (fire-and-forget)', async () => {
@@ -1080,8 +1081,10 @@ describe('runV2Turn integration', () => {
     await runV2Turn('primary');
 
     // Four passes (the nudge resets the counter so the post-nudge sequence repeats): iter 2 nudges, iter 4
-    // breaks with NO_RESULTS. The person still waiting then gets the required reply: a fifth call.
+    // breaks with NO_RESULTS. The person still waiting then gets the required reply: a fifth call, whose search runs,
+    // comes back empty and ends the turn with no second card.
     expect(modelCallCount).toBe(5);
+    expect(executeToolSpy).toHaveBeenCalledTimes(5);
 
     const noResultsErrors = (getBroadcastEventsByType('chat:error') as Array<{ code?: string }>).filter(
       (e) => e.code === 'NO_RESULTS',
@@ -1185,8 +1188,8 @@ describe('runV2Turn integration', () => {
 
     await runV2Turn('primary');
 
-    // The empty call and its silent retry, then the turn ends.
-    expect(callModelSpy).toHaveBeenCalledTimes(2);
+    // Silence is an allowed answer here: the empty call ends the turn, with no silent retry.
+    expect(callModelSpy).toHaveBeenCalledTimes(1);
     expect(getBroadcastEventsByType('chat:error')).toHaveLength(0);
     // The peer flag reached the required-reply check and finalize: no forced call, the request closed, no card.
     expect(callModelSpy.mock.calls.some((c) => c[0].forceReply === true)).toBe(false);
@@ -1327,7 +1330,7 @@ describe('runV2Turn integration', () => {
     // table). For vision_mismatch the body explains the model can't see
     // images and points to Settings.
     const sysMsgs = mockDb.current!
-      .prepare("SELECT content FROM messages WHERE agent_id = 'primary' AND role = 'system' ORDER BY rowid DESC LIMIT 1")
+      .prepare("SELECT content FROM messages WHERE agent_id = 'primary' AND origin_intent = 'agent_notice' ORDER BY rowid DESC LIMIT 1")
       .all() as Array<{ content: string }>;
     expect(sysMsgs).toHaveLength(1);
     expect(sysMsgs[0].content).toMatch(/can't see images|cannot see images/i);
@@ -1356,7 +1359,7 @@ describe('runV2Turn integration', () => {
     expect(pendingWakeups.has('primary')).toBe(true);
 
     const sysMsgs = mockDb.current!
-      .prepare("SELECT content FROM messages WHERE agent_id = 'primary' AND role = 'system' ORDER BY rowid DESC LIMIT 1")
+      .prepare("SELECT content FROM messages WHERE agent_id = 'primary' AND origin_intent = 'agent_notice' ORDER BY rowid DESC LIMIT 1")
       .all() as Array<{ content: string }>;
     expect(sysMsgs).toHaveLength(1);
     // Either the tool_format_rejected or tool_args_schema_mismatch template
@@ -1408,7 +1411,7 @@ describe('runV2Turn integration', () => {
 
     // Give-up note persisted before the injury cascade.
     const sysMsgs = mockDb.current!
-      .prepare("SELECT content FROM messages WHERE agent_id = 'primary' AND role = 'system' ORDER BY rowid ASC")
+      .prepare("SELECT content FROM messages WHERE agent_id = 'primary' AND origin_intent = 'agent_notice' ORDER BY rowid ASC")
       .all() as Array<{ content: string }>;
     const giveUp = sysMsgs.find((m) =>
       /(tried this recovery|approach and it keeps failing|Healer is being notified)/i.test(m.content),
@@ -2086,11 +2089,11 @@ describe('runV2Turn integration', () => {
     await runV2Turn('primary');
 
     const sysMsgs = mockDb.current!
-      .prepare("SELECT content FROM messages WHERE agent_id = 'primary' AND role = 'system' ORDER BY rowid DESC LIMIT 1")
+      .prepare("SELECT content FROM messages WHERE agent_id = 'primary' AND origin_intent = 'agent_notice' ORDER BY rowid DESC LIMIT 1")
       .all() as Array<{ content: string }>;
     expect(sysMsgs).toHaveLength(1);
-    // The unclassified-error note tells the agent to apologize and end cleanly.
-    expect(sysMsgs[0].content).toMatch(/unexpected error|Apologize|Healer/i);
+    // The unclassified-error note tells the agent its request is still waiting.
+    expect(sysMsgs[0].content).toMatch(/could not sort out|still waiting/i);
     // No JSON or stack-trace material in the agent-facing note either.
     expect(sysMsgs[0].content).not.toMatch(/[{}]/);
   });
@@ -2260,7 +2263,7 @@ describe('runV2Turn integration', () => {
 
     // System note explains output budget exhaustion.
     const sysMsgs = mockDb.current!
-      .prepare("SELECT content FROM messages WHERE agent_id = 'primary' AND role = 'system' ORDER BY rowid DESC LIMIT 1")
+      .prepare("SELECT content FROM messages WHERE agent_id = 'primary' AND origin_intent = 'agent_notice' ORDER BY rowid DESC LIMIT 1")
       .all() as Array<{ content: string }>;
     expect(sysMsgs).toHaveLength(1);
     expect(sysMsgs[0].content).toMatch(/output token limit/i);
@@ -3268,7 +3271,7 @@ describe('PHASE-6 CUT 3: the turn-time budget auto-continues (compacting only wh
     // minutes (tracker #10). OR-LONG-JOBS makes the park invisible housekeeping. The model's
     // half is the task list (half 2 went with its section in v3.3.3); the operator's half is the log line. Both arms —
     // rebuilt history or not — are driven here and both leave no row.
-    checkAndCompactSpy.mockResolvedValueOnce({ leafCreated: 1, condensedCreated: 0, tokensReclaimed: 4000 });
+    checkAndCompactSpy.mockResolvedValueOnce({ leafCreated: 1, tokensReclaimed: 4000 });
     await runAcrossTheBudget();
     const sysOf = (): unknown[] => mockDb.current!
       .prepare("SELECT content FROM messages WHERE agent_id = 'primary' AND role = 'system'").all();
@@ -4055,18 +4058,19 @@ describe('a stood-down request comes back when the person writes again, through 
   });
 });
 
-// The owner's long job, the model making only tool calls: the start-line hint is ignored, the next pass's calls are held
-// once so the line is written first, and the same calls then run; nothing is held twice.
+// The owner's long job, the model making only tool calls past 30 seconds: the start-line hint is ignored, the next
+// pass's calls are held once so the line is written first, and the same calls then run; nothing is held twice.
 describe('a start line comes when the hint is ignored', () => {
   it('one held pass, then the line, then the held calls run once', async () => {
     const step = (ids: string[], content = '') => ({
       content, inputTokens: 100, outputTokens: 5, stopReason: 'tool_use',
-      toolCalls: ids.map((id) => (id === 'open'
-        ? { id, name: 'work_open', arguments: { kind: 'project', title: 'Rename the archive' } }
-        : { id, name: 'file_read', arguments: { path: `/tmp/archive/${id}.txt` } })) as ToolCall[],
+      toolCalls: ids.map((id) => ({ id, name: 'file_read', arguments: { path: `/tmp/archive/${id}.txt` } })) as ToolCall[],
     });
+    const real = Date.now.bind(Date);
+    let offset = 0;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => real() + offset);
     callModelSpy
-      .mockResolvedValueOnce(step(['open']))
+      .mockImplementationOnce(async () => { offset += 31_000; return step(['first']); })
       .mockResolvedValueOnce(step(['a']))
       .mockResolvedValueOnce(step(['b']))
       .mockResolvedValueOnce(step(['b'], 'On it, renaming the archive now.'))
@@ -4074,9 +4078,9 @@ describe('a start line comes when the hint is ignored', () => {
       .mockResolvedValue({ content: 'All renamed.', toolCalls: [], inputTokens: 100, outputTokens: 5, stopReason: 'end_turn' });
     executeToolSpy.mockImplementation(async (_agent: string, tc: ToolCall) => ({ toolCallId: tc.id, name: tc.name, content: `read ${tc.id}`, isError: false }));
 
-    await runV2Turn('primary');
+    try { await runV2Turn('primary'); } finally { clock.mockRestore(); }
 
-    expect(executeToolSpy.mock.calls.map((c) => (c[1] as ToolCall).id)).toEqual(['open', 'a', 'b', 'c']);
+    expect(executeToolSpy.mock.calls.map((c) => (c[1] as ToolCall).id)).toEqual(['first', 'a', 'b', 'c']);
     const db = mockDb.current!;
     expect(db.prepare("SELECT COUNT(*) AS n FROM messages WHERE role = 'tool' AND content LIKE '%[Engine: nothing ran]%'").get()).toEqual({ n: 1 });
     expect(db.prepare("SELECT content FROM messages WHERE role = 'assistant' AND origin_intent = ?").all(START_ACK_ORIGIN_INTENT))

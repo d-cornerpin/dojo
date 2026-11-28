@@ -26,13 +26,13 @@ const fresh = (): AgentTurnState => initState({
 });
 const turnEnds = (state: AgentTurnState, bag: { retryAt?: number; abortHandBack?: boolean } = {}): Promise<void> =>
   finalizeTurnRecord(state, {
-    agentId: AGENT, turnNumber: TURN, db: testDb(), chosenConvKey: null, chosenConversationId: null, lastAssembledAtIso: null,
+    agentId: AGENT, turnNumber: TURN, db: testDb(), chosenConvKey: null, chosenConversationId: null,
     terminalAnswerRowId: null, triggerWorkId: null, toolPhaseEndedByRepeats: false,
     counterparty: { kind: 'user', name: 'the engine', relation: 'engine', channel: 'engine', senderId: null, threadId: null, senderIsAgent: false },
     isA2ATurn: false, isEngineTurn: true, turnStartedAt: '2030-01-01 00:00:00', inboundChannel: 'dashboard', inboundContext: null,
     reArmIfStrandedNoAnswer: () => {}, stopStatusHeartbeat: () => {},
     claimedEngineEvent: { rowid, turnNumber: TURN },
-    turnCtx: { agentId: AGENT, root: null, retryAt: bag.retryAt ?? null, abortHandBack: bag.abortHandBack ?? false, lastAssembledAtIso: null },
+    turnCtx: { agentId: AGENT, root: null, retryAt: bag.retryAt ?? null, abortHandBack: bag.abortHandBack ?? false },
   } as unknown as TeardownContext);
 const event = (): { served: number | null; swept: number | null; attempts: number; due: number | null } =>
   testDb().prepare('SELECT served_by_turn AS served, swept_at AS swept, delivery_attempts AS attempts, next_attempt_at AS due FROM messages WHERE seq = ?')

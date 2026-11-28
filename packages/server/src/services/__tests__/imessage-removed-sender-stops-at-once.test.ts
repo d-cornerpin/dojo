@@ -31,8 +31,9 @@ const chatPath = path.join(homeDir(), 'Library', 'Messages', 'chat.db');
 const rec = (address: string, primary: boolean) => ({ address, name: address, is_primary: primary, sharing_level: 'full' });
 const setList = (list: unknown[]) =>
   getDb().prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('imessage_approved_senders', ?)").run(JSON.stringify(list));
-const stored = (needle: string): boolean =>
-  getDb().prepare('SELECT 1 FROM messages WHERE content LIKE ? LIMIT 1').get(`%${needle}%`) !== undefined;
+// Delivered: stored as the sender's own message. A text from someone not approved is only recorded as a notice.
+const delivered = (needle: string): boolean =>
+  getDb().prepare('SELECT 1 FROM messages WHERE content LIKE ? AND authorized = 1 LIMIT 1').get(`%${needle}%`) !== undefined;
 async function until(cond: () => boolean, ms: number): Promise<void> {
   const end = Date.now() + ms;
   while (!cond() && Date.now() < end) await new Promise((r) => setTimeout(r, 25));
@@ -77,9 +78,9 @@ describe('a sender removed from the approved list stops reaching the agent', () 
     reloadApprovedSenders();
     addText(101, 1, 'text-from-removed-sender');
     addText(102, 2, 'text-from-kept-sender');
-    await until(() => stored('text-from-kept-sender'), 8000);
-    expect(stored('text-from-kept-sender')).toBe(true);
-    expect(stored('text-from-removed-sender')).toBe(false);
+    await until(() => delivered('text-from-kept-sender'), 8000);
+    expect(delivered('text-from-kept-sender')).toBe(true);
+    expect(delivered('text-from-removed-sender')).toBe(false);
   }, 15000);
 
   it('removing the last sender: the next text from them is not delivered', async () => {
@@ -87,7 +88,7 @@ describe('a sender removed from the approved list stops reaching the agent', () 
     reloadApprovedSenders();
     addText(103, 2, 'text-after-last-sender-removed');
     await new Promise((r) => setTimeout(r, 6500)); // longer than one poll interval
-    expect(stored('text-after-last-sender-removed')).toBe(false);
+    expect(delivered('text-after-last-sender-removed')).toBe(false);
   }, 15000);
 
   it('texts sent while a person was not approved are never delivered later, when someone is approved again', async () => {
@@ -95,9 +96,9 @@ describe('a sender removed from the approved list stops reaching the agent', () 
     setList([rec(A, true), rec(B, false)]);
     reloadApprovedSenders();
     addText(104, 1, 'text-after-approved-again');
-    await until(() => stored('text-after-approved-again'), 8000);
-    expect(stored('text-after-approved-again')).toBe(true);
-    expect(stored('text-from-removed-sender')).toBe(false);
-    expect(stored('text-after-last-sender-removed')).toBe(false);
+    await until(() => delivered('text-after-approved-again'), 8000);
+    expect(delivered('text-after-approved-again')).toBe(true);
+    expect(delivered('text-from-removed-sender')).toBe(false);
+    expect(delivered('text-after-last-sender-removed')).toBe(false);
   }, 20000);
 });

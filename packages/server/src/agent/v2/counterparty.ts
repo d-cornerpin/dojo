@@ -6,12 +6,8 @@ import { deriveOrigin, legacyOriginInputs, FINAL_REPLY_SQL, type Channel, type R
 import { getOwnerName } from '../../config/platform.js';
 import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
-import {
-  createdAtText,
-  rehomeUndeliveredCreatedAt,
-  sweepByReferent,
-  sweepByRowid,
-} from '../../memory/message-store.js';
+import { rehomeUndeliveredCreatedAt, sweepByReferent, sweepByRowid } from '../../memory/message-store.js';
+import { createdAtText } from '../../memory/store.js';
 import { conversationIdentityOf, type ConversationIdentity } from '../../memory/conversations.js';
 import { ENGINE_RIDER_INTENTS_SQL } from './engine-riders.js';
 import { abandonedBySql, askIdForMessage, jobOfPieceSql } from '../../work/store.js';
@@ -154,10 +150,10 @@ export function askRoot(agentId: string, messageId: string): { row: WaitingConve
   return { row: r, key: conversationKey(o.channel, o.senderId, o.senderName, o.threadId), owner: o.relation === 'owner', state: r.state };
 }
 
-/** THE ASSEMBLED-CONTEXT SET: asks in front of the model when this turn replied; later siblings
- *  are absent and get their own turn. Reports only: settlement decides, closes and stamps. */
+/** THE ASSEMBLED-CONTEXT SET: asks in front of the model when this turn replied, rows at or below its
+ *  pick-up seq; later rows get their own turn. Reports only: settlement decides, closes and stamps. */
 export function assembledContextAsks(
-  agentId: string, convKey: string, assembledAtIso: string,
+  agentId: string, convKey: string, pickupSeq: number,
 ): Array<{ workId: string; rowid: number }> {
   const db = getDb();
   const sessionStart = sessionStartOf(agentId);
@@ -165,8 +161,8 @@ export function assembledContextAsks(
     `SELECT ${WAITING_COLS}
        FROM ${WAITING_HUMAN_CANDIDATE_FROM}
       WHERE ${WAITING_HUMAN_CANDIDATE_WHERE}
-        AND m.created_at <= (unixepoch(@assembledAt) * 1000)`,
-  ).all({ agentId, sessionStart, assembledAt: assembledAtIso }) as Array<WaitingConversation['latest']>;
+        AND m.seq <= @pickupSeq`,
+  ).all({ agentId, sessionStart, pickupSeq }) as Array<WaitingConversation['latest']>;
   const set: Array<{ workId: string; rowid: number }> = [];
   for (const r of rows) {
     const o = originOfCandidate(r);
@@ -177,26 +173,23 @@ export function assembledContextAsks(
   return set;
 }
 
-/** Authorized-human rows of THIS turn's conversation that arrived after the turn start and were
- *  pulled into the answered context, yet may never have been addressed. Reports only. */
+/** Authorized-human rows of THIS turn's conversation written after its pick-up: never in its view,
+ *  each owed its own turn. Reports only. */
 export function getOwedMidTurnArrivals(
   agentId: string,
   convKey: string,
-  turnStartedAt: string,
-  assembledAtIso: string,
+  pickupSeq: number,
   // `id` rides out with the row: quoted prose is otherwise the only trace, and no predicate reads it.
 ): Array<{ rowid: number; id: string; content: string }> {
   const db = getDb();
   const sessionStart = sessionStartOf(agentId);
-  // Same window as `assembledContextAsks`, plus the strict start bound so only mid-turn arrivals qualify.
   const rows = db.prepare(
     `SELECT ${WAITING_COLS}
        FROM ${WAITING_HUMAN_CANDIDATE_FROM}
       WHERE ${WAITING_HUMAN_CANDIDATE_WHERE}
-        AND m.created_at > (unixepoch(@turnStartedAt) * 1000)
-        AND m.created_at <= (unixepoch(@assembledAt) * 1000)
-      ORDER BY m.created_at ASC, m.seq ASC`,
-  ).all({ agentId, sessionStart, turnStartedAt, assembledAt: assembledAtIso }) as Array<WaitingConversation['latest']>;
+        AND m.seq > @pickupSeq
+      ORDER BY m.seq ASC`,
+  ).all({ agentId, sessionStart, pickupSeq }) as Array<WaitingConversation['latest']>;
   const owed: Array<{ rowid: number; id: string; content: string }> = [];
   for (const r of rows) {
     const o = originOfCandidate(r);
@@ -217,11 +210,14 @@ export const ENGINE_EVENT_BACKOFF_MINUTES = [1, 5, 15, 30, 60];
 
 // Deliverable engine events only: a RIDER never delivers, so it never expires loudly
 // (see `engine-riders.ts`); `served_by_turn IS NULL` is the real serve edge. A Stop ends every queued
-// self-wake made before it; one rooted in a person's request or a run they scheduled still stands.
+// self-wake made before it; one rooted in a person's request, a run they scheduled, or a task opened during or
+// after the stopped turn (a new arrival) still stands.
 const DELIVERABLE_ENGINE_EVENT_WHERE =
   `role = 'user' AND lane = 'events' AND served_by_turn IS NULL
    AND swept_at IS NULL
-   AND (root_kind IN ('ask', 'occurrence') OR created_at >= COALESCE((SELECT (MAX(unixepoch(t.ended_at)) + 1) * 1000 FROM turns t WHERE t.agent_id = messages.agent_id AND t.exit_reason = 'stop'), 0))
+   AND (root_kind IN ('ask', 'occurrence') OR created_at >= COALESCE((SELECT (MAX(unixepoch(t.ended_at)) + 1) * 1000 FROM turns t WHERE t.agent_id = messages.agent_id AND t.exit_reason = 'stop'), 0)
+        OR (root_kind = 'task' AND (SELECT opened_at FROM work w WHERE w.id = messages.root_id) >= (SELECT unixepoch(t.started_at) * 1000 FROM turns t
+              WHERE t.agent_id = messages.agent_id AND t.exit_reason = 'stop' ORDER BY t.ended_at DESC LIMIT 1)))
    AND (origin_intent IS NULL OR origin_intent NOT IN ${ENGINE_RIDER_INTENTS_SQL})`;
 
 // Engine events have ONE home (`messages`, `lane='events'`): every lifecycle mutation hits it.
@@ -260,11 +256,14 @@ function retireOneEngineEvent(
 }
 
 type EventReferent = { run_id: string | null; task_id: string | null; origin_intent: string | null; root_kind: string | null; root_id: string | null };
-/** A run's prompt is spent by its run, or by its task ending or pausing, never by the task's hand-in. */
-const spentReferent = (ev: EventReferent): ReturnType<typeof spentRun> => {
+/** A run's prompt is spent by its run, or by its task ending or pausing, never by the hand-in; a decide note (task root, no task_id) once its task is not handed in. */
+function spentReferent(ev: EventReferent): ReturnType<typeof spentRun> {
   const task = ev.task_id ? spentTask(ev.task_id) : null;
-  return (ev.run_id ? spentRun(ev.run_id) : null) ?? (ev.run_id && task?.reason === 'task_handed_in' ? null : task) ?? spentWakeAsk(ev);
-};
+  const spent = (ev.run_id ? spentRun(ev.run_id) : null) ?? (ev.run_id && task?.reason === 'task_handed_in' ? null : task) ?? spentWakeAsk(ev);
+  if (spent || ev.task_id || ev.root_kind !== 'task' || !ev.root_id) return spent;
+  const decide = spentTask(ev.root_id);
+  return decide?.reason === 'task_handed_in' ? null : decide ?? { reason: 'task_decided', state: 'nothing left to decide' };
+}
 
 export function retireSpentEngineEvents(agentId: string): number {
   let retired = 0;
@@ -272,9 +271,9 @@ export function retireSpentEngineEvents(agentId: string): number {
     const db = getDb();
     const candidates = db.prepare(
       `SELECT seq AS rowid, task_id, run_id, origin_intent, root_kind, root_id, ${createdAtText()} FROM messages
-         WHERE agent_id = @agentId AND ${DELIVERABLE_ENGINE_EVENT_WHERE} AND (task_id IS NOT NULL OR run_id IS NOT NULL OR (origin_intent = 'a2a_request' AND root_kind = 'ask'))
+         WHERE agent_id = @agentId AND ${DELIVERABLE_ENGINE_EVENT_WHERE} AND (task_id IS NOT NULL OR run_id IS NOT NULL OR root_kind = 'task' OR (origin_intent = 'a2a_request' AND root_kind = 'ask'))
        LIMIT 50`,
-    ).all({ agentId }) as Array<{ rowid: number; task_id: string | null; run_id: string | null; origin_intent: string | null; root_kind: string | null; root_id: string | null; created_at: string }>;
+    ).all({ agentId }) as Array<EventReferent & { rowid: number; created_at: string }>;
     for (const ev of candidates) {
       const spent = spentReferent(ev);
       if (spent && retireOneEngineEvent(ev.rowid, spent.reason, {

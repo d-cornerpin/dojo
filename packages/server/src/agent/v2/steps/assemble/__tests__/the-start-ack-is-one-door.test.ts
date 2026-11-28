@@ -30,12 +30,10 @@ vi.mock('../../../../../memory/message-store.js', async (importOriginal) => ({
 }));
 const emptyStmt = { all: () => [], get: () => undefined, run: () => ({ changes: 0 }) };
 vi.mock('../../../../../db/connection.js', () => ({ getDb: () => ({ prepare: () => emptyStmt }) }));
-vi.mock('../../../classifiers/inbound-routing.js', () => ({ inboundIsWork: async () => true }));
 
 import { advance, initState, type AgentTurnState } from '../../../state.js';
 import { runSteerCheckpoint } from '../steer-checkpoint.js';
 import { START_ACK_STEER_TEXT } from '../start-ack-door.js';
-import { detectMultistepAndScaffold } from '../multistep-detection.js';
 import { FXID } from '../../../../../../../../deploy/checks/fixture-vocabulary.mjs';
 const AGENT = FXID.n4;
 
@@ -44,7 +42,6 @@ type Bag = Record<string, unknown>;
 const bag = (over: Bag = {}): Bag => ({
   startAckTimer: {},   // a person waits on the turn
   startAckSteerRequested: false,
-  startAckSteerArmedThisTurn: false,
   startAckSteersInjected: 0,
   startAckSteerInjectedAtLoop: 0,
   ...over,
@@ -85,7 +82,6 @@ beforeEach(() => { vi.clearAllMocks(); });
 describe('§2 the checkpoint opener still arms exactly as it did', () => {
   it('a REQUESTED steer arms loop-synchronously and records which loop it rode', () => {
     const { state, turnCtx } = runCheckpoint({ turnCtx: bag({ startAckSteerRequested: true }), loopCount: 4 });
-    expect(turnCtx.startAckSteerArmedThisTurn).toBe(true);
     expect(turnCtx.startAckSteersInjected).toBe(1);
     expect(turnCtx.startAckSteerInjectedAtLoop).toBe(4);
     expect(fired(state).map((e) => e.floor)).toEqual(['start-ack']);
@@ -96,7 +92,7 @@ describe('§2 the checkpoint opener still arms exactly as it did', () => {
     const { state, turnCtx } = runCheckpoint({
       turnCtx: bag({ startAckSteerRequested: true }), delivered: true,
     });
-    expect(turnCtx.startAckSteerArmedThisTurn).toBe(false);
+    expect(turnCtx.startAckSteersInjected).toBe(0);
     expect(fired(state)).toEqual([]);
   });
 
@@ -104,7 +100,7 @@ describe('§2 the checkpoint opener still arms exactly as it did', () => {
     const { state, turnCtx } = runCheckpoint({
       turnCtx: bag({ startAckSteerRequested: true }), replied: true,
     });
-    expect(turnCtx.startAckSteerArmedThisTurn).toBe(false);
+    expect(turnCtx.startAckSteersInjected).toBe(0);
     expect(fired(state)).toEqual([]);
   });
 
@@ -116,7 +112,7 @@ describe('§2 the checkpoint opener still arms exactly as it did', () => {
 
   it('no request, no steer — the door does not open itself', () => {
     const { state, turnCtx } = runCheckpoint();
-    expect(turnCtx.startAckSteerArmedThisTurn).toBe(false);
+    expect(turnCtx.startAckSteersInjected).toBe(0);
     expect(fired(state)).toEqual([]);
   });
 });
@@ -156,21 +152,3 @@ describe('§3 the hold is rung 2 of the same ladder, and it stops at two', () =>
   });
 });
 
-describe('the work opener says the start line once', () => {
-  it('on the first loop only, once per turn, and not when one was already delivered', async () => {
-    const opened = async (turnCtx: Bag, loopCount: number, delivered = false): Promise<string[]> => (await detectMultistepAndScaffold(
-      advance(initState({ agentId: AGENT } as Parameters<typeof initState>[0]), { loopCount }), {
-        agentId: AGENT, turnNumber: 9, turnCtx: turnCtx as never, db: {} as never,
-        counterparty: {
-          kind: 'user', name: 'Owner Example', relation: 'owner', channel: 'dashboard', senderId: null, threadId: null,
-        } as never,
-        counterpartyIsAgentSender: false, lastUserMessageContent: 'Book the flights for Friday.',
-        engineStartAckDeliveredThisTurn: delivered, staleTaskWindowMinutes: 45,
-      })).steerQueue.pending.map((e) => e.floor);
-    expect(await opened(bag(), 2)).toEqual([]);
-    const turnCtx = bag();
-    expect(await opened(turnCtx, 1)).toEqual(['start-ack']);
-    expect(await opened(turnCtx, 1)).toEqual([]);
-    expect(await opened(bag(), 1, true)).toEqual([]);
-  });
-});

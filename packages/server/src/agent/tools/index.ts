@@ -6,7 +6,7 @@
 //   5. The schema boundary: AFTER refusals (a refused call answers "permission
 //      denied"), BEFORE dispatch (no handler sees a shape it could crash on).
 //   6. Dispatch: the handler table, else "unknown tool".
-//   7. The tail: fence, admission, unknown-args warning, audit, for every tool's result;
+//   7. The tail: secret blanking, fence, admission, unknown-args warning, audit, for every tool's result;
 //      handlers must not return early (a context-budget guarantee rides it).
 
 
@@ -23,7 +23,8 @@ import { workOperation } from '../../tools/work-verbs.js';
 import { withOutboundAsyncIfAbsent, outboundIntentForTool } from '../v2/outbound.js';
 import { resolveAgentRef, resolveGroupRef } from '../tool-helpers.js';
 import { gatesForCall } from './gates.js';
-import { redactDeclaredSecretArgs } from '../../credentials/secret-fields.js';
+import { fillCredentialNames, redactDeclaredSecretArgs } from '../../credentials/secret-fields.js';
+import { redactText } from '../../inspect/redact.js';
 import { validateToolArgs } from './validate-args.js';
 import { toolDefinitions, toolDefinitionsByName, isBoundaryValidated, getAllToolDefinitions } from './definitions.js';
 import { getFilteredTools, getAgentDenySet } from './surface.js';
@@ -241,10 +242,18 @@ async function executeToolInner(agentId: string, toolCall: ToolCall): Promise<To
     // definitions, so a name with no handler is unknown. The tail applies to every result.
     const handler = handlerFor(dispatchKey);
     if (handler) {
-      const outcome = await handler({ agentId, name, args, callId: id, toolCall });
-      content = outcome.content;
-      isError = outcome.isError;
-      if (outcome.errorCode) errorCode = outcome.errorCode;
+      // A saved login named in the args is filled in only now, after the log line and every gate.
+      const filled = fillCredentialNames(agentId, name, args);
+      if (filled.missing) {
+        content = `No saved login "${filled.missing.service}" has a field "${filled.missing.field}". credential_list shows the saved logins, and credential_get gives their names. Nothing was run.`;
+        isError = true;
+        errorCode = 'INVALID_ARGS';
+      } else {
+        const outcome = await handler({ agentId, name, args: filled.args, callId: id, toolCall });
+        content = outcome.content;
+        isError = outcome.isError;
+        if (outcome.errorCode) errorCode = outcome.errorCode;
+      }
     } else {
       // The SAME classified truth as the load_tool_docs path: `unknown`, or `exists_not_allowed`.
       const allowedToolNames = new Set(getFilteredTools(agentId).map(t => t.name));
@@ -261,9 +270,10 @@ async function executeToolInner(agentId: string, toolCall: ToolCall): Promise<To
     auditLog(agentId, 'tool_call', name, 'error', content);
   }
 
+  // A secret in any result is blanked here, before the agent, the store or the live frame sees it.
   // Admission: a result longer than its view is kept WHOLE and the agent sees its pointer.
   // The other-people's-text fence applies HERE, before admission, so a whole is stored fenced.
-  content = fenceOutsideSpan(name, args, content, toolCall);
+  content = fenceOutsideSpan(name, args, redactText(content, [agentId]), toolCall);
   const admitted = admitToolResult(name, id, content, isError);
   content = admitted.content;
   const keptWhole = admitted.keptWhole;

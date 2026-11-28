@@ -105,7 +105,7 @@ export function isBoundaryValidated(name: string): boolean {
 export const toolDefinitions: ToolDefinition[] = [
   {
     name: 'approve_destructive_action',
-    description: 'Decide a destructive-action approval request (primary agent only). The engine holds non-primary agents\' destructive tool calls (file deletion, destructive shell commands) and sends you a request with a token. Approve only when the action clearly serves the assigned work; use your judgment about checking with the owner first. Approval is one-shot and expires in 60 minutes.',
+    description: 'Decide a destructive-action approval request (primary agent only). The engine holds non-primary agents\' destructive tool calls (such as file deletion, destructive shell commands, writes to login-key files, and deletes of Outlook mail, Drive and OneDrive files, calendar entries and saved logins) and sends you a request with a token. Approve only when the action clearly serves the assigned work; use your judgment about checking with the owner first. Approval is one-shot and expires in 60 minutes.',
     effects: [],
     input_schema: {
       type: 'object',
@@ -698,7 +698,7 @@ export const toolDefinitions: ToolDefinition[] = [
         },
         permissions: {
           type: 'object',
-          description: 'Optional permission manifest overrides for the sub-agent',
+          description: 'Folders the helper may read and write. By default it reaches only /tmp and its own uploads folder. Name the folders the job needs: {"file_read": ["~/projects/trip/**", "/tmp/**"], "file_write": ["~/projects/trip/**"]}. A field you name replaces its default; the others keep it. Other fields (exec_allow, network_domains, ...) as in update_agent.',
         },
         tools: {
           type: 'object',
@@ -718,12 +718,13 @@ export const toolDefinitions: ToolDefinition[] = [
         },
         grants: {
           type: 'object',
-          description: 'What this sub-agent may REACH beyond its own files. Every new agent starts MOST RESTRICTIVE (files, its scratchpad, and the verbs it needs to report to you and finish), so name here only what the job actually needs. YOU CAN ONLY GRANT WHAT YOU HOLD: anything beyond your own access is refused, named, and written to the audit log. All four sections are optional; use update_agent to widen or narrow later.',
+          description: 'What this sub-agent may REACH beyond its own files. Every new agent starts MOST RESTRICTIVE (file tools in /tmp and its uploads folder, and the verbs it needs to report to you and finish), so name here only what the job actually needs. YOU CAN ONLY GRANT WHAT YOU HOLD: anything beyond your own access is refused, named, and written to the audit log. All five sections are optional; use update_agent to widen or narrow later.',
           properties: {
             tools: { type: 'object', description: 'Tool access by category: {"categories": ["Web", "Gmail", ...]} or {"categories": "*"}, using the labels from your tool index. tools.add (named tools appended to an allow list) does nothing here: a new agent has no allow list (it is unrestricted), and add never narrows or creates one.' },
             integrations: { type: 'object', description: 'Connected services: {"plaud": bool, "credentials": ["service_name", ...] or "*", "google": {"agent": "none"|"read"|"full", "user": same}, "microsoft": same as google}. agent and user are the two connected account slots (the work/personal split).' },
             channels: { type: 'object', description: 'Reaching humans: {"master": bool, "imessage"/"sms"/"voice"/"email"/"teams": "none"|"owner" (the owner only)|"all" (any approved contact)}. master is "allowed to talk to humans at all" — every per-channel value is inert without it, and ONLY the primary agent may set it.' },
             techniques: { type: 'array', items: { type: 'string' }, description: 'Technique IDs this agent may run, or "*" for every published technique. A technique it does not hold is not advertised in its index, is never auto-injected when its ask matches, and is refused at use_technique. Default: none.' },
+            household: { type: 'boolean', description: 'true lets this agent read the household memories (the main agent\'s and the Dreamer\'s); it can never change them. ONLY the primary agent may set it.' },
           },
         },
         timeout_minutes: {
@@ -1016,7 +1017,7 @@ export const toolDefinitions: ToolDefinition[] = [
         },
         allow_duplicate: {
           type: 'boolean',
-          description: 'Set true to bypass the near-duplicate guard. The engine refuses creation if you already opened a similarly-titled project in the last 60 minutes (task: 5 minutes) — it catches the post-compaction "I forgot I already opened this" failure mode and runaway loops where an error causes duplicates instead of recovery. Only override when the new work is genuinely unrelated work that happens to share keywords.',
+          description: 'Set true to pass the duplicate guard. The engine refuses a task with the exact title you opened for the same agent in the last 5 minutes, a task for a request another agent already holds as a task, and a second live repeating schedule with the same cadence and deliverable. It has no check for a similar project. Only override when the new work is genuinely separate.',
         },
       },
       required: [],
@@ -1202,7 +1203,7 @@ export const toolDefinitions: ToolDefinition[] = [
     input_schema: {
       type: 'object',
       properties: {
-        category: { type: 'string', description: 'Category code (e.g., STUCK_AGENT, ORPHANED_TASK)' },
+        category: { type: 'string', description: 'Category code (e.g., AGENT_ERROR, AGENT_PAUSED)' },
         description: { type: 'string', description: 'What was done, in plain language' },
         agent_id: { type: 'string', description: 'Which agent was affected (if applicable)' },
         result: { type: 'string', enum: ['success', 'failed', 'partial'], description: 'Outcome of the fix' },
@@ -1229,7 +1230,7 @@ export const toolDefinitions: ToolDefinition[] = [
         severity: { type: 'string', enum: ['critical', 'warning', 'info'], description: 'How urgent is this?' },
         category: { type: 'string', description: 'Category (model_switch, config_change, permission_grant, etc.)' },
         agent_id: { type: 'string', description: 'Which agent this concerns (if applicable). Required if the proposal targets a specific agent. This is how the stale-proposal sweep knows the proposal is still relevant, so always include it when the fix is about one agent.' },
-        diagnostic_code: { type: 'string', description: 'The diagnostic CODE of the anomaly this proposal addresses, exactly as it appears in the diagnostic (e.g. AGENT_PAUSED, TRACKER_STALE, STUCK_AGENT, BUDGET_HIGH). Supply it when the fix responds to a specific diagnostic finding. It is how a future cycle knows the underlying issue has (or has not) cleared, without it, and without an agent_id, the proposal can only be closed by an age cap. If you leave it blank but set agent_id, the engine will fill it from the current diagnostic when it can.' },
+        diagnostic_code: { type: 'string', description: 'The diagnostic CODE of the anomaly this proposal addresses, exactly as it appears in the diagnostic (e.g. AGENT_PAUSED, TRACKER_STALE, AGENT_ERROR, BUDGET_HIGH). Supply it when the fix responds to a specific diagnostic finding. It is how a future cycle knows the underlying issue has (or has not) cleared, without it, and without an agent_id, the proposal can only be closed by an age cap. If you leave it blank but set agent_id, the engine will fill it from the current diagnostic when it can.' },
       },
       required: ['title', 'description', 'proposed_fix', 'evidence', 'confidence', 'severity', 'category'],
     },
@@ -1786,7 +1787,7 @@ export const toolDefinitions: ToolDefinition[] = [
   // ── Audio Transcription Tool ──
   {
     name: 'transcribe_audio',
-    description: 'Convert speech in an audio file to text. Pass ONE of: attachment_id (the fileId from a recent chat attachment, preferred when the user just shared the file), path (an absolute local path inside ~/.dojo/uploads/), or url (https only). Common input formats: mp3, wav, m4a, opus, webm, ogg, aac. Returns the transcribed text inline (no new attachment is created). The platform posts a short acknowledgment automatically; you do not need to announce that you are transcribing.',
+    description: 'Convert speech in an audio file to text. Pass ONE of: attachment_id (the fileId from a recent chat attachment, preferred when the user just shared the file), path (an absolute local path inside ~/.dojo/uploads/), or url (https only). Common input formats: mp3, wav, m4a, opus, webm, ogg, aac. Returns the transcribed text inline (no new attachment is created). The call posts nothing to the chat itself; the words come back to you as this tool\'s result.',
     // `attachment_id` names its file INDIRECTLY, so `via` declares the
     // indirection and the gate loop resolves it with the handler's own reader;
     // a stale id resolves to nothing, grants nothing. Every source is
@@ -1823,7 +1824,7 @@ export const toolDefinitions: ToolDefinition[] = [
   // ── Text-to-Speech Tool ──
   {
     name: 'tts_create',
-    description: 'Generate spoken audio from text, text-to-speech (TTS). The engine handles delivery, DO NOT write any user-facing text around this tool. When you call it, the engine posts a short acknowledgment immediately. ~2-10 s later the engine delivers the audio file directly to the chat with an inline player. Just call this tool and end your turn. Do NOT mention the TTS model or any internal system to the user. This tool reads text aloud verbatim, it does NOT compose music or sound effects.',
+    description: 'Generate spoken audio from text, text-to-speech (TTS). The call returns immediately and posts nothing itself: no acknowledgment and no caption. Write one short line to the person in your reply after the call; it is the only text that arrives with the audio. ~2-10 s later the engine delivers the audio file directly to the chat with an inline player. Call this tool once. Do NOT mention the TTS model or any internal system to the user. This tool reads text aloud verbatim, it does NOT compose music or sound effects.',
     // The audio bytes land in the shared generated-assets directory, are read
     // back, and are copied into the caller's uploads dir: all three legs declared.
     effects: [
@@ -1853,7 +1854,7 @@ export const toolDefinitions: ToolDefinition[] = [
   // ── Music Generation Tool ──
   {
     name: 'music_create',
-    description: 'Compose original music or a sound piece from a text description. This is NOT text-to-speech (use tts_create to read words aloud). music_create generates an instrumental/musical composition from a creative brief. The engine handles the ENTIRE flow: when you call it, the engine posts a brief acknowledgment to the user and returns immediately. ~10-40 s later when the track is ready, the engine posts the audio file directly to the chat with an inline player. You do NOT get a second turn, just call this tool once and end your turn. Do NOT call it again to check progress. Do NOT mention the music model or any internal system to the user.',
+    description: 'Compose original music or a sound piece from a text description. This is NOT text-to-speech (use tts_create to read words aloud). music_create generates an instrumental/musical composition from a creative brief. The call returns immediately and posts nothing itself: no acknowledgment and no caption. Write one short line to the person in your reply after the call; it is the only text that arrives with the track. ~10-40 s later when the track is ready, the engine posts the audio file directly to the chat with an inline player. You do NOT get a second turn; call this tool once. Do NOT call it again to check progress. Do NOT mention the music model or any internal system to the user.',
     // The track bytes land in the shared generated-assets directory, are read
     // back, and are copied into the caller's uploads dir: all three legs declared.
     effects: [
@@ -1879,7 +1880,7 @@ export const toolDefinitions: ToolDefinition[] = [
   // ── Video Generation Tool ──
   {
     name: 'video_create',
-    description: 'Generate a short video from a text description. Video generation is SLOW, it runs asynchronously in the background and usually takes 1 to 10 minutes. The engine handles the ENTIRE flow: when you call this tool it posts a brief acknowledgment to the user ("I\'ve started the video, I\'ll send it when it\'s ready") and returns immediately. When the video finishes, the engine posts it directly to the chat with an inline player, you do NOT get a second turn and you do NOT need to write anything. Just call this tool once and end your turn. Do NOT call it again to check progress, the user can watch progress via the indicator next to the chat input. Do NOT mention the video model or any internal system to the user.',
+    description: 'Generate a short video from a text description. Video generation is SLOW, it runs asynchronously in the background and usually takes 1 to 10 minutes. The call returns immediately and posts nothing itself: no acknowledgment and no caption. Write one short line to the person in your reply after the call (for example that the video is on the way); it is the only text that arrives with the video. When the video finishes, the engine posts it directly to the chat with an inline player; you do NOT get a second turn. Call this tool once. Do NOT call it again to check progress, the user can watch progress via the indicator next to the chat input. Do NOT mention the video model or any internal system to the user.',
     effects: [{ kind: 'fs_write', from: 'derived:the calling agent uploads directory' }],
     input_schema: {
       type: 'object',
@@ -2229,7 +2230,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'technique_set_placeholder',
-    description: 'Fill in a {{NEEDS_FROM_USER:LABEL}} placeholder across an imported technique\'s files with a value the user provided. Use this during the setup conversation that follows a technique import: read the IMPORT_MANIFEST.json + README.md in the technique\'s directory, ask the user for each placeholder one at a time, then call this tool with the answer. After every placeholder is filled, call technique_finalize.',
+    description: 'Fill in a {{NEEDS_FROM_USER:LABEL}} placeholder of an imported technique with a value the user provided: the value is saved as a credential and the files get its name. Use this during the setup conversation that follows a technique import: read the IMPORT_MANIFEST.json + README.md in the technique\'s directory, ask the user for each placeholder one at a time, then call this tool with the answer. After every placeholder is filled, call technique_finalize.',
     // Reads the staged manifest and every file the placeholder appears in before
     // substituting; the technique dir resolves through the handler's own reader.
     effects: [
@@ -2272,7 +2273,7 @@ export const toolDefinitions: ToolDefinition[] = [
 
   {
     name: 'vault_remember',
-    description: 'Save an important piece of knowledge to the dojo\'s long-term memory vault. Saved immediately and visible to all agents.\n\n**NEVER store credentials, API keys, tokens, passwords, secrets, or any other authentication material in the vault.** Those go in `credential_add`, they live in a separate encrypted store that never decays, never appears in vault_search or Dreamer summaries, and is read on-demand at API-call time via `credential_get`. The engine will refuse vault entries that look like credentials.\n\nWHEN THE USER EXPLICITLY ASKS YOU TO REMEMBER SOMETHING, phrases like "remember that…", "I want you to remember…", "always do X", "never do Y", "from now on, …", "make sure you always…", call this tool with `verbatim: true` and `pin: true`. Pass the user\'s instruction word-for-word in `content`. Do NOT paraphrase or compress; the user\'s exact wording is the point.\n\nFor everything else (facts you observed, decisions made, preferences inferred), write a tight summary and let the DOJO handle filler-stripping.\n\nExample (user-explicit): vault_remember({ content: "Always confirm with the user before pushing to main.", type: "preference", verbatim: true, pin: true }).\nExample (observed): vault_remember({ content: "Tunnel: Cloudflare named.", type: "fact" }).\n\nWhen a fact came from a URL, a file, or a document, pass its location in source_ref (and source_page / source_section when you know them) so you can cite it and re-open the original later. Example (with source): vault_remember({ content: "Cardiologist cleared patient for surgery.", type: "fact", source_ref: "doctor-report-2026.pdf", source_page: 3 }).',
+    description: 'Save an important piece of knowledge to the dojo\'s long-term memory vault. Saved immediately. Only you recall it, unless you are the main agent or the Dreamer: then both of them, the project manager, the Healer, the Trainer and any helper granted household memory recall it.\n\n**NEVER store credentials, API keys, tokens, passwords, secrets, or any other authentication material in the vault.** Those go in `credential_add`, they live in a separate encrypted store that never decays, never appears in vault_search or Dreamer summaries, and is read on-demand at API-call time via `credential_get`. The engine will refuse vault entries that look like credentials.\n\nWHEN THE USER EXPLICITLY ASKS YOU TO REMEMBER SOMETHING, phrases like "remember that…", "I want you to remember…", "always do X", "never do Y", "from now on, …", "make sure you always…", call this tool with `verbatim: true` and `pin: true`. Pass the user\'s instruction word-for-word in `content`. Do NOT paraphrase or compress; the user\'s exact wording is the point.\n\nFor everything else (facts you observed, decisions made, preferences inferred), write a tight summary and let the DOJO handle filler-stripping.\n\nExample (user-explicit): vault_remember({ content: "Always confirm with the user before pushing to main.", type: "preference", verbatim: true, pin: true }).\nExample (observed): vault_remember({ content: "Tunnel: Cloudflare named.", type: "fact" }).\n\nWhen a fact came from a URL, a file, or a document, pass its location in source_ref (and source_page / source_section when you know them) so you can cite it and re-open the original later. Example (with source): vault_remember({ content: "Cardiologist cleared patient for surgery.", type: "fact", source_ref: "doctor-report-2026.pdf", source_page: 3 }).',
     effects: [],
     nonEffects: {
       'source_ref': 'RULING (T1): a polymorphic locator — a URL or a file/document reference — STORED as provenance on the vault entry, never dereferenced by the platform. Declares no effect today; a future reader that fetches it declares the effect here',
@@ -2692,7 +2693,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'set_channel',
-    description: 'Turn a communication channel on or off on the user\'s behalf ("turn on the iMessage bridge", "disable SMS", "enable Twilio voice calls"). This is something you DO for the user with this tool, do NOT tell them to go flip it in the dashboard themselves; that is exactly what this tool is for. Channels: imessage (the iMessage bridge, needs a bridge recipient already configured in Settings → Channels), twilio (the Twilio integration master switch, needs Twilio credentials configured), sms (Twilio text messaging), voice_calls (Twilio phone calls). If a prerequisite is missing it tells you what to set up first rather than half-enabling a broken channel. To add someone to a channel\'s allowed-sender list, use add_safe_sender instead.',
+    description: 'Turn a communication channel on or off on the user\'s behalf ("turn on the iMessage bridge", "disable SMS", "enable Twilio voice calls"). This is something you DO for the user with this tool, do NOT tell them to go flip it in the dashboard themselves; that is exactly what this tool is for. Channels: imessage (the iMessage bridge, needs the owner starred on the Approved list in Settings → Channels), twilio (the Twilio integration master switch, needs Twilio credentials configured), sms (Twilio text messaging), voice_calls (Twilio phone calls). If a prerequisite is missing it tells you what to set up first rather than half-enabling a broken channel. To add someone to a channel\'s allowed-sender list, use add_safe_sender instead.',
     effects: [],
     input_schema: {
       type: 'object',

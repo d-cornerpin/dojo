@@ -1,7 +1,8 @@
 // What an end ends, behind every door that calls work off: a request, its only card, a piece and its job, or one task,
 // resolved by what the row is; everything under it ends in `transition`'s cascade, in this one unit.
 import { getDb } from '../db/connection.js';
-import { afterCommit, withUnit } from '../db/unit.js';
+import { withUnit } from '../db/unit.js';
+import { resolveCompletedJoin } from '../agent/a2a-transport.js';
 import { isTerminal, jobOfPieceSql, settlePieceWithoutResult, transition, type Actor, type PieceSettleResult } from './store.js';
 import { decide, endCardsOf, refused, type DecideResult } from './done/decide.js';
 import { cardOfSql, requestParts } from './ask-settlement.js';
@@ -24,7 +25,7 @@ function endRequest(askId: string, by: CallOffBy, reason: string): DecideResult 
 
 /** THE ONE END OF A PIECE (a call-off, or the engine giving it up: `by` scheduler). A request whose last piece this was
  *  ends as his in this unit when every part of it was his; `judged` false leaves its join to the caller. */
-export function endPiece(pieceId: string, reason: string, by: Actor, actorId: string): PieceSettleResult & { judged: boolean } {
+export function endPiece(pieceId: string, reason: string, by: Exclude<Actor, 'engine'>, actorId: string): PieceSettleResult & { judged: boolean } {
   const s = settlePieceWithoutResult(pieceId, { to: 'abandoned', reason, actorId, by });
   const open = s.result.kind === 'applied' && s.join.complete && !isTerminal(s.join.parentState);
   // His end of its last working part, with nothing come back, ends the request quietly as his.
@@ -50,7 +51,7 @@ export function callOff(workId: string, by: CallOffBy, reason: string): DecideRe
     const d = isPiece ? ended(workId, reason) : decide({ workId, deciderAgentId: by.deciderAgentId, ownerQuote: by.ownerQuote, verdict: 'cancel', reason });
     const piece = isPiece ? workId : d.kind === 'decided' && owner ? w.piece : null;
     const s = piece ? endPiece(piece, reason, owner ? 'owner' : 'agent', by.deciderAgentId ?? by.via ?? 'owner') : null;
-    if (s && !s.judged) afterCommit(() => void import('../agent/a2a-transport.js').then((m) => m.resolveCompletedJoin(s.join)));
+    if (s && !s.judged) resolveCompletedJoin(s.join);
     if (isPiece && s?.result.kind !== 'applied') return refused(`[${workId}] was not ended (${s?.result.kind}).`);
     if (d.kind !== 'decided' || !owner || !w.request) return d;
     if (w.cards === 1 || requestParts(w.request) !== 'working') {

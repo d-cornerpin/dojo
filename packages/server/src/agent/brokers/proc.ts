@@ -36,13 +36,12 @@ function basenameNormalized(trimmed: string): string | null {
   return base + (firstSpace === -1 ? '' : trimmed.slice(firstSpace));
 }
 
-/** Deny over ONE spelling; basis says whether basename normalising added the refusal. */
-function globalExecDenyOneSpelling(trimmed: string, basis: 'ladder-parity' | 'bypass-hardening'): Verdict | null {
+/** Deny over ONE spelling. */
+function globalExecDenyOneSpelling(trimmed: string): Verdict | null {
   for (const pattern of GLOBAL_EXEC_DENY) {
     if (matchCommandDenyPattern(pattern, trimmed)) {
       const prefix = pattern.endsWith(' *') ? pattern.slice(0, -2) : null;
       return deny(
-        basis,
         `global-exec-deny:${pattern}`,
         prefix && trimmed !== pattern
           ? `Global deny: command starting with "${prefix}" is prohibited`
@@ -56,13 +55,14 @@ function globalExecDenyOneSpelling(trimmed: string, basis: 'ladder-parity' | 'by
 /** The one hidden-file refusal for a line, at every door that runs one (shell, exec, each AppleScript payload). */
 export function hiddenFileDeny(line: string, agentId: string, cwd?: string): Verdict | null {
   const reason = shellLineNamesHidden(line, viewerFor(agentId), cwd);
-  return reason ? deny('ladder-parity', 'exec-sensitive-read', reason, `[BLOCKED] refused: ${reason}. The Dojo never shows a secret file to an agent.`) : null;
+  return reason ? deny('exec-sensitive-read', reason, `[BLOCKED] refused: ${reason}. The Dojo never shows a secret file to an agent.`) : null;
 }
 
 /** SHELL authority for a line (a script, a do shell script payload): every simple command needs an allow row; deny rows read `runs`. */
 export function authorizeShellCommandText(grant: Grant, line: string, commands = execSimpleCommands(line), runs = execSimpleCommands(line, false)): Verdict {
   let verdict = allow('exec-grant');
   for (const command of commands) {
+    if (/^cd(\s|$)/.test(command.trim())) continue;   // cd runs no program, so no list entry is asked for it
     verdict = authorizeOneCommand(grant, command, 'shell', [line, ...runs]);
     if (!verdict.allowed) break;
   }
@@ -74,7 +74,7 @@ export function authorizeShellCommandText(grant: Grant, line: string, commands =
 export function globalExecDeny(trimmed: string, floor = true): Verdict | null {
   if (!floor) return null;
   const normalized = basenameNormalized(trimmed);
-  return globalExecDenyOneSpelling(trimmed, 'ladder-parity') ?? (normalized ? globalExecDenyOneSpelling(normalized, 'bypass-hardening') : null);
+  return globalExecDenyOneSpelling(trimmed) ?? (normalized ? globalExecDenyOneSpelling(normalized) : null);
 }
 
 /** Every command a line runs as the floor reads it: the whole line, each simple command, and what a
@@ -105,7 +105,6 @@ function authorizeOneCommand(grant: Grant, command: string, kind: 'proc' | 'shel
   if (verdict.decided && !verdict.allowed) {
     const prefix = verdict.pattern.endsWith(' *') ? verdict.pattern.slice(0, -2) : null;
     return deny(
-      'ladder-parity',
       `exec-deny:${verdict.pattern}`,
       prefix && trimmed !== verdict.pattern
         ? `Command denied by agent policy: starts with "${prefix}"`
@@ -118,7 +117,6 @@ function authorizeOneCommand(grant: Grant, command: string, kind: 'proc' | 'shel
       : (grant.manifest.exec_allow ?? [])
   ).join(', ');
   return deny(
-    'ladder-parity',
     kind === 'shell' ? 'no-shell-grant' : 'no-exec-grant',
     `Command "${baseCommand}" is not allowed. Your permitted commands are: ${allowedList}`,
   );
@@ -145,7 +143,6 @@ function isInlineShellScript(argv: readonly string[]): boolean {
 export function authorizeArgv(grant: Grant, resource: ResolvedArgv, cwd?: string): Verdict {
   if (SHELL_BUILTINS.has(resource.base)) {
     return deny(
-      'ladder-parity',
       `argv-builtin:${resource.base}`,
       `"${resource.base}" is a shell builtin, not a program`,
       `[BLOCKED] exec refused: "${resource.base}" is a shell builtin, not a program, so there is nothing for exec to run. If you need shell behaviour use the shell tool — shell({script:"…"}) runs the whole line under /bin/zsh.`,
@@ -153,7 +150,6 @@ export function authorizeArgv(grant: Grant, resource: ResolvedArgv, cwd?: string
   }
   if (!isPrimaryAgent(grant.agentId) && isInlineShellScript(resource.argv)) {
     return deny(
-      'ladder-parity',
       'argv-inline-script',
       'exec runs one program with literal arguments; inline shell script text belongs at the shell door',
       `[BLOCKED] exec refused: this is inline shell script text ("-c"), and exec({argv:[…]}) runs one program with literal arguments and no shell — pipes, redirects, loops and substitution do not work there. Use shell({script:"…"}) instead, which runs the whole line under /bin/zsh. Running a script FILE is fine here: exec({argv:["sh","/path/to/script.sh"]}) works.`,
@@ -195,7 +191,7 @@ export function authorizeProc(grant: Grant, resource: ResolvedCommand, cwd?: str
     // The token is in the line and no segment owns it: a substitution, a nested quote, an opaque
     // construct. HARMLESS DATA is the one exemption: quoted spans only, and no interpreter runs them.
     if (!privilegeTokenIsQuotedData(resource.raw, segments)) {
-      return deny('bypass-hardening', 'sudo-unplaceable', SUDO_UNPLACEABLE_REASON);
+      return deny('sudo-unplaceable', SUDO_UNPLACEABLE_REASON);
     }
   }
 

@@ -23,6 +23,7 @@ import { insertMessage } from '../../../memory/message-store.js';
 import { freshBoard, handedIn, call, deliveredToOwner, stateOf, PM, MAIN, WORKER, OTHER, TASK } from './helpers/decision-world.js';
 import { doneDb } from './helpers/done-db.js';
 import { pmCanRun, turn, entries, resetLadderWorld, pmTurn, answerCounterparty, review as reviewBy, MIN } from './helpers/ladder-world.js';
+import { pickedUp } from '../../../agent/v2/__tests__/helpers/live-turn.js';
 
 const review = (act?: () => Promise<void>): Promise<string> => reviewBy(PM, act);
 
@@ -55,6 +56,7 @@ async function cardForOwedRequest(): Promise<void> {
   } as Parameters<typeof insertMessage>[0]);
   claimAsk(ASK, MAIN);
   stampClaimingTurn(ASK, 7);
+  pickedUp(MAIN, 7);
   await handedIn();
   doneDb().prepare("UPDATE work SET requester = 'agent', requester_id = ?, source_message_id = 'm-ask' WHERE id = ?").run(MAIN, TASK);
 }
@@ -171,7 +173,7 @@ describe('a hand-in waits while the PM asks', () => {
     const sent = recordDelivery({ agentId: MAIN, tool: 'dashboard', channel: 'dashboard', outcome: 'delivered', conversationId: 'conv-dash', messageId: 'm-reply', recipientDisplay: 'the owner' });
     endTurnContext(MAIN);
     expect(sent.kind).toBe('applied');
-    expect(await review()).toMatch(/The request this was opened for: answered to the owner at .+ UTC \(delivery .+\)/);
+    expect(await review()).toMatch(/The request this was opened for: answered to the owner at .+ UTC[+-]\d{2}:\d{2} \(delivery .+\)/);
   });
 
   it('a request stood down unanswered releases its card to the PM', async () => {

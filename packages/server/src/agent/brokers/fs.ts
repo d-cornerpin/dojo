@@ -34,17 +34,12 @@ export function globalDeny(kind: FsKind, resource: ResolvedPath, viewer?: DenyVi
   for (const tier of tiersForKind(kind)) {
     const lexicalRule = denyRuleFor(resource.lexical, tier, viewer, kind === 'fs_read');
     if (lexicalRule) {
-      const basis = lexicalRule.since === 'legacy' ? 'ladder-parity' : 'bypass-hardening';
-      return deny(basis, lexicalRule.id, globalDenyReason(kind, tier, resource.raw, lexicalRule.id));
+      return deny(lexicalRule.id, globalDenyReason(kind, tier, resource.raw, lexicalRule.id));
     }
     if (resource.real !== resource.lexical) {
       const realRule = denyRuleFor(resource.real, tier, viewer, kind === 'fs_read');
       if (realRule) {
-        // The write tier has always resolved symlinks, so a link caught there is parity; a
-        // link caught on the read tier is bypass hardening.
-        const basis = kind === 'fs_write' && realRule.since === 'legacy' ? 'ladder-parity' : 'bypass-hardening';
         return deny(
-          basis,
           realRule.id,
           `${globalDenyReason(kind, tier, resource.raw, realRule.id)} (it resolves to ${resource.real})`,
         );
@@ -59,9 +54,7 @@ export function globalDeny(kind: FsKind, resource: ResolvedPath, viewer?: DenyVi
 export function shareDeny(resource: ResolvedPath, toolName: string): Verdict | null {
   for (const candidate of resource.lexical === resource.real ? [resource.lexical] : [resource.lexical, resource.real]) {
     if (!isSensitivePath(candidate)) continue;
-    const viaLink = candidate !== resource.lexical;
     return deny(
-      viaLink ? 'bypass-hardening' : 'ladder-parity',
       'sensitive-share',
       'sensitive path block list',
       `[BLOCKED] ${toolName} refused: ${resource.lexical} is on the sensitive-files block list ` +
@@ -95,7 +88,6 @@ export function authorizeFs(
   // platform config: this runs ahead of the allow AND the squad fallback.
   if (kind === 'fs_write' && isTrainerAgent(grant.agentId) && isProtectedIdentityPath(resource.raw)) {
     return deny(
-      'ladder-parity',
       'trainer-identity-write',
       `Global deny: writing to ${resource.raw} is not permitted (owner identity/config files are protected from the technique trainer)`,
     );
@@ -104,7 +96,7 @@ export function authorizeFs(
   const verdict = evaluateRules(grant, kind, (pattern) => matchPathPattern(pattern, resource.lexical));
   if (verdict.decided && verdict.allowed) return allow(verdict.pattern);
   if (verdict.decided && !verdict.allowed) {
-    return deny('ladder-parity', verdict.pattern, `${kind} denied by agent policy for path: ${resource.raw}`);
+    return deny(verdict.pattern, `${kind} denied by agent policy for path: ${resource.raw}`);
   }
 
   // The squad-workspace fallback: an agent in a squad gets read+write inside that
@@ -117,10 +109,9 @@ export function authorizeFs(
   const configured = accessList === '*' || Array.isArray(accessList);
   const legacyKind = kind === 'fs_read' ? 'file_read' : 'file_write';
   return deny(
-    'ladder-parity',
     'no-grant',
     configured
-      ? `${legacyKind} not allowed for path: ${resource.raw}`
+      ? `${legacyKind} not allowed for path: ${resource.raw}. Your folders are set by the agent that made you, or by the owner on the Access panel; ask them to widen ${legacyKind}.`
       : `${legacyKind} not configured for this agent`,
   );
 }

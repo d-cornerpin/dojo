@@ -171,9 +171,8 @@ export async function runCounterpartyAndRecord(
     rehydrateSessionToolsFromHistory(agentId);
   } catch { /* best effort; never break a turn over a cache warm-up */ }
 
-  // Snapshot turn boundary so context assembly excludes mid-run user messages
   const turnStartedAt = new Date().toISOString().replace('T', ' ').replace(/\.\d+Z$/, '');
-  turnBoundary.set(agentId, turnStartedAt);
+  turnBoundary.set(agentId, turnCtx.pickupSeq ?? 0);   // context assembly excludes user rows written after pick-up
 
   turnCtx.state = initState({
     agentId,

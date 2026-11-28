@@ -76,7 +76,6 @@ vi.mock('../../providers/anthropic-sdk.js', async (importOriginal) => ({
 import { runMigrations } from '../../db/migrations.js';
 import { generateSummary } from '../summarize.js';
 import { getContextWindow } from '../../agent/model.js';
-import { __resetAssemblyValidationCounters } from '../assembly-validation.js';
 
 const AGENT = 'agent-t140-summariser';
 const SMALL = 'm-small-16k';
@@ -88,7 +87,6 @@ beforeEach(() => {
   mockDb.current = new Database(':memory:');
   runMigrations();
   provider.requests.length = 0;
-  __resetAssemblyValidationCounters();
   db().prepare(
     `INSERT INTO providers (id, name, type, auth_type, is_validated, created_at, updated_at)
      VALUES ('prov-sdk', 'SDK', 'anthropic', 'agent-sdk', 1, datetime('now'), datetime('now'))`,

@@ -1,6 +1,6 @@
 // When a stranded file rides the reply to an iMessage requester and does not land (the send says no, or it
 // throws), the agent is woken and told (no owner alert: the agent tells the person). A file that lands says nothing extra.
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -36,6 +36,7 @@ async function replyWithStrandedFile(): Promise<void> {
 }
 
 beforeEach(() => { freshReplyDb(runMigrations); woken.mockClear(); plainNotice.mockClear(); sendAlert.mockClear(); });
+afterEach(() => { vi.useRealTimers(); });
 
 describe('a stranded file that does not reach iMessage', () => {
   it('is reported when the send answers no', async () => {
@@ -80,7 +81,6 @@ describe('a stranded file after an early answer', () => {
     expect(imessage.sent.filter((s) => s === 'The report is ready.')).toHaveLength(1);
     expect(woken).toHaveBeenCalledTimes(1);
     expect(woken.mock.calls[0][0].brief).toContain('report.pdf');
-    vi.useRealTimers();
   });
 });
 
@@ -99,6 +99,7 @@ describe('a stranded file with no caption from the agent', () => {
   });
 
   it('gets the normal retries: Messages fails once, and the file goes on the retry, once', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });   // a pass dates its retry from its own start, so the clock stands still
     imessage.sendFile.mockResolvedValueOnce(false);
     const turn = imessageTurn();
     strand();

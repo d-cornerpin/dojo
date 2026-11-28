@@ -1,66 +1,5 @@
-// ════════════════════════════════════════════════════════════════════════════════════════
-// THE HAND-OFF CANNOT BE TRUNCATED AWAY (release ritual v3.2.0, round 1 red).
-//
-// ── THE DEFECT THIS FILE EXISTS BECAUSE OF, MEASURED ON THREE LIVE ATTEMPTS ──
-// `gather` assembled its result as [ id line · evidence bundle · "Next: call dojo_report with
-// phase=\"draft\"…" ]. `definitions.ts` declares `maxResultTokens: 12000` for this tool and
-// `applyMaxResultTokensCap` truncates from the END, so the instruction that drives the whole
-// rest of the feature was the FIRST thing destroyed the moment the bundle got big. It got big
-// on its own: the `logs` section grew 9,333 → 35,994 characters (20 → 66 entries) inside the
-// SAME twenty-turn window, because a `draft` call's five-part write-up is logged verbatim by
-// `Executing tool` and the next gather read it back — each report inflating the next.
-//
-// Attempts 2 and 3 of the blast lost the hand-off (one severed mid-word at `report`, one cut
-// 3,000 characters earlier), the rows stranded in `drafting`, `listOpenReports` serves only
-// `awaiting_approval` so NO CARD EVER EXISTED — and the model told the owner *"Already filed —
-// the draft is sitting on your dashboard waiting for you to hit Post"*. That is the shape of
-// the whole failure: a severed result does not read as broken, it reads as FINISHED.
-//
-// ── THE THREE PROPERTIES, AND WHY ALL THREE ARE NEEDED ──
-//  1. ORDER. The id, the honest state and the whole next call ride at the HEAD, above any
-//     evidence. Truncation from the end then cannot reach them, whatever the payload does.
-//     BOTH results obey it: `gather`'s and — since review F2 — `draft`'s.
-//  2. SIZE. Every bundle section carries a CHARACTER budget (`BUNDLE_SECTION_CHARS`), not only
-//     a row cap, because the engine's cap is counted in tokens and a row is not a number of
-//     tokens. A MAXIMAL bundle lands 6,874 tokens against a 12,000 cap, and `draft`'s echo of
-//     the attachment lands 3,786 where it used to reach 22,025. The clauses assert that
-//     arithmetic rather than trusting the comment — and that the PUBLISHED attachment is not
-//     bounded with the copy of it.
-//  3. HONESTY. A bound that drops evidence silently teaches the reader it saw everything, so
-//     each bounded section reports `showing the K <order> of N`, K is checked against the drop
-//     that actually happened, and `<order>` is checked against what that reader's `ORDER BY`
-//     actually ranks (review F3). One fat row never empties a section: it is shrunk in place
-//     with a marker naming what went, because "the section is empty" is not an honest answer
-//     to "one row was large" (review F1).
-//
-// Order alone is not enough: an agent handed 48,000 characters of JSON has lost its evidence
-// anyway. Size alone is not enough: any future grower re-opens the same hole. Honesty alone is
-// worth nothing if the numbers in it are decorative.
-//
-// ── MUTANTS (planted, RED, reverted by the exact reverse edit, sha256 re-asserted) ──
-// Eight, over 19 clauses. The first four are the round-1 causes; the last four are the fix
-// round's, and each of those four was a real defect the review found in this file's own fix.
-//
-//   M1  the gather hand-off moved back to the tail        → 3 F / 16 P  (1, 2, 3)
-//   M2  the `logs` character budget removed               → 5 F / 14 P  (3, 5, 8, 9, 10)
-//   M3  the "NOTHING IS FILED…" truth line deleted       → 2 F / 17 P  (1, 3)
-//   M4  the tool's own payload left in the logs slice     → 2 F / 17 P  (12, 14)
-//   M5  the one-fat-row shrink disabled (plain `break`)   → 1 F / 18 P  (10)
-//   M6  the draft arm's attachment echo left unbounded    → 2 F / 17 P  (17, 18)
-//   M7  `toolFailures` note calls a hit ranking "newest"  → 1 F / 18 P  (11)
-//   M8  the whole `meta` deleted again, as the first cut  → 2 F / 17 P  (14, 15)
-//
-// Two of the messages are the live incidents restated by the suite: M2's *"a maximal gather
-// result is 35130 tokens against a 9000 target"* (2.9× the engine's cap from one unbounded
-// section) and M6's *"the draft result is 22277 tokens against a 9000 target"*, which lands
-// within 1% of the 22,025 the review measured by hand. M5's is the F1 defect in one line:
-// *"ONE oversized row emptied the whole section"*. Full messages in
-// `.superpowers/sdd/DOJO-REPORT-PLAN/ritual-red1-fix-report.md`.
-//
-// M1 alone leaves the size clauses green and M2 alone leaves the head clauses green, which is
-// the honest shape of the red: it took BOTH the tail placement and the unbounded section to
-// strand a row, so each property is held on its own rather than in one compound assertion.
-// ════════════════════════════════════════════════════════════════════════════════════════
+// Proves a dojo_report result keeps its id, its not-yet-filed state and its next-call
+// instruction in the first 2,000 characters, over evidence big enough to be truncated.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 /** The log reader is the one collector with no table behind it, so the rows are handed in. */
@@ -81,8 +20,6 @@ import { getDb } from '../../db/connection.js';
 import { runMigrations } from '../../db/migrations.js';
 import { reportHandlers } from '../../agent/tools/cat/report.js';
 import { admitToolResult } from '../../agent/tools/index.js';
-// t200: the executor no longer cuts a result; one over the size is kept whole and shown as its
-// pointer (head, labelled gap, tail). What the agent SEES is still the head-first property's subject.
 const engineView = (tool: string, content: string): string => admitToolResult(tool, 'call-report', content).content;
 import { toolDefinitions } from '../../agent/tools/definitions.js';
 import { registryToolDefinitions } from '../../agent/tools/registry.js';
@@ -103,11 +40,7 @@ const AGENT = `${FXID.n4}-handoff`;
 const CAP_TOKENS = toolDefinitions.find(d => d.name === 'dojo_report')!.maxResultTokens!;
 const CAP_CHARS = CAP_TOKENS * 4;
 
-/**
- * THE HEAD BUDGET THIS FILE HOLDS THE TOOL TO. Any truncation that leaves this many characters
- * has to have left the whole hand-off, so the property is "the instruction is inside the first
- * 2,000 characters" — one number, checkable, and independent of how the engine happens to cut.
- */
+// A truncation that leaves this many characters always leaves the whole hand-off intact.
 const HEAD_CHARS = 2_000;
 
 const BRIEF_ARGS = {
@@ -129,11 +62,7 @@ const idIn = (content: string): string => {
   return id!;
 };
 
-// ── seeding ─────────────────────────────────────────────────────────────────────────────
-// Stamped at the DATABASE'S own `datetime('now')` (and `Date.now()` for the two epoch-ms
-// tables) because the tool resolves its window against the real clock — a fixed test clock
-// would put every row outside the window and every "at most" assertion would pass over an
-// empty bundle, which is the vacuity `the-gather-window-is-bounded.test.ts` was rewritten for.
+// Rows are stamped at the database's own clock, or the tool's window would miss them all.
 
 function base(): void {
   const db = getDb();
@@ -199,8 +128,7 @@ function seedOversize(logCount = 200): void {
   for (let i = 1; i <= logCount; i++) logRows.push(logEntry(i));
 }
 
-/** What the collectors would have handed over with no size bound at all. The non-vacuity
- *  guard for every clause below: a body that was never over the cap proves nothing. */
+/** What the collectors would return with no size bound: the non-vacuity guard below. */
 function rawEvidenceChars(): number {
   const db = getDb();
   const rows = (sql: string, ...p: unknown[]): unknown[] => db.prepare(sql).all(...p);
@@ -225,8 +153,7 @@ beforeEach(() => {
 describe('the truth and the instruction ride at the head, where truncation cannot reach them', () => {
   it('1 — the first 2,000 characters carry the id, the not-yet-filed truth and the whole next call', async () => {
     seedOversize();
-    // Non-vacuity: this really is a body that used to blow the cap. 48,000 chars is the
-    // engine's own budget for this tool, so anything past it is over-cap material.
+    // Non-vacuity: a body that never passed the engine's cap would prove nothing here.
     expect(rawEvidenceChars(), 'the seeded body is not big enough to be a test of a size bound')
       .toBeGreaterThan(CAP_CHARS);
 
@@ -265,11 +192,7 @@ describe('the truth and the instruction ride at the head, where truncation canno
       'the engine truncated a bounded gather result — the budgets no longer fit the cap')
       .toBe(gathered.content);
 
-    // And the head survives a cut that DOES happen. A future grower is simulated by appending
-    // to the result, so the ENGINE genuinely truncates and stamps its trailer — the exact
-    // condition of the round-1 red — and the assertion is read off the first 2,000 characters
-    // of what came back, because "somewhere in 48,000 characters" is not what the model reads
-    // first and is not what the red destroyed.
+    // A huge appended tail forces a real engine cut; the head must still hold the hand-off.
     const cut = engineView('dojo_report', `${gathered.content}\n${'y'.repeat(200_000)}`);
     expect(cut, 'the pointer never appeared — the result was shown whole').toContain('KEPT WHOLE, NOT ALL SHOWN');
     const cutHead = cut.slice(0, HEAD_CHARS);
@@ -325,9 +248,7 @@ describe('the evidence bundle is bounded by arithmetic, not by hope', () => {
   });
 
   it('7 — the budgets plus the head still fit the cap the tool declares', () => {
-    // The arithmetic written beside the constants, asserted: sections + the head + the drop
-    // notes + the `window` object and the outer keys. Raising any budget without redoing the
-    // sum fails here rather than in a live run.
+    // Sections plus this overhead (head, drop notes, window object) must fit the target.
     const OVERHEAD = 1_800 + 1_000 + 400;
     expect(Math.ceil((SECTION_TOTAL + OVERHEAD) / 4)).toBeLessThanOrEqual(REPORT_RESULT_TARGET_TOKENS);
     expect(REPORT_RESULT_TARGET_TOKENS, 'the target is not inside the engine cap').toBeLessThan(CAP_TOKENS);
@@ -336,9 +257,7 @@ describe('the evidence bundle is bounded by arithmetic, not by hope', () => {
   });
 
   it('8 — every list section in the bundle HAS a budget, so nothing arrives unbounded', () => {
-    // The census the constant's own comment promises. Without it, deleting a budget makes the
-    // per-section clause above blind to exactly the section that was unbounded, which is how
-    // this defect got in: `logs` had a row cap of 200 and no size bound at all.
+    // Without this census, dropping a budget blinds the per-section check to that section.
     seedOversize(20);
     const bundle = gatherEvidence(AGENT, {}).bundle as Record<string, unknown>;
     const lists = Object.entries(bundle)
@@ -352,7 +271,7 @@ describe('the evidence bundle is bounded by arithmetic, not by hope', () => {
   });
 
   it('9 — the drop note is true of the drop that actually happened', async () => {
-    seedOversize(66);   // the exact log volume the round measured on its second attempt
+    seedOversize(66);
     const bundle = gatherEvidence(AGENT, {}).bundle as Record<string, unknown[]>;
     const notes = bundle.bounds as unknown as string[];
     const note = notes.find(n => n.startsWith('logs:'));
@@ -364,11 +283,7 @@ describe('the evidence bundle is bounded by arithmetic, not by hope', () => {
       .toBe((bundle.logs as unknown[]).length);
     expect(Number(m![2]), 'the note claims a total the collector never returned').toBe(66);
 
-    // ── N IS THE COLLECTOR'S, AND THE NOTE MAY NOT CALL IT THE WINDOW'S (round-1 F5) ──
-    // `items` is already row-capped — every collector reads at most `COLLECTOR_CAPS`, and the
-    // log reader takes the newest 200 lines GLOBALLY before the agent/window filter — so "of 200
-    // in this window" asserted a population nobody counted. A box with 210 audit rows inside the
-    // window rendered exactly that sentence. The count is true about what the collector RETURNED.
+    // N is the collector's capped return, never a window population nobody counted.
     expect(note, 'the note calls the collector\'s capped count a window population again')
       .not.toMatch(/of \d+ collected in this window/);
     expect(note, 'the note does not warn that the collector is row-capped, so the reader takes N '
@@ -379,11 +294,7 @@ describe('the evidence bundle is bounded by arithmetic, not by hope', () => {
       .toBeGreaterThan(0);
   });
 
-  // ⚠ FIX ROUND 1, REVIEW F1. The bound keeps a prefix, so it stops at the first row that does
-  // not fit — and when that row is the NEWEST one the section came back EMPTY with a note that
-  // said "showing newest 0 of 12 … older entries were dropped": false twice over, and reachable
-  // with one ordinary call, because nothing truncates log meta and `Executing tool` records
-  // arguments verbatim. The budget still has to hold, so the row is shrunk, not admitted whole.
+  // One oversized row is shrunk in place instead of emptying the section, and the note says so.
   it('10 — one fat row cannot empty a section: it is shrunk in place, and the note says so', () => {
     seedOversize(12);
     const FAT = 'Z'.repeat(BUNDLE_SECTION_CHARS.logs + 2_000);
@@ -413,10 +324,7 @@ describe('the evidence bundle is bounded by arithmetic, not by hope', () => {
       .toContain(`showing the ${logs.length} newest of 13`);
   });
 
-  // ⚠ FIX ROUND 1, REVIEW F3. `readFailures` orders by `hit_count DESC`, `readWork` by
-  // `updated_at DESC`; a note that called either prefix "newest" would be false, and the fix is
-  // the NOTE, never the product ordering. One clause over every section that dropped, so a
-  // future collector with a new ordering cannot slip in wearing the wrong word.
+  // Each drop note names the order its own collector actually ranks by.
   it('11 — every drop note names the order its own prefix is actually in', () => {
     seedOversize(66);
     const bundle = gatherEvidence(AGENT, {}).bundle as Record<string, unknown[]>;
@@ -433,7 +341,7 @@ describe('the evidence bundle is bounded by arithmetic, not by hope', () => {
       expect(note, `the note for \`${name}\` describes its prefix as something other than ${order}`)
         .toContain(`showing the ${(bundle[name] as unknown[]).length} ${order} of `);
     }
-    // The one that was actually wrong, named so a reader can see the case.
+    // toolFailures ranks by hit count, so a note calling its prefix "newest" would be false.
     const failures = notes.find(n => n.startsWith('toolFailures:'));
     expect(failures, 'toolFailures did not drop — the F3 case is untested here').toBeTruthy();
     expect(failures!, 'a hit-count ranking is being called "newest"').not.toContain('newest');
@@ -466,10 +374,7 @@ describe('a report about a report refers to it by id and never re-swallows its t
     expect(registryToolDefinitions().some(d => d.name === 'dojo_report')).toBe(true);
   });
 
-  // ⚠ FIX ROUND 1, REVIEW F4. The first cut replaced the whole `meta`, which deleted the one
-  // field a report ABOUT this tool most needs: `error`, the platform's own account of why the
-  // last `dojo_report` call was rejected (`tools/index.ts:466`). Payload and explanation are
-  // different things and only the payload is the agent's or the user's text.
+  // Dropping the agent's payload keeps the platform's own error text, which is not agent text.
   it('14 — the platform\'s own explanation of a failed report call survives the exclusion', () => {
     const WHY = 'lane must be one of [tool-error, wrong-answer, silence, permission, other]';
     seedOversize(8);
@@ -515,12 +420,7 @@ describe('the draft phase obeys the same two laws — order AND size', () => {
       .toBeLessThan(drafted.content.indexOf('MACHINE-BUILT ATTACHMENT'));
   });
 
-  // ⚠ FIX ROUND 1, REVIEW F2. Order was fixed and size was not: on a maximal window the draft
-  // result measured 88,098 chars ≈ 22,025 tokens, 1.8× the cap, so the engine severed the
-  // attachment echo and stamped "narrow your query, ask for less" — advice that, for this tool,
-  // means draft again, against a row that accepts a second attachment. Two properties, and the
-  // second is the one that keeps the first honest: the echo is TRIMMED, the stored attachment is
-  // WHOLE, and the result says which is which.
+  // A maximal window's draft result stays inside the target, so the engine cap never fires.
   it('17 — a maximal window\'s draft result is bounded, and the engine cap does not fire', async () => {
     seedOversize(200);
     const id = idIn((await call({ phase: 'gather' })).content);
@@ -545,10 +445,7 @@ describe('the draft phase obeys the same two laws — order AND size', () => {
 
     const stored = getReport(id)!.telemetry as Record<string, unknown[]>;
     const echoed = JSON.parse(drafted.content.slice(drafted.content.indexOf('{'))) as Record<string, unknown[]>;
-    // ⚠ THE LOAD-BEARING ASSERTION GOES FIRST (fix-round-2 review NIT-6). With the vacuity guard
-    // ahead of it, the exact implementation this clause exists to refuse — bounding `telemetry`
-    // before `attachDraft` — failed on "the echo was not trimmed … vacuous" instead of on the
-    // message written for that author. Both are needed; only one of them diagnoses.
+    // This assertion leads so a bounded stored attachment fails with its own message.
     expect(stored.tools.length, 'THE PUBLISHED ATTACHMENT WAS BOUNDED — the echo\'s trim reached the row')
       .toBe(COLLECTOR_CAPS.toolCalls);
     expect(echoed.tools.length, 'the echo was not trimmed — this clause is vacuous')
@@ -577,27 +474,7 @@ describe('the draft phase obeys the same two laws — order AND size', () => {
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════════════════
-// FIX ROUND 2, REVIEW L2 / L3 / L5 — THE SHRINK'S OWN HONESTY.
-//
-// Round 1's F1 fix stopped one fat row emptying a section. The round-2 review then measured
-// three ways the SENTENCE about that shrink is still untrue, each one a small version of the
-// lie the whole file exists to prevent:
-//
-//   L2  `shrinkToFit` has THREE outcomes and `boundBundleSections` emitted ONE note for all of
-//       them. Two of the three throw the row away and return a stand-in, so the row's identity
-//       (`timestamp`, `level`, `message`) is gone — while the note still said "its largest
-//       fields were replaced with a marker naming their size". Unreachable through today's
-//       collectors (every one returns an object), which is why it is held here at the pure
-//       function rather than through the gather path.
-//   L3  the shrink sorts fields biggest-first, so when the fattest field IS the `message` the
-//       message is what goes and `meta` rides through whole — the reader keeps the metadata and
-//       loses the account of what happened, which is the opposite of the documented promise
-//       that "a log line's timestamp, level, component and message … are what survives". Five
-//       production sites interpolate an untruncated `error.message` into a log MESSAGE.
-//   L5  "Everything behind it is not included here" was appended to every shrink note, even on
-//       a section of exactly ONE row, where nothing is behind it. Reachable on a quiet box.
-// ════════════════════════════════════════════════════════════════════════════════════════
+// The shrink note describes the shrink that actually happened, in each of its outcomes.
 
 describe('the shrink note describes the shrink that actually happened', () => {
   /** A section of exactly one row, bounded hard enough that the row cannot fit whole. */
@@ -628,10 +505,7 @@ describe('the shrink note describes the shrink that actually happened', () => {
   });
 
   it('21 — `meta` is sacrificed before the message, and the account survives in the head', () => {
-    // The shape that broke the documented promise: an 8,000-character message beside a small
-    // two-key `meta`. Biggest-field-first replaced the MESSAGE and let `meta` ride through whole,
-    // so the reader kept the metadata and lost what happened. Two properties fix it — identity
-    // ranked last, and the head of a sacrificed identity string put back when there is room.
+    // A fat message beside a small meta: identity is ranked last, so `meta` is cut first.
     const row = {
       timestamp: new Date().toISOString(), level: 'error', component: 'agent',
       message: `v2 agent loop failed: ${'E'.repeat(8_000)}`,
@@ -645,12 +519,11 @@ describe('the shrink note describes the shrink that actually happened', () => {
     // IDENTITY RANKED LAST: `meta` is the non-identity field, so it goes first.
     expect(JSON.stringify(got.meta), '`meta` rode through whole while an identity field was cut')
       .toContain(FIELD_TOO_LARGE);
-    // THE ACCOUNT SURVIVES: a message too big for the whole section still has to go, but its
-    // opening comes back in front of the marker rather than leaving a bare size.
+    // A sacrificed message keeps its opening in front of the marker, not just a bare size.
     expect(String(got.message), 'the account of what happened is gone entirely')
       .toContain('v2 agent loop failed');
     expect(String(got.message), 'the marker naming what was cut is missing').toContain(FIELD_TOO_LARGE);
-    // And the budget still binds — the fix is the ORDER and the head, not the absence of a cut.
+    // The budget still binds; what matters is which part of the row is cut, not whether it is.
     expect(JSON.stringify(kept, null, 2).length).toBeLessThanOrEqual(2_000);
   });
 
@@ -660,28 +533,14 @@ describe('the shrink note describes the shrink that actually happened', () => {
     const one = boundOne(FAT, 1_000);
     expect(one.note, 'a section of one row claims there is more behind it')
       .not.toMatch(/Everything behind it is not included here/);
-    // NEGATIVE CONTROL — with rows genuinely behind it, the sentence must still be there.
+    // NEGATIVE CONTROL: with rows genuinely behind it, the sentence must still be there.
     const many = boundBundleSections({ logs: [FAT, FAT, FAT] }, { logs: 1_000 });
     expect(many.notes[0], 'the sentence went missing when it was TRUE')
       .toMatch(/Everything behind it is not included here/);
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════════════════
-// ROUND-1 REVIEW F5, THE COROLLARY — THE ONE GAP THE BUNDLE COULD NOT SEE.
-//
-// Six collectors are SQL with an agent filter and a window in the statement. The seventh is
-// not: `readLogEntries({ limit })` has neither, so `agentLogSlice` reads the newest `limit`
-// lines GLOBALLY and filters afterwards. On a box busy with other agents those 200 lines can be
-// mostly somebody else's, and this agent's in-window lines are simply never seen.
-//
-// What made it a defect rather than a row cap is the SILENCE: the drop note fires on
-// `kept < collected`, and here `collected` is already the post-filter count, so the numbers
-// agree with each other and no note is emitted at all. The reader cannot tell "this agent was
-// quiet" from "the log read was swamped before this agent's lines were reached" — and the first
-// reading is the one a model will take. The fix is not a bigger limit (that moves the number,
-// not the property); it is for the slice to say when it hit its global ceiling.
-// ════════════════════════════════════════════════════════════════════════════════════════
+// When the global log read fills with other agents' lines, an empty section must say so.
 
 describe('the log slice says when the global read was full before this agent was reached', () => {
   it('23 — a saturated global read is NAMED, not left as an empty section', () => {
@@ -719,30 +578,14 @@ describe('the log slice says when the global read was full before this agent was
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════════════════
-// FIX-ROUND-2 REVIEW L4 — THE UNBOUNDED BRIEF, AND THE PROPERTY THAT MAKES IT SAFE.
-//
-// The BRIEF is deliberately not bounded (`bounds.ts` argues why: it is the text the user is about
-// to be shown and the agent is being told to re-read it, so trimming the thing under review would
-// be the defect this round exists to fix, one document over). The schema also declares NO
-// `maxLength` on any of its five fields — measured from `definitions.ts`.
-//
-// So a maximal brief CAN fire the engine cap: 12,000 characters per field renders ~74,880 chars
-// ≈ 18,720 tokens and `applyMaxResultTokensCap` DOES truncate. What makes that safe is HEAD-FIRST
-// ORDERING, and the review's finding was that this property was argued in a comment and asserted
-// NOWHERE — clause 3 drives `gather` through a real engine truncation, and the draft arm had no
-// equivalent. Clause 17 measures a five-WORD brief, which is the easy case.
-//
-// This is that missing clause. It does not assert the cap stays unfired — on this input it fires,
-// and that is the honest shape of the thing. It asserts that when it fires, the hand-off survives.
-// ════════════════════════════════════════════════════════════════════════════════════════
+// A maximal brief does fire the engine cap; what must survive the cut is the head.
 
 describe('a brief big enough to fire the cap still cannot cost the hand-off', () => {
   it('25 — the cap FIRES on a maximal brief, and `submit` is still in the head', async () => {
     seedOversize(200);
     const id = idIn((await call({ phase: 'gather' })).content);
 
-    // 12,000 characters in each of the five brief fields — the review's own measured worst case.
+    // Each of the five brief fields carries 12,000 characters: the deliberate maximal brief.
     const FAT = 'The step that follows was cut off the end of a tool result. '.repeat(200).slice(0, 12_000);
     const drafted = await call({
       phase: 'draft', report_id: id, lane: 'other',
@@ -768,30 +611,10 @@ describe('a brief big enough to fire the cap still cannot cost the hand-off', ()
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════════════════
-// THE TWO THINGS THE ARITHMETIC DOES NOT COUNT, MEASURED RATHER THAN LEDGERED
-// (round-1 review F6 and F7).
-//
-// `bounds.ts`'s sum states both exclusions out loud and argues that the ~4,600 tokens of slack
-// below the 12,000-token cap covers them. Stating an exclusion is not measuring it, and the two
-// fail in opposite directions:
-//
-//   F6 — the budgets count UTF-16 CODE UNITS. That is the same unit `applyMaxResultTokensCap`
-//        counts, so the head-survival property is untouched and the engine will not truncate a
-//        result it agrees is small. But a tokenizer does not count code units, so a CJK- or
-//        emoji-heavy window costs materially MORE real tokens than the arithmetic says.
-//
-//   F7 — the bound runs BEFORE `scrub()`, and a redaction marker can be LONGER than the value it
-//        replaces, so the final document can exceed the section total by (occurrences × delta).
-//
-// Neither can realistically bite, and that is precisely the claim under test: the slack is a
-// NUMBER, so it can be asserted instead of asserted-about. These clauses hold the margin, so an
-// edit that spends it (a bigger section budget, a longer marker, a fatter head) reds here rather
-// than on a user's box in a language the arithmetic was never run in.
-// ════════════════════════════════════════════════════════════════════════════════════════
+// The margin the budgets leave is measured here in the two units their arithmetic ignores.
 
 describe('the margin the arithmetic leaves is real, in both units it does not count', () => {
-  /** The bundle's rendered size in UTF-16 code units — the unit the budgets and the engine use. */
+  /** The bundle's rendered size in UTF-16 code units, the unit the budgets and the engine use. */
   const renderedChars = (): number => {
     const bundle = gatherEvidence(AGENT, {}).bundle;
     return JSON.stringify(bundle, null, 2).length;
@@ -804,16 +627,14 @@ describe('the margin the arithmetic leaves is real, in both units it does not co
 
     const chars = renderedChars();
     const slack = CAP_CHARS - chars;
-    // The measured margin. `bounds.ts` claims ~20,000 characters of it; this is the assertion.
+    // The measured margin: `bounds.ts` claims about 20,000 characters of headroom here.
     expect(chars, `the bounded bundle is ${chars} chars, past the engine's ${CAP_CHARS}`)
       .toBeLessThan(CAP_CHARS);
     expect(slack, `only ${slack} characters of headroom below the cap — the arithmetic's "~20,000 `
       + 'to the cap" no longer holds, so the scrub growth and the tokenizer gap it covers are no '
       + 'longer covered').toBeGreaterThan(15_000);
 
-    // AND THE SCRUB'S WORST CASE, PRICED. `<redacted-credential:tag>` is the marker; the worst
-    // case is every short value in the document being replaced by it. Even a pathological
-    // multiplier on the whole rendered document stays inside the slack.
+    // The scrub's worst case: every credential hit replaced by the marker, priced against slack.
     const MARKER = '<redacted-credential:tag>';
     const worstCaseGrowth = MARKER.length * 200;   // 200 handed credential occurrences
     expect(worstCaseGrowth, 'the scrub\'s worst realistic growth now exceeds the headroom')
@@ -821,8 +642,7 @@ describe('the margin the arithmetic leaves is real, in both units it does not co
   });
 
   it('F6 — a CJK-heavy window still fits the engine\'s own unit, and costs more REAL tokens', () => {
-    // The fixture the review measured but never pinned: the same shape, in a script where one
-    // code unit is three UTF-8 bytes. Invented text, no real content.
+    // The same fixture in a script where one code unit is three UTF-8 bytes; invented text.
     base();
     const CJK = '構成要素の記録が一行ごとに積み上がっていく様子を観察する';
     for (let i = 1; i <= 200; i++) {
@@ -834,19 +654,16 @@ describe('the margin the arithmetic leaves is real, in both units it does not co
     }
 
     const chars = renderedChars();
-    // (1) THE PROPERTY THAT MATTERS AND HOLDS: the budgets and the engine's cap count the SAME
-    //     unit, so the bound still binds and the engine still does not truncate.
+    // The budgets and the engine's cap count the same unit, so the bound still binds.
     expect(chars, `a CJK window rendered ${chars} code units, past the engine's ${CAP_CHARS}`)
       .toBeLessThan(CAP_CHARS);
 
-    // (2) NON-VACUITY: the fixture really is CJK and really did reach the bundle.
+    // Non-vacuity: the fixture really is CJK and really did reach the bundle.
     const bundle = gatherEvidence(AGENT, {}).bundle as Record<string, unknown>;
     expect(JSON.stringify(bundle.logs), 'the CJK rows never reached the logs section')
       .toContain('構成要素');
 
-    // (3) THE GAP, MEASURED: the same text costs far more UTF-8 bytes than code units, which is
-    //     the direction a tokenizer moves in. This is the number `bounds.ts` warns about, and it
-    //     is asserted so the warning cannot drift into being decorative.
+    // The gap measured: the same text costs far more UTF-8 bytes than code units.
     const bytes = Buffer.byteLength(JSON.stringify(bundle, null, 2), 'utf8');
     expect(bytes, 'a CJK document no longer costs more bytes than code units, so either the '
       + 'fixture stopped being CJK or the renderer stopped carrying it').toBeGreaterThan(chars);
@@ -855,8 +672,7 @@ describe('the margin the arithmetic leaves is real, in both units it does not co
       + 'assumes this is well above 1, and the slack asserted above is what pays for it')
       .toBeGreaterThan(1.3);
 
-    // (4) AND IT IS STILL COVERED. Even priced at the byte count — a deliberate over-estimate of
-    //     what a tokenizer would charge — the result stays under the engine's budget.
+    // Priced at bytes, a deliberate over-estimate of a tokenizer's charge, it still fits.
     expect(bytes, `priced in UTF-8 bytes the CJK window costs ${bytes}, past the ${CAP_CHARS} `
       + 'budget: the margin no longer covers the unit the arithmetic does not count')
       .toBeLessThan(CAP_CHARS);

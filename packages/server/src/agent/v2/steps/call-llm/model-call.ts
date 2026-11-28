@@ -12,7 +12,6 @@ import { latchEngineCut } from '../../engine-exit.js';
 import { isOutputCut } from '../../classifiers/output.js';
 import { broadcast } from '../../../../gateway/ws.js';
 import { isStopFenced, preemptedAgents } from '../../../shared-state.js';
-import { hydrateCredentialsInMessages } from '../../../../credentials/secret-values.js';
 import { noteDeclaredSecretsFromToolCalls } from '../../../../credentials/secret-fields.js';
 import { revetOpenAskTitles } from '../../../../work/ask-title.js';
 import { AgentError } from '../../../errors.js';
@@ -91,8 +90,6 @@ export async function callWithRetryAndFallback(
 
     turnCtx.retryAt = null;   // a reset an earlier attempt met never labels this one
     const abortController = new AbortController();
-    // The one credential read point, as a function of the array, so a re-fitted array is hydrated here too.
-    const forTheWire = (arr: ModelMessage[]): ModelMessage[] => hydrateCredentialsInMessages(agentId, arr);
     if (attempt > 0) forgetTurnArray(turnCtx);
 
     const forceReply = turnCtx.forceReplyPending;
@@ -100,15 +97,13 @@ export async function callWithRetryAndFallback(
       result = await callModel({
         agentId,
         modelId,
-        // Credentials are restored only here, at the wire: assembly, the receipt and stored rows keep the
-        // placeholder. A no-op without a placeholder, so the cached prefix is unaffected.
-        messages: forTheWire(attempt === 0 && input.firstSend ? input.firstSend : messages),
+        messages: attempt === 0 && input.firstSend ? input.firstSend : messages,
         systemPrompt,
         // The budget redirect inside `callModel` dials a free model this array was not sized for; re-fit it.
         refitFor: async (pick) => {
           const r = await reassembleForFitIfNeeded({ agentId, modelId: pick, messages, systemPrompt, volatileFrom, assemblyTurnContext });
           if (r) forgetTurnArray(turnCtx);
-          return r ? { messages: forTheWire(r.messages), systemPrompt: r.systemPrompt } : null;
+          return r ? { messages: r.messages, systemPrompt: r.systemPrompt } : null;
         },
         outputRoomAsk: state.outputTokensEscalated,
         systemVolatile: ctx.systemVolatile,
@@ -201,20 +196,18 @@ export async function callWithRetryAndFallback(
       state = advance(state, { lockedModelId: null, lockedTier: null });
       const { selectModel } = await import('../../../../router/selector.js');
       const fallbackTier = routerTier ?? state.lockedTier ?? 'standard';
-
-      // The fallback pick is judged on fit too, against the array in hand (it may already be re-fitted for
-      // another model), as one more predicate in the selector's walk.
+      // Every pick of this retry is judged on fit against the array in hand (unless `fit` is false), and never
+      // takes a model priced above the one that failed.
+      const pick = (fit = true): ReturnType<typeof selectModel> => selectModel(fallbackTier, agentId, excludedModels, ['tools'],
+        fit ? estimateAssembledArrayTokens(systemPrompt, messages) : undefined, fit ? getContextWindow : undefined, modelId);
       const tooSmallToHold: string[] = [];
-      let fallback = selectModel(
-        fallbackTier, agentId, excludedModels, ['tools'],
-        estimateAssembledArrayTokens(systemPrompt, messages), getContextWindow,
-      );
+      let fallback = pick();
 
       if (!fallback) {
         // Rescue: when the fit filter empties the pick, select ignoring fit and re-fit that candidate; one
         // whose window cannot hold the prompt and tools is excluded and the next tried, bounded.
         for (let rescue = 0; rescue < 8 && !fallback; rescue++) {
-          const fitExcluded = selectModel(fallbackTier, agentId, excludedModels, ['tools']);
+          const fitExcluded = pick(false);
           if (!fitExcluded) break;
           let reassembly: Awaited<ReturnType<typeof reassembleForFitIfNeeded>>;
           try {
@@ -235,10 +228,7 @@ export async function callWithRetryAndFallback(
             volatileFrom = reassembly.volatileFrom;
           }
           // Select again with the new estimate: the smaller array may now fit a higher-priority candidate.
-          fallback = selectModel(
-            fallbackTier, agentId, excludedModels, ['tools'],
-            estimateAssembledArrayTokens(systemPrompt, messages), getContextWindow,
-          );
+          fallback = pick();
           if (!fallback) break;
         }
       }
@@ -262,10 +252,7 @@ export async function callWithRetryAndFallback(
           if (!(refitErr instanceof SystemPromptTooLargeError)) throw refitErr;
           excludedModels.push(fallback.modelId);
           tooSmallToHold.push(fallback.modelId);
-          fallback = selectModel(
-            fallbackTier, agentId, excludedModels, ['tools'],
-            estimateAssembledArrayTokens(systemPrompt, messages), getContextWindow,
-          );
+          fallback = pick();
         }
       }
 
@@ -310,8 +297,8 @@ export async function callWithRetryAndFallback(
   // The stop fence on the success path: a stop pressed after the stream ended keeps the reply from being
   // persisted or broadcast. A stop after the row is persisted deletes nothing; the person keeps it.
   if (isStopFenced(agentId)) return abandonForStop('stopped-after-call');
-  // The required reply ends the turn's work: a tool call on it (a transport that could not require the reply) never runs.
-  if (turnCtx.forceReplyPending) result = { ...result, toolCalls: [] };
+  // A required reply that wrote words ends the turn's work, so a call beside them never runs; with no words, its calls run.
+  if (turnCtx.forceReplyPending && result.content.trim()) result = { ...result, toolCalls: [] };
   turnCtx.forceReplyPending = false;
 
   // Learn declared secrets once, before any persist, index or broadcast; stored copies get the sentinel.

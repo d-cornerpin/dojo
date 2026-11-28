@@ -34,7 +34,7 @@ import { getAgentRuntime } from '../agent/runtime.js';
 import { postAgentNotice } from '../agent/agent-notice.js';
 import { insertEngineEventIfAbsent } from '../memory/message-store.js';
 import { getPrimaryAgentId } from '../config/platform.js';
-import { recordMove } from '../work/move-record.js';
+import { rehome, workerOfRecord } from '../work/row-authority.js';
 import { OWNER_ALERT_HEADS_UP_PREFIX } from '@dojo/shared';
 import { tellOwner, ownerToldOf, ownerConditionCleared, TOLD } from '../healer/owner-notices.js';
 import { renderInstant } from '../memory/message-stamp.js';
@@ -218,16 +218,11 @@ export async function checkScheduledTasks(): Promise<void> {
     // The occurrence id IS the run id (the lineage key `retireEngineEventsForRun` sweeps by).
     const runId = occurrenceId;
 
-    let assignedAgent = (taskRow.assigned_to as string | null) ?? getPrimaryAgentId();
-
-    const agentStatus = db.prepare('SELECT status FROM agents WHERE id = ?').get(assignedAgent) as { status: string } | undefined;
-    if (!agentStatus || agentStatus.status === 'terminated') {
-      logger.warn('Scheduler: assigned agent is terminated, reassigning to primary', { taskId, assignedAgent });
-      const goneAgent = assignedAgent;
-      assignedAgent = getPrimaryAgentId();
-      try {
-        recordMove({ taskId, actor: 'scheduler', from: goneAgent, to: { agentId: assignedAgent }, cause: 'assignee_gone', door: `scheduler fire #${runNumber}` });
-      } catch (err) { logger.warn('scheduler: could not record the move off a gone assignee', { taskId, error: err instanceof Error ? err.message : String(err) }); }
+    const heldBy = (taskRow.assigned_to as string | null) ?? getPrimaryAgentId();
+    const assignedAgent = workerOfRecord(heldBy);
+    if (assignedAgent !== heldBy) {
+      logger.warn('Scheduler: assigned agent has ended; the task moves to its living holder', { taskId, heldBy, assignedAgent });
+      rehome(taskId, heldBy, assignedAgent, `scheduler fire #${runNumber}`);
     }
 
     try {

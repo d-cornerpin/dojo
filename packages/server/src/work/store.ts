@@ -15,6 +15,7 @@ import { redactHandedCredentials } from '../credentials/secret-values.js';
 import { afterCommit, withUnit } from '../db/unit.js';
 import { createLogger } from '../logger.js';
 import { isPrimaryAgent } from '../config/platform.js';
+import { turnStamp } from '../agent/turn-context.js';
 // `work/outcome.ts` declares the boundary's answer; re-exported here so callers keep one import path.
 import type { WorkEventKind } from './event-kinds.js';
 import { noSuchWorkDetail } from './outcome.js';
@@ -68,9 +69,11 @@ const REOPENERS: readonly Actor[] = ['owner', 'pm', 'engine'];
 const isBoardWork = (row: Pick<WorkRow, 'kind' | 'root_kind'>): boolean =>
   (row.kind === 'task' || row.kind === 'project') && row.root_kind !== 'a2a_thread';
 
-export interface TransitionInput {
+/** An engine move names its evidence in the call (`null` when it has none, which G6 refuses), so one that forgets fails to compile. */
+export type TransitionInput = TransitionFields & ({ by: Exclude<Actor, 'engine'> } | { by: 'engine'; evidenceRef: string | null | undefined });
+
+interface TransitionFields {
   to: WorkState;
-  by: Actor;
   reason: string;
   evidenceRef?: string | null;
   resultDeliveryId?: string | null;
@@ -239,7 +242,7 @@ export function transition(workId: string, input: TransitionInput): WorkOutcome 
     const pieces = ends || finished ? db.prepare(`SELECT id FROM work WHERE parent_id = ? AND root_kind = 'a2a_thread' AND state IN ${CHILD_OPEN_STATES}`).all(workId) as Array<{ id: string }> : [];
     for (const p of pieces) {
       transition(p.id, {
-        to: finished ? 'abandoned' : input.to, by: input.by, actorId, evidenceRef: input.evidenceRef,
+        to: finished ? 'abandoned' : input.to, by: finished ? 'engine' : input.by, actorId, evidenceRef: finished ? deliveryId : input.evidenceRef,
         reason: finished ? 'the work it was for is finished' : input.to === 'abandoned' ? 'the request it was for was called off' : 'the request it was for ran out of time',
       });
     }
@@ -280,7 +283,7 @@ export function transition(workId: string, input: TransitionInput): WorkOutcome 
     );
 
     eventId = appendEvent(workId, 'transition', actorId, {
-      from, to: input.to, by: input.by, reason: input.reason,
+      from, to: input.to, by: input.by, reason: input.reason, turn_number: turnStamp(actorId.replace(/^agent:/, '')).turnNumber,
       evidence_ref: input.evidenceRef ?? null,
       result_delivery_id: input.to === 'done' ? deliveryId : null,
       claim: input.claim ?? null,
@@ -378,8 +381,8 @@ export function openAsk(p: OpenAskInput): string {
     INSERT INTO work (
       id, kind, agent_id, requester, requester_id, conversation_id,
       root_kind, root_id, state, intent, wakes, closes_thread,
-      title, opened_at, updated_at, provenance
-    ) VALUES (?, 'ask', ?, 'owner', ?, ?, 'ask', ?, 'open', 'ask', 1, 0, ?, ?, ?, 'live')
+      title, opened_at, updated_at
+    ) VALUES (?, 'ask', ?, 'owner', ?, ?, 'ask', ?, 'open', 'ask', 1, 0, ?, ?, ?)
   `).run(id, p.agentId, p.requesterId, conversationId, p.messageId, p.title, p.openedAt, p.openedAt);
   appendEvent(id, 'opened', p.requesterId ?? 'owner', {
     message_id: p.messageId, conversation_id: conversationId,
@@ -426,6 +429,8 @@ export function firstServedAt(workId: string): number | null {
     .get(workId) as { at: number | null }).at;
 }
 
+export const SETTLED_BY_SILENCE = 'settled by silence';   // the note on a request left unanswered where silence is an answer
+
 /** SQL: row `w` was moved to abandoned by `by` (owner, scheduler, ...), by its own record. */
 export const abandonedBySql = (w: string, by: string): string => `EXISTS (SELECT 1 FROM work_events e WHERE e.work_id = ${w}.id
   AND e.kind = 'transition' AND json_extract(e.payload, '$.to') = 'abandoned' AND json_extract(e.payload, '$.by') = '${by}')`;
@@ -433,6 +438,11 @@ export const abandonedBySql = (w: string, by: string): string => `EXISTS (SELECT
 /** SQL: task `t` is the helper's own job on piece `p` (its board task on the piece's thread). */
 export const jobOfPieceSql = (t: string, p: string): string => `${t}.kind = 'task' AND ${t}.root_kind <> 'a2a_thread'
   AND ${t}.agent_id = ${p}.assignee_agent AND ${t}.a2a_thread_id = ${p}.root_id`;
+
+/** SQL: the ids of row `w` and every row above it: a job's piece, a piece's parent, and so on to the top. */
+export const rowsAboveSql = (w: string): string => `(WITH RECURSIVE up AS (SELECT * FROM work WHERE id = ${w}.id
+  UNION SELECT n.* FROM up u JOIN work n ON (u.root_kind = 'a2a_thread' AND n.id = u.parent_id) OR (n.root_kind = 'a2a_thread' AND ${jobOfPieceSql('u', 'n')}))
+  SELECT id FROM up)`;
 
 /** SQL: a helper still works on a piece of request `w`; the engine's reaps never end such a request. */
 export const helperWorksOnSql = (w: string): string => `EXISTS (SELECT 1 FROM work x WHERE x.parent_id = ${w}.id
@@ -629,9 +639,9 @@ export function openDelegationJoin(p: OpenJoinInput): string[] {
         INSERT OR IGNORE INTO work (
           id, kind, parent_id, agent_id, assignee_agent, requester, requester_id,
           conversation_id, root_kind, root_id, state, intent, wakes, closes_thread,
-          hop_count, title, reply_conversation_id, ttl_at, opened_at, updated_at, provenance
+          hop_count, title, reply_conversation_id, ttl_at, opened_at, updated_at
         ) VALUES (?, 'task', ?, ?, ?, 'agent', ?, NULL, 'a2a_thread', ?, 'open', ?, 1, 0,
-                  ?, ?, ?, ?, ?, ?, 'live')
+                  ?, ?, ?, ?, ?, ?)
       `).run(
         childId, p.parentWorkId, p.agentId, t.assigneeAgent ?? null, p.agentId,
         // A thread child's `title` is the sender's model-authored text: redacted against the values handed
@@ -855,7 +865,7 @@ export function landPiece(
  *  countdown like a success; the join's `landed` count still counts only `done` pieces. */
 export function settlePieceWithoutResult(
   childId: string,
-  p: { to: 'failed' | 'abandoned'; reason: string; content?: string | null; actorId?: string | null; by?: Actor },
+  p: { to: 'failed' | 'abandoned'; reason: string; content?: string | null; actorId?: string | null; by?: Exclude<Actor, 'engine'> },
 ): PieceSettleResult {
   const result = loudOnPieceAbort(childId, () => transition(childId, {
     to: p.to, by: p.by ?? 'agent', actorId: p.actorId ?? 'a2a', reason: p.reason,
@@ -1199,8 +1209,8 @@ export function openCommitment(p: OpenCommitmentInput): string | null {
       INSERT INTO work (
         id, kind, agent_id, requester, requester_id, conversation_id,
         root_kind, root_id, state, intent, wakes, closes_thread,
-        title, opened_at, updated_at, provenance
-      ) VALUES (?, 'commitment', ?, 'agent', ?, ?, 'commitment', ?, 'open', 'commitment', 0, 0, ?, ?, ?, 'live')
+        title, opened_at, updated_at
+      ) VALUES (?, 'commitment', ?, 'agent', ?, ?, 'commitment', ?, 'open', 'commitment', 0, 0, ?, ?, ?)
     `).run(id, p.agentId, p.agentId, conversationId, rootId, description, at, at);
     appendEvent(id, 'opened', p.agentId, {
       turn_number: p.turnNumber, source_message_id: p.sourceMessageId, conversation_id: conversationId,

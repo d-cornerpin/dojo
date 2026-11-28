@@ -1,41 +1,5 @@
-// ════════════════════════════════════════════════════════════════════════════════
-// THE AGENT YOU PICKED SURVIVES A REFRESH (T78b) — RED-first.
-//
-// The owner's complaint, verbatim in shape: switch the dojo3 stage to a sub-agent,
-// then reload the desktop tab — or leave the iPhone and come back — and the stage
-// is talking to the primary again. The selection lived in ONE `useState` inside
-// `ActiveAgentProvider` and nowhere else, so every mount started at the primary by
-// construction.
-//
-// ── THE THREE THINGS THIS FILE PINS, AND WHY EACH IS A SEPARATE CLAUSE ──
-//
-//  1. THE MEMORY IS THE BROWSER'S, AND IT IS `localStorage`. Mobile Safari
-//     discards a backgrounded page's process; `sessionStorage` dies with it and
-//     the iPhone case — the one the owner actually hits — would still be broken
-//     while the desktop case looked fixed. So the storage clause is not "it
-//     persists", it is "it persists in the store that survives a discarded page",
-//     and the negative half (no `sessionStorage` on this path) is asserted too.
-//
-//  2. A RESTORE IS A CLAIM, NOT A FACT. A stored id can name an agent that was
-//     deleted, ended, or archived since the tab was last open — and on a box with
-//     114 agents that is the normal case, not the exotic one. `isRestorable` is
-//     the single predicate that decides, and it is asserted against the SHARED
-//     `AGENT_STATUSES` list so a status added later cannot slip through
-//     unclassified. Anything it refuses falls back to the primary silently: a
-//     chat that can never answer is worse than the default one.
-//
-//  3. THE URL IS AN ENTRY POINT AND IT OUTRANKS THE STORE. `?agent=<id>` makes
-//     the view linkable and back-button-sane, and when the two disagree the URL
-//     wins — it is the user asking for that agent by name in this very request,
-//     where the store is only what they did last time. ABSENCE of the param is
-//     NOT a signal (most in-app navigations drop the query string), which is why
-//     `restoreCandidate` falls through to the store rather than to null.
-//
-// RED AT `323bc1b2`, measured: `packages/dashboard/src/lib/active-agent-memory.ts`
-// does not exist — every import below fails to resolve — and `ActiveAgentProvider.tsx`
-// contains no `localStorage`, no `agent` query param, and one bare `useState<
-// SelectedAgent | null>(null)` that is the whole of the selection's life.
-// ════════════════════════════════════════════════════════════════════════════════
+// How the picked agent is remembered across a reload: the stored shape and its
+// bad-data rules, which agents a restore may land on, and the URL param that wins.
 
 import { describe, it, expect } from 'vitest';
 
@@ -65,9 +29,7 @@ describe('the remembered agent', () => {
     expect(back?.hue).toBeUndefined();
   });
 
-  // Nothing here may throw: this runs during the very first render, and an
-  // exception there is a white screen on every load until the user clears
-  // their site data — a far worse bug than the one being fixed.
+  // Runs during the first render, so unreadable stored data must read as no selection, never throw.
   it.each([
     ['nothing stored', null],
     ['empty string', ''],
@@ -95,10 +57,7 @@ describe('what a restore is allowed to land on', () => {
   const agent = (status: AgentStatus, agentType = 'standard') =>
     ({ status, agentType }) as Parameters<typeof isRestorable>[0];
 
-  // The visibility rule is not invented here: it is the one the Agents page
-  // already draws its "active" list with (`status !== 'terminated' &&
-  // agentType !== 'archived'`). Restoring onto something the user cannot see
-  // in the roster is the broken-empty-chat case with extra steps.
+  // A restore may not land on an agent that has ended.
   it('refuses an agent that has ended', () => {
     expect(isRestorable(agent('terminated'))).toBe(false);
   });
@@ -118,8 +77,7 @@ describe('what a restore is allowed to land on', () => {
     for (const s of live) expect(isRestorable(agent(s))).toBe(true);
   });
 
-  // Census clause: every declared status is classified by this predicate, so a
-  // status added to the platform later has to be thought about here.
+  // Answers yes or no for every status the platform declares.
   it('has an answer for every status the platform declares', () => {
     for (const s of AGENT_STATUSES) expect(typeof isRestorable(agent(s))).toBe('boolean');
   });

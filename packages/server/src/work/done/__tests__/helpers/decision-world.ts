@@ -44,8 +44,8 @@ export function freshBoard(worker = WORKER): void {
 export function deliveredToOwner(agent = WORKER, text = 'The report has 12 sections; the totals are on page 3.'): string {
   const id = `dlv-${++n}`;
   const at = Math.floor(Date.now() / 1000) * 1000;
-  doneDb().prepare(`INSERT INTO turns (agent_id, turn_number, started_at, ended_at, exit_reason, answered)
-    VALUES (?, ?, ?, ?, 'answered', 1)`).run(agent, n, sqlTime(at - 1000), sqlTime(at + 1000));
+  doneDb().prepare(`INSERT INTO turns (agent_id, turn_number, started_at, ended_at, exit_reason, answered, pickup_seq)
+    VALUES (?, ?, ?, ?, 'answered', 1, (SELECT COALESCE(MAX(seq), 0) FROM messages))`).run(agent, n, sqlTime(at - 1000), sqlTime(at + 1000));
   appendWorkEvent(TASK, 'claim_turn', 'engine', { turn_number: n, agent_id: agent, how: 'job' });
   doneDb().prepare(
     `INSERT INTO messages (id, agent_id, lane, role, content, authorized, sent_at, created_at)

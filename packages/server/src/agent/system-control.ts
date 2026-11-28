@@ -85,7 +85,7 @@ export async function keyboardType(
     return 'Error: Either text or key_combo must be provided';
   }
 
-  logger.info('Keyboard input', { text: text?.slice(0, 50), key_combo }, agentId);
+  logger.info('Keyboard input', { textLength: text?.length, key_combo }, agentId);
 
   try {
     if (key_combo) {
@@ -99,7 +99,7 @@ export async function keyboardType(
       // No escaping: the text is one argv element, so there is no quote to close
       // and no shell to close it into.
       await run('cliclick', typeTextArgv(text), { agentId, timeout: 10000 });
-      return `Typed: "${text.length > 100 ? text.slice(0, 100) + '...' : text}"`;
+      return `Typed ${text.length} characters.`;
     }
 
     return 'Error: No input provided';

@@ -87,7 +87,7 @@ const turnCtxFor = (): Bag => ({
   turnNumber: TURN,
   deferredUserReplyWithTools: null, deferredDeliveredByAck: false,
   engineStartAckDeliveredThisTurn: false,
-  startAckSteerArmedThisTurn: false, startAckSteerRequested: false,
+  startAckSteerRequested: false,
   startAckSteersInjected: 0, startAckSteerInjectedAtLoop: null,
   inboundClassifiedAsWork: true,
 });
@@ -148,8 +148,8 @@ const steersOf = (floor: string): Array<{ content: string }> =>
 function finalizeTurnRecord(): void {
   mockDb.current!.prepare(
     `INSERT OR REPLACE INTO turns (agent_id, turn_number, started_at, ended_at, exit_reason,
-                                   answered, answer_message_id)
-     VALUES (?, ?, datetime('now','-90 seconds'), datetime('now'), ?, ?, ?)`,
+                                   answered, answer_message_id, pickup_seq)
+     VALUES (?, ?, datetime('now','-90 seconds'), datetime('now'), ?, ?, ?, (SELECT COALESCE(MAX(seq), 0) FROM messages))`,
   ).run(AGENT, TURN, answerKey ? 'answered' : 'no_reply_intended', answerKey ? 1 : 0, answerKey);
 }
 

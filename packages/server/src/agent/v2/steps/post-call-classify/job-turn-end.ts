@@ -9,8 +9,9 @@ import { ledgerNewItemsSince, recordMeasured } from '../../../../work/ledger-sto
 import { freshResults } from '../../repeat-rule.js';
 import type { AgentTurnState } from '../../state.js';
 import type { PostCallClassifyContext } from './index.js';
-import { heldExpr, workingExpr } from '../../../../work/done/hold.js';
-import { personArrivedSince } from '../../counterparty.js';
+import { heldExpr } from '../../../../work/done/hold.js';
+import { workingExpr } from '../../../../work/terminal-states.js';
+import { getWaitingHumanConversations, personArrivedSince } from '../../counterparty.js';
 import { turnContext } from '../../../turn-context.js';
 
 export interface JobAtPassEnd {
@@ -82,10 +83,12 @@ export function turnWindow(state: AgentTurnState, agentId: string, ahead = 0): '
 }
 
 /** A person wrote since this turn's pickup, behind a job's own turn or a turn serving no person (`anyTurn`: behind
- *  any turn); its stretch ends at the next step. */
+ *  any turn), or the owner waits behind another person's turn; its stretch ends at the next step. */
 export function personWaitsBehind(agentId: string, anyTurn = false): boolean {
   const turn = turnContext(agentId);
-  return (anyTurn || !turn?.convKey || !!turn.servedJob) && personArrivedSince(agentId, turn?.pickupSeq ?? 0, turn?.convKey ?? null);
+  if (anyTurn || !turn?.convKey || turn.servedJob) return personArrivedSince(agentId, turn?.pickupSeq ?? 0, turn?.convKey ?? null);
+  const waiting = getWaitingHumanConversations(agentId);
+  return !waiting.some((c) => c.owner && c.key === turn.convKey) && waiting.some((c) => c.owner);
 }
 
 const memo = new Map<string, { key: string; facts: JobAtPassEnd | null }>();

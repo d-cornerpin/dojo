@@ -2,20 +2,19 @@
 // THE STUCK-RUN REAPER HANDS THE OWNER'S MESSAGE BACK WHILE THE SERVER STAYS UP.
 //
 // The periodic reaper (`runtime.ts recoverStuckAgents`) judges a run dead — a `working` row
-// stale past the threshold that no live run owns — and closes its turn `terminated`. Before
+// that no live run owns — and closes its turn `terminated`. Before
 // this, the ask that turn had claimed stayed `claimed` until some later boot, and a boot's
 // reconcile then usually skipped it as too old: the owner's message was never answered.
 // Now the same reconcile the boot runs (`work/orphaned-claims.ts`, one function, two callers)
-// hands it back at once and the agent is woken to serve it. At boot the reaper leaves that to
-// index.ts step 4b1, which runs after the staleness sweep.
+// hands it back at once and the agent is woken to serve it. At boot the boot reset closes the
+// turn and index.ts step 4b1 hands the message back, after the staleness sweep.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
 const mockDb: { current: Database.Database | null } = { current: null };
-// The reaper's interval is armed when `runtime.js` is imported, so the clock is faked first.
-vi.hoisted(() => { vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] }); });
+vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
 
 vi.mock('../../db/connection.js', async () => {
   const p = await import('node:path');
@@ -39,6 +38,9 @@ import { insertMessage } from '../../memory/message-store.js';
 import { handBackFactsFor } from '../../work/orphaned-claims.js';
 import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 import * as rt from '../runtime.js';
+import { resetWorkingAgentsToIdleAtBoot } from '../agent-status.js';
+
+rt.startRuntimeSweeps();
 
 const AGENT = FXID.n4;
 const db = (): Database.Database => mockDb.current!;
@@ -97,9 +99,11 @@ describe('the stuck-run reaper, while the server stays up', () => {
     wake.mockRestore();
   });
 
-  it('at boot it only reaps: index.ts 4b1 hands the message back, after the staleness sweep', () => {
+  it('at boot the sweep leaves the row to the boot reset, which only closes the turn: index.ts 4b1 hands the message back', () => {
     wedgedRunHoldingTheOwnersMessage();
     rt.runStartupRecoverySweep();
+    expect(db().prepare('SELECT status FROM agents WHERE id = ?').get(AGENT)).toEqual({ status: 'working' });
+    resetWorkingAgentsToIdleAtBoot();
     expect(askState()).toBe('claimed');
     const t = db().prepare('SELECT exit_reason FROM turns WHERE agent_id = ? AND turn_number = 7').get(AGENT) as { exit_reason: string };
     expect(t.exit_reason).toBe('terminated');

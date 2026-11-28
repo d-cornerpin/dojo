@@ -1,43 +1,5 @@
-// ════════════════════════════════════════════════════════════════════════════
-// THE TWO SPAWN GATES, RECONCILED (PHASE-5 T5, RULING P5-R2).
-//
-// T0-SURVEY found that spawn permission is asked in TWO places, and the ruling
-// left the reconciliation to this task with a named requirement: *"measure both
-// paths at its own HEAD, declare which gate is authoritative, and prove by a
-// RED-first test that a spawn-permission refusal still bites END TO END (through
-// the spawner, not only the executor). Neither gate goes dead silently; a dead
-// gate that still reads as protection is the disease."*
-//
-// ── MEASURED AT THIS HEAD ──
-//   GATE 1  the executor's.  `tools/gates.ts` pushes `{kind:'spawn', row:'4'}`
-//           for the tool name `spawn_agent`; `tools/gate-eval.ts` answers it
-//           with `authorizeSpawn(grantFor(agentId))`. Fires ONLY when a MODEL
-//           calls the tool.
-//   GATE 2  the spawner's.   `spawner.ts` asks
-//           `checkPermission(parentId, {type:'spawn'})`, which answers with
-//           `authorizeSpawn(grantForManifest(...))`. Fires on EVERY call of
-//           `spawnAgent()`, whatever called it.
-//
-// ── THE VERDICT: GATE 2 IS AUTHORITATIVE, AND GATE 1 IS NOT REDUNDANT ──
-// `spawnAgent()` has callers that never enter the executor —
-// `vault/maintenance.ts` spawns without a model in the loop — so gate 1 cannot
-// be the authority: it is not on that path at all. Gate 2 is on every path by
-// construction, because it is inside the function that writes the row.
-//
-// Gate 1 stays because it does a DIFFERENT job, not the same one twice: it turns
-// the refusal into something the model can read and the audit can count — the
-// ladder's own `PERMISSION_DENIED` code, its row-4 message, and an audit entry
-// filed as `spawn` — at the tool boundary, before a handler runs. Deleting it
-// would not lose the protection (gate 2 holds), it would lose the AGENT-FACING
-// half: the model would receive a raw thrown `Error` string instead of a
-// classified refusal. They cannot disagree, because both call the same
-// `authorizeSpawn` against the same manifest — `grantFor` re-projects the moment
-// a stored fingerprint stops matching, so the row path and the pure path are
-// equal by construction rather than by discipline.
-//
-// This file holds gate 2, the authoritative one, END TO END through the real
-// `spawnAgent`. `ladder-rows.test.ts` holds gate 1's declaration.
-// ════════════════════════════════════════════════════════════════════════════
+// `spawnAgent` itself refuses a parent without `can_spawn_agents`, before any agent row lands.
+// The granted path still spawns, and both spawn gates answer from the same authority.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -67,9 +29,7 @@ vi.mock('../../config/platform.js', () => ({
   getDreamerAgentId: () => 'dreamer',
 }));
 
-// `handleMessage` must return a PROMISE: the positive control runs far enough
-// to reach `runtime.handleMessage(...).catch(...)`, which is itself evidence
-// that the allowed path goes all the way through rather than stopping early.
+// handleMessage must return a promise: the positive control chains `.catch()` on its result.
 vi.mock('../runtime.js', () => ({
   getAgentRuntime: () => ({ handleMessage: vi.fn(async () => {}) }),
 }));
@@ -88,11 +48,9 @@ vi.mock('../../work/store.js', () => ({ workSettled: vi.fn() }));
 vi.mock('../../tracker/liveness.js', () => ({ workerBusy: () => false }));
 vi.mock('../main-model-floor.js', () => ({ refuseNonChatModel: () => null, refuseSmallMainModel: () => null }));
 vi.mock('../local-model-fit.js', () => ({ refuseUnfitLocalModel: async () => null }));
-vi.mock('../../work/tracker-view.js', () => ({ taskScope: () => '1=1', STATE_TO_STATUS_SQL: "'open'" }));
+vi.mock('../../work/tracker-view.js', async (orig) => ({ ...(await orig<object>()), taskScope: () => '1=1', STATE_TO_STATUS_SQL: "'open'" }));
 
-// The resource monitor is the OTHER refusal in the same region. It is stubbed
-// ALLOW so a red in this file can only ever be the permission gate — if the
-// memory check refused, every clause would pass for the wrong reason.
+// Stubbed ALLOW so any refusal here can only come from the permission gate.
 vi.mock('../../services/resource-monitor.js', () => ({
   canSpawnAgent: () => ({ allowed: true }),
 }));
@@ -141,16 +99,11 @@ describe('RULING P5-R2 — the AUTHORITATIVE gate bites end to end, through the 
   beforeEach(() => { mockDb.current = null; });
 
   it('⚠ A PARENT WITHOUT `can_spawn_agents` IS REFUSED BY `spawnAgent` ITSELF', () => {
-    // THE CLAUSE THE RULING ASKS FOR. Not the executor's gate, not
-    // `checkPermission` called directly — the real spawn function, refusing.
     seed(manifestWith({ can_spawn_agents: false }));
     return expect(spawnAgent(spawnParams)).rejects.toThrow(/Spawn denied/);
   });
 
   it('and NO agent row is written — the refusal precedes the INSERT', () => {
-    // A gate that refuses AFTER the row lands is not a gate. This is the half
-    // that makes "bites end to end" a fact about the database rather than about
-    // an exception type.
     seed(manifestWith({ can_spawn_agents: false }));
     return expect(spawnAgent(spawnParams)).rejects.toThrow().then(() => {
       expect(agentCount(), 'only the parent may exist').toBe(1);
@@ -158,8 +111,6 @@ describe('RULING P5-R2 — the AUTHORITATIVE gate bites end to end, through the 
   });
 
   it('THE POSITIVE CONTROL: a parent WITH the grant still spawns', async () => {
-    // Every refusal in this phase carries one of these. Without it a validator
-    // that refuses everything would pass the two clauses above.
     seed(manifestWith({ can_spawn_agents: true }));
     const result = await spawnAgent(spawnParams);
     expect(result.name).toBe('Worker');
@@ -172,12 +123,8 @@ describe('RULING P5-R2 — the AUTHORITATIVE gate bites end to end, through the 
   });
 
   it('the two gates answer from the SAME authority — they cannot disagree', async () => {
-    // Both call `authorizeSpawn`. The executor reaches it through `grantFor`
-    // (the `grant_rule` rows) and the spawner through `grantForManifest` (the
-    // pure projection); `grantFor` re-projects whenever a stored fingerprint
-    // stops matching, so the two are equal by construction. Asserted here so a
-    // future change that gives one gate its own answer fails loudly instead of
-    // creating the second truth this phase exists to delete.
+    // Both gates decide through `authorizeSpawn`; `grantFor` re-projects a stale fingerprint, so the
+    // pure grant matches the stored row grant.
     const { authorizeSpawn } = await import('../brokers/index.js');
     const { grantForManifest } = await import('../brokers/grants.js');
     for (const can_spawn_agents of [true, false]) {

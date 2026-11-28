@@ -4,7 +4,7 @@ import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vites
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import AdmZip from 'adm-zip';
+import JSZip from 'jszip';
 import Database from 'better-sqlite3';
 
 const env = vi.hoisted(() => {
@@ -39,14 +39,14 @@ afterAll(() => { fs.rmSync(env.home, { recursive: true, force: true }); });
 
 describe('importing a technique', () => {
   it('adds it to the search index under its new id', async () => {
-    const zip = new AdmZip();
-    zip.addFile('manifest.json', Buffer.from(JSON.stringify({
+    const zip = new JSZip();
+    zip.file('manifest.json', Buffer.from(JSON.stringify({
       format: 'dojo-technique', version: 1,
       technique: { id: 'demo-tech', name: 'Demo', description: 'Does a demo', tags: ['sample'], version: 1, author_agent_name: null },
       exported_at: '2026-10-30T00:00:00.000Z', placeholders: [],
     })));
-    zip.addFile('TECHNIQUE.md', Buffer.from('# Demo\n\nSteps.'));
-    await importTechnique(zip.toBuffer());
+    zip.file('TECHNIQUE.md', Buffer.from('# Demo\n\nSteps.'));
+    await importTechnique(await zip.generateAsync({ type: 'nodebuffer' }));
     expect(refreshEmbedding).toHaveBeenCalledTimes(1);
     expect(refreshEmbedding).toHaveBeenCalledWith('technique', 'demo-tech', null, expect.stringMatching(/^Demo/));
   });

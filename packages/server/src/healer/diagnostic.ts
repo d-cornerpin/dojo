@@ -4,7 +4,7 @@
 
 import { getDb } from '../db/connection.js';
 import { summaryCheckLine } from '../memory/summary-check.js';
-import { HEALER_WORKING_STUCK_MINUTES, DORMANT_THRESHOLD_DAYS } from '../agent/stuck-thresholds.js';
+import { DORMANT_THRESHOLD_DAYS } from '../agent/stuck-thresholds.js';
 // The ONE budget owner and the ONE spend reader. See getBudgetStatus.
 import { getBudgets } from '../costs/budget.js';
 import { getDailySpend } from '../costs/tracker.js';
@@ -19,10 +19,7 @@ import { getVaultStats, getPoisonedArchiveStats } from '../vault/store.js';
 import { getUpdateCheckHealth } from '../gateway/routes/update.js';
 import { readMarker } from '../update-state.js';
 import { taskScope, msToText } from '../work/tracker-view.js';
-// "What counts as orphaned" has ONE definition, shared with the version-gap reconciliation pass.
-import { ORPHANED_TASK_WHERE, ORPHANED_TASK_JOIN } from '../tracker/version-gap-reconcile.js';
-import { workingExpr } from '../work/done/hold.js';
-import { activeRuns } from '../agent/shared-state.js';
+import { workingExpr } from '../work/terminal-states.js';
 
 const logger = createLogger('healer-diagnostic');
 
@@ -116,44 +113,6 @@ function getAgentStatusAnomalies(): DiagnosticItem[] {
     }
   }
 
-  // Agents stuck in working state; the threshold is the one healer-agent.ts's self-watchdog also uses.
-  const stuck = db.prepare(`
-    SELECT id, name, updated_at FROM agents
-    WHERE status = 'working'
-      AND updated_at < datetime('now', '-${HEALER_WORKING_STUCK_MINUTES} minutes')
-  `).all() as Array<{ id: string; name: string; updated_at: string }>;
-
-  for (const agent of stuck) {
-    if (activeRuns.has(agent.id)) continue;   // a run live in this process is working, however long the turn
-    // Skip dormant agents unless their status was updated recently (a restart set them to working).
-    const stuckUpdatedMs = new Date(agent.updated_at.includes('Z') ? agent.updated_at : agent.updated_at + 'Z').getTime();
-    const stuckStatusRecent = (Date.now() - stuckUpdatedMs) < DORMANT_THRESHOLD_MS;
-    if (!stuckStatusRecent) {
-      const stuckLastMsg = db.prepare(
-        `SELECT datetime(created_at/1000,'unixepoch') AS created_at FROM messages WHERE agent_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1`
-      ).get(agent.id) as { created_at: string } | undefined;
-      if (stuckLastMsg) {
-        const stuckTs = stuckLastMsg.created_at.includes('Z') ? stuckLastMsg.created_at : stuckLastMsg.created_at + 'Z';
-        if (Date.now() - new Date(stuckTs).getTime() >= DORMANT_THRESHOLD_MS) continue;
-      } else {
-        continue;
-      }
-    }
-
-    const updatedMs = new Date(agent.updated_at.includes('Z') ? agent.updated_at : agent.updated_at + 'Z').getTime();
-    const durationMin = Math.floor((Date.now() - updatedMs) / 60000);
-    const hours = Math.floor(durationMin / 60);
-    const timeStr = hours > 0 ? `${hours} hour${hours > 1 ? 's' : ''}` : `${durationMin} minutes`;
-    items.push({
-      severity: 'critical',
-      code: 'STUCK_AGENT',
-      title: `${agent.name} appears to be frozen (${timeStr})`,
-      detail: `${agent.name} started working on something but never finished. It's been stuck for ${timeStr} and needs to be reset.`,
-      agentId: agent.id,
-      agentName: agent.name,
-    });
-  }
-
   return items;
 }
 
@@ -211,26 +170,6 @@ function getTrackerHealth(): DiagnosticItem[] {
       detail: `This task is assigned to ${task.agent_name ?? 'an unknown agent'} but hasn't been updated in over a day. It may be stuck or forgotten.`,
       agentId: task.assigned_to ?? undefined,
       agentName: task.agent_name ?? undefined,
-    });
-  }
-
-  // Tasks assigned to terminated agents. Predicate and JOIN come from the shared definition (also used by
-  // the version-gap pass and the auto-fix), which keys on the assignee so all three agree on what is orphaned.
-  const orphanedTasks = db.prepare(`
-    SELECT t.id, t.title, t.assignee_agent AS assigned_to, a.name as agent_name
-    FROM work t
-    ${ORPHANED_TASK_JOIN('t', 'a')}
-    WHERE ${ORPHANED_TASK_WHERE('t', 'a')}
-  `).all() as Array<{ id: string; title: string; assigned_to: string; agent_name: string }>;
-
-  for (const task of orphanedTasks) {
-    items.push({
-      severity: 'critical',
-      code: 'ORPHANED_TASK',
-      title: `"${task.title}" is assigned to ${task.agent_name}, but that agent no longer exists`,
-      detail: `${task.agent_name} was shut down but this task is still assigned to them. It needs to be reassigned to someone else.`,
-      agentId: task.assigned_to,
-      agentName: task.agent_name,
     });
   }
 

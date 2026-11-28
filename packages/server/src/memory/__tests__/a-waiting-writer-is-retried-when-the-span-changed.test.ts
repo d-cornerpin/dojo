@@ -1,8 +1,7 @@
 // A writer that cannot hold a span waits for that span (its key is the rows' ids and contents), and is asked again
-// when the span changes: a refused merge rests the older note of its pair, a placeholder splits to its halves, a single
-// row is kept whole behind its pointer, and none is dialled again until a note or row changes, or the agent gets a
-// writer that has not refused it. Bounded dial counts with one writer: a pair 1; four notes 3 (each newer note one more
-// partner); a four-row placeholder 1 + 2 + 4.
+// when the span changes: a placeholder splits to its halves, a single row is kept whole behind its pointer, and none
+// is dialled again until a row changes, or the agent gets a writer that has not refused it. Bounded dial counts with
+// one writer: a four-row placeholder 1 + 2 + 4.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
@@ -39,12 +38,10 @@ vi.mock('../summarize.js', async (importOriginal) => ({ ...(await importOriginal
 import { writeUncondensedPlaceholders, replaceUncondensedPlaceholders } from '../out-of-view.js';
 import { replacePlaceholdersInBackground } from '../out-of-view.js';
 import { runMigrations } from '../../db/migrations.js';
-import { createLeafSummary, updateSummaryContent } from '../dag.js';
-import { mergeUntriedNotes } from '../merge-notes.js';
 import { STANDARD_WRITER_MODEL } from '../../services/local-standard.js';
 import { insertMessage } from '../message-store.js';
 import { findToolResult } from '../kept-results.js';
-import { __resetSummaryWriterHealthForTests, markWaiting, clearOn, providerOf, pickWriter } from '../writer.js';
+import { __resetSummaryWriterHealthForTests, markWaiting, clearOn, providerOf } from '../writer.js';
 
 const AGENT = 'agent-t269-unwritable';
 const db = (): Database.Database => mockDb.current!;
@@ -61,53 +58,6 @@ beforeEach(() => {
   db().prepare("INSERT INTO agents (id, name, model_id, status, config, session_started_at) VALUES (?, 'Unwritable', 'm-w', 'idle', '{}', '1970-01-01')").run(AGENT);
 });
 afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
-
-let n = 0;
-function leaf(text: string): string {
-  const ms = Date.UTC(2026, 8, 1) + (n += 1) * 60_000;
-  db().prepare(`INSERT INTO messages (id, agent_id, role, lane, content, display_kind, display_tier, turn_number, provenance, authorized, token_count, created_at)
-                VALUES (?, ?, 'user', 'owner', 'filler', 'agent-text', 'agent-only', 1, 'live', 1, 2, ?)`).run(`m-${n}`, AGENT, ms);
-  const at = new Date(ms).toISOString();
-  return createLeafSummary(AGENT, text, Math.ceil(text.length / 4), [`m-${n}`], at, at).id;
-}
-/** A merge run with the writer a compaction pass would pick; none runs when no writer can. */
-const condense = async () => { const w = pickWriter(AGENT); return w ? mergeUntriedNotes(AGENT, w) : null; };
-
-describe('t269 I1 — a merge no writer can write is dialled once, then left whole', () => {
-  it('a pair: 1 dial, then no dial and no refusal on every later pass', async () => {
-    leaf('UNWRITABLE note one'); leaf('UNWRITABLE note two');
-    const outs = [];
-    for (let i = 0; i < 5; i += 1) outs.push(await condense());
-    expect(writer.dials).toBe(1);
-    expect(outs.map((o) => o?.stage)).toEqual([null, null, null, null, null]);
-  });
-
-  it('…until a note that rests changes: then it is offered again', async () => {
-    const a = leaf('UNWRITABLE note one'); leaf('UNWRITABLE note two');
-    await condense(); await condense();
-    expect(writer.dials).toBe(1);
-    leaf('UNWRITABLE note three');
-    await condense();
-    expect(writer.dials, 'both notes of the refused pair rest: a fresh note has no partner').toBe(1);
-    updateSummaryContent(a, 'note one, edited by the owner', 8);
-    await condense();
-    expect(writer.dials).toBe(2);
-  });
-
-  it('four notes: each refused pair rests both its notes (2 dials), then none', async () => {
-    for (let i = 0; i < 4; i += 1) leaf(`UNWRITABLE note ${i}`);
-    for (let i = 0; i < 4; i += 1) await condense();
-    expect(writer.dials).toBe(2);
-  });
-
-  it('a save that signals a model change re-offers nothing the same writer refused', async () => {
-    leaf('UNWRITABLE note one'); leaf('UNWRITABLE note two');
-    await condense();
-    clearOn({ kind: 'own-model-changed', agentId: AGENT });
-    await condense();
-    expect(writer.dials).toBe(1);
-  });
-});
 
 describe('t269 I1 — a single row no writer can summarise is kept whole behind its pointer and marked', () => {
   const big = (tag: string): string => `${tag} ${'a long pasted document line. '.repeat(600)}`;
@@ -153,57 +103,6 @@ describe('t269 I1 — a single row no writer can summarise is kept whole behind 
     expect(replacePlaceholdersInBackground(AGENT)).toBe(true);
     await vi.waitFor(() => expect(notes().map((s) => s.kind)).toEqual(['leaf']));
     expect(writer.dials).toBe(2);
-  });
-});
-
-// ── Fix round 2 (re-review N1, N2) ───────────────────────────────────────────────────────────
-// v3.5 field fix 3 (edited throughout this block: the second writer was the owner's Settings pick, a setting the owner
-// ruled must not exist): the writers are the agent's own model and, here, the Dojo's small writer.
-describe('t269 fix round 2: the mark is the writers\' verdict, and a change of writer tries the span again (N1)', () => {
-  /** The Dojo's small writer on the box's local Ollama: the fallback after the agent's own model. */
-  const smallWriter = (): void => {
-    db().prepare("INSERT INTO providers (id, name, type, base_url, auth_type, is_validated) VALUES ('ollama-local', 'Ollama', 'ollama', 'http://localhost:11434', 'none', 1)").run();
-    db().prepare("INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, input_cost_per_m, is_enabled) VALUES ('m-std', 'ollama-local', ?, ?, '[\"chat\"]', 131072, 0, 1)").run(STANDARD_WRITER_MODEL.tag, STANDARD_WRITER_MODEL.tag);
-  };
-  /** A second, bigger writer on its own provider (so its health is its own). */
-  const bigWriter = (): void => {
-    db().prepare("INSERT INTO providers (id, name, type, base_url, auth_type, is_validated) VALUES ('p-big', 'B', 'openai-compatible', 'http://127.0.0.1:2', 'api_key', 1)").run();
-    db().prepare("INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, input_cost_per_m, is_enabled) VALUES ('m-big', 'p-big', 'b', 'b', '[\"chat\"]', 1000000, 1, 1)").run();
-    writer.capable.add('m-big');
-  };
-  const parents = (): number => (db().prepare('SELECT COUNT(*) AS n FROM summaries WHERE agent_id = ? AND depth = 1').get(AGENT) as { n: number }).n;
-
-  it('the owner gives the agent a bigger model: a span marked by the old writer is tried again, and merges', async () => {
-    leaf('UNWRITABLE note one'); leaf('UNWRITABLE note two');
-    await condense(); await condense();
-    expect(writer.dials).toBe(1);
-    bigWriter();
-    db().prepare("UPDATE agents SET model_id = 'm-big' WHERE id = ?").run(AGENT);
-    await condense();
-    expect(parents(), 'merged by the new writer').toBe(1);
-  });
-
-  // The writer order: the agent's own model, then the small writer (no pick: v3.5 field fix 3).
-  it('an outage: a writer passed over is never marked as refusing; when it answers again the span is tried, and merges', async () => {
-    bigWriter();
-    db().prepare("UPDATE agents SET model_id = 'm-big' WHERE id = ?").run(AGENT);   // the agent's own model: capable
-    markWaiting(AGENT, 'm-big', '', 'not-answering');   // …but not answering: not eligible, and nothing else can write
-    leaf('UNWRITABLE note one'); leaf('UNWRITABLE note two');
-    await condense();
-    const afterOutage = writer.dials;
-    await condense(); await condense();
-    expect(writer.dials, 'the writer that refused is not dialled again over the same span').toBe(afterOutage);
-    expect(parents()).toBe(0);
-    clearOn({ kind: 'writer-answered', providerKey: providerOf('m-big'), summaryFor: AGENT });    // it answers again
-    await condense();
-    expect(parents(), 'tried by the writer that was out, and merged').toBe(1);
-  });
-
-  it('the own model cut it: marked, not handed to the small writer, and not dialled again', async () => {
-    smallWriter();   // the own model, then the Dojo's small writer
-    leaf('UNWRITABLE note one'); leaf('UNWRITABLE note two');
-    for (let i = 0; i < 4; i += 1) await condense();
-    expect(writer.dials, 'the own model once').toBe(1);
   });
 });
 

@@ -95,10 +95,8 @@ function turnCtxFor(): AssembleContext['turnCtx'] {
   return {
     agentId: FXID.n4,
     conversationId: 'conv-1',
-    lastAssembledAtIso: null,
     freshTailDropWarned: false,
     startAckSteerRequested: false,
-    startAckSteerArmedThisTurn: false,
     startAckSteersInjected: 0,
     startAckSteerInjectedAtLoop: 0,
     inboundClassifiedAsWork: false,
@@ -114,7 +112,6 @@ function ctxFor(overrides: Partial<AssembleContext> = {}): AssembleContext {
     contextModelId: 'test-model',
     contextWindow: 200000,
     counterparty: { kind: 'user', id: 'owner', displayName: 'Owner' } as unknown as AssembleContext['counterparty'],
-    counterpartyIsAgentSender: false,
     chosenConvKey: 'ck-1',
     hasUnansweredUser: true,
     isA2ATurn: false,
@@ -255,7 +252,6 @@ describe('PHASE-6 CUT 6: the `assemble` step\'s contract', () => {
     await runAssemble(freshState(), ctx);
 
     expect(ctx.turnCtx.freshTailDropWarned).toBe(true);
-    expect(ctx.turnCtx.lastAssembledAtIso).toBeTruthy();
     // Second round, same bag: the banner does NOT fire again.
     broadcastSpy.mockClear();
     await runAssemble(freshState(3), ctx);
@@ -272,7 +268,6 @@ describe('PHASE-6 CUT 6: the `assemble` step\'s contract', () => {
     const out = await runAssemble(freshState(4), ctx);
     if (out.directive !== 'proceed') throw new Error('the step did not proceed');
 
-    expect(ctx.turnCtx.startAckSteerArmedThisTurn).toBe(true);
     expect(ctx.turnCtx.startAckSteersInjected).toBe(1);
     expect(ctx.turnCtx.startAckSteerInjectedAtLoop).toBe(4);
     expect(out.state.steerQueue.fired.some((e) => e.floor === 'start-ack')).toBe(true);
@@ -288,7 +283,6 @@ describe('PHASE-6 CUT 6: the `assemble` step\'s contract', () => {
     const out = await runAssemble(freshState(4), ctx);
     if (out.directive !== 'proceed') throw new Error('the step did not proceed');
 
-    expect(ctx.turnCtx.startAckSteerArmedThisTurn).toBe(false);
     expect(ctx.turnCtx.startAckSteersInjected).toBe(0);
     expect(out.state.steerQueue.fired.some((e) => e.floor === 'start-ack')).toBe(false);
   });

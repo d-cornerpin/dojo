@@ -1,5 +1,5 @@
-// Appends the chosen style to `## Communication Style` and the owner's rules inside `## Rules`, the section
-// extractMarkdownSection carries to sub-agents; shipped doctrine and `{{agent_name}}` (filled later) stay.
+// Appends the chosen style to `## Communication Style` and the owner's rules to `## Rules` (the last section,
+// which extractMarkdownSection carries to sub-agents); `{{agent_name}}` stays for assembly time.
 
 import { DEFAULT_SOUL_MD } from './templates.js';
 
@@ -18,21 +18,15 @@ export const OOBE_STYLE_GUIDES: Readonly<Record<string, string>> = {
     '- Be professional and precise.\n- Use clear, structured language. Avoid slang.',
 };
 
-// Shipped soul headings: a rename in `templates.ts` silently no-ops its insertion (the test checks both).
+// The shipped soul heading: a rename in `templates.ts` silently no-ops the insertion (the test checks it).
 const RULES_HEADING = '\n## Rules\n';
-const CREDENTIALS_HEADING = '\n## Credentials';
 
 export function composePrimarySoul(fields: OobeSoulFields, base: string = DEFAULT_SOUL_MD): string {
   const asked = fields.communicationStyle ?? '';
   const style = (Object.hasOwn(OOBE_STYLE_GUIDES, asked) ? OOBE_STYLE_GUIDES[asked] : undefined) ?? OOBE_STYLE_GUIDES.balanced;
   const extraRules = (fields.rules ?? '').trim();
 
-  let soul = base;
-  if (soul.includes(RULES_HEADING)) {
-    soul = soul.replace(RULES_HEADING, () => `${style}\n${RULES_HEADING}`);
-  }
-  if (extraRules && soul.includes(CREDENTIALS_HEADING)) {
-    soul = soul.replace(CREDENTIALS_HEADING, () => `${extraRules}\n${CREDENTIALS_HEADING}`);
-  }
-  return soul;
+  if (!base.includes(RULES_HEADING)) return base;
+  const soul = base.replace(RULES_HEADING, () => `${style}\n${RULES_HEADING}`);
+  return extraRules ? `${soul.trimEnd()}\n${extraRules}\n` : soul;
 }

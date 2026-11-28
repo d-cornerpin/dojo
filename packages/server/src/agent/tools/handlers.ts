@@ -66,8 +66,8 @@ function table(): ReadonlyMap<string, ToolHandler> {
     ...Object.entries(resultReadHandlers),
     ...Object.entries(inspectHandlers),
     ...Object.entries(documentHandlers),
-    ...Object.entries(workspaceHandlers),
-    ...Object.entries(plaudHandlers),
+    ...Object.entries(workspaceHandlers()),
+    ...Object.entries(plaudHandlers()),
     ...Object.entries(unifiedHandlers),
   ]);
   return TABLE;

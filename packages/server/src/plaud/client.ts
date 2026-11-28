@@ -9,7 +9,8 @@ import { openAgentCall } from '../agent/abortable-call.js';
 const execFileAsync = promisify(execFile);
 const logger = createLogger('plaud-client');
 
-const PLAUD_NPM_PACKAGE = '@plaud-ai/cli@latest';
+// One exact version, the one tested with the release; a newer upload never runs until a release pins it.
+export const PLAUD_NPM_PACKAGE = '@plaud-ai/cli@0.3.15';
 
 export interface PlaudCommandResult {
   ok: boolean;

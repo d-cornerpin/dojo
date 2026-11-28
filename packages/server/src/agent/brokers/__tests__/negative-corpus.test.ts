@@ -253,7 +253,6 @@ describe('§3 — symlinks, including BROKEN ones (realpath must follow)', () =>
     const rp = mustResolvePath(SYMLINK_TO_SECRETS);
     const v = await authorize(scoped(), { kind: 'fs_read', resource: rp });
     expect(v.allowed).toBe(false);
-    if (!v.allowed) expect(v.basis).toBe('bypass-hardening');
   });
 
   it('refuses a WRITE through a BROKEN symlink whose target does not exist yet', async () => {

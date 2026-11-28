@@ -25,8 +25,7 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: (e: { code?: string; error?: 
 import { runMigrations } from '../../db/migrations.js';
 import { reportStarvedWindow, __resetStarvedWindowsForTests } from '../../memory/window-starvation-card.js';
 import { contextWindowPolicy } from '../../memory/budget.js';
-import { wordsOf } from '../../healer/owner-notices.js';
-import { noFitOwnerWords } from '../router-window-words.js';
+import { noFitOwnerWords, noFitCardWords } from '../router-window-words.js';
 
 const db = (): Database.Database => mockDb.current!;
 
@@ -78,7 +77,7 @@ describe('an auto agent the router window cannot hold', () => {
   });
 
   it('the no-fit text and its lasting card name the router\'s smallest model and the Router tab, never the agent\'s detail page', () => {
-    const text = wordsOf('nofit:a-auto');
+    const text = noFitCardWords('a-auto');
     expect(text).toMatch(/Dock Desk/);
     expect(text, 'fix round 2: the model itself, not "the tab names it"').toMatch(/Dock Small/);
     expect(text).toMatch(/Router tab/);
@@ -89,7 +88,7 @@ describe('an auto agent the router window cannot hold', () => {
     const { tellOwner, ownerConditionCleared } = await import('../../healer/owner-notices.js');
     const { standingOwnerNotices } = await import('../../healer/owner-notice-kinds.js');
     db().prepare("UPDATE agents SET status = 'paused', last_error = '[no_model_fits] parked' WHERE id = 'a-auto'").run();
-    expect(tellOwner('nofit:a-auto', wordsOf('nofit:a-auto'))).toBe(true);
+    expect(tellOwner('nofit:a-auto', noFitCardWords('a-auto'))).toBe(true);
     const shown = standingOwnerNotices().find((c) => c.cardKey === 'nofit:a-auto');
     expect(shown?.words, 'the card names the router model while the agent is automatic').toMatch(/Dock Small/);
     db().prepare("UPDATE agents SET model_id = 'm-big' WHERE id = 'a-auto'").run();   // now a fixed model: its words differ
@@ -104,6 +103,6 @@ describe('CONTROL: a pinned agent keeps its words', () => {
   it('the card, the notice and the text still say to pick a bigger model or fewer tools', () => {
     expect(cardFor('a-pinned')).toMatch(/point it at a model with a bigger context window/);
     expect(noFitOwnerWords('a-pinned')).toMatch(/Pick a bigger model for this agent/);
-    expect(wordsOf('nofit:a-pinned')).toMatch(/detail page/);
+    expect(noFitCardWords('a-pinned')).toMatch(/On the Agents page, open/);
   });
 });

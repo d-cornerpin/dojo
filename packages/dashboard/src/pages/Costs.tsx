@@ -76,35 +76,35 @@ const useWarningThreshold = (path: string) => {
   return { threshold, setThreshold, failed: load.status === 'failed', retry: load.reload };
 };
 
-// ── OpenRouter Balance (.tile + .tech__head + .tech__foot) ──
+// ── Provider balance (.tile + .tech__head + .tech__foot) ──
 
-export const OpenRouterBudget = () => {
-  const [credits, setCredits] = useState<{ total_credits: number; total_usage: number; balance: number } | null>(null);
-  const [visible, setVisible] = useState(false);
-  const { threshold, setThreshold, failed: thresholdFailed, retry: retryThreshold } = useWarningThreshold('/config/openrouter/threshold');
+const cents = (v: unknown): number => Math.round(num(v) * 100) / 100;
+
+// One provider's balance card: balance, top-up link, one detail row and the warning threshold; hidden when the balance cannot be read.
+const BalanceCard = ({ name, balancePath, thresholdPath, addHref, addTitle, detail }: {
+  name: string; balancePath: string; thresholdPath: string; addHref: string; addTitle: string;
+  detail: (c: Record<string, unknown>) => { k: string; v: string };
+}) => {
+  const [credits, setCredits] = useState<Record<string, unknown> | null>(null);
+  const { threshold, setThreshold, failed: thresholdFailed, retry: retryThreshold } = useWarningThreshold(thresholdPath);
   const [savingThreshold, setSavingThreshold] = useState(false);
   const [savedThreshold, setSavedThreshold] = useState(false);
   const [thresholdError, setThresholdError] = useState<string | null>(null);
 
   useEffect(() => {
     let mounted = true;
-    api.request<{ total_credits: number; total_usage: number; balance: number }>('/config/openrouter/credits')
-      .then(res => {
-        if (mounted && res.ok && res.data) {
-          setCredits(res.data);
-          setVisible(true);
-        }
-      })
+    api.request<Record<string, unknown>>(balancePath)
+      .then(res => { if (mounted && res.ok && res.data) setCredits(res.data); })
       .catch(() => { /* silently hide if anything fails */ });
     return () => { mounted = false; };
-  }, []);
+  }, [balancePath]);
 
   const handleSaveThreshold = async () => {
     const val = parseFloat(threshold);
     if (isNaN(val) || val < 0) { setThresholdError('Enter 0 or more.'); return; }
     setThresholdError(null);
     setSavingThreshold(true);
-    const res = await api.request('/config/openrouter/threshold', {
+    const res = await api.request(thresholdPath, {
       method: 'POST',
       body: JSON.stringify({ threshold: val }),
     });
@@ -117,29 +117,23 @@ export const OpenRouterBudget = () => {
     setTimeout(() => setSavedThreshold(false), 2000);
   };
 
-  if (!visible || !credits) return null;
+  if (!credits) return null;
 
-  const balance = Math.round((credits.balance ?? 0) * 100) / 100;
-  const totalUsage = Math.round((credits.total_usage ?? 0) * 100) / 100;
+  const balance = cents(credits.balance);
   const balanceColor = balance >= 100 ? 'var(--dojo3-green-ink)' : balance >= 25 ? 'var(--dojo3-amber-ink)' : 'var(--dojo3-rust)';
+  const row = detail(credits);
 
   return (
     <div className="tile anim" style={{ marginTop: 14 }}>
       <div className="tech__head">
-        <div className="scard__title" style={{ margin: 0 }}>OpenRouter Balance</div>
+        <div className="scard__title" style={{ margin: 0 }}>{name} Balance</div>
         <span className="stat__value" style={{ color: balanceColor, fontSize: 17 }}>{formatUsd(balance)}</span>
-        <a
-          href="https://openrouter.ai/settings/credits"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="link"
-          title="Open OpenRouter credits page in a new tab"
-        >
+        <a href={addHref} target="_blank" rel="noopener noreferrer" className="link" title={addTitle}>
           Add &#8599;
         </a>
       </div>
       <div className="rows">
-        <div><span className="k">Lifetime spend</span><span className="v">{formatUsd(totalUsage)}</span></div>
+        <div><span className="k">{row.k}</span><span className="v">{row.v}</span></div>
       </div>
       <div className="tech__foot">
         <span>Warning threshold</span>
@@ -177,108 +171,17 @@ export const OpenRouterBudget = () => {
   );
 };
 
-export const DeepSeekBudget = () => {
-  const [credits, setCredits] = useState<{ currency: string; balance: number; granted_balance: number; topped_up_balance: number; is_available: boolean } | null>(null);
-  const [visible, setVisible] = useState(false);
-  const { threshold, setThreshold, failed: thresholdFailed, retry: retryThreshold } = useWarningThreshold('/config/deepseek/threshold');
-  const [savingThreshold, setSavingThreshold] = useState(false);
-  const [savedThreshold, setSavedThreshold] = useState(false);
-  const [thresholdError, setThresholdError] = useState<string | null>(null);
+export const OpenRouterBudget = () => (
+  <BalanceCard name="OpenRouter" balancePath="/config/openrouter/credits" thresholdPath="/config/openrouter/threshold"
+    addHref="https://openrouter.ai/settings/credits" addTitle="Open OpenRouter credits page in a new tab"
+    detail={(c) => ({ k: 'Lifetime spend', v: formatUsd(cents(c.total_usage)) })} />
+);
 
-  useEffect(() => {
-    let mounted = true;
-    api.request<{ currency: string; balance: number; granted_balance: number; topped_up_balance: number; is_available: boolean }>('/config/deepseek/balance')
-      .then(res => {
-        if (mounted && res.ok && res.data) {
-          setCredits(res.data);
-          setVisible(true);
-        }
-      })
-      .catch(() => { /* silently hide if anything fails */ });
-    return () => { mounted = false; };
-  }, []);
-
-  const handleSaveThreshold = async () => {
-    const val = parseFloat(threshold);
-    if (isNaN(val) || val < 0) { setThresholdError('Enter 0 or more.'); return; }
-    setThresholdError(null);
-    setSavingThreshold(true);
-    const res = await api.request('/config/deepseek/threshold', {
-      method: 'POST',
-      body: JSON.stringify({ threshold: val }),
-    });
-    setSavingThreshold(false);
-    if (!res.ok) {
-      setThresholdError(res.error);
-      return;
-    }
-    setSavedThreshold(true);
-    setTimeout(() => setSavedThreshold(false), 2000);
-  };
-
-  if (!visible || !credits) return null;
-
-  const balance = Math.round((credits.balance ?? 0) * 100) / 100;
-  const granted = Math.round((credits.granted_balance ?? 0) * 100) / 100;
-  const toppedUp = Math.round((credits.topped_up_balance ?? 0) * 100) / 100;
-  const balanceColor = balance >= 100 ? 'var(--dojo3-green-ink)' : balance >= 25 ? 'var(--dojo3-amber-ink)' : 'var(--dojo3-rust)';
-
-  return (
-    <div className="tile anim" style={{ marginTop: 14 }}>
-      <div className="tech__head">
-        <div className="scard__title" style={{ margin: 0 }}>DeepSeek Balance</div>
-        <span className="stat__value" style={{ color: balanceColor, fontSize: 17 }}>{formatUsd(balance)}</span>
-        <a
-          href="https://platform.deepseek.com/top_up"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="link"
-          title="Open DeepSeek top-up page in a new tab"
-        >
-          Add &#8599;
-        </a>
-      </div>
-      <div className="rows">
-        <div>
-          <span className="k">Topped up</span>
-          <span className="v">{formatUsd(toppedUp)}{granted > 0 ? ` · Granted ${formatUsd(granted)}` : ''}</span>
-        </div>
-      </div>
-      <div className="tech__foot">
-        <span>Warning threshold</span>
-        {thresholdFailed ? (
-          <span className="srow">
-            <span className="link" style={{ color: 'var(--dojo3-rust)' }}>Could not load the warning threshold, so it can&apos;t be changed right now.</span>
-            <button type="button" className="btn btn--sm" onClick={retryThreshold}>Retry</button>
-          </span>
-        ) : (
-        <span className="srow">
-          <input
-            className="finput"
-            type="number"
-            step="1"
-            min="0"
-            value={threshold}
-            onChange={(e) => { setThreshold(e.target.value); setThresholdError(null); }}
-            placeholder="e.g., 10"
-            aria-label="Warning threshold"
-          />
-          <button
-            type="button"
-            className="btn btn--primary btn--sm"
-            onClick={handleSaveThreshold}
-            disabled={savingThreshold || !threshold}
-          >
-            {savingThreshold ? '...' : 'Save'}
-          </button>
-          {savedThreshold && <span className="link" style={{ color: 'var(--dojo3-green-ink)' }}>Saved</span>}
-          {thresholdError && <span className="link" style={{ color: 'var(--dojo3-rust)' }}>{thresholdError}</span>}
-        </span>
-        )}
-      </div>
-    </div>
-  );
-};
+export const DeepSeekBudget = () => (
+  <BalanceCard name="DeepSeek" balancePath="/config/deepseek/balance" thresholdPath="/config/deepseek/threshold"
+    addHref="https://platform.deepseek.com/top_up" addTitle="Open DeepSeek top-up page in a new tab"
+    detail={(c) => ({ k: 'Topped up', v: `${formatUsd(cents(c.topped_up_balance))}${cents(c.granted_balance) > 0 ? ` · Granted ${formatUsd(cents(c.granted_balance))}` : ''}` })} />
+);
 
 // ── Pricing index hygiene banner (.tile.hygiene) ──
 

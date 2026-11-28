@@ -151,7 +151,7 @@ describe('§1 an ask the user called off settles `abandoned`, with their words',
     const res = await call({ id: askId, disposition: 'kept', note: 'I answered it' });
     expect(res.isError).toBe(true);
     expect(res.content).toContain('is something the owner asked YOU for');
-    expect(res.content).toContain('It closes itself the moment an answer is delivered');
+    expect(res.content).toContain('It closes on the answer of the turn that serves it');
     expect(row(askId).state).toBe('open');
   });
 

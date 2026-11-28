@@ -12,7 +12,7 @@ import { postAgentNotice } from '../agent/agent-notice.js';
 import { homeDir } from '../home.js';
 import { getMessagesByIds } from '../memory/store.js';
 import { engineMayRouteTo } from '../agent/access/engine-route.js';
-import { replyAddressFor } from '../agent/v2/channel-sender.js';
+import { replyAddressFor, type ReplyAddress } from '../agent/v2/channel-sender.js';
 import { queueReply } from '../agent/v2/deliveries.js';
 import { createPublicShare } from './public-share.js';
 
@@ -76,14 +76,19 @@ export async function deliverMedia(m: FinishedMedia): Promise<void> {
   });
 }
 
+/** Where a request asked by iMessage takes its results: the asker's address, or null (they stay in the dashboard). */
+export function iMessageAddressOf(agentId: string, requestMessageId: string | null): ReplyAddress | null {
+  if (!requestMessageId || !engineMayRouteTo(agentId, 'imessage')) return null;
+  const raw = getMessagesByIds([requestMessageId])[0]?.inboundMeta;
+  const asked = raw ? (JSON.parse(raw) as Partial<InboundMeta>) : null;
+  return asked?.channel === 'imessage' && asked.sender ? replyAddressFor({ ...asked, channel: 'imessage' }) : null;
+}
+
 /** The person who asked by iMessage gets the file through the one reply sender; true when it was queued.
  *  A phone that cannot be reached never undoes the dashboard post. */
 async function queueForPhone(m: FinishedMedia, file: string): Promise<boolean> {
   try {
-    if (!engineMayRouteTo(m.agentId, 'imessage')) return false;
-    const raw = m.requestMessageId ? getMessagesByIds([m.requestMessageId])[0]?.inboundMeta : null;
-    const asked = raw ? (JSON.parse(raw) as Partial<InboundMeta>) : null;
-    const address = asked?.channel === 'imessage' && asked.sender ? replyAddressFor({ ...asked, channel: 'imessage' }) : null;
+    const address = iMessageAddressOf(m.agentId, m.requestMessageId);
     if (!address) return false;
     const root = m.requestMessageId ? { kind: 'ask' as const, id: m.requestMessageId, sourceMessageId: m.requestMessageId, conversationId: m.conversationId } : null;
     // A video is too big for a text, so its link goes instead.

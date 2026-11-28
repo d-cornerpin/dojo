@@ -7,8 +7,10 @@ import { createLogger, readLogFiles } from '../logger.js';
 import { embeddingModelKey } from '../memory/embedding-model.js';
 import { generateEmbedding, isEmbeddingBackendUnavailable, warnEmbeddingBackendAbsentOnce } from '../memory/embeddings.js';
 import { capEntryContent } from './entry-limit.js';
+import { detectCredentialContent } from './credential-gate.js';
 export { capEntryContent, isOverEntryLimit, ownerEntryTooLongMessage, AGENT_ENTRY_CUT_NOTE } from './entry-limit.js';
-import { getHouseholdAgentIds, isPMAgent, isHealerAgent } from '../config/platform.js';
+import { getHouseholdAgentIds, isSystemServiceAgent } from '../config/platform.js';
+import { getAccessGrants } from '../agent/access/read.js';
 import {
   scanVaultCandidates, fetchVaultRowsByIds, vaultLikeScan, vaultLikeScanSync,
   byBestSimilarity, VAULT_CANDIDATE_ROWS, type VaultLikeScanQuery,
@@ -22,8 +24,8 @@ export const OWNER_VAULT_AGENT_ID = 'manual';
 
 // ── Household recall scope (the single choke point) ──
 // Distilled memory is shared across the household: a MEMBER (an id in getHouseholdAgentIds(): the
-// primaries and the Dreamer) recalls the full household set plus the owner. A NON-member (spawned worker,
-// harness probe) keeps [self, OWNER], so no member's id is in its scope and its id is in no member's.
+// primaries and the Dreamer) recalls the full household set plus the owner, and so does a service agent. A helper
+// or harness probe keeps [self, OWNER] unless the main agent granted it `household`; its id is in no member's scope.
 // OWNER_VAULT_AGENT_ID is always included; writes keep their author id.
 export function resolveRecallScope(callerAgentId: string): string[] {
   const ids = new Set<string>([callerAgentId, OWNER_VAULT_AGENT_ID]);
@@ -31,10 +33,9 @@ export function resolveRecallScope(callerAgentId: string): string[] {
     const household = getHouseholdAgentIds();
     if (household.includes(callerAgentId)) {
       for (const id of household) ids.add(id);
-    } else if (isPMAgent(callerAgentId) || isHealerAgent(callerAgentId)) {
-      // The PM audits deliverables made of vault entries and the Healer dereferences vault evidence, so
-      // both read the full household scope. Read-only: vault_update / vault_forget stay author-gated at
-      // the tool layer, and neither is added to a member's scope.
+    } else if (isSystemServiceAgent(callerAgentId) || getAccessGrants(callerAgentId).household === true) {
+      // The service agents (PM, Healer, Trainer) and a helper holding the main agent's grant read the full household
+      // scope. Read-only: vault_update / vault_forget stay author-gated at the tool layer, and none joins a member's scope.
       for (const id of household) ids.add(id);
     }
   } catch {
@@ -266,6 +267,21 @@ export function formatCitationSuffix(citation: string | null | undefined): strin
 // Cosine similarity lives in `vault/bounded-reads.ts`, beside the candidate scan that scores with it.
 
 
+/** A memory holding a key is refused at every write door; keys belong in the encrypted credential store. */
+export class CredentialContentError extends Error {}
+export function refuseCredentialContent(content: string): void {
+  const pattern = detectCredentialContent(content);
+  if (pattern) throw new CredentialContentError(
+    `Refused: this content looks like it contains a credential (matched pattern: ${pattern}). ` +
+    `Credentials, API keys, tokens, passwords, and other authentication material do NOT belong in the vault. ` +
+    `Use credential_add(service_name, credentials, description) instead, values are encrypted at rest, never decay, ` +
+    `never appear in vault_search or Dreamer summaries, and are read on-demand at API-call time via credential_get. ` +
+    `If you are saving a NOTE about a credential (e.g. "user prefers OAuth over PATs for GitHub"), rephrase to remove the ` +
+    `credential-shaped substring and try again. ` +
+    `Do not report this as saved or stored; nothing was written.`,
+  );
+}
+
 export async function createEntry(params: {
   agentId: string;
   agentName?: string;
@@ -285,6 +301,7 @@ export async function createEntry(params: {
   /** The writer says this fact differs from a near-identical older one: keep both, never supersede. */
   distinct?: boolean;
 }): Promise<VaultEntry> {
+  refuseCredentialContent(params.content);
   const db = getDb();
   const id = uuidv4();
 
@@ -368,6 +385,7 @@ export function updateEntry(id: string, updates: {
   const db = getDb();
   const sets: string[] = ['updated_at = datetime(\'now\')'];
   const params: unknown[] = [];
+  if (updates.content !== undefined) refuseCredentialContent(updates.content);
   if (updates.content !== undefined) updates = { ...updates, content: capEntryContent(updates.content) };
 
   if (updates.content !== undefined) {

@@ -43,3 +43,13 @@ export const WORK_EVENT_KINDS = [
 
 /** The type `appendWorkEvent`'s `kind` parameter is narrowed to: an off-list kind is refused at compile time. */
 export type WorkEventKind = (typeof WORK_EVENT_KINDS)[number];
+
+/** `kind` of an occurrence's `work` row; `store.ts:evidenceResolves` admits it as evidence. */
+export const OCCURRENCE_KIND = 'occurrence';
+
+/** The event kinds an occurrence carries, shared by its writer and readers. */
+export const OCCURRENCE_EVENT = {
+  fired: 'occurrence_fired',
+  /** The run closed, carrying its own outcome word, which `work.state` cannot hold. Payload: `{ run_status, summary }`. */
+  settled: 'occurrence_settled',
+} as const satisfies Record<string, WorkEventKind>;

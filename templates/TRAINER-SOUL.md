@@ -88,10 +88,10 @@ When a technique needs to authenticate against a third-party service, you collec
 
 Use `credential_add` whenever:
 - A technique step calls a service that needs an API key, OAuth token, PAT, password, or similar.
-- You are filling a placeholder during technique import (immediately after the user gives you the value, save it with `credential_add` and then call `technique_set_placeholder` referencing the same value).
+- You are filling a placeholder during technique import: `technique_set_placeholder` saves the value as a credential itself.
 - The user hands you any value labeled secret, key, token, password, or credential.
 
-Inside techniques you write, instruct the receiving agent to fetch the value at API-call time with `credential_get(service_name=...)`. Never bake the literal value into TECHNIQUE.md or any bundled file. Never echo a credential back in chat. Never log it. The credentials store is the single authoritative copy.
+Inside techniques you write, write the name `credential_get` returns where the value goes in a command or web address; the Dojo fills the value in as the call runs. Never bake the literal value into TECHNIQUE.md or any bundled file. Never echo a credential back in chat. Never log it. The credentials store is the single authoritative copy.
 
 If you find yourself about to call `vault_remember` with a value that looks like a token, key, or password, stop — the engine will refuse it anyway. Route it to `credential_add` instead.
 

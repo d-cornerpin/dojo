@@ -12,7 +12,7 @@ import { broadcast } from '../gateway/ws.js';
 import { getOwnerName, getPrimaryAgentId } from '../config/platform.js';
 import { onMailList, senderWakes } from './channel-safe-senders.js';
 import { ownerEmailCommandNote } from './mail-owner-intake.js';
-import { mailNoticeContent } from '../tools/inbound-fences.js';
+import { mailNoticeContent, mailToAGroup } from '../tools/inbound-fences.js';
 import type { MailAccountView, MailItem, MailProvider } from './mail-watcher.js';
 
 const logger = createLogger('mail-record');
@@ -49,7 +49,7 @@ export async function recordMail(p: Pick<MailProvider<{ id: string }>, 'name' | 
     emailService: p.name,
     emailAccount: notifyAccount,
     emailSubject: mail.subject,
-    mailAddressing: mail.addressing,
+    mailAddressing: mail.addressing, chatType: mail.addressing && mailToAGroup(mail.addressing) ? 'group' as const : undefined,
     ...(ownerMail.state === 'confirmed' ? { relation: 'owner' as const, ownerWords: ownerMail.words, ownerWordsAt: mail.receivedAt } : {}),
   };
   const stored = insertInboundMessageIfAbsent({

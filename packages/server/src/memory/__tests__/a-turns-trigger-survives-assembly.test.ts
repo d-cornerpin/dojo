@@ -1,73 +1,5 @@
-// T83 — A TURN'S TRIGGER SURVIVES ASSEMBLY.
-//
-// ── THE INCIDENT (first random-scenario gated run, seed 42e6ff7617b5, idx3 delegation,
-//    behav-sig:a9ca4fea, dojo.log 2026-09-20T23:21:34.111Z) ──
-//
-// A freshly spawned A2A worker (BehavWorker) answers its ASSIGN via `send_to_agent`
-// (a DELIVERABLE) and exits its loop. `close-the-loop.ts::scheduleCompletionReport`
-// inserts an engine event (`lane='events'`, `origin_intent='completion_report'`) so the
-// owner — who never saw the peer-to-peer reply — gets told, and queues a wakeup. The
-// runtime's own unserved-wake drain finds that SAME event still pending at turn-end and
-// queues an immediate re-run (`head: "e:77299"`). That re-run's own context assembly
-// logged:
-//
-//   error memory-assembler  Context assembly produced 0 messages after filtering,
-//   recovering last user message  {agentId: a9ca4fea-...}
-//
-// ── ROOT CAUSE, TRACED ROW BY ROW (the dev DB's actual rows for a9ca4fea, seqs
-//    77295/77298/77299) ──
-//
-// `scopeToEngineTurn` (this file) correctly keeps the completion-report row (it is
-// `origin.kind === 'engine'`). But the AWARENESS PARTITION right after it — the block
-// that splits `scopedTail` into `freshTail` (live) and `awarenessEvents` (gisted) — pulls
-// EVERY engine-origin `role==='user'` row out of the live tail unless its id equals
-// `turnContext.engineEventKeepFullId`. That field was computed in
-// `agent/v2/steps/assemble/index.ts` ONLY when `pendingEngineEvent.originIntent ===
-// 'a2a_request'` — so a `completion_report` trigger (structurally identical: it is
-// ALSO the reason this turn exists, per `engine-riders.ts`'s own "deliverable event"
-// list, which names "a peer's completion report" beside "an a2a request") got swept
-// into the gist instead.
-//
-// On a normal agent with real conversation history that would just be a wasted gist.
-// On THIS freshly spawned worker, the only other rows in its short life are its own
-// prior tool call (`send_to_agent`) and that call's tool_result — both role-shifted to
-// `{role:'user', content:[...tool_result...]}` by `tailRender`. With the trigger swept
-// away, `freshTail` = [assistant(tool_use), user(all-tool_result)]. `applyIntegrityPass`'s
-// "must start with role=user" repair then shifts BOTH off (an assistant lead, then an
-// all-tool_result user lead — Anthropic allows neither as the first message), landing
-// at zero. Assembly's own empty-guard fires the error above and recovers via an
-// UNSCOPED "last user message in the DB" query — which happened, by luck of recency
-// ordering, to be this very row. That is a lucky recovery, not a structural guarantee:
-// the fix is to stop the awareness partition from ever taking the row in the first
-// place, exactly as `T10`/`T68b` already did for `scopeToA2AThread`'s fan-out compile
-// order (`a-compile-order-the-model-can-see.test.ts`, same shape, different scoper).
-//
-// THE FIX (`agent/v2/steps/assemble/index.ts`): `engineEventKeepFullId` is now set
-// whenever `isEngineTurn && pendingEngineEvent` — ANY pending engine event driving a
-// turn, not one hand-picked intent. `getPendingEngineEvent`'s own query excludes every
-// `ENGINE_RIDER_INTENTS` value, so `pendingEngineEvent` can never be a rider — the
-// broadened rule cannot leak a steer/hint into "kept full" status; it can only ever
-// point at the one deliverable row that IS this turn's reason for existing.
-//
-// This file tests the MECHANISM at the layer the fix and the bug both live in: given
-// the exact row shape the incident produced, and the `engineEventKeepFullId` value the
-// FIXED `runAssemble` now computes for it, does the real assembler (`assembleContext`,
-// unmocked) produce a non-empty message array carrying the trigger? The companion test
-// in `agent/v2/steps/assemble/__tests__/contract.test.ts` proves `runAssemble` itself
-// computes that id correctly for a `completion_report` (and any other non-rider) intent.
-//
-// ── FIX ROUND 2 (review) — THE SAME CLASS'S SECOND MEMBER: THE NOTIFICATION TURN ──
-//
-// `isNotificationTurn` (RC-5.2, `preflight/turn-classification.ts:266-293`) is the
-// structural sibling: a wake whose trigger is one specific UNAUTHORIZED human inbound
-// row (a mailbox notice, an unknown sender). `scopeToHumanConversation` deliberately
-// keeps that row in the scoped tail ("Keep it so the caller can lift it into the
-// EVENTS/awareness lane") — the same door `scopeToEngineTurn`'s kept engine rows walk
-// through — and the awareness partition then ALWAYS gists it, because
-// `engineEventKeepFullId` was never computed for a notification turn at all
-// (`isEngineTurn` excludes `isNotificationTurn` by construction). §3 below reproduces
-// and closes it the identical way: exempt THE TRIGGER ROW BY IDENTITY (`mostRecentInbound`
-// — the SAME row `isNotificationTurn`'s own test just read), never a category.
+// A turn's trigger row (an engine event or an unauthorized inbound notice) survives assembly.
+// engineEventKeepFullId keeps it as live tail content, so a history-sparse turn still assembles.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -115,8 +47,7 @@ const MODEL = 'model-t83';
 const CONTEXT_WINDOW = 200000;
 const T0 = Date.parse('2026-09-20T23:21:30Z');
 
-/** Fingerprints — a token the platform itself put in the bytes, so "did it arrive" is a
- *  substring test on the platform's own output, never a reading of prose. */
+// Distinct tokens embedded in seeded rows, so arrival checks are substring tests on output.
 const TRIGGER_FP = 'COMPLETION-REPORT-TRIGGER-FINGERPRINT-6f11';
 const AMBIENT_FP = 'STALE-SCHEDULER-NOTICE-FINGERPRINT-3a09';
 const A2A_REQUEST_FP = 'A2A-REQUEST-APPROVAL-TOKEN-FINGERPRINT-88cd';
@@ -144,8 +75,7 @@ function insertRow(p: {
   );
 }
 
-/** The incident's own shape: a freshly spawned agent whose entire recorded life, at the
- *  moment its completion-report engine event fires, is its own prior tool call. */
+// Seed a fresh spawn: a prior tool call and its result, plus a pending engine-event trigger.
 function seedTheFreshSpawnShape(triggerOriginIntent: string, triggerFp: string): string {
   const db = mockDb.current!;
   db.prepare(
@@ -158,9 +88,7 @@ function seedTheFreshSpawnShape(triggerOriginIntent: string, triggerFp: string):
   db.prepare("INSERT INTO agents (id, name, status, model_id, config) VALUES (?, ?, 'idle', ?, '{}')")
     .run(AGENT, 'T83Worker', MODEL);
 
-  // The agent's own prior turn: it answered its ASSIGN with send_to_agent, then a tool
-  // result confirming delivery — the exact JSON shapes `dojo.db` held on the real
-  // incident row (seqs 77295 / 77298), renamed to generic ids.
+  // A real tool_use/tool_result pair, so the tail renders the way a fresh spawn's does.
   insertRow({
     id: 't83-assistant-tool-use', role: 'assistant', lane: 'a2a',
     content: JSON.stringify([
@@ -187,13 +115,8 @@ function seedTheFreshSpawnShape(triggerOriginIntent: string, triggerFp: string):
   return triggerId;
 }
 
-/**
- * The notification sibling's own shape (RC-5.2): a history-sparse agent whose whole
- * recorded life is one earlier self-output line plus ONE unauthorized mailbox notice —
- * the exact row `isNotificationTurn` classifies from, mirroring `gmail-watcher.ts`'s real
- * `[MAILBOX EVENT]` shape and its `inbound_meta.authorized: false` stamp. Optionally seeds
- * an OLDER unauthorized notice too, to prove the exemption is this row alone.
- */
+// Seed a notification turn: a prior self-output row plus an unauthorized mailbox notice,
+// optionally an older one, to show the exemption covers this row alone.
 function seedTheNotificationShape(opts: { withOlderUnauthorizedNotice?: boolean } = {}): string {
   const db = mockDb.current!;
   db.prepare(
@@ -206,8 +129,7 @@ function seedTheNotificationShape(opts: { withOlderUnauthorizedNotice?: boolean 
   db.prepare("INSERT INTO agents (id, name, status, model_id, config) VALUES (?, ?, 'idle', ?, '{}')")
     .run(AGENT_NOTIF, 'T83Notified', MODEL);
 
-  // The agent's own earlier self-output (no conversation_id): what a leading-role
-  // strip has left to work with once the trigger below is swept.
+  // A prior assistant line: the only other content the tail holds once this trigger is swept.
   insertRow({
     id: 't83-notif-prior-reply', role: 'assistant', lane: 'owner', agentId: AGENT_NOTIF,
     content: 'Sure — noted, nothing else pending right now.',
@@ -250,23 +172,7 @@ describe('T83 §1 — REPRODUCTION: the incident shape, driven at the real assem
   it('RED-BY-CONSTRUCTION: without the keep-full id (the pre-fix gate\'s outcome for a non-a2a_request intent), the LIVE tail collapses to zero and the assembler falls back', async () => {
     seedTheFreshSpawnShape('completion_report', TRIGGER_FP);
 
-    // This IS what the OLD `assemble/index.ts` computed for a `completion_report`
-    // trigger: `engineEventKeepFullId` stays null because its gate only recognised
-    // `a2a_request`. Driving the real assembler at that value reproduces the incident
-    // mechanically, not just by narration.
-    //
-    // NOTE ON THE ASSERTION SHAPE: `assembleContext` never RETURNS an empty array — its
-    // own empty-context guard (`memory/assembler.ts`, the fallback this incident's log
-    // line names) recovers a message before returning, which is exactly why the incident
-    // self-recovered instead of crashing. `lane.fresh-tail` itself still reports
-    // `admitted` in the allocation report at this point: the SWEPT tail it rendered (the
-    // agent's own tool_use/tool_result pair, 2 messages) was genuinely non-empty when
-    // THAT lane ran — the trigger was already gone by then, gisted away one step
-    // earlier. It is `applyIntegrityPass`'s "must start with role=user" repair, run on
-    // the COMBINED array afterwards, that strips a leading assistant message and then a
-    // leading all-tool_result message and lands at zero — invisible to any per-lane
-    // grant, and visible only in the one place the code itself records "I had to
-    // recover": the fallback message's own lane tag.
+    // assembleContext recovers from an empty array itself, so collapse shows in the fallback lane.
     const ctx = await assembleContext(AGENT, MODEL, { isEngineTurn: true, engineEventKeepFullId: null });
 
     expect(ctx.messageEntryIds).toContain('lane.empty-context-fallback');
@@ -295,11 +201,7 @@ describe('T83 §1 — REPRODUCTION: the incident shape, driven at the real assem
 describe('T83 §2 — CONTROL: the fix does not widen what the awareness lane gists', () => {
   it('an AMBIENT engine notice that is NOT this turn\'s own pending event still gets swept out of the live tail', async () => {
     const triggerId = seedTheFreshSpawnShape('completion_report', TRIGGER_FP);
-    // A second, genuinely pending, UNSERVED engine notice — created AFTER the trigger
-    // (later `created_at`, no `served_by_turn`), sitting in the same tail. It is real
-    // ambient awareness, not a strawman: the only thing that disqualifies it from being
-    // kept full is that it is NOT `pendingEngineEvent` for THIS turn (`engineEventKeepFullId`
-    // above names the completion-report row specifically, by identity, not by category).
+    // A later, still-unserved engine notice: ambient awareness, not this turn's trigger.
     insertRow({
       id: 't83-ambient-notice', role: 'user', lane: 'events', originIntent: 'scheduler',
       content: `[Scheduler] the 6pm garbage reminder fired and was delivered. [${AMBIENT_FP}]`,
@@ -307,29 +209,13 @@ describe('T83 §2 — CONTROL: the fix does not widen what the awareness lane gi
 
     const ctx = await assembleContext(AGENT, MODEL, { isEngineTurn: true, engineEventKeepFullId: triggerId });
 
-    // The trigger still survives in full (the fix held)...
     expect(textOf(ctx.messages)).toContain(TRIGGER_FP);
-    // ...but the ambient row's fingerprint is NOT in the live conversation array: it did
-    // not get a free pass just because SOME row on this turn is now exempt.
     expect(textOf(ctx.messages)).not.toContain(AMBIENT_FP);
-    // It is exactly where T68b's charter says an ordinary engine notice belongs: gisted,
-    // not dropped outright.
     expect(ctx.eventsLane ?? '').toContain('garbage reminder');
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════════════════
-// T83 §3 — THE NOTIFICATION SIBLING (RC-5.2, fix round 2 / review).
-//
-// Structurally identical to §1/§2, one door over: `scopeToHumanConversation`
-// (`memory/assembler.ts:842-849`) is the ENGINE-turn incident's `scopeToEngineTurn`, and
-// the unauthorized inbound row it deliberately keeps ("so the caller can lift it into the
-// EVENTS/awareness lane") is that mechanism's completion-report row. The SAME awareness
-// partition sweeps it, and — pre-fix-round-2 — `engineEventKeepFullId` was never computed
-// for a notification turn at all (`isEngineTurn` excludes `isNotificationTurn`), so it
-// gisted unconditionally. A history-sparse agent (one prior self-output line, nothing
-// else) hits the identical leading-role strip.
-// ════════════════════════════════════════════════════════════════════════════════════════
+// The notification turn is the same class: exempting its trigger row keeps the tail alive.
 
 const OWNER_ON_DASHBOARD = {
   kind: 'user' as const, name: 'the owner', relation: 'owner' as const, channel: 'dashboard' as const,
@@ -340,8 +226,7 @@ describe('T83 §3 — the notification turn is the same class, closed the same w
   it('RED-BY-CONSTRUCTION: without the keep-full id, the notification trigger is gisted away and the leading-role strip empties the tail', async () => {
     seedTheNotificationShape();
 
-    // Pre-fix-round-2 shape: `isNotificationTurn` true, `engineEventKeepFullId` never
-    // computed for it (the gate only ever recognised engine turns).
+    // A notification turn with no keep-full id: what happens when its trigger is not exempted.
     const ctx = await assembleContext(AGENT_NOTIF, MODEL, {
       isNotificationTurn: true, counterparty: OWNER_ON_DASHBOARD, engineEventKeepFullId: null,
     });
@@ -368,13 +253,9 @@ describe('T83 §3 — the notification turn is the same class, closed the same w
       isNotificationTurn: true, counterparty: OWNER_ON_DASHBOARD, engineEventKeepFullId: triggerId,
     });
 
-    // The turn's own trigger survives whole...
     expect(textOf(ctx.messages)).toContain(NOTIFICATION_FP);
-    // ...but the OLDER unauthorized notice — real ambient awareness, not the row driving
-    // THIS turn — never reaches the live array, fingerprint absent...
+    // An older unauthorized notice is gisted, not exempted: the keep is per row, not per class.
     expect(textOf(ctx.messages)).not.toContain(OLDER_NOTIFICATION_FP);
-    // ...and it did not vanish outright: it is gisted (by sender, `buildAwarenessGist`'s
-    // structured path — the same real formatter production mailbox notices go through).
     expect(ctx.eventsLane ?? '').toContain('newsletter@example.com');
   });
 });

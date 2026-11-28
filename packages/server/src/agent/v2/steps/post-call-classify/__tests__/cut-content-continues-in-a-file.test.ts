@@ -14,7 +14,7 @@ const cut = (content: string, toolCalls: ToolCall[] = []): PostCallClassifyConte
   agentId: 'agent-writer', turnNumber: 7, chosenConvKey: null,
   result: { content, toolCalls, inputTokens: 10, outputTokens: 16_384, stopReason: 'length' },
   reArmIfStrandedNoAnswer: vi.fn(),
-  turnCtx: { startAckSteerRequested: false, startAckSteerArmedThisTurn: false, engineStartAckDeliveredThisTurn: false, root: null },
+  turnCtx: { startAckSteerRequested: false, engineStartAckDeliveredThisTurn: false, root: null },
   isA2ATurn: false, isEngineTurn: false, counterpartyIsAgentSender: false, hasUnansweredUser: false, triggerRow: null,
 } as unknown as PostCallClassifyContext);
 

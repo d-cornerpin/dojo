@@ -18,8 +18,9 @@ import { postAgentNotice } from './agent-notice.js';
 import { writeAgentStatus } from './agent-status.js';
 import { notifyHelperEnded } from '../work/task-ended.js';
 import { taskScope, STATE_TO_STATUS_SQL } from '../work/tracker-view.js';
-import { setHold, heldExpr, workingExpr } from '../work/done/hold.js';
-import { moveAssignee } from '../work/row-authority.js';
+import { setHold, heldExpr } from '../work/done/hold.js';
+import { workingExpr } from '../work/terminal-states.js';
+import { moveAssignee, workerOfRecord } from '../work/row-authority.js';
 import { memoryGrep } from '../memory/retrieval.js';
 import { insertMessageIfAbsent } from '../memory/message-store.js';
 import { canSpawnAgent } from '../services/resource-monitor.js';
@@ -410,23 +411,11 @@ export function terminateAgent(agentId: string, reason?: string, byOwner = false
   }
   writeAgentStatus(agentId, 'terminated');
 
-  // The steps it held go back to the agent that made it; its other Working tasks stay with it, held paused (never closed).
+  // Its working tasks, held paused, and its notes go to its living holder.
   try {
-    returnHeldSteps(agentId, 'helper ended (terminated)');
-    const danglers = db.prepare(`
-      SELECT w.id AS id FROM work w
-      WHERE ${taskScope('w')} AND w.agent_id = ? AND ${workingExpr('w')} AND NOT ${heldExpr('w')}
-    `).all(agentId) as Array<{ id: string }>;
-    const why = `assigned agent "${agent.name}" was terminated (${reason ?? 'manual'}); reassign or close it from the dashboard`;
-    for (const dt of danglers) {
-      const r = setHold(dt.id, 'paused', why, 'engine');
-      if (!r.ok) logger.warn('terminateAgent: auto-pause refused', { taskId: dt.id, why: r.why });
-    }
-    if (danglers.length > 0) logger.info('terminateAgent: auto-paused in_progress tasks', { agentId, count: danglers.length }, agentId);
-  } catch (autopauseErr) {
-    logger.warn('terminateAgent: task auto-pause failed (non-fatal)', {
-      agentId, error: autopauseErr instanceof Error ? autopauseErr.message : String(autopauseErr),
-    }, agentId);
+    handBackToMaker(agentId, `helper ended (${reason ?? 'terminated'})`);
+  } catch (err) {
+    logger.warn('terminateAgent: hand-back failed (non-fatal)', { agentId, error: err instanceof Error ? err.message : String(err) }, agentId);
   }
 
   const timer = timeoutTimers.get(agentId);
@@ -559,7 +548,7 @@ export async function completeAgent(
         : `agent "${agent.name}" ended (complete_task ${status}) and this task is not part of its work`,
       { outcome: 'cant_be_done' });
     }
-    if (!isPersistent) returnHeldSteps(agentId, `helper ended (complete_task ${status})`);
+    if (!isPersistent) handBackToMaker(agentId, `helper ended (complete_task ${status})`);
   } catch (err) {
     logger.warn('completeAgent: dangler hand-in failed (non-fatal)', { agentId, error: err instanceof Error ? err.message : String(err) }, agentId);
   }
@@ -671,6 +660,11 @@ export function extendAgentTimeout(agentId: string, newTimeoutAtIso: string): vo
 // once to the primary so the owner hears about it in-voice. Never auto-kill.
 const SPAWN_TIMEOUT_UNDECIDED_GRACE_MS = 15 * 60 * 1000;
 
+/** A helper's state in plain words for the time-out notices. */
+function helperStateWords(status: string, busy: boolean): string {
+  return status === 'error' ? 'is in error' : status === 'paused' ? 'is paused' : busy ? 'is still working' : 'is idle';
+}
+
 /**
  * The timeout fired: request the creator's decision. Idempotent (guards on
  * timeout_decision_pending) so the in-memory timer, the 30s DB sweep, and the boot re-arm all reach
@@ -719,7 +713,7 @@ export function fireSpawnTimeoutDecision(agentId: string): void {
 
   const chosenPhrase = chosenMinutes ? `${chosenMinutes}-minute ` : '';
   const elapsedPhrase = elapsedMinutes ? ` after about ${elapsedMinutes} min` : '';
-  const brief = `Sub-agent "${agent.name}" (id ${agentId.slice(0, 8)}) reached its ${chosenPhrase}timeout${elapsedPhrase} and ${busy ? 'is still working' : 'is idle'}; ${taskLine}. You created it, so the call is yours: spawn_timeout_decision(agent_id="${agentId}", action="extend", extend_minutes=<n>) to give it more time, or action="terminate" to let it stop. It stays until you decide.`;
+  const brief = `Sub-agent "${agent.name}" (id ${agentId.slice(0, 8)}) reached its ${chosenPhrase}timeout${elapsedPhrase} and ${helperStateWords(agent.status, busy)}; ${taskLine}. You created it, so the call is yours: spawn_timeout_decision(agent_id="${agentId}", action="extend", extend_minutes=<n>) to give it more time, or action="terminate" to let it stop. It stays until you decide.`;
 
   postAgentNotice({
     toAgentId: recipientId,
@@ -765,7 +759,7 @@ export function fireSpawnTimeoutUndecided(agentId: string): void {
     fromName: 'Spawn control',
     selfIntro: false,
     intent: 'spawn_timeout_undecided',
-    brief: `Sub-agent "${agent.name}" (id ${agentId.slice(0, 8)}) passed its timeout about 15 minutes ago and its creator still hasn't decided whether to extend or stop it. It ${workerBusy(agentId, {}) ? 'is still working' : 'is idle'}. Resolve it with spawn_timeout_decision, or the owner can dismiss it from the dashboard.`,
+    brief: `Sub-agent "${agent.name}" (id ${agentId.slice(0, 8)}) passed its timeout about 15 minutes ago and its creator still hasn't decided whether to extend or stop it. It ${helperStateWords(agent.status, workerBusy(agentId, {}))}. Resolve it with spawn_timeout_decision, or the owner can dismiss it from the dashboard.`,
   });
   try {
     getAgentRuntime().handleMessage(primaryId, '[spawn: timeout still undecided]').catch(() => { /* stored, read next turn */ });
@@ -971,11 +965,17 @@ export function checkTimeouts(): void {
   }
 }
 
-function returnHeldSteps(agentId: string, door: string): void {
-  const parentId = (getDb().prepare('SELECT parent_agent AS p FROM agents WHERE id = ?').get(agentId) as { p: string | null } | undefined)?.p;
-  const held = parentId ? getDb().prepare(`SELECT w.id AS id FROM work w WHERE ${taskScope('w')} AND w.agent_id = ? AND ${workingExpr('w')} AND ${heldExpr('w')}`).all(agentId) as Array<{ id: string }> : [];
-  for (const { id } of held) {
-    const moved = moveAssignee({ taskId: id, by: 'engine', actorId: agentId, cause: 'assignee_gone', to: { agentId: parentId! }, door });
-    if (!moved.ok) logger.warn('a held step stays with its ended helper', { agentId, taskId: id, why: moved.text }, agentId);
+/** What an ended helper hands its living holder: its open and working tasks, each held paused, and its saved notes.
+ *  A group's task is paused and stays the group's. */
+function handBackToMaker(agentId: string, door: string): void {
+  const to = workerOfRecord(agentId);
+  getDb().prepare("UPDATE vault_entries SET agent_id = ?, updated_at = datetime('now') WHERE agent_id = ?").run(to, agentId);
+  const tasks = getDb().prepare(`SELECT w.id AS id, w.hold_kind AS hold, w.assigned_to_group AS grp FROM work w
+    WHERE ${taskScope('w')} AND COALESCE(w.assignee_agent, w.agent_id) = ? AND ${workingExpr('w', true)}`).all(agentId) as Array<{ id: string; hold: string | null; grp: string | null }>;
+  for (const { id, hold, grp } of tasks) {
+    if (!hold) setHold(id, 'paused', `its agent ended (${door}); resume or close it from the dashboard`, 'engine');
+    if (grp) continue;
+    const moved = moveAssignee({ taskId: id, by: 'engine', actorId: agentId, cause: 'assignee_gone', to: { agentId: to }, door });
+    if (!moved.ok) logger.warn('a task stays with its ended agent', { agentId, taskId: id, why: moved.text }, agentId);
   }
 }

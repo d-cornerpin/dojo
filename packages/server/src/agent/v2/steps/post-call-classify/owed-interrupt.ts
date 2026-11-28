@@ -20,29 +20,27 @@ export async function runOwedInterrupt(
   sc: PostCallScratch,
 ): Promise<StepOutcome> {
   const {
-    agentId, chosenConvKey, counterparty, isEngineTurn, turnCtx,
-    turnNumber, turnStartedAt,
+    agentId, chosenConvKey, counterparty, isEngineTurn, turnCtx, turnNumber,
   } = ctx;
   const { persistedContent } = sc;
 
-  // The teardown claim marks every assembled mid-turn row served, so steer once first, scoped by
-  // getOwedMidTurnArrivals to that claim's exact set minus the trigger and pre-turn burst. Steering may
-  // precede the reply; recording may not: its delivery high water, taken before the answer, would let
-  // that answer close an owed ask it never addressed.
+  // A row written after pick-up is never in the view; this steer tells the model it came, so the work can
+  // change now. Steering may precede the reply; recording may not: its delivery high water, taken before
+  // the answer, would let that answer close an owed ask it never addressed.
   const hasReply = !!persistedContent && persistedContent.trim().length > 0;
   const mayRecord = hasReply && !state.owedInterruptSubjectsRecorded;
-  const maySteer = !steerFired(state.steerQueue, 'owed-interrupt') && turnWindow(state, agentId, 1) !== 'checkpoint';
   // Riding tool calls must not take the loop: continuing would skip the execute phase and drop them.
   const ridingToolCalls = ctx.result.toolCalls.length > 0;
+  // After the final reply there is no work left to change; a steer would only buy a round (spoken on a call).
+  const maySteer = !(hasReply && !ridingToolCalls) && !steerFired(state.steerQueue, 'owed-interrupt') && turnWindow(state, agentId, 1) !== 'checkpoint';
   if (
     counterparty.kind === 'user' &&
     !isEngineTurn &&
     (maySteer || mayRecord) &&
-    turnCtx.lastAssembledAtIso &&
     chosenConvKey &&
     chosenConvKey !== 'engine'
   ) {
-    let owed = getOwedMidTurnArrivals(agentId, chosenConvKey, turnStartedAt, turnCtx.lastAssembledAtIso);
+    let owed = getOwedMidTurnArrivals(agentId, chosenConvKey, turnCtx.pickupSeq ?? 0);
     if (owed.length > 0) {
       // Never quote human text that merely opens with an engine tag back into a re-prompt.
       const { looksLikeEngineMessage } = await import('../../classifiers/multistep.js');
@@ -115,7 +113,7 @@ export async function runOwedInterrupt(
           afterReply: hasReply,
         },
       });
-      logger.info('v2 owed-interrupt steer: a mid-turn user message was assembled and is not this turn\'s to answer; pointing the model at it before the teardown claim marks it served', {
+      logger.info('v2 owed-interrupt steer: a person wrote after pick-up; the model is told, and the message keeps its own turn', {
         agentId, turnNumber, owedCount: owed.length, convKey: chosenConvKey,
         inFlight: !hasReply, ridingToolCalls,
       }, agentId);

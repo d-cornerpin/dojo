@@ -37,6 +37,8 @@ vi.mock('../../db/connection.js', async () => {
 // stubbed broadcast leaves every answered ask open, and the engine then re-serves the oldest
 // one — a world no box is ever in. With no client connected the send itself is a no-op.
 vi.mock('../../gateway/ws.js', async () => vi.importActual('../../gateway/ws.js'));
+// The PM's debounced review would fire after a clause closed its database.
+vi.mock('../../tracker/pm-agent.js', async (orig) => ({ ...(await orig<typeof import('../../tracker/pm-agent.js')>()), armDebouncedReview: vi.fn() }));
 vi.mock('../../agent/model.js', async () => {
   const actual = await vi.importActual<typeof import('../../agent/model.js')>('../../agent/model.js');
   return { ...actual, callModel: (...args: unknown[]) => callModelSpy(...args), getContextWindow: () => world.window };
@@ -90,7 +92,7 @@ vi.mock('../../memory/compaction.js', async () => {
   const actual = await vi.importActual<typeof import('../../memory/compaction.js')>('../../memory/compaction.js');
   return {
     ...actual,
-    checkAndCompact: () => Promise.resolve({ leafCreated: 0, condensedCreated: 0, tokensReclaimed: 0 }),
+    checkAndCompact: () => Promise.resolve({ leafCreated: 0, tokensReclaimed: 0 }),
     estimateAssembledTokens: () => ({
       total: world.estimate, summaryTokens: 0, freshTailTokens: world.estimate, briefTokens: 0, freshTailCount: 1, summaryCount: 0,
     }),

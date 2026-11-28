@@ -1,9 +1,9 @@
 // Owner-facing words for an auto agent that cannot run at the router window (router-window.ts). They name
 // the router's smallest model and the slider; "pick a bigger model" would push the owner to pin a pricier one.
 
-import { autoRouterContext, isAutoRouted } from './router-window.js';
+import { autoRouterContext, isAutoRouted, routerWindowFloor } from './router-window.js';
 import { honestStopWords } from '../agent/v2/error-format.js';
-import { NO_BIG_ROUTER_MODEL } from '../healer/owner-notices.js';
+import { NO_BIG_ROUTER_MODEL, nameOf, noFitWords } from '../healer/owner-notices.js';
 
 export interface AutoRouterContext { modelName: string; floorTokens: number; windowTokens: number }
 
@@ -33,4 +33,14 @@ export function noFitOwnerWords(agentId: string): string {
   const r = autoRouterContext(agentId);
   if (r) return autoNoFitOwnerWords(r);
   return isAutoRouted(agentId) ? `This agent's turn was not run and your message is kept: ${NO_BIG_ROUTER_MODEL}.` : honestStopWords('no_model_fits');
+}
+
+/** The owner's no-fit card and text: an auto agent's names the router's smallest model and the slider. */
+export function noFitCardWords(agentId: string): string {
+  const name = nameOf(agentId);
+  if (!isAutoRouted(agentId)) return noFitWords(name);
+  const model = routerWindowFloor()?.modelName;
+  if (!model) return `${name} can't run on automatic model choice: ${NO_BIG_ROUTER_MODEL} your message.`;
+  return `${name} can't run on automatic model choice: the router's smallest model, ${model}, sets a window too small for its instructions and tools. `
+    + `On the Router tab in Settings, raise the ${SLIDER} slider, or raise ${model}'s window or take it off the router, or give it fewer tools, and it will answer your message.`;
 }

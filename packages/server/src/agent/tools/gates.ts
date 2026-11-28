@@ -6,6 +6,7 @@
 import { PM_ONLY_WORK_OPS } from '../../tracker/pm-agent.js';
 import { workOperation } from '../../tools/work-verbs.js';
 import { effectsFor } from './registry.js';
+import { CREDENTIAL_NAME } from '../../credentials/secret-values.js';
 import { getSmsReachability, describeSmsRecipients } from '../../services/capability-registry.js';
 import { toolCategoryLabels } from '../access/read.js';
 import { EFFECT_FROM_ARGS, type ToolEffect } from './types.js';
@@ -127,8 +128,10 @@ export function gatesForCall(name: string, args: Record<string, unknown>): ToolG
   const controlCategory = SYSTEM_CONTROL_CATEGORY[name];
   if (controlCategory === 'applescript') gates.push({ kind: 'applescript', row: '15' });
   else if (controlCategory) gates.push({ kind: 'system_control', category: controlCategory, row: '15' });
-  if (CREDENTIAL_TOOLS.has(name)) {
-    const service = typeof args.service_name === 'string' ? args.service_name : null;
+  // A call that names a saved login uses it, so it passes the same credential grant as credential_get.
+  const named = new RegExp(CREDENTIAL_NAME.source).exec(JSON.stringify(args ?? {}))?.[1] ?? null;
+  if (CREDENTIAL_TOOLS.has(name) || named) {
+    const service = typeof args.service_name === 'string' ? args.service_name : named;
     gates.push({ kind: 'credential', service, row: '16' });
   }
   // LAST so earlier sentences win; a tool the index does not name mints nothing.

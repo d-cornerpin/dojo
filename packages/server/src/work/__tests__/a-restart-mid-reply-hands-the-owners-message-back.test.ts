@@ -81,8 +81,8 @@ function ownerAskClaimedBy(turn: number, effectfulCalls = 0): void {
   stampClaimingTurn(askIdForMessage('m-1'), turn);
   db().prepare(
     `INSERT INTO turns (agent_id, turn_number, kind, root_kind, root_id, source_message_id, conv_key,
-                        started_at, answered, effectful_calls)
-     VALUES (?, ?, 'user', 'ask', 'm-1', 'm-1', 'owner', datetime('now'), 0, ?)`,
+                        started_at, answered, effectful_calls, pickup_seq)
+     VALUES (?, ?, 'user', 'ask', 'm-1', 'm-1', 'owner', datetime('now'), 0, ?, (SELECT COALESCE(MAX(seq), 0) FROM messages))`,
   ).run(AGENT, turn, effectfulCalls);
   db().prepare("UPDATE agents SET status = 'working' WHERE id = ?").run(AGENT);
 }
@@ -288,7 +288,7 @@ describe('the facts reach the model whole, ordered so what already happened come
     claimAsk(askIdForMessage('m-1'), AGENT);
     stampClaimingTurn(askIdForMessage('m-1'), 8);
     db().prepare(
-      `INSERT INTO turns (agent_id, turn_number, kind, root_kind, root_id, started_at, answered) VALUES (?, 8, 'user', 'ask', 'm-1', datetime('now'), 0)`,
+      `INSERT INTO turns (agent_id, turn_number, kind, root_kind, root_id, started_at, answered, pickup_seq) VALUES (?, 8, 'user', 'ask', 'm-1', datetime('now'), 0, (SELECT COALESCE(MAX(seq), 0) FROM messages))`,
     ).run(AGENT);
     db().prepare("UPDATE agents SET status = 'working' WHERE id = ?").run(AGENT);
     restart();

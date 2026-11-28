@@ -7,7 +7,7 @@
 #
 # Self-contained on purpose: this must work when the platform server will NOT
 # boot (the exact situation it exists for). So no running server, no network,
-# no node, no re-download: local files, sqlite3 and launchd only. The
+# no node, no re-download: local files (lib.sh beside it), sqlite3 and launchd only. The
 # menu-bar app shells out to this; it is also safe to run by hand over SSH.
 #
 # --heal (v3.4, t197; the watchdog runs it when ~/.dojo/platform is MISSING):
@@ -39,66 +39,15 @@ unchanged "the rollback stopped before it changed anything"
 in_restore=""
 
 DOJO_DIR="$HOME/.dojo"
+source "$(dirname "$0")/lib.sh"
 PLATFORM_DIR="$DOJO_DIR/platform"
 LAUNCH_DIR="$HOME/Library/LaunchAgents"
 BACKUP_PREFIX="platform.backup-"
 
-# ── Mutual exclusion (D-F) ──
-# The menu-bar MANUAL rollback and the watchdog's AUTOMATIC rollback both shell
-# THIS same script; they must never run at the same time (two concurrent platform
-# moves would race and could lose the build). Putting the lock in the script
-# itself means both callers inherit it. `mkdir` is an atomic lock on POSIX:
-# exactly one caller can create the directory; a second caller fails fast.
-# v3.4 (t197): it is THE lock for anything that moves the platform folder (the
-# installer takes it too), and it holds its holder's pid: a lock whose holder
-# is dead (a SIGKILL skips the trap) is broken, not obeyed for ever. A lock
-# with no pid is one being taken right now, or a pre-v3.4 leftover once old.
+# ── Mutual exclusion ──
+# The menu-bar rollback and the watchdog's automatic rollback both run this script; the one lock
+# (lib.sh) keeps two platform moves from ever running at once.
 [ "$PRINT" = 1 ] || mkdir -p "$DOJO_DIR" 2>/dev/null || true
-LOCK_DIR="$DOJO_DIR/rollback.lock"
-# A holder that EXISTS but belongs to another user ("Operation not permitted") is alive.
-lock_holder_alive() {
-    local out
-    out="$(kill -0 "$1" 2>&1)" && return 0
-    case "$out" in *"not permitted"*) return 0 ;; esac
-    return 1
-}
-# Taking the lock, and taking over a dead holder's, are both atomic: the only deleter of a stale
-# lock is the one run that wins `mkdir "$LOCK_DIR.takeover"`, and it re-reads the holder inside that
-# exclusive section. (Check-the-holder, delete, re-make let two or three runs through together.)
-# A takeover marker a crashed run left behind goes after a minute, and the run that clears it goes on
-# to try the takeover itself (it is not told "another run is working" when none is).
-take_lock() {
-    mkdir -p "$DOJO_DIR" 2>/dev/null
-    local holder age tk="$LOCK_DIR.takeover" got=1 try
-    if mkdir "$LOCK_DIR" 2>/dev/null; then
-        echo $$ > "$LOCK_DIR/pid"
-        age=$(( $(date +%s) - $(stat -f %m "$tk" 2>/dev/null || date +%s) ))
-        if [ -d "$tk" ] && [ "$age" -ge 60 ] && mv "$tk" "$tk.dead.$$" 2>/dev/null; then rm -rf "$tk.dead.$$"; fi
-        return 0
-    fi
-    for try in 1 2; do
-        holder="$(cat "$LOCK_DIR/pid" 2>/dev/null || true)"
-        if [ -n "$holder" ] && lock_holder_alive "$holder"; then return 1; fi
-        age=$(( $(date +%s) - $(stat -f %m "$LOCK_DIR" 2>/dev/null || date +%s) ))
-        if [ -z "$holder" ] && [ "$age" -lt 60 ]; then return 1; fi
-        if ! mkdir "$tk" 2>/dev/null; then
-            age=$(( $(date +%s) - $(stat -f %m "$tk" 2>/dev/null || date +%s) ))
-            if [ "$age" -ge 60 ] && mv "$tk" "$tk.dead.$$" 2>/dev/null; then rm -rf "$tk.dead.$$"; continue; fi
-            return 1
-        fi
-        holder="$(cat "$LOCK_DIR/pid" 2>/dev/null || true)"
-        age=$(( $(date +%s) - $(stat -f %m "$LOCK_DIR" 2>/dev/null || date +%s) ))
-        if [ -d "$LOCK_DIR" ] && { { [ -n "$holder" ] && lock_holder_alive "$holder"; } || { [ -z "$holder" ] && [ "$age" -lt 60 ]; }; }; then
-            rmdir "$tk" 2>/dev/null; return 1
-        fi
-        echo "   (Clearing a lock left by a process that is no longer running.)"
-        rm -rf "$LOCK_DIR"
-        if mkdir "$LOCK_DIR" 2>/dev/null; then echo $$ > "$LOCK_DIR/pid"; got=0; fi
-        rmdir "$tk" 2>/dev/null
-        return $got
-    done
-    return 1
-}
 if [ "$PRINT" != 1 ]; then
   if ! take_lock; then
       echo "ERROR: another install or rollback is already in progress ($LOCK_DIR). Aborting to avoid a concurrent restore."
@@ -115,15 +64,6 @@ if [ "$PRINT" != 1 ]; then
   # Every step below leaves a platform folder in place or says plainly why not, and every exit path
   # loads BOTH services again on whatever folder is there (the watchdog is what notices and tells the
   # owner if that build will not run; with no folder it runs this script with --heal).
-  # ONE RULE for "is this service up": launchd's own list, not the exit status of `launchctl load`
-  # (load's exit status says nothing reliable about whether the job is now running).
-  # start.sh applies the same rule. The list is captured first and read from a here-string, so a
-  # short-read `grep -q` can never turn into a false "missing" under pipefail.
-  service_loaded() {
-      local listing
-      listing="$(launchctl list 2>/dev/null)"
-      grep -Eq "(^|[[:space:]])com\.dojo\.$1\$" <<<"$listing"
-  }
   # Returns 1 and names the service when launchd does not list it after the load.
   reload_services() {
       local rc=0 svc
@@ -145,6 +85,7 @@ if [ "$PRINT" != 1 ]; then
       printf '%s' "$p"
   }
   on_exit() {
+      trap '' TERM INT HUP   # a second stop signal must not cut the reload short
       if [ "${services_down:-0}" = 1 ]; then reload_services; fi
       # Stopped during the data restore: say what state it left the data in.
       [ -n "$in_restore" ] && stopped "the rollback was stopped before it finished"

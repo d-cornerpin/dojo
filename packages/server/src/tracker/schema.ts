@@ -28,7 +28,8 @@ import { isTerminalName } from '../work/terminal-states.js';
 import { decide } from '../work/done/decide.js';
 import type { Project, ProjectDetail, Task } from '@dojo/shared';
 import type { Plan } from '../work/plan.js';
-import { heldExpr, workingExpr } from '../work/done/hold.js';
+import { heldExpr } from '../work/done/hold.js';
+import { workingExpr } from '../work/terminal-states.js';
 import { latestHandIn } from '../work/done/record.js';
 import { proofLines } from '../work/done/proof.js';
 
@@ -379,7 +380,7 @@ export function closeProjectAndOpenTasks(params: {
 export function updateProject(
   id: string,
   updates: Partial<{ status: string; currentPhase: number; title: string; description: string | null }>,
-  actor?: { by: Actor; actorId?: string; reason?: string; resultDeliveryId?: string | null },
+  actor?: { by: Exclude<Actor, 'engine'>; actorId?: string; reason?: string; resultDeliveryId?: string | null },
 ): void {
   const patch: WorkPatch = {};
   if (updates.currentPhase !== undefined) patch.current_phase = updates.currentPhase;

@@ -12,6 +12,7 @@ import { afterCommit, withUnit } from '../../db/unit.js';
 import { isMidTry, pillLabel, writeRoutingPill, type ReplyAddress } from './channel-sender.js';
 import { withRoutingState } from '@dojo/shared';
 import { deliveryIdOf, type LedgerOutcome } from './delivery-outcome.js';
+import { redactHandedCredentials } from '../../credentials/secret-values.js';
 export { deliveryIdOf, recordedId, type LedgerOutcome } from './delivery-outcome.js';
 
 const logger = createLogger('deliveries');
@@ -166,20 +167,15 @@ export interface QueuedReply {
   files?: string[];
 }
 
-/** The one place a reply is queued for the sender: cleaned, written `pending` and due now, and the sender woken.
- *  Another Dojo's agent gets a helper's answer bare and no Dojo notice: that row is written `held`.
- *  Returns the row, or null when nothing is left to send or the row could not be written. */
-export async function queueReply(r: QueuedReply): Promise<{ id: string; held: boolean } | null> {
-  // Loaded on use: the credential registry and the sender sit above the ledger in the import graph.
-  const { redactHandedCredentials } = await import('../../credentials/secret-fields.js');
-  const { armOwedClock } = await import('./owed.js');
-  const { announceLiveWork } = await import('../live-work.js');
+/** The one place a reply is queued for the sender: cleaned and written `pending` and due now, in the caller's unit; its
+ *  pill and the sender's wake follow the commit. Another Dojo's agent gets a helper's answer bare and no Dojo notice: that
+ *  row is written `held`. Returns the row, or null when nothing is left to send or the row could not be written. */
+export function queueReply(r: QueuedReply): { id: string; held: boolean } | null {
   const bare = (r.relay !== undefined || r.kind === 'cannot-run') && r.address.toAgent === true;
   const text = redactHandedCredentials(r.agentId, bare ? r.relay?.answer ?? '' : r.text).trim();
   const held = bare && !text;
   const files = r.address.channel === 'imessage' ? r.files ?? [] : [];
   if (!text && !held && files.length === 0) return null;
-  const label = await pillLabel(r.address, r.address.to);
   const { relay } = r;
   const id = deliveryIdOf(asTurn(r.agentId, { turnNumber: r.turnNumber, root: r.root, convKey: null }, () => recordDelivery({
     agentId: r.agentId, tool: relay?.tool ?? REPLY_TOOL[r.kind ?? 'reply'], channel: r.address.channel,
@@ -188,11 +184,13 @@ export async function queueReply(r: QueuedReply): Promise<{ id: string; held: bo
     payload: { text, address: r.address, ...(files.length > 0 ? { files } : {}), ...(relay ? { joinId: relay.joinId, reports: relay.reports } : {}) },
   })));
   if (id === null) return null;
-  await writeRoutingPill(r.agentId, r.turnNumber, held ? withRoutingState(label, 'not sent', 'another Dojo\'s agent') : withRoutingState(label, 'sending'));
-  if (!held) {
-    announceLiveWork(r.agentId);
-    armOwedClock();
-  }
+  const label = pillLabel(r.address, r.address.to);
+  writeRoutingPill(r.agentId, r.turnNumber, held ? withRoutingState(label, 'not sent', 'another Dojo\'s agent') : withRoutingState(label, 'sending'));
+  if (!held) afterCommit(() => void (async () => {
+    // Loaded on use: the sender's clock and the live-work notice sit above the ledger in the import graph.
+    (await import('../live-work.js')).announceLiveWork(r.agentId);
+    (await import('./owed.js')).armOwedClock();
+  })().catch((err: unknown) => logger.warn('a queued reply\'s pill or wake failed', { agentId: r.agentId, error: String(err) }, r.agentId)));
   return { id, held };
 }
 
@@ -272,8 +270,7 @@ export function suppressQueuedReplies(agentId: string, roots?: string[]): { repl
     if (parsed.joinId) askIds.add(parsed.joinId);
     const { address } = parsed;
     if (!address) continue;
-    afterCommit(() => void pillLabel(address, address.to).catch(() => address.channel)
-      .then((label) => writeRoutingPill(agentId, row.turn_number, withRoutingState(label, 'not sent', 'stopped by you'))));
+    writeRoutingPill(agentId, row.turn_number, withRoutingState(pillLabel(address, address.to), 'not sent', 'stopped by you'));
   }
   return { repliesNotSent, askIds: [...askIds] };
 }

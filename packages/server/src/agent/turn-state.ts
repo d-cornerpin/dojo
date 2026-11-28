@@ -2,8 +2,8 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-// Turn-start instant: assembly skips mid-turn user messages; cleared only after the next wakeup is queued.
-export const turnBoundary = new Map<string, string>();
+// The turn's pick-up seq: assembly skips user rows above it; cleared only after the next wakeup is queued.
+export const turnBoundary = new Map<string, number>();
 
 export const MAX_A2A_TURN_RETRIES = 2;
 

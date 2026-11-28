@@ -51,7 +51,6 @@ export interface ExecuteContext {
   readonly db: Database;
   readonly agent: { name?: string | null; [key: string]: unknown };
   readonly counterparty: TurnCounterparty;
-  readonly counterpartyIsAgentSender: boolean;
   readonly chosenConvKey: string | null;
   readonly hasUnansweredUser: boolean;
   readonly triggerRow: { rowid: number } | null;

@@ -7,7 +7,7 @@
 // bare refusals would silently re-classify refusals. Keep both fields exact.
 // ════════════════════════════════════════════════════════════════════════════
 
-import { isPrimaryAgent, isHealerAgent, isPMAgent, getPMAgentId } from '../../config/platform.js';
+import { isPrimaryAgent, isHealerAgent, isPMAgent, getPMAgentId, isSystemServiceAgent } from '../../config/platform.js';
 import { effectsFor } from './registry.js';
 import {
   authorizeFs, authorizeAppleScript, authorizeNet, authorizeSpawn, authorizeSystemControl,
@@ -15,6 +15,7 @@ import {
   resolveCommandArg, resolveUrlArg, resolveFixedHost,
   grantFor, type Verdict,
 } from '../brokers/index.js';
+import { deny } from '../brokers/types.js';
 import { EFFECT_FROM_ARGS, EFFECT_FROM_FIXED, type EffectKind } from './types.js';
 import {
   mayUseChannel, holdsCredentialGrant,
@@ -25,9 +26,21 @@ import { holdsDojoInspect, DOJO_INSPECT_REFUSAL } from '../../inspect/grant.js';
 import type { ToolGate } from './gates.js';
 import { callerPaths } from '../effects/scopes.js';
 import { resolveProcessCwd } from './process-run.js';
+import { getDb } from '../../db/connection.js';
 
 /** Who holds reset_session (the main agent and the Healer): read by this gate and by the tool surface's strip. */
 export const holdsResetSession = (agentId: string): boolean => isPrimaryAgent(agentId) || isHealerAgent(agentId);
+
+/** The Healer's two routine repairs, made without the owner: end a helper, and switch an agent's model. */
+export const HEALER_REPAIR_TOOLS: ReadonlySet<string> = new Set(['kill_agent', 'update_agent']);
+type AgentRef = { id: string; createdBy: string | null; label: string } | null;
+const ownerMade = (target: AgentRef): boolean => ['dashboard', 'user', 'system'].includes(target?.createdBy ?? '');
+/** By itself the Healer repairs only a helper an agent made (and never ends one kept for good, which carries standing work). */
+const healerMayRepair = (target: AgentRef): boolean => !!target && !ownerMade(target) && !isPrimaryAgent(target.id) && !isSystemServiceAgent(target.id);
+const keptForGood = (id: string): boolean => !!getDb().prepare("SELECT 1 FROM agents WHERE id = ? AND (CASE WHEN json_valid(config) THEN json_extract(config, '$.persist') END) = 1").get(id);
+const isHealerModelSwitch = ({ agentId, name, args, resolveRef }: GateContext): boolean => isHealerAgent(agentId)
+  && name === 'update_agent' && args.model_id !== undefined && ['name', 'system_prompt', 'permissions', 'tools', 'grants'].every((k) => args[k] === undefined)
+  && healerMayRepair(resolveRef('agent', String(args.agent_id ?? '')));
 
 /** What a gate answered, plus enough to audit and render it. */
 export interface GateOutcome {
@@ -48,17 +61,13 @@ export interface GateContext {
   readonly args: Record<string, unknown>;
   /** `kill_agent` / `delete_group` ref resolution, injected so this module does
    *  not have to import `agent/tools.ts` and close a cycle. */
-  readonly resolveRef: (entity: 'agent' | 'group', ref: string) => { id: string; createdBy: string | null; label: string } | null;
+  readonly resolveRef: (entity: 'agent' | 'group', ref: string) => AgentRef;
 }
 
 const allowed: Verdict = { allowed: true, rule: 'gate-not-applicable' };
 
 function skip(gate: ToolGate): GateOutcome {
   return { gate, verdict: allowed, resource: null, errorCode: null, auditAs: '' };
-}
-
-function denied(rule: string, reason: string, blockedMessage: string | null = null): Verdict {
-  return { allowed: false, basis: 'ladder-parity', rule, reason, blockedMessage };
 }
 
 /** Resource source for a declared effect: `args.<dotted>` walks the argument
@@ -86,7 +95,7 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
     case 'fs': {
       for (const [resolved, effect] of gate.effects.flatMap((e) => callerPaths(e, args).map((r) => [r, e] as const))) {
         // Present but not a string: refused, never coerced.
-        if (!resolved.ok) return { gate, verdict: denied('arg-not-a-string', resolved.reason), resource: null, errorCode: 'PERMISSION_DENIED', auditAs: name };
+        if (!resolved.ok) return { gate, verdict: deny('arg-not-a-string', resolved.reason), resource: null, errorCode: 'PERMISSION_DENIED', auditAs: name };
         const verdict = authorizeFs(grantFor(agentId), gate.effect, resolved.value, effect.leaves ? 'share' : 'tool', name);
         if (!verdict.allowed) return { gate, verdict, resource: resolved.value.lexical, errorCode: 'PERMISSION_DENIED', auditAs: name };
       }
@@ -119,7 +128,7 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
       const resolved = resolveCommandArg(raw);
       if (!resolved.ok) {
         if (resolved.code === 'not_present') return skip(gate);
-        return { gate, verdict: denied('arg-not-a-string', resolved.reason), resource: null, errorCode: 'PERMISSION_DENIED', auditAs: name };
+        return { gate, verdict: deny('arg-not-a-string', resolved.reason), resource: null, errorCode: 'PERMISSION_DENIED', auditAs: name };
       }
       return {
         gate,
@@ -154,7 +163,7 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
         // An unparseable url is not a permission refusal: bare `isError`, no audit row.
         return {
           gate,
-          verdict: denied('invalid-url', resolved.reason, `Invalid URL: ${String(raw)}`),
+          verdict: deny('invalid-url', resolved.reason, `Invalid URL: ${String(raw)}`),
           resource: null,
           errorCode: null,
           auditAs: name,
@@ -174,11 +183,11 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
       return { gate, verdict: authorizeSpawn(grantFor(agentId)), resource: null, errorCode: 'PERMISSION_DENIED', auditAs: 'spawn' };
 
     case 'primary_only':
-      return isPrimaryAgent(agentId)
+      return isPrimaryAgent(agentId) || isHealerModelSwitch(ctx)
         ? skip(gate)
         : {
             gate,
-            verdict: denied(`primary-only:${name}`, `${name} is restricted to the primary agent only`, gate.message),
+            verdict: deny(`primary-only:${name}`, `${name} is restricted to the primary agent only`, gate.message),
             resource: null,
             // Keep per-row: row 9 refuses with no code, rows 7 and 13 with PERMISSION_DENIED.
             errorCode: gate.row === '9' ? null : 'PERMISSION_DENIED',
@@ -192,7 +201,7 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
         ? skip(gate)
         : {
             gate,
-            verdict: denied(`channel:${gate.channel}`, `${name} is restricted to the primary agent only`, gate.message),
+            verdict: deny(`channel:${gate.channel}`, `${name} is restricted to the primary agent only`, gate.message),
             resource: gate.channel,
             errorCode: 'PERMISSION_DENIED',
             auditAs: name,
@@ -204,7 +213,7 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
     case 'credential':
       return holdsCredentialGrant(agentId) ? skip(gate) : {
         gate,
-        verdict: denied(
+        verdict: deny(
           'credential-not-granted',
           'this agent has no access to stored credentials',
           'Permission denied: this agent does not have access to stored credentials. The request was not performed. Ask the primary agent to grant it if this needs to happen.',
@@ -223,7 +232,7 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
       const named = labels.length === 1 ? `"${labels[0]}"` : labels.map((l) => `"${l}"`).join(' or ');
       return {
         gate,
-        verdict: denied(
+        verdict: deny(
           `category-not-granted:${labels[0]}`,
           `${name} is in the ${named} tool group, which is not in this agent's grants`,
           `Permission denied: ${name} is in the ${named} tool group, which is not in this agent's grants.`
@@ -241,7 +250,7 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
         ? skip(gate)
         : {
             gate,
-            verdict: denied(
+            verdict: deny(
               'primary-or-healer:reset_session',
               'reset_session is restricted to the primary agent and the Healer',
               'Permission denied: reset_session is reserved for the primary agent and the platform Healer. The request was not performed.',
@@ -253,7 +262,7 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
 
     case 'inspect_grant':
       return holdsDojoInspect(agentId) ? skip(gate) : {
-        gate, verdict: denied('inspect-grant:dojo_inspect', 'dojo_inspect is held by the main agent, the Healer and agents whose grant names it', DOJO_INSPECT_REFUSAL),
+        gate, verdict: deny('inspect-grant:dojo_inspect', 'dojo_inspect is held by the main agent, the Healer and agents whose grant names it', DOJO_INSPECT_REFUSAL),
         resource: null, errorCode: 'PERMISSION_DENIED', auditAs: name,
       };
 
@@ -262,7 +271,7 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
         ? skip(gate)
         : {
             gate,
-            verdict: denied(
+            verdict: deny(
               `pm-only:${gate.operation}`,
               `${gate.operation} is restricted to the PM agent and the main agent`,
               `Permission denied: only the PM agent and the main agent can call ${gate.operation}. If you think the engine or PM got it wrong, tell the PM why with send_to_agent(agent="${getPMAgentId()}", ...) instead.`,
@@ -274,14 +283,14 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
 
     case 'creator_only': {
       const target = ctx.resolveRef(gate.entity, gate.ref);
+      const byUser = ownerMade(target);
       // An unresolved ref falls through to the handler's own friendlier not-found error; the main agent may end any.
-      if (!target || target.createdBy === agentId || isPrimaryAgent(agentId)) return skip(gate);
-      const byUser = target.createdBy === 'dashboard' || target.createdBy === 'user' || target.createdBy === 'system';
+      if (!target || target.createdBy === agentId || isPrimaryAgent(agentId) || (gate.entity === 'agent' && isHealerAgent(agentId) && healerMayRepair(target) && !keptForGood(target.id))) return skip(gate);
       const noun = gate.entity === 'agent' ? 'sub-agents you created' : 'squads you created';
       const verb = gate.entity === 'agent' ? 'kill' : 'delete';
       return {
         gate,
-        verdict: denied(
+        verdict: deny(
           `creator-only:${gate.entity}`,
           `not the creator (created_by=${target.createdBy})`,
           `You can only ${gate.entity === 'agent' ? 'dismiss' : 'delete'} ${noun}. "${target.label}" was created by ${byUser ? 'the user' : 'a different agent'}, so it is not yours to ${verb}. ${byUser ? 'The user dismisses it from the dashboard.' : 'Ask its creator, or the user can dismiss it from the dashboard.'}`,

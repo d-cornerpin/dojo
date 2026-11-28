@@ -86,19 +86,18 @@ const TURN = 4931;
 interface Bag { [k: string]: unknown }
 const turnCtxFor = (over: Record<string, unknown> = {}): Bag => ({
   agentId: AGENT, root: undefined, servedWork: undefined, convKey: 'dashboard:owner',
-  startAckSteerRequested: false, startAckSteerArmedThisTurn: false,
+  startAckSteerRequested: false, 
   engineStartAckDeliveredThisTurn: false, startAckSteersInjected: 0,
   // The S1 shape: the turn ran ONE model call and no tools at all.
   anyToolStartedThisTurn: false,
   toolPhaseEndedByRepeats: false,
-  lastAssembledAtIso: null, 
   ...over,
 });
 
 function ctxFor(turnCtx: Bag, over: Partial<TeardownContext> = {}): TeardownContext {
   return {
     agentId: AGENT, turnCtx: turnCtx as never, turnNumber: TURN, db: mockDb.current!,
-    chosenConvKey: 'dashboard:owner', chosenConversationId: CONV, lastAssembledAtIso: null,
+    chosenConvKey: 'dashboard:owner', chosenConversationId: CONV,
     terminalAnswerRowId: 'answer-1', triggerWorkId: ASK,
     toolPhaseEndedByRepeats: false,
     counterparty: { kind: 'user', name: FX.n11, relation: 'owner', channel: 'dashboard', senderId: 'owner', senderIsAgent: false } as never,

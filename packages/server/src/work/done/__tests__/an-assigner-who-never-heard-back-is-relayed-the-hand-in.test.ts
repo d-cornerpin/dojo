@@ -6,12 +6,13 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 vi.mock('../../../db/connection.js', async () => (await import('./helpers/done-db.js')).connectionMock());
 vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
 const relay = vi.hoisted(() => vi.fn(async () => ({ delivered: true, threadId: 'thr-relay-1' })));
-vi.mock('../../../agent/a2a-transport.js', async (orig) => ({ ...(await orig<typeof import('../../../agent/a2a-transport.js')>()), deliverA2AMessage: relay }));
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
 
 import { handIn } from '../hand-in.js';
+import * as transport from '../../../agent/a2a-transport.js';
 import { freshBoard, MAIN, WORKER, OTHER, TASK } from './helpers/decision-world.js';
 import { doneDb } from './helpers/done-db.js';
+vi.spyOn(transport, 'deliverA2AMessage').mockImplementation(relay as never);
 
 /** The task was created by OTHER and handed to WORKER by MAIN's ASSIGN on the job's thread. */
 function assignedOnAThread(): void {

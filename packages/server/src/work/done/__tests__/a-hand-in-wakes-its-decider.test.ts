@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('../../../db/connection.js', async () => (await import('./helpers/done-db.js')).connectionMock());
 vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
 const { wake } = vi.hoisted(() => ({ wake: vi.fn() }));
-vi.mock('../../../tracker/pm-agent.js', async (orig) => ({ ...(await orig<object>()), armDebouncedReview: wake }));
+vi.mock('../../../tracker/pm-agent.js', () => ({ armDebouncedReview: wake }));
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
 
 import { handIn } from '../hand-in.js';

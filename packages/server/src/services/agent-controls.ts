@@ -196,7 +196,8 @@ export async function setVoice(opts: { voice?: string; speed?: number }): Promis
 }
 
 // Channels: iMessage needs its bridge process started/stopped in lockstep with the flag (a bare config write
-// does nothing until restart) and a recipient; Twilio is a runtime flag but enabling it needs credentials.
+// does nothing until restart) and the owner starred on the Approved list; Twilio is a runtime flag but enabling it
+// needs credentials.
 
 export type ChannelKey = 'imessage' | 'twilio' | 'sms' | 'voice_calls';
 
@@ -209,16 +210,14 @@ export async function setChannelEnabled(channel: ChannelKey, enabled: boolean): 
   switch (channel) {
     case 'imessage': {
       if (enabled) {
-        const recipient = (getDb()
-          .prepare("SELECT value FROM config WHERE key = 'imessage_recipient'")
-          .get() as { value: string } | undefined)?.value;
-        if (!recipient) {
-          return { ok: false, message: "Can't enable the iMessage bridge yet — no bridge recipient is configured. Set that up in Settings → Channels first." };
+        const { startIMBridge, bridgeOwnerAddress } = await import('./imessage-bridge.js');
+        const owner = bridgeOwnerAddress();
+        if (!owner) {
+          return { ok: false, message: "Can't enable the iMessage bridge yet: there is no owner on the Approved list. Star the owner in Settings → Channels first." };
         }
         setConfigValue('imessage_enabled', 'true');
         try {
-          const { startIMBridge } = await import('./imessage-bridge.js');
-          startIMBridge(recipient);
+          startIMBridge(owner);
         } catch (err) {
           return { ok: false, message: `Saved the setting, but the bridge failed to start: ${err instanceof Error ? err.message : String(err)}` };
         }
