@@ -111,6 +111,15 @@ describe('a mail the agent leaves unanswered needs no reply', () => {
     });
   }
 
+  it('a mail whose sender left the list, read past 30 seconds: no "on it" prompt', async () => {
+    await mailArrives('pat@example.com', 'Lunch next week?');
+    approve([]);
+    model.script.push({ toolCalls: [read(1)], during: () => { skew = 31_000; } }, { toolCalls: [read(2)] });
+    await runV2Turn(AGENT);
+    expect(toolsRun).toHaveLength(2);
+    expect(toldToSayOnIt()).toBe(false);
+  });
+
   it('control: the owner\'s confirmed mail asking something, judged from its headers, is still owed', async () => {
     await mailArrives(OWNER, 'Can you check the times?', await ownerJudged([]));
     await runV2Turn(AGENT);
