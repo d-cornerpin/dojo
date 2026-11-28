@@ -58,8 +58,8 @@ export async function judgeOwnerEmail(i: OwnerEmailInput): Promise<OwnerEmailOut
   const headers = await i.headers().catch(() => null);
   // The provider's list must show the From it judged: none at all is a list it did not really give.
   if (!headers || !headers.some((h) => h.name.toLowerCase() === 'from')) return { state: 'unconfirmed', reason: 'check_failed' };
-  // Mail the platform itself sent (from the owner's own mailbox, send-as) is never the owner speaking, whatever its DMARC says.
-  if (isPlatformSent(headers)) return { state: 'none' };
+  // Mail the platform itself sent (send-as) and an automatic reply (out of office) are never the owner speaking, whatever their DMARC says.
+  if (isPlatformSent(headers) || headers.some((h) => h.name.toLowerCase() === 'auto-submitted' && h.value.trim().toLowerCase() !== 'no')) return { state: 'none' };
   if (ownerEmailVerdict({ provider: i.provider, from: i.from, headers, ownerAddresses }).verdict !== 'owner') return { state: 'unconfirmed', reason: 'check_failed' };
   if (await i.isMeeting().catch(() => true)) return { state: 'none' };
   const messageId = headers.find((h) => h.name.toLowerCase() === 'message-id')?.value.trim().toLowerCase();

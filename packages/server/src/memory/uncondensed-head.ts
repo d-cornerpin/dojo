@@ -7,6 +7,7 @@
 
 import { getDb } from '../db/connection.js';
 import { getMessagesByIds } from './store.js';
+import { channelOfConversation } from './conversations.js';
 import { estimateTokens } from './budget.js';
 import type { Message } from '@dojo/shared';
 
@@ -28,11 +29,9 @@ const wordFor = (table: Readonly<Record<string, string>>, key: string | null | u
   key && Object.hasOwn(table, key) ? table[key] : undefined;
 
 function whereFrom(rows: readonly Message[]): string {
-  const channelOf = getDb().prepare('SELECT channel FROM conversations WHERE id = ?');
   const words = new Set<string>();
   for (const m of rows) {
-    const conv = (m as { conversationId?: string | null }).conversationId;
-    const channel = conv ? (channelOf.get(conv) as { channel?: string } | undefined)?.channel : undefined;
+    const channel = channelOfConversation((m as { conversationId?: string | null }).conversationId);
     words.add(wordFor(CHANNEL_WORDS, channel) ?? wordFor(LANE_WORDS, (m as { lane?: string | null }).lane) ?? "this agent's own work");
   }
   const list = [...words];
