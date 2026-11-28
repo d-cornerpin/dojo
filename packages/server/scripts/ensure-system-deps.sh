@@ -22,9 +22,8 @@
 # normal cases (e.g. already-installed), which would kill the script.
 
 # ── PATH for launchd / Terminal contexts ───────────────────────────
-# launchd starts with a minimal PATH so brew isn't discoverable.
-# Setup-deps.ts uses the same prefix pattern.
-export PATH="/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/local/sbin:$PATH"
+# launchd starts with a minimal PATH so brew isn't discoverable; the caller's own PATH still comes first.
+export PATH="$PATH:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/local/sbin"
 
 if ! command -v brew &>/dev/null; then
     echo "❌ Homebrew not installed. Cannot install system dependencies."
@@ -81,12 +80,12 @@ else
     if ! command -v git &>/dev/null; then IMSG_WHY="git is not installed"
     elif ! git clone --quiet --depth 1 --branch "$IMSG_TAG" "$IMSG_REPO" "$IMSG_SRC" &>/dev/null; then IMSG_WHY="its source could not be downloaded"
     elif [ "$(git -C "$IMSG_SRC" rev-parse HEAD 2>/dev/null)" != "$IMSG_COMMIT" ]; then IMSG_WHY="the downloaded source is not the pinned commit"
-    elif ! (cd "$IMSG_SRC" && make build &>/dev/null); then IMSG_WHY="the build failed"
+    # Built for this Mac's chip only: imsg's universal `make build` cannot link Intel on a toolchain without Intel libraries.
+    elif ! IMSG_LOG=$(cd "$IMSG_SRC" && { scripts/generate-version.sh && swift package resolve && scripts/patch-deps.sh && swift build -c release --product imsg && codesign --force --sign - --entitlements Resources/imsg.entitlements --identifier com.steipete.imsg .build/release/imsg; } 2>&1); then
+        IMSG_WHY="the build failed ($( (grep -m1 'error:' <<<"$IMSG_LOG" || tail -n1 <<<"$IMSG_LOG") | sed "s|$IMSG_SRC/||g" | cut -c1-200))"
     else
-        mkdir -p "$IMSG_STAGE" && cp "$IMSG_SRC/bin/imsg" "$IMSG_STAGE/imsg"
-        for d in "$IMSG_SRC/bin" "$IMSG_SRC/.build/release" "$IMSG_SRC"/.build/*/release; do
-            if ls "$d"/*.bundle &>/dev/null; then cp -R "$d"/*.bundle "$IMSG_STAGE"/; break; fi
-        done
+        mkdir -p "$IMSG_STAGE" && cp "$IMSG_SRC/.build/release/imsg" "$IMSG_STAGE/imsg"
+        cp -R "$IMSG_SRC"/.build/release/*.bundle "$IMSG_STAGE"/ 2>/dev/null
         if ! "$IMSG_STAGE/imsg" --help &>/dev/null; then IMSG_WHY="the new build does not run"
         else
             # Over the program in use (repairs in place), else the first writable folder the engine looks in.
@@ -117,6 +116,7 @@ else
         ((INSTALLED_COUNT++))
     else
         IMSG_LEFT="The program in place is unchanged"; [ -n "$IMSG_SWAP" ] && IMSG_LEFT="The program in place may be partly replaced"
+        command -v imsg &>/dev/null || IMSG_LEFT="No imsg program is in place"
         echo "⚠️  The new imsg was not installed: $IMSG_WHY. $IMSG_LEFT; iMessage text still works through AppleScript."
         echo "FAILED:imsg"
         ((FAILED_COUNT++))
