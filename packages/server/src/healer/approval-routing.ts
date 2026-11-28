@@ -1,20 +1,14 @@
 // Healer destructive-approval routing. A held Healer tool call files ONE owner-approval row in
-// healer_proposals (bound token plus canonical signature) instead of waking the primary agent.
-// Owner approval mints a one-shot destructive_approvals row, so the Healer's retry of the same call
-// consumes it once (destructive-gate.ts consumeApproval); the signature is computed once with
-// canonicalToolSignature at hold time, so hold and retry cannot diverge.
-// Owns the surface selector, the scratch-zone auto-approve rule, proposal filing and the "applied on
-// retry" close. It renders no UI.
+// healer_proposals (bound token, canonical signature and the exact call) instead of waking the primary
+// agent; the owner's yes runs that exact call (gateway/routes/healer.ts). Owns the surface selector, the
+// held action's plain description and proposal filing. It renders no UI.
 
-import os from 'node:os';
 import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
-import { resolveRealPathHardened, isProtectedIdentityPath } from '../agent/permissions.js';
 import { withOutboundAsyncIfAbsent, PLATFORM_SENDER } from '../agent/v2/outbound.js';
-import { homeDir } from '../home.js';
 import { execCallText } from '../agent/brokers/exec-seam.js';
 import { execSimpleCommands, commandWords } from '../agent/exec-grammar.js';
 import { healerApprovalText, healerApprovalBody } from '../agent/engine-lines.js';
@@ -66,135 +60,6 @@ export function heldActionSeverity(argsJson: string | null | undefined): EngineS
   const broken = getDb().prepare("SELECT id, name FROM agents WHERE status IN ('error', 'paused')").all() as Array<{ id: string; name: string }>;
   const named = (word: string): RegExp => new RegExp(`(^|[^\\w])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\w])`, 'i');
   return broken.some((a) => leaves.some((s) => named(a.id).test(s) || named(a.name).test(s))) ? 'critical' : 'warning';
-}
-
-// Scratch-zone auto-approve: a Healer destructive call whose EVERY target resolves strictly inside
-// a scratch zone runs without consent and leaves an audit_log row ('auto_approved_scratch') plus a
-// Vitals history record. Unparseable, out-of-zone or unresolvable calls take the normal hold path.
-// Protected-identity and global denies run first, so this only ever narrows what holds.
-
-// Ephemeral work areas only (never ~/.dojo config, prompts, data, secrets or logs). Resolved through
-// the hardened canonicalizer so a symlinked /tmp or $TMPDIR matches the real path a target resolves to.
-const SCRATCH_ZONE_SOURCES = [
-  '/tmp',
-  os.tmpdir(),
-  path.join(homeDir(), '.dojo', 'uploads'),
-  path.join(homeDir(), '.dojo', 'tmp'),
-];
-
-const SCRATCH_ZONE_ROOTS: string[] = (() => {
-  const roots = new Set<string>();
-  for (const src of SCRATCH_ZONE_SOURCES) {
-    const resolved = resolveRealPathHardened(src);
-    if (resolved.resolved) roots.add(resolved.path);
-  }
-  return [...roots];
-})();
-
-// Only a single plain rm/rmdir with a literal arg list is auto-approvable: any shell metacharacter,
-// quote, variable or glob forces the hold, since we cannot statically reason about what it deletes.
-const SHELL_META_RE = /[;&|`$()<>*?[\]{}!"'\\\n\r]/;
-// rm flag whitelist (recursive, force, directory); any other dash-arg forces the hold.
-const RM_FLAG_RE = /^-[rRfd]+$/;
-
-export interface ScratchZoneDecision {
-  command: string;
-  zones: string[];
-}
-
-/** A strictly-parseable rm/rmdir with every target strictly inside a scratch zone; null on ANY miss. */
-export function evaluateScratchZoneAutoApprove(
-  toolName: string,
-  args: Record<string, unknown>,
-): ScratchZoneDecision | null {
-  if (toolName !== 'exec') return null;
-  // An argv element holding a space would be split into two words below, so it holds instead.
-  if (Array.isArray(args.argv) && args.argv.some((w) => typeof w !== 'string' || /\s/.test(w))) return null;
-  const command = execCallText(toolName, args)?.trim() ?? '';
-  if (!command || SHELL_META_RE.test(command)) return null;
-
-  const tokens = command.split(/\s+/);
-  const head = tokens[0];
-  if (head !== 'rm' && head !== 'rmdir') return null;
-
-  const targets: string[] = [];
-  for (const tok of tokens.slice(1)) {
-    if (tok.startsWith('-')) {
-      // rmdir takes no such flags; only rm's recursive/force whitelist is allowed.
-      if (head === 'rm' && RM_FLAG_RE.test(tok)) continue;
-      return null;
-    }
-    targets.push(tok);
-  }
-  if (targets.length === 0) return null;
-
-  const zones: string[] = [];
-  for (const target of targets) {
-    if (isProtectedIdentityPath(target)) return null;
-    const resolved = resolveRealPathHardened(target);
-    if (!resolved.resolved) return null; // fail closed
-    const zone = SCRATCH_ZONE_ROOTS.find(
-      (root) => resolved.path === root || resolved.path.startsWith(root + path.sep),
-    );
-    // Strictly under a zone: deleting a zone root itself (rm -rf /tmp) is not auto-approvable.
-    if (!zone || resolved.path === zone) return null;
-    zones.push(zone);
-  }
-  return { command, zones: [...new Set(zones)] };
-}
-
-/** Evaluate and record; true means auto-approved (runs once, no proposal filed). Writes audit and history. */
-export function maybeAutoApproveHealerScratch(input: {
-  agentId: string;
-  toolName: string;
-  args: Record<string, unknown>;
-  kind: string;
-}): boolean {
-  const decision = evaluateScratchZoneAutoApprove(input.toolName, input.args);
-  if (!decision) return false;
-
-  const auditId = uuidv4();
-  const actionId = uuidv4();
-  const detail = JSON.stringify({
-    outcome: 'auto_approved_scratch',
-    kind: input.kind,
-    command: decision.command,
-    zones: decision.zones,
-  });
-  try {
-    // audit_log.action_type is a fixed enum ('exec'); the outcome rides in detail.outcome.
-    getDb().prepare(`
-      INSERT INTO audit_log (id, agent_id, action_type, target, result, detail, created_at)
-      VALUES (?, ?, 'exec', ?, 'success', ?, datetime('now'))
-    `).run(auditId, input.agentId, decision.command.slice(0, 500), detail);
-  } catch (err) {
-    logger.warn('healer scratch auto-approve: audit write failed', {
-      error: err instanceof Error ? err.message : String(err),
-    });
-  }
-  try {
-    getDb().prepare(`
-      INSERT INTO healer_actions
-        (id, diagnostic_id, category, description, agent_id, action_taken, result, created_at)
-      VALUES (?, NULL, 'destructive_action', ?, ?, ?, 'success', datetime('now'))
-    `).run(
-      actionId,
-      `Cleaned up files in a temporary work area (nothing you rely on): ${decision.command.slice(0, 200)}`,
-      input.agentId,
-      decision.command.slice(0, 500),
-    );
-  } catch (err) {
-    logger.warn('healer scratch auto-approve: history write failed', {
-      error: err instanceof Error ? err.message : String(err),
-    });
-  }
-  // HealerVitals reloads on any healer:proposal frame; no proposal exists, so it carries the action id.
-  try { broadcast({ type: 'healer:proposal', data: { id: actionId } }); } catch { /* best effort */ }
-
-  logger.info('healer scratch-zone destructive auto-approved', {
-    agentId: input.agentId, command: decision.command.slice(0, 120), zones: decision.zones,
-  });
-  return true;
 }
 
 export interface FileHealerApprovalInput {
@@ -373,43 +238,15 @@ export async function fileHealerApprovalProposal(
   }
 
   // A NON-error "queued" result so the turn continues: tell the agent to move on, not wait. If the owner
-  // approves, the engine brings the exact call back through the post-approval kick and consume-once retry.
+  // approves, the engine runs the exact call itself.
   const refusal =
     `[Queued for the owner] This ${input.kind} could delete or overwrite something, so it is ` +
     `now waiting in the Healer section of the owner's dashboard for a yes or no. This is not an ` +
     `error and nothing is blocked. Do NOT retry it, do NOT wait on it, and do NOT try another ` +
-    `way around it. Move on to your other work or finish your turn. If the owner approves it ` +
-    `later, the engine will bring this exact action back to you to run then; you do not need to ` +
-    `do anything until that happens.`;
+    `way around it. Move on to your other work or finish your turn. If the owner approves it, ` +
+    `the Dojo runs this exact action itself and tells you the result; you do not need to do anything.`;
 
   return { proposalId, token, urgency: routing.urgency, surface: routing.surface, queued: true, refusal };
-}
-
-/**
- * Close an owner-approved held action that just ran: mark the matching proposal (agent_id +
- * approval_signature) applied so it is not re-presented and the consumed token cannot re-hold.
- */
-export function markHealerProposalAppliedBySignature(agentId: string, signature: string): void {
-  try {
-    const db = getDb();
-    const row = db.prepare(`
-      SELECT id FROM healer_proposals
-      WHERE agent_id = ? AND approval_signature = ? AND status = 'approved' AND applied_at IS NULL
-      ORDER BY created_at DESC LIMIT 1
-    `).get(agentId, signature) as { id: string } | undefined;
-    if (!row) return;
-    db.prepare(`
-      UPDATE healer_proposals
-      SET applied_at = datetime('now'), resolved_at = COALESCE(resolved_at, datetime('now'))
-      WHERE id = ?
-    `).run(row.id);
-    try { broadcast({ type: 'healer:proposal', data: { id: row.id, status: 'applied' } }); } catch { /* */ }
-    logger.info('healer approval-routing: held proposal marked applied on retry', { proposalId: row.id });
-  } catch (err) {
-    logger.warn('healer approval-routing: failed to mark held proposal applied', {
-      error: err instanceof Error ? err.message : String(err),
-    });
-  }
 }
 
 /**

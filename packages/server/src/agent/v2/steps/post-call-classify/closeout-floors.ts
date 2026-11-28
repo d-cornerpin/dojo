@@ -114,7 +114,7 @@ export function runCloseoutFloors(
   ) {
     logger.info('v2 T31: the owed-interrupt round produced a second user-facing answer to the arrival; holding it as a working note — the arrival is served by its own turn', {
       agentId, turnNumber, loopCount: state.loopCount, grantedAtLoop: grant.atLoop,
-      owedCount: grant.messageIds.length, preview: persistedContent.slice(0, 80),
+      owedCount: grant.messageIds.length,
     }, agentId);
     demoteToWorkingNote({ agentId, messageId, turnNumber, text: persistedContent }, {
       why: 'a second answer to a message that arrived mid-turn; that message is answered by its own turn', owed,

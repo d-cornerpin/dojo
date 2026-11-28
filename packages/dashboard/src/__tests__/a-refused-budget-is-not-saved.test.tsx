@@ -111,7 +111,7 @@ describe('a refused budget is not saved', () => {
     }) as never);
     await renderCosts();
 
-    const input = await screen.findByLabelText('Warning threshold');
+    const input = await screen.findByDisplayValue('5');   // the threshold is read: Save stays disabled until then
     fireEvent.click(within(input.closest('.srow') as HTMLElement).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(screen.getByText('nope')).toBeTruthy());

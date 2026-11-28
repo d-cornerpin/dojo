@@ -4,9 +4,6 @@ import {
   validateAssembly,
   repairAssembly,
   AssemblyValidationError,
-  ASSEMBLY_VALIDATION_MODE,
-  assemblyValidationCounters,
-  __resetAssemblyValidationCounters,
   type ValidatedMessage,
 } from '../assembly-validation.js';
 import { LANE_PRIORITY, isProtectedLaneId } from '../lanes.js';
@@ -413,26 +410,5 @@ describe('C11 — unrepairable fails loud', () => {
     expect(r.after.ok).toBe(true);
     expect(r.droppedLaneIds).toEqual([]);
     expect(r.messages).toEqual(clean);
-  });
-});
-
-// ════════ the mode, and the flip ════════
-
-describe('the installed mode', () => {
-  it('is REPAIR — PHASE-3 T4 Step 2b flipped it 2026-08-01, with both front-trimmers', () => {
-    // The flip was ONE constant and this clause is what noticed it, which is the property
-    // it was written for. PHASE-3 T9's exit gate asserts the same value, so the mode
-    // cannot drift back to a permanently-detecting detector unnoticed.
-    expect(ASSEMBLY_VALIDATION_MODE).toBe('repair');
-  });
-});
-
-// ════════ the divergence log is the instrument Step 2b reads, so it is pinned ════════
-
-describe('the detect-only window log', () => {
-
-  it('counts every checked call, not only the divergent ones', () => {
-    __resetAssemblyValidationCounters();
-    expect(assemblyValidationCounters()).toEqual({ checked: 0, diverged: 0 });
   });
 });

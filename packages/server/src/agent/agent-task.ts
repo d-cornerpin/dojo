@@ -2,7 +2,7 @@
 // Several candidates resolve nothing: refusing to guess is the point.
 import { getDb } from '../db/connection.js';
 import { taskScope } from '../work/tracker-view.js';
-import { workingExpr } from '../work/done/hold.js';
+import { workingExpr } from '../work/terminal-states.js';
 import { workerOf } from '../work/done/record.js';
 
 /** Every open or working task the agent owns, held ones included. */

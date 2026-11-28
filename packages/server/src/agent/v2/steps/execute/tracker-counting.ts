@@ -9,7 +9,8 @@ import { taskScope, workingTaskOrder } from '../../../../work/tracker-view.js';
 import { recordCallsTouched, type RoundResult } from '../../../../work/ledger-store.js';
 import type { ToolEffect } from '../../../tools/types.js';
 import { jobTaskOf } from '../post-call-classify/job-turn-end.js';
-import { heldExpr, workingExpr } from '../../../../work/done/hold.js';
+import { heldExpr } from '../../../../work/done/hold.js';
+import { workingExpr } from '../../../../work/terminal-states.js';
 
 /** The agent's current claimed task, or null; ordered by `workingTaskOrder`, shared with the job pick. */
 export function resolveCurrentClaimedTaskId(agentId: string): string | null {
@@ -32,7 +33,7 @@ export function countTrackerWorkThisIteration(
    *  here would add a module edge. */
   effectsOf: (toolName: string) => readonly ToolEffect[] | undefined = () => undefined,
 ): AgentTurnState {
-  const { agentId, turnCtx, result, counterparty, counterpartyIsAgentSender, engineStartAckDeliveredThisTurn } = ctx;
+  const { agentId, result } = ctx;
 
   const chargeableCallsInThisIter = result.toolCalls.filter(
     (tc) => !isTrackerFamilyCall(tc.name, tc.arguments),
@@ -60,17 +61,6 @@ export function countTrackerWorkThisIteration(
     if (claimedTaskId) {
       recordCallsTouched(claimedTaskId, chargeableCallsInThisIter, roundResults, effectsOf, agentId); // what this round's successes touched
     }
-  }
-  // Start ack when the agent opens its own project on a user turn, deduped by the one-per-turn flags.
-  if (
-    counterparty.kind === 'user' &&
-    !counterpartyIsAgentSender && // no start-ack to an agent-flagged sender
-    !engineStartAckDeliveredThisTurn &&
-    !turnCtx.startAckSteerArmedThisTurn && !turnCtx.startAckSteerRequested &&
-    result.toolCalls.some((tc) => toolOpKey(tc.name, tc.arguments) === 'work_open:project')
-  ) {
-    // The engine detects, the agent speaks: request the steer; the next iteration boundary injects it.
-    turnCtx.startAckSteerRequested = true;
   }
   return state;
 }

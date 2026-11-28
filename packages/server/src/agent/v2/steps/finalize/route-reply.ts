@@ -48,7 +48,7 @@ export async function routeTerminalReply(
       // Files go only by iMessage, so a turn with files and no words routes only there, as a reply with no text.
       if (!state.lastAssistantTextForIM && (destination !== 'imessage' || files.length === 0)) return state;
       if (state.lastAssistantTextForIM === null) state = advance(state, { lastAssistantTextForIM: '' });
-      state = await appendUndeliveredLinks(state, ctx);
+      state = await appendUndeliveredLinks(state, ctx, destination, files);
       // An answer already queued mid-turn is not queued again: only what finalize added to it follows it.
       const linksOnly = state.lastAssistantTextForIM!.slice(said.trimEnd().length).trim();
       // A user-facing CHANNEL PUSH needs an affirmative root (`outbound-root.ts`); with none it is held.
@@ -167,6 +167,8 @@ async function speakOnCall(state: AgentTurnState & { lastAssistantTextForIM: str
     const session = getCallSession(inbound.phoneCallSid!);
     if (!session || session.isEnded()) {
       logger.warn('phone auto-reply skipped: the call has ended', { agentId, callSid: inbound.phoneCallSid }, agentId);
+      recordedId(recordHeld({ agentId, tool: 'auto-route', channel: 'phone', conversationId: turnCtx.root?.conversationId ?? null }, 'the call had ended'),
+        'v2: phone reply held (call ended)', { agentId });
       tellAgentReplyHeld(agentId, 'phone', 'the call has ended');
     } else if (turnCtx.phoneStreamFlushedAny) {
       const tail = redactHandedCredentials(agentId, turnCtx.phoneStreamBuffer.takeRaw()).trim();

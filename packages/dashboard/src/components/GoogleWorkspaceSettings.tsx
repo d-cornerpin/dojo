@@ -3,6 +3,7 @@ import * as api from '../lib/api';
 import { GoogleActivityLog } from './GoogleActivityLog';
 import { ChannelSafeSenders } from './ChannelSafeSenders';
 import { CollapseToggle, usePanelCollapse } from './CollapseToggle';
+import { LoadFailedTile } from './LoadFailedTile';
 import { formatDateShort } from '../lib/dates';
 
 type Slot = 'agent' | 'user';
@@ -82,6 +83,7 @@ export const GoogleWorkspaceSettings = () => {
   const [showActivity, setShowActivity] = useState(false);
   const [connecting, setConnecting] = useState<ConnectingState | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   // Which account card the message belongs under (a refusal on a user account must not appear under the agent's).
   const [errorKind, setErrorKind] = useState<Slot>('agent');
   const { isCollapsed, toggle } = usePanelCollapse('channels.collapse.google', true);
@@ -112,7 +114,7 @@ export const GoogleWorkspaceSettings = () => {
 
   const loadStatus = async () => {
     const data = await api.request<GoogleStatus>('/google/status');
-    if (data.ok) setStatus(data.data);
+    if (data.ok) { setLoadError(null); setStatus(data.data); } else setLoadError(data.error);
   };
 
   const openOAuth = (authUrl: string) => window.open(authUrl, '_blank', 'width=600,height=700');
@@ -164,7 +166,11 @@ export const GoogleWorkspaceSettings = () => {
     await loadStatus();
   };
 
-  if (!status) return <div className="loading-state">Loading...</div>;
+  // A failed load says so and offers Retry; only a load still in flight shows Loading.
+  if (!status) {
+    if (!loadError) return <div className="loading-state">Loading...</div>;
+    return <LoadFailedTile title="Google" message="Could not load your Google accounts" error={loadError} onRetry={loadStatus} />;
+  }
 
   const renderAccount = (acc: AccountView) => {
     const isPrimary = acc.position === 1;

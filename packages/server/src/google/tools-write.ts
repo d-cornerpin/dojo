@@ -23,6 +23,7 @@ import {
 } from '../services/email-attachments.js';
 import type { AccountSlot } from './auth.js';
 import { homeDir } from '../home.js';
+import { canonicalizeAgentPath } from '../agent/path-resolve.js';
 import { CALENDAR_NOTHING_TO_CHANGE } from '../agent/tools/nothing-to-change.js';
 import { GMAIL_BASE } from './gmail-search.js';
 
@@ -897,8 +898,8 @@ async function uploadAttachmentToDrive(
   const fileData = upload.data as { id?: string; name?: string; webViewLink?: string } | null;
   if (!fileData?.id) return { ok: false, error: 'upload succeeded but Drive returned no file ID' };
 
-  // Create an "anyone with link, viewer" permission so the recipient can open
-  // the file without signing in. Matches the user's policy preference.
+  // An unguessable "anyone with link, viewer" share: Drive refuses a share by address
+  // for a recipient with no Google account, and the mail would not go out.
   const share = await googleWrite(
     'POST',
     `${DRIVE_BASE}/files/${encodeURIComponent(fileData.id)}/permissions?supportsAllDrives=true&sendNotificationEmail=false`,
@@ -1394,7 +1395,7 @@ export async function executeGoogleWriteTool(
       const filenameArg = safeAttachmentName(args.filename as string | undefined, `attachment-${attachmentId.slice(0, 12)}.bin`);
       const defaultDir = nodePath.join(homeDir(), '.dojo', 'uploads', agentId);
       fs.mkdirSync(defaultDir, { recursive: true });
-      const outPath = (args.save_path as string | undefined) ?? nodePath.join(defaultDir, filenameArg);
+      const outPath = args.save_path ? canonicalizeAgentPath(args.save_path as string) : nodePath.join(defaultDir, filenameArg);
 
       const content = Buffer.from(att.data, 'base64url');
       fs.writeFileSync(outPath, content);

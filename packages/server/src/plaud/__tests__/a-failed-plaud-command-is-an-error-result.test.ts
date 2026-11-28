@@ -19,7 +19,7 @@ const { plaudHandlers } = await import('../../agent/tools/provider/plaud.js');
 
 describe('a failed Plaud command', () => {
   it('comes back as an error result that starts with "Error:"', async () => {
-    const out = await plaudHandlers.plaud_list_recordings({ agentId: 'agent-main', name: 'plaud_list_recordings', args: {} } as never);
+    const out = await plaudHandlers().plaud_list_recordings({ agentId: 'agent-main', name: 'plaud_list_recordings', args: {} } as never);
     expect(out.isError).toBe(true);
     expect(out.content.startsWith('Error:')).toBe(true);
     expect(out.content).toContain('Plaud');

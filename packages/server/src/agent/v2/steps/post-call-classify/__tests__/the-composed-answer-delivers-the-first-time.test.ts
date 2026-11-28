@@ -48,7 +48,7 @@ const turnCtxFor = (over: Record<string, unknown> = {}): Bag => ({
   root: undefined, servedWork: undefined,
   deferredUserReplyWithTools: null, deferredDeliveredByAck: false,
   engineStartAckDeliveredThisTurn: false,
-  startAckSteerArmedThisTurn: false, startAckSteerRequested: false,
+  startAckSteerRequested: false,
   startAckSteersInjected: 0, startAckSteerInjectedAtLoop: null,
   ...over,
 });

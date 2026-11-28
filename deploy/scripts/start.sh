@@ -1,15 +1,6 @@
 #!/bin/bash
 LAUNCH_DIR="$HOME/Library/LaunchAgents"
-
-# ONE RULE for "is this service up": launchd's own list, not the exit status of `launchctl load`
-# (load's exit status says nothing reliable about whether the job is now running).
-# rollback.sh applies the same rule. The list is captured first and read from a here-string, so a
-# short-read `grep -q` can never turn into a false "missing" under pipefail.
-service_loaded() {
-    local listing
-    listing="$(launchctl list 2>/dev/null)"
-    grep -Eq "(^|[[:space:]])com\.dojo\.$1\$" <<<"$listing"
-}
+source "$(dirname "$0")/lib.sh"
 
 echo "🥋 Starting Agent D.O.J.O..."
 

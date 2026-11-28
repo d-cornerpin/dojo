@@ -11,14 +11,6 @@ const MAX_BUFFER_SIZE = 50; // Flush if buffer exceeds this many entries
 
 type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
-const LOG_LEVEL_PRIORITY: Record<LogLevel, number> = {
-  debug: 0,
-  info: 1,
-  warn: 2,
-  error: 3,
-};
-
-const currentLogLevel: LogLevel = 'info';
 // Only broadcast warn/error to dashboard (not every info line)
 let logBroadcastCallback: ((entry: LogEntry) => void) | null = null;
 
@@ -26,7 +18,14 @@ export function setLogBroadcast(callback: (entry: LogEntry) => void): void {
   logBroadcastCallback = callback;
 }
 
-// ── Buffered async writer ──
+// Set at boot, so this module never loads the config: blanks secrets in every string an entry carries.
+let logScrub: ((text: string, agentId?: string) => string) | null = null;
+let scrubbing = false;
+export function setLogScrub(scrub: (text: string, agentId?: string) => string): void {
+  logScrub = scrub;
+}
+
+// ── Buffered writer ──
 
 let writeBuffer: string[] = [];
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -71,23 +70,16 @@ function flushBuffer(): void {
 
   ensureLogDir();
   rotateIfNeeded();
-  // Async, so the event loop is never blocked; stderr is the last resort (the logger never logs about itself).
-  fs.appendFile(LOG_FILE, lines, 'utf-8', (err) => {
-    if (err) process.stderr.write(`Logger write error: ${err.message}\n`);
-  });
+  // At once, so a read of the log never misses lines between buffer and file; stderr is the last resort.
+  try { fs.appendFileSync(LOG_FILE, lines, 'utf-8'); } catch (err) { process.stderr.write(`Logger write error: ${(err as Error).message}\n`); }
 }
 
-/** Serialise one entry to a JSON line without ever throwing.
- *
- *  The common case stays a bare `JSON.stringify`, byte for byte. Only when that
- *  throws (a BigInt in `meta`, or a value reached twice on the way down, a cycle),
- *  do we retry through a replacer that renders a BigInt as its decimal string and a
- *  seen object as `[Circular]`. If even that throws, we keep just the fields this
- *  logger controls, still opening with `{"timestamp":"` so log rotation recognises
- *  the line as its own. */
-function serializeEntry(entry: LogEntry): string {
+/** One entry as a JSON line, every string scrubbed of secrets, never throwing: a BigInt or a cycle retries
+ *  through a replacer that prints them; past that only this logger's own fields are kept. */
+function serializeEntry(entry: LogEntry, blank: typeof logScrub): string {
+  const scrub = (v: unknown): unknown => (typeof v === 'string' && blank ? blank(v, entry.agentId) : v);
   try {
-    return JSON.stringify(entry);
+    return JSON.stringify(entry, (_key, value: unknown) => scrub(value));
   } catch {
     const seen = new WeakSet<object>();
     const replacer = (_key: string, value: unknown): unknown => {
@@ -96,7 +88,7 @@ function serializeEntry(entry: LogEntry): string {
         if (seen.has(value)) return '[Circular]';
         seen.add(value);
       }
-      return value;
+      return scrub(value);
     };
     try {
       return JSON.stringify(entry, replacer);
@@ -105,7 +97,7 @@ function serializeEntry(entry: LogEntry): string {
         timestamp: entry.timestamp,
         level: entry.level,
         component: entry.component,
-        message: entry.message,
+        message: scrub(entry.message),
         meta: '[unserializable]',
       });
     }
@@ -113,13 +105,17 @@ function serializeEntry(entry: LogEntry): string {
 }
 
 function writeEntry(entry: LogEntry): void {
-  const line = serializeEntry(entry) + '\n';
-  writeBuffer.push(line);
+  // The scrub may itself log (it reads the secrets file): that inner line is the loader's own, written as is.
+  const outer = scrubbing;
+  scrubbing = true;
+  let line: string;
+  try { line = serializeEntry(entry, outer ? null : logScrub); } finally { scrubbing = outer; }
+  writeBuffer.push(line + '\n');
 
-  // Broadcast only warn/error to dashboard (not info/debug, too noisy)
+  // Broadcast only warn/error to dashboard (not info/debug, too noisy), as scrubbed as the line.
   if (logBroadcastCallback && (entry.level === 'warn' || entry.level === 'error')) {
     try {
-      logBroadcastCallback(entry);
+      logBroadcastCallback(JSON.parse(line) as LogEntry);
     } catch {
       // Don't let broadcast failures affect logging
     }
@@ -133,10 +129,6 @@ function writeEntry(entry: LogEntry): void {
   }
 }
 
-function shouldLog(level: LogLevel): boolean {
-  return LOG_LEVEL_PRIORITY[level] >= LOG_LEVEL_PRIORITY[currentLogLevel];
-}
-
 export interface Logger {
   debug(message: string, meta?: Record<string, unknown>, agentId?: string): void;
   info(message: string, meta?: Record<string, unknown>, agentId?: string): void;
@@ -146,7 +138,7 @@ export interface Logger {
 
 export function createLogger(component: string): Logger {
   const log = (level: LogLevel, message: string, meta?: Record<string, unknown>, agentId?: string): void => {
-    if (!shouldLog(level)) return;
+    if (level === 'debug') return; // the log is written from info up
 
     const entry: LogEntry = {
       timestamp: new Date().toISOString(),

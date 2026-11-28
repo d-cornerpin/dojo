@@ -38,7 +38,7 @@ import { runMigrations } from '../../db/migrations.js';
 import { askIdForMessage, claimAsk, stampClaimingTurn, openDelegationJoin } from '../store.js';
 import { settleAsksAtTurnFinalize } from '../ask-settlement.js';
 import { insertMessage } from '../../memory/message-store.js';
-import { turnRow } from '../../agent/v2/__tests__/helpers/live-turn.js';
+import { turnRow, pickedUp } from '../../agent/v2/__tests__/helpers/live-turn.js';
 import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 const stripComments = (s: string): string => s
   .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
@@ -158,6 +158,7 @@ describe('CENSUS B — the structural invariant: no `claimed` ask outlives its t
       insertMessage(ownerInbound({ id }) as never);
       claimAsk(askIdForMessage(id), AGENT);
       stampClaimingTurn(askIdForMessage(id), turn);
+      pickedUp(AGENT, turn);
     };
     // turn 1 — answered
     claim('m-answered', 1);
@@ -197,6 +198,7 @@ describe('CENSUS B — the structural invariant: no `claimed` ask outlives its t
     claimAsk(askIdForMessage('m-in-flight'), AGENT);
     turnRow(AGENT, 4, null);
     stampClaimingTurn(askIdForMessage('m-in-flight'), 4);
+    pickedUp(AGENT, 4);
     db.prepare(
       `INSERT INTO deliveries (id, agent_id, turn_number, tool, channel, conversation_id, outcome, payload_json, next_attempt_at)
        VALUES ('d-q', ?, 4, 'auto-route', 'imessage', ?, 'pending', '{"text":"on its way"}', 0)`,
@@ -212,6 +214,7 @@ describe('CENSUS B — the structural invariant: no `claimed` ask outlives its t
     claimAsk(askIdForMessage('m-silent'), AGENT);
     turnRow(AGENT, 9, null);
     stampClaimingTurn(askIdForMessage('m-silent'), 9);
+    pickedUp(AGENT, 9);
     settleAsksAtTurnFinalize({ agentId: AGENT, turnNumber: 9 });
     const closedWithout = db.prepare(
       `SELECT count(*) AS c FROM work

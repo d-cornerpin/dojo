@@ -18,7 +18,9 @@ import { getDb } from '../../../../db/connection.js';
 import { SENT_TEXT_MAX_CHARS } from '../../../../receipts/store.js';
 import { recipientIdsMatch } from '../../../recipient-identity.js';
 import { outboundRecipientForTool } from '../../outbound.js';
-import { requestsTakenUpBy } from '../../../../work/task-turns.js';
+import { requestsTakenUpBy, servedBy, takenUp } from '../../../../work/task-turns.js';
+import { standing } from '../../work-lineage.js';
+import { renderInstant } from '../../../../memory/message-stamp.js';
 import { resolveAgentRef } from '../../../tool-helpers.js';
 import { ownerWords, ROW_COLS } from '../../../../tracker/owner-words.js';
 import type { TurnContext } from '../../../turn-context.js';
@@ -46,26 +48,30 @@ const sentTextOf = (tool: string, a: Record<string, unknown>): string =>
   tool === 'imessage_send' ? String(a.message ?? '') : tool === 'sms_send' ? String(a.body ?? '')
     : tool === 'gmail_send' || tool === 'outlook_send' ? `${String(a.subject ?? '')}: ${String(a.body ?? '').slice(0, 300)}` : '';
 
-/** Loop protection, never a block: a send this request made on an earlier turn is refused once; the identical repeat goes. */
+/** Loop protection, never a block: a send this request made before, or for a run already delivered, is refused once; the repeat goes. */
 function repeatSend(agentId: string, tc: ToolCall, turnCtx: TurnContext, refusedOnceSigs: Set<string>): PendingToolResult | null {
   const turn = turnCtx.turnNumber;
-  const requests = turn === undefined ? [] : requestsTakenUpBy(agentId, turn);
-  if (turn === undefined || requests.length === 0) return null;
   const args = (tc.arguments ?? {}) as Record<string, unknown>;
   const tool = tc.name.replace(/^user_/, '');
   const text = sentTextOf(tool, args).slice(0, SENT_TEXT_MAX_CHARS);
   const recipient = outboundRecipientForTool(tc.name, args);
   const sig = `repeat|${identicalCallSignature(tc.name, tc.arguments)}`;
-  if (!text || !recipient || refusedOnceSigs.has(sig)) return null;
-  const prior = (getDb().prepare(
+  if (turn === undefined || !text || !recipient || refusedOnceSigs.has(sig)) return null;
+  const served = servedBy(agentId, turn);
+  const run = served.find((s) => s.kind === 'occurrence' && standing(s.id) === 'answered');
+  const went = run ? getDb().prepare('SELECT d.channel, d.created_at AS at FROM work w JOIN deliveries d ON d.id = w.result_delivery_id WHERE w.id = ?')
+    .get(run.id) as { channel: string; at: string } | undefined : undefined;
+  const requests = takenUp(served);
+  const prior = went || requests.length === 0 ? undefined : (getDb().prepare(
     `SELECT turn_number AS n, recipient FROM tool_receipts WHERE agent_id = ? AND created_at >= datetime('now', '-1 day')
         AND tool = ? AND sent_text = ? AND turn_number < ? ORDER BY turn_number DESC`,
   ).all(agentId, tool, text, turn) as Array<{ n: number; recipient: string | null }>)
     .find((r) => recipientIdsMatch(recipient, r.recipient) && requestsTakenUpBy(agentId, r.n).some((a) => requests.includes(a)));
-  if (!prior) return null;
+  if (!went && !prior) return null;
   refusedOnceSigs.add(sig);
-  return { toolCallId: tc.id, name: tc.name, isError: true, content: `[Engine: not sent] Turn ${prior.n} already sent this same `
-    + `message to ${recipient} for this request. If you mean to send it again, repeat the exact same call now and it will go.` };
+  const sent = went ? `This run was already delivered on ${went.channel} at ${renderInstant(went.at) ?? went.at}`
+    : `Turn ${prior!.n} already sent this same message to ${recipient} for this request`;
+  return { toolCallId: tc.id, name: tc.name, isError: true, content: `[Engine: not sent] ${sent}. If you mean to send it again, repeat the exact same call now and it will go.` };
 }
 
 /** "Never mind", with no model: in a turn on the owner's new message, the main agent's first message (not a new job)

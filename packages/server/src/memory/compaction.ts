@@ -1,8 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
-import { MIN_COMPACTABLE_ROWS, compactionDoor, compactionIsBraked, notePassOutcome, progressed,
+import { MIN_COMPACTABLE_ROWS, compactionDoor, compactionIsBraked, notePassOutcome,
   summaryWriterUnavailable } from './compaction-brakes.js';
-import { mergeUntriedNotes, type MergeOutcome } from './merge-notes.js';
 import { cachedAssembledEstimate } from './assembled-estimate-cache.js';
 export { forcedCompactionOptions } from './compaction-brakes.js';   // the emergency path's bounds, published where its callers already look
 import { createLogger } from '../logger.js';
@@ -108,15 +107,8 @@ const logger = createLogger('memory-compaction');
 const TECHNIQUE_SCRUB_STUB =
   '[technique read withheld from summary by engine policy, call technique_read for the current on-disk content; do not paraphrase from this summary]';
 
-// Same risk class: credential_get prepends this sentinel to a raw secret; the engine stubs it deterministically
-// so a persisted summary never rests on the summarizer model's discretion.
-export const CREDENTIAL_FRESH_SENTINEL = '══ CREDENTIAL FRESH READ ══';
-const CREDENTIAL_SCRUB_STUB =
-  '[credential value withheld from summary by engine policy, call credential_get for the current value; never persist or paraphrase a secret]';
-
 function scrubStubFor(content: string): string | null {
   if (content.startsWith(TECHNIQUE_FRESH_SENTINEL)) return TECHNIQUE_SCRUB_STUB;
-  if (content.startsWith(CREDENTIAL_FRESH_SENTINEL)) return CREDENTIAL_SCRUB_STUB;
   return null;
 }
 
@@ -144,12 +136,8 @@ export function scrubTechniqueContentForSummary(messageContent: string): string 
 
 // ── Defaults: summary SHAPES, not budget ──
 
-const DEFAULTS = {
-  leafChunkTokens: LEAF_CHUNK_TOKENS,
-};
-
 export function getLeafChunkTokens(): number {
-  return DEFAULTS.leafChunkTokens;
+  return LEAF_CHUNK_TOKENS;
 }
 
 /** The target of the largest leaf job (a full chunk, before its facts): what a chunk leaves room for. */
@@ -238,9 +226,9 @@ export interface CheckAndCompactOptions {
   inTheBackground?: boolean;
 }
 
-export type CompactionResult = { leafCreated: number; condensedCreated: number; tokensReclaimed: number; lockBusy?: true; byRunningPass?: boolean };
+export type CompactionResult = { leafCreated: number; tokensReclaimed: number; lockBusy?: true; byRunningPass?: boolean };
 
-const NO_COMPACTION: CompactionResult = { leafCreated: 0, condensedCreated: 0, tokensReclaimed: 0 };
+const NO_COMPACTION: CompactionResult = { leafCreated: 0, tokensReclaimed: 0 };
 
 /**
  * The one site covering every compaction entry point, so the per-agent mutual exclusion lives here: an unforced
@@ -296,8 +284,8 @@ async function runCheckAndCompact(
   const totalTokens = assembled.total;
   const budget = view.budgetTokens;
   const force = options?.force ?? false;
-  // THE TRIGGERS: forced (an overflow door or the owner's compact-now), or rows leaving the view. Notes are merged
-  // right after a fold that wrote a leaf, and in a forced pass, while the view leaves a summary out (`mergeIfItCanHelp`).
+  // THE TRIGGERS: forced (an overflow door or the owner's compact-now), or rows leaving the view. Each writes
+  // first-level summaries only; older summaries that do not fit leave the view under a line that counts them.
   const leaving = force ? null : options?.leaving !== undefined ? options.leaving : leavingFromView(view);
   const outsideProtected = (): Message[] => getUnsummarisedRows(agentId, 1, { throughSeq: view.protectedFromSeq - 1 });
   const uncompactedOutsideFloor = force ? outsideProtected().length : 0;
@@ -310,22 +298,17 @@ async function runCheckAndCompact(
     leavingThroughSeq: leaving?.throughSeq ?? null, force,
   }, agentId);
 
-  if (!force && leaving) {
-    const folded = await leavingViewPass(agentId, modelId, contextWindow, leaving, options);
-    if (leaving.cause === 'out-of-view' || folded.leafCreated === 0) return folded;
-    const merged = await mergePass(agentId, modelId, contextWindow, turnModelId, false, 0, options);
-    return { ...folded, condensedCreated: merged.condensedCreated, tokensReclaimed: merged.tokensReclaimed };
-  }
+  if (!force && leaving) return leavingViewPass(agentId, modelId, contextWindow, leaving, options);
 
   if (force) {
     const guardUncompactedCount = uncompactedOutsideFloor;
     // Minimum-yield floor: after a low-yield run, back off for a while (`compaction-brakes.ts`).
     if (compactionIsBraked(agentId, force)) return NO_COMPACTION;
-    // Nothing left at the leaf: the pass below only merges notes, with no archive and no leaf chunking.
+    // Nothing left at the leaf outside the protected part: only a pass that must fit folds into it.
     if (guardUncompactedCount < MIN_COMPACTABLE_ROWS) {
-      if (options?.untilItFits) return foldOldestProtectedGroup({ agentId, protectedFromSeq: view.protectedFromSeq, condensed: await mergePass(agentId, modelId, contextWindow, turnModelId, force, guardUncompactedCount, options),
-        fold: async (throughSeq) => (await leavingViewPass(agentId, modelId, contextWindow, { cause: 'out-of-view', throughSeq, rowsLeaving: 0 }, options)).leafCreated });   // never a dead end
-      return mergePass(agentId, modelId, contextWindow, turnModelId, force, guardUncompactedCount, options);
+      if (!options?.untilItFits) return NO_COMPACTION;
+      return foldOldestProtectedGroup(agentId, view.protectedFromSeq,
+        async (throughSeq) => (await leavingViewPass(agentId, modelId, contextWindow, { cause: 'out-of-view', throughSeq, rowsLeaving: 0 }, options)).leafCreated);   // never a dead end
     }
 
     logger.info('Running full reactive compaction', {
@@ -345,9 +328,7 @@ async function runCheckAndCompact(
       (writer, left) => runLeafCompaction(agentId, writer, contextWindow,
         { abortSignal: options?.abortSignal, left, throughSeq: view.protectedFromSeq - 1, floorRows: 1 }), options?.abortSignal));
     const leafCreated = leaf.leafCreated;
-    modelId = leaf.writer;   // the writer that wrote (or the last one tried) writes the merges too
-    const merged = await mergeIfItCanHelp(agentId, modelId, contextWindow, turnModelId, options?.abortSignal);
-    const condensedCreated = merged?.created ?? 0;
+    modelId = leaf.writer;   // the writer that wrote (or the last one tried) is named in the outcome
     // The prefix has just been rewritten: the one instant retiring reasoning costs no cache reuse.
     if (leafCreated > 0) { ageOutReplayedReasoning(agentId); stubOldToolResultsAtBoundary(agentId); }
 
@@ -355,13 +336,12 @@ async function runCheckAndCompact(
     const tokensAfter = demand(after);
     const tokensReclaimed = tokensBefore - tokensAfter;
 
-    const result = { leafCreated, condensedCreated, tokensReclaimed: Math.max(tokensReclaimed, 0) };
+    const result = { leafCreated, tokensReclaimed: Math.max(tokensReclaimed, 0) };
 
-    // The stage the merge named travels with the numbers, so a pass that reclaimed nothing says which refused.
     const waiting = spanWaitsForAWriter(agentId);   // with no writer able to run, the pass is a wait, never a brake
     const lowYield = result.tokensReclaimed < 2000 && result.leafCreated <= 1;
     if (!isStopFenced(agentId)) notePassOutcome(agentId, Boolean(force), result, {
-      stage: merged?.stage ?? null, detail: merged?.detail ?? null, budgetTokens: budget, compactableRows: guardUncompactedCount, modelId,
+      budgetTokens: budget, compactableRows: guardUncompactedCount, modelId,
       summaryTokens: after.summaryRawTokens, admittedSummaryTokens: after.summaryTokens, assembledTokens: tokensAfter, tokensBefore, waiting, lowYield,
     }, options?.abortSignal);
     broadcast({
@@ -371,7 +351,7 @@ async function runCheckAndCompact(
     });
 
     if (
-      (result.leafCreated > 0 || result.condensedCreated > 0 || result.tokensReclaimed > 1000) &&
+      (result.leafCreated > 0 || result.tokensReclaimed > 1000) &&
       shouldShowCompactionDivider(agentId)
     ) {
       insertCompactionDivider(agentId, {
@@ -387,47 +367,13 @@ async function runCheckAndCompact(
   logger.info('Compaction skipped: nothing is leaving the view', {
     assembledTokens: totalTokens, budgetTokens: budget,
   }, agentId);
-  return { leafCreated: 0, condensedCreated: 0, tokensReclaimed: 0 };
+  return { leafCreated: 0, tokensReclaimed: 0 };
 }
 
 /** THE single estimate, memoised on the facts that move it (`assembled-estimate-cache.ts`). */
 async function measured(agentId: string, contextWindow: number, turnModelId: string): Promise<Awaited<ReturnType<typeof estimateAssembledTokens>>> {
   return await cachedAssembledEstimate(agentId, contextWindow, turnModelId,
     () => estimateAssembledTokens(agentId, contextWindow, turnModelId)) as Awaited<ReturnType<typeof estimateAssembledTokens>>;
-}
-
-/** Merges the untried notes while that can help: only when the view, rebuilt over any fresh leaf, leaves a summary
- *  out. A starved window admits no summary whatever a merge does. Null when no merge ran. */
-async function mergeIfItCanHelp(
-  agentId: string, writer: string, contextWindow: number, turnModelId: string, abortSignal?: AbortSignal,
-): Promise<MergeOutcome | null> {
-  const { view } = await measured(agentId, contextWindow, turnModelId);
-  if (view.budgetTokens === 0 || view.summaryRawTokens <= view.summaryTokens) return null;
-  const merged = await mergeUntriedNotes(agentId, writer, abortSignal);
-  // A run that rested a note on a refused merge: its notes may no longer shrink to fit, so the log says so.
-  if (merged.rested > 0) logger.warn(`${merged.rested} note(s) rested after a refused merge`, { rested: merged.rested, writer }, agentId);
-  return merged;
-}
-
-/** The merge step on its own (no archive, no leaf chunking). Only a pass that merged, or ended on a refusal that
- *  names no note, is an outcome: a merge refused for length is remembered per note (`merge-notes.ts`). */
-async function mergePass(
-  agentId: string, writer: string, contextWindow: number, turnModelId: string,
-  force: boolean, compactableRows: number, options?: CheckAndCompactOptions,
-): Promise<CompactionResult> {
-  const merged = await withCompactionActivity(agentId, () => mergeIfItCanHelp(agentId, writer, contextWindow, turnModelId, options?.abortSignal));
-  if (!merged) return NO_COMPACTION;
-  const result = { leafCreated: 0, condensedCreated: merged.created, tokensReclaimed: merged.tokensReclaimed };
-  if ((merged.created > 0 || merged.stage) && !isStopFenced(agentId)) {
-    const { total, view } = await measured(agentId, contextWindow, turnModelId);
-    notePassOutcome(agentId, force, result, {
-      stage: merged.stage, detail: merged.detail, assembledTokens: total, budgetTokens: view.budgetTokens,
-      summaryTokens: view.summaryRawTokens, admittedSummaryTokens: view.summaryTokens, compactableRows, modelId: writer, waiting: spanWaitsForAWriter(agentId),
-    }, options?.abortSignal);
-  }
-  broadcast({ type: 'memory:compaction', agentId, ...result });
-  logger.info('Merge pass complete', { ...result, stage: merged.stage }, agentId);
-  return result;
 }
 
 /** The one archive step before rows are covered: a failed archive REFUSES the cover, so nothing is marked done
@@ -472,7 +418,7 @@ export async function leavingViewPass(
     ? pass(modelId) : (await eachWriter(agentId, modelId, pass, options?.abortSignal)).leafCreated);
   if (leafCreated > 0) { ageOutReplayedReasoning(agentId); stubOldToolResultsAtBoundary(agentId); }
 
-  const result = { leafCreated, condensedCreated: 0, tokensReclaimed: 0 };
+  const result = { leafCreated, tokensReclaimed: 0 };
   if (!outOfView && !isStopFenced(agentId)) notePassOutcome(agentId, false, result, { waiting: spanWaitsForAWriter(agentId) }, options?.abortSignal);   // a Stopped pass is not an outcome
   broadcast({ type: 'memory:compaction', agentId, ...result });
   if (leafCreated > 0 && shouldShowCompactionDivider(agentId)) {
@@ -486,18 +432,14 @@ export async function leavingViewPass(
 
 /** With nothing outside the protected recent part, a boundary refusal's pass folds that part's OLDEST whole
  *  exchange (never the newest), so every round makes progress. */
-async function foldOldestProtectedGroup(args: {
-  agentId: string; protectedFromSeq: number; condensed: CompactionResult; fold: (throughSeq: number) => Promise<number>;
-}): Promise<CompactionResult> {
-  const { agentId, protectedFromSeq, condensed } = args;
-  if (progressed(condensed)) return condensed;
+async function foldOldestProtectedGroup(agentId: string, protectedFromSeq: number, fold: (throughSeq: number) => Promise<number>): Promise<CompactionResult> {
   const groups = groupTail(getUnsummarisedRows(agentId, 1, { fromSeq: protectedFromSeq }));
   // The first group and every group after it up to the next row a person or peer sent: a view opens on a user row.
   let end = 0;
   while (end + 1 < groups.length && groups[end + 1].messages[0].role !== 'user') end++;
   const oldest = groups.length > 1 ? groups.slice(0, end + 1).flatMap((g) => g.messages) : [];
   const throughSeq = oldest.length > 0 ? oldest[oldest.length - 1].rowid ?? 0 : 0;
-  const result: CompactionResult = { leafCreated: throughSeq > 0 ? await args.fold(throughSeq) : 0, condensedCreated: condensed.condensedCreated, tokensReclaimed: condensed.tokensReclaimed };
+  const result: CompactionResult = { leafCreated: throughSeq > 0 ? await fold(throughSeq) : 0, tokensReclaimed: 0 };
   logger.info('forced pass: nothing outside the protected recent part; folded its oldest group', { throughSeq, leafCreated: result.leafCreated, groupsLeft: groups.length - 1 }, agentId);
   notePassOutcome(agentId, true, result, { waiting: spanWaitsForAWriter(agentId) });
   return result;

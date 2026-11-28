@@ -1,69 +1,15 @@
-// ════════════════════════════════════════════════════════════════════════════
-// THE STAGED SET, RE-DERIVED FROM THE BROKERS THEMSELVES (PHASE-5 T5, P5-R6).
-//
-// `ladder-rows.test.ts` held the staging predicate's SHAPE, using synthetic
-// verdicts it built itself. That was necessary and not sufficient: it could only
-// prove the predicate answered correctly about a verdict handed to it, never
-// that the verdicts the brokers ACTUALLY produce stay out of the window. T2
-// recorded the staged set as EMPTY; nothing held it empty.
-//
-// This file is that holder. It asks each broker for a real refusal and asserts
-// the answer is ENFORCED for a sub-agent. RULING P5-R6 is the requirement:
-//
-//   "a global deny is NEVER staged; a `ladder-parity` refusal is NEVER staged
-//    for sub-agents. The staged set must not widen, here or ever."
-//
-// ⚠ WHY THIS FILE EXISTS RATHER THAN A COMMENT: the set HAD widened. Between
-// T2's measurement and this task the AppleScript broker gained a refusal that
-// enforces the sensitive-files block list against a `do shell script` payload,
-// and it carried a rule id `isGlobalDenyRule` did not recognise — so for a
-// sub-agent it was recorded and not applied. That is the same shape as the
-// defect T3 fixed one line above for the exec family, and the same shape as the
-// incident that earned P5-R6. Detail is in `.superpowers/sdd/PHASE-5/
-// task-T5-report.md` §2, cited rather than repeated here.
-// ════════════════════════════════════════════════════════════════════════════
-
+// A sensitive-file read is refused for a helper at every door that runs a payload (AppleScript, shell,
+// argv), a wildcard grant is no escape, and an ordinary missing grant still reads as the grant refusing.
 import { describe, it, expect } from 'vitest';
 import { authorizeAppleScript } from '../applescript.js';
 import { authorizeProc, authorizeArgv } from '../proc.js';
 import { grantForManifest } from '../grants.js';
-import { isGlobalDenyRule } from '../deny.js';
 import { resolveCommandArg, resolveArgvArg } from '../resolve.js';
 import { DEFAULT_SUBAGENT_PERMISSIONS } from '@dojo/shared';
 import { PRIMARY_AGENT_PERMISSIONS } from '../../manifest.js';
 import type { Verdict } from '../types.js';
 
-/**
- * ⚰ THE DELETED PREDICATE, KEPT AS THE MEASUREMENT (PHASE-5 T7).
- *
- * The staging window is gone: every refusal the brokers compute now applies to
- * every agent, structurally, and `ladder-rows.test.ts` holds that. This function
- * is the predicate that window used, restated from its three parts, and it is
- * kept for two reasons that are still live.
- *
- * 1. **It says the deletion changed no behaviour.** Every clause below asks a
- *    real broker for a real refusal and asserts this answers `false` — i.e. on
- *    the day the branch died there was nothing in the window, so nothing started
- *    being refused that was not already refused.
- * 2. **It is the tripwire on the next hardening refusal.** A future
- *    `bypass-hardening` verdict whose rule is not a global deny would, before
- *    T7, have been recorded for sub-agents; after T7 it bites them immediately.
- *    That is a NARROWING under RULING P5-R5 and therefore a decision, not a side
- *    effect — so the census at the bottom of this file fails and makes whoever
- *    adds it say so out loud.
- *
- * It is deliberately not imported from production: there is nothing to import
- * any more, and there must not be.
- */
-function wouldHaveBeenStaged(v: Verdict): boolean {
-  if (v.allowed) return false;
-  if (v.basis === 'ladder-parity') return false;
-  return !isGlobalDenyRule(v.rule);
-}
-
-/** A sub-agent with the stock default manifest — no applescript grant at all. */
 const subAgent = grantForManifest('sub-agent-1', DEFAULT_SUBAGENT_PERMISSIONS);
-/** A `'*'` holder, which is how the primary and the two live `'*'` sub-agents read. */
 const wildcard = grantForManifest('sub-agent-star', PRIMARY_AGENT_PERMISSIONS);
 
 function applescript(grant: ReturnType<typeof grantForManifest>, script: string): Verdict {
@@ -78,9 +24,7 @@ function shell(grant: ReturnType<typeof grantForManifest>, script: string): Verd
   return authorizeProc(grant, resolved.value);
 }
 
-// The four sensitive families the block list names, one path each. These are
-// PATH tests — `isSensitivePath` never opens a file — so no fixture has to exist
-// and nothing is read by running this suite.
+// Path checks only: no fixture file has to exist and nothing is read.
 const SENSITIVE_PAYLOADS: ReadonlyArray<readonly [string, string]> = [
   ['ssh private key', 'cat ~/.ssh/id_rsa'],
   ['aws credentials', 'cat ~/.aws/credentials'],
@@ -88,84 +32,38 @@ const SENSITIVE_PAYLOADS: ReadonlyArray<readonly [string, string]> = [
   ['gcloud config', 'cat ~/.config/gcloud/credentials.db'],
 ];
 
-describe('P5-R6 — the staged set, derived from the brokers rather than declared', () => {
-  it('the AppleScript door NEVER stages a sensitive-read refusal for a sub-agent', () => {
-    // THE CLAUSE THAT WAS RED. Each of these is the global sensitive-files block
-    // list being enforced against a `do shell script` payload — the shell door's
-    // own rule, reached through a second interpreter. A refusal that recorded
-    // itself and let the script run is the P5-R6 incident class exactly.
+describe('a sensitive read is refused at every payload door', () => {
+  it('the AppleScript and shell doors both refuse the same payload for a helper', () => {
     for (const [label, payload] of SENSITIVE_PAYLOADS) {
-      const verdict = applescript(subAgent, `do shell script "${payload}"`);
-      expect(verdict.allowed, `${label}: must be refused`).toBe(false);
-      expect(
-        wouldHaveBeenStaged(verdict),
-        `${label}: refusal ${verdict.rule} was already ENFORCED for a sub-agent before the window died`,
-      ).toBe(false);
+      expect(applescript(subAgent, `do shell script "${payload}"`).allowed, `${label}: applescript door`).toBe(false);
+      expect(shell(subAgent, payload).allowed, `${label}: shell door`).toBe(false);
     }
   });
 
-  it('the same payload at the SHELL door was always enforced — the two doors now agree', () => {
-    // The asymmetry is the whole finding: identical requirement, identical
-    // payload, one door enforced it and the other recorded it. This clause is
-    // what keeps them from drifting apart again.
+  it("a '*' holder is refused the same payload", () => {
     for (const [label, payload] of SENSITIVE_PAYLOADS) {
-      const shellVerdict = shell(subAgent, payload);
-      const scriptVerdict = applescript(subAgent, `do shell script "${payload}"`);
-      expect(shellVerdict.allowed, `${label}: shell door must refuse`).toBe(false);
-      expect(wouldHaveBeenStaged(shellVerdict), `${label}: shell door must enforce`).toBe(false);
-      expect(scriptVerdict.allowed, `${label}: applescript door must refuse`).toBe(false);
-      expect(wouldHaveBeenStaged(scriptVerdict), `${label}: applescript door must enforce`).toBe(false);
+      expect(applescript(wildcard, `do shell script "${payload}"`).allowed, label).toBe(false);
     }
   });
 
-  it('a `\'*\'`-holding agent is refused the same payload — the grant is not the escape', () => {
-    // The staging bug also short-circuited the GRANT wall: the payload scan runs
-    // before the grant rows are read, so the staged verdict returned before
-    // `no-applescript-grant` could. Holding a grant must not change the answer
-    // either — the block list is unoverridable by construction.
-    for (const [label, payload] of SENSITIVE_PAYLOADS) {
-      const verdict = applescript(wildcard, `do shell script "${payload}"`);
-      expect(verdict.allowed, `${label}: a '*' holder is still refused`).toBe(false);
-      expect(wouldHaveBeenStaged(verdict), `${label}: and still enforced`).toBe(false);
-    }
+  it('the secrets file is refused through AppleScript', () => {
+    expect(applescript(subAgent, 'do shell script "cat ~/.dojo/secrets.yaml"').allowed).toBe(false);
   });
 
-  it('the secrets.yaml substring rule was already enforced, and stays that way', () => {
-    // The one payload that was NEVER staged, because the whole-body substring
-    // rule catches it with a `global-exec-*` id the predicate already knew. It
-    // is the negative control: it proves the fix did not simply blanket
-    // everything, because this row's answer is unchanged.
-    const verdict = applescript(subAgent, 'do shell script "cat ~/.dojo/secrets.yaml"');
-    expect(verdict.allowed).toBe(false);
-    expect(verdict.basis).toBe('ladder-parity');
-    expect(wouldHaveBeenStaged(verdict)).toBe(false);
-  });
-
-  it('an ordinary grant refusal still reads as the GRANT refusing, not the block list', () => {
-    // The preserved-capability half. A benign script from an agent with no
-    // applescript grant must still answer `no-applescript-grant` — if the fix
-    // had been "call everything a global deny" this clause would fail, and the
-    // refusal a model reads would have changed meaning.
+  it('an ordinary grant refusal reads as the grant refusing, not the block list', () => {
     const verdict = applescript(subAgent, 'display dialog "hello"');
     expect(verdict.allowed).toBe(false);
     expect(verdict.rule).toBe('no-applescript-grant');
-    expect(verdict.basis).toBe('ladder-parity');
   });
 
-  it('a benign script from a `\'*\'` holder is ALLOWED — the fix refuses nothing extra', () => {
-    // The positive test the phase's posture requires beside every refusal.
-    const verdict = applescript(wildcard, 'display dialog "hello"');
-    expect(verdict.allowed, 'a wildcard holder keeps its AppleScript reach').toBe(true);
+  it("a benign script from a '*' holder is allowed", () => {
+    expect(applescript(wildcard, 'display dialog "hello"').allowed).toBe(true);
   });
 
-  it('the argv door’s sensitive-read refusal is enforced too', () => {
-    // Enumerated for completeness: `exec-sensitive-read` is the third spelling
-    // of the same requirement and it must answer the same way.
+  it('the argv door refuses the sensitive read too', () => {
     const resolved = resolveArgvArg(['cat', '/tmp/.env']);
     expect(resolved.ok).toBe(true);
     if (!resolved.ok) return;
-    const verdict = authorizeArgv(subAgent, resolved.value);
-    expect(verdict.allowed).toBe(false);
-    expect(wouldHaveBeenStaged(verdict)).toBe(false);
+    expect(authorizeArgv(subAgent, resolved.value).allowed).toBe(false);
   });
 });

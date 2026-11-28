@@ -1,6 +1,6 @@
 // "YOUR MESSAGES COME FIRST." A message ARRIVING while a command runs is answered first; an ask
 // already open when the command began never interrupts it; after a hand-back the agent owns the job.
-import { getDb } from '../../db/connection.js';
+import { newestMessageSeq } from '../../memory/store.js';
 import { onArrivalWhileBusy } from '../shared-state.js';
 import { personArrivedSince } from '../v2/counterparty.js';
 import { handToBackground } from '../effects/proc-tree.js';
@@ -10,17 +10,15 @@ import { tellAgentAndWake, requesterReachSentence } from '../wake-with-notice.js
 import type { PersonFirst } from './process-run.js';
 import { getCurrentToolCallId } from '../turn-state.js';
 import { exitStatusOf, NO_RESULT_FAILURE } from '../../work/command-status.js';
-import { redactHandedCredentials } from '../../credentials/secret-values.js';
+import { redactText } from '../../inspect/redact.js';
 
-export function newestMessageSeq(): number {
-  return (getDb().prepare('SELECT MAX(seq) AS s FROM messages').get() as { s: number | null } | undefined)?.s ?? 0;
-}
-
-/** The exec door's person-first wiring for one call by `agentId`, which runs `what`. */
-export function personFirstFor(agentId: string, what: string): PersonFirst {
+/** The exec door's person-first wiring for one call by `agentId`, which runs `command` (blanked, then cut, for the record). */
+export function personFirstFor(agentId: string, command: string): PersonFirst {
+  const blanked = redactText(command, [agentId]);
+  const what = blanked.length > 200 ? `${blanked.slice(0, 200)}...` : blanked;
   return {
     watchFrom() {
-      const sinceSeq = newestMessageSeq();
+      const sinceSeq = newestMessageSeq() ?? 0;
       let resolve: () => void = () => {};
       const arrived = new Promise<void>((r) => { resolve = r; });
       const off = onArrivalWhileBusy(agentId, () => {
@@ -38,8 +36,8 @@ export function personFirstFor(agentId: string, what: string): PersonFirst {
         ? recordHandOff({ agentId, pid: pid ?? 0, what, startedAt: Date.now(), callId })
         : null;
       void (async () => {
-        const text = await outcome.catch(() => NO_RESULT_FAILURE);
-        if (recordId) settleHandOff(recordId, redactHandedCredentials(agentId, exitStatusOf(text)));
+        const text = redactText(await outcome.catch(() => NO_RESULT_FAILURE), [agentId]);
+        if (recordId) settleHandOff(recordId, exitStatusOf(text));
         const reach = askedOnIMessage ? await requesterReachSentence(askedOnIMessage) : 'If the person who asked is on the dashboard, your written reply reaches them.';
         await tellAgentAndWake({
           agentId, from: 'Dojo: background command', intent: 'background_command_done', inFailureTurn: false,

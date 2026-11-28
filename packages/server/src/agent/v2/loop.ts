@@ -29,9 +29,6 @@ import { askIdForMessage } from '../../work/store.js';
 const logger = createLogger('v2-loop');
 
 const STATUS_HEARTBEAT_INTERVAL_MS = 30_000;
-// An assigned open task disarms untracked-multistep enforcement only if touched within this window, so new work
-// cannot ride in under an abandoned task. The same 30 minutes as `sweepBootStaleness` in work/work-reaper.ts.
-const STALE_TASK_WINDOW_MINUTES = 30;
 // Start-ack floor on the person's wait: a turn still working after 30s owes an ack; quick lookups stay quiet.
 const ENGINE_START_ACK_AFTER_MS = 30000;
 
@@ -126,12 +123,11 @@ async function runV2TurnBody(agentId: string, turnCtx: TurnContext): Promise<voi
         // Built per iteration: three of its inputs are rewritten between rounds.
         const assembled = await runAssemble(turnCtx.state!, {
           agentId, turnCtx, turnNumber, db, contextModelId, contextWindow,
-          counterparty, counterpartyIsAgentSender, chosenConvKey, hasUnansweredUser,
+          counterparty, chosenConvKey, hasUnansweredUser,
           isA2ATurn, isEngineTurn, isNotificationTurn, lastUserMessageContent,
           latestTtsEngine, latestUserSource, mostRecentIsA2A, pendingEngineEvent,
           mostRecentInbound,
           waitingConvs, engineStartAckDeliveredThisTurn: turnCtx.engineStartAckDeliveredThisTurn,
-          staleTaskWindowMinutes: STALE_TASK_WINDOW_MINUTES,
           startAckRepliedNow, isAutoRouted, revertTriggerStampOnAbort,
         });
         turnCtx.state = assembled.state;
@@ -188,7 +184,7 @@ async function runV2TurnBody(agentId: string, turnCtx: TurnContext): Promise<voi
         turnCtx.state = advance(turnCtx.state!, { phase: 'execute' });
         // Built per iteration: four inputs come from `postCallClassify` this round.
         const executed = await runExecute(turnCtx.state!, {
-          agentId, turnCtx, turnNumber, db, agent, counterparty, counterpartyIsAgentSender,
+          agentId, turnCtx, turnNumber, db, agent, counterparty,
           chosenConvKey, hasUnansweredUser, triggerRow, triggerWorkId, triggerConversationId,
           turnStartedAt, persistRoutingMarker,
           engineStartAckDeliveredThisTurn: turnCtx.engineStartAckDeliveredThisTurn,

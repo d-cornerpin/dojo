@@ -83,7 +83,6 @@ function turnCtxFor(over: Record<string, unknown> = {}): ExecuteContext['turnCtx
     toolPhaseEndedByRepeats: false,
     anyToolStartedThisTurn: false,
     startAckSteerRequested: false,
-    startAckSteerArmedThisTurn: false,
     ...over,
   } as unknown as ExecuteContext['turnCtx'];
 }
@@ -100,7 +99,6 @@ function ctxFor(over: Partial<ExecuteContext> = {}): ExecuteContext {
     db: fakeDb,
     agent: { id: FXID.n4, name: FX.n4 } as unknown as ExecuteContext['agent'],
     counterparty: { kind: 'user', relation: 'owner', channel: 'dashboard' } as unknown as ExecuteContext['counterparty'],
-    counterpartyIsAgentSender: false,
     chosenConvKey: 'ck-1',
     hasUnansweredUser: true,
     triggerRow: null,

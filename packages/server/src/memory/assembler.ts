@@ -529,13 +529,15 @@ function buildContentLanes(
         let kept = budgetFreshTail(p.rows, maxTokens, tailTrimBlockGroups(freshTailCount));
         // The served owner message is never out of view: if the trim took it (or it sits behind the boundary) it is
         // re-emitted and its cost (attachments via `p.charge`) comes off the rest's room. Served rows share that room:
-        // the message the turn answers first, then newest first; what no longer fits shrinks to its kept-row pointer.
+        // the message the turn answers first, then newest first; what no longer fits shrinks to its kept-row pointer,
+        // whose room is set aside up front so the later pointers never push the lane past its grant.
         const servedOf = (rows: Message[]): Message[] => {
           const all = (p.charge ?? ((r: Message[]) => r))(servedRowsOutOfView(p.agentId, [...rows, ...(p.inEvents ?? [])]));
           const answered = answeredMessageId(p.agentId);
-          let room = maxTokens;
-          const shown = new Map([...all].reverse().sort((a, b) => Number(b.id === answered) - Number(a.id === answered))
-            .map((m) => { const v = overRoomRowView(m, room); room = Math.max(0, room - rowTokens([v])); return [m.id, v] as const; }));
+          const order = [...all].reverse().sort((a, b) => Number(b.id === answered) - Number(a.id === answered));
+          const least = order.map((m) => rowTokens([overRoomRowView(m, 0)]));
+          let room = maxTokens - least.reduce((a, b) => a + b, 0);
+          const shown = new Map(order.map((m, i) => { room += least[i]; const v = overRoomRowView(m, room); room = Math.max(0, room - rowTokens([v])); return [m.id, v] as const; }));
           return all.map((m) => shown.get(m.id) ?? m);
         };
         let served = servedOf(kept);
@@ -792,7 +794,7 @@ async function assembleMessageContext(
     },
     tail: () => {
       if (tailCache) return tailCache;
-      // User messages newer than this turn's start are excluded; they get their own run via the wakeup.
+      // User rows written after this turn's pick-up are excluded; they get their own run via the wakeup.
       const turnCutoff = turnBoundary.get(agentId);
       // The tail's front is the compaction boundary, not a scrolling row window (a row cap would re-prefill the
       // cache every turn). `memory/tail-horizon.ts` carries the derivation; the read stops at twice the content
@@ -1089,7 +1091,7 @@ async function assembleMessageContext(
       granted: fired ? l.reserveTokens : 0,
       status: fired ? 'admitted' : 'empty',
       reason: fired
-        ? `post-budget lane fired; ${l.reserveTokens} tokens reserved off the top (${l.measured})`
+        ? `post-budget lane fired; ${l.reserveTokens} tokens reserved off the top`
         : 'post-budget lane did not fire on this turn',
     });
   }

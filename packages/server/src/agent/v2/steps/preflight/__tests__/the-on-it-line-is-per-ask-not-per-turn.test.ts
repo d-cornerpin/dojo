@@ -65,7 +65,7 @@ function earlierLine(turn: number, content: string, originIntent: string | null)
 function startTurn(askRowid: number, turnNumber: number) {
   const turnCtx = {
     anyToolStartedThisTurn: true, startAckTimer: null as ReturnType<typeof setTimeout> | null,
-    startAckSteerRequested: false, startAckSteerArmedThisTurn: false, engineStartAckDeliveredThisTurn: false,
+    startAckSteerRequested: false, engineStartAckDeliveredThisTurn: false,
     state: { explicitSendThisTurn: {} },
   };
   const out = runStartAck(turnCtx as never, { agentId: AGENT, engineStartAckAfterMs: AFTER_MS } as never, {

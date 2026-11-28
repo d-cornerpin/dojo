@@ -40,7 +40,6 @@ export function authorizeAppleScript(grant: Grant, script: ResolvedCommand): Ver
     pattern === '*' || pattern === 'applescript' || pattern === 'applescript_run');
   if (verdict.decided && verdict.allowed) return allow(verdict.pattern);
   return deny(
-    'ladder-parity',
     'no-applescript-grant',
     'system_control permission required: applescript',
   );

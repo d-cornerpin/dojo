@@ -9,8 +9,9 @@ import { openTrackerTask } from './tracker-store.js';
 
 const logger = createLogger('job-continuation');
 
-/** The park's own task: one working task, linked to the request it serves (and its thread, for another agent's request). */
-export function openEngineScaffoldTask(agentId: string, title: string, turn: number, request: { messageId: string; convKey: string | null; threadId?: string | null }): string {
+/** The park's own task: one working task, linked to the request it serves when there is one (and its thread, for
+ *  another agent's request). */
+export function openEngineScaffoldTask(agentId: string, title: string, turn: number, request: { messageId: string | null; convKey: string | null; threadId?: string | null }): string {
   return openTrackerTask({
     title, assignedTo: agentId, createdBy: agentId, status: 'in_progress', rootKind: ENGINE_SCAFFOLD_ROOT_KIND,
     a2aThreadId: request.threadId ?? null,
@@ -33,17 +34,17 @@ export function requestOfTurn(agentId: string): string | null {
   return asks.length === 1 ? asks[0]!.slice('ask:'.length) : bag.servedRequest?.messageId ?? null;
 }
 
-/** THE ONE DEFINITION OF "PARK": the job's task gets its due time; with no task, a turn serving a request opens the
- *  engine task first. A park with no task and no request continues nothing, and a stopped run parks nothing. */
+/** THE ONE DEFINITION OF "PARK": the job's task gets its due time; with no task, the turn opens the engine task first,
+ *  for the request or person it serves. A turn serving neither continues nothing, and a stopped run parks nothing. */
 export function parkJob(agentId: string, reason: string, due: number | 'event', after?: Promise<unknown>): boolean {
   const bag = turnContext(agentId);
   if (isStopFenced(agentId)) return false;
   const request = requestOfTurn(agentId);
   const job = jobOfTurn(agentId, request)
-    ?? (request && bag?.turnNumber !== undefined
-      ? openEngineScaffoldTask(agentId, PARKED_JOB_TITLE, bag.turnNumber, { messageId: request, convKey: bag.convKey ?? null, threadId: bag.servedRequest?.threadId })
+    ?? (bag?.turnNumber !== undefined && (request || bag.convKey)
+      ? openEngineScaffoldTask(agentId, request ? PARKED_JOB_TITLE : 'Long job (opened by the Dojo)', bag.turnNumber, { messageId: request, convKey: bag.convKey ?? null, threadId: bag.servedRequest?.threadId })
       : null);
-  if (!job) { logger.info('park: no task and no request, nothing continues', { agentId, reason }, agentId); return false; }
+  if (!job) { logger.info('park: no task, request or person, nothing continues', { agentId, reason }, agentId); return false; }
   serveLater({ kind: 'task', id: job }, due === 'event' ? Date.now() + 15 * 60_000 : due, reason);
   const arrived = (): void => serveLater({ kind: 'task', id: job }, Date.now(), `${reason}: the event arrived`, { onlyIfParked: true });
   if (after) void after.then(arrived, arrived);

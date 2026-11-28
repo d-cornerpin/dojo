@@ -21,7 +21,7 @@ import { resolvePath } from '../../path-guards.js';
 import { resolveArgvArg } from '../../brokers/resolve.js';
 import { runProcess, resolveProcessCwd, processTimeout, type ProcessAudit } from '../process-run.js';
 import { personFirstFor } from '../person-first.js';
-import { auditLog, registerSharedFile, syncCanvasAfterWrite, toolsLogger as logger } from '../util.js';
+import { auditLog, syncCanvasAfterWrite, toolsLogger as logger } from '../util.js';
 import { TECHNIQUE_FRESH_SENTINEL } from '@dojo/shared';
 import type { ToolHandlerMap } from '../handler.js';
 import { outsideSpan } from '../../../tools/external-content.js';
@@ -72,7 +72,7 @@ async function executeShellScript(agentId: string, args: Record<string, unknown>
     argv: ['-c', script],
     timeout, cwd, note,
     audit: processAuditFor(agentId),
-    personFirst: personFirstFor(agentId, `shell script "${script.length > 200 ? `${script.slice(0, 200)}...` : script}"`),
+    personFirst: personFirstFor(agentId, `shell script "${script}"`),
   });
 }
 
@@ -334,15 +334,14 @@ async function executeFileWrite(agentId: string, args: Record<string, unknown>):
     await effectFs.promises.writeFile(filePath, content, 'utf-8');
     auditLog(agentId, 'file_write', filePath, 'success', `${content.length} bytes written`);
 
-    const downloadUrl = registerSharedFile(agentId, filePath);
-    // The never-drop-the-link backstop reads artifact rows, not result prose.
-    if (downloadUrl) queueLinkArtifact(agentId, downloadUrl, filePath);
+    // The finalize backstop links the file only if the reply leaves the dashboard.
+    queueLinkArtifact(agentId, filePath, { size: Buffer.byteLength(content, 'utf-8') });
     // Auto-open documents (html/markdown/text) in the canvas; refresh if already shown.
-    const canvas = syncCanvasAfterWrite(agentId, filePath, downloadUrl);
+    const canvas = syncCanvasAfterWrite(agentId, filePath);
     const canvasNote = canvas.opened
       ? '\nThis document is now open in the canvas, the user can see it. No need to call canvas_render; just tell them what you did.'
       : '';
-    return `File written successfully: ${filePath} (${content.length} bytes)${canvasNote}${downloadUrl ? `\nDownload: ${downloadUrl}\nWhen you give this file to the user (or hand it to another agent), share the Download link above by default; mention the local path only if asked where it is on disk.` : ''}`;
+    return `File written successfully: ${filePath} (${content.length} bytes)${canvasNote}`;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     auditLog(agentId, 'file_write', filePath, 'error', msg);
@@ -403,15 +402,14 @@ async function executeFileAppend(agentId: string, args: Record<string, unknown>)
     const stat = await effectFs.promises.stat(filePath);
     auditLog(agentId, 'file_write', filePath, 'success', `${payload.length} bytes appended (total ${stat.size})`);
 
-    const downloadUrl = registerSharedFile(agentId, filePath);
-    if (downloadUrl) queueLinkArtifact(agentId, downloadUrl, filePath);
+    queueLinkArtifact(agentId, filePath, { size: stat.size });
     // The canvas refreshes or auto-opens after this write too, exactly as after `file_write`:
     // the outcome must not hinge on which write tool the model picked.
-    const canvas = syncCanvasAfterWrite(agentId, filePath, downloadUrl);
+    const canvas = syncCanvasAfterWrite(agentId, filePath);
     const canvasNote = canvas.opened
       ? '\nThis document is now open in the canvas, the user can see it. No need to call canvas_render; just tell them what you did.'
       : '';
-    return `Appended ${payload.length} bytes to ${filePath}. Total size: ${stat.size} bytes.${canvasNote}${downloadUrl ? `\nDownload: ${downloadUrl}\nWhen you give this file to the user (or hand it to another agent), share the Download link above by default; mention the local path only if asked where it is on disk.` : ''}`;
+    return `Appended ${payload.length} bytes to ${filePath}. Total size: ${stat.size} bytes.${canvasNote}`;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     auditLog(agentId, 'file_write', filePath, 'error', msg);
@@ -548,9 +546,8 @@ export async function executeFilePatch(
   const afterBytes = Buffer.byteLength(working, 'utf-8');
   const totalReplacements = counts.reduce((a, b) => a + b, 0);
   auditLog(agentId, 'file_patch', filePath, 'success', `${totalReplacements} replacements across ${patches.length} patches`);
-  const patchDownloadUrl = registerSharedFile(agentId, filePath);
   // The canvas refreshes or auto-opens after this write too, as after `file_append`.
-  const patchCanvas = syncCanvasAfterWrite(agentId, filePath, patchDownloadUrl);
+  const patchCanvas = syncCanvasAfterWrite(agentId, filePath);
   const patchCanvasNote = patchCanvas.opened
     ? '\nThis document is now open in the canvas, the user can see it. No need to call canvas_render; just tell them what you did.'
     : '';

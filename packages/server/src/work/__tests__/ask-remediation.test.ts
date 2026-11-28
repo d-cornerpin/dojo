@@ -100,9 +100,9 @@ function seedDelivery(
  *  ask whose claiming turn is still live. */
 function seedTurn(turn: number, ended = true): void {
   db().prepare(
-    `INSERT OR REPLACE INTO turns (agent_id, turn_number, started_at, ended_at, exit_reason, answered)
+    `INSERT OR REPLACE INTO turns (agent_id, turn_number, started_at, ended_at, exit_reason, answered, pickup_seq)
      VALUES (?, ?, datetime('now', '-60 seconds'), ${ended ? "datetime('now', '-30 seconds')" : 'NULL'},
-             ${ended ? "'answered'" : 'NULL'}, ?)`,
+             ${ended ? "'answered'" : 'NULL'}, ?, (SELECT COALESCE(MAX(seq), 0) FROM messages))`,
   ).run(AGENT, turn, ended ? 1 : 0);
 }
 

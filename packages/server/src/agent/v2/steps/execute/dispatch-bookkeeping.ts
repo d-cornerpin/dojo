@@ -3,13 +3,16 @@
 
 import { isHealerAgent, isPrimaryAgent } from '../../../../config/platform.js';
 import { broadcast } from '../../../../gateway/ws.js';
-import { fileHealerApprovalProposal, heldActionSeverity, markHealerProposalAppliedBySignature, maybeAutoApproveHealerScratch } from '../../../../healer/approval-routing.js';
+import { fileHealerApprovalProposal, heldActionSeverity } from '../../../../healer/approval-routing.js';
+import { maybeAutoApproveHealerScratch } from '../../../../healer/scratch-zone.js';
 import { consumeApproval, isDestructiveCall, manifestPermitsDestructiveCall, requestApproval } from '../../../destructive-gate.js';
 import { isStructuringTool } from '../../classifiers/hoarding.js';
 import { canonicalToolSignature } from '../../classifiers/loop.js';
+import { stableStringify } from '../../repeat-rule.js';
 import { advance, type AgentTurnState } from '../../state.js';
 import { createLogger } from '../../../../logger.js';
 import { redactDeclaredSecretArgs } from '../../../../credentials/secret-fields.js';
+import { redactText } from '../../../../inspect/redact.js';
 import type { ToolCall } from '@dojo/shared';
 import type { ExecuteContext, PendingToolResult } from './index.js';
 
@@ -24,7 +27,8 @@ export async function recordDispatchAndHold(
   const { agentId, db } = ctx;
 
   try {
-    broadcast({ type: 'chat:tool_call', agentId, tool: tc.name, args: redactDeclaredSecretArgs(tc.name, tc.arguments) ?? {} });
+    const args = JSON.stringify(redactDeclaredSecretArgs(tc.name, tc.arguments) ?? {}, (_k, v: unknown) => (typeof v === 'string' ? redactText(v, [agentId]) : v));
+    broadcast({ type: 'chat:tool_call', agentId, tool: tc.name, args: JSON.parse(args) as Record<string, unknown> });
   } catch { /* best effort */ }
   // The post-compaction recall flag is only cleared here: recall stays an on-demand tool, never
   // auto-injected (an injection bloats the fresh tail and re-triggers compaction).
@@ -45,6 +49,7 @@ export async function recordDispatchAndHold(
     // call falls through to the executor's [BLOCKED] result: approving it would waste the one-shot.
     if (destructiveKind && manifestPermitsDestructiveCall(agentId, tc.name, tc.arguments as Record<string, unknown>)) {
       const gateSig = canonicalToolSignature(tc.name, tc.arguments);
+      const argsJson = stableStringify(tc.arguments ?? {}); // key order never makes an approved call a new one
       // Healer scratch-zone auto-approve: an rm/rmdir strictly inside a scratch zone runs without consent
       // (audited); any miss holds. The denies above already ran, so this only narrows what holds.
       const scratchAutoApproved =
@@ -59,9 +64,9 @@ export async function recordDispatchAndHold(
         logger.info('v2: healer scratch-zone destructive auto-approved, executing', {
           tool: tc.name,
         }, agentId);
-      } else if (!consumeApproval(agentId, gateSig, JSON.stringify(tc.arguments ?? {}))) {
+      } else if (!consumeApproval(agentId, gateSig, argsJson)) {
         const gateAgentRow = db.prepare('SELECT name FROM agents WHERE id = ?').get(agentId) as { name: string } | undefined;
-        const callDescription = `${tc.name}(${JSON.stringify(tc.arguments).slice(0, 300)})`;
+        const callDescription = `${tc.name}(${redactText(JSON.stringify(tc.arguments), [agentId]).slice(0, 300)})`;
         let refusal: string;
         // A held Healer consent is queued, not an error (only a filing failure is); other holds are errors.
         let heldIsError = true;
@@ -73,9 +78,9 @@ export async function recordDispatchAndHold(
             toolName: tc.name,
             signature: gateSig,
             kind: destructiveKind,
-            argsJson: JSON.stringify(tc.arguments ?? {}),
+            argsJson,
             heldDirectDestructiveCall: true,
-            engineSeverity: heldActionSeverity(JSON.stringify(tc.arguments ?? {})),
+            engineSeverity: heldActionSeverity(argsJson),
           });
           refusal = held.refusal;
           heldIsError = !held.queued;
@@ -87,7 +92,7 @@ export async function recordDispatchAndHold(
             signature: gateSig,
             kind: destructiveKind,
             callDescription,
-            argsJson: JSON.stringify(tc.arguments ?? {}),
+            argsJson,
           });
         }
         try {
@@ -96,10 +101,6 @@ export async function recordDispatchAndHold(
         return { state, refusal: { toolCallId: tc.id, name: tc.name, content: refusal, isError: heldIsError } };
       } else {
         // Approval consumed: the call is cleared to run exactly once.
-        if (isHealerAgent(agentId)) {
-          // Mark the proposal applied: the healing cycle stops re-presenting it and a re-issue can't re-hold.
-          markHealerProposalAppliedBySignature(agentId, gateSig);
-        }
         logger.info('v2: destructive call approved, executing', {
           tool: tc.name,
         }, agentId);

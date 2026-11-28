@@ -1,5 +1,5 @@
 // The owner's open messages a turn serves are re-shown when a fold took them out of view. Together they stay
-// inside the live conversation's room: the newest is shown whole, older ones shrink to their kept-row pointer
+// inside the live conversation's room: the newest is shown whole while the room holds it, older ones shrink to their kept-row pointer
 // (the same view and paging a long row already has), so a pile of large asks does not push the assembly past the
 // window and onto a bigger model. Through the real assembler.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -49,7 +49,8 @@ const contentOf = (id: string): string => (mockDb.current!.prepare('SELECT conte
 const whole = (wire: string, id: string): boolean => wire.includes(JSON.stringify(contentOf(id)).slice(1, -1));
 
 /** Asks of the given sizes (in repeated lines) behind the fold, the first one the running turn's trigger. */
-async function servedBehindTheFold(sizes: number[]): Promise<{ wire: string; spent: number; budget: number }> {
+async function servedBehindTheFold(sizes: number[], window = 64_000): Promise<{ wire: string; spent: number; budget: number }> {
+  mockDb.current!.prepare("UPDATE models SET context_window = ? WHERE id = 'm'").run(window);
   const asks = sizes.map((n, i) => say('user', `ASK-${i} ${LINE.repeat(n)}`, `ask-${i}`));
   expect(claimAsk('ask:ask-0', AGENT).kind).toBe('applied');
   createLeafSummary(AGENT, 'The owner sent long manifests to check.', 20, asks, '2026-10-01 00:00:00', '2026-10-01 00:00:05');
@@ -61,16 +62,21 @@ async function servedBehindTheFold(sizes: number[]): Promise<{ wire: string; spe
 }
 
 describe('large unanswered messages do not raise the turn\'s model', () => {
-  it('four large open asks behind the fold: within the room; the trigger and the newest whole, the others by pointer', async () => {
-    const { wire, spent, budget } = await servedBehindTheFold([540, 540, 540, 540]);
-    expect(spent, 'the assembly fits its budget').toBeLessThanOrEqual(budget);
-    expect(whole(wire, 'ask-0'), 'the message the turn answers is whole').toBe(true);
-    expect(whole(wire, 'ask-3'), 'the newest is whole').toBe(true);
-    for (const id of ['ask-1', 'ask-2']) expect(wire, `${id} is shown by its kept-row pointer`).toContain(`msg:${id}`);
-  });
+  // At 60,000 the room cannot hold two whole asks beside two pointers, so the newest shrinks too.
+  for (const [window, newestWhole] of [[60_000, false], [64_000, true], [65_000, true], [66_000, true]] as const) {
+    it(`four large open asks behind the fold at a ${window} window: within the room, the trigger whole, the others by pointer when they do not fit`, async () => {
+      const { wire, spent, budget } = await servedBehindTheFold([580, 580, 580, 580], window);
+      expect(spent, 'the assembly fits its budget').toBeLessThanOrEqual(budget);
+      expect(whole(wire, 'ask-0'), 'the message the turn answers is whole').toBe(true);
+      for (const id of ['ask-1', 'ask-2']) expect(wire, `${id} is shown by its kept-row pointer`).toContain(`msg:${id}`);
+      if (newestWhole) expect(whole(wire, 'ask-3'), 'the newest is whole').toBe(true);
+      else expect(wire, 'the newest is shown by its kept-row pointer').toContain('msg:ask-3');
+    });
+  }
 
-  it('a later follow-up that would take the room: the trigger stays whole, the follow-up shrinks', async () => {
-    const { wire } = await servedBehindTheFold([300, 1_350]);
+  it('a later follow-up larger than the whole room: the trigger stays whole, the follow-up shrinks', async () => {
+    const { wire, budget } = await servedBehindTheFold([300, 3_000]);
+    expect(contentOf('ask-1').length / 4, 'precondition: the follow-up alone is well over the room').toBeGreaterThan(1.5 * budget);
     expect(whole(wire, 'ask-0'), 'the message the turn answers is whole').toBe(true);
     expect(wire).toContain('msg:ask-1');
   });

@@ -43,6 +43,23 @@ test('a migration in no release tag may be redrafted on the branch', () => {
   } finally { fs.rmSync(repo.root, { recursive: true, force: true }); }
 });
 
+test('drafts before a release tagged off the branch stay free; the released bytes are frozen', () => {
+  const repo = scratchRepo();
+  try {
+    repo.git('checkout', '-q', '-b', 'release');
+    fs.writeFileSync(path.join(repo.root, 'VERSION'), '1.0.1-preflight.1\n');
+    repo.commit('release commit');
+    repo.git('tag', 'v1.0.1-preflight.1');
+    repo.git('checkout', '-q', '-');
+    const r = repo.run();
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    repo.write('002_unreleased.sql', 'CREATE TABLE b (id INTEGER, note TEXT, extra TEXT);\n');
+    const after = repo.run();
+    assert.equal(after.status, 1, after.stdout + after.stderr);
+    assert.match(after.stderr, /002_unreleased\.sql differs .*released in v1\.0\.1-preflight\.1/);
+  } finally { fs.rmSync(repo.root, { recursive: true, force: true }); }
+});
+
 test('a migration a release tag shipped may not change, committed or not', () => {
   const repo = scratchRepo();
   try {
@@ -127,5 +144,51 @@ test('a migration only a merged-in release tag shipped may not be removed', () =
     const r = repo.run();
     assert.equal(r.status, 1, r.stdout + r.stderr);
     assert.match(r.stderr, /003_stable\.sql shipped at v1\.0\.1 and is GONE/);
+  } finally { fs.rmSync(repo.root, { recursive: true, force: true }); }
+});
+
+test('bytes the described tag superseded are printed as debt and the run passes', () => {
+  const repo = scratchRepo();
+  try {
+    repo.write('001_released.sql', 'CREATE TABLE a (id INTEGER, fixed TEXT);\n');
+    repo.commit('amend 001');
+    repo.git('tag', 'v1.0.1');
+    const r = repo.run();
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /HISTORICAL/);
+    assert.match(r.stdout, /001_released\.sql/);
+  } finally { fs.rmSync(repo.root, { recursive: true, force: true }); }
+});
+
+test('superseded bytes a later tag shipped again fail and name that tag', () => {
+  const repo = scratchRepo();
+  try {
+    repo.write('001_released.sql', 'CREATE TABLE a (id INTEGER, fixed TEXT);\n');
+    repo.commit('amend 001');
+    repo.git('tag', 'v1.0.1');
+    repo.git('checkout', '-q', '-b', 'side');
+    repo.write('001_released.sql', 'CREATE TABLE a (id INTEGER);\n');
+    repo.commit('back to the first bytes');
+    repo.git('tag', 'v1.0.2');
+    repo.git('checkout', '-q', '-');
+    const r = repo.run();
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stderr, /001_released\.sql differs .*released in v1\.0\.2\b/);
+  } finally { fs.rmSync(repo.root, { recursive: true, force: true }); }
+});
+
+test('a released migration deleted from the tree is caught, committed or not', () => {
+  const repo = scratchRepo();
+  try {
+    fs.rmSync(path.join(repo.root, DIR, '001_released.sql'));
+    const unstaged = repo.run();
+    assert.equal(unstaged.status, 1, unstaged.stdout + unstaged.stderr);
+    assert.match(unstaged.stderr, /001_released\.sql shipped at v1\.0\.0 and is GONE/);
+    repo.git('rm', '-q', '--cached', path.join(DIR, '001_released.sql'));
+    const staged = repo.run();
+    assert.equal(staged.status, 1, staged.stdout + staged.stderr);
+    repo.commit('delete a released migration');
+    const committed = repo.run();
+    assert.equal(committed.status, 1, committed.stdout + committed.stderr);
   } finally { fs.rmSync(repo.root, { recursive: true, force: true }); }
 });

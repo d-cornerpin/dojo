@@ -161,10 +161,8 @@ function turnCtxFor(): AssembleContext['turnCtx'] {
   return {
     agentId: AGENT,
     conversationId: null,
-    lastAssembledAtIso: null,
     freshTailDropWarned: false,
     startAckSteerRequested: false,
-    startAckSteerArmedThisTurn: false,
     startAckSteersInjected: 0,
     startAckSteerInjectedAtLoop: 0,
     inboundClassifiedAsWork: false,
@@ -189,7 +187,6 @@ function assembleCtxFor(overrides: Partial<AssembleContext>): AssembleContext {
     contextModelId: MODEL,
     contextWindow: CONTEXT_WINDOW,
     counterparty: OWNER_ON_DASHBOARD,
-    counterpartyIsAgentSender: false,
     chosenConvKey: null,
     hasUnansweredUser: false,
     isA2ATurn: false,
@@ -203,7 +200,6 @@ function assembleCtxFor(overrides: Partial<AssembleContext>): AssembleContext {
     mostRecentInbound: null,
     waitingConvs: [],
     engineStartAckDeliveredThisTurn: false,
-    staleTaskWindowMinutes: 60,
     startAckRepliedNow: () => false,
     ...overrides,
   };

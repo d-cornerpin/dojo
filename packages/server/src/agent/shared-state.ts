@@ -6,6 +6,9 @@ const sharedStateLogger = createLogger('shared-state');
 
 export const activeRuns = new Set<string>();
 
+/** A run sets `working` only after it is in activeRuns, so a `working` row with no live run here is stale, whatever its age. */
+export const isStaleWorkingRow = (agentId: string, status: string): boolean => status === 'working' && !activeRuns.has(agentId);
+
 export const pendingWakeups = new Set<string>();
 
 // THE FLAG'S LIFETIME IS THE RUN'S LIFETIME: checkpoints read it; the run-exit finally clears it, and a run's start clears one with no fence.

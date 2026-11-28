@@ -8,7 +8,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
-import { turnContext } from './turn-context.js';
+import { turnContext, turnStamp } from './turn-context.js';
 
 const logger = createLogger('pending-attachments');
 
@@ -161,25 +161,23 @@ export function drainPendingAttachmentsWithCaptions(
 }
 
 
-// Download-link artifacts: file_write / file_append record the URL they minted at
-// the SOURCE, so the loop's never-drop-the-link backstop reads rows instead of
-// regex-mining tool-result prose. kind='link' rows are excluded from the drains.
-
-export function queueLinkArtifact(agentId: string, url: string, filePath: string): void {
+// Link artifacts: a written file (no url yet) or a shared one, recorded at the source so the
+// finalize backstop reads rows, not tool-result prose. kind='link' rows are excluded from the drains.
+export function queueLinkArtifact(agentId: string, filePath: string, link: { url: string } | { size: number }): void {
   try {
     getDb().prepare(`
       INSERT INTO turn_artifacts (id, agent_id, turn_number, kind, path, caption, payload_json, queued_at, created_at, updated_at)
       VALUES (?, ?, ?, 'link', ?, NULL, ?, datetime('now'), datetime('now'), datetime('now'))
-    `).run(uuidv4(), agentId, turnContext(agentId)?.turnNumber ?? null, filePath, JSON.stringify({ url }));
+    `).run(uuidv4(), agentId, turnStamp(agentId).turnNumber, filePath, JSON.stringify(link));
   } catch (err) {
-    logger.warn('queueLinkArtifact failed (backstop will not see this link)', {
+    logger.warn('queueLinkArtifact failed (backstop will not see this file)', {
       agentId, path: filePath, error: err instanceof Error ? err.message : String(err),
     }, agentId);
   }
 }
 
 /** This turn's undelivered link artifacts, marked delivered atomically. */
-export function drainTurnLinkArtifacts(agentId: string, turnNumber: number): Array<{ url: string; path: string | null }> {
+export function drainTurnLinkArtifacts(agentId: string, turnNumber: number): Array<{ url: string | null; size: number; path: string | null }> {
   try {
     const db = getDb();
     const rows = db.prepare(
@@ -191,15 +189,8 @@ export function drainTurnLinkArtifacts(agentId: string, turnNumber: number): Arr
     const mark = db.prepare("UPDATE turn_artifacts SET delivered_at = datetime('now'), updated_at = datetime('now') WHERE id = ?");
     const txn = db.transaction(() => { for (const r of rows) mark.run(r.id); });
     txn();
-    const out: Array<{ url: string; path: string | null }> = [];
-    for (const r of rows) {
-      if (!r.payload_json) continue;
-      try {
-        const p = JSON.parse(r.payload_json) as { url?: string };
-        if (p.url) out.push({ url: p.url, path: r.path });
-      } catch { /* skip a corrupt row */ }
-    }
-    return out;
+    const linkOf = (json: string | null): { url?: string; size?: number } => { try { return JSON.parse(json ?? '{}'); } catch { return {}; } };
+    return rows.map((r) => { const l = linkOf(r.payload_json); return { url: l.url ?? null, size: l.size ?? 0, path: r.path }; });
   } catch (err) {
     logger.warn('drainTurnLinkArtifacts failed (returning empty)', {
       agentId, error: err instanceof Error ? err.message : String(err),

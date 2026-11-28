@@ -22,9 +22,10 @@ export const THREAD = 'thread-relay-0001';
 /** A person asked by iMessage (`meta` adds to the request's inbound record); the agent asked the helper on `threads`,
  *  delegated it there and its turn ended, holding the request on the delegation. */
 export function delegatedTextRequest(meta: Record<string, unknown> = {}, threads: string[] = [THREAD]): void {
-  // The sender's own timer never fires and the clock stands still: each test drives the sender itself.
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
   freshReplyDb(runMigrations);
+  // The sender's timer never fires and the clock stands still from here, level with SQLite's: each test drives the sender.
+  vi.useRealTimers();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
   testDb().prepare("INSERT INTO agents (id, name, status, classification) VALUES (?, 'Helper', 'idle', 'standard')").run(HELPER);
   testDb().prepare("INSERT INTO conversations (id, agent_id, channel, provider, counterparty_id, created_at) VALUES (?, ?, 'imessage', 'imessage', ?, datetime('now'))")
     .run(CONV, AGENT, PERSON);
@@ -102,7 +103,7 @@ export async function passesRun(): Promise<void> {
 
 /** The helper's turn `n` took its request on `thread` (every thread when none) and ended as `exit` (null: still running). */
 export function served(exit: string | null = 'answered', n = 1, thread: string | null = null): void {
-  testDb().prepare(`INSERT INTO turns (agent_id, turn_number, started_at, ended_at, answered, exit_reason)
-    VALUES (?, ?, datetime('now', '-60 seconds'), CASE WHEN ? IS NULL THEN NULL ELSE datetime('now') END, 0, ?)`).run(HELPER, n, exit, exit);
+  testDb().prepare(`INSERT INTO turns (agent_id, turn_number, started_at, ended_at, answered, exit_reason, pickup_seq)
+    VALUES (?, ?, datetime('now', '-60 seconds'), CASE WHEN ? IS NULL THEN NULL ELSE datetime('now') END, 0, ?, (SELECT COALESCE(MAX(seq), 0) FROM messages))`).run(HELPER, n, exit, exit);
   testDb().prepare("UPDATE messages SET served_by_turn = ? WHERE agent_id = ? AND a2a_intent = 'QUESTION' AND (? IS NULL OR a2a_thread_id = ?)").run(n, HELPER, thread, thread);
 }

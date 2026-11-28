@@ -16,13 +16,13 @@
     "test": "npm run test -w packages/server && npm run test -w packages/dashboard",
     "test:server": "npm run test -w packages/server",
     "test:dashboard": "npm run test -w packages/dashboard",
-    "typecheck": "tsc --noEmit -p packages/shared/tsconfig.json && tsc --noEmit -p packages/server/tsconfig.json && tsc --noEmit -p packages/dashboard/tsconfig.json",
+    "typecheck": "tsc -b --force packages/shared && tsc --noEmit -p packages/server/tsconfig.json && tsc --noEmit -p packages/dashboard/tsconfig.json",
     "lint": "eslint packages/server/src --no-inline-config",
     "build:package": "bash deploy/build-package.sh",
     "release": "bash deploy/release.sh",
     "release:verify": "bash deploy/verify-release.sh",
     "gates": "npm run gates:block && npm run gates:report",
-    "gates:block": "node deploy/checks/run-gates.mjs blocking",
+    "gates:block": "node deploy/checks/run-gates.mjs blocking && node --test deploy/checks/__tests__/*.test.mjs",
     "gates:report": "node deploy/checks/run-gates.mjs report"
   },
   "devDependencies": {

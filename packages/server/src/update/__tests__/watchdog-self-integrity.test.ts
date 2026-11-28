@@ -1,23 +1,5 @@
-// ════════════════════════════════════════════════════════════════════════════
-// WATCHDOG SELF-INTEGRITY (M9) — SWEEP-F T5, SWEEP CORE-2 item 6.
-//
-// Three clauses of T5's "failing tests first" list live here. The D-F truth
-// table is next door in `update-cannot-brick.test.ts`.
-//
-//   1. `update-state.json` single-writer discipline — two-process RMW dies.
-//   2. async `'error'` events cannot kill the daemon.
-//   3. the alert dedup / recovery ledger is persisted — a restart loses no
-//      recovery message, and neither does an unreadable DB.
-//
-// ── WHY REAL CHILD PROCESSES ────────────────────────────────────────────────
-// Two of the three are PROCESS properties. A lost update between the platform
-// and the watchdog cannot be reproduced with two function calls in one event
-// loop, and "the daemon is still alive" is not a claim a mocked emitter can
-// make. So those clauses fork real `node`/`tsx` children against a scratch
-// HOME. No live restart of the real server is involved and nothing outside the
-// temp directory is touched — the plan's "fixture-driven" requirement, met
-// without pretending a single-process test proves a two-process property.
-// ════════════════════════════════════════════════════════════════════════════
+// Proves the watchdog keeps its own house in order: two processes sharing update-state.json
+// never lose an update, async errors do not kill it, alerts survive restarts, disk warns early.
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
@@ -39,17 +21,14 @@ function scratchHome(): string {
   return dir;
 }
 
-/** Write a child program. `.mts` so esbuild emits ESM (top-level await) wherever
- *  the file happens to live — the scratch HOME carries no package.json. */
+// Written as .mts so esbuild emits ESM: the scratch HOME carries no package.json.
 function childFile(source: string, at = home): string {
   const file = path.join(at, `child-${Math.random().toString(36).slice(2)}.mts`);
   fs.writeFileSync(file, source);
   return file;
 }
 
-/** Run a snippet in a REAL child process with HOME pointed at the fixture.
- *  `homeDir()` reads DOJO_HOME, which is what makes both modules
- *  resolve `~/.dojo/update-state.json` inside the scratch directory. */
+// Real child process with HOME/DOJO_HOME at the fixture, so homeDir() resolves inside it.
 function runInChild(source: string, opts: { home?: string } = {}): { status: number | null; stdout: string; stderr: string } {
   const at = opts.home ?? home;
   const r = spawnSync(TSX, [childFile(source, at)], {
@@ -61,8 +40,7 @@ function runInChild(source: string, opts: { home?: string } = {}): { status: num
   return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
 }
 
-/** Start a child and resolve when it exits. Used where the point is that two
- *  processes are genuinely in flight at the same time. */
+// Starts a child and resolves when it exits, for cases where two processes must overlap.
 function startChild(source: string): Promise<{ code: number | null; stdout: string; stderr: string }> {
   const child = spawn(TSX, [childFile(source)], {
     env: { ...process.env, HOME: home, DOJO_HOME: home }, cwd: REPO_ROOT, stdio: ['ignore', 'pipe', 'pipe'],
@@ -75,25 +53,7 @@ function startChild(source: string): Promise<{ code: number | null; stdout: stri
 
 const sleepSrc = 'const sleep = (ms) => new Promise(r => setTimeout(r, ms));';
 
-// ── t128 — THE INTERLEAVE IS A HANDSHAKE, NOT TWO SLEEPS ──
-//
-// The lost-update clause below staged its race with `sleep(900)` in one child and `sleep(400)` in
-// the other, so the platform's write would land inside the watchdog's read-then-write window. That
-// is a 2.25x ratio between two INDEPENDENT processes' schedulers: if the platform child is late —
-// and under a full suite it can be — the stale write finds the marker unchanged, the
-// compare-and-swap legitimately accepts it, and the clause reds while the product is correct. It is
-// the same family as the four that have already cost a gate-red each.
-//
-// The ordering the clause needs is causal and has THREE steps, not two — which the first cut of
-// this conversion got wrong and the repeat runs caught: the watchdog must READ FIRST, then the
-// platform writes, and only then does the watchdog attempt its stale write. A handshake that only
-// enforced "the platform wrote before the attempt" let the platform write BEFORE the read, so the
-// snapshot already carried the migration flag, the compare-and-swap found the file unchanged and
-// correctly ACCEPTED the write — the clause went red for the honest reason that the race it meant
-// to stage had not been staged.
-//
-// So the handshake runs both ways, over two sentinel files in the shared HOME. No clock decides
-// anything; each side waits for the other's fact to exist.
+// The children hand off over two sentinel files: each waits for the other's fact, no clock decides.
 const handshakeSrc = `
   const fsH = await import('node:fs');
   const pathH = await import('node:path');
@@ -117,27 +77,10 @@ beforeEach(() => {
 });
 afterEach(() => { fs.rmSync(home, { recursive: true, force: true }); });
 
-// ════════════════════════════════════════════════════════════════════════════
-// 1. SINGLE-WRITER DISCIPLINE
-//
-// The marker has TWO writer processes and that is not negotiable: the watchdog
-// must be able to write `rolled-back` on a box whose platform will not boot, so
-// "one process writes" is impossible by construction. What IS achievable, and
-// what this section holds, is that every read-modify-write is SERIALISED and a
-// write built on a stale read is REFUSED rather than applied.
-//
-// The lost update this pins is the brick itself. The watchdog reads the marker,
-// decides `rollback` (no migration ran), and writes `toRolledBack`. Between the
-// read and the write the platform's runner runs `markMigrationsRan()`.
-// The watchdog's write is built on the stale copy, so it ERASES the flag and the
-// record of the data copy, and the rollback puts the old build over data it
-// cannot read.
-// ════════════════════════════════════════════════════════════════════════════
-
+// Two processes share the marker: every read-modify-write is serialised and a stale-base write is refused.
 describe('watchdog self-integrity — update-state.json single-writer discipline', () => {
 
   it('DRIVEN, TWO REAL PROCESSES: a concurrent migration flag survives the watchdog\'s rollback write', async () => {
-    // The platform opens an episode and drives it to failing.
     const setup = runInChild(`
       const m = await import(${JSON.stringify(PLATFORM_MOD)});
       m.markPendingUpdate({ targetVersion: '3.1.18', previousVersion: '3.1.17', backupDir: '/tmp/b' });
@@ -151,9 +94,6 @@ describe('watchdog self-integrity — update-state.json single-writer discipline
     expect(opened.bootAttempts).toBe(3);
     expect(opened.migrationsRanDuringEpisode).toBe(false);
 
-    // Now run BOTH writers at once, for real. The watchdog reads FIRST, waits,
-    // and only then applies its transition; the platform stamps the migration
-    // inside that window. This is the lost update, staged.
     const watchdog = startChild(`
       ${sleepSrc}
       ${handshakeSrc}
@@ -193,8 +133,6 @@ describe('watchdog self-integrity — update-state.json single-writer discipline
 
     const after = JSON.parse(fs.readFileSync(statePath, 'utf-8'));
     expect(after.migrationsRanDuringEpisode, 'the platform stamped a migration mid-flight; erasing it loses the data copy').toBe(true);
-    // And because the transition re-decides on the FRESH marker inside the lock,
-    // the rollback keeps the record of the data copy rollback.sh puts back.
     expect(after.phase).toBe('rolled-back');
     expect(after.dataBackup).toBe('/tmp/dojo-pre-1-of-2.db');
     expect(after.rollbackCount).toBe(1);
@@ -218,9 +156,9 @@ describe('watchdog self-integrity — update-state.json single-writer discipline
     `);
     expect(r.status, r.stderr).toBe(0);
     const out = JSON.parse(r.stdout.trim().split('\n').pop()!);
-    expect(out.refused).toBe(false);          // the write did NOT happen
+    expect(out.refused).toBe(false);
     expect(out.advancedSeq).toBeGreaterThan(out.staleSeq);
-    expect(out.phase).toBe('booting-new');    // the advanced state survived
+    expect(out.phase).toBe('booting-new');
     expect(out.seq).toBe(out.advancedSeq);
   }, 60_000);
 
@@ -265,20 +203,7 @@ describe('watchdog self-integrity — update-state.json single-writer discipline
   }, 60_000);
 });
 
-// ════════════════════════════════════════════════════════════════════════════
-// 2. ASYNC 'error' EVENTS CANNOT KILL THE DAEMON
-//
-// Node throws an unhandled `'error'` event out of the event loop. There is no
-// try/catch that can reach it: `spawn()` returns synchronously and the failure
-// arrives on a later tick, so the `try { spawn(...) } catch {}` around every one
-// of these call sites catches nothing. An unhandled `'error'` on a ChildProcess
-// takes the whole process down — and the two sites that can raise one are
-// `spawnRollbackDetached` (raised WHILE a rollback is being performed) and the
-// emergency-restart fallback (raised while the platform is already down). The
-// watchdog dying at either moment is the last line of defense going out at the
-// exact moment it is the only thing left.
-// ════════════════════════════════════════════════════════════════════════════
-
+// An unhandled async 'error' event ends the process, so every spawn site must carry the net.
 describe('watchdog self-integrity — async errors cannot kill the daemon', () => {
 
   it('DRIVEN, REAL PROCESS: a real async spawn error does not kill a process carrying the net', () => {
@@ -295,8 +220,7 @@ describe('watchdog self-integrity — async errors cannot kill the daemon', () =
     expect(a.stdout, 'the process must still be running after the async error').toContain('ALIVE');
     expect(a.status).toBe(0);
 
-    // NEGATIVE CONTROL: the identical program WITHOUT the net dies, which is what
-    // the pre-fix watchdog was. If this arm ever passes, the clause above proves nothing.
+    // Negative control: the same program without the net must die, or the clause above proves nothing.
     const bare = `
       const { spawn } = await import('node:child_process');
       const child = spawn('/definitely/not/a/binary/at/all', []);
@@ -320,22 +244,7 @@ describe('watchdog self-integrity — async errors cannot kill the daemon', () =
   }, 60_000);
 });
 
-// ════════════════════════════════════════════════════════════════════════════
-// 3. THE ALERT DEDUP / RECOVERY LEDGER
-//
-// FA-W6 moved this ledger out of process memory and into a watchdog-owned JSON
-// file so a KeepAlive restart mid-incident does not re-alert an active issue or
-// lose a recovery. That part holds and is DRIVEN below rather than read.
-//
-// What did NOT hold: the ledger entry was retired BEFORE the recovery message
-// had anywhere to go. `markAlertResolved(k)` flips `active` to false and the
-// caller then asks for a recipient — so a recovery that lands while the platform
-// DB is unreadable (the FA-W2 case, and a very likely one right after an outage)
-// is dropped silently and can NEVER be re-sent, because the ledger now says the
-// alert was never active. The owner is left holding a "Dojo platform is DOWN"
-// text and no "it is back".
-// ════════════════════════════════════════════════════════════════════════════
-
+// The alert ledger is a file, so a restart neither re-sends an active alert nor loses a recovery.
 const LEDGER_MOD = path.join(REPO_ROOT, 'watchdog/src/alert-ledger.ts');
 
 describe('watchdog self-integrity — the alert dedup / recovery ledger', () => {
@@ -351,7 +260,7 @@ describe('watchdog self-integrity — the alert dedup / recovery ledger', () => 
     expect(first.status, first.stderr).toBe(0);
     expect(JSON.parse(first.stdout.trim())).toEqual({ first: true, second: false });
 
-    // A DIFFERENT process — the KeepAlive restart FA-W6 is named for.
+    // A second process reads it back, standing in for a restart.
     const second = runInChild(`
       const L = await import(${JSON.stringify(LEDGER_MOD)});
       const s = L.readState(${JSON.stringify(p)});
@@ -363,9 +272,9 @@ describe('watchdog self-integrity — the alert dedup / recovery ledger', () => 
     `);
     expect(second.status, second.stderr).toBe(0);
     expect(JSON.parse(second.stdout.trim())).toEqual({
-      resent: false,      // still active across the restart — no spam
-      recovered: true,    // the recovery survived the restart
-      twice: false,       // and fires exactly once
+      resent: false,
+      recovered: true,
+      twice: false,
     });
   }, 60_000);
 
@@ -404,40 +313,12 @@ describe('watchdog self-integrity — the alert dedup / recovery ledger', () => 
   }, 60_000);
 });
 
-// ════════════════════════════════════════════════════════════════════════════
-// 4. ONE QUESTION, ONE ANSWER: THE DISK FLOOR (SWEEP CORE-2 item 6, rider iii)
-//
-// Two thresholds answered "is there enough disk?" and did not know about each
-// other:
-//
-//   the watchdog        a FLAT 1 GB — alert the owner, on every 120 s cycle.
-//   the platform        `MIGRATION_BACKUP_FREE_DISK_MULTIPLE` x (db+wal+shm) —
-//                       refuse the pre-migration backup, and (CORE-2 item 3)
-//                       refuse the update before the first byte is downloaded.
-//
-// THE ORDERING IS ACCIDENTAL AND IT INVERTS. On the 198 MB body REVERT-REHEARSE
-// measured, the platform's threshold is 0.58 GB, so today the watchdog speaks
-// first and the ordering happens to be right. At a 600 MB database it is
-// 1.2 GB — ABOVE the watchdog's flat gigabyte — and the box silently loses the
-// ability to back up before a migration while the watchdog is still reporting
-// disk as fine. The owner learns about it from a refused update.
-//
-// They are ORDERED, not collapsed, because they answer genuinely different
-// questions: the watchdog asks "is this box in trouble" continuously; the
-// platform asks "can THIS operation complete". The law is the ordering itself —
-// THE WATCHDOG'S FLOOR IS NEVER BELOW THE LARGEST THRESHOLD THE PLATFORM'S OWN
-// OPERATIONS WILL REFUSE AT — so the warning always precedes the refusal.
-// ════════════════════════════════════════════════════════════════════════════
-
+// The watchdog's floor must never sit below the largest disk refusal the platform makes.
 const DISK_FLOOR_MOD = path.join(REPO_ROOT, 'watchdog/src/disk-floor.ts');
 
 describe('watchdog self-integrity — the disk floor is ordered against the platform\'s own refusals', () => {
   it('the multiple is hand-synced with the platform\'s, and this suite is what binds them', async () => {
-    // The watchdog cannot import the platform (check-watchdog-contract.mjs RULE 3),
-    // so this number is copied, exactly like the update-state contract. That gate's
-    // COPIES list cannot take a third file (it requires every copy to declare every
-    // member), so the binding lives HERE — in the release-gated unit suite — and is
-    // named as such rather than left to a comment.
+    // The watchdog cannot import the platform, so this suite is what binds the copied multiple.
     const { PLATFORM_BACKUP_FREE_DISK_MULTIPLE } = await import(/* @vite-ignore */ DISK_FLOOR_MOD);
     const { MIGRATION_BACKUP_FREE_DISK_MULTIPLE } = await import('../../db/migration-backup.js');
     expect(PLATFORM_BACKUP_FREE_DISK_MULTIPLE).toBe(MIGRATION_BACKUP_FREE_DISK_MULTIPLE);
@@ -447,14 +328,11 @@ describe('watchdog self-integrity — the disk floor is ordered against the plat
     const { diskFloorBytes, WATCHDOG_DISK_FLOOR_BYTES, PLATFORM_BACKUP_FREE_DISK_MULTIPLE } =
       await import(/* @vite-ignore */ DISK_FLOOR_MOD);
 
-    // A small database: the flat minimum binds, and the alarm is unchanged from
-    // the behaviour that has been shipping.
     const small = diskFloorBytes(198 * 1024 * 1024);
     expect(small.bytes).toBe(WATCHDOG_DISK_FLOOR_BYTES);
     expect(small.binding).toBe('floor');
 
-    // A large database: the backup need binds, and it is ABOVE the flat gigabyte —
-    // the inversion this rider exists to close.
+    // A large database: the backup need binds, above the flat minimum.
     const bigDb = 900 * 1024 * 1024;
     const big = diskFloorBytes(bigDb);
     expect(big.bytes).toBe(bigDb * PLATFORM_BACKUP_FREE_DISK_MULTIPLE);

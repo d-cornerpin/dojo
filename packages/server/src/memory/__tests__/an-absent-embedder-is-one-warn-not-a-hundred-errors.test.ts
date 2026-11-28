@@ -147,18 +147,6 @@ describe('an embedder that is not there', () => {
     expect((err as Error).message).toContain('HTTP 404');
   });
 
-  it('an OpenAI-compatible backend answering 404 is absent on the same terms', async () => {
-    h.db.current!.prepare("INSERT INTO config (key, value) VALUES ('embedding_config', ?)")
-      .run(JSON.stringify({ provider: 'openai', model: 'text-embedding-3-small', baseUrl: 'http://localhost:9999' }));
-    globalThis.fetch = vi.fn(respond('{"error":{"message":"The model does not exist"}}', 404)) as unknown as typeof fetch;
-
-    const { storeEmbedding } = await freshEmbeddings();
-    for (let i = 0; i < 5; i++) await storeEmbedding('summary', `oai-${i}`, null, CONTENT);
-
-    expect(h.calls.error).toHaveLength(0);
-    expect(h.calls.warn).toHaveLength(1);
-  });
-
   it('a daemon that never answers is absent too — one warn, no errors', async () => {
     const fetchStub = vi.fn(async () => { throw new TypeError('fetch failed'); });
     globalThis.fetch = fetchStub as unknown as typeof fetch;

@@ -12,9 +12,8 @@
 // operations") is per-install: an installed agent never receives template edits, so a fix
 // that lives only there reaches nobody who is already running.
 //
-// So the sentence is ENGINE-OWNED and rides `sys.tools`, which every agent gets on every
-// turn, and it is folded into `DEFAULT_SOUL_MD` as well so a fresh install carries it in its
-// own voice too. This suite is the STRUCTURAL half of the task and it is the hard one: the
+// So the sentence is ENGINE-OWNED and rides `sys.dojo-rules`, which every agent gets on every
+// turn. This suite is the STRUCTURAL half of the task and it is the hard one: the
 // sentence is IN the assembled prompt, for every tool surface, and it is the same bytes every
 // time (the cache tenet — a conduct rule that moved per turn would be a prefix break).
 //
@@ -99,8 +98,7 @@ beforeEach(() => {
   manifest.canSpawn = true;
 });
 
-import { generateToolsGuidance_v2 } from '../assembler.js';
-import { DEFAULT_SOUL_MD } from '../templates.js';
+import { renderDojoRules } from '../assembler.js';
 
 /** The registered re-blessing, byte for byte. THIS STRING IS THE PREFIX DELTA. */
 const CONDUCT_SENTENCE =
@@ -115,22 +113,22 @@ const SURFACES: Array<[string, ToolDefinition[]]> = [
   ['a tracker-holding worker', [tool('work_open'), tool('work_update'), tool('shell')]],
 ];
 
-describe('T23: the conduct sentence reaches every agent through sys.tools', () => {
+describe('T23: the conduct sentence reaches every agent through sys.dojo-rules', () => {
   for (const [label, tools] of SURFACES) {
     it(`${label} carries it`, () => {
       surface.tools = tools;
-      expect(generateToolsGuidance_v2('bot')).toContain(CONDUCT_SENTENCE);
+      expect(renderDojoRules('bot')).toContain(CONDUCT_SENTENCE);
     });
   }
 
   it('the primary carries it too — the surface is engine-owned, not per-install', () => {
     surface.tools = [tool('spawn_agent'), tool('imessage_send')];
-    expect(generateToolsGuidance_v2('primary')).toContain(CONDUCT_SENTENCE);
+    expect(renderDojoRules('primary')).toContain(CONDUCT_SENTENCE);
   });
 
   it('it is stated ONCE, not repeated per section', () => {
     surface.tools = [tool('send_to_agent'), tool('work_open'), tool('vault_search')];
-    const g = generateToolsGuidance_v2('bot');
+    const g = renderDojoRules('bot');
     expect(g.split(CONDUCT_SENTENCE).length - 1).toBe(1);
   });
 });
@@ -138,7 +136,7 @@ describe('T23: the conduct sentence reaches every agent through sys.tools', () =
 describe('T23: the cache tenet — the sentence is static prefix, never per-turn', () => {
   it('byte-identical across two assembles of the same agent', () => {
     surface.tools = [tool('send_to_agent')];
-    expect(generateToolsGuidance_v2('bot')).toBe(generateToolsGuidance_v2('bot'));
+    expect(renderDojoRules('bot')).toBe(renderDojoRules('bot'));
   });
 
   it('the BLOCK is the same bytes for every tool surface — nothing volatile rode in with it', () => {
@@ -151,32 +149,16 @@ describe('T23: the cache tenet — the sentence is static prefix, never per-turn
     };
     const blocks = SURFACES.map(([, tools]) => {
       surface.tools = tools;
-      return blockOf(generateToolsGuidance_v2('bot'));
+      return blockOf(renderDojoRules('bot'));
     });
     expect(new Set(blocks).size, 'one block, one set of bytes').toBe(1);
-  });
-});
-
-describe('T23: a fresh install carries the same rule in its own voice', () => {
-  it('DEFAULT_SOUL_MD states it', () => {
-    expect(DEFAULT_SOUL_MD).toContain(CONDUCT_SENTENCE);
-  });
-
-  it('CONTROL: the destructive-caution trait it sits beside is untouched', () => {
-    expect(DEFAULT_SOUL_MD).toContain('- You are cautious with destructive operations (deleting files, overwriting data).');
-  });
-
-  it('CONTROL: the spawn-capability line the T3 conditional keys on is byte-identical', () => {
-    // `applySpawnCapabilityTruth` finds this line by its exact text; templates.ts says so in
-    // its own header. A soul edit that moved it would disarm that conditional silently.
-    expect(DEFAULT_SOUL_MD).toContain('- You can manage sub-agents for specialized tasks.');
   });
 });
 
 describe('T23: OR2 — this steers the AGENT and composes nothing for the user', () => {
   it('the sentence is addressed to the agent, and names no engine-authored user text', () => {
     surface.tools = [tool('send_to_agent')];
-    const g = generateToolsGuidance_v2('bot');
+    const g = renderDojoRules('bot');
     const start = g.indexOf('## Acting On An Approval');
     const block = g.slice(start, start + 600);
     // No quoted line for the agent to emit verbatim, and no instruction to relay engine words.

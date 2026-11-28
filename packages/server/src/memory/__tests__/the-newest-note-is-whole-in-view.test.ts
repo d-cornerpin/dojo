@@ -23,8 +23,10 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: 
 vi.mock('../../tools/tool-docs.js', () => ({ measureAgentToolPayloadTokens: async () => 1000 }));
 vi.mock('../../vault/archive.js', () => ({ archiveMessagesBeforeCompaction: vi.fn(() => 'archive-1'), isDreamerIgnored: vi.fn(() => false), getArchiveHighWaterMark: vi.fn(() => null) }));
 /** The writer: always writes the most it may (1.5 × its target), ending in a marker. */
-vi.mock('../../agent/model.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../agent/model.js')>()),
+vi.mock('../../agent/model.js', () => ({
+  getContextWindow: (id: string) => (id === 'writer-1m' ? 1_000_000 : WINDOW),
+  getModelOutputCap: () => 16_384,
+  getProviderCeilingTokens: () => null,
   callModel: async (p: { utilityTargetTokens?: number }) => {
     const end = ' END-OF-NEWEST-LEAF';
     const chars = Math.ceil((p.utilityTargetTokens ?? 100) * 1.5) * 4 - end.length - 8;
@@ -32,7 +34,6 @@ vi.mock('../../agent/model.js', async (importOriginal) => ({
   },
 }));
 
-// Imported FIRST: a module first loaded while the model mock's factory runs would bind the unmocked call.
 import { runLeafCompaction } from '../compaction.js';
 import { runMigrations } from '../../db/migrations.js';
 import { insertMessage } from '../message-store.js';

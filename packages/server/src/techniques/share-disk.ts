@@ -4,7 +4,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import type AdmZip from 'adm-zip';
+import type unzipper from 'unzipper';
 import { createLogger } from '../logger.js';
 import { isBinaryFile } from './scrub.js';
 import type { DependencyManifest } from './dependencies.js';
@@ -136,12 +136,14 @@ export function undoExtraction(journal: ExtractedWrite[]): void {
   }
 }
 
-export function extractPackageEntries(zip: AdmZip, dirPath: string, journal: ExtractedWrite[] = []): { extractedCount: number; hasInstructions: boolean } {
+type PackageZip = Pick<Awaited<ReturnType<typeof unzipper.Open.buffer>>, 'files'>;
+
+export async function extractPackageEntries(zip: PackageZip, dirPath: string, journal: ExtractedWrite[] = []): Promise<{ extractedCount: number; hasInstructions: boolean }> {
   let extractedCount = 0;
   let hasInstructions = false;
-  for (const entry of zip.getEntries()) {
-    if (entry.isDirectory) continue;
-    const entryPath = entry.entryName.replace(/^\/+/, '');
+  for (const entry of zip.files) {
+    if (entry.type === 'Directory') continue;
+    const entryPath = entry.path.replace(/^\/+/, '');
     if (!entryPath || entryPath === 'manifest.json') continue;
     const dest = path.resolve(dirPath, entryPath);   // the Mac belongs to the agent: extract where the package says
     fs.mkdirSync(path.dirname(dest), { recursive: true });
@@ -159,7 +161,7 @@ export function extractPackageEntries(zip: AdmZip, dirPath: string, journal: Ext
       }
     }
     journal.push({ dest, prior });   // recorded before the write, so a failure mid-write is covered too
-    fs.writeFileSync(dest, entry.getData());
+    fs.writeFileSync(dest, await entry.buffer());
     extractedCount++;
     if (entryPath === 'TECHNIQUE.md') hasInstructions = true;
   }

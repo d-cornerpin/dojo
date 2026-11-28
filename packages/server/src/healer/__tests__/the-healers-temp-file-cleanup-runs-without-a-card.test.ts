@@ -7,7 +7,7 @@ import path from 'node:path';
 
 vi.mock('../../gateway/ws.js', () => ({ broadcast: vi.fn(), stampPersistedRow: (e: unknown) => e }));
 
-import { evaluateScratchZoneAutoApprove } from '../approval-routing.js';
+import { evaluateScratchZoneAutoApprove } from '../scratch-zone.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'healer-scratch-'));
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));

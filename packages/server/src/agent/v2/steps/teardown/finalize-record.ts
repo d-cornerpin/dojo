@@ -10,6 +10,7 @@ import { assembledContextAsks, recordEngineEventDeliveryFailure } from '../../co
 import { serveLater } from '../../serve-later.js';
 import { handBackCauseOf } from '../../../../work/exit-attribution.js';
 import { inboundAsksNothing } from '../../classifiers/inbound-routing.js';
+import { silenceIsAnAnswer } from '../../forced-reply.js';
 import {
   pauseDriveWorkWaitingOnOwner, stillClaimedWork, terminalDeliveryForTurn,
 } from '../../answered-edge.js';
@@ -26,7 +27,7 @@ export async function finalizeTurnRecord(
   ctx: TeardownContext,
 ): Promise<void> {
   const {
-    agentId, turnCtx, turnNumber, chosenConvKey, chosenConversationId, lastAssembledAtIso,
+    agentId, turnCtx, turnNumber, chosenConvKey, chosenConversationId,
     terminalAnswerRowId, triggerWorkId, claimedEngineEvent,
     toolPhaseEndedByRepeats, counterparty, isA2ATurn, isEngineTurn, turnStartedAt,
     db,
@@ -84,7 +85,7 @@ export async function finalizeTurnRecord(
       parkedTask: turnParkedTheJob(agentId) ? turnCtx.jobParked : null, jobTurn: turnCtx.servedJob !== null,
       // The required call returned (a throw or a Stop leaves it pending), nothing cut the turn after it, no answer.
       forcedEmpty: turnCtx.forcedReplySpent && !turnCtx.forceReplyPending && state.engineCutExit === null && !answerRow,
-      peerBox: ctx.counterpartyIsAgentSender,
+      silenceAllowed: silenceIsAnAnswer(turnCtx, ctx.counterpartyIsAgentSender), peerBox: ctx.counterpartyIsAgentSender,
     };
     const cause = handBackCauseOf(exitReason, turnEnd);
     // A job turn the engine cut: a job that moved resumes at the provider's reset or in a minute, as does one whose
@@ -98,8 +99,8 @@ export async function finalizeTurnRecord(
     // Settle every ask this turn claimed or assembled (work/ask-settlement.ts). Must precede the answer
     // stamp below, which keys on the served_by_turn the settlement writes.
     try {
-      const assembled = (chosenConvKey && chosenConversationId && lastAssembledAtIso)
-        ? assembledContextAsks(agentId, chosenConvKey, lastAssembledAtIso)
+      const assembled = (chosenConvKey && chosenConversationId && state.lastResponse)
+        ? assembledContextAsks(agentId, chosenConvKey, turnCtx.pickupSeq ?? 0)
         : [];
       const askedNothing = triggerWorkId && await inboundAsksNothing(turnCtx) ? triggerWorkId : null;
       settleAsksAtTurnFinalize({ agentId, turnNumber, assembled, askedNothing, ...turnEnd });
@@ -126,7 +127,7 @@ export async function finalizeTurnRecord(
         const { rowid } = claimedEngineEvent;
         if (exitReason === 'stop') {
           sweepByRowid({ rowid, agentId });
-        } else if ((turnCtx.abortHandBack || cause === 'cut') && state.nonIdempotentCallsThisTurn === 0
+        } else if ((turnCtx.abortHandBack || cause === 'cut' || cause === 'wait') && state.nonIdempotentCallsThisTurn === 0
             && releaseEngineEventByRowid({ rowid, agentId, turnNumber: claimedEngineEvent.turnNumber }) > 0) {
           if (cause === 'wait') serveLater({ kind: 'row', agentId, rowid }, turnCtx.retryAt, 'the provider asked to wait; the event is served at its reset');
           else recordEngineEventDeliveryFailure(agentId, rowid, turnCtx.retryAt);
@@ -168,12 +169,10 @@ export async function finalizeTurnRecord(
     }
     // Audit: an ack owed and never delivered, logged plus a marker on the trigger ask. Gated on a tool
     // having started (the start-ack's own work condition), or every quick chat reply would count.
-    if ((turnCtx.startAckSteerRequested || turnCtx.startAckSteerArmedThisTurn)
-        && !turnCtx.engineStartAckDeliveredThisTurn && turnCtx.anyToolStartedThisTurn) {
-      const owedVia = turnCtx.startAckSteerArmedThisTurn ? 'steer-armed' : 'threshold-owed';
+    if (turnCtx.startAckSteerRequested && !turnCtx.engineStartAckDeliveredThisTurn && turnCtx.anyToolStartedThisTurn) {
       const channel = counterparty.kind === 'user' ? counterparty.channel : null;
       logger.warn('v2: the turn ended owing this person an acknowledgment and never delivered one — they waited and heard nothing from the agent until (if ever) the answer', {
-        agentId, turnNumber, owedVia, channel, exitReason,
+        agentId, turnNumber, channel, exitReason,
         answered: answerRow !== undefined, steersInjected: turnCtx.startAckSteersInjected,
         askId: triggerWorkId,
       }, agentId);
@@ -181,7 +180,7 @@ export async function finalizeTurnRecord(
         try {
           appendWorkEvent(triggerWorkId, 'audit', 'start-ack', {
             marker: 'start_ack_owed_undelivered',
-            turn_number: turnNumber, owed_via: owedVia, channel,
+            turn_number: turnNumber, channel,
             exit_reason: exitReason, answered: answerRow !== undefined,
             steers_injected: turnCtx.startAckSteersInjected,
             reason: 'the start-ack threshold passed with nothing heard, and the turn ended '

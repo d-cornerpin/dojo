@@ -6,7 +6,7 @@
 import { evaluateRules, type Grant } from './grants.js';
 import { allow, deny, type Verdict } from './types.js';
 
-export type { Verdict, BrokerEffect, VerdictBasis } from './types.js';
+export type { Verdict, BrokerEffect } from './types.js';
 export type { Grant, GrantRule, GrantEffectKind, GrantMode } from './grants.js';
 export { grantFor, grantForManifest, syncGrantRules, projectManifestToRules } from './grants.js';
 export {
@@ -31,7 +31,7 @@ export {
 export function authorizeSpawn(grant: Grant): Verdict {
   const verdict = evaluateRules(grant, 'spawn', () => true);
   if (verdict.decided && verdict.allowed) return allow(verdict.pattern);
-  return deny('ladder-parity', 'no-spawn-grant', 'Agent spawning is not permitted: a helper starts without it. The main agent grants it with permissions { "can_spawn_agents": true } on spawn_agent or update_agent');
+  return deny('no-spawn-grant', 'Agent spawning is not permitted: a helper starts without it. The main agent grants it with permissions { "can_spawn_agents": true } on spawn_agent or update_agent');
 }
 
 /** `system_control`, as grant rows: a manifest may name the category, the tool, or `'*'`,
@@ -40,7 +40,7 @@ export function authorizeSystemControl(grant: Grant, category: string, toolName:
   const verdict = evaluateRules(grant, 'system_control', (pattern) =>
     pattern === '*' || pattern === category || pattern === toolName);
   if (verdict.decided && verdict.allowed) return allow(verdict.pattern);
-  return deny('ladder-parity', 'no-system-control-grant', `system_control permission required: ${category}`);
+  return deny('no-system-control-grant', `system_control permission required: ${category}`);
 }
 
 /** THE SYSTEM-CONTROL CLASSES, declared rather than inferred from a string compare:

@@ -31,7 +31,6 @@ import {
   forgetHandedCredentialValues,
   redactHandedCredentials,
   REDACTED_CREDENTIAL,
-  CREDENTIAL_STALE_PLACEHOLDER,
 } from '../secret-values.js';
 
 import {
@@ -73,18 +72,6 @@ describe('what the engine writes, the renderer recognises — driven through the
     expect(JSON.stringify(segments)).not.toContain(SECRET);
   });
 
-  it('TWO different values in one message become two chips with different handles', () => {
-    const other = 'correct-horse-battery-staple';
-    noteHandedCredentialValues(AGENT, [SECRET, other]);
-    const redacted = redactHandedCredentials(AGENT, `first ${SECRET} then ${other}`);
-
-    const chips = splitCredentialPlaceholders(redacted)
-      .filter((s): s is { kind: 'credential'; tag: string | null } => s.kind === 'credential');
-    expect(chips.length, 'two hidden values, two chips').toBe(2);
-    expect(chips[0].tag, 'a tagged placeholder carries its handle').toBeTruthy();
-    expect(chips[1].tag).toBeTruthy();
-    expect(chips[0].tag, 'different values get different handles').not.toBe(chips[1].tag);
-  });
 
   it('the BARE form (a declared field, no handle) is a chip too, with no handle', () => {
     const segments = splitCredentialPlaceholders(`stored: ${REDACTED_CREDENTIAL}`);
@@ -124,12 +111,6 @@ describe('the rule refuses what the engine would never write', () => {
     }
   });
 
-  it('leaves the STALE placeholder as the English sentence it was designed to be', () => {
-    // Its own header says naming the fetch tool is the point; substituting it would remove
-    // information. It is deliberately NOT part of this change.
-    expect(hasCredentialPlaceholder(CREDENTIAL_STALE_PLACEHOLDER)).toBe(false);
-    expect(textOf(CREDENTIAL_STALE_PLACEHOLDER)).toBe(CREDENTIAL_STALE_PLACEHOLDER);
-  });
 });
 
 describe('the renderer actually uses the rule — the token can no longer reach the page', () => {

@@ -6,12 +6,8 @@ import { HELD_CONSENT_EXPIRY_NOTE_TEXT } from '../agent/engine-lines.js';
 import { primaryReady } from '../agent/primary-ready.js';
 import fs from 'node:fs';
 import { CHARS_PER_TOKEN } from '../memory/budget.js'; // shared token-estimate constant
-import { HEALER_WORKING_STUCK_MINUTES } from '../agent/stuck-thresholds.js';
 // The Healer's status writes go through the one status writer.
 import { writeAgentStatus } from '../agent/agent-status.js';
-// The activeRuns concurrency guard, as recoverStuckAgents applies it in agent/runtime.ts. shared-state.ts is a
-// leaf module (imports only the logger), so this import cannot form a cycle.
-import { activeRuns } from '../agent/shared-state.js';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +18,7 @@ import { insertMessageIfAbsent } from '../memory/message-store.js';
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
 import { compileDiagnosticReport } from './diagnostic.js';
+import type { DiagnosticItem } from './item-cap.js';
 import { runAutoFixes } from './auto-fix.js';
 import { postAgentNotice } from '../agent/agent-notice.js';
 import { getAgentRuntime } from '../agent/runtime.js';
@@ -40,6 +37,7 @@ import { homeDir } from '../home.js';
 import { serviceAgentModelId } from '../agent/main-model-floor.js';
 import { nextDailyRunDelayMs } from '../config/clock-time.js';
 import { ownerConditionsOnHealerSeen } from './owner-notices.js';
+import { healerRepairs } from './healer-mode.js';
 import { ownerMailboxes } from '../services/owner-mailboxes.js';
 
 const logger = createLogger('healer-agent');
@@ -149,7 +147,6 @@ export function getHealerConfig(): {
   const db = getDb();
   const modelRow = db.prepare("SELECT value FROM config WHERE key = 'healer_model_id'").get() as { value: string } | undefined;
   const timeRow = db.prepare("SELECT value FROM config WHERE key = 'healer_time'").get() as { value: string } | undefined;
-  const modeRow = db.prepare("SELECT value FROM config WHERE key = 'healer_mode'").get() as { value: string } | undefined;
 
   // Provider-isolation check: resolve each model to its provider name.
   let primaryProviderName: string | null = null;
@@ -184,7 +181,7 @@ export function getHealerConfig(): {
   return {
     modelId: modelRow?.value ?? null,
     healerTime: timeRow?.value ?? '04:00',
-    healerMode: (modeRow?.value as HealerMode | undefined) ?? 'active',
+    healerMode: healerRepairs() ? 'active' : 'monitor',
     providerSharedWithPrimary,
     primaryProviderName,
     healerProviderName,
@@ -226,62 +223,17 @@ const HEALER_PERMISSIONS = JSON.stringify({
 });
 
 // ── Healer self-watchdog ──
-// Bypasses onAgentInjured's self-skip (the Healer cannot heal itself) and applies the Tier 1 auto-fix logic to
-// the Healer directly every 5 minutes: error, paused or working too long resets it to idle. No LLM cost.
+// Every 5 minutes it ends the owner's card on a Healer that is back. A stale `working` row is the runtime sweep's,
+// its error goes through the one 30-minute rule (auto-fix.ts fixErrorAgent), and no clock resets a pause. No LLM cost.
 
 const HEALER_WATCHDOG_INTERVAL_MS = 5 * 60 * 1000;
-// From the one stuck-threshold table, which explains why it differs from the engine reaper's 75 minutes.
 let healerWatchdogTimer: ReturnType<typeof setInterval> | null = null;
 
 export function runHealerSelfWatchdog(): void {
   try {
     if (!isSetupCompleted()) return;
-    const db = getDb();
-    const healerId = getHealerAgentId();
-    const row = db
-      .prepare('SELECT id, name, status, updated_at, last_error FROM agents WHERE id = ?')
-      .get(healerId) as { id: string; name: string; status: string; updated_at: string; last_error: string | null } | undefined;
+    const row = getDb().prepare('SELECT status FROM agents WHERE id = ?').get(getHealerAgentId()) as { status: string } | undefined;
     ownerConditionsOnHealerSeen(row?.status ?? null); // back, or healthy, ends the owner's card
-    if (!row) return; // Healer doesn't exist yet; ensureHealerAgentRunning will create it
-
-    let shouldReset = false;
-    let reason = '';
-
-    if (row.status === 'error') {
-      shouldReset = true;
-      reason = 'in error status';
-    } else if (row.status === 'paused' && !/^\[(?:budget_stop|no_model_fits)\]/.test(row.last_error ?? '')) {   // a parked Healer is not reset by a clock
-      shouldReset = true;
-      reason = 'in paused status';
-    } else if (row.status === 'working') {
-      const updatedMs = new Date(row.updated_at.replace(' ', 'T') + 'Z').getTime();
-      if (Date.now() - updatedMs > HEALER_WORKING_STUCK_MINUTES * 60 * 1000) {
-        // Never reap a run THIS process knows is live: resetting the row under a running cycle lets a new wake
-        // start a SECOND concurrent cycle. A stale row that is still an active run means the cycle is wedged
-        // here, so leave it to recoverStuckAgents.
-        if (activeRuns.has(healerId)) {
-          logger.warn('Healer self-watchdog: row is stale but run is live in-process, not resetting', {
-            healerId, healerName: row.name,
-          });
-        } else {
-          shouldReset = true;
-          reason = `stuck in working status for >${HEALER_WORKING_STUCK_MINUTES} min`;
-        }
-      }
-    }
-
-    if (shouldReset) {
-      writeAgentStatus(healerId, 'idle');
-      broadcast({ type: 'agent:status', agentId: healerId, status: 'idle' });
-      logger.warn('Healer self-watchdog reset Healer to idle', {
-        healerId, healerName: row.name, prevStatus: row.status, reason,
-      });
-      // Also clear the Healer's per-agent backoff state (defensive: normally unset, since the Healer's
-      // onAgentInjured short-circuits).
-      import('./injury-recovery.js').then((m) => {
-        try { m.onAgentRecovered(healerId); } catch { /* */ }
-      }).catch(() => { /* best effort */ });
-    }
   } catch (err) {
     logger.error('Healer self-watchdog failed', {
       error: err instanceof Error ? err.message : String(err),
@@ -373,6 +325,10 @@ export function ensureHealerAgentRunning(): void {
 }
 
 // ── Run Healing Cycle ──
+
+const issueKey = (i: DiagnosticItem): string => `${i.code}\0${i.agentId ?? ''}`;
+/** The warnings the Healer was woken for that still stand; a warning outside it (new, or back after clearing) wakes it. */
+let wokenFor = new Set<string>();
 
 export async function runHealingCycle(): Promise<{ diagnosticId: string; autoFixCount: number; llmTriggered: boolean }> {
   logger.info('Starting healing cycle');
@@ -481,27 +437,21 @@ export async function runHealingCycle(): Promise<{ diagnosticId: string; autoFix
 
   // Step 3: Run auto-fixes (Tier 1), no LLM needed
   let autoFixCount = 0;
-  if (config.healerMode === 'active') {
+  if (healerRepairs()) {
     const autoResult = runAutoFixes(report.id, report.items);
     autoFixCount = autoResult.fixCount;
   }
 
-  // Step 3: wake the permanent Healer when warnings/critical items remain OR approved-but-unapplied proposals
-  // wait (an approval with no new issue must still get executed).
-  const remainingIssues = report.items.filter(i => i.severity !== 'info');
+  // Step 3: wake the permanent Healer for a warning or critical item it was not yet woken for, OR when
+  // approved-but-unapplied proposals wait (an approval with no new issue must still get executed).
+  const standing = new Set(report.items.filter(i => i.severity !== 'info').map(issueKey));
+  wokenFor = new Set([...wokenFor].filter((k) => standing.has(k)));
+  const remainingIssues = report.items.filter(i => i.severity !== 'info' && !wokenFor.has(issueKey(i)));
   // Only proposals still under the re-wake cap (MAX_APPROVAL_REWAKES) can trigger a wake; a stuck one no longer counts.
-  const pendingApprovals = (() => {
-    try {
-      const row = getDb()
-        .prepare(`SELECT COUNT(*) AS cnt FROM healer_proposals
-                  WHERE status = 'approved' AND applied_at IS NULL AND rewake_count < ?`)
-        .get(MAX_APPROVAL_REWAKES) as { cnt: number };
-      return row.cnt;
-    } catch { return 0; }
-  })();
+  const pendingApprovals = (() => { try { return approvedProposals().length; } catch { return 0; } })();
   let llmTriggered = false;
 
-  if (config.healerMode === 'active' && (remainingIssues.length > 0 || pendingApprovals > 0)) {
+  if (healerRepairs() && (remainingIssues.length > 0 || pendingApprovals > 0)) {
     try {
       const db = getDb();
       const healerId = getHealerAgentId();
@@ -581,6 +531,7 @@ export async function runHealingCycle(): Promise<{ diagnosticId: string; autoFix
 
         logger.info('Healer agent woken for cycle', { healerId });
         llmTriggered = true;
+        wokenFor = standing;
 
         // Count this re-presentation of each approved-but-unapplied proposal. At the cap the `rewake_count < ?`
         // filters stop re-waking it and the primary agent is told ONCE the fix is stuck (`next` reaches the cap
@@ -857,22 +808,18 @@ export function archiveHealerLog(): string | null {
   }
 }
 
-/** Approved, unapplied proposals under the re-wake cap; a token-bearing one is re-run by the Healer from its exact call, never from the owner's sentence. */
+/** Approved, unapplied fixes written in words, under the re-wake cap; a stored call is run by the Dojo at approval. */
 export function approvedProposals() {
   return getDb().prepare(`
-    SELECT id, title, proposed_fix, rewake_count, approval_token, approval_signature, approval_args_json FROM healer_proposals
-    WHERE status = 'approved' AND applied_at IS NULL AND rewake_count < ?
-  `).all(MAX_APPROVAL_REWAKES) as Array<{ id: string; title: string; proposed_fix: string; rewake_count: number; approval_token: string | null; approval_signature: string | null; approval_args_json: string | null }>;
+    SELECT id, title, proposed_fix, rewake_count FROM healer_proposals
+    WHERE status = 'approved' AND applied_at IS NULL AND approval_args_json IS NULL AND rewake_count < ?
+  `).all(MAX_APPROVAL_REWAKES) as Array<{ id: string; title: string; proposed_fix: string; rewake_count: number }>;
 }
 
 export function approvedProposalsSection(approved: ReturnType<typeof approvedProposals>): string {
   if (approved.length === 0) return '';
   return '\n\n═══ APPROVED PROPOSALS, execute these, then call healer_mark_applied(proposal_id) ═══\n' +
-    approved.map((p) =>
-      p.approval_token
-        ? `[ID: ${p.id.slice(0, 8)}] ${p.title}\n   The owner approved this sensitive action. Re-run this exact tool call now to carry it out: tool ${p.approval_signature?.split(':')[0] ?? 'unknown'}, arguments ${p.approval_args_json ?? p.proposed_fix}`
-        : `[ID: ${p.id.slice(0, 8)}] ${p.title}\n   Fix: ${p.proposed_fix}`
-    ).join('\n') +
+    approved.map((p) => `[ID: ${p.id.slice(0, 8)}] ${p.title}\n   Fix: ${p.proposed_fix}`).join('\n') +
     '\n═══ END APPROVED ═══';
 }
 

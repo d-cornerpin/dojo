@@ -94,14 +94,14 @@ describe('rollback with newer data restores the pre-update copy', () => {
 
   it('a stop half-way through copying the data back leaves the newer data whole, and says nothing changed', () => {
     box(ahead);
-    term('cp', `case "$2" in */dojo-pre-*) case "$last" in */data/dojo.db) true;; *) false;; esac;; *) false;; esac`);
+    term('cp', `case "$2" in */dojo-pre-*) case "$last" in */data/dojo.db.placing) true;; *) false;; esac;; *) false;; esac`);
     runRollbackSh(b, ['--auto']);
     expect(whole(live())).toBe(true);
     expect(whichDb(live())).toBe('newer');
     expect(result()).toMatch(/^unchanged\t.*stopped before it finished\. Nothing was changed/);
   });
 
-  it('a stop that also cuts the copy putting the newer data back is reported as data that cannot be read', () => {
+  it('a stop that also cuts the copy putting the newer data back still leaves the newer data whole', () => {
     box(ahead);
     fs.writeFileSync(path.join(b.bin, 'cp'), [
       '#!/bin/sh', 'for last; do :; done',
@@ -109,10 +109,10 @@ describe('rollback with newer data restores the pre-update copy', () => {
       '  */dojo-replaced-*) head -c 512 "$2" > "$last"; exit 1;; esac', 'exec /bin/cp "$@"',
     ].join('\n') + '\n', { mode: 0o755 });
     runRollbackSh(b, ['--auto']);
-    expect(whole(live())).toBe(false);
+    expect(whole(live())).toBe(true);
+    expect(whichDb(live())).toBe('newer');
     expect(setAside().map((f) => whichDb(path.join(b.dojo, 'data', 'backups', f)))).toEqual(['newer']);
-    expect(result()).toMatch(/^failed\t.*your data could not be read.*dojo-replaced-<date>\.db.*Please get help/);
-    expect(result()).not.toMatch(/Nothing was changed/);
+    expect(result()).toMatch(/^unchanged\t.*stopped before it finished\. Nothing was changed/);
   });
 
   it('a stop to restore-db.sh alone after its copy finished reports the data that is in place', () => {

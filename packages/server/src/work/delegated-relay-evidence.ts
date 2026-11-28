@@ -9,6 +9,7 @@
 
 import { getDb } from '../db/connection.js';
 import { appendWorkEvent, askIdForMessage } from './store.js';
+import { newestMessageSeq } from '../memory/store.js';
 import { CHANNEL_MATCHES } from './ask-settlement.js';
 
 export const OWED_ASK_SHOWN_MARKER = 'owed_ask_shown_to_model';
@@ -97,7 +98,7 @@ export function relayThatAnsweredOwedAsk(
 export function recordOwedAskShown(_agentId: string, owedMessageIds: readonly string[], turnNumber: number): void {
   const db = getDb();
   // The newest row anywhere: the model's own send lands on the peer's side of the table.
-  const mark = (db.prepare('SELECT COALESCE(MAX(seq), 0) AS r FROM messages').get() as { r: number }).r;
+  const mark = newestMessageSeq() ?? 0;
   for (const messageId of owedMessageIds) {
     const workId = askIdForMessage(messageId);
     if (!db.prepare('SELECT 1 FROM work WHERE id = ?').get(workId)) continue;

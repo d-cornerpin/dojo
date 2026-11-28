@@ -54,7 +54,7 @@ function applySchema(db: Database.Database): void {
   createWorkTable(db);
   db.exec(`
     CREATE TABLE IF NOT EXISTS agents (
-      id TEXT PRIMARY KEY, name TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'idle'
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'idle', parent_agent TEXT
     );
     CREATE TABLE IF NOT EXISTS healer_actions (
       id TEXT PRIMARY KEY, diagnostic_id TEXT, category TEXT, description TEXT,
@@ -265,7 +265,7 @@ describe('C4 his safety constraints', () => {
     }
   });
 
-  it('never touches task-level data — the dangling task is REPORTED, not reassigned or closed', async () => {
+  it('never touches task-level data: the dangling task is REPORTED, not reassigned or closed', async () => {
     const { runVersionGapReconcile } = await import('../version-gap-reconcile.js');
     const db = mockDb.current!;
     seedProject(db, 'p-ghost-assignee', ['in_progress'], { agentId: 'ghost' });
@@ -378,31 +378,5 @@ describe('C6b the owner hears ONE plain line, through the agent', () => {
     seedProject(mockDb.current!, 'p-healthy', ['in_progress']);
     await runVersionGapReconcile();
     expect(notices.length).toBe(0);
-  });
-});
-
-describe('C7 the healer and this pass do not hold two copies of one predicate', () => {
-
-  // ════════════════════════════════════════════════════════════════════════════════════
-  // ⚠ t129 — THE RULING'S OWN CLAUSE: the diagnostic and the auto-fix select the SAME row
-  //          set, so a row the auto-fix has just fixed cannot still be flagged critical.
-  // ════════════════════════════════════════════════════════════════════════════════════
-  it('⚠ a row the auto-fix has fixed is no longer raised by the diagnostic', async () => {
-    const { runAutoFixes } = await import('../../healer/auto-fix.js');
-    const { ORPHANED_TASK_JOIN, ORPHANED_TASK_WHERE } = await import('../version-gap-reconcile.js');
-    const db = mockDb.current!;
-    seedTrackerTask(db, { id: 'orphan-0001', title: 'left behind', status: 'in_progress', agentId: 'ghost' });
-
-    /** The diagnostic's own row set, read through the shared definition. */
-    const flagged = (): string[] => (db.prepare(
-      `SELECT t.id AS id FROM work t ${ORPHANED_TASK_JOIN('t', 'a')} WHERE ${ORPHANED_TASK_WHERE('t', 'a')}`,
-    ).all() as Array<{ id: string }>).map((r) => r.id);
-
-    expect(flagged(), 'the orphan is flagged before the fix').toEqual(['orphan-0001']);
-    const r = runAutoFixes('diag-conformance', [
-      { code: 'ORPHANED_TASK', severity: 'critical', message: '', detail: '' } as never,
-    ]);
-    expect(r.fixCount, 'the auto-fix acted').toBe(1);
-    expect(flagged(), 'and the diagnostic no longer raises the row it just fixed').toEqual([]);
   });
 });

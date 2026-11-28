@@ -43,6 +43,13 @@ export function conversationIdentityOf(
   };
 }
 
+/** The channel conversation `id` belongs to; null when there is no such row or it cannot be read. */
+export function channelOfConversation(id: string | null | undefined): string | null {
+  try {
+    return id ? (getDb().prepare('SELECT channel FROM conversations WHERE id = ?').get(id) as { channel: string } | undefined)?.channel ?? null : null;
+  } catch { return null; }
+}
+
 export function resolveOrCreateConversation(agentId: string, ident: ConversationIdentity): string | null {
   try {
     const db = getDb();

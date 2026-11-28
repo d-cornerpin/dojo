@@ -6,6 +6,7 @@ import { getDb } from '../../../../db/connection.js';
 import { AgentError } from '../../../errors.js';
 import { agentTurnWindow } from '../../../../router/router-window.js';
 import { stampConversationIdByRowid } from '../../../../memory/message-store.js';
+import { newestMessageSeq } from '../../../../memory/store.js';
 import { resolveOrCreateConversation } from '../../../../memory/conversations.js';
 import { withUnit } from '../../../../db/unit.js';
 import { claimAsk, isStateConflict } from '../../../../work/store.js';
@@ -49,7 +50,7 @@ export function runTurnTrigger(
 ): PreflightOutcome<TurnTriggerOutputs> {
   const { agentId, setAgentStatus, startStatusHeartbeat } = ctx;
   const db = getDb();
-  turnCtx.pickupSeq = (db.prepare('SELECT MAX(seq) AS s FROM messages WHERE agent_id = ?').get(agentId) as { s: number | null }).s;
+  turnCtx.pickupSeq = newestMessageSeq();
 
   const agent = db.prepare('SELECT * FROM agents WHERE id = ?').get(agentId) as
     | Record<string, unknown>

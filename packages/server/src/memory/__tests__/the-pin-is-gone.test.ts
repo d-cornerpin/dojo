@@ -282,7 +282,7 @@ describe('t145 B — "You there?" after a finished long ask and newer traffic is
     await finishedLongAsk();
     await newerTraffic();
     const out = await checkAndCompact(AGENT, 'm', SMALL_WINDOW, { force: true });
-    expect(out.leafCreated + out.condensedCreated, 'the forced condense must really have folded rows').toBeGreaterThan(0);
+    expect(out.leafCreated, 'the forced condense must really have folded rows').toBeGreaterThan(0);
     const mark = executeToolSpy.mock.calls.length;
     await submitUserMessage(AGENT, 'You there?');
     const calls = await turn({ content: 'Yes, I am here.' });

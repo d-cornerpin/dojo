@@ -473,10 +473,10 @@ const tableOfHandlers: ToolHandlerMap = {
       if (inherited) return inherited;
       if (String(args.disposition) !== 'dropped') {
         content = `Not closed: "${crRow.title ?? crRow.id}" is something the owner asked YOU for, not a `
-          + 'promise you made. It closes itself the moment an answer is delivered for it — the '
-          + 'delivery record is what marks it done, at send time and again when the turn ends. '
-          + 'Answer it and it will tick off on its own; there is nothing to call here. If the '
-          + 'user called it off instead, use disposition "dropped" with their own words as the note.';
+          + 'promise you made. It closes on the answer of the turn that serves it; one that arrived '
+          + 'while you were working is served on its own turn next and closes there. Nothing to call '
+          + 'here. If the user called it off instead, use disposition "dropped" with their own words '
+          + 'as the note.';
         isError = true;
         return { content, isError };
       }

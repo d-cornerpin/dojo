@@ -46,7 +46,7 @@ vi.mock('../embeddings.js', () => ({
 import { insertMessage } from '../message-store.js';
 import { runMigrations } from '../../db/migrations.js';
 import { checkFtsHealthAndRepair, FTS_RECREATE_SQL, FTS_REBUILD_SQL } from '../fts-health.js';
-import { createLeafSummary, createCondensedSummary, getSummarySourceMessages } from '../dag.js';
+import { createLeafSummary, getSummarySourceMessages } from '../dag.js';
 import { memoryGrep } from '../retrieval.js';
 import { vectorSearch } from '../vector-search.js';
 import { archiveAgentConversation, getArchiveHighWaterMark } from '../../vault/archive.js';
@@ -354,16 +354,6 @@ describe('compressed history is reachable by meaning', () => {
     const summary = createLeafSummary(AGENT, 'the compressed body', 11, [a.id], '2026-01-01 00:00:00', '2026-01-01 00:00:05');
     expect(embedCalls).toContainEqual({
       sourceType: 'summary', sourceId: summary.id, agentId: AGENT, content: 'the compressed body',
-    });
-  });
-
-  it('a condensed summary is too — depth is not a reason to be unsearchable', () => {
-    const a = insertMessage({ agentId: AGENT, role: 'user', lane: 'owner', content: 'a line worth compressing' });
-    const leaf = createLeafSummary(AGENT, 'leaf body', 11, [a.id], '2026-01-01 00:00:00', '2026-01-01 00:00:05');
-    embedCalls.length = 0;
-    const condensed = createCondensedSummary(AGENT, 'condensed body', 8, [leaf.id], 1, '2026-01-01 00:00:00', '2026-01-01 00:00:05');
-    expect(embedCalls).toContainEqual({
-      sourceType: 'summary', sourceId: condensed.id, agentId: AGENT, content: 'condensed body',
     });
   });
 

@@ -99,7 +99,6 @@ const modelResult = (
 
 const turnCtx = (over: Record<string, unknown> = {}): PostCallClassifyContext['turnCtx'] => ({
   startAckSteerRequested: false,
-  startAckSteerArmedThisTurn: false,
   engineStartAckDeliveredThisTurn: false,
   root: null,
   conversationId: 'conv-1',

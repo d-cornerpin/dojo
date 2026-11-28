@@ -1,6 +1,6 @@
-// A helper that ends, blocked, given up or ended by its creator, hands its held steps to the agent
-// that made it; the hold and its reason stay on each step and each move is recorded with its cause. A Working
-// task it did not hold stays with it, held paused, and the person's request kept on it ends, so they are told.
+// A helper that ends, blocked, given up or ended by its creator, hands its held steps to the nearest living agent
+// that made it (else the main agent); the hold and its reason stay on each step and each move is recorded with its
+// cause.
 // Driven through the real completeAgent and terminateAgent on the real migration chain.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
@@ -12,14 +12,14 @@ vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
 
 import { completeAgent, terminateAgent } from '../spawner.js';
 import { doneDb } from '../../work/done/__tests__/helpers/done-db.js';
-import { freshBoard, MAIN as PARENT, WORKER as HELPER, TASK } from '../../work/done/__tests__/helpers/decision-world.js';
+import { freshBoard, MAIN as PARENT, WORKER as HELPER, OTHER, TASK } from '../../work/done/__tests__/helpers/decision-world.js';
 import { keptRequest, keptState, resetLadderWorld } from '../../work/done/__tests__/helpers/ladder-world.js';
 
 /** The helper holds two steps; `TASK` is its Working task, not held. */
-function seed(parentStatus = 'idle'): void {
+function seed(parentStatus = 'idle', parent: string | null = PARENT): void {
   const db = doneDb();
-  db.prepare('UPDATE agents SET status = ? WHERE id = ?').run(parentStatus, PARENT);
-  db.prepare("UPDATE agents SET status = 'working', parent_agent = ?, classification = 'apprentice' WHERE id = ?").run(PARENT, HELPER);
+  if (parent) db.prepare('UPDATE agents SET status = ? WHERE id = ?').run(parentStatus, parent);
+  db.prepare("UPDATE agents SET status = 'working', parent_agent = ?, classification = 'apprentice' WHERE id = ?").run(parent, HELPER);
   const now = Date.now();
   const step = db.prepare(
     `INSERT INTO work (id, agent_id, assignee_agent, kind, requester, requester_id, root_kind, root_id, state, intent, wakes, closes_thread, title, opened_at, updated_at, hold_kind, hold_reason, hold_at)
@@ -56,10 +56,16 @@ describe("a helper's held steps go back to its creator when it ends", () => {
     expect(await keptState(ask), 'the person is told: the request and its piece end').toEqual(['failed', 'abandoned']);
   });
 
-  it('a creator that is itself gone takes nothing: the steps stay where they were', async () => {
-    seed('terminated');
+  it('a creator that is itself gone passes the steps to the main agent', async () => {
+    seed('terminated', OTHER);
     await completeAgent(HELPER, 'fallen', 'Gave up.');
-    expect(row('step-1')).toMatchObject({ agent_id: HELPER, hold_kind: 'paused' });
-    expect(moves('step-1')).toEqual([]);
+    expect(row('step-1')).toMatchObject({ agent_id: PARENT, hold_kind: 'paused' });
+    expect(moves('step-1')).toEqual([expect.stringContaining('cause=assignee_gone')]);
+  });
+
+  it("a dashboard helper's held steps move to the main agent when it is ended", () => {
+    seed('idle', null);
+    terminateAgent(HELPER, 'no longer needed');
+    expect(row('step-2')).toMatchObject({ agent_id: PARENT, hold_kind: 'blocked' });
   });
 });

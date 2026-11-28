@@ -94,16 +94,16 @@ export function rowToMessage(row: MessageRow): Message {
 }
 
 
-/** The newest `count` rows for an agent, oldest-first, above the session boundary; `turnCutoff` drops user
- *  rows that arrived after the turn started. `@boundary` and `@cutoff` are TEXT and converted at the
- *  comparison: unwrapped, `<integer> >= '<datetime>'` is false for every row and the tail comes back empty. */
-export function getRecentMessages(agentId: string, count: number, turnCutoff?: string): Message[] {
+/** The newest `count` rows for an agent, oldest-first, above the session boundary; `pickupSeq` drops user
+ *  rows that arrived after the turn picked up. `@boundary` is TEXT and converted at the comparison:
+ *  unwrapped, `<integer> >= '<datetime>'` is false for every row and the tail comes back empty. */
+export function getRecentMessages(agentId: string, count: number, pickupSeq?: number): Message[] {
   const db = getDb();
   const sessionBoundary = sessionBoundaryText(agentId);
   const params: Record<string, unknown> = { agentId, count };
   const clauses = ['agent_id = @agentId'];
   if (sessionBoundary) { clauses.push('created_at >= (unixepoch(@boundary) * 1000)'); params.boundary = sessionBoundary; }
-  if (turnCutoff) { clauses.push("NOT (role = 'user' AND created_at > (unixepoch(@cutoff) * 1000))"); params.cutoff = turnCutoff; }
+  if (pickupSeq != null) { clauses.push("NOT (role = 'user' AND seq > @pickupSeq)"); params.pickupSeq = pickupSeq; }
 
   const rows = db.prepare(`
     SELECT * FROM (
@@ -115,17 +115,29 @@ export function getRecentMessages(agentId: string, count: number, turnCutoff?: s
   return rows.map(rowToMessage);
 }
 
+/** The newest message row of `agentId`, or of every agent when none is named (null: no row yet). */
+export const newestMessageSeq = (agentId?: string): number | null => ((agentId
+  ? getDb().prepare('SELECT MAX(seq) AS s FROM messages WHERE agent_id = ?').get(agentId)
+  : getDb().prepare('SELECT MAX(seq) AS s FROM messages').get()) as { s: number | null }).s;
+
 /** A conversation row: inbound from agents or a person, or an own row of a conversation turn (partial index 218). */
 const CONVERSATION_ROW = "((role = 'user' AND lane IN ('a2a', 'owner')) OR subject_kind IN ('conv', 'a2a_thread'))";
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /** The view of an agent whose memory is its board (`memory/pm-view.ts`), oldest-first above the session boundary:
- *  its conversation, front moving in whole blocks (`block` to `2 * block - 1` rows), and the present turn. */
+ *  its conversation, front moving in whole blocks (`block` to `2 * block - 1` rows), and the present turn. The
+ *  conversation is read from the start of the day a week ago (or its last `block` rows if the week holds fewer), so
+ *  the read stays level and its front moves once a day. */
 export function boardAgentRows(
   agentId: string, block: number, turnNumber: number | null, triggerId: string | null,
 ): { tail: Message[]; present: Message[] } {
   const db = getDb();
-  const params = { agentId, turn: turnNumber, trigger: triggerId, boundary: sessionBoundaryText(agentId) };
+  const since = (Math.floor(Date.now() / DAY_MS) - 7) * DAY_MS;
+  const params = { agentId, turn: turnNumber, trigger: triggerId, boundary: sessionBoundaryText(agentId), since, block };
   const where = `agent_id = @agentId AND ${CONVERSATION_ROW}
+    AND seq >= MIN(COALESCE((SELECT MIN(seq) FROM messages WHERE agent_id = @agentId AND created_at >= @since), 9e18),
+      COALESCE((SELECT seq FROM messages WHERE agent_id = @agentId AND ${CONVERSATION_ROW} ORDER BY seq DESC LIMIT 1 OFFSET @block - 1), 0))
     AND (@boundary IS NULL OR created_at >= (unixepoch(@boundary) * 1000))
     AND (@turn IS NULL OR turn_number IS NOT @turn)`;
   const n = (db.prepare(`SELECT COUNT(*) AS n FROM messages WHERE ${where}`).get(params) as { n: number }).n;

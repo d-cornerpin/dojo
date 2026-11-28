@@ -102,7 +102,6 @@ export type BriefingResponse = Briefing;
 export type InjectMemoryResponse = Summary;
 export interface CompactionResponse {
   leafSummariesCreated: number;
-  condensedCreated: number;
 }
 
 export type ProjectsListResponse = Project[];

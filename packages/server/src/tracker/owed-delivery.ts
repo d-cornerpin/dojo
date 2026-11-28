@@ -11,7 +11,8 @@ import { taskScope } from '../work/tracker-view.js';
 import { ENGINE_SENT_TOOLS, NON_ANSWERING_DISPLAY_KINDS } from '../work/ask-settlement.js';
 import { START_ACK_ORIGIN_INTENT } from '../memory/origin-intents.js';
 import { writeTaskLog } from './task-log.js';
-import { workingExpr } from '../work/done/hold.js';
+import { workingExpr } from '../work/terminal-states.js';
+import { renderInstant } from '../memory/message-stamp.js';
 
 const HELD = 'delivery_held';
 const sqlList = (xs: Iterable<string>): string => [...xs].map((k) => `'${k}'`).join(', ');
@@ -85,8 +86,8 @@ export function heldDeliveryLine(taskId: string): string {
     if (!held) return '';
     const w = getDb().prepare('SELECT COALESCE(assignee_agent, agent_id) AS who FROM work WHERE id = ?').get(taskId) as { who: string } | undefined;
     if (!w || personDeliveredSince(w.who, held.at)) return '';   // a later line reached the person
-    const at = new Date(held.at).toISOString().slice(0, 19).replace('T', ' ');
-    return `\n  Held by the Dojo: the worker's line at ${at} UTC was not sent (${held.why ?? 'no reason recorded'})`
+    const at = renderInstant(held.at) ?? String(held.at);
+    return `\n  Held by the Dojo: the worker's line at ${at} was not sent (${held.why ?? 'no reason recorded'})`
       + `${held.words ? `: "${held.words}"` : ''}. Nothing from it reached the person, and no line has reached them since.`;
   } catch {
     return '';

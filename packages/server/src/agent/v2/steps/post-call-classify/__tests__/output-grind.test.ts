@@ -85,7 +85,6 @@ const ctxFor = (over: Partial<PostCallClassifyContext> = {}): PostCallClassifyCo
   reArmIfStrandedNoAnswer: reArmSpy,
   turnCtx: {
     startAckSteerRequested: false,
-    startAckSteerArmedThisTurn: false,
     engineStartAckDeliveredThisTurn: false,
     root: null,
   },

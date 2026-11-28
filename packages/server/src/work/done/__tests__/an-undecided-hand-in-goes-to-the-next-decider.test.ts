@@ -1,6 +1,6 @@
 // A hand-in with no verdict after two PM reviews goes to the next decider: the main agent for another
-// agent's task (woken with the hand-in), the owner's card for the main agent's own; never before. Three
-// send-backs bring the next decider in early, with the reasons so far.
+// agent's task (woken with the hand-in), the owner's card for the main agent's own; never before. After
+// three send-backs the next hand-in goes to the next decider, with the reasons so far.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../../../db/connection.js', async () => (await import('./helpers/done-db.js')).connectionMock());
@@ -52,7 +52,7 @@ describe('an undecided hand-in goes to the next decider', () => {
     expect(hintsTo(MAIN)).toEqual([]);
   });
 
-  it('a third send-back brings the next decider in early, with the reasons so far', async () => {
+  it('after a third send-back, the next hand-in wakes the main agent to decide, with the reasons so far', async () => {
     freshBoard(); pmCanRun(PM);
     const reasons = ['The totals page is missing', 'The chart has no labels', 'The summary is cut off'];
     for (const reason of reasons) {
@@ -63,7 +63,11 @@ describe('an undecided hand-in goes to the next decider', () => {
     expect(stateOf()).toBe('sent_back');
     expect(whoDecides(TASK)).toEqual({ kind: 'agent', agentId: MAIN });
     await runLadder(Date.now());
+    expect(hintsTo(MAIN), 'nothing to decide while it is being reworked').toEqual([]);
+    await handedIn();
+    await runLadder(Date.now());
     expect(hintsTo(MAIN)).toHaveLength(1);
+    expect(hintsTo(MAIN)[0]).toContain('is yours to decide');
     for (const reason of reasons) expect(hintsTo(MAIN)[0]).toContain(reason);
   });
 

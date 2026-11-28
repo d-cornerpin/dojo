@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
-import AdmZip from 'adm-zip';
+import unzipper from 'unzipper';
 import type { Readable } from 'node:stream';
 
 const mockDb = vi.hoisted(() => ({ current: null as unknown }));
@@ -38,12 +38,13 @@ afterEach(() => {
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
-async function zipOf(stream: Readable): Promise<AdmZip> {
+async function zipOf(stream: Readable): Promise<Array<{ name: string; text: string }>> {
   const chunks: Buffer[] = [];
   for await (const c of stream) chunks.push(Buffer.from(c));
-  return new AdmZip(Buffer.concat(chunks));
+  const dir = await unzipper.Open.buffer(Buffer.concat(chunks));
+  return Promise.all(dir.files.map(async (f) => ({ name: f.path, text: (await f.buffer()).toString('utf-8') })));
 }
-const textOf = (z: AdmZip) => z.getEntries().map(e => `${e.entryName}\n${e.getData().toString('utf-8')}`).join('\n----\n');
+const textOf = (z: Array<{ name: string; text: string }>) => z.map(e => `${e.name}\n${e.text}`).join('\n----\n');
 
 describe('technique export', () => {
   it('scrubs dependencies.json and every auto-bundled file, like the main files', async () => {
@@ -60,7 +61,7 @@ describe('technique export', () => {
     const out = await exportTechnique(t.id);
     const z = await zipOf(out.stream);
     const all = textOf(z);
-    expect(z.getEntries().some(e => e.entryName.endsWith('helper.txt'))).toBe(true);
+    expect(z.some(e => e.name.endsWith('helper.txt'))).toBe(true);
     expect(all).not.toContain('q'.repeat(18));
     expect(all).not.toContain('r'.repeat(18));
     expect(all).not.toContain('s'.repeat(18));
@@ -84,6 +85,6 @@ describe('technique export', () => {
     expect(all).not.toContain('OUTSIDE-CONTENT-MARKER');
     expect(all).not.toContain('OUTSIDE-DIR-MARKER');
     expect(out.skippedLinks.sort()).toEqual(['looks-local-dir', 'looks-local.txt']);
-    expect(z.getEntry('TECHNIQUE.md')).not.toBeNull();
+    expect(z.some(e => e.name === 'TECHNIQUE.md')).toBe(true);
   });
 });

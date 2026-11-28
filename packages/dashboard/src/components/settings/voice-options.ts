@@ -1,4 +1,4 @@
-// Settings > Voice: the listening-sensitivity options, speech-model labels and the byte formatter (moved out of VoiceTab unchanged).
+// Settings > Voice: the listening-sensitivity options, speech-model labels and the byte formatter every voice screen uses.
 
 export const VAD_OPTIONS: Array<{ id: 'quick' | 'normal' | 'patient'; label: string; hint: string }> = [
   { id: 'quick',   label: 'Quick',   hint: 'Jumps in fast, best for quick back-and-forth' },

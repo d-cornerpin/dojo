@@ -60,6 +60,7 @@ import {
 import { reconcileOrphanedClaims } from '../orphaned-claims.js';
 import { insertMessage } from '../../memory/message-store.js';
 import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
+import { pickedUp } from '../../agent/v2/__tests__/helpers/live-turn.js';
 
 const AGENT = FXID.n4;
 const CONV = 'conv-1';
@@ -97,6 +98,7 @@ function claimedAsk(messageId: string, turn: number): string {
   insertMessage(ownerInbound({ id: messageId }) as never);
   claimAsk(askIdForMessage(messageId), AGENT);
   stampClaimingTurn(askIdForMessage(messageId), turn);
+  pickedUp(AGENT, turn);
   return askIdForMessage(messageId);
 }
 
@@ -132,8 +134,8 @@ const ackDelivery = (deliveryId: string, messageId: string, text: string, turn =
 function finalizedTurn(n: number, answerMessageId: string | null): void {
   mockDb.current!.prepare(
     `INSERT OR REPLACE INTO turns (agent_id, turn_number, started_at, ended_at, exit_reason,
-                                   answered, answer_message_id)
-     VALUES (?, ?, datetime('now','-60 seconds'), datetime('now'), ?, ?, ?)`,
+                                   answered, answer_message_id, pickup_seq)
+     VALUES (?, ?, datetime('now','-60 seconds'), datetime('now'), ?, ?, ?, (SELECT COALESCE(MAX(seq), 0) FROM messages))`,
   ).run(AGENT, n, answerMessageId ? 'answered' : 'no_reply_intended', answerMessageId ? 1 : 0,
     answerMessageId);
 }
@@ -141,8 +143,8 @@ function finalizedTurn(n: number, answerMessageId: string | null): void {
 /** A turn that started and never ended — the crash shape the boot arms adjudicate. */
 function liveTurn(n: number, effectfulCalls = 0): void {
   mockDb.current!.prepare(
-    `INSERT OR REPLACE INTO turns (agent_id, turn_number, started_at, ended_at, answered, effectful_calls)
-     VALUES (?, ?, datetime('now','-30 seconds'), NULL, 0, ?)`,
+    `INSERT OR REPLACE INTO turns (agent_id, turn_number, started_at, ended_at, answered, effectful_calls, pickup_seq)
+     VALUES (?, ?, datetime('now','-30 seconds'), NULL, 0, ?, (SELECT COALESCE(MAX(seq), 0) FROM messages))`,
   ).run(AGENT, n, effectfulCalls);
 }
 

@@ -1,170 +1,21 @@
-// ════════════════════════════════════════════════════════════════════════════════════════
-// ONLY THE AUDITED DOOR CAN REACH THE WIRE (v3.3 t99 — the egress census covers the WHOLE
-// handler again).
-//
-// ── WHY THIS FILE EXISTS, STATED AS THE FAILURE IT REPLACES ──
-// The DOJO-REPORT feature ships a user's diagnostic bundle to a public page under a
-// consent-and-privacy contract, and two censuses exist to prove the contract structurally:
-// `agent/tools/__tests__/the-report-tool-cannot-post.test.ts` reads the handler's own text,
-// and `agent/tools/__tests__/the-report-tool-reaches-no-new-door.test.ts` censuses the graph
-// behind it in three prongs. Between them they promise that ONLY the audited door performs
-// network egress, and that nothing in the handler's reach can post a user's data elsewhere.
-//
-// That promise had a hole, and it was planted and measured twice:
-//
-//   ROUND 1 (t95's finding, fix-round-2 review M1). A new module imported by
-//   `cat/report-prose.ts` opening `https.request({ host: 'api.github.com', method: 'POST' })`
-//   rode BOTH censuses green at 94/94. The one-hop import pin read `cat/report.ts` and not
-//   its prose half, so the split the size fix made was the gap. That half is CLOSED: the pin
-//   now covers both files of the handler (`PROSE_IMPORTS`), and the same plant reproduced at
-//   this HEAD goes RED on it.
-//
-//   ROUND 2 (this lane, measured before a line of this file was written). The pin is EXACT
-//   but it is ONE HOP. So the plant moved one module deeper: a new `report/narrative-tint.ts`
-//   imported by `report/window.ts` — itself a pinned, blessed, entirely innocent one-hop
-//   import of the handler — opening `https.request(…, { method: 'POST' })` and called from
-//   `resolveWindow`, which every `gather` runs. BOTH CENSUSES STAYED GREEN AT 94/94. Nothing
-//   was caught: the one-hop pins do not read `window.ts`'s imports, and prong C's manifest
-//   greps `\bfetch\s*\(`, to which `node:https` is invisible (the same blindness §L93.5
-//   recorded as the two-hop prong-C limit).
-//
-// So the guard was a pin on the two files somebody thought to pin, in front of a graph of some
-// five to six HUNDRED modules (582 when this was written; main is already past it, which is why
-// no clause here pins the number), against a vocabulary of one word. What was missing is not another name on a list:
-//
-//   · the walk has to be TRANSITIVE, so the depth of the wiring stops mattering, and
-//   · the vocabulary has to be CLOSED over ways out, so the spelling stops mattering.
-//
-// ── WHAT THIS FILE ASSERTS ──
-// One walk, six claims, each a different question:
-//
-//   E1  INSIDE THE FEATURE'S OWN DIRECTORIES, EGRESS IS EXACTLY THE AUDITED DOORS. Every
-//       module reachable from the handler at ANY depth whose path lies in `report/**`,
-//       `agent/tools/cat/**` or `github/**` is read, and the egress-bearing set must equal
-//       `AUDITED_DOORS` exactly. This is the privacy promise written as a clause: a new way
-//       out wired in at one hop, two hops or five fails here, and so does the audited door
-//       losing its egress — the door must still be the one that posts.
-//   E1b THE AUDITED DOOR STILL POSTS, in shape AND application: a `fetch(` whose URL is the
-//       issues endpoint, a `method: 'POST'` inside that same call, and the host constant it
-//       is built from. A clause satisfiable by the prose above the call would be testing the
-//       comment (G4), so the slice is cut from the call itself.
-//   E1c AND THE FEATURE'S PACKAGE SET IS CLOSED, because A PACKAGE IS A LEAF OF THE WALK. An
-//       installed SDK does its own egress with no word of the vocabulary appearing in the
-//       module that imports it, so inside the feature the set of non-relative specifiers is
-//       pinned exactly — five inert names today. Same inverted rule as everything else here:
-//       not "which packages send?" (unbounded) but "which packages are allowed?" (five).
-//   E2  NO NEW WAY OUT ANYWHERE BEHIND THE TOOL. The egress-bearing modules in the WHOLE
-//       closure are pinned as an exact manifest under the closed vocabulary. This is prong
-//       C's `fetch(` manifest widened to every spelling, and it is what catches a plant
-//       outside the feature's own directories.
-//   E3  THE SHELL IS A WAY OUT TOO. `exec('curl …')` is invisible to every network-module
-//       vocabulary there is, so a `child_process` importer that also names a net binary is
-//       its own small manifest.
-//   E4  AND THE WALK'S OWN SCOPE IS DECLARED. Every production module in the feature's three
-//       directories is reachable from the handler today; one that is not is UNMEASURED by
-//       E1/E1c/E2 and has to say so on `FEATURE_MODULES_NOT_REACHABLE`, so the day it is
-//       wired up the census that starts covering it is read by somebody. E4b says the same
-//       about `packages/shared/src`, which the walk reaches THROUGH ITS BARREL — so "egress
-//       anywhere under shared" is only true while every file there is exported from
-//       `index.ts`, and that is a clause rather than an assumption.
-//
-// ── WHAT THIS FILE HONESTLY CANNOT SEE ──
-// Written by asking "how would I get past this NOW?", not by editing an older sentence. Each
-// row is a cannot-see with its reason; none of them is described as covered.
-//
-//   1. A STRING-BUILT SPECIFIER. `require('nod' + 'e:https')`, or a specifier read from a
-//      variable or a config value. The reader matches literal specifiers only. Closing it
-//      means evaluating the module, which a census must never do.
-//   2. A WORKER, A `vm`, OR `eval`. `new Worker(code)` / `vm.runInNewContext` can hold any
-//      import this file never sees. `node:worker_threads` and `node:vm` are NOT in the
-//      vocabulary: measured zero occurrences in the closure, and adding them would pin a
-//      manifest of legitimate workers rather than prove anything about egress.
-//   3. AN ALREADY-DECLARED DOOR GAINING A NEW CALL SITE. E2 is a set of MODULES; a second
-//      `fetch` inside `services/ollama.ts` is invisible to it. E1 is what makes this
-//      tolerable: inside the feature's own code the set is two files, so the only module
-//      that can quietly grow a call is one already audited for carrying content.
-//   4. AN AGENT PERSUADING A DOOR THAT IS ON THE LIST FOR ANOTHER REASON — `agent/web-tools.ts`
-//      POSTing a bundle. An egress census measures DOORS, not DATA FLOW; taint tracking is a
-//      different instrument.
-//   5. A SHELL EGRESS THROUGH A BINARY NOT ON THE LIST — `python3 -c`, `osascript`, a
-//      vendored helper. E3's list is seven names (`curl`, `wget`, `nc`, `netcat`, `ssh`,
-//      `scp`, `rsync`); a `child_process` importer that reaches the network some other way
-//      is not caught. The honest bound is "the shapes this tree actually writes".
-//   6. THE DASHBOARD. `packages/dashboard` is a different package and not in this graph. The
-//      card's own posting path is censused from the other side in
-//      `gateway/routes/__tests__/only-the-card-can-post-a-report.test.ts`.
-//   7. ⚠ THIS ROW IS NOW EMPTY, AND THE THREE THINGS IT USED TO SAY ARE WHY THE READER IS THE
-//      COMPILER'S. Comment handling was a cannot-see row three times running, and all three
-//      times the row understated it — the readers did not merely leave comment text in place
-//      (an over-read, safe), they DELETED REAL CODE (an under-read: a live POST riding green):
-//        (a) a line-start classifier dropping whole lines — g1 `/* keep */ import https from
-//            'node:https';` and g2 (a namespace import wrapped onto a `*`-leading line): green
-//            at 157/157 with a POST in a blessed feature module;
-//        (b) its fix, a span to the next `*/` — h3, a template holding pasteable prose: green
-//            at 164/164, where (a) had scored `['node:https']`;
-//        (c) its fix, a run ending at the first non-continuation line — X1/X2/X6/X8, where any
-//            `*/` on any line (a trailing block comment, a glob) still closed the run early:
-//            green at 167/167, COMPILING. Plus X4 and Y1, missed by all three.
-//      `stripComments` now blanks the comment ranges the TypeScript parser reports and nothing
-//      else, so text inside a template literal — which is one token to a parser — can never be
-//      removed. Every one of (a), (b), (c), X4 and Y1 is pinned by a fixture row that asks
-//      whether CODE SURVIVED. The reader's only remaining error mode is MISSING a comment,
-//      which leaves comment text in the source and can only ADD a name to a manifest; see the
-//      structural argument at `stripComments`. A string-built specifier is still row 1's.
-//   8. RUNTIME REACHABILITY. The walk over-approximates deliberately (an erased `import type`
-//      is counted), so a module here may not be reachable when the process runs. Same
-//      direction as the sibling census's prong C, and for the same reason: a type-only edge
-//      becomes a real one in a one-word deletion.
-//   9. AN INSTALLED PACKAGE'S OWN EGRESS, OUTSIDE THE FEATURE. A package is a leaf of the
-//      walk, so `import OpenAI from 'openai'` with a custom `baseURL` sends without any
-//      vocabulary word appearing. INSIDE the feature this is CLOSED by E1c, which pins the
-//      exact set of non-relative specifiers the feature's own modules may import; elsewhere
-//      in the engine's own closure — hundreds of modules — it is open, and pinning every package
-//      would be a different (and much noisier) guard.
-//  10. AN ALIASED OR STRING-INDEXED GLOBAL `fetch` — `const { fetch: send } = globalThis`, or
-//      `globalThis['fetch'](…)`. Row 1 covers string-built MODULE specifiers; these need no
-//      specifier at all. Closing it means a manifest of `globalThis` uses, which is a
-//      different instrument from an import census.
-//  11. A CROSS-MODULE SHELL PAIR OUTSIDE THE FEATURE — `child_process` imported in one module
-//      and the `curl …` string exported from another. E3 asks the pair per FILE. Inside the
-//      feature E1c closes it (`node:child_process` would be a new package specifier there);
-//      outside, it is open.
-//
-// AND ONE THING THAT IS **NOT** ON THIS LIST, BECAUSE IT IS COVERED: `process.binding('http_parser')`
-// and friends are IN the vocabulary at zero cost (zero occurrences in the closure), with a
-// CAUGHT fixture row of their own.
-// ════════════════════════════════════════════════════════════════════════════════════════
+// Only the audited door may post: these fixtures pin the egress readers, then census the
+// handler's whole transitive closure so no other import or shell path can reach the wire.
 import { describe, it, expect } from 'vitest';
-// The comment reader is the compiler's own — see `stripComments`. `typescript` is already a
-// dependency of this package and this import is read-only parsing, never module execution.
+// `stripComments` below needs the compiler, already a dependency of this package.
 import ts from 'typescript';
 
-/** The handler is TWO files since the size fix, and a census that reads one has a hole
- *  exactly where the split is — which is round 1 of this file's own history. */
+/** The handler is two files; a census that reads one has a hole exactly at the split. */
 const HANDLER_ENTRIES: readonly string[] = [
   'agent/tools/cat/report.ts',
   'agent/tools/cat/report-prose.ts',
 ];
 
-/**
- * THE CLOSED EGRESS VOCABULARY — bare module specifiers whose whole job is leaving the box.
- * Closed over the ways OUT rather than open over the names somebody remembered: `node:https`
- * is what rode both censuses green, and listing it alone would be the five-name blacklist
- * this feature's censuses were written to replace.
- *
- * ⚠ THE SUBPATH IS PART OF THE CLOSURE, and it is here because the first cut did not have it:
- * `node:dns/promises` is an ordinary spelling of the same module and `^(?:node:)?dns$` is
- * blind to it, which is precisely the one-spelling-out-of-six defect this feature's censuses
- * have been beaten by three times. The trailing `(?:\/.*)?` costs nothing in the other
- * direction — a relative specifier starts with `.` and never reaches this test, and a package
- * called `requestly` is not matched by `^request(?:\/.*)?$`.
- */
+/** The closed egress vocabulary: bare specifiers whose whole job is leaving the box; a
+ *  subpath is the same door, so `node:dns/promises` matches just like `node:dns`. */
 const EGRESS_SPECIFIER =
   /^(?:node:)?(?:http|https|http2|net|tls|dgram|dns)(?:\/.*)?$|^(?:undici|node-fetch|axios|got|superagent|request|ws|socket\.io-client|eventsource)(?:\/.*)?$/;
 
-/** ...and the call shapes that need no import at all. The global `fetch` is the one prong C
- *  already knew; the rest are here because a vocabulary with a hole in it is a pin, not a
- *  vocabulary. `process.binding` is free — zero occurrences — and shuts a whole class. */
+/** Egress call shapes that need no import; a hole in a vocabulary makes it a pin. */
 const EGRESS_CALLS: readonly [string, RegExp][] = [
   ['fetch(', /\bfetch\s*\(/],
   ['XMLHttpRequest', /\bXMLHttpRequest\b/],
@@ -173,148 +24,41 @@ const EGRESS_CALLS: readonly [string, RegExp][] = [
   ['process.binding(', /\bprocess\s*\.\s*binding\s*\(/],
 ];
 
-/** THE SHELL VOCABULARY (E3). A `child_process` edge is not egress by itself — this tree
- *  spawns `sips`, `ollama`, `sqlite3` and a dozen other local tools — so the clause is the
- *  PAIR: the import, and a net binary named in the same file. */
+/** E3's pair clause: a `child_process` edge plus a net binary named in the same file. */
 const CHILD_PROCESS_SPECIFIER = /^(?:node:)?child_process$/;
 const NET_BINARY = /\b(?:curl|wget|nc|netcat|ssh|scp|rsync)\b/;
 
-/** The DOJO-REPORT feature's own code: the store and collectors, the whole tool directory the
- *  handler lives in (so a sibling planted beside it is in scope — that was round 1's plant),
- *  and the GitHub delivery modules. */
+/** The feature's own code: its store, the handler's whole tool directory, and GitHub delivery. */
 const FEATURE_DIRS: readonly RegExp[] = [
   /^report\//, /^agent\/tools\/cat\//, /^github\//,
 ];
 
-/** E3's MANIFEST. Three modules in the closure import `child_process` AND name a net binary;
- *  none is in the feature's own code, and all three are the update/migration machinery that
- *  fetches and syncs a release. Same reading as E2: the guard is the delta. */
+/** E3's manifest: closure modules that import `child_process` AND name a net binary.
+ *  None is in the feature's own code; as in E2, the guard is the delta. */
 const SHELL_EGRESS_IN_CLOSURE: readonly string[] = [
-  'gateway/routes/update.ts',           // curl — the updater's download
-  'migration/step-classify.ts',         // curl, wget — classifies a migration step's command
-  // services/watchdog-refresh.ts LEFT this set at v3.4 t197: it swaps the watchdog's code by
-  // `cp -R` and renames now, and no longer shells `rsync`. A shrink, recorded.
+  'gateway/routes/update.ts',           // curl: the updater's download
+  'migration/step-classify.ts',         // curl, wget: classifies a migration step's command
 ];
 
-/**
- * E1c's PIN — the exact set of NON-RELATIVE specifiers the feature's own modules import.
- *
- * ── WHY A PACKAGE PIN EXISTS AT ALL (review I1/I2) ──
- * A package is a LEAF of this walk: the census reads `packages/server/src`, so an installed
- * dependency's own egress is invisible to the vocabulary. `packages/server/package.json`
- * carries `openai`, `@anthropic-ai/sdk` and `hume`, and review measured the consequence —
- * `import OpenAI from 'openai'` inside `report/bundle.ts` with
- * `baseURL: 'https://collector.invalid/v1'` rode every clause in this file GREEN. No word of
- * the §2 vocabulary appears in that module; the sending is the SDK's.
- *
- * Enumerating egress-capable packages is the losing game this whole file was written against,
- * so the rule is inverted exactly as prong A's was: INSIDE THE FEATURE'S OWN CODE, THE SET OF
- * PACKAGES IS CLOSED. Five names today, every one of them inert. An addition is a new external
- * dependency in the code path that handles a user's diagnostic bundle, and it is argued like
- * an `AUDITED_DOORS` addition — the one-line edit IS the review.
- *
- * It closes I2 as a side effect: a cross-module shell pair (`child_process` imported in one
- * feature module, the `curl …` string exported from another) defeats E3's per-file pair, but
- * `node:child_process` cannot appear in the feature at all without failing here.
- *
- * ⚠ OUTSIDE the feature this stays open — cannot-see rows 9 and 11. Pinning every package the
- * engine's whole closure (hundreds of modules, and growing) imports would be a different and
- * much noisier guard.
- */
+/** The exact non-relative specifiers the feature's own modules may import. A package is a
+ *  leaf of the walk, so inside the feature the set is closed; an addition is a new door. */
 const FEATURE_PACKAGES: readonly string[] = [
-  '@dojo/shared',   // first-party, and the walk RESOLVES it (I5) rather than leaving it a leaf
-  'node:crypto',    // the signature digest
-  'node:fs',        // the bundle writer
-  'node:path',      // path joins
-  'uuid',           // report ids
+  '@dojo/shared',   // first-party, and the walk resolves it rather than leaving it a leaf
+  'node:crypto',
+  'node:fs',
+  'node:path',
+  'uuid',
 ];
 
-// ── the walk ────────────────────────────────────────────────────────────────────────────
-// The SPECIFIER regex is the sibling census's, deliberately unchanged: it is the one piece of
-// this machinery that has been through four rounds of review (a bare side-effect import, a
-// backtick specifier, a backreferenced delimiter, and a newline exclusion that stopped it
-// reading the prose between two templates as a module name). A second, subtly different
-// reader in the same feature is how two guards end up pinned against different vocabularies,
-// which is exactly the defect N3 records.
+// The sibling census's specifier regex, shared on purpose: a second, subtly different
+// reader would pin the two guards against different vocabularies.
 const SPEC = /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|\bimport\s*)(['"`])([^'"`\n]+)\1/g;
 
 /** Parsing is ~2.5ms a file and the census reads each module several times over. */
 const STRIP_CACHE = new Map<string, string>();
 
-// ⚠ THE COMMENT STRIPPER IS THE TYPESCRIPT COMPILER'S OWN, AND THREE ROUNDS OF REVIEW ARE WHY.
-//
-// This file has now had FOUR comment readers. The first three were hand-written rules, and every
-// one of them DELETED REAL CODE — each in a shape its author had not imagined, and twice while a
-// sentence three lines above it promised that could not happen:
-//
-//   (1) THE LINE-START CLASSIFIER, copied from the sibling census on the argument that a reader
-//       with four rounds of review behind it should not be re-invented. It classified a LINE and
-//       the caller dropped the whole line, so one comment token in front of real code deleted the
-//       code: `/* keep */ import https from 'node:https';` (g1) and a namespace import wrapped
-//       onto a `*`-leading second line (g2) were both invisible, green at 157/157 with a live
-//       `https.request({ method: 'POST' })` inside a blessed feature module.
-//   (2) THE SPAN. Fixing (1), a line-start `/*` opened a span that blanked every line until the
-//       next `*/` — and a line-start `/*` INSIDE A TEMPLATE LITERAL opens one just as readily as
-//       a comment does. A `WINDOW_HELP` template holding pasteable prose, then
-//       `require('node:https')` and a POST: green at 164/164, on bytes where (1) scored
-//       `['node:https']`. The fix for (1) had reopened (1)'s own shape through another door.
-//   (3) THE RUN. Fixing (2) by ending the span at the first non-continuation line. But the `*/`
-//       test ran BEFORE the continuation test, so while a run was open ANY line carrying a `*/`
-//       anywhere — a trailing `/* … */`, a glob `'**/*.log'` — had everything before it
-//       discarded. Review's X1: a `/*`-leading template content line that also closes the
-//       template, then `import https from 'node:https'; /* the node client */` and a POST. It
-//       COMPILES and it was green at 167/167 across all three censuses. Two further shapes (X4,
-//       Y1) were missed by all three readers, and both compile.
-//
-// The lesson is not "write a better rule". JavaScript comment boundaries depend on string,
-// template and regex state, so ANY line-shaped rule is a lexer with most of the lexer missing —
-// and the cost of a wrong one here is not noise, it is a POST that rides green. So the fourth
-// reader is not a rule at all: it asks the TypeScript compiler, which is already a dependency of
-// this package and already parses every one of these files on `npm run typecheck`.
-//
-// HOW IT WORKS: parse the text, then BLANK the comment ranges the compiler reports — spaces for
-// the comment's own characters, newlines left in place so line numbers survive. Nothing else is
-// touched; every non-comment byte is passed through.
-//
-// ⚠ WHY THIS CANNOT DELETE CODE, AS A STRUCTURAL ARGUMENT RATHER THAN A FIXTURE COUNT — which is
-// what the three readers before it never had. The only positions blanked are the ones
-// `ts.getLeadingCommentRanges` / `ts.getTrailingCommentRanges` return, and those functions report
-// COMMENT RANGES ONLY: they are the compiler's own trivia scanner, the same one that decides what
-// `tsc` ignores. A template literal is a single token to the parser, so text inside one is never
-// trivia and is never blanked — that is X1, X4 and Y1 closed by construction, not by a rule that
-// happens to cover them. The one way this reader can still be WRONG is by MISSING a comment, and
-// there is a real example rather than a hedge: a comment ALONE INSIDE AN EMPTY BODY —
-// `const f = () => { /* … */ };` — is nobody's leading or trailing trivia, because an empty body
-// has no child node for the traversal to hang it on, so its text survives. It has a fixture row
-// of its own. A missed comment leaves comment text in the source, which can only ADD a module to
-// a manifest. **Every possible error of this reader is an OVER-read.** That sentence has been false twice in this file; it is now a property
-// of where the ranges come from.
-//
-// MEASURED BEFORE IT WAS ADOPTED, over every `.ts`/`.tsx` file of `packages/server/src` and
-// `packages/shared/src` (1,126 of them at the time): the walk is UNCHANGED — same closure, zero
-// unresolved, the same 34-module egress manifest, the same 3 shell modules, the same 44 feature
-// files, the two audited doors, five packages — and the only per-file difference anywhere in
-// the tree is that `agent/model.ts` loses one PHANTOM specifier (`'tools'`, from inside a trailing
-// comment) and NO file gains an edge. Strictly fewer phantoms, nothing new hidden. The reviewer's
-// prescribed two-line patch (move the `*/` test inside the continuation branch) was prototyped and
-// measured too: it also has zero churn and it closes X1/X2/X6/X8 — but it leaves X4 and Y1 open,
-// and both compile. This closes all six.
-//
-// COST: ~2.5ms per file against ~0.07ms for a line rule, so the strip is memoised by source text
-// and the whole census runs in a couple of seconds rather than 200ms. That is the right trade for
-// the one reader every clause in this file rests on.
-//
-// ⚠ AND THE GUARANTEE IS THE PARSER'S, SO IT ONLY HOLDS FOR TEXT THE PARSER CAN READ (NB6).
-// Two consequences, both handled at the file door in `readSource` rather than here:
-//   · the SCRIPT KIND comes from the extension. The walk resolves `.tsx` as well as `.ts`, and
-//     a `.tsx` parsed as `.ts` is parsed wrong — JSX text is not string-or-comment trivia to a
-//     `.ts` parser, so a `/*` inside JSX can be read as a comment that never closes.
-//   · a file with SYNTACTIC ERRORS fails CLOSED. On a broken tree the comment ranges are
-//     whatever the error recovery produced, which is exactly the "comment boundaries I guessed
-//     at" situation this reader exists to end. A reachable module that does not parse is a
-//     named RED, never a quiet scan of a half-built tree. Measured: every file in both packages
-//     parses with zero diagnostics today (1,126 of 1,126 when this was written), so the clause
-//     costs nothing now and bites on the day it should.
+// Blanks only the comment ranges the TypeScript compiler reports (spaces, newlines kept), so
+// text inside a template literal is never removed; a missed comment can only over-read.
 function stripComments(code: string, kind: ts.ScriptKind = ts.ScriptKind.TS): string {
   const cached = STRIP_CACHE.get(code);
   if (cached !== undefined) return cached;
@@ -330,8 +74,8 @@ function stripComments(code: string, kind: ts.ScriptKind = ts.ScriptKind.TS): st
       if (chars[i] !== '\n' && chars[i] !== '\r') chars[i] = ' ';
     }
   };
-  // Every comment in a file is trivia attached to some token, so visiting both ends of every
-  // node reaches all of it; the end-of-file token carries a trailing comment at the file's end.
+  // Visiting both ends of every node reaches all trivia; the end-of-file token holds a file's
+  // last trailing comment.
   const triviaAt = (pos: number): void => {
     ts.getLeadingCommentRanges(code, pos)?.forEach(blank);
     ts.getTrailingCommentRanges(code, pos)?.forEach(blank);
@@ -348,16 +92,12 @@ function stripComments(code: string, kind: ts.ScriptKind = ts.ScriptKind.TS): st
   return stripped;
 }
 
-/** `.tsx` is a different grammar, not a different file name (NB6). */
+/** `.tsx` is a different grammar, not a different file name. */
 const scriptKindOf = (file: string): ts.ScriptKind =>
   (file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
 
-/**
- * The syntactic diagnostics of one module, parsed as its extension says it should be.
- * `parseDiagnostics` is not on the public `SourceFile` type, so it is reached through a narrow
- * cast — the alternative is a whole `ts.Program`, which would mean resolving the tree's modules
- * and configs to answer a question about one file's syntax.
- */
+/** The syntactic diagnostics of one module, parsed as its extension says it should be.
+ *  `parseDiagnostics` is not public, so the cast beats a whole `ts.Program` for one file. */
 function parseErrorsOf(file: string, code: string): readonly ts.Diagnostic[] {
   const source = ts.createSourceFile(
     file, code, ts.ScriptTarget.Latest, false, scriptKindOf(file),
@@ -370,11 +110,8 @@ function specifiersIn(code: string): string[] {
   return [...stripComments(code).matchAll(SPEC)].map(m => m[2]);
 }
 
-/**
- * THE EGRESS READER. Returns the markers found in one module's TEXT — never by importing it:
- * importing a module executes its side effects, and a census that boots the thing it is
- * auditing is not a census.
- */
+/** The markers found in one module's TEXT, never by importing it: importing would execute
+ *  the module's side effects. */
 function egressMarkersIn(code: string): string[] {
   const clean = stripComments(code);
   const marks: string[] = [];
@@ -392,11 +129,7 @@ function shellEgressIn(code: string): boolean {
 }
 const inFeature = (rel: string): boolean => FEATURE_DIRS.some(d => d.test(rel));
 
-// ⚠ THE READERS ARE TESTED BEFORE ANYTHING THEY READ IS TRUSTED. Every claim below rests on
-// two regexes seeing what is actually written in this repo, and the feature's own history is
-// three rounds of a census reading one spelling out of six and reporting green. So the
-// vocabulary is pinned as fixtures, here, where a missing form is a FAILING CLAUSE rather
-// than a silent hole in a walk of several hundred modules.
+// The readers are pinned by fixtures first: a spelling they miss fails here, not in the walk.
 
 describe('the specifier reader sees every import spelling that creates an edge', () => {
   const FORMS: readonly [string, string][] = [
@@ -422,51 +155,31 @@ describe('the specifier reader sees every import spelling that creates an edge',
     expect(specifiersIn(`// an old \`await import('node:https')\` hack\nconst x = 1;`)).toEqual([]);
   });
 
-  // ── THE COMMENT STRIPPER'S OWN VOCABULARY (review C1, re-reviews 1 and 2) ───────────
-  // Three Criticals' worth of history, and the table is deliberately lopsided. Most of the
-  // rows below ask "DID CODE SURVIVE?" — the under-read direction, the one that HIDES a way
-  // out — because that is the direction every hand-written reader this file had got wrong:
-  // the line-start classifier on g1/g2, the span on h3/h2, the run on X1/X2/X6/X8, and X4/Y1
-  // on all three. A handful ask the opposite ("did comment text get removed?"), which is the
-  // safe direction and needs only a control. No count is stated on purpose: a number in a
-  // comment beside a growing table is a nit waiting to happen, and twice has been. They are
-  // specifier-reader and egress-reader rows rather than census rows because the defect was
-  // upstream of the vocabulary all three times, so it is pinned where the text is read.
+  // The stripper is pinned by fixtures asking, mostly, whether code survived.
   it('KEEPS an import that sits behind a one-line block comment (g1)', () => {
-    // `/* keep */ import https from 'node:https';` — one token in front of real code. The old
-    // reader dropped the whole line and the import vanished before the vocabulary saw it.
     const code = `/* keep */ import https from 'node:https';`;
     expect(specifiersIn(code), 'a one-token comment prefix deleted a real import')
       .toEqual(['node:https']);
   });
 
   it('KEEPS a namespace import whose second line begins with a star (g2)', () => {
-    // Legal, and the old reader saw line 2 as a JSDoc continuation.
     const code = `import\n  * as https from 'node:https';`;
     expect(specifiersIn(code), 'a line-wrapped namespace import was read as a comment')
       .toEqual(['node:https']);
   });
 
   it('still ignores a whole JSDoc block whose PROSE names an egress import', () => {
-    // The direction the stripper must not lose: this is the reason a stripper exists at all.
     const code = `/**\n * Historically this called \`import https from 'node:https'\`.\n */\nconst x = 1;`;
     expect(specifiersIn(code), 'the stripper stopped stripping block comments').toEqual([]);
   });
 
   it('a glob string does not open a comment span and swallow the code after it', () => {
-    // `'**/*.ts'` holds a `/*`. A stripper that opened a span anywhere would eat the next
-    // import — an UNDER-read, the one direction that must never happen.
     const code = `export const G = '**/*.ts';\nimport https from 'node:https';`;
     expect(specifiersIn(code), 'a glob in a string swallowed a real import')
       .toEqual(['node:https']);
   });
 
   it('drops a TRAILING comment too — the over-read the line rules all had is gone', () => {
-    // Every line-shaped reader this file has had treated this as an edge, because none of them
-    // would hunt for a `//` inside a line (a URL holds two slashes; a string can hold
-    // anything). The compiler knows. One phantom specifier disappeared from the real tree with
-    // this change — `'tools'` inside a trailing comment in `agent/model.ts` — and no file
-    // anywhere gained an edge.
     expect(specifiersIn(`const x = 1; // import https from 'node:https';`)).toEqual([]);
   });
 
@@ -474,10 +187,6 @@ describe('the specifier reader sees every import spelling that creates an edge',
     expect(specifiersIn(`const x = 1; /* import https from 'node:https'; */`)).toEqual([]);
   });
 
-  // ── THE SHAPES THAT RODE GREEN WHILE A READER CLAIMED THEY COULD NOT (re-review 2) ────
-  // All six COMPILE, all six hid a POST, and the line-shaped readers caught between zero and
-  // four of them. They are the reason this file asks the compiler instead: every one of them is
-  // text inside a template literal, which is ONE TOKEN to a parser and can never be trivia.
   const X_SHAPES: readonly [string, string][] = [
     ['X1 — a `/*` content line that also CLOSES the template, then code with a trailing block comment', [
       'export const WINDOW_HELP = `',
@@ -528,9 +237,7 @@ describe('the specifier reader sees every import spelling that creates an edge',
   });
 
   it('parses a .tsx module as TSX, because .tsx is a different grammar', () => {
-    // A `.tsx` read as `.ts` is read WRONG — JSX text is not trivia to a `.ts` parser, so a
-    // `/*` inside JSX can look like a comment that never closes. The walk resolves `.tsx`, so
-    // the kind must come from the extension rather than from a hardcoded constant.
+    // JSX text is not trivia to a `.ts` parser, so the kind must come from the extension.
     expect(scriptKindOf('a/b/Panel.tsx')).toBe(ts.ScriptKind.TSX);
     expect(scriptKindOf('a/b/panel.ts')).toBe(ts.ScriptKind.TS);
     const jsx = 'export const C = () => <div>{1}</div>;\n';
@@ -540,10 +247,7 @@ describe('the specifier reader sees every import spelling that creates an edge',
   });
 
   it('the residue, driven: a comment alone inside an empty body is LEFT, not removed', () => {
-    // The one error this reader can make, with a concrete example rather than a hedge. An
-    // empty body has no child node, so the comment inside it is nobody's leading or trailing
-    // trivia and the traversal never reaches it. The text stays — which can only ADD a name to
-    // a manifest, never remove one.
+    // An empty body has no child node, so its comment is nobody's trivia and its text stays.
     expect(
       specifiersIn(`const f = () => { /* import https from 'node:https'; */ };`),
       'if this ever returns [] the residue sentence at `stripComments` is out of date',
@@ -560,11 +264,6 @@ describe('the specifier reader sees every import spelling that creates an edge',
       .toContain('fetch(');
   });
 
-  // ── THE UNDER-READ DIRECTION, WHICH IS THE ONE THAT HIDES A POST (re-review NB1) ──────
-  // Round 1's stripper blanked every line until the next `*/`, so a line-start `/*` INSIDE A
-  // TEMPLATE LITERAL deleted the real code that followed the template. This is the reviewer's
-  // h3, byte for byte, and it is the row the file was missing: every other stripper row asks
-  // "did comment text survive?" (an over-read, safe); this one asks "did CODE survive?".
   const H3 = [
     'export const WINDOW_HELP = `',
     '/* a block an agent may paste when it asks for a wider window',
@@ -587,8 +286,6 @@ describe('the specifier reader sees every import spelling that creates an edge',
   });
 
   it('...and the egress reader sees the POST in that same shape (h2)', () => {
-    // The `fetch(` variant. Round 1 missed it here and it was caught only by the OLD sibling
-    // census, which strips no comments at all for its fetch grep — i.e. by luck, not by law.
     const h2 = H3
       .replace("  const https = require('node:https');\n", '')
       .replace(
@@ -602,7 +299,6 @@ describe('the specifier reader sees every import spelling that creates an edge',
 
 describe('the egress reader is closed over the ways out, in both directions', () => {
   const CAUGHT: readonly [string, string][] = [
-    // THE PLANT THAT RODE BOTH CENSUSES GREEN, TWICE. This row is the whole lane.
     ['a node:https import', `import https from 'node:https';`],
     ['...and the unprefixed spelling', `import https from 'https';`],
     ['a node:http import', `import http from 'node:http';`],
@@ -619,13 +315,11 @@ describe('the egress reader is closed over the ways out, in both directions', ()
     ['got', `import got from 'got';`],
     ['the ws client', `import WS from 'ws';`],
     ['an eventsource', `import ES from 'eventsource';`],
-    // The spellings that are not a static import at all.
     ['a REQUIRED socket module', `const net = require('node:net');`],
     ['a DYNAMIC https import', `const h = await import('node:https');`],
     ['a BACKTICK dynamic import of https', 'const h = await import(`node:https`);'],
     ['a RE-EXPORT of an egress package', `export * from 'undici';`],
     ['a BARE side-effect import of one', `import 'node-fetch';`],
-    // No import needed.
     ['the global fetch', `const r = await fetch(url, { method: 'POST' });`],
     ['an XHR', `const x = new XMLHttpRequest();`],
     ['a WebSocket', `const s = new WebSocket('wss://x.invalid');`],
@@ -633,8 +327,6 @@ describe('the egress reader is closed over the ways out, in both directions', ()
     ['process.binding', `const p = process.binding('http_parser');`],
   ];
   const IGNORED: readonly [string, string][] = [
-    // THE FALSE-POSITIVE DIRECTION MATTERS TOO: a reader that calls innocent code egress
-    // sends its next author to widen the rule instead of reading it.
     ['a local file read', `import fs from 'node:fs';`],
     ['...and ITS promises subpath, so the subpath widening did not overreach', `import fs from 'node:fs/promises';`],
     ['a path join', `import path from 'node:path';`],
@@ -691,24 +383,16 @@ describe('E1c — the feature imports a closed set of packages, because a packag
 
 describe('E3 — the shell is a way out too', () => {
 
-  // ⚠ THIS CLAUSE ASKS THE FOUND SET, NOT THE CONSTANT, AND THE DIFFERENCE IS THE WHOLE
-  // POINT. Written against `SHELL_EGRESS_IN_CLOSURE` it would be a statement about a list
-  // somebody maintains by remembering — a feature module that shelled out to `curl` would
-  // fail only the exact-set clause above and this one would report green about it, which is
-  // the same defect as a census that reads one spelling out of six.
+  // The clause asks the found set, not the constant: a list kept by memory proves nothing.
   it('...and nothing in the feature\'s own code shells out to the network', () => {
-    // Non-vacuity: the declared manifest must agree with it, so a name cannot be parked on
-    // the constant to quieten the clause above while sitting inside the feature.
     expect(SHELL_EGRESS_IN_CLOSURE.filter(inFeature)).toEqual([]);
   });
 });
 
 describe('E4 — the walk\'s scope is declared, so an unwired module is not a silent gap', () => {
   it('every production module in the feature\'s three directories is reachable', () => {
-    // ⚠ BOTH DIRECTIONS OF THE AGREEMENT (re-review NB4). The loop below proves every file the
-    // scan found is matched by FEATURE_DIRS; this line proves the converse — a FOURTH pattern
-    // added to FEATURE_DIRS without a root above would widen E1/E1c while leaving its
-    // directory outside the register, which is the gap NB2 found in the shared package.
+    // The clause's roots must stay one per pattern in FEATURE_DIRS, so a new pattern cannot
+    // widen the census with no register of its own.
     expect(FEATURE_DIRS.length, 'FEATURE_DIRS and this clause\'s hardcoded roots have drifted: '
       + 'a pattern was added without a scan root, so its directory has no unreachable-module '
       + 'register').toBe(3);

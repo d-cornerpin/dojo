@@ -203,7 +203,7 @@ describe('K33 fix round 2 — the platform\'s own lines stay outside the fence',
   });
 
   it('web_browse extract: the title and the page are each inside a fence; "Page:" is outside', async () => {
-    const out = door('web_browse', { action: 'extract' }, await sessionOn(fakePage).extract());
+    const out = door('web_browse', { action: 'extract' }, (await sessionOn(fakePage).extract()).page);
     inside(out, TITLE);
     inside(out, 'NEW ORDERS');
     outside(out, 'Page: ');

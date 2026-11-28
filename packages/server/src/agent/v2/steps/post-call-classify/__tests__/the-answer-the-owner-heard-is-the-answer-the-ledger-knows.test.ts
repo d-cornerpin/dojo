@@ -91,6 +91,7 @@ import { runPersistAssistant } from '../persist-assistant.js';
 import type { PostCallClassifyContext, PostCallScratch } from '../index.js';
 import type { StepOutcome } from '../../step-outcome.js';
 import { FX, FXID } from '../../../../../../../../deploy/checks/fixture-vocabulary.mjs';
+import { pickedUp } from '../../../__tests__/helpers/live-turn.js';
 
 const AGENT = FXID.n4;
 const CONV = 'conv-1';
@@ -117,7 +118,7 @@ const turnCtxFor = (over: Record<string, unknown> = {}): Bag => ({
   turnNumber: TURN,
   deferredUserReplyWithTools: null, deferredDeliveredByAck: false,
   engineStartAckDeliveredThisTurn: false,
-  startAckSteerArmedThisTurn: false, startAckSteerRequested: false,
+  startAckSteerRequested: false,
   startAckSteersInjected: 0, startAckSteerInjectedAtLoop: null,
   inboundClassifiedAsWork: true,
   ...over,
@@ -186,6 +187,7 @@ function claimedAsk(messageId = 'm-1', turn = TURN): string {
   } as never);
   claimAsk(askIdForMessage(messageId), AGENT);
   stampClaimingTurn(askIdForMessage(messageId), turn);
+  pickedUp(AGENT, turn);
   return askIdForMessage(messageId);
 }
 
@@ -195,8 +197,8 @@ function finalizeTurnRecord(turn = TURN): string | null {
   const key = (noteTerminalAnswer.mock.calls.at(-1)?.[0] as string | undefined) ?? null;
   mockDb.current!.prepare(
     `INSERT OR REPLACE INTO turns (agent_id, turn_number, started_at, ended_at, exit_reason,
-                                   answered, answer_message_id)
-     VALUES (?, ?, datetime('now','-90 seconds'), datetime('now'), ?, ?, ?)`,
+                                   answered, answer_message_id, pickup_seq)
+     VALUES (?, ?, datetime('now','-90 seconds'), datetime('now'), ?, ?, ?, (SELECT COALESCE(MAX(seq), 0) FROM messages))`,
   ).run(AGENT, turn, key ? 'answered' : 'no_reply_intended', key ? 1 : 0, key);
   return key;
 }
@@ -344,6 +346,7 @@ describe('(c) genuine silence: no promotion, and every byte of the old behaviour
     for (let i = 1; i <= MAX_ASK_RE_SERVES; i++) {
       const turn = TURN + i;
       claimAsk(workId, AGENT); stampClaimingTurn(workId, turn);
+      pickedUp(AGENT, turn);
       finalizeTurnRecord(turn);
       settleAsksAtTurnFinalize({ agentId: AGENT, turnNumber: turn });
     }

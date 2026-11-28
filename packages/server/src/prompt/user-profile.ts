@@ -19,16 +19,20 @@ export function userProfilePath(): string {
   return path.join(homeDir(), '.dojo', 'prompts', USER_PROFILE_FILENAME);
 }
 
-// `ownerNameIsSet()` reads the settings row, so a person genuinely named "User" still counts as set.
+/** The first `- Name:` line shows the saved Profile name, so an older line in the file never wins. `ownerNameIsSet()`
+ *  reads the settings row, so a person genuinely named "User" still counts as set. */
+function withSavedName(md: string): string {
+  return ownerNameIsSet() ? md.replace(/^-\s*Name:.*$/m, () => `- Name: ${getOwnerName()}`) : md;
+}
+
 export function defaultUserProfile(): string {
-  if (!ownerNameIsSet()) return DEFAULT_USER_MD;
-  return DEFAULT_USER_MD.replace(UNSET_NAME_LINE, () => `- Name: ${getOwnerName()}`);
+  return withSavedName(DEFAULT_USER_MD);
 }
 
 /** Throws if the file exists but is unreadable, so an editor Save cannot overwrite it with the default. */
 export function readUserProfileForEditor(): string {
   const p = userProfilePath();
-  if (fs.existsSync(p)) return fs.readFileSync(p, 'utf-8');
+  if (fs.existsSync(p)) return withSavedName(fs.readFileSync(p, 'utf-8'));
   return readUserProfile();
 }
 
@@ -38,7 +42,7 @@ export function readUserProfile(): string {
 
   if (fs.existsSync(p)) {
     try {
-      return fs.readFileSync(p, 'utf-8');
+      return withSavedName(fs.readFileSync(p, 'utf-8'));
     } catch (err) {
       logger.warn('failed to read the owner profile, using the shipped default', {
         error: err instanceof Error ? err.message : String(err),
@@ -69,7 +73,7 @@ export function userProfileIsEngineSeeded(): boolean {
     return true;
   }
   if (stored.trim().length === 0) return true;
-  return stored === DEFAULT_USER_MD || stored === defaultUserProfile();
+  return withSavedName(stored) === defaultUserProfile();
 }
 
 /** The one write door, shared by the dashboard edit route and the setup form. */
@@ -78,15 +82,6 @@ export function writeUserProfile(content: string, by: 'dashboard' | 'oobe' | 'en
   fs.mkdirSync(path.dirname(p), { recursive: true });
   fs.writeFileSync(p, content, 'utf-8');
   logger.info('owner profile written', { by, chars: content.length });
-}
-
-/** The `- Name:` line follows an owner-name edit only while it holds the previous name or the placeholder; a line the owner rewrote stays. */
-export function renameOwnerInProfile(previous: string, next: string): void {
-  const p = userProfilePath();
-  if (!fs.existsSync(p)) return;
-  const md = fs.readFileSync(p, 'utf-8');
-  const updated = md.split('\n').map((l) => (l.trimEnd() === UNSET_NAME_LINE || l.trimEnd() === `- Name: ${previous.trim()}` ? `- Name: ${next.trim()}` : l)).join('\n');
-  if (updated !== md) writeUserProfile(updated, 'engine');
 }
 
 export interface OwnerProfileFields {

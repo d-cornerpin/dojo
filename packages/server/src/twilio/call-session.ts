@@ -27,6 +27,7 @@ import { getTwilioConfig } from './auth.js';
 import { getTwilioVoiceSafeCallers } from '../services/channel-safe-senders.js';
 import { addressesMatch } from '../services/imessage-bridge.js';
 import { callUtteranceText } from '../tools/inbound-fences.js';
+import { isOwnerIMessageRecipient } from '../services/safe-senders.js';
 import { recordInboundMeta } from '../agent/v2/inbound-channel.js';
 import { insertInboundMessageIfAbsent } from '../work/ask-title.js';
 import { recordAtDoor, recordedId, recordHeld } from '../agent/v2/outbound.js';
@@ -54,10 +55,7 @@ export interface CallSessionInit {
   fromNumber: string;
   toNumber: string;
   send: (msg: string) => void;  // JSON string sender on the WS
-  // Phone-mode context: voicemail is set when AMD resolves, disclosures are owner policy, and purpose
-  // comes from the outbound `voice_call` args.
-  voicemailDetected?: boolean;
-  disclosuresRequired?: string[];
+  // The call's purpose, from the outbound voice_call args.
   purpose?: string;
 }
 
@@ -120,10 +118,7 @@ export class CallSession {
   // Running transcript stitched at the end into twilio_call_log.transcript.
   private transcript: Array<{ at: string; speaker: 'caller' | 'agent'; text: string }> = [];
 
-  // Phone-mode call context. AMD flips voicemailDetected when its result arrives; the rest is set
-  // at construct time (inbound: defaults; outbound: from voice_call args).
-  voicemailDetected: boolean = false;
-  disclosuresRequired: string[] = [];
+  // The call's purpose, set at construct time from the outbound voice_call args.
   purpose: string | null = null;
 
   // Soft hangup window: voice_call_end sets this timer instead of disconnecting at once, so the closing
@@ -138,8 +133,6 @@ export class CallSession {
     this.fromNumber = init.fromNumber;
     this.toNumber = init.toNumber;
     this.send = init.send;
-    this.voicemailDetected = init.voicemailDetected ?? false;
-    this.disclosuresRequired = init.disclosuresRequired ?? [];
     this.purpose = init.purpose ?? null;
     this.logRowId = uuidv4();
     this.agentId = getPrimaryAgentId();
@@ -383,15 +376,13 @@ export class CallSession {
     // the opposite side from the badge.
     const trailerToNumber =
       this.direction === 'outbound' ? this.fromNumber : this.toNumber;
-    // Phone-mode context lines, parsed by the prompt assembler (inbound/outbound, voicemail and disclosure
-    // branches); hidden from the user bubble in non-wordy mode along with the SID/To trailer.
+    // Phone-mode context lines, parsed by the prompt assembler (inbound or outbound, their name, the purpose);
+    // hidden from the user bubble in non-wordy mode along with the SID/To trailer.
     const callbackNumber = this.direction === 'outbound' ? this.fromNumber : this.toNumber;
     const trailer =
       `Call SID: ${this.callSid}\n` +
       `To: ${trailerToNumber}\n` +
       `Direction: ${this.direction}\n` +
-      `Voicemail: ${this.voicemailDetected ? 'true' : 'false'}\n` +
-      `Disclosures: ${this.disclosuresRequired.join(',')}\n` +
       `Their Name: ${otherPartyName ?? ''}\n` +
       `Purpose: ${this.purpose ?? ''}\n` +
       `Callback: ${callbackNumber}`;
@@ -411,6 +402,7 @@ export class CallSession {
         phoneCallSid: this.callSid,
         phoneFromNumber: otherPartyNumber,
         recipientAddress: otherPartyNumber,
+        relation: (isOwnerIMessageRecipient(otherPartyNumber) ? 'owner' : 'known_contact') as 'owner' | 'known_contact',
       };
       // Channel, sender and the auth verdict are stamped in the write from the meta this leg already
       // holds, never re-derived. recordInboundMeta below records the full blob; the external message
@@ -708,16 +700,6 @@ function floatToWav(pcm: Float32Array, sampleRate: number): Buffer {
     buffer.writeInt16LE(v, 44 + i * 2);
   }
   return buffer;
-}
-
-/** Whether an incoming caller number is allowlisted for direct agent connect. */
-export function callerIsAllowlisted(fromNumber: string): boolean {
-  try {
-    const list = getTwilioVoiceSafeCallers();
-    return list.some(s => addressesMatch(s.address, fromNumber));
-  } catch {
-    return false;
-  }
 }
 
 /** Friendly name from the Twilio voice safe-callers list, or null when not listed or the lookup fails. */

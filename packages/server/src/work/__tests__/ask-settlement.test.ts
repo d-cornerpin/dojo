@@ -45,7 +45,8 @@ import {
 } from '../ask-settlement.js';
 import { reconcileOrphanedClaims } from '../orphaned-claims.js';
 import { insertMessage } from '../../memory/message-store.js';
-import { turnRow } from '../../agent/v2/__tests__/helpers/live-turn.js';
+import { newestMessageSeq } from '../../memory/store.js';
+import { turnRow, pickedUp } from '../../agent/v2/__tests__/helpers/live-turn.js';
 import { assembledContextAsks } from '../../agent/v2/counterparty.js';
 import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
@@ -236,30 +237,6 @@ describe('ARM 3 — a turn that finalizes without answering hands the ask back',
 });
 
 // ════════════════════════════════════════════════════════════════════════
-// ARM 4 — THE DELIVERY MUST POSTDATE THE ASK'S ARRIVAL
-// ════════════════════════════════════════════════════════════════════════
-
-describe('ARM 4 — a delivery recorded BEFORE the ask arrived is not its answer', () => {
-  it('the older delivery is refused, and the ask is handed back instead of closed', () => {
-    // The verification probe's own negative shape: the turn delivered, and only afterwards
-    // did the sibling exist. At HEAD that delivery closed the ask (measured: 120s older).
-    seedDelivery('d-old', { turn: 7, offsetSeconds: -120 });
-    claimedAsk('m-late', 7);
-    const r = settleAsk(askIdForMessage('m-late'), { agentId: AGENT, turnNumber: 7, at: 'finalize' });
-    expect(r.verdict).toBe('reopened');
-    expect(workFor('m-late').state).toBe('open');
-  });
-
-  it('NEGATIVE CONTROL: the same delivery moved to AFTER the arrival does close it', () => {
-    claimedAsk('m-late', 7);
-    seedDelivery('d-new', { turn: 7, offsetSeconds: +120 });
-    const r = settleAsk(askIdForMessage('m-late'), { agentId: AGENT, turnNumber: 7, at: 'finalize' });
-    expect(r.verdict).toBe('closed');
-    expect(r.deliveryId).toBe('d-new');
-  });
-});
-
-// ════════════════════════════════════════════════════════════════════════
 // ARM 5 — THE `engine-ack` EXCLUSION, PRESERVED VERBATIM
 // ════════════════════════════════════════════════════════════════════════
 
@@ -351,6 +328,7 @@ describe('invocation (b): the turn-finalize adjudicator', () => {
     // that then finalizes — at HEAD it stayed `claimed` for ever.
     claimedAsk('m-1', 4);
     insertMessage(ownerInbound({ id: 'm-2', content: 'and the gutters?' }) as never);
+    pickedUp(AGENT, 4);
     seedDelivery('d-1');
     const sibling = { workId: askIdForMessage('m-2'), rowid: messageFor('m-2').rowid as number };
     const r = settleAsksAtTurnFinalize({ agentId: AGENT, turnNumber: 4, assembled: [sibling] });
@@ -378,6 +356,7 @@ describe('invocation (b): the turn-finalize adjudicator', () => {
     insertMessage(ownerInbound({ id: 'm-b3', content: 'and the downpipes?' }) as never);
     expect(workFor('m-b3').state).toBe('open');
     expect(workFor('m-b3').claimed_by_turn).toBeNull();
+    pickedUp(AGENT, 4);
     seedDelivery('d-1');
     const r = settleAsksAtTurnFinalize({
       agentId: AGENT, turnNumber: 4,
@@ -387,27 +366,19 @@ describe('invocation (b): the turn-finalize adjudicator', () => {
     expect(workFor('m-b3').state).toBe('done');
   });
 
-  it('OPEN-12: a row that arrived AFTER the final assembly is not in the set and keeps its own turn', () => {
+  it('OPEN-12: a row that arrived AFTER the turn picked up is not in the set and keeps its own turn', () => {
     insertMessage(ownerInbound({ id: 'm-in' }) as never);
-    const assembledAt = new Date().toISOString();
-    // …and one that lands after it
-    mockDb.current!.prepare('UPDATE messages SET created_at = ? WHERE id = ?')
-      .run(Date.now() + 60_000, 'm-in');
-    insertMessage(ownerInbound({ id: 'm-late-arrival' }) as never);
-    mockDb.current!.prepare('UPDATE messages SET created_at = ? WHERE id = ?')
-      .run(Date.now() + 60_000, 'm-late-arrival');
-    mockDb.current!.prepare('UPDATE work SET opened_at = ? WHERE id IN (?, ?)')
-      .run(Date.now() + 60_000, askIdForMessage('m-in'), askIdForMessage('m-late-arrival'));
-    const set = assembledContextAsks(AGENT, 'owner', assembledAt);
-    expect(set.map((s) => s.workId)).not.toContain(askIdForMessage('m-late-arrival'));
-    expect(set.map((s) => s.workId)).not.toContain(askIdForMessage('m-in'));
+    const pickupSeq = newestMessageSeq(AGENT)!;   // the turn picks up
+    insertMessage(ownerInbound({ id: 'm-late-arrival' }) as never);   // same second, after the pick-up
+    const set = assembledContextAsks(AGENT, 'owner', pickupSeq);
+    expect(set.map((s) => s.workId)).toEqual([askIdForMessage('m-in')]);
     expect(workFor('m-late-arrival').state).toBe('open');
   });
 
   it('the assembled-context read WRITES NOTHING — it reports the set, the authority decides', () => {
     insertMessage(ownerInbound({ id: 'm-1' }) as never);
     const before = mockDb.current!.prepare("SELECT count(*) AS c FROM work_events").get() as { c: number };
-    const set = assembledContextAsks(AGENT, 'owner', new Date(Date.now() + 60_000).toISOString());
+    const set = assembledContextAsks(AGENT, 'owner', Number.MAX_SAFE_INTEGER);
     expect(set.map((s) => s.workId)).toContain(askIdForMessage('m-1'));
     expect(workFor('m-1').state, 'the read must not claim anything').toBe('open');
     const after = mockDb.current!.prepare("SELECT count(*) AS c FROM work_events").get() as { c: number };
@@ -455,14 +426,14 @@ describe('the crash window: a `done` ask with an unresolved join whose turn neve
   /** A turn that STARTED and never ended — the crash signature. */
   const deadTurn = (n: number): void => {
     mockDb.current!.prepare(
-      `INSERT OR REPLACE INTO turns (agent_id, turn_number, started_at, ended_at, exit_reason, answered)
-       VALUES (?, ?, datetime('now','-120 seconds'), NULL, NULL, 0)`,
+      `INSERT OR REPLACE INTO turns (agent_id, turn_number, started_at, ended_at, exit_reason, answered, pickup_seq)
+       VALUES (?, ?, datetime('now','-120 seconds'), NULL, NULL, 0, (SELECT COALESCE(MAX(seq), 0) FROM messages))`,
     ).run(AGENT, n);
   };
   const finishedTurn = (n: number): void => {
     mockDb.current!.prepare(
-      `INSERT OR REPLACE INTO turns (agent_id, turn_number, started_at, ended_at, exit_reason, answered)
-       VALUES (?, ?, datetime('now','-120 seconds'), datetime('now','-60 seconds'), 'answered', 1)`,
+      `INSERT OR REPLACE INTO turns (agent_id, turn_number, started_at, ended_at, exit_reason, answered, pickup_seq)
+       VALUES (?, ?, datetime('now','-120 seconds'), datetime('now','-60 seconds'), 'answered', 1, (SELECT COALESCE(MAX(seq), 0) FROM messages))`,
     ).run(AGENT, n);
   };
   /** The shape the crash leaves: closed on this turn's own delivery, then delegated under. */
@@ -601,8 +572,8 @@ describe('ARM 6 — an ask is done on the turn ANSWER, never on its opening stat
   const finalizedTurn = (n: number, answerMessageId: string | null): void => {
     mockDb.current!.prepare(
       `INSERT OR REPLACE INTO turns (agent_id, turn_number, started_at, ended_at, exit_reason,
-                                     answered, answer_message_id)
-       VALUES (?, ?, datetime('now','-60 seconds'), datetime('now'), ?, ?, ?)`,
+                                     answered, answer_message_id, pickup_seq)
+       VALUES (?, ?, datetime('now','-60 seconds'), datetime('now'), ?, ?, ?, (SELECT COALESCE(MAX(seq), 0) FROM messages))`,
     ).run(AGENT, n, answerMessageId ? 'answered' : 'no_reply_intended', answerMessageId ? 1 : 0, answerMessageId);
   };
   const receiptOf = (messageId: string): string | null =>
@@ -737,6 +708,7 @@ describe('ARM 7 — an ask is not served into the same silence for ever', () => 
   const reclaim = (messageId: string, turn: number): void => {
     claimAsk(askIdForMessage(messageId), AGENT);
     stampClaimingTurn(askIdForMessage(messageId), turn);
+    pickedUp(AGENT, turn);
   };
 
   it('the ladder spends its rungs, then STANDS DOWN — held OWED, never closed, never abandoned', () => {

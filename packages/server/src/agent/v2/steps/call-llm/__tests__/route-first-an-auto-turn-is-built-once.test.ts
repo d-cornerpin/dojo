@@ -41,7 +41,8 @@ vi.mock('../../../../../memory/assembler.js', async (importOriginal) => {
     assembleContext: (...a: Parameters<typeof actual.assembleContext>) => { built.push(a[1]); return actual.assembleContext(...a); },
   };
 });
-vi.mock('../../../../../memory/out-of-view.js', () => ({
+vi.mock('../../../../../memory/out-of-view.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../memory/out-of-view.js')>()),
   assembleWithNothingOutOfViewUnsummarised: async (_a: string, _w: number, build: () => Promise<unknown>) => build(),
 }));
 
@@ -117,8 +118,8 @@ function seed(configured: string): void {
 
 const OWNER = { kind: 'user' as const, name: 'the owner', relation: 'owner' as const, channel: 'dashboard' as const, senderId: null, threadId: null, senderIsAgent: false };
 const turnCtx = (): AssembleContext['turnCtx'] => ({
-  agentId: AGENT, conversationId: null, lastAssembledAtIso: null, freshTailDropWarned: false,
-  startAckSteerRequested: false, startAckSteerArmedThisTurn: false, startAckSteersInjected: 0,
+  agentId: AGENT, conversationId: null, freshTailDropWarned: false,
+  startAckSteerRequested: false, startAckSteersInjected: 0,
   startAckSteerInjectedAtLoop: 0, inboundClassifiedAsWork: false,
 } as unknown as AssembleContext['turnCtx']);
 
@@ -130,11 +131,11 @@ async function oneIteration(configured: string): Promise<void> {
   let state = advance(initState(AGENT, configured), { phase: ASSEMBLE_PHASE, loopCount: 1 });
   const assembled = await runAssemble(state, {
     agentId: AGENT, turnCtx: tc, turnNumber: 31, db: db(), contextModelId, contextWindow: getContextWindow(contextModelId),
-    counterparty: OWNER, counterpartyIsAgentSender: false, chosenConvKey: null, hasUnansweredUser: true,
+    counterparty: OWNER, chosenConvKey: null, hasUnansweredUser: true,
     isA2ATurn: false, isEngineTurn: false, isNotificationTurn: false, lastUserMessageContent: ASK,
     latestTtsEngine: null, latestUserSource: null, mostRecentIsA2A: false, pendingEngineEvent: null,
     mostRecentInbound: null, waitingConvs: [], engineStartAckDeliveredThisTurn: false,
-    staleTaskWindowMinutes: 60, startAckRepliedNow: () => false, isAutoRouted, revertTriggerStampOnAbort: () => undefined,
+    startAckRepliedNow: () => false, isAutoRouted, revertTriggerStampOnAbort: () => undefined,
   });
   if (assembled.directive !== 'proceed') throw new Error(`assemble exited: ${assembled.reason}`);
   state = advance(assembled.state, { phase: CALL_LLM_PHASE });

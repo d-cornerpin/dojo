@@ -17,7 +17,7 @@ const nameOf = (agentId: string): string => {
 
 /** The words of a trip: the text, the owner card and the agent's own chat card all carry them. */
 export function pausedWords(agentId: string): string {
-  return `${nameOf(agentId)} has been paused after repeated errors. Open the Vitals page to investigate, or resume it from its detail page.`;
+  return `${nameOf(agentId)} has been paused after repeated errors. Open the Vitals page to investigate, or open its chat and press Reset in the orb menu.`;
 }
 
 /** The trip is over: its open rows are closed and its card leaves. Never throws: it runs on every status move. */

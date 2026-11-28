@@ -31,18 +31,9 @@ const handleMessageSpy = vi.fn(() => Promise.resolve());
 vi.mock('../runtime.js', () => ({
   getAgentRuntime: () => ({ handleMessage: handleMessageSpy }),
 }));
-vi.mock('../a2a-transport.js', async () => {
-  const actual = await vi.importActual<typeof import('../a2a-transport.js')>('../a2a-transport.js');
-  return {
-    ...actual,
-    deliverA2AMessage: (envelope: Parameters<typeof actual.deliverA2AMessage>[0]) => {
-      deliveries.push(envelope as unknown as Record<string, unknown>);
-      return actual.deliverA2AMessage(envelope);
-    },
-  };
-});
 
 import { runMigrations } from '../../db/migrations.js';
+import * as transport from '../a2a-transport.js';
 import { insertMessage, insertEngineEventIfAbsent } from '../../memory/message-store.js';
 import { transition } from '../../work/store.js';
 import { decideApproval } from '../approval-decision.js';
@@ -50,6 +41,11 @@ import { runTurnClassification } from '../v2/steps/preflight/turn-classification
 import { nextOwed } from '../v2/owed.js';
 import type { PreflightContext, PreflightScratch } from '../v2/steps/preflight/index.js';
 import type { TurnContext } from '../turn-context.js';
+const realDeliver = transport.deliverA2AMessage;
+vi.spyOn(transport, 'deliverA2AMessage').mockImplementation((envelope) => {
+  deliveries.push(envelope as unknown as Record<string, unknown>);
+  return realDeliver(envelope);
+});
 
 const WORKER = 'worker';
 const PRIMARY = 'primary';

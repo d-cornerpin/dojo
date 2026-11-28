@@ -65,11 +65,11 @@ export function runPostExecution(state: AgentTurnState, ctx: PostExecutionContex
         state = advance(state, { deadEndPasses: 0 });
         return continueLoop(state);
       }
-      // Already nudged, break with the NO_RESULTS card
+      // Already nudged: break, with the NO_RESULTS card on the first break only (the required reply's pass may break again).
       logger.warn('v2: breaking tool loop, still dead ends after nudge', {
         loopCount: state.loopCount,
       }, agentId);
-      broadcast({
+      if (nextDeadEnds === 2) broadcast({
         type: 'chat:error', cardClass: 'informational',
         agentId,
         error: 'Agent stopped: its calls kept coming back empty or refused.',
@@ -77,7 +77,7 @@ export function runPostExecution(state: AgentTurnState, ctx: PostExecutionContex
         severity: 'warning',
         retryable: true,
       });
-      return requestExit(state, 'dead-end' satisfies PostExecutionExitReason);
+      return requestExit(advance(state, { deadEndPasses: nextDeadEnds }), 'dead-end' satisfies PostExecutionExitReason);
     }
     state = advance(state, { deadEndPasses: nextDeadEnds });
   } else if (turnToolResults.length > 0) {

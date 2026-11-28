@@ -3,6 +3,7 @@ import * as api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { useToast } from '../hooks/useToast';
 import { formatDateShort } from '../lib/dates';
+import { LoadFailedTile } from './LoadFailedTile';
 import { githubCardState, connectLabel, describeScope, connectedAs, scopeRequestSentence,
   problemText, CONNECT_FAILED_FALLBACK, CONNECT_REFUSED_FALLBACK } from '../lib/github-card';
 
@@ -99,15 +100,11 @@ export const GitHubSettings = () => {
 
   // The title renders even while loading, so the agent's deep-link can find the card.
   if (!status) {
+    if (loadError) return <LoadFailedTile title="GitHub" message="Could not load GitHub status" error={loadError} onRetry={loadStatus} />;
     return (
       <div className="tile">
         <h3 className="scard__title">GitHub</h3>
-        {loadError ? (
-          <div className="mt-2 space-y-2">
-            <p className="text-xs text-ui/55">Could not load GitHub status: {loadError}</p>
-            <button className="btn btn--sm" onClick={loadStatus}>Retry</button>
-          </div>
-        ) : <p className="text-xs text-ui/40 mt-2">Loading…</p>}
+        <p className="text-xs text-ui/40 mt-2">Loading…</p>
       </div>
     );
   }

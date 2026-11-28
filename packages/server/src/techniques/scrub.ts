@@ -180,6 +180,13 @@ export function isBinaryFile(relPath: string): boolean {
   return BINARY_EXTENSIONS.has(relPath.slice(idx).toLowerCase());
 }
 
+/** A saved login's name only means something on this box, so an export asks the importer for the value instead. */
+const SAVED_LOGIN: Pattern = {
+  name: 'saved-login', regex: /\{\{cred:[^\s.{}"']+\.[^\s{}"']+\}\}/g,
+  label: (m) => m[0].slice(m[0].lastIndexOf('.') + 1, -2).toUpperCase().replace(/[^A-Z0-9_]/g, '_'),
+  hint: 'A credential this technique uses. Provide your own value.',
+};
+
 /** Scrub `files`: the content of each file that had a match, every redaction, and the de-duplicated placeholders. */
 export function scrubFiles(files: Array<{ path: string; content: string }>): ScrubResult {
   const scrubbed = new Map<string, string>();
@@ -198,7 +205,7 @@ export function scrubFiles(files: Array<{ path: string; content: string }>): Scr
     let content = file.content;
     let dirty = false;
 
-    for (const pattern of PATTERNS) {
+    for (const pattern of [SAVED_LOGIN, ...PATTERNS]) {
       content = content.replace(pattern.regex, (match, ...rest) => {
         const secret = secretOf(pattern, match, rest);
         if (secret === null || (secret || match).includes('{{NEEDS_FROM_USER:')) return match;   // a placeholder is never wrapped again

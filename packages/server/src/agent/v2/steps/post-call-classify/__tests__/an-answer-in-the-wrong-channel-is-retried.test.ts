@@ -62,7 +62,6 @@ const modelResult = (
 
 const turnCtx = (over: Record<string, unknown> = {}): PostCallClassifyContext['turnCtx'] => ({
   startAckSteerRequested: false,
-  startAckSteerArmedThisTurn: false,
   engineStartAckDeliveredThisTurn: false,
   address: { kind: 'person', name: 'the owner' },
   ...over,
@@ -120,15 +119,6 @@ describe('HL2 — an answer left in the reasoning channel is retried, not called
       hasUnansweredUser: false,
       triggerRow: null,
       turnCtx: turnCtx({ startAckSteerRequested: true }),
-    }));
-    expect(out.directive).toBe('continue');
-  });
-
-  it('RED clause 3 — an ARMED steer that has not been delivered is owed too', () => {
-    const out = runEmptyResponse(afterToolsState(), ctxFor({
-      hasUnansweredUser: false,
-      triggerRow: null,
-      turnCtx: turnCtx({ startAckSteerArmedThisTurn: true }),
     }));
     expect(out.directive).toBe('continue');
   });

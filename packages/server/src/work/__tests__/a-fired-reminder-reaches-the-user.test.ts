@@ -48,8 +48,8 @@ import { turnDeliveredToPerson } from '../../agent/v2/answered-edge.js';
 import { NON_ANSWERING_DISPLAY_KINDS } from '../ask-settlement.js';
 import {
   claimOccurrence, settleOccurrence, runsReadyToCloseOnDelivery, RUN_STATUS_UNDELIVERED,
-  OCCURRENCE_EVENT,
 } from '../occurrences.js';
+import { OCCURRENCE_EVENT } from '../event-kinds.js';
 import { declareDeliverableOnSchedule } from '../deliverable-declaration.js';
 import { seedTrackerTask } from './work-fixture.js';
 import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';

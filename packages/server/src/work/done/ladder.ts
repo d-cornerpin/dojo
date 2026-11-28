@@ -4,7 +4,7 @@
 //   2. Still nothing one bound after the hint, or a third refused hand-in: the PM's next report names it.
 //      A hand-in the PM still decides is put before it again one bound after its last review, or after its
 //      questions stop holding it.
-//   3. A hand-in the PM did not decide after two reviews, or a task sent back three times: the main agent
+//   3. A hand-in the PM did not decide after two reviews, or a hand-in after three send-backs: the main agent
 //      is woken to decide another agent's task.
 //   4. The owner's card, never a text: the main agent's own task, a decision it let sit, or a stall a finished PM
 //      review listed and left (a retask: its directive turn is the last round). Not within 15 minutes or the upgrade hour; once a day.
@@ -18,11 +18,13 @@ import { DORMANT_MS } from '@dojo/shared';
 import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
 import { getPrimaryAgentId, getPMAgentId } from '../../config/platform.js';
-import { taskScope, msToUtcText, heldByOwnerSql, holdWordsSql, holdSetBySql } from '../tracker-view.js';
+import { taskScope, heldByOwnerSql, holdWordsSql, holdWords, holdSetBySql } from '../tracker-view.js';
+import { renderInstant } from '../../memory/message-stamp.js';
 import { taskMovedAtSql, stallSinceSql, cardedSinceStallSql, LADDER_ANCHOR_SQL } from '../task-freshness.js';
 import { appendAuditEntry, AUDIT_KIND } from '../audit-trail.js';
 import { recordValidationEscalation } from '../tracker-store.js';
-import { WORKING_STATES, heldExpr } from './hold.js';
+import { heldExpr } from './hold.js';
+import { WORKING_STATES } from '../terminal-states.js';
 import { latestHandIn, workerOf } from './record.js';
 import { whoDecides, sendBacks, questionsHoldUntil, REVIEW_MISS_ENTRY, SEND_BACKS_BEFORE_ESCALATION } from './who-decides.js';
 import { workerBusy } from '../../tracker/liveness.js';
@@ -52,7 +54,6 @@ export const LADDER_HINT = {
   held: (t: string, since: string, hold: string) => `"${t}" has been held since ${since}: ${hold}. If that will not change, hand it in as can't be done with the proof of why; once it clears, lift the hold and go on.`,
   undelivered: (t: string) => `a run of "${t}" ended and nothing reached the person it was for. If the message still matters, send it now.`,
   decide: (t: string, worker: string, why: string) => `"${t}" was handed in by ${worker} and is yours to decide: ${why}. Open its proof with work_validate(action="open_proof", task_id, item=N), then work_validate(action="decide", task_id, verdict="approve" or "send_back", reason="<one line>").`,
-  sentBack: (t: string, reasons: string[]) => `"${t}" has been sent back ${reasons.length} times and is yours to decide when it is handed in again. The reasons so far: ${reasons.map((r, i) => `(${i + 1}) ${r}`).join(' ')}`,
 } as const;
 
 type LadderAction = 'hint' | 'pm' | 'decider' | 'owner';
@@ -103,13 +104,10 @@ function ladderStep(workId: string, now: number): LadderStep {
     return { reached: 3, due: owner(old && now - told.at >= patienceBoundMs(getPrimaryAgentId())) };
   }
   const backs = sendBacks(workId);
-  if (backs.length >= SEND_BACKS_BEFORE_ESCALATION) {
+  if (backs.length >= SEND_BACKS_BEFORE_ESCALATION && decider?.kind === 'owner') {
     const third = backs[SEND_BACKS_BEFORE_ESCALATION - 1].at;
     const handAt = newest(evs, isKind('handed_in'))?.at ?? third;
-    if (!newest(evs, isEntry(LADDER_ENTRY.decider), third) && !asked(third)) {
-      if (decider?.kind !== 'owner') return { reached: 2, due: 'decider' };
-      return { reached: 3, due: owner(now - handAt >= OWNER_FLOOR_MS) };
-    }
+    if (!asked(third)) return { reached: 3, due: owner(now - handAt >= OWNER_FLOOR_MS) };
   }
   const lastTurnIn = newest(evs, (e) => e.kind === 'handed_in' || e.kind === 'decided')?.at ?? 0;
   const refusals = evs.filter((e) => e.kind === 'hand_in_refused' && e.at >= lastTurnIn);
@@ -169,7 +167,9 @@ export async function hintOnce(agentId: string, rows: Array<{ workId: string; te
   const { redriveWithoutReply } = await import('../../agent/agent-notice.js');
   const mine = (workId: string): boolean => agentId === workerOf(workId);
   const content = `[Engine hint: ${rows.map((r) => `${r.text} [${r.workId}]`).join(' ')}]`;
-  const sent = await redriveWithoutReply({ toAgentId: agentId, fromAgentId: null, content, taskId: rows.find((r) => mine(r.workId))?.workId ?? null });
+  const worked = rows.find((r) => mine(r.workId))?.workId ?? null;
+  // A ladder step's one-row note to someone other than the worker asks for that task's decision; a keyed note never does.
+  const sent = await redriveWithoutReply({ toAgentId: agentId, fromAgentId: null, content, taskId: worked, decides: !key && !worked && rows.length === 1 ? rows[0].workId : null });
   const kind = (workId: string): string => (mine(workId) ? LADDER_ENTRY.hint : LADDER_ENTRY.decider);
   if (sent) rows.forEach((r, i) => appendAuditEntry(r.workId, 'engine', { entryKind: kind(r.workId), reason: key ? UNDELIVERED_SAID : SAID[kind(r.workId)], evidenceJson: i === 0 ? mark : null }));
   return sent;
@@ -183,20 +183,18 @@ function tellOwner(workId: string, thread?: string | null): void {
   if (thread !== undefined) void import('../../agent/a2a-transport.js').then((m) => m.judgeKeptRequests(workerOf(workId), thread));
 }
 
-const rowOf = (workId: string) => getDb().prepare(`SELECT w.title, w.state, ${holdWordsSql('w')} AS hold, ${taskMovedAtSql('w')} AS moved FROM work w WHERE w.id = ?`)
-  .get(workId) as { title: string | null; state: string; hold: string; moved: number };
+const rowOf = (workId: string) => getDb().prepare(`SELECT w.title, w.state, ${holdWordsSql('w')} AS hold, w.paused_until AS until, ${taskMovedAtSql('w')} AS moved FROM work w WHERE w.id = ?`)
+  .get(workId) as { title: string | null; state: string; hold: string; until: number | null; moved: number };
 
 /** The words of a hint step (to the worker) or a decider step (to the main agent). */
 function hintText({ id, due }: Due): string {
   const row = rowOf(id), title = row.title ?? id;
   if (due === 'hint') {
-    const since = msToUtcText(row.moved);
-    return row.hold ? LADDER_HINT.held(title, since, row.hold) : LADDER_HINT.stalled(title, since);
+    const since = renderInstant(row.moved) ?? 'it was opened';
+    return row.hold ? LADDER_HINT.held(title, since, holdWords(row)) : LADDER_HINT.stalled(title, since);
   }
   const reasons = sendBacks(id).map((b) => b.reason);
-  return row.state === 'handed_in'
-    ? LADDER_HINT.decide(title, latestHandIn(id)?.filedBy ?? workerOf(id), reasons.length >= SEND_BACKS_BEFORE_ESCALATION ? `it has been sent back ${reasons.length} times (${reasons.join('; ')})` : 'the project manager gave no verdict after two reviews')
-    : LADDER_HINT.sentBack(title, reasons);
+  return LADDER_HINT.decide(title, latestHandIn(id)?.filedBy ?? workerOf(id), reasons.length >= SEND_BACKS_BEFORE_ESCALATION ? `it has been sent back ${reasons.length} times (${reasons.join('; ')})` : 'the project manager gave no verdict after two reviews');
 }
 
 /** One wake of `agentId` for its due steps, within `room`: the PM's next report and one hint naming every row. Returns

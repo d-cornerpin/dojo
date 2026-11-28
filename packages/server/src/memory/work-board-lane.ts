@@ -481,7 +481,7 @@ export function activeTasksWorstCaseTokens(): number {
   const labelCap = laneLimit(ACTIVE_TASKS_LANE_ID, 'chars', 'originLabel');
   const noteCap = laneLimit(ACTIVE_TASKS_LANE_ID, 'chars', 'lastNote');
   const widestStamp = renderTaskStamps({
-    last_answered_turn: 999_999, last_answered_at: '2026-09-30T23:41:59.999Z',
+    last_answered_turn: 999_999, last_answered_at: '2026-09-15T12:41:00Z',
     last_delivery_summary: 'x'.repeat(200), revert_count: 99,
     step_number: 99, total_steps: 99, project_id: 'p'.repeat(36),
   } as unknown as TaskStampFields, { relative: false }) ?? '';

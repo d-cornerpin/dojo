@@ -10,7 +10,8 @@ import { resolveAgentDisplayName } from '../agent/tool-helpers.js';
 import { readAuditTrail } from './audit-trail.js';
 import { pmQuestions } from './done/who-decides.js';
 import { planOfProject } from './plan-store.js';
-import { msToUtcText, tsToMs } from './tracker-view.js';
+import { tsToMs } from './tracker-view.js';
+import { renderInstant } from '../memory/message-stamp.js';
 
 const OWNER_WORDS_EXCERPT_CHARS = 400;   // a display excerpt; history_get returns the whole message
 const EXCHANGE_EXCERPT_CHARS = 500;      // a question or an answer in the file, cut here
@@ -51,7 +52,7 @@ interface Dated { at: number; text: string }
 function noteLines(projectId: string): Dated[] {
   return listTaskNotes(projectId).map((n) => ({
     at: tsToMs(n.createdAt) ?? 0,
-    text: `\n    ${n.createdAt}: ${n.note}`,
+    text: `\n    ${renderInstant(n.createdAt) ?? n.createdAt}: ${n.note}`,
   }));
 }
 
@@ -63,20 +64,20 @@ function reviewLines(tasks: Array<{ id: string; title: string | null }>): Dated[
   return tasks.flatMap((t) => trail(t.id).map((r) => {
     const what = r.entry_kind === 'directive' ? 'retasked' : DECIDED_AS[r.action_taken ?? ''] ?? 'sent back';
     const reason = (r.reason ?? '').split('\n')[0];
-    return { at: tsToMs(r.created_at) ?? 0, text: `\n    ${r.created_at} "${t.title ?? t.id}" ${what}: ${reason}` };
+    return { at: tsToMs(r.created_at) ?? 0, text: `\n    ${renderInstant(r.created_at) ?? r.created_at} "${t.title ?? t.id}" ${what}: ${reason}` };
   }));
 }
 
 /** The PM's questions about these tasks with their answers. */
 function exchangeLines(taskIds: string[]): Dated[] {
   return taskIds.flatMap((taskId) => pmQuestions(taskId).map((q) => {
-    const asked = `\n    ${msToUtcText(q.at)} you asked ${q.typed} about [${taskId}]: "${q.text.slice(0, EXCHANGE_EXCERPT_CHARS)}"`;
+    const asked = `\n    ${renderInstant(q.at)} you asked ${q.typed} about [${taskId}]: "${q.text.slice(0, EXCHANGE_EXCERPT_CHARS)}"`;
     const said = q.answers.map((a) => {
       const words = (extractPayloadFromA2AMessage(a.content) ?? a.content).slice(0, EXCHANGE_EXCERPT_CHARS);
-      return `\n      ${msToUtcText(a.at)} ${resolveAgentDisplayName(a.from) ?? a.from} answered: ${words}`;
+      return `\n      ${renderInstant(a.at)} ${resolveAgentDisplayName(a.from) ?? a.from} answered: ${words}`;
     }).join('');
     const none = q.until > Date.now()
-      ? `\n      waiting for an answer until ${msToUtcText(q.until)}`
+      ? `\n      waiting for an answer until ${renderInstant(q.until)}`
       : '\n      no answer';
     return { at: q.answers[q.answers.length - 1]?.at ?? q.at, text: asked + (said || none) };
   }));
@@ -115,7 +116,7 @@ export function workFile(workId: string, room: number): string {
   const half = Math.floor(space / 2);
   const noteList = project ? noteLines(project.id) : [];
   const spare = newestThatFit(noteList, half).left;
-  const timed = newestThatFit([...reviewLines(tasks), ...exchangeLines(project ? tasks.map((t) => t.id) : [workId])], space - half + spare, true);
+  const timed = newestThatFit([...exchangeLines(project ? tasks.map((t) => t.id) : [workId]), ...reviewLines(tasks)], space - half + spare, true);
   const notes = newestThatFit(noteList, half - spare + Math.max(0, timed.left));   // an over-long newest exchange takes no note room
   if (!project && timed.kept.length === 0) return '';
   const noteText = project

@@ -11,7 +11,8 @@ vi.mock('../steps/finalize/link-backstop.js', () => ({ appendUndeliveredLinks: a
 vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
 
 import { runMigrations } from '../../../db/migrations.js';
-import { openAsk, claimAsk, stampClaimingTurn } from '../../../work/store.js';
+import { claimedAsk } from './helpers/owner-stop.js';
+import { pickedUp } from './helpers/live-turn.js';
 import { settleAsksAtTurnFinalize } from '../../../work/ask-settlement.js';
 import { freshReplyDb, testDb, AGENT, PERSON } from './helpers/reply-sender.js';
 import { askRow, dashboardCopy } from './helpers/text-request.js';
@@ -25,9 +26,8 @@ beforeEach(() => {
 describe('a streamed phone answer is not spoken twice', () => {
   it('the request on the call closes on the dashboard copy at the turn\'s end', () => {
     testDb().prepare("INSERT INTO conversations (id, agent_id, channel, counterparty_id) VALUES ('conv-call', ?, 'phone', ?)").run(AGENT, PERSON);
-    const ask = openAsk({ agentId: AGENT, messageId: 'msg-call', conversationId: 'conv-call', requesterId: null, openedAt: Date.now(), title: null });
-    claimAsk(ask, AGENT);
-    stampClaimingTurn(ask, 1);
+    const ask = claimedAsk('msg-call', 'conv-call', 1);
+    pickedUp(AGENT, 1);
     dashboardCopy(1, 'conv-call');
     settleAsksAtTurnFinalize({ agentId: AGENT, turnNumber: 1 });
     expect(askRow(ask).state).toBe('done');

@@ -11,7 +11,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { broadcast } from '../../../gateway/ws.js';
 import { setCurrentCanvas } from '../../canvas-state.js';
 import { viewCanvas } from '../../canvas-view.js';
-import { isEmbeddable, captureSiteScreenshot } from '../../site-snapshot.js';
+import { isEmbeddable, captureSiteScreenshot, guardPageAddress } from '../../site-snapshot.js';
 import { queueScreenChip } from '../../pending-attachments.js';
 import { resolvePath, sharePathGuard } from '../../path-guards.js';
 import { auditLog, permissionDeniedMessage, registerSharedFile, toDashboardPath, queueCanvasDocAttachment } from '../util.js';
@@ -56,6 +56,9 @@ export const canvasHandlers: ToolHandlerMap = {
     // `url` is a web address or a dashboard path; a file on this Mac goes through `path` and its checks.
     if (url && !canvasPath && !/^https?:\/\//i.test(url) && !/^\/(?!\/)/.test(url)) {
       return { content: 'Error: canvas_render takes a web address (http:// or https://) in `url`. To show a file on this Mac, pass it as `path` instead.', isError: true };
+    }
+    if (url && !canvasPath && !url.startsWith('/')) {
+      try { await guardPageAddress(url, agentId); } catch (err) { return { content: `Error: ${err instanceof Error ? err.message : String(err)}`, isError: true }; }
     }
     // Our own download URLs serve Content-Disposition: attachment, which makes the canvas iframe
     // download instead of render; flip them to inline. External URLs are left alone.

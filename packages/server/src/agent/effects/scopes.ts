@@ -33,11 +33,11 @@ export const CARRIED_PROGRAMS: Readonly<Record<string, string>> = {
 export type IndirectResolver = (id: string) => { path: string } | null;
 
 export const INDIRECT_RESOLVERS: Readonly<Record<EffectIndirection, IndirectResolver>> = {
-  attachment_row: resolveAttachmentPath,
-  technique_dir: techniqueDirectory,
-  agent_canvas_file: canvasFilePath,
+  attachment_row: (id) => resolveAttachmentPath(id),
+  technique_dir: (id) => techniqueDirectory(id),
+  agent_canvas_file: (id) => canvasFilePath(id),
   /** A local document in `path` OR in `file_id`; a genuine cloud id mints no fs grant. */
-  office_local_path: localPathFromFileId,
+  office_local_path: (id) => localPathFromFileId(id),
 };
 
 // EffectScope lives on the registry leaf; an argument the call did not supply yields NO grant.

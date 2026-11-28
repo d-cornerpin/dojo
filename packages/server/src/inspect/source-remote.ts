@@ -13,7 +13,6 @@ import { getGithubToken } from '../github/account.js';
 import { GITHUB_API, ISSUE_HTTP_TIMEOUT_MS } from '../github/issues.js';
 import { readRefusal, githubsWords } from '../github/refusal.js';
 import { openAgentCall, STOPPED_BY_USER } from '../agent/abortable-call.js';
-import { redactText } from './redact.js';
 
 export interface SourceRef { owner: string; repo: string; sha: string; version: string; url: string }
 
@@ -103,7 +102,7 @@ export async function readSourceFile(path: string, from?: number, to?: number, a
     if (got.status === 404) return `No file at ${p} in the commit this box runs. Search for it with code_search, or browse ${ref.url}.\n\n${pointerLine(ref)}`;
     return `GitHub refused the read of ${p} (HTTP ${got.status}). ${got.words} It is at ${blobUrl(ref, p)}.\n\n${pointerLine(ref)}`;
   }
-  const lines = splitLines(redactText(got.body));
+  const lines = splitLines(got.body);
   const total = lines.length;
   const a = Math.max(1, Math.min(from ?? 1, total));
   const b = Math.max(a, Math.min(to ?? total, total));
@@ -113,7 +112,7 @@ export async function readSourceFile(path: string, from?: number, to?: number, a
 
 function hitLines(p: string, got: Got, terms: string[]): string {
   if (!got.ok) return `${p}\n  (named by the search; not readable at this commit: ${!got.down && got.status === 404 ? 'the file is not in it' : 'GitHub did not answer'})`;
-  const hits = splitLines(redactText(got.body))
+  const hits = splitLines(got.body)
     .map((l, i) => ({ l, n: i + 1 }))
     .filter(({ l }) => terms.every((t) => l.toLowerCase().includes(t)));
   return hits.length === 0

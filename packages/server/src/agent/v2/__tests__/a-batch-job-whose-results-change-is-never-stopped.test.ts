@@ -36,7 +36,7 @@ vi.mock('../../../memory/assembler.js', () => ({
 }));
 vi.mock('../../../memory/compaction.js', async () => ({
   ...(await vi.importActual<typeof import('../../../memory/compaction.js')>('../../../memory/compaction.js')),
-  checkAndCompact: async () => ({ leafCreated: 0, condensedCreated: 0, tokensReclaimed: 0 }),
+  checkAndCompact: async () => ({ leafCreated: 0, tokensReclaimed: 0 }),
 }));
 vi.mock('../../../costs/tracker.js', async () => ({ ...(await vi.importActual<typeof import('../../../costs/tracker.js')>('../../../costs/tracker.js')), recordCost: vi.fn() }));
 vi.mock('../../../memory/embeddings.js', () => ({

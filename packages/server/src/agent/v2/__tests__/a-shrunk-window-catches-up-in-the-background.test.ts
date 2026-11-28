@@ -113,7 +113,9 @@ const ASK = 'Which bay is free for the next crate?';
 const CARD_KEY = `memory-catch-up:${AGENT}`;
 const db = (): Database.Database => mockDb.current!;
 
-/** A grown history: 90 exchanges of about 1,500 tokens (about 135K), no summaries — what a 1M window held whole. */
+/** A grown history: 90 exchanges of about 3,000 tokens (about 270K), no summaries — what a 1M window held whole.
+ *  At that size the 64K window never holds the 40 rows a routine trim needs, so no routine condense starts
+ *  whatever the system prompt's size: the backlog is the catch-up folder's alone. */
 function seed(configured: string): void {
   // A closed loopback port: a call that ever slipped past the scripted provider could not leave this machine.
   db().prepare(`INSERT INTO providers (id, name, type, auth_type, base_url, is_validated, created_at, updated_at)
@@ -131,15 +133,15 @@ function seed(configured: string): void {
                 VALUES (?, 'Dock Desk', ?, 'idle', '{}', datetime('now'), datetime('now'))`).run(AGENT, configured);
   for (let t = 1; t <= 90; t++) {
     insertMessage({ agentId: AGENT, role: 'user', lane: 'owner', senderId: 'owner', content: `[ask ${t}] Read me the manifest for bay ${t}.`, turnNumber: t });
-    insertMessage({ agentId: AGENT, role: 'assistant', lane: 'owner', content: `[reply ${t}] ${'Crate, bay, weight, seal number, inspector initials, remarks. '.repeat(100)}`, turnNumber: t });
+    insertMessage({ agentId: AGENT, role: 'assistant', lane: 'owner', content: `[reply ${t}] ${'Crate, bay, weight, seal number, inspector initials, remarks. '.repeat(200)}`, turnNumber: t });
   }
   insertMessage({ agentId: AGENT, role: 'user', lane: 'owner', senderId: 'owner', content: ASK, turnNumber: 91 });
 }
 
 const OWNER = { kind: 'user' as const, name: 'the owner', relation: 'owner' as const, channel: 'dashboard' as const, senderId: null, threadId: null, senderIsAgent: false };
 const turnCtx = (): AssembleContext['turnCtx'] => ({
-  agentId: AGENT, conversationId: null, lastAssembledAtIso: null, freshTailDropWarned: false,
-  startAckSteerRequested: false, startAckSteerArmedThisTurn: false, startAckSteersInjected: 0,
+  agentId: AGENT, conversationId: null, freshTailDropWarned: false,
+  startAckSteerRequested: false, startAckSteersInjected: 0,
   startAckSteerInjectedAtLoop: 0, inboundClassifiedAsWork: false,
 } as unknown as AssembleContext['turnCtx']);
 
@@ -151,11 +153,11 @@ async function oneTurn(configured: string): Promise<string> {
   let state = advance(initState(AGENT, configured), { phase: ASSEMBLE_PHASE, loopCount: 1 });
   const assembled = await runAssemble(state, {
     agentId: AGENT, turnCtx: tc, turnNumber: 91, db: db(), contextModelId, contextWindow: getContextWindow(contextModelId),
-    counterparty: OWNER, counterpartyIsAgentSender: false, chosenConvKey: null, hasUnansweredUser: true,
+    counterparty: OWNER, chosenConvKey: null, hasUnansweredUser: true,
     isA2ATurn: false, isEngineTurn: false, isNotificationTurn: false, lastUserMessageContent: ASK,
     latestTtsEngine: null, latestUserSource: null, mostRecentIsA2A: false, pendingEngineEvent: null,
     mostRecentInbound: null, waitingConvs: [], engineStartAckDeliveredThisTurn: false,
-    staleTaskWindowMinutes: 60, startAckRepliedNow: () => false, isAutoRouted, revertTriggerStampOnAbort: () => undefined,
+    startAckRepliedNow: () => false, isAutoRouted, revertTriggerStampOnAbort: () => undefined,
   });
   if (assembled.directive !== 'proceed') throw new Error(`assemble exited: ${assembled.reason}`);
   state = advance(assembled.state, { phase: CALL_LLM_PHASE });

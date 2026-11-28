@@ -1,28 +1,5 @@
-// UX-REPAIR POST-.27 REPORT 2 / T40 — THE CARD SHOWS THE SOUL THE RUNTIME ACTUALLY READS.
-//
-// ── THE OWNER'S OBSERVATION ──
-// On his box the PM's Settings card showed ONE line as the project manager's system prompt:
-// `[Agent ended turn without replying — conversation closed]`. Nothing else.
-//
-// ── THE MECHANISM, AS MEASURED ──
-// `GET /agents/:id/system-prompt` served, for every NON-primary agent,
-//   `SELECT content FROM messages WHERE agent_id=? AND role='system' ORDER BY rowid ASC LIMIT 1`
-// That is first-system-row ARCHAEOLOGY. The engine writes `NO_REPLY_CLOSED_MARKER` as a `role='system'` row, so
-// the oldest system row can be that marker, and the card renders an
-// engine marker as the agent's identity.
-//
-// ── THE DECISIVE HALF, PINNED (this is why this is a DISPLAY defect and not a lobotomy) ──
-// The PM's RUNTIME system prompt does NOT come from message rows. `sys.identity`
-// (`prompt/registry/entries.ts`) renders `getSoulContent()`, which for the PM reads
-// `~/.dojo/prompts/PM-SOUL.md`; and `memory/assembler.ts`'s `tailRender` emits ONLY
-// `user`/`assistant`/`tool` rows, so a `role='system'` row can never reach the model at all.
-// The PM was never reviewing with a marker for a brain. The CARD was lying, and the card's
-// EDIT box was writing to a row the runtime does not read — so an owner who "fixed" the
-// prompt there changed nothing.
-//
-// ── WHAT THIS PINS ──
-// One source of truth: the surface the card reads and writes IS the store the runtime reads.
-// And no engine marker is ever presented as an identity, on any surface.
+// The agent card's prompt surface and the runtime's assembled soul share one source.
+// An engine marker row is never presented as an agent's identity, on either surface.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import realOs from 'node:os';
@@ -30,43 +7,14 @@ import path from 'node:path';
 import fs from 'node:fs';
 import Database from 'better-sqlite3';
 
-// ⚠ PER RUN, PER WORKER — AND THAT IS THE FIX FOR A MEASURED FLAKE (backlog 2026-09-26,
-// lanes 3-4: "a FIXED os.tmpdir() path (needs per-run suffix) ... the temp-dir ENOENT under
-// concurrent lanes — same family").
-//
-// The original path was a CONSTANT under the shared system temp dir, and `beforeEach` opens
-// with `rmSync(HOME, {recursive:true})`. Two vitest workers running this file — or its
-// sibling in the same family — therefore deleted each other's fixture mid-run, and the loser
-// failed with ENOENT on a file it had just written. A `process.pid` suffix closed the
-// worker-vs-worker half of that, and it is NOT the whole ask: the backlog line says per-RUN,
-// and a pid is neither per-run nor collision-proof across concurrent lanes — a pid is reused
-// as soon as the kernel wraps, and a run killed mid-flight leaves its tree behind under the
-// SHARED temp dir for whichever later process inherits that number.
-//
-// This suite already owns a per-run, per-worker, self-cleaning home: `vitest.config.ts`
-// computes ONE run root (`dojo-test-homes/run-<pid>-<base36 ms>`, so it is unique even when
-// pids repeat), injects it into every worker as `DOJO_TEST_HOME_ROOT`, and
-// `vitest.global-setup.ts` removes the whole tree when the run ends. Keeping a second,
-// bespoke temp-dir mechanism beside it is the actual defect; this fixture now hangs off that
-// root, so:
-//
-//   · two concurrent lanes cannot collide — different runs, different roots;
-//   · two workers in one run cannot collide — the worker id and pid are both in the name;
-//   · a killed run strands nothing a later run can inherit — teardown owns the root;
-//   · `rmSync(HOME)` below can only ever delete this test's own subtree.
-//
-// The expression is written TWICE (here and in the HOISTED mock factory, which cannot see
-// this module's bindings) and the `beforeEach` clause asserts the two agree — see there.
-// `os.tmpdir()` stays as the fallback for a run under some other config, with the pid suffix
-// kept so that case is no worse than before.
+// A per-run root from vitest.config.ts plus worker id and pid keep concurrent lanes apart.
+// The tmpdir fallback keeps the pid suffix, so a foreign config cannot collide either.
 const TEST_HOME_ROOT = process.env.DOJO_TEST_HOME_ROOT && process.env.DOJO_TEST_HOME_ROOT !== ''
   ? process.env.DOJO_TEST_HOME_ROOT
   : realOs.tmpdir();
 const HOME_DIR_NAME = `t40-soul-surface-w${process.env.VITEST_POOL_ID ?? 'x'}-${process.pid}`;
 
-// The platform resolves `~/.dojo` in exactly one place — `src/home.ts` — so that is
-// what a test redirects. Computed inside the factory, which runs before this module's
-// own bindings initialise.
+// Hoisted above this module's bindings, so the dir name is computed inside.
 vi.mock('../../home.js', async () => {
   const p = await import('node:path');
   const o = await import('node:os');
@@ -123,9 +71,7 @@ function setConfig(key: string, value: string): void {
 }
 
 beforeEach(async () => {
-  // The directory name is written TWICE — here and in the hoisted factory, which cannot see
-  // this module's bindings. This refuses a drift between the two copies rather than silently
-  // exercising a directory the platform under test is not using.
+  // The hoisted factory computes the name too; refuse any drift between the two.
   const { homeDir } = await import('../../home.js');
   if (homeDir() !== HOME) {
     throw new Error(`fixture drift: the home.js mock resolves ${homeDir()}, this test writes ${HOME}`);
@@ -159,7 +105,6 @@ afterEach(() => {
 
 describe('the PM card reads the soul the runtime reads', () => {
   it('THE OWNERS BOX: the oldest surviving system row is an engine marker — and it is NOT what the card shows', () => {
-    // The worn-in shape: the seeded soul row was pruned away; a marker is the oldest survivor.
     insertMessage({ id: 'm1', agentId: PM, role: 'system', content: NO_REPLY_CLOSED_MARKER });
     insertMessage({ id: 'm2', agentId: PM, role: 'system', content: `# Identity\n\nYou are ${FX.n5}…` });
 
@@ -167,7 +112,7 @@ describe('the PM card reads the soul the runtime reads', () => {
 
     expect(shown).not.toBe(NO_REPLY_CLOSED_MARKER);
     expect(shown).not.toContain('ended turn without replying');
-    // ONE SOURCE: what the card shows is what the runtime assembles as `sys.identity`.
+    // One source: the card shows what the runtime assembles as `sys.identity`.
     expect(shown).toBe(getSoulContent(PM));
   });
 
@@ -209,7 +154,7 @@ describe('controls — nothing else moves', () => {
     insertMessage({ id: 'L2', agentId: 'legacy-1', role: 'system', content: '[Mission] Watch the inbox.' });
 
     expect(readAgentPromptSurface('legacy-1')).toBe('[Mission] Watch the inbox.');
-    // The RUNTIME sniff refuses the marker too — one rule, both surfaces.
+    // The runtime rejects the marker too: one rule serves both surfaces.
     expect(getSoulContent('legacy-1')).toContain('[Mission] Watch the inbox.');
     expect(getSoulContent('legacy-1')).not.toContain('ended turn without replying');
   });

@@ -720,12 +720,14 @@ export const ModelRow = ({
         <div className="mt-3 flex items-center gap-4">
           <div className="flex items-center gap-2">
             <label
+              htmlFor={contextInputId(model.id)}
               className="text-xs text-ui/40 w-20"
               title="Context window (num_ctx) passed to Ollama for every call to this model. The pre-filled value is a RAM-aware recommendation based on your machine's memory and this model's architecture. Higher values use more RAM."
             >
               Context
             </label>
             <input
+              id={contextInputId(model.id)}
               type="number"
               step="1"
               min="512"
@@ -761,7 +763,7 @@ export const ModelRow = ({
         </div>
       )}
 
-      <ModelLimitsEditor model={model} onSaved={onPricingChange} />
+      <ModelLimitsEditor model={model} onSaved={onPricingChange} showContext={!isOllama} />
 
       {supportsVideoGen && (
         <GenerationParamsEditor model={model} onSaved={onPricingChange} />
@@ -776,7 +778,7 @@ export const ModelRow = ({
 
 // Corrects our guessed max-output and context for manual providers; blank means let discovery decide.
 // A guessed window small enough collapses the output budget, and a thinking model then answers empty.
-const ModelLimitsEditor = ({ model, onSaved }: { model: Model; onSaved: () => void }) => {
+const ModelLimitsEditor = ({ model, onSaved, showContext }: { model: Model; onSaved: () => void; showContext: boolean }) => {
   const [maxOut, setMaxOut] = useState(
     model.maxOutputTokens === null || model.maxOutputTokens === undefined ? '' : String(model.maxOutputTokens),
   );
@@ -834,7 +836,7 @@ const ModelLimitsEditor = ({ model, onSaved }: { model: Model; onSaved: () => vo
         />
         <span className="text-[10px] text-ui/25">tokens</span>
       </div>
-      <div className="flex items-center gap-2">
+      {showContext && <div className="flex items-center gap-2">
         <label
           htmlFor={contextInputId(model.id)}
           className="text-xs text-ui/40"
@@ -855,7 +857,7 @@ const ModelLimitsEditor = ({ model, onSaved }: { model: Model; onSaved: () => vo
           className="glass-input w-28 font-mono text-right disabled:opacity-60"
         />
         <span className="text-[10px] text-ui/25">tokens</span>
-      </div>
+      </div>}
       {saved && <span className="text-xs text-cp-teal">Saved</span>}
       {error && <span className="text-xs text-cp-coral">{error}</span>}
       {!saved && !error && (

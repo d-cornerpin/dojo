@@ -1,4 +1,4 @@
-// PLAUD: the recorder tools, each running `npx -y @plaud-ai/cli@latest`: a network-fetched package as a
+// PLAUD: the recorder tools, each running the pinned `@plaud-ai/cli` through `npx -y`: a package as a
 // subprocess, declared as an effect on the tool definitions, not this module's to change.
 
 import { isPlaudConnected } from '../../../plaud/auth.js';
@@ -19,4 +19,4 @@ const plaudBody: ToolHandler = async ({ agentId, name, args }) => {
   return { content, isError: content.startsWith('Error') || content.startsWith('Plaud is no longer connected') };
 };
 
-export const plaudHandlers: ToolHandlerMap = Object.fromEntries(plaudReadToolDefinitions.map((d) => [d.name, plaudBody]));
+export const plaudHandlers = (): ToolHandlerMap => Object.fromEntries(plaudReadToolDefinitions.map((d) => [d.name, plaudBody]));

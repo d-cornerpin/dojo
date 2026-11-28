@@ -1,11 +1,8 @@
-// How long until something counts as stuck: four cliffs that deliberately differ, each enforced from one site.
+// How long until something counts as stuck: three clocks that deliberately differ, each enforced from one site.
 // Imports stay empty so the engine, the Healer and the scheduler read them without an edge to each other.
 
-// A `working` row this old belongs to a dead process: a live turn refreshes its row every 30 seconds.
-export const STUCK_AGENT_THRESHOLD_MINUTES = 75;
-
-// The Healer surfaces a turn that has said `working` this long, well before the reaper's cliff.
-export const HEALER_WORKING_STUCK_MINUTES = 10;
+// A run the user stopped may take this long to unwind before the runtime sweep reaps it.
+export const STOPPED_RUN_UNWIND_MINUTES = 75;
 
 // An agent silent this long is dormant, not troubled (a recent status change still counts).
 export const DORMANT_THRESHOLD_DAYS = 7;

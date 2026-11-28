@@ -60,17 +60,16 @@ const db = (): Database.Database => mockDb.current!;
 interface Bag { [k: string]: unknown }
 const bagFor = (over: Record<string, unknown> = {}): Bag => ({
   agentId: AGENT, root: undefined, servedWork: undefined, convKey: 'dashboard:owner',
-  startAckSteerRequested: false, startAckSteerArmedThisTurn: false,
+  startAckSteerRequested: false, 
   engineStartAckDeliveredThisTurn: false, startAckSteersInjected: 0,
   anyToolStartedThisTurn: false, toolPhaseEndedByRepeats: false,
-  lastAssembledAtIso: null,
   ...over,
 });
 
 function ctxFor(over: Partial<TeardownContext> = {}, bag: Record<string, unknown> = {}): TeardownContext {
   return {
     agentId: AGENT, turnCtx: bagFor(bag) as never, turnNumber: TURN, db: db(),
-    chosenConvKey: 'dashboard:owner', chosenConversationId: CONV, lastAssembledAtIso: null,
+    chosenConvKey: 'dashboard:owner', chosenConversationId: CONV,
     terminalAnswerRowId: null, triggerWorkId: null,
     toolPhaseEndedByRepeats: false,
     counterparty: {

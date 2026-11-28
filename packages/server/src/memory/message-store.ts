@@ -18,8 +18,6 @@ import { NOW_MS, createdAtText } from './store.js';
 import { estimateStoredTokens } from './budget.js';
 import { turnContext } from '../agent/turn-context.js';
 
-export { NOW_MS, createdAtText };
-
 /** Owned by `@dojo/shared` so the write side, the read side and the column's CHECK spell it one way. */
 export type Lane = MessageLane;
 export type Role = 'user' | 'assistant' | 'system' | 'tool';
@@ -634,21 +632,21 @@ export function deleteAllForAgent(agentId: string): number {
 
 export interface ThreadReply { id: string; from: string; content: string; at: number; intent: string | null }
 
-/** The replies on `threadId` in `askerId`'s store since `sinceMs` (epoch ms), oldest first: rows from anyone but
- *  the asker. */
-export function repliesSince(askerId: string, threadId: string, sinceMs: number): ThreadReply[] {
+/** The replies on `threadId` in `askerId`'s store since `sinceMs` (epoch ms) and above `afterSeq`, oldest first: rows
+ *  from anyone but the asker. */
+export function repliesSince(askerId: string, threadId: string, sinceMs: number, afterSeq = 0): ThreadReply[] {
   return getDb().prepare(`
     SELECT id, source_agent_id AS "from", content, created_at AS at, a2a_intent AS intent
       FROM messages
      WHERE agent_id = ? AND a2a_thread_id = ? AND source_agent_id IS NOT NULL AND source_agent_id <> ?
-       AND created_at >= ?
+       AND created_at >= ? AND seq > ?
      ORDER BY rowid
-  `).all(askerId, threadId, askerId, sinceMs) as ThreadReply[];
+  `).all(askerId, threadId, askerId, sinceMs, afterSeq) as ThreadReply[];
 }
 
-/** Did `fromAgentId` write on `threadId` to `askerId` at or after `sinceMs`, with one of `intents` when given? The one "replied" reader. */
-export function repliedOnThread(fromAgentId: string, askerId: string, threadId: string, sinceMs: number, intents?: ReadonlySet<string>): boolean {
-  return repliesSince(askerId, threadId, sinceMs).some((r) => r.from === fromAgentId && (!intents || intents.has(r.intent ?? '')));
+/** Did `fromAgentId` write on `threadId` to `askerId` since `sinceMs` and above `afterSeq`, with one of `intents`? The one "replied" reader. */
+export function repliedOnThread(fromAgentId: string, askerId: string, threadId: string, sinceMs: number, intents?: ReadonlySet<string>, afterSeq = 0): boolean {
+  return repliesSince(askerId, threadId, sinceMs, afterSeq).some((r) => r.from === fromAgentId && (!intents || intents.has(r.intent ?? '')));
 }
 
 // Add no by-agent conversation wipe: `deleteAllForAgent` is for teardown only, where erasing everything is meant.

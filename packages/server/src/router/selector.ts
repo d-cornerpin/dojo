@@ -3,7 +3,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
 import { TIER_FALLBACK, getTierModels, type TierModelRow } from './tier-chain.js';
-import { standingSkip, estimateRequestCost, type RoutedSkip } from './standing-filters.js';
+import { standingSkip, estimateRequestCost, requestPrice, type RoutedSkip } from './standing-filters.js';
 import { turnContext } from '../agent/turn-context.js';
 import { createLogger } from '../logger.js';
 import { checkBudget } from '../costs/budget.js';
@@ -127,6 +127,8 @@ export function selectModel(
   inputEstimate?: number,
   /** The caller's window resolver, checked with `inputEstimate`. */
   windowOf?: (modelId: string) => number,
+  /** A retry after this model failed: a candidate priced above it is passed over. */
+  failedModelId?: string,
 ): SelectedModel | null {
   const excluded = new Set(excludeModels ?? []);
   const required = requireCapabilities ?? [];
@@ -141,6 +143,7 @@ export function selectModel(
   }
 
   const fallbackChain = TIER_FALLBACK[effectiveTier];
+  const priceCap = failedModelId ? requestPrice(failedModelId) : Infinity;
   let fallbackUsed = false;
 
   for (const candidateTier of fallbackChain) {
@@ -150,6 +153,7 @@ export function selectModel(
       if (excluded.has(model.model_id)) continue;
 
       if (!passesStandingFilters(model, required, agentId)) continue;
+      if (failedModelId && requestPrice(model.model_id) > priceCap) continue;
 
       const estimatedCost = estimateRequestCost(model);
       const budgetCheck = checkBudget(agentId, estimatedCost);

@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Server as HttpServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
-import { createLogger, setLogBroadcast } from './logger.js';
+import { createLogger, setLogBroadcast, setLogScrub } from './logger.js';
+import { redactText } from './inspect/redact.js';
 import { getDb } from './db/connection.js';
 import { resetWorkingAgentsToIdleAtBoot } from './agent/agent-status.js';
 import { stampedStartMs, writeBootStamp } from './boot-stamp.js';
@@ -188,6 +189,7 @@ async function bindPortFirst(fetchHandler: (request: Request, env: unknown) => R
 }
 
 async function main(): Promise<void> {
+  setLogScrub((text, agentId) => redactText(text, agentId ? [agentId] : []));
   // The process stamps its start, pid, version and build sha first, so "which code is this server running?" is
   // answered by the process itself; the dead process's start is read before it is replaced, for the boot sweep.
   const previousStartMs = stampedStartMs();
@@ -278,9 +280,8 @@ async function main(): Promise<void> {
   }
   runMigrations();
 
-  // 3b. One-shot crash cleanup: agents left 'working', dangling model pointers. After the port bind (a
-  // duplicate instance must not rewrite the running box's rows) and after the migrations that create the
-  // table.
+  // 3b. One-shot cleanup: dangling model pointers and held-call cards nothing waits on. After the port bind
+  // (a duplicate instance must not rewrite the running box's rows) and after the migrations.
   try {
     const { runStartupRecoverySweep } = await import('./agent/runtime.js');
     runStartupRecoverySweep();
@@ -559,16 +560,16 @@ async function main(): Promise<void> {
   {
     const db = getDb();
     const imEnabled = db.prepare("SELECT value FROM config WHERE key = 'imessage_enabled'").get() as { value: string } | undefined;
-    const imRecipient = db.prepare("SELECT value FROM config WHERE key = 'imessage_recipient'").get() as { value: string } | undefined;
+    const { startIMBridge, bridgeOwnerAddress } = await import('./services/imessage-bridge.js');
+    const owner = bridgeOwnerAddress();
     logger.info('iMessage bridge startup gate', {
       imEnabled: imEnabled?.value ?? '<missing>',
-      hasRecipient: !!imRecipient?.value,
-      willStart: imEnabled?.value === 'true' && !!imRecipient?.value,
+      hasOwnerAddress: !!owner,
+      willStart: imEnabled?.value === 'true' && !!owner,
     });
-    if (imEnabled?.value === 'true' && imRecipient?.value) {
+    if (imEnabled?.value === 'true' && owner) {
       try {
-        const { startIMBridge } = await import('./services/imessage-bridge.js');
-        startIMBridge(imRecipient.value);
+        startIMBridge(owner);
         logger.info('iMessage bridge started');
       } catch (err) {
         logger.error('Failed to start iMessage bridge', {
@@ -905,6 +906,12 @@ async function main(): Promise<void> {
   // obligation sweep).
   const { startReaper } = await import('./work/work-reaper.js');
   startReaper();
+  try {
+    const { startRuntimeSweeps } = await import('./agent/runtime.js');
+    startRuntimeSweeps();
+  } catch (err) {
+    logger.warn('Runtime sweeps failed to start', { error: err instanceof Error ? err.message : String(err) });
+  }
 
   const timeoutInterval = setInterval(() => {
     try { checkTimeouts(); } catch (err) {

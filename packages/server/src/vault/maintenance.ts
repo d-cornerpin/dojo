@@ -13,7 +13,7 @@ import { broadcast } from '../gateway/ws.js';
 import { spawnAgent, jobBrief } from '../agent/spawner.js';
 import { redriveWithoutReply } from '../agent/agent-notice.js';
 import { getAgentRuntime } from '../agent/runtime.js';
-import { activeRuns, pendingWakeups } from '../agent/shared-state.js';
+import { activeRuns } from '../agent/shared-state.js';
 import { rehomeUnclaimedEngineEvents } from '../agent/v2/counterparty.js';
 import {
   getPrimaryAgentId,
@@ -48,13 +48,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const logger = createLogger('vault-dreaming');
 
-// A Dreamer that dies mid-batch stays 'working' and would block every cycle (the cycle advances only via a
-// terminal complete_task). A genuinely running turn keeps the row's updated_at fresh (30s status heartbeat)
-// and holds an activeRuns entry in this process; absent both past this window, there is no live run.
-const DREAMER_STALE_MINUTES = 30;
-// Do not re-arm the continuation sweep on a batch woken within this window (the staleness window, so a slow
-// live batch is never double-woken). Set on every wake in wakeupDreamer, the single choke point.
-const DREAMER_CONTINUATION_QUIET_MS = DREAMER_STALE_MINUTES * 60 * 1000;
+// Do not re-arm the continuation sweep on a batch woken within this window, so a slow live batch is never
+// double-woken. Set on every wake in wakeupDreamer, the single choke point.
+const DREAMER_CONTINUATION_QUIET_MS = 30 * 60 * 1000;
 let lastDreamerWakeMs = 0;
 
 
@@ -198,10 +194,6 @@ const PROCESSING_GROWTH_FACTOR = 1.5;
 // of its own.
 const MAX_MESSAGE_CHARS = 1500;
 
-// Per-archive char cap: past it the head and tail are kept and the middle elided (decisions live in the
-// bookends).
-const MAX_ARCHIVE_BODY_CHARS = 8000;
-
 // Hard ceiling: raw archive text never exceeds 35% of the model's window, leaving the rest for the system
 // prompt, tools and tool-call accumulation.
 const BATCH_BUDGET_CAP_RATIO = 0.35;
@@ -241,6 +233,7 @@ function truncateMessageContent(content: string): string {
 }
 
 interface ParsedArchiveMessage {
+  id?: string;
   role: string;
   content: string;
   createdAt?: string;
@@ -317,24 +310,24 @@ ${fenceExternal('archive', `the conversation archive ${conv.id}`, body)}
 === END ARCHIVE${partTag} ===`;
 }
 
-function formatArchive(conv: VaultConversation): string | null {
-  const raw = parseArchiveMessages(conv);
-  if (!raw) return null;
-  const messages = preprocessMessages(raw);
-  if (messages.length === 0) return null;
-  let body = messages.map(formatArchiveMessage).join('\n\n');
-
-  // Per-archive hard cap: past MAX_ARCHIVE_BODY_CHARS keep the head (what the user wanted) and the tail
-  // (what was delivered) and elide the middle.
-  if (body.length > MAX_ARCHIVE_BODY_CHARS) {
-    const half = Math.floor(MAX_ARCHIVE_BODY_CHARS / 2);
-    const head = body.slice(0, half);
-    const tail = body.slice(-half);
-    const elided = body.length - head.length - tail.length;
-    body = `${head}\n\n…[mid-archive elided: ${elided} chars of exploration/process between the bookends]…\n\n${tail}`;
+/** The whole conversation in time order: a leaf summary once for the messages it covers, then each message no
+ *  leaf covers (a reset tail) preprocessed as raw lines. */
+function archiveItems(conv: VaultConversation): string[] {
+  const raw = parseArchiveMessages(conv) ?? [];
+  const leafOf = new Map((getDb().prepare(
+    `SELECT sm.message_id AS mid, s.id, s.content, s.earliest_at, s.latest_at FROM summary_messages sm JOIN summaries s ON s.id = sm.summary_id
+      WHERE s.depth = 0 AND sm.message_id IN (SELECT value FROM json_each(?))`,
+  ).all(JSON.stringify(raw.map((m) => m.id ?? ''))) as Array<{ mid: string; id: string; content: string; earliest_at: string; latest_at: string }>)
+    .map((r) => [r.mid, r]));
+  const told = new Set<string>();
+  const items: string[] = [];
+  for (const m of raw) {
+    const leaf = m.id ? leafOf.get(m.id) : undefined;
+    if (leaf && !told.has(leaf.id)) items.push(`[SUMMARY ${leaf.earliest_at} to ${leaf.latest_at}] ${leaf.content}`);
+    if (leaf) { told.add(leaf.id); continue; }
+    items.push(...preprocessMessages([m]).map(formatArchiveMessage));
   }
-
-  return wrapArchive(conv, body);
+  return items;
 }
 
 // Triviality check: returns a reason when an archive can be skipped without calling the Dreamer, else null.
@@ -365,13 +358,9 @@ function classifyTrivial(conv: VaultConversation): string | null {
   return null;
 }
 
-// Splits an oversized archive into parts at message boundaries; each part carries the archive header so the
+// Splits an oversized archive into parts at item boundaries; each part carries the archive header so the
 // Dreamer knows it is a continuation. The caller maps the same archive ID to all parts.
-function splitArchive(conv: VaultConversation, perBatchBudget: number): Array<{ text: string }> {
-  const messages = parseArchiveMessages(conv);
-  if (!messages || messages.length === 0) return [];
-
-  const formatted = messages.map(formatArchiveMessage);
+function splitArchive(conv: VaultConversation, formatted: string[], perBatchBudget: number): Array<{ text: string }> {
   const parts: Array<{ text: string }> = [];
 
   let currentMsgs: string[] = [];
@@ -452,17 +441,17 @@ function batchArchives(unprocessed: VaultConversation[], contextWindow: number):
   };
 
   for (const conv of unprocessed) {
-    const formatted = formatArchive(conv);
-    if (!formatted) continue;
-
+    const items = archiveItems(conv);
+    if (items.length === 0) continue;
+    const formatted = wrapArchive(conv, items.join('\n\n'));
     const archiveTokens = estimateTokens(formatted);
 
-    // An oversized archive is split at message boundaries (nothing is truncated) and spread across Dreamer
-    // cycles.
+    // An oversized archive is split at item boundaries and spread across Dreamer cycles; the split cuts no item
+    // (only a raw message over MAX_MESSAGE_CHARS was already cut to its head, by formatArchiveMessage).
     if (archiveTokens > budgetTokens) {
       flush();
 
-      const parts = splitArchive(conv, budgetTokens);
+      const parts = splitArchive(conv, items, budgetTokens);
       if (parts.length === 0) continue;
 
       logger.warn('Archive too large for single batch, splitting', {
@@ -829,19 +818,11 @@ export async function runDreamingCycle(): Promise<{ dreamerId: string | null }> 
   ensureDreamerAgentRunning();
 
   const dreamerId = getDreamerAgentId();
-  const dreamerState = db.prepare(`
-    SELECT status,
-      (updated_at < datetime('now', '-${DREAMER_STALE_MINUTES} minutes')) AS is_stale
-    FROM agents WHERE id = ?
-  `).get(dreamerId) as { status: string; is_stale: number } | undefined;
-
-  if (dreamerState?.status === 'working') {
-    // Distinguish a genuinely mid-batch Dreamer from a stuck one: the shared helper resets a corpse;
-    // otherwise skip the cycle.
-    if (!resetStuckDreamerIfDead(dreamerId, dreamerState.is_stale === 1)) {
-      logger.warn('Dreamer is already running, skipping cycle', { dreamerId, liveInProcess: activeRuns.has(dreamerId) });
-      return { dreamerId };
-    }
+  const dreamerStatus = (db.prepare('SELECT status FROM agents WHERE id = ?').get(dreamerId) as { status: string } | undefined)?.status;
+  // A stale `working` row is reset by the runtime's 5-minute sweep; a working Dreamer means a batch in flight.
+  if (dreamerStatus === 'working') {
+    logger.warn('Dreamer is already running, skipping cycle', { dreamerId, liveInProcess: activeRuns.has(dreamerId) });
+    return { dreamerId };
   }
 
   // Store the remaining batches plus the cycle-reporting state used to write one dream_reports row at the
@@ -1525,53 +1506,11 @@ async function runNightlyEngineMaintenance(): Promise<void> {
 }
 
 
-// Resets a Dreamer whose 'working' status is a corpse: no live in-process run AND updated_at past the
-// staleness window. Returns true when the caller may proceed (reset, or not stuck), false when the Dreamer
-// is genuinely mid-batch. Shared by runDreamingCycle (nightly) and sweepDreamerHealth (5-min hook).
-function resetStuckDreamerIfDead(dreamerId: string, isStale: boolean): boolean {
-  const liveInProcess = activeRuns.has(dreamerId);
-  if (liveInProcess || !isStale) return false;
-  logger.warn('Dreamer stuck in working state with no live run past staleness window, resetting to idle', {
-    dreamerId,
-    staleMinutes: DREAMER_STALE_MINUTES,
-  });
-  const db = getDb();
-  db.prepare("UPDATE agents SET status = 'idle', updated_at = datetime('now') WHERE id = ?").run(dreamerId);
-  activeRuns.delete(dreamerId);
-  pendingWakeups.delete(dreamerId);
-  broadcast({ type: 'agent:status', agentId: dreamerId, status: 'idle' });
-  return true;
-}
-
-// The mid-day unstick hook, called from the runtime's periodic stuck-agent sweep: resets a corpse, then
-// re-arms the continuation when unprocessed archives sit with an idle Dreamer and no recent wake. Never
-// touches a live batch.
-export async function sweepDreamerHealth(): Promise<void> {
-  try {
-    const dreamerId = getDreamerAgentId();
-    const db = getDb();
-    const row = db.prepare(`
-      SELECT status,
-        (updated_at < datetime('now', '-${DREAMER_STALE_MINUTES} minutes')) AS is_stale
-      FROM agents WHERE id = ?
-    `).get(dreamerId) as { status: string; is_stale: number } | undefined;
-    if (row?.status === 'working') {
-      resetStuckDreamerIfDead(dreamerId, row.is_stale === 1);
-      return; // reset or genuinely live; either way the continuation sweep waits for idle
-    }
-    await runDreamerContinuationSweep();
-  } catch (err) {
-    logger.warn('sweepDreamerHealth failed (non-fatal)', {
-      error: err instanceof Error ? err.message : String(err),
-    });
-  }
-}
-
 // Re-arms the stateless DB-driven continuation when a batch advance was dropped (a Dreamer that died
 // mid-cycle, a lost in-memory map). Only when dreaming is enabled and setup complete, non-poisoned
 // non-trivial archives remain, the Dreamer is idle (not 'working', no live run) and no batch was woken
 // within the quiet window. The re-send counts as a stalled pass (markDreamerArchivesProcessed), then advances. No timer
-// of its own: it runs on the nightly scheduler tick and on the runtime's stuck-agent sweep (sweepDreamerHealth).
+// of its own: it runs on the nightly scheduler tick and on the runtime's stuck-agent sweep.
 export async function runDreamerContinuationSweep(): Promise<void> {
   try {
     if (!isSetupCompleted()) return;
@@ -1587,7 +1526,7 @@ export async function runDreamerContinuationSweep(): Promise<void> {
     if (activeRuns.has(dreamerId)) return; // a batch is live in this process
     const db = getDb();
     const row = db.prepare('SELECT status FROM agents WHERE id = ?').get(dreamerId) as { status: string } | undefined;
-    if (row?.status === 'working') return; // genuinely mid-batch (staleness handled by runDreamingCycle)
+    if (row?.status === 'working') return; // mid-batch; a stale row is the runtime sweep's to reset
 
     // Marker open, Dreamer idle: non-trivial work must remain (trivial archives are left to normal triage).
     // If nothing non-trivial remains, a finalize crashed before clearing the marker: finalize now. This

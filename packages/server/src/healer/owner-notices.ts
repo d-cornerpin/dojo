@@ -8,7 +8,7 @@ import { getDb } from '../db/connection.js';
 import { broadcast } from '../gateway/ws.js';
 import { scrubTechnicalDetail } from '../agent/v2/error-format.js';
 import { taskMovedAtSql } from '../work/task-freshness.js';
-import { holdWordsSql } from '../work/tracker-view.js';
+import { holdWordsSql, holdWords } from '../work/tracker-view.js';
 import { renderInstant } from '../memory/message-stamp.js';
 import { workingExpr } from '../work/terminal-states.js';
 import { STANDARD_MODELS_MISSING_WORDS, uncheckedFitWords, OLLAMA_LIMIT_FAILED_WORDS, OLLAMA_TOO_OLD_WORDS, OLLAMA_DOWN_WORDS } from './local-model-notice-words.js';
@@ -39,23 +39,13 @@ export function ownerProgressFrame(phase: 'start' | 'end', progressKey: string, 
 }
 
 /** The words of the Healer's cases; their texts and cards carry the same ones. */
-export const HEALER_BROKEN_WORDS = `The Healer agent is broken and can't auto-fix itself. Open the Healer's detail page to investigate, or restart it from Settings.`;
+export const HEALER_BROKEN_WORDS = `The Healer agent is broken and can't auto-fix itself. Open the Healer's chat and press Reset in the orb menu.`;
 export const stuckWords = (name: string): string =>
   `${name} has been stuck for a few tries and auto-recovery isn't unsticking it. The Dojo will keep trying in the background. You can also send it a message, or open its chat and press Reset in the orb menu.`;
 /** An agent parked because none of its models can hold it; ends when the agent is released. */
 export const noFitWords = (name: string): string =>
-  `${name} can't run: none of its models can hold its instructions and tools. Pick a bigger model for it on its detail page, or give it fewer tools, and it will answer your message.`;
+  `${name} can't run: none of its models can hold its instructions and tools. On the Agents page, open ${name} and pick a bigger model for it, or give it fewer tools, and it will answer your message.`;
 export const NO_BIG_ROUTER_MODEL = 'the router has no model with a memory window of 32K or more, the least an agent needs. Add one to the router in Settings and it will answer';
-/** The same for an agent on automatic model choice: it names the router's smallest model (read through a hook). */
-export const autoNoFitWords = (name: string): string => {
-  const model = routerFloorName?.() ?? null;
-  if (!model) return `${name} can't run on automatic model choice: ${NO_BIG_ROUTER_MODEL} your message.`;
-  return `${name} can't run on automatic model choice: the router's smallest model, ${model}, sets a window too small for its instructions and tools. `
-    + `On the Router tab in Settings, raise the "Context window for automatic choice" slider, or raise ${model}'s window or take it off the router, or give it fewer tools, and it will answer your message.`;
-};
-let routerFloorName: (() => string | null) | null = null;
-/** Called once by `router/router-window.ts` at load: the name of the router's smallest model, or null. */
-export function registerRouterFloorName(read: () => string | null): void { routerFloorName = read; }
 /** A task the stall ladder brought to the owner (`work/done/ladder.ts`): one card per task per day. */
 export const stallKey = (workId: string): string => `stall:${workId}`;
 const STALL_TRIED: Record<string, string> = {
@@ -70,14 +60,14 @@ export const toldWords = (key: string): string =>
 /** The stall card: what is stuck, since when, and what was tried; '' once the task is no longer waiting. */
 function stallWords(workId: string): string {
   const db = getDb();
-  const w = db.prepare(`SELECT title, state, ${holdWordsSql('w')} AS hold, COALESCE((SELECT MAX(h.created_at) FROM work_events h WHERE h.work_id = w.id AND h.kind = 'handed_in' AND w.state = 'handed_in'), ${taskMovedAtSql('w')}) AS since
-    FROM work w WHERE w.id = ? AND (${workingExpr('w', true)} OR w.state = 'handed_in')`).get(workId) as { title: string | null; state: string; hold: string; since: number } | undefined;
+  const w = db.prepare(`SELECT title, state, ${holdWordsSql('w')} AS hold, w.paused_until AS until, COALESCE((SELECT MAX(h.created_at) FROM work_events h WHERE h.work_id = w.id AND h.kind = 'handed_in' AND w.state = 'handed_in'), ${taskMovedAtSql('w')}) AS since
+    FROM work w WHERE w.id = ? AND (${workingExpr('w', true)} OR w.state = 'handed_in')`).get(workId) as { title: string | null; state: string; hold: string; until: number | null; since: number } | undefined;
   if (!w) return '';
   const tried = db.prepare(`SELECT json_extract(payload, '$.entry_kind') AS k, COUNT(*) AS n FROM work_events WHERE work_id = ? AND kind = 'audit' AND created_at >= ?
     AND json_extract(payload, '$.entry_kind') IN (${Object.keys(STALL_TRIED).map((k) => `'${k}'`).join(', ')}) GROUP BY k`).all(workId, w.since) as Array<{ k: string; n: number }>;
   const what = w.state === 'handed_in' ? 'has been handed in and waiting for a decision' : w.hold ? 'has been held' : 'has not moved';
   const triedWords = tried.length > 0 ? tried.map((t) => `${STALL_TRIED[t.k]}${t.n > 1 ? ` (${t.n} times)` : ''}`).join(', ') : 'nothing yet';
-  return `"${w.title ?? workId}" ${what} since ${renderInstant(w.since) ?? 'an unknown time'}${w.hold ? `: ${w.hold}` : ''}. Tried: ${triedWords}. Open it on the Tracker page to decide it, or to close or cancel it.`;
+  return `"${w.title ?? workId}" ${what} since ${renderInstant(w.since) ?? 'an unknown time'}${w.hold ? `: ${holdWords(w)}` : ''}. Tried: ${triedWords}. Open it on the Tracker page to decide it, or to close or cancel it.`;
 }
 /** "The limit is reached" for one budget window (`global_daily` or `agent_<id>`); the words never name an agent. */
 export const budgetStopKey = (budgetId: string): string => `budgetstop:${budgetId}`;
@@ -89,15 +79,13 @@ export const budgetStopWords = (budgetId: string): string => budgetId.startsWith
 export const healerMissingWords = (name: string): string =>
   `${name} is stuck and the Healer agent is missing, so nothing is unsticking it. A message to ${name} may get it going again.`;
 
-const nameOf = (id: string): string => (getDb().prepare('SELECT name FROM agents WHERE id = ?').get(id) as { name: string } | undefined)?.name ?? id;
-const isAutoAgent = (id: string): boolean => ['auto', '__auto__'].includes((getDb().prepare('SELECT model_id FROM agents WHERE id = ?').get(id) as { model_id: string | null } | undefined)?.model_id ?? '');
+export const nameOf = (id: string): string => (getDb().prepare('SELECT name FROM agents WHERE id = ?').get(id) as { name: string } | undefined)?.name ?? id;
 
 /** The words a key's card carries when the key alone derives them; '' for a key whose words only its site knows. */
 export function wordsOf(key: string): string {
   const [kind, id = ''] = key.split(/:(.*)/s);
   return kind === 'stuck' ? stuckWords(nameOf(id))
     : kind === 'stall' ? stallWords(id)
-    : kind === 'nofit' ? (isAutoAgent(id) ? autoNoFitWords : noFitWords)(nameOf(id))
     : kind === 'budgetstop' ? budgetStopWords(id)
     : kind === 'healer-missing' ? healerMissingWords(nameOf(id))
     : kind === 'fitunchecked' ? uncheckedFitWords((getDb().prepare('SELECT name FROM models WHERE id = ?').get(id) as { name: string } | undefined)?.name ?? id)

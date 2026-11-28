@@ -139,7 +139,7 @@ describe('neither arm of the persist seam puts a credential on a screen', () => 
       { id: 'tc1', name: 'vault_remember', input: { text: 'noted' } } as unknown as ToolCall,
     ], true);
     expect(row).not.toContain(FETCHED);
-    expect(row).toContain('<redacted-credential:');
+    expect(row).toContain('<redacted-credential>');
     expect(frame).not.toContain(FETCHED);
     expect(frame).toBe(row);          // one string feeds both; a reload cannot disagree
   });
@@ -149,7 +149,7 @@ describe('neither arm of the persist seam puts a credential on a screen', () => 
     // plants is `let persistedContent = result.content` with no scrub.
     const { row, frame } = await drive(`Your gate code is ${FETCHED}.`, []);
     expect(row).not.toContain(FETCHED);
-    expect(row).toContain('<redacted-credential:');
+    expect(row).toContain('<redacted-credential>');
     expect(frame).not.toContain(FETCHED);
     expect(frame).toBe(row);
   });
@@ -162,8 +162,8 @@ describe('neither arm of the persist seam puts a credential on a screen', () => 
     frames.length = 0;
     mockDb.current!.prepare('DELETE FROM messages').run();
     const toolLess = await drive(`Your gate code is ${FETCHED}.`, []);
-    const placeholderOf = (s: string) => s.replace(/.*?(<redacted-credential:[a-z0-9]+>).*/s, '$1');
-    expect(placeholderOf(toolLess.row)).toBe(placeholderOf(withTool.row));
+    expect(toolLess.row).toContain('Your gate code is <redacted-credential>');
+    expect(withTool.row).toContain('Your gate code is <redacted-credential>');
     expect(toolLess.row).not.toContain(FETCHED);
     expect(withTool.row).not.toContain(FETCHED);
   });
@@ -195,7 +195,7 @@ describe('neither arm of the persist seam puts a credential on a screen', () => 
       .all() as Array<{ content: string }>;
     expect(sysRows.length, 'the demotion arm was not reached — this clause is vacuous again').toBe(1);
     expect(sysRows[0].content).not.toContain(FETCHED);
-    expect(sysRows[0].content).toContain('<redacted-credential:');
+    expect(sysRows[0].content).toContain('<redacted-credential>');
 
     const noteFrames = frames.filter((f) => f.type === 'chat:workingnote');
     expect(noteFrames.length, 'the dashboard converts the streamed bubble from this frame').toBe(1);

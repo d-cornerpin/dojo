@@ -67,18 +67,17 @@ const TURN = 5200;
 interface Bag { [k: string]: unknown }
 const turnCtxFor = (over: Record<string, unknown> = {}): Bag => ({
   agentId: AGENT, root: undefined, servedWork: undefined, convKey: 'imessage:+1555',
-  startAckSteerRequested: false, startAckSteerArmedThisTurn: false,
+  startAckSteerRequested: false, 
   engineStartAckDeliveredThisTurn: false, startAckSteersInjected: 0,
   anyToolStartedThisTurn: false,
   toolPhaseEndedByRepeats: false,
-  lastAssembledAtIso: null, 
   ...over,
 });
 
 function ctxFor(turnCtx: Bag, over: Partial<TeardownContext> = {}): TeardownContext {
   return {
     agentId: AGENT, turnCtx: turnCtx as never, turnNumber: TURN, db: mockDb.current!,
-    chosenConvKey: 'imessage:+1555', chosenConversationId: CONV, lastAssembledAtIso: null,
+    chosenConvKey: 'imessage:+1555', chosenConversationId: CONV,
     terminalAnswerRowId: null, triggerWorkId: ASK,
     toolPhaseEndedByRepeats: false,
     counterparty: { kind: 'user', name: FX.n11, relation: 'owner', channel: 'imessage', senderId: '+1555', senderIsAgent: false } as never,

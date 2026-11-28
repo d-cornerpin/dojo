@@ -10,7 +10,8 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: vi.fn(), stampPersistedRow: (
 
 import { runMigrations } from '../../db/migrations.js';
 import { seedTrackerTask } from '../../work/__tests__/work-fixture.js';
-import { stuckWords, wordsOf, stallKey } from '../owner-notices.js';
+import { stuckWords, wordsOf, stallKey, HEALER_BROKEN_WORDS, noFitWords } from '../owner-notices.js';
+import { pausedWords } from '../../agent/agent-owner-cards.js';
 
 describe('the owner cards name real controls and local time', () => {
   beforeEach(() => {
@@ -24,6 +25,13 @@ describe('the owner cards name real controls and local time', () => {
     const words = stuckWords('Helper');
     expect(words).toContain('open its chat and press Reset in the orb menu');
     expect(words).not.toContain('detail page');
+  });
+
+  it('the paused, Healer-broken and no-fit cards name Reset in the orb menu or the Agents page, never a detail page', () => {
+    expect(pausedWords('a1')).toContain('open its chat and press Reset in the orb menu');
+    expect(HEALER_BROKEN_WORDS).toContain("Open the Healer's chat and press Reset in the orb menu");
+    expect(noFitWords('Helper')).toContain('On the Agents page, open Helper');
+    for (const w of [pausedWords('a1'), HEALER_BROKEN_WORDS, noFitWords('Helper')]) expect(w).not.toMatch(/detail page|Settings/);
   });
 
   it('the stall card gives the local time and names the Tracker page', () => {

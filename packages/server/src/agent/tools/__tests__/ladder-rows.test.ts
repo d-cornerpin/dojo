@@ -1,17 +1,5 @@
-// ════════════════════════════════════════════════════════════════════════════
-// ALL SEVENTEEN LADDER ROWS, ACCOUNTED (PHASE-5 T2 Step 3).
-//
-// §T0-PINS P1 tabled the fifteen branches `executeToolInner` carried and the
-// requirement each one encoded. This file is the receipt: every row has a
-// clause, the clause names the row, and the LAST clause asserts that the set of
-// rows this file covers is exactly the declared set — so a new requirement
-// cannot be added without being covered, and a row cannot be dropped without
-// failing here first. It has now done that twice: UX-ACCESS A1 added row 16
-// (the credential store) and A3 added row 17 (the positive category grant).
-//
-// Non-negotiable #9: *a removal that cannot state its requirement does not
-// merge.* One statement per requirement, one enumeration over all of them.
-// ════════════════════════════════════════════════════════════════════════════
+// Each clause proves one gate row of `gatesForCall` and names the row it covers.
+// The last clause asserts the covered set is exactly the declared set of rows.
 
 import { describe, it, expect, afterAll, vi } from 'vitest';
 
@@ -36,17 +24,7 @@ function rowsFor(name: string, args: Record<string, unknown> = {}): ToolGate[] {
   return gatesForCall(name, args);
 }
 
-/**
- * The rows a call produces, WITHOUT row 17.
- *
- * UX-ACCESS A3 added the owner's positive CATEGORY grant as the last row on
- * every tool the index names — the same gate, on every one of them. The clauses
- * below that COUNT a tool's gates are each asking about its EFFECT doors ("exec
- * and shell are disjoint", "web_browse holds two", "applescript_run is one class
- * and not a system_control category"), and row 17 is orthogonal to all of them.
- * Filtering it here keeps every clause asking its own question instead of
- * re-asserting A3's, which its own clause above already holds.
- */
+// effect doors only: the category grant is orthogonal to what callers count here
 function effectRows(name: string, args: Record<string, unknown> = {}): string[] {
   return rowsFor(name, args).filter((g) => g.kind !== 'category').map((g) => g.row);
 }
@@ -76,17 +54,11 @@ describe('the seventeen rows, one clause each', () => {
     expect(effectRows('file_patch', { path: '/tmp/x' })).toEqual(['1', '2']);
   });
 
-  // ── ROW 3 IS TWO DOORS SINCE PHASE-5 T3, AND BOTH CARRY ITS REQUIREMENT ──
-  // The ladder's row 3 was *"exec allow/deny + sensitive-file command scan"* on
-  // ONE tool. T3 split that tool into `exec({argv})` and `shell({script})`, so
-  // the requirement is carried by two gates: `3` (proc) and `3s` (shell). The
-  // covered-set clause below asserts BOTH exist, so losing either fails a test
-  // rather than silently un-gating a door.
+  // row 3 spans two doors, `3` for exec and `3s` for shell
   it('row 3 — exec({argv}): the proc grant, argv-no-shell', () => {
     const g = covers('3', rowsFor('exec', { argv: ['ls'] }));
     expect(g.kind).toBe('proc');
-    // The gate exists even for a MALFORMED call — the shape is refused at the
-    // gate, never skipped into the handler. (P5-R3's empty-string class.)
+    // even a malformed call gets the gate: the shape is refused at the gate
     expect(effectRows('exec', {})).toEqual(['3']);
   });
 
@@ -110,20 +82,12 @@ describe('the seventeen rows, one clause each', () => {
   });
 
   it('row 6 — web_search: net egress with NO url argument (a FIXED host)', () => {
-    // §T0-PINS P1 flags this as one of the two gates easiest to lose: there is
-    // no argument to scan, so only the DECLARATION can produce it. The gate
-    // exists for a call with an empty argument object, which is the proof.
+    // no argument to scan, so the empty call proves the declared gate exists
     const g = covers('6', rowsFor('web_search', {}));
     expect(g.kind).toBe('net');
   });
 
-  // UX-ACCESS A1 RE-KEYED THIS ROW, AND THE REQUIREMENT IS UNCHANGED. It was
-  // `primary_only`, which encoded the census's §0 finding as code: exactly one
-  // agent on the box could reach a human. The requirement — "an agent that may
-  // not reach the owner on iMessage is refused here, at this row, with this
-  // message" — now reads the agent's CHANNEL GRANT, which the migration seeded
-  // so that only the primary holds one. Same refusals, same words; the answer
-  // is a row an owner can edit instead of the identity of one agent.
+  // the iMessage wall reads the agent's channel grant, not its identity
   it('row 7 — imessage_send / imessage_list_contacts: the iMessage channel wall', () => {
     for (const name of ['imessage_send', 'imessage_list_contacts']) {
       const g = covers('7', rowsFor(name, {}));
@@ -133,19 +97,15 @@ describe('the seventeen rows, one clause each', () => {
   });
 
   it('row 8 — the PM allowlist, keyed on the OPERATION and not the tool name', () => {
-    // PHASE-2 T8V: three PM-only tools became three ACTIONS on one verb. A gate
-    // keyed on `work_validate` alone would lock nothing the day a non-PM action
-    // joins the verb.
+    // the gate keys the operation, so other actions on the verb stay open
     const g = covers('8', rowsFor('work_validate', { action: 'retask' }));
     expect(g.kind).toBe('pm_only_operation');
     expect(g.kind === 'pm_only_operation' && g.operation).toBe('work_validate:retask');
     // a decision is not PM-only: the decision door itself says who decides
     expect(rowsFor('work_validate', { action: 'decide' }).some((x) => x.kind === 'pm_only_operation')).toBe(false);
-    // …and a work verb whose OPERATION is not on the PM list produces no gate,
-    // which is the half a name-keyed rule gets wrong.
+    // the half a name-keyed rule gets wrong: an off-list operation is not gated
     expect(rowsFor('work_update', { action: 'get' }).some((x) => x.kind === 'pm_only_operation')).toBe(false);
     expect(rowsFor('work_update', { action: 'reassign' }).some((x) => x.kind === 'pm_only_operation')).toBe(false);
-    // …while retask under its other spellings is gated too. Measured, not assumed.
     for (const action of ['retask']) {
       expect(
         rowsFor('work_validate', { action }).some((x) => x.kind === 'pm_only_operation'),
@@ -159,8 +119,7 @@ describe('the seventeen rows, one clause each', () => {
       const g = covers('9', rowsFor(name, {}));
       expect(g.kind).toBe('primary_only');
     }
-    // The set is the SAME constant the surface strip uses; two lists here would
-    // be the drift this phase deletes.
+    // the surface strip uses this same constant, so there is one list to keep true
     expect(PRIMARY_ONLY_TOOLS.has('apply_update')).toBe(true);
     expect(PRIMARY_ONLY_TOOLS.has('reset_session'), 'reset_session is deliberately OUT — row 10 owns it').toBe(false);
   });
@@ -180,8 +139,7 @@ describe('the seventeen rows, one clause each', () => {
     const g = covers('12', rowsFor('delete_group', { group_id: 'g1' }));
     expect(g.kind).toBe('creator_only');
     expect(g.kind === 'creator_only' && g.entity).toBe('group');
-    // delete_group is ALSO in PRIMARY_ONLY_TOOLS, so it carries both rows — the
-    // ladder ran both too, in this order.
+    // also in PRIMARY_ONLY_TOOLS, so it carries rows 9 and 12, in this order
     expect(effectRows('delete_group', { group_id: 'g1' })).toEqual(['9', '12']);
   });
 
@@ -193,8 +151,7 @@ describe('the seventeen rows, one clause each', () => {
   });
 
   it('rows 14a + 14b — web_browse holds TWO gates, and one authorize() cannot express it', () => {
-    // The other gate §T0-PINS P1 flags as easy to lose. `system_control` always;
-    // `network_domains` on the url ONLY when navigating, and only for sub-agents.
+    // system_control always; the net gate only when a sub-agent navigates a url
     const navigate = rowsFor('web_browse', { action: 'navigate', url: 'https://example.com' });
     const a = covers('14a', navigate);
     expect(a.kind).toBe('system_control');
@@ -202,9 +159,7 @@ describe('the seventeen rows, one clause each', () => {
     expect(b.kind).toBe('net');
     expect(b.kind === 'net' && b.subAgentsOnly).toBe(true);
 
-    // Not navigating → the second gate does not exist, exactly as before.
     expect(effectRows('web_browse', { action: 'click' })).toEqual(['14a']);
-    // Navigating with no url → likewise.
     expect(effectRows('web_browse', { action: 'navigate' })).toEqual(['14a']);
   });
 
@@ -220,25 +175,14 @@ describe('the seventeen rows, one clause each', () => {
     }
   });
 
-  // ── ROW 15's applescript HALF IS ITS OWN GATE SINCE PHASE-5 T3 ──
-  // osascript is a second interpreter, and what has to be authorized about it is
-  // the SCRIPT — which `system_control`'s category compare never looked at. The
-  // row id is unchanged (this is row 15's requirement, not a sixteenth), the
-  // gate KIND is not.
+  // osascript needs the script authorized, so it is its own gate kind
   it('row 15 — applescript_run is its OWN class, not a system_control category', () => {
     const g = covers('15', rowsFor('applescript_run', { script: 'display dialog "hi"' }));
     expect(g.kind).toBe('applescript');
-    // and it is still exactly one gate, not two
     expect(effectRows('applescript_run', { script: 'x' })).toEqual(['15']);
   });
 
-  // THE SIXTEENTH ROW (UX-ACCESS A1). The header's own promise — *"a sixteenth
-  // requirement cannot be added without being covered"* — did its job: the
-  // credential store's gate had to come here to land. It is the first row added
-  // since the ladder was declared, and it is exactly what RULING P5-R5 said the
-  // `ungatedEffectKinds` ledger was FOR: `secrets` had been recorded on every
-  // credential call since T2 and refused by nothing (census C3, and a dev box
-  // carrying `stripe_live`, `twilio_token`, `github_pat` any agent could delete).
+  // every credential call carries a credential gate, naming its service
   it('row 16 — the credential store: a service the agent was not granted', () => {
     const g = covers('16', rowsFor('credential_delete', { service_name: 'stripe_live' }));
     expect(g.kind).toBe('credential');
@@ -248,25 +192,15 @@ describe('the seventeen rows, one clause each', () => {
     expect(list.kind === 'credential' && list.service).toBeNull();
   });
 
-  // THE SEVENTEENTH ROW (UX-ACCESS A3 rider). The enumeration below did its job
-  // a second time: the category gate had to be covered here to land. A1 put the
-  // positive category grant on the ADVERTISED SURFACE only; A2 measured what
-  // that costs (§6.1) — the strip is advice, the floor model free-texts tool
-  // calls, so an agent holding a channel but not the tool's group reached the
-  // bridge while its own capability line said it could not. The plan's design
-  // section names the executor gate; this row is it.
+  // every tool the index names carries the category grant; unindexed tools do not
   it('row 17 — the positive category grant: a tool in a group the agent was not granted', () => {
     const g = covers('17', rowsFor('imessage_send', {}));
     expect(g.kind).toBe('category');
-    // A tool the index does not name mints NO gate — the grant is a positive
-    // layer over the 38 declared groups, not an allow-list of every name.
+    // an unindexed tool mints no gate: the grant covers only declared groups
     expect(rowsFor('user_gmail_inbox', {}).some((x) => x.row === '17')).toBe(false);
   });
 
-  // in `afterAll`: the union `covered` builds only as the clauses above run, and
-  // vitest runs the clauses in shuffled order, so the check has to land AFTER
-  // every one of them — a hook, not a clause of its own, is the only order that
-  // guarantees it.
+  // covered is only complete once every clause has run, and vitest shuffles
   afterAll(() => {
     expect([...covered].sort()).toEqual(
       ['1', '10', '11', '12', '13', '14a', '14b', '15', '16', '17', '2', '3', '3s', '4', '5', '6', '7', '8', '9'],

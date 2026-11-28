@@ -11,6 +11,7 @@ vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
 
 import { onTaskRunComplete, forceResetStuckRecurringTask } from '../../../scheduler/runner.js';
 import { latestHandIn } from '../record.js';
+import { holdOf } from '../hold.js';
 import { freshBoard, deliveredToOwner, call, stateOf, eventCount, MAIN, WORKER, TASK } from './helpers/decision-world.js';
 import { doneDb } from './helpers/done-db.js';
 
@@ -49,14 +50,24 @@ describe('no engine door sets done', () => {
     expect(latestHandIn(TASK)?.scope).toBe('schedule');
   });
 
-  it('a deleted group\'s orphaned task is handed in as can\'t be done on the termination record', async () => {
+  it('a deleted group\'s own task is handed in as can\'t be done; a member\'s own task goes to its maker, paused', async () => {
     freshBoard();
     doneDb().prepare("INSERT INTO agent_groups (id, name, created_by) VALUES ('grp-1', 'crew', ?)").run(MAIN);
     doneDb().prepare("UPDATE agents SET group_id = 'grp-1', classification = 'apprentice' WHERE id = ?").run(WORKER);
+    doneDb().prepare("UPDATE work SET assigned_to_group = 'grp-1' WHERE id = ?").run(TASK);
+    const at = Date.now() - 60_000;
+    doneDb().prepare(
+      `INSERT INTO work (id, kind, agent_id, requester, root_kind, root_id, state, intent, wakes, closes_thread, title, source_message_id, opened_at, updated_at)
+       VALUES ('member-1', 'task', ?, 'owner', 'tracker', 'member-1', 'claimed', 'task', 1, 0, 'a member piece', NULL, ?, ?)`,
+    ).run(WORKER, at, at);
     const r = await call(MAIN, 'delete_group', { group_id: 'grp-1', terminate_members: true });
     expect(r.isError, r.content).toBe(false);
     handedInByEngine();
     expect(latestHandIn(TASK)?.outcome).toBe('cant_be_done');
+    expect(stateOf('member-1')).toBe('claimed');
+    expect(latestHandIn('member-1')).toBeFalsy();
+    expect(holdOf('member-1')?.kind).toBe('paused');
+    expect(doneDb().prepare("SELECT agent_id FROM work WHERE id = 'member-1'").get()).toEqual({ agent_id: MAIN });
   });
 
   it('complete_task hands the helper\'s task in as its own and sends the parent the result first', async () => {

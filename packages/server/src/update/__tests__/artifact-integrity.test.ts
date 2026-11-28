@@ -1,44 +1,5 @@
-// ════════════════════════════════════════════════════════════════════════════
-// UPDATE INTEGRITY, AND THE ROLLBACK PATH'S ORDERING CHECK (PHASE-5 T6B).
-//
-// ── WHAT WAS UNGUARDED, RE-DERIVED AT THIS HEAD ─────────────────────────────
-// The self-update downloads a zip over the network and rsyncs it, with
-// `--delete`, over the RUNNING install. Nothing checked the bytes first:
-// `git grep "sha256|createHash|checksum" -- update.ts watchdog-refresh.ts`
-// returned nothing, and `release.sh` computed no hashes and published no
-// manifest. A truncated download, a proxy's error page saved as `.zip`, or any
-// corrupted transfer was extracted and applied.
-//
-// ⚠ AND THE INHERITED COUNT WAS WRONG, WHICH CHANGED THE WORK. The premise this
-// task inherited said THREE call sites, "all `curl -L` (no `--fail`)".
-// `git grep -n "curl -L" -- packages/server/src` returns exactly TWO, both in
-// `gateway/routes/update.ts` (apply and rollback). The third named site,
-// `services/watchdog-refresh.ts`, downloads NOTHING — it rsyncs
-// `~/.dojo/platform/watchdog-dist`, which arrived INSIDE the platform zip, into
-// `~/.dojo/watchdog`. Its integrity is exactly the platform artifact's
-// integrity, so it needs no second check and gets a recorded reason instead of
-// one. The census clause below is what keeps that true: if a third download
-// ever appears, it fails here rather than shipping unverified.
-//
-// ── WHAT THIS BUYS, STATED EXACTLY, AND WHAT IT DOES NOT ────────────────────
-// A sha256 manifest published beside its own artifact proves the bytes ARRIVED
-// INTACT. It does NOT prove who made them: anyone able to replace the zip on
-// the release can replace the manifest next to it. That needs a signature the
-// platform can check against a key it already holds, which is a different and
-// larger job. What this closes is the corrupt / truncated / wrong-content
-// download reaching `rsync --delete` over a working install — which is the
-// failure mode that bricks a box.
-//
-// ── THE TRANSITION CASE, ANSWERED DELIBERATELY ──────────────────────────────
-// Every artifact published before this change — including the build running on
-// the owner's own machine — has no manifest. If a missing manifest were a
-// refusal, the owner could not move backward to a release he already has, and
-// rolling back is a recovery path. That is a narrowing, so the non-narrowing
-// behaviour is what lands: NO MANIFEST → proceed, loudly recorded as
-// unverified. MANIFEST PRESENT → it must verify, or nothing is swapped.
-// Whether absence should become a refusal once every published release carries
-// one is the owner's, and it is in the hand-ups.
-// ════════════════════════════════════════════════════════════════════════════
+// Artifact integrity: downloaded bytes must match a published sha256 manifest; a missing
+// manifest is recorded unverified, and rollback is restricted to earlier, well-shaped tags.
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import fs from 'node:fs';
@@ -126,10 +87,6 @@ describe('a rollback goes to a version the platform can establish is an earlier 
   });
 
   it('REFUSES a tag that is not a version at all — the shape gate', () => {
-    // The tag was interpolated into the GitHub API URL unvalidated, so a
-    // path-shaped tag selected a DIFFERENT artifact and it was rsynced over the
-    // running install. Reaching another repository's zip through a crafted tag
-    // was never a capability anyone granted.
     for (const bad of [
       '../../../other/releases/latest',
       'v3.1.16/../../evil',
@@ -148,8 +105,7 @@ describe('a rollback goes to a version the platform can establish is an earlier 
 });
 
 describe('the check cannot be skipped by adding another download', () => {
-  // A RECORDED measurement is not a HELD one. Both download sites are verified
-  // today; this reads the source so a third one cannot ship unverified.
+  // Reads the source files instead of trusting a remembered count of the download sites.
   const here = path.dirname(fileURLToPath(import.meta.url));
   const srcRoot = path.resolve(here, '../..');
 

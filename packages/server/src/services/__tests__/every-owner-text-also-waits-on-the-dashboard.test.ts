@@ -370,10 +370,8 @@ describe('one alert = one card: every "tell him again?" rule decides the card to
   it('a balance still under its line is no second card; topped up and falling again is a new one', async () => {
     account.openrouter = 2;
     const { tick } = await boot();
-    vi.useFakeTimers({ toFake: ['Date'] });
-    let now = Date.now();
-    const later = async (): Promise<void> => { now += 60 * 60_000; vi.setSystemTime(now); await tick(); };
-    vi.setSystemTime(now);
+    vi.useFakeTimers({ toFake: ['Date', 'hrtime'] }); // an awake hour: the wall and the monotonic clock move together
+    const later = async (): Promise<void> => { vi.advanceTimersByTime(60 * 60_000); await tick(); };
     await tick();
     await sendsSettle();
     expectPaired(1);

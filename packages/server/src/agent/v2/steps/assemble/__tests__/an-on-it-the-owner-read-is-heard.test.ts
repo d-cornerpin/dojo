@@ -30,7 +30,7 @@ const AGENT = 'agent-heard';
 const TURN = 9;
 
 type Bag = Record<string, unknown>;
-const bag = (over: Bag = {}): Bag => ({ startAckSteerRequested: false, startAckSteerArmedThisTurn: false, startAckSteersInjected: 0, startAckSteerInjectedAtLoop: 0, ...over });
+const bag = (over: Bag = {}): Bag => ({ startAckSteerRequested: false, startAckSteersInjected: 0, startAckSteerInjectedAtLoop: 0, ...over });
 
 function checkpoint(turnCtx: Bag, loopCount: number): AgentTurnState {
   const state = advance(initState({ agentId: AGENT } as Parameters<typeof initState>[0]), { loopCount });
@@ -55,12 +55,12 @@ describe('the start-ack family never asks after the person was shown a line', ()
     const turnCtx = bag({ startAckSteerRequested: true });
     const s = checkpoint(turnCtx, 2);
     expect(floors(s)).not.toContain('start-ack');
-    expect(turnCtx.startAckSteerArmedThisTurn).toBe(false);
+    expect(turnCtx.startAckSteersInjected).toBe(0);
   });
 
   it('the delivered start line (stamped engine_start_ack) is heard: no hold after it', () => {
     insertMessageIfAbsent({ id: 'sl', agentId: AGENT, role: 'assistant', content: 'On it.', turnNumber: TURN, originIntent: START_ACK_ORIGIN_INTENT });
-    const turnCtx = bag({ startAckSteerRequested: true, startAckSteerArmedThisTurn: true, startAckSteersInjected: 1, startAckSteerInjectedAtLoop: 1 });
+    const turnCtx = bag({ startAckSteerRequested: true, startAckSteersInjected: 1, startAckSteerInjectedAtLoop: 1 });
     checkpoint(turnCtx, 3);
     expect(turnCtx.startAckSteersInjected).toBe(1);
   });

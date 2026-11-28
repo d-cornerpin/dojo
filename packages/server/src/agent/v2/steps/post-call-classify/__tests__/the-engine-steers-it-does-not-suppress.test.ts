@@ -54,7 +54,6 @@ function turnCtxFor(over: Record<string, unknown> = {}): PostCallClassifyContext
     voiceFillerFired: false,
     goingIdleDetectorRanThisTurn: false,
     startAckSteerRequested: false,
-    startAckSteerArmedThisTurn: false,
     phoneStreamCallSid: null,
     ...over,
   } as unknown as PostCallClassifyContext['turnCtx'];

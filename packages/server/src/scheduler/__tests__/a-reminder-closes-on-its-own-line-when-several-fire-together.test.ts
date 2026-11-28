@@ -1,8 +1,8 @@
 // Several reminders the owner texted for fire within minutes and are worked in turns rooted on other things, as in
 // the lived round. Each run closes on a text its own work made: the shop run on "Time to call the shop.", never on its
 // dashboard copy or the stretch text another turn sent. A line a turn sent while it served two reminders is tied to
-// both (ambiguous): it still counts as delivered, so no "finished without delivering anything to you" card ever
-// follows. A line sent in a turn that served nothing on record is tied to no run: the run is undelivered.
+// both (ambiguous): both runs count it as delivered and the engine decides both, so no "finished without delivering
+// anything to you" card ever follows. A line sent in a turn that served nothing on record is tied to no run.
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
@@ -18,6 +18,7 @@ afterAll(() => box.closeBox());
 
 const tick = async (iso: string): Promise<void> => { at(iso); await checkScheduledTasks(); };
 const tieOf = (task: string, delivery: string): unknown => proofFor(task).find((i) => i.ref === delivery)?.facts.tied;
+const taskState = (id: string): string => (db().prepare('SELECT state FROM work WHERE id = ?').get(id) as { state: string }).state;
 
 describe('a reminder closes on its own line when several fire together', () => {
   it('the lived shop and stretch reminders: the shop run is not closed on its dashboard line, its own turn texts it, and it closes on that text, decided by the free check', async () => {
@@ -57,7 +58,7 @@ describe('a reminder closes on its own line when several fire together', () => {
     expect(ghosts()).toBe(0);
   });
 
-  it('a turn rooted on the shop run sends only the stretch text: the shop run counts it as delivered, and no card', async () => {
+  it('a turn rooted on the shop run sends one line the stretch hand-in cites: both runs are delivered on it and decided by the engine, and no card', async () => {
     const day = '2026-03-03';
     at(`${day}T07:30:00Z`);
     const shop = await reminder('Shop call', `${day}T07:54:00Z`);
@@ -69,8 +70,12 @@ describe('a reminder closes on its own line when several fire together', () => {
       expect((await handIn(stretch, stretchLine)).isError).toBe(false);
     });
     await closeRunsThatDelivered();
-    expect(runState(shop)).toEqual({ state: 'done', result_delivery_id: stretchLine });
+    await new Promise((r) => setTimeout(r, 50));
+    expect([runState(shop), runState(stretch)]).toEqual([{ state: 'done', result_delivery_id: stretchLine }, { state: 'done', result_delivery_id: stretchLine }]);
     expect(tieOf(shop, stretchLine)).toBe('ambiguous');
+    expect([decidedBy(shop), decidedBy(stretch)]).toEqual(['engine', 'engine']);
+    expect(lastHandIn(shop), "the engine's own hand-in of the run it closed").toBe('finished');
+    expect([taskState(shop), taskState(stretch)]).toEqual(['done', 'done']);
     expect(ghosts()).toBe(0);
   });
 

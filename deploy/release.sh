@@ -58,11 +58,13 @@ done
 CURRENT=""
 BUMPED=0
 COMMITTED=0
+SMOKE_DIR=""
+SMOKE_PID=""
 cleanup() {
   local code=$?
   if [ "$BUMPED" = "1" ] && [ "$COMMITTED" = "0" ]; then
-    git checkout -- package.json 2>/dev/null \
-      && echo "  ↪ reverted the uncommitted version bump; package.json is back at $CURRENT" >&2
+    git checkout -- package.json package-lock.json 2>/dev/null \
+      && echo "  ↪ reverted the uncommitted version bump; package.json and the lock are back at $CURRENT" >&2
   fi
   [ -n "${SMOKE_PID:-}" ] && { kill "$SMOKE_PID" 2>/dev/null || true; }
   [ -n "${SMOKE_DIR:-}" ] && rm -rf "$SMOKE_DIR"
@@ -274,8 +276,8 @@ echo "" >> "$RELEASE_RECORD"
 echo "  ✓ $REPORT_N report-tier check(s) captured into the release record"
 
 # ── Bump version ──
-step "Bumping root package.json → $VERSION"
-node -e "const f='package.json',p=require('./'+f);p.version='$VERSION';require('fs').writeFileSync(f,JSON.stringify(p,null,2)+'\n')"
+step "Bumping package.json and package-lock.json → $VERSION"
+node -e "const fs=require('fs');for(const f of ['package.json','package-lock.json']){const p=JSON.parse(fs.readFileSync(f,'utf8'));p.version='$VERSION';if(p.packages&&p.packages[''])p.packages[''].version='$VERSION';fs.writeFileSync(f,JSON.stringify(p,null,2)+'\n')}"
 BUMPED=1
 
 # ── Build the deploy package ──
@@ -389,7 +391,7 @@ echo "  📄 release record: $RECORD_OUT"
 # ── Dry run stops here ──
 if [ "$DRY_RUN" = "1" ]; then
   step "DRY RUN — reverting the version bump; not committing, pushing, or releasing"
-  git checkout -- package.json
+  git checkout -- package.json package-lock.json
   echo "  Would next: commit, tag $TAG, push $BRANCH + tag, create $([ "$PREFLIGHT" = "1" ] && echo 'PRE-')release $TAG with all three assets, then verify."
   echo ""
   if [ "$WOULD_REFUSE" = "1" ]; then
@@ -405,9 +407,9 @@ NOTES_ARGS=(--notes-file "$NOTES_FILE")
 
 # ── Commit + tag + push, in that order; each step is a no-op when a resumed run finds it done ──
 step "Committing, tagging, pushing"
-git add package.json
+git add package.json package-lock.json
 if git diff --cached --quiet; then
-  echo "  ↪ package.json bump already committed (re-entry); skipping commit"
+  echo "  ↪ version bump already committed (re-entry); skipping commit"
 else
   # The trailer is the neutral identity this repo is configured with (the commit-identity gate
   # refuses a machine-default one), so no model or person is baked into the script.

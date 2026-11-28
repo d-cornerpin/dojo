@@ -311,7 +311,7 @@ describe('ruling 2: a card leaves the moment the server records its condition en
     let p = false;
     for (let i = 0; i < 10 && !p; i++) p = m.errors.recordError('ag');
     const words = (await m.cards())[0].words;
-    m.status.writeAgentStatus('ag', 'idle'); // resumed from its detail page; no turn has run
+    m.status.writeAgentStatus('ag', 'idle'); // set back to idle; no turn has run
     expect(ended()).toEqual([words]);
     m.status.writeAgentStatus('ag', 'paused'); // paused by hand
     expect(await m.cards()).toEqual([]);

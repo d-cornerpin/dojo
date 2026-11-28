@@ -10,7 +10,7 @@ vi.mock('../../voice/stt-service.js', () => ({
   transcribeBuffer: sttMock,
   isWhisperBinaryAvailable: (): boolean => true,
 }));
-vi.mock('../../voice/model-manager.js', () => ({ DEFAULT_WHISPER: 'base.en' }));
+vi.mock('../../voice/model-manager.js', async (orig) => ({ ...(await orig<object>()), DEFAULT_WHISPER: 'base.en' }));
 vi.mock('../transcription-model.js', () => ({
   getEffectiveTranscriptionModel: (): unknown => ({ kind: 'local', localEngine: 'whisper' }),
 }));

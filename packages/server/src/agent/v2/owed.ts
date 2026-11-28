@@ -57,15 +57,18 @@ function wakeBudgetClearsAt(agentId: string): number | null {
 export interface AgentRequest {
   messageId: string; rowid: number; threadId: string; threadShort: string; intent: string; fromId: string; fromName: string;
   createdAt: number; attempts: number; dueAt: number; kept: number;
-  shownAt: number;   // a reply answers it from here: never while no turn of this agent has picked up since it arrived
+  pickupMark: number;   // a reply answers it only when its seq is above this
 }
+
+/** Request row `m`'s pickup mark: the first turn of its receiver that could see it; none yet is never. */
+const PICKUP_MARK = `COALESCE((SELECT MIN(t.pickup_seq) FROM turns t WHERE t.agent_id = m.agent_id AND t.pickup_seq >= m.seq), ${Number.MAX_SAFE_INTEGER})`;
 
 /** Requests from other agents with no final reply (on `thread` when given), oldest first, with when each may be served. */
 export function agentRequests(agentId: string, now = Date.now(), thread: string | null = null): AgentRequest[] {
   const rows = getDb().prepare(`
     SELECT m.seq AS rowid, m.id AS messageId, m.a2a_thread_id AS threadId, m.a2a_intent AS intent,
            m.source_agent_id AS fromId, COALESCE(s.name, m.source_agent_id) AS fromName, m.created_at AS createdAt,
-           CASE WHEN (SELECT MAX(t.pickup_seq) FROM turns t WHERE t.agent_id = m.agent_id) < m.seq THEN ${Number.MAX_SAFE_INTEGER} ELSE m.created_at END AS shownAt,
+           ${PICKUP_MARK} AS pickupMark,
            m.delivery_attempts AS attempts, COALESCE(m.next_attempt_at, 0) AS dueAt, ${openPieceOnSql('m.a2a_thread_id')} AS kept
       FROM messages m JOIN agents a ON a.id = m.agent_id LEFT JOIN agents s ON s.id = m.source_agent_id
      WHERE m.agent_id = @agentId AND m.role = 'user' AND m.lane <> 'events'
@@ -84,7 +87,7 @@ export function agentRequests(agentId: string, now = Date.now(), thread: string 
                          AND ${workingExpr('t')}
                          AND (t.next_attempt_at IS NOT NULL OR t.hold_kind IS NOT NULL OR m.served_by_turn IS NOT NULL))
      ORDER BY m.seq ASC LIMIT 20`).all({ agentId, now, thread, servedWindow: TERMINAL_WAKE_WINDOW_MS }) as Array<Omit<AgentRequest, 'threadShort'>>;
-  return rows.filter((r) => !repliedOnThread(agentId, r.fromId, r.threadId, r.shownAt, FINAL_REPLY_INTENTS))
+  return rows.filter((r) => !repliedOnThread(agentId, r.fromId, r.threadId, 0, FINAL_REPLY_INTENTS, r.pickupMark))
     .map((r) => ({ ...r, threadShort: r.threadId.slice(0, A2A_THREAD_SHORT_LENGTH) }));
 }
 
@@ -155,13 +158,13 @@ export function dueOf(agentId: string, now = Date.now(), work?: OwedWork): { now
   return { now: items.some((i) => i.dueAt <= now), next: future.length > 0 ? Math.min(...future) : null };
 }
 
-type StoppedRequest = Pick<AgentRequest, 'rowid' | 'messageId' | 'threadId' | 'fromId' | 'createdAt'>;
+type StoppedRequest = Pick<AgentRequest, 'rowid' | 'messageId' | 'threadId' | 'fromId' | 'pickupMark'>;
 export interface StoppedRequests {
   liveRun: boolean; asks: string[]; runTasks: string[]; requests: StoppedRequest[]; jobs: string[];
 }
 const REQUEST_ROW = `SELECT seq AS rowid, id AS messageId, a2a_thread_id AS threadId, source_agent_id AS fromId,
-    created_at AS createdAt
-  FROM messages WHERE agent_id = ? AND role = 'user' AND a2a_intent IN ('QUESTION', 'ASSIGN', 'BLOCK') AND swept_at IS NULL`;
+    ${PICKUP_MARK} AS pickupMark
+  FROM messages m WHERE agent_id = ? AND role = 'user' AND a2a_intent IN ('QUESTION', 'ASSIGN', 'BLOCK') AND swept_at IS NULL`;
 
 /** Which request a Stop ends: the live turn's (every ask it claimed); else every parked job's, every ask waiting on a helper, and the latest
  *  turn's while still started (an ask claimed, held, or open with a due; another agent's request unanswered or its
@@ -204,7 +207,7 @@ export function stoppedRequestsOf(agentId: string): StoppedRequests {
   const candidates = [request,
     ...parked.map((j) => (j.origin?.kind === 'a2a' ? requestRow('a2a_thread_id = ?', j.origin.threadId) : undefined))];
   const requests = [...new Map(candidates
-    .filter((r): r is StoppedRequest => !!r && (!repliedOnThread(agentId, r.fromId, r.threadId, r.createdAt)
+    .filter((r): r is StoppedRequest => !!r && (!repliedOnThread(agentId, r.fromId, r.threadId, 0, undefined, r.pickupMark)
       || threadTasks(r.threadId).some((t) => t.due !== null)))
     .map((r) => [r.rowid, r] as const)).values()];
 

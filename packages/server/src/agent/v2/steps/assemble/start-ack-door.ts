@@ -1,5 +1,5 @@
-// One door: one text, one flag triple (written nowhere else), one ladder; openers differ only in WHEN.
-// The steer text is byte-preserved; merging the two opening predicates would invent a third door.
+// One door: one text, one steer counter and its loop (written nowhere else), one ladder. Its one opener is the 30-second
+// timer's request (`startAckSteerRequested`, set in preflight/start-ack.ts).
 
 import { broadcast } from '../../../../gateway/ws.js';
 import { createLogger } from '../../../../logger.js';
@@ -23,49 +23,24 @@ export function startAckSteerText(turnCtx: TurnContext): string {
   return `[Engine hint: ${addr.name} has not heard anything from you yet this turn, and their request is being worked as a tracked job. In your next response, open with ONE short line in your own voice letting them know you are on it (it reaches them by ${deliveryLabel(addr.deliveryChannel)}), then continue the work. Keep it to a single brief sentence; the full answer comes when the work is done.]`;
 }
 
-export interface StartAckDoorInput {
-  readonly agentId: string;
-  readonly turnNumber: number;
-  readonly turnCtx: TurnContext;
-  readonly engineStartAckDeliveredThisTurn: boolean;
-}
-
-/** The gate half both openers share: not armed this turn, and the ack not delivered by the model. */
-export function startAckDoorOpen(
-  turnCtx: TurnContext,
-  engineStartAckDeliveredThisTurn: boolean,
-): boolean {
-  return !turnCtx.startAckSteerArmedThisTurn && !engineStartAckDeliveredThisTurn;
-}
-
-/** THE DOOR. No gate here, callers ask `startAckDoorOpen` first. Synchronous: the steer rides this call. */
-export function armStartAck(state: AgentTurnState, input: StartAckDoorInput): AgentTurnState {
-  const { agentId, turnNumber, turnCtx } = input;
-  turnCtx.startAckSteerArmedThisTurn = true;
-  turnCtx.startAckSteersInjected = 1;
-  turnCtx.startAckSteerInjectedAtLoop = state.loopCount;
-  // The row and the queue entry are written from one `content`, so they can never disagree.
-  return persistEngineSteer(
-    state,
-    { agentId, content: startAckSteerText(turnCtx), turnNumber, floor: 'start-ack', atLoop: state.loopCount },
-    { broadcast },
-  );
-}
-
 /** THE LADDER, one `if / else if` that must stay one: the hold of one pass (`runRefusalGates`) presumes the first
  *  steer went out ignored, so it never holds the pass the steer rides. It never asks for an ack the
  *  model already spoke: its own line can close the window, and `startAckRepliedNow` misses a stamped ack. */
 export function runStartAckLadder(
   state: AgentTurnState,
-  input: StartAckDoorInput & { readonly startAckRepliedNow: () => boolean },
+  input: { readonly agentId: string; readonly turnNumber: number; readonly turnCtx: TurnContext;
+    readonly engineStartAckDeliveredThisTurn: boolean; readonly startAckRepliedNow: () => boolean },
 ): AgentTurnState {
   const { agentId, turnNumber, turnCtx, engineStartAckDeliveredThisTurn, startAckRepliedNow } = input;
   // A line is owed only to a person waiting on the turn (the timer is armed only for one); "heard" counts a shown note or start line.
   const shownALine = (): boolean => personShownALineThisTurn(agentId, turnNumber);
 
-  if (turnCtx.startAckSteerRequested && turnCtx.startAckTimer !== null && startAckDoorOpen(turnCtx, engineStartAckDeliveredThisTurn)
-      && !shownALine() && !startAckRepliedNow()) {
-    state = armStartAck(state, input);
+  if (turnCtx.startAckSteerRequested && turnCtx.startAckTimer !== null && turnCtx.startAckSteersInjected === 0
+      && !engineStartAckDeliveredThisTurn && !shownALine() && !startAckRepliedNow()) {
+    turnCtx.startAckSteersInjected = 1;
+    turnCtx.startAckSteerInjectedAtLoop = state.loopCount;
+    // The steer rides this call; the row and the queue entry are written from one `content`, so they never disagree.
+    state = persistEngineSteer(state, { agentId, content: startAckSteerText(turnCtx), turnNumber, floor: 'start-ack', atLoop: state.loopCount }, { broadcast });
     logger.info('v2 start-ack steer injected; the model speaks the start line itself', {
       agentId, turnNumber,
     }, agentId);

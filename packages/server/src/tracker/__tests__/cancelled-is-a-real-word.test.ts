@@ -1,34 +1,5 @@
-// ════════════════════════════════════════════════════════════════════════════════════════
-// UX-REPAIR ROUND 3 T18 — "CANCELLED" BECOMES A REAL WORD: user choices stop reading as
-// failures. (round-3 findings F1 + F2, merged: they are one defect seen from two sides.)
-//
-// EVERY CLAUSE BELOW FAILED AT `eee3eb6`. The agent passed `status:"cancelled"` — a value the
-// tool's OWN wire schema advertises (`agent/tools/definitions.ts:1097`) — and a synonym table
-// four call-frames above the spine folded it into `fallen`:
-//
-//     fallen: 'fallen', failed: 'fallen', fail: 'fallen', cancelled: 'fallen',
-//     canceled: 'fallen', abandoned: 'fallen', dropped: 'fallen', wontfix: 'fallen',
-//
-// The owner's recorded rationale for that table (commit `52be904`, 2026-07-04) is
-// weak-model TYPO FORGIVENESS of failure words — "forgive weak-model input, never silently
-// corrupt" — and it is kept here in full for `fallen`/`failed`/`fail`. What it never was is a
-// judgement that a user's cancellation is a failure. `cancelled` was swept into a bucket the
-// comment itself calls "the failure words".
-//
-// THE DESTINATION EXISTED THE WHOLE TIME, one layer below the fold: `work/tracker-view.ts:55`
-// and `:69` already carry `cancelled -> abandoned` and `abandoned -> cancelled`, in both
-// directions, with the file's own rule written above them — "a lossy arm here would silently
-// rewrite a row's meaning". `tracker/tools.ts` performed exactly the fold that rule forbids.
-//
-// THE ONE REAL REASON FOR THE FOLD IS ANSWERED, NOT DELETED. `tracker/schema.ts:381-386`
-// (commit `632cadd`) records it: "the board only renders the six legacy task statuses … storing
-// a literal 'cancelled' on a task would make it disappear from the board." That constraint is
-// real and the dashboard's `the-board-shows-six-columns-with-the-owners-words` is its test: a
-// cancelled row is visible, in the Closed column, labelled with its own word. The board is fixed first; only then does the word become storable.
-//
-// SCOPE NOTE, honest: existing `failed` rows are NOT migrated. The four July FX.n4 rows the
-// round-3 investigation examined were genuine failures and stay `fallen`/Failed.
-// ════════════════════════════════════════════════════════════════════════════════════════
+// Proves `cancelled` is terminal in its own right: `isTerminalTaskStatus` accepts it and the
+// tracker view round-trips it to `abandoned` and back; other synonyms keep their mapping.
 
 import { holdOf } from '../../work/done/hold.js';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -110,9 +81,7 @@ const rowOf = (id = TASK) =>
   mockDb.current!.prepare('SELECT state, closed_at, schedule_status, is_paused, next_run_at FROM work WHERE id = ?')
     .get(id) as { state: string; closed_at: number | null; schedule_status: string; is_paused: number; next_run_at: number | null };
 
-/** Every audit/transition line the spine recorded for this task, oldest first. The trail is
- *  `work_events` since PHASE-2 T8c absorbed `task_log`; this reads the raw payloads so the
- *  assertion is on what was WRITTEN, not on a projection that could translate it. */
+// Reads raw `work_events` payloads, so assertions see the stored text, not a projection.
 const logOf = (id = TASK): string =>
   (mockDb.current!.prepare('SELECT kind, payload FROM work_events WHERE work_id = ? ORDER BY id').all(id) as
     Array<{ kind: string; payload: string | null }>)
@@ -124,20 +93,14 @@ beforeEach(() => {
   mockDb.current = db;
 });
 
-// ════════════════════════════════════════════════════════════════════════════════════════
-// §1 — THE WORD SURVIVES THE TOOL BOUNDARY
-// ════════════════════════════════════════════════════════════════════════════════════════
+// Control: each ordinary status word lands in its mapped state and sets its mapped hold.
 
 describe('§1 status:"cancelled" lands on the spine as `abandoned`', () => {
 
 
 
   it('CONTROL — every other synonym class is untouched', () => {
-    // `complete` and `on_deck` are excluded on purpose, each guarded by a rule that is NOT
-    // the synonym table: G7 refuses `done` without a resolving delivery, and `on_deck` is
-    // reserved for tasks that carry a future schedule. Asserting on either here would be
-    // testing that gate, not this mapping.
-    // [word, the state it lands in, the hold it sets (paused and blocked are holds), id, from]
+    // `complete` and `on_deck` stay out: their own rules gate those words, not the table.
     const cases: Array<[string, string, string | null, string, string]> = [
       ['in progress', 'claimed', null, 'wordinprog-01', 'on_deck'],
       ['on hold', 'claimed', 'paused', 'wordonhold-01', 'in_progress'],
@@ -160,16 +123,9 @@ describe('§1 status:"cancelled" lands on the spine as `abandoned`', () => {
 
 });
 
-// ════════════════════════════════════════════════════════════════════════════════════════
-// §2 — THE LEDGER NAMES THE ACTOR'S CHOICE, AND THE SCHEDULE STILL DISARMS (F-17)
-// ════════════════════════════════════════════════════════════════════════════════════════
 
 
-// ════════════════════════════════════════════════════════════════════════════════════════
-// §3 — THE PREDICATES THAT WOULD HAVE FALLEN THROUGH SILENTLY
-// The investigation enumerated these; each one is a place where a new terminal value would
-// have been treated as still-open work.
-// ════════════════════════════════════════════════════════════════════════════════════════
+// `cancelled` counts as terminal and maps to `abandoned` and back through the tracker view.
 
 describe('§3 terminality is not a list of two words any more', () => {
   it('isTerminalTaskStatus accepts cancelled', () => {
@@ -186,27 +142,5 @@ describe('§3 terminality is not a list of two words any more', () => {
     expect(stateToStatus(statusToState('cancelled'))).toBe('cancelled');
   });
 
-  // (The end-of-turn floor's half of this — that no terminal word can be read as an
-  //  ADVANCING status arg — is pinned in the step package that owns that set:
-  //  `agent/v2/steps/execute/__tests__/advancing-status-args.test.ts`. It lives there because
-  //  a guard reaching into `agent/v2/steps` by path from outside is what the guard-corpus
-  //  census refuses.)
 });
 
-// ════════════════════════════════════════════════════════════════════════════════════════
-// §3b — THE FOUR-STATE "ACTIVE" WHITELIST, REVIEWED AND ITS REASON WRITTEN DOWN.
-//
-// `trackerListActive` (`tracker/tools.ts`) lists exactly four states — in_progress, on_deck,
-// blocked, paused — and the round-3 investigation found NO recorded intent for the exclusion
-// anywhere: the set is inherited from the initial commit `69277f3` with no comment, and the
-// one commit that touched it (`8529a8b`) was about the `filter` param being ignored.
-//
-// It is REVIEWED here rather than widened, and the reason is this clause. A terminal row does
-// not belong in a listing whose trailer says "No active tasks", and the round-3 evidence is
-// what settles it in BOTH directions: the four July FX.n4 rows the review flagged as "open
-// work the agent missed" are `state='failed'` with `closed_at` set — surfacing them as active
-// would have made the agent report closed July failures as live work, which is strictly worse
-// than the silence. So `cancelled` joins `fallen` OUTSIDE this list, deliberately, and this
-// test is the record of that decision. What T18 fixes is the LABEL those rows carry when they
-// are read (the board, the detail page, the tool's own vocabulary), not their absence here.
-// ════════════════════════════════════════════════════════════════════════════════════════
