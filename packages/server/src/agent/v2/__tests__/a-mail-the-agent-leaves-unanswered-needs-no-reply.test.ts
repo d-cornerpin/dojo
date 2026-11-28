@@ -1,6 +1,7 @@
 // Answering mail is the agent's choice: a mail from an approved sender (an automatic reply among them) that the agent
 // reads for a while and leaves unanswered gets no start-line prompt or hold, no must-answer call, no card, no email, no
-// "do not do this" mark and no later turn; so does the owner's confirmed mail that only copies the agent. His confirmed
+// "do not do this" mark and no later turn; so does one whose sender has left the list since, the owner's own automatic
+// reply, and the owner's confirmed mail that only copies the agent. His confirmed
 // mail to the agent alone stays owed like his texts, with no start line (it cannot reach him by mail).
 // Driven through the real mail record and the real turn entry.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -20,7 +21,7 @@ import { runMigrations } from '../../../db/migrations.js';
 import { dueOf, personsWaiting } from '../owed.js';
 import { recordMail } from '../../../services/mail-record.js';
 import type { MailItem } from '../../../services/mail-watcher.js';
-import type { OwnerEmailOutcome } from '../../../services/mail-owner-intake.js';
+import { judgeOwnerEmail, type OwnerEmailOutcome } from '../../../services/mail-owner-intake.js';
 import { LabelFacts } from '../../../memory/row-label.js';
 import { AGENT, cards, db, forcedCalls, freshDesk, model, toolsRun } from './helpers/scripted-turn.js';
 
@@ -38,6 +39,16 @@ async function mailArrives(from: string, subject: string, owner: OwnerEmailOutco
   };
   expect(await recordMail({ name: 'outlook', company: 'Microsoft' }, VIEW, mail)).toBe('wakes');
 }
+/** The owner's mail as the intake judges it: a DMARC pass from his connected mailbox, plus `extra` headers. */
+const ownerJudged = (extra: Array<{ name: string; value: string }>): Promise<OwnerEmailOutcome> => judgeOwnerEmail({
+  provider: 'outlook', kind: 'agent', placement: 'to', from: OWNER, deliveryRef: `outlook:${VIEW.id}:${extra.length}`,
+  headers: async () => [{ name: 'Authentication-Results', value: 'BN1PR01CA0001.namprd01.prod.outlook.com; dmarc=pass header.from=example.com' },
+    { name: 'From', value: OWNER }, { name: 'Message-ID', value: `<m${extra.length}@example.com>` }, ...extra],
+  newBody: async () => 'Can you check the times?', isMeeting: async () => false,
+});
+const approve = (list: Array<{ address: string }>): void => {
+  db().prepare('INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)').run(`outlook_approved_senders_${VIEW.id}`, JSON.stringify(list));
+};
 const emails = (): number => (db().prepare("SELECT COUNT(*) AS n FROM deliveries WHERE channel = 'email'").get() as { n: number }).n;
 const request = (): string => (db().prepare("SELECT state FROM work WHERE kind = 'ask'").get() as { state: string }).state;
 const toldToWrite = (): boolean => db().prepare("SELECT 1 FROM messages WHERE content LIKE '%Write it now%'").get() !== undefined;
@@ -52,6 +63,7 @@ beforeEach(() => {
   skew = 0;
   vi.spyOn(Date, 'now').mockImplementation(() => realNow() + skew);
   db().prepare("INSERT INTO microsoft_accounts (id, kind, position, email, connected, watch_email, send_email) VALUES (?, 'agent', 0, ?, 1, 1, 1)").run(VIEW.id, VIEW.email);
+  db().prepare("INSERT INTO microsoft_accounts (id, kind, position, email, connected) VALUES ('ms-owner', 'user', 1, ?, 1)").run(OWNER);
   db().prepare('INSERT INTO config (key, value) VALUES (?, ?)')
     .run(`outlook_approved_senders_${VIEW.id}`, JSON.stringify([{ address: OWNER, name: 'Owner' }, { address: 'pat@example.com', name: 'Pat' }]));
 });
@@ -79,6 +91,41 @@ describe('a mail the agent leaves unanswered needs no reply', () => {
       expect(new LabelFacts(AGENT).mark({ id: root, role: 'user' } as never), 'no "ended: do not do this" mark').toBe('');
     });
   }
+
+  // The sender left the approved list after the mail came, so the reply may not go back by mail: the request is still mail.
+  for (const [what, from, placement, owner] of [
+    ['the owner\'s own out-of-office reply', OWNER, 'to', () => ownerJudged([{ name: 'Auto-Submitted', value: 'auto-replied' }])],
+    ['a newsletter', 'news@example.com', 'to', async () => ({ state: 'none' }) as const],
+    ['a mail the agent is only copied on', 'pat@example.com', 'cc', async () => ({ state: 'none' }) as const],
+  ] as const) {
+    it(`${what}, its sender off the list by the turn: one turn, no "Write it now", no "stopped trying" line`, async () => {
+      approve([{ address: OWNER }, { address: from }]);
+      await mailArrives(from, what, await owner(), placement);
+      approve([]);
+      await runV2Turn(AGENT);
+      expect(model.calls).toHaveLength(1);
+      expect(toldToWrite()).toBe(false);
+      expect(cards()).toEqual([]);
+      expect(request()).toBe('abandoned');
+      expect(dueOf(AGENT)).toEqual({ now: false, next: null });
+    });
+  }
+
+  it('a mail whose sender left the list, read past 30 seconds: no "on it" prompt', async () => {
+    await mailArrives('pat@example.com', 'Lunch next week?');
+    approve([]);
+    model.script.push({ toolCalls: [read(1)], during: () => { skew = 31_000; } }, { toolCalls: [read(2)] });
+    await runV2Turn(AGENT);
+    expect(toolsRun).toHaveLength(2);
+    expect(toldToSayOnIt()).toBe(false);
+  });
+
+  it('control: the owner\'s confirmed mail asking something, judged from its headers, is still owed', async () => {
+    await mailArrives(OWNER, 'Can you check the times?', await ownerJudged([]));
+    await runV2Turn(AGENT);
+    expect(toldToWrite()).toBe(true);
+    expect(request()).toBe('blocked');
+  });
 
   it('the owner\'s confirmed mail that only copies the agent is its choice too', async () => {
     await mailArrives(OWNER, 'Notes from today', { state: 'confirmed', words: 'Notes from today, for the record.', reread: true }, 'cc');
