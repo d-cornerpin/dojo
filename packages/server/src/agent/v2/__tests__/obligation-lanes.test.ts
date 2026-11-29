@@ -60,7 +60,7 @@ afterEach(() => {
 });
 
 /** An authorized human ask over a real channel — the ONLY shape that owes a reply. */
-function humanAsk(content: string, sender = '+15550001111'): string {
+function humanAsk(content: string, sender = '+15550100111'): string {
   return insertMessage({
     agentId: AGENT, role: 'user', lane: 'owner', channel: 'imessage',
     senderId: sender, authorized: true, content,
@@ -124,7 +124,7 @@ describe('the waiting set is the OWNER lane, and nothing else', () => {
   // would have gone on passing while asserting nothing.
   it('a CLAIMED ask leaves the waiting set; an unclaimed sibling stays', () => {
     humanAsk('first ask');
-    humanAsk('second ask', '+15550002222');
+    humanAsk('second ask', '+15550100117');
     const head = getWaitingHumanConversations(AGENT)[0];
     expect(head.oldest.content).toBe('first ask');
     expect(claimAsk(head.workId, AGENT).kind).toBe('applied');
@@ -134,8 +134,8 @@ describe('the waiting set is the OWNER lane, and nothing else', () => {
   });
 
   it('waiting conversations come back OLDEST-first (FIFO), across conversations', () => {
-    humanAsk('older, from A', '+15550001111');
-    humanAsk('newer, from B', '+15550002222');
+    humanAsk('older, from A', '+15550100111');
+    humanAsk('newer, from B', '+15550100117');
     const waiting = getWaitingHumanConversations(AGENT);
     expect(waiting.map((w) => w.oldest.content)).toEqual(['older, from A', 'newer, from B']);
   });

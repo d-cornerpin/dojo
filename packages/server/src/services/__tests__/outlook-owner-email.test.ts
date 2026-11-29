@@ -112,7 +112,7 @@ function arrives(id: string, address: string, auth: string[] | null | 'unavailab
   }
   return [{
     id, from: { emailAddress: { name: 'The Owner', address } }, subject: 'Re: verdict', receivedDateTime: '2026-10-31T09:00:00Z', bodyPreview: 'Yes, close it. On Mon, Agent wrote: I will close the task now.',
-    toRecipients: [{ emailAddress: { name: 'Agent', address: 'agent@x.com' } }], ccRecipients: [{ emailAddress: { address: 'third@z.test' } }],
+    toRecipients: [{ emailAddress: { name: 'Agent', address: 'agent@example.com' } }], ccRecipients: [{ emailAddress: { address: 'third@z.test' } }],
   }];
 }
 
@@ -126,7 +126,7 @@ beforeEach(() => {
   pollEndpoints = [];
   details.clear();
   msGraphMock.mockReset();
-  setMailbox('agent', 'agent@x.com');
+  setMailbox('agent', 'agent@example.com');
 });
 afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 
@@ -146,7 +146,7 @@ describe('P44 Outlook — a known contact\'s email in the agent\'s own mailbox',
     expect(meta.authorized).toBe(true);
     expect(meta.relation).toBeUndefined();
     const inside = fenceRanges(content).map((r) => content.slice(r.bodyStart, r.bodyEnd)).join('\n');
-    expect(inside).toContain('To: Agent <agent@x.com>');
+    expect(inside).toContain('To: Agent <agent@example.com>');
     expect(inside).toContain('Cc: third@z.test');
     expect(content).toMatch(/possibly/);
     expect(content).toMatch(/outlook_reply[^.]*reply_all/);

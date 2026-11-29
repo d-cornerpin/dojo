@@ -155,7 +155,7 @@ const G1: Mail = {
     { name: 'From', value: 'Cousin <cousin@y.test>' },
     { name: 'Subject', value: 'Plan' },
     { name: 'Date', value: 'Mon, 12 Oct 2026 10:00:00 +0000' },
-    { name: 'To', value: 'Agent <agent@x.com>, sailor@z.test' },
+    { name: 'To', value: 'Agent <agent@example.com>, sailor@z.test' },
     { name: 'Cc', value: 'lodger@w.test' },
     { name: 'Authentication-Results', value: 'mx.google.com; dmarc=pass header.from=y.test' },
   ],
@@ -175,7 +175,7 @@ afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 
 describe('P44 — the Gmail watcher stamps mail addressing on the inbound meta', () => {
   it('case 1: the detail request asks Gmail for To, Cc and Authentication-Results headers', async () => {
-    setMailbox('agent', 'agent@x.com');
+    setMailbox('agent', 'agent@example.com');
     await mailArrives([G1]);
     const url = detailUrl('g1');
     expect(url, 'the detail URL must ask for the addressing headers').toContain('metadataHeaders=To');
@@ -187,11 +187,11 @@ describe('P44 — the Gmail watcher stamps mail addressing on the inbound meta',
   });
 
   it('case 2: the stored inbound_meta carries mailAddressing (to/cc/placement/auth-results)', async () => {
-    setMailbox('agent', 'agent@x.com');
+    setMailbox('agent', 'agent@example.com');
     await mailArrives([G1]);
     const { meta } = storedRow('g1');
     expect(meta.mailAddressing).toEqual({
-      to: [{ address: 'agent@x.com', display: 'Agent' }, { address: 'sailor@z.test', display: null }],
+      to: [{ address: 'agent@example.com', display: 'Agent' }, { address: 'sailor@z.test', display: null }],
       cc: [{ address: 'lodger@w.test', display: null }],
       placement: 'to',
       authenticationResults: ['mx.google.com; dmarc=pass header.from=y.test'],
@@ -199,13 +199,13 @@ describe('P44 — the Gmail watcher stamps mail addressing on the inbound meta',
   });
 
   it('case 3: the agent in Cc alone → cc; the agent nowhere (a mailing list) → neither', async () => {
-    setMailbox('agent', 'agent@x.com');
+    setMailbox('agent', 'agent@example.com');
     await mailArrives([{ ...G1, id: 'g3a', headers: [
       { name: 'From', value: 'Cousin <cousin@y.test>' },
       { name: 'Subject', value: 'Plan' },
       { name: 'Date', value: 'Mon, 12 Oct 2026 10:00:00 +0000' },
       { name: 'To', value: 'sailor@z.test' },
-      { name: 'Cc', value: 'Agent <agent@x.com>' },
+      { name: 'Cc', value: 'Agent <agent@example.com>' },
     ] }]);
     expect(storedRow('g3a').meta.mailAddressing).toMatchObject({ placement: 'cc' });
     await mailArrives([{ ...G1, id: 'g3b', headers: [
@@ -219,19 +219,19 @@ describe('P44 — the Gmail watcher stamps mail addressing on the inbound meta',
   });
 
   it('case 4: a user mailbox counts only its own address — the agent in To is not its "to"', async () => {
-    setMailbox('user', 'owner@x.com');
+    setMailbox('user', 'owner@example.com');
     await mailArrives([{ ...G1, id: 'g4', headers: [
       { name: 'From', value: 'Cousin <cousin@y.test>' },
       { name: 'Subject', value: 'Plan' },
       { name: 'Date', value: 'Mon, 12 Oct 2026 10:00:00 +0000' },
-      { name: 'To', value: 'agent@x.com' },
-      { name: 'Cc', value: 'owner@x.com' },
+      { name: 'To', value: 'agent@example.com' },
+      { name: 'Cc', value: 'owner@example.com' },
     ] }]);
     expect(storedRow('g4').meta.mailAddressing).toMatchObject({ placement: 'cc' });
   });
 
   it('case 5: nothing else moved — the rest of the meta and the notice text are unchanged', async () => {
-    setMailbox('agent', 'agent@x.com');
+    setMailbox('agent', 'agent@example.com');
     await mailArrives([G1]);
     const { meta, content } = storedRow('g1');
     expect(meta).toMatchObject({
@@ -246,7 +246,7 @@ describe('P44 — the Gmail watcher stamps mail addressing on the inbound meta',
     // The fence's own code is a fresh CSPRNG random per fencing, so the notice text is compared
     // with the fence stripped (the ONLY difference between the two calls is that random code).
     expect(unfenceExternal(content)).toBe(unfenceExternal(mailNoticeContent({
-      provider: 'GMAIL', accountSuffix: "agent's Google account", account: 'agent@x.com',
+      provider: 'GMAIL', accountSuffix: "agent's Google account", account: 'agent@example.com',
       ownerName: 'Test Owner', kind: 'agent', fromAddr: 'cousin@y.test', from: 'Cousin <cousin@y.test>',
       subject: 'Plan', date: 'Mon, 12 Oct 2026 10:00:00 +0000', snippet: 'hello',
       messageId: 'g1', directToAgent: false, toolHint: 'gmail_read',
@@ -254,7 +254,7 @@ describe('P44 — the Gmail watcher stamps mail addressing on the inbound meta',
   });
 
   it('case 6: a mail with no To/Cc/Authentication-Results headers still arrives with empty facts', async () => {
-    setMailbox('agent', 'agent@x.com');
+    setMailbox('agent', 'agent@example.com');
     await mailArrives([{ ...G1, id: 'g6', headers: [
       { name: 'From', value: 'Cousin <cousin@y.test>' },
       { name: 'Subject', value: 'Plan' },
@@ -266,7 +266,7 @@ describe('P44 — the Gmail watcher stamps mail addressing on the inbound meta',
   });
 
   it('a new-mail preview shows the snippet decoded (Gmail sends it HTML-escaped)', async () => {
-    setMailbox('agent', 'agent@x.com');
+    setMailbox('agent', 'agent@example.com');
     await mailArrives([{ ...G1, id: 'g7', snippet: 'Don&#39;t forget Q&amp;A &mdash; caf&eacute;' }]);
     const { content } = storedRow('g7');
     expect(content).toContain('Don\'t forget Q&A \u2014 caf\u00e9');
@@ -274,16 +274,16 @@ describe('P44 — the Gmail watcher stamps mail addressing on the inbound meta',
   });
 
   it('case 7: the agent\'s OTHER mailbox on To and this mailbox on Cc → cc; only the other one addressed → neither', async () => {
-    setMailbox('agent', 'gmail-agent@x.com');
-    otherOutlookViews.current = [{ id: 'o', kind: 'agent', position: 1, email: 'outlook-agent@x.com', enabled: true, connected: true }];
+    setMailbox('agent', 'gmail-agent@example.com');
+    otherOutlookViews.current = [{ id: 'o', kind: 'agent', position: 1, email: 'outlook-agent@example.com', enabled: true, connected: true }];
     const base = [
       { name: 'From', value: 'Cousin <cousin@y.test>' },
       { name: 'Subject', value: 'Plan' },
       { name: 'Date', value: 'Mon, 12 Oct 2026 10:00:00 +0000' },
     ];
-    await mailArrives([{ ...G1, id: 'g7a', headers: [...base, { name: 'To', value: 'outlook-agent@x.com' }, { name: 'Cc', value: 'gmail-agent@x.com' }] }]);
+    await mailArrives([{ ...G1, id: 'g7a', headers: [...base, { name: 'To', value: 'outlook-agent@example.com' }, { name: 'Cc', value: 'gmail-agent@example.com' }] }]);
     expect(storedRow('g7a').meta.mailAddressing).toMatchObject({ placement: 'cc' });
-    await mailArrives([{ ...G1, id: 'g7b', headers: [...base, { name: 'To', value: 'outlook-agent@x.com' }] }]);
+    await mailArrives([{ ...G1, id: 'g7b', headers: [...base, { name: 'To', value: 'outlook-agent@example.com' }] }]);
     expect(storedRow('g7b').meta.mailAddressing).toMatchObject({ placement: 'neither' });
     otherOutlookViews.current = [];
   });

@@ -67,7 +67,7 @@ describe('classifyMessageForDisplay — hide/show', () => {
   it('shows real inbound channels + normal text (user role)', () => {
     expect(hidden('user', '[SOURCE: IMESSAGE FROM Nephew] hi')).toBe(false);
     expect(hidden('user', '[SOURCE: PHONE CALL FROM Nephew] hi')).toBe(false);
-    expect(hidden('user', '[SOURCE: SMS FROM +15551234567] hi')).toBe(false);
+    expect(hidden('user', '[SOURCE: SMS FROM +15550100110] hi')).toBe(false);
     expect(hidden('user', '[SOURCE: TEAMS MESSAGE FROM Roommate] hi')).toBe(false);
     expect(hidden('user', '[SOURCE: GMAIL NOTIFICATION - acct] hi')).toBe(false);
     expect(hidden('user', 'what is 17 times 4?')).toBe(false);
@@ -97,7 +97,7 @@ describe('channel parsers — real marker shapes', () => {
   it('parseInboundChannel covers all five channels + rejects non-channels', () => {
     expect(parseInboundChannel('[SOURCE: IMESSAGE FROM Nephew (x) - The main user.] hi')?.channel).toBe('imessage');
     expect(parseInboundChannel('[SOURCE: PHONE CALL FROM (unknown)]\n\nhi')).toMatchObject({ channel: 'phone', sender: null });
-    expect(parseInboundChannel('[SOURCE: SMS FROM +15551234567] hi')).toMatchObject({ channel: 'sms', sender: '+15551234567' });
+    expect(parseInboundChannel('[SOURCE: SMS FROM +15550100110] hi')).toMatchObject({ channel: 'sms', sender: '+15550100110' });
     expect(parseInboundChannel('[SOURCE: TEAMS MESSAGE FROM Roommate Example] hi')).toMatchObject({ channel: 'teams', sender: 'Roommate Example' });
     expect(parseInboundChannel('[SOURCE: GMAIL NOTIFICATION - user@example.com (user)] hi')?.channel).toBe('email');
     expect(parseInboundChannel('[SOURCE: AGENT MESSAGE FROM TESTUSER (agent ID: x)]')).toBeNull();

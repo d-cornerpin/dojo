@@ -37,10 +37,10 @@ beforeEach(() => {
 
 describe('gmail reply context header case', () => {
   const subjectOnly = (subject: string) => [
-    { name: 'From', value: 'a@x.com' },
+    { name: 'From', value: 'a@example.net' },
     { name: 'To', value: 'agent@example.com' },
     { name: 'Subject', value: subject },
-    { name: 'Message-ID', value: '<msg1@x.com>' },
+    { name: 'Message-ID', value: '<msg1@example.net>' },
   ];
 
   it('a subject already prefixed RE: keeps its own prefix', async () => {
@@ -57,11 +57,11 @@ describe('gmail reply context header case', () => {
 
   it('a Message-Id header spelled without the capital D still gives the id', async () => {
     const ctx = await ctxOf([
-      { name: 'From', value: 'a@x.com' },
+      { name: 'From', value: 'a@example.net' },
       { name: 'To', value: 'agent@example.com' },
       { name: 'Subject', value: 'Plan' },
-      { name: 'Message-Id', value: '<msg1@x.com>' },
+      { name: 'Message-Id', value: '<msg1@example.net>' },
     ]);
-    expect(ctx.msgIdHeader).toBe('<msg1@x.com>');
+    expect(ctx.msgIdHeader).toBe('<msg1@example.net>');
   });
 });

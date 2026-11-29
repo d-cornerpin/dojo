@@ -41,7 +41,7 @@ const { CallSession } = await import('../call-session.js');
 function endStatusFor(reason: string): unknown {
   const s = new CallSession({
     callSid: 'CA1', streamSid: 'MZ1', direction: 'outbound',
-    fromNumber: '+15550000001', toNumber: '+15550000002', send: () => {},
+    fromNumber: '+15550100119', toNumber: '+15550100121', send: () => {},
   });
   runs.length = 0;
   s.end(reason);

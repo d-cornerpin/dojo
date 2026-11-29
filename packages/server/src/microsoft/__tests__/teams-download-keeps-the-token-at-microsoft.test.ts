@@ -91,7 +91,7 @@ describe('teams_download_attachment keeps the token at Microsoft Graph', () => {
   });
 
   it('still resolves a SharePoint reference through the Graph shares endpoint', async () => {
-    const out = await download('https://contoso.sharepoint.com/sites/team/f.txt', 'reference');
+    const out = await download('https://example.sharepoint.com/sites/team/f.txt', 'reference');
     const targets = tokenTargets();
     expect(targets).toHaveLength(1);
     expect(targets[0]).toMatch(/^https:\/\/graph\.microsoft\.com\/v1\.0\/shares\/u![^/]+\/driveItem\/content$/);

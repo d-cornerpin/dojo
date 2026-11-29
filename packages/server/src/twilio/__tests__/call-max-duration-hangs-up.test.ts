@@ -75,8 +75,8 @@ const buildSession = (): CallSession => {
     callSid: 'CA777',
     streamSid: 'MZ7',
     direction: 'inbound',
-    fromNumber: '+15550000001',
-    toNumber: '+15550000002',
+    fromNumber: '+15550100119',
+    toNumber: '+15550100121',
     send: () => {},
   });
   registerCallSession(session);

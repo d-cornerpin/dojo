@@ -33,24 +33,24 @@ describe('ownerMailboxesFrom', () => {
   it('keeps the first of the same address twice', () => {
     expect(
       ownerMailboxesFrom(
-        [{ id: 'g1', email: 'me@x.com' }],
-        [{ id: 'm1', email: 'ME@x.com' }],
+        [{ id: 'g1', email: 'me@example.com' }],
+        [{ id: 'm1', email: 'ME@example.com' }],
       ),
-    ).toEqual([{ address: 'me@x.com', provider: 'google', accountId: 'g1' }]);
+    ).toEqual([{ address: 'me@example.com', provider: 'google', accountId: 'g1' }]);
   });
 
   it('keeps input order within a provider', () => {
     expect(
       ownerMailboxesFrom(
         [
-          { id: 'g1', email: 'a@x.com' },
-          { id: 'g2', email: 'b@x.com' },
+          { id: 'g1', email: 'a@example.com' },
+          { id: 'g2', email: 'b@example.com' },
         ],
         [],
       ),
     ).toEqual([
-      { address: 'a@x.com', provider: 'google', accountId: 'g1' },
-      { address: 'b@x.com', provider: 'google', accountId: 'g2' },
+      { address: 'a@example.com', provider: 'google', accountId: 'g1' },
+      { address: 'b@example.com', provider: 'google', accountId: 'g2' },
     ]);
   });
 

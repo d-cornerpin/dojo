@@ -144,7 +144,7 @@ describe('ownerEmailVerdict', () => {
   it('From with two angle-bracket addresses is unconfirmed (from_not_single)', () => {
     expect(ownerEmailVerdict({
       provider: 'gmail',
-      from: 'Owner <owner@example.org>, Other <o@x.com>',
+      from: 'Owner <owner@example.org>, Other <o@example.com>',
       headers: [h('Authentication-Results', GMAIL_PASS)],
       ownerAddresses: [OWNER],
     })).toEqual({ verdict: 'unconfirmed', reason: 'from_not_single' });

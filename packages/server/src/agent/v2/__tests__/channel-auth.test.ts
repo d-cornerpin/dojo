@@ -36,13 +36,13 @@ beforeEach(() => {
   lists.gmail = [{ address: 'g@example.test' }];
   lists.outlook = [{ address: 'o@example.test' }];
   lists.teams = [{ address: 't@example.test' }];
-  lists.sms = [{ address: '+15550001111' }];
+  lists.sms = [{ address: '+15550100111' }];
 });
 
 describe('isSenderAuthorized', () => {
   it('never auto-replies on a user-owned account, even for a listed sender', () => {
     expect(isSenderAuthorized('email', 'g@example.test', 'user')).toBe(false);
-    expect(isSenderAuthorized('imessage', 'someone@icloud.com', 'user')).toBe(false);
+    expect(isSenderAuthorized('imessage', 'someone@example.com', 'user')).toBe(false);
   });
 
   it('an empty, null or undefined sender earns no reply (email, sms)', () => {
@@ -77,13 +77,13 @@ describe('isSenderAuthorized', () => {
   });
 
   it('sms: only the sms allowlist counts', () => {
-    expect(isSenderAuthorized('sms', '+15550001111')).toBe(true);
+    expect(isSenderAuthorized('sms', '+15550100111')).toBe(true);
     expect(isSenderAuthorized('sms', 't@example.test')).toBe(false);
   });
 
   it('imessage: any non-empty sender on an agent account is authorized (the bridge already vetted it)', () => {
-    expect(isSenderAuthorized('imessage', 'not-on-any-list@icloud.com')).toBe(true);
-    expect(isSenderAuthorized('imessage', 'not-on-any-list@icloud.com', 'agent')).toBe(true);
+    expect(isSenderAuthorized('imessage', 'not-on-any-list@example.com')).toBe(true);
+    expect(isSenderAuthorized('imessage', 'not-on-any-list@example.com', 'agent')).toBe(true);
   });
 
   it('email: when both lists are emptied, a previously-listed sender is no longer authorized', () => {

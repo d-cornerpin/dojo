@@ -197,7 +197,7 @@ const G1: Mail = {
     { name: 'From', value: 'Cousin <cousin@y.test>' },
     { name: 'Subject', value: 'Plan' },
     { name: 'Date', value: 'Mon, 12 Oct 2026 10:00:00 +0000' },
-    { name: 'To', value: 'Agent <agent@x.com>' },
+    { name: 'To', value: 'Agent <agent@example.com>' },
   ],
 };
 
@@ -206,7 +206,7 @@ const O1: Record<string, unknown> = {
   from: { emailAddress: { name: 'Cousin', address: 'cousin@y.test' } },
   subject: 'Plan',
   bodyPreview: 'hello',
-  toRecipients: [{ emailAddress: { name: 'Agent', address: 'Agent@X.com' } }],
+  toRecipients: [{ emailAddress: { name: 'Agent', address: 'Agent@Example.com' } }],
 };
 
 beforeEach(() => {
@@ -225,7 +225,7 @@ afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 
 describe('801 — a mail re-read sends the dashboard no second live frame', () => {
   it('gmail case 1: a first sighting broadcasts exactly one live frame, for the id the row holds', async () => {
-    setGmailMailbox('agent', 'agent@x.com');
+    setGmailMailbox('agent', 'agent@example.com');
     await gmailPoll([G1]);
     const frames = chatFrames();
     expect(frames, 'the first sighting must still produce its live card').toHaveLength(1);
@@ -236,7 +236,7 @@ describe('801 — a mail re-read sends the dashboard no second live frame', () =
   });
 
   it('gmail case 2: the same message re-read sends no second frame and stamps no meta', async () => {
-    setGmailMailbox('agent', 'agent@x.com');
+    setGmailMailbox('agent', 'agent@example.com');
     await gmailPoll([G1]);
     // The row landed on the first poll but the processed-list save did not — the re-read's
     // insert is the designed no-op (`null`).
@@ -248,7 +248,7 @@ describe('801 — a mail re-read sends the dashboard no second live frame', () =
   });
 
   it('outlook case 1: a first sighting broadcasts exactly one live frame, for the id the row holds', async () => {
-    setOutlookMailbox('agent', 'agent@x.com');
+    setOutlookMailbox('agent', 'agent@example.com');
     await outlookPoll([O1]);
     const frames = chatFrames();
     expect(frames, 'the first sighting must still produce its live card').toHaveLength(1);
@@ -259,7 +259,7 @@ describe('801 — a mail re-read sends the dashboard no second live frame', () =
   });
 
   it('outlook case 2: the same message re-read sends no second frame and stamps no meta', async () => {
-    setOutlookMailbox('agent', 'agent@x.com');
+    setOutlookMailbox('agent', 'agent@example.com');
     await outlookPoll([O1]);
     clearNotifiedIds('outlook');
     await outlookPoll([O1]);

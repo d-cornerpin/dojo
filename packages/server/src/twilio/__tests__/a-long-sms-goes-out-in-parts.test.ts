@@ -21,7 +21,7 @@ const { sendSms, splitForSms } = await import('../client.js');
 const { formatForPlainTextChannel } = await import('../../services/plain-text-format.js');
 
 const TO = '+15550100198';
-const FROM = '+15550000001';
+const FROM = '+15550100119';
 
 let failOnCall = 0; // 1-based POST that answers HTTP 400; 0 = never
 let callCount = 0;

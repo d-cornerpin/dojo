@@ -53,7 +53,7 @@ describe('the one-time owner conversion', () => {
     ['a list with no star and no legacy key (first entry was the owner)', JSON.stringify([rec('+15550001'), rec('+15550002')]), null],
     ['a list with no star and a legacy key naming the SECOND entry', JSON.stringify([rec('+15550001'), rec('+15550002')]), '+15550002'],
     ['a list with no star and a legacy key written in another phone format', JSON.stringify([rec('+15550001'), rec('+15550002')]), '(555) 0002'],
-    ['a list whose legacy key names nobody on it (falls to the first entry)', JSON.stringify([rec('a@x.test'), rec('b@x.test')]), '+19998887777'],
+    ['a list whose legacy key names nobody on it (falls to the first entry)', JSON.stringify([rec('a@x.test'), rec('b@x.test')]), '+15550100120'],
     ['a list that already has a star', JSON.stringify([rec('+15550001', false), rec('+15550002', true)]), '+15550001'],
   ])('%s: the owner after the upgrade is the owner before', (_n, raw, legacy) => {
     setConfig('imessage_approved_senders', raw);

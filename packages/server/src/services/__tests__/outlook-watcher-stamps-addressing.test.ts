@@ -109,7 +109,7 @@ const MAIL: Record<string, unknown> = {
   subject: 'Plan',
   bodyPreview: 'hello',
   toRecipients: [
-    { emailAddress: { name: 'Agent', address: 'Agent@X.com' } },
+    { emailAddress: { name: 'Agent', address: 'Agent@Example.com' } },
     { emailAddress: { address: 'sailor@z.test' } },
   ],
   ccRecipients: [{ emailAddress: { name: 'Lodger', address: 'lodger@w.test' } }],
@@ -135,16 +135,16 @@ afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 
 describe('outlook watcher stamps email addressing', () => {
   it('1. the poll asks for toRecipients and ccRecipients alongside the base select set', async () => {
-    setMailbox('agent', 'agent@x.com');
+    setMailbox('agent', 'agent@example.com');
     await outlookPoll([MAIL]);
     expect(pollEndpoints[0]).toContain('$select=id,from,subject,receivedDateTime,bodyPreview,isRead,conversationId,toRecipients,ccRecipients');
   });
 
   it('2. stored inbound meta carries the addressing facts (agent is on To)', async () => {
-    setMailbox('agent', 'agent@x.com');
+    setMailbox('agent', 'agent@example.com');
     await outlookPoll([MAIL]);
     expect(readStored('o1').meta.mailAddressing).toEqual({
-      to: [{ address: 'agent@x.com', display: 'Agent' }, { address: 'sailor@z.test', display: null }],
+      to: [{ address: 'agent@example.com', display: 'Agent' }, { address: 'sailor@z.test', display: null }],
       cc: [{ address: 'lodger@w.test', display: 'Lodger' }],
       placement: 'to',
       authenticationResults: [],
@@ -152,16 +152,16 @@ describe('outlook watcher stamps email addressing', () => {
   });
 
   it('3a. agent address only in ccRecipients → placement cc', async () => {
-    setMailbox('agent', 'agent@x.com');
+    setMailbox('agent', 'agent@example.com');
     await outlookPoll([msg('o3a', {
       toRecipients: [{ emailAddress: { address: 'sailor@z.test' } }],
-      ccRecipients: [{ emailAddress: { address: 'Agent@X.com' } }],
+      ccRecipients: [{ emailAddress: { address: 'Agent@Example.com' } }],
     })]);
     expect(readStored('o3a').meta.mailAddressing).toMatchObject({ placement: 'cc' });
   });
 
   it('3b. agent address nowhere → placement neither', async () => {
-    setMailbox('agent', 'agent@x.com');
+    setMailbox('agent', 'agent@example.com');
     await outlookPoll([msg('o3b', {
       toRecipients: [{ emailAddress: { address: 'sailor@z.test' } }],
       ccRecipients: [{ emailAddress: { address: 'lodger@w.test' } }],
@@ -170,16 +170,16 @@ describe('outlook watcher stamps email addressing', () => {
   });
 
   it('4. a user-kind mailbox: agent on To and owner on Cc → placement cc', async () => {
-    setMailbox('user', 'owner@x.com');
+    setMailbox('user', 'owner@example.com');
     await outlookPoll([msg('o4', {
-      toRecipients: [{ emailAddress: { address: 'agent@x.com' } }],
-      ccRecipients: [{ emailAddress: { address: 'owner@x.com' } }],
+      toRecipients: [{ emailAddress: { address: 'agent@example.com' } }],
+      ccRecipients: [{ emailAddress: { address: 'owner@example.com' } }],
     })]);
     expect(readStored('o4').meta.mailAddressing).toMatchObject({ placement: 'cc' });
   });
 
   it('5. the notice text and the rest of the meta are unchanged', async () => {
-    setMailbox('agent', 'agent@x.com');
+    setMailbox('agent', 'agent@example.com');
     await outlookPoll([MAIL]);
     const { meta, content } = readStored('o1');
     expect(meta.channel).toBe('email');
@@ -190,14 +190,14 @@ describe('outlook watcher stamps email addressing', () => {
     expect(meta.emailService).toBe('outlook');
     expect(meta.emailSubject).toBe('Plan');
     expect(content).toBe(mailNoticeContent({
-      provider: 'OUTLOOK', accountSuffix: "agent's Microsoft account", account: 'agent@x.com',
+      provider: 'OUTLOOK', accountSuffix: "agent's Microsoft account", account: 'agent@example.com',
       ownerName: 'Test Owner', kind: 'agent', fromAddr: 'cousin@y.test', from: 'Cousin <cousin@y.test>',
       subject: 'Plan', date: '', snippet: 'hello', messageId: 'o1', directToAgent: false, toolHint: 'outlook_read',
     }));
   });
 
   it('6. a message with no recipient lists still arrives with empty addressing facts', async () => {
-    setMailbox('agent', 'agent@x.com');
+    setMailbox('agent', 'agent@example.com');
     await outlookPoll([msg('o6')]);
     expect(readStored('o6').meta.mailAddressing).toEqual({
       to: [], cc: [], placement: 'neither', authenticationResults: [],
@@ -205,19 +205,19 @@ describe('outlook watcher stamps email addressing', () => {
   });
 
   it('7. the agent\'s OTHER mailbox on To and this mailbox on Cc: placement is cc (the notice reads this field)', async () => {
-    setMailbox('agent', 'outlook-agent@x.com');
-    otherGoogleViews.current = [{ id: 'g', kind: 'agent', position: 1, email: 'gmail-agent@x.com', enabled: true, connected: true }];
+    setMailbox('agent', 'outlook-agent@example.com');
+    otherGoogleViews.current = [{ id: 'g', kind: 'agent', position: 1, email: 'gmail-agent@example.com', enabled: true, connected: true }];
     await outlookPoll([msg('o7', {
-      toRecipients: [{ emailAddress: { address: 'gmail-agent@x.com' } }],
-      ccRecipients: [{ emailAddress: { address: 'outlook-agent@x.com' } }],
+      toRecipients: [{ emailAddress: { address: 'gmail-agent@example.com' } }],
+      ccRecipients: [{ emailAddress: { address: 'outlook-agent@example.com' } }],
     })]);
     expect(readStored('o7').meta.mailAddressing).toMatchObject({ placement: 'cc' });
   });
 
   it('8. only the agent\'s OTHER mailbox is addressed: this copy reached it by blind copy, placement neither', async () => {
-    setMailbox('agent', 'outlook-agent@x.com');
-    otherGoogleViews.current = [{ id: 'g', kind: 'agent', position: 1, email: 'gmail-agent@x.com', enabled: true, connected: true }];
-    await outlookPoll([msg('o8', { toRecipients: [{ emailAddress: { address: 'gmail-agent@x.com' } }] })]);
+    setMailbox('agent', 'outlook-agent@example.com');
+    otherGoogleViews.current = [{ id: 'g', kind: 'agent', position: 1, email: 'gmail-agent@example.com', enabled: true, connected: true }];
+    await outlookPoll([msg('o8', { toRecipients: [{ emailAddress: { address: 'gmail-agent@example.com' } }] })]);
     expect(readStored('o8').meta.mailAddressing).toMatchObject({ placement: 'neither' });
   });
 });

@@ -38,7 +38,7 @@ const transcriptOf = (): string => String(runs.find((r) => r.sql.includes('UPDAT
 function call(): InstanceType<typeof CallSession> {
   const s = new CallSession({
     callSid: 'CA1', streamSid: 'MZ1', direction: 'outbound',
-    fromNumber: '+15550000001', toNumber: '+15550000002', send: () => {},
+    fromNumber: '+15550100119', toNumber: '+15550100121', send: () => {},
   });
   s.start();
   return s;
