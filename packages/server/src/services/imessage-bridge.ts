@@ -1154,18 +1154,17 @@ export function reloadApprovedSenders(): void {
 }
 
 // iMessage sending uses the `imsg` CLI (github.com/steipete/imsg), installed by the dojo installer, which handles
-// text, files, phone normalization and service detection; AppleScript is the fallback.
+// text, files, phone normalization and service detection; AppleScript is the fallback for text only.
 
 // The candidate list and the runnability probe live with the runner (`./imessage-run.ts`).
 
-// AppleScript fallback for a missing or failed imsg. `sendClause` is the script's own send line: `send "<text>"` or
-// `send (POSIX file "<path>" as alias)`. A file goes alone; any caption is sent as its own text bubble by the caller.
+// AppleScript fallback for a text when imsg is missing or failed.
 // Select the iMessage service POSITIONALLY, not via `1st service whose service type = iMessage`: that filtered
 // reference throws AppleScript error -10002 ("Invalid key form") on macOS 26. Iterate `services` checking each
 // type; if none reports iMessage, fall back to `item 1 of services`.
 // The script is osascript's own `-e` argument (no shell line, so no shell quoting), run by the async runner and
 // bound to the sending agent's Stop. Rejects on failure.
-function sendViaAppleScript(recipient: string, sendClause: string, timeout: number, opts: SendOpts): Promise<string> {
+function sendViaAppleScript(recipient: string, text: string, opts: SendOpts): Promise<string> {
   const script = `
     tell application "Messages"
       set targetService to missing value
@@ -1179,10 +1178,10 @@ function sendViaAppleScript(recipient: string, sendClause: string, timeout: numb
       end repeat
       if targetService is missing value then set targetService to item 1 of services
       set targetBuddy to buddy ${appleScriptString(recipient)} of targetService
-      ${sendClause} to targetBuddy
+      send ${appleScriptString(text, true)} to targetBuddy
     end tell
   `;
-  return runMessagesProgram('osascript', ['-e', script], { timeout, agentId: opts.agentId });
+  return runMessagesProgram('osascript', ['-e', script], { timeout: 10000, agentId: opts.agentId });
 }
 
 // An AppleScript double-quoted literal: backslashes and double quotes escaped. Newlines can't
@@ -1198,11 +1197,11 @@ export function checkImsgHealth(): void {
   if (imsg) { logger.info('imsg CLI healthy', { path: imsg }); return; }
   const present = IMSG_CANDIDATE_PATHS.some((p) => fs.existsSync(p));
   logger.warn(`imsg CLI ${present ? 'is installed but cannot send (its resource bundle or its send command is missing)' : 'not installed'}. `
-    + 'Text goes through AppleScript; a file goes by that plain route, unconfirmed, until the start-up check has built imsg.');
+    + 'Text goes through AppleScript; no file is sent until the start-up check has built imsg.');
 }
 
-/** What one send came to. `cut`: the owner's Stop ended it, and it may already have gone out. `caption-failed`: the file was delivered but its words were not. */
-type SendResult = 'sent' | 'failed' | 'cut' | 'not-started' | 'caption-failed';
+/** What one send came to. `cut`: the owner's Stop ended it, and it may already have gone out. */
+type SendResult = 'sent' | 'failed' | 'cut' | 'not-started';
 const STOP_DETAIL = {
   cut: "cut off by the owner's Stop (it may already have gone out)",
   // A send the standing Stop kept from starting certainly did not go out.
@@ -1272,11 +1271,11 @@ async function sendIMessageInner(recipient: string, rawText: string, opts: SendO
           to: recipientKind(recipient),
           error: imsgErr instanceof Error ? imsgErr.message : String(imsgErr),
         });
-        await sendViaAppleScript(recipient, `send ${appleScriptString(text, true)}`, 10000, opts);
+        await sendViaAppleScript(recipient, text, opts);
         via = 'applescript';
       }
     } else {
-      await sendViaAppleScript(recipient, `send ${appleScriptString(text, true)}`, 10000, opts);
+      await sendViaAppleScript(recipient, text, opts);
     }
 
     logger.info('iMessage sent', { to: recipientKind(recipient), textLength: text.length, via });
@@ -1302,37 +1301,31 @@ export function iMessageFileRefusal(filePath: string): string | null {
   return size === undefined ? 'not found' : size > MAX_IMESSAGE_FILE_BYTES ? 'over 100 MB' : null;
 }
 
-/** One file send; `plainWhy` (why imsg was not used) is set when the file went to Messages by the plain route. */
-interface FileSend { result: SendResult; plainWhy?: string }
+/** One file send, and why it did not go when imsg could not send it. */
+interface FileSend { result: SendResult; why?: string }
+const NO_HELPER = 'no iMessage helper (imsg) that can send files is installed; the Dojo repairs it at start-up';
 
-/** The one sentence for files handed to Messages by the plain route: the delivery record and the tool result say it. */
-export const plainRouteWords = (files: string, why: string): string =>
-  `${files} handed to Messages by the plain route, not the imsg helper (${why}); delivery not confirmed`;
-
-/** Sends one file with an optional caption (imsg, else AppleScript); true on success, false on any failure. */
-export async function sendIMessageWithAttachment(recipient: string, filePath: string, caption?: string, opts: SendOpts = {}): Promise<boolean> {
-  return (await oneAtATime(() => attachmentDoor(recipient, filePath, caption, opts))).result === 'sent';
+/** Sends one file with an optional caption by imsg; null when it went, else why it did not. */
+export async function sendIMessageWithAttachment(recipient: string, filePath: string, caption?: string, opts: SendOpts = {}): Promise<string | null> {
+  const { result, why } = await oneAtATime(() => attachmentDoor(recipient, filePath, caption, opts));
+  return result === 'sent' ? null : why ?? (result === 'failed' ? 'Messages could not send it' : STOP_DETAIL[result]);
 }
 
 function attachmentDoor(recipient: string, filePath: string, caption: string | undefined, opts: SendOpts): Promise<FileSend> {
-  // The attachment sends are doors too: each opens a scope when the caller declared none, so the file send and
-  // the caption's nested `sendIMessage` fold into ONE row (one thing the person received); a caption that fails
-  // after a delivered file makes that row honestly `failed`.
+  // The attachment sends are doors too: each opens a scope when the caller declared none, so one file send is ONE row.
   return withOutboundAsyncIfAbsent(
     { agentId: PLATFORM_SENDER, tool: 'imessage-attachment-door', channel: 'imessage', recipientId: recipient },
     async () => {
       const sent = await sendIMessageWithAttachmentInner(recipient, filePath, caption, opts);
       const { result } = sent;
       const file = `attachment ${path.basename(filePath)}`;
-      const handed = sent.plainWhy ? plainRouteWords(file, sent.plainWhy) : null;
       recordedId(recordAtDoor({
         outcome: result === 'sent' ? 'delivered' : 'failed',
         channel: 'imessage',
         tool: 'imessage-attachment-door',
         recipientId: recipient,
-        detail: result === 'sent' ? handed ?? file
-          : result === 'failed' ? `${file} failed on every path`
-          : result === 'caption-failed' ? `${handed ?? `${file} delivered`}, but its caption failed`
+        detail: result === 'sent' ? file
+          : result === 'failed' ? `${file} not sent${sent.why ? `: ${sent.why}` : ''}`
           : `${file} ${STOP_DETAIL[result]}`,
       }), 'imessage: attachment door crossing', { to: recipientKind(recipient), ok: result === 'sent' });
       return sent;
@@ -1352,69 +1345,32 @@ async function sendIMessageWithAttachmentInner(
     logger.warn('Attachment send suppressed: recipient not on safe-sender list');
     return { result: 'failed' };
   }
+  // A file goes only by imsg (caption and file as two bubbles): the plain Messages script does not deliver one.
   const imsg = getImsgPath();
-  let plainWhy = 'no imsg that can send is installed';
-
-  // Preferred path: imsg (it sends the caption and the file as two bubbles).
-  if (imsg) {
-    try {
-      // The caption is cleaned like every other iMessage text; one that cleans to nothing sends the file bare.
-      const cleanCaption = caption ? sanitizeForIMessage(caption) : '';
-      const args = ['send', '--to', recipient];
-      if (cleanCaption) args.push('--text', cleanCaption);
-      args.push('--file', filePath, '--service', 'imessage');
-      await runMessagesProgram(imsg, args, { timeout: 30000, agentId: opts.agentId });
-      logger.info('iMessage attachment sent', { to: recipientKind(recipient), filePath, via: 'imsg', hasCaption: Boolean(cleanCaption) });
-      return { result: 'sent' };
-    } catch (err) {
-      const stopped = byTheStop(err);
-      if (stopped) return { result: stopped };   // the owner stopped it: no AppleScript retry
-      plainWhy = `imsg failed: ${(err instanceof Error ? err.message : String(err)).split('\n')[0].slice(0, 200)}`;
-      logger.warn('imsg attachment send failed, falling back to AppleScript file send', {
-        error: err instanceof Error ? err.message.slice(0, 300) : String(err),
-        to: recipientKind(recipient),
-        filePath,
-      });
-    }
-  } else {
-    logger.warn('imsg CLI not found, using AppleScript file send');
+  if (!imsg) {
+    logger.warn('iMessage attachment not sent: no imsg that can send', { to: recipientKind(recipient), filePath });
+    return { result: 'failed', why: NO_HELPER };
   }
-
-  // Fallback: AppleScript. Messages cannot read a file outside its own folders, so a copy goes under its
-  // attachments folder first, in a fresh folder per send (as imsg does); a file that cannot be copied is not sent.
-  const staged = path.join(homeDir(), 'Library', 'Messages', 'Attachments', 'dojo', uuidv4(), path.basename(filePath));
   try {
-    fs.mkdirSync(path.dirname(staged), { recursive: true });
-    fs.copyFileSync(filePath, staged);
-  } catch (err) {
-    logger.error('iMessage attachment not sent: it could not be copied where Messages can read it', {
-      error: err instanceof Error ? err.message.slice(0, 300) : String(err), filePath,
-    });
-    return { result: 'failed' };
-  }
-  // The file goes FIRST so a caption never announces a file that failed; the caption follows as its own bubble.
-  try {
-    await sendViaAppleScript(recipient, `send (POSIX file ${appleScriptString(staged)} as alias)`, 15000, opts);
-    logger.info('iMessage attachment handed to Messages, delivery not confirmed', { to: recipientKind(recipient), filePath, via: 'applescript', plainWhy });
-    if (caption && caption.trim() && !(await sendIMessage(recipient, caption, opts))) {
-      logger.warn('attachment caption send failed (the file itself was handed to Messages)', { to: recipientKind(recipient), filePath });
-      return { result: 'caption-failed', plainWhy };
-    }
-    return { result: 'sent', plainWhy };
+    // The caption is cleaned like every other iMessage text; one that cleans to nothing sends the file bare.
+    const cleanCaption = caption ? sanitizeForIMessage(caption) : '';
+    const args = ['send', '--to', recipient];
+    if (cleanCaption) args.push('--text', cleanCaption);
+    args.push('--file', filePath, '--service', 'imessage');
+    await runMessagesProgram(imsg, args, { timeout: 30000, agentId: opts.agentId });
+    logger.info('iMessage attachment sent', { to: recipientKind(recipient), filePath, via: 'imsg', hasCaption: Boolean(cleanCaption) });
+    return { result: 'sent' };
   } catch (err) {
     const stopped = byTheStop(err);
     if (stopped) return { result: stopped };
-    logger.error('iMessage attachment send failed on every path (imsg and AppleScript)', {
-      error: err instanceof Error ? err.message.slice(0, 300) : String(err),
-      to: recipientKind(recipient),
-      filePath,
-    });
-    return { result: 'failed' };
+    const message = err instanceof Error ? err.message : String(err);
+    logger.error('iMessage attachment send failed', { error: message.slice(0, 300), to: recipientKind(recipient), filePath });
+    return { result: 'failed', why: `the imsg helper failed: ${message.split('\n')[0].slice(0, 200)}` };
   }
 }
 
-/** What a text with files came to; `unconfirmed` names the files handed to Messages by the plain route, and why. */
-export interface AttachmentsSent { ok: boolean; sentFiles: string[]; failedFiles: string[]; textSent: boolean; unconfirmed: string | null }
+/** What a text with files came to; `fileWhy` is why a file did not go, when imsg could not send it. */
+export interface AttachmentsSent { ok: boolean; sentFiles: string[]; failedFiles: string[]; textSent: boolean; fileWhy: string | null }
 
 /** Sends a text plus files (the caption goes with the first); the result reports partial success honestly. */
 export function sendIMessageWithAttachments(
@@ -1439,14 +1395,14 @@ async function sendIMessageWithAttachmentsInner(
 ): Promise<AttachmentsSent> {
   if (filePaths.length === 0) {
     const ok = await sendIMessage(recipient, text, opts);
-    return { ok, sentFiles: [], failedFiles: [], textSent: ok, unconfirmed: null };
+    return { ok, sentFiles: [], failedFiles: [], textSent: ok, fileWhy: null };
   }
 
   // Verify every file exists before sending: refusing up front beats a half-delivered message.
   for (const p of filePaths) {
     if (!fs.existsSync(p)) {
       logger.error('iMessage attachment file missing - aborting send', { path: p });
-      return { ok: false, sentFiles: [], failedFiles: [p], textSent: false, unconfirmed: null };
+      return { ok: false, sentFiles: [], failedFiles: [p], textSent: false, fileWhy: null };
     }
   }
 
@@ -1454,23 +1410,18 @@ async function sendIMessageWithAttachmentsInner(
   const sentFiles: string[] = [];
   const failedFiles: string[] = [];
   let textSent = false;
-  const plain: string[] = [];
-  let plainWhy = '';
-  const unconfirmed = (): string | null => (plain.length ? plainRouteWords(plain.join(', '), plainWhy) : null);
+  let fileWhy: string | null = null;
 
   for (let i = 0; i < filePaths.length; i++) {
     const caption = i === 0 && text.trim() ? text : undefined;
-    const { result, plainWhy: why } = await attachmentDoor(recipient, filePaths[i], caption, opts);
-    if (why && (result === 'sent' || result === 'caption-failed')) { plain.push(filePaths[i]); plainWhy = why; }
+    const { result, why } = await attachmentDoor(recipient, filePaths[i], caption, opts);
+    fileWhy = why ?? fileWhy;
     if (result === 'sent') {
       sentFiles.push(filePaths[i]);
       if (i === 0 && caption) textSent = true;
-    } else if (result === 'caption-failed') {
-      // The file is delivered (never sent again); its words were not, so the final retry below sends them alone.
-      sentFiles.push(filePaths[i]);
     } else if (result === 'cut' || result === 'not-started') {
       // The owner pressed Stop: nothing more goes out, not the next file and not the text alone.
-      return { ok: false, sentFiles, failedFiles: [...failedFiles, ...filePaths.slice(i)], textSent, unconfirmed: unconfirmed() };
+      return { ok: false, sentFiles, failedFiles: [...failedFiles, ...filePaths.slice(i)], textSent, fileWhy };
     } else {
       failedFiles.push(filePaths[i]);
     }
@@ -1482,7 +1433,7 @@ async function sendIMessageWithAttachmentsInner(
     if (ok) textSent = true;
   }
 
-  return { ok: failedFiles.length === 0, sentFiles, failedFiles, textSent, unconfirmed: unconfirmed() };
+  return { ok: failedFiles.length === 0, sentFiles, failedFiles, textSent, fileWhy };
 }
 
 
