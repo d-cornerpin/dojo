@@ -17,7 +17,7 @@ vi.mock('../lib/api', async () => {
   const added = {
     id: 'openai', name: 'OpenAI', type: 'openai', baseUrl: null, authType: 'api_key',
     behavesLike: null, firstChunkTimeoutMs: null, streamIdleTimeoutMs: null,
-    prefillTokensPerSec: null, measuredPrefillTokensPerSec: null, isValidated: false,
+    prefillTokensPerSec: null, isValidated: false,
   };
   return {
     ...actual,

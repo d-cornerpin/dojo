@@ -392,7 +392,7 @@ const seedOpenAICompatibleMeasuredOnly = (
   `).run();
 };
 
-describe('self-calibration — a measured reading plans, only a declared one refuses', () => {
+describe('a measured reading is not used: only a declared speed refuses', () => {
   it('a MEASURED reading never refuses: the oversized prompt dials, and the call itself decides', async () => {
     seedOpenAICompatibleMeasuredOnly(SCALED_THROUGHPUT_TOK_PER_SEC);
     const result = await callOpenAICompatible(LONG_MESSAGE);

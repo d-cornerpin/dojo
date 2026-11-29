@@ -42,7 +42,6 @@ const PROVIDER = {
   isValidated: true,
   firstChunkTimeoutMs: null,
   streamIdleTimeoutMs: null,
-  measuredPrefillTokensPerSec: null,
 } as never;
 
 const renderTab = () => render(

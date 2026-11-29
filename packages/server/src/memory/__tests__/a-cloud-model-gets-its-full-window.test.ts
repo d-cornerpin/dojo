@@ -42,14 +42,14 @@ import { runMigrations } from '../../db/migrations.js';
 const AGENT = 'agent-full-window';
 const MODEL = 'model-full-window';
 const WINDOW = 1_000_000;
-/** The field shape: a declared 120s first chunk and a ledger-measured 2,800 tok/s (diagnosis 5a). */
+/** The field shape: a declared 120s first chunk and a declared 2,800 tok/s. */
 const FIRST_CHUNK_MS = 120_000;
-const MEASURED_TPS = 2_800;
+const DECLARED_TPS = 2_800;
 
 function seed(provider: { type: string; baseUrl: string | null }): void {
   const db = mockDb.current!;
-  db.prepare(`INSERT INTO providers (id, name, type, base_url, auth_type, first_chunk_timeout_ms, measured_prefill_tokens_per_sec)
-              VALUES ('prov', 'Prov', ?, ?, 'api_key', ?, ?)`).run(provider.type, provider.baseUrl, FIRST_CHUNK_MS, MEASURED_TPS);
+  db.prepare(`INSERT INTO providers (id, name, type, base_url, auth_type, first_chunk_timeout_ms, prefill_tokens_per_sec)
+              VALUES ('prov', 'Prov', ?, ?, 'api_key', ?, ?)`).run(provider.type, provider.baseUrl, FIRST_CHUNK_MS, DECLARED_TPS);
   db.prepare(`INSERT INTO models (id, provider_id, name, api_model_id, is_enabled, capabilities, input_cost_per_m, context_window, max_output_tokens)
               VALUES (?, 'prov', 'Big Window', 'big-window', 1, '["text","tools"]', 1, ?, 8192)`).run(MODEL, WINDOW);
   db.prepare(`INSERT INTO agents (id, name, status, model_id, created_at) VALUES (?, 'Full Window', 'idle', ?, datetime('now'))`).run(AGENT, MODEL);
@@ -68,7 +68,7 @@ afterEach(() => {
   mockDb.current = null;
 });
 
-describe('a cloud model with a declared first chunk and a slow measured rate', () => {
+describe('a cloud model with a declared first chunk and a slow declared rate', () => {
   it('has no provider ceiling, and its budget is 0.96 of its window minus the reserve', async () => {
     seed({ type: 'anthropic', baseUrl: null });
     expect(getProviderCeilingTokens(MODEL), 'a cloud provider arms no doom ceiling').toBeNull();
@@ -86,7 +86,7 @@ describe('a cloud model with a declared first chunk and a slow measured rate', (
 });
 
 describe('a slow LOCAL box keeps its doom guard', () => {
-  const ceiling = resolveDoomCeiling(FIRST_CHUNK_MS, null, MEASURED_TPS) as number;
+  const ceiling = resolveDoomCeiling(FIRST_CHUNK_MS, DECLARED_TPS) as number;
 
   it('an Ollama provider (on this machine or another of the owner\'s) is capped', () => {
     seed({ type: 'ollama', baseUrl: 'http://gpu-box.example.com:11434' });
@@ -160,6 +160,6 @@ describe('review round M4: a model on the owner\'s own network is local', () => 
 
   it('a LAN OpenAI-compatible row keeps its ceiling, so the budget is capped', () => {
     seed({ type: 'openai-compatible', baseUrl: 'http://192.168.1.20:1234/v1' });
-    expect(getProviderCeilingTokens(MODEL)).toBe(resolveDoomCeiling(FIRST_CHUNK_MS, null, MEASURED_TPS));
+    expect(getProviderCeilingTokens(MODEL)).toBe(resolveDoomCeiling(FIRST_CHUNK_MS, DECLARED_TPS));
   });
 });
