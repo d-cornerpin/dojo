@@ -87,14 +87,11 @@ export interface SteerQueue {
   readonly pending: readonly SteerEntry[];
   /** THE LATCH. Every accepted enqueue, for the whole turn, delivered or not. */
   readonly fired: readonly SteerEntry[];
-  readonly delivered: readonly SteerEntry[];
-  /** Steers written and never delivered. */
-  readonly abandoned: readonly SteerEntry[];
   readonly seq: number;
 }
 
 export function emptySteerQueue(): SteerQueue {
-  return { pending: [], fired: [], delivered: [], abandoned: [], seq: 0 };
+  return { pending: [], fired: [], seq: 0 };
 }
 
 /** Has this floor already produced a steer this turn? A steer still WAITING counts. */
@@ -138,26 +135,16 @@ export function nextSteer(q: SteerQueue): SteerEntry | null {
   return [...q.pending].sort((a, b) => (a.priority - b.priority) || (a.seq - b.seq))[0];
 }
 
-/** Confirmed in the array the provider was handed. It leaves `pending` and is recorded. */
+/** Confirmed in the array the provider was handed: it leaves `pending`. */
 export function markSteerDelivered(q: SteerQueue, entry: SteerEntry): SteerQueue {
   if (!q.pending.some((e) => e.seq === entry.seq)) return q;
-  return {
-    ...q,
-    pending: q.pending.filter((e) => e.seq !== entry.seq),
-    delivered: [...q.delivered, entry],
-  };
+  return { ...q, pending: q.pending.filter((e) => e.seq !== entry.seq) };
 }
 
-/** Pushed but not confirmed: count the attempt, and at the limit move it to `abandoned`, a record. */
+/** Pushed but not confirmed: count the attempt, and at the limit drop it from `pending`. */
 export function markSteerAttempted(q: SteerQueue, entry: SteerEntry): SteerQueue {
   const attempts = entry.attempts + 1;
-  if (attempts >= MAX_STEER_DELIVERY_ATTEMPTS) {
-    return {
-      ...q,
-      pending: q.pending.filter((e) => e.seq !== entry.seq),
-      abandoned: [...q.abandoned, { ...entry, attempts }],
-    };
-  }
+  if (attempts >= MAX_STEER_DELIVERY_ATTEMPTS) return { ...q, pending: q.pending.filter((e) => e.seq !== entry.seq) };
   return { ...q, pending: q.pending.map((e) => (e.seq === entry.seq ? { ...e, attempts } : e)) };
 }
 
@@ -166,9 +153,5 @@ export function markSteerAttempted(q: SteerQueue, entry: SteerEntry): SteerQueue
 export function clearSteerQueueFor(q: SteerQueue, floors: readonly SteerFloorId[]): SteerQueue {
   const mine = q.pending.filter((e) => floors.includes(e.floor));
   if (mine.length === 0) return q;
-  return {
-    ...q,
-    pending: q.pending.filter((e) => !floors.includes(e.floor)),
-    abandoned: [...q.abandoned, ...mine],
-  };
+  return { ...q, pending: q.pending.filter((e) => !floors.includes(e.floor)) };
 }
