@@ -46,7 +46,7 @@ beforeEach(() => {
   ).run(AGENT);
   db.prepare(
     `INSERT INTO conversations (id, agent_id, channel, counterparty_id)
-     VALUES ('conv-1', ?, 'dashboard', 'owner'), ('conv-2', ?, 'imessage', '+15550000')`,
+     VALUES ('conv-1', ?, 'dashboard', 'owner'), ('conv-2', ?, 'imessage', '+16065550100')`,
   ).run(AGENT, AGENT);
 });
 
@@ -64,7 +64,7 @@ describe('the storm law counts the people due an answer now', () => {
   it('two conversations are two people waiting', () => {
     insertMessage(ownerInbound({ id: 'm-1' }) as never);
     insertMessage(ownerInbound({
-      id: 'm-2', conversationId: 'conv-2', channel: 'imessage', senderId: '+15550000',
+      id: 'm-2', conversationId: 'conv-2', channel: 'imessage', senderId: '+16065550100',
       inboundMeta: JSON.stringify({ channel: 'imessage', relation: 'owner' }),
     }) as never);
     expect(selfWakeStandDown(AGENT).humanAsksOpen).toBe(2);

@@ -43,7 +43,7 @@ const realStatus = bridge.getIMBridgeStatus;
 vi.spyOn(bridge, 'getIMBridgeStatus').mockImplementation(() => ({ ...realStatus(), running: true, enabled: true, connected: true }));
 
 const AGENT = 'agent-e19b-imessage';
-const OWNER = '+15550100199';
+const OWNER = '+13035550199';
 const SCRATCH = fs.mkdtempSync(path.join(os.tmpdir(), 'e19b-imsg-'));
 const PIDS = path.join(SCRATCH, 'imsg-pids');
 const OSA = path.join(SCRATCH, 'osascript-ran');

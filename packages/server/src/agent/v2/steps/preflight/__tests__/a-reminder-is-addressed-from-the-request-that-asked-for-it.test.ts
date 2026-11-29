@@ -62,7 +62,7 @@ describe('a reminder is addressed from the request that asked for it', () => {
   it('a reminder asked by text: the run\'s turn carries that text\'s row', () => {
     const m = insertMessage({
       id: 'm-text', agentId: AGENT, role: 'user', content: 'remind me at 8 to take my vitamins', lane: 'owner', channel: 'imessage',
-      senderId: '+15550100', authorized: true, inboundMeta: JSON.stringify({ channel: 'imessage', sender: '+15550100', relation: 'owner' }),
+      senderId: '+12025550100', authorized: true, inboundMeta: JSON.stringify({ channel: 'imessage', sender: '+12025550100', relation: 'owner' }),
     } as never).id;
     transition(`ask:${m}`, { to: 'claimed', by: 'agent', actorId: AGENT, claimedByTurn: 1, reason: 'answered' });
     aReminderRunDue(m);
@@ -91,7 +91,7 @@ describe('a reminder is addressed from the request that asked for it', () => {
     aReminderRunDue(m);
     expect(whereTheRunReplies()).toBe('dashboard');
     mockDb.current!.prepare("UPDATE messages SET channel = 'imessage', inbound_meta = ? WHERE id = ?")
-      .run(JSON.stringify({ channel: 'imessage', sender: '+15550100', relation: 'owner' }), m);
+      .run(JSON.stringify({ channel: 'imessage', sender: '+12025550100', relation: 'owner' }), m);
     expect(whereTheRunReplies()).toBe('imessage');
   });
 });

@@ -32,8 +32,8 @@ import { runMigrations } from '../../../../../db/migrations.js';
 import { runRefusalGates } from '../refusal-gates.js';
 
 /** Fictional throughout (G1). */
-const FIRST = '+15550111';
-const SECOND = '+15550122';
+const FIRST = '+13035550111';
+const SECOND = '+12025550122';
 
 const db = (): Database.Database => mockDb.current!;
 function setConfig(key: string, value: string): void {

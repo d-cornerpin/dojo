@@ -39,8 +39,8 @@ import { appendOnlyTurn } from '../steps/call-llm/append-only-turn.js';
 import { tagMessageLane } from '../../../memory/message-lane-tag.js';
 
 const AGENT = 'primary';
-const OWNER_ADDRESS = '+15550199';
-const CONTACT_ADDRESS = '+15550100';
+const OWNER_ADDRESS = '+12025550199';
+const CONTACT_ADDRESS = '+12025550100';
 
 beforeEach(() => {
   mockDb.current?.close();

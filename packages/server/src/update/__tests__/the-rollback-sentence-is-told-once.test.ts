@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { emptyState, tellRollbackOutcome, tellBack, outageTexts, SEND_TRIES } from '../../../../../watchdog/src/alert-ledger.js';
 
-const OWNER = '+15550100';
+const OWNER = '+12025550100';
 const NOW = Date.parse('2026-11-16T12:00:00.000Z');
 
 describe('the rollback sentence is told once', () => {

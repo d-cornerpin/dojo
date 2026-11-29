@@ -25,7 +25,7 @@ import '../entries.js';
 import { computeTurnAddress } from '../../../agent/v2/turn-address.js';
 import type { TurnCounterparty } from '../../../agent/v2/counterparty.js';
 
-const contact: TurnCounterparty = { kind: 'user', name: 'Patron Example', relation: 'known_contact', channel: 'imessage', senderId: '+15550100', threadId: null, senderIsAgent: false };
+const contact: TurnCounterparty = { kind: 'user', name: 'Patron Example', relation: 'known_contact', channel: 'imessage', senderId: '+12025550100', threadId: null, senderIsAgent: false };
 const owner: TurnCounterparty = { kind: 'user', name: 'Owner Example', relation: 'owner', channel: 'dashboard', senderId: null, threadId: null, senderIsAgent: false };
 const peer: TurnCounterparty = { kind: 'agent', name: 'peer-agent', relation: 'agent', channel: 'a2a', senderId: null, threadId: 't1', senderIsAgent: false };
 

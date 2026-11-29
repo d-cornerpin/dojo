@@ -117,7 +117,7 @@ describe('§1 the read', () => {
   });
 
   it('a live thread on another channel is found, party-labelled and dated', () => {
-    seedConversation('conv-im', { channel: 'imessage', counterpartyId: '+15550100999', counterpartyName: 'a contact' });
+    seedConversation('conv-im', { channel: 'imessage', counterpartyId: '+18085550101', counterpartyName: 'a contact' });
     seedMessage({ conversationId: 'conv-im', role: 'user', content: 'their question', atMs: hoursAgo(3) });
 
     const read = readOtherThreads(AGENT, SERVED);

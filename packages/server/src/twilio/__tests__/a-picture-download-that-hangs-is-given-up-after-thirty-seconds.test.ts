@@ -3,7 +3,7 @@ vi.mock('../auth.js', () => ({ isSmsEnabled: () => true, getTwilioCreds: () => (
 const { downloadMmsMedia } = await import('../sms-inbound.js');
 
 const payload = {
-  messageSid: 'SM-pic-1', fromNumber: '+15550100002', toNumber: '+15550100900',
+  messageSid: 'SM-pic-1', fromNumber: '+19095550100', toNumber: '+18085550100',
   body: '', numMedia: 1, mediaUrls: ['https://api.twilio.example/media/1'], mediaContentTypes: ['image/jpeg'],
 };
 

@@ -36,8 +36,8 @@ import type { PostCallClassifyContext, PostCallScratch } from '../index.js';
 const AGENT = 'agent-one';
 /** The incident's own text, opening line for opening line (S5 §8.11). */
 const THE_PLAN = "Here's the combined day plan — both research pieces merged:\n\n"
-  + '# Saturday Day Plan — Seattle ↔ Leavenworth with the Dog (September 2026)\n\n'
-  + '**~7:00–7:30 AM — Leave Seattle.** Take I-90 E → Snoqualmie Pass → US-2 W into Leavenworth.';
+  + '# Saturday Day Plan — City ↔ Mountain Town with the Dog (September 2026)\n\n'
+  + '**~7:00–7:30 AM — Leave the city.** Take the highway east over the pass into Mountain Town.';
 
 interface Bag { [k: string]: unknown }
 
@@ -77,7 +77,7 @@ function ctxFor(turnCtx: Bag, over: Partial<PostCallClassifyContext> = {}): Post
     mostRecentIsA2A: false, mostRecentInbound: undefined, pendingEngineEvent: null,
     unrepliedAssign: null, a2aReplyContext: null, a2aReplyAssignMessageId: null,
     settledContextWakeTurn: false, waitingConvs: [], inboundChannel: null,
-    latestUserSource: null, lastUserMessageContent: 'plan me a Saturday in Leavenworth with the dog',
+    latestUserSource: null, lastUserMessageContent: 'plan me a Saturday in the mountain town with the dog',
     configuredModelId: 'deepseek-v4-flash', turnStartedAt: new Date().toISOString(), messageId: 'msg-65934',
     result: modelResult(),
     reArmIfStrandedNoAnswer: vi.fn(), noteTerminalAnswer: noteTerminalAnswerSpy,

@@ -10,7 +10,7 @@ import type { WSContext } from 'hono/ws';
 const state = vi.hoisted(() => ({
   configured: true,
   unknownCallerAction: 'agent' as 'agent' | 'voicemail' | 'reject',
-  safeCallers: [{ name: 'Owner', address: '+15550100001' }],
+  safeCallers: [{ name: 'Owner', address: '+14045550100' }],
 }));
 const runtime = vi.hoisted(() => ({ submit: vi.fn() }));
 const audio = vi.hoisted(() => ({ level: 0 }));
@@ -34,7 +34,7 @@ vi.mock('../auth.js', () => ({
   }),
   getTwilioCreds: () => (state.configured ? { sid: 'AC1', token: 'tok-test' } : null),
   isVoiceEnabled: () => state.configured,
-  getDefaultFromNumber: () => '+15550100900',
+  getDefaultFromNumber: () => '+18085550100',
   getNumber: () => ({ voiceEnabled: true }),
   setTwilioCredentials: vi.fn(), clearTwilioCredentials: vi.fn(), updateTwilioSettings: vi.fn(),
   upsertTwilioNumber: vi.fn(), removeTwilioNumber: vi.fn(), isSmsEnabled: () => false,
@@ -131,27 +131,27 @@ async function expectRefused(callSid: string, frame: string) {
 
 describe('the phone audio socket accepts only a call the signed webhook announced', () => {
   it('refuses a made-up call id that names the owner, creating nothing', async () => {
-    await expectRefused('CA-FORGED-1', startFrame('CA-FORGED-1', { From: '+15550100001', To: '+15550100900' }));
+    await expectRefused('CA-FORGED-1', startFrame('CA-FORGED-1', { From: '+14045550100', To: '+18085550100' }));
   });
 
   it('refuses a made-up call id when Twilio is not set up', async () => {
     state.configured = false;
-    await expectRefused('CA-FORGED-2', startFrame('CA-FORGED-2', { From: '+15550100001' }));
+    await expectRefused('CA-FORGED-2', startFrame('CA-FORGED-2', { From: '+14045550100' }));
   });
 
   it('connects an announced call with the webhook numbers, whatever the frame claims', async () => {
-    expect(await webhook({ CallSid: 'CA-REAL-1', From: '+15550100777', To: '+15550100900', Direction: 'inbound' })).toContain('<Stream');
+    expect(await webhook({ CallSid: 'CA-REAL-1', From: '+12025550101', To: '+18085550100', Direction: 'inbound' })).toContain('<Stream');
     const { ws, ctx } = makeWs();
-    await handleVoiceStreamMessage(ctx, startFrame('CA-REAL-1', { From: '+15550100001', To: '+15550100002' }));
+    await handleVoiceStreamMessage(ctx, startFrame('CA-REAL-1', { From: '+14045550100', To: '+19095550100' }));
     expect(ws.close).not.toHaveBeenCalled();
     const session = getCallSession('CA-REAL-1');
-    expect(session?.fromNumber).toBe('+15550100777');
-    expect(session?.toNumber).toBe('+15550100900');
+    expect(session?.fromNumber).toBe('+12025550101');
+    expect(session?.toNumber).toBe('+18085550100');
     expect(session?.direction).toBe('inbound');
   });
 
   it('uses an announcement once: a second socket for the same call is refused', async () => {
-    await webhook({ CallSid: 'CA-REAL-2', From: '+15550100777', To: '+15550100900', Direction: 'inbound' });
+    await webhook({ CallSid: 'CA-REAL-2', From: '+12025550101', To: '+18085550100', Direction: 'inbound' });
     const first = makeWs();
     await handleVoiceStreamMessage(first.ctx, startFrame('CA-REAL-2'));
     const live = getCallSession('CA-REAL-2');
@@ -165,13 +165,13 @@ describe('the phone audio socket accepts only a call the signed webhook announce
   });
 
   it('refuses an announcement older than a minute', async () => {
-    await webhook({ CallSid: 'CA-STALE', From: '+15550100777', To: '+15550100900', Direction: 'inbound' });
+    await webhook({ CallSid: 'CA-STALE', From: '+12025550101', To: '+18085550100', Direction: 'inbound' });
     await vi.advanceTimersByTimeAsync(61_000);
     await expectRefused('CA-STALE', startFrame('CA-STALE'));
   });
 
   it('attaches an agent-placed call to its placeholder session', async () => {
-    const placed = await executeVoiceCall({ to: '+15550100001' });
+    const placed = await executeVoiceCall({ to: '+14045550100' });
     expect(placed.callSid).toBe('CA-OUTBOUND');
     const placeholder = getCallSession('CA-OUTBOUND');
     const early = makeWs();
@@ -179,19 +179,19 @@ describe('the phone audio socket accepts only a call the signed webhook announce
     expect(early.ws.close).toHaveBeenCalled();
     handleVoiceStreamClose(early.ctx);
     expect(placeholder?.isStarted()).toBe(false);
-    expect(await webhook({ CallSid: 'CA-OUTBOUND', From: '+15550100900', To: '+15550100001', Direction: 'outbound-api' })).toContain('<Stream');
+    expect(await webhook({ CallSid: 'CA-OUTBOUND', From: '+18085550100', To: '+14045550100', Direction: 'outbound-api' })).toContain('<Stream');
     const { ws, ctx } = makeWs();
-    await handleVoiceStreamMessage(ctx, startFrame('CA-OUTBOUND', { From: '+15550100555' }));
+    await handleVoiceStreamMessage(ctx, startFrame('CA-OUTBOUND', { From: '+18085550103' }));
     expect(ws.close).not.toHaveBeenCalled();
     expect(getCallSession('CA-OUTBOUND')).toBe(placeholder);
     expect(placeholder?.direction).toBe('outbound');
-    expect(placeholder?.toNumber).toBe('+15550100001');
+    expect(placeholder?.toNumber).toBe('+14045550100');
   });
 
   it.each(['voicemail', 'reject'] as const)('never streams an unknown caller under the %s policy', async (policy) => {
     state.unknownCallerAction = policy;
     const callSid = `CA-UNKNOWN-${policy}`;
-    expect(await webhook({ CallSid: callSid, From: '+15550100444', To: '+15550100900', Direction: 'inbound' })).not.toContain('<Stream');
-    await expectRefused(callSid, startFrame(callSid, { From: '+15550100444' }));
+    expect(await webhook({ CallSid: callSid, From: '+19095550101', To: '+18085550100', Direction: 'inbound' })).not.toContain('<Stream');
+    await expectRefused(callSid, startFrame(callSid, { From: '+19095550101' }));
   });
 });

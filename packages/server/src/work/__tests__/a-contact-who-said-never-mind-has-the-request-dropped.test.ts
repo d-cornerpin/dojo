@@ -49,16 +49,16 @@ beforeEach(() => {
 
 describe('a contact who said never mind has the request dropped', () => {
   it('the contact\'s own words drop their request', async () => {
-    const askId = contactSays('+15550100', 'Can you find me a plumber for Tuesday?');
-    contactSays('+15550100', 'Never mind, my neighbour fixed it.');
+    const askId = contactSays('+12025550100', 'Can you find me a plumber for Tuesday?');
+    contactSays('+12025550100', 'Never mind, my neighbour fixed it.');
     const res = await drop(askId, 'Never mind, my neighbour fixed it');
     expect(res.isError).toBeFalsy();
     expect(state(askId)).toBe('abandoned');
   });
 
   it('someone else\'s words do not', async () => {
-    const askId = contactSays('+15550100', 'Can you find me a plumber for Tuesday?');
-    contactSays('+15550199', 'Never mind, my neighbour fixed it.');
+    const askId = contactSays('+12025550100', 'Can you find me a plumber for Tuesday?');
+    contactSays('+12025550199', 'Never mind, my neighbour fixed it.');
     const res = await drop(askId, 'Never mind, my neighbour fixed it');
     expect(res.isError).toBe(true);
     expect(state(askId)).toBe('open');

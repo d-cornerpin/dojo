@@ -37,8 +37,8 @@ describe('setConfigValue', () => {
 
   it('setPlatformConfig writes through it and the cached name is read fresh', () => {
     expect(getPrimaryAgentName()).toBe('Agent');
-    setPlatformConfig('primary_agent_name', 'Atlas');
-    expect(rows('primary_agent_name')[0].value).toBe('Atlas');
-    expect(getPrimaryAgentName()).toBe('Atlas');
+    setPlatformConfig('primary_agent_name', 'Steward');
+    expect(rows('primary_agent_name')[0].value).toBe('Steward');
+    expect(getPrimaryAgentName()).toBe('Steward');
   });
 });

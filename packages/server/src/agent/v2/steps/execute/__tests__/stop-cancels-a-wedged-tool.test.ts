@@ -226,7 +226,7 @@ describe('t203: Stop ends a turn whose tool call is stuck', () => {
   it('a send the stop DID cut: the owner is told it did not go out', async () => {
     const hang = wedged();
     executeToolSpy.mockImplementation(() => hang.promise);
-    const tc = call('sms_send', { to: '+15550100112', body: 'b' });
+    const tc = call('sms_send', { to: '+12025550112', body: 'b' });
 
     const turn = runExecute(freshState(), ctxFor([tc]));
     await tick();

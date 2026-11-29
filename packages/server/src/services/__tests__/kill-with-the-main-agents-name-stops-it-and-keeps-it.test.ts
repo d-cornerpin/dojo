@@ -12,7 +12,7 @@ import { getDb } from '../../db/connection.js';
 import { getPrimaryAgentId } from '../../config/platform.js';
 import { handleIMCommand } from '../imessage-commands.js';
 
-const OWNER = '+15550100198';
+const OWNER = '+12025550198';
 const HELPER = randomUUID();
 const seed = (id: string, name: string, classification: string): void => {
   getDb().prepare(`INSERT OR REPLACE INTO agents (id, name, status, classification, created_at, updated_at)

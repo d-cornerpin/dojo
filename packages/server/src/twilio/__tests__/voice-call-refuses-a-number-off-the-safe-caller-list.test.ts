@@ -11,8 +11,8 @@ vi.mock('../../logger.js', () => {
 vi.mock('../client.js', () => ({ placeCall: placeMock }));
 vi.mock('../auth.js', () => ({
   isVoiceEnabled: () => true,
-  getDefaultFromNumber: () => '+15550100119',
-  getNumber: () => ({ number: '+15550100119', voiceEnabled: true }),
+  getDefaultFromNumber: () => '+12025550119',
+  getNumber: () => ({ number: '+12025550119', voiceEnabled: true }),
 }));
 vi.mock('../../services/tunnel.js', () => ({ getTunnelStatus: () => ({ status: 'active', url: 'https://example.invalid' }) }));
 vi.mock('../../agent/abortable-call.js', () => ({
@@ -25,11 +25,11 @@ vi.mock('../call-session.js', () => ({
   listActiveCallSessions: vi.fn(() => []),
 }));
 vi.mock('../../services/channel-safe-senders.js', () => ({
-  getTwilioVoiceSafeCallers: () => [{ name: 'Owner', address: '+15550100198' }],
+  getTwilioVoiceSafeCallers: () => [{ name: 'Owner', address: '+12025550198' }],
 }));
 
 vi.mock('../../services/safe-senders.js', () => ({
-  ownerIMessageRecords: () => [{ name: 'Me', address: '+15550100123' }],
+  ownerIMessageRecords: () => [{ name: 'Me', address: '+13035550123' }],
   recipientKind: () => 'an approved sender',
 }));
 
@@ -42,21 +42,21 @@ describe('voice_call recipient', () => {
   });
 
   it('a number off the list is refused and no call is placed', async () => {
-    const res = await executeVoiceCall({ to: '+15550100124' });
+    const res = await executeVoiceCall({ to: '+12025550124' });
     expect(res.ok).toBe(false);
     expect(res.message).toContain('safe-caller allowlist');
-    expect(res.message).toContain('+15550100198');
+    expect(res.message).toContain('+12025550198');
     expect(placeMock).not.toHaveBeenCalled();
   });
 
   it('a loosely typed number rings the saved number', async () => {
-    const res = await executeVoiceCall({ to: '(555) 010-0198' });
+    const res = await executeVoiceCall({ to: '(202) 555-0198' });
     expect(res.ok).toBe(true);
-    expect(placeMock.mock.calls[0][0]).toBe('+15550100198');
+    expect(placeMock.mock.calls[0][0]).toBe('+12025550198');
   });
 
   it('the saved number itself still works', async () => {
-    const res = await executeVoiceCall({ to: '+15550100198' });
+    const res = await executeVoiceCall({ to: '+12025550198' });
     expect(res.ok).toBe(true);
     expect(res.callSid).toBe('CAfake');
   });
@@ -70,9 +70,9 @@ describe('voice_call recipient', () => {
   });
 
   it('the owner\'s own number is always allowed, even off the list', async () => {
-    const res = await executeVoiceCall({ to: '(555) 010-0123' });
+    const res = await executeVoiceCall({ to: '(303) 555-0123' });
     expect(res.ok).toBe(true);
-    expect(placeMock.mock.calls[0][0]).toBe('+15550100123');
+    expect(placeMock.mock.calls[0][0]).toBe('+13035550123');
   });
 
   it('a fragment of the owner\'s number is refused', async () => {

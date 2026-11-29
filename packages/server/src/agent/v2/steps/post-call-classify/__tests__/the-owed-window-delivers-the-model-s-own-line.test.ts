@@ -84,7 +84,7 @@ function ctxFor(turnCtx: Bag, over: Partial<PostCallClassifyContext> = {}): Post
     agentId: AGENT, turnCtx: turnCtx as never, turnNumber: 4805, db: fakeDb,
     agent: { id: AGENT, name: 'Courier' } as never,
     // The incident's own counterparty: the owner, on iMessage.
-    counterparty: { kind: 'user', relation: 'owner', channel: 'imessage', senderId: '+1555', senderIsAgent: false } as never,
+    counterparty: { kind: 'user', relation: 'owner', channel: 'imessage', senderId: '+12025550150', senderIsAgent: false } as never,
     counterpartyIsAgentSender: false,
     chosenConvKey: 'imessage:+1555',
     hasUnansweredUser: true,

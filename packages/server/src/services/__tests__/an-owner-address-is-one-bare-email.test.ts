@@ -3,7 +3,7 @@ import { cleanEmailAddress } from '../owner-mailboxes.js';
 
 describe('an owner address is cleaned to one bare email, or none', () => {
   it('keeps an email-shaped entry lowercased and trimmed, and drops the rest', () => {
-    expect(['Owner@Example.com', ' owner@example.com ', '+15550100110', '', null, undefined, 'not an email', 'a@b', 'x@y.test'].map(cleanEmailAddress))
+    expect(['Owner@Example.com', ' owner@example.com ', '+12025550110', '', null, undefined, 'not an email', 'a@b', 'x@y.test'].map(cleanEmailAddress))
       .toEqual(['owner@example.com', 'owner@example.com', null, null, null, null, null, null, 'x@y.test']);
   });
 

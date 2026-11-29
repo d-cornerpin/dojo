@@ -27,7 +27,7 @@ import { getDb } from '../../db/connection.js';
 import { homeDir } from '../../home.js';
 import { startIMBridge, stopIMBridge } from '../imessage-bridge.js';
 
-const OWNER = '+15550100299';
+const OWNER = '+16065550103';
 const chatPath = path.join(homeDir(), 'Library', 'Messages', 'chat.db');
 const setRaw = (value: string) =>
   getDb().prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('imessage_approved_senders', ?)").run(value);

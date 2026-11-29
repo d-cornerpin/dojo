@@ -57,15 +57,15 @@ afterEach(() => {
   sessions.length = 0;
 });
 
-// +15550100119 is our Twilio number, +15550100121 the other party —
+// +12025550119 is our Twilio number, +12025550121 the other party —
 // whichever side the direction points at.
 async function makeSession(callSid: string, direction: 'inbound' | 'outbound'): Promise<CallSession> {
   const s = new CallSession({
     callSid,
     streamSid: 'MZ1',
     direction,
-    fromNumber: '+15550100119',
-    toNumber: '+15550100121',
+    fromNumber: '+12025550119',
+    toNumber: '+12025550121',
     send: () => {},
   });
   sessions.push(s);
@@ -97,11 +97,11 @@ describe('call utterance names the other party', () => {
     await utter(s);
     expect(insertMock.mock.calls.length).toBe(1);
     expect(otherPartyFields()).toEqual({
-      counterpartyId: '+15550100121',
-      sender: '+15550100121',
-      phoneFromNumber: '+15550100121',
-      recipientAddress: '+15550100121',
-      senderId: '+15550100121',
+      counterpartyId: '+12025550121',
+      sender: '+12025550121',
+      phoneFromNumber: '+12025550121',
+      recipientAddress: '+12025550121',
+      senderId: '+12025550121',
     });
   });
 
@@ -110,11 +110,11 @@ describe('call utterance names the other party', () => {
     await utter(s);
     expect(insertMock.mock.calls.length).toBe(1);
     expect(otherPartyFields()).toEqual({
-      counterpartyId: '+15550100119',
-      sender: '+15550100119',
-      phoneFromNumber: '+15550100119',
-      recipientAddress: '+15550100119',
-      senderId: '+15550100119',
+      counterpartyId: '+12025550119',
+      sender: '+12025550119',
+      phoneFromNumber: '+12025550119',
+      recipientAddress: '+12025550119',
+      senderId: '+12025550119',
     });
   });
 });

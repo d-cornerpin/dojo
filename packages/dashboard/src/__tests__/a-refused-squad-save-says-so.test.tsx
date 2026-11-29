@@ -37,7 +37,7 @@ import { GroupCard } from '../components/GroupCard';
 
 const GROUP: AgentGroup = {
   id: 'g1',
-  name: 'Atlas',
+  name: 'Steward',
   description: 'the crew',
   createdBy: 'owner',
   color: '#888888',
@@ -58,7 +58,7 @@ const renderCard = () => {
 
 const renameAndSave = (name: string) => {
   fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
-  fireEvent.change(screen.getByDisplayValue('Atlas'), { target: { value: name } });
+  fireEvent.change(screen.getByDisplayValue('Steward'), { target: { value: name } });
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 };
 

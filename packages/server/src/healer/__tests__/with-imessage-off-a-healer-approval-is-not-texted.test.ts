@@ -14,7 +14,7 @@ import { runMigrations } from '../../db/migrations.js';
 import { getDb } from '../../db/connection.js';
 import { fileHealerApprovalProposal } from '../approval-routing.js';
 
-const OWNER = '+15550100198';
+const OWNER = '+12025550198';
 const setConfig = (key: string, value: string) =>
   getDb().prepare('INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)').run(key, value);
 

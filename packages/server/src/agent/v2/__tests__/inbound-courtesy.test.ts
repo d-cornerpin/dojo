@@ -71,7 +71,7 @@ describe('isContentFreeCourtesy: conservative rejections', () => {
     'Talk soon about the Q4 numbers',
     // real content
     'Can you ask Tutor for his SkyMiles number?',
-    '5550100115',
+    '2025550115',
     'The meeting is at noon tomorrow',
     'All set on my side, here is the confirmation code ZZ00000',
     // pleasantry token embedded but message is substantive

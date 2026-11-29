@@ -11,8 +11,8 @@ vi.mock('../../logger.js', async (orig) => {
 import { runMigrations } from '../../db/migrations.js';
 import { ingestInboundSms } from '../sms-inbound.js';
 
-const SENDER = '+15550100777';
-const DOJO_NUMBER = '+15550100001';
+const SENDER = '+12025550101';
+const DOJO_NUMBER = '+14045550100';
 
 beforeAll(() => { runMigrations(); });
 

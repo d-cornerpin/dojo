@@ -22,13 +22,13 @@ vi.mock('../client.js', () => ({ sendSms: sendSmsMock }));
 // A configured, SMS-enabled account with one owned number to send from.
 vi.mock('../auth.js', () => ({
   isSmsEnabled: () => true,
-  getDefaultFromNumber: () => '+15550100119',
+  getDefaultFromNumber: () => '+12025550119',
   getNumber: (n: string) => ({ number: n, smsEnabled: true }),
 }));
 
 // The recipient is on the allowlist: a safe-sender whose address matches.
 vi.mock('../../services/channel-safe-senders.js', () => ({
-  getTwilioSmsSafeSenders: () => [{ name: 'Owner', address: '+15550100121' }],
+  getTwilioSmsSafeSenders: () => [{ name: 'Owner', address: '+12025550121' }],
 }));
 
 // The slot the Stop lives in: a signal that is, or is not, already aborted.
@@ -53,21 +53,21 @@ describe('sms_send failure wording', () => {
   it('a network failure reads as a failed send, not a Twilio rejection', async () => {
     openSlotWithSignal(false);
     sendSmsMock.mockResolvedValue({ ok: false, error: 'Twilio network error: fetch failed' });
-    const res = await executeSmsSend({ to: '+15550100121', body: 'hi' }, 'agent-1');
+    const res = await executeSmsSend({ to: '+12025550121', body: 'hi' }, 'agent-1');
     expect(res).toEqual({ ok: false, message: 'SMS NOT sent - the send failed: Twilio network error: fetch failed' });
   });
 
   it('a stop reads as the owner pressing Stop, not a Twilio rejection', async () => {
     openSlotWithSignal(true);
     sendSmsMock.mockResolvedValue({ ok: false, error: 'Twilio network error: fetch failed' });
-    const res = await executeSmsSend({ to: '+15550100121', body: 'hi' }, 'agent-1');
+    const res = await executeSmsSend({ to: '+12025550121', body: 'hi' }, 'agent-1');
     expect(res).toEqual({ ok: false, message: 'SMS NOT sent - the owner pressed Stop before it reached Twilio.' });
   });
 
   it('a successful send keeps its wording', async () => {
     openSlotWithSignal(false);
     sendSmsMock.mockResolvedValue({ ok: true, data: { sid: 'SM1' } });
-    const res = await executeSmsSend({ to: '+15550100121', body: 'hi' }, 'agent-1');
-    expect(res).toEqual({ ok: true, sid: 'SM1', message: 'SMS sent (sid=SM1) to +15550100121 from +15550100119.' });
+    const res = await executeSmsSend({ to: '+12025550121', body: 'hi' }, 'agent-1');
+    expect(res).toEqual({ ok: true, sid: 'SM1', message: 'SMS sent (sid=SM1) to +12025550121 from +12025550119.' });
   });
 });

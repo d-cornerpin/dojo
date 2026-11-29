@@ -26,13 +26,13 @@ beforeEach(() => {
 
 describe('safe-sender mirror', () => {
   it('a shared label with a different address makes a separate contact and leaves the first alone', () => {
-    createContact({ displayName: 'Patron Example', imessageHandles: ['+15550001'], company: 'Acme' }, null);
+    createContact({ displayName: 'Patron Example', imessageHandles: ['+13035550100'], company: 'Acme' }, null);
     const before = all()[0];
-    syncSafeSendersToContacts('imessage', [s('+15550002', 'Patron Example')], null);
+    syncSafeSendersToContacts('imessage', [s('+15055550100', 'Patron Example')], null);
     const rows = all();
     expect(rows).toHaveLength(2);
     expect(rows[0]).toEqual(before);
-    expect(String(rows[1].imessage_handles)).toContain('+15550002');
+    expect(String(rows[1].imessage_handles)).toContain('+15055550100');
   });
 
   it('an address already on file still augments that same person', () => {

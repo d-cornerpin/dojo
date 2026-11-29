@@ -24,8 +24,8 @@ vi.mock('../../../services/imessage-bridge.js', async () => {
   return {
     ...actual,
     getIMBridgeStatus: () => ({ running: true, enabled: true, connected: true }),
-    getDefaultSender: () => '+15550100',
-    getSafeSenders: () => [{ address: '+15550100', name: 'Owner', is_primary: true }, { address: 'friend@example.test', name: 'Friend' }],
+    getDefaultSender: () => '+12025550100',
+    getSafeSenders: () => [{ address: '+12025550100', name: 'Owner', is_primary: true }, { address: 'friend@example.test', name: 'Friend' }],
     sendIMessage: async (to: string, text: string) => { sent.push({ to, text }); return sendResult; },
   };
 });
@@ -50,7 +50,7 @@ describe('the iMessage test send names its recipient', () => {
     const res = await servicesRouter.request('/imessage');
     expect(res.status).toBe(200);
     const body = await res.json() as { ok: boolean; data: { ownerAddress: string | null } };
-    expect(body.data.ownerAddress).toBe('+15550100');
+    expect(body.data.ownerAddress).toBe('+12025550100');
   });
 
   it('⚠ an address off the approved list is refused, and nothing is sent', async () => {

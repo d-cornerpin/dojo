@@ -20,7 +20,7 @@ describe('a picture on a silent SMS turn writes no reply', () => {
   it('writes no delivery row', async () => {
     const ctx = personTurn('', { channel: 'sms' } as never)[1] as unknown as { turnCtx: { replyFiles: object[] } };
     const state = advance(initState({ agentId: AGENT, turnNumber: 1 } as Parameters<typeof initState>[0]), {
-      inboundChannel: 'sms', inboundContext: { smsFromNumber: PERSON, smsToNumber: '+15550199' },
+      inboundChannel: 'sms', inboundContext: { smsFromNumber: PERSON, smsToNumber: '+12025550199' },
     } as Partial<AgentTurnState>);
     ctx.turnCtx.replyFiles = [{ fileId: 'p1', filename: 'photo.jpg', path: '/tmp/dojo-test-photo.jpg', category: 'image' }];
     await routeTerminalReply(state as never, ctx as never);

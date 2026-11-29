@@ -17,7 +17,7 @@ import { getDb } from '../../db/connection.js';
 import { homeDir } from '../../home.js';
 import { sendIMessageWithAttachments } from '../imessage-bridge.js';
 
-const OWNER = '+15550100198';
+const OWNER = '+12025550198';
 const NO_HELPER = 'no iMessage helper (imsg) that can send files is installed; the Dojo repairs it at start-up';
 let file = '';
 

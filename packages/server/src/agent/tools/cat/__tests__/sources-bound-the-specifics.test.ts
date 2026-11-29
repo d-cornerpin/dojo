@@ -1,7 +1,7 @@
 // ════════════════════════════════════════════════════════════════════════════════════════
 // UX-REPAIR ROUND 11 T45 — SOURCES BOUND THE SPECIFICS (round-11 S1, S4-Denver).
 //
-// THE INCIDENT. S1's reply stated the Fremont Sunday Market runs "10 AM–4 PM … rain or
+// THE INCIDENT. S1's reply stated the Riverside Sunday Market runs "10 AM–4 PM … rain or
 // shine". Neither specific is in the ONE source the turn read (catalog §8.3's read table);
 // the recorder re-checked the real hours and found the reply lucky-right, not sourced. S4's
 // "home from Denver" is the same class with a different surface: no work row and no calendar
@@ -75,13 +75,13 @@ describe('§1 the results say they are the only sources this turn has read', () 
 
   it('THE S1 SHAPE: a search result carries the line', async () => {
     braveSearch.mockResolvedValue(
-      'Search results for "fremont sunday market hours":\n\n'
-      + '1. Fremont Sunday Market\n   https://example.test/market\n   Seattle street market.',
+      'Search results for "riverside sunday market hours":\n\n'
+      + '1. Riverside Sunday Market\n   https://example.test/market\n   City street market.',
     );
-    const out = await call('web_search', { query: 'fremont sunday market hours' });
+    const out = await call('web_search', { query: 'riverside sunday market hours' });
     expect(out.isError).toBe(false);
     // The results themselves are untouched — the line is APPENDED, never a replacement.
-    expect(out.content).toContain('Seattle street market.');
+    expect(out.content).toContain('City street market.');
     expect(out.content).toContain(EXACT);
     expect(out.content.endsWith(EXACT)).toBe(true);
   });
@@ -95,8 +95,8 @@ describe('§1 the results say they are the only sources this turn has read', () 
   });
 
   it('A ZERO-RESULT SEARCH STILL SAYS IT — that is when the turn has read least', async () => {
-    braveSearch.mockResolvedValue('No results found for: "fremont sunday market hours"');
-    const out = await call('web_search', { query: 'fremont sunday market hours' });
+    braveSearch.mockResolvedValue('No results found for: "riverside sunday market hours"');
+    const out = await call('web_search', { query: 'riverside sunday market hours' });
     expect(out.content).toContain(EXACT);
   });
 });

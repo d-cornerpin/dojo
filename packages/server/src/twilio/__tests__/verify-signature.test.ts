@@ -29,10 +29,10 @@ const sign = (data: string, token: string): string =>
 
 const WEBHOOK_URL = 'https://box.example.test/api/twilio/webhook/sms';
 const TOKEN = 'tok-test';
-const PARAMS = { From: '+15550100', Body: 'hello', To: '+15550199', MessageSid: 'SM123' };
+const PARAMS = { From: '+12025550100', Body: 'hello', To: '+12025550199', MessageSid: 'SM123' };
 
 // Keys sorted by character code — Body, From, MessageSid, To — each key then value.
-const DATA = WEBHOOK_URL + 'Body' + 'hello' + 'From' + '+15550100' + 'MessageSid' + 'SM123' + 'To' + '+15550199';
+const DATA = WEBHOOK_URL + 'Body' + 'hello' + 'From' + '+12025550100' + 'MessageSid' + 'SM123' + 'To' + '+12025550199';
 
 describe('the inbound webhook signature', () => {
   it('verifies the signature Twilio computes for a well-formed request', () => {

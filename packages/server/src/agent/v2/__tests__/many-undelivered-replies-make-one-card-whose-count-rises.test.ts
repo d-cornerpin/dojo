@@ -16,7 +16,7 @@ vi.mock('../../../config/platform.js', async (orig) => ({ ...(await orig<Record<
 vi.mock('../../access/engine-route.js', () => ({ engineMayRouteTo: () => true, engineRouteRefusalReason: () => 'no grant' }));
 vi.mock('../steps/finalize/link-backstop.js', () => ({ appendUndeliveredLinks: async (s: unknown) => s }));
 vi.mock('../../../gateway/ws.js', () => ({ broadcast: (f: Record<string, unknown>) => { seen.frames.push(f); } }));
-vi.mock('../../../twilio/auth.js', () => ({ getTwilioCreds: () => ({ sid: 'AC-test', token: 'test-token' }), getDefaultFromNumber: () => '+15550100116' }));
+vi.mock('../../../twilio/auth.js', () => ({ getTwilioCreds: () => ({ sid: 'AC-test', token: 'test-token' }), getDefaultFromNumber: () => '+12025550116' }));
 
 import { runMigrations } from '../../../db/migrations.js';
 import { routeTerminalReply } from '../steps/finalize/route-reply.js';

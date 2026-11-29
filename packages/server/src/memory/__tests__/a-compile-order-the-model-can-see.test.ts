@@ -25,8 +25,8 @@ import { newestPutBack } from '../../work/ask-settlement.js';
 const AGENT = 'agent-order';
 const CONV = 'conv-owner';
 const ASK_TEXT = 'Have your helpers find a dinner spot and a Saturday plan for my parents';
-const PIECE_1 = `Duke's Seafood, Green Lake: a big free lot behind the building. ${'More detail. '.repeat(80)}`;
-const PIECE_2 = 'Saturday: 9am Ballard market, 12pm lunch at the Locks, 3pm Gas Works.';
+const PIECE_1 = `Harbor Fish House, Lakeside: a big free lot behind the building. ${'More detail. '.repeat(80)}`;
+const PIECE_2 = 'Saturday: 9am riverside market, 12pm lunch at the canal, 3pm the old park.';
 
 function seedPutBack(msgId = 'm-ask'): string {
   const db = mockDb.current!;

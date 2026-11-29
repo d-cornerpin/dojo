@@ -16,8 +16,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const OWNER = '+15550100197';
-const CONTACT = '+15550100300';
+const OWNER = '+12025550197';
+const CONTACT = '+14045550101';
 const mockDb = { current: null as Database.Database | null };
 vi.mock('../../db/connection.js', () => ({ getDb: () => mockDb.current! }));
 vi.mock('../../services/safe-senders.js', async (importOriginal) => ({
@@ -65,7 +65,7 @@ describe('K33 fix round 4 — a contact\'s image or PDF is fenced', () => {
     const pdf = blocks.findIndex((b) => b.type === 'document');
     expect(around[image], JSON.stringify(blocks.map((b) => b.type))).not.toBeNull();
     expect(around[pdf]).not.toBeNull();
-    expect(around[image]!.head).toMatch(/^\[EXTERNAL text message [0-9a-f]{8} from an attachment from \+15550100300 — /);
+    expect(around[image]!.head).toMatch(/^\[EXTERNAL text message [0-9a-f]{8} from an attachment from \+14045550101 — /);
     expect(around[image]!.head, 'each attachment draws its own code').not.toBe(around[pdf]!.head);
     expect(blocks[0]).toEqual({ type: 'text', text: 'see attached' });
     expect(isBracket.filter(Boolean).length).toBe(4);

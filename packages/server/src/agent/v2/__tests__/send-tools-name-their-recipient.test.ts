@@ -25,7 +25,7 @@ import { executeTool, toolResultOf } from '../../tools/index.js';
 import { getTurnScopedImRecipient } from '../../../services/imessage-bridge.js';
 
 const AGENT = 'primary';
-const contact: TurnCounterparty = { kind: 'user', name: 'Patron Example', relation: 'known_contact', channel: 'imessage', senderId: '+15550100', threadId: null, senderIsAgent: false };
+const contact: TurnCounterparty = { kind: 'user', name: 'Patron Example', relation: 'known_contact', channel: 'imessage', senderId: '+12025550100', threadId: null, senderIsAgent: false };
 const owner: TurnCounterparty = { kind: 'user', name: 'Owner Example', relation: 'owner', channel: 'dashboard', senderId: null, threadId: null, senderIsAgent: false };
 
 function turnWith(cp: TurnCounterparty, inbound: 'imessage' | 'dashboard', isEngineTurn = false): void {
@@ -61,7 +61,7 @@ describe('no recipient, no send', () => {
 
   it('a call that names its recipient, a reply tool, or a non-send tool is left alone', () => {
     turnWith(contact, 'imessage');
-    expect(refuseSendWithNoRecipient(AGENT, 'imessage_send', { message: 'x', recipient: '+15550199' }, 'c')).toBeNull();
+    expect(refuseSendWithNoRecipient(AGENT, 'imessage_send', { message: 'x', recipient: '+12025550199' }, 'c')).toBeNull();
     expect(refuseSendWithNoRecipient(AGENT, 'gmail_reply', { message_id: 'm1' }, 'c')).toBeNull();
     expect(refuseSendWithNoRecipient(AGENT, 'file_read', {}, 'c')).toBeNull();
   });
@@ -75,12 +75,12 @@ describe('no recipient, no send', () => {
 
 describe('the refusal makes the next call obvious (#27: never block the main agent from texting the owner)', () => {
   it('imessage_send lists the people it can reach, the owner marked, and the turn person\'s own address', () => {
-    senders.push({ name: 'Owner Example', address: '+15550199', is_primary: true }, { name: 'Patron Example', address: '+15550100' });
+    senders.push({ name: 'Owner Example', address: '+12025550199', is_primary: true }, { name: 'Patron Example', address: '+12025550100' });
     turnWith(contact, 'imessage');
     const c = refuseSendWithNoRecipient(AGENT, 'imessage_send', { message: 'x' }, 'c')!.content;
-    expect(c).toContain('Owner Example <+15550199> [the owner]');
-    expect(c).toContain('Patron Example <+15550100>');
-    expect(c).toContain('(address +15550100)');
+    expect(c).toContain('Owner Example <+12025550199> [the owner]');
+    expect(c).toContain('Patron Example <+12025550100>');
+    expect(c).toContain('(address +12025550100)');
     expect(c).toContain('Call again with the recipient set to the address of the person this message is for.');
     expect(c).not.toMatch(/\bme\b/);
   });
@@ -88,34 +88,34 @@ describe('the refusal makes the next call obvious (#27: never block the main age
 
 describe('the owner is recognised by the one owner rule, never by a display name', () => {
   it('an owner turn texting the owner\'s address is "the person this turn is talking to" even when the record name differs', () => {
-    ownerAddresses.add('+15550199');
+    ownerAddresses.add('+12025550199');
     // The owner asked by text, so the reply really is texted to the owner.
     turnWith(owner, 'imessage');
-    const n = recipientNoteFor(AGENT, 'imessage_send', { recipient: '+15550199', message: 'x' });
+    const n = recipientNoteFor(AGENT, 'imessage_send', { recipient: '+12025550199', message: 'x' });
     expect(n).toContain('This is the person this turn is talking to.');
-    expect(recipientNoteFor(AGENT, 'imessage_send', { recipient: '+15550123', message: 'x' })).toContain('is not the person this turn is talking to');
+    expect(recipientNoteFor(AGENT, 'imessage_send', { recipient: '+12025550123', message: 'x' })).toContain('is not the person this turn is talking to');
   });
 });
 
 describe('a send says who it went to', () => {
   it('to the person the turn is talking to: says so', () => {
     turnWith(contact, 'imessage');
-    const n = recipientNoteFor(AGENT, 'imessage_send', { recipient: '+15550100', message: 'x' });
-    expect(n).toContain('Sent to +15550100 by iMessage.');
+    const n = recipientNoteFor(AGENT, 'imessage_send', { recipient: '+12025550100', message: 'x' });
+    expect(n).toContain('Sent to +12025550100 by iMessage.');
     expect(n).toContain('This is the person this turn is talking to.');
   });
 
   it('to someone else on a routed turn: says plainly that it is NOT the person, and where the written reply still goes', () => {
     turnWith(contact, 'imessage');
-    const n = recipientNoteFor(AGENT, 'sms_send', { to: '+15550123', body: 'x' });
-    expect(n.trim()).toBe('Sent to +15550123 by SMS. This is not the person this turn is talking to (Patron Example); your written reply still goes to Patron Example.');
+    const n = recipientNoteFor(AGENT, 'sms_send', { to: '+12025550123', body: 'x' });
+    expect(n.trim()).toBe('Sent to +12025550123 by SMS. This is not the person this turn is talking to (Patron Example); your written reply still goes to Patron Example.');
     expect(n).not.toMatch(/confirm/i);
   });
 
   it('a dashboard turn needs no contrast: it just names the recipient', () => {
     turnWith(owner, 'dashboard');
-    const n = recipientNoteFor(AGENT, 'imessage_send', { recipient: '+15550123', message: 'x' });
-    expect(n).toContain('Sent to +15550123 by iMessage.');
+    const n = recipientNoteFor(AGENT, 'imessage_send', { recipient: '+12025550123', message: 'x' });
+    expect(n).toContain('Sent to +12025550123 by iMessage.');
     expect(n).not.toMatch(/not the person/i);
   });
 
@@ -160,7 +160,7 @@ describe('minors: the failure words, the iMessage recipient and the tool descrip
   });
   it('the image path reads the iMessage recipient from the address, not a second field', async () => {
     turnWith(contact, 'imessage');
-    expect(getTurnScopedImRecipient(AGENT)).toBe('+15550100');
+    expect(getTurnScopedImRecipient(AGENT)).toBe('+12025550100');
     turnWith(owner, 'dashboard');
     expect(getTurnScopedImRecipient(AGENT)).toBeNull();
     endTurnContext(AGENT);

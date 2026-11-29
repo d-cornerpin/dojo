@@ -116,10 +116,10 @@ describe('vault_remember bloat strip names no person', () => {
 
   it("leaves another person's name in as content, not filler", async () => {
     const saved = await executeVaultRemember(AGENT, {
-      content: 'The user told Anna that the office printer is on floor three.',
+      content: 'The user told Reception that the office printer is on floor three.',
       type: 'fact',
     });
-    expect(saved).toContain('told Anna that the office printer');
+    expect(saved).toContain('told Reception that the office printer');
     expect(saved).not.toContain('Engine stripped');
   });
 });

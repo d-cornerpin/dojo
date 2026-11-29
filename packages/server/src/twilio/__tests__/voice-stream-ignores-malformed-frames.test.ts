@@ -95,7 +95,7 @@ describe('handleVoiceStreamMessage ignores malformed frames without throwing', (
   });
 
   it('still registers a session for a well-formed start frame of an announced call', async () => {
-    announceCall('CA-MALFORMED-TEST', '+15550100111', '+15550100117');
+    announceCall('CA-MALFORMED-TEST', '+12025550111', '+12025550117');
     const before = listActiveCallSessions().length;
     await expect(handleVoiceStreamMessage(makeWs(), wellFormedStart)).resolves.toBeUndefined();
     expect(listActiveCallSessions().length).toBe(before + 1);

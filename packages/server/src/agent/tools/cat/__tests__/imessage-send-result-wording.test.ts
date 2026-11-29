@@ -75,7 +75,7 @@ beforeEach(() => {
   ).run(AGENT);
   fresh.prepare(
     "INSERT OR REPLACE INTO config (key, value) VALUES ('imessage_approved_senders', ?)",
-  ).run(JSON.stringify([{ name: 'Householder', address: '+15550200', is_primary: true }]));
+  ).run(JSON.stringify([{ name: 'Householder', address: '+17075550100', is_primary: true }]));
   reloadApprovedSenders();
 
   // Real files for the attachment pre-flight — it refuses before the send what
@@ -97,7 +97,7 @@ afterEach(() => {
 
 function send() {
   return commsHandlers['imessage_send']!(
-    { agentId: AGENT, args: { recipient: '+15550200', message: 'The renders are attached', attachments: [fileA, fileB] } } as never,
+    { agentId: AGENT, args: { recipient: '+17075550100', message: 'The renders are attached', attachments: [fileA, fileB] } } as never,
   );
 }
 

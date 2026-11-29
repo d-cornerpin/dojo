@@ -25,8 +25,8 @@ import { getDb } from '../../db/connection.js';
 import { homeDir } from '../../home.js';
 import { startIMBridge, stopIMBridge, reloadApprovedSenders } from '../imessage-bridge.js';
 
-const A = '+15550100201';
-const B = '+15550100202';
+const A = '+12025550102';
+const B = '+17075550103';
 const chatPath = path.join(homeDir(), 'Library', 'Messages', 'chat.db');
 const rec = (address: string, primary: boolean) => ({ address, name: address, is_primary: primary, sharing_level: 'full' });
 const setList = (list: unknown[]) =>

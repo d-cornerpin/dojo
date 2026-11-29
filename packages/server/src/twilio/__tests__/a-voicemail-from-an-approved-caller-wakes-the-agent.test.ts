@@ -14,7 +14,7 @@ import '../../db/migrations.js';
 const { twilioRouter } = await import('../../gateway/routes/twilio.js');
 const app = new Hono().route('/api/twilio', twilioRouter);
 const WEBHOOK_URL = 'https://box.example.test/api/twilio/webhook/voicemail-transcription';
-const form = { CallSid: 'CA-0', TranscriptionText: 'Please call me back about dinner', From: '+15550100000', To: '+15550100900' };
+const form = { CallSid: 'CA-0', TranscriptionText: 'Please call me back about dinner', From: '+15055550102', To: '+18085550100' };
 
 async function voicemail(form: Record<string, string>): Promise<number> {
   const data = WEBHOOK_URL + Object.keys(form).sort().map((k) => k + form[k]).join('');
@@ -33,21 +33,21 @@ beforeEach(async () => {
   await w.freshWorld();
   const insert = (key: string, value: string) =>
     w.world.db!.prepare('INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)').run(key, value);
-  insert('imessage_approved_senders', JSON.stringify([{ address: '+15550100001', name: 'Owner', is_primary: true, sharing_level: 'open_book' }]));
-  insert('twilio_voice_approved_callers', JSON.stringify([{ address: '+15550100003', name: 'Caller' }]));
+  insert('imessage_approved_senders', JSON.stringify([{ address: '+14045550100', name: 'Owner', is_primary: true, sharing_level: 'open_book' }]));
+  insert('twilio_voice_approved_callers', JSON.stringify([{ address: '+13035550101', name: 'Caller' }]));
 });
 
 describe('a voicemail from an approved caller', () => {
   it('wakes the agent and names a known caller', async () => {
-    expect(await voicemail({ ...form, CallSid: 'CA-vm-1', From: '+15550100003' })).toBe(200);
+    expect(await voicemail({ ...form, CallSid: 'CA-vm-1', From: '+13035550101' })).toBe(200);
     expect(w.wake).toHaveBeenCalledTimes(1);
     expect(row().authorized).toBe(0);
     expect(JSON.parse(row().inbound_meta).relation).toBe('known_contact');
-    expect(row().content.startsWith('[SOURCE: VOICEMAIL FROM +15550100003]')).toBe(true);
+    expect(row().content.startsWith('[SOURCE: VOICEMAIL FROM +13035550101]')).toBe(true);
   });
 
   it('from his own number it is him, unfenced', async () => {
-    expect(await voicemail({ ...form, CallSid: 'CA-vm-2', From: '+15550100001' })).toBe(200);
+    expect(await voicemail({ ...form, CallSid: 'CA-vm-2', From: '+14045550100' })).toBe(200);
     expect(w.wake).toHaveBeenCalledTimes(1);
     expect(JSON.parse(row().inbound_meta).relation).toBe('owner');
     expect(row().content).toContain('Please call me back about dinner');

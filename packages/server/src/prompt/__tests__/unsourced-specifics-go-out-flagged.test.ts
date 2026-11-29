@@ -2,8 +2,8 @@
 // UX-REPAIR ROUND 13 / T61 (a) — A FACTUAL SPECIFIC GOES OUT VERIFIED OR FLAGGED.
 //
 // ── THE INCIDENT (round-13 S1, catalog §8.1–8.6) ──
-// "Mount Si … about 3,150 feet over 4 miles … yes, you need a Discover Pass … it's DNR land
-// … the standard $30/year state Discover Pass covers it (or pay $10 for the day)." Answered
+// "Mount Example … about 3,150 feet over 4 miles … yes, you need a park pass … it's state land
+// … the standard $30/year state park pass covers it (or pay $10 for the day)." Answered
 // in 5.2 seconds with ZERO tool calls. The recorder then asked whether any source existed on
 // the box at all: `messages`, `summaries`, `vault_entries`, `briefings` and every uploaded
 // file — 0 rows, 0 files. Seven specifics, no source in either direction.

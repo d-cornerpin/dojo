@@ -238,7 +238,7 @@ describe('fix round 4: a stalemate verdict is the owner\'s only when his own wor
     ['no owner message holds the quote', () => ownerSays('Something else entirely.')],
     ['the quote is in an agent\'s own reply, not the owner\'s', () => ownerSays('The rest can wait until next week.', { role: 'assistant', inbound_meta: null })],
     ['the quote is in a row the platform wrote to itself (no channel)', () => ownerSays('The rest can wait until next week.', { channel: null, inbound_meta: null })],
-    ['the quote is in a message from a contact, not the owner', () => ownerSays('The rest can wait until next week.', { channel: 'imessage', inbound_meta: JSON.stringify({ channel: 'imessage', sender: '+15550100', authorized: true }) })],
+    ['the quote is in a message from a contact, not the owner', () => ownerSays('The rest can wait until next week.', { channel: 'imessage', inbound_meta: JSON.stringify({ channel: 'imessage', sender: '+12025550100', authorized: true }) })],
   ] as const) {
     it(`unverified (${why}): the verdict is refused at the door, nothing changes`, async () => {
       const id = await stalemated();
@@ -283,7 +283,7 @@ describe('fix round 4: a stalemate verdict is the owner\'s only when his own wor
   }
   it('the owner\'s own iMessage counts (the bridge stamps him as the owner)', async () => {
     const r = await verdictOn('[SOURCE: IMESSAGE FROM Owner] Close it.', 'close it', {
-      channel: 'imessage', inbound_meta: JSON.stringify({ channel: 'imessage', sender: '+15550199', authorized: true, relation: 'owner' }),
+      channel: 'imessage', inbound_meta: JSON.stringify({ channel: 'imessage', sender: '+12025550199', authorized: true, relation: 'owner' }),
     });
     expect(r.state).toBe('failed');
   });
@@ -331,7 +331,7 @@ describe('fix round 4: a stalemate verdict is the owner\'s only when his own wor
     ['an owner email with no provider receive time', emailBody('Close it.'), 'close it', verifiedEmailRow('Close it.', { ownerWordsAt: undefined })],
     ['ownerWords without the watcher\'s owner stamp (unconfirmed email)', emailBody('Close it.'), 'close it', verifiedEmailRow('Close it.', { relation: 'known_contact' })],
     ['ownerWords on the owner\'s own inbox (user slot) row', emailBody('Close it.'), 'close it', verifiedEmailRow('Close it.', { accountKind: 'user' })],
-    ['ownerWords on a text-message row (the field means nothing off email)', '[SOURCE: IMESSAGE FROM x] Hello', 'hello', { channel: 'imessage', inbound_meta: JSON.stringify({ channel: 'imessage', sender: '+15550100', authorized: true, relation: 'known_contact', ownerWords: 'Hello' }) }],
+    ['ownerWords on a text-message row (the field means nothing off email)', '[SOURCE: IMESSAGE FROM x] Hello', 'hello', { channel: 'imessage', inbound_meta: JSON.stringify({ channel: 'imessage', sender: '+12025550100', authorized: true, relation: 'known_contact', ownerWords: 'Hello' }) }],
   ] as const) {
     it(`P44 unverified (${why}): refused`, async () => {
       const r = await verdictOn(owner, quote, row);

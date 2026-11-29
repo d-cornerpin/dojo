@@ -14,7 +14,7 @@ vi.mock('../../../../../db/connection.js', async () => (await import('../../../_
 vi.mock('../../../../../gateway/ws.js', () => ({ broadcast: () => {} }));
 vi.mock('../../../../access/engine-route.js', () => ({ engineMayRouteTo: () => true, engineRouteRefusalReason: () => 'no grant' }));
 vi.mock('../../../../../twilio/client.js', () => ({ sendSms: (...a: unknown[]) => sms.send(...a) }));
-vi.mock('../../../../../twilio/auth.js', () => ({ getDefaultFromNumber: () => '+15550100116' }));
+vi.mock('../../../../../twilio/auth.js', () => ({ getDefaultFromNumber: () => '+12025550116' }));
 
 import { runMigrations } from '../../../../../db/migrations.js';
 import { START_ACK_ORIGIN_INTENT } from '../../../../../memory/message-store.js';
@@ -24,8 +24,8 @@ import { freshReplyDb, testDb, AGENT } from '../../../__tests__/helpers/reply-se
 
 /** The start line as the turn delivers it to an SMS asker, then one pass of the reply sender. */
 async function startLine(): Promise<void> {
-  const turnCtx = { root: { kind: 'ask', id: 'ask-1', sourceMessageId: 'm-1', conversationId: 'conv-1' }, state: { inboundContext: { smsFromNumber: '+15550100118' } } };
-  const counterparty = { kind: 'user', name: 'Householder', relation: 'owner', channel: 'sms', senderId: '+15550100118', threadId: null, senderIsAgent: false };
+  const turnCtx = { root: { kind: 'ask', id: 'ask-1', sourceMessageId: 'm-1', conversationId: 'conv-1' }, state: { inboundContext: { smsFromNumber: '+12025550118' } } };
+  const counterparty = { kind: 'user', name: 'Householder', relation: 'owner', channel: 'sms', senderId: '+12025550118', threadId: null, senderIsAgent: false };
   const { deliverEngineUserAck } = runTurnClosures(turnCtx as never, { agentId: AGENT } as never, { terminalAnswerRowId: null } as never, {
     counterparty: counterparty as never, chosenConvKey: 'sms', chosenConversationId: 'conv-1', turnNumber: 9, revertTriggerStampOnAbort: () => {},
   });
@@ -39,7 +39,7 @@ const SENT = '[Reply routed via SMS to a person]';
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
   freshReplyDb(runMigrations);
-  testDb().prepare('INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)').run('twilio_sms_approved_senders', JSON.stringify([{ address: '+15550100118', name: 'a person' }]));
+  testDb().prepare('INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)').run('twilio_sms_approved_senders', JSON.stringify([{ address: '+12025550118', name: 'a person' }]));
   sms.send.mockReset();
 });
 
@@ -47,7 +47,7 @@ describe('the SMS start line: the marker follows the send, not the other way rou
   it('a refused send is never marked sent', async () => {
     sms.send.mockResolvedValue({ ok: false, error: 'Twilio 21211: invalid To number' });
     await startLine();
-    expect(sms.send).toHaveBeenCalledWith('+15550100118', 'On it.', '+15550100116');
+    expect(sms.send).toHaveBeenCalledWith('+12025550118', 'On it.', '+12025550116');
     expect(markers()).not.toContain(SENT);
     expect(testDb().prepare('SELECT outcome FROM deliveries').all()).toEqual([{ outcome: 'failed' }]);
   });

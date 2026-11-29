@@ -173,7 +173,7 @@ describe('T2 flagship: recordDelivery is ONE unit — the row and the close, or 
     });
     const out = recordDelivery({
       agentId: AGENT, tool: 'imessage_send', channel: 'imessage',
-      recipientId: '+15550000', outcome: 'delivered',
+      recipientId: '+16065550100', outcome: 'delivered',
     });
     expect(out.kind).toBe('applied');
     expect(deliveryCount()).toBe(1);

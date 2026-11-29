@@ -137,7 +137,7 @@ function seedDelivery(text: string, atMs: number): void {
   const at = new Date(atMs).toISOString().replace('T', ' ').slice(0, 19);
   const row: Record<string, unknown> = {
     id: `t69b-d-${seq}`, agent_id: AGENT, turn_number: 10, tool: 'imessage_send',
-    channel: 'imessage', recipient_id: '+15550000', recipient_display: 'Lodger',
+    channel: 'imessage', recipient_id: '+16065550100', recipient_display: 'Lodger',
     conversation_id: CONV, message_id: null, receipt_id: rid, outcome: 'delivered',
     detail: null, created_at: at,
   };

@@ -73,7 +73,7 @@ const envelope = (who: string) => `[SOURCE: IMESSAGE FROM ${who} - this person t
   + 'Reply here; no separate update or permission is needed.]';
 const iMessage = (relation: 'owner' | 'known_contact', text: string) => turnOn({
   channel: 'imessage', content: `${envelope(relation === 'owner' ? 'Owner' : 'A Friend')} ${text}`,
-  inboundMeta: { channel: 'imessage', accountKind: 'agent', authorized: true, sender: '+15550100', chatType: 'dm', relation },
+  inboundMeta: { channel: 'imessage', accountKind: 'agent', authorized: true, sender: '+12025550100', chatType: 'dm', relation },
 });
 
 const resume = async (taskId: string, quote: string) => toolResultOf(await executeTool(MAIN, {

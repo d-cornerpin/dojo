@@ -20,7 +20,7 @@ import { ensureSystemDeps } from '../ensure-system-deps.js';
 import { sendIMessageWithAttachment } from '../imessage-bridge.js';
 import { plantImsg } from './imsg-stand-in.js';
 
-const OWNER = '+15550100198';
+const OWNER = '+12025550198';
 
 beforeAll(() => {
   runMigrations();

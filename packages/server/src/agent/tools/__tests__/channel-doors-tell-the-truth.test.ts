@@ -10,7 +10,7 @@
 //        Channels (iMessage card)."
 //     — prescribing the dashboard while `twilio_config` on the same box read
 //       enabled=1, sms_enabled=1 and `twilio_sms_approved_senders` carried Householder at
-//       +15550200. Round-7 S3: the user asked for a text; no text was sent on any channel.
+//       +17075550100. Round-7 S3: the user asked for a text; no text was sent on any channel.
 //
 //  2. gate ladder row 7, for a sub-agent:
 //       "Permission denied: only the primary agent can call imessage_send. Escalate to the
@@ -102,10 +102,10 @@ describe('SMS reachability is a live read, not a claim', () => {
   });
 
   it('enabled AND approved: live, with the recipients named', () => {
-    enableTwilioSms([{ name: 'Householder', address: '+15550200' }]);
+    enableTwilioSms([{ name: 'Householder', address: '+17075550100' }]);
     const r = getSmsReachability();
     expect(r.live).toBe(true);
-    expect(describeSmsRecipients(r)).toBe(`Householder (+15550200)`);
+    expect(describeSmsRecipients(r)).toBe(`Householder (+17075550100)`);
   });
 
   it('enabled with NOBODY approved is NOT an alternative — the sender would refuse it', () => {
@@ -114,15 +114,15 @@ describe('SMS reachability is a live read, not a claim', () => {
   });
 
   it('sms_enabled off is not live even with an allowlist', () => {
-    enableTwilioSms([{ name: 'Householder', address: '+15550200' }]);
+    enableTwilioSms([{ name: 'Householder', address: '+17075550100' }]);
     db().prepare('UPDATE twilio_config SET sms_enabled = 0 WHERE id = 1').run();
     expect(getSmsReachability().live).toBe(false);
   });
 
   it('a long allowlist cannot run away with a door\'s text', () => {
-    enableTwilioSms([1, 2, 3, 4, 5].map((n) => ({ name: `P${n}`, address: `+1555020${n}` })));
+    enableTwilioSms([1, 2, 3, 4, 5].map((n) => ({ name: `P${n}`, address: `+1202555010${n}` })));
     expect(describeSmsRecipients(getSmsReachability())).toBe(
-      'P1 (+15550201), P2 (+15550202), P3 (+15550203) and 2 more');
+      'P1 (+12025550101), P2 (+12025550102), P3 (+12025550103) and 2 more');
   });
 });
 
@@ -131,7 +131,7 @@ describe('SMS reachability is a live read, not a claim', () => {
 // ══════════════════════════════════════════════════════════════════════════════
 describe('the imessage-disabled door', () => {
   const send = () => commsHandlers['imessage_send']!(
-    { agentId: AGENT, args: { recipient: '+15550200', message: 'hi' } } as never,
+    { agentId: AGENT, args: { recipient: '+17075550100', message: 'hi' } } as never,
   );
 
   // UX-ACCESS A4 — THE FIXTURE GAINED AN APPROVED SENDER, AND THAT IS THE POINT.
@@ -153,16 +153,16 @@ describe('the imessage-disabled door', () => {
   beforeEach(() => {
     db().prepare(
       "INSERT OR REPLACE INTO config (key, value) VALUES ('imessage_approved_senders', ?)",
-    ).run(JSON.stringify([{ name: 'Householder', address: '+15550200', is_primary: true }]));
+    ).run(JSON.stringify([{ name: 'Householder', address: '+17075550100', is_primary: true }]));
     reloadApprovedSenders();
   });
 
   it('names sms_send FIRST when SMS is live, with the dashboard as the last resort', async () => {
-    enableTwilioSms([{ name: 'Householder', address: '+15550200' }]);
+    enableTwilioSms([{ name: 'Householder', address: '+17075550100' }]);
     const out = await send();
     expect(out.isError).toBe(true);
     expect(out.content).toContain('iMessage bridge is currently disabled, so this message was NOT sent.');
-    expect(out.content).toContain(`SMS IS live on this server (approved: Householder (+15550200))`);
+    expect(out.content).toContain(`SMS IS live on this server (approved: Householder (+17075550100))`);
     expect(out.content).toContain('send it with sms_send instead');
     // the dashboard is still offered — but after, and only as the fallback
     expect(out.content.indexOf('sms_send')).toBeLessThan(out.content.indexOf('dashboard chat'));
@@ -177,7 +177,7 @@ describe('the imessage-disabled door', () => {
   });
 
   it('CONTROL — the door still REFUSES; naming an alternative is not sending one', async () => {
-    enableTwilioSms([{ name: 'Householder', address: '+15550200' }]);
+    enableTwilioSms([{ name: 'Householder', address: '+17075550100' }]);
     const out = await send();
     expect(out.isError).toBe(true);
     expect(out.content).toContain('NOT sent');
@@ -204,10 +204,10 @@ describe('the sub-agent permission wall', () => {
   });
 
   it('names the channel that IS live, so the escalation is about the right door', () => {
-    enableTwilioSms([{ name: 'Householder', address: '+15550200' }]);
+    enableTwilioSms([{ name: 'Householder', address: '+17075550100' }]);
     const g = row7()!;
     expect(g.message).toContain('only the primary agent can call imessage_send.');
-    expect(g.message).toContain(`SMS is enabled on this server (approved: Householder (+15550200))`);
+    expect(g.message).toContain(`SMS is enabled on this server (approved: Householder (+17075550100))`);
     // and it does NOT offer the sub-agent a tool it also may not call
     expect(g.message).toContain('sms_send is primary-only too');
     expect(g.message).toContain('Escalate to the primary agent');
@@ -220,7 +220,7 @@ describe('the sub-agent permission wall', () => {
   });
 
   it('CONTROL — no OTHER row gained a channel clause', () => {
-    enableTwilioSms([{ name: 'Householder', address: '+15550200' }]);
+    enableTwilioSms([{ name: 'Householder', address: '+17075550100' }]);
     const g13 = gatesForCall('cost_summary', {}).find((x) => x.row === '13');
     expect(g13!.message).toBe('Permission denied: only the primary agent can call cost_summary.');
   });
@@ -239,8 +239,8 @@ describe('a request with no channel door is answered on the dashboard, with noth
   });
 
   it('CONTROL: every REAL channel still has an address, so its reply goes through the sender and its check', () => {
-    expect(replyAddressFor({ channel: 'imessage', sender: '+15550200' })).not.toBeNull();
-    expect(replyAddressFor({ channel: 'sms', sender: '+15550200' })).not.toBeNull();
+    expect(replyAddressFor({ channel: 'imessage', sender: '+17075550100' })).not.toBeNull();
+    expect(replyAddressFor({ channel: 'sms', sender: '+17075550100' })).not.toBeNull();
     expect(replyAddressFor({ channel: 'email', sender: 'a@example.com', emailMessageId: '<m@x>' })).not.toBeNull();
     expect(replyAddressFor({ channel: 'teams', sender: 'a@example.com', chatId: 'chat-1', chatType: 'dm' })).not.toBeNull();
   });

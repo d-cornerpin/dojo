@@ -29,29 +29,29 @@ afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 
 describe('the phone approved lists', () => {
   it('an unknown sharing level is refused and nothing is saved', async () => {
-    const res = await post('/safe-senders/sms', { name: 'Patron', address: '+15550100', sharing_level: 'everything' });
+    const res = await post('/safe-senders/sms', { name: 'Patron', address: '+12025550100', sharing_level: 'everything' });
     expect(res.status).toBe(400);
     expect((await res.json()).error).toBe('sharing_level must be one of: open_book, dont_overshare, cautious, project_only.');
     expect(stored('twilio_sms_approved_senders')).toBeNull();
 
-    const voice = await post('/safe-senders/voice', { name: 'Patron', address: '+15550100', sharing_level: 'everything' });
+    const voice = await post('/safe-senders/voice', { name: 'Patron', address: '+12025550100', sharing_level: 'everything' });
     expect(voice.status).toBe(400);
     expect(stored('twilio_voice_approved_callers')).toBeNull();
   });
 
   it('an absent level saves the sender as cautious', async () => {
-    const res = await post('/safe-senders/sms', { name: 'Patron', address: '+15550100' });
+    const res = await post('/safe-senders/sms', { name: 'Patron', address: '+12025550100' });
     expect(res.status).toBe(200);
-    expect(JSON.parse(stored('twilio_sms_approved_senders')!)[0]).toMatchObject({ address: '+15550100', sharing_level: 'cautious' });
+    expect(JSON.parse(stored('twilio_sms_approved_senders')!)[0]).toMatchObject({ address: '+12025550100', sharing_level: 'cautious' });
   });
 
   it('removing a number takes it off the list once', async () => {
-    await post('/safe-senders/sms', { name: 'Patron', address: '+15550100' });
-    const del = await twilioRouter.request('/safe-senders/sms/' + encodeURIComponent('+15550100'), { method: 'DELETE' });
+    await post('/safe-senders/sms', { name: 'Patron', address: '+12025550100' });
+    const del = await twilioRouter.request('/safe-senders/sms/' + encodeURIComponent('+12025550100'), { method: 'DELETE' });
     expect(del.status).toBe(200);
     expect((await del.json()).data.totalSenders).toBe(0);
     expect(JSON.parse(stored('twilio_sms_approved_senders')!)).toEqual([]);
-    const again = await twilioRouter.request('/safe-senders/sms/' + encodeURIComponent('+15550100'), { method: 'DELETE' });
+    const again = await twilioRouter.request('/safe-senders/sms/' + encodeURIComponent('+12025550100'), { method: 'DELETE' });
     expect(again.status).toBe(404);
     expect((await again.json()).error).toBe('Not found.');
   });

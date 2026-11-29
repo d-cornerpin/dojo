@@ -252,11 +252,11 @@ describe('insertMessage', () => {
   it('stamps channel and authorized at ingest (OR4) without re-deriving them', () => {
     const p = insertMessage({
       agentId: AGENT, role: 'user', content: 'sms in', channel: 'sms',
-      senderId: '+15550100', authorized: false,
+      senderId: '+12025550100', authorized: false,
     });
     expect(rowOf(p.id).channel).toBe('sms');
     expect(rowOf(p.id).authorized).toBe(0);
-    expect(rowOf(p.id).sender_id).toBe('+15550100');
+    expect(rowOf(p.id).sender_id).toBe('+12025550100');
   });
 });
 

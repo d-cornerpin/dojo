@@ -78,8 +78,8 @@ const S5_RECAP = `Here's the week, Householder — the bulk of it landed today:
 **Today (Mon, Aug 10)**
 - **Denver trip prep** — your big one: packed-for-you carry-on checklist (rain shell included, showers forecast 82–85°F days / 60–61°F nights), flight logistics (Fri 6:30 AM out of SEA, be there by 4:30), plus a 5:30 AM reminder so you're not up before it.
 - **Folder cleanup** — tidied three uploads folders (desk, misc, t23-replay): 11 test-junk files deleted with your sign-off, real stuff (bio, solar summary, your notes-0812) untouched.
-- **Reminders set** — daily 4:08 PM Seattle weather check (first one delivered today), vet call for the dog's meds moved to Fri 10 AM, team dinner Wed 7 PM nudging at 6, recycling out Fri 6 PM.
-- **Quick asks** — Mariners: no game today (lost Sun 1–4 to Rays, 56–63); inbox: nothing new; gas at $4.10 → ~$79/mo commute; cheapest direct SEA–Chicago for Labor Day: $297 (American, Sep 3–7), unbooked.
+- **Reminders set** — daily 4:08 PM local weather check (first one delivered today), vet call for the dog's meds moved to Fri 10 AM, team dinner Wed 7 PM nudging at 6, recycling out Fri 6 PM.
+- **Quick asks** — Otters: no game today (lost Sun 1–4 to Herons, 56–63); inbox: nothing new; gas at $4.10 → ~$79/mo commute; cheapest direct SEA–Chicago for Labor Day: $297 (American, Sep 3–7), unbooked.
 
 **Earlier in the week**
 - 6:45 AM weekday "routine" reminder set up (first delivery glitched; schedule intact for tomorrow).
@@ -286,7 +286,7 @@ describe('T36 controls: every UNTOUCHED bound still bounds the floor', () => {
   });
 
   it('an effectful action this turn exempts a standing-state claim too', async () => {
-    const out = await floor(withToolCall(stateWith(), 'sms_send', { to: '+15550200' }), ctxFor(), scratch(S5_RECAP));
+    const out = await floor(withToolCall(stateWith(), 'sms_send', { to: '+17075550100' }), ctxFor(), scratch(S5_RECAP));
     expect(out.directive).toBe('proceed');
   });
 });

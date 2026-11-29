@@ -12,7 +12,7 @@ import { describe, it, expect } from 'vitest';
 import { parseSafeSenders } from '../imessage-bridge.js';
 
 const base = {
-  address: '+15550100119',
+  address: '+12025550119',
   name: 'Counterpart',
   is_primary: false,
   sharing_level: 'open_book',
@@ -40,7 +40,7 @@ describe('parseSafeSenders is_agent round-trip', () => {
   });
 
   it('legacy string entries parse with the flag unset/false', () => {
-    const [s] = parseSafeSenders(JSON.stringify(['+15550100121']));
+    const [s] = parseSafeSenders(JSON.stringify(['+12025550121']));
     expect(s.is_agent ?? false).toBe(false);
   });
 });

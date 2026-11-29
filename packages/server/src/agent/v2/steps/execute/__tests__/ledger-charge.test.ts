@@ -196,7 +196,7 @@ describe('audit #5: the ledger learns the worker\'s sends', () => {
     { id: 's1', name: 'gmail_send', arguments: { to: 'client@example.com', subject: 'Report', body: 'x' } },
     { id: 's2', name: 'user_outlook_send', arguments: { to: 'boss@example.com', subject: 'y', body: 'z' } },
     { id: 's3', name: 'gmail_reply', arguments: { message_id: 'm-9', body: 'thanks' } },
-    { id: 's4', name: 'imessage_send', arguments: { recipient: '+15550100', message: 'on my way' } },
+    { id: 's4', name: 'imessage_send', arguments: { recipient: '+12025550100', message: 'on my way' } },
     { id: 's5', name: 'send_to_agent', arguments: { agent: 'pm', message: 'done' } },
   ];
 
@@ -207,7 +207,7 @@ describe('audit #5: the ledger learns the worker\'s sends', () => {
       { item_key: 'send:s1', tool: 'gmail_send', detail: 'client@example.com' },
       { item_key: 'send:s2', tool: 'user_outlook_send', detail: 'boss@example.com' },
       { item_key: 'send:s3', tool: 'gmail_reply', detail: null },
-      { item_key: 'send:s4', tool: 'imessage_send', detail: '+15550100' },
+      { item_key: 'send:s4', tool: 'imessage_send', detail: '+12025550100' },
     ]);
   });
 

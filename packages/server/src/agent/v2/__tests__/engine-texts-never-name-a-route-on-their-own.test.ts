@@ -12,7 +12,7 @@ import { refuseSendWithNoRecipient, recipientNoteFor, routedReplyWords } from '.
 import { openTurnContext, endTurnContext } from '../../turn-context.js';
 
 // ── The second law: a turn whose counterparty is a contact never gets owner-route text ──
-const contact: TurnCounterparty = { kind: 'user', name: 'Patron Example', relation: 'known_contact', channel: 'imessage', senderId: '+15550100', threadId: null, senderIsAgent: false };
+const contact: TurnCounterparty = { kind: 'user', name: 'Patron Example', relation: 'known_contact', channel: 'imessage', senderId: '+12025550100', threadId: null, senderIsAgent: false };
 const FORBIDDEN = /dashboard chat|the owner is watching|reply to the owner|as your chat reply|owner's channel|in this conversation \(do NOT|send Owner Example a note, a promise/i;
 
 describe('a contact\'s turn never gets owner-route text, on any outbound path the engine writes', () => {
@@ -33,7 +33,7 @@ describe('a contact\'s turn never gets owner-route text, on any outbound path th
       'start-ack steer': startAckSteerText({ address: addr } as never),
       'compile steer (asker = this contact)': compileSteerText({ kind: 'late', asker: { name: contact.name, channel: 'iMessage' }, helper: 'Helper', request: 'x', files: [], pieces: ['x'], back: 1, calledOff: [] }),
       'no-recipient refusal': refuseSendWithNoRecipient('primary', 'imessage_send', { message: 'x' }, 'c')!.content,
-      'send note (someone else)': recipientNoteFor('primary', 'sms_send', { to: '+15550123', body: 'x' }),
+      'send note (someone else)': recipientNoteFor('primary', 'sms_send', { to: '+12025550123', body: 'x' }),
       'failure words': routedReplyWords('primary')?.where ?? '',
     };
     for (const [name, text] of Object.entries(texts)) {

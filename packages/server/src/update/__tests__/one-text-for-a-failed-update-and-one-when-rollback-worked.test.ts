@@ -5,7 +5,7 @@ import { emptyState, sendAlert, outageTexts, tellBack, type AlertKey } from '../
 import { type UpdateMarker } from '../../../../../watchdog/src/auto-rollback.js';
 
 const NOW = Date.parse('2026-11-16T12:00:00.000Z');
-const OWNER = '+15550100';
+const OWNER = '+12025550100';
 const failed: UpdateMarker = {
   phase: 'failed-permanently', targetVersion: '3.5.0', previousVersion: '3.4.1', backupDir: '/b', stagingDir: null,
   bootAttempts: 3, firstBootAt: new Date(NOW - 3_600_000).toISOString(), lastBootAt: null, confirmedHealthyAt: null,

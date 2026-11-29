@@ -76,7 +76,7 @@ function turn(db: Database.Database, n: number, kind: string, subjectId: string 
 /** The adversarial body. Every own row's id names what it is and what 188 must make of it. */
 function seedAdversarialBody(db: Database.Database): void {
   db.prepare(`INSERT INTO agents (id, name, status, created_at) VALUES (?, 'A', 'idle', datetime('now'))`).run(A);
-  for (const [id, ch, cp] of [[OWNER_CONV, 'dashboard', 'owner'], [OTHER_CONV, 'imessage', '+15550100'], [MAIL_CONV, 'email', 'x@example.com']]) {
+  for (const [id, ch, cp] of [[OWNER_CONV, 'dashboard', 'owner'], [OTHER_CONV, 'imessage', '+12025550100'], [MAIL_CONV, 'email', 'x@example.com']]) {
     db.prepare(`INSERT INTO conversations (id, agent_id, channel, counterparty_id, created_at) VALUES (?, ?, ?, ?, datetime('now'))`).run(id, A, ch, cp);
   }
   // Inbound the turns served (NOT own rows — 188 must leave them NULL).
@@ -84,13 +84,13 @@ function seedAdversarialBody(db: Database.Database): void {
   // A CONTACT's ask whose turn the late stamp missed: its reconstructed row belongs to ANOTHER
   // conversation, and must stay in the owner's view anyway (it was NULL, so it was kept).
   row(db, { id: 'in-owner-2', role: 'user', conv: OTHER_CONV, channel: 'imessage', content: 'contact ask', servedBy: 2,
-    meta: JSON.stringify({ channel: 'imessage', sender: '+15550100', authorized: true, relation: 'known_contact' }) });
+    meta: JSON.stringify({ channel: 'imessage', sender: '+12025550100', authorized: true, relation: 'known_contact' }) });
   row(db, { id: 'in-peer', role: 'user', lane: 'a2a', thread: 'thread-served-0001', sourceAgent: A, content: 'peer asks', servedBy: 5 });
   row(db, { id: 'in-mail', role: 'user', conv: MAIL_CONV, channel: 'email', content: 'a notice' });
   row(db, { id: 'sys-1', role: 'system', content: '[System: a note]', turn: 1 });
   // Turn records.
   turn(db, 1, 'conv', 'owner', 'in-owner');       // a person's turn, late stamp DID run
-  turn(db, 2, 'conv', 'imessage:+15550100', 'in-owner-2');  // a person's turn the late stamp MISSED
+  turn(db, 2, 'conv', 'imessage:+12025550100', 'in-owner-2');  // a person's turn the late stamp MISSED
   turn(db, 3, 'continuation', 'owner', null);     // missed, and nothing to reconstruct from
   turn(db, 4, 'a2a_thread', 'thread-on-turn-0001', null);  // terminal wake: thread on the record
   turn(db, 5, 'a2a_thread', null, null);           // reply-needed: thread only on the served peer row

@@ -33,7 +33,7 @@ vi.mock('../../config/platform.js', () => ({
 }));
 
 vi.mock('../imessage-bridge.js', () => ({
-  getSafeSenders: () => [{ address: '+15550001', name: 'Owner', is_primary: true, sharing_level: 'open_book' }],
+  getSafeSenders: () => [{ address: '+13035550100', name: 'Owner', is_primary: true, sharing_level: 'open_book' }],
   findSafeSenderByAddress: (records: Array<{ address: string }>, q: string) =>
     records.find((r) => r.address === q) ?? null,
 }));
@@ -65,7 +65,7 @@ describe('the owner\'s "kill all" text', () => {
     seed('h1', 'sensei');
     seed('w1', 'apprentice');
     seed('r1', 'ronin');
-    await handleIMCommand('kill all', '+15550001');
+    await handleIMCommand('kill all', '+13035550100');
     const ended = spawner.terminateAgent.mock.calls.map((c) => c[0]).sort();
     expect(ended).toEqual(['r1', 'w1']);
   });

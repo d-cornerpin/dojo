@@ -90,7 +90,7 @@ function seedSend(text: string, hoursAgo: number, over: Record<string, unknown> 
   ).run(rid, AGENT, text, rel(hoursAgo));
   const row: Record<string, unknown> = {
     id, agent_id: AGENT, turn_number: 40, tool: 'imessage_send', channel: 'imessage',
-    recipient_id: '+15550000', recipient_display: 'Lodger', conversation_id: CONV,
+    recipient_id: '+16065550100', recipient_display: 'Lodger', conversation_id: CONV,
     message_id: null, receipt_id: rid, outcome: 'delivered', detail: null,
     created_at: rel(hoursAgo), ...over,
   };
@@ -145,12 +145,12 @@ describe('the lane reads the deliveries rows natively', () => {
   });
 
   it('with no delivery to this conversation, the newest delivery to the counterparty is shown and no one else\'s', () => {
-    seedSend('whats your Delta SkyMiles number?', 2, { conversation_id: 'conv-tutor', recipient_id: '+15551111', recipient_display: 'Tutor' });
-    seedSend('did the invoice go out?', 1, { conversation_id: 'conv-cobbler', recipient_id: '+15552222', recipient_display: 'Cobbler' });
-    const out = text({ conversationId: null, counterpartyName: 'Tutor', recipientHints: ['+15551111', 'Tutor'] })!;
+    seedSend('whats your Delta SkyMiles number?', 2, { conversation_id: 'conv-tutor', recipient_id: '+17075550101', recipient_display: 'Tutor' });
+    seedSend('did the invoice go out?', 1, { conversation_id: 'conv-cobbler', recipient_id: '+12025550103', recipient_display: 'Cobbler' });
+    const out = text({ conversationId: null, counterpartyName: 'Tutor', recipientHints: ['+17075550101', 'Tutor'] })!;
     expect(out).toContain('SkyMiles');
     expect(out).not.toContain('invoice');
-    expect(text({ conversationId: null, counterpartyName: 'Grocer', recipientHints: ['+15553333', 'Grocer'] })).toBeNull();
+    expect(text({ conversationId: null, counterpartyName: 'Grocer', recipientHints: ['+13035550103', 'Grocer'] })).toBeNull();
   });
 
   it('carries MORE THAN ONE question, newest first — the echo rows\' own job', () => {

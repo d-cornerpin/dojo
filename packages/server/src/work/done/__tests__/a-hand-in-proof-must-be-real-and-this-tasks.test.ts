@@ -96,7 +96,7 @@ function askedByAgent(): void {
   doneDb().prepare("UPDATE work SET requester = 'agent', requester_id = ? WHERE id = ?").run(ASKER_AGENT, TASK);
 }
 
-const PERSON = '+15550100111';
+const PERSON = '+12025550111';
 /** The task exists for a person's iMessage (not the owner): that sender is the asker. */
 function askedByPerson(): void {
   message('m-ask', { role: 'user', channel: 'imessage', sender: PERSON, content: 'Can you write up the report?', at: openedAt - 1000 });
@@ -268,7 +268,7 @@ describe('a hand-in proof must be real and this task\'s', () => {
 
   it('for a person asker, refuses a delivery to a third party and accepts one to that person', () => {
     askedByPerson();
-    delivery('d-third', { channel: 'imessage', recipient: '+15550100117', tool: 'imessage_send' });
+    delivery('d-third', { channel: 'imessage', recipient: '+12025550117', tool: 'imessage_send' });
     delivery('d-person', { channel: 'imessage', recipient: PERSON, tool: 'imessage_send' });
     expect(refusal(finished([{ kind: 'delivery', ref: 'd-third' }]))).toMatch(/not addressed to the asker/);
     expect(finished([{ kind: 'delivery', ref: 'd-person' }]).ok).toBe(true);

@@ -33,20 +33,20 @@ describe('add_safe_sender', () => {
   // Stricter than "never stars": with no human-set owner in the list the tool refuses outright
   // (the-agent-cannot-become-the-owner), so an ownerless list is left exactly as it was.
   it('refuses to add to an ownerless list and leaves it unstarred and unchanged', async () => {
-    setList('imessage_approved_senders', [rec('+15550001', false)]);
-    const out = await add('imessage', '+15550002');
+    setList('imessage_approved_senders', [rec('+13035550100', false)]);
+    const out = await add('imessage', '+15055550100');
     expect(out.isError).toBe(true);
-    expect(getList('imessage_approved_senders').map((s) => [s.address, s.is_primary])).toEqual([['+15550001', false]]);
+    expect(getList('imessage_approved_senders').map((s) => [s.address, s.is_primary])).toEqual([['+13035550100', false]]);
   });
   it('refuses to add to an EMPTY list: the agent never makes the first entry the owner', async () => {
-    const out = await add('imessage', '+15550002');
+    const out = await add('imessage', '+15055550100');
     expect(out.isError).toBe(true);
     expect(out.content).toMatch(/no owner is set/);
   });
   it('leaves the star where it was', async () => {
-    setList('imessage_approved_senders', [rec('+15550001', false), rec('+15550002', true)]);
-    await add('imessage', '+15550003');
-    expect(getList('imessage_approved_senders').map((s) => [s.address, s.is_primary])).toEqual([['+15550001', false], ['+15550002', true], ['+15550003', false]]);
+    setList('imessage_approved_senders', [rec('+13035550100', false), rec('+15055550100', true)]);
+    await add('imessage', '+15055550101');
+    expect(getList('imessage_approved_senders').map((s) => [s.address, s.is_primary])).toEqual([['+13035550100', false], ['+15055550100', true], ['+15055550101', false]]);
   });
   it('the Teams list is the same', async () => {
     setList('teams_approved_senders', [rec('a@x.test', true)]);

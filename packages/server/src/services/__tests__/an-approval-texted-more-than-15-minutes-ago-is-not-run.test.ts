@@ -9,7 +9,7 @@ import { runMigrations } from '../../db/migrations.js';
 import { getDb } from '../../db/connection.js';
 import { handleIMCommand } from '../imessage-commands.js';
 
-const OWNER = '+15550100198';
+const OWNER = '+12025550198';
 const OLD = Date.now() - 20 * 60_000;
 
 beforeAll(() => {

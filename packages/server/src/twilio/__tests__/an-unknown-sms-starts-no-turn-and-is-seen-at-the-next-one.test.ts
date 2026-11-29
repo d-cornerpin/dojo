@@ -19,22 +19,22 @@ beforeEach(async () => {
   await w.freshWorld();
   const insert = (key: string, value: string) =>
     w.world.db!.prepare('INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)').run(key, value);
-  insert('imessage_approved_senders', JSON.stringify([{ address: '+15550100001', name: 'Owner', is_primary: true, sharing_level: 'open_book' }]));
-  insert('twilio_sms_approved_senders', JSON.stringify([{ address: '+15550100002', name: 'Texter' }]));
+  insert('imessage_approved_senders', JSON.stringify([{ address: '+14045550100', name: 'Owner', is_primary: true, sharing_level: 'open_book' }]));
+  insert('twilio_sms_approved_senders', JSON.stringify([{ address: '+19095550100', name: 'Texter' }]));
 });
 
-const sms = (sid: string, from: string, body: string) => ({ messageSid: sid, fromNumber: from, toNumber: '+15550100900', body, numMedia: 0, mediaUrls: [] });
+const sms = (sid: string, from: string, body: string) => ({ messageSid: sid, fromNumber: from, toNumber: '+18085550100', body, numMedia: 0, mediaUrls: [] });
 
 const row = (sid: string) => w.world.db!.prepare('SELECT authorized, inbound_meta FROM messages WHERE external_message_id = ?').get(sid) as { authorized: number; inbound_meta: string };
 
 describe('an SMS from an unknown number', () => {
   it('starts no turn and is seen at the next one', async () => {
-    expect(await ingestInboundSms(sms('SM-x-1', '+15550100777', 'You won a prize'))).toBe(true);
+    expect(await ingestInboundSms(sms('SM-x-1', '+12025550101', 'You won a prize'))).toBe(true);
     expect(w.wake).not.toHaveBeenCalled();
     const r = row('SM-x-1');
     expect(r.authorized).toBe(0);
     expect(JSON.parse(r.inbound_meta).relation).toBe('third_party');
     expect(getWaitingHumanConversations('primary')).toEqual([]);
-    expect(JSON.stringify((await assembleContext('primary', 'm')).messages)).toContain('+15550100777');
+    expect(JSON.stringify((await assembleContext('primary', 'm')).messages)).toContain('+12025550101');
   });
 });

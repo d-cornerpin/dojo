@@ -22,14 +22,14 @@ const { twilioRouter } = await import('../../gateway/routes/twilio.js');
 const { CallSession } = await import('../call-session.js');
 const { ownerSaidSince, normalizeQuote } = await import('../../tracker/owner-words.js');
 
-const OWNER = '+15550100001';
-const APPROVED = '+15550100002';
-const UNKNOWN = '+15550100444';
+const OWNER = '+14045550100';
+const APPROVED = '+19095550100';
+const UNKNOWN = '+19095550101';
 const app = new Hono().route('/api/twilio', twilioRouter);
 const URL_ = 'https://box.example.test/api/twilio/webhook/voice';
 
 async function call(from: string): Promise<string> {
-  const form = { CallSid: `CA-${from}`, From: from, To: '+15550100900', Direction: 'inbound' };
+  const form = { CallSid: `CA-${from}`, From: from, To: '+18085550100', Direction: 'inbound' };
   const data = URL_ + Object.keys(form).sort().map((k) => k + form[k as keyof typeof form]).join('');
   const signature = crypto.createHmac('sha1', 'tok-test').update(data).digest('base64');
   const res = await app.request('/api/twilio/webhook/voice', {
@@ -41,7 +41,7 @@ async function call(from: string): Promise<string> {
 }
 
 async function speak(from: string): Promise<{ relation?: string }> {
-  const s = new CallSession({ callSid: `CA-talk-${from}`, streamSid: 'MZ1', direction: 'inbound', fromNumber: from, toNumber: '+15550100900', send: () => {} });
+  const s = new CallSession({ callSid: `CA-talk-${from}`, streamSid: 'MZ1', direction: 'inbound', fromNumber: from, toNumber: '+18085550100', send: () => {} });
   await (s as unknown as { handleUtterance(p: Float32Array): Promise<void> }).handleUtterance(new Float32Array(16000));
   s.end('test');
   const row = w.world.db!.prepare('SELECT inbound_meta FROM messages WHERE external_message_id = ?').get(`CA-talk-${from}:1`) as { inbound_meta: string };

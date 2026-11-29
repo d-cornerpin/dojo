@@ -36,7 +36,7 @@ vi.mock('../../config/platform.js', () => ({
 }));
 
 vi.mock('../imessage-bridge.js', () => ({
-  getSafeSenders: () => [{ address: '+15550001', name: 'Owner', is_primary: true, sharing_level: 'open_book' }],
+  getSafeSenders: () => [{ address: '+13035550100', name: 'Owner', is_primary: true, sharing_level: 'open_book' }],
   findSafeSenderByAddress: (records: Array<{ address: string }>, q: string) =>
     records.find((r) => r.address === q) ?? null,
 }));
@@ -47,7 +47,7 @@ vi.mock('../../agent/agent-notice.js', () => ({ postAgentNotice: noticeMock }));
 import { runMigrations } from '../../db/migrations.js';
 import { handleIMCommand } from '../imessage-commands.js';
 
-const OWNER = '+15550001';
+const OWNER = '+13035550100';
 beforeEach(() => {
   const d = new Database(':memory:');
   d.pragma('foreign_keys = ON');

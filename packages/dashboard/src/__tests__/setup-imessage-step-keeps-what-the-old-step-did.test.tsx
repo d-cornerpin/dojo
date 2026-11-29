@@ -22,7 +22,7 @@ const lastReady = (onReady: ReturnType<typeof vi.fn>) => onReady.mock.calls.at(-
 const enableAndAddOwner = async () => {
   fireEvent.click(await screen.findByRole('button', { pressed: false }));
   fireEvent.click(screen.getByRole('button', { name: /Add sender/ }));
-  fireEvent.change(screen.getByPlaceholderText('+15550100110 or user@example.com'), { target: { value: '+15550100111' } });
+  fireEvent.change(screen.getByPlaceholderText('+12025550110 or user@example.com'), { target: { value: '+12025550111' } });
   fireEvent.click(screen.getByRole('button', { name: 'Add sender' }));
 };
 

@@ -138,7 +138,7 @@ async function ownerAskStrandedByADeadTurn(): Promise<string> {
   insertMessageIfAbsent({ id: 'r-900', agentId: AGENT, role: 'tool', turnNumber: 900,
     content: JSON.stringify([{ type: 'tool_result', tool_use_id: 'c900', content: 'sent', is_error: false }]) } as never);
   insertMessageIfAbsent({ id: 'u-901', agentId: AGENT, role: 'assistant', turnNumber: 900,
-    content: JSON.stringify([{ type: 'tool_use', id: 'c901', name: 'imessage_send', input: { recipient: '+15550000', message: 'Booked the roofer for Thursday at nine.' } }]) } as never);
+    content: JSON.stringify([{ type: 'tool_use', id: 'c901', name: 'imessage_send', input: { recipient: '+16065550100', message: 'Booked the roofer for Thursday at nine.' } }]) } as never);
   mockDb.current!.prepare("UPDATE agents SET status = 'working' WHERE id = ?").run(AGENT);
   // The restart: the boot sweep closes the dead turn, the reconcile hands the ask back.
   resetWorkingAgentsToIdleAtBoot();
@@ -148,7 +148,7 @@ async function ownerAskStrandedByADeadTurn(): Promise<string> {
 
 const FACTS = [
   'gmail_send', 'roofer@example.com',                                        // what the dead turn already did
-  'may not have gone', 'imessage_send', '+15550000', 'Booked the roofer for Thursday at nine.', // the send it died inside
+  'may not have gone', 'imessage_send', '+16065550100', 'Booked the roofer for Thursday at nine.', // the send it died inside
   'book the roofer for Thursday', 'received', 'ago',                         // the message and its age
   'Answer it now',                                                           // the instruction
 ];
@@ -179,11 +179,11 @@ describe('the hand-back facts, in the real model context', () => {
     for (const f of FACTS) expect(owner, `the serving turn's context is missing: ${f}`).toContain(f);
     // Then a contact writes. Their turn sees the owner's conversation, labelled as his; the hand-back's
     // instructions belong to the turn that serves his request and are not on this one.
-    mockDb.current!.prepare(`INSERT INTO conversations (id, agent_id, channel, counterparty_id) VALUES ('conv-contact', ?, 'imessage', '+15550100')`).run(AGENT);
+    mockDb.current!.prepare(`INSERT INTO conversations (id, agent_id, channel, counterparty_id) VALUES ('conv-contact', ?, 'imessage', '+12025550100')`).run(AGENT);
     insertMessage({
       id: 'm-contact', agentId: AGENT, role: 'user', content: 'Hi, is the garden party still on Saturday?',
-      lane: 'owner', channel: 'imessage', senderId: '+15550100', authorized: true, conversationId: 'conv-contact',
-      inboundMeta: JSON.stringify({ channel: 'imessage', relation: 'known_contact', sender: '+15550100', authorized: true }),
+      lane: 'owner', channel: 'imessage', senderId: '+12025550100', authorized: true, conversationId: 'conv-contact',
+      inboundMeta: JSON.stringify({ channel: 'imessage', relation: 'known_contact', sender: '+12025550100', authorized: true }),
     } as never);
     const wire = await turnSees('Yes, Saturday at two.');
     expect(wire, 'this turn must be the contact\'s').toContain('garden party');
@@ -224,11 +224,11 @@ describe('the inherited-backlog notice (review R3-3): the list only on the turn 
     expect(engine, 'the driven turn must see the list').toContain('dishwasher');
     expect(engine).toMatch(/from the owner/);
     expect(engine).toMatch(/9 days ago/);
-    mockDb.current!.prepare(`INSERT INTO conversations (id, agent_id, channel, counterparty_id) VALUES ('conv-c2', ?, 'imessage', '+15550177')`).run(AGENT);
+    mockDb.current!.prepare(`INSERT INTO conversations (id, agent_id, channel, counterparty_id) VALUES ('conv-c2', ?, 'imessage', '+12025550177')`).run(AGENT);
     insertMessage({
       id: 'm-c2', agentId: AGENT, role: 'user', content: 'Is the bake sale on Sunday?',
-      lane: 'owner', channel: 'imessage', senderId: '+15550177', authorized: true, conversationId: 'conv-c2',
-      inboundMeta: JSON.stringify({ channel: 'imessage', relation: 'known_contact', sender: '+15550177', authorized: true }),
+      lane: 'owner', channel: 'imessage', senderId: '+12025550177', authorized: true, conversationId: 'conv-c2',
+      inboundMeta: JSON.stringify({ channel: 'imessage', relation: 'known_contact', sender: '+12025550177', authorized: true }),
     } as never);
     const wire = await turnSees('Yes, Sunday at ten.');
     expect(wire, 'this turn must be the contact\'s').toContain('bake sale');

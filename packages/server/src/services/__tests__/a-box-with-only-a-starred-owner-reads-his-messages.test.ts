@@ -25,7 +25,7 @@ import { homeDir } from '../../home.js';
 import { stopIMBridge } from '../imessage-bridge.js';
 import { setChannelEnabled } from '../agent-controls.js';
 
-const OWNER = '+15550100377';
+const OWNER = '+14045550103';
 const chatPath = path.join(homeDir(), 'Library', 'Messages', 'chat.db');
 const setConfig = (key: string, value: string) =>
   getDb().prepare('INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)').run(key, value);

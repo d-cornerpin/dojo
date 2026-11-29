@@ -86,7 +86,7 @@ beforeEach(() => {
   runMigrations();
   d.pragma('foreign_keys = ON');
   d.prepare(`INSERT INTO agents (id, name, status, session_started_at) VALUES (?, 'Courier', 'idle', '1970-01-01')`).run(AGENT);
-  d.prepare(`INSERT INTO conversations (id, agent_id, channel, counterparty_id) VALUES ('conv-a', ?, 'dashboard', 'owner'), ('conv-b', ?, 'imessage', '+15550100')`).run(AGENT, AGENT);
+  d.prepare(`INSERT INTO conversations (id, agent_id, channel, counterparty_id) VALUES ('conv-a', ?, 'dashboard', 'owner'), ('conv-b', ?, 'imessage', '+12025550100')`).run(AGENT, AGENT);
   inherited('m-old', 'Can you find the warranty card for the dishwasher?', 'conv-a', 5);
   reconcileOrphanedClaims({ inheritedBacklog: true });
   expect(row('m-old').state).toBe('blocked');
