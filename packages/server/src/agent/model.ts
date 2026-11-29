@@ -11,7 +11,7 @@ import { AgentError } from './errors.js';
 import { apiRootIsBareHost, contractForModel, contractForModelId, type ModelContract } from './model-contract.js';
 import { classifyProviderError, classifyProviderErrorText, isRetryableProviderClass } from './provider-error.js';
 import {
-  resolveStreamPatience, resolveTransportTimeouts, resolveDoomCeiling, resolvePrefillThroughput, doomGuardApplies, LOCAL_PROVIDER_TYPES,
+  resolveStreamPatience, resolveTransportTimeouts, resolveDoomCeiling, doomGuardApplies, LOCAL_PROVIDER_TYPES,
   STREAM_FIRST_CHUNK_TIMEOUT_MS, STREAM_IDLE_TIMEOUT_MS, TRANSPORT_DEFAULT_TIMEOUT_MS,
   DECLARED_PATIENCE_EXCEEDED_CODE, STREAM_IDLE_TIMEOUT_CODE,
   type StreamPatience,
@@ -152,39 +152,29 @@ export function declaredPatienceClause(
 /** Distinct from every watchdog-timeout phrase: "never dialed" reads apart from "dialed and died". */
 export const PRE_DIAL_REFUSAL_PHRASE = 'refused before any network dial';
 
-// Throws `DECLARED_PATIENCE_EXCEEDED_CODE` when the estimate exceeds what declared patience and
-// prefill throughput can cover; a `null` ceiling is a silent no-op, so an undeclared row keeps
-// byte-identical behavior. Never retryable: re-dialing the identical prompt proves the same math again.
+// Throws `DECLARED_PATIENCE_EXCEEDED_CODE` when the estimate exceeds what declared patience and a DECLARED
+// prefill throughput can cover. A measured throughput never refuses: it is a lower bound that counts queueing
+// and generation, so it only sizes the plan, and the call itself, under its patience, settles the rest.
+// Never retryable: re-dialing the identical prompt proves the same math again.
 function refuseIfDoomed(
   agentId: string,
   estimatedInputTokens: number,
   patience: StreamPatience,
-  provider: { providerType: string; providerBaseUrl: string | null; prefillTokensPerSec: number | null; measuredPrefillTokensPerSec?: number | null },
+  provider: { providerType: string; providerBaseUrl: string | null; prefillTokensPerSec: number | null },
 ): void {
   // A cloud provider gets its full window; this backstop guards a local box only.
   if (!doomGuardApplies(provider)) return;
-  const { prefillTokensPerSec, measuredPrefillTokensPerSec } = provider;
-  // PREFILL SELF-CALIBRATION: declared wins outright; the measured reading applies only where
-  // no declaration exists. The source rides along: never call a number "declared" that nobody declared.
-  const throughput = resolvePrefillThroughput(prefillTokensPerSec, measuredPrefillTokensPerSec);
-  if (throughput === null) return;
-  // A MEASUREMENT MAY ONLY TIGHTEN A BOUND SOMEBODY DECLARED: measured throughput alone must not
-  // arm this gate on standing patience, or the box would refuse its owner's normal conversations.
-  if (throughput.source === 'measured' && !patience.firstChunkDeclared) return;
-  const ceiling = resolveDoomCeiling(patience.firstChunkMs, prefillTokensPerSec, measuredPrefillTokensPerSec);
+  const { prefillTokensPerSec } = provider;
+  const ceiling = resolveDoomCeiling(patience.firstChunkMs, prefillTokensPerSec);
   if (ceiling === null || estimatedInputTokens <= ceiling) return;
   // With throughput alone declared, `firstChunkMs` may be the standing default, not "declared".
   const firstChunkClause = patience.firstChunkDeclared
     ? `its declared ${patience.firstChunkMs}ms first-chunk patience`
     : `the standing ${patience.firstChunkMs}ms first-chunk patience`;
-  // The admission budget and the compaction trigger both plan against this same ceiling, so this
-  // gate is a BACKSTOP: only the source word changes in the message below, for undeclared rows.
-  const message = `${PRE_DIAL_REFUSAL_PHRASE}: ~${estimatedInputTokens} estimated prompt tokens exceeds the ~${ceiling}-token ceiling this provider's ${throughput.source} ${throughput.tokensPerSec} tok/s prefill throughput can cover inside ${firstChunkClause}. Compact the conversation to shrink the prompt, or raise this provider's declared patience or prefill throughput. This gate is a backstop, not the mechanism — post-T82a its firing means the upstream budget was sized wrong, not that nothing upstream tried.`;
-  // `prefillTokensPerSec` in the log stays bound to the DECLARED column (`null` on a measured
-  // refusal); the number actually spent gets its own key. No key may read "declared" on a measured value.
+  // The admission budget plans against this same ceiling, so this gate is a backstop.
+  const message = `${PRE_DIAL_REFUSAL_PHRASE}: ~${estimatedInputTokens} estimated prompt tokens exceeds the ~${ceiling}-token ceiling this provider's declared ${prefillTokensPerSec} tok/s prefill throughput can cover inside ${firstChunkClause}. Compact the conversation to shrink the prompt, or raise this provider's declared patience or prefill throughput.`;
   logger.warn(`Refusing to dial a doomed request: ${message}`, {
     agentId, estimatedInputTokens, ceiling, prefillTokensPerSec,
-    throughputTokensPerSec: throughput.tokensPerSec, throughputSource: throughput.source,
     firstChunkMs: patience.firstChunkMs, firstChunkDeclared: patience.firstChunkDeclared,
   }, agentId);
   throw new AgentError(message, agentId, {
@@ -497,7 +487,7 @@ function getModelInfo(modelId: string): { providerId: string; apiModelId: string
     streamIdleTimeoutMs: row.provider_stream_idle_timeout_ms,
     // Declared prefill throughput in tok/sec; NULL on every row today = no ceiling, gate skipped.
     prefillTokensPerSec: row.provider_prefill_tokens_per_sec,
-    // Cost-ledger prefill read, used ONLY when the declared column is NULL; see `resolvePrefillThroughput`.
+    // Cost-ledger prefill read, used ONLY when the declared column is NULL; see `resolveDoomCeiling`.
     measuredPrefillTokensPerSec: row.provider_measured_prefill_tokens_per_sec,
     // Default ON, matching the migration default.
     thinkingEnabled: row.thinking_enabled === null || row.thinking_enabled === undefined
