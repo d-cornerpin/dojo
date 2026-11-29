@@ -22,17 +22,15 @@ const EXTENDED_PATH = [
   process.env.PATH ?? '/usr/bin:/bin:/usr/sbin:/sbin',
 ].join(':');
 
-/** `FAILED:<pkg> <why>`: the words after the package say why, for the person. */
-function parseMarkers(output: string): { installed: string[]; failed: Array<{ pkg: string; why?: string }> } {
-  const installed: string[] = [];
-  const failed: Array<{ pkg: string; why?: string }> = [];
-  for (const line of output.split('\n')) {
-    const trimmed = line.trim();
-    if (trimmed.startsWith('INSTALLED:')) installed.push(trimmed.slice('INSTALLED:'.length).trim());
-    const failure = /^FAILED:(\S+)\s*(.*)$/.exec(trimmed);
-    if (failure) failed.push({ pkg: failure[1], why: failure[2] || undefined });
-  }
-  return { installed, failed };
+/** `FAILED:<pkg> <why>`: the words after the package say why, for the person. `fine`: installed or already present. */
+function parseMarkers(output: string): { installed: string[]; fine: string[]; failed: Array<{ pkg: string; why?: string }> } {
+  const marked = (kind: string): string[] => output.split('\n').flatMap((l) => new RegExp(`^${kind}:(\\S+)`).exec(l.trim())?.[1] ?? []);
+  const installed = marked('INSTALLED');
+  const failed = output.split('\n').flatMap((l) => {
+    const m = /^FAILED:(\S+)\s*(.*)$/.exec(l.trim());
+    return m ? [{ pkg: m[1], why: m[2] || undefined }] : [];
+  });
+  return { installed, fine: [...installed, ...marked('PRESENT')], failed };
 }
 
 export async function ensureSystemDeps(): Promise<void> {
@@ -72,14 +70,11 @@ export async function ensureSystemDeps(): Promise<void> {
   if (stderr.trim()) logger.warn('System-deps script stderr', { output: stderr.trim() });
 
   // A fresh install is a toast to the tabs open now; a failure is a standing owner notice, there at his next look,
-  // and the reason the iMessage file send gives. A run with no failure ends every such notice.
-  const { installed, failed } = parseMarkers(stdout);
+  // and the reason the iMessage file send gives. A package reported fine ends its notice.
+  const { installed, fine, failed } = parseMarkers(stdout);
   if (installed.includes('imsg')) forgetImsgPath();
-  for (const pkg of installed) {
-    broadcast({ type: 'system:dep_installed', data: { pkg, status: 'installed' } });
-    ownerConditionCleared(`dep:${pkg}`);
-  }
-  if (failed.length === 0) ownerConditionCleared('dep:', true);
+  for (const pkg of installed) broadcast({ type: 'system:dep_installed', data: { pkg, status: 'installed' } });
+  for (const pkg of fine) ownerConditionCleared(`dep:${pkg}`);
   for (const { pkg, why } of failed) {
     tellOwner(`dep:${pkg}`, `The system program ${pkg} could not be installed${why ? `: ${why}` : ''}. What needs it stays off until it is; the Dojo checks again at each start.`);
   }
