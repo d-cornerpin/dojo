@@ -210,7 +210,8 @@ export function writeSoulFile(soul: AgentSoulFile, content: string): void {
 
 /**
  * A sub-agent's stored charter: the `agents.charter` column, else the earliest `role='system'` row that is not an
- * engine row. Engine markers are refused by prefix, not substring, so a soul that mentions one still passes.
+ * engine row. A row a turn wrote (a steer, a routing line) carries its turn number and a charter never does; the
+ * other engine markers are refused by prefix, not substring, so a soul that mentions one still passes.
  */
 export function readStoredCharter(agentId: string): string {
   const db = getDb();
@@ -221,7 +222,7 @@ export function readStoredCharter(agentId: string): string {
   if (declared) return declared;
   try {
     const charterRow = db.prepare(
-      "SELECT content FROM messages WHERE agent_id = ? AND role = 'system' " +
+      "SELECT content FROM messages WHERE agent_id = ? AND role = 'system' AND turn_number IS NULL " +
         "AND content NOT LIKE '[SOURCE:%' AND content NOT LIKE '[System:%' AND content NOT LIKE '──%' " +
         'AND content NOT LIKE ? AND content NOT LIKE ? ' +
         'AND TRIM(content) <> ? ' +
