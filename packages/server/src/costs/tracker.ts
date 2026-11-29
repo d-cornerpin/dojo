@@ -208,11 +208,10 @@ export function recordCost(params: RecordCostParams): void {
     // A free call changes no total: the spend cache and the budget alerts are left alone.
     if (costUsd > 0) invalidateDailySpendCache();
 
-    // Self-calibration: this row holds both instrument readings (uncached input over latency bounds the
-    // prefill rate from below; the estimate beside the billed count is the divisor the estimator should
-    // have used). A no-op below either sample floor, and never allowed to fail a recorded cost.
+    // Self-calibration: the estimate beside the billed count is the divisor the estimator should have used.
+    // A no-op below the sample floor, and never allowed to fail a recorded cost.
     try {
-      recalibrateFromLedgerRow(providerId, { inputTokens, latencyMs, inputTokensEstimated, estimatedInputTokens, cacheReadTokens, cacheCreationTokens, callPurpose, divisorUsed });
+      recalibrateFromLedgerRow(providerId, { inputTokens, inputTokensEstimated, estimatedInputTokens, cacheReadTokens, cacheCreationTokens, callPurpose, divisorUsed });
     } catch {
       // Best-effort, exactly like the alert check below.
     }

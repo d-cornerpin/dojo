@@ -4,6 +4,8 @@
 import { autoRouterContext, isAutoRouted, routerWindowFloor } from './router-window.js';
 import { honestStopWords } from '../agent/v2/error-format.js';
 import { NO_BIG_ROUTER_MODEL, nameOf, noFitWords } from '../healer/owner-notices.js';
+import { getDb } from '../db/connection.js';
+import { bindingDeclaredSpeed } from '../agent/model.js';
 
 export interface AutoRouterContext { modelName: string; floorTokens: number; windowTokens: number }
 
@@ -29,7 +31,20 @@ export function autoNoFitOwnerWords(r: AutoRouterContext): string {
     + `Your message is kept. To fix it, ${theFix(r)}, and it will answer.`;
 }
 
+/** A pinned agent whose provider's DECLARED speed, not its window, cannot load its instructions: the cause and the fix. */
+export function declaredSpeedWords(agentId: string): string | null {
+  let speed: number | null = null;
+  try {
+    const modelId = (getDb().prepare('SELECT model_id FROM agents WHERE id = ?').get(agentId) as { model_id: string | null } | undefined)?.model_id;
+    speed = modelId && !isAutoRouted(agentId) ? bindingDeclaredSpeed(modelId) : null;
+  } catch { /* unreadable: the window words stand */ }
+  return speed === null ? null : `the reading speed declared for its provider (${speed} tokens per second) is too slow to load its instructions and tools inside the provider's patience. `
+    + 'In Settings, Providers, raise or clear that reading speed, or raise the patience, and it will answer your message.';
+}
+
 export function noFitOwnerWords(agentId: string): string {
+  const speed = declaredSpeedWords(agentId);
+  if (speed) return `This agent's turn was not run and your message is kept: ${speed}`;
   const r = autoRouterContext(agentId);
   if (r) return autoNoFitOwnerWords(r);
   return isAutoRouted(agentId) ? `This agent's turn was not run and your message is kept: ${NO_BIG_ROUTER_MODEL}.` : honestStopWords('no_model_fits');
@@ -38,6 +53,8 @@ export function noFitOwnerWords(agentId: string): string {
 /** The owner's no-fit card and text: an auto agent's names the router's smallest model and the slider. */
 export function noFitCardWords(agentId: string): string {
   const name = nameOf(agentId);
+  const speed = declaredSpeedWords(agentId);
+  if (speed) return `${name} can't run: ${speed}`;
   if (!isAutoRouted(agentId)) return noFitWords(name);
   const model = routerWindowFloor()?.modelName;
   if (!model) return `${name} can't run on automatic model choice: ${NO_BIG_ROUTER_MODEL} your message.`;

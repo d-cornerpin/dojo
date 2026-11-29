@@ -8,7 +8,7 @@ import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
 import type { ContextWindowPolicy } from './budget.js';
 import { autoRouterContext } from '../router/router-window.js';
-import { autoStarvedCardText } from '../router/router-window-words.js';
+import { autoStarvedCardText, declaredSpeedWords } from '../router/router-window-words.js';
 
 const logger = createLogger('window-starvation');
 
@@ -49,7 +49,7 @@ export function reportStarvedWindow(
       type: 'chat:error',
       agentId,
       // An auto agent's card names the router's smallest model and the slider.
-      error: ((r) => (r ? autoStarvedCardText(r) : starvedWindowCardText(policy)))(autoRouterContext(agentId)),
+      error: ((r, speed) => (r ? autoStarvedCardText(r) : speed ? `This agent cannot hold a conversation: ${speed}` : starvedWindowCardText(policy)))(autoRouterContext(agentId), declaredSpeedWords(agentId)),
       code: 'WINDOW_TOO_SMALL',
       severity: 'error',
       cardClass: 'action',   // he gives it a bigger model or fewer tools

@@ -15,7 +15,6 @@ import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 import { CHARS_PER_TOKEN } from '../memory/budget.js';
 import { isUtilityPurpose } from '../agent/utility-dial.js';
-import { recalibrateFromSample, type PrefillSample } from './prefill-calibration.js';
 
 const logger = createLogger('ledger-calibration');
 
@@ -215,11 +214,8 @@ function recalibrateEstimator(providerId: string, sample: EstimatorSample, readi
   }
 }
 
-/** The one door `recordCost` calls: what this row teaches the box. A dispatcher, not a third implementation:
- *  the prefill speedometer stays in prefill-calibration.ts, and the next reading the ledger supports is added
- *  here. */
-export function recalibrateFromLedgerRow(providerId: string, sample: PrefillSample & EstimatorSample): void {
-  recalibrateFromSample(providerId, sample);
+/** The one door `recordCost` calls: what this row teaches the box; the next reading the ledger supports is added here. */
+export function recalibrateFromLedgerRow(providerId: string, sample: EstimatorSample): void {
   // BOTH readings from the one row: the all-rows reading admits every population, so a declared prose dial
   // feeds both, which is not double-counting.
   recalibrateEstimator(providerId, sample, ALL_ROWS_READING);

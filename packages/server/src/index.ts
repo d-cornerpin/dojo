@@ -909,6 +909,7 @@ async function main(): Promise<void> {
   try {
     const { startRuntimeSweeps } = await import('./agent/runtime.js');
     startRuntimeSweeps();
+    void (await import('./agent/v2/honest-stop-lock.js')).noteModelsChanged();   // a no-fit park from before this start gets another look
   } catch (err) {
     logger.warn('Runtime sweeps failed to start', { error: err instanceof Error ? err.message : String(err) });
   }

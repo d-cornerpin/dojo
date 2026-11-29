@@ -203,23 +203,6 @@ const parsePatienceSeconds = (raw: string, label: string): PatienceParse => {
 
 const msToSecInput = (ms: number | null): string => (ms === null ? '' : String(Math.round(ms / 1000)));
 
-/** What the engine worked out for itself, shown as information with no write door: a field
- *  that let someone edit a measurement would turn it straight back into a declaration. */
-const MeasuredReadingSpeed = ({ provider }: { provider: Provider }) => {
-  const measured = provider.measuredPrefillTokensPerSec;
-  if (measured === null) return null;
-  // The reader (`agent/stream-patience.ts`) floors this and re-checks it against the same
-  // 1-100,000 bounds a declared value must satisfy, so a reading outside them is IGNORED by
-  // the engine; showing one would advertise a number nothing uses.
-  if (Math.floor(measured) < THROUGHPUT_MIN_TOK_PER_SEC || measured > THROUGHPUT_MAX_TOK_PER_SEC) return null;
-  return (
-    <p className="text-[11px] text-cp-teal/70 mt-1">
-      Measured reading speed: ~{Math.floor(measured)} tokens/sec.
-      Worked out from this machine's own recent calls, you do not need to fill anything in.
-    </p>
-  );
-};
-
 /** The two fields, shared by the add form and the per-provider editor so they cannot drift. */
 const PatienceFields = ({
   firstChunkSec, idleSec, onFirstChunk, onIdle, disabled,
@@ -302,8 +285,7 @@ const ProviderEditForm = ({ provider, onSaved, onCancel }: {
   );
   const [firstChunkSec, setFirstChunkSec] = useState(msToSecInput(provider.firstChunkTimeoutMs));
   const [idleSec, setIdleSec] = useState(msToSecInput(provider.streamIdleTimeoutMs));
-  // '' is "say nothing": for reading speed that means "use whatever the engine measured", not a
-  // number the user has to supply.
+  // '' is "say nothing": for reading speed that means "no speed declared".
   const [tokensPerSec, setTokensPerSec] = useState(numInput(provider.prefillTokensPerSec));
   const [status, setStatus] = useState<'idle' | 'saving' | 'validating' | 'valid' | 'invalid'>('idle');
   const [error, setError] = useState<string | null>(null);
@@ -483,19 +465,17 @@ const ProviderEditForm = ({ provider, onSaved, onCancel }: {
                 <input
                   type="number" step="1"
                   min={THROUGHPUT_MIN_TOK_PER_SEC} max={THROUGHPUT_MAX_TOK_PER_SEC}
-                  placeholder="measured automatically"
+                  placeholder="not set"
                   value={tokensPerSec}
                   onChange={(e) => setTokensPerSec(e.target.value)}
                   disabled={busy}
                   className="finput disabled:opacity-60"
                 />
-                <MeasuredReadingSpeed provider={provider} />
                 <p className="text-[11px] text-ui/40 mt-1">
-                  Tokens per second. You should not need this: the engine watches how fast this
-                  machine actually gets through a prompt and works the number out on its own. Fill
-                  it in only to overrule that, a figure you type here always wins. Be careful
-                  with a low one: it tells the engine to turn away long messages before it even
-                  tries them. Clear the box to undo that.
+                  Tokens per second this machine loads a prompt at. Leave it empty unless you know
+                  it: the engine then plans each turn so its prompt loads inside the patience above.
+                  Be careful with a low one: it shortens what the agent sees and can stop it from
+                  running. Clear the box to undo that.
                 </p>
               </div>
             </div>

@@ -92,23 +92,15 @@ function isCoherentThroughput(stored: unknown): stored is number {
   return true;
 }
 
-/** Largest input the prefill speed can chew in declared patience; `null` when no speed is known (gate off).
- *  A declared speed always beats the ledger's; the measured one is floored, not rounded (a max of lower bounds). */
-export function resolveDoomCeiling(
-  declaredPatienceMs: number,
-  prefillTokensPerSec: number | null | undefined,
-  measuredPrefillTokensPerSec?: number | null,
-): number | null {
-  const measured = typeof measuredPrefillTokensPerSec === 'number' && Number.isFinite(measuredPrefillTokensPerSec)
-    ? Math.floor(measuredPrefillTokensPerSec) : null;
-  const tokensPerSec = isCoherentThroughput(prefillTokensPerSec) ? prefillTokensPerSec : isCoherentThroughput(measured) ? measured : null;
-  if (tokensPerSec === null) return null;
+/** Largest input the owner's declared prefill speed can load in the patience; `null` when he declared none (gate off). */
+export function resolveDoomCeiling(declaredPatienceMs: number, prefillTokensPerSec: number | null | undefined): number | null {
+  if (!isCoherentThroughput(prefillTokensPerSec)) return null;
   const usableMs = Math.max(0, declaredPatienceMs - TRANSPORT_MARGIN_MS);
-  return Math.floor((usableMs / 1000) * tokensPerSec);
+  return Math.floor((usableMs / 1000) * prefillTokensPerSec);
 }
 
-// THE DOOM GUARD IS LOCAL-ONLY: on a cloud provider the measured rate is a cached lower bound, so
-// it would cap a huge window. LOCAL = Ollama by type or a URL on the owner's own network, no DNS guesswork.
+// THE DOOM GUARD IS LOCAL-ONLY: a cloud provider gets its full window, since a speed ceiling there
+// would cap a huge window. LOCAL = Ollama by type or a URL on the owner's own network, no DNS guesswork.
 
 export const LOCAL_PROVIDER_TYPES: ReadonlySet<string> = new Set(['ollama']);
 

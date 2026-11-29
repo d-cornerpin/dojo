@@ -2294,8 +2294,6 @@ function rowToProvider(row: Record<string, unknown>): Provider {
     prefillTokensPerSec: typeof row.prefill_tokens_per_sec === 'number' ? row.prefill_tokens_per_sec : null,
     // Measured prefill is READ-ONLY (no write door): it is the engine's own observation, and a form that
     // let a person edit it would turn a measurement back into the declaration it exists to stop asking for.
-    measuredPrefillTokensPerSec: typeof row.measured_prefill_tokens_per_sec === 'number' ? row.measured_prefill_tokens_per_sec : null,
-    measuredPrefillAt: typeof row.measured_prefill_at === 'string' ? row.measured_prefill_at : null,
     isValidated: Boolean(row.is_validated),
     validatedAt: row.validated_at as string | null,
     hostRamGb: typeof row.host_ram_gb === 'number' ? row.host_ram_gb : null,

@@ -16,13 +16,9 @@ export interface Provider {
   // Legal range 10 s to 30 min.
   firstChunkTimeoutMs: number | null;
   streamIdleTimeoutMs: number | null;
-  // Declared prompt tokens/sec of the serving machine; null falls back to the measured reading, and with neither
-  // the pre-dial doomed-request gate is off (`resolveDoomCeiling`, agent/stream-patience.ts). Range 1 to 100,000.
+  // Declared prompt tokens/sec of the serving machine; null turns the speed ceiling off
+  // (`resolveDoomCeiling`, agent/stream-patience.ts). Range 1 to 100,000.
   prefillTokensPerSec: number | null;
-  // Same reading derived from the cost ledger (migration 167): read-only, and `prefillTokensPerSec` wins when set.
-  measuredPrefillTokensPerSec: number | null;
-  // When that reading was set, SQLite `YYYY-MM-DD HH:MM:SS` not ISO (null with it); the 30-day max needs it.
-  measuredPrefillAt: string | null;
   isValidated: boolean;
   validatedAt: string | null;
   // Host RAM in GB for remote Ollama (no API reports it), used by the num_ctx auto-sizer; null on localhost.
