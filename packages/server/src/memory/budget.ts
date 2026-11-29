@@ -228,10 +228,11 @@ function clampWindow(contextWindow: number): number {
 
 /** The window numbers, derived once, clamped at 0 (`assertSystemPromptFits` makes a zero budget loud).
  *  `measured` is required so no caller falls back to an underived constant. `providerCeilingTokens`
- *  (optional) also caps the window budget; null leaves the window expression exactly. */
+ *  (optional) also caps the window budget, but only where it holds `systemPromptTokens`: the speed ceiling trims
+ *  history, and the instructions cannot be trimmed, so a ceiling below them is left to the call's own patience. */
 export function contextWindowPolicy(
   contextWindow: number,
-  measured: { toolPayloadTokens: number; maxOutputTokens?: number; providerCeilingTokens?: number | null },
+  measured: { toolPayloadTokens: number; maxOutputTokens?: number; providerCeilingTokens?: number | null; systemPromptTokens?: number },
 ): ContextWindowPolicy {
   const cw = clampWindow(contextWindow);
   const reserve = Math.max(0, toolAndOutputReserve(measured));
@@ -240,9 +241,9 @@ export function contextWindowPolicy(
   const windowBudget = Math.max(0, Math.floor(CONTEXT_THRESHOLD * cw) - reserve);
   const { providerCeilingTokens } = measured;
   const inputReserve = Math.max(0, Math.ceil(measured.toolPayloadTokens || 0));
-  const assemblyBudgetTokens = providerCeilingTokens != null
-    ? Math.max(0, Math.min(windowBudget, providerAwareBudgetTokens(Number.POSITIVE_INFINITY, providerCeilingTokens) - inputReserve))
-    : windowBudget;
+  const ceilingBudget = providerCeilingTokens != null
+    ? providerAwareBudgetTokens(Number.POSITIVE_INFINITY, providerCeilingTokens) - inputReserve : Number.POSITIVE_INFINITY;
+  const assemblyBudgetTokens = ceilingBudget >= (measured.systemPromptTokens ?? 0) ? Math.max(0, Math.min(windowBudget, ceilingBudget)) : windowBudget;
   return {
     contextWindow: cw,
     compactionThreshold: CONTEXT_THRESHOLD,

@@ -382,6 +382,13 @@ async function fetchAnthropicModels(client: Anthropic): Promise<Array<{
 
 const configRouter = new Hono();
 
+// Every saved change to a provider or a model (window, limits, patience, speed, availability) can make a
+// parked agent fit again: a no-fit park gets another look, through the one release path.
+for (const doors of ['/providers/*', '/models/*']) configRouter.use(doors, async (c, next) => {
+  await next();
+  if (c.req.method !== 'GET' && c.res.ok) await (await import('../../agent/v2/honest-stop-lock.js')).noteModelsChanged();
+});
+
 
 // GET /providers
 configRouter.get('/providers', (c) => {
@@ -1711,7 +1718,6 @@ configRouter.patch('/models/:id/num-ctx', async (c) => {
   logger.info('Model num_ctx override updated', {
     modelId: id, override, recommended, exceedsRecommended,
   });
-  await (await import('../../agent/v2/honest-stop-lock.js')).noteModelsChanged();   // a window changed; no-fit locks get another look
   return c.json({ ok: true, data: rowToModel(row), notice });
 });
 
@@ -1774,7 +1780,6 @@ configRouter.patch('/models/:id/limits', async (c) => {
 
   const row = db.prepare('SELECT * FROM models WHERE id = ?').get(id) as Record<string, unknown>;
   logger.info('Model limits updated', { modelId: id, ...Object.fromEntries(updates) });
-  await (await import('../../agent/v2/honest-stop-lock.js')).noteModelsChanged();   // a window changed; no-fit locks get another look
   return c.json({ ok: true, data: rowToModel(row) });
 });
 
@@ -1918,7 +1923,6 @@ configRouter.post('/models/enable', async (c) => {
 
   enableMany(modelIds);
   logger.info('Models enabled', { count: modelIds.length });
-  await (await import('../../agent/v2/honest-stop-lock.js')).noteModelsChanged();   // a model is available; no-fit locks get another look
 
   // If the platform now has exactly one enabled vision-capable model and no fallback is configured,
   // set it, so the Settings > Models warning does not linger.

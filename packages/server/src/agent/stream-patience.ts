@@ -92,41 +92,19 @@ function isCoherentThroughput(stored: unknown): stored is number {
   return true;
 }
 
-// A declared throughput always beats the ledger's: an override a machine can silently overrule is not one.
-export type PrefillThroughputSource = 'declared' | 'measured';
-
-export interface ResolvedPrefillThroughput {
-  tokensPerSec: number;
-  source: PrefillThroughputSource;
-}
-
-/** `null` = feature off; a refusal names its `source`. Measured is floored, not rounded (a max of lower bounds). */
-export function resolvePrefillThroughput(
-  declaredTokensPerSec: number | null | undefined,
-  measuredTokensPerSec?: number | null,
-): ResolvedPrefillThroughput | null {
-  if (isCoherentThroughput(declaredTokensPerSec)) {
-    return { tokensPerSec: declaredTokensPerSec, source: 'declared' };
-  }
-  const floored = typeof measuredTokensPerSec === 'number' && Number.isFinite(measuredTokensPerSec)
-    ? Math.floor(measuredTokensPerSec)
-    : null;
-  if (isCoherentThroughput(floored)) {
-    return { tokensPerSec: floored, source: 'measured' };
-  }
-  return null;
-}
-
-/** Largest input the prefill speed can chew in declared patience; `null` when undeclared (gate off). */
+/** Largest input the prefill speed can chew in declared patience; `null` when no speed is known (gate off).
+ *  A declared speed always beats the ledger's; the measured one is floored, not rounded (a max of lower bounds). */
 export function resolveDoomCeiling(
   declaredPatienceMs: number,
   prefillTokensPerSec: number | null | undefined,
   measuredPrefillTokensPerSec?: number | null,
 ): number | null {
-  const resolved = resolvePrefillThroughput(prefillTokensPerSec, measuredPrefillTokensPerSec);
-  if (resolved === null) return null;
+  const measured = typeof measuredPrefillTokensPerSec === 'number' && Number.isFinite(measuredPrefillTokensPerSec)
+    ? Math.floor(measuredPrefillTokensPerSec) : null;
+  const tokensPerSec = isCoherentThroughput(prefillTokensPerSec) ? prefillTokensPerSec : isCoherentThroughput(measured) ? measured : null;
+  if (tokensPerSec === null) return null;
   const usableMs = Math.max(0, declaredPatienceMs - TRANSPORT_MARGIN_MS);
-  return Math.floor((usableMs / 1000) * resolved.tokensPerSec);
+  return Math.floor((usableMs / 1000) * tokensPerSec);
 }
 
 // THE DOOM GUARD IS LOCAL-ONLY: on a cloud provider the measured rate is a cached lower bound, so

@@ -26,6 +26,7 @@ import { recordPiecesShown } from '../../../../work/ask-settlement.js';
 import { writeContextReceipt } from '../../receipt.js';
 import { appendOnlyTurn } from './append-only-turn.js';
 import { dialedPolicy, estimateAssembledArrayTokens } from './reassemble-for-fit.js';
+import { estimateTokens } from '../../../../memory/budget.js';
 import type { TurnCounterparty } from '../../counterparty.js';
 import type { SteerEntry } from '../../steer-queue.js';
 import type { TurnContext } from '../../../turn-context.js';
@@ -157,7 +158,7 @@ export async function injectAndRecord(
   if (counterparty.kind === 'user' && turnCtx.conversationId) {
     // Other threads: tells the model this thread is one of several. It moves only when another thread does,
     // so it leads the answered block; laid out in the room the assembler reserved (`other-threads-room.ts`).
-    const otherThreads = buildOtherThreadsInjection(agentId, turnCtx.conversationId, otherThreadsRoomTokens((await dialedPolicy(agentId, modelId)).policy.assemblyBudgetTokens, systemPrompt));
+    const otherThreads = buildOtherThreadsInjection(agentId, turnCtx.conversationId, otherThreadsRoomTokens((await dialedPolicy(agentId, modelId, estimateTokens(systemPrompt))).policy.assemblyBudgetTokens, systemPrompt));
     if (otherThreads) pushEngineMessage(messages, otherThreads, 'engine.other-threads'); // registry-exempt: per-turn cross-conversation state read mid-iteration, like engine.open-work; migrate with the volatile-injection registry refactor
     try {
       const answeredBlock = renderRecentlyAnsweredBlock(
@@ -179,7 +180,7 @@ export async function injectAndRecord(
   // A later call of the turn appends to what the previous call sent (`append-only-turn.ts`).
   const sent = await appendOnlyTurn({
     turn: turnCtx, loopCount: state.loopCount, modelId, fresh: messages, volatileFrom: volatileFrom ?? messages.length, blocksFrom,
-    fits: async (arr) => estimateAssembledArrayTokens(systemPrompt, arr) <= (await dialedPolicy(agentId, modelId)).policy.assemblyBudgetTokens,
+    fits: async (arr) => estimateAssembledArrayTokens(systemPrompt, arr) <= (await dialedPolicy(agentId, modelId, estimateTokens(systemPrompt))).policy.assemblyBudgetTokens,
   });
 
   // Context receipt: what the provider is handed. Delivered lanes are read off this call's blocks.
