@@ -71,13 +71,18 @@ describe('a failed imsg build', () => {
     expect(fs.readdirSync(binDir).filter((n) => n.startsWith('.') || n.endsWith('.bundle'))).toEqual([]);
   });
 
-  it('leaves no temporary build behind when the run is ended mid-build', async () => {
-    stub('swift', `[ "$1" = build ] || exit 0\ntouch "${home}/building"; sleep 2`);
+  it('a run ended mid-build ends the build itself and leaves no temporary build behind', async () => {
+    // A build that never ends unless it is killed.
+    stub('swift', `[ "$1" = build ] || exit 0\necho $$ > "${home}/building"; exec sleep 100000`);
     const child = spawn('/bin/bash', [...ARGS, binDir, SCRIPT], { env: { HOME: home, TMPDIR: tmp } });
-    while (!fs.existsSync(path.join(home, 'building'))) await new Promise((r) => setTimeout(r, 20));
+    const pidFile = path.join(home, 'building');
+    while (!fs.existsSync(pidFile) || !fs.readFileSync(pidFile, 'utf8').trim()) await new Promise((r) => setTimeout(r, 20));
+    const build = Number(fs.readFileSync(pidFile, 'utf8'));
     expect(fs.readdirSync(tmp)).toHaveLength(1);
     child.kill('SIGTERM');
     await new Promise((r) => child.on('exit', r));
     expect(fs.readdirSync(tmp)).toEqual([]);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(() => process.kill(build, 0), 'the build is ended').toThrow();
   });
 });
