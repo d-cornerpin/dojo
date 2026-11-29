@@ -172,8 +172,10 @@ export function endCardsOf(askId: string, to: 'done' | 'abandoned', deciderAgent
 // The request's end also ends the hold on a hand-in made for it (`questionsHoldUntil`): its review starts now.
 onRequestAnswered((askId) => {
   endCardsOf(askId, 'done', null, 'the request it was opened for was answered');
-  const held = decidedBy(getPMAgentId()).find((id) => askIdForMessage(requestOf(id)?.root ?? '') === askId);
-  if (held) wakeReview(held, 'request closed');
+  try {
+    const held = decidedBy(getPMAgentId()).find((id) => askIdForMessage(requestOf(id)?.root ?? '') === askId);
+    if (held) wakeReview(held, 'request closed');
+  } catch { /* a wake that cannot be had leaves the ladder's; it never undoes the answer */ }
 });
 
 /** THE DECISION (header). */
