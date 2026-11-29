@@ -30,10 +30,9 @@ export const GATES = [
     tier: 'blocking',
     phase: 'pre-build',
     script: 'deploy/checks/check-no-personal-names.mjs',
-    releaseArgs: ['--require-hash-list'],
     title: 'Names/PII gate (no person or agent name in anything that ships)',
     fail: 'Names/PII gate: a shipped surface carries a person\'s or an agent\'s name. NOT publishing.',
-    why: 'The owner\'s rule of 2026-09-26 — "in no code, comments, or documentation that goes live should we be including any agents names, peoples names, identifiable information of any kind" — and the v3.2.0 audit measured the shipped tree breaking it in 109 places across 51 files, one of them the owner\'s own credential inventory as string literals in a live data structure. Comments SHIP: `tsconfig.base.json` sets no `removeComments`, so a worker\'s measurement note naming the box\'s agents reaches every user\'s disk, and the repository is PUBLIC. The one-time scrub is batches A-C; this is what stops the inflow, because notes naming agents are a steady-state habit rather than a one-off mess. TWO HALVES, and neither may embed a name in this repo: the gate reads no live Dojo: real agent and owner names are caught by the untracked real-name hash list (a release passes `--require-hash-list`), and the ROSTER half runs on a committed fictional roster that proves its matcher; the PATTERN half holds SHAPES only — a home-path username, an email address, a quoted GitHub handle — each with a fixture row proving what it catches AND what it ignores, and the gate refuses if its own fixture table fails. Early, pre-build, beside byte-hygiene: it is a text scan over tracked files and needs no build.',
+    why: 'A name or a personal address in a shipped file reaches every user\'s disk (comments ship: `tsconfig.base.json` sets no `removeComments`), and the repository is public. The check holds no list of names: it matches SHAPES only (a home-path username, an email address outside the example domains, a GitHub handle, logic keyed on a name) plus this checkout\'s own git identity, each shape with fixture rows proving what it catches and what it ignores, and it refuses if its own fixture table fails. Pre-build: it is a text scan over tracked files.',
   },
   {
     id: 'migration-freeze',

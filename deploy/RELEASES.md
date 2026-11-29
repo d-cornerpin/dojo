@@ -73,7 +73,7 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
 ## 3. Procedures
 
 ### The release path, every candidate
-1. **Free readiness check.** `bash <test-kit>/checks/release-readiness.sh <checkout> <version> [--preflight] --notes-file <path>` runs the real `release.sh --dry-run` on a throwaway clone. It must say `READY`. Run it on the release branch's own checkout after the work is merged in, so its trailer count starts at the newest tag that branch carries. The clone cannot see the untracked real-name hash list beside the repository, so export `DOJO_REAL_NAME_HASHES=<that file>` first, or the names gate refuses. Report-only gates (size limits, growth, lint baseline and similar) print their results but never stop a release.
+1. **Free readiness check.** `bash <test-kit>/checks/release-readiness.sh <checkout> <version> [--preflight] --notes-file <path>` runs the real `release.sh --dry-run` on a throwaway clone. It must say `READY`. Run it on the release branch's own checkout after the work is merged in, so its trailer count starts at the newest tag that branch carries. Report-only gates (size limits, growth, lint baseline and similar) print their results but never stop a release.
 2. **Scenario rounds.** Behavioral testing is the real-world scenario rounds on the dev Dojo, tracked in a claims ledger and judged by the owner. The method is in the test kit's `DOJO-DEV-AND-TESTING.md`. `release.sh` reads no behavioral marker.
 3. **Owner approval, then `release.sh` for real** (Procedure A or B below).
 

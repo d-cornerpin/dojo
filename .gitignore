@@ -68,5 +68,5 @@ packages/dashboard/public/ort/
 DOJO-AUDIT-*.md
 /.superpowers/
 
-# Untracked local-only gate inputs (e.g. the real-name hash list; R33: never shipped, never tracked)
+# Local session workspace (never tracked)
 .superpowers/
