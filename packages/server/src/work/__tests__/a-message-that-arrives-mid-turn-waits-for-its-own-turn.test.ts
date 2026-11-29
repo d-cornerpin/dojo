@@ -1,5 +1,6 @@
 // A message the owner sends while a turn works waits for its own turn (description 6.2.2, 6.8.9, 6.8.10): the running
-// turn's view never presents it as the message the work is answering, and the prompt ahead of the history is unchanged.
+// turn's view never presents it as the message the work is answering, it is quoted once in his own words (on the dashboard
+// and on the bridged channels, whose rows open with a `[SOURCE: ...]` header), and the prompt ahead of the history is unchanged.
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
@@ -25,7 +26,7 @@ vi.mock('../../db/connection.js', async () => {
 // THE REAL BROADCAST: the websocket is the dashboard's delivery DOOR (`agent/v2/outbound.ts`
 // `recordDashboardDelivery` runs inside it), and an ask closes only on a recorded delivery. A
 // stubbed broadcast leaves every answered ask open, and the engine then re-serves the oldest
-// one — a world no box is ever in. With no client connected the send itself is a no-op.
+// one: a world no box is ever in. With no client connected the send itself is a no-op.
 vi.mock('../../gateway/ws.js', async () => vi.importActual('../../gateway/ws.js'));
 vi.mock('../../agent/model.js', async () => {
   const actual = await vi.importActual<typeof import('../../agent/model.js')>('../../agent/model.js');
@@ -65,7 +66,6 @@ vi.mock('../../memory/embeddings.js', () => ({ queueEmbedding: vi.fn() }));
 vi.mock('../../services/imessage-bridge.js', () => ({
   isAwaitingIMResponse: () => false,
   clearIMResponseFlag: vi.fn(),
- 
   getPendingIMSenderRaw: () => null,
   parseSafeSenders: () => [],
   stripSystemTags: (s: string) => s,
@@ -155,7 +155,7 @@ const LATER = 'How is it going over there?';
 const LABEL = '(the message this work is answering)';
 
 let image: Buffer | null = null;
-function freshWorld(): void {
+function freshWorld(ch: Channel): void {
   if (!image) { const s = new Database(':memory:'); mockDb.current = s; runMigrations(); image = s.serialize(); s.close(); }
   mockDb.current?.close();
   const db = new Database(image);
@@ -165,27 +165,41 @@ function freshWorld(): void {
   db.prepare(`INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, is_enabled)
               VALUES ('test-model', 'p', 'M', 'm-1', '["tools"]', 200000, 1)`).run();
   db.prepare("INSERT INTO agents (id, name, model_id, status, config, classification) VALUES (?, 'Primary', 'test-model', 'idle', '{}', 'sensei')").run(AGENT);
-  db.prepare("INSERT INTO conversations (id, agent_id, channel, provider, counterparty_id, created_at) VALUES ('conv-dash', ?, 'dashboard', NULL, 'owner', datetime('now'))").run(AGENT);
+  const [channel, provider, party] = CHANNELS[ch].conv;
+  db.prepare("INSERT INTO conversations (id, agent_id, channel, provider, counterparty_id, created_at) VALUES ('conv-1', ?, ?, ?, ?, datetime('now'))").run(AGENT, channel, provider, party);
   callModelSpy.mockReset();
   stoppedAgents.clear();
   pendingWakeups.clear();
 }
 afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 
-const ownerSays = (id: string, content: string): void => insertMessage({
-  id, agentId: AGENT, role: 'user', content, channel: 'dashboard', senderId: 'owner', conversationId: 'conv-dash',
-  inboundMeta: JSON.stringify({ channel: 'dashboard', relation: 'owner' }),
-});
+const OWNER_NUMBER = '+12025550142';
+/** How each channel stores the owner's words: the dashboard as typed, a bridge under its `[SOURCE: ...]` header. */
+const CHANNELS = {
+  dashboard: { conv: ['dashboard', null, 'owner'], sender: 'owner', meta: { channel: 'dashboard', relation: 'owner' }, stored: (w: string) => w },
+  imessage: { conv: ['imessage', 'imessage', OWNER_NUMBER], sender: OWNER_NUMBER,
+    meta: { channel: 'imessage', relation: 'owner', authorized: true, sender: OWNER_NUMBER, recipientAddress: OWNER_NUMBER, chatType: 'dm' },
+    stored: (w: string) => `[SOURCE: IMESSAGE FROM Owner (${OWNER_NUMBER}) - this person texted YOUR OWN iMessage account. To end quietly write [no-reply]. Respond to THIS topic only.] ${w}` },
+  sms: { conv: ['sms', 'twilio', OWNER_NUMBER], sender: OWNER_NUMBER,
+    meta: { channel: 'sms', relation: 'owner', authorized: true, sender: OWNER_NUMBER, smsFromNumber: OWNER_NUMBER },
+    stored: (w: string) => `[SOURCE: SMS FROM ${OWNER_NUMBER}]\n\n${w}\n\nTo: +12025550199\nMessage SID: SM-example` },
+} as const;
+type Channel = keyof typeof CHANNELS;
+
+const ownerSays = (ch: Channel, id: string, words: string): void => insertMessage({
+  id, agentId: AGENT, role: 'user', content: CHANNELS[ch].stored(words), channel: ch, senderId: CHANNELS[ch].sender, conversationId: 'conv-1',
+  authorized: true, inboundMeta: JSON.stringify(CHANNELS[ch].meta),
+} as Parameters<typeof insertMessage>[0]);
 
 type Call = { systemPrompt: string; messages: Array<{ role: string; content: unknown }> };
 /** One job turn of five reads; when `arrive`, the owner writes again while the second call is out. */
-async function jobTurn(arrive: boolean): Promise<Call[]> {
-  freshWorld();
-  ownerSays('ask-1', ASK);
+async function jobTurn(ch: Channel, arrive: boolean): Promise<Call[]> {
+  freshWorld(ch);
+  ownerSays(ch, 'ask-1', ASK);
   let i = 0;
   callModelSpy.mockImplementation(async () => {
     i++;
-    if (i === 2 && arrive) ownerSays('ask-2', LATER);
+    if (i === 2 && arrive) ownerSays(ch, 'ask-2', LATER);
     const toolCalls = i <= 5 ? [{ id: `rd-${i}`, name: 'file_read', arguments: { path: `/riddles/page-${i}.txt` } }] : [];
     return { content: i <= 5 ? '' : 'The prize word is lantern.', toolCalls, inputTokens: 100, outputTokens: 5, stopReason: toolCalls.length ? 'tool_use' : 'end_turn' };
   });
@@ -199,18 +213,21 @@ const prefix = (c: Call): string => {
 };
 
 describe('a message that arrives mid-turn waits for its own turn', () => {
-  it('the first message stays the one answered; the later one is quoted, never served; the prefix does not move', async () => {
-    const quiet = await jobTurn(false);
-    const busy = await jobTurn(true);
-    expect(busy.length).toBe(6);
-    for (const c of busy.slice(2)) {
-      const served = c.messages.filter((m) => JSON.stringify(m.content).includes(LABEL));
-      expect(served.every((m) => JSON.stringify(m.content).includes(ASK)), 'only the first message may be served').toBe(true);
-      const later = c.messages.filter((m) => JSON.stringify(m.content).includes(LATER));
-      expect(later.every((m) => JSON.stringify(m.content).includes('Do NOT answer it in this turn')), 'the later one only as the quote').toBe(true);
-    }
-    expect(busy.slice(2).some((c) => JSON.stringify(c.messages).includes(LATER)), 'the quote is given').toBe(true);
-    expect(prefix(busy[2]), 'nothing moves ahead of the history').toBe(prefix(busy[1]));
-    expect(busy[2].systemPrompt).toBe(quiet[2].systemPrompt);
-  });
+  for (const ch of Object.keys(CHANNELS) as Channel[]) {
+    it(`${ch}: the first message stays the one answered; the later one is quoted in its own words, never served; the prefix does not move`, async () => {
+      const quiet = await jobTurn(ch, false);
+      const busy = await jobTurn(ch, true);
+      expect(busy.length).toBe(6);
+      for (const c of busy.slice(2)) {
+        const served = c.messages.filter((m) => JSON.stringify(m.content).includes(LABEL));
+        expect(served.every((m) => JSON.stringify(m.content).includes(ASK)), 'only the first message may be served').toBe(true);
+        const later = c.messages.filter((m) => JSON.stringify(m.content).includes(LATER));
+        expect(later.every((m) => JSON.stringify(m.content).includes('Do NOT answer it in this turn')), 'the later one only as the quote').toBe(true);
+        expect(later.some((m) => JSON.stringify(m.content).includes('[SOURCE:')), 'the quote is his words, not the header').toBe(false);
+      }
+      expect(busy.slice(2).some((c) => JSON.stringify(c.messages).includes(LATER)), 'the quote is given').toBe(true);
+      expect(prefix(busy[2]), 'nothing moves ahead of the history').toBe(prefix(busy[1]));
+      expect(busy[2].systemPrompt).toBe(quiet[2].systemPrompt);
+    });
+  }
 });
