@@ -1641,6 +1641,7 @@ export const toolDefinitions: ToolDefinition[] = [
     effects: [
       { kind: 'send', from: 'args.recipient' },
       { kind: 'fs_read', from: 'args.attachments[]', leaves: true },
+      { kind: 'fs_write', from: 'derived:the calling agent uploads directory', scope: { at: 'tree', template: '~/.dojo/uploads/<agentId>' } },
       { kind: 'proc', from: 'derived:iMessage bridge (osascript)' },
     ],
     input_schema: {
