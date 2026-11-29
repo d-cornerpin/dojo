@@ -50,6 +50,6 @@ export async function tryOverBudgetAssemblyRecovery(state: AgentTurnState, error
   }
 
   logger.warn('over-budget assembly: the instructions and tools alone overflow this agent\'s window', { agentId, turnNumber, modelId }, agentId);
-  reportStarvedWindow(agentId, systemPromptTokens, (await dialedPolicy(agentId, modelId, systemPromptTokens)).policy);
+  reportStarvedWindow(agentId, systemPromptTokens, (await dialedPolicy(agentId, modelId)).policy);
   return tryHonestStopRecovery(state, new AgentError(honestStopWords('no_model_fits'), agentId, { code: NO_MODEL_FITS_CODE, cause: refusal }));
 }

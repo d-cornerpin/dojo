@@ -146,7 +146,7 @@ export async function endRoomWaitsThatFit(): Promise<void> {
   } catch { /* the next sweep measures again */ }
 }
 
-const NO_ROOM: SummaryResult = { ok: false, reason: 'the memory free now cannot hold a summary on the Dojo\'s writer', tooBig: true, noRoom: true };
+const NO_ROOM = { ok: false, reason: 'the memory free now cannot hold a summary on the Dojo\'s writer', tooBig: true, noRoom: true } as const;
 
 /** The small writer as a fallback uses only the memory free now: a span too big for it is halved, and when not
  *  even a summary fits (or the free memory cannot be read) it waits for this agent with the rows whole. */
@@ -161,8 +161,9 @@ export async function refuseFallbackOverFreeMemory(
   if (fitsNow(windowFor(systemPrompt.length + content.length), free)) return null;
   if (!fitsNow(windowFor(systemPrompt.length), free)) {
     markWaiting(agentId, modelId, '', free === null ? 'memory-unreadable' : 'no-room', windowFor(systemPrompt.length));
-    logger.warn('SUMMARY_REFUSED the memory free now cannot hold a summary on the Dojo\'s writer; the span waits, rows whole', { free }, agentId);
-    return NO_ROOM;
+    const reason = free === null ? 'the free memory could not be read for the Dojo\'s writer' : NO_ROOM.reason;
+    logger.warn(`SUMMARY_REFUSED ${reason}; the span waits, rows whole`, { free }, agentId);
+    return { ...NO_ROOM, reason };
   }
   logger.warn('SUMMARY_REFUSED a fallback summary on the Dojo\'s writer needs more window than the memory free now holds; the span is halved', { free }, agentId);
   return { ok: false, reason: 'the memory free now cannot hold this span for the Dojo\'s writer', tooBig: true, forNow: true };   // the moment's memory, not the span

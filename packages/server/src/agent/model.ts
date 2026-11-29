@@ -18,7 +18,7 @@ import {
 } from './stream-patience.js';
 import { getFilteredTools } from './tools/surface.js';
 import type { ToolDefinition } from './tools/types.js';
-import { estimateRequestTokens, reasoningRidesThisTurn, effectiveDivisor } from '../memory/budget.js';
+import { estimateRequestTokens, reasoningRidesThisTurn, effectiveDivisor, contextWindowPolicy } from '../memory/budget.js';
 import { validateAtProviderBoundary, AssemblyValidationError } from '../memory/assembly-validation.js';
 import { repairToolPairing } from './tool-pairing.js';
 import { resolveProviderStopReason } from './provider-stop-reason.js';
@@ -152,10 +152,8 @@ export function declaredPatienceClause(
 /** Distinct from every watchdog-timeout phrase: "never dialed" reads apart from "dialed and died". */
 export const PRE_DIAL_REFUSAL_PHRASE = 'refused before any network dial';
 
-// Throws `DECLARED_PATIENCE_EXCEEDED_CODE` when the estimate exceeds what declared patience and a DECLARED
-// prefill throughput can cover. A measured throughput never refuses: it is a lower bound that counts queueing
-// and generation, so it only sizes the plan, and the call itself, under its patience, settles the rest.
-// Never retryable: re-dialing the identical prompt proves the same math again.
+// Throws `DECLARED_PATIENCE_EXCEEDED_CODE` when the estimate exceeds what the patience and the DECLARED
+// prefill throughput can cover. Never retryable: re-dialing the identical prompt proves the same math again.
 function refuseIfDoomed(
   agentId: string,
   estimatedInputTokens: number,
@@ -421,10 +419,10 @@ function sanitizeOrphanToolBlocks(
   }
 }
 
-function getModelInfo(modelId: string): { providerId: string; apiModelId: string; contextWindow: number; maxOutputTokens: number; providerType: string; providerBaseUrl: string | null; providerAuthType: string; providerBehavesLike: string | null; firstChunkTimeoutMs: number | null; streamIdleTimeoutMs: number | null; prefillTokensPerSec: number | null; measuredPrefillTokensPerSec: number | null; thinkingEnabled: boolean; thinkingLevel: string; capabilities: string[]; numCtxOverride: number | null; numCtxRecommended: number | null } {
+function getModelInfo(modelId: string): { providerId: string; apiModelId: string; contextWindow: number; maxOutputTokens: number; providerType: string; providerBaseUrl: string | null; providerAuthType: string; providerBehavesLike: string | null; firstChunkTimeoutMs: number | null; streamIdleTimeoutMs: number | null; prefillTokensPerSec: number | null; thinkingEnabled: boolean; thinkingLevel: string; capabilities: string[]; numCtxOverride: number | null; numCtxRecommended: number | null } {
   const db = getDb();
   const row = db.prepare(`
-    SELECT m.provider_id, m.api_model_id, m.context_window, m.max_output_tokens, m.thinking_enabled, m.thinking_level, m.num_ctx_override, m.num_ctx_recommended, m.capabilities, p.type as provider_type, p.base_url as provider_base_url, p.auth_type as provider_auth_type, p.behaves_like as provider_behaves_like, p.first_chunk_timeout_ms as provider_first_chunk_timeout_ms, p.stream_idle_timeout_ms as provider_stream_idle_timeout_ms, p.prefill_tokens_per_sec as provider_prefill_tokens_per_sec, p.measured_prefill_tokens_per_sec as provider_measured_prefill_tokens_per_sec
+    SELECT m.provider_id, m.api_model_id, m.context_window, m.max_output_tokens, m.thinking_enabled, m.thinking_level, m.num_ctx_override, m.num_ctx_recommended, m.capabilities, p.type as provider_type, p.base_url as provider_base_url, p.auth_type as provider_auth_type, p.behaves_like as provider_behaves_like, p.first_chunk_timeout_ms as provider_first_chunk_timeout_ms, p.stream_idle_timeout_ms as provider_stream_idle_timeout_ms, p.prefill_tokens_per_sec as provider_prefill_tokens_per_sec
     FROM models m
     JOIN providers p ON p.id = m.provider_id
     WHERE m.id = ?
@@ -445,7 +443,6 @@ function getModelInfo(modelId: string): { providerId: string; apiModelId: string
     provider_first_chunk_timeout_ms: number | null;
     provider_stream_idle_timeout_ms: number | null;
     provider_prefill_tokens_per_sec: number | null;
-    provider_measured_prefill_tokens_per_sec: number | null;
   } | undefined;
 
   if (!row) {
@@ -487,8 +484,6 @@ function getModelInfo(modelId: string): { providerId: string; apiModelId: string
     streamIdleTimeoutMs: row.provider_stream_idle_timeout_ms,
     // Declared prefill throughput in tok/sec; NULL on every row today = no ceiling, gate skipped.
     prefillTokensPerSec: row.provider_prefill_tokens_per_sec,
-    // Cost-ledger prefill read, used ONLY when the declared column is NULL; see `resolveDoomCeiling`.
-    measuredPrefillTokensPerSec: row.provider_measured_prefill_tokens_per_sec,
     // Default ON, matching the migration default.
     thinkingEnabled: row.thinking_enabled === null || row.thinking_enabled === undefined
       ? true
@@ -744,7 +739,7 @@ export async function buildNativeOllamaMessages(
 
 async function callOllamaModel(
   params: ModelCallParams,
-  modelInfo: { providerId: string; apiModelId: string; contextWindow: number; maxOutputTokens: number; providerType: string; providerBaseUrl: string | null; thinkingEnabled: boolean; capabilities: string[]; numCtxOverride: number | null; numCtxRecommended: number | null; firstChunkTimeoutMs: number | null; streamIdleTimeoutMs: number | null; prefillTokensPerSec: number | null; measuredPrefillTokensPerSec: number | null },
+  modelInfo: { providerId: string; apiModelId: string; contextWindow: number; maxOutputTokens: number; providerType: string; providerBaseUrl: string | null; thinkingEnabled: boolean; capabilities: string[]; numCtxOverride: number | null; numCtxRecommended: number | null; firstChunkTimeoutMs: number | null; streamIdleTimeoutMs: number | null; prefillTokensPerSec: number | null },
 ): Promise<ModelCallResult> {
   const { agentId, modelId, messages, systemPrompt, tools = true, onChunk, routerTier, purpose } = params;
   const baseUrl = (modelInfo.providerBaseUrl ?? 'http://localhost:11434').replace(/\/+$/, '');
@@ -1511,7 +1506,7 @@ export function applyProviderRequestParams(
 
 async function callOpenAIModel(
   params: ModelCallParams,
-  modelInfo: { providerId: string; apiModelId: string; contextWindow: number; maxOutputTokens: number; providerType: string; providerBaseUrl: string | null; providerAuthType: string; providerBehavesLike: string | null; firstChunkTimeoutMs: number | null; streamIdleTimeoutMs: number | null; prefillTokensPerSec: number | null; measuredPrefillTokensPerSec: number | null; thinkingEnabled: boolean; thinkingLevel?: string; capabilities: string[] },
+  modelInfo: { providerId: string; apiModelId: string; contextWindow: number; maxOutputTokens: number; providerType: string; providerBaseUrl: string | null; providerAuthType: string; providerBehavesLike: string | null; firstChunkTimeoutMs: number | null; streamIdleTimeoutMs: number | null; prefillTokensPerSec: number | null; thinkingEnabled: boolean; thinkingLevel?: string; capabilities: string[] },
 ): Promise<ModelCallResult> {
   const { agentId, modelId, messages, systemPrompt, tools = true, onChunk, routerTier, purpose } = params;
   const startTime = Date.now();
@@ -2003,7 +1998,7 @@ async function callOpenAIModel(
 
 async function callAnthropicSdkModel(
   params: ModelCallParams,
-  modelInfo: { providerId: string; apiModelId: string; contextWindow: number; maxOutputTokens: number; providerType: string; providerBaseUrl: string | null; thinkingEnabled: boolean; capabilities: string[]; firstChunkTimeoutMs: number | null; streamIdleTimeoutMs: number | null; prefillTokensPerSec: number | null; measuredPrefillTokensPerSec: number | null },
+  modelInfo: { providerId: string; apiModelId: string; contextWindow: number; maxOutputTokens: number; providerType: string; providerBaseUrl: string | null; thinkingEnabled: boolean; capabilities: string[]; firstChunkTimeoutMs: number | null; streamIdleTimeoutMs: number | null; prefillTokensPerSec: number | null },
 ): Promise<ModelCallResult> {
   const { agentId, modelId, messages, systemPrompt, tools = true, onChunk, routerTier, purpose } = params;
 
@@ -2683,13 +2678,21 @@ export function getModelOutputCap(modelId: string): number | undefined {
  * default patience is not a declaration); either gap alone leaves every budget number untouched.
  * Never throws, like its two siblings: a budget decision is not where to find a missing table.
  */
+/** The owner's declared prefill speed when it, not the window, is what caps this model's budget; else null. */
+export function bindingDeclaredSpeed(modelId: string): number | null {
+  const ceiling = getProviderCeilingTokens(modelId);
+  if (ceiling === null) return null;
+  const policy = (providerCeilingTokens?: number) => contextWindowPolicy(getContextWindow(modelId), { toolPayloadTokens: 0, maxOutputTokens: getModelOutputCap(modelId), providerCeilingTokens }).assemblyBudgetTokens;
+  return policy(ceiling) < policy() ? getModelInfo(modelId).prefillTokensPerSec : null;
+}
+
 export function getProviderCeilingTokens(modelId: string): number | null {
   try {
     const info = getModelInfo(modelId);
     if (!doomGuardApplies(info)) return null;   // a cloud model gets its full window
     const patience = resolveStreamPatience(info);
     if (!patience.firstChunkDeclared) return null;
-    return resolveDoomCeiling(patience.firstChunkMs, info.prefillTokensPerSec, info.measuredPrefillTokensPerSec);
+    return resolveDoomCeiling(patience.firstChunkMs, info.prefillTokensPerSec);
   } catch {
     return null;
   }

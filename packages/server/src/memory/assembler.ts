@@ -730,12 +730,10 @@ async function assembleMessageContext(
   dryRun?: { contextWindow?: number },   // stop at the fit and report the view (`measureView`)
 ): Promise<AssembledContext> {
   const contextWindow = dryRun?.contextWindow ?? agentTurnWindow(agentId, modelId);   // an auto agent's one router window
-  const systemTokens = estimateTokens(systemPrompt);
   // One budget: threshold, reserve and ceiling come from `memory/budget.ts`. The reserve is measured; the
   // serving ceiling comes from the join `refuseIfDoomed` trusts (`getModelInfo`), and `null` leaves the budget
   // unchanged.
   const policy = contextWindowPolicy(contextWindow, {
-    systemPromptTokens: systemTokens,
     // A dry run reads the per-surface memo so the tool-payload stringify stays off the measuring path.
     toolPayloadTokens: dryRun ? await cachedToolPayloadTokens(agentId, toolSurfaceKey(agentId, modelId), () => measureAgentToolPayloadTokens(agentId))
       : await measureAgentToolPayloadTokens(agentId),
@@ -743,6 +741,8 @@ async function assembleMessageContext(
     providerCeilingTokens: getProviderCeilingTokens(modelId),
   });
   const maxTokens = policy.assemblyBudgetTokens;
+
+  const systemTokens = estimateTokens(systemPrompt);
   // Fail loud rather than assemble a lie: a negative budget would silently yield a one-message context.
   // `reportStarvedWindow` cards the person once per outage; `noteWindowHolds` forgets it when assembly fits.
   if (dryRun) assertSystemPromptFits(systemTokens, policy);   // a dry run reads the refusal, never cards it

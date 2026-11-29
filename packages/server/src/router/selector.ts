@@ -40,18 +40,17 @@ function providerCeilingTokensFor(modelId: string): number | null {
     const db = getDb();
     const row = db.prepare(`
       SELECT p.first_chunk_timeout_ms AS first_chunk_timeout_ms, p.prefill_tokens_per_sec AS prefill_tokens_per_sec,
-             p.measured_prefill_tokens_per_sec AS measured_prefill_tokens_per_sec, p.type AS type, p.base_url AS base_url
+             p.type AS type, p.base_url AS base_url
       FROM models m JOIN providers p ON p.id = m.provider_id
       WHERE m.id = ?
-    `).get(modelId) as { first_chunk_timeout_ms: number | null; prefill_tokens_per_sec: number | null; measured_prefill_tokens_per_sec: number | null; type: string | null; base_url: string | null } | undefined;
+    `).get(modelId) as { first_chunk_timeout_ms: number | null; prefill_tokens_per_sec: number | null; type: string | null; base_url: string | null } | undefined;
     if (!row) return null;
     // A cloud provider has no doom ceiling (mirrors `getProviderCeilingTokens`).
     if (!doomGuardApplies({ providerType: row.type, providerBaseUrl: row.base_url })) return null;
     const patience = resolveStreamPatience({ firstChunkTimeoutMs: row.first_chunk_timeout_ms, streamIdleTimeoutMs: null });
     // A declared throughput with no declared patience is not both halves: leave it unconstrained.
     if (!patience.firstChunkDeclared) return null;
-    // The measured prefill rate is the fallback, read only where the declared one is NULL.
-    return resolveDoomCeiling(patience.firstChunkMs, row.prefill_tokens_per_sec, row.measured_prefill_tokens_per_sec);
+    return resolveDoomCeiling(patience.firstChunkMs, row.prefill_tokens_per_sec);
   } catch {
     return null;
   }

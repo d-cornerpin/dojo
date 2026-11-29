@@ -59,7 +59,7 @@ export async function reassembleForFitIfNeeded(input: ReassembleForFitInput): Pr
 }
 
 /** The dialed model's budget (window, output cap, provider ceiling): one derivation for every caller. */
-export async function dialedPolicy(agentId: string, modelId: string, systemPromptTokens: number) {
+export async function dialedPolicy(agentId: string, modelId: string) {
   const [{ getProviderCeilingTokens, getModelOutputCap }, { agentTurnWindow }] = await Promise.all([import('../../../model.js'), import('../../../../router/router-window.js')]);
   const [{ contextWindowPolicy }, { measureAgentToolPayloadTokens }] = await Promise.all([
     import('../../../../memory/budget.js'),
@@ -70,7 +70,6 @@ export async function dialedPolicy(agentId: string, modelId: string, systemPromp
     toolPayloadTokens,
     maxOutputTokens: getModelOutputCap(modelId),
     providerCeilingTokens: getProviderCeilingTokens(modelId),
-    systemPromptTokens,
   });
   return { policy, toolPayloadTokens };
 }
@@ -78,7 +77,7 @@ export async function dialedPolicy(agentId: string, modelId: string, systemPromp
 async function refitToThePick(input: ReassembleForFitInput): Promise<ReassembleForFitResult | null> {
   const { agentId, modelId, messages, systemPrompt, volatileFrom, assemblyTurnContext, anotherPickMayFollow } = input;
   const assembledEstimate = estimateAssembledArrayTokens(systemPrompt, messages);
-  const { policy, toolPayloadTokens } = await dialedPolicy(agentId, modelId, estimateTokens(systemPrompt));
+  const { policy, toolPayloadTokens } = await dialedPolicy(agentId, modelId);
   if (assembledEstimate <= policy.assemblyBudgetTokens) return null;
   // Refuse by name, before rebuilding, a pick whose prompt (as built for it) and tools exceed its budget.
   const refusal = await refusalFor(agentId, modelId, toolPayloadTokens, assemblyTurnContext);
@@ -137,9 +136,9 @@ export async function modelHoldsAgent(agentId: string, modelId: string, toolPayl
  *  Asked before an auto-routed turn is assembled, so a too-small pick is passed over without a card. */
 export async function refusalFor(agentId: string, modelId: string, toolPayloadTokens: number, turnContext: PromptTurnContext): Promise<SystemPromptTooLargeError | null> {
   const [{ contextWindowPolicy }, model, { agentTurnWindow }] = await Promise.all([import('../../../../memory/budget.js'), import('../../../model.js'), import('../../../../router/router-window.js')]);
-  const systemTokens = await systemTokensFor(agentId, modelId, turnContext);
   const policy = contextWindowPolicy(agentTurnWindow(agentId, modelId), {
-    toolPayloadTokens, maxOutputTokens: model.getModelOutputCap(modelId), providerCeilingTokens: model.getProviderCeilingTokens(modelId), systemPromptTokens: systemTokens,
+    toolPayloadTokens, maxOutputTokens: model.getModelOutputCap(modelId), providerCeilingTokens: model.getProviderCeilingTokens(modelId),
   });
+  const systemTokens = await systemTokensFor(agentId, modelId, turnContext);
   return systemTokens > policy.assemblyBudgetTokens ? new SystemPromptTooLargeError(systemTokens, policy) : null;
 }
