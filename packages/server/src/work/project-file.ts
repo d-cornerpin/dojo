@@ -83,10 +83,10 @@ function exchangeLines(taskIds: string[]): Dated[] {
   }));
 }
 
-/** The newest of `lines` that fit in `room`, back in time order; and how many older ones did not. With `atLeastOne`
- *  the newest line is kept even when it alone is over `room`. */
+/** The newest of `lines` that fit in `room`, back in time order; and how many older ones did not. Of two lines with
+ *  the same time the later listed is the newer. With `atLeastOne` the newest line is kept even when it alone is over `room`. */
 function newestThatFit(lines: Dated[], room: number, atLeastOne = false): { kept: string[]; left: number; omitted: number } {
-  const newest = [...lines].sort((a, b) => b.at - a.at);
+  const newest = [...lines].reverse().sort((a, b) => b.at - a.at);
   const kept: string[] = [];
   let left = room;
   for (const line of newest) {
@@ -116,7 +116,7 @@ export function workFile(workId: string, room: number): string {
   const half = Math.floor(space / 2);
   const noteList = project ? noteLines(project.id) : [];
   const spare = newestThatFit(noteList, half).left;
-  const timed = newestThatFit([...exchangeLines(project ? tasks.map((t) => t.id) : [workId]), ...reviewLines(tasks)], space - half + spare, true);
+  const timed = newestThatFit([...reviewLines(tasks), ...exchangeLines(project ? tasks.map((t) => t.id) : [workId])], space - half + spare, true);
   const notes = newestThatFit(noteList, half - spare + Math.max(0, timed.left));   // an over-long newest exchange takes no note room
   if (!project && timed.kept.length === 0) return '';
   const noteText = project
