@@ -45,7 +45,7 @@ vi.mock('../../gateway/ws.js', () => ({
 }));
 
 // The summariser seam records each call, so a clause can assert the real prompt that was sent.
-interface SummaryCall { depth: number; targetTokens: number; contentTokens: number; prompt: string; spanOpen?: boolean }
+interface SummaryCall { depth: number; targetTokens: number; contentTokens: number; prompt: string }
 const calls: SummaryCall[] = [];
 type Answer = (p: { depth: number; targetTokens: number; content: string }) =>
   Promise<{ ok: true; text: string; tokenCount: number } | { ok: false; reason: string }>;
@@ -61,9 +61,9 @@ vi.mock('../summarize.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../summarize.js')>();
   return {
     ...actual,
-    generateSummary: async (p: { depth: number; targetTokens: number; content: string; spanOpen?: boolean }) => {
+    generateSummary: async (p: { depth: number; targetTokens: number; content: string }) => {
       calls.push({
-        depth: p.depth, targetTokens: p.targetTokens, spanOpen: p.spanOpen,
+        depth: p.depth, targetTokens: p.targetTokens,
         contentTokens: Math.ceil(p.content.length / 4),
         prompt: actual.getDepthPrompt(p.depth, p.targetTokens),
       });
@@ -283,15 +283,6 @@ describe('§3 a failing compaction is a repairable defect, never a dead end', ()
     expect(frames.filter(f => f.type === 'chat:error'), 'the owner is not blamed for a tail the platform grew').toEqual([]);
   });
 
-  // A fold marks only its last chunk open, so a refusal there holds that span until it closes.
-  it('S6: only the fold\'s last leaf chunk is marked open', async () => {
-    mockDb.current!.prepare('UPDATE messages SET token_count = 4000 WHERE agent_id = ?').run(AGENT);
-    __resetEstimateCacheForTests();
-    await checkAndCompact(AGENT, MODEL_64K, 65_536, { force: true });
-    const leaves = calls.filter((c) => c.depth === 0).map((c) => c.spanOpen === true);
-    expect(leaves.length, 'non-vacuity: the fold wrote more than one chunk').toBeGreaterThan(1);
-    expect(leaves).toEqual([...Array(leaves.length - 1).fill(false), true]);
-  });
 });
 
 // §4: an ordinary agent under budget spends nothing new and stays responsive.

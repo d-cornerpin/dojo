@@ -30,9 +30,6 @@
 // the investigation measured) and reports it in `usage`. It obeys an explicit "write it again in about N tokens"
 // (a real model does, mostly), so a rewrite can succeed.
 //
-// The accuracy check on a finished summary is another lane's subject (`writeThenCheck` is passed through) and is
-// not a summary call.
-//
 // THE ASSERTIONS (all on the same run):
 //   (1) every kept summary is shorter than its input;
 //   (2) the writer calls are bounded by the rows that left the view, at every point of the two hours.
@@ -99,10 +96,6 @@ vi.mock('../../vault/archive.js', () => ({
   isDreamerIgnored: vi.fn(() => false),
   getArchiveHighWaterMark: vi.fn(() => null),
 }));
-vi.mock('../summary-check.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../summary-check.js')>();
-  return { ...actual, writeThenCheck: (p: unknown, write: (p: unknown) => unknown) => write(p) };   // the accuracy check: another lane's subject
-});
 
 import { runMigrations } from '../../db/migrations.js';
 import { clearSecretsCache, setProviderCredential } from '../../config/loader.js';

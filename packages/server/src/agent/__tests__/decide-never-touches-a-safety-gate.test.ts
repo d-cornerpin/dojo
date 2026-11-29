@@ -33,11 +33,10 @@ const GATES = [
   'services/gmail-watcher.ts', 'services/outlook-watcher.ts', 'agent/tools/cat/agents.ts',
 ];
 const SINKS = new Set(['agent/decide.ts', 'agent/decision-ask.ts']);
-const ASKERS = /(^|\/)(decide|decision-ask|decision-hooks|decision-policy|decision-provider|inbound-routing|shape-judgment|reply-claims|summary-check[\w-]*)\.ts$/;
-/** Edges not followed: a byte constant, and the summary check (a summary is no gate's input). */
+const ASKERS = /(^|\/)(decide|decision-ask|decision-hooks|decision-policy|decision-provider|inbound-routing|shape-judgment|reply-claims)\.ts$/;
+/** Edges not followed: a byte constant. */
 const EXEMPT = new Set([
   'services/decision-window.ts>agent/decide.ts',
-  'memory/summarize.ts>memory/summary-check.ts', 'memory/out-of-view.ts>memory/summary-check.ts', 'healer/diagnostic.ts>memory/summary-check.ts',
 ]);
 
 const rel = (f: string): string => path.relative(SRC, f);

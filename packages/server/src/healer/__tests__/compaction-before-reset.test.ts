@@ -71,6 +71,9 @@ const statusOf = (id: string): string =>
  *  handler-driving test in this tree uses (see `the-delegation-door-states-capability.test.ts`). */
 async function callReset(args: Record<string, unknown>): Promise<{ content: string; isError: boolean }> {
   const { sessionHandlers } = await import('../../agent/tools/cat/session.js');
+  // The recovery notice's late import races the reset's own; the test runner can stall two racing imports of one
+  // cyclic module graph, so the notice's module is loaded before the reset runs.
+  await import('../../agent/a2a-notice.js');
   const h = sessionHandlers['reset_session'];
   return h({ agentId: HEALER, args } as unknown as Parameters<typeof h>[0]);
 }
