@@ -1,13 +1,14 @@
 // Runs the bundled ensure-system-deps.sh at server startup; the script is the single source of truth for required
 // brew packages. It runs at startup rather than in the update flow because launchd restarts the server after every
 // update, so the new version's code always runs. Its INSTALLED:/FAILED: markers are broadcast as
-// `system:dep_installed` for a dashboard toast.
+// a dashboard toast and a standing owner notice.
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
 import { systemDepsScript, forgetImsgPath } from './imessage-run.js';
+import { tellOwner, ownerConditionCleared } from '../healer/owner-notices.js';
 
 const execFileAsync = promisify(execFile);
 const logger = createLogger('ensure-system-deps');
@@ -70,14 +71,16 @@ export async function ensureSystemDeps(): Promise<void> {
   if (stdout.trim()) logger.info('System-deps script output', { output: stdout.trim() });
   if (stderr.trim()) logger.warn('System-deps script stderr', { output: stderr.trim() });
 
-  // Toast each package installed or failed; broadcast reaches only connected tabs, which is fine since
-  // this fires once per boot.
+  // A fresh install is a toast to the tabs open now; a failure is a standing owner notice, there at his next look,
+  // and the reason the iMessage file send gives. A run with no failure ends every such notice.
   const { installed, failed } = parseMarkers(stdout);
   if (installed.includes('imsg')) forgetImsgPath();
   for (const pkg of installed) {
     broadcast({ type: 'system:dep_installed', data: { pkg, status: 'installed' } });
+    ownerConditionCleared(`dep:${pkg}`);
   }
+  if (failed.length === 0) ownerConditionCleared('dep:', true);
   for (const { pkg, why } of failed) {
-    broadcast({ type: 'system:dep_installed', data: { pkg, status: 'failed', why } });
+    tellOwner(`dep:${pkg}`, `The system program ${pkg} could not be installed${why ? `: ${why}` : ''}. What needs it stays off until it is; the Dojo checks again at each start.`);
   }
 }

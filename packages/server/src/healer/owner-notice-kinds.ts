@@ -54,6 +54,7 @@ const KINDS: Record<string, Kind> = {
       : 'SELECT 1 FROM google_accounts WHERE id = ? AND owner_notice IS NOT NULL AND connected = 0', account);
   }, { critical: true }),
   watcher: action((id) => watcherCardStands(id), { critical: true }),
+  dep: action(() => true),
   'import-failed-not-running': action(() => importCardStands(), { critical: true, dismissed: () => importCardDismissed() }),
   ollama: { cls: () => (heldOllamaVersion() !== null ? 'action' : 'informational'), stands: () => heldOllamaVersion() !== null },
   smallmodel: { cls: (key) => (key === 'smallmodel:stuck' ? 'action' : 'informational'), stands: () => true },
