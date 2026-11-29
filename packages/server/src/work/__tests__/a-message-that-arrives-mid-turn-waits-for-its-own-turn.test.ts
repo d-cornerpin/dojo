@@ -1,0 +1,216 @@
+// A message the owner sends while a turn works waits for its own turn (description 6.2.2, 6.8.9, 6.8.10): the running
+// turn's view never presents it as the message the work is answering, and the prompt ahead of the history is unchanged.
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import Database from 'better-sqlite3';
+
+const mockDb = { current: null as Database.Database | null };
+const callModelSpy = vi.fn();
+const handleMessageSpy = vi.fn();
+const loggerErrorSpy = vi.fn();
+/** The size of the world: the model's window and how much a read returns (a clause may shrink the window to force a trim). */
+const world = vi.hoisted(() => ({ window: 200000, pad: 20 }));
+
+vi.mock('../../db/connection.js', async () => {
+  const os = await import('node:os');
+  const path = await import('node:path');
+  return {
+    getDb: () => {
+      if (!mockDb.current) throw new Error('test DB not initialized');
+      return mockDb.current;
+    },
+    closeDb: vi.fn(),
+    getDbPath: () => path.join((process.env.DOJO_TEST_HOME_ROOT || os.tmpdir()), 'dojo-mid-turn-arrival', 'dojo.db'),
+  };
+});
+// THE REAL BROADCAST: the websocket is the dashboard's delivery DOOR (`agent/v2/outbound.ts`
+// `recordDashboardDelivery` runs inside it), and an ask closes only on a recorded delivery. A
+// stubbed broadcast leaves every answered ask open, and the engine then re-serves the oldest
+// one — a world no box is ever in. With no client connected the send itself is a no-op.
+vi.mock('../../gateway/ws.js', async () => vi.importActual('../../gateway/ws.js'));
+vi.mock('../../agent/model.js', async () => {
+  const actual = await vi.importActual<typeof import('../../agent/model.js')>('../../agent/model.js');
+  return { ...actual, callModel: (...args: unknown[]) => callModelSpy(...args), getContextWindow: () => world.window };
+});
+// THE TOOL DOOR: the tracker family and the A2A send run for real; a read returns a canned page.
+vi.mock('../../agent/tools/index.js', async () => {
+  const actual = await vi.importActual<typeof import('../../agent/tools/index.js')>('../../agent/tools/index.js');
+  const { classifyToolResult } = await vi.importActual<typeof import('../../agent/tool-outcome.js')>('../../agent/tool-outcome.js');
+  return {
+    ...actual,
+    executeTool: async (agentId: string, tc: { id: string; name: string; arguments: Record<string, unknown> }) => {
+      if (tc.name.startsWith('work_') || tc.name === 'send_to_agent') return actual.executeTool(agentId, tc as never);
+      return classifyToolResult({
+        toolCallId: tc.id, name: tc.name,
+        content: `page ${String(tc.arguments.path ?? tc.id)}: ${'ledger line '.repeat(world.pad)}`,
+      } as never);
+    },
+    getFilteredTools: () => [],
+  };
+});
+vi.mock('../../agent/runtime.js', () => ({
+  injectAttachmentBlocks: vi.fn(),
+  enforceModelCapabilities: () => ({ useTools: true }),
+  getAgentRuntime: () => ({ handleMessage: (...args: unknown[]) => handleMessageSpy(...args) }),
+  clearConsumedOneShotFlags: vi.fn(),
+}));
+vi.mock('../../agent/pending-attachments.js', () => ({
+  drainPendingAttachments: () => [],
+  drainPendingAttachmentsWithCaptions: async () => [],
+  queuePendingAttachments: vi.fn(),
+  queueScreenChip: vi.fn(),
+  queueCanvasDoc: vi.fn(),
+}));
+vi.mock('../../costs/tracker.js', () => ({ recordCost: vi.fn() }));
+vi.mock('../../memory/embeddings.js', () => ({ queueEmbedding: vi.fn() }));
+vi.mock('../../services/imessage-bridge.js', () => ({
+  isAwaitingIMResponse: () => false,
+  clearIMResponseFlag: vi.fn(),
+ 
+  getPendingIMSenderRaw: () => null,
+  parseSafeSenders: () => [],
+  stripSystemTags: (s: string) => s,
+  sendIMessageWithAttachment: vi.fn(),
+  addressesMatch: (a: string, b: string) => a === b,
+  getInboundSenderFor: () => null,
+  sendAlert: vi.fn(),
+}));
+vi.mock('../../memory/compaction.js', async () => {
+  const actual = await vi.importActual<typeof import('../../memory/compaction.js')>('../../memory/compaction.js');
+  return {
+    ...actual,
+    checkAndCompact: () => Promise.resolve({ leafCreated: 0, tokensReclaimed: 0 }),
+    estimateAssembledTokens: () => ({
+      total: 1000, summaryTokens: 0, freshTailTokens: 1000, briefTokens: 0, freshTailCount: 1, summaryCount: 0,
+    }),
+  };
+});
+vi.mock('../../config/platform.js', () => ({
+  clearPlatformConfigCache: vi.fn(),
+  getOwnerName: () => 'TestOwner',
+  getPrimaryAgentId: () => 'primary',
+  getPrimaryAgentName: () => 'Primary',
+  getPMAgentId: () => 'pm',
+  getPMAgentName: () => 'PM',
+  getTrainerAgentId: () => 'trainer',
+  getTrainerAgentName: () => 'Trainer',
+  isSetupCompleted: () => true,
+  setPlatformConfig: vi.fn(),
+  isPrimaryAgent: (id: string) => id === 'primary',
+  isPMAgent: (id: string) => id === 'pm',
+  isTrainerAgent: (id: string) => id === 'trainer',
+  getHealerAgentId: () => 'healer',
+  getHealerAgentName: () => 'Healer',
+  isHealerAgent: (id: string) => id === 'healer',
+  getDreamerAgentId: () => 'dreamer',
+  getDreamerAgentName: () => 'Dreamer',
+  isDreamerAgent: (id: string) => id === 'dreamer',
+  HOUSEHOLD_AGENT_IDS_KEY: 'household_agent_ids',
+  getHouseholdAgentIds: () => [],
+  isPermanentAgent: (id: string) => id === 'primary' || id === 'dreamer',
+  isSystemServiceAgent: () => false,
+  getSystemServiceAgentIds: () => [],
+  getDashboardHiddenAgentIds: () => new Set<string>(),
+  isDashboardHiddenAgent: () => false,
+}));
+vi.mock('../../agent/spawner.js', () => ({ checkTimeouts: vi.fn() }));
+vi.mock('../../healer/injury-recovery.js', () => ({
+  onAgentInjured: vi.fn(), onAgentRecovered: vi.fn(), rehydrateInjuredAgents: vi.fn(),
+}));
+vi.mock('../../vault/maintenance.js', () => ({
+  isContextOverflowError: () => false,
+  recoverDreamerFromContextOverflow: async () => false,
+}));
+vi.mock('../../services/capabilities.js', () => ({
+  removeCapability: vi.fn(),
+  getModelCapabilities: () => ['tools'],
+}));
+vi.mock('../../services/presence.js', () => ({
+  getPresence: () => 'present',
+  maybeForwardToImessage: vi.fn(),
+  isImessageConfigured: () => false,
+  isImessageEnabled: () => false,
+  setPresence: vi.fn(),
+}));
+vi.mock('../../router/scorer.js', () => ({
+  scoreQuery: () => ({ tier: 'standard', scores: [], rawScore: 0, confidence: 0.5, latencyMs: 0 }),
+}));
+vi.mock('../../router/selector.js', () => ({
+  selectModel: vi.fn(), logRouterDecision: vi.fn(), getSystemModel: () => null,
+}));
+vi.mock('../../logger.js', () => ({
+  createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: (...a: unknown[]) => loggerErrorSpy(...a) }),
+  setLogLevel: vi.fn(),
+  setLogBroadcast: vi.fn(),
+  readLogEntries: () => [],
+}));
+
+import { runV2Turn } from '../../agent/v2/loop.js';
+import { runMigrations } from '../../db/migrations.js';
+import { insertMessage } from '../../memory/message-store.js';
+import { stoppedAgents, pendingWakeups } from '../../agent/shared-state.js';
+
+const AGENT = 'primary';
+const ASK = 'Please read the five riddle pages and tell me the prize word.';
+const LATER = 'How is it going over there?';
+const LABEL = '(the message this work is answering)';
+
+let image: Buffer | null = null;
+function freshWorld(): void {
+  if (!image) { const s = new Database(':memory:'); mockDb.current = s; runMigrations(); image = s.serialize(); s.close(); }
+  mockDb.current?.close();
+  const db = new Database(image);
+  db.pragma('foreign_keys = ON');
+  mockDb.current = db;
+  db.prepare("INSERT INTO providers (id, name, type, auth_type) VALUES ('p', 'P', 'anthropic', 'api_key')").run();
+  db.prepare(`INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, is_enabled)
+              VALUES ('test-model', 'p', 'M', 'm-1', '["tools"]', 200000, 1)`).run();
+  db.prepare("INSERT INTO agents (id, name, model_id, status, config, classification) VALUES (?, 'Primary', 'test-model', 'idle', '{}', 'sensei')").run(AGENT);
+  db.prepare("INSERT INTO conversations (id, agent_id, channel, provider, counterparty_id, created_at) VALUES ('conv-dash', ?, 'dashboard', NULL, 'owner', datetime('now'))").run(AGENT);
+  callModelSpy.mockReset();
+  stoppedAgents.clear();
+  pendingWakeups.clear();
+}
+afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
+
+const ownerSays = (id: string, content: string): void => insertMessage({
+  id, agentId: AGENT, role: 'user', content, channel: 'dashboard', senderId: 'owner', conversationId: 'conv-dash',
+  inboundMeta: JSON.stringify({ channel: 'dashboard', relation: 'owner' }),
+});
+
+type Call = { systemPrompt: string; messages: Array<{ role: string; content: unknown }> };
+/** One job turn of five reads; when `arrive`, the owner writes again while the second call is out. */
+async function jobTurn(arrive: boolean): Promise<Call[]> {
+  freshWorld();
+  ownerSays('ask-1', ASK);
+  let i = 0;
+  callModelSpy.mockImplementation(async () => {
+    i++;
+    if (i === 2 && arrive) ownerSays('ask-2', LATER);
+    const toolCalls = i <= 5 ? [{ id: `rd-${i}`, name: 'file_read', arguments: { path: `/riddles/page-${i}.txt` } }] : [];
+    return { content: i <= 5 ? '' : 'The prize word is lantern.', toolCalls, inputTokens: 100, outputTokens: 5, stopReason: toolCalls.length ? 'tool_use' : 'end_turn' };
+  });
+  await runV2Turn(AGENT);
+  return callModelSpy.mock.calls.map((c) => c[0] as Call);
+}
+/** The system prompt and the history ahead of the turn's first tool row. */
+const prefix = (c: Call): string => {
+  const at = c.messages.findIndex((m) => JSON.stringify(m.content).includes('page /riddles/page-1'));
+  return JSON.stringify([c.systemPrompt, c.messages.slice(0, at)]);
+};
+
+describe('a message that arrives mid-turn waits for its own turn', () => {
+  it('the first message stays the one answered; the later one is quoted, never served; the prefix does not move', async () => {
+    const quiet = await jobTurn(false);
+    const busy = await jobTurn(true);
+    expect(busy.length).toBe(6);
+    for (const c of busy.slice(2)) {
+      const served = c.messages.filter((m) => JSON.stringify(m.content).includes(LABEL));
+      expect(served.every((m) => JSON.stringify(m.content).includes(ASK)), 'only the first message may be served').toBe(true);
+      const later = c.messages.filter((m) => JSON.stringify(m.content).includes(LATER));
+      expect(later.every((m) => JSON.stringify(m.content).includes('Do NOT answer it in this turn')), 'the later one only as the quote').toBe(true);
+    }
+    expect(busy.slice(2).some((c) => JSON.stringify(c.messages).includes(LATER)), 'the quote is given').toBe(true);
+    expect(prefix(busy[2]), 'nothing moves ahead of the history').toBe(prefix(busy[1]));
+    expect(busy[2].systemPrompt).toBe(quiet[2].systemPrompt);
+  });
+});
