@@ -77,7 +77,7 @@ const PATTERNS: Array<[RegExp, Replacer]> = [
   [/(\d+(?:\.\d+)?)\s*×\s*(\d+(?:\.\d+)?)/g, '$1 times $2'],
   [/(\d+(?:\.\d+)?)\s*÷\s*(\d+(?:\.\d+)?)/g, '$1 divided by $2'],
 
-  // Year pairs and 1-3 digit pairs; lookarounds keep phone numbers ("555-555-1234") intact. En-dash accepted.
+  // Year pairs and 1-3 digit pairs; lookarounds keep phone numbers ("555-010-0125") intact. En-dash accepted.
   [/\b((?:19|20)\d{2})\s*[-–]\s*((?:19|20)\d{2})\b(?!-\d)/g, '$1 to $2'],
   [/(?<!\d-)\b(\d{1,3})\s*[-–]\s*(\d{1,3})\b(?!-\d)/g, '$1 to $2'],
 

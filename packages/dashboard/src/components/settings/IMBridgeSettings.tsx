@@ -441,7 +441,7 @@ export const IMBridgeSettings = ({ onLoaded, onSaved, onDirtyChange, saveLabel =
                   type="text"
                   value={newAddress}
                   onChange={(e) => setNewAddress(e.target.value)}
-                  placeholder="+15551234567 or user@example.com"
+                  placeholder="+15550100110 or user@example.com"
                   autoFocus
                   className="glass-input w-full font-mono text-sm"
                 />

@@ -226,7 +226,7 @@ function splitOnRepeatedScheme(url: string): { primary: string; rest: string } {
   return { primary: url.slice(0, secondIdx), rest: url.slice(secondIdx) };
 }
 
-// A clickable URL anchor: trailing junk splits off so "see https://x.com." links to the
+// A clickable URL anchor: trailing junk splits off so "see https://example.com." links to the
 // URL and shows the period as text; a doubled URL renders first as anchor, rest as plain text.
 function renderUrl(url: string, key: number): React.ReactNode[] {
   const { primary, rest } = splitOnRepeatedScheme(url);
@@ -272,7 +272,7 @@ function renderMarkdownLink(text: string, url: string, key: number): React.React
 }
 
 // Emphasis, markdown links, angle links, and bare URLs. URLs win ties with bold/italic, and
-// bold/italic content is processed recursively, so `**https://x.com**` stays clickable inside.
+// bold/italic content is processed recursively, so `**https://example.com**` stays clickable inside.
 // A credential placeholder is a SUBSTITUTION, not a formatting token, so it splits out BEFORE
 // the formatting pass: no formatting rule can reinterpret part of the span, and the decision
 // of what IS a placeholder stays in one pure, suite-driven function, not another regex here.
