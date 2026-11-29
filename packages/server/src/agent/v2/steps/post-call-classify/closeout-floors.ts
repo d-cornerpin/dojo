@@ -82,11 +82,12 @@ export function runCloseoutFloors(
   let owedMemo: string[] | null = null;
   const owed = (): string[] => (owedMemo ??= tasksOwingADelivery(agentId, state.turnStartMs, jobTaskOf(agentId, db)?.id ?? null));
   // Redundant closeout: a short line is held only when the delivery receipt shows this turn already gave
-  // this person its answer; the length cap keeps a substantive second answer from ever being held.
+  // this person its answer (a send that missed a file did not); the length cap keeps a second answer from being held.
   if (
     persistedContent &&
     persistedContent.trim().length <= REDUNDANT_CLOSEOUT_MAX_CHARS &&
     result.toolCalls.length === 0 &&
+    !state.toolResults.some((r) => r.missedFile) &&
     turnDeliveredToPerson(agentId, turnNumber, turnCtx.root?.conversationId ?? null)
   ) {
     const held = holdAndSteer(state, { agentId, messageId, turnNumber, sc, db }, {

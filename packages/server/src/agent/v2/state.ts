@@ -32,6 +32,7 @@ export interface ToolResultRecord {
   name: string;
   content: string;
   isError: boolean;
+  missedFile?: true;
   contentBlocks?: Array<{ type: string; [key: string]: unknown }>;
   arguments?: Record<string, unknown>;   // the producing call's arguments, for the turn-ending floors
 }
