@@ -21,7 +21,6 @@ import { inboundIsWork, deliverableJudged } from '../v2/classifiers/inbound-rout
 import { askReplyClaims, replyClaim, type ReplyClaim } from '../v2/reply-claims.js';
 import { settleFiller } from '../../memory/shape-judgment.js';
 import { beginFillerPass, isFiller, setFillerVerdicts } from '../../vault/filler.js';
-import { keepOnlyIfChecked } from '../../memory/summary-check.js';
 import { isObligationNote } from '../../work/obligation-memory.js';
 import { declaredDeliverableShape } from '../../work/deliverable-declaration.js';
 import { installDecisionModel, scriptDecisions, yes } from './decision-fake.js';
@@ -54,12 +53,6 @@ async function fillerSaid(): Promise<boolean> {
   return isFiller('sure');
 }
 
-async function summaryRewritten(): Promise<boolean> {
-  const rewrite = vi.fn(async () => ({ ok: true as const, text: 'The owner asked for a budget.' }));
-  await keepOnlyIfChecked({ ok: true, text: 'A budget is still owed.' }, agent(), 'writer-x', rewrite);
-  return rewrite.mock.calls.length > 0;
-}
-
 const declared = async (): Promise<boolean> =>
   (await declaredDeliverableShape({ title: 'Morning update', description: 'Every day at 7am, text me what is on today.', hasSchedule: true, agentId: agent() })) !== null;
 
@@ -71,7 +64,6 @@ const QUESTIONS: Array<{ name: string; run: () => Promise<boolean | undefined>; 
   { name: 'filler', run: fillerSaid, cases: [[0.6, true], [0.45, false]], none: true },
   { name: 'obligation', run: () => isObligationNote(agent(), 'Need to return the drill.'), cases: [[0.8, true], [0.2, false]], none: false },
   { name: 'owes_a_message', run: declared, cases: [[0.45, true], [0.35, false]], none: true },
-  { name: 'stated_current', run: summaryRewritten, cases: [[0.6, true], [0.4, false]], none: false },
   { name: 'claims_sent_to_third_party', run: () => replyClaimSaid('claims_sent_to_third_party'), cases: [[0.6, true], [0.4, false]], none: undefined },
   { name: 'only_promises_to_start', run: () => replyClaimSaid('only_promises_to_start'), cases: [[0.6, true], [0.4, false]], none: undefined },
   { name: 'standing_promise', run: () => replyClaimSaid('standing_promise'), cases: [[0.8, true], [0.2, false]], none: undefined },
@@ -126,7 +118,7 @@ describe('every other question is its rule', () => {
   it('a question the owner did not put on the model never dials it, even with the model installed', async () => {
     installDecisionModel(db());
     const calls = scriptDecisions(() => yes(0.97));
-    for (const q of ['inbound_routing/simple_chat', 'inbound_routing/multi_step', 'reply_claims/claims_saved', 'provider_error/error_class', 'summary_check/invented']) {
+    for (const q of ['inbound_routing/simple_chat', 'inbound_routing/multi_step', 'reply_claims/claims_saved', 'provider_error/error_class', 'summary_check/stated_current']) {
       expect(await judgment(q, { state: { message: 'x' }, questions: { asked: { type: 'noul', instructions: 'x?' } } }), q).toBeNull();
     }
     expect(calls).toHaveLength(0);

@@ -24,10 +24,6 @@ vi.mock('../../db/connection.js', () => ({
   getDbPath: () => ':memory:',
 }));
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {} }));
-vi.mock('../summary-check.js', () => ({
-  writeThenCheck: (p: unknown, write: (p: unknown) => unknown) => write(p),
-  rewriteInstruction: () => '',
-}));
 // The small writer's free-memory gate (not this file's subject) reads the machine's Ollama: free memory is plenty here.
 vi.mock('../../agent/local-model-fit.js', async (orig) => ({ ...(await orig<object>()), freeWriterWindowTokens: async () => Number.MAX_SAFE_INTEGER }));
 
