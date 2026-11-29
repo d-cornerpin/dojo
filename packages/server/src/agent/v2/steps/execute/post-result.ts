@@ -99,9 +99,10 @@ export async function recordToolResultEffects(
     // Also whether it hit this turn's counterparty: a relay to a third party must not swallow the reply.
     if (tc.name === 'imessage_send') {
       const cpRecip = counterparty.kind === 'user' && counterparty.channel === 'imessage' ? counterparty.senderId : null;
-      // An omitted recipient defaults to the inbound sender, so it counts as counterparty-bound.
+      // An omitted recipient defaults to the inbound sender, so it counts as counterparty-bound. A send that missed a
+      // file has not fully answered them, so the closing reply still goes to them.
       const imArgRecip = tc.arguments?.to ?? tc.arguments?.recipient ?? tc.arguments?.handle;
-      const toCp = cpRecip == null || imArgRecip == null || String(imArgRecip).trim() === '' || recipientIdsMatch(imArgRecip, cpRecip);
+      const toCp = !toolResult.missedFile && (cpRecip == null || imArgRecip == null || String(imArgRecip).trim() === '' || recipientIdsMatch(imArgRecip, cpRecip));
       state = advance(state, {
         explicitSendThisTurn: { ...state.explicitSendThisTurn, imessage: true },
         repliedToCounterpartyThisTurn: { ...state.repliedToCounterpartyThisTurn, imessage: state.repliedToCounterpartyThisTurn.imessage || toCp },

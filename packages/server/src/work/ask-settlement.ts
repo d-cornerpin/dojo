@@ -505,7 +505,7 @@ export function settleAsk(workId: string, ctx: SettlementContext): AskSettlement
   // the receipt it undoes, then the ordinary hold. The `done` event stays in the history.
   if (ask.state === 'done' && (ctx.at === 'finalize' || ctx.at === 'boot') && joinOutstanding(ask)) {
     // `evidenceRef` names the undone delivery for the audit; `clearResultDelivery` drops the column, which
-    // is current state: a handed-back row is settled on nothing (`owedSendObligations` needs it NULL).
+    // is current state: a handed-back row is settled on nothing.
     const undo = transition(workId, {
       to: 'open', by: 'engine', actorId: 'ask-settlement', expectedState: 'done',
       evidenceRef: ask.result_delivery_id ?? undefined,

@@ -15,6 +15,8 @@ export interface ToolHandlerOutcome {
   content: string;
   isError: boolean;
   errorCode?: ToolErrorCode;
+  /** A send whose words went but a file did not: it has not fully answered the person. */
+  missedFile?: true;
 }
 
 export type ToolHandler = (ctx: ToolHandlerContext) => Promise<ToolHandlerOutcome>;

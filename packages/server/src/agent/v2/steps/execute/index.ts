@@ -35,6 +35,7 @@ export interface PendingToolResult {
   name: string;
   content: string;
   isError: boolean;
+  missedFile?: true;
   contentBlocks?: Array<{ type: string; [key: string]: unknown }>;
   keptWhole?: string;   // the whole result when `content` is its pointer; the recorder keeps it
 }

@@ -3,7 +3,6 @@
 // no filesystem, so their own module. The category label is NOT changed: `tools/categories.ts`
 // still files them under "File & System", a string on the wire in the tool index, so touching it
 // would move the cache prefix. Module boundary, not a re-categorisation.
-// Byte-faithful, including the scheduler's `note` dependency and the full parse-failure format list.
 // ════════════════════════════════════════════════════════════════════════════
 
 import { parseFlexibleTime, formatTimeForAgent } from '../../../services/format-time.js';
@@ -20,12 +19,6 @@ export const clockHandlers: ToolHandlerMap = {
     const offsetSign = offsetMin <= 0 ? '+' : '-';
     const absMin = Math.abs(offsetMin);
     const offsetStr = `${offsetSign}${String(Math.floor(absMin / 60)).padStart(2, '0')}:${String(absMin % 60).padStart(2, '0')}`;
-    const offsetHours = Math.abs(offsetMin / 60);
-    const conversionHint = offsetMin > 0
-      ? `To convert local to UTC: add ${offsetHours} hours`
-      : offsetMin < 0
-        ? `To convert local to UTC: subtract ${offsetHours} hours`
-        : 'Local time is UTC';
 
     return {
       content: JSON.stringify({
@@ -33,8 +26,7 @@ export const clockHandlers: ToolHandlerMap = {
         local: localStr,
         timezone: tz,
         utc_offset: offsetStr,
-        conversion: conversionHint,
-        note: 'ALWAYS use the utc value when setting scheduled_start on tasks. All scheduling is UTC.',
+        note: 'Give a schedule or reminder time on the Mac\'s clock (the local time here), with no zone, "YYYY-MM-DDThh:mm"; the engine converts it.',
       }),
       isError: false,
     };

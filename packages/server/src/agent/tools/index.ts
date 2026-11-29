@@ -142,6 +142,7 @@ async function executeToolInner(agentId: string, toolCall: ToolCall): Promise<To
   let isError = false;
   // The guard branches assign and `break`, so this holds "the platform refused" until the return.
   let errorCode: ToolErrorCode | undefined;
+  let missedFile: true | undefined;
 
   // Unknown-arg detection: without it a dropped arg is silent and the agent believes it took effect.
   let unknownArgsWarning: string | null = null;
@@ -253,6 +254,7 @@ async function executeToolInner(agentId: string, toolCall: ToolCall): Promise<To
         content = outcome.content;
         isError = outcome.isError;
         if (outcome.errorCode) errorCode = outcome.errorCode;
+        missedFile = outcome.missedFile;
       }
     } else {
       // The SAME classified truth as the load_tool_docs path: `unknown`, or `exists_not_allowed`.
@@ -289,6 +291,7 @@ async function executeToolInner(agentId: string, toolCall: ToolCall): Promise<To
     content,
     isError,
     ...(isError && errorCode ? { errorCode } : {}),
+    ...(missedFile ? { missedFile } : {}),
     ...(keptWhole !== undefined ? { keptWhole } : {}),
   };
 }

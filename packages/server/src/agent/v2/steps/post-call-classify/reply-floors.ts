@@ -8,7 +8,7 @@ import { steerFired, steerPriority, type SteerFloorId } from '../../steer-queue.
 import { channelLabel, findRecentDeliveriesKeyed, relativeTimeAgo } from '../../outbound-ledger.js';
 import { isNearDuplicateText } from '../../classifiers/loop.js';
 import { detectDeliveryDenial } from '../../classifiers/grounding.js';
-import { claimedDeliverySteer, decideClaimedDelivery } from '../../claimed-delivery.js';
+import { claimedSendSteer, decideClaimedSend } from '../../claimed-delivery.js';
 import { decideRefusedDelivery, refusedDeliverySteer } from '../../refused-delivery.js';
 import { decideUncommittedPromise, openedBoardWorkSince, uncommittedPromiseSteer } from '../../recorded-commitment.js';
 import { askReplyClaims, replyClaim } from '../../reply-claims.js';
@@ -42,39 +42,24 @@ export interface TruthGuard {
 }
 
 const TRUTH_GUARD_SET: TruthGuard[] = [
-  // Claimed delivery to a named third party. The prose only narrows which party; the firing is a ledger
-  // row (an owed obligation with no delivery, or a contradicting outcome). One steer per row.
+  // A claimed send with no send for this request: the decision model's verdict plus the ledger. One steer per row.
   {
     floor: 'ungrounded-claim',
     gate: () => true,
-    decide: (state, ctx, reply) => {
-      const { agentId, counterparty, turnNumber } = ctx;
-      const claim = decideClaimedDelivery({
-        agentId,
-        turnNumber,
-        responseText: reply,
+    decide: (state, ctx) => {
+      const { agentId, counterparty, turnNumber, turnCtx } = ctx;
+      const claim = decideClaimedSend({
+        agentId, turnNumber,
+        claimsSend: replyClaim(ctx, 'claims_sent_to_third_party'),
         // Cumulative tool activity (state.toolCalls is empty here); a send the tool refused is not a delivery.
-        toolCallsThisTurn: state.toolResults
-          .filter((r) => !r.isError)
-          .map((r) => ({ name: r.name })),
-        counterpartyName: counterparty.name,
-        // A real send within 24h grounds the claim, so the floor never forces a duplicate send.
-        hasDeliveryReceipt: (recipient) => findRecentDeliveriesKeyed(agentId, recipient, 24).length > 0,
-        claimInText: (said) => replyClaim(ctx, 'claims_sent_to_third_party') ?? said,
+        toolCallsThisTurn: state.toolResults.filter((r) => !r.isError),
+        counterpartyId: counterparty.kind === 'user' ? counterparty.senderId : null,
+        request: turnCtx.root?.kind === 'ask' ? turnCtx.root.id : null,
+        turnStartedMs: tsToMs(ctx.turnStartedAt) ?? Date.now(),
       });
-      if (!claim.fires && claim.recipient) {
-        logger.info('v2 claimed-delivery floor stood down; the ledger answered', {
-          agentId, recipient: claim.recipient, reason: claim.reason,
-        }, agentId);
-      }
-      // The latch is read here, not in `gate`: it is row-keyed, and the stand-down log above must
-      // still fire on a turn whose row was already steered about.
-      if (!claim.fires || steerFired(state.steerQueue, 'ungrounded-claim', claim.latchKey)) return null;
-      logger.info('v2 claimed-delivery floor fired on a LEDGER row, re-entering', {
-        agentId, recipient: claim.recipient, basis: claim.basis,
-        obligationId: claim.obligation?.id ?? null, failedDeliveryId: claim.failedDeliveryId,
-      }, agentId);
-      return { content: claimedDeliverySteer(claim), key: claim.latchKey };
+      if (!claim || steerFired(state.steerQueue, 'ungrounded-claim', claim.latchKey)) return null;
+      logger.info('v2 claimed-send floor fired, re-entering', { agentId, latchKey: claim.latchKey }, agentId);
+      return { content: claimedSendSteer(claim), key: claim.latchKey };
     },
   },
 
