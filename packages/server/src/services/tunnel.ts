@@ -23,7 +23,8 @@ let restartAttempted = false;
 // A named tunnel that exits non-zero is started again after each of these waits, counted from each start asked for.
 const NAMED_RETRY_MS = [2_000, 10_000, 30_000, 60_000, 120_000];
 let namedRetries = 0;
-// Bumped by every stopTunnel; a delayed restart compares against it so a stopped tunnel is not restarted.
+// Bumped by every stop, start and change of tunnel settings; a delayed restart compares against it, so it never
+// starts a tunnel the person has since stopped, switched or set up again.
 let intentionalStopGeneration = 0;
 
 // The in-process `tunnelProcess` only knows a cloudflared this process spawned. These two files under
@@ -321,6 +322,7 @@ export function getNamedTunnelUrl(): string | null {
 }
 
 export function setNamedTunnelUrl(url: string | null): void {
+  intentionalStopGeneration++;
   if (!url || !url.trim()) {
     try { getDb().prepare("DELETE FROM config WHERE key = 'tunnel_named_url'").run(); } catch { /* ignore */ }
     return;
@@ -348,6 +350,7 @@ export function getTunnelStatus(): TunnelStatus {
 }
 
 export function startTunnel(mode?: TunnelMode, port?: number): { ok: boolean; error?: string } {
+  intentionalStopGeneration++;
   if (tunnelProcess) {
     return { ok: false, error: 'Tunnel already running' };
   }
@@ -571,7 +574,6 @@ function startNamedTunnel(): { ok: boolean; error?: string } {
 }
 
 export function stopTunnel(): void {
-  // Invalidates any delayed restart, even when a crash already nulled the child handle.
   intentionalStopGeneration++;
   if (tunnelProcess) {
     const proc = tunnelProcess;
@@ -619,6 +621,7 @@ export function disableTunnel(): void {
 }
 
 export function setTunnelToken(token: string): void {
+  intentionalStopGeneration++;
   setProviderCredential('cloudflare_tunnel', token, 'api_key');
 }
 
