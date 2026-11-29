@@ -410,14 +410,14 @@ export function readPersistedRow(id: string): PersistedSnapshot | null {
 
 // UPDATEs and DELETEs against `messages`: this file's whole list.
 
-/** Adds files to the assistant row holding tool call `callId`, so the chat shows them under that call. */
-export function attachToCallRow(agentId: string, callId: string, files: readonly object[]): { id: string; lane: Lane; attachments: unknown[] } | null {
+/** Adds files (built only once the row is found) to the assistant row holding tool call `callId`. */
+export function attachToCallRow(agentId: string, callId: string, files: () => readonly object[]): { id: string; lane: Lane; attachments: unknown[] } | null {
   const db = getDb();
   const row = db.prepare(`SELECT id, lane, attachments FROM messages
     WHERE agent_id = ? AND role = 'assistant' AND instr(content, ?) > 0 ORDER BY rowid DESC LIMIT 1`)
     .get(agentId, `"id":${JSON.stringify(callId)}`) as { id: string; lane: Lane; attachments: string | null } | undefined;
   if (!row) return null;
-  const attachments = [...(row.attachments ? (JSON.parse(row.attachments) as unknown[]) : []), ...files];
+  const attachments = [...(row.attachments ? (JSON.parse(row.attachments) as unknown[]) : []), ...files()];
   db.prepare('UPDATE messages SET attachments = ? WHERE id = ?').run(JSON.stringify(attachments), row.id);
   return { id: row.id, lane: row.lane, attachments };
 }
