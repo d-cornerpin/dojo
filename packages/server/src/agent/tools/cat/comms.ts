@@ -33,14 +33,73 @@ import { parseSafeSenders, reloadApprovedSenders, getSafeSenders, getIMBridgeSta
 import { iMessageListHasHumanOwner } from '../../../services/imessage-owner-gate.js';
 import { sanitizeForIMessage } from '../../../services/imessage-sanitize.js';
 import { getSmsReachability, describeSmsRecipients } from '../../../services/capability-registry.js';
-import { queuePendingAttachments, queueLinkArtifact } from '../../pending-attachments.js';
+import { queuePendingAttachments, queueLinkArtifact, type PendingAttachment } from '../../pending-attachments.js';
 import { syncSafeSenderToContacts } from '../../../contacts/from-safe-senders.js';
 import type { ToolHandlerMap } from '../handler.js';
 import { homeDir } from '../../../home.js';
 import { userWords, currentAddress } from '../../v2/turn-address.js';
 import { ownerAskedInThisTurn } from '../../../work/row-authority.js';
+import { attachToCallRow } from '../../../memory/message-store.js';
+import { ownOutputBroadcast } from '../../interagent-broadcast.js';
+import { broadcast } from '../../../gateway/ws.js';
+import { createLogger } from '../../../logger.js';
+
+const logger = createLogger('comms');
 
 const ADD_SENDER_NEEDS_OWNER = 'Adding someone to the approved list needs the owner to ask for it in his own message. Ask him, and do it when he says so.';
+
+const guessMime = (filename: string): string => {
+  const ext = path.extname(filename).toLowerCase();
+  if (ext === '.png') return 'image/png';
+  if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg';
+  if (ext === '.gif') return 'image/gif';
+  if (ext === '.webp') return 'image/webp';
+  if (ext === '.pdf') return 'application/pdf';
+  if (['.txt', '.md', '.csv', '.json', '.xml', '.html', '.js', '.ts', '.py', '.sh', '.yaml', '.yml'].includes(ext)) return 'text/plain';
+  if (ext === '.docx') return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  if (ext === '.xlsx') return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  if (ext === '.pptx') return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+  return 'application/octet-stream';
+};
+const categorize = (mimeType: string, filename: string): 'image' | 'pdf' | 'text' | 'office' | 'audio' | 'video' | 'unknown' => {
+  if (['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(mimeType)) return 'image';
+  if (mimeType === 'application/pdf') return 'pdf';
+  if (mimeType.startsWith('audio/')) return 'audio';
+  if (mimeType.startsWith('video/')) return 'video';
+  const ext = path.extname(filename).toLowerCase();
+  if (['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.opus', '.flac', '.webm'].includes(ext)) return 'audio';
+  if (['.mp4', '.mov', '.mkv', '.avi'].includes(ext)) return 'video';
+  if (['.txt', '.md', '.csv', '.json', '.xml', '.html', '.js', '.ts', '.py', '.sh', '.yaml', '.yml'].includes(ext)) return 'text';
+  if (['.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx'].includes(ext)) return 'office';
+  if (mimeType.startsWith('text/')) return 'text';
+  return 'unknown';
+};
+
+/** A file as a chat attachment, cloned into the agent's uploads unless already there so the chat's file route serves it. */
+function intoUploads(agentId: string, srcPath: string, size: number): PendingAttachment {
+  const uploadsDir = path.join(homeDir(), '.dojo', 'uploads', agentId);
+  effectFs.mkdirSync(uploadsDir, { recursive: true });
+  const fileId = uuidv4();
+  const filename = path.basename(srcPath);
+  let destPath = srcPath;
+  if (path.dirname(path.resolve(srcPath)) !== path.resolve(uploadsDir)) {
+    // The id in the name keeps two same-named files apart.
+    destPath = path.join(uploadsDir, `${fileId}_${filename.replace(/[^a-zA-Z0-9._-]/g, '_')}`);
+    effectFs.copyFileSync(srcPath, destPath);
+  }
+  const mimeType = guessMime(filename);
+  return { fileId, filename, mimeType, size, path: destPath, category: categorize(mimeType, filename) };
+}
+
+/** Shows the files a send really delivered under that send in the chat; a failure here never undoes the send. */
+function showSentFiles(agentId: string, callId: string, files: string[]): void {
+  try {
+    const row = attachToCallRow(agentId, callId, () => files.map((p) => intoUploads(agentId, p, effectFs.statSync(p).size)));
+    if (row) broadcast(ownOutputBroadcast({ interAgentTurn: row.lane === 'a2a', agentId, agentName: null, id: row.id, role: 'assistant', content: '', createdAt: new Date().toISOString(), attachments: row.attachments as PendingAttachment[] }));
+  } catch (err) {
+    logger.warn('the sent files were not added to the chat', { agentId, error: err instanceof Error ? err.message : String(err) }, agentId);
+  }
+}
 
 export const commsHandlers: ToolHandlerMap = {
   async "share_file"({ agentId, args }) {
@@ -103,37 +162,7 @@ export const commsHandlers: ToolHandlerMap = {
       return { content, isError };
     }
 
-    const uploadsDir = path.join(homeDir(), '.dojo', 'uploads', agentId);
-    try { effectFs.mkdirSync(uploadsDir, { recursive: true }); } catch { /* best effort */ }
-
-    const guessMime = (filename: string): string => {
-      const ext = path.extname(filename).toLowerCase();
-      if (ext === '.png') return 'image/png';
-      if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg';
-      if (ext === '.gif') return 'image/gif';
-      if (ext === '.webp') return 'image/webp';
-      if (ext === '.pdf') return 'application/pdf';
-      if (['.txt', '.md', '.csv', '.json', '.xml', '.html', '.js', '.ts', '.py', '.sh', '.yaml', '.yml'].includes(ext)) return 'text/plain';
-      if (ext === '.docx') return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-      if (ext === '.xlsx') return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-      if (ext === '.pptx') return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
-      return 'application/octet-stream';
-    };
-    const categorize = (mimeType: string, filename: string): 'image' | 'pdf' | 'text' | 'office' | 'audio' | 'video' | 'unknown' => {
-      if (['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(mimeType)) return 'image';
-      if (mimeType === 'application/pdf') return 'pdf';
-      if (mimeType.startsWith('audio/')) return 'audio';
-      if (mimeType.startsWith('video/')) return 'video';
-      const ext = path.extname(filename).toLowerCase();
-      if (['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.opus', '.flac', '.webm'].includes(ext)) return 'audio';
-      if (['.mp4', '.mov', '.mkv', '.avi'].includes(ext)) return 'video';
-      if (['.txt', '.md', '.csv', '.json', '.xml', '.html', '.js', '.ts', '.py', '.sh', '.yaml', '.yml'].includes(ext)) return 'text';
-      if (['.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx'].includes(ext)) return 'office';
-      if (mimeType.startsWith('text/')) return 'text';
-      return 'unknown';
-    };
-
-    const attachments: Array<{ fileId: string; filename: string; mimeType: string; size: number; path: string; category: 'image' | 'pdf' | 'text' | 'office' | 'audio' | 'video' | 'unknown' }> = [];
+    const attachments: PendingAttachment[] = [];
     for (const srcPath of filePaths) {
       try {
         if (!effectFs.existsSync(srcPath)) {
@@ -159,24 +188,7 @@ export const commsHandlers: ToolHandlerMap = {
           break;
         }
 
-        // Use the source directly if it is already in this agent's uploads dir; else
-        // copy it in so the dashboard /api/upload/file/<agentId>/<name> route serves it.
-        let destPath = srcPath;
-        if (path.dirname(path.resolve(srcPath)) !== path.resolve(uploadsDir)) {
-          const safeFilename = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
-          const storedName = `${Date.now()}_${safeFilename}`;
-          destPath = path.join(uploadsDir, storedName);
-          effectFs.copyFileSync(srcPath, destPath);
-        }
-
-        attachments.push({
-          fileId: uuidv4(),
-          filename,
-          mimeType,
-          size: stat.size,
-          path: destPath,
-          category,
-        });
+        attachments.push(intoUploads(agentId, srcPath, stat.size));
       } catch (err) {
         content = `Error processing ${srcPath}: ${err instanceof Error ? err.message : String(err)}`;
         isError = true;
@@ -380,7 +392,7 @@ export const commsHandlers: ToolHandlerMap = {
     return { content, isError };
   },
 
-  async "imessage_send"({ agentId, args }) {
+  async "imessage_send"({ agentId, args, callId }) {
     let content = '';
     let isError = false;
     let recipient = args.recipient as string | undefined;
@@ -565,6 +577,7 @@ export const commsHandlers: ToolHandlerMap = {
     // iMessage is unverifiable (no provider id exists): write a tier-3 exit-code receipt
     // so nothing pretends delivery was confirmed. skipAudit: the rich audit row above is it.
     writeToolReceipt({ agentId, tool: 'imessage_send', tier: 3, verified: false, basis: 'exit-code', recipient, sentText: message, detail: { textSent: result.textSent, attachmentsSent: result.sentFiles.length }, skipAudit: true });
+    if (result.sentFiles.length > 0) showSentFiles(agentId, callId, result.sentFiles);
     content = `iMessage sent to ${recipientLabel}${attachSummary}.`;
     return { content, isError };
   },
