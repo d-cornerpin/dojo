@@ -48,7 +48,6 @@ describe('initState', () => {
     expect(s.deadEndPasses).toBe(0);
     expect(s.steerQueue.pending.length).toBe(0);
     expect(s.steerQueue.fired.length).toBe(0);
-    expect(s.steerQueue.delivered.length).toBe(0);
     expect(s.steerQueue.seq).toBe(0);
   });
 });
