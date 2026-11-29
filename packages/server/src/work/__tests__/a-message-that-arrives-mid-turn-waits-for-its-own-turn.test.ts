@@ -231,3 +231,43 @@ describe('a message that arrives mid-turn waits for its own turn', () => {
     });
   }
 });
+
+const askOf = (id: string): string => (mockDb.current!.prepare("SELECT state FROM work WHERE kind = 'ask' AND root_id = ?").get(id) as { state: string }).state;
+const markerOf = (c: Call): string => JSON.stringify(c.messages.find((m) => JSON.stringify(m.content).includes('end of recorded history'))?.content);
+
+describe('its own turn answers it, whatever line reached the person meanwhile', () => {
+  // The job runs past the start-line mark; the owner asks after its first step; its next answer rides a tool call.
+  for (const startLine of ['On it.', 'Good progress, 2 of 5 riddles open so far.']) {
+    it(`after the start line "${startLine}" it stays open, and its own turn is told to answer it now`, async () => {
+      freshWorld('dashboard');
+      ownerSays('dashboard', 'ask-1', ASK);
+      const real = Date.now.bind(Date);
+      const clock = vi.spyOn(Date, 'now');
+      const script = [
+        () => { clock.mockImplementation(() => real() + 31_000); return { toolCalls: [{ id: 'rd-1', name: 'file_read', arguments: { path: '/riddles/page-1.txt' } }] }; },
+        () => { ownerSays('dashboard', 'ask-2', LATER); return { toolCalls: [{ id: 'rd-2', name: 'file_read', arguments: { path: '/riddles/page-2.txt' } }] }; },
+        () => ({ content: startLine, toolCalls: [{ id: 'rd-3', name: 'file_read', arguments: { path: '/riddles/page-3.txt' } }] }),
+        () => ({ content: 'The prize word is lantern, from the fifth riddle page.' }),
+        () => ({ content: 'All done: the prize word, lantern, went to you just now.' }),
+      ];
+      callModelSpy.mockImplementation(async () => {
+        const r = script.shift()?.() ?? {};
+        return { content: '', toolCalls: [], inputTokens: 1, outputTokens: 1, ...r, stopReason: r.toolCalls ? 'tool_use' : 'end_turn' };
+      });
+      await runV2Turn(AGENT);
+      const startRow = mockDb.current!.prepare(`SELECT d.outcome FROM messages m JOIN deliveries d ON d.message_id = m.id
+        WHERE m.origin_intent = 'engine_start_ack' AND m.content = ?`).get(startLine);
+      expect(startRow, 'the start line reached him').toEqual({ outcome: 'delivered' });
+      expect([askOf('ask-1'), askOf('ask-2')]).toEqual(['done', 'open']);
+
+      const before = callModelSpy.mock.calls.length;
+      await runV2Turn(AGENT);
+      const own = callModelSpy.mock.calls.slice(before).map((c) => c[0] as Call);
+      expect(markerOf(own[0]), 'told it is not yet answered').toMatch(/NOT yet answered/);
+      expect(markerOf(own[0]), 'told to answer it now, never told it may not speak of what went before').toMatch(/answer it now/i);
+      expect(markerOf(own[0])).not.toMatch(/do not re-send/i);
+      expect(askOf('ask-2')).toBe('done');
+      clock.mockRestore();
+    });
+  }
+});
