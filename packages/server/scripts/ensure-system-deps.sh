@@ -12,8 +12,9 @@
 #
 # Idempotent: skips anything already installed. Safe to run repeatedly.
 #
-# Output contract — the TS wrapper parses two machine-readable markers:
+# Output contract — the TS wrapper parses three machine-readable markers:
 #   INSTALLED:<pkg>  emitted once per freshly-installed package
+#   PRESENT:<pkg>    emitted once per package already in place and working
 #   FAILED:<pkg>     emitted once per package that failed to install, then optionally a space and why
 # Don't change these markers without updating the parser in
 # services/ensure-system-deps.ts.
@@ -57,6 +58,7 @@ FAILED_COUNT=0
 for pkg in "${REQUIRED_BREW_PACKAGES[@]}"; do
     if brew list "$pkg" &>/dev/null; then
         echo "✅ $pkg already installed"
+        echo "PRESENT:$pkg"
         ((SKIPPED_COUNT++))
         continue
     fi
@@ -103,6 +105,7 @@ imsg_swap() {
 }
 if imsg_can_send imsg; then
     echo "✅ imsg already installed and can send"
+    echo "PRESENT:imsg"
     ((SKIPPED_COUNT++))
 else
     # Over the program in use (repairs in place), else the first writable folder the engine looks in; checked before any build.
