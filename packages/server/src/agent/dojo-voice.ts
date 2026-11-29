@@ -33,7 +33,7 @@ export function tellAgentOwnerAlertSent(aboutAgentId: string | undefined, text: 
   return sent;
 }
 
-// Why a reply did not go, in plain words beside its label ("iMessage to Ann"): the sender's refusal, else the
+// Why a reply did not go, in plain words beside its label ("iMessage to a contact"): the sender's refusal, else the
 // channel's own failure after its last try.
 const PLAIN_WHY = {
   'not-approved': 'they are no longer on the approved list',

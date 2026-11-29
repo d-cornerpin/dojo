@@ -224,7 +224,7 @@ export interface OutboundRoutingMatch {
   state: { kind: RoutingState; reason: string | null } | null;
 }
 
-/** Written only by the reply sender's pill writer. The label is "<channel> to <recipient>" ("iMessage to Sam"),
+/** Written only by the reply sender's pill writer. The label is "<channel> to <recipient>" ("iMessage to a contact"),
  *  then an optional state from `withRoutingState`; a delivered reply carries none. */
 export function formatRoutingMarker(label: string): string {
   return `[Reply routed via ${label}]`;

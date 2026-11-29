@@ -65,7 +65,7 @@ const PATTERNS: Array<[RegExp, Replacer]> = [
 
   [/(\d+)\s*x\s*(\d+)\b/g, '$1 by $2'],
 
-  // Before the TLD rules, so "jane@example.com" ends as "jane at example dot com".
+  // Before the TLD rules, so "someone@example.com" ends as "someone at example dot com".
   [/([A-Za-z0-9._+-]+)@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b/g, '$1 at $2'],
 
   [/±/g, 'plus or minus '],

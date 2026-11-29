@@ -748,7 +748,7 @@ export const PrimaryAgentStep = ({ onReady }: { onReady?: (ready: boolean) => vo
 
       <div>
         <label className="block text-sm font-medium text-ui/70 mb-1">Agent Name</label>
-        <input type="text" value={agentName} onChange={(e) => { setAgentName(e.target.value); setSaved(false); }} placeholder="e.g., Atlas, Friday, Jarvis"
+        <input type="text" value={agentName} onChange={(e) => { setAgentName(e.target.value); setSaved(false); }} placeholder="e.g., Atlas, Scout, Sage"
           className="glass-input" />
       </div>
 
@@ -868,7 +868,7 @@ export const PMAgentStep = ({ onReady }: { onReady?: (ready: boolean) => void })
       <div>
         <label className="block text-sm font-medium text-ui/70 mb-1">PM Name</label>
         <input type="text" value={pmName} onChange={(e) => { setPmName(e.target.value); setSaved(false); }}
-          placeholder="e.g., Alex, Max, Tracker"
+          placeholder="e.g., Tracker"
           className="glass-input" />
       </div>
 

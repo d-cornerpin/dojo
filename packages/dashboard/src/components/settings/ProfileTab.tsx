@@ -83,7 +83,7 @@ export const ProfileTab = () => {
               type="text"
               value={userName}
               onChange={(e) => setUserName(e.target.value)}
-              placeholder="e.g., Alex"
+              placeholder="Your name"
               className="finput"
             />
             <div className="srow">
