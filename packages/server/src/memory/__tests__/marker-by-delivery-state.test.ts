@@ -105,6 +105,15 @@ describe('t196 (A3) - the marker is placed by delivery state', () => {
     });
   }
 
+  it('a resumed job whose request itself arrived mid-turn: a turn already served it, so the plain marker stands', async () => {
+    pickedUpThrough(2, say('user', 'older question')); say('user', 'THE-ASK', 'ask-row', 2); say('assistant', 'turn 2 reply', 'r-2', 2);
+    mockDb.current!.prepare("INSERT INTO turns (agent_id, turn_number, started_at, answered, pickup_seq, root_kind, root_id) VALUES (?, 3, datetime('now'), 1, 99, 'ask', 'ask-row')").run(AGENT);
+    say('assistant', 'Checked 3 of 10 builds so far.', 'r-3', 3);
+    expect(claimAsk('ask:ask-row', AGENT).kind).toBe('applied');
+    runningTurnServes('ask-row');
+    expect(await lastText()).toBe(END_OF_HISTORY);
+  });
+
   it('control: no served message above the reply keeps the unchanged marker', async () => {
     say('user', 'older question'); say('assistant', 'older answer');
     const text = await lastText();
