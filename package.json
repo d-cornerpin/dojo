@@ -1,6 +1,6 @@
 {
   "name": "dojo-platform",
-  "version": "3.5.0-preflight.7",
+  "version": "3.5.0-preflight.8",
   "private": true,
   "type": "module",
   "workspaces": [
