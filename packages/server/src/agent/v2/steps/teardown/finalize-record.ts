@@ -4,7 +4,7 @@ import { createLogger } from '../../../../logger.js';
 import { markServedByRowid, releaseEngineEventByRowid, setAnswerMessageId, sweepByRowid } from '../../../../memory/message-store.js';
 import { taskScope } from '../../../../work/tracker-view.js';
 import { heldExpr } from '../../../../work/done/hold.js';
-import { appendWorkEvent, claimingTurnOf, joinState } from '../../../../work/store.js';
+import { appendWorkEvent, joinState } from '../../../../work/store.js';
 import { settleAsksAtTurnFinalize, type TurnEnd } from '../../../../work/ask-settlement.js';
 import { assembledContextAsks, recordEngineEventDeliveryFailure } from '../../counterparty.js';
 import { serveLater } from '../../serve-later.js';
@@ -73,12 +73,6 @@ export async function finalizeTurnRecord(
     // Work-classified but nothing effectful: the pause side does not park its work on the owner
     // (a misclassification only leaves a task unpaused).
     const startLineOnly = turnCtx.inboundClassifiedAsWork && state.nonIdempotentCallsThisTurn === 0;
-    // `claimed_by_turn` is NULLed when an answered ask leaves `claimed` mid-turn; claim_turn is the record.
-    const triggerAsk = triggerWorkId
-      ? db.prepare('SELECT kind, requester FROM work WHERE id = ?').get(triggerWorkId) as
-        { kind: string; requester: string } | undefined
-      : undefined;
-    const triggerAskClaimingTurn = triggerWorkId ? claimingTurnOf(triggerWorkId) : null;
     // How the turn ended, as the exit table reads it (`work/exit-attribution.ts`); the asks and the event share it.
     const turnEnd: TurnEnd = {
       retryAt: turnCtx.retryAt, paidBeforeLimit: turnCtx.retryAt !== null && state.loopCount > 1,
@@ -166,90 +160,6 @@ export async function finalizeTurnRecord(
       logger.warn('v2: turn-end obligation disposition failed (non-fatal)', {
         agentId, turnNumber, error: err instanceof Error ? err.message : String(err),
       }, agentId);
-    }
-    // Audit: an ack owed and never delivered, logged plus a marker on the trigger ask. Gated on a tool
-    // having started (the start-ack's own work condition), or every quick chat reply would count.
-    if (turnCtx.startAckSteerRequested && !turnCtx.engineStartAckDeliveredThisTurn && turnCtx.anyToolStartedThisTurn) {
-      const channel = counterparty.kind === 'user' ? counterparty.channel : null;
-      logger.warn('v2: the turn ended owing this person an acknowledgment and never delivered one — they waited and heard nothing from the agent until (if ever) the answer', {
-        agentId, turnNumber, channel, exitReason,
-        answered: answerRow !== undefined, steersInjected: turnCtx.startAckSteersInjected,
-        askId: triggerWorkId,
-      }, agentId);
-      if (triggerWorkId) {
-        try {
-          appendWorkEvent(triggerWorkId, 'audit', 'start-ack', {
-            marker: 'start_ack_owed_undelivered',
-            turn_number: turnNumber, channel,
-            exit_reason: exitReason, answered: answerRow !== undefined,
-            steers_injected: turnCtx.startAckSteersInjected,
-            reason: 'the start-ack threshold passed with nothing heard, and the turn ended '
-              + 'without the agent ever addressing the person. Recorded here so this class '
-              + 'is countable instead of invisible.',
-          });
-        } catch { /* best effort, like every arm of this boundary */ }
-      }
-    }
-    // Audit only (steers and blocks nothing): a fresh owner ask answered with zero tool calls. Clauses are
-    // records, never the ask's text, so plain chat counts too and the count is an upper bound.
-    if (triggerWorkId && triggerAsk?.kind === 'ask' && triggerAsk.requester === 'owner'
-        && triggerAskClaimingTurn === turnNumber
-        && counterparty.kind === 'user' && !isA2ATurn && !isEngineTurn
-        && !turnCtx.anyToolStartedThisTurn && state.toolCallsExecutedThisTurn === 0
-        && answerRow !== undefined) {
-      logger.info('v2: a fresh owner ask was answered with nothing consulted — the agent made no tool call this turn (T61 measurement marker; not a fault, not a block)', {
-        agentId, turnNumber, askId: triggerWorkId,
-        channel: counterparty.channel ?? null, exitReason,
-        deliveredReceipt: terminalDeliveryId !== null,
-        recallLaneReached: state.recallLaneReachedModelThisTurn,
-      }, agentId);
-      try {
-        appendWorkEvent(triggerWorkId, 'audit', 'unsourced-specifics', {
-          marker: 'answered_with_no_sources_consulted',
-          turn_number: turnNumber,
-          channel: counterparty.channel ?? null,
-          exit_reason: exitReason,
-          delivered_receipt: terminalDeliveryId !== null,
-          // The engine's unasked recall push, recorded rather than counted as consulting.
-          recall_lane_reached: state.recallLaneReachedModelThisTurn,
-          reason: 'this turn answered a fresh owner ask having made no tool call at all, so '
-            + "every specific in the reply came from the model's own weights or from whatever "
-            + 'the engine pushed at it unasked. Recorded so the class is countable instead of '
-            + 'invisible; it is a measurement, not a fault — the answer may well be correct.',
-        });
-      } catch { /* best effort, like every arm of this boundary */ }
-    }
-    // Audit: steers filed this turn that never reached the model; only the boundary sees pending-at-end.
-    const steerQueue = state.steerQueue;
-    const deliveredSeqs = new Set(steerQueue.delivered.map((e) => e.seq));
-    const undelivered = steerQueue.fired.filter((e) => !deliveredSeqs.has(e.seq));
-    if (undelivered.length > 0) {
-      // The abandoned copy carries the attempt count; the fired copy is the entry as written.
-      const abandonedBySeq = new Map(steerQueue.abandoned.map((e) => [e.seq, e]));
-      const steers = undelivered.map((e) => ({
-        floor: e.floor,
-        priority: e.priority,
-        at_loop: e.atLoop,
-        attempts: abandonedBySeq.get(e.seq)?.attempts ?? e.attempts,
-        how: abandonedBySeq.has(e.seq) ? 'abandoned' : 'pending-at-turn-end',
-      }));
-      logger.warn('v2: steers were written this turn and never reached the model — the queue held them, the turn ran out of model calls or gave up, and nobody would have been able to count this', {
-        agentId, turnNumber, exitReason, undelivered: undelivered.length,
-        delivered: steerQueue.delivered.length, steers, askId: triggerWorkId,
-      }, agentId);
-      if (triggerWorkId) {
-        try {
-          appendWorkEvent(triggerWorkId, 'audit', 'steer-queue', {
-            marker: 'steer_written_never_delivered',
-            turn_number: turnNumber, exit_reason: exitReason,
-            undelivered: undelivered.length, delivered: steerQueue.delivered.length,
-            steers,
-            reason: 'these engine steers were filed this turn and confirmed in no model '
-              + 'request. HL3 records every injection; this is its mirror, so the class is '
-              + 'countable instead of invisible.',
-          });
-        } catch { /* best effort, like every arm of this boundary */ }
-      }
     }
     // The one task-stamping point: what the engine observed goes onto every task this turn served.
     try {
