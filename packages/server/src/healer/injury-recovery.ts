@@ -15,6 +15,7 @@ import { workingExpr } from '../work/terminal-states.js';
 import { healerRepairs } from './healer-mode.js';
 import * as told from './owner-notices.js'; // once per condition, and the owner's cards
 import { brokenWords, noteNoticeOnce, readNotice } from '../agent/agent-owner-cards.js';
+import { deliverA2ANotice } from '../agent/a2a-notice.js';
 
 const logger = createLogger('injury-recovery');
 
@@ -662,7 +663,6 @@ async function notifyHealerOfRecovery(agentId: string): Promise<void> {
     const content = `${agent.name} (ID: ${agentId}) has recovered from its injured state and is back online. No further action needed.`;
 
     // FYI on a fresh thread: the recovery notice must not wake the Healer; it sits as read-only context.
-    const { deliverA2ANotice } = await import('../agent/a2a-notice.js');
     await deliverA2ANotice({
       intent: 'FYI',
       threadId: `recovery-${agentId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
