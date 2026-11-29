@@ -2,7 +2,7 @@
 // heals to idle, and the reset agent's queued self-wake is dropped. The tool drives that
 // same function, so these clauses run the real handler against a real in-memory DB.
 
-import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
 const mockDb: { current: Database.Database | null } = { current: null };
@@ -22,7 +22,6 @@ import { runMigrations } from '../../../../db/migrations.js';
 import { sessionHandlers } from '../session.js';
 import { activeRuns, pendingWakeups } from '../../../shared-state.js';
 import { drainRecoveryNotices } from '../../../../healer/injury-recovery.js';
-import { loadRecoveryNotice } from '../../../__tests__/helpers/recovery-notice.js';
 
 const HEALER = 'healer';
 const TARGET = 'stuck-agent';
@@ -37,8 +36,6 @@ function statusOf(id: string): string {
   const row = mockDb.current!.prepare('SELECT status FROM agents WHERE id = ?').get(id) as { status: string };
   return row.status;
 }
-
-beforeAll(loadRecoveryNotice);
 
 beforeEach(() => {
   const db = new Database(':memory:');
