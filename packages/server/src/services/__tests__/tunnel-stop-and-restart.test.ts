@@ -42,15 +42,7 @@ vi.mock('node:child_process', async (orig) => {
     execSync: vi.fn(() => ''),
   };
 });
-// The config table only: the tunnel reads `tunnel_enabled` and `tunnel_mode` from it, and the URL save writes it.
-const config = vi.hoisted(() => new Map<string, string>());
-vi.mock('../../db/connection.js', () => ({
-  getDb: () => ({ prepare: (sql: string) => ({
-    get: () => { const key = /key = '(\w+)'/.exec(sql)?.[1]; return key && config.has(key) ? { value: config.get(key) } : undefined; },
-    run: (key: string, value: string) => { if (sql.includes('INSERT')) config.set(key, value); },
-  }) }),
-  getDbPath: () => ':memory:',
-}));
+vi.mock('../../db/connection.js', async () => (await import('../../work/done/__tests__/helpers/done-db.js')).connectionMock());
 vi.mock('../../gateway/ws.js', () => ({ broadcast: vi.fn() }));
 vi.mock('../imessage-bridge.js', () => ({ sendAlert: vi.fn() }));
 vi.mock('../../config/loader.js', async (orig) => ({
@@ -66,6 +58,9 @@ vi.mock('../../home.js', async () => {
 });
 
 import * as tunnel from '../tunnel.js';
+import { freshDoneDb } from '../../work/done/__tests__/helpers/done-db.js';
+import { runMigrations } from '../../db/migrations.js';
+import { setConfigValue } from '../../config/config-value.js';
 
 interface FakeChild {
   pid: number;
@@ -84,7 +79,8 @@ beforeEach(() => {
   vi.clearAllTimers();
   H.children.length = 0;
   H.seq = 0;
-  config.clear();
+  freshDoneDb();
+  runMigrations();
   // `writeTunnelPidfile` writes into ~/.dojo; the logger only creates it lazily on
   // flush, so the dir is made here rather than hoped for.
   fs.mkdirSync(path.join(H.home, '.dojo'), { recursive: true });
@@ -205,7 +201,7 @@ describe('a named tunnel that exits before it comes up', () => {
   });
 
   it('a new token starts it at once in place of the waiting retry; a new public URL leaves the retry to run', () => {
-    config.set('tunnel_enabled', 'true'); config.set('tunnel_mode', 'named');
+    setConfigValue('tunnel_enabled', 'true'); setConfigValue('tunnel_mode', 'named');
     tunnel.startTunnel('named', 3000);
     child(0).emit('exit', 1);
     tunnel.setNamedTunnelUrl('https://dojo.example.com');
