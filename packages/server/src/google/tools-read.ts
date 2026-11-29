@@ -67,7 +67,7 @@ export const googleReadToolDefinitions: ToolDefinition[] = [
     input_schema: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: "Gmail search query (e.g., 'from:john@example.com after:2026/03/01')" },
+        query: { type: 'string', description: "Gmail search query (e.g., 'from:someone@example.com after:2026/03/01')" },
         max_results: { type: 'number', description: 'Maximum number of results (default: 10; 500 is the most Gmail returns in one page)' },
         page_token: { type: 'string', description: 'The next_page_token from a previous result, to get the next page of the same query' },
         verbose: { type: 'boolean', description: 'If true, include To/CC and the full snippet per result. Default false (one line per result).' },

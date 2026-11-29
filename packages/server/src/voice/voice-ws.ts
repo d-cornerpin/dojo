@@ -92,7 +92,7 @@ function normalizeForPhrase(s: string): string {
 }
 
 // Compact American Soundex. Phonetic equivalence catches whisper homophone drift on proper nouns
-// (Aria, Arya and Ariya all give A600).
+// (Aria, Area and Airy all give A600).
 function soundex(word: string): string {
   const w = word.toUpperCase().replace(/[^A-Z]/g, '');
   if (!w) return '';

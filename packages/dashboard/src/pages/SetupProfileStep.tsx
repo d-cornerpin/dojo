@@ -72,7 +72,7 @@ export const YourProfileStep = ({ onReady }: { onReady?: (ready: boolean) => voi
 
       <div>
         <label className="block text-sm font-medium text-ui/70 mb-1">Your Name</label>
-        <input type="text" value={userName} onChange={(e) => { setUserName(e.target.value); setSaved(false); }} placeholder="e.g., Alex"
+        <input type="text" value={userName} onChange={(e) => { setUserName(e.target.value); setSaved(false); }} placeholder="Your name"
           className="glass-input" />
       </div>
 

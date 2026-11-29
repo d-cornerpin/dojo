@@ -366,7 +366,7 @@ export const IMBridgeSettings = ({ onLoaded, onSaved, onDirtyChange, saveLabel =
                         type="text"
                         value={sender.name === sender.address ? '' : sender.name}
                         onChange={(e) => updateField(i, 'name', e.target.value)}
-                        placeholder="e.g., Alex"
+                        placeholder="Their name"
                         className="glass-input text-sm w-full"
                       />
                     </div>
@@ -453,7 +453,7 @@ export const IMBridgeSettings = ({ onLoaded, onSaved, onDirtyChange, saveLabel =
                     type="text"
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
-                    placeholder="e.g., Alex"
+                    placeholder="Their name"
                     className="glass-input text-sm w-full"
                   />
                 </div>

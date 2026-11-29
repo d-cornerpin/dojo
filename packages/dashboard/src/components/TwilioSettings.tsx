@@ -492,7 +492,7 @@ const SafeSenderSection = ({ kind }: { kind: 'sms' | 'voice' }) => {
           <input
             value={newName}
             onChange={e => setNewName(e.target.value)}
-            placeholder="e.g. Alex"
+            placeholder="Their name"
             className="glass-input w-full text-xs"
           />
         </div>

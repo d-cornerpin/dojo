@@ -24,7 +24,7 @@ export const microsoftReadToolDefinitions: ToolDefinition[] = [
     input_schema: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: 'Search query. Use a plain keyword (invoice), a field filter (from:john@example.com, subject:invoice), or a quoted phrase for an exact multi-word match (subject:"Weekly Brief"). Quotes and backslashes inside the query are escaped for you.' },
+        query: { type: 'string', description: 'Search query. Use a plain keyword (invoice), a field filter (from:someone@example.com, subject:invoice), or a quoted phrase for an exact multi-word match (subject:"Weekly Brief"). Quotes and backslashes inside the query are escaped for you.' },
         max_results: { type: 'number', description: 'Maximum number of results (default: 10)' },
         verbose: { type: 'boolean', description: 'If true, include the body preview per email. Default false (one line per result).' },
       },
@@ -662,7 +662,7 @@ export function odataQuoted(value: string): string {
  */
 function graphSearchSyntaxHelp(rawError: string | undefined): string | null {
   if (!rawError || !/syntax error/i.test(rawError)) return null;
-  return 'that search text confused the Microsoft search parser (KQL). Retry with a plain keyword (invoice), a field filter (from:jane@example.com, subject:invoice), or a full quoted phrase for an exact multi-word match (subject:"Weekly Brief"). Avoid stray punctuation such as - or : outside a field filter.';
+  return 'that search text confused the Microsoft search parser (KQL). Retry with a plain keyword (invoice), a field filter (from:someone@example.com, subject:invoice), or a full quoted phrase for an exact multi-word match (subject:"Weekly Brief"). Avoid stray punctuation such as - or : outside a field filter.';
 }
 
 /** Search one account's Outlook mail. */

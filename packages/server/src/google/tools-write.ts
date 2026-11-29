@@ -304,7 +304,7 @@ export const googleWriteToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'drive_share',
-    description: 'Share a Google Drive file or folder.\n\nFor "anyone with the link" sharing: pass audience: "anyone", DO NOT pass "anyone" as the email value, that will fail. Email-share is only used when audience is "user" (the default).\n\nExamples:\n  • Share with a specific person:  { file_id, email: "alice@example.com", role: "reader" }\n  • Share via link (no email):     { file_id, audience: "anyone", role: "reader" }',
+    description: 'Share a Google Drive file or folder.\n\nFor "anyone with the link" sharing: pass audience: "anyone", DO NOT pass "anyone" as the email value, that will fail. Email-share is only used when audience is "user" (the default).\n\nExamples:\n  • Share with a specific person:  { file_id, email: "someone@example.com", role: "reader" }\n  • Share via link (no email):     { file_id, audience: "anyone", role: "reader" }',
     effects: [{ kind: 'send', from: 'args.email' }],
     input_schema: {
       type: 'object',
@@ -676,7 +676,7 @@ function bareAddress(addr: string): string {
 }
 
 /** Split a comma-separated header value into individual addresses, honoring
- *  angle brackets and quoted display names (a comma inside `"Smith, John"` is
+ *  angle brackets and quoted display names (a comma inside `"Last, First"` is
  *  not a separator). */
 function splitAddressList(value: string): string[] {
   const out: string[] = [];
