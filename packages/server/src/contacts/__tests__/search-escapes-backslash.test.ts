@@ -35,9 +35,9 @@ beforeEach(() => {
     );
   `);
   // c1's notes really contain a backslash (C:\Temp); c2 does not (C:Temp).
-  db.prepare(`INSERT INTO contacts (id, display_name, notes) VALUES ('c1', 'Pat Example', 'share drive is C:\\Temp\\reports')`).run();
-  db.prepare(`INSERT INTO contacts (id, display_name, notes) VALUES ('c2', 'Sam Sample', 'share drive is C:Temp reports')`).run();
-  db.prepare(`INSERT INTO contacts (id, display_name, notes) VALUES ('c3', 'Lee Other', '100% sure')`).run();
+  db.prepare(`INSERT INTO contacts (id, display_name, notes) VALUES ('c1', 'Patron Example', 'share drive is C:\\Temp\\reports')`).run();
+  db.prepare(`INSERT INTO contacts (id, display_name, notes) VALUES ('c2', 'Tutor Sample', 'share drive is C:Temp reports')`).run();
+  db.prepare(`INSERT INTO contacts (id, display_name, notes) VALUES ('c3', 'Florist Other', '100% sure')`).run();
   mockDb.current = db;
 });
 

@@ -18,7 +18,7 @@ beforeEach(() => w.freshWorld());
 describe('eighty mails while the Mac was off are all announced', () => {
   it.each(['gmail', 'outlook'] as const)('%s', async (p) => {
     await w.addMailbox(p, 'agent', 'agent.box@example.com', 'agent');
-    const mail = Array.from({ length: 80 }, (_, i) => ({ id: `m-${i}`, from: 'Pat <pat@example.com>', subject: `Note ${i}`, snippet: 'hi', to: 'agent.box@example.com' }));
+    const mail = Array.from({ length: 80 }, (_, i) => ({ id: `m-${i}`, from: 'Patron <patron@example.com>', subject: `Note ${i}`, snippet: 'hi', to: 'agent.box@example.com' }));
     w.inboxHolds(p, mail);
     await w.poll(p);
     expect(w.rows(`SELECT id FROM messages WHERE external_message_id LIKE 'm-%'`)).toHaveLength(80);

@@ -47,11 +47,10 @@ vi.mock('../../../../gateway/ws.js', () => ({
 
 import { agentsHandlers } from '../agents.js';
 import { runMigrations } from '../../../../db/migrations.js';
-import { FX, FXID } from '../../../../../../../deploy/checks/fixture-vocabulary.mjs';
 
-const SENDER = FXID.n4;
-const MEMBER = FXID.n5;       // idle — the one the transport is asked to reach
-const PAUSED = FXID.n6;       // `paused` — skipped before the transport is called
+const SENDER = 'courier';
+const MEMBER = 'herald';       // idle — the one the transport is asked to reach
+const PAUSED = 'mentor';       // `paused` — skipped before the transport is called
 const GROUP = 'group-fictional-1';
 
 /** The tool, through the door the model actually calls. Returns BOTH halves of the answer:
@@ -79,9 +78,9 @@ beforeEach(() => {
     `INSERT INTO agents (id, name, status, group_id, session_started_at)
      VALUES (?, ?, ?, ?, '1970-01-01')`,
   );
-  insert.run(SENDER, FX.n4, 'idle', GROUP);
-  insert.run(MEMBER, FX.n5, 'idle', GROUP);
-  insert.run(PAUSED, FX.n6, 'paused', GROUP);
+  insert.run(SENDER, 'Courier', 'idle', GROUP);
+  insert.run(MEMBER, 'Herald', 'idle', GROUP);
+  insert.run(PAUSED, 'Mentor', 'paused', GROUP);
 });
 
 describe('a broadcast that reached nobody is an error', () => {
@@ -95,8 +94,8 @@ describe('a broadcast that reached nobody is an error', () => {
       'nothing reached anybody and the tool still opened with its success sentence').toBe(true);
     // Both halves of "nobody": the member the transport dropped and the member the
     // pre-filter skipped. The sender cannot tell anybody who missed it unless both are named.
-    expect(r.content).toContain(FX.n5);
-    expect(r.content).toContain(FX.n6);
+    expect(r.content).toContain('Herald');
+    expect(r.content).toContain('Mentor');
   });
 
   it('⚠ the ones who DID reach hear it, the ones who did not are NAMED', async () => {
@@ -106,8 +105,8 @@ describe('a broadcast that reached nobody is an error', () => {
 
     expect(r.isError, 'a partial fan-out is a success with a caveat, not a failure').toBe(false);
     // The success sentence keeps its exact start — existing readers match on it.
-    expect(r.content.startsWith(`Broadcast sent to 1 agent(s): ${FX.n5}`)).toBe(true);
-    expect(r.content.endsWith(`Not reached: ${FX.n6}.`),
+    expect(r.content.startsWith(`Broadcast sent to 1 agent(s): Herald`)).toBe(true);
+    expect(r.content.endsWith(`Not reached: Mentor.`),
       'the paused member vanished from the report; the sender cannot tell who missed the broadcast')
       .toBe(true);
   });
@@ -121,7 +120,7 @@ describe('a broadcast that reached nobody is an error', () => {
 
     const r = await broadcast();
 
-    expect(r.content).toBe(`Broadcast sent to 1 agent(s): ${FX.n5}`);
+    expect(r.content).toBe(`Broadcast sent to 1 agent(s): Herald`);
     expect(r.content).not.toContain('Not reached');
   });
 });

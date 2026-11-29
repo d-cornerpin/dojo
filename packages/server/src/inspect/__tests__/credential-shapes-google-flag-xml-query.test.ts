@@ -49,7 +49,7 @@ describe('a credential written as an XML element', () => {
     expect(redactText(`<secret><![CDATA[${BODY}]]></secret>`)).not.toContain(BODY);
   });
   it('leaves ordinary elements and code-like values alone', () => {
-    for (const s of ['<tokens>5</tokens>', '<token_count>1200</token_count>', '<password>{value}</password>', '<token>${TOKEN}</token>', '<secretary>Casey</secretary>', '<password></password>', '<password>...</password>']) {
+    for (const s of ['<tokens>5</tokens>', '<token_count>1200</token_count>', '<password>{value}</password>', '<token>${TOKEN}</token>', '<secretary>Clerk</secretary>', '<password></password>', '<password>...</password>']) {
       expect(redactText(s), s).toBe(s);
     }
   });

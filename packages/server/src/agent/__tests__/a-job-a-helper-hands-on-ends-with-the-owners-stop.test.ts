@@ -23,25 +23,25 @@ import { trackerRouter } from '../../gateway/routes/tracker.js';
 import { runLadder, LADDER_ENTRY } from '../../work/done/ladder.js';
 import { imessage, testDb } from '../v2/__tests__/helpers/reply-sender.js';
 import { endedBy, settled } from './helpers/call-off-world.js';
-import { AGENT, ASK, BOT, CORA, THIRD, agentTurnOnItsRequest, assign, jobOf, ownerAsks, piecesUnder, respond, turnEnds, world } from './helpers/hand-on-world.js';
+import { AGENT, ASK, BOT, DOORMAN, THIRD, agentTurnOnItsRequest, assign, jobOf, ownerAsks, piecesUnder, respond, turnEnds, world } from './helpers/hand-on-world.js';
 
 const wake = vi.spyOn(getAgentRuntime(), 'handleMessage').mockResolvedValue('ran' as never);
 const woken = (): string[] => wake.mock.calls.map((c) => c[0] as string);
 const hinted = (task: string): number => (testDb().prepare("SELECT COUNT(*) AS n FROM work_events WHERE work_id = ? AND json_extract(payload, '$.entry_kind') = ?")
   .get(task, LADDER_ENTRY.hint) as { n: number }).n;
 
-/** The owner's request, the main agent's hand-over to Cora, and Cora's hand-on to Tally; returns the hand-on thread. */
+/** The owner's request, the main agent's hand-over to Doorman, and Doorman's hand-on to Tally; returns the hand-on thread. */
 async function handedOnTwice(): Promise<string> {
   ownerAsks('Get a helper to plan a lake picnic menu, and have it get its own helper to price the food.');
-  expect(await respond(AGENT, [assign(CORA, 'Plan a lake picnic menu; get your own helper to price the food.')], { reply: 'Cora is on it.' }))
+  expect(await respond(AGENT, [assign(DOORMAN, 'Plan a lake picnic menu; get your own helper to price the food.')], { reply: 'Doorman is on it.' }))
     .toMatchObject({ directive: 'exit' });
   turnEnds(AGENT);
-  agentTurnOnItsRequest(CORA);
-  const out = await respond(CORA, [assign(BOT, 'Price the food on this picnic menu.')]);
+  agentTurnOnItsRequest(DOORMAN);
+  const out = await respond(DOORMAN, [assign(BOT, 'Price the food on this picnic menu.')]);
   expect(out).toMatchObject({ directive: 'exit', reason: 'a2a-reply-sent' });
-  const [piece] = piecesUnder(jobOf(CORA).id);
+  const [piece] = piecesUnder(jobOf(DOORMAN).id);
   expect(piece, 'the hand-on is a piece of her job').toMatchObject({ state: 'open', assignee_agent: BOT });
-  turnEnds(CORA);
+  turnEnds(DOORMAN);
   wake.mockClear();
   return (testDb().prepare('SELECT root_id AS t FROM work WHERE id = ?').get(piece!.id) as { t: string }).t;
 }
@@ -54,27 +54,27 @@ describe("a job a helper hands on ends with the owner's Stop", () => {
     agentTurnOnItsRequest(BOT);
     expect(stopByOwner(AGENT)).toMatchObject({ ended: 1 });
     await settled();
-    expect([endedBy(ASK)?.state, endedBy(jobOf(CORA).id)?.state, endedBy(jobOf(BOT).id)]).toEqual(['abandoned', 'abandoned', { state: 'abandoned', by: 'owner' }]);
+    expect([endedBy(ASK)?.state, endedBy(jobOf(DOORMAN).id)?.state, endedBy(jobOf(BOT).id)]).toEqual(['abandoned', 'abandoned', { state: 'abandoned', by: 'owner' }]);
     expect(isStopFenced(BOT)).toBe(true);
     turnEnds(BOT);
     expect(nextOwed(BOT)).toEqual([]);
-    expect(await deliverA2AMessage({ intent: 'COMPLETE', threadId: thread, requiresResponse: true, payload: 'About forty dollars.', toAgent: CORA, fromAgent: BOT } as never))
+    expect(await deliverA2AMessage({ intent: 'COMPLETE', threadId: thread, requiresResponse: true, payload: 'About forty dollars.', toAgent: DOORMAN, fromAgent: BOT } as never))
       .toMatchObject({ delivered: false, reason: 'REQUEST_ENDED' });
     await settled();
-    expect(woken()).not.toContain(CORA);
+    expect(woken()).not.toContain(DOORMAN);
     await runLadder(Date.now() + 3_600_000);
     expect(hinted(jobOf(BOT).id)).toBe(0);
   });
 
   it("while the work is live the second agent's answer lands on its piece, wakes the first helper, and counts nothing down", async () => {
     const thread = await handedOnTwice();
-    expect(await deliverA2AMessage({ intent: 'COMPLETE', threadId: thread, requiresResponse: true, payload: 'About forty dollars.', toAgent: CORA, fromAgent: BOT } as never))
+    expect(await deliverA2AMessage({ intent: 'COMPLETE', threadId: thread, requiresResponse: true, payload: 'About forty dollars.', toAgent: DOORMAN, fromAgent: BOT } as never))
       .toMatchObject({ delivered: true });
     await settled();
-    expect(piecesUnder(jobOf(CORA).id).map((p) => p.state)).toEqual(['done']);
-    expect(woken()).toContain(CORA);
+    expect(piecesUnder(jobOf(DOORMAN).id).map((p) => p.state)).toEqual(['done']);
+    expect(woken()).toContain(DOORMAN);
     const join = (id: string): unknown => testDb().prepare('SELECT remaining_children AS left, compile_pending AS compile FROM work WHERE id = ?').get(id);
-    expect([join(jobOf(CORA).id), join(ASK)]).toEqual([{ left: null, compile: 0 }, { left: 1, compile: 0 }]);
+    expect([join(jobOf(DOORMAN).id), join(ASK)]).toEqual([{ left: null, compile: 0 }, { left: 1, compile: 0 }]);
     expect(imessage.sent).toEqual([]);
   });
 
@@ -92,18 +92,18 @@ describe("a job a helper hands on ends with the owner's Stop", () => {
 
   it("a helper's BLOCK and QUESTION back to its maker open no piece, and its job's end leaves the maker's turn running", async () => {
     ownerAsks('Get a helper to plan a lake picnic menu.');
-    await respond(AGENT, [assign(CORA, 'Plan a lake picnic menu.')], { reply: 'Cora is on it.' });
+    await respond(AGENT, [assign(DOORMAN, 'Plan a lake picnic menu.')], { reply: 'Doorman is on it.' });
     turnEnds(AGENT);
-    const thread = agentTurnOnItsRequest(CORA);
-    expect(await respond(CORA, [
+    const thread = agentTurnOnItsRequest(DOORMAN);
+    expect(await respond(DOORMAN, [
       ['send_to_agent', { agent: AGENT, intent: 'BLOCK', thread_id: thread, payload: 'Which lake? I need it to plan the menu.' }],
       ['send_to_agent', { agent: AGENT, intent: 'QUESTION', payload: 'Any allergies I should know about?' }],
     ])).toMatchObject({ directive: 'exit', reason: 'a2a-reply-sent' });
-    turnEnds(CORA);
-    expect(piecesUnder(jobOf(CORA).id)).toEqual([]);
+    turnEnds(DOORMAN);
+    expect(piecesUnder(jobOf(DOORMAN).id)).toEqual([]);
     liveTurn(AGENT, { turnNumber: 2, kind: 'a2a', root: { kind: 'a2a', id: thread, sourceMessageId: null } });   // the main agent reads the BLOCK
     activeRuns.add(AGENT);
-    expect((await trackerRouter.request(`/tasks/${jobOf(CORA).id}/decision`, { method: 'POST', headers: { 'content-type': 'application/json' },
+    expect((await trackerRouter.request(`/tasks/${jobOf(DOORMAN).id}/decision`, { method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ verdict: 'owner_done', reason: 'Good enough' }) })).status).toBe(200);
     await settled();
     expect(isStopFenced(AGENT)).toBe(false);
@@ -117,7 +117,7 @@ describe("a job a helper hands on ends with the owner's Stop", () => {
     turnEnds(BOT);
     agentTurnOnItsRequest(AGENT, 2);
     const mainJob = jobOf(AGENT).id;
-    await deliverA2AMessage({ intent: 'COMPLETE', threadId: thread, requiresResponse: true, payload: 'About forty dollars.', toAgent: CORA, fromAgent: BOT } as never);
+    await deliverA2AMessage({ intent: 'COMPLETE', threadId: thread, requiresResponse: true, payload: 'About forty dollars.', toAgent: DOORMAN, fromAgent: BOT } as never);
     expect((await trackerRouter.request(`/tasks/${jobOf(BOT).id}/decision`, { method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ verdict: 'owner_done', reason: 'Good enough' }) })).status).toBe(200);
     await settled();
@@ -126,12 +126,12 @@ describe("a job a helper hands on ends with the owner's Stop", () => {
 
   it("a helper's ASSIGN back to its maker on its job's thread leaves its own job's goal as it was handed", async () => {
     ownerAsks('Get a helper to plan a picnic menu.');
-    await respond(AGENT, [assign(CORA, 'Plan a picnic menu.')], { reply: 'Cora is on it.' });
+    await respond(AGENT, [assign(DOORMAN, 'Plan a picnic menu.')], { reply: 'Doorman is on it.' });
     turnEnds(AGENT);
-    const thread = agentTurnOnItsRequest(CORA);
-    const goal = (): unknown => testDb().prepare('SELECT goal FROM work WHERE id = ?').get(jobOf(CORA).id);
+    const thread = agentTurnOnItsRequest(DOORMAN);
+    const goal = (): unknown => testDb().prepare('SELECT goal FROM work WHERE id = ?').get(jobOf(DOORMAN).id);
     const before = goal();
-    await respond(CORA, [['send_to_agent', { agent: AGENT, intent: 'ASSIGN', thread_id: thread, payload: 'Please text the owner that the menu is ready.' }]]);
+    await respond(DOORMAN, [['send_to_agent', { agent: AGENT, intent: 'ASSIGN', thread_id: thread, payload: 'Please text the owner that the menu is ready.' }]]);
     expect(goal()).toEqual(before);
   });
 });

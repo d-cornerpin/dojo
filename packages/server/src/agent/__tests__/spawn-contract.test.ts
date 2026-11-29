@@ -117,7 +117,7 @@ describe('spawn contract - P3 timeout ownership', () => {
     const r = toolResultOf(await executeTool('primary', {
       id: 'tc-1',
       name: 'spawn_agent',
-      arguments: { name: 'Dana', system_prompt: 'Do a thing.' },
+      arguments: { name: 'Realtor', system_prompt: 'Do a thing.' },
     }));
     expect(r.isError).toBe(true);
     expect(r.content).toMatch(/timeout_minutes/);

@@ -71,11 +71,11 @@ describe('§2 the owner-facing notice', () => {
     const text = joinFailureNotice({
       parentWorkId: 'p1',
       pieces: [piece('abandoned', null, 'ana')],
-      names: ['Ana'],
+      names: ['Advisor'],
       questionSnippet: 'can you pull the figures',
     });
 
-    expect(text, 'who it went to').toContain('Ana');
+    expect(text, 'who it went to').toContain('Advisor');
     expect(text, 'how long it waited').toMatch(/waited 45 seconds/);
     expect(text, 'what was asked').toContain('can you pull the figures');
     expect(text, 'that no answer came').toMatch(/nothing came back from them/);
@@ -91,11 +91,11 @@ describe('§2 the owner-facing notice', () => {
     const text = joinFailureNotice({
       parentWorkId: 'p2',
       pieces: [piece('abandoned'), piece('abandoned')],
-      names: ['Ana', 'Bo'],
+      names: ['Advisor', 'Grandpa'],
       questionSnippet: '',
     });
-    expect(text).toContain('Ana');
-    expect(text).toContain('Bo');
+    expect(text).toContain('Advisor');
+    expect(text).toContain('Grandpa');
     expect(text, 'ten minutes reads as minutes, not 600 seconds').toMatch(/waited 10 minutes/);
     expect(text).toMatch(/nothing came back from any of them/);
     expect(text, '⛔ nor may several silent peers be rendered as having replied (C1)')
@@ -107,7 +107,7 @@ describe('§2 the owner-facing notice', () => {
     const text = joinFailureNotice({
       parentWorkId: 'p3',
       pieces: [piece('failed', 'I do not have web access')],
-      names: ['Ana'],
+      names: ['Advisor'],
       questionSnippet: '',
     });
     expect(text).toMatch(/replied FAIL/);
@@ -119,9 +119,9 @@ describe('§2 the owner-facing notice', () => {
     // With no `work` row `joinOpenedAt` is null, so the notice omits the wait instead of inventing one.
     expect(joinOpenedAt('absent')).toBeNull();
     const text = joinFailureNotice({
-      parentWorkId: 'absent', pieces: [piece('abandoned')], names: ['Ana'], questionSnippet: '',
+      parentWorkId: 'absent', pieces: [piece('abandoned')], names: ['Advisor'], questionSnippet: '',
     });
-    expect(text).toContain('Ana');
+    expect(text).toContain('Advisor');
     expect(text).not.toMatch(/NaN|undefined|null/);
     expect(text).not.toMatch(/waited/);
   });

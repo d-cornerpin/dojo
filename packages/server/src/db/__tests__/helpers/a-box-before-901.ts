@@ -7,17 +7,16 @@
 import { runMigrations, migrationFileNames } from '../../migrations.js';
 import { clearPlatformConfigCache } from '../../../config/platform.js';
 import { freshDoneDb, doneDb } from '../../../work/done/__tests__/helpers/done-db.js';
-import { FXID } from '../../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 export const FILE = '901_task_done_one_path.sql';
 export const DAY = 24 * 3_600_000;
-export const PM = FXID.n1;
-export const MAIN = FXID.n2;
-export const HELPER = FXID.n3;
-export const GONE = FXID.n4;
+export const PM = 'porter';
+export const MAIN = 'steward';
+export const HELPER = 'ranger';
+export const GONE = 'courier';
 /** A worker with no agents row at all. */
-export const DELETED = FXID.n5;
-export const SENSEI = FXID.n6;
+export const DELETED = 'herald';
+export const SENSEI = 'mentor';
 
 /** A database at the state every file before 901 leaves, with the box's agents. */
 export function boxBefore901(): void {

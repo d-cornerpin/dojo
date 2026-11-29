@@ -38,7 +38,7 @@ beforeEach(() => {
   stampClaimingTurn(askIdForMessage('m-1'), TURN);
   endTurnContext(AGENT);
   turnCtx = openTurnContext(AGENT);
-  turnCtx.address = { kind: 'person', name: 'Sam' } as TurnContext['address'];
+  turnCtx.address = { kind: 'person', name: 'Tutor' } as TurnContext['address'];
   turnCtx.repeatGraceCalls = -1;
   turnCtx.state = turnState();
 });
@@ -51,7 +51,7 @@ describe('the required reply is armed when the turn would end silent with someon
     expect(turnCtx.repeatGraceCalls).toBe(0);
     expect(turnCtx.state!.phase).toBe('preCallGates');
     expect(turnCtx.state!.steerQueue.pending.map((e) => [e.floor, e.content])).toEqual([
-      ['forced-reply', '[Engine: Sam is waiting for your answer to their message. Write it now.]'],
+      ['forced-reply', '[Engine: Tutor is waiting for your answer to their message. Write it now.]'],
     ]);
     // A pass that leaves before its call never arms a second one.
     turnCtx.forceReplyPending = false;

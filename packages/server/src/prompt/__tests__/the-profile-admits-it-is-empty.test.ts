@@ -114,11 +114,11 @@ describe('the real name is seeded where setup recorded one', () => {
   });
 
   it('⚠ a SET owner gets their real name, and only that line changes', () => {
-    owner.set = true; owner.name = 'Rivera';
+    owner.set = true; owner.name = 'Shopkeeper';
 
     const out = renderUserProfile('primary-1');
 
-    expect(out).toMatch(/- Name: Rivera/);
+    expect(out).toMatch(/- Name: Shopkeeper/);
     expect(out).not.toMatch(/not recorded yet/);
     // The honesty paragraph stays: a recorded name does not mean the profile is complete.
     expect(out).toMatch(/not invent or assume/i);
@@ -134,9 +134,9 @@ describe('the real name is seeded where setup recorded one', () => {
     const p = path.join(HOME, '.dojo', 'prompts', 'USER.md');
     fs.mkdirSync(path.dirname(p), { recursive: true });
     fs.writeFileSync(p, '# User Profile\n\n- Name: Old\n- Notes: the owner already wrote this\n', 'utf-8');
-    owner.set = true; owner.name = 'Rivera';
+    owner.set = true; owner.name = 'Shopkeeper';
 
-    expect(renderUserProfile('primary-1')).toBe('# User Profile\n\n- Name: Rivera\n- Notes: the owner already wrote this\n');
+    expect(renderUserProfile('primary-1')).toBe('# User Profile\n\n- Name: Shopkeeper\n- Notes: the owner already wrote this\n');
     expect(fs.readFileSync(p, 'utf-8')).toMatch(/- Name: Old\n/);
   });
 });

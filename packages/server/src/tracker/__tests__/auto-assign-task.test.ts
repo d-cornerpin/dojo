@@ -38,7 +38,7 @@ describe('autoCreateAssignTask', () => {
   it('creates a task assigned to the receiver, created by the sender', () => {
     const result = autoCreateAssignTask({
       senderId: 'primary',
-      receiverId: 'maddy',
+      receiverId: 'notary',
       payload: 'Build me a 14-slide deck for Meridian Health.',
       threadId: 'thread-1',
     });
@@ -46,7 +46,7 @@ describe('autoCreateAssignTask', () => {
     expect(result!.isNew).toBe(true);
     const task = getTask(result!.taskId);
     expect(task).not.toBeNull();
-    expect(task!.assignedTo).toBe('maddy');
+    expect(task!.assignedTo).toBe('notary');
     expect(task!.createdBy).toBe('primary');
     expect(task!.status).toBe('in_progress');
     expect(task!.title).toBe('Build me a 14-slide deck for Meridian Health');
@@ -55,11 +55,11 @@ describe('autoCreateAssignTask', () => {
 
   it('reuses the existing task when a second ASSIGN arrives on the same thread', () => {
     const first = autoCreateAssignTask({
-      senderId: 'primary', receiverId: 'maddy',
+      senderId: 'primary', receiverId: 'notary',
       payload: 'Build the deck.', threadId: 'thread-1',
     });
     const second = autoCreateAssignTask({
-      senderId: 'primary', receiverId: 'maddy',
+      senderId: 'primary', receiverId: 'notary',
       payload: 'Also include a closing slide.', threadId: 'thread-1',
     });
     expect(first).not.toBeNull();
@@ -70,11 +70,11 @@ describe('autoCreateAssignTask', () => {
 
   it('creates separate tasks for separate threads even with the same sender/receiver', () => {
     const a = autoCreateAssignTask({
-      senderId: 'primary', receiverId: 'maddy',
+      senderId: 'primary', receiverId: 'notary',
       payload: 'First job.', threadId: 'thread-A',
     });
     const b = autoCreateAssignTask({
-      senderId: 'primary', receiverId: 'maddy',
+      senderId: 'primary', receiverId: 'notary',
       payload: 'Second job.', threadId: 'thread-B',
     });
     expect(a!.taskId).not.toBe(b!.taskId);
@@ -85,7 +85,7 @@ describe('autoCreateAssignTask', () => {
   it('truncates long titles to a sentence or 80 chars', () => {
     const long = 'A'.repeat(200);
     const result = autoCreateAssignTask({
-      senderId: 'primary', receiverId: 'maddy',
+      senderId: 'primary', receiverId: 'notary',
       payload: long, threadId: 'thread-long',
     });
     const task = getTask(result!.taskId);
@@ -96,7 +96,7 @@ describe('autoCreateAssignTask', () => {
 
   it('uses first-sentence as title when payload has multiple sentences', () => {
     const result = autoCreateAssignTask({
-      senderId: 'primary', receiverId: 'maddy',
+      senderId: 'primary', receiverId: 'notary',
       payload: 'Draft a press release. Include a quote from the CEO. Aim for 300 words.',
       threadId: 'thread-multi',
     });
@@ -106,7 +106,7 @@ describe('autoCreateAssignTask', () => {
 
   it('falls back to a placeholder title for empty/whitespace payloads', () => {
     const result = autoCreateAssignTask({
-      senderId: 'primary', receiverId: 'maddy',
+      senderId: 'primary', receiverId: 'notary',
       payload: '   ', threadId: 'thread-empty',
     });
     const task = getTask(result!.taskId);
@@ -133,7 +133,7 @@ describe('autoCreateAssignTask', () => {
     mockDb.current!.prepare('INSERT INTO agents (id, name, created_by_kind) VALUES (?, ?, ?)')
       .run('behavpeer', 'BehavPeer-x', 'harness');
     const result = autoCreateAssignTask({
-      senderId: 'behavpeer', receiverId: 'maddy',
+      senderId: 'behavpeer', receiverId: 'notary',
       payload: 'Fixture work.', threadId: 'thread-harness',
     });
     expect(result).not.toBeNull();

@@ -52,11 +52,10 @@ import {
 import { OCCURRENCE_EVENT } from '../event-kinds.js';
 import { declareDeliverableOnSchedule } from '../deliverable-declaration.js';
 import { seedTrackerTask } from './work-fixture.js';
-import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 import { liveTurn } from '../../agent/v2/__tests__/helpers/live-turn.js';
 import { endTurnContext } from '../../agent/turn-context.js';
 
-const AGENT = FXID.n4;
+const AGENT = 'courier';
 const CONV = 'conv-1';
 const W = 'sched-reminder';
 const RUN_OPENED = 1786369522069; // 2026-08-10 13:45:22Z, the incident's own instant
@@ -66,7 +65,7 @@ const db = (): Database.Database => mockDb.current!;
 function seedAgent(): void {
   db().prepare(
     `INSERT INTO agents (id, name, status, session_started_at)
-     VALUES (?, '${FX.n4}', 'idle', '1970-01-01')`,
+     VALUES (?, 'Courier', 'idle', '1970-01-01')`,
   ).run(AGENT);
   db().prepare(
     `INSERT INTO conversations (id, agent_id, channel, provider, counterparty_id, created_at)

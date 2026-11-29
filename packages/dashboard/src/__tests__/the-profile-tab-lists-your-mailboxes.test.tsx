@@ -43,7 +43,7 @@ const identityAnswers = (data: unknown) =>
   mocked().getIdentity.mockResolvedValue({ ok: true, data } as never);
 
 beforeEach(() => {
-  mocked().getSetting.mockResolvedValue({ ok: true, data: { value: 'Alex' } } as never);
+  mocked().getSetting.mockResolvedValue({ ok: true, data: { value: 'Nephew' } } as never);
 });
 afterEach(() => { vi.clearAllMocks(); });
 

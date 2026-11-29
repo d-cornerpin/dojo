@@ -26,9 +26,8 @@ const STATE = path.join(HOME, '.dojo', 'watchdog-state.json');
 import { servicesRouter } from '../routes/services.js';
 // The client's own formatter, imported, not re-implemented.
 import { formatTimestamp, parseUtc } from '../../../../dashboard/src/lib/dates.js';
-import { FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
-const ALERT_TEXT = `${FXID.n4} has been working for 47 minutes with no tool call`;
+const ALERT_TEXT = `courier has been working for 47 minutes with no tool call`;
 
 function writeState(state: unknown): void {
   fs.mkdirSync(path.dirname(STATE), { recursive: true });

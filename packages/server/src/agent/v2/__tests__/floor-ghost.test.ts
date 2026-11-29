@@ -35,9 +35,8 @@ vi.mock('../../../db/connection.js', async () => {
 
 import { runMigrations } from '../../../db/migrations.js';
 import { recordFloorGhost, MAX_FLOOR_STEER_ATTEMPTS } from '../floor-ghost.js';
-import { FX, FXID } from '../../../../../../deploy/checks/fixture-vocabulary.mjs';
 
-const AGENT = FXID.n4;
+const AGENT = 'courier';
 const TURN = 77;
 const WORK = 'task-ghosted-1';
 
@@ -75,7 +74,7 @@ beforeEach(() => {
   mockDb.current = new Database(':memory:');
   runMigrations();
   mockDb.current.prepare(
-    `INSERT INTO agents (id, name, status, session_started_at) VALUES (?, '${FX.n4}', 'idle', '1970-01-01')`,
+    `INSERT INTO agents (id, name, status, session_started_at) VALUES (?, 'Courier', 'idle', '1970-01-01')`,
   ).run(AGENT);
   frames = [];
 });

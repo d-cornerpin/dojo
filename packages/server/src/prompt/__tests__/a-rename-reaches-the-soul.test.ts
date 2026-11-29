@@ -26,7 +26,7 @@
 // ── THE RULE THIS FILE IS ──
 //   1. all three doors rename, and the stored soul follows, on every one of them;
 //   2. the config door's role-name path is the case that MUST work;
-//   3. WORD BOUNDARY: an agent called "Max" never rewrites "Maximum", "Maxwell" or "climax";
+//   3. WORD BOUNDARY: an agent called "Max" never rewrites "Maximum", "Maxims" or "climax";
 //   4. souls that do not name the agent are not touched at all — not one byte, not the mtime;
 //   5. a `{{…}}`-carrying soul is NOT rename-patched: it is left to the existing re-seed rule,
 //      which is a different repair for a different defect;
@@ -102,13 +102,12 @@ import { configRouter } from '../../gateway/routes/config.js';
 import { agentsRouter } from '../../gateway/routes/agents.js';
 import { agentsHandlers } from '../../agent/tools/cat/agents.js';
 import * as platform from '../../config/platform.js';
-import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 const HOME = path.join(TEST_HOME_ROOT, HOME_DIR_NAME);
 const PROMPTS = path.join(HOME, '.dojo', 'prompts');
 
-const PRIMARY = FXID.n4;
-const PM = FXID.n5;
-const TRAINER = FXID.n6;
+const PRIMARY = 'courier';
+const PM = 'herald';
+const TRAINER = 'mentor';
 const HEALER = 'healer';
 const SUB = 'maxbot';
 
@@ -149,37 +148,37 @@ beforeEach(async () => {
   mockDb.current = new Database(':memory:');
   runMigrations();
   setConfig('primary_agent_id', PRIMARY);
-  setConfig('primary_agent_name', FX.n4);
+  setConfig('primary_agent_name', 'Courier');
   setConfig('pm_agent_id', PM);
-  setConfig('pm_agent_name', FX.n5);
+  setConfig('pm_agent_name', 'Herald');
   setConfig('trainer_agent_id', TRAINER);
-  setConfig('trainer_agent_name', FX.n6);
+  setConfig('trainer_agent_name', 'Mentor');
   // T59 (W42): two more file-backed souls to re-fill.
   setConfig('healer_agent_id', HEALER);
   setConfig('healer_agent_name', 'Healer');
-  setConfig('owner_name', FX.n11);
+  setConfig('owner_name', 'Householder');
   platform.clearPlatformConfigCache();
-  seedAgent(PRIMARY, FX.n4);
-  seedAgent(PM, FX.n5);
-  seedAgent(TRAINER, FX.n6);
+  seedAgent(PRIMARY, 'Courier');
+  seedAgent(PM, 'Herald');
+  seedAgent(TRAINER, 'Mentor');
   seedAgent(HEALER, 'Healer');
   seedAgent(SUB, 'Max');
 
   // The stored souls as a worn-in box carries them: SUBSTITUTED, no placeholders left.
   fs.writeFileSync(soulPath('SOUL.md'),
-    `# ${FX.n4}\n\nYou are ${FX.n4}, the Dojo Master. ${FX.n5} runs the tracker; ask ${FX.n5} before you plan.\n`);
+    `# Courier\n\nYou are Courier, the Dojo Master. Herald runs the tracker; ask Herald before you plan.\n`);
   fs.writeFileSync(soulPath('PM-SOUL.md'),
-    `# ${FX.n5} — Project Manager\n\nYou are ${FX.n5}, the project manager. Escalate to ${FX.n4}.\nQuilba does not have iMessage.\n`);
+    `# Herald — Project Manager\n\nYou are Herald, the project manager. Escalate to Courier.\nHerald does not have iMessage.\n`);
   fs.writeFileSync(soulPath('TRAINER-SOUL.md'),
-    `# ${FX.n6} — Trainer\n\nYou are ${FX.n6}, the technique trainer. Report to ${FX.n4}.\n`);
+    `# Mentor — Trainer\n\nYou are Mentor, the technique trainer. Report to Courier.\n`);
   fs.writeFileSync(soulPath('MAXBOT-SOUL.md'),
-    '# Max\n\nYou are Max. Max reviews the Maximum-effort queue with Maxwell, and never peaks at climax.\n');
+    '# Max\n\nYou are Max. Max reviews the Maximum-effort queue with Maxims, and never peaks at climax.\n');
   // T59 (W42): the two souls this task made file-backed, in the shape their templates carry.
   // HEALER-SOUL.md names its agent in PROSE ("You are the Healer") rather than through a
   // placeholder, so the rename re-fill is the ONLY thing that can make a renamed Healer's own
   // doctrine call it by its name.
   fs.writeFileSync(soulPath('HEALER-SOUL.md'),
-    `# Identity\n\nYou are the Healer, the dojo\'s self-healing agent. Escalate to ${FX.n4}.\n`);
+    `# Identity\n\nYou are the Healer, the dojo\'s self-healing agent. Escalate to Courier.\n`);
 });
 
 afterEach(() => {
@@ -195,17 +194,17 @@ describe('a rename reaches the soul, through every door', () => {
     const res = await configRouter.request('/settings/pm_agent_name', {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ value: 'Karen' }),
+      body: JSON.stringify({ value: 'Concierge' }),
     });
     expect(res.status).toBe(200);
 
     // The three facts a rename must leave behind, together.
-    expect(getConfig('pm_agent_name')).toBe('Karen');
-    expect(agentName(PM)).toBe('Karen');
+    expect(getConfig('pm_agent_name')).toBe('Concierge');
+    expect(agentName(PM)).toBe('Concierge');
     const soul = readSoul('PM-SOUL.md');
-    expect(soul).toContain('You are Karen, the project manager');
-    expect(soul).toContain('Karen does not have iMessage');
-    expect(soul).not.toContain(FX.n5);
+    expect(soul).toContain('You are Concierge, the project manager');
+    expect(soul).toContain('Concierge does not have iMessage');
+    expect(soul).not.toContain('Herald');
   });
 
   it('the CONFIG door (Trainer): the other measured casualty follows too', async () => {
@@ -217,44 +216,44 @@ describe('a rename reaches the soul, through every door', () => {
 
     expect(agentName(TRAINER)).toBe('Tock');
     expect(readSoul('TRAINER-SOUL.md')).toContain('You are Tock, the technique trainer');
-    expect(readSoul('TRAINER-SOUL.md')).not.toContain(FX.n6);
+    expect(readSoul('TRAINER-SOUL.md')).not.toContain('Mentor');
   });
 
   it('the SETTINGS door: PUT /api/agents/:id renames and the soul follows', async () => {
     const res = await agentsRouter.request(`/${PM}`, {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name: 'Karen' }),
+      body: JSON.stringify({ name: 'Concierge' }),
     });
     expect(res.status).toBe(200);
 
-    expect(agentName(PM)).toBe('Karen');
-    expect(getConfig('pm_agent_name')).toBe('Karen');       // the role name moves WITH the row
-    expect(readSoul('PM-SOUL.md')).toContain('You are Karen');
+    expect(agentName(PM)).toBe('Concierge');
+    expect(getConfig('pm_agent_name')).toBe('Concierge');       // the role name moves WITH the row
+    expect(readSoul('PM-SOUL.md')).toContain('You are Concierge');
   });
 
   it('the TOOL door: update_agent renames and the soul follows', async () => {
     const out = await agentsHandlers['update_agent']!({
-      agentId: PRIMARY, args: { agent_id: SUB, name: FX.n7 },
+      agentId: PRIMARY, args: { agent_id: SUB, name: 'Novice' },
     } as never);
 
     expect(out.isError).toBeFalsy();
-    expect(out.content).toContain(`name: "Max" → "${FX.n7}"`);    // the door's own words, unchanged
-    expect(agentName(SUB)).toBe(FX.n7);
-    expect(readSoul('MAXBOT-SOUL.md')).toContain(`You are ${FX.n7}`);
+    expect(out.content).toContain(`name: "Max" → "Novice"`);    // the door's own words, unchanged
+    expect(agentName(SUB)).toBe('Novice');
+    expect(readSoul('MAXBOT-SOUL.md')).toContain(`You are Novice`);
   });
 });
 
 // ═══════════ THE DISCIPLINE ═══════════
 
 describe('the re-fill is exact', () => {
-  it('MANDATORY CONTROL — a common word: "Max" never rewrites Maximum, Maxwell or climax', () => {
-    const out = renameAgent(SUB, FX.n7);
+  it('MANDATORY CONTROL — a common word: "Max" never rewrites Maximum, Maxims or climax', () => {
+    const out = renameAgent(SUB, 'Novice');
 
     const soul = readSoul('MAXBOT-SOUL.md');
-    expect(soul).toBe(`# ${FX.n7}\n\nYou are ${FX.n7}. ${FX.n7} reviews the Maximum-effort queue with Maxwell, and never peaks at climax.\n`);
+    expect(soul).toBe(`# Novice\n\nYou are Novice. Novice reviews the Maximum-effort queue with Maxims, and never peaks at climax.\n`);
     expect(soul).toContain('Maximum-effort');
-    expect(soul).toContain('Maxwell');
+    expect(soul).toContain('Maxims');
     expect(soul).toContain('climax');
     expect(out.souls.find((s) => s.file === 'MAXBOT-SOUL.md')?.replacements).toBe(3);
   });
@@ -263,7 +262,7 @@ describe('the re-fill is exact', () => {
     const before = fs.readFileSync(soulPath('TRAINER-SOUL.md'));
     const beforeStat = fs.statSync(soulPath('TRAINER-SOUL.md')).mtimeMs;
 
-    renameAgent(SUB, FX.n7);   // "Max" appears nowhere in the trainer's soul
+    renameAgent(SUB, 'Novice');   // "Max" appears nowhere in the trainer's soul
 
     expect(fs.readFileSync(soulPath('TRAINER-SOUL.md'))).toEqual(before);
     expect(fs.statSync(soulPath('TRAINER-SOUL.md')).mtimeMs).toBe(beforeStat);
@@ -271,20 +270,20 @@ describe('the re-fill is exact', () => {
   });
 
   it('EVERY soul that names the agent follows, not just the agent\'s own', () => {
-    const out = renameAgent(PM, 'Karen');
+    const out = renameAgent(PM, 'Concierge');
 
     // The primary's own SOUL.md names the PM twice. The owner authored it; the ruling says it follows.
     expect(readSoul('SOUL.md')).toBe(
-      `# ${FX.n4}\n\nYou are ${FX.n4}, the Dojo Master. Karen runs the tracker; ask Karen before you plan.\n`);
+      `# Courier\n\nYou are Courier, the Dojo Master. Concierge runs the tracker; ask Concierge before you plan.\n`);
     expect(out.souls.find((s) => s.file === 'SOUL.md')?.replacements).toBe(2);
     expect(out.souls.find((s) => s.file === 'PM-SOUL.md')?.replacements).toBe(3);
   });
 
   it('CONTROL: a `{{…}}`-carrying soul is LEFT to the existing re-seed rule, not rename-patched', () => {
     // The W24/W25 shape: an engine-seeded stub that never passed a substituting writer.
-    fs.writeFileSync(soulPath('PM-SOUL.md'), `# {{pm_agent_name}}\n\nYou are {{pm_agent_name}}, and ${FX.n5} is stale.\n`);
+    fs.writeFileSync(soulPath('PM-SOUL.md'), `# {{pm_agent_name}}\n\nYou are {{pm_agent_name}}, and Herald is stale.\n`);
 
-    const out = renameAgent(PM, 'Karen');
+    const out = renameAgent(PM, 'Concierge');
 
     expect(out.skippedUnsubstituted).toContain('PM-SOUL.md');
     expect(out.souls.map((s) => s.file)).not.toContain('PM-SOUL.md');
@@ -293,18 +292,18 @@ describe('the re-fill is exact', () => {
     // …and the EXISTING rule still repairs it on the next read, now with the NEW name.
     const seeded = readSoulFile(soulFileForAgent(PM)!);
     expect(seeded).not.toContain('{{');
-    expect(seeded).toContain('Karen');
+    expect(seeded).toContain('Concierge');
   });
 
   it('a no-op rename writes nothing at all', () => {
     const before = fs.readFileSync(soulPath('PM-SOUL.md'));
-    expect(renameAgent(PM, FX.n5).renamed).toBe(false);
+    expect(renameAgent(PM, 'Herald').renamed).toBe(false);
     expect(renameAgent(PM, '   ').renamed).toBe(false);
     expect(fs.readFileSync(soulPath('PM-SOUL.md'))).toEqual(before);
   });
 
   it('the audit note records old→new and the count, per soul touched', () => {
-    renameAgent(PM, 'Karen');
+    renameAgent(PM, 'Concierge');
 
     // `action_type` is `file_write`, not a seventh CHECK value invented for one row — the
     // durable artifact of a re-fill IS the soul-file write, and `detail.kind` names the event.
@@ -314,23 +313,23 @@ describe('the re-fill is exact', () => {
 
     expect(row.agent_id).toBe(PM);
     expect(row.action_type).toBe('file_write');
-    expect(row.target).toBe(`${FX.n5} → Karen`);
+    expect(row.target).toBe(`Herald → Concierge`);
     expect(row.result).toBe('success');
     const detail = JSON.parse(row.detail) as { kind: string; oldName: string; newName: string; replacements: number; souls: Array<{ file: string; replacements: number }> };
     expect(detail.kind).toBe('agent_rename');
-    expect(detail.oldName).toBe(FX.n5);
-    expect(detail.newName).toBe('Karen');
+    expect(detail.oldName).toBe('Herald');
+    expect(detail.newName).toBe('Concierge');
     expect(detail.replacements).toBe(5);                                   // 3 in PM-SOUL.md + 2 in SOUL.md
     expect(detail.souls.map((s) => s.file).sort()).toEqual(['PM-SOUL.md', 'SOUL.md']);
   });
 
   it('CONTROL: a rename that touched no soul writes no audit row — the log line is the record', () => {
-    seedAgent('nobody', 'Nemo');
-    const out = renameAgent('nobody', FX.n9);
+    seedAgent('nobody', 'Nobody');
+    const out = renameAgent('nobody', 'Envoy');
 
     expect(out.renamed).toBe(true);
     expect(out.souls).toEqual([]);
-    expect(agentName('nobody')).toBe(FX.n9);
+    expect(agentName('nobody')).toBe('Envoy');
     expect(mockDb.current!.prepare("SELECT COUNT(*) c FROM audit_log WHERE detail LIKE '%agent_rename%'")
       .get() as { c: number }).toEqual({ c: 0 });
   });
@@ -362,7 +361,7 @@ describe('the re-fill reaches the souls T59 made file-backed', () => {
   it('THE FILTER, ASSERTED: every file `soulFileForAgent` can name is one `storedSoulFiles` reaches', () => {
     // Renaming the PRIMARY touches every soul that mentions it — which is how we see the whole
     // set the readdir filter admits, in one call, without reaching into a private function.
-    const out = renameAgent(PRIMARY, 'Kev');
+    const out = renameAgent(PRIMARY, 'Pilot');
     const touched = out.souls.map((s) => s.file).sort();
 
     expect(touched).toEqual([
@@ -378,15 +377,15 @@ describe('the re-fill reaches the souls T59 made file-backed', () => {
   });
 
   it('CONTROL: the word-boundary rule holds on the new files too, the name never rewrites a longer word', () => {
-    const n = FX.n6;
+    const n = 'Mentor';
     fs.writeFileSync(soulPath('TRAINER-SOUL.md'),
       `# ${n}\n\n${n} trains. ${n} is not ${n}ish, and ${n}-adjacent is not ${n}.\n`);
 
-    const out = renameAgent(TRAINER, 'Vega');
+    const out = renameAgent(TRAINER, 'Beacon');
     const soul = readSoul('TRAINER-SOUL.md');
 
-    expect(soul).toContain(`Vega is not ${n}ish`);
-    expect(soul).toContain('Vega-adjacent is not Vega');   // hyphen is not a letter/digit/underscore
+    expect(soul).toContain(`Beacon is not ${n}ish`);
+    expect(soul).toContain('Beacon-adjacent is not Beacon');   // hyphen is not a letter/digit/underscore
     expect(soul).not.toMatch(new RegExp(`\\b${n}\\b`));
     expect(out.souls.find((s) => s.file === 'TRAINER-SOUL.md')?.replacements).toBe(5);
   });
@@ -450,7 +449,7 @@ describe('a rename refuses a case-variant clash with another live agent', () => 
     expect(res.status).toBe(400);
     expect(((await res.json()) as { error: string }).error)
       .toBe('An agent named "Helper" already exists; names are matched without regard to capital letters.');
-    expect(agentName(PM)).toBe(FX.n5);   // untouched
+    expect(agentName(PM)).toBe('Herald');   // untouched
   });
 
   it('THE CONFIG door refuses and returns 400, before the generic upsert', async () => {
@@ -463,8 +462,8 @@ describe('a rename refuses a case-variant clash with another live agent', () => 
     expect(res.status).toBe(400);
     expect(((await res.json()) as { error: string }).error)
       .toBe('An agent named "Helper" already exists; names are matched without regard to capital letters.');
-    expect(getConfig('pm_agent_name')).toBe(FX.n5);   // the config key did NOT move
-    expect(agentName(PM)).toBe(FX.n5);                // the row did NOT move
+    expect(getConfig('pm_agent_name')).toBe('Herald');   // the config key did NOT move
+    expect(agentName(PM)).toBe('Herald');                // the row did NOT move
   });
 
   it('THE TOOL door refuses and reports the plain message', async () => {

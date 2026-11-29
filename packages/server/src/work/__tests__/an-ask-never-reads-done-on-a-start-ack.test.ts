@@ -59,10 +59,9 @@ import {
 } from '../ask-settlement.js';
 import { reconcileOrphanedClaims } from '../orphaned-claims.js';
 import { insertMessage } from '../../memory/message-store.js';
-import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 import { pickedUp } from '../../agent/v2/__tests__/helpers/live-turn.js';
 
-const AGENT = FXID.n4;
+const AGENT = 'courier';
 const CONV = 'conv-1';
 
 /** The stamp the engine puts on the promoted start line. One spelling, read from the product. */
@@ -155,7 +154,7 @@ beforeEach(() => {
   runMigrations();
   db.pragma('foreign_keys = ON');
   db.prepare(
-    `INSERT INTO agents (id, name, status, session_started_at) VALUES (?, '${FX.n4}', 'idle', '1970-01-01')`,
+    `INSERT INTO agents (id, name, status, session_started_at) VALUES (?, 'Courier', 'idle', '1970-01-01')`,
   ).run(AGENT);
   db.prepare(
     `INSERT INTO conversations (id, agent_id, channel, counterparty_id) VALUES ('conv-1', ?, 'dashboard', 'owner')`,

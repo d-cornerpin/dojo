@@ -34,7 +34,7 @@ const identityAnswers = (data: unknown) =>
   mocked().getIdentity.mockResolvedValue({ ok: true, data } as never);
 
 beforeEach(() => {
-  mocked().getSetting.mockResolvedValue({ ok: true, data: { value: 'Alex' } } as never);
+  mocked().getSetting.mockResolvedValue({ ok: true, data: { value: 'Nephew' } } as never);
 });
 afterEach(() => { vi.clearAllMocks(); });
 
@@ -43,8 +43,8 @@ describe('the Profile tab name save', () => {
     mocked().getIdentity.mockResolvedValue({ ok: true, data: { content: '# User Profile', mailboxes: [] } } as never);
     mocked().setSetting.mockResolvedValue({ ok: false, error: 'The name could not be stored.' } as never);
     render(<ProfileTab />);
-    const box = await screen.findByPlaceholderText('e.g., Alex');
-    fireEvent.change(box, { target: { value: 'Sam' } });
+    const box = await screen.findByPlaceholderText('Your name');
+    fireEvent.change(box, { target: { value: 'Tutor' } });
     fireEvent.click(screen.getAllByRole('button', { name: 'Save' })[0]);
     await waitFor(() => expect(screen.getByText('The name could not be stored.')).toBeTruthy());
     expect(screen.queryByText('Saved!')).toBeNull();

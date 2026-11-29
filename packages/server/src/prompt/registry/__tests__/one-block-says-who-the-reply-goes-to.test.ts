@@ -25,7 +25,7 @@ import '../entries.js';
 import { computeTurnAddress } from '../../../agent/v2/turn-address.js';
 import type { TurnCounterparty } from '../../../agent/v2/counterparty.js';
 
-const contact: TurnCounterparty = { kind: 'user', name: 'Pat Example', relation: 'known_contact', channel: 'imessage', senderId: '+15550100', threadId: null, senderIsAgent: false };
+const contact: TurnCounterparty = { kind: 'user', name: 'Patron Example', relation: 'known_contact', channel: 'imessage', senderId: '+15550100', threadId: null, senderIsAgent: false };
 const owner: TurnCounterparty = { kind: 'user', name: 'Owner Example', relation: 'owner', channel: 'dashboard', senderId: null, threadId: null, senderIsAgent: false };
 const peer: TurnCounterparty = { kind: 'agent', name: 'peer-agent', relation: 'agent', channel: 'a2a', senderId: null, threadId: 't1', senderIsAgent: false };
 
@@ -45,10 +45,10 @@ function block(counterparty: TurnCounterparty, over: { isEngineTurn?: boolean; i
 describe('one block: who sent this, and who the written reply goes to', () => {
   it('A1: a contact is the trigger and the owner wrote last: the block names the contact on iMessage, not the dashboard', () => {
     const t = block(contact);
-    expect(t).toContain('Who sent this: **Pat Example**');
-    expect(t).toContain('Your written reply goes to **Pat Example**');
+    expect(t).toContain('Who sent this: **Patron Example**');
+    expect(t).toContain('Your written reply goes to **Patron Example**');
     expect(t).toContain('by iMessage');
-    expect(t).toContain('Reply destination: iMessage to Pat Example');
+    expect(t).toContain('Reply destination: iMessage to Patron Example');
     expect(t).not.toContain('dashboard chat, normal voice');
   });
 

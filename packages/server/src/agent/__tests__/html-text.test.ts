@@ -16,7 +16,7 @@ describe('stripHtmlTags — entity decoding in a single pass', () => {
   });
 
   it('single-encoded entities still decode (the one-pass change must not break these)', () => {
-    expect(stripHtmlTags('Tom &amp; Jerry &lt;3')).toBe('Tom & Jerry <3');
+    expect(stripHtmlTags('Uncle &amp; Niece &lt;3')).toBe('Uncle & Niece <3');
   });
 
   it('quot, #39 and nbsp decode together (nbsp stays a space)', () => {

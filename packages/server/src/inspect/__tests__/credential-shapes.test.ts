@@ -63,7 +63,7 @@ describe('F3: counts, flags and code are not credentials', () => {
   it('lines about tokens as a quantity, and code, are unchanged', () => {
     for (const s of [
       'maxResultTokens: 2000', 'max_tokens: 4096', 'input_tokens: 1234', '"prompt_tokens":1500', 'tokenCount: null',
-      'token_budget: 50000', 'tokenizer=cl100k', 'secretary: Bob', 'secret_scanning: enabled',
+      'token_budget: 50000', 'tokenizer=cl100k', 'secretary: Cousin', 'secret_scanning: enabled',
       'private_key_path=/etc/dojo/key.pem', 'const password = req.body.password;', 'if (token === undefined)',
       'if (token == null) {', 'const hasToken = token !== undefined;', 'token: string;', 'WHERE token = ?',
       'token=${token}; HttpOnly', 'refreshToken = acc?.refreshToken ?? null', "accessToken: 'access_token'",

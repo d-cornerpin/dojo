@@ -64,12 +64,11 @@ import { readAgentPromptSurface, writeAgentPromptSurface } from '../agent-prompt
 import { WORKING_NOTE_PREFIX } from '@dojo/shared';
 import { PLATFORM_SOUL_PLACEHOLDERS } from '../assembler.js';
 import * as platform from '../../config/platform.js';
-import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 const HOME = path.join((process.env.DOJO_TEST_HOME_ROOT || realOs.tmpdir()), HOME_DIR_NAME);
 const PROMPTS = path.join(HOME, '.dojo', 'prompts');
 const HEALER = 'healer';
-const PRIMARY = FXID.n4;
+const PRIMARY = 'courier';
 
 const SHIPPED = fs.readFileSync(
   path.resolve(__dirname, '../../../../../templates/HEALER-SOUL.md'),
@@ -96,10 +95,10 @@ beforeEach(async () => {
   mockDb.current = new Database(':memory:');
   runMigrations();
   setConfig('primary_agent_id', PRIMARY);
-  setConfig('primary_agent_name', FX.n4);
+  setConfig('primary_agent_name', 'Courier');
   setConfig('healer_agent_id', HEALER);
   setConfig('healer_agent_name', 'Healer');
-  setConfig('owner_name', FX.n11);
+  setConfig('owner_name', 'Householder');
   platform.clearPlatformConfigCache();
   mockDb.current
     .prepare("INSERT INTO agents (id, name, status) VALUES (?, ?, 'idle')")

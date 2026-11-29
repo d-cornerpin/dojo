@@ -38,8 +38,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { advance, initState, type AgentTurnState } from '../../../state.js';
 import { stoppedAgents, preemptedAgents, stopFencedRuns, activeRuns } from '../../../../shared-state.js';
 import { runCallLLM, CALL_LLM_PHASE, type CallLLMContext } from '../index.js';
-import { FXID } from '../../../../../../../../deploy/checks/fixture-vocabulary.mjs';
-const AGENT = FXID.n4;
+const AGENT = 'courier';
 
 // ── The step's outside world, in the same shape its sibling clause files use ──
 const callModelSpy = vi.fn();

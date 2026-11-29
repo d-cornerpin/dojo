@@ -3,7 +3,7 @@
 // agent with a full grant on the owner's account and "can talk to people" off could not draft. Classed as
 // nothing, a read grant could write to the mailbox. So the account door asks the full level for a write and
 // asks the channel only for a send; the draft names stay out of `SEND_TO_PEOPLE`, with the reason recorded in
-// `SEND_TO_PEOPLE_NA`. The acceptance case (`FXID.n8`: owner's Google account at full, channels off) may draft,
+// `SEND_TO_PEOPLE_NA`. The acceptance case (`warden`: owner's Google account at full, channels off) may draft,
 // is offered the draft tools, and is refused and not offered the send tools.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -38,7 +38,6 @@ import { SEND_TO_PEOPLE } from '../../sensei-policy.js';
 import { SEND_TO_PEOPLE_NA } from '../../../tools/__tests__/send-to-people-na.js';
 import { registryToolDefinitions } from '../../tools/registry.js';
 import { TOOL_CATEGORIES } from '../../../tools/categories.js';
-import { FXID } from '../../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 /** Every tool the platform declares, read through the registry rather than the
  *  two definition arrays: importing `google/tools-write.ts` from here closes an
@@ -54,8 +53,8 @@ const mayUse = (agentId: string, tool: string, provider: WorkspaceProvider): boo
 const DRAFT_TOOLS = ['gmail_draft', 'outlook_draft'] as const;
 const ALL_DRAFT_NAMES = ['gmail_draft', 'user_gmail_draft', 'outlook_draft', 'user_outlook_draft'];
 
-/** The owner's FX.n8 shape: his own Google account, wide open, no human channels. */
-function mrMeSeeksGrants(): AccessGrants {
+/** The owner's Warden shape: his own Google account, wide open, no human channels. */
+function wardenGrants(): AccessGrants {
   const g = cloneGrants(MOST_RESTRICTIVE_GRANTS);
   g.tools.categories = '*';
   g.integrations.google.user = 'full';
@@ -94,37 +93,37 @@ describe('the draft door asks the account, and never the channel', () => {
     expect(declared.has('user_gmail_draft')).toBe(true);
     expect(declared.has('user_outlook_draft')).toBe(true);
 
-    seedAgent(FXID.n8, mrMeSeeksGrants());
+    seedAgent('warden', wardenGrants());
 
-    expect(mayUse(FXID.n8, 'user_gmail_draft', 'google')).toBe(true);
-    expect(mayUse(FXID.n8, 'user_outlook_draft', 'microsoft')).toBe(true);
+    expect(mayUse('warden', 'user_gmail_draft', 'google')).toBe(true);
+    expect(mayUse('warden', 'user_outlook_draft', 'microsoft')).toBe(true);
   });
 
   it('⚠ AND IT SURVIVES THE ADVERTISED SURFACE — the two filters that could strip it', () => {
     // `surface.ts` ends with exactly two grant-driven filters: the category grant
     // (`toolCategoryGranted`, :635) and the channel grant (`channelForTool`, :660).
     // Both are called here on the real readers, on the same agent.
-    seedAgent(FXID.n8, mrMeSeeksGrants());
+    seedAgent('warden', wardenGrants());
 
     for (const name of ['user_gmail_draft', 'user_outlook_draft']) {
-      expect(toolCategoryGranted(FXID.n8, name)).toBe(true);
+      expect(toolCategoryGranted('warden', name)).toBe(true);
       expect(channelForTool(name)).toBeNull();
     }
     // and the control: the send twin survives the category filter and is cut by the channel one
-    expect(toolCategoryGranted(FXID.n8, 'user_gmail_send')).toBe(true);
-    expect(mayUseChannel(FXID.n8, channelForTool('user_gmail_send')!)).toBe(false);
+    expect(toolCategoryGranted('warden', 'user_gmail_send')).toBe(true);
+    expect(mayUseChannel('warden', channelForTool('user_gmail_send')!)).toBe(false);
   });
 
   it('⚠ THE CONTROL THAT MAKES IT MEAN SOMETHING — the SAME agent is refused on send', () => {
-    seedAgent(FXID.n8, mrMeSeeksGrants());
+    seedAgent('warden', wardenGrants());
 
-    expect(mayUse(FXID.n8, 'user_gmail_send', 'google')).toBe(false);
-    expect(mayUse(FXID.n8, 'gmail_send', 'google')).toBe(false);
-    expect(mayUse(FXID.n8, 'user_outlook_send', 'microsoft')).toBe(false);
+    expect(mayUse('warden', 'user_gmail_send', 'google')).toBe(false);
+    expect(mayUse('warden', 'gmail_send', 'google')).toBe(false);
+    expect(mayUse('warden', 'user_outlook_send', 'microsoft')).toBe(false);
   });
 
   it('a READ grant does not buy a draft — the write tier is still the first conjunct', () => {
-    const g = mrMeSeeksGrants();
+    const g = wardenGrants();
     g.integrations.google.user = 'read';
     seedAgent('reader', g);
 
@@ -133,7 +132,7 @@ describe('the draft door asks the account, and never the channel', () => {
   });
 
   it('the AGENT slot and the USER slot are still separate grants for a draft', () => {
-    const g = mrMeSeeksGrants();          // user: full, agent: none
+    const g = wardenGrants();          // user: full, agent: none
     seedAgent('split', g);
 
     expect(mayUse('split', 'user_gmail_draft', 'google')).toBe(true);
@@ -141,7 +140,7 @@ describe('the draft door asks the account, and never the channel', () => {
   });
 
   it('CONTROL — turning the email channel ON changes nothing about drafting, and unlocks send', () => {
-    const g = mrMeSeeksGrants();
+    const g = wardenGrants();
     g.channels.master = true;
     g.channels.email = 'owner';
     seedAgent('talks', g);

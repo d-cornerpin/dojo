@@ -16,7 +16,7 @@ describe('an owner reply in another language counts only his new words', () => {
   it.each([
     ['Answers below:\n> Shall I pay the invoice?\nYes, pay it today.', 'Yes, pay it today.'],
     ['My notes:\n> Approve the three items?\nAll approved, go ahead.', 'All approved, go ahead.'],
-    ['On the recipient:\n> Send it to Pat?\nI meant send it to Sam, not Pat.', 'I meant send it to Sam, not Pat.'],
+    ['On the recipient:\n> Send it to Patron?\nI meant send it to Tutor, not Patron.', 'I meant send it to Tutor, not Patron.'],
   ])('an interleaved reply keeps his words: %s', (body, words) => {
     expect(newTextOf(body)).toContain(words);
   });

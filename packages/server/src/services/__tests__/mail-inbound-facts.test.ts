@@ -8,15 +8,15 @@ describe('gmailAddressingFacts', () => {
     const facts = gmailAddressingFacts(
       [
         { name: 'From', value: 'x@y.test' },
-        { name: 'To', value: 'Me <me@x.com>, bob@y.test' },
-        { name: 'Cc', value: 'carol@z.test' },
+        { name: 'To', value: 'Me <me@x.com>, cousin@y.test' },
+        { name: 'Cc', value: 'sailor@z.test' },
         { name: 'Authentication-Results', value: 'mx.google.com; dkim=pass; dmarc=pass (p=NONE) header.from=y.test' },
         { name: 'ARC-Authentication-Results', value: 'i=1; mx.google.com; dmarc=pass' },
       ],
       ['me@x.com'],
     );
-    expect(facts.to).toEqual([{ address: 'me@x.com', display: 'Me' }, { address: 'bob@y.test', display: null }]);
-    expect(facts.cc).toEqual([{ address: 'carol@z.test', display: null }]);
+    expect(facts.to).toEqual([{ address: 'me@x.com', display: 'Me' }, { address: 'cousin@y.test', display: null }]);
+    expect(facts.cc).toEqual([{ address: 'sailor@z.test', display: null }]);
     expect(facts.placement).toBe('to');
     expect(facts.authenticationResults).toEqual(['mx.google.com; dkim=pass; dmarc=pass (p=NONE) header.from=y.test']);
   });
@@ -25,13 +25,13 @@ describe('gmailAddressingFacts', () => {
     const facts = gmailAddressingFacts(
       [
         { name: 'TO', value: 'Me <me@x.com>' },
-        { name: 'cc', value: 'carol@z.test' },
+        { name: 'cc', value: 'sailor@z.test' },
         { name: 'AUTHENTICATION-RESULTS', value: 'result-x' },
       ],
       ['me@x.com'],
     );
     expect(facts.to).toEqual([{ address: 'me@x.com', display: 'Me' }]);
-    expect(facts.cc).toEqual([{ address: 'carol@z.test', display: null }]);
+    expect(facts.cc).toEqual([{ address: 'sailor@z.test', display: null }]);
     expect(facts.placement).toBe('to');
     expect(facts.authenticationResults).toEqual(['result-x']);
   });
@@ -87,14 +87,14 @@ describe('outlookAddressingFacts', () => {
       {
         toRecipients: [
           { emailAddress: { name: 'Me', address: 'Me@X.com' } },
-          { emailAddress: { address: 'bob@y.test' } },
+          { emailAddress: { address: 'cousin@y.test' } },
         ],
-        ccRecipients: [{ emailAddress: { name: '  ', address: 'carol@z.test' } }],
+        ccRecipients: [{ emailAddress: { name: '  ', address: 'sailor@z.test' } }],
       },
       ['me@x.com'],
     );
-    expect(facts.to).toEqual([{ address: 'me@x.com', display: 'Me' }, { address: 'bob@y.test', display: null }]);
-    expect(facts.cc).toEqual([{ address: 'carol@z.test', display: null }]);
+    expect(facts.to).toEqual([{ address: 'me@x.com', display: 'Me' }, { address: 'cousin@y.test', display: null }]);
+    expect(facts.cc).toEqual([{ address: 'sailor@z.test', display: null }]);
     expect(facts.placement).toBe('to');
     expect(facts.authenticationResults).toEqual([]);
   });

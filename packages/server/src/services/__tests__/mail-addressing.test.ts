@@ -7,11 +7,11 @@ const A = (address: string, display: string | null = null): MailAddress => ({ ad
 describe('parseAddressList', () => {
   it('splits the mixed example into three entries with display names', () => {
     expect(
-      parseAddressList('Ann Lee <Ann@X.com>, "Smith, Bob" <bob@y.test>, carol@z.test'),
+      parseAddressList('Auntie Florist <Auntie@X.com>, "Example, Cousin" <cousin@y.test>, sailor@z.test'),
     ).toEqual([
-      { address: 'ann@x.com', display: 'Ann Lee' },
-      { address: 'bob@y.test', display: 'Smith, Bob' },
-      { address: 'carol@z.test', display: null },
+      { address: 'auntie@x.com', display: 'Auntie Florist' },
+      { address: 'cousin@y.test', display: 'Example, Cousin' },
+      { address: 'sailor@z.test', display: null },
     ]);
   });
 
@@ -27,7 +27,7 @@ describe('parseAddressList', () => {
   });
 
   it('does not split a comma inside a quoted name that also carries an angle address', () => {
-    const out = parseAddressList('"Doe, J <j@x.com>" <real@x.com>');
+    const out = parseAddressList('"Last, F <j@x.com>" <real@x.com>');
     expect(out).toHaveLength(1);
     expect(out[0].address).toBe('real@x.com');
   });

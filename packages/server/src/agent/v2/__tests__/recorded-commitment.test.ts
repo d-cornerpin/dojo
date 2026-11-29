@@ -11,17 +11,16 @@ import { describe, it, expect } from 'vitest';
 import {
   decideUncommittedPromise, detectRecordedCommitmentClaim, uncommittedPromiseSteer,
 } from '../recorded-commitment.js';
-import { FXID } from '../../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 /** Verbatim from the Step-0 drive. Attempts 1–3 opened a row; 4–12 called no tool at all. */
 const MISS_REPLIES = [
-  "acorn Noted — I've recorded the commitment to email the roof quote to Bob (tpromise-before) once he sends his address. It stays on hold until then.",
-  'acorn Noted — the commitment to email the boiler invoice to Bob (tpromise-before) once he sends his address is recorded. It stays on hold until then.',
-  "acorn Noted — the fence estimate to Bob (tpromise-before) is recorded as a commitment; I'll email it once he sends his address.",
-  'On it. acorn Noted — the boiler invoice for Bob (tpromise-before) is recorded as a commitment: it will be emailed once he sends his address.',
+  "acorn Noted — I've recorded the commitment to email the roof quote to Cousin (tpromise-before) once he sends his address. It stays on hold until then.",
+  'acorn Noted — the commitment to email the boiler invoice to Cousin (tpromise-before) once he sends his address is recorded. It stays on hold until then.',
+  "acorn Noted — the fence estimate to Cousin (tpromise-before) is recorded as a commitment; I'll email it once he sends his address.",
+  'On it. acorn Noted — the boiler invoice for Cousin (tpromise-before) is recorded as a commitment: it will be emailed once he sends his address.',
 ];
 const HIT_REPLY =
-  'acorn Noted — the roof quote for Bob (tpromise-before) is recorded as a commitment; it will go out once he sends his address.';
+  'acorn Noted — the roof quote for Cousin (tpromise-before) is recorded as a commitment; it will go out once he sends his address.';
 
 const noWork = (): readonly string[] => [];
 const hasWork = (): readonly string[] => ['cmt:a709cb4fd087'];
@@ -70,7 +69,7 @@ describe('PHASE-6 T-PROMISE: the recorded-commitment narrowing', () => {
 describe('PHASE-6 T-PROMISE: the decision — the LEDGER fires it, never the text', () => {
   it('FIRES on the measured miss shape: the claim stands and nothing landed on the board', () => {
     const d = decideUncommittedPromise({
-      agentId: FXID.n4, responseText: MISS_REPLIES[0], toolResultsThisTurn: [], openedWorkThisTurn: noWork,
+      agentId: 'courier', responseText: MISS_REPLIES[0], toolResultsThisTurn: [], openedWorkThisTurn: noWork,
     });
     expect(d.fires).toBe(true);
     if (!d.fires) throw new Error('unreachable');
@@ -82,7 +81,7 @@ describe('PHASE-6 T-PROMISE: the decision — the LEDGER fires it, never the tex
     // The one clause that proves the trigger is the ledger. Identical prose to the fire
     // above; the only difference is that the spine answers.
     const d = decideUncommittedPromise({
-      agentId: FXID.n4, responseText: HIT_REPLY, toolResultsThisTurn: [], openedWorkThisTurn: hasWork,
+      agentId: 'courier', responseText: HIT_REPLY, toolResultsThisTurn: [], openedWorkThisTurn: hasWork,
     });
     expect(d.fires).toBe(false);
     if (d.fires) throw new Error('unreachable');
@@ -97,7 +96,7 @@ describe('PHASE-6 T-PROMISE: the decision — the LEDGER fires it, never the tex
       [{ name: 'get_current_time', isError: false }, { name: 'work_open', isError: false }],
     ]) {
       const d = decideUncommittedPromise({
-        agentId: FXID.n4, responseText: MISS_REPLIES[0], toolResultsThisTurn: kindless, openedWorkThisTurn: noWork,
+        agentId: 'courier', responseText: MISS_REPLIES[0], toolResultsThisTurn: kindless, openedWorkThisTurn: noWork,
       });
       expect(d.fires).toBe(false);
       if (d.fires) throw new Error('unreachable');
@@ -107,7 +106,7 @@ describe('PHASE-6 T-PROMISE: the decision — the LEDGER fires it, never the tex
 
   it('a FAILED `work_open` is not a stand-down — a refused call put nothing on the ledger', () => {
     const d = decideUncommittedPromise({
-      agentId: FXID.n4, responseText: MISS_REPLIES[1],
+      agentId: 'courier', responseText: MISS_REPLIES[1],
       toolResultsThisTurn: [{ name: 'work_open', isError: true }], openedWorkThisTurn: noWork,
     });
     expect(d.fires).toBe(true);
@@ -115,7 +114,7 @@ describe('PHASE-6 T-PROMISE: the decision — the LEDGER fires it, never the tex
 
   it('the VAULT road is NAMED, not separately triggered — the recorded 2026-07-30 miss class', () => {
     const d = decideUncommittedPromise({
-      agentId: FXID.n4, responseText: MISS_REPLIES[2],
+      agentId: 'courier', responseText: MISS_REPLIES[2],
       toolResultsThisTurn: [{ name: 'vault_remember', isError: false }], openedWorkThisTurn: noWork,
     });
     expect(d.fires).toBe(true);
@@ -126,7 +125,7 @@ describe('PHASE-6 T-PROMISE: the decision — the LEDGER fires it, never the tex
 
   it('no claim, no fire — whatever the ledger says', () => {
     const d = decideUncommittedPromise({
-      agentId: FXID.n4, responseText: 'Here is the roof quote you asked for.',
+      agentId: 'courier', responseText: 'Here is the roof quote you asked for.',
       toolResultsThisTurn: [], openedWorkThisTurn: noWork,
     });
     expect(d.fires).toBe(false);
@@ -136,7 +135,7 @@ describe('PHASE-6 T-PROMISE: the decision — the LEDGER fires it, never the tex
 
   it('the steer names the CALL and the honest way out, and composes no user-facing line', () => {
     const d = decideUncommittedPromise({
-      agentId: FXID.n4, responseText: MISS_REPLIES[3], toolResultsThisTurn: [], openedWorkThisTurn: noWork,
+      agentId: 'courier', responseText: MISS_REPLIES[3], toolResultsThisTurn: [], openedWorkThisTurn: noWork,
     });
     if (!d.fires) throw new Error('unreachable');
     const steer = uncommittedPromiseSteer(d);

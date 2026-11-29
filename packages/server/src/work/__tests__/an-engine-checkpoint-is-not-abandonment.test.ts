@@ -26,7 +26,6 @@ import { listTaskLog, writeTaskLog } from '../../tracker/task-log.js';
 import { noteEngineCheckpoint } from '../engine-checkpoint-note.js';
 import { endTurnContext } from '../../agent/turn-context.js';
 import { liveTurn } from '../../agent/v2/__tests__/helpers/live-turn.js';
-import { FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 /** t143 round 2: a park happens INSIDE a turn, and touches only the work that turn's trigger names.
  *  Here the trigger is the owner's ask `msg-job`, which opened the job's task (or project). */
@@ -37,7 +36,7 @@ function park(reason: 'turn-budget', turnNumber = 5, ask: string | null = 'msg-j
   try { return noteEngineCheckpoint(AGENT, reason); } finally { endTurnContext(AGENT); }
 }
 
-const AGENT = FXID.n4;
+const AGENT = 'courier';
 const OTHER_AGENT = 'dreamer';
 const T = 1_700_000_000_000;
 

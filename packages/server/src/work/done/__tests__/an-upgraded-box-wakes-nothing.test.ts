@@ -12,13 +12,12 @@ vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
 
 import { runLadder, LADDER_ENTRY } from '../ladder.js';
 import { runPMReview } from '../../../tracker/pm-agent.js';
-import { FXID } from '../../../../../../deploy/checks/fixture-vocabulary.mjs';
 import { boxBefore901, seedRow, fileClose, enter, upgrade, PM, GONE, DELETED, DAY } from '../../../db/__tests__/helpers/a-box-before-901.js';
 import { hintsTo, cards, texts, entries, pmCanRun, resetLadderWorld, turn } from './helpers/ladder-world.js';
 import { doneDb } from './helpers/done-db.js';
 
-const FRESH = FXID.n7;
-const OLD = FXID.n8;
+const FRESH = 'novice';
+const OLD = 'warden';
 const messages = (): number => (doneDb().prepare('SELECT COUNT(*) AS n FROM messages').get() as { n: number }).n;
 let turns = 0;
 let rows: string[];

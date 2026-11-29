@@ -105,14 +105,14 @@ function readStored(id: string): { meta: Record<string, unknown>; content: strin
 
 const MAIL: Record<string, unknown> = {
   id: 'o1',
-  from: { emailAddress: { name: 'Bob', address: 'bob@y.test' } },
+  from: { emailAddress: { name: 'Cousin', address: 'cousin@y.test' } },
   subject: 'Plan',
   bodyPreview: 'hello',
   toRecipients: [
     { emailAddress: { name: 'Agent', address: 'Agent@X.com' } },
-    { emailAddress: { address: 'carol@z.test' } },
+    { emailAddress: { address: 'sailor@z.test' } },
   ],
-  ccRecipients: [{ emailAddress: { name: 'Dave', address: 'dave@w.test' } }],
+  ccRecipients: [{ emailAddress: { name: 'Lodger', address: 'lodger@w.test' } }],
 };
 
 function msg(id: string, extra: Record<string, unknown> = {}): Record<string, unknown> {
@@ -144,8 +144,8 @@ describe('outlook watcher stamps email addressing', () => {
     setMailbox('agent', 'agent@x.com');
     await outlookPoll([MAIL]);
     expect(readStored('o1').meta.mailAddressing).toEqual({
-      to: [{ address: 'agent@x.com', display: 'Agent' }, { address: 'carol@z.test', display: null }],
-      cc: [{ address: 'dave@w.test', display: 'Dave' }],
+      to: [{ address: 'agent@x.com', display: 'Agent' }, { address: 'sailor@z.test', display: null }],
+      cc: [{ address: 'lodger@w.test', display: 'Lodger' }],
       placement: 'to',
       authenticationResults: [],
     });
@@ -154,7 +154,7 @@ describe('outlook watcher stamps email addressing', () => {
   it('3a. agent address only in ccRecipients → placement cc', async () => {
     setMailbox('agent', 'agent@x.com');
     await outlookPoll([msg('o3a', {
-      toRecipients: [{ emailAddress: { address: 'carol@z.test' } }],
+      toRecipients: [{ emailAddress: { address: 'sailor@z.test' } }],
       ccRecipients: [{ emailAddress: { address: 'Agent@X.com' } }],
     })]);
     expect(readStored('o3a').meta.mailAddressing).toMatchObject({ placement: 'cc' });
@@ -163,8 +163,8 @@ describe('outlook watcher stamps email addressing', () => {
   it('3b. agent address nowhere → placement neither', async () => {
     setMailbox('agent', 'agent@x.com');
     await outlookPoll([msg('o3b', {
-      toRecipients: [{ emailAddress: { address: 'carol@z.test' } }],
-      ccRecipients: [{ emailAddress: { address: 'dave@w.test' } }],
+      toRecipients: [{ emailAddress: { address: 'sailor@z.test' } }],
+      ccRecipients: [{ emailAddress: { address: 'lodger@w.test' } }],
     })]);
     expect(readStored('o3b').meta.mailAddressing).toMatchObject({ placement: 'neither' });
   });
@@ -185,13 +185,13 @@ describe('outlook watcher stamps email addressing', () => {
     expect(meta.channel).toBe('email');
     expect(meta.accountKind).toBe('agent');
     expect(meta.authorized).toBe(false);
-    expect(meta.sender).toBe('bob@y.test');
+    expect(meta.sender).toBe('cousin@y.test');
     expect(meta.emailMessageId).toBe('o1');
     expect(meta.emailService).toBe('outlook');
     expect(meta.emailSubject).toBe('Plan');
     expect(content).toBe(mailNoticeContent({
       provider: 'OUTLOOK', accountSuffix: "agent's Microsoft account", account: 'agent@x.com',
-      ownerName: 'Test Owner', kind: 'agent', fromAddr: 'bob@y.test', from: 'Bob <bob@y.test>',
+      ownerName: 'Test Owner', kind: 'agent', fromAddr: 'cousin@y.test', from: 'Cousin <cousin@y.test>',
       subject: 'Plan', date: '', snippet: 'hello', messageId: 'o1', directToAgent: false, toolHint: 'outlook_read',
     }));
   });

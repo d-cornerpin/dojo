@@ -68,7 +68,6 @@ import {
   type StreamPatience,
 } from '../stream-patience.js';
 import { AgentError } from '../errors.js';
-import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -154,12 +153,12 @@ const seedProvider = (firstChunkMs: number | null, idleMs: number | null): void 
   `).run();
   db.prepare(`
     INSERT INTO agents (id, name, model_id, status, config, created_at, updated_at)
-    VALUES ('${FXID.n4}', '${FX.n4}', 'm-ollama', 'idle', '{}', datetime('now'), datetime('now'))
+    VALUES ('courier', 'Courier', 'm-ollama', 'idle', '{}', datetime('now'), datetime('now'))
   `).run();
 };
 
 const call = (): Promise<ModelCallResult> => callModel({
-  agentId: FXID.n4,
+  agentId: 'courier',
   modelId: 'm-ollama',
   messages: [{ role: 'user', content: 'Is it done?' }],
   systemPrompt: 'You are a local model.',
@@ -193,7 +192,7 @@ const streamingCall = (
   onChunk: (c: string) => void,
   abortSignal?: AbortSignal,
 ): Promise<ModelCallResult> => callModel({
-  agentId: FXID.n4,
+  agentId: 'courier',
   modelId: 'm-ollama',
   messages: [{ role: 'user', content: 'Is it done?' }],
   systemPrompt: 'You are a local model.',
@@ -499,12 +498,12 @@ const seedOllamaThroughput = (
   `).run();
   db.prepare(`
     INSERT INTO agents (id, name, model_id, status, config, created_at, updated_at)
-    VALUES ('${FXID.n4}', '${FX.n4}', 'm-ollama', 'idle', '{}', datetime('now'), datetime('now'))
+    VALUES ('courier', 'Courier', 'm-ollama', 'idle', '{}', datetime('now'), datetime('now'))
   `).run();
 };
 
 const callWith = (message: string): Promise<ModelCallResult> => callModel({
-  agentId: FXID.n4,
+  agentId: 'courier',
   modelId: 'm-ollama',
   messages: [{ role: 'user', content: message }],
   systemPrompt: 'You are a local model.',

@@ -19,17 +19,17 @@ afterEach(() => { fs.rmSync(HOME, { recursive: true, force: true }); });
 describe('the profile name the agent reads is the saved one', () => {
   it('a stale name line in the file is read as the saved name, and the rest of the file is kept', () => {
     writeUserProfile('# User Profile\n\n- Name: Old Setup Name\n- Role: runs a bike shop\n', 'dashboard');
-    owner.set = true; owner.name = 'Rivera';
-    expect(readUserProfile()).toBe('# User Profile\n\n- Name: Rivera\n- Role: runs a bike shop\n');
-    expect(readUserProfileForEditor()).toBe('# User Profile\n\n- Name: Rivera\n- Role: runs a bike shop\n');
+    owner.set = true; owner.name = 'Shopkeeper';
+    expect(readUserProfile()).toBe('# User Profile\n\n- Name: Shopkeeper\n- Role: runs a bike shop\n');
+    expect(readUserProfileForEditor()).toBe('# User Profile\n\n- Name: Shopkeeper\n- Role: runs a bike shop\n');
   });
 
   it('with no saved name the file line stands, and a seeded profile renamed later still reads as seeded', () => {
-    writeUserProfile('- Name: Pat\n', 'dashboard');
-    expect(readUserProfile()).toBe('- Name: Pat\n');
-    owner.set = true; owner.name = 'Rivera';
-    writeUserProfile(composeUserProfile({ userName: 'Rivera' }), 'oobe');
-    owner.name = 'Rivera Lee';
+    writeUserProfile('- Name: Patron\n', 'dashboard');
+    expect(readUserProfile()).toBe('- Name: Patron\n');
+    owner.set = true; owner.name = 'Shopkeeper';
+    writeUserProfile(composeUserProfile({ userName: 'Shopkeeper' }), 'oobe');
+    owner.name = 'Shopkeeper Florist';
     expect(userProfileIsEngineSeeded()).toBe(true);
   });
 });

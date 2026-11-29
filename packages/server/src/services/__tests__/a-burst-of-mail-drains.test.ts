@@ -17,7 +17,7 @@ import '../outlook-watcher.js';
 beforeEach(() => w.freshWorld());
 
 const burst = (at: (i: number) => number): w.Mail[] =>
-  Array.from({ length: 600 }, (_, i) => ({ id: `x-${i}`, from: 'Pat <pat@example.com>', subject: `Note ${i}`, snippet: 'hi', to: 'agent.box@example.com', at: at(i) }));
+  Array.from({ length: 600 }, (_, i) => ({ id: `x-${i}`, from: 'Patron <patron@example.com>', subject: `Note ${i}`, snippet: 'hi', to: 'agent.box@example.com', at: at(i) }));
 
 async function drains(p: w.Provider, mail: w.Mail[]): Promise<void> {
   w.inboxHolds(p, mail);

@@ -66,7 +66,6 @@ import { advance, initState, type AgentTurnState } from '../../../state.js';
 import { enqueueSteer, nextSteer } from '../../../steer-queue.js';
 import { judgedFloor } from './post-call-kit.js';
 import type { PostCallClassifyContext, PostCallScratch } from '../index.js';
-import { FX } from '../../../../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 const AGENT = 'harnessbot';
 const TURN = 4712; // the S5 turn

@@ -55,10 +55,9 @@ import {
   priorEngineJoinRelay,
 } from '../ask-settlement.js';
 import { insertMessage } from '../../memory/message-store.js';
-import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 import { pickedUp } from '../../agent/v2/__tests__/helpers/live-turn.js';
 
-const AGENT = FXID.n4;
+const AGENT = 'courier';
 const PEER = 'worker-a';
 const CONV = 'conv-1';
 
@@ -158,7 +157,7 @@ beforeEach(() => {
   runMigrations();
   db.pragma('foreign_keys = ON');
   db.prepare(
-    `INSERT INTO agents (id, name, status, session_started_at) VALUES (?, '${FX.n4}', 'idle', '1970-01-01'), (?, 'Worker A', 'idle', '1970-01-01')`,
+    `INSERT INTO agents (id, name, status, session_started_at) VALUES (?, 'Courier', 'idle', '1970-01-01'), (?, 'Worker A', 'idle', '1970-01-01')`,
   ).run(AGENT, PEER);
   db.prepare(
     `INSERT INTO conversations (id, agent_id, channel, counterparty_id) VALUES (?, ?, 'dashboard', 'owner')`,

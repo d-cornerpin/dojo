@@ -61,9 +61,8 @@ import { abandonUnservableAsks, openAsk, transition } from '../../../work/store.
 import { insertMessage } from '../../../memory/message-store.js';
 import { listTaskLog } from '../../../tracker/task-log.js';
 import { seedTrackerTask } from '../../../work/__tests__/work-fixture.js';
-import { FX, FXID } from '../../../../../../deploy/checks/fixture-vocabulary.mjs';
 
-const AGENT = FXID.n4;
+const AGENT = 'courier';
 const CONV = 'conv-1';
 
 const db = (): Database.Database => mockDb.current!;
@@ -71,7 +70,7 @@ const db = (): Database.Database => mockDb.current!;
 function seedAgent(): void {
   db().prepare(
     `INSERT INTO agents (id, name, status, session_started_at)
-     VALUES (?, '${FX.n4}', 'idle', '1970-01-01')`,
+     VALUES (?, 'Courier', 'idle', '1970-01-01')`,
   ).run(AGENT);
   db().prepare(
     `INSERT INTO conversations (id, agent_id, channel, provider, counterparty_id, created_at)

@@ -89,9 +89,8 @@ import {
   landPiece, joinPieces, dueJoins, dueJoinsUnderClosedParent,
 } from '../../work/store.js';
 import { sweepExpiredJoins } from '../a2a-transport.js';
-import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
-const AGENT = FXID.n4;
+const AGENT = 'courier';
 const T1 = 'thread-aaaaaaaa-1111';
 const T2 = 'thread-bbbbbbbb-2222';
 
@@ -103,7 +102,7 @@ const workRow = (id: string): Record<string, unknown> =>
  *
  *  ⚠ PHASE-4 T4 (OR2) — THIS READ USED TO BE `role = 'assistant'`, AND THAT WAS THE DEFECT IT
  *  COULD NOT SEE. The fail-closed notice was engine-composed prose in the AGENT's first person
- *  ("I asked Ana about this but could not get an answer"), delivered as an assistant bubble, so
+ *  ("I asked Advisor about this but could not get an answer"), delivered as an assistant bubble, so
  *  a clause scoped to assistant rows scored the engine speaking as the agent a clean GREEN.
  *  The notice is the PLATFORM's now — third person, owner-alert prefixed, `role='system'` — so
  *  the read follows the requirement (the owner is told) rather than the old mechanism, and the
@@ -145,7 +144,7 @@ function seedClosedParentJoin(
   const db = mockDb.current!;
   db.prepare(
     `INSERT INTO messages (id, agent_id, role, content, lane, channel, conversation_id, created_at, seq)
-     VALUES (?, ?, 'user', 'ask Ana and Bo about the roof, then tell me', 'owner', 'dashboard',
+     VALUES (?, ?, 'user', 'ask Advisor and Grandpa about the roof, then tell me', 'owner', 'dashboard',
              'conv-1', ?, NULL)`,
   ).run(msgId, AGENT, Date.now() - 60 * 60_000);
   const parent = openAsk({
@@ -157,7 +156,7 @@ function seedClosedParentJoin(
     parentWorkId: parent, agentId: AGENT, replyConversationId: 'conv-1',
     ttlAt: Date.now() - (opts.ttlMinutesAgo ?? 600) * 60_000,
     threads: (opts.threads ?? [T1]).map((threadId, i) => ({
-      threadId, assigneeAgent: i === 0 ? 'ana' : 'bo',
+      threadId, assigneeAgent: i === 0 ? 'ana' : 'grandpa',
     })),
   });
   const owner = seedDelivery('d-owner-' + msgId, { channel: 'dashboard', tool: 'send_message' });
@@ -180,8 +179,8 @@ beforeEach(() => {
   runMigrations();
   db.prepare(
     `INSERT INTO agents (id, name, status, session_started_at) VALUES
-       (?, '${FX.n4}', 'idle', '1970-01-01'), ('ana', 'Ana', 'idle', '1970-01-01'),
-       ('bo', 'Bo', 'idle', '1970-01-01')`,
+       (?, 'Courier', 'idle', '1970-01-01'), ('ana', 'Advisor', 'idle', '1970-01-01'),
+       ('grandpa', 'Grandpa', 'idle', '1970-01-01')`,
   ).run(AGENT);
   db.prepare(
     `INSERT INTO conversations (id, agent_id, channel, counterparty_id)
@@ -223,7 +222,7 @@ describe('#19: the reaper reaches a join whose parent has already closed', () =>
       .not.toMatch(/came back empty, failed or abandoned/i);
     expect(msgs[0].content, 'and it claims nothing the state does not show')
       .not.toMatch(/nothing errored/i);
-    expect(msgs[0].content).toContain('Ana');
+    expect(msgs[0].content).toContain('Advisor');
     expect(msgs[0].content, 'how long it waited — the report could not judge a retry without it')
       .toMatch(/waited \d+ (seconds|minutes?|minute|hours)/);
     // OR2, and this is the half the old clause could not express: the owner is told, and the
@@ -303,7 +302,7 @@ describe('#19: the reaper reaches a join whose parent has already closed', () =>
     const msgs = ownerFacing();
     expect(msgs).toHaveLength(1);
     expect(msgs[0].content).toContain('4,200');       // what DID arrive
-    expect(msgs[0].content).toContain('Bo');          // who did not
+    expect(msgs[0].content).toContain('Grandpa');          // who did not
     expect(msgs[0].content).not.toMatch(/could not get an answer/i);
     expect(joinPieces(findJoinChildByThread(AGENT, T2)?.id ?? '')).toEqual([]);
   });
@@ -321,11 +320,11 @@ describe('#19: the reaper reaches a join whose parent has already closed', () =>
     const db = mockDb.current!;
     db.prepare(
       `INSERT INTO messages (id, agent_id, role, content, lane, channel, conversation_id, created_at, seq)
-       VALUES ('m-live', ?, 'user', 'ask Ana', 'owner', 'dashboard', 'conv-1', ?, NULL)`,
+       VALUES ('m-live', ?, 'user', 'ask Advisor', 'owner', 'dashboard', 'conv-1', ?, NULL)`,
     ).run(AGENT, Date.now() - 60 * 60_000);
     const parent = openAsk({
       agentId: AGENT, messageId: 'm-live', conversationId: 'conv-1', requesterId: 'owner',
-      openedAt: Date.now() - 60 * 60_000, title: 'ask Ana',
+      openedAt: Date.now() - 60 * 60_000, title: 'ask Advisor',
     });
     claimAsk(parent, AGENT);
     openDelegationJoin({
@@ -348,11 +347,11 @@ describe('#19: the reaper reaches a join whose parent has already closed', () =>
     const db = mockDb.current!;
     db.prepare(
       `INSERT INTO messages (id, agent_id, role, content, lane, channel, conversation_id, created_at, seq)
-       VALUES ('m-twice', ?, 'user', 'ask Ana', 'owner', 'dashboard', 'conv-1', ?, NULL)`,
+       VALUES ('m-twice', ?, 'user', 'ask Advisor', 'owner', 'dashboard', 'conv-1', ?, NULL)`,
     ).run(AGENT, Date.now() - 60 * 60_000);
     const parent = openAsk({
       agentId: AGENT, messageId: 'm-twice', conversationId: 'conv-1', requesterId: 'owner',
-      openedAt: Date.now() - 60 * 60_000, title: 'ask Ana',
+      openedAt: Date.now() - 60 * 60_000, title: 'ask Advisor',
     });
     claimAsk(parent, AGENT);
     openDelegationJoin({

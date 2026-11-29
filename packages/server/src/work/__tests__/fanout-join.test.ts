@@ -60,9 +60,8 @@ import {
 // vocabulary is (`{verdict}` instead of `{kind}`), and each gained the tightening the
 // authority brings: the children must have settled and the receipt must postdate the join.
 import { settleAskOnJoin } from '../ask-settlement.js';
-import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
-const AGENT = FXID.n4;
+const AGENT = 'courier';
 const T1 = 'thread-aaaaaaaa-1111';
 const T2 = 'thread-bbbbbbbb-2222';
 const T3 = 'thread-cccccccc-3333';
@@ -92,11 +91,11 @@ function seedDelivery(id: string, over: Record<string, unknown> = {}): string {
 function seedClaimedAsk(messageId = 'm-1'): string {
   mockDb.current!.prepare(
     `INSERT INTO messages (id, agent_id, role, content, lane, channel, conversation_id, created_at, seq)
-     VALUES (?, ?, 'user', 'ask Ana and Bo, then tell me', 'owner', 'dashboard', 'conv-1', ?, NULL)`,
+     VALUES (?, ?, 'user', 'ask Advisor and Grandpa, then tell me', 'owner', 'dashboard', 'conv-1', ?, NULL)`,
   ).run(messageId, AGENT, Date.now());
   const id = openAsk({
     agentId: AGENT, messageId, conversationId: 'conv-1', requesterId: 'owner',
-    openedAt: Date.now(), title: 'ask Ana and Bo',
+    openedAt: Date.now(), title: 'ask Advisor and Grandpa',
   });
   claimAsk(id, AGENT);
   return id;
@@ -110,7 +109,7 @@ beforeEach(() => {
   db.pragma('foreign_keys = ON');
   db.prepare(
     `INSERT INTO agents (id, name, status, session_started_at)
-     VALUES (?, '${FX.n4}', 'idle', '1970-01-01'), ('ana', 'Ana', 'idle', '1970-01-01')`,
+     VALUES (?, 'Courier', 'idle', '1970-01-01'), ('ana', 'Advisor', 'idle', '1970-01-01')`,
   ).run(AGENT);
   db.prepare(
     `INSERT INTO conversations (id, agent_id, channel, counterparty_id)
@@ -172,14 +171,14 @@ describe('3a: the fan-out is N child rows under the ask, with a countdown', () =
       ttlAt: Date.now() + 60 * 60_000, threads: [{ threadId: T1 }, { threadId: T2 }],
     });
     const a = landPiece(findJoinChildByThread(AGENT, T1)!.id, {
-      deliveryId: seedDelivery('d-1'), content: 'Ana says: 42', messageId: null,
+      deliveryId: seedDelivery('d-1'), content: 'Advisor says: 42', messageId: null,
     });
     expect(a.join.remaining).toBe(1);
     expect(a.join.complete).toBe(false);
     expect(row(parent)!.compile_pending).toBe(0);
 
     const b = landPiece(findJoinChildByThread(AGENT, T2)!.id, {
-      deliveryId: seedDelivery('d-2'), content: 'Bo says: blue', messageId: null,
+      deliveryId: seedDelivery('d-2'), content: 'Grandpa says: blue', messageId: null,
     });
     expect(b.join.remaining).toBe(0);
     expect(b.join.complete).toBe(true);
@@ -389,10 +388,10 @@ describe('3e: an abandoned child fails the parent honestly', () => {
       ttlAt: Date.now() + 60 * 60_000, threads: [{ threadId: T1 }, { threadId: T2 }],
     });
     landPiece(findJoinChildByThread(AGENT, T1)!.id, {
-      deliveryId: seedDelivery('d-1'), content: 'Ana: 42', messageId: null,
+      deliveryId: seedDelivery('d-1'), content: 'Advisor: 42', messageId: null,
     });
     const r = settlePieceWithoutResult(findJoinChildByThread(AGENT, T2)!.id, {
-      to: 'abandoned', reason: 'Bo gave up',
+      to: 'abandoned', reason: 'Grandpa gave up',
     });
     expect(r.join.outcome).toBe('compile');
     expect(row(parent)!.compile_pending).toBe(1);
@@ -409,7 +408,7 @@ describe('3e: an abandoned child fails the parent honestly', () => {
       threads: [{ threadId: T1 }, { threadId: T2 }, { threadId: T3 }],
     });
     const r = settlePieceWithoutResult(findJoinChildByThread(AGENT, T2)!.id, {
-      to: 'abandoned', reason: 'Bo gave up',
+      to: 'abandoned', reason: 'Grandpa gave up',
     });
     expect(r.join.complete).toBe(false);
     expect(r.join.remaining).toBe(2);
@@ -653,7 +652,7 @@ describe('3f: an answer arriving after the failure notice still reaches the owne
   it('POSITIVE: the late answer reopens the failed join and closes it done, both moves recorded', () => {
     const parent = failedJoin();
     const d = seedDelivery('d-late', { channel: 'dashboard', conversation_id: 'conv-1' });
-    expect(lateAnswer(parent, d, 'Ana answered after all')).toEqual({ claimed: true, verdict: 'closed' });
+    expect(lateAnswer(parent, d, 'Advisor answered after all')).toEqual({ claimed: true, verdict: 'closed' });
     const p = row(parent)!;
     expect(p.state).toBe('done');
     expect(p.result_delivery_id).toBe('d-late');
@@ -746,10 +745,10 @@ describe('3h + 3i: a piece result is a child field, not a row in a fake namespac
       ttlAt: Date.now() + 60 * 60_000, threads: [{ threadId: T1 }, { threadId: T2 }],
     });
     landPiece(findJoinChildByThread(AGENT, T1)!.id, {
-      deliveryId: seedDelivery('d-1'), content: 'Ana: the code is 4417', messageId: 'msg-a',
+      deliveryId: seedDelivery('d-1'), content: 'Advisor: the code is 4417', messageId: 'msg-a',
     });
     landPiece(findJoinChildByThread(AGENT, T2)!.id, {
-      deliveryId: seedDelivery('d-2'), content: 'Bo: the colour is blue', messageId: 'msg-b',
+      deliveryId: seedDelivery('d-2'), content: 'Grandpa: the colour is blue', messageId: 'msg-b',
     });
     const pieces = joinPieces(parent);
     expect(pieces).toHaveLength(2);
@@ -772,7 +771,7 @@ describe('3h + 3i: a piece result is a child field, not a row in a fake namespac
       ttlAt: Date.now() + 60 * 60_000, threads: [{ threadId: T1 }],
     });
     const r = landPiece(findJoinChildByThread(AGENT, T1)!.id, {
-      deliveryId: 'not-a-delivery', content: 'Ana: 42', messageId: null,
+      deliveryId: 'not-a-delivery', content: 'Advisor: 42', messageId: null,
     });
     expect(r.result.kind).toBe('refused');
     expect(joinState(parent)!.remaining).toBe(1);

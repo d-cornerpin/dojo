@@ -10,7 +10,6 @@ import { LANE_PRIORITY, POST_BUDGET_LANES, POST_BUDGET_ENTRY_LANE, isProtectedLa
 import { tagMessageLane, collectMessageLaneIds } from '../message-lane-tag.js';
 import { getMessageEntries } from '../../prompt/registry/registry.js';
 import '../../prompt/registry/entries.js';
-import { FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 // The census clause imports the prompt registry, which under load can exceed vitest's default.
 vi.setConfig({ testTimeout: 30_000 });
@@ -26,7 +25,7 @@ const overBudget = (tailId: string): ValidatedMessage[] => [
 ];
 
 const repair = (messages: ValidatedMessage[], budgetTokens = 500) =>
-  repairAssembly(messages, { budgetTokens, laneIds: collectMessageLaneIds(messages), agentId: FXID.n4 });
+  repairAssembly(messages, { budgetTokens, laneIds: collectMessageLaneIds(messages), agentId: 'courier' });
 
 describe('the priority repair recognises post-budget lanes instead of refusing', () => {
   it('C10.1 an over-budget assembly carrying a loop-tail entry id REPAIRS (it used to refuse)', () => {

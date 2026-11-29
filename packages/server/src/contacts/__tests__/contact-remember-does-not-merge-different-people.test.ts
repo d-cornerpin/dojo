@@ -26,8 +26,8 @@ beforeEach(() => {
 
 describe('contact_remember', () => {
   it('(a) two people sharing a name but not an address stay two contacts', () => {
-    executeContactRemember('ag', { display_name: 'Pat Example', emails: ['a@x.test'], company: 'Acme', role: 'Chair' });
-    executeContactRemember('ag', { display_name: 'Pat Example', emails: ['b@y.test'], company: 'Beta' });
+    executeContactRemember('ag', { display_name: 'Patron Example', emails: ['a@x.test'], company: 'Acme', role: 'Chair' });
+    executeContactRemember('ag', { display_name: 'Patron Example', emails: ['b@y.test'], company: 'Beta' });
     const rows = all();
     expect(rows).toHaveLength(2);
     const first = rows.find((r) => String(r.emails).includes('a@x.test'))!;
@@ -37,8 +37,8 @@ describe('contact_remember', () => {
   });
 
   it('(b) the same address with a different company keeps the existing company', () => {
-    executeContactRemember('ag', { display_name: 'Pat Example', emails: ['a@x.test'], company: 'Acme' });
-    const out = executeContactRemember('ag', { display_name: 'Pat Example', emails: ['a@x.test'], company: 'Beta', notes: 'likes tea' });
+    executeContactRemember('ag', { display_name: 'Patron Example', emails: ['a@x.test'], company: 'Acme' });
+    const out = executeContactRemember('ag', { display_name: 'Patron Example', emails: ['a@x.test'], company: 'Beta', notes: 'likes tea' });
     const rows = all();
     expect(rows).toHaveLength(1);
     expect(rows[0].company).toBe('Acme');
@@ -47,23 +47,23 @@ describe('contact_remember', () => {
   });
 
   it('(b2) an empty field is still filled in', () => {
-    executeContactRemember('ag', { display_name: 'Pat Example', emails: ['a@x.test'] });
-    executeContactRemember('ag', { display_name: 'Pat Example', emails: ['a@x.test'], company: 'Beta' });
+    executeContactRemember('ag', { display_name: 'Patron Example', emails: ['a@x.test'] });
+    executeContactRemember('ag', { display_name: 'Patron Example', emails: ['a@x.test'], company: 'Beta' });
     expect(all()[0].company).toBe('Beta');
   });
 
   it('(c) a note with no address still goes to the one person of that name', () => {
-    executeContactRemember('ag', { display_name: 'Pat Example', emails: ['a@x.test'] });
-    executeContactRemember('ag', { display_name: 'Pat Example', notes: 'prefers mornings' });
+    executeContactRemember('ag', { display_name: 'Patron Example', emails: ['a@x.test'] });
+    executeContactRemember('ag', { display_name: 'Patron Example', notes: 'prefers mornings' });
     const rows = all();
     expect(rows).toHaveLength(1);
     expect(String(rows[0].notes)).toContain('prefers mornings');
   });
 
   it('(d) a note with no address and two people of that name asks instead of choosing', () => {
-    executeContactRemember('ag', { display_name: 'Pat Example', emails: ['a@x.test'] });
-    executeContactRemember('ag', { display_name: 'Pat Example', emails: ['b@y.test'] });
-    const out = executeContactRemember('ag', { display_name: 'Pat Example', notes: 'prefers mornings' });
+    executeContactRemember('ag', { display_name: 'Patron Example', emails: ['a@x.test'] });
+    executeContactRemember('ag', { display_name: 'Patron Example', emails: ['b@y.test'] });
+    const out = executeContactRemember('ag', { display_name: 'Patron Example', notes: 'prefers mornings' });
     expect(out).toMatch(/more than one/i);
     for (const r of all()) expect(r.notes ?? '').not.toContain('prefers mornings');
   });

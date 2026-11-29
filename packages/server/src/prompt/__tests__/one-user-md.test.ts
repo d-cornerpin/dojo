@@ -80,22 +80,22 @@ describe('§1 the OOBE substitutes the form it was given, and invents the rest o
   });
 
   it('a name the owner typed lands on the Identity line, and nothing else moves', () => {
-    const out = composeUserProfile({ userName: '  Rivera  ', userRole: '', userPreferences: '' });
+    const out = composeUserProfile({ userName: '  Shopkeeper  ', userRole: '', userPreferences: '' });
 
-    expect(out).toMatch(/^- Name: Rivera$/m);
+    expect(out).toMatch(/^- Name: Shopkeeper$/m);
     expect(out).not.toMatch(/not recorded yet/);
     expect(out).not.toMatch(/^-\s*Role:/m);
     expect(out).not.toMatch(/## Preferences/);
     // Everything that is not the name line is byte-identical to the default.
-    expect(out).toBe(DEFAULT_USER_MD.replace('- Name: not recorded yet', '- Name: Rivera'));
+    expect(out).toBe(DEFAULT_USER_MD.replace('- Name: not recorded yet', '- Name: Shopkeeper'));
   });
 
   it('a role and preferences appear verbatim, as a line and a section, and the honesty text survives', () => {
     const out = composeUserProfile({
-      userName: 'Rivera', userRole: 'runs a bike shop', userPreferences: '- long replies are fine',
+      userName: 'Shopkeeper', userRole: 'runs a bike shop', userPreferences: '- long replies are fine',
     });
 
-    expect(out).toMatch(/^- Name: Rivera\n- Role: runs a bike shop$/m);
+    expect(out).toMatch(/^- Name: Shopkeeper\n- Role: runs a bike shop$/m);
     expect(out).toMatch(/## Preferences\n- long replies are fine/);
     expect(out).toMatch(/not invent or assume/i);
   });
@@ -124,10 +124,10 @@ describe('§2 the default seeds an empty box and never overwrites a written prof
 
   it('⚠ THE OTHER DIRECTION: an EDITED profile is returned unchanged and the default never lands on it', () => {
     writeUserProfile('# User Profile\n\n- Name: Old\n- Notes: the owner wrote this themselves\n', 'dashboard');
-    owner.set = true; owner.name = 'Rivera';
+    owner.set = true; owner.name = 'Shopkeeper';
 
     expect(readUserProfile()).toMatch(/the owner wrote this themselves/);
-    expect(readUserProfile()).toMatch(/^- Name: Rivera$/m);
+    expect(readUserProfile()).toMatch(/^- Name: Shopkeeper$/m);
     expect(readUserProfile()).not.toMatch(/not recorded yet/);
     // Reading twice does not re-seed on the second pass either.
     expect(fs.readFileSync(userProfilePath(), 'utf-8')).toMatch(/wrote this themselves/);
@@ -150,7 +150,7 @@ describe('§2 the default seeds an empty box and never overwrites a written prof
     expect(readUserProfile()).toMatch(/edited in Settings/);
 
     // and the OOBE door writes to the same place the dashboard door just did.
-    writeUserProfile(composeUserProfile({ userName: 'Rivera' }), 'oobe');
-    expect(readUserProfile()).toMatch(/^- Name: Rivera$/m);
+    writeUserProfile(composeUserProfile({ userName: 'Shopkeeper' }), 'oobe');
+    expect(readUserProfile()).toMatch(/^- Name: Shopkeeper$/m);
   });
 });

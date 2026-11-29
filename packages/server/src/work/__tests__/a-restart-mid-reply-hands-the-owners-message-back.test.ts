@@ -45,9 +45,8 @@ import { sweepBootStaleness } from '../work-reaper.js';
 import { resetWorkingAgentsToIdleAtBoot } from '../../agent/agent-status.js';
 import { insertMessage, insertMessageIfAbsent } from '../../memory/message-store.js';
 import { getWaitingHumanConversations } from '../../agent/v2/counterparty.js';
-import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
-const AGENT = FXID.n4;
+const AGENT = 'courier';
 const db = (): Database.Database => mockDb.current!;
 
 const askOf = (messageId: string): { state: string; result_delivery_id: string | null } =>
@@ -102,7 +101,7 @@ beforeEach(() => {
   runMigrations();
   d.pragma('foreign_keys = ON');
   d.prepare(
-    `INSERT INTO agents (id, name, status, session_started_at) VALUES (?, '${FX.n4}', 'idle', '1970-01-01')`,
+    `INSERT INTO agents (id, name, status, session_started_at) VALUES (?, 'Courier', 'idle', '1970-01-01')`,
   ).run(AGENT);
   d.prepare(
     `INSERT INTO conversations (id, agent_id, channel, counterparty_id) VALUES ('conv-1', ?, 'dashboard', 'owner')`,

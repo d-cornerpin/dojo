@@ -47,11 +47,10 @@ import { engineRelayPreface } from '../../work/join-drive.js';
 import { resolveJoinsAtBoot } from '../a2a-transport.js';
 import { newestPutBack, recordPiecesShown, settleAsksAtTurnFinalize } from '../../work/ask-settlement.js';
 import { turnRow } from '../v2/__tests__/helpers/live-turn.js';
-import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
-const AGENT = FXID.n4;
-const PEER_A = FXID.n5;
-const PEER_B = 'kayla';
+const AGENT = 'courier';
+const PEER_A = 'herald';
+const PEER_B = 'bookkeeper';
 const CONV = 'conv-1';
 const DELEGATING_TURN = 4900;
 
@@ -138,7 +137,7 @@ beforeEach(() => {
   runMigrations();
   db.prepare(
     `INSERT INTO agents (id, name, status, session_started_at) VALUES
-       (?, '${FX.n4}', 'idle', '1970-01-01'), (?, '${FX.n5}', 'idle', '1970-01-01'), (?, 'Kayla', 'idle', '1970-01-01')`,
+       (?, 'Courier', 'idle', '1970-01-01'), (?, 'Herald', 'idle', '1970-01-01'), (?, 'Bookkeeper', 'idle', '1970-01-01')`,
   ).run(AGENT, PEER_A, PEER_B);
   db.prepare(
     `INSERT INTO conversations (id, agent_id, channel, counterparty_id) VALUES (?, ?, 'dashboard', 'owner')`,

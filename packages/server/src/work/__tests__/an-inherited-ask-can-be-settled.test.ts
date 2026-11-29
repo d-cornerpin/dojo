@@ -43,9 +43,8 @@ import { reconcileOrphanedClaims } from '../orphaned-claims.js';
 import { recordDelivery } from '../../agent/v2/deliveries.js';
 import { openTurnContext, endTurnContext } from '../../agent/turn-context.js';
 import { trackerHandlers } from '../../agent/tools/cat/tracker.js';
-import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
-const AGENT = FXID.n4;
+const AGENT = 'courier';
 const db = (): Database.Database => mockDb.current!;
 const row = (m: string): { state: string; result_delivery_id: string | null } =>
   db().prepare('SELECT state, result_delivery_id FROM work WHERE id = ?').get(askIdForMessage(m)) as never;
@@ -86,7 +85,7 @@ beforeEach(() => {
   mockDb.current = d;
   runMigrations();
   d.pragma('foreign_keys = ON');
-  d.prepare(`INSERT INTO agents (id, name, status, session_started_at) VALUES (?, '${FX.n4}', 'idle', '1970-01-01')`).run(AGENT);
+  d.prepare(`INSERT INTO agents (id, name, status, session_started_at) VALUES (?, 'Courier', 'idle', '1970-01-01')`).run(AGENT);
   d.prepare(`INSERT INTO conversations (id, agent_id, channel, counterparty_id) VALUES ('conv-a', ?, 'dashboard', 'owner'), ('conv-b', ?, 'imessage', '+15550100')`).run(AGENT, AGENT);
   inherited('m-old', 'Can you find the warranty card for the dishwasher?', 'conv-a', 5);
   reconcileOrphanedClaims({ inheritedBacklog: true });

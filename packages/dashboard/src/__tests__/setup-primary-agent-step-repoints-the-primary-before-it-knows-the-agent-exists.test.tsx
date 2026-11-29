@@ -25,8 +25,8 @@ import { PrimaryAgentStep } from '../pages/Setup';
 const run = async () => {
   render(<PrimaryAgentStep />);
   await waitFor(() => expect(screen.getByPlaceholderText(/Atlas/)).toBeTruthy());
-  fireEvent.change(screen.getByPlaceholderText(/Atlas/), { target: { value: 'Zed' } });
-  fireEvent.click(screen.getByRole('button', { name: /Configure Zed/ }));
+  fireEvent.change(screen.getByPlaceholderText(/Atlas/), { target: { value: 'Scout' } });
+  fireEvent.click(screen.getByRole('button', { name: /Configure Scout/ }));
 };
 
 beforeEach(() => { state.settingWrites.length = 0; state.identity = { ok: true }; });
@@ -41,14 +41,14 @@ describe('PrimaryAgentStep', () => {
   });
 
   it('writes the id the server answered with, after provisioning', async () => {
-    state.provision = { ok: true, data: { id: 'stored-id', name: 'Zed', action: 'updated' } };
+    state.provision = { ok: true, data: { id: 'stored-id', name: 'Scout', action: 'updated' } };
     await run();
-    await screen.findByText(/Zed is configured!/);
+    await screen.findByText(/Scout is configured!/);
     expect(state.settingWrites).toContainEqual(['primary_agent_id', 'stored-id']);
   });
 
   it('a failed identity write is not marked configured', async () => {
-    state.provision = { ok: true, data: { id: 'zed', name: 'Zed', action: 'created' } };
+    state.provision = { ok: true, data: { id: 'zed', name: 'Scout', action: 'created' } };
     state.identity = { ok: false, error: 'x' };
     await run();
     await screen.findByText('Agent created, but its identity files could not be written: x');
@@ -58,14 +58,14 @@ describe('PrimaryAgentStep', () => {
 
 describe('PrimaryAgentStep re-run soul', () => {
   it('says where the previous SOUL.md went, and sends restyle only after the owner changed the style', async () => {
-    state.provision = { ok: true, data: { id: 'zed', name: 'Zed', action: 'updated' } };
+    state.provision = { ok: true, data: { id: 'zed', name: 'Scout', action: 'updated' } };
     state.identity = { ok: true, data: { soulBackup: 'SOUL.md.2026.bak' } } as never;
     const api = await import('../lib/api');
     await run();
     await screen.findByText(/SOUL\.md\.2026\.bak/);
     expect((api.generateIdentity as unknown as { mock: { calls: Array<[{ restyle?: boolean }]> } }).mock.calls.at(-1)![0].restyle).toBe(false);
     fireEvent.click(screen.getByLabelText(/formal/i));
-    fireEvent.click(screen.getByRole('button', { name: /Configure Zed/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Configure Scout/ }));
     await waitFor(() => expect((api.generateIdentity as unknown as { mock: { calls: Array<[{ restyle?: boolean }]> } }).mock.calls.at(-1)![0].restyle).toBe(true));
   });
 });

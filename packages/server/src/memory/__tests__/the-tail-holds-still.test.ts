@@ -75,7 +75,6 @@ import { buildOpenWorkInjection } from '../../work/obligations.js';
 import { renderDeliveriesLane } from '../deliveries-lane.js';
 import { renderRecallLane, renderRecalledBlock, renderCommitmentsBlock, type RecallLaneContext } from '../recall-lane.js';
 import { MessageSlot } from '../../prompt/registry/types.js';
-import { FX } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 const AGENT = 'agent-t69b';
 const CONV = 'conv-t69b';
@@ -133,12 +132,12 @@ function seedReceipt(text: string, recipient: string, atMs: number): string {
 function seedDelivery(text: string, atMs: number): void {
   // The delivery's quoted text is read THROUGH the receipt it points at, so the id has to be
   // the one `seedReceipt` actually wrote — not a second one built from the same counter.
-  const rid = seedReceipt(text, 'Dave', atMs);
+  const rid = seedReceipt(text, 'Lodger', atMs);
   seq += 1;
   const at = new Date(atMs).toISOString().replace('T', ' ').slice(0, 19);
   const row: Record<string, unknown> = {
     id: `t69b-d-${seq}`, agent_id: AGENT, turn_number: 10, tool: 'imessage_send',
-    channel: 'imessage', recipient_id: '+15550000', recipient_display: 'Dave',
+    channel: 'imessage', recipient_id: '+15550000', recipient_display: 'Lodger',
     conversation_id: CONV, message_id: null, receipt_id: rid, outcome: 'delivered',
     detail: null, created_at: at,
   };
@@ -161,8 +160,8 @@ function seedWork(id: string, kind: string, title: string, openedAtMs: number, o
 }
 
 const deliveriesCtx = () => ({
-  agentId: AGENT, conversationId: CONV, counterpartyName: 'Dave',
-  recipientHints: ['Dave'], alreadyVisible: () => false,
+  agentId: AGENT, conversationId: CONV, counterpartyName: 'Lodger',
+  recipientHints: ['Lodger'], alreadyVisible: () => false,
 });
 
 const recallCtx = (over: Partial<RecallLaneContext> = {}): RecallLaneContext => ({
@@ -204,8 +203,8 @@ afterEach(() => {
 
 describe('T69b §1 — the tail\'s time terms are the RECORDED INSTANT, never the clock', () => {
   it('engine.recent-outbound is byte-identical 90 minutes later', () => {
-    seedReceipt('the invoice is attached', 'Dave', DAY_ONE - 30 * MIN);
-    seedReceipt('and the quote', 'Sam', DAY_ONE - 20 * MIN);
+    seedReceipt('the invoice is attached', 'Lodger', DAY_ONE - 30 * MIN);
+    seedReceipt('and the quote', 'Tutor', DAY_ONE - 20 * MIN);
 
     const before = renderRecentOutboundBlock(getRecentOutbound(AGENT, 24, 5));
     expect(before).toContain('RECENT OUTBOUND');
@@ -229,13 +228,13 @@ describe('T69b §1 — the tail\'s time terms are the RECORDED INSTANT, never th
   it('msg.deliveries is byte-identical 90 minutes later', () => {
     seedDelivery('what is your Delta number?', DAY_ONE - 35 * MIN);
     const before = textOf(renderDeliveriesLane(deliveriesCtx()));
-    expect(before).toContain('Dave');
+    expect(before).toContain('Lodger');
     vi.setSystemTime(DAY_ONE + 90 * MIN);
     expect(textOf(renderDeliveriesLane(deliveriesCtx()))).toBe(before);
   });
 
   it('engine.open-work is byte-identical 90 minutes later', () => {
-    seedWork('ask:t69b1', 'ask', 'send the roof quote to Bob', DAY_ONE - 50 * MIN);
+    seedWork('ask:t69b1', 'ask', 'send the roof quote to Cousin', DAY_ONE - 50 * MIN);
     seedWork('cmt:t69b2', 'commitment', 'call the plumber back', DAY_ONE - 20 * MIN);
 
     const before = buildOpenWorkInjection(AGENT, CONV);
@@ -255,9 +254,9 @@ describe('T69b §1 — the tail\'s time terms are the RECORDED INSTANT, never th
   });
 
   it('CONTROL — when a row DOES change, every one of them changes', () => {
-    seedReceipt('the invoice is attached', 'Dave', DAY_ONE - 30 * MIN);
+    seedReceipt('the invoice is attached', 'Lodger', DAY_ONE - 30 * MIN);
     seedDelivery('what is your Delta number?', DAY_ONE - 35 * MIN);
-    seedWork('ask:t69b1', 'ask', 'send the roof quote to Bob', DAY_ONE - 50 * MIN);
+    seedWork('ask:t69b1', 'ask', 'send the roof quote to Cousin', DAY_ONE - 50 * MIN);
     seedAnsweredPair('what is the boat insurance number', 'It is 44-291.', DAY_ONE - 40 * MIN);
 
     const outbound = renderRecentOutboundBlock(getRecentOutbound(AGENT, 24, 5));
@@ -267,7 +266,7 @@ describe('T69b §1 — the tail\'s time terms are the RECORDED INSTANT, never th
 
     // The clock moves too, so this is not "the clock froze": the SOURCE moved as well.
     vi.setSystemTime(DAY_ONE + 5 * MIN);
-    seedReceipt('one more thing', 'Dave', DAY_ONE + 4 * MIN);
+    seedReceipt('one more thing', 'Lodger', DAY_ONE + 4 * MIN);
     seedDelivery('and your seat preference?', DAY_ONE + 4 * MIN);
     seedWork('ask:t69b3', 'ask', 'book the flight', DAY_ONE + 4 * MIN);
     seedAnsweredPair('and the excess', 'Five hundred.', DAY_ONE + 4 * MIN);
@@ -348,7 +347,7 @@ describe('T69b §2 — the same rows in a different RANK render the same bytes',
 
 describe('T69b §3 — the board snapshot is its own block, ahead of everything per-ask', () => {
   beforeEach(() => {
-    seedWork('cmt:t69bx', 'commitment', `Send ${FX.n4} the invoice`, DAY_ONE - 2 * HOUR);
+    seedWork('cmt:t69bx', 'commitment', `Send Courier the invoice`, DAY_ONE - 2 * HOUR);
   });
 
   it('renders as TWO messages, snapshot FIRST', () => {

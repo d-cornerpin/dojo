@@ -14,7 +14,6 @@ import {
   runPostCallClassify,
   type PostCallClassifyContext,
 } from '../index.js';
-import { FX } from '../../../../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 // ── The step's outside world ──
 // Each mock stands in for a DOOR the span already went through; none of them changes
@@ -72,7 +71,7 @@ function ctxFor(over: Partial<PostCallClassifyContext> = {}): PostCallClassifyCo
     turnCtx: turnCtxFor(),
     turnNumber: 7,
     db: testDb(),
-    agent: { id: AGENT, name: FX.n4 } as unknown as PostCallClassifyContext['agent'],
+    agent: { id: AGENT, name: 'Courier' } as unknown as PostCallClassifyContext['agent'],
     counterparty: { kind: 'user', relation: 'owner', channel: 'dashboard' } as unknown as PostCallClassifyContext['counterparty'],
     counterpartyIsAgentSender: false,
     chosenConvKey: 'ck-1',

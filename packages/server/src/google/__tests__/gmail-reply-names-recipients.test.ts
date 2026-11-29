@@ -76,12 +76,12 @@ beforeEach(() => {
 describe('reply results name the real recipients', () => {
   it('gmail_reply says it went to the Reply-To address, with the Cc list', async () => {
     vi.mocked(googleRead).mockResolvedValue(msg([
-      { name: 'Reply-To', value: 'Dana <dana@shop.example>' },
-      { name: 'Cc', value: 'lee@example.com' },
+      { name: 'Reply-To', value: 'Realtor <realtor@shop.example>' },
+      { name: 'Cc', value: 'florist@example.com' },
     ]) as never);
     const out = await run({ message_id: 'm1', reply_all: true });
-    expect(out).toContain('To: Dana <dana@shop.example>');
-    expect(out).toContain('Cc: lee@example.com');
+    expect(out).toContain('To: Realtor <realtor@shop.example>');
+    expect(out).toContain('Cc: florist@example.com');
     expect(out).not.toContain('noreply@shop.example');
   });
 
@@ -93,10 +93,10 @@ describe('reply results name the real recipients', () => {
   });
 
   it('a reply draft names the real recipients too', async () => {
-    vi.mocked(googleRead).mockResolvedValue(msg([{ name: 'Reply-To', value: 'Dana <dana@shop.example>' }]) as never);
+    vi.mocked(googleRead).mockResolvedValue(msg([{ name: 'Reply-To', value: 'Realtor <realtor@shop.example>' }]) as never);
     vi.mocked(googleWrite).mockResolvedValue(ok({ id: 'd1', message: { id: 'm2', threadId: 'thr9' } }) as never);
     const out = await executeGoogleWriteTool('gmail_draft', { reply_to_message_id: 'm1', body: 'hi' }, 'agent-1', 'A Worker');
-    expect(out).toContain('addressed to Dana <dana@shop.example>');
+    expect(out).toContain('addressed to Realtor <realtor@shop.example>');
   });
 
   it('gmail_read shows a Reply-To line when the message has one, and none when it has not', async () => {
@@ -104,8 +104,8 @@ describe('reply results name the real recipients', () => {
       id: 'm1', snippet: 's',
       payload: { mimeType: 'text/plain', headers: [{ name: 'From', value: 'Shop <noreply@shop.example>' }, { name: 'To', value: 'agent@example.com' }, ...extra, { name: 'Subject', value: 'Your order' }, { name: 'Date', value: 'Mon, 1 Jan 2026 10:00:00 +0000' }], body: { data: Buffer.from('hello').toString('base64url') } },
     });
-    vi.mocked(googleRead).mockResolvedValue(full([{ name: 'Reply-To', value: 'Dana <dana@shop.example>' }]) as never);
-    expect(await executeGoogleReadTool('gmail_read', { message_id: 'm1' }, 'agent-1', 'A Worker')).toContain('Reply-To: Dana <dana@shop.example>');
+    vi.mocked(googleRead).mockResolvedValue(full([{ name: 'Reply-To', value: 'Realtor <realtor@shop.example>' }]) as never);
+    expect(await executeGoogleReadTool('gmail_read', { message_id: 'm1' }, 'agent-1', 'A Worker')).toContain('Reply-To: Realtor <realtor@shop.example>');
     vi.mocked(googleRead).mockResolvedValue(full([]) as never);
     expect(await executeGoogleReadTool('gmail_read', { message_id: 'm1' }, 'agent-1', 'A Worker')).not.toContain('Reply-To:');
   });

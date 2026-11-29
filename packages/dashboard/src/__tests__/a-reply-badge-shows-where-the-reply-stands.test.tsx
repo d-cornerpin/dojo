@@ -37,7 +37,7 @@ import { OrbProvider } from '../components/orb/OrbProvider';
 
 const ASKED = 'What is the address?';
 const ANSWER = 'It is 1 Example Street.';
-const LABEL = 'iMessage to Sam';
+const LABEL = 'iMessage to Tutor';
 
 let seq = 0;
 const at = () => `2020-01-01T00:00:${String(10 + seq++).padStart(2, '0')}.000Z`;
@@ -67,18 +67,18 @@ afterEach(() => { vi.clearAllMocks(); seq = 0; });
 describe('a reply badge shows where the reply stands', () => {
   it('waiting to go', async () => {
     const text = await feed([row('user', ASKED), row('assistant', ANSWER), mark(['sending'])]);
-    expect(text).toContain('sending by iMessage to Sam');
+    expect(text).toContain('sending by iMessage to Tutor');
   });
 
   it('delivered, and the earlier "sending" is gone', async () => {
     const text = await feed([row('user', ASKED), row('assistant', ANSWER), mark(['sending']), mark()]);
-    expect(text).toContain('to Sam via iMessage');
+    expect(text).toContain('to Tutor via iMessage');
     expect(text).not.toContain('sending by');
   });
 
   it('not delivered, with the short reason', async () => {
     const text = await feed([row('user', ASKED), row('assistant', ANSWER), mark(['sending']), mark(['not delivered', 'Messages could not send it'])]);
-    expect(text).toContain('not delivered by iMessage to Sam: Messages could not send it');
+    expect(text).toContain('not delivered by iMessage to Tutor: Messages could not send it');
     expect(text).not.toContain('sending by');
   });
 
@@ -86,7 +86,7 @@ describe('a reply badge shows where the reply stands', () => {
     const text = await feed([
       row('user', ASKED), row('assistant', ANSWER), mark(['sending']), row('user', 'Never mind.'), mark(['not sent', 'stopped by you']),
     ]);
-    expect(text).toContain('not sent to Sam: stopped by you');
+    expect(text).toContain('not sent to Tutor: stopped by you');
     expect(text).not.toContain('sending by');
     expect(text).not.toContain('Reply routed via');
   });

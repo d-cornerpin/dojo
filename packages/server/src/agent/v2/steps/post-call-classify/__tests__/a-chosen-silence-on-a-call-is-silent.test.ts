@@ -14,11 +14,10 @@ vi.mock('../../../../../services/presence.js', () => ({ getPresence: () => 'away
 import { runMigrations } from '../../../../../db/migrations.js';
 import { getDb } from '../../../../../db/connection.js';
 import { endTurn, modelSays } from './post-call-kit.js';
-import { FXID } from '../../../../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 beforeAll(() => {
   runMigrations();
-  getDb().prepare("INSERT OR IGNORE INTO agents (id, name, status, classification) VALUES (?, 'the agent', 'idle', 'sensei')").run(FXID.n4);
+  getDb().prepare("INSERT OR IGNORE INTO agents (id, name, status, classification) VALUES (?, 'the agent', 'idle', 'sensei')").run('courier');
 });
 
 const assistantWords = (): string[] => [

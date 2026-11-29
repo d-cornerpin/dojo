@@ -98,7 +98,7 @@ function seed(): void {
   ).run(AGENT);
   db.prepare(
     `INSERT INTO conversations (id, agent_id, channel, provider, counterparty_id, counterparty_name, created_at)
-     VALUES ('conv-mail', ?, 'email', 'gmail', 'pat@example.test', 'Pat Example', datetime('now'))`,
+     VALUES ('conv-mail', ?, 'email', 'gmail', 'patron@example.test', 'Patron Example', datetime('now'))`,
   ).run(AGENT);
 }
 
@@ -188,7 +188,7 @@ describe('t139 §1 — a linked task shows the requester\'s original words', () 
 
     const block = (await buildWorkBoardLane(AGENT)).activeTasks!;
     expect(block).toContain(ask);
-    expect(block).toContain('Pat Example');
+    expect(block).toContain('Patron Example');
     expect(block).toMatch(/email/);
   });
 

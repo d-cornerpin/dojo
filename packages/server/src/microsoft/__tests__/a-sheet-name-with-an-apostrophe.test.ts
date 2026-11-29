@@ -1,4 +1,4 @@
-// A worksheet called "Bob's Sheet" broke every OneDrive worksheet operation: the name was only
+// A worksheet called "Cousin's Sheet" broke every OneDrive worksheet operation: the name was only
 // URL-encoded into `worksheets('...')`, but `encodeURIComponent` leaves `'` as it is, so Graph
 // received an OData string closed early by the apostrophe and answered a syntax error. The same
 // happened when no sheet was named and the workbook's first sheet had the apostrophe. Inside a
@@ -40,48 +40,48 @@ beforeEach(() => {
   vi.mocked(graphFetch).mockReset();
 });
 
-const NAMED = "worksheets('Bob''s%20Sheet')";
+const NAMED = "worksheets('Cousin''s%20Sheet')";
 
 describe('a sheet name with an apostrophe — the apostrophe is written twice', () => {
   it('office_get_spreadsheet_range, named sheet', async () => {
     mockGraph('Other');
-    await executeOfficeTool('office_get_spreadsheet_range', { file_id: 'f1', sheet_name: "Bob's Sheet", range: 'A1:B2' }, 'a1', 'Agent');
+    await executeOfficeTool('office_get_spreadsheet_range', { file_id: 'f1', sheet_name: "Cousin's Sheet", range: 'A1:B2' }, 'a1', 'Agent');
     expect(sheetUrls()).toEqual([`https://graph.test/v1.0/me/drive/items/f1/workbook/${NAMED}/range(address='A1%3AB2')`]);
   });
 
   it('office_get_spreadsheet_range, named sheet and no range', async () => {
     mockGraph('Other');
-    await executeOfficeTool('office_get_spreadsheet_range', { file_id: 'f1', sheet_name: "Bob's Sheet" }, 'a1', 'Agent');
+    await executeOfficeTool('office_get_spreadsheet_range', { file_id: 'f1', sheet_name: "Cousin's Sheet" }, 'a1', 'Agent');
     expect(sheetUrls()).toEqual([`https://graph.test/v1.0/me/drive/items/f1/workbook/${NAMED}/usedRange`]);
   });
 
   it('office_get_spreadsheet_range, first sheet has the apostrophe', async () => {
-    mockGraph("Bob's Sheet");
+    mockGraph("Cousin's Sheet");
     await executeOfficeTool('office_get_spreadsheet_range', { file_id: 'f1', range: 'A1' }, 'a1', 'Agent');
     expect(sheetUrls()).toEqual([`https://graph.test/v1.0/me/drive/items/f1/workbook/${NAMED}/range(address='A1')`]);
   });
 
   it('office_get_spreadsheet_range, first sheet has the apostrophe and no range', async () => {
-    mockGraph("Bob's Sheet");
+    mockGraph("Cousin's Sheet");
     await executeOfficeTool('office_get_spreadsheet_range', { file_id: 'f1' }, 'a1', 'Agent');
     expect(sheetUrls()).toEqual([`https://graph.test/v1.0/me/drive/items/f1/workbook/${NAMED}/usedRange`]);
   });
 
   it('office_write_spreadsheet_range, named sheet', async () => {
     mockGraph('Other');
-    await executeOfficeTool('office_write_spreadsheet_range', { file_id: 'f1', sheet_name: "Bob's Sheet", range: 'A1', values: [['x']] }, 'a1', 'Agent');
+    await executeOfficeTool('office_write_spreadsheet_range', { file_id: 'f1', sheet_name: "Cousin's Sheet", range: 'A1', values: [['x']] }, 'a1', 'Agent');
     expect(sheetUrls()).toEqual([`https://graph.test/v1.0/me/drive/items/f1/workbook/${NAMED}/range(address='A1')`]);
   });
 
   it('office_write_spreadsheet_range, first sheet has the apostrophe', async () => {
-    mockGraph("Bob's Sheet");
+    mockGraph("Cousin's Sheet");
     await executeOfficeTool('office_write_spreadsheet_range', { file_id: 'f1', range: 'A1', values: [['x']] }, 'a1', 'Agent');
     expect(sheetUrls()).toEqual([`https://graph.test/v1.0/me/drive/items/f1/workbook/${NAMED}/range(address='A1')`]);
   });
 
   it('office_append_spreadsheet_rows, named sheet', async () => {
     mockGraph('Other');
-    await executeOfficeTool('office_append_spreadsheet_rows', { file_id: 'f1', sheet_name: "Bob's Sheet", rows: [['x']] }, 'a1', 'Agent');
+    await executeOfficeTool('office_append_spreadsheet_rows', { file_id: 'f1', sheet_name: "Cousin's Sheet", rows: [['x']] }, 'a1', 'Agent');
     expect(sheetUrls()).toEqual([
       `https://graph.test/v1.0/me/drive/items/f1/workbook/${NAMED}/usedRange?$select=address,rowIndex,rowCount,columnCount`,
       `https://graph.test/v1.0/me/drive/items/f1/workbook/${NAMED}/range(address='A3%3AA3')`,
@@ -89,7 +89,7 @@ describe('a sheet name with an apostrophe — the apostrophe is written twice', 
   });
 
   it('office_append_spreadsheet_rows, first sheet has the apostrophe', async () => {
-    mockGraph("Bob's Sheet");
+    mockGraph("Cousin's Sheet");
     await executeOfficeTool('office_append_spreadsheet_rows', { file_id: 'f1', rows: [['x']] }, 'a1', 'Agent');
     expect(sheetUrls()).toEqual([
       `https://graph.test/v1.0/me/drive/items/f1/workbook/${NAMED}/usedRange?$select=address,rowIndex,rowCount,columnCount`,
@@ -99,7 +99,7 @@ describe('a sheet name with an apostrophe — the apostrophe is written twice', 
 
   it('office_delete_sheet', async () => {
     mockGraph('Other');
-    await executeOfficeTool('office_delete_sheet', { file_id: 'f1', sheet_name: "Bob's Sheet" }, 'a1', 'Agent');
+    await executeOfficeTool('office_delete_sheet', { file_id: 'f1', sheet_name: "Cousin's Sheet" }, 'a1', 'Agent');
     expect(sheetUrls()).toEqual([`https://graph.test/v1.0/me/drive/items/f1/workbook/${NAMED}`]);
   });
 });

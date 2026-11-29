@@ -147,16 +147,16 @@ function detailUrl(msgId: string): string {
   return call ? String(call[0]) : '';
 }
 
-// The fixture: Bob emails the agent's own mailbox, with the agent in To, another name in To,
+// The fixture: Cousin emails the agent's own mailbox, with the agent in To, another name in To,
 // one in Cc, and the provider's own Authentication-Results header.
 const G1: Mail = {
   id: 'g1', threadId: 'th-1', snippet: 'hello',
   headers: [
-    { name: 'From', value: 'Bob <bob@y.test>' },
+    { name: 'From', value: 'Cousin <cousin@y.test>' },
     { name: 'Subject', value: 'Plan' },
     { name: 'Date', value: 'Mon, 12 Oct 2026 10:00:00 +0000' },
-    { name: 'To', value: 'Agent <agent@x.com>, carol@z.test' },
-    { name: 'Cc', value: 'dave@w.test' },
+    { name: 'To', value: 'Agent <agent@x.com>, sailor@z.test' },
+    { name: 'Cc', value: 'lodger@w.test' },
     { name: 'Authentication-Results', value: 'mx.google.com; dmarc=pass header.from=y.test' },
   ],
 };
@@ -191,8 +191,8 @@ describe('P44 — the Gmail watcher stamps mail addressing on the inbound meta',
     await mailArrives([G1]);
     const { meta } = storedRow('g1');
     expect(meta.mailAddressing).toEqual({
-      to: [{ address: 'agent@x.com', display: 'Agent' }, { address: 'carol@z.test', display: null }],
-      cc: [{ address: 'dave@w.test', display: null }],
+      to: [{ address: 'agent@x.com', display: 'Agent' }, { address: 'sailor@z.test', display: null }],
+      cc: [{ address: 'lodger@w.test', display: null }],
       placement: 'to',
       authenticationResults: ['mx.google.com; dmarc=pass header.from=y.test'],
     });
@@ -201,19 +201,19 @@ describe('P44 — the Gmail watcher stamps mail addressing on the inbound meta',
   it('case 3: the agent in Cc alone → cc; the agent nowhere (a mailing list) → neither', async () => {
     setMailbox('agent', 'agent@x.com');
     await mailArrives([{ ...G1, id: 'g3a', headers: [
-      { name: 'From', value: 'Bob <bob@y.test>' },
+      { name: 'From', value: 'Cousin <cousin@y.test>' },
       { name: 'Subject', value: 'Plan' },
       { name: 'Date', value: 'Mon, 12 Oct 2026 10:00:00 +0000' },
-      { name: 'To', value: 'carol@z.test' },
+      { name: 'To', value: 'sailor@z.test' },
       { name: 'Cc', value: 'Agent <agent@x.com>' },
     ] }]);
     expect(storedRow('g3a').meta.mailAddressing).toMatchObject({ placement: 'cc' });
     await mailArrives([{ ...G1, id: 'g3b', headers: [
-      { name: 'From', value: 'Bob <bob@y.test>' },
+      { name: 'From', value: 'Cousin <cousin@y.test>' },
       { name: 'Subject', value: 'Plan' },
       { name: 'Date', value: 'Mon, 12 Oct 2026 10:00:00 +0000' },
-      { name: 'To', value: 'carol@z.test' },
-      { name: 'Cc', value: 'dave@w.test' },
+      { name: 'To', value: 'sailor@z.test' },
+      { name: 'Cc', value: 'lodger@w.test' },
     ] }]);
     expect(storedRow('g3b').meta.mailAddressing).toMatchObject({ placement: 'neither' });
   });
@@ -221,7 +221,7 @@ describe('P44 — the Gmail watcher stamps mail addressing on the inbound meta',
   it('case 4: a user mailbox counts only its own address — the agent in To is not its "to"', async () => {
     setMailbox('user', 'owner@x.com');
     await mailArrives([{ ...G1, id: 'g4', headers: [
-      { name: 'From', value: 'Bob <bob@y.test>' },
+      { name: 'From', value: 'Cousin <cousin@y.test>' },
       { name: 'Subject', value: 'Plan' },
       { name: 'Date', value: 'Mon, 12 Oct 2026 10:00:00 +0000' },
       { name: 'To', value: 'agent@x.com' },
@@ -238,7 +238,7 @@ describe('P44 — the Gmail watcher stamps mail addressing on the inbound meta',
       channel: 'email',
       accountKind: 'agent',
       authorized: false,
-      sender: 'bob@y.test',
+      sender: 'cousin@y.test',
       emailMessageId: 'g1',
       emailService: 'gmail',
       emailSubject: 'Plan',
@@ -247,7 +247,7 @@ describe('P44 — the Gmail watcher stamps mail addressing on the inbound meta',
     // with the fence stripped (the ONLY difference between the two calls is that random code).
     expect(unfenceExternal(content)).toBe(unfenceExternal(mailNoticeContent({
       provider: 'GMAIL', accountSuffix: "agent's Google account", account: 'agent@x.com',
-      ownerName: 'Test Owner', kind: 'agent', fromAddr: 'bob@y.test', from: 'Bob <bob@y.test>',
+      ownerName: 'Test Owner', kind: 'agent', fromAddr: 'cousin@y.test', from: 'Cousin <cousin@y.test>',
       subject: 'Plan', date: 'Mon, 12 Oct 2026 10:00:00 +0000', snippet: 'hello',
       messageId: 'g1', directToAgent: false, toolHint: 'gmail_read',
     })));
@@ -256,7 +256,7 @@ describe('P44 — the Gmail watcher stamps mail addressing on the inbound meta',
   it('case 6: a mail with no To/Cc/Authentication-Results headers still arrives with empty facts', async () => {
     setMailbox('agent', 'agent@x.com');
     await mailArrives([{ ...G1, id: 'g6', headers: [
-      { name: 'From', value: 'Bob <bob@y.test>' },
+      { name: 'From', value: 'Cousin <cousin@y.test>' },
       { name: 'Subject', value: 'Plan' },
       { name: 'Date', value: 'Mon, 12 Oct 2026 10:00:00 +0000' },
     ] }]);
@@ -277,7 +277,7 @@ describe('P44 — the Gmail watcher stamps mail addressing on the inbound meta',
     setMailbox('agent', 'gmail-agent@x.com');
     otherOutlookViews.current = [{ id: 'o', kind: 'agent', position: 1, email: 'outlook-agent@x.com', enabled: true, connected: true }];
     const base = [
-      { name: 'From', value: 'Bob <bob@y.test>' },
+      { name: 'From', value: 'Cousin <cousin@y.test>' },
       { name: 'Subject', value: 'Plan' },
       { name: 'Date', value: 'Mon, 12 Oct 2026 10:00:00 +0000' },
     ];

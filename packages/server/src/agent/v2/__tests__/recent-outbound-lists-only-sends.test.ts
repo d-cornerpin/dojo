@@ -66,7 +66,7 @@ describe('recent outbound lists only sends', () => {
   it('an unverified iMessage send stays in the ledger', () => {
     writeToolReceipt({
       agentId: AGENT, tool: 'imessage_send', tier: 3, verified: false, basis: 'exit-code',
-      recipient: 'Ann',
+      recipient: 'Auntie',
     } as never);
     const rows = getRecentOutbound(AGENT, 24, 5);
     expect(rows).toHaveLength(1);

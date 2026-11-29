@@ -29,13 +29,13 @@ const firstUrl = () => String(vi.mocked(msGraphRead).mock.calls[0][0]);
 
 describe('single-quoted OData search strings — an apostrophe is written twice', () => {
   it('calendar_search_ms doubles the apostrophe and still encodes the space', async () => {
-    await executeMicrosoftReadTool('calendar_search_ms', { query: "Bob's review" }, 'agent-1', 'Agent One');
-    expect(firstUrl()).toContain("contains(subject,'Bob''s%20review')");
+    await executeMicrosoftReadTool('calendar_search_ms', { query: "Cousin's review" }, 'agent-1', 'Agent One');
+    expect(firstUrl()).toContain("contains(subject,'Cousin''s%20review')");
   });
 
   it('onedrive_search doubles the apostrophe inside search(q=...)', async () => {
-    await executeMicrosoftReadTool('onedrive_search', { query: "O'Brien plan" }, 'agent-1', 'Agent One');
-    expect(firstUrl()).toContain("root/search(q='O''Brien%20plan')");
+    await executeMicrosoftReadTool('onedrive_search', { query: "Owner's plan" }, 'agent-1', 'Agent One');
+    expect(firstUrl()).toContain("root/search(q='Owner''s%20plan')");
   });
 
   it('a query without an apostrophe is unchanged', async () => {

@@ -26,26 +26,26 @@ beforeEach(() => {
   mockDb.current = db;
   runMigrations();
   db.prepare(`INSERT INTO agents (id, name, status, session_started_at) VALUES (?, 'Worker', 'idle', '1970-01-01')`).run(AGENT);
-  db.prepare(`INSERT INTO contacts (id, display_name, preferred_name, emails) VALUES ('c-joanna', 'Joanna Example', 'Joanna', '["joanna@example.com"]')`).run();
+  db.prepare(`INSERT INTO contacts (id, display_name, preferred_name, emails) VALUES ('c-hostess', 'Hostess Example', 'Hostess', '["hostess@example.com"]')`).run();
   const receiptId = writeToolReceipt({
     agentId: AGENT, tool: 'gmail_send', tier: 1, verified: true, basis: 'provider-id',
-    providerId: 'm-1', recipient: 'joanna@example.com', sentText: 'The invoice is attached.',
+    providerId: 'm-1', recipient: 'hostess@example.com', sentText: 'The invoice is attached.',
   });
   db.prepare(
     `INSERT INTO deliveries (id, agent_id, tool, channel, recipient_id, recipient_display, receipt_id, outcome, created_at)
-     VALUES ('d-1', ?, 'gmail_send', 'email', 'joanna@example.com', 'Joanna', ?, 'delivered', datetime('now'))`,
+     VALUES ('d-1', ?, 'gmail_send', 'email', 'hostess@example.com', 'Hostess', ?, 'delivered', datetime('now'))`,
   ).run(AGENT, receiptId);
 });
 afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 
-describe('asked about Ann, the agent is not told it wrote to Joanna', () => {
-  it('a denial about Ann stands: the mail went to Joanna', () => {
-    expect(decide("I haven't sent it to Ann yet.")).toBeNull();
+describe('asked about Host, the agent is not told it wrote to Hostess', () => {
+  it('a denial about Host stands: the mail went to Hostess', () => {
+    expect(decide("I haven't sent it to Host yet.")).toBeNull();
   });
 
-  it('a denial about Joanna is still corrected by the mail to her', () => {
-    expect(decide("I haven't sent it to Joanna yet.")).toEqual({
-      content: '[Engine receipt: you DID send email to Joanna just now. Answer truthfully; do not re-send.]',
+  it('a denial about Hostess is still corrected by the mail to her', () => {
+    expect(decide("I haven't sent it to Hostess yet.")).toEqual({
+      content: '[Engine receipt: you DID send email to Hostess just now. Answer truthfully; do not re-send.]',
     });
   });
 });

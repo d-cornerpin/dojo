@@ -52,9 +52,8 @@ vi.mock('../../logger.js', () => ({
 
 import { runMigrations } from '../../db/migrations.js';
 import { openAsk, claimAsk, openDelegationJoin, landPiece, settlePieceWithoutResult } from '../store.js';
-import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
-const AGENT = FXID.n4;
+const AGENT = 'courier';
 const THREAD = 'thread-aaaaaaaa-1111';
 
 /** The trigger the box carried on 2026-07-29: no `root_kind` arm, so it bites join pieces. */
@@ -75,11 +74,11 @@ function seedJoinChild(): { parent: string; child: string } {
   const db = mockDb.current!;
   db.prepare(
     `INSERT INTO messages (id, agent_id, role, content, lane, channel, conversation_id, created_at, seq)
-     VALUES ('m-1', ?, 'user', 'ask Ana, then tell me', 'owner', 'dashboard', 'owner', ?, NULL)`,
+     VALUES ('m-1', ?, 'user', 'ask Advisor, then tell me', 'owner', 'dashboard', 'owner', ?, NULL)`,
   ).run(AGENT, Date.now());
   const parent = openAsk({
     agentId: AGENT, messageId: 'm-1', conversationId: 'conv-1', requesterId: 'owner',
-    openedAt: Date.now(), title: 'ask Ana',
+    openedAt: Date.now(), title: 'ask Advisor',
   });
   claimAsk(parent, AGENT);
   const kids = openDelegationJoin({
@@ -106,7 +105,7 @@ beforeEach(() => {
   db.pragma('foreign_keys = ON');
   db.prepare(
     `INSERT INTO agents (id, name, status, session_started_at)
-     VALUES (?, '${FX.n4}', 'idle', '1970-01-01'), ('ana', 'Ana', 'idle', '1970-01-01')`,
+     VALUES (?, 'Courier', 'idle', '1970-01-01'), ('ana', 'Advisor', 'idle', '1970-01-01')`,
   ).run(AGENT);
   db.prepare(
     `INSERT INTO conversations (id, agent_id, channel, counterparty_id)

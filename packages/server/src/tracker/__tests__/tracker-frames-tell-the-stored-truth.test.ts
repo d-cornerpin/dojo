@@ -153,7 +153,7 @@ describe('T34: the LAST frame for a row equals the stored row', () => {
   it('the goal a creation records is on the last frame too (the same staleness, one column over)', async () => {
     const when = new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString();
     const id = idFromResult(await openThroughTheDoor(
-      { kind: 'task', title: 'book the vet', goal: 'Milo seen before Friday', scheduled_start: when },
+      { kind: 'task', title: 'book the vet', goal: 'the dog seen before Friday', scheduled_start: when },
       'work_open:task',
     ));
     const stored = getTask(id);

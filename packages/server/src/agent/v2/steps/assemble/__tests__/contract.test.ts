@@ -45,7 +45,6 @@ import {
   ASSEMBLE_PHASE,
   type AssembleContext,
 } from '../index.js';
-import { FXID } from '../../../../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 // ── The step's outside world ──
 // Each mock stands in for a DOOR the span already went through; none of them
@@ -93,7 +92,7 @@ const startAckRepliedNowSpy = vi.fn(() => false);
 
 function turnCtxFor(): AssembleContext['turnCtx'] {
   return {
-    agentId: FXID.n4,
+    agentId: 'courier',
     conversationId: 'conv-1',
     freshTailDropWarned: false,
     startAckSteerRequested: false,
@@ -105,7 +104,7 @@ function turnCtxFor(): AssembleContext['turnCtx'] {
 
 function ctxFor(overrides: Partial<AssembleContext> = {}): AssembleContext {
   return {
-    agentId: FXID.n4,
+    agentId: 'courier',
     turnCtx: turnCtxFor(),
     turnNumber: 7,
     db: fakeDb,
@@ -133,11 +132,11 @@ function ctxFor(overrides: Partial<AssembleContext> = {}): AssembleContext {
  *  context-gap, multistep) are gated on `loopCount === 1`, and a clause that wants
  *  them says so. */
 function freshState(loopCount = 2): AgentTurnState {
-  return advance(initState(FXID.n4, 'test-model'), { phase: ASSEMBLE_PHASE, loopCount });
+  return advance(initState('courier', 'test-model'), { phase: ASSEMBLE_PHASE, loopCount });
 }
 
 const ASSEMBLED = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
-  systemPrompt: `you are ${FXID.n4}`,
+  systemPrompt: `you are courier`,
   messages: [{ role: 'user', content: 'hello' }],
   consumedOneShotFlags: [],
   freshTailDropped: 0,
@@ -168,7 +167,7 @@ describe('PHASE-6 CUT 6: the `assemble` step\'s contract', () => {
     // as "produced by assemble, inside this same iteration" before this cut existed.
     expect(out.assembled).toBeDefined();
     expect(out.messages).toBe(out.assembled.messages);   // the array, not a copy: the injections appended to it
-    expect(out.systemPrompt).toBe(`you are ${FXID.n4}`);
+    expect(out.systemPrompt).toBe(`you are courier`);
     expect(typeof out.volatileFrom).toBe('number');
     expect(out.modelContext).toBeDefined();
     expect(out.steerAwaitingConfirm).toBeNull();          // nothing queued on this turn
@@ -239,7 +238,7 @@ describe('PHASE-6 CUT 6: the `assemble` step\'s contract', () => {
     await runAssemble(freshState(), ctxFor());
 
     expect(clearConsumedOneShotFlagsSpy).toHaveBeenCalledTimes(1);
-    expect(clearConsumedOneShotFlagsSpy).toHaveBeenCalledWith(FXID.n4, ['a2aPreempt']);
+    expect(clearConsumedOneShotFlagsSpy).toHaveBeenCalledWith('courier', ['a2aPreempt']);
   });
 
   it('FA-M1: the overhead and the eviction latch are written to the TURN\'S BAG, not to the step', async () => {

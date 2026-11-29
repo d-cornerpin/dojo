@@ -86,11 +86,11 @@ function seedSend(text: string, hoursAgo: number, over: Record<string, unknown> 
   const rid = `r-${seq}`;
   mockDb.current!.prepare(
     `INSERT INTO tool_receipts (id, agent_id, tool, turn_number, sent_text, conv_key, verified, recipient, created_at)
-     VALUES (?, ?, 'imessage_send', 40, ?, 'k', 1, 'Dave', ?)`,
+     VALUES (?, ?, 'imessage_send', 40, ?, 'k', 1, 'Lodger', ?)`,
   ).run(rid, AGENT, text, rel(hoursAgo));
   const row: Record<string, unknown> = {
     id, agent_id: AGENT, turn_number: 40, tool: 'imessage_send', channel: 'imessage',
-    recipient_id: '+15550000', recipient_display: 'Dave', conversation_id: CONV,
+    recipient_id: '+15550000', recipient_display: 'Lodger', conversation_id: CONV,
     message_id: null, receipt_id: rid, outcome: 'delivered', detail: null,
     created_at: rel(hoursAgo), ...over,
   };
@@ -104,7 +104,7 @@ function seedSend(text: string, hoursAgo: number, over: Record<string, unknown> 
 const ctx = (over: Partial<DeliveriesLaneContext> = {}): DeliveriesLaneContext => ({
   agentId: AGENT,
   conversationId: CONV,
-  counterpartyName: 'Dave',
+  counterpartyName: 'Lodger',
   recipientHints: [],
   alreadyVisible: () => false,
   ...over,
@@ -123,34 +123,34 @@ describe('the lane reads the deliveries rows natively', () => {
     seedSend('What is the account number for the boat insurance?', 2);
     const out = text();
     expect(out).toContain('What is the account number for the boat insurance?');
-    expect(out).toContain('Dave');
+    expect(out).toContain('Lodger');
     // Nothing in the array: the ONLY source was the deliveries row.
     expect(out).not.toContain('[Sent via');
   });
 
   // THE NO-BLEED HALF, and it is here because the STRIP needs it here. RC-1's gate (a)
   // (`memory/__tests__/rc1-conversation-scoping.test.ts`) held this requirement over the echo
-  // ROW: the question the agent asked Sam must reach SAM's next turn and must never appear on
-  // Maya's. The row is deleted at PHASE-3 T7 Step 2, so the requirement moves to the mechanism
+  // ROW: the question the agent asked Tutor must reach TUTOR's next turn and must never appear on
+  // Cobbler's. The row is deleted at PHASE-3 T7 Step 2, so the requirement moves to the mechanism
   // that now owns it — and it is structurally safer here, because the lane cannot bleed by
   // construction: `recentDeliveriesToConversation` is scoped by the conversation being served,
   // where the echo row's scoping depended on the assembler filtering a row it had persisted
   // into someone else's conversation on purpose.
   it('a send into ANOTHER conversation never surfaces on this turn, and DOES on that one', () => {
-    seedSend('whats your Delta SkyMiles number?', 2, { conversation_id: 'conv-sam', recipient_display: 'Sam' });
-    // Maya's turn: the agent's question to Sam is not hers to see.
+    seedSend('whats your Delta SkyMiles number?', 2, { conversation_id: 'conv-tutor', recipient_display: 'Tutor' });
+    // Cobbler's turn: the agent's question to Tutor is not hers to see.
     expect(text()).toBeNull();
-    // Sam's turn: it is exactly what he needs to bind a bare answer to.
-    expect(text({ conversationId: 'conv-sam', counterpartyName: 'Sam' })).toContain('SkyMiles');
+    // Tutor's turn: it is exactly what he needs to bind a bare answer to.
+    expect(text({ conversationId: 'conv-tutor', counterpartyName: 'Tutor' })).toContain('SkyMiles');
   });
 
   it('with no delivery to this conversation, the newest delivery to the counterparty is shown and no one else\'s', () => {
-    seedSend('whats your Delta SkyMiles number?', 2, { conversation_id: 'conv-sam', recipient_id: '+15551111', recipient_display: 'Sam' });
-    seedSend('did the invoice go out?', 1, { conversation_id: 'conv-maya', recipient_id: '+15552222', recipient_display: 'Maya' });
-    const out = text({ conversationId: null, counterpartyName: 'Sam', recipientHints: ['+15551111', 'Sam'] })!;
+    seedSend('whats your Delta SkyMiles number?', 2, { conversation_id: 'conv-tutor', recipient_id: '+15551111', recipient_display: 'Tutor' });
+    seedSend('did the invoice go out?', 1, { conversation_id: 'conv-cobbler', recipient_id: '+15552222', recipient_display: 'Cobbler' });
+    const out = text({ conversationId: null, counterpartyName: 'Tutor', recipientHints: ['+15551111', 'Tutor'] })!;
     expect(out).toContain('SkyMiles');
     expect(out).not.toContain('invoice');
-    expect(text({ conversationId: null, counterpartyName: 'Joe', recipientHints: ['+15553333', 'Joe'] })).toBeNull();
+    expect(text({ conversationId: null, counterpartyName: 'Grocer', recipientHints: ['+15553333', 'Grocer'] })).toBeNull();
   });
 
   it('carries MORE THAN ONE question, newest first — the echo rows\' own job', () => {
@@ -206,7 +206,7 @@ describe('the one-row render is RC-1\'s header, byte for byte', () => {
     // subtract it. The expectation is BUILT from the same seed instant this test wrote rather
     // than typed as a literal, because a literal here would be a second clock.
     expect(text()).toBe(
-      `[Your most recent message to Dave, sent ${recordedInstant(rel(2))}: "the only question"]`,
+      `[Your most recent message to Lodger, sent ${recordedInstant(rel(2))}: "the only question"]`,
     );
   });
 });
@@ -268,7 +268,7 @@ describe('the declared reserve is a bound the render obeys', () => {
       tokens: 5_000,
       payload: {
         rows: [3, 2, 1].map((h) => ({ ago: `${h} hours ago`, text: 'w'.repeat(2_000) })),
-        counterpartyName: 'Dave',
+        counterpartyName: 'Lodger',
         cut: false,
       },
     };
@@ -348,7 +348,7 @@ describe('the receipt attributes the lane to itself, measured', () => {
       messages: [
         { role: 'user', content: 'the live conversation' },
         { role: 'user', content: '[Turn context]' },
-        { role: 'user', content: `[Your most recent message to Dave, sent 2 hours ago: "${'q'.repeat(200)}"]` },
+        { role: 'user', content: `[Your most recent message to Lodger, sent 2 hours ago: "${'q'.repeat(200)}"]` },
       ],
       messageEntryIds: ['lane.fresh-tail', 'msg.turn-context', 'msg.deliveries'],
       volatileFrom: 1,
@@ -432,7 +432,7 @@ describe('the lane sits past the volatile boundary, in the preserved near-tail o
     // asserts now. The reverse is also asserted, because it is the thing T69b changed: the
     // render carries NO relative age.
     const out = text()!;
-    expect(out).toContain('to Dave');
+    expect(out).toContain('to Lodger');
     expect(out).not.toMatch(/\b\d+\s+(?:seconds?|minutes?|hours?|days?)\s+ago\b/);
     expect(out).not.toContain('just now');
     expect(out).toContain(recordedInstant(rel(2)));

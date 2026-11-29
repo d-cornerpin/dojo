@@ -6,8 +6,8 @@
 //
 //   × THE ONE-SLOT LOSS > two guards firing in one beat BOTH deliver
 //     AssertionError: expected [ Array(1) ] to deeply equal [ …(2) ]
-//     - "[System: your reply says you already delivered something to Zorbek…]"
-//       "[Engine receipt: you DID send iMessage to Zorbek 2 minutes ago…]"
+//     - "[System: your reply says you already delivered something to Barista…]"
+//       "[Engine receipt: you DID send iMessage to Barista 2 minutes ago…]"
 //
 // Both guards were composed, both were persisted, both were logged as sent, and the first
 // one no longer existed. That is the loss, driven rather than argued.
@@ -66,8 +66,8 @@ function deliverable(s: AgentTurnState): string[] {
   return out;
 }
 
-const GUARD_A = '[System: your reply says you already delivered something to Zorbek…]';
-const GUARD_B = '[Engine receipt: you DID send iMessage to Zorbek 2 minutes ago…]';
+const GUARD_A = '[System: your reply says you already delivered something to Barista…]';
+const GUARD_B = '[Engine receipt: you DID send iMessage to Barista 2 minutes ago…]';
 
 describe('THE ONE-SLOT LOSS', () => {
   it('two guards firing in one beat BOTH deliver', () => {

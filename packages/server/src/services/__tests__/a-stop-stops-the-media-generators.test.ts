@@ -90,7 +90,6 @@ import { runMigrations } from '../../db/migrations.js';
 // compiled inside a clause, by its first import, they cost 30 s and more on a loaded box, past every wait below.
 import '../../agent/runtime.js';
 import '../../agent/tools/cat/media.js';
-import { FX } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 const AGENT = 'a5-media-agent';
 const MODEL = 'model-media';
@@ -190,7 +189,7 @@ function seed(): void {
      VALUES (?, ?, 'Media', 'api/media', '["image_generation","audio_generation","video_generation","transcription"]', 1, 'token', 0)`,
   ).run(MODEL, PROVIDER);
   db.prepare(
-    `INSERT INTO agents (id, name, status, session_started_at) VALUES (?, '${FX.n4}', 'idle', '1970-01-01')`,
+    `INSERT INTO agents (id, name, status, session_started_at) VALUES (?, 'Courier', 'idle', '1970-01-01')`,
   ).run(AGENT);
 }
 

@@ -57,10 +57,9 @@ import { askIdForMessage, claimAsk, stampClaimingTurn } from '../../../work/stor
 import { insertMessage } from '../../../memory/message-store.js';
 import { writeToolReceipt } from '../../../receipts/store.js';
 import { stampPersistedRow } from '../../../gateway/ws.js';
-import { FX, FXID } from '../../../../../../deploy/checks/fixture-vocabulary.mjs';
 import { pickedUp } from './helpers/live-turn.js';
 
-const AGENT = FXID.n4;
+const AGENT = 'courier';
 
 const deliveries = (): Array<Record<string, unknown>> =>
   mockDb.current!.prepare('SELECT * FROM deliveries ORDER BY rowid').all() as Array<Record<string, unknown>>;
@@ -75,7 +74,7 @@ beforeEach(() => {
   db.pragma('foreign_keys = ON');
   db.prepare(
     `INSERT INTO agents (id, name, status, session_started_at)
-     VALUES (?, '${FX.n4}', 'idle', '1970-01-01')`,
+     VALUES (?, 'Courier', 'idle', '1970-01-01')`,
   ).run(AGENT);
   db.prepare(
     `INSERT INTO conversations (id, agent_id, channel, counterparty_id)
@@ -291,7 +290,7 @@ describe('the dashboard bubble is a delivery', () => {
   });
 
   it('NEGATIVE CONTROL: a role=system routing marker is NOT a delivery', () => {
-    persistAssistant('m-marker', { role: 'system', content: '[Reply routed via iMessage to Dave]' });
+    persistAssistant('m-marker', { role: 'system', content: '[Reply routed via iMessage to Lodger]' });
     emit({
       type: 'chat:message', agentId: AGENT,
       message: { id: 'm-marker', agentId: AGENT, role: 'system', content: 'x' },

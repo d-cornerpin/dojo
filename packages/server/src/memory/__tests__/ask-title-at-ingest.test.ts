@@ -68,9 +68,8 @@ import {
   noteHandedCredentialValues, forgetHandedCredentialValues,
 } from '../../credentials/secret-values.js';
 import '../../router/selector.js';
-import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
-const AGENT = FXID.n4;
+const AGENT = 'courier';
 
 /** A string nobody has ever typed, so a hit anywhere is this test's and only this test's. */
 const SECRET = 'sk-live-t9selftest-4b91ce27ad';
@@ -132,7 +131,7 @@ beforeEach(() => {
   db.pragma('foreign_keys = ON');
   db.prepare(
     `INSERT INTO agents (id, name, status, session_started_at)
-     VALUES (?, '${FX.n4}', 'idle', '1970-01-01')`,
+     VALUES (?, 'Courier', 'idle', '1970-01-01')`,
   ).run(AGENT);
   db.prepare(
     `INSERT INTO conversations (id, agent_id, channel, counterparty_id)
@@ -576,7 +575,7 @@ describe('the model is shown the conversation it is naming', () => {
 describe('a texted request is titled from what the person wrote', () => {
   // Round four: the title call sent instruction and stored row as one user message; for a text the row is the
   // bridge's long [SOURCE: ...] wrapper, so the small model titled the wrapper or echoed the instruction.
-  const texted = (words: string): string => `[SOURCE: IMESSAGE FROM Alex - this person texted YOUR OWN iMessage account. SHARING POLICY: Open Book. Share personal details freely. To reply, call imessage_send with recipient="Alex".] ${words}`;
+  const texted = (words: string): string => `[SOURCE: IMESSAGE FROM Nephew - this person texted YOUR OWN iMessage account. SHARING POLICY: Open Book. Share personal details freely. To reply, call imessage_send with recipient="Nephew".] ${words}`;
 
   it('the title model is given the instruction as its system prompt and the person\'s words alone, context rows too', async () => {
     seedSystemTier();

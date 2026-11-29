@@ -47,12 +47,11 @@ import { runTurnClosures } from '../turn-closures.js';
 import { deliverDueReplies } from '../../../channel-sender.js';
 import { engineAckReachesTheirChannel, isRoutedHumanCounterparty, type TurnCounterparty } from '../../../counterparty.js';
 import { freshReplyDb, replyRows, testDb, AGENT } from '../../../__tests__/helpers/reply-sender.js';
-import { FX } from '../../../../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 const CHAT_ID = '19:meeting_abcdef0123456789@thread.v2';
 
 const person = (over: Partial<TurnCounterparty> = {}): TurnCounterparty => ({
-  kind: 'user', name: FX.n11, relation: 'owner', channel: 'imessage',
+  kind: 'user', name: 'Householder', relation: 'owner', channel: 'imessage',
   senderId: '+15550000000', threadId: null, senderIsAgent: false, ...over,
 } as TurnCounterparty);
 
@@ -104,7 +103,7 @@ describe('the predicate: the door opens where the ack can now actually be pushed
     }
     // and it still refuses everyone the wider rule refuses
     expect(engineAckReachesTheirChannel(person({ channel: 'teams', relation: 'unknown' }))).toBe(false);
-    expect(engineAckReachesTheirChannel({ kind: 'agent', name: FX.n6 } as TurnCounterparty)).toBe(false);
+    expect(engineAckReachesTheirChannel({ kind: 'agent', name: 'Mentor' } as TurnCounterparty)).toBe(false);
   });
 });
 

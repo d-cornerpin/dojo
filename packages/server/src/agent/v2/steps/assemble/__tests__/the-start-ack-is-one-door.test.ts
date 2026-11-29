@@ -34,8 +34,7 @@ vi.mock('../../../../../db/connection.js', () => ({ getDb: () => ({ prepare: () 
 import { advance, initState, type AgentTurnState } from '../../../state.js';
 import { runSteerCheckpoint } from '../steer-checkpoint.js';
 import { START_ACK_STEER_TEXT } from '../start-ack-door.js';
-import { FXID } from '../../../../../../../../deploy/checks/fixture-vocabulary.mjs';
-const AGENT = FXID.n4;
+const AGENT = 'courier';
 
 // ── The checkpoint's own inputs, at the one moment it runs: assemble, mid-array. ──
 type Bag = Record<string, unknown>;

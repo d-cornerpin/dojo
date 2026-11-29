@@ -12,7 +12,7 @@
 // It read: "Obligation lines here are HISTORICAL — the OPEN WORK block is the current record
 // of what is owed, whatever tense a summary uses." It under-delivered three separate times:
 // W8's own driven replay in the sitting it landed (the model read the board, got "No active
-// tasks.", and asserted the dead Bob quotes four seconds later), then T28's 2/2 and T28b's
+// tasks.", and asserted the dead Cousin quotes four seconds later), then T28's 2/2 and T28b's
 // 2/2. And its second clause is now WRONG on its face, which is the truth argument this
 // migration lands on independently of any behavioural claim: OPEN WORK is not the current
 // record of what is owed. It is conversation-scoped, capped at 600 chars with a declared
@@ -66,7 +66,6 @@ vi.mock('../../db/connection.js', async () => {
 import { runMigrations } from '../../db/migrations.js';
 import { trackerListActive } from '../../tracker/tools.js';
 import { COMMITMENT_POSITION_NONE, commitmentPositionLine } from '../../work/obligation-memory.js';
-import { FX } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 const AGENT = 'hl6-agent';
 let seq = 0;
@@ -100,14 +99,14 @@ beforeEach(() => {
 
 describe('§2 the board-read result states the commitment position', () => {
   it('W8\'s SHAPE: an empty tracker and closed commitments no longer read as "nothing said about promises"', () => {
-    seedCommitment({ id: 'cmt:aaaaaaaaaaaa', title: 'Email the roof quote to Bob', state: 'abandoned' });
+    seedCommitment({ id: 'cmt:aaaaaaaaaaaa', title: 'Email the roof quote to Cousin', state: 'abandoned' });
     const out = trackerListActive(AGENT, {});
     expect(out).toContain('No active tasks.');
     expect(out).toContain(COMMITMENT_POSITION_NONE);
   });
 
   it('with live commitments it states the COUNT and points at the one place they are listed', () => {
-    seedCommitment({ id: 'cmt:bbbbbbbbbbbb', title: `Send ${FX.n11} the venue shortlist`, state: 'open' });
+    seedCommitment({ id: 'cmt:bbbbbbbbbbbb', title: `Send Householder the venue shortlist`, state: 'open' });
     seedCommitment({ id: 'cmt:cccccccccccc', title: 'Email the fence estimate', state: 'open' });
     const out = trackerListActive(AGENT, {});
     expect(out).toMatch(/2 open commitments/);

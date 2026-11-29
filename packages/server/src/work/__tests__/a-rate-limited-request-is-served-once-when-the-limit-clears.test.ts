@@ -12,7 +12,7 @@ vi.mock('../../agent/runtime.js', () => ({ getAgentRuntime: () => ({ handleMessa
 import { runMigrations } from '../../db/migrations.js';
 import { armOwedClock } from '../../agent/v2/owed.js';
 import { freshReplyDb, testDb, AGENT, T0 } from '../../agent/v2/__tests__/helpers/reply-sender.js';
-import { samAsks, servedBy, turnEnds, askOf, countsOf } from './helpers/a-request-handed-back.js';
+import { contactAsks, servedBy, turnEnds, askOf, countsOf } from './helpers/a-request-handed-back.js';
 
 const RESET = T0 + 5 * 60_000;
 
@@ -20,7 +20,7 @@ beforeEach(() => {
   vi.useFakeTimers({ now: T0 });
   freshReplyDb(runMigrations);
   wake.mockClear();
-  samAsks('m-1');
+  contactAsks('m-1');
   servedBy('m-1', 1);
   turnEnds(1, 'provider_error', { retryAt: RESET });
 });

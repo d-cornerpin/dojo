@@ -16,12 +16,11 @@ import { runMigrations } from '../../../db/migrations.js';
 import { freshDoneDb, doneDb, seedTask } from './helpers/done-db.js';
 import { checkProof, proofFor, proofLines, type ProofItemInput } from '../proof.js';
 import { EXCERPT_BYTES } from '../file-facts.js';
-import { FXID } from '../../../../../../deploy/checks/fixture-vocabulary.mjs';
 
-const WORKER = FXID.n1;
-const OTHER = FXID.n2;
-const ASKER_AGENT = FXID.n3;
-const STRANGER = FXID.n4;
+const WORKER = 'porter';
+const OTHER = 'steward';
+const ASKER_AGENT = 'ranger';
+const STRANGER = 'courier';
 const TASK = 'task-report';
 const OTHER_TASK = 'task-other';
 const HOUR = 3_600_000;

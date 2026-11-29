@@ -45,9 +45,8 @@ import { insertMessage } from '../../memory/message-store.js';
 import { getWaitingHumanConversations, getPendingEngineEvent } from '../../agent/v2/counterparty.js';
 import { RELEASE_STEPS, stepsInGap, runReleaseSteps, RELEASE_STEPS_VERSION_KEY, releaseStepOwed } from '../../release/release-steps.js';
 import { VERSION_UNREADABLE } from '../../gateway/routes/update.js';
-import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
-const AGENT = FXID.n4;
+const AGENT = 'courier';
 const db = (): Database.Database => mockDb.current!;
 const stateOf = (m: string): string =>
   (db().prepare('SELECT state FROM work WHERE id = ?').get(askIdForMessage(m)) as { state: string }).state;
@@ -103,7 +102,7 @@ beforeEach(() => {
   mockDb.current = d;
   runMigrations();
   d.pragma('foreign_keys = ON');
-  d.prepare(`INSERT INTO agents (id, name, status, session_started_at) VALUES (?, '${FX.n4}', 'idle', '1970-01-01')`).run(AGENT);
+  d.prepare(`INSERT INTO agents (id, name, status, session_started_at) VALUES (?, 'Courier', 'idle', '1970-01-01')`).run(AGENT);
   d.prepare(`INSERT INTO conversations (id, agent_id, channel, counterparty_id) VALUES ('conv-owner', ?, 'dashboard', 'owner'), ('conv-contact', ?, 'imessage', '+15550100')`).run(AGENT, AGENT);
   inheritedStrandedAsk('m-old-owner', 'Can you find the warranty card for the dishwasher?', OWNER, 5, 20);
   inheritedStrandedAsk('m-old-contact', 'Are we still on for the garden party on Saturday?', CONTACT, 6, 9);

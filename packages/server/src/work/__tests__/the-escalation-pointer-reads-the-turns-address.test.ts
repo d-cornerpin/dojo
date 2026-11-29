@@ -50,7 +50,7 @@ import { createWorkTable, seedTrackerTask } from './work-fixture.js';
 // All invented. The contact is the person the main agent is answering; the owner is the
 // person whose decision the refusal is about — the two must never be conflated.
 const CONTACT_TURN: TurnAddress = {
-  kind: 'person', name: 'Sam Example', relation: 'known_contact', isOwner: false,
+  kind: 'person', name: 'Tutor Example', relation: 'known_contact', isOwner: false,
   senderId: '+15550000123', threadId: null, inboundChannel: 'imessage', boundChannel: 'imessage',
   inboundContext: null, deliveryChannel: 'imessage', routed: true, autoRoutes: true, heldWake: false,
 };
@@ -96,10 +96,10 @@ describe('8904 — the escalation pointer reads the turn\'s address', () => {
     mockTurn.address = CONTACT_TURN;
     const text = refusalBy('primary');
     expect(text).toContain('"assignee_gone" does not apply');   // the refusal this test drives
-    expect(text).toContain('this turn is with Sam Example');
+    expect(text).toContain('this turn is with Tutor Example');
     expect(text).not.toContain('in your conversation');
-    expect(text).toContain('If it should happen anyway: this turn is with Sam Example, not the owner, '
-      + 'so do not put it to Sam Example. Leave it for the owner\'s own next message, or reach the owner '
+    expect(text).toContain('If it should happen anyway: this turn is with Tutor Example, not the owner, '
+      + 'so do not put it to Tutor Example. Leave it for the owner\'s own next message, or reach the owner '
       + 'yourself on a channel you may use, and only call again with user_quote set to the owner\'s exact words.');
   });
 

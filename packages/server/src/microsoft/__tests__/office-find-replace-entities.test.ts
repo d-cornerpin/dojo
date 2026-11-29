@@ -5,25 +5,25 @@
 import { describe, it, expect } from 'vitest';
 import { replaceTextInDocumentXml, replaceTextInSlideXml } from '../tools-office.js';
 
-const D = '<w:p><w:r><w:t xml:space="preserve">Smith &amp; Sons said 5 &lt; 6</w:t></w:r></w:p>';
+const D = '<w:p><w:r><w:t xml:space="preserve">Founder &amp; Sons said 5 &lt; 6</w:t></w:r></w:p>';
 
 describe('replaceTextInDocumentXml — entities in the find', () => {
-  it('find "Smith & Sons" replaces the decoded run', () => {
-    const { newXml, replacements } = replaceTextInDocumentXml(D, 'Smith & Sons', 'Jones & Co');
+  it('find "Founder & Sons" replaces the decoded run', () => {
+    const { newXml, replacements } = replaceTextInDocumentXml(D, 'Founder & Sons', 'Other & Co');
     expect(replacements).toBe(1);
-    expect(newXml).toBe('<w:p><w:r><w:t xml:space="preserve">Jones &amp; Co said 5 &lt; 6</w:t></w:r></w:p>');
+    expect(newXml).toBe('<w:p><w:r><w:t xml:space="preserve">Other &amp; Co said 5 &lt; 6</w:t></w:r></w:p>');
   });
 
   it('find "5 < 6" replaces the decoded run', () => {
     const { newXml, replacements } = replaceTextInDocumentXml(D, '5 < 6', 'x');
     expect(replacements).toBe(1);
-    expect(newXml).toBe('<w:p><w:r><w:t xml:space="preserve">Smith &amp; Sons said x</w:t></w:r></w:p>');
+    expect(newXml).toBe('<w:p><w:r><w:t xml:space="preserve">Founder &amp; Sons said x</w:t></w:r></w:p>');
   });
 
   it('find "&" replaces the decoded ampersand and leaves &lt; intact', () => {
     const { newXml, replacements } = replaceTextInDocumentXml(D, '&', 'and');
     expect(replacements).toBe(1);
-    expect(newXml).toBe('<w:p><w:r><w:t xml:space="preserve">Smith and Sons said 5 &lt; 6</w:t></w:r></w:p>');
+    expect(newXml).toBe('<w:p><w:r><w:t xml:space="preserve">Founder and Sons said 5 &lt; 6</w:t></w:r></w:p>');
   });
 
   it('find "amp" matches nothing, so the file is unchanged byte-for-byte', () => {
@@ -32,10 +32,10 @@ describe('replaceTextInDocumentXml — entities in the find', () => {
     expect(newXml).toBe(D);
   });
 
-  it('find "Smith" replaces and re-escapes the replacement text', () => {
-    const { newXml, replacements } = replaceTextInDocumentXml(D, 'Smith', 'Jones & Co');
+  it('find "Founder" replaces and re-escapes the replacement text', () => {
+    const { newXml, replacements } = replaceTextInDocumentXml(D, 'Founder', 'Other & Co');
     expect(replacements).toBe(1);
-    expect(newXml).toBe('<w:p><w:r><w:t xml:space="preserve">Jones &amp; Co &amp; Sons said 5 &lt; 6</w:t></w:r></w:p>');
+    expect(newXml).toBe('<w:p><w:r><w:t xml:space="preserve">Other &amp; Co &amp; Sons said 5 &lt; 6</w:t></w:r></w:p>');
   });
 });
 

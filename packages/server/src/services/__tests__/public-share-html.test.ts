@@ -159,7 +159,7 @@ describe('share_publicly — HTML asset inlining', () => {
     expect(html).toContain('<img src="not-here.png">');
   });
 
-  it('inlines file:// URLs (Maddy keyframe pattern, the v2.2.3 regression)', () => {
+  it('inlines file:// URLs (Notary keyframe pattern, the v2.2.3 regression)', () => {
     const photoPath = path.join(workDir, 'keyframe.png');
     fs.writeFileSync(photoPath, 'png-bytes');
     const htmlPath = path.join(workDir, 'deck.html');

@@ -43,7 +43,7 @@ describe('a contact texting an agent that cannot run hears one neutral line', ()
   });
 
   it('a contact who emailed gets no line; the dashboard row is written', async () => {
-    textFrom('m-1', 'ann@example.com', { relation: 'known_contact', emailMessageId: 'mail-1', emailService: 'gmail' }, 'email');
+    textFrom('m-1', 'auntie@example.com', { relation: 'known_contact', emailMessageId: 'mail-1', emailService: 'gmail' }, 'email');
     await stopOn('m-1');
     await deliverDueReplies(T0);
 

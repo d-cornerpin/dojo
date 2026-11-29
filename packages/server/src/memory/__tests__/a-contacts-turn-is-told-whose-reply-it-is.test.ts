@@ -63,7 +63,7 @@ afterEach(() => { mockDb.current?.close(); mockDb.current = null; clearPlatformC
 
 describe("a contact's turn is told whose reply it is", () => {
   it('the header names the contact as the recipient, and the owner row in view is labelled as his', async () => {
-    const counterparty: TurnCounterparty = { kind: 'user', name: 'Pat Example', relation: 'known_contact', channel: 'imessage', senderId: CONTACT, threadId: null, senderIsAgent: false };
+    const counterparty: TurnCounterparty = { kind: 'user', name: 'Patron Example', relation: 'known_contact', channel: 'imessage', senderId: CONTACT, threadId: null, senderIsAgent: false };
     const address = computeTurnAddress({ autoRoutes: true, counterparty, isEngineTurn: false, isNotificationTurn: false,
       inboundChannel: 'imessage', inboundContext: null });
     const turn = { latestUserSource: 'text' as const, counterparty, address, isEngineTurn: false, isNotificationTurn: false };
@@ -73,7 +73,7 @@ describe("a contact's turn is told whose reply it is", () => {
 
     const header = texts.find((t) => t.includes('[Turn context]'));
     expect(header, 'the turn context header is assembled').toBeTruthy();
-    expect(header).toContain('Your written reply goes to **Pat Example**');
+    expect(header).toContain('Your written reply goes to **Patron Example**');
 
     const ownerRow = texts.find((t) => t.includes('move my dentist appointment'));
     expect(ownerRow, "the owner's row stays in view").toBeTruthy();

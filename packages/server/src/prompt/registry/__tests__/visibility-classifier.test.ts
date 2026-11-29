@@ -65,10 +65,10 @@ describe('classifyMessageForDisplay — hide/show', () => {
   });
 
   it('shows real inbound channels + normal text (user role)', () => {
-    expect(hidden('user', '[SOURCE: IMESSAGE FROM Alex] hi')).toBe(false);
-    expect(hidden('user', '[SOURCE: PHONE CALL FROM Alex] hi')).toBe(false);
+    expect(hidden('user', '[SOURCE: IMESSAGE FROM Nephew] hi')).toBe(false);
+    expect(hidden('user', '[SOURCE: PHONE CALL FROM Nephew] hi')).toBe(false);
     expect(hidden('user', '[SOURCE: SMS FROM +15551234567] hi')).toBe(false);
-    expect(hidden('user', '[SOURCE: TEAMS MESSAGE FROM Alice] hi')).toBe(false);
+    expect(hidden('user', '[SOURCE: TEAMS MESSAGE FROM Roommate] hi')).toBe(false);
     expect(hidden('user', '[SOURCE: GMAIL NOTIFICATION - acct] hi')).toBe(false);
     expect(hidden('user', 'what is 17 times 4?')).toBe(false);
   });
@@ -95,36 +95,36 @@ describe('classifyMessageForDisplay — hide/show', () => {
 
 describe('channel parsers — real marker shapes', () => {
   it('parseInboundChannel covers all five channels + rejects non-channels', () => {
-    expect(parseInboundChannel('[SOURCE: IMESSAGE FROM Alex (x) - The main user.] hi')?.channel).toBe('imessage');
+    expect(parseInboundChannel('[SOURCE: IMESSAGE FROM Nephew (x) - The main user.] hi')?.channel).toBe('imessage');
     expect(parseInboundChannel('[SOURCE: PHONE CALL FROM (unknown)]\n\nhi')).toMatchObject({ channel: 'phone', sender: null });
     expect(parseInboundChannel('[SOURCE: SMS FROM +15551234567] hi')).toMatchObject({ channel: 'sms', sender: '+15551234567' });
-    expect(parseInboundChannel('[SOURCE: TEAMS MESSAGE FROM Alice Smith] hi')).toMatchObject({ channel: 'teams', sender: 'Alice Smith' });
+    expect(parseInboundChannel('[SOURCE: TEAMS MESSAGE FROM Roommate Example] hi')).toMatchObject({ channel: 'teams', sender: 'Roommate Example' });
     expect(parseInboundChannel('[SOURCE: GMAIL NOTIFICATION - user@example.com (user)] hi')?.channel).toBe('email');
     expect(parseInboundChannel('[SOURCE: AGENT MESSAGE FROM TESTUSER (agent ID: x)]')).toBeNull();
     expect(parseInboundChannel('just a normal message')).toBeNull();
   });
 
   it('parseOutboundRouting handles real outbound markers including phone', () => {
-    expect(parseOutboundRouting('[Reply routed via iMessage to Alex]')).toMatchObject({ channel: 'imessage', recipient: 'Alex' });
-    expect(parseOutboundRouting('[Reply routed via phone call to Alex]')).toMatchObject({ channel: 'phone', recipient: 'Alex' });
-    expect(parseOutboundRouting('[SENT VIA IMESSAGE to Alex]')).toMatchObject({ channel: 'imessage', recipient: 'Alex' });
+    expect(parseOutboundRouting('[Reply routed via iMessage to Nephew]')).toMatchObject({ channel: 'imessage', recipient: 'Nephew' });
+    expect(parseOutboundRouting('[Reply routed via phone call to Nephew]')).toMatchObject({ channel: 'phone', recipient: 'Nephew' });
+    expect(parseOutboundRouting('[SENT VIA IMESSAGE to Nephew]')).toMatchObject({ channel: 'imessage', recipient: 'Nephew' });
     expect(parseOutboundRouting('not a marker')).toBeNull();
   });
 
   it('parseOutboundRouting reads where a reply stands: sending, delivered, not delivered, not sent', () => {
-    const mark = (state?: [RoutingState, string?]) => formatRoutingMarker(state ? withRoutingState('iMessage to Alex', ...state) : 'iMessage to Alex');
-    expect(parseOutboundRouting(mark(['sending']))).toEqual({ channel: 'imessage', recipient: 'Alex', state: { kind: 'sending', reason: null } });
-    expect(parseOutboundRouting(mark())).toEqual({ channel: 'imessage', recipient: 'Alex', state: null });
+    const mark = (state?: [RoutingState, string?]) => formatRoutingMarker(state ? withRoutingState('iMessage to Nephew', ...state) : 'iMessage to Nephew');
+    expect(parseOutboundRouting(mark(['sending']))).toEqual({ channel: 'imessage', recipient: 'Nephew', state: { kind: 'sending', reason: null } });
+    expect(parseOutboundRouting(mark())).toEqual({ channel: 'imessage', recipient: 'Nephew', state: null });
     expect(parseOutboundRouting(mark(['not delivered', 'Messages [is] (not) signed in']))).toEqual({
-      channel: 'imessage', recipient: 'Alex', state: { kind: 'not delivered', reason: 'Messages is not signed in' },
+      channel: 'imessage', recipient: 'Nephew', state: { kind: 'not delivered', reason: 'Messages is not signed in' },
     });
-    expect(parseOutboundRouting(mark(['not sent', 'stopped by you']))).toEqual({ channel: 'imessage', recipient: 'Alex', state: { kind: 'not sent', reason: 'stopped by you' } });
+    expect(parseOutboundRouting(mark(['not sent', 'stopped by you']))).toEqual({ channel: 'imessage', recipient: 'Nephew', state: { kind: 'not sent', reason: 'stopped by you' } });
     expect(parseOutboundRouting(formatRoutingMarker(withRoutingState('Teams to chat 19abcdef…', 'sending')))).toMatchObject({ channel: 'teams', recipient: '19abcdef…' });
   });
 
   it('stripInboundChannelMarker removes the header + phone trailer', () => {
-    expect(stripInboundChannelMarker('[SOURCE: IMESSAGE FROM Alex] hello there')).toBe('hello there');
-    const phone = '[SOURCE: PHONE CALL FROM Alex]\n\nHey there\n\nCall SID: CA123\nTo: +1555\nDirection: inbound';
+    expect(stripInboundChannelMarker('[SOURCE: IMESSAGE FROM Nephew] hello there')).toBe('hello there');
+    const phone = '[SOURCE: PHONE CALL FROM Nephew]\n\nHey there\n\nCall SID: CA123\nTo: +1555\nDirection: inbound';
     expect(stripInboundChannelMarker(phone)).toBe('Hey there');
   });
 });

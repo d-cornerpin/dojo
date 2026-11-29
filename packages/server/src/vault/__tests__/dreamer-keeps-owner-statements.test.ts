@@ -73,7 +73,7 @@ describe('preprocessMessages keeps the owner\'s own statements', () => {
   });
 
   it('keeps a user fact opening with "First,"', () => {
-    const content = 'First, my wife\'s name is Dana and she likes tea.';
+    const content = 'First, my wife\'s name is Realtor and she likes tea.';
     expect(keptContents([{ role: 'user', content }])).toEqual([content]);
   });
 

@@ -17,7 +17,7 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import { migratePaths } from '../path-migration.js';
 
-const OLD = '/old/home/alice';
+const OLD = '/old/home/roommate';
 
 let tmp: string;
 let newHome: string;
@@ -110,7 +110,7 @@ describe('migratePaths', () => {
       CREATE TABLE agents (id TEXT, system_prompt_path TEXT, config TEXT);
       CREATE TABLE messages (id TEXT, attachments TEXT);
     `);
-    db.prepare('INSERT INTO techniques (id, directory_path) VALUES (?, ?), (?, ?)').run('t1', `${OLD}/.dojo/techniques/t1`, 't2', '/other/old/home/alice/x');
+    db.prepare('INSERT INTO techniques (id, directory_path) VALUES (?, ?), (?, ?)').run('t1', `${OLD}/.dojo/techniques/t1`, 't2', '/other/old/home/roommate/x');
     db.prepare('INSERT INTO config (key, value) VALUES (?, ?), (?, ?)').run('k1', `${OLD}/a:${OLD}/b`, 'k2', 'nothing here');
     db.prepare('INSERT INTO agents (id, system_prompt_path, config) VALUES (?, NULL, ?), (?, ?, NULL), (?, ?, ?)')
       .run('a1', `{"dir":"${OLD}/w"}`, 'a2', `${OLD}/p.md`, 'a3', '/keep', '{"x":1}');
@@ -122,7 +122,7 @@ describe('migratePaths', () => {
     const db2 = new Database(dbPath);
     expect(db2.prepare('SELECT directory_path FROM techniques WHERE id = ?').get('t1')!.directory_path).toBe(`${newHome}/.dojo/techniques/t1`);
     // Only a path that STARTS with the old home is changed for techniques.
-    expect(db2.prepare('SELECT directory_path FROM techniques WHERE id = ?').get('t2')!.directory_path).toBe('/other/old/home/alice/x');
+    expect(db2.prepare('SELECT directory_path FROM techniques WHERE id = ?').get('t2')!.directory_path).toBe('/other/old/home/roommate/x');
     expect(db2.prepare('SELECT value FROM config WHERE key = ?').get('k1')!.value).toBe(`${newHome}/a:${newHome}/b`);
     expect(db2.prepare('SELECT value FROM config WHERE key = ?').get('k2')!.value).toBe('nothing here');
     const a1 = db2.prepare('SELECT system_prompt_path, config FROM agents WHERE id = ?').get('a1')!;

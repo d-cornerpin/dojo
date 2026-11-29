@@ -14,7 +14,7 @@ import { updateRateLimits, clearRateLimits } from '../../router/rate-limits.js';
 import { tellOwnerNoPickHolds } from '../../agent/v2/steps/call-llm/no-pick-holds.js';
 import { openTurnContext, endTurnContext } from '../../agent/turn-context.js';
 import { freshReplyDb, AGENT, T0 } from '../../agent/v2/__tests__/helpers/reply-sender.js';
-import { samAsks, servedBy, turnEnds, askOf, countsOf } from './helpers/a-request-handed-back.js';
+import { contactAsks, servedBy, turnEnds, askOf, countsOf } from './helpers/a-request-handed-back.js';
 
 const limitedUntil = (modelId: string, at: number): void =>
   updateRateLimits(modelId, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': new Date(at).toISOString() });
@@ -23,7 +23,7 @@ beforeEach(() => {
   vi.useFakeTimers({ now: T0 });
   freshReplyDb(runMigrations);
   clearRateLimits();
-  samAsks('m-1');
+  contactAsks('m-1');
   servedBy('m-1', 1);
 });
 

@@ -43,7 +43,6 @@ import { ActiveAgentProvider } from '../components/ActiveAgentProvider';
 import { RightDockProvider } from '../components/RightDockProvider';
 import { TechniqueSessionProvider } from '../components/TechniqueSessionProvider';
 import { OrbProvider } from '../components/orb/OrbProvider';
-import { FX } from '../../../../deploy/checks/fixture-vocabulary.mjs';
 
 /** The agent the ActiveAgentProvider defaults to with no selection and no list. */
 const AGENT = 'primary';
@@ -59,7 +58,7 @@ const shell = (page: ReactElement) => (
 
 
 async function arrive(): Promise<void> {
-  vi.mocked(api).getAgent.mockResolvedValue({ ok: true, data: { id: AGENT, name: FX.n4, status: 'idle', inFlight: { turn: 0, background: 0 } } } as unknown as Awaited<ReturnType<typeof api.getAgent>>);
+  vi.mocked(api).getAgent.mockResolvedValue({ ok: true, data: { id: AGENT, name: 'Courier', status: 'idle', inFlight: { turn: 0, background: 0 } } } as unknown as Awaited<ReturnType<typeof api.getAgent>>);
   render(shell(<Chat />));
   await waitFor(() => expect(api.getAgent).toHaveBeenCalled());
 }

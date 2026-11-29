@@ -5,11 +5,11 @@ import { askIdForMessage, claimAsk, stampClaimingTurn } from '../../store.js';
 import { settleAsksAtTurnFinalize, RE_SERVE_MARKER, type FinalizeSettlementInput } from '../../ask-settlement.js';
 import { testDb, AGENT } from '../../../agent/v2/__tests__/helpers/reply-sender.js';
 
-export const CONV = 'conv-sam';
+export const CONV = 'conv-tutor';
 
-/** Sam writes on the dashboard; the request opens with the message. */
-export function samAsks(id: string): string {
-  testDb().prepare("INSERT OR IGNORE INTO conversations (id, agent_id, channel, provider, counterparty_id, counterparty_name) VALUES (?, ?, 'dashboard', 'dashboard', 'owner', 'Sam')")
+/** Tutor writes on the dashboard; the request opens with the message. */
+export function contactAsks(id: string): string {
+  testDb().prepare("INSERT OR IGNORE INTO conversations (id, agent_id, channel, provider, counterparty_id, counterparty_name) VALUES (?, ?, 'dashboard', 'dashboard', 'owner', 'Tutor')")
     .run(CONV, AGENT);
   insertMessage({ id, agentId: AGENT, role: 'user', content: 'Compare the three quotes and tell me which to take', conversationId: CONV,
     channel: 'dashboard', senderId: 'owner', lane: 'owner' } as never);

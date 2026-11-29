@@ -20,7 +20,7 @@ const alternative = (plain: string, html: string) => ({
 describe('extractOwnGmailText cuts at the quote markup the mail program itself writes', () => {
   it('a Gmail reply quoted behind the gmail_quote div: only the text before it is the owner\'s', () => {
     const tree = alternative(
-      'Approved.\n\nLe lun. 5 oct. 2026 à 09:14, Bob a écrit :\nShall I close it?',
+      'Approved.\n\nLe lun. 5 oct. 2026 à 09:14, Cousin a écrit :\nShall I close it?',
       '<div>Approved.</div><div class="gmail_quote"><div>Le lun. 5 oct. a écrit :</div><blockquote>Shall I close it?</blockquote></div>',
     );
     expect(extractOwnGmailText(tree)).toBe('Approved.');

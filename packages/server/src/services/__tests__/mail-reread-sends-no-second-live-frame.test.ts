@@ -189,12 +189,12 @@ function storedMessageCount(externalId: string): number {
   return (mockDb.current!.prepare('SELECT COUNT(*) AS n FROM messages WHERE external_message_id = ?').get(externalId) as { n: number }).n;
 }
 
-// Fixtures: Bob emails the agent's own mailbox. Gmail needs the metadata headers the poll
+// Fixtures: Cousin emails the agent's own mailbox. Gmail needs the metadata headers the poll
 // reads; Outlook's list answer already carries from/toRecipients.
 const G1: Mail = {
   id: 'g1', threadId: 'th-1', snippet: 'hello',
   headers: [
-    { name: 'From', value: 'Bob <bob@y.test>' },
+    { name: 'From', value: 'Cousin <cousin@y.test>' },
     { name: 'Subject', value: 'Plan' },
     { name: 'Date', value: 'Mon, 12 Oct 2026 10:00:00 +0000' },
     { name: 'To', value: 'Agent <agent@x.com>' },
@@ -203,7 +203,7 @@ const G1: Mail = {
 
 const O1: Record<string, unknown> = {
   id: 'o1',
-  from: { emailAddress: { name: 'Bob', address: 'bob@y.test' } },
+  from: { emailAddress: { name: 'Cousin', address: 'cousin@y.test' } },
   subject: 'Plan',
   bodyPreview: 'hello',
   toRecipients: [{ emailAddress: { name: 'Agent', address: 'Agent@X.com' } }],

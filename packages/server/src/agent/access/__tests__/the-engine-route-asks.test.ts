@@ -15,7 +15,7 @@
 //     57b52025-… (HarnessBot, ronin)  auto-route imessage 152
 //     57b52025-…                       auto-route email      7
 //     57b52025-…                       engine-ack imessage    3
-//     FXID.n4      (the primary)         auto-route  —          0
+//     courier      (the primary)         auto-route  —          0
 //
 // Every engine-routed human delivery this box has ever made was sent by an agent
 // holding NO channel grant, and the primary has made none. So this is a REAL

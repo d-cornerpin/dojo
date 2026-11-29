@@ -55,13 +55,13 @@ beforeEach(() => {
 
 const contactRow = {
   rowid: 1, lane: 'owner', channel: 'imessage', content: 'Can you check on the thing for me?',
-  inbound_meta: JSON.stringify({ channel: 'imessage', relation: 'known_contact', sender: CONTACT_ADDRESS, senderName: 'Pat Example', authorized: true }),
+  inbound_meta: JSON.stringify({ channel: 'imessage', relation: 'known_contact', sender: CONTACT_ADDRESS, senderName: 'Patron Example', authorized: true }),
 } as unknown as CounterpartyAndRecordInputs['triggerRow'];
 
 const inputs = (): CounterpartyAndRecordInputs => ({
   isHumanContinuation: false, continuation: undefined, a2aCounterpartyIdentity: null,
   lastUserMessageContent: 'Can you check on the thing for me?', lastUserMessageId: null, triggerRow: contactRow, triggerWorkId: null,
-  chosenConvKey: 'conv-pat', inboundChannel: 'imessage', inboundContext: null, latestUserSource: null,
+  chosenConvKey: 'conv-patron', inboundChannel: 'imessage', inboundContext: null, latestUserSource: null,
   triggeredByIMessage: true, isA2ATurn: false, isEngineTurn: false, terminalWakeA2A: null, terminalWakeDrivesTurn: false,
   pendingEngineEvent: null, a2aReplyContext: null, contextWindow: 200000, isAutoRouted: false, configuredModelId: 'm-1',
   notificationTriggerRowid: null,
@@ -88,13 +88,13 @@ describe('replay of #28: a contact texts, the job needs the owner told, both are
     expect(block).not.toMatch(/dashboard chat|sole routing authority/);
 
     // 3. The agent tries to text the owner and forgets the recipient: the call does not run, and it is told who this turn is talking to.
-    const refused = refuseSendWithNoRecipient(AGENT, 'imessage_send', { message: 'Pat asked about the thing' }, 'c1');
+    const refused = refuseSendWithNoRecipient(AGENT, 'imessage_send', { message: 'Patron asked about the thing' }, 'c1');
     expect(refused?.isError).toBe(true);
     expect(refused?.content).toContain(CONTACT_ADDRESS);
     expect(refused?.content).toContain('by iMessage');
 
     // 4. It names the owner: the send goes, and the result says plainly that the owner is NOT the person this turn is talking to.
-    const note = recipientNoteFor(AGENT, 'imessage_send', { recipient: OWNER_ADDRESS, message: 'Pat asked about the thing' });
+    const note = recipientNoteFor(AGENT, 'imessage_send', { recipient: OWNER_ADDRESS, message: 'Patron asked about the thing' });
     expect(note).toContain(`This is not the person this turn is talking to (${CONTACT_ADDRESS}); your written reply still goes to ${CONTACT_ADDRESS}.`);
 
     // 5. The agent's written answer: delivery follows the address (the contact, iMessage), whatever else is newer or the owner's presence.

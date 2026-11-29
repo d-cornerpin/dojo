@@ -19,7 +19,7 @@ describe('a backlog larger than one poll drains with nothing lost', () => {
   it.each(['gmail', 'outlook'] as const)('%s: 600 waiting mails are all stored after two polls, each once', async (p) => {
     const base = Date.now() - 11 * 3600_000;
     await w.addMailbox(p, 'agent', 'agent.box@example.com', 'agent', 11 * 3600_000 + 60_000);
-    w.inboxHolds(p, Array.from({ length: 600 }, (_, i) => ({ id: `b-${i}`, from: 'Pat <pat@example.com>', subject: `Note ${i}`, snippet: 'hi', to: 'agent.box@example.com', at: base + i * 60_000 })));
+    w.inboxHolds(p, Array.from({ length: 600 }, (_, i) => ({ id: `b-${i}`, from: 'Patron <patron@example.com>', subject: `Note ${i}`, snippet: 'hi', to: 'agent.box@example.com', at: base + i * 60_000 })));
     await w.poll(p);
     expect(w.rows(`SELECT id FROM messages WHERE external_message_id LIKE 'b-%'`)).toHaveLength(500);
     await w.poll(p);
