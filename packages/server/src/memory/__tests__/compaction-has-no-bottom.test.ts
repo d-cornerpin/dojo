@@ -305,7 +305,7 @@ describe('§4 what an ordinary agent pays, and what stays responsive', () => {
   it('a session reset mid-brake clears it on the spot', async () => {
     answer = refuses;
     seedSummaries(8, 0, 6_000);
-    await checkAndCompact(AGENT, MODEL_64K, 65_536, { force: true });
+    await checkAndCompact(AGENT, MODEL_64K, 65_536, { force: true, inTurn: true });
     expect(compactionIsBraked(AGENT, true), 'precondition: braked on a refusing summariser').toBe(true);
 
     const { archiveAgentConversation } = await import('../../vault/archive.js');
