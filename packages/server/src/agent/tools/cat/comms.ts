@@ -31,6 +31,7 @@ import { isMsEmailSendingEnabled } from '../../../microsoft/auth.js';
 import { getPrimaryMicrosoftAccount } from '../../../microsoft/accounts.js';
 import { parseSafeSenders, reloadApprovedSenders, getSafeSenders, getIMBridgeStatus, findSafeSenderByAddress, sendIMessageWithAttachments, MAX_IMESSAGE_FILE_BYTES } from '../../../services/imessage-bridge.js';
 import { iMessageListHasHumanOwner } from '../../../services/imessage-owner-gate.js';
+import { sanitizeForIMessage } from '../../../services/imessage-sanitize.js';
 import { getSmsReachability, describeSmsRecipients } from '../../../services/capability-registry.js';
 import { queuePendingAttachments, queueLinkArtifact } from '../../pending-attachments.js';
 import { syncSafeSenderToContacts } from '../../../contacts/from-safe-senders.js';
@@ -472,8 +473,9 @@ export const commsHandlers: ToolHandlerMap = {
     // No channel-context guard by design: the engine must not second-guess an explicit
     // imessage_send. The default-channel hint is a HARD RULE in the tool description.
 
-    // An empty message is allowed only beside a file: with neither there is nothing to send.
-    if (!message?.trim() && attachmentPaths.length === 0) {
+    // The words that would go, cleaned as every iMessage text is; with none and no file there is nothing to send.
+    const words = sanitizeForIMessage(message ?? '');
+    if (!words.trim() && attachmentPaths.length === 0) {
       auditLog(agentId, 'imessage_send', recipient, 'error', 'empty message and no attachment');
       return { content: 'iMessage NOT sent - the message is empty and names no attachment. Write the words to send, or pass a file.', isError: true };
     }
@@ -520,7 +522,7 @@ export const commsHandlers: ToolHandlerMap = {
     }
 
     // The agent's own send, bound to its Stop.
-    const result = await sendIMessageWithAttachments(recipient, message, attachmentPaths, { agentId });
+    const result = await sendIMessageWithAttachments(recipient, words, attachmentPaths, { agentId });
     if (!result.ok && result.sentFiles.length === 0 && !result.textSent) {
       const route = routedReplyWords(agentId);
       content =
