@@ -77,6 +77,12 @@ function sameAsAddressee(addr: TurnAddress, channel: string, recipient: string):
   return addr.isOwner && isOwnerOn(channel, recipient);
 }
 
+/** The send names a recipient who is not the person this turn talks to. */
+export function sendsToAnotherPerson(agentId: string, toolName: string, args: Record<string, unknown> | undefined): boolean {
+  const channel = outboundChannelForTool(toolName), raw = outboundRecipientForTool(toolName, args), addr = currentAddress(agentId);
+  return channel !== null && !!raw && addr?.kind === 'person' && !sameAsAddressee(addr, channel, raw);
+}
+
 // Rule 2: the note on a successful send. Empty when the call named no recipient argument:
 // gmail_reply, gmail_draft, outlook_reply and outlook_forward name their real To/Cc themselves, read
 // back from the message or draft.
