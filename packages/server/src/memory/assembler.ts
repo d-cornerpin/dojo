@@ -898,7 +898,7 @@ async function assembleMessageContext(
     }, policy, systemTokens) };
   }
 
-  const merged = applyIntegrityPass(messages, agentId, endOfHistoryMarker(agentId, tailPayload?.rows ?? []));
+  const merged = applyIntegrityPass(messages, agentId, endOfHistoryMarker(agentId));
 
   const postBudget: string[] = [];
   const consumedOneShotFlags: ConsumedOneShotFlags = {};

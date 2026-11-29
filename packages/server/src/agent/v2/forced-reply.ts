@@ -30,11 +30,11 @@ export async function forcedReplyDue(
 ): Promise<boolean> {
   const state = turnCtx.state!;
   if (turnCtx.forcedReplySpent || state.engineCutExit !== null || turnParkedTheJob(p.agentId)) return false;
-  if (state.lastAssistantTextForIM || turnCtx.deferredUserReplyWithTools || personShownALineThisTurn(p.agentId, p.turnNumber) || turnDeliveredToPerson(p.agentId, p.turnNumber)) return false;
+  if (state.lastAssistantTextForIM || turnCtx.deferredUserReplyWithTools || personShownALineThisTurn(p.agentId, p.turnNumber) || turnDeliveredToPerson(p.agentId, p.turnNumber, turnCtx.root?.conversationId)) return false;
   if (!replyCanBeRequired(p.latestUserSource, state.inboundChannel, turnCtx, p.counterpartyIsAgentSender)) return false;
   const owesItsDeliverable = turnCtx.root?.kind === 'occurrence'
     && DELIVERABLE_OWING_TASK_KINDS.includes(turnCtx.servedWork?.taskKind ?? '')
-    && !turnDeliveredToPerson(p.agentId, p.turnNumber);
+    && !turnDeliveredToPerson(p.agentId, p.turnNumber, turnCtx.root?.conversationId);
   const aPersonWaits = owedAtTurnEnd(p.agentId, p.turnNumber).length > 0;
   if (!aPersonWaits && !owesItsDeliverable) return false;
   if (await inboundAsksNothing(turnCtx)) return false;

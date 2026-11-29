@@ -200,7 +200,7 @@ const NOT_A_SUPERSEDED_BUBBLE =
 /** A start-ack is not an answer. The engine marks it with `origin_intent` (`START_ACK_ORIGIN_INTENT`), so
  *  this holds at delivery time with no turn record. Refusing it cannot park the ask: it stays `claimed`
  *  until the real answer closes it, or the boot arms hand it back open. */
-const NOT_A_START_ACK =
+export const NOT_A_START_ACK =
   `NOT EXISTS (SELECT 1 FROM messages ma WHERE ma.id = d.message_id
                  AND ma.origin_intent = '${START_ACK_ORIGIN_INTENT}')`;
 

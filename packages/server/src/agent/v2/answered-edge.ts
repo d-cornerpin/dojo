@@ -6,7 +6,7 @@ import { createLogger } from '../../logger.js';
 import type { TurnExitReason } from './turn-record.js';
 import { askIdForMessage } from '../../work/store.js';
 // The declared not-an-answer bubbles: one owner, three readers; import it, never retype it.
-import { NON_ANSWERING_DELIVERY_TOOLS, NON_ANSWERING_DISPLAY_KINDS } from '../../work/ask-settlement.js';
+import { NON_ANSWERING_DELIVERY_TOOLS, NON_ANSWERING_DISPLAY_KINDS, NOT_A_START_ACK } from '../../work/ask-settlement.js';
 import { taskScope, tsToMs } from '../../work/tracker-view.js';
 import { setHold, heldExpr } from '../../work/done/hold.js';
 import { workingExpr } from '../../work/terminal-states.js';
@@ -192,7 +192,7 @@ export function turnDeliveredToPerson(
         AND d.channel <> 'a2a'
         AND d.tool NOT IN (${nonAnsweringToolsSql()})
         AND NOT EXISTS (SELECT 1 FROM messages m
-                         WHERE m.id = d.message_id AND m.display_kind IN (${chipKinds}))
+                         WHERE m.id = d.message_id AND m.display_kind IN (${chipKinds})) AND ${NOT_A_START_ACK}
         ${scoped ? 'AND d.conversation_id = ?' : 'AND d.conversation_id IS NOT NULL'}
       LIMIT 1`,
   ).get(...(scoped ? [agentId, turnNumber, conversationId] : [agentId, turnNumber])) as
@@ -207,9 +207,9 @@ export function terminalDeliveryForTurn(
   if (turnNumber == null) return null;
   const scoped = conversationId != null;
   const r = getDb().prepare(
-    `SELECT id FROM deliveries
+    `SELECT id FROM deliveries d
       WHERE agent_id = ? AND turn_number = ? AND outcome = 'delivered'
-        AND channel <> 'a2a'
+        AND channel <> 'a2a' AND ${NOT_A_START_ACK}
         AND tool NOT IN (${nonAnsweringToolsSql()})
         ${scoped ? 'AND conversation_id = ?' : 'AND conversation_id IS NOT NULL'}
       ORDER BY created_at DESC, rowid DESC LIMIT 1`,

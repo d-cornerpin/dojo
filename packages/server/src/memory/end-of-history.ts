@@ -1,8 +1,7 @@
-// End-of-history marker by DELIVERY STATE: "delivered" is false when the served message predates this turn.
-// `rows`: the tail in seq order. The turn's OWN rows are work in progress; only ANOTHER turn's reply counts.
+// End-of-history marker by DELIVERY STATE: the twin is for a served message that arrived while an earlier turn ran.
+import { getDb } from '../db/connection.js';
 import { turnContext as liveTurnContext } from '../agent/turn-context.js';
 import { servedOwnerMessageIds } from './served-ask.js';
-import type { Message } from '@dojo/shared';
 
 /** Both texts fit the marker lane's 216-char reserve (`lanes.ts`); the SERVED_ABOVE twin keeps its head. */
 export const END_OF_HISTORY =
@@ -14,13 +13,14 @@ const END_OF_HISTORY_SERVED_ABOVE =
   '[Engine: end of recorded history. The message this turn is answering arrived while an earlier turn ran ' +
   'and is NOT yet answered. All else above was delivered: answer it now in the light of what they already have.]';
 
-export function endOfHistoryMarker(agentId: string, rows: Message[]): string {
+export function endOfHistoryMarker(agentId: string): string {
   const served = servedOwnerMessageIds(agentId);
   if (served.length === 0) return END_OF_HISTORY;
-  const inFlight = liveTurnContext(agentId)?.turnNumber ?? null;
-  const above = served.some((id) => {
-    const at = rows.findIndex((r) => r.id === id);   // -1: out of view, re-emitted ahead of every row
-    return rows.slice(at + 1).some((r) => r.role === 'assistant' && (inFlight === null || r.turnNumber !== inFlight));
-  });
-  return above ? END_OF_HISTORY_SERVED_ABOVE : END_OF_HISTORY;
+  // Arrived mid-turn: an earlier turn had picked up before the message and wrote after it.
+  const late = getDb().prepare(
+    `SELECT 1 FROM messages m JOIN messages a ON a.agent_id = m.agent_id AND a.seq > m.seq AND a.role = 'assistant'
+       JOIN turns t ON t.agent_id = a.agent_id AND t.turn_number = a.turn_number AND t.pickup_seq < m.seq
+      WHERE m.agent_id = ? AND m.id IN (SELECT value FROM json_each(?)) AND a.turn_number <> ? LIMIT 1`,
+  ).get(agentId, JSON.stringify(served), liveTurnContext(agentId)?.turnNumber ?? -1);
+  return late ? END_OF_HISTORY_SERVED_ABOVE : END_OF_HISTORY;
 }
