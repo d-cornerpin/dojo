@@ -5,7 +5,7 @@ import { broadcast } from '../../../../gateway/ws.js';
 import { advance, type AgentTurnState } from '../../state.js';
 import { persistEngineSteer } from '../../engine-steer.js';
 import { steerFired } from '../../steer-queue.js';
-import { getOwedMidTurnArrivals } from '../../counterparty.js';
+import { getOwedMidTurnArrivals, ownWords } from '../../counterparty.js';
 import { continueLoop, proceed, type StepOutcome } from '../step-outcome.js';
 import type { PostCallClassifyContext, PostCallScratch } from './index.js';
 import { turnWindow } from './job-turn-end.js';
@@ -40,16 +40,11 @@ export async function runOwedInterrupt(
     chosenConvKey &&
     chosenConvKey !== 'engine'
   ) {
-    let owed = getOwedMidTurnArrivals(agentId, chosenConvKey, turnCtx.pickupSeq ?? 0);
-    if (owed.length > 0) {
-      // Never quote human text that merely opens with an engine tag back into a re-prompt.
-      const { looksLikeEngineMessage } = await import('../../classifiers/multistep.js');
-      owed = owed.filter((m) => !looksLikeEngineMessage(m.content));
-    }
+    const owed = getOwedMidTurnArrivals(agentId, chosenConvKey, turnCtx.pickupSeq ?? 0);
     if (owed.length > 0) {
       const quoted = owed
         .slice(0, 3)
-        .map((m) => `"${m.content.replace(/\s+/g, ' ').trim().slice(0, 200)}"`)
+        .map((m) => `"${ownWords(m.content).replace(/\s+/g, ' ').trim().slice(0, 200)}"`)
         .join('; ');
       const itThem = owed.length === 1 ? 'it' : 'them';
       // The arrival is not this turn's to answer: its own turn serves it, and closeout-floors.ts holds
