@@ -707,16 +707,6 @@
       "disposition": "TYPED SIDE-QUEUE. Not folded into work: its state is the transport's (address, tries, due time, crash lease), and the request it answers is already a work row (an ask) that its verdict settles. Rows with no payload stay pure evidence."
     },
     {
-      "name": "summary_checks",
-      "definedIn": "packages/server/src/db/migrations/201_decision_shadow.sql",
-      "agentLink": "agent_id",
-      "stateColumn": "outcome",
-      "terminalStates": [],
-      "workShaped": false,
-      "why": "A measurement log, not a job: one row per summary the decision model read against its source, recording what happened to that summary (kept, kept after a rewrite, not kept, unchecked) and the probability that it states something as pending. Nothing is claimed, assigned, owed or completed; rows are written once and never transition.",
-      "disposition": "Kept two weeks; the Healer report reads its running numbers."
-    },
-    {
       "name": "techniques",
       "definedIn": "packages/server/src/db/migrations/013_phase7_techniques.sql",
       "agentLink": "author_agent_id",
