@@ -83,6 +83,11 @@ IMSG_TAG="v0.11.1"
 IMSG_COMMIT="f97a116dc8dff0909a77d18d536a6d45d9bde9a5"
 IMSG_PINS=(Commander@0.2.4 PhoneNumberKit@4.3.0 SQLite.swift@0.17.0)
 imsg_pin_deps() { local p; for p in "${IMSG_PINS[@]}"; do swift package resolve "${p%@*}" --version "${p#*@}" || return 1; done; }
+# Built for this Mac's chip only: imsg's universal `make build` cannot link Intel on a toolchain without Intel libraries.
+imsg_build() { cd "$IMSG_SRC" && scripts/generate-version.sh && swift package resolve && imsg_pin_deps && scripts/patch-deps.sh && swift build -c release --product imsg && codesign --force --sign - --entitlements Resources/imsg.entitlements --identifier com.steipete.imsg .build/release/imsg; }
+# Runs a long step in its own process group and waits for it, so a kill of this script (the server's time limit) ends
+# every process of the step at once.
+imsg_step() { set -m; "$@" & IMSG_STEP=$!; set +m; wait "$IMSG_STEP"; local rc=$?; IMSG_STEP=""; return $rc; }
 # Moves each old part aside and the new one in, bundles first and the program last; at a failure every old part is put back.
 imsg_swap() {
     local dest=$1 new=$2 old="$1/.imsg-old" p n moved=()
@@ -107,15 +112,15 @@ else
         mkdir -p "$d" 2>/dev/null; if [ -w "$d" ]; then IMSG_DEST="$d"; break; fi
     done; fi
     IMSG_WORK=$(mktemp -d "${TMPDIR:-/tmp}/imsg-build.XXXXXX"); IMSG_SRC="$IMSG_WORK/src"; IMSG_STAGE="$IMSG_WORK/stage"; IMSG_NEW="$IMSG_DEST/.imsg-new"
-    # The temporary build and the copy beside the old program are removed however the script ends.
-    trap 'rm -rf "$IMSG_WORK" ${IMSG_DEST:+"$IMSG_NEW"}' EXIT
+    # However the script ends, a running step is killed and the temporary build and the copy beside the old program go.
+    trap '[ -n "$IMSG_STEP" ] && kill -TERM -- -"$IMSG_STEP" 2>/dev/null; rm -rf "$IMSG_WORK" ${IMSG_DEST:+"$IMSG_NEW"}' EXIT
+    trap 'exit 143' TERM INT
     if [ -z "$IMSG_DEST" ]; then IMSG_WHY="the folder $d cannot be written by this Mac user, so imsg cannot be put there"
     elif ! command -v git &>/dev/null; then IMSG_WHY="git is not installed"
-    elif echo "📦 Building imsg $IMSG_TAG (iMessage CLI)..." && ! git clone --quiet --depth 1 --branch "$IMSG_TAG" "$IMSG_REPO" "$IMSG_SRC" &>/dev/null; then IMSG_WHY="its source could not be downloaded"
+    elif echo "📦 Building imsg $IMSG_TAG (iMessage CLI)..." && ! imsg_step git clone --quiet --depth 1 --branch "$IMSG_TAG" "$IMSG_REPO" "$IMSG_SRC" &>/dev/null; then IMSG_WHY="its source could not be downloaded"
     elif [ "$(git -C "$IMSG_SRC" rev-parse HEAD 2>/dev/null)" != "$IMSG_COMMIT" ]; then IMSG_WHY="the downloaded source is not the pinned commit"
-    # Built for this Mac's chip only: imsg's universal `make build` cannot link Intel on a toolchain without Intel libraries.
-    elif ! IMSG_LOG=$(cd "$IMSG_SRC" && { scripts/generate-version.sh && swift package resolve && imsg_pin_deps && scripts/patch-deps.sh && swift build -c release --product imsg && codesign --force --sign - --entitlements Resources/imsg.entitlements --identifier com.steipete.imsg .build/release/imsg; } 2>&1); then
-        IMSG_WHY="the build failed ($( (grep -m1 'error:' <<<"$IMSG_LOG" || tail -n1 <<<"$IMSG_LOG") | sed "s|$IMSG_SRC/||g" | cut -c1-200))"
+    elif ! imsg_step imsg_build >"$IMSG_WORK/build.log" 2>&1; then
+        IMSG_WHY="the build failed ($( (grep -m1 'error:' "$IMSG_WORK/build.log" || tail -n1 "$IMSG_WORK/build.log") | sed "s|$IMSG_SRC/||g" | cut -c1-200))"
     else
         mkdir -p "$IMSG_STAGE" && cp "$IMSG_SRC/.build/release/imsg" "$IMSG_STAGE/imsg"
         cp -R "$IMSG_SRC"/.build/release/*.bundle "$IMSG_STAGE"/ 2>/dev/null
