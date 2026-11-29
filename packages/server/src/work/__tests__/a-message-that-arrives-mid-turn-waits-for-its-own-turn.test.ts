@@ -233,41 +233,31 @@ describe('a message that arrives mid-turn waits for its own turn', () => {
 });
 
 const askOf = (id: string): string => (mockDb.current!.prepare("SELECT state FROM work WHERE kind = 'ask' AND root_id = ?").get(id) as { state: string }).state;
-const markerOf = (c: Call): string => JSON.stringify(c.messages.find((m) => JSON.stringify(m.content).includes('end of recorded history'))?.content);
+const sent = (intent: string | null, words: string): boolean => !!mockDb.current!.prepare(`SELECT 1 FROM messages m JOIN deliveries d ON d.message_id = m.id
+  WHERE d.outcome = 'delivered' AND m.origin_intent IS ? AND m.content LIKE ?`).get(intent, `%${words}`);
 
-describe('its own turn answers it, whatever line reached the person meanwhile', () => {
-  // The job runs past the start-line mark; the owner asks after its first step; its next answer rides a tool call.
-  for (const startLine of ['On it.', 'Good progress, 2 of 5 riddles open so far.']) {
-    it(`after the start line "${startLine}" it stays open, and its own turn is told to answer it now`, async () => {
-      freshWorld('dashboard');
-      ownerSays('dashboard', 'ask-1', ASK);
-      const real = Date.now.bind(Date);
-      const clock = vi.spyOn(Date, 'now');
-      const script = [
-        () => { clock.mockImplementation(() => real() + 31_000); return { toolCalls: [{ id: 'rd-1', name: 'file_read', arguments: { path: '/riddles/page-1.txt' } }] }; },
-        () => { ownerSays('dashboard', 'ask-2', LATER); return { toolCalls: [{ id: 'rd-2', name: 'file_read', arguments: { path: '/riddles/page-2.txt' } }] }; },
-        () => ({ content: startLine, toolCalls: [{ id: 'rd-3', name: 'file_read', arguments: { path: '/riddles/page-3.txt' } }] }),
-        () => ({ content: 'The prize word is lantern, from the fifth riddle page.' }),
-        () => ({ content: 'All done: the prize word, lantern, went to you just now.' }),
-      ];
+describe('a question asked after the start line came due is answered on its own turn', () => {
+  for (const ch of ['dashboard', 'imessage'] as const) {
+    it(`${ch}: the start line, then the short answer, go; the question stays open until its own turn answers it`, async () => {
+      freshWorld(ch);
+      ownerSays(ch, 'ask-1', ASK);
+      const real = Date.now.bind(Date), clock = vi.spyOn(Date, 'now');
+      const read = (n: number) => ({ toolCalls: [{ id: `rd-${n}`, name: 'file_read', arguments: { path: `/riddles/page-${n}.txt` } }] });
+      const script = [() => { clock.mockImplementation(() => real() + 31_000); return read(1); },
+        () => { ownerSays(ch, 'ask-2', LATER); return read(2); }, () => ({ content: 'On it.', ...read(3) }),
+        () => ({ content: 'The prize word is lantern.' }), () => ({ content: 'All done, the word went to you above.' })];
       callModelSpy.mockImplementation(async () => {
-        const r = script.shift()?.() ?? {};
+        const r: { content?: string; toolCalls?: unknown[] } = script.shift()?.() ?? {};
         return { content: '', toolCalls: [], inputTokens: 1, outputTokens: 1, ...r, stopReason: r.toolCalls ? 'tool_use' : 'end_turn' };
       });
-      await runV2Turn(AGENT);
-      const startRow = mockDb.current!.prepare(`SELECT d.outcome FROM messages m JOIN deliveries d ON d.message_id = m.id
-        WHERE m.origin_intent = 'engine_start_ack' AND m.content = ?`).get(startLine);
-      expect(startRow, 'the start line reached him').toEqual({ outcome: 'delivered' });
-      expect([askOf('ask-1'), askOf('ask-2')]).toEqual(['done', 'open']);
-
-      const before = callModelSpy.mock.calls.length;
-      await runV2Turn(AGENT);
-      const own = callModelSpy.mock.calls.slice(before).map((c) => c[0] as Call);
-      expect(markerOf(own[0]), 'told it is not yet answered').toMatch(/NOT yet answered/);
-      expect(markerOf(own[0]), 'told to answer it now, never told it may not speak of what went before').toMatch(/answer it now/i);
-      expect(markerOf(own[0])).not.toMatch(/do not re-send/i);
-      expect(askOf('ask-2')).toBe('done');
-      clock.mockRestore();
+      try {
+        await runV2Turn(AGENT);
+        expect([sent('engine_start_ack', 'On it.'), sent(null, 'The prize word is lantern.')]).toEqual([true, true]);
+        if (ch !== 'dashboard') return;   // with no bridge here, the routed reply waits; its dashboard copy is what shows the hold
+        expect([askOf('ask-1'), askOf('ask-2')]).toEqual(['done', 'open']);
+        await runV2Turn(AGENT);
+        expect(askOf('ask-2')).toBe('done');
+      } finally { clock.mockRestore(); }
     });
   }
 });

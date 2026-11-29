@@ -81,6 +81,14 @@ describe('the required reply is armed when the turn would end silent with someon
     expect(await due()).toBe(false);
   });
 
+  it('a text to someone else this turn still leaves the person it serves owed their answer', async () => {
+    turnCtx.root = { kind: 'ask', id: 'm-1', sourceMessageId: 'm-1', conversationId: 'conv-owner' };
+    testDb().prepare("INSERT INTO conversations (id, agent_id, channel, counterparty_id) VALUES ('conv-other', ?, 'imessage', '+12025550111')").run(AGENT);
+    testDb().prepare(`INSERT INTO deliveries (id, agent_id, turn_number, tool, channel, conversation_id, outcome, created_at, updated_at)
+      VALUES ('d-other', ?, ?, 'imessage_send', 'imessage', 'conv-other', 'delivered', datetime('now'), datetime('now'))`).run(AGENT, TURN);
+    expect(await due()).toBe(true);
+  });
+
   it('words already said, a voice or phone turn, or a cut turn arm nothing', async () => {
     turnCtx.state = turnState({ lastAssistantTextForIM: 'The second one.' });
     expect(await due()).toBe(false);
