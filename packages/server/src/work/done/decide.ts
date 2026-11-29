@@ -7,6 +7,7 @@
 // The owner may also decide by words an agent relays from the message it answers (`deciderOf`).
 // One unit per row (`applyDecision`): adjudication, `decided` event, transition (`claim: 'decided'`), effects.
 import { getDb } from '../../db/connection.js';
+import { createLogger } from '../../logger.js';
 import { getPMAgentId, isPrimaryAgent } from '../../config/platform.js';
 import { ownerAskedInThisTurn } from '../row-authority.js';
 import { recordDecisionReceipt, deliveryIdOf } from '../../agent/v2/deliveries.js';
@@ -26,6 +27,8 @@ import { resultForEndedRequest } from '../../agent/v2/counterparty.js';
 import { cardOfSql } from '../ask-settlement.js';
 import { standing } from '../../agent/v2/work-lineage.js';
 import { onPieceEnded, onRequestAnswered } from '../task-ended.js';
+
+const logger = createLogger('work-decide');
 
 export type Verdict = 'approve' | 'send_back' | 'cancel' | 'owner_done';
 export interface DecideInput {
@@ -175,7 +178,9 @@ onRequestAnswered((askId) => {
   try {
     const held = decidedBy(getPMAgentId()).find((id) => askIdForMessage(requestOf(id)?.root ?? '') === askId);
     if (held) wakeReview(held, 'request closed');
-  } catch { /* a wake that cannot be had leaves the ladder's; it never undoes the answer */ }
+  } catch (err) {   // a wake that cannot be had leaves the ladder's; it never undoes the answer
+    logger.warn('a held hand-in was not woken at its request\'s answer; the ladder will reach it', { askId, error: String(err) });
+  }
 });
 
 /** THE DECISION (header). */
