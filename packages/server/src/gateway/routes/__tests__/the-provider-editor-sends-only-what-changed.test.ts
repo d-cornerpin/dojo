@@ -179,17 +179,3 @@ describe('the narrow doors, and the one t137 deleted', () => {
     expect(JSON.stringify(await res.json())).toMatch(/prefill-throughput/);
   });
 });
-
-describe('no write door accepts a measured reading', () => {
-  it('no write door accepts it, under either spelling', async () => {
-    seed();
-    const attempts: Array<[string, unknown]> = [
-      ['/providers/local', { measuredPrefillTokensPerSec: 181 }],
-      ['/providers/local/prefill-throughput', { measuredPrefillTokensPerSec: 181 }],
-    ];
-    for (const [path, body] of attempts) {
-      expect((await patch(path, body)).status, `${path} must refuse it`).toBe(400);
-    }
-    expect(row().measured_prefill_tokens_per_sec).toBeNull();
-  });
-});

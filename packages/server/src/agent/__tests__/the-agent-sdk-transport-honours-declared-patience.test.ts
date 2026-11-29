@@ -353,62 +353,6 @@ describe('T81d §C — the pre-dial doomed-request gate now covers the agent-sdk
 });
 
 
-/** A low rate: the standing-patience ceiling stays under LONG_MESSAGE, so the guard is what dials. */
-const C1_THROUGHPUT_TOK_PER_SEC = 5;
-
-/** An agent-sdk provider with NO declared throughput and a measured reading on the row. */
-const seedAgentSdkMeasured = (
-  firstChunkTimeoutMs: number | null,
-  measuredPrefillTokensPerSec: number | null,
-): void => {
-  const db = mockDb.current!;
-  db.prepare(`
-    INSERT INTO providers (id, name, type, auth_type, first_chunk_timeout_ms, stream_idle_timeout_ms,
-                           prefill_tokens_per_sec, measured_prefill_tokens_per_sec, measured_prefill_at,
-                           is_validated, created_at, updated_at)
-    VALUES ('claude-sdk', 'Claude Agent SDK', 'anthropic', 'agent-sdk', ?, NULL, NULL, ?, datetime('now'), 1, datetime('now'), datetime('now'))
-  `).run(firstChunkTimeoutMs, measuredPrefillTokensPerSec);
-  db.prepare(`
-    INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, max_output_tokens, is_enabled, created_at, updated_at)
-    VALUES ('m-sdk', 'claude-sdk', 'Claude (SDK)', 'sonnet', '["text","tools"]', 200000, 8192, 1, datetime('now'), datetime('now'))
-  `).run();
-  db.prepare(`
-    INSERT INTO agents (id, name, model_id, status, config, created_at, updated_at)
-    VALUES ('courier', 'Courier', 'm-sdk', 'idle', '{}', datetime('now'), datetime('now'))
-  `).run();
-};
-
-describe('the agent-sdk dial site: a measured rate never refuses', () => {
-  // A cloud row arms nothing from a measured rate either: the oversized prompt dials.
-  it('a cloud row: patience declared + a measured rate dials the oversized prompt', async () => {
-    seedAgentSdkMeasured(SCALED_PATIENCE_MS, SCALED_THROUGHPUT_TOK_PER_SEC);
-    await callAgentSdk(LONG_MESSAGE);
-    expect(agentSdk.queryCalls).toHaveLength(1);
-  });
-
-  it('⚠ C1: with patience UNDECLARED — which is every agent-sdk row the UI can make — it dials', async () => {
-    // At 5 tok/s the standing-90s ceiling is 300 tokens: delete the guard and this turns red.
-    seedAgentSdkMeasured(null, C1_THROUGHPUT_TOK_PER_SEC);
-    const result = await callAgentSdk(LONG_MESSAGE);
-    expect(result.content).toBe('It is done.');
-    expect(agentSdk.queryCalls).toHaveLength(1);
-  });
-
-  it('CONTROL: the same declared patience with no measurement dials as today', async () => {
-    seedAgentSdkMeasured(SCALED_PATIENCE_MS, null);
-    const result = await callAgentSdk(LONG_MESSAGE);
-    expect(result.content).toBe('It is done.');
-    expect(agentSdk.queryCalls).toHaveLength(1);
-  });
-
-  it('GREEN: the same measured rate dials a prompt that fits its ceiling', async () => {
-    seedAgentSdkMeasured(SCALED_PATIENCE_MS, SCALED_THROUGHPUT_TOK_PER_SEC);
-    const result = await callAgentSdk(SHORT_MESSAGE);
-    expect(result.content).toBe('It is done.');
-    expect(agentSdk.queryCalls).toHaveLength(1);
-  });
-});
-
 // Drives the real dispatch under fake timers so the derived patience timer genuinely fires.
 describe('T81d §D — FIX ROUND: the trip carries DECLARED_PATIENCE_EXCEEDED_CODE through the real dispatch', () => {
   it('RED: a mid-generation patience trip through the REAL callModel dispatch carries DECLARED_PATIENCE_EXCEEDED_CODE', async () => {

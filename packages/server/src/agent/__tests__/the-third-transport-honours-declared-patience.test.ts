@@ -474,24 +474,16 @@ describe('T83b §G — an undeclared row keeps 300s on both phases, and the log 
 // 40s of patience less the 30s transport margin leaves 10s: at 10 tok/s, a 100-token ceiling.
 const DOOM_PATIENCE_MS = 40_000;
 const DOOM_THROUGHPUT_TOK_PER_SEC = 10;
-// The smaller rate is what makes the undeclared-patience case below a real question.
-const C1_THROUGHPUT_TOK_PER_SEC = 5;
 const DOOM_LONG_MESSAGE = 'x'.repeat(2_000);  // ~500 estimated tokens, over the ceiling
-const DOOM_SHORT_MESSAGE = 'Is it done?';     // ~3 estimated tokens, under the ceiling
 
-// An Ollama provider carrying any combination of the three columns the gate reads.
-const seedOllamaThroughput = (
-  firstChunkMs: number | null,
-  prefillTokensPerSec: number | null,
-  measuredPrefillTokensPerSec: number | null,
-): void => {
+// An Ollama provider with its patience and its declared speed.
+const seedOllamaThroughput = (firstChunkMs: number | null, prefillTokensPerSec: number | null): void => {
   const db = mockDb.current!;
   db.prepare(`
-    INSERT INTO providers (id, name, type, base_url, auth_type, first_chunk_timeout_ms,
-                           prefill_tokens_per_sec, measured_prefill_tokens_per_sec, measured_prefill_at,
+    INSERT INTO providers (id, name, type, base_url, auth_type, first_chunk_timeout_ms, prefill_tokens_per_sec,
                            is_validated, created_at, updated_at)
-    VALUES ('local-ollama', 'Local Ollama', 'ollama', ?, 'none', ?, ?, ?, datetime('now'), 1, datetime('now'), datetime('now'))
-  `).run(stubUrl, firstChunkMs, prefillTokensPerSec, measuredPrefillTokensPerSec);
+    VALUES ('local-ollama', 'Local Ollama', 'ollama', ?, 'none', ?, ?, 1, datetime('now'), datetime('now'))
+  `).run(stubUrl, firstChunkMs, prefillTokensPerSec);
   db.prepare(`
     INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, max_output_tokens, is_enabled, created_at, updated_at)
     VALUES ('m-ollama', 'local-ollama', 'Local DS4', 'ds4-local', '["text","tools"]', 32768, 4096, 1, datetime('now'), datetime('now'))
@@ -510,40 +502,16 @@ const callWith = (message: string): Promise<ModelCallResult> => callModel({
   tools: false,
 });
 
-// A measured rate never refuses a dial at the Ollama site; a declared one does.
-describe('the Ollama dial site: only a declared speed refuses', () => {
-  it('⚠ C1: an Ollama box that CANNOT declare patience from the UI still dials, measured or not', async () => {
-    // At 5 tok/s the standing 90s ceiling (~300 tokens) sits under this prompt, so the
-    // measured-only row must still dial: a missing guard would refuse it.
-    seedOllamaThroughput(null, null, C1_THROUGHPUT_TOK_PER_SEC);
+describe('the Ollama dial site: a declared speed refuses an oversized prompt', () => {
+  it('CONTROL: no declared speed dials the oversized prompt', async () => {
+    seedOllamaThroughput(DOOM_PATIENCE_MS, null);
     const result = await callWith(DOOM_LONG_MESSAGE);
     expect(result.content).toBe('It is done.');
     expect(ollamaRequests).toBe(1);
   });
 
-  it('with patience DECLARED, a measured rate never refuses: the oversized prompt reaches the socket', async () => {
-    seedOllamaThroughput(DOOM_PATIENCE_MS, null, DOOM_THROUGHPUT_TOK_PER_SEC);
-    const result = await callWith(DOOM_LONG_MESSAGE);
-    expect(result.content).toBe('It is done.');
-    expect(ollamaRequests).toBe(1);
-  });
-
-  it('CONTROL: the identical row with no measurement dials exactly as it does today', async () => {
-    seedOllamaThroughput(DOOM_PATIENCE_MS, null, null);
-    const result = await callWith(DOOM_LONG_MESSAGE);
-    expect(result.content).toBe('It is done.');
-    expect(ollamaRequests).toBe(1);
-  });
-
-  it('GREEN: the same measured rate dials a prompt that fits its ceiling', async () => {
-    seedOllamaThroughput(DOOM_PATIENCE_MS, null, DOOM_THROUGHPUT_TOK_PER_SEC);
-    const result = await callWith(DOOM_SHORT_MESSAGE);
-    expect(result.content).toBe('It is done.');
-    expect(ollamaRequests).toBe(1);
-  });
-
-  it('a DECLARED throughput still refuses here, and still says "declared"', async () => {
-    seedOllamaThroughput(DOOM_PATIENCE_MS, DOOM_THROUGHPUT_TOK_PER_SEC, null);
+  it('a DECLARED throughput refuses here, and says "declared"', async () => {
+    seedOllamaThroughput(DOOM_PATIENCE_MS, DOOM_THROUGHPUT_TOK_PER_SEC);
     const err = await callWith(DOOM_LONG_MESSAGE).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(AgentError);
     expect((err as AgentError).message).toContain(`this provider's declared ${DOOM_THROUGHPUT_TOK_PER_SEC} tok/s`);

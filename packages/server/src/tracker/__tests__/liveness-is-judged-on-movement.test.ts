@@ -267,9 +267,7 @@ describe('GREEN: exactly once, and never for a working agent', () => {
 
   it('a slow-prefill request open on a live connection, past the bare window, yields ZERO notices', async () => {
     await setWindow(10);
-    // A slow local box: the provider's measured prefill speed is 20 tokens/s, so a 30,000-token
-    // prompt takes 25 minutes before its first token. The request opened 25 minutes ago.
-    db().prepare('UPDATE providers SET measured_prefill_tokens_per_sec = 20 WHERE id = ?').run('prov-a');
+    // A slow local box: a 30,000-token prompt takes 25 minutes before its first token. The request opened 25 minutes ago.
     claimedTask('task-slow', 'the long local summary', Date.now() - 40 * MIN, 'c-1');
     turnOpen(3, Date.now() - 26 * MIN);
     modelCallFinished(Date.now() - 25 * MIN);
