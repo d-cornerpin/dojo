@@ -38,7 +38,7 @@ export function declaredSpeedWords(agentId: string): string | null {
     const modelId = (getDb().prepare('SELECT model_id FROM agents WHERE id = ?').get(agentId) as { model_id: string | null } | undefined)?.model_id;
     speed = modelId && !isAutoRouted(agentId) ? bindingDeclaredSpeed(modelId) : null;
   } catch { /* unreadable: the window words stand */ }
-  return speed === null ? null : `the reading speed declared for its provider (${speed} tokens per second) is too slow to load its instructions and tools inside the provider's patience. `
+  return speed === null ? null : `the reading speed declared for its provider (${speed} tokens per second) leaves too little room: the engine plans each turn to load in half the time the provider's patience allows, and at that speed its instructions and tools alone do not fit. `
     + 'In Settings, Providers, raise or clear that reading speed, or raise the patience, and it will answer your message.';
 }
 

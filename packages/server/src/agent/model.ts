@@ -2672,12 +2672,6 @@ export function getModelOutputCap(modelId: string): number | undefined {
   }
 }
 
-/**
- * THE ADMISSION BUDGET AND THE COMPACTION TRIGGER LEARN THE BOX: the same patience-plus-prefill
- * derivation `refuseIfDoomed` makes. `null` unless the provider declared BOTH halves (a standing
- * default patience is not a declaration); either gap alone leaves every budget number untouched.
- * Never throws, like its two siblings: a budget decision is not where to find a missing table.
- */
 /** The owner's declared prefill speed when it, not the window, is what caps this model's budget; else null. */
 export function bindingDeclaredSpeed(modelId: string): number | null {
   const ceiling = getProviderCeilingTokens(modelId);
@@ -2686,6 +2680,11 @@ export function bindingDeclaredSpeed(modelId: string): number | null {
   return policy(ceiling) < policy() ? getModelInfo(modelId).prefillTokensPerSec : null;
 }
 
+/**
+ * The admission budget's speed ceiling: the same patience-plus-prefill derivation `refuseIfDoomed` makes.
+ * `null` unless the provider declared BOTH halves (a standing default patience is not a declaration).
+ * Never throws, like its two siblings: a budget decision is not where to find a missing table.
+ */
 export function getProviderCeilingTokens(modelId: string): number | null {
   try {
     const info = getModelInfo(modelId);
