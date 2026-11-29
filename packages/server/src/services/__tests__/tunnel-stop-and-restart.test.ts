@@ -170,3 +170,30 @@ describe('stopTunnel escalation and stale-exit handling', () => {
     expect(H.children.length).toBe(2);
   });
 });
+
+describe('a named tunnel that exits before it comes up', () => {
+  it('is started again by itself, a bounded number of times, further apart each time', () => {
+    expect(tunnel.startTunnel('named', 3000).ok).toBe(true);
+    child(0).emit('exit', 1);
+    expect(tunnel.getTunnelStatus().error).toContain('trying again in 2 seconds');
+    vi.advanceTimersByTime(2000);
+    expect(H.children.length).toBe(2);
+    for (const wait of [10_000, 30_000, 60_000, 120_000]) {
+      child(H.children.length - 1).emit('exit', 1);
+      vi.advanceTimersByTime(wait);
+    }
+    expect(H.children.length).toBe(6);
+    child(5).emit('exit', 1);
+    vi.advanceTimersByTime(10 * 60_000);
+    expect(H.children.length).toBe(6);
+    expect(tunnel.getTunnelStatus().status).toBe('error');
+  });
+
+  it('is not started again once the tunnel is stopped', () => {
+    tunnel.startTunnel('named', 3000);
+    child(0).emit('exit', 1);
+    tunnel.stopTunnel();
+    vi.advanceTimersByTime(2000);
+    expect(H.children.length).toBe(1);
+  });
+});
