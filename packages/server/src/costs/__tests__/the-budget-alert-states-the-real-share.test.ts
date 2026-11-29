@@ -65,7 +65,7 @@ vi.mock('node:child_process', async (importOriginal) => {
   const record = (...a: unknown[]): string => {
     const line = JSON.stringify(a);
     transport.push(line);
-    if (transportFails.on && !line.includes('--help')) throw new Error('transport down');
+    if (transportFails.on && !line.includes('--check-imsg')) throw new Error('transport down');
     return '';
   };
   return { ...orig, default: { ...orig, execSync: record, execFileSync: record }, execSync: record, execFileSync: record };
@@ -171,7 +171,7 @@ function ownerTexts(): Array<{ recipient_id: string; outcome: string; channel: s
     "SELECT recipient_id, outcome, channel FROM deliveries WHERE agent_id = 'platform' AND tool = 'alert' ORDER BY rowid",
   ).all() as Array<{ recipient_id: string; outcome: string; channel: string }>;
 }
-const sentTexts = (): string[] => transport.filter((t) => !t.includes('--help') && !t.includes('which'));
+const sentTexts = (): string[] => transport.filter((t) => !t.includes('--check-imsg'));
 
 /** The words of every budget card the dashboard would show. */
 const budgetCardWords = (): string[] =>

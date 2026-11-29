@@ -170,7 +170,7 @@ describe('the upgrade door: a box arrives with muted latches set', () => {
 
     const call = (): void => recordCost({ agentId: 'x', modelId: 'mdl', providerId: 'prov', inputTokens: 10_000, outputTokens: 0 });
     call();
-    const sent = (): string[] => transport.filter((t) => !t.includes('--help') && !t.includes('which'));
+    const sent = (): string[] => transport.filter((t) => !t.includes('--check-imsg'));
     expect(sent()).toHaveLength(1);
     expect(sent()[0]).toContain('95%');   // t167: the true share (the crossing was the 90% line)
     call();

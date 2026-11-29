@@ -116,6 +116,20 @@ describe('imessage_send attachment summary', () => {
     expect(out.content).toContain('failed:');
   });
 
+  it('says why a photo did not go when the iMessage helper could not send it', async () => {
+    const why = 'no iMessage helper (imsg) that can send files is installed; the Dojo repairs it at start-up';
+    bridgeSend.fn.mockResolvedValue({ ok: false, sentFiles: [], failedFiles: [fileA, fileB], textSent: true, fileWhy: why });
+    const out = await send();
+    expect(out.content).toContain('NONE of the 2');
+    expect(out.content).toContain(why);
+    expect(out.content).toContain('send a link');
+    // Nothing went at all: the helper is the reason, so no Automation chase is offered.
+    bridgeSend.fn.mockResolvedValue({ ok: false, sentFiles: [], failedFiles: [fileA, fileB], textSent: false, fileWhy: why });
+    const none = await send();
+    expect(none.content).toContain(`The file was not sent: ${why}`);
+    expect(none.content).not.toContain('Automation');
+  });
+
   it('says the words went alone when NONE of the attachments did', async () => {
     bridgeSend.fn.mockResolvedValue({ ok: false, sentFiles: [], failedFiles: [fileA, fileB], textSent: true });
     const out = await send();

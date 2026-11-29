@@ -78,7 +78,7 @@ vi.mock('node:child_process', async (importOriginal) => {
   const record = (...a: unknown[]): string => {
     const line = JSON.stringify(a);
     transport.push(line);
-    if (transportFails.on && !line.includes('--help')) throw new Error('transport down');
+    if (transportFails.on && !line.includes('--check-imsg')) throw new Error('transport down');
     return '';
   };
   return { ...orig, default: { ...orig, execSync: record, execFileSync: record }, execSync: record, execFileSync: record };
@@ -210,7 +210,7 @@ function spend(recordCost: typeof import('../../costs/tracker.js').recordCost, d
 // drains the stand-in runner's chain before the transport is read.
 const realSetImmediate = setImmediate;
 const sendsSettle = (): Promise<void> => new Promise((r) => realSetImmediate(r));
-const texts = (): string[] => transport.filter((t) => !t.includes('--help') && !t.includes('which'));
+const texts = (): string[] => transport.filter((t) => !t.includes('--check-imsg'));
 /** The owner's dashboard cards: notification frames spoken by the platform, not an agent. */
 const cards = (): Array<{ error: string; severity: unknown; retryable: unknown }> =>
   broadcasts

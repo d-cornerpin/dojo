@@ -159,7 +159,7 @@ function ownerTexts(): string[] {
     "SELECT recipient_id FROM deliveries WHERE agent_id = 'platform' AND tool = 'alert' ORDER BY rowid",
   ).all() as Array<{ recipient_id: string }>;
   expect(rows.every((r) => r.recipient_id === OWNER)).toBe(true);
-  return transport.filter((t) => !t.includes('--help') && !t.includes('which'));
+  return transport.filter((t) => !t.includes('--check-imsg'));
 }
 const latch = (provider: 'openrouter' | 'deepseek'): string | null =>
   (db().prepare('SELECT value FROM config WHERE key = ?').get(`${provider}_threshold_alerted`) as { value: string } | undefined)?.value ?? null;

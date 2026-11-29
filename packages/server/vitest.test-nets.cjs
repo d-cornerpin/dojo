@@ -166,6 +166,10 @@ if (!globalThis.__dojoTestNetsLoaded) {
       // A name found nowhere starts nothing; a path always resolves, so a path is judged as written.
       if (file !== null && !isPlantedStandIn(file)) return true;
     }
+    // The dependency script's probe (`--check-imsg <path>`) runs the program it is handed.
+    const argv = Array.isArray(args[1]) ? args[1].map(String) : [];
+    const probed = argv[argv.indexOf('--check-imsg') + 1];
+    if (argv.includes('--check-imsg') && probed) { const file = resolveOn(probed, pathList, cwd); if (file !== null && !isPlantedStandIn(file)) return true; }
     for (const line of shellLines(fn, args)) {
       for (const [, token] of line.matchAll(/(\/[^\s'"`;|&()<>$]*\/(?:imsg|osascript))(?=$|[\s'"`;|&()<>])/gi)) {
         if (fs.existsSync(token) && !isPlantedStandIn(realPath(token))) return true;

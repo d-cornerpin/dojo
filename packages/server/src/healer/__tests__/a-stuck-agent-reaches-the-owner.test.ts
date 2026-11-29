@@ -112,7 +112,7 @@ const settled = async <T>(read: () => T): Promise<T> => { await new Promise((r) 
 const ownerOutbounds = (): number => (db().prepare(
   "SELECT COUNT(*) AS n FROM deliveries WHERE agent_id = 'platform' AND tool = 'alert' AND recipient_id = ?",
 ).get(OWNER) as { n: number }).n;
-const sent = (): string[] => transport.filter((t) => !t.includes('--help') && !t.includes('which'));
+const sent = (): string[] => transport.filter((t) => !t.includes('--check-imsg'));
 
 describe('BROKEN: auto-recovery gave up on a stuck agent', () => {
   it('the first entry into Healer backoff texts the owner once, naming the agent', async () => {

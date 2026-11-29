@@ -23,7 +23,8 @@ export const connectionMock = () => ({ getDb: testDb, closeDb: () => {}, getDbPa
 /** The iMessage sends, faked where the bridge would run its program; `sent` is every send in order. */
 export const imessage = {
   send: vi.fn(async (_to: string, _text: string): Promise<boolean> => true),
-  sendFile: vi.fn(async (_to: string, _path: string): Promise<boolean> => true),
+  /** Null when the file went, else why it did not (the bridge's own answer). */
+  sendFile: vi.fn(async (_to: string, _path: string): Promise<string | null> => null),
   sent: [] as string[],
   on: true,
 };
@@ -44,7 +45,7 @@ export function freshReplyDb(runMigrations: () => void, approved: string[] = [OW
   imessage.send.mockReset();
   imessage.send.mockResolvedValue(true);
   imessage.sendFile.mockReset();
-  imessage.sendFile.mockResolvedValue(true);
+  imessage.sendFile.mockResolvedValue(null);
   imessage.sent = [];
   imessage.on = true;
 }

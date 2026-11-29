@@ -49,7 +49,7 @@ vi.mock('node:child_process', async (importOriginal) => {
   const record = (...a: unknown[]): string => {
     const line = JSON.stringify(a);
     transport.push(line);
-    if (transportFails.on && !line.includes('--help')) throw new Error('transport down');
+    if (transportFails.on && !line.includes('--check-imsg')) throw new Error('transport down');
     return '';
   };
   return { ...orig, default: { ...orig, execSync: record, execFileSync: record }, execSync: record, execFileSync: record };
