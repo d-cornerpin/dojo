@@ -3,8 +3,8 @@
 // room up to the input's size, within `outputRoom` (Anthropic reports none, so its cut is refused at once); cut
 // again is `tooBig`, so callers split the span and the rows stay whole. TOO LONG (over the target's slack or the
 // input): rewritten once FROM THE SOURCE; a MERGE still too long is `tooBig`, and is kept only within its slack
-// (`mergeTargetTokens`). A MERGE THAT DROPPED FACTS IT HAD ROOM FOR (`carriedFacts`) is rewritten once and the
-// answer with fewer dropped facts is kept. The rewrite is sent only if the writer's window holds it; if it throws
+// (`mergeTargetTokens`). A MERGE THAT DROPPED FACTS IT HAD ROOM FOR (`carriedFacts`) is rewritten once. Of two
+// keepable answers, the one with fewer dropped facts is kept, then the shorter. The rewrite is sent only if the writer's window holds it; if it throws
 // or is cut, the first answer is kept when it passed its own checks. Worst case: 4 writer calls per `writeWhole`,
 // x the writers walked (`writer.ts`): at most 4 x candidate writers per span.
 
@@ -95,7 +95,8 @@ export async function writeWhole(a: WholeArgs): Promise<SummaryResult> {
   if (a.abortSignal?.aborted && 'refused' in second) return second.refused;
   const secondText = 'text' in second && keepable(second.text) ? second.text : null;
   const firstText = keepable(first.text) ? first.text : null;
-  const pick = secondText !== null && (firstText === null || dropped(secondText).length <= dropped(firstText).length) ? secondText : firstText;
+  const rank = (t: string): number => dropped(t).length * 1e9 + tok(t);
+  const pick = secondText !== null && (firstText === null || rank(secondText) < rank(firstText)) ? secondText : firstText;
   if (pick === null) {
     a.warn('SUMMARY_REFUSED the summary came out longer than it may be kept twice; the span is left whole', { depth: a.depth, inputTokens, firstTokens, allowed });
     return 'refused' in second && !second.refused.ok && second.refused.tooBig ? second.refused : tooLong();
