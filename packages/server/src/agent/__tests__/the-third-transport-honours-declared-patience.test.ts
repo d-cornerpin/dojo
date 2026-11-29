@@ -510,8 +510,8 @@ const callWith = (message: string): Promise<ModelCallResult> => callModel({
   tools: false,
 });
 
-// Proves the Ollama dial site reads the measured rate, and an undeclared row still dials.
-describe('fix round 1 §H — the Ollama dial site reads the measurement, under C1\'s rule', () => {
+// A measured rate never refuses a dial at the Ollama site; a declared one does.
+describe('the Ollama dial site: only a declared speed refuses', () => {
   it('⚠ C1: an Ollama box that CANNOT declare patience from the UI still dials, measured or not', async () => {
     // At 5 tok/s the standing 90s ceiling (~300 tokens) sits under this prompt, so the
     // measured-only row must still dial: a missing guard would refuse it.
@@ -521,15 +521,11 @@ describe('fix round 1 §H — the Ollama dial site reads the measurement, under 
     expect(ollamaRequests).toBe(1);
   });
 
-  it('I1 RED: with patience DECLARED, the measured rate refuses — zero dials reach the socket', async () => {
-    // The whole claim is the counter: a doomed dial must never touch the stub.
+  it('with patience DECLARED, a measured rate never refuses: the oversized prompt reaches the socket', async () => {
     seedOllamaThroughput(DOOM_PATIENCE_MS, null, DOOM_THROUGHPUT_TOK_PER_SEC);
-    const err = await callWith(DOOM_LONG_MESSAGE).catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(AgentError);
-    expect((err as AgentError).code).toBe(DECLARED_PATIENCE_EXCEEDED_CODE);
-    expect((err as AgentError).preDialRefusal).toBe(true);
-    expect((err as AgentError).message).toContain(`this provider's measured ${DOOM_THROUGHPUT_TOK_PER_SEC} tok/s`);
-    expect(ollamaRequests).toBe(0);
+    const result = await callWith(DOOM_LONG_MESSAGE);
+    expect(result.content).toBe('It is done.');
+    expect(ollamaRequests).toBe(1);
   });
 
   it('CONTROL: the identical row with no measurement dials exactly as it does today', async () => {

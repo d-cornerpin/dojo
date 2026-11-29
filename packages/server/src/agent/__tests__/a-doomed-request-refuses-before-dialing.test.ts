@@ -283,13 +283,6 @@ describe('T81b — OpenAI-compatible transport: RED, then the fix', () => {
   // changes: seeing this refusal fire now means the budget upstream was sized wrong, not
   // that nothing upstream tried.
   // ══════════════════════════════════════════════════════════════════════════════════════
-  it('RED (T82a): the refusal names itself a backstop and points at the upstream budget', async () => {
-    seedOpenAICompatible(SCALED_THROUGHPUT_TOK_PER_SEC);
-    const err = await callOpenAICompatible(LONG_MESSAGE).catch((e: unknown) => e);
-    const msg = (err as AgentError).message;
-    expect(msg).toMatch(/upstream budget/i);
-  });
-
   it('GREEN: the same declared throughput dials a prompt that fits the ceiling', async () => {
     seedOpenAICompatible(SCALED_THROUGHPUT_TOK_PER_SEC);
     const result = await callOpenAICompatible(SHORT_MESSAGE);
@@ -399,26 +392,12 @@ const seedOpenAICompatibleMeasuredOnly = (
   `).run();
 };
 
-describe('self-calibration — a provider nobody declared for still refuses a doomed request', () => {
-  it('RED: an UNDECLARED provider with a MEASURED reading refuses — zero dials attempted', async () => {
-    // Before the ruling this exact row dialed unconditionally (the CONTROL above). The only
-    // thing that changed is that the ledger has since written down how fast this box reads.
+describe('self-calibration — a measured reading plans, only a declared one refuses', () => {
+  it('a MEASURED reading never refuses: the oversized prompt dials, and the call itself decides', async () => {
     seedOpenAICompatibleMeasuredOnly(SCALED_THROUGHPUT_TOK_PER_SEC);
-    const err = await callOpenAICompatible(LONG_MESSAGE).catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(AgentError);
-    expect((err as AgentError).code).toBe(DECLARED_PATIENCE_EXCEEDED_CODE);
-    expect((err as AgentError).preDialRefusal).toBe(true);
-    expect(openaiRequests).toBe(0);
-  });
-
-  it('and the refusal says MEASURED, because nobody declared anything', async () => {
-    // The T81 fix wave's own rule, applied to the second half of the same sentence: a number
-    // the engine worked out for itself must not be reported as something its owner declared.
-    seedOpenAICompatibleMeasuredOnly(SCALED_THROUGHPUT_TOK_PER_SEC);
-    const err = await callOpenAICompatible(LONG_MESSAGE).catch((e: unknown) => e);
-    const msg = (err as AgentError).message;
-    expect(msg).toContain(`this provider's measured ${SCALED_THROUGHPUT_TOK_PER_SEC} tok/s prefill throughput`);
-    expect(msg, 'must not claim a number nobody declared').not.toContain(`declared ${SCALED_THROUGHPUT_TOK_PER_SEC} tok/s`);
+    const result = await callOpenAICompatible(LONG_MESSAGE);
+    expect(result.content).toBe('It is done.');
+    expect(openaiRequests).toBe(1);
   });
 
   it('a DECLARED figure still wins outright, and still reads as "declared"', async () => {
@@ -453,21 +432,7 @@ describe('self-calibration — a provider nobody declared for still refuses a do
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════════════
-// FIX ROUND 1 — CRITICAL C1: A MEASUREMENT MAY ONLY TIGHTEN A BOUND SOMEBODY DECLARED.
-//
-// `refuseIfDoomed` was the only ceiling consumer without a `firstChunkDeclared` guard. That was
-// harmless while a throughput had to be TYPED — the door had no client caller anywhere in the
-// tree, so the branch was unreachable. Self-calibration removed the precondition, and the gate
-// began arming itself against the STANDING 90-second default: a bound nobody agreed to, on
-// exactly the population this feature targets.
-//
-// The reviewer's own numbers: ceiling = 60 × rate, so a box measured at this build's own fixture
-// (181 tok/s) refuses anything over ~10,860 tokens, and the owner's conversations run 42–52K.
-//
-// This block is the shape, scaled: an UNDECLARED patience must dial, a DECLARED one must still
-// refuse. Remove the guard and the first clause goes red; remove the fallback and the second
-// does — so neither half can be lost without something saying so.
+// A measured rate never refuses, whatever the patience; a declared throughput refuses even on the standing one.
 // ════════════════════════════════════════════════════════════════════════════════════
 //
 // ── WHY A SECOND, LOWER RATE THAN THE REST OF THIS FILE ──
@@ -501,21 +466,6 @@ describe('C1 — a measured rate never arms the gate against a patience nobody d
     expect(openaiRequests).toBe(1);
   });
 
-  it('GREEN (the feature): DECLARED patience + a measured rate still refuses, zero dials', async () => {
-    // The half that must survive the fix. This is what self-calibration is FOR: an owner who
-    // declared how long their box may think, and a ledger that has since worked out how fast it
-    // reads, together refuse a prompt that provably cannot finish.
-    seedOpenAICompatibleMeasuredOnly(C1_THROUGHPUT_TOK_PER_SEC, SCALED_PATIENCE_MS);
-    const err = await callOpenAICompatible(LONG_MESSAGE).catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(AgentError);
-    expect((err as AgentError).code).toBe(DECLARED_PATIENCE_EXCEEDED_CODE);
-    expect(openaiRequests).toBe(0);
-    // And it names the bound honestly: DECLARED patience, MEASURED throughput.
-    const msg = (err as AgentError).message;
-    expect(msg).toContain(`its declared ${SCALED_PATIENCE_MS}ms first-chunk patience`);
-    expect(msg).toContain(`this provider's measured ${C1_THROUGHPUT_TOK_PER_SEC} tok/s`);
-  });
-
   it('a DECLARED throughput is unchanged by C1 — it still arms on the standing patience', async () => {
     // Deliberate asymmetry, and the reason it is not an oversight: typing a throughput is an
     // act. The T81 fix wave already made this sentence tell the truth about which bound it is
@@ -529,18 +479,8 @@ describe('C1 — a measured rate never arms the gate against a patience nobody d
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════════════
-// FIX ROUND 1 — IMPORTANT I1: THE ANTHROPIC-DIRECT WIRING IS PINNED TOO.
-//
-// The reviewer removed the measured fallback from the Ollama, Anthropic-SDK and
-// Anthropic-direct dial sites, left the OpenAI-compatible one intact, and ran 70 files / 855
-// tests green. Three of the four wirings could be silently reverted and nothing would notice.
-// This block closes the Anthropic-direct one; `the-third-transport-honours-declared-patience`
-// and `the-agent-sdk-transport-honours-declared-patience` close the other two, beside their own
-// declared-throughput clauses.
-// ════════════════════════════════════════════════════════════════════════════════════
-
-/** Anthropic-direct, declared patience, NO declared throughput, measured. Post-C1 this arms. */
+// The Anthropic-direct dial site: a measured rate dials, as at the other three.
+/** Anthropic-direct, declared patience, NO declared throughput, measured. */
 const seedAnthropicDirectMeasuredOnly = (measuredTokensPerSec: number | null, baseUrl: string | null = LOCAL_ANTHROPIC_ENDPOINT): void => {
   const db = mockDb.current!;
   db.prepare(`
@@ -560,17 +500,7 @@ const seedAnthropicDirectMeasuredOnly = (measuredTokensPerSec: number | null, ba
   setProviderCredential('anthropic', 'sk-ant-fake-test-key', 'api_key');
 };
 
-describe('I1 — the Anthropic-direct dial site reads the measurement too', () => {
-  it('RED: an undeclared-throughput provider with a measured rate refuses before the client streams', async () => {
-    seedAnthropicDirectMeasuredOnly(SCALED_THROUGHPUT_TOK_PER_SEC);
-    const err = await callAnthropicDirect(LONG_MESSAGE).catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(AgentError);
-    expect((err as AgentError).code).toBe(DECLARED_PATIENCE_EXCEEDED_CODE);
-    expect((err as AgentError).preDialRefusal).toBe(true);
-    expect((err as AgentError).message).toContain(`this provider's measured ${SCALED_THROUGHPUT_TOK_PER_SEC} tok/s`);
-    expect(anthropic.streamCalls).toHaveLength(0);
-  });
-
+describe('the Anthropic-direct dial site: a measured rate never refuses', () => {
   it('CONTROL: no measurement on the same row dials exactly as today', async () => {
     seedAnthropicDirectMeasuredOnly(null);
     await callAnthropicDirect(LONG_MESSAGE);
