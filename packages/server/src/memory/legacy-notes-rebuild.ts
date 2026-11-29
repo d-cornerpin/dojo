@@ -25,7 +25,6 @@ import { pickWriter } from './writer.js';
 import { createLeafSummary, deleteSummary, getDescendantMessages, getSummary } from './dag.js';
 import { generateSummary, getDepthPrompt } from './summarize.js';
 import { estimateTokens } from './budget.js';
-import { annotateSummaryObligations } from './summary-obligations.js';
 import { summaryTargetTokens } from './summary-target.js';
 import { modelCharsPerToken } from '../services/token-density.js';
 import { rowSubjectKeys } from './summary-subject.js';
@@ -100,9 +99,9 @@ async function stageUnit(unit: Unit, writer: string, stats: LegacyRebuildStats):
       if (wait) return wait;
       stats.modelCalls++;
       stats.inputTokens += inputTokens;
-      const result = await generateSummary({ content, depth: 0, targetTokens: target, agentId: unit.agentId, modelId: writer, spanIds: chunk.map((m) => m.id) });
+      const result = await generateSummary({ content, depth: 0, targetTokens: target, agentId: unit.agentId, modelId: writer });
       if (!result.ok) return `the summary writer refused (${result.reason})`;
-      text = annotateSummaryObligations(result.text, unit.agentId);
+      text = result.text;
     }
     insert.run(unit.id, key, unit.agentId, subject, text, estimateTokens(text), JSON.stringify(chunk.map((m) => m.id)));
   }

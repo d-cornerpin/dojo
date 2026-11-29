@@ -3,7 +3,6 @@
 // total cycle-message budget is enforced in healer-agent.ts buildHealerCycleMessage.
 
 import { getDb } from '../db/connection.js';
-import { summaryCheckLine } from '../memory/summary-check.js';
 import { DORMANT_THRESHOLD_DAYS } from '../agent/stuck-thresholds.js';
 // The ONE budget owner and the ONE spend reader. See getBudgetStatus.
 import { getBudgets } from '../costs/budget.js';
@@ -531,12 +530,6 @@ function getAgentName(agentId: string): string {
   } catch { return agentId; }
 }
 
-/** The summary check's running numbers, when anything was checked. */
-function summaryCheckItems(): DiagnosticItem[] {
-  const line = summaryCheckLine();
-  return line ? [{ severity: 'info', code: 'summary_check', title: 'The summary check', detail: line }] : [];
-}
-
 // ── Main Compiler ──
 
 export function compileDiagnosticReport(): DiagnosticReport {
@@ -553,7 +546,6 @@ export function compileDiagnosticReport(): DiagnosticReport {
     ...collect('budget', () => capItemsShowingOmissions(getBudgetStatus(), COLLECTOR_CAPS.budget, 'budget')),
     ...collect('update check', () => capItemsShowingOmissions(getUpdateCheckHealthItems(), COLLECTOR_CAPS.update_check, 'update_check')),
     ...collect('automatic rollback', () => capItemsShowingOmissions(getUpdateRollbackItems(), COLLECTOR_CAPS.auto_rollback, 'auto_rollback')),
-    ...collect('summary check', () => summaryCheckItems()),
   ];
 
   // Sort: critical first, then warning, then info

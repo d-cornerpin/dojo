@@ -22,8 +22,6 @@ import { KEPT_WHOLE_KIND, keptRowHandle } from './kept-row-view.js';
 import { toolResultView, POINTER_VIEW_CHARS } from './tool-result-view.js';
 import { refreshEmbedding } from './embeddings.js';
 import { estimateTokens } from './budget.js';
-import { annotateSummaryObligations } from './summary-obligations.js';
-import { summaryCheckRefusedSince } from './summary-check.js';
 import { turnPatienceMs } from './turn-patience.js';
 import { agentBusy } from './rebuild-signals.js';
 import { ownerProgressFrame } from '../healer/owner-notices.js';
@@ -226,24 +224,20 @@ async function replaceUnderLock(agentId: string, opts: { abortSignal?: AbortSign
     const content = buildLeafSummaryInput(source);
     let done = content.trim().length === 0;
     if (done) updateSummaryContent(id, NO_CONVERSATION_PLACEHOLDER, estimateTokens(NO_CONVERSATION_PLACEHOLDER));
-    let checkFailed = false;
     for (const writer of done ? [] : eligibleSummaryWriters(own, agentId, source)) {
       if (opts.abortSignal?.aborted) break;
-      const summary = await generateSummary({ content, depth: 0, targetTokens: summaryTargetTokens(content, modelCharsPerToken(writer)), agentId, modelId: writer, abortSignal: opts.abortSignal, spanIds: source.map((m) => m.id) });
+      const summary = await generateSummary({ content, depth: 0, targetTokens: summaryTargetTokens(content, modelCharsPerToken(writer)), agentId, modelId: writer, abortSignal: opts.abortSignal });
       if (!summary.ok) {
         if (summary.stopped) { stopped = true; break; }
-        if (summary.checkFailed) { checkFailed = true; break; }
         if (summary.tooBig) { if (!summary.noRoom && !summary.forNow) markWaiting(agentId, writer, spanKeyOf(source), 'cannot-hold'); continue; }
         if (abortBlamesWriter(opts.abortSignal)) failedWriter = writer;
         continue;
       }
-      const text = annotateSummaryObligations(summary.text, agentId);
-      updateSummaryContent(id, text, text === summary.text ? summary.tokenCount : estimateTokens(text));
-      refreshEmbedding('summary', id, agentId, text);
+      updateSummaryContent(id, summary.text, summary.tokenCount);
+      refreshEmbedding('summary', id, agentId, summary.text);
       done = true;
       break;
     }
-    if (checkFailed) continue;
     if (stopped) break;
     if (done) { replaced++; continue; }
     const next = whenNoWriterHoldsIt(agentId, own, id, source, queue);
@@ -339,10 +333,7 @@ async function foldOutOfView(agentId: string, contextWindow: number, throughSeq:
         const writer = eligible.find((w) => !budget.tried.has(w));
         if (!writer) break;
         budget.tried.add(writer);
-        const passStart = Date.now();
         const r = await leavingViewPass(agentId, writer, contextWindow, { cause: 'out-of-view', throughSeq, rowsLeaving: owed }, { abortSignal: bound.signal });
-        // A span that failed its check goes to no other writer this turn.
-        if (summaryCheckRefusedSince(agentId, passStart)) break;
         if (r.leafCreated === 0 && bound.signal.reason === FOLD_IN_TURN_LIMIT) markWaiting(EVERY_AGENT, writer, '', 'not-answering');
         else if (r.leafCreated === 0 && abortBlamesWriter(bound.signal)) failedWriter = writer;
       }

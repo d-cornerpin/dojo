@@ -3,7 +3,7 @@ import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 import { estimateTokens } from './budget.js';
 import { isContextOverflowError } from '../agent/context-overflow.js';
-import { writeThenCheck, rewriteInstruction } from './summary-check.js';
+import { annotateSummaryObligations } from './summary-obligations.js';
 import { settleSummaryCall, refuseWhatTheWriterCannotHold, refuseFallbackOverFreeMemory, summaryCallStarts } from './writer.js';
 import { noteSummaryCallFailed } from '../agent/failed-call.js';
 import { summaryConversationLabel, LabelFacts } from './summary-subject.js';
@@ -162,7 +162,7 @@ ABSOLUTE RULES:
  */
 export type SummaryResult =
   | { ok: true; text: string; tokenCount: number }
-  | { ok: false; reason: string; stopped?: true; tooBig?: true; noRoom?: true; forNow?: true; checkFailed?: true };   // see writer.ts, summary-check.ts
+  | { ok: false; reason: string; stopped?: true; tooBig?: true; noRoom?: true; forNow?: true };   // see writer.ts
 
 /**
  * An empty or aborted body is a refusal, not a summary: this path reclaims rows, so an empty string kept as a
@@ -174,10 +174,13 @@ function unusableOutput(text: string, abortSignal?: AbortSignal): string | null 
   return null;
 }
 
-/** The one door: every summary call's outcome is settled against its writer (`writer.ts`), then checked. */
+/** The one door: every summary call's outcome is settled against its writer (`writer.ts`); each owed line of a
+ *  written summary then carries its work state from the spine (`summary-obligations.ts`). */
 export async function generateSummary(params: Parameters<typeof writeSummary>[0]): Promise<SummaryResult> {
-  // Written, then checked against its source before anything keeps it (`summary-check.ts`).
-  return writeThenCheck(params, async (p) => settleSummaryCall(await writeSummary(p), p.agentId, p.modelId, p.abortSignal));
+  const r = settleSummaryCall(await writeSummary(params), params.agentId, params.modelId, params.abortSignal);
+  if (!r.ok) return r;
+  const text = annotateSummaryObligations(r.text, params.agentId);
+  return text === r.text ? r : { ok: true, text, tokenCount: estimateTokens(text) };
 }
 
 async function writeSummary(params: {
@@ -188,11 +191,8 @@ async function writeSummary(params: {
   modelId?: string;
   // Cancels the routine gap-trigger drain's call so a hanging summarizer cannot continue in the background.
   abortSignal?: AbortSignal;
-  checkFeedback?: string;   // the rewrite after a failed accuracy check names what failed
-  spanIds?: readonly string[];   // the rows summarised: a span whose check failed is known by them
-  spanOpen?: boolean;   // the last chunk of a fold, still growing (see summary-check.ts writeThenCheck)
 }): Promise<SummaryResult> {
-  const { content, depth, targetTokens, agentId, modelId, abortSignal, checkFeedback } = params;
+  const { content, depth, targetTokens, agentId, modelId, abortSignal } = params;
 
   // No model means no summary: saying so costs only a retry, where persisting the raw chunk would pass as one.
   if (!modelId) {
@@ -200,7 +200,7 @@ async function writeSummary(params: {
     return { ok: false, reason: 'no summarizer model configured for this agent' };
   }
 
-  const systemPrompt = getDepthPrompt(depth, targetTokens, agentId) + rewriteInstruction(checkFeedback);
+  const systemPrompt = getDepthPrompt(depth, targetTokens, agentId);
   const tooBig = refuseWhatTheWriterCannotHold(modelId, systemPrompt, content, agentId) ?? await refuseFallbackOverFreeMemory(modelId, systemPrompt, content, targetTokens, agentId);
   if (tooBig) return tooBig;
 
