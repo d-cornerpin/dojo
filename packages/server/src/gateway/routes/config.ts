@@ -829,10 +829,7 @@ configRouter.post('/providers/:id/validate', async (c) => {
       logger.info('Provider validation: checking OpenAI-compatible API', { providerId: id, baseUrl });
 
       const modelsResponse = await fetch(`${openAiCompatibleApiRoot(baseUrl)}/models`, {
-        headers: {
-          ...openAiCompatibleAuthHeaders(credential),
-          'HTTP-Referer': 'https://dojo.dev',
-        },
+        headers: openAiCompatibleAuthHeaders(credential),
         signal: AbortSignal.timeout(15000),
       });
 
@@ -1039,10 +1036,7 @@ configRouter.get('/providers/:id/browse-models', async (c) => {
 
   try {
     const response = await fetch(modelsUrl, {
-      headers: {
-        ...openAiCompatibleAuthHeaders(credential),
-        'HTTP-Referer': 'https://dojo.dev',
-      },
+      headers: openAiCompatibleAuthHeaders(credential),
       signal: AbortSignal.timeout(15000),
     });
 

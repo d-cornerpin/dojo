@@ -176,11 +176,9 @@ async function loadOpenRouterCatalog(baseUrl: string, providerId: string): Promi
 
   const endpoint = buildOpenRouterModelsEndpoint(baseUrl);
 
-  // The endpoint is public but rate-limits anonymous requests and uses Referer for attribution: send the
-  // credential when there is one and always set the referer.
+  // The endpoint is public but rate-limits anonymous requests: send the credential when there is one.
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    'HTTP-Referer': 'https://dojo.dev',
     'X-Title': 'Dojo Agent Platform',
   };
   try {

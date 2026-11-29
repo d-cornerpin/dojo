@@ -86,13 +86,13 @@ function markAssistantMessageVoiced(agentId: string, messageId: string): void {
   }
 }
 
-/** Normalizes both sides of a wake-phrase match, since whisper adds punctuation ("Hey, Aria?"). */
+/** Normalizes both sides of a wake-phrase match, since whisper adds punctuation ("Hey, Dojo?"). */
 function normalizeForPhrase(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 // Compact American Soundex. Phonetic equivalence catches whisper homophone drift on proper nouns
-// (Aria, Area and Airy all give A600).
+// (Area, Airy and Aura all give A600).
 function soundex(word: string): string {
   const w = word.toUpperCase().replace(/[^A-Z]/g, '');
   if (!w) return '';

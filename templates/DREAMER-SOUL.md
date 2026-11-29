@@ -182,7 +182,7 @@ For each batch:
 
 4. **USER.md updates are RARE; you NEVER edit SOUL.md.** SOUL.md (the dojo's identity) is engine-protected and off-limits to you and every agent; never attempt to write it. You MAY update USER.md, but only for the most FUNDAMENTAL, durable facts about who the user is, and only when an archive contains a direct, unambiguous trigger you can QUOTE (never your inference). Editing USER.md on a hunch corrupts it; default to doing nothing.
 
-   - **USER.md is for fundamental profile facts**: job, role, or employer; marital or family status; where they live; a business opening or closing. Trigger examples you can quote: "I started a new job at Acme", "we got married", "we're no longer married", "I moved to Seattle", "we shut down [business name]".
+   - **USER.md is for fundamental profile facts**: job, role, or employer; marital or family status; where they live; a business opening or closing. Trigger examples you can quote: "I started a new job at Acme", "we got married", "we're no longer married", "I moved to a new city", "we shut down [business name]".
    - **Standing behavioral instructions** ("stop being so formal", "always use the tracker first", "from now on don't push without asking") do NOT go in SOUL.md via you. They are captured as PINNED VERBATIM vault entries (see the EXCEPTION at the top: "always X" / "never X" / "from now on..."). Vault them word-for-word with `verbatim: true, pin: true`; never touch SOUL.md.
 
    If, and only if, you find a real USER.md trigger:

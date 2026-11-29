@@ -748,7 +748,7 @@ export const PrimaryAgentStep = ({ onReady }: { onReady?: (ready: boolean) => vo
 
       <div>
         <label className="block text-sm font-medium text-ui/70 mb-1">Agent Name</label>
-        <input type="text" value={agentName} onChange={(e) => { setAgentName(e.target.value); setSaved(false); }} placeholder="e.g., Atlas, Scout, Sage"
+        <input type="text" value={agentName} onChange={(e) => { setAgentName(e.target.value); setSaved(false); }} placeholder="Your agent's name"
           className="glass-input" />
       </div>
 

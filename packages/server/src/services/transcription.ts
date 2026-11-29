@@ -276,7 +276,6 @@ async function dialTranscribeCloud(
       method: 'POST',
       headers: {
         Authorization: `Bearer ${credential}`,
-        'HTTP-Referer': 'https://dojo.dev',
       },
       body: form,
       // Composed with the stop signal; 120s ceiling on the upload.

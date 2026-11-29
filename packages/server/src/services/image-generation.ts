@@ -218,7 +218,6 @@ async function dialImage(req: GenerateImageRequest, slot: AgentCallSlot): Promis
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'Authorization': `Bearer ${credential}`,
-    'HTTP-Referer': 'https://dojo.dev',
     'X-Title': 'Dojo Agent Platform - Image Generation',
   };
 
