@@ -38,11 +38,6 @@ describe('the one imsg probe', () => {
     expect(probe(path.join(binDir, 'imsg'))).toBe(0);
   });
 
-  it('fails a helper whose bundle is missing, though it runs', () => {
-    write(path.join(binDir, 'imsg'), CAN_SEND);
-    expect(probe(path.join(binDir, 'imsg'))).not.toBe(0);
-  });
-
   it('fails a helper that answers --help but has no send command', () => {
     write(path.join(binDir, 'imsg'), NO_SEND);
     fs.mkdirSync(path.join(binDir, BUNDLE));
@@ -62,7 +57,7 @@ describe('the one imsg probe', () => {
 
 describe('an installed imsg that cannot send', () => {
   it('is rebuilt at start-up and the new one, with its bundle, replaces it', () => {
-    write(path.join(binDir, 'imsg'), CAN_SEND);   // runs, but no bundle beside it
+    write(path.join(binDir, 'imsg'), CAN_SEND);   // runs, but no bundle beside it, so the probe fails it
     stub('brew', 'exit 0');
     stub('codesign', 'exit 0');
     stub('git', `if [ "$1" = clone ]; then d="\${@: -1}"; mkdir -p "$d/scripts"
