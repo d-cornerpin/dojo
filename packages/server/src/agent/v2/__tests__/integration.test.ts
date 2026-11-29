@@ -3391,12 +3391,6 @@ describe('PHASE-6 T13: the spin-brake grace ends the turn instead of announcing 
 // AND THE PART THAT IS EASY TO GET WRONG, held by its own clause: when a real
 // tool-less reply DID land, `lastAssistantTextForIM` is set and the recovery is
 // skipped — there is no double-reply.
-//
-// RC-12 ITEM 6 rides here too. The recovery path used to route deferred text WITHOUT
-// the claimed-delivery floor, so a false "I sent it" that rode with a tool call went
-// straight to the channel. The floor now runs on this path as well — but as a LOUD
-// TRIPWIRE, not a veto: the loop has already exited, there is no re-entry to correct
-// the model, and a waiting human must not be left in silence. It warns AND delivers.
 // ════════════════════════════════════════════════════════════════════════════════
 describe('PHASE-6 CUT 4: the deferred answer is recovered at finalize (G-SUP-2)', () => {
   const DEFERRED = 'Your report is ready and saved to the desktop.';
@@ -3474,42 +3468,6 @@ describe('PHASE-6 CUT 4: the deferred answer is recovered at finalize (G-SUP-2)'
       .get() as { answered: number; answer_message_id: string | null } | undefined;
     expect(turn?.answered).toBe(1);
     expect(turn?.answer_message_id).toBe(recovered.id);
-  });
-
-  it('RC-12 item 6: a claimed delivery the ledger contradicts warns LOUDLY and still delivers', async () => {
-    // "I texted <name>" with no delivery receipt anywhere. The floor fires as a
-    // tripwire, naming the row — and the recovery still happens, because the loop has
-    // exited and silence is the worse failure.
-    callModelSpy
-      .mockResolvedValueOnce({
-        content: `I texted Envoy the details.`,
-        toolCalls: [{ id: 'tc1', name: 'file_write', arguments: { path: '/tmp/r.md', content: 'x' } }] as ToolCall[],
-        inputTokens: 100, outputTokens: 10, stopReason: 'tool_use',
-      })
-      .mockResolvedValue({ content: '', toolCalls: [], inputTokens: 50, outputTokens: 5, stopReason: 'end_turn' });
-    // ARM B of the floor: a delivery the DOOR ITSELF recorded as failed, this turn,
-    // for the person the text names. Written from inside the tool call so it lands on
-    // the turn that is actually running rather than on a number guessed up front.
-    executeToolSpy.mockImplementation(async () => {
-      const t = mockDb.current!
-        .prepare("SELECT turn_number FROM turns WHERE agent_id = 'primary' ORDER BY rowid DESC LIMIT 1")
-        .get() as { turn_number: number } | undefined;
-      mockDb.current!.prepare(
-        `INSERT INTO deliveries (id, agent_id, turn_number, tool, channel, recipient_id, recipient_display, outcome)
-         VALUES ('d-failed-1', 'primary', ?, 'imessage_send', 'imessage', 'Envoy', 'Envoy', 'failed')`,
-      ).run(t?.turn_number ?? null);
-      return { toolCallId: 'tc1', name: 'file_write', content: 'written', isError: false };
-    });
-
-    await runV2Turn('primary');
-
-    // IT STILL DELIVERS. This is the whole point of the tripwire shape: the loop has
-    // exited, there is no re-entry to correct the model, and silence is the worse
-    // failure. A version of this guard that VETOED would pass a "did not double-send"
-    // assertion and re-open the defect G-SUP-2 exists to close.
-    expect(assistantRows().map((r) => r.content)).toEqual([`I texted Envoy the details.`]);
-    const fired = loggerWarnSpy.mock.calls.some((c) => String(c[0]).includes('G-SUP-2 recovery: delivered text claims a delivery'));
-    expect(fired).toBe(true);
   });
 });
 

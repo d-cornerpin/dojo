@@ -314,14 +314,7 @@ describe('the seam: the anchor decides next_run_at, in whatever zone the box run
       expect(row.next_run_at).toBe(Date.parse(startIso));
     });
 
-    // UX-REPAIR round 2 T13 — THE DECLARED ZONE SURVIVES THE WRITE.
-    // `resolveLocalWallClock` has always resolved a caller-supplied `local_timezone`
-    // correctly and then DISCARDED the resolved zone: the `alongside` patch carried
-    // scheduled_start / repeat_* / anchor_local and no zone, `work.tz` was absent from
-    // `TrackerAttr` so nothing could name it, and it was absent from `scheduleRowColumns` so
-    // the scheduler never read it. Every calendar-unit advance therefore resolved against the
-    // PROCESS timezone, and the same reminder fires an hour early for four months of the year
-    // on a box running TZ=UTC. This clause is the end-to-end proof that the column is written.
+    // A declared zone is written with the row, so every calendar-unit advance uses it too.
     it(`CREATE in ${zone}: an explicitly declared local_timezone reaches work.tz`, async () => {
       process.env.TZ = zone;
       const declared = zone === 'Asia/Tokyo' ? 'America/Los_Angeles' : 'Asia/Tokyo';
@@ -332,7 +325,7 @@ describe('the seam: the anchor decides next_run_at, in whatever zone the box run
         agentId: AGENT,
         args: {
           title: `zoned-${zone}`, goal: 'fire at nine, in the zone the caller named',
-          local_time: wall, local_timezone: declared,
+          scheduled_start: wall, local_timezone: declared,
           repeat_interval: 1, repeat_unit: 'months',
         },
       } as never);

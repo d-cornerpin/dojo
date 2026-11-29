@@ -120,6 +120,16 @@ describe('a mail the agent leaves unanswered needs no reply', () => {
     expect(toldToSayOnIt()).toBe(false);
   });
 
+  it('an approved sender\'s mail the agent ends with [no-reply]: no email goes to them, the request is left by the agent', async () => {
+    await mailArrives('patron@example.com', 'Are we still on for Saturday?');
+    model.script.push({ content: '[no-reply]' });
+    await runV2Turn(AGENT);
+    expect(emails()).toBe(0);
+    expect(forcedCalls()).toBe(0);
+    expect(cards()).toEqual([]);
+    expect(request()).toBe('abandoned');
+  });
+
   it('control: the owner\'s confirmed mail asking something, judged from its headers, is still owed', async () => {
     await mailArrives(OWNER, 'Can you check the times?', await ownerJudged([]));
     await runV2Turn(AGENT);

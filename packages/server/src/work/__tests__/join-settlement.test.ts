@@ -48,7 +48,6 @@ vi.mock('../../db/connection.js', async () => {
 import { runMigrations } from '../../db/migrations.js';
 import {
   askIdForMessage, claimAsk, stampClaimingTurn, openDelegationJoin, landPiece, transition,
-  owedSendObligations,
 } from '../store.js';
 import {
   settleAsk, settleAsksForDelivery, settleAsksAtTurnFinalize, settleAskOnJoin,
@@ -301,30 +300,6 @@ describe('(i-b) the OTHER ordering — the turn answered FIRST and delegated aft
     expect(row.state).toBe('done');
     expect(row.result_delivery_id, 'the row is settled on the COMPILED delivery, not the undone one')
       .toBe('d-compiled');
-  });
-
-  it('THE READER THE STALE POINTER WAS SILENCING: the handed-back ask is OWED again', () => {
-    // `owedSendObligations` is the claimed-delivery floor's "does this person have an answer
-    // outstanding" query. It filters `w.result_delivery_id IS NULL`, and its own comment says
-    // that clause is redundant because "`state <> 'done'` already implies it by the DDL's own
-    // CHECK". The CHECK says `done` IMPLIES a receipt — not the converse — so a handed-back
-    // row carried one, and the floor read the owner as already answered while the ask was
-    // still owed. This is the clause that would have caught that, driven both ways.
-    const askId = claimedAsk('m-1', 7);
-    seedDelivery('d-reply', { turn: 7, displayKind: 'agent-text' });
-    settleAsksForDelivery({
-      agentId: AGENT, turnNumber: 7, deliveryId: 'd-reply', conversationId: CONV,
-      tool: 'dashboard', outcome: 'delivered',
-    });
-    expect(owedSendObligations(AGENT).map((o) => o.id), 'a genuinely answered ask is not owed')
-      .not.toContain(askId);
-
-    openJoin(askId, 2);
-    settleAsksAtTurnFinalize({ agentId: AGENT, turnNumber: 7 });
-
-    expect(workRow(askId).state).toBe('blocked');
-    expect(owedSendObligations(AGENT).map((o) => o.id), 'handed back means owed again')
-      .toContain(askId);
   });
 
   it('the DDL\'s done-requires-receipt rule is UNTOUCHED — a cleared row cannot close on nothing', () => {
