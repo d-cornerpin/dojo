@@ -161,8 +161,11 @@ async function recordingForcedPass<T extends PassResult>(agentId: string, run: (
     if (!brakedBefore && compactionBrakeMsLeft(agentId) === null && !opts.abortSignal?.aborted && !isStopFenced(agentId) && !spanWaitsForAWriter(agentId)) {
       const facts = await opts.measure().catch(() => undefined);
       const stalled = facts !== undefined && facts.assembledTokens > facts.budgetTokens;
-      logger.warn('a forced pass returned without recording what it bought; recorded now', { ...facts, stalled }, agentId);
-      notePassOutcome(agentId, true, result, { ...facts, stage: stalled ? 'nothing_left_to_shrink' : null });
+      // The owner's compact-now that found nothing to do while the view fits is no outcome: it arms no brake.
+      if (stalled || opts.inTurn) {
+        logger.warn('a forced pass returned without recording what it bought; recorded now', { ...facts, stalled }, agentId);
+        notePassOutcome(agentId, true, result, { ...facts, stage: stalled ? 'nothing_left_to_shrink' : null });
+      }
     }
     return result;
   } catch (err) {
