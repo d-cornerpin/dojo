@@ -240,14 +240,12 @@ export interface ResourceWarningEvent {
   };
 }
 
-/** Emitted at startup when the dep installer freshly installs a brew package ('failed' if brew could
- *  not). */
+/** Emitted at startup when the dep installer freshly installs a package. */
 export interface SystemDepInstalledEvent {
   type: 'system:dep_installed';
   data: {
     pkg: string;
-    status: 'installed' | 'failed';
-    why?: string;
+    status: 'installed';
   };
 }
 
