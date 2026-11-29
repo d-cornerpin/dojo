@@ -14,7 +14,7 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: vi.fn(), stampPersistedRow: (
 import { runMigrations } from '../../db/migrations.js';
 import '../decision-ask.js';
 import { __forgetResidencyForTests } from '../decide.js';
-import { inboundIsWork } from '../v2/classifiers/inbound-routing.js';
+import { inboundAsksNothing, inboundIsWork } from '../v2/classifiers/inbound-routing.js';
 import { installDecisionModel, scriptDecisions, yes } from './decision-fake.js';
 
 const row = (id: string, role: string, content: string): void => {
@@ -46,6 +46,15 @@ describe('a reply to an offer', () => {
   it('judged work and not a decline is work', async () => {
     scriptDecisions((name) => yes(name === 'declined' ? 0.1 : 0.9));
     expect(await reply('yes go ahead')).toBe(true);
+  });
+
+  it('an unsure decline score does not read as asking nothing, so the person is answered', async () => {
+    scriptDecisions((name) => yes(name === 'declined' ? 0.58 : 0.1));
+    const turnCtx = { root: { kind: 'ask' as const, id: 'm2', sourceMessageId: 'm2', conversationId: 'c1' } };
+    row('m1', 'assistant', 'The patio at 6 or the booth at 7. I will take the patio unless you say otherwise.');
+    row('m2', 'user', 'Not that, the other one.');
+    await inboundIsWork(turnCtx, 'a1', 'Not that, the other one.');
+    expect(await inboundAsksNothing(turnCtx)).toBe(false);
   });
 
   it('with the decline question unanswered, a work verdict is between the lines', async () => {
