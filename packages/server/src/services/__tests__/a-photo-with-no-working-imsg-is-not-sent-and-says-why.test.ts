@@ -1,5 +1,5 @@
 // A file goes only by imsg. With no imsg that can send, or one whose send fails, nothing is handed to Messages for
-// the file. With words, the words go once and the record is delivered, naming the file and why; a file alone is failed. imsg and osascript are a mock.
+// the file, and the result says why. (What the send is recorded as: a-tool-send-with-a-missed-file-...) imsg and osascript are a mock.
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,8 +21,6 @@ const OWNER = '+15550100198';
 const NO_HELPER = 'no iMessage helper (imsg) that can send files is installed; the Dojo repairs it at start-up';
 let file = '';
 
-const rows = () => getDb().prepare("SELECT outcome, detail FROM deliveries WHERE channel = 'imessage' ORDER BY rowid DESC LIMIT 1")
-  .all() as Array<{ outcome: string; detail: string | null }>;
 const scripts = () => runMock.mock.calls.filter((c) => c[0] === 'osascript').map((c) => (c[1] as readonly string[]).join(' '));
 
 beforeAll(() => {
@@ -40,13 +38,11 @@ beforeEach(() => {
 });
 
 describe('a photo with no imsg that can send', () => {
-  it('is not handed to Messages; the words go once and the record is delivered, naming the file and why', async () => {
+  it('is not handed to Messages, and the words still go once', async () => {
     const r = await sendIMessageWithAttachments(OWNER, 'the words', [file]);
     expect(scripts()).toHaveLength(1);
     expect(scripts()[0]).not.toContain('POSIX file');
     expect(r).toMatchObject({ sentFiles: [], failedFiles: [file], textSent: true, fileWhy: NO_HELPER });
-    expect(rows()[0].outcome).toBe('delivered');
-    expect(rows()[0].detail).toContain(`attachment pic.png not sent: ${NO_HELPER}`);
   });
 
   it('names the first line of the error when imsg failed, and nothing goes to Messages for the file', async () => {
@@ -58,14 +54,10 @@ describe('a photo with no imsg that can send', () => {
     const r = await sendIMessageWithAttachments(OWNER, '', [file]);
     expect(scripts()).toHaveLength(0);
     expect(r.fileWhy).toBe('the imsg helper failed: /stand-in/imsg failed (ended by SIGTRAP)');
-    expect(rows()[0]).toMatchObject({ outcome: 'failed' });
-    expect(rows()[0].detail).not.toContain('resource bundle');
   });
 
-  it('control: a photo imsg sent is recorded as before', async () => {
+  it('control: a photo imsg can send goes', async () => {
     imsg.path = '/stand-in/imsg';
-    const r = await sendIMessageWithAttachments(OWNER, '', [file]);
-    expect(r).toMatchObject({ ok: true, sentFiles: [file], fileWhy: null });
-    expect(rows()[0]).toEqual({ outcome: 'delivered', detail: null });
+    expect(await sendIMessageWithAttachments(OWNER, '', [file])).toMatchObject({ ok: true, sentFiles: [file], fileWhy: null });
   });
 });
