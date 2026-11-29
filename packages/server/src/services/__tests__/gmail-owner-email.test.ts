@@ -116,7 +116,10 @@ async function mailArrives(mail: Mail[]): Promise<void> {
       if (m.body === null) return { ok: false, error: 'body unavailable' };
       return { ok: true, data: { id: m.id, payload: { mimeType: 'text/plain', body: { data: b64(m.body ?? '') } } } };
     }
-    return { ok: true, data: { id: m.id, threadId: `th-${m.id}`, snippet: m.snippet, labelIds: ['INBOX'], internalDate: m.internalDate ?? String(Date.now()), payload: { headers: m.headers } } };
+    // As Gmail does, a metadata read hands over only the headers it asked for.
+    const asked = [...url.matchAll(/metadataHeaders=([^&]+)/g)].map((x) => decodeURIComponent(x[1]).toLowerCase());
+    const headers = m.headers.filter((h) => asked.includes(h.name.toLowerCase()));
+    return { ok: true, data: { id: m.id, threadId: `th-${m.id}`, snippet: m.snippet, labelIds: ['INBOX'], internalDate: m.internalDate ?? String(Date.now()), payload: { headers } } };
   });
   mockDb.current!.prepare(`INSERT INTO config (key, value, updated_at) VALUES (?, ?, datetime('now'))
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`)
@@ -200,6 +203,14 @@ describe('P44 R1 — the owner\'s email, confirmed by the provider, is the owner
     expect(fenceRanges(content)).toHaveLength(1);   // the subject only
     expect(outside(content)).toContain('Yes, close it.');
     expect(content, 'quoted older text is not in the owner\'s words').not.toContain('I will close the task now');
+  });
+
+  it('an automatic reply from his address (Auto-Submitted) is not the owner speaking', async () => {
+    ownerAccount('owner@home.test');
+    const auto = mail('o9', 'owner@home.test', [AUTH_PASS('home.test')]);
+    auto.headers.push({ name: 'Auto-Submitted', value: 'auto-replied' });
+    await mailArrives([auto]);
+    NOT_OWNER('o9');
   });
 
   it('R3: a quote-only reply carries no owner words at all', async () => {
