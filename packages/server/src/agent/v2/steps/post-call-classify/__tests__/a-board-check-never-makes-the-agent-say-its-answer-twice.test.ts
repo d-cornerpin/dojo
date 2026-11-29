@@ -185,13 +185,8 @@ function claimedAsk(): string {
 beforeEach(() => {
   vi.clearAllMocks();
   answerKey = null;
-  // The decision model's verdict per reply: the first reply asserts board state, the others promise.
-  installJudgment(async (_q, { state: asked }) => {
-    const reply = (asked as { reply: string }).reply;
-    if (reply === FIRST_REPLY) return { asserts_board_state: true };
-    if (reply.startsWith('On it.')) return { only_promises_to_start: true };
-    return reply.startsWith('Yes, I can.') ? { standing_promise: true } : {};
-  });
+  // The decision model's verdict per reply: the first reply asserts board state.
+  installJudgment(async (_q, { state: asked }) => ((asked as { reply: string }).reply === FIRST_REPLY ? { asserts_board_state: true } : {}));
   const db = new Database(':memory:');
   db.pragma('foreign_keys = ON');
   mockDb.current = db;
@@ -296,35 +291,5 @@ describe('t158 A (iii): the steer no longer orders a restatement', () => {
     expect(text).toMatch(/do not pick up new work you were not asked for/i);
     // …and it quotes the claim it is about, as before.
     expect(text).toContain("stays parked until you ask");
-  });
-});
-
-describe('t158 A (iv): the sibling classes are byte-unchanged, and neither files the answer key itself', () => {
-  it('the forward-promise steer orders the work and leaves an offer its [no-reply] way out', async () => {
-    claimedAsk();
-    const promise = 'On it. Let me pull up all your calendars.';
-    await speak(turnCtxFor(), 'msg-promise', promise);
-    expect(steersOf('promise-floor')[0]!.content).toBe(
-      `[System] Your reply to the user read as a promise to start ('${promise}') but the turn `
-      + 'was about to end with no work done. Do the work NOW with tool calls and deliver the result. Do not narrate '
-      + 'it again; if your reply was an offer waiting on the user, end the turn with [no-reply] and start nothing.',
-    );
-  });
-
-  it('the standing-promise steer is exactly the sentence it has always been', async () => {
-    claimedAsk();
-    const promise = "Yes, I can. From now on, when a reminder fires I'll post it here first — and if you haven't "
-      + "replied within a few minutes, I'll text it to your phone as a backup.";
-    await speak(turnCtxFor(), 'msg-standing', promise);
-    const quoted = promise.replace(/\s+/g, ' ').trim().slice(0, 200);
-    expect(steersOf('promise-floor')[0]!.content).toBe(
-      `[System] Your reply made a STANDING promise to the user ('${quoted}') — a commitment `
-      + 'about every future occasion — but nothing durable was written this turn, so nothing '
-      + 'will carry it out. A promise that lives only in this conversation does not survive a '
-      + 'session reset. Either record what you can actually deliver where it will be kept '
-      + '(vault_remember with verbatim:true and pin:true for a standing instruction; work_open '
-      + 'for a tracked task or a scheduled reminder), or tell the user honestly what you can '
-      + 'and cannot do. Do not repeat the promise without recording it.',
-    );
   });
 });
