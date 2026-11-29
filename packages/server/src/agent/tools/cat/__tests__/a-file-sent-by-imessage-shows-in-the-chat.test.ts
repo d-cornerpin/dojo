@@ -1,6 +1,6 @@
 // A file the agent sends by iMessage shows in the dashboard chat on the row that made the send,
 // and a file that did not go does not. Entry points: the imessage_send verb, then the chat route.
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -60,36 +60,58 @@ beforeEach(() => {
   reloadApprovedSenders();
 });
 
+let dir: string;
+beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'imsg-files-')); });
+afterEach(() => { vi.restoreAllMocks(); fs.rmSync(dir, { recursive: true, force: true }); });
+
+const fileAt = (rel: string, bytes: string): string => {
+  const p = path.join(dir, rel);
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.writeFileSync(p, bytes);
+  return p;
+};
+
+/** One imessage_send, run under the capability the gate loop mints from the tool's declared effects. */
+async function send(attachments: string[], withRow = true) {
+  const input = { recipient: 'owner@example.com', message: 'here it is', attachments };
+  if (withRow) insertMessageIfAbsent({
+    id: 'row-send', agentId: AGENT, role: 'assistant',
+    content: JSON.stringify([{ type: 'tool_use', id: CALL, name: 'imessage_send', input }]),
+  });
+  const out = await runWithToolCallId(AGENT, CALL, async () => {
+    attachCallCapability(mintCallCapability({
+      agentId: AGENT, tool: 'imessage_send', callId: CALL, grants: grantsForCall(AGENT, effectsFor('imessage_send'), input),
+    }));
+    return commsHandlers['imessage_send']!({ agentId: AGENT, args: input, callId: CALL } as never);
+  });
+  expect(out.isError).toBe(false);
+  const res = await chatRouter.request(`/${AGENT}/messages`);
+  const body = await res.json() as { data: Array<{ id: string; attachments?: Array<{ filename: string; category: string; path: string }> }> };
+  return body.data.find((m) => m.id === 'row-send')?.attachments;
+}
+
+const uploads = () => path.join(process.env.DOJO_HOME!, '.dojo', 'uploads', AGENT);
+
 describe('a file sent by iMessage', () => {
   it('shows under the send in the chat, and a file that did not go does not', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'imsg-files-'));
-    const photo = path.join(dir, 'photo.png');
-    const doc = path.join(dir, 'notes.pdf');
-    fs.writeFileSync(photo, 'png-bytes');
-    fs.writeFileSync(doc, 'pdf-bytes');
-    const input = { recipient: 'owner@example.com', message: 'here it is', attachments: [photo, doc] };
-    insertMessageIfAbsent({
-      id: 'row-send', agentId: AGENT, role: 'assistant',
-      content: JSON.stringify([{ type: 'tool_use', id: CALL, name: 'imessage_send', input }]),
-    });
-
-    // The capability the gate loop mints from the tool's declared effects.
-    const out = await runWithToolCallId(AGENT, CALL, async () => {
-      attachCallCapability(mintCallCapability({
-        agentId: AGENT, tool: 'imessage_send', callId: CALL, grants: grantsForCall(AGENT, effectsFor('imessage_send'), input),
-      }));
-      return commsHandlers['imessage_send']!({ agentId: AGENT, args: input, callId: CALL } as never);
-    });
-    expect(out.isError).toBe(false);
-
-    const res = await chatRouter.request(`/${AGENT}/messages`);
-    const body = await res.json() as { data: Array<{ id: string; attachments?: Array<{ filename: string; category: string; path: string }> }> };
-    const row = body.data.find((m) => m.id === 'row-send');
-    expect(row?.attachments?.map((a) => a.filename)).toEqual(['photo.png']);
-    expect(row?.attachments?.[0].category).toBe('image');
+    const files = await send([fileAt('photo.png', 'png-bytes'), fileAt('notes.pdf', 'pdf-bytes')]);
+    expect(files?.map((a) => a.filename)).toEqual(['photo.png']);
+    expect(files?.[0].category).toBe('image');
     // The chat's file route serves the agent's uploads folder, so the file is there.
-    const served = row!.attachments![0].path;
-    expect(path.basename(path.dirname(served))).toBe(AGENT);
-    expect(fs.readFileSync(served, 'utf8')).toBe('png-bytes');
+    expect(path.dirname(files![0].path)).toBe(uploads());
+    expect(fs.readFileSync(files![0].path, 'utf8')).toBe('png-bytes');
+  });
+
+  it('keeps two sent files of the same name apart', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000); // both copies made in the same millisecond
+    const files = await send([fileAt('a/photo.png', 'first'), fileAt('b/photo.png', 'second')]);
+    expect(files?.map((a) => fs.readFileSync(a.path, 'utf8'))).toEqual(['first', 'second']);
+  });
+
+  it('leaves no copy behind when there is no chat row to show it on', async () => {
+    const listed = () => (fs.existsSync(uploads()) ? fs.readdirSync(uploads()) : []);
+    const before = listed();
+    expect(await send([fileAt('photo.png', 'png-bytes')], false)).toBeUndefined();
+    expect(listed()).toEqual(before);
   });
 });
