@@ -120,7 +120,9 @@ describe('the review file shares its room between notes and reviews', () => {
     await handIn('task-last');
     const report = await review(PM);
     expect(report).toContain('Answer 39:');
-    expect(report.match(/Working note \d+/g)?.length ?? 0).toBeGreaterThan(90);
+    // The newest notes are the last written; about half the room holds 89 of them.
+    expect(report).toContain('Working note 599:');
+    expect(report.match(/Working note \d+/g)?.length ?? 0).toBeGreaterThan(80);
   });
 
   it('a newest exchange longer than its room is shown, its answers cut', async () => {
