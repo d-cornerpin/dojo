@@ -58,14 +58,15 @@ function noteLines(projectId: string): Dated[] {
 
 const DECIDED_AS: Record<string, string> = { approve: 'approved', cancel: 'cancelled', owner_done: 'closed by the owner' };
 
-/** Every decision and instruction given on these tasks, from their audit trails. */
+/** Every decision and instruction given on these tasks, from their audit trails, oldest first by the event order. */
 function reviewLines(tasks: Array<{ id: string; title: string | null }>): Dated[] {
   const trail = (id: string) => readAuditTrail(id, { limit: Number.MAX_SAFE_INTEGER, kinds: ['decided', 'directive'] });
-  return tasks.flatMap((t) => trail(t.id).map((r) => {
+  const rows = tasks.flatMap((t) => trail(t.id).map((r) => ({ t, r }))).sort((a, b) => a.r.id - b.r.id);
+  return rows.map(({ t, r }) => {
     const what = r.entry_kind === 'directive' ? 'retasked' : DECIDED_AS[r.action_taken ?? ''] ?? 'sent back';
     const reason = (r.reason ?? '').split('\n')[0];
     return { at: tsToMs(r.created_at) ?? 0, text: `\n    ${renderInstant(r.created_at) ?? r.created_at} "${t.title ?? t.id}" ${what}: ${reason}` };
-  }));
+  });
 }
 
 /** The PM's questions about these tasks with their answers. */
