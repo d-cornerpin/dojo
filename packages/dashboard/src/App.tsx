@@ -309,11 +309,11 @@ export const GlobalAlerts = () => {
     // Lets the user know a brew package was just added so they don't get
     // a surprise "feature X works now" or have to read server logs.
     const unsub3 = subscribe('system:dep_installed', (event: WsEvent) => {
-      const e = event as { type: string; data: { pkg: string; status: 'installed' | 'failed' } };
+      const e = event as { type: string; data: { pkg: string; status: 'installed' | 'failed'; why?: string } };
       if (e.data.status === 'installed') {
         toast.success(`System dependency installed: ${e.data.pkg}`);
       } else {
-        toast.error(`Failed to install system dependency: ${e.data.pkg}`);
+        toast.error(`Failed to install system dependency: ${e.data.pkg}${e.data.why ? ` (${e.data.why})` : ''}`);
       }
     });
 

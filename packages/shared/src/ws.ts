@@ -247,6 +247,7 @@ export interface SystemDepInstalledEvent {
   data: {
     pkg: string;
     status: 'installed' | 'failed';
+    why?: string;
   };
 }
 
