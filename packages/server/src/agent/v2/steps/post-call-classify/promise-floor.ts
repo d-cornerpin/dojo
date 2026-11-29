@@ -124,8 +124,8 @@ export function runPromiseFloor(
           `and cannot do. Do not repeat the promise without recording it.`
         ) : (
           `[System] Your reply to ${userWords(ctx.turnCtx.address)} read as a promise to start ('${quoted}') but the turn ` +
-          `was about to end with no work done. Do the work NOW with tool calls and deliver the result. Do not narrate ` +
-          `it again; if your reply was an offer waiting on ${userWords(ctx.turnCtx.address)}, end the turn with [no-reply] and start nothing.`
+          `was about to end with no work done. Do the work NOW with tool calls and deliver the result. If you will not, say so plainly. ` +
+          `Only if your reply asked ${userWords(ctx.turnCtx.address)} something and waits for the answer, end the turn with [no-reply]; saying you are starting is not that.`
         );
         // persistEngineSteer files the queue entry and the durable system row; the promise row the
         // user already saw is never deleted.
