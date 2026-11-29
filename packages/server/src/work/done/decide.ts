@@ -19,8 +19,8 @@ import { proofDelivery, engineProof } from './proof.js';
 import { inFlightOccurrence, owedRunDelivery } from '../occurrences.js';
 import { occurrenceRunStatus } from '../occurrence-runs.js';
 import { recordOwnerRemainder } from '../measure-close-gate.js';
-import { whoDecides } from './who-decides.js';
-import { onDecided } from './effects.js';
+import { whoDecides, decidedBy, requestOf } from './who-decides.js';
+import { onDecided, wakeReview } from './effects.js';
 import { endStallCard } from '../../healer/owner-notices.js';
 import { resultForEndedRequest } from '../../agent/v2/counterparty.js';
 import { cardOfSql } from '../ask-settlement.js';
@@ -169,7 +169,12 @@ export function endCardsOf(askId: string, to: 'done' | 'abandoned', deciderAgent
     WHERE a.id = ? AND a.state = 'done'`).all(askId) as Array<{ id: string; state: WorkState; delivery: string }>;
   for (const t of cards) applyDecision(t.id, t.state, 'done', { verdict: 'approve', reason, deciderId: ENGINE_ID, by: 'engine', outcome: 'finished', run: false, delivery: t.delivery });
 }
-onRequestAnswered((askId) => endCardsOf(askId, 'done', null, 'the request it was opened for was answered'));
+// The request's end also ends the hold on a hand-in made for it (`questionsHoldUntil`): its review starts now.
+onRequestAnswered((askId) => {
+  endCardsOf(askId, 'done', null, 'the request it was opened for was answered');
+  const held = decidedBy(getPMAgentId()).find((id) => askIdForMessage(requestOf(id)?.root ?? '') === askId);
+  if (held) wakeReview(held, 'request closed');
+});
 
 /** THE DECISION (header). */
 export function decide(input: DecideInput): DecideResult {

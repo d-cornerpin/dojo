@@ -52,7 +52,12 @@ async function decideOrReview(workId: string, h: HandInRecord): Promise<void> {
   } catch (err) {
     logger.warn('hand-in: the engine could not decide the run', { workId, error: String(err) });
   }
-  void (pmAgent ??= import('../../tracker/pm-agent.js')).then(({ armDebouncedReview }) => armDebouncedReview(workId, 'hand-in'))
+  wakeReview(workId, 'hand-in');
+}
+
+/** Starts the project manager's review of a hand-in that now waits for it. */
+export function wakeReview(workId: string, why: string): void {
+  void (pmAgent ??= import('../../tracker/pm-agent.js')).then(({ armDebouncedReview }) => armDebouncedReview(workId, why))
     .catch((err: unknown) => logger.warn('hand-in: the decider could not be woken', { workId, error: String(err) }));
 }
 
