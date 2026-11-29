@@ -35,7 +35,7 @@ describe('a reply on its way is not shown as owed and the request is not served 
 
     expect(askRow(ask).state).toBe('claimed');
     expect(openObligations(AGENT).map((o) => o.id)).not.toContain(ask);
-    expect(renderRecentOutboundBlock(getRecentOutbound(AGENT, 24, 5))).toMatch(/iMessage -> \+15550100: not gone out yet, the Dojo is still trying$/);
+    expect(renderRecentOutboundBlock(getRecentOutbound(AGENT, 24, 5))).toMatch(/iMessage -> \+12025550100: not gone out yet, the Dojo is still trying$/);
 
     await deliverDueReplies(Date.now() + 30_000);
     expect(replyRows()[0].outcome).toBe('delivered');

@@ -47,32 +47,32 @@ afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 
 describe('the start-up clean tells the owner how many and from whom', () => {
   it('seven dropped from two senders make one card with each count, shown once', () => {
-    oldMessagesFrom('+15550111', 3);
-    oldMessagesFrom('+15550100', 4);
+    oldMessagesFrom('+13035550111', 3);
+    oldMessagesFrom('+12025550100', 4);
     sweepBootStaleness();
     expect(servedOwnerNotices().map((c) => c.words)).toEqual([
       'When the Dojo started it dropped 7 old unanswered messages (more than 30 minutes old): '
-        + '4 from +15550100, 3 from +15550111. Nothing was sent to anyone about them.',
+        + '4 from +12025550100, 3 from +13035550111. Nothing was sent to anyone about them.',
     ]);
     expect(servedOwnerNotices()).toEqual([]);
   });
 
   it('the owner\'s own messages read "from the owner", on his iMessage conversation too', () => {
-    oldMessagesFrom('+15550199', 7, 'owner');
+    oldMessagesFrom('+12025550199', 7, 'owner');
     sweepBootStaleness();
     expect(servedOwnerNotices()[0]?.words).toContain(': 7 from the owner.');
   });
 
   it('past five senders the card names the five largest and counts the rest', () => {
-    for (let k = 1; k <= 7; k++) oldMessagesFrom(`+1555010${k}`, k);
+    for (let k = 1; k <= 7; k++) oldMessagesFrom(`+1202555010${k}`, k);
     sweepBootStaleness();
     expect(servedOwnerNotices()[0]?.words).toContain(
-      ': 7 from +15550107, 6 from +15550106, 5 from +15550105, 4 from +15550104, 3 from +15550103, and 2 more senders.');
+      ': 7 from +12025550107, 6 from +12025550106, 5 from +12025550105, 4 from +12025550104, 3 from +12025550103, and 2 more senders.');
   });
 
   it('old requests between agents are closed without a card; only the people\'s messages are counted; a fresh request is kept', () => {
     db().prepare("INSERT INTO agents (id, name, status, session_started_at) VALUES ('asker', 'Planner', 'idle', '1970-01-01'), ('gone', 'Old helper', 'terminated', '1970-01-01')").run();
-    oldMessagesFrom('+15550100', 7);
+    oldMessagesFrom('+12025550100', 7);
     const requests: Array<[string, string, number]> = [['req-old', 'asker', 40], ['req-month', 'asker', 45 * 24 * 60], ['req-gone', 'gone', 90 * 24 * 60], ['req-new', 'asker', 10]];
     for (const [id, from, minutes] of requests) {
       insertMessage({ id, agentId: AGENT, role: 'user', lane: 'a2a', sourceAgentId: from, a2aThreadId: `thread-${id}`,
@@ -81,7 +81,7 @@ describe('the start-up clean tells the owner how many and from whom', () => {
     }
     sweepBootStaleness();
     expect(servedOwnerNotices().map((c) => c.words)).toEqual([
-      'When the Dojo started it dropped 7 old unanswered messages (more than 30 minutes old): 7 from +15550100. Nothing was sent to anyone about them.',
+      'When the Dojo started it dropped 7 old unanswered messages (more than 30 minutes old): 7 from +12025550100. Nothing was sent to anyone about them.',
     ]);
     const swept = db().prepare("SELECT id FROM messages WHERE lane = 'a2a' AND swept_at IS NOT NULL ORDER BY id").all() as Array<{ id: string }>;
     expect(swept.map((r) => r.id)).toEqual(['req-gone', 'req-month', 'req-old']);
@@ -89,11 +89,11 @@ describe('the start-up clean tells the owner how many and from whom', () => {
   });
 
   it('a start that drops nothing makes no card', () => {
-    oldMessagesFrom('+15550100', 7);
+    oldMessagesFrom('+12025550100', 7);
     sweepBootStaleness();
     sweepBootStaleness();
     expect(bootCards()).toBe(1);
-    oldMessagesFrom('+15550111', 2);
+    oldMessagesFrom('+13035550111', 2);
     sweepBootStaleness();
     expect(bootCards()).toBe(1);
   });

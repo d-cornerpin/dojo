@@ -39,7 +39,7 @@ beforeAll(() => {
   db.prepare(`INSERT INTO agents (id, name, model_id, status, config, classification)
               VALUES ('primary', 'Primary', 'm', 'idle', '{}', 'sensei')`).run();
   db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('imessage_approved_senders', ?)")
-    .run(JSON.stringify([{ address: '+15550100198', name: 'Owner', is_primary: true, sharing_level: 'open_book' }, { address: '+15550100400', name: 'Partner Agent', is_agent: true, sharing_level: 'dont_overshare' }, { address: '+15550100500', name: 'Friend', sharing_level: 'dont_overshare' }]));
+    .run(JSON.stringify([{ address: '+12025550198', name: 'Owner', is_primary: true, sharing_level: 'open_book' }, { address: '+13035550102', name: 'Partner Agent', is_agent: true, sharing_level: 'dont_overshare' }, { address: '+14045550102', name: 'Friend', sharing_level: 'dont_overshare' }]));
 });
 
 beforeEach(() => {
@@ -54,13 +54,13 @@ afterEach(() => {
 
 describe('the busy line', () => {
   it("is not sent to another Dojo's agent", async () => {
-    await processInboundIMessage({ sender: '+15550100400', cleanedText: 'Here are the three dates for the dinner: May 4, May 11 and May 18', advanceRowId: null, wakeAgent: true, externalMessageId: 'GUID-agent-1' });
+    await processInboundIMessage({ sender: '+13035550102', cleanedText: 'Here are the three dates for the dinner: May 4, May 11 and May 18', advanceRowId: null, wakeAgent: true, externalMessageId: 'GUID-agent-1' });
     await vi.waitFor(() => expect(mocks.handleMessage).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 50));
     expect(busyTexts()).toBe(0);
   });
   it('still goes to a person', async () => {
-    await processInboundIMessage({ sender: '+15550100500', cleanedText: 'Are we still on for dinner on May 4?', advanceRowId: null, wakeAgent: true, externalMessageId: 'GUID-person-1' });
+    await processInboundIMessage({ sender: '+14045550102', cleanedText: 'Are we still on for dinner on May 4?', advanceRowId: null, wakeAgent: true, externalMessageId: 'GUID-person-1' });
     await vi.waitFor(() => expect(busyTexts()).toBe(1));
   });
 });

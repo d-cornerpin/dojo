@@ -31,7 +31,7 @@ import { runMessagesProgram } from '../imessage-run.js';
 import { sendIMessage } from '../imessage-bridge.js';
 
 const AGENT = 'agent-e19b-r1';
-const OWNER = '+15550100198';
+const OWNER = '+12025550198';
 const SCRATCH = fs.mkdtempSync(path.join(os.tmpdir(), 'e19b-r1-'));
 const LOG = path.join(SCRATCH, 'sent');
 const PIDS = path.join(SCRATCH, 'pids');

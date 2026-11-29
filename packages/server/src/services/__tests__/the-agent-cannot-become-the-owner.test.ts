@@ -32,8 +32,8 @@ const { ownerIMessageRecords, isOwnerIMessageRecipient, parseSafeSenders } = awa
 const { iMessageListHasHumanOwner } = await import('../imessage-owner-gate.js');
 const { resolveRecipient } = await import('../../twilio/approved-number.js');
 
-const AGENT = '+15550100122';
-const OWNER = '+15550100001';
+const AGENT = '+13035550122';
+const OWNER = '+14045550100';
 const agentEntry = { address: AGENT, name: 'Stranger', is_primary: false, sharing_level: 'dont_overshare', is_agent: false };
 const ownerEntry = { address: OWNER, name: 'Owner', is_primary: true, sharing_level: 'open_book' };
 

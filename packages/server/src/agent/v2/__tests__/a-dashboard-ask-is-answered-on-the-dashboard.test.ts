@@ -10,7 +10,7 @@ const ownerOnDashboard: TurnCounterparty = {
   kind: 'user', name: 'Owner Example', relation: 'owner', channel: 'dashboard',
   senderId: null, threadId: null, senderIsAgent: false,
 };
-const ownerOnIMessage: TurnCounterparty = { ...ownerOnDashboard, channel: 'imessage', senderId: '+15550100' };
+const ownerOnIMessage: TurnCounterparty = { ...ownerOnDashboard, channel: 'imessage', senderId: '+12025550100' };
 
 const addr = (over: Partial<ComputeTurnAddressInput> & { counterparty: TurnCounterparty }) => computeTurnAddress({
   autoRoutes: true, isEngineTurn: false, isNotificationTurn: false, inboundChannel: null, inboundContext: null, ...over,

@@ -1,10 +1,10 @@
 // UX-REPAIR ROUND 5 / T22 — THE PROMISE FLOOR RECOGNIZES SCHEDULED WORK.
 //
 // ── THE INCIDENT (round-5 S1, on the wire) ──
-// "In 15 minutes, look up whether the Mariners played today and message me the score."
-// The turn did exactly the right thing: `work_open(kind="task", title="Mariners score check",
+// "In 15 minutes, look up whether the Otters played today and message me the score."
+// The turn did exactly the right thing: `work_open(kind="task", title="Otters score check",
 // scheduled_start="2026-08-10T21:06:00Z")` — fifteen minutes out — and then told the user
-// "On it — I'll check the Mariners score at 2:06 and message you either way."
+// "On it — I'll check the Otters score at 2:06 and message you either way."
 //
 // `work_open` classifies as BOOKKEEPING, so the floor's work-done predicate (successful
 // `effectful-action` results, or a CLOSING_WORK_OP) read the turn as a promise with nothing
@@ -61,7 +61,7 @@ const AGENT = 'harnessbot';
 const TURN = 4632;
 
 /** The S1 reply, verbatim from the round-5 catalog. */
-const S1_PROMISE = "On it — I'll check the Mariners score at 2:06 and message you either way.";
+const S1_PROMISE = "On it — I'll check the Otters score at 2:06 and message you either way.";
 /** The 2026-07-08 case the floor was BUILT for, verbatim from its own header. */
 const EMPTY_PROMISE = 'On it. Let me pull up all your calendars.';
 
@@ -81,7 +81,7 @@ function withWorkOpen(state: AgentTurnState, opts: { isError?: boolean } = {}): 
     toolResults: [{
       toolCallId: 'tc-1', name: 'work_open', isError: opts.isError ?? false,
       content: 'Task opened: 92fba53b (scheduled)',
-      arguments: { kind: 'task', title: 'Mariners score check', scheduled_start: '2026-08-10T21:06:00Z' },
+      arguments: { kind: 'task', title: 'Otters score check', scheduled_start: '2026-08-10T21:06:00Z' },
     }],
   });
 }
@@ -111,7 +111,7 @@ const floor = (st: AgentTurnState, c: PostCallClassifyContext, sc: PostCallScrat
 /** A tracker row opened BY THIS TURN, with the schedule the caller names. */
 function seedOpenedThisTurn(o: { scheduledStartMs?: number | null; nextRunAtMs?: number | null; turn?: number }): string {
   const id = openTrackerTask({
-    title: 'Mariners score check', status: 'in_progress', assignedTo: AGENT, createdBy: AGENT,
+    title: 'Otters score check', status: 'in_progress', assignedTo: AGENT, createdBy: AGENT,
     origin: { kind: 'agent', sourceMessageId: null, turn: o.turn ?? TURN, convKey: 'ck-1' },
   });
   patchWork(id, {
@@ -216,7 +216,7 @@ describe('T22 controls: the untouched guards still bound the floor', () => {
   });
 
   it('a reply the decision model does not judge a promise is never steered', async () => {
-    const out = await floor(stateWith(), ctxFor(), scratch('The Mariners lost 4-2 to the Angels.'), { only_promises_to_start: false });
+    const out = await floor(stateWith(), ctxFor(), scratch('The Otters lost 4-2 to the Herons.'), { only_promises_to_start: false });
     expect(out.directive).toBe('proceed');
   });
 });

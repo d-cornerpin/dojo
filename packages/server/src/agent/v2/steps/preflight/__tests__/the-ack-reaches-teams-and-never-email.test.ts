@@ -52,7 +52,7 @@ const CHAT_ID = '19:meeting_abcdef0123456789@thread.v2';
 
 const person = (over: Partial<TurnCounterparty> = {}): TurnCounterparty => ({
   kind: 'user', name: 'Householder', relation: 'owner', channel: 'imessage',
-  senderId: '+15550100112', threadId: null, senderIsAgent: false, ...over,
+  senderId: '+12025550112', threadId: null, senderIsAgent: false, ...over,
 } as TurnCounterparty);
 
 /** The start line as the turn delivers it, then one pass of the reply sender. */

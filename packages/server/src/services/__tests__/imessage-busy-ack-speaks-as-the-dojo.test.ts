@@ -17,7 +17,7 @@ import { getPrimaryAgentId } from '../../config/platform.js';
 import { activeRuns, agentStartTimes } from '../../agent/shared-state.js';
 import { maybeSendBusyAck } from '../imessage-bridge.js';
 
-const OWNER = '+15550100198';
+const OWNER = '+12025550198';
 const AGENT = getPrimaryAgentId();
 
 beforeAll(() => {

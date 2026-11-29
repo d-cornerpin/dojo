@@ -62,7 +62,7 @@ function ask(id: string, content: string, who: { channel: string; senderId: stri
   } as never);
 }
 const OWNER = { channel: 'dashboard', senderId: 'owner', conv: 'conv-owner', relation: 'owner' };
-const CONTACT = { channel: 'imessage', senderId: '+15550100', conv: 'conv-contact', relation: 'known_contact' };
+const CONTACT = { channel: 'imessage', senderId: '+12025550100', conv: 'conv-contact', relation: 'known_contact' };
 
 /** An ask an OLDER build stranded: claimed by a turn a previous boot closed `terminated`, weeks ago. */
 function inheritedStrandedAsk(id: string, content: string, who: typeof OWNER, turn: number, daysAgo: number): void {
@@ -103,7 +103,7 @@ beforeEach(() => {
   runMigrations();
   d.pragma('foreign_keys = ON');
   d.prepare(`INSERT INTO agents (id, name, status, session_started_at) VALUES (?, 'Courier', 'idle', '1970-01-01')`).run(AGENT);
-  d.prepare(`INSERT INTO conversations (id, agent_id, channel, counterparty_id) VALUES ('conv-owner', ?, 'dashboard', 'owner'), ('conv-contact', ?, 'imessage', '+15550100')`).run(AGENT, AGENT);
+  d.prepare(`INSERT INTO conversations (id, agent_id, channel, counterparty_id) VALUES ('conv-owner', ?, 'dashboard', 'owner'), ('conv-contact', ?, 'imessage', '+12025550100')`).run(AGENT, AGENT);
   inheritedStrandedAsk('m-old-owner', 'Can you find the warranty card for the dishwasher?', OWNER, 5, 20);
   inheritedStrandedAsk('m-old-contact', 'Are we still on for the garden party on Saturday?', CONTACT, 6, 9);
   freshlyStrandedAsk('m-fresh', 'Please check the roof quote.', 7);
@@ -158,7 +158,7 @@ describe('the first boot of this build', () => {
     const text = inheritedOwedListFor(n[0]) ?? '';
     expect(text).toContain('dishwasher');
     expect(text).toContain('garden party');
-    expect(text).toContain('+15550100');
+    expect(text).toContain('+12025550100');
     expect(text).toMatch(/dashboard/);
     expect(text).toMatch(/imessage/);
     expect(text).toContain('20 days');

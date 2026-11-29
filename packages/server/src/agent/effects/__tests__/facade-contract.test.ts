@@ -518,7 +518,7 @@ describe('the capability cannot be forged, and the facade holds no judgement', (
     expect(grantsCover(shareGrants, { op: 'fs_stat', path: doc, real: doc })).toBe(true);
     expect(grantsCover(shareGrants, { op: 'fs_stat', path: outOfScope, real: outOfScope })).toBe(false);
     const imGrants = grantsForCall(AGENT, effectsFor('imessage_send'), {
-      recipient: '+15550100', message: 'hi', attachments: [doc],
+      recipient: '+12025550100', message: 'hi', attachments: [doc],
     });
     expect(grantsCover(imGrants, { op: 'fs_stat', path: doc, real: doc })).toBe(true);
     expect(grantsCover(imGrants, { op: 'fs_stat', path: outOfScope, real: outOfScope })).toBe(false);

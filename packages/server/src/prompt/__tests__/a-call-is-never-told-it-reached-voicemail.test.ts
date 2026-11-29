@@ -14,13 +14,13 @@ import { renderPhoneConduct } from '../assembler.js';
 
 describe('a call is never told it reached voicemail', () => {
   it('an inbound call with a voicemail line gets the inbound opening', () => {
-    const out = renderPhoneConduct('phone', 'Hello\nDirection: inbound\nVoicemail: true\nCallback: +15550100', undefined);
+    const out = renderPhoneConduct('phone', 'Hello\nDirection: inbound\nVoicemail: true\nCallback: +12025550100', undefined);
     expect(out).toContain('This is an INBOUND call.');
     expect(out).not.toContain('Voicemail mode');
   });
 
   it('an outbound call with a voicemail line gets the outbound opening', () => {
-    const out = renderPhoneConduct('phone', 'Hello\nDirection: outbound\nVoicemail: true\nCallback: +15550100', undefined);
+    const out = renderPhoneConduct('phone', 'Hello\nDirection: outbound\nVoicemail: true\nCallback: +12025550100', undefined);
     expect(out).toContain('This is an OUTBOUND call you placed.');
     expect(out).not.toContain('Voicemail mode');
   });

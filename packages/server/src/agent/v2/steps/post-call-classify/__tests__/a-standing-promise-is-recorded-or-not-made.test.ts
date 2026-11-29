@@ -282,7 +282,7 @@ describe('T33 controls: every UNTOUCHED bound still bounds the floor', () => {
   });
 
   it('an effectful action this turn exempts a standing promise too', async () => {
-    const out = await floor(withToolCall(stateWith(), 'sms_send', { to: '+15550200' }), ctxFor(), scratch(S5_STANDING_PROMISE));
+    const out = await floor(withToolCall(stateWith(), 'sms_send', { to: '+17075550100' }), ctxFor(), scratch(S5_STANDING_PROMISE));
     expect(out.directive).toBe('proceed');
   });
 });

@@ -23,8 +23,8 @@ vi.mock('../../../services/imessage-bridge.js', async () => {
   return {
     ...actual,
     getIMBridgeStatus: () => ({ running: true, enabled: true, connected: true }),
-    getDefaultSender: () => '+15550100',
-    getSafeSenders: () => [{ address: '+15550100', name: 'Owner', is_primary: true }, { address: 'friend@example.test', name: 'Friend' }],
+    getDefaultSender: () => '+12025550100',
+    getSafeSenders: () => [{ address: '+12025550100', name: 'Owner', is_primary: true }, { address: 'friend@example.test', name: 'Friend' }],
     sendIMessage: async (to: string, text: string) => { sent.push({ to, text }); return sendResult; },
     startIMBridge: (...args: unknown[]) => startIMBridgeSpy(...args),
   };
@@ -47,7 +47,7 @@ beforeEach(() => { sent.length = 0; sendResult = true; startIMBridgeSpy.mockClea
 
 describe('the welcome text tells the truth', () => {
   it('a send that went through answers 200 and sent:true', async () => {
-    const res = await post({ recipient: '+15550100' });
+    const res = await post({ recipient: '+12025550100' });
     expect(res.status).toBe(200);
     const body = await res.json() as { ok: boolean; data: { sent: boolean } };
     expect(body.data.sent).toBe(true);
@@ -55,7 +55,7 @@ describe('the welcome text tells the truth', () => {
 
   it('⚠ a send that did not go through answers 502, not sent:true', async () => {
     sendResult = false;
-    const res = await post({ recipient: '+15550100' });
+    const res = await post({ recipient: '+12025550100' });
     expect(res.status).toBe(502);
     const body = await res.json() as { ok: boolean; data: { sent: boolean } };
     expect(body.ok).toBe(false);

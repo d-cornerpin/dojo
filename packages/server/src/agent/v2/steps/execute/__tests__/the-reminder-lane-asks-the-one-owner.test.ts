@@ -30,8 +30,8 @@ import { runMigrations } from '../../../../../db/migrations.js';
 import { runRefusalGates } from '../refusal-gates.js';
 
 /** Fictional throughout (G1). */
-const FIRST = '+15550111';
-const SECOND = '+15550122';
+const FIRST = '+13035550111';
+const SECOND = '+12025550122';
 
 const db = (): Database.Database => mockDb.current!;
 function setConfig(key: string, value: string): void {
@@ -77,7 +77,7 @@ describe('the reminder lane asks the same owner question', () => {
 
   it('to the owner, by address, by another spelling of it, or by his record name: not refused', async () => {
     expect(await reminderSend(SECOND)).not.toMatch(/is not the owner/);
-    expect(await reminderSend('1 (555) 012-2')).not.toMatch(/is not the owner/);
+    expect(await reminderSend('1 (202) 555-0122')).not.toMatch(/is not the owner/);
     expect(await reminderSend('Keeper')).not.toMatch(/is not the owner/);
   });
 
@@ -121,6 +121,6 @@ describe('the reminder lane reads the turn address for where the reminder lands'
   it('a reminder a contact asked for goes to that contact; a send to anyone else is refused once, naming them', () => {
     const contact = { kind: 'engine', isOwner: false, name: 'Patron Example', senderId: FIRST, boundChannel: 'imessage', autoRoutes: true, heldWake: false, deliveryChannel: 'imessage' };
     expect(refusalWith(contact)).toBe('');
-    expect(refusalWith({ ...contact, name: 'Florist Example', senderId: '+15550177' })).toContain('"' + FIRST + '" is not Florist Example');
+    expect(refusalWith({ ...contact, name: 'Florist Example', senderId: '+12025550177' })).toContain('"' + FIRST + '" is not Florist Example');
   });
 });

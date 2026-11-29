@@ -227,12 +227,12 @@ describe('a send the process died inside leaves no row and is named so it is sen
     // The dead turn's own record: the send call is stored, its result never came back, and a tool send
     // writes its row only when the send ends, so the ledger has none.
     insertMessageIfAbsent({ id: 'u-c1', agentId: AGENT, role: 'assistant', turnNumber: 7,
-      content: JSON.stringify([{ type: 'tool_use', id: 'c1', name: 'imessage_send', input: { recipient: '+15550000', message: 'The roof quote is fine.' } }]) } as never);
+      content: JSON.stringify([{ type: 'tool_use', id: 'c1', name: 'imessage_send', input: { recipient: '+16065550100', message: 'The roof quote is fine.' } }]) } as never);
     restart();
     expect(askOf('m-1').state, 'not closed: nobody knows it arrived').toBe('open');
     const notice = facts()!;
     expect(notice).toContain('imessage_send');
-    expect(notice).toContain('+15550000');
+    expect(notice).toContain('+16065550100');
     expect(notice).toContain('The roof quote is fine.');
     expect(notice).toMatch(/may not have gone\. If you cannot tell, send it again; a duplicate is the lesser harm/);
     expect(notice).not.toContain('Do not repeat any of it');
@@ -241,7 +241,7 @@ describe('a send the process died inside leaves no row and is named so it is sen
   it('an unfinished phone call is to be checked, never placed again blindly', () => {
     ownerAskClaimedBy(7, 1);
     insertMessageIfAbsent({ id: 'u-c1', agentId: AGENT, role: 'assistant', turnNumber: 7,
-      content: JSON.stringify([{ type: 'tool_use', id: 'c1', name: 'voice_call', input: { to: '+15550000' } }]) } as never);
+      content: JSON.stringify([{ type: 'tool_use', id: 'c1', name: 'voice_call', input: { to: '+16065550100' } }]) } as never);
     restart();
     const notice = facts()!;
     expect(notice).toContain('the call may not have been placed. Check before calling again.');
@@ -264,7 +264,7 @@ describe('the facts reach the model whole, ordered so what already happened come
     insertMessageIfAbsent({ id: 'r-c1', agentId: AGENT, role: 'tool', turnNumber: 7,
       content: JSON.stringify([{ type: 'tool_result', tool_use_id: 'c1', content: 'ok', is_error: false }]) } as never);
     insertMessageIfAbsent({ id: 'u-c2', agentId: AGENT, role: 'assistant', turnNumber: 7,
-      content: JSON.stringify([{ type: 'tool_use', id: 'c2', name: 'imessage_send', input: { recipient: '+15550000', message: 'Booked.' } }]) } as never);
+      content: JSON.stringify([{ type: 'tool_use', id: 'c2', name: 'imessage_send', input: { recipient: '+16065550100', message: 'Booked.' } }]) } as never);
     restart();
     const f = facts()!;
     const at = (needle: string): number => { const i = f.indexOf(needle); expect(i, needle).toBeGreaterThanOrEqual(0); return i; };

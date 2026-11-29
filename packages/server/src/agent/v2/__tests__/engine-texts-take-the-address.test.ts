@@ -8,7 +8,7 @@ import { compileAskerFromMeta } from '../../../work/compile-asker.js';
 import { startAckSteerText, START_ACK_STEER_TEXT } from '../steps/assemble/start-ack-door.js';
 import { computeTurnAddress, deliveryLabel } from '../turn-address.js';
 
-const contact: TurnCounterparty = { kind: 'user', name: 'Patron Example', relation: 'known_contact', channel: 'imessage', senderId: '+15550100', threadId: null, senderIsAgent: false };
+const contact: TurnCounterparty = { kind: 'user', name: 'Patron Example', relation: 'known_contact', channel: 'imessage', senderId: '+12025550100', threadId: null, senderIsAgent: false };
 const owner: TurnCounterparty = { kind: 'user', name: 'Owner Example', relation: 'owner', channel: 'dashboard', senderId: null, threadId: null, senderIsAgent: false };
 const addrOf = (cp: TurnCounterparty, inbound: 'imessage' | 'dashboard') => computeTurnAddress({ autoRoutes: true, counterparty: cp, isEngineTurn: false, isNotificationTurn: false, inboundChannel: inbound, inboundContext: null });
 
@@ -39,10 +39,10 @@ describe('the compile steer names the person who asked', () => {
     const name = (_c: string, h: string) => `Name for ${h}`;
     const label = (c: string) => deliveryLabel(c as never);
     expect(compileAskerFromMeta(JSON.stringify({ channel: 'dashboard' }), name, label)).toBeNull();
-    expect(compileAskerFromMeta(JSON.stringify({ channel: 'imessage', relation: 'owner', sender: '+15550101' }), name, label)).toBeNull();
+    expect(compileAskerFromMeta(JSON.stringify({ channel: 'imessage', relation: 'owner', sender: '+19095550102' }), name, label)).toBeNull();
     expect(compileAskerFromMeta(null, name, label)).toBeNull();
-    expect(compileAskerFromMeta(JSON.stringify({ channel: 'imessage', relation: 'known_contact', sender: '+15550100' }), name, label))
-      .toEqual({ name: 'Name for +15550100', channel: 'iMessage' });
+    expect(compileAskerFromMeta(JSON.stringify({ channel: 'imessage', relation: 'known_contact', sender: '+12025550100' }), name, label))
+      .toEqual({ name: 'Name for +12025550100', channel: 'iMessage' });
   });
 });
 

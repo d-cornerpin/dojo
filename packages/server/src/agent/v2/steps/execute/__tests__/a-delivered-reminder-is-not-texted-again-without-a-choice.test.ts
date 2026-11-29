@@ -15,7 +15,7 @@ import { turnRow } from '../../../__tests__/helpers/live-turn.js';
 
 const AGENT = randomUUID();
 const RUN = 'run-reminder-1';
-const TEXT = { recipient: '+15550100100', message: 'Time to call the vet.' };
+const TEXT = { recipient: '+16065550101', message: 'Time to call the vet.' };
 
 /** The reminder's run, its delivery on `channel` when `delivered`, and the turn serving it. */
 function reminderRun(delivered: boolean): void {

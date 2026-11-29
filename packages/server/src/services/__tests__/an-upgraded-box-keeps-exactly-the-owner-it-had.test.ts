@@ -49,12 +49,12 @@ afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 
 describe('the one-time owner conversion', () => {
   it.each([
-    ['a bare-address list', JSON.stringify(['+15550001', '+15550002']), null],
-    ['a list with no star and no legacy key (first entry was the owner)', JSON.stringify([rec('+15550001'), rec('+15550002')]), null],
-    ['a list with no star and a legacy key naming the SECOND entry', JSON.stringify([rec('+15550001'), rec('+15550002')]), '+15550002'],
-    ['a list with no star and a legacy key written in another phone format', JSON.stringify([rec('+15550001'), rec('+15550002')]), '(555) 0002'],
-    ['a list whose legacy key names nobody on it (falls to the first entry)', JSON.stringify([rec('a@x.test'), rec('b@x.test')]), '+15550100120'],
-    ['a list that already has a star', JSON.stringify([rec('+15550001', false), rec('+15550002', true)]), '+15550001'],
+    ['a bare-address list', JSON.stringify(['+13035550100', '+15055550100']), null],
+    ['a list with no star and no legacy key (first entry was the owner)', JSON.stringify([rec('+13035550100'), rec('+15055550100')]), null],
+    ['a list with no star and a legacy key naming the SECOND entry', JSON.stringify([rec('+13035550100'), rec('+15055550100')]), '+15055550100'],
+    ['a list with no star and a legacy key written in another phone format', JSON.stringify([rec('+13035550100'), rec('+15055550100')]), '(555) 0002'],
+    ['a list whose legacy key names nobody on it (falls to the first entry)', JSON.stringify([rec('a@x.test'), rec('b@x.test')]), '+12025550120'],
+    ['a list that already has a star', JSON.stringify([rec('+13035550100', false), rec('+15055550100', true)]), '+13035550100'],
   ])('%s: the owner after the upgrade is the owner before', (_n, raw, legacy) => {
     setConfig('imessage_approved_senders', raw);
     if (legacy) setConfig('imessage_default_sender', legacy);
@@ -67,7 +67,7 @@ describe('the one-time owner conversion', () => {
   });
 
   it('leaves a list that already has a star byte-for-byte alone', () => {
-    const raw = JSON.stringify([rec('+15550001', false), rec('+15550002', true)]);
+    const raw = JSON.stringify([rec('+13035550100', false), rec('+15055550100', true)]);
     setConfig('imessage_approved_senders', raw);
     starTheOwnersTheOldReaderImplied();
     expect(getConfig('imessage_approved_senders')).toBe(raw);
@@ -83,10 +83,10 @@ describe('the one-time owner conversion', () => {
   });
 
   it('runs once: a list that loses its star later, or is made after the upgrade, is never starred by it', () => {
-    setConfig('imessage_approved_senders', JSON.stringify([rec('+15550001', true)]));
+    setConfig('imessage_approved_senders', JSON.stringify([rec('+13035550100', true)]));
     starTheOwnersTheOldReaderImplied();
     expect(getConfig('owner_star_conversion_done')).toBe('1');
-    const ownerless = JSON.stringify([rec('+15550002')]);          // the owner removed his star on purpose, or an agent added entries
+    const ownerless = JSON.stringify([rec('+15055550100')]);          // the owner removed his star on purpose, or an agent added entries
     setConfig('imessage_approved_senders', ownerless);
     setConfig('gmail_approved_senders_acct2', JSON.stringify([rec('c@x.test')]));
     starTheOwnersTheOldReaderImplied();

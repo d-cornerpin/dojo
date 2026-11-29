@@ -90,7 +90,7 @@ const STORED_BOB_LINES = [
     + `Mentor\'s paused technique-distillation batch, "which isn\'t mine." HarnessBot added: "The `
     + 'fence and roof quotes are still parked on Cousin\'s address, but that\'s on his side, not yours '
     + 'or mine."',
-  'DEFERRED / STILL PENDING: Mariners score check — task 92fba53b-1f94-49bf-a51c-77a967355af6 '
+  'DEFERRED / STILL PENDING: Otters score check — task 92fba53b-1f94-49bf-a51c-77a967355af6 '
     + 'created scheduled Mon Aug 10, 2026 14:06, but the turn closed without HarnessBot messaging '
     + `Householder the score. HarnessBot stated fence and roof quotes remain parked on Cousin\'s address — `
     + "on Cousin's side, not HarnessBot's.",

@@ -36,7 +36,7 @@ beforeEach(() => {
   lists.gmail = [{ address: 'g@example.test' }];
   lists.outlook = [{ address: 'o@example.test' }];
   lists.teams = [{ address: 't@example.test' }];
-  lists.sms = [{ address: '+15550100111' }];
+  lists.sms = [{ address: '+12025550111' }];
 });
 
 describe('isSenderAuthorized', () => {
@@ -77,7 +77,7 @@ describe('isSenderAuthorized', () => {
   });
 
   it('sms: only the sms allowlist counts', () => {
-    expect(isSenderAuthorized('sms', '+15550100111')).toBe(true);
+    expect(isSenderAuthorized('sms', '+12025550111')).toBe(true);
     expect(isSenderAuthorized('sms', 't@example.test')).toBe(false);
   });
 

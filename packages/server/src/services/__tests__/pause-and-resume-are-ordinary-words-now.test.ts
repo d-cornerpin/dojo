@@ -5,7 +5,7 @@ import { getDb } from '../../db/connection.js';
 import { getPrimaryAgentId } from '../../config/platform.js';
 import { handleIMCommand, handleConfirmedOwnerEmailWords } from '../imessage-commands.js';
 
-const OWNER = '+15550100198';
+const OWNER = '+12025550198';
 
 beforeAll(() => {
   runMigrations();

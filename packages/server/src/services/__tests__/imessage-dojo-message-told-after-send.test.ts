@@ -12,7 +12,7 @@ import { getPrimaryAgentId } from '../../config/platform.js';
 import { activeRuns, agentStartTimes } from '../../agent/shared-state.js';
 import { maybeSendBusyAck, processInboundIMessage } from '../imessage-bridge.js';
 
-const OWNER = '+15550100198';
+const OWNER = '+12025550198';
 const AGENT = getPrimaryAgentId();
 beforeAll(() => {
   runMigrations();
@@ -35,7 +35,7 @@ describe('a command reply', () => {
     await cmd();
     expect(noticeMock).toHaveBeenCalledTimes(1);
     expect(noticeMock.mock.calls[0][0].brief).toMatch(/FAILED/);
-    expect(noticeMock.mock.calls[0][0].brief).not.toMatch(/\bsent \+15550100198 this text\b/);
+    expect(noticeMock.mock.calls[0][0].brief).not.toMatch(/\bsent \+12025550198 this text\b/);
   });
 });
 

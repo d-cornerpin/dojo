@@ -178,7 +178,7 @@ describe('1a — "did THIS turn already put the result in front of the person" i
     seedTurn(7);
     db().prepare(
       `INSERT INTO conversations (id, agent_id, channel, provider, counterparty_id, created_at)
-       VALUES ('conv-2', ?, 'imessage', 'imessage', '+15550000', datetime('now'))`,
+       VALUES ('conv-2', ?, 'imessage', 'imessage', '+16065550100', datetime('now'))`,
     ).run(AGENT);
     seedDelivery('d1', { turn_number: 7, conversation_id: 'conv-2' });
     expect(turnDeliveredToPerson(AGENT, 7, CONV)).toBe(false);

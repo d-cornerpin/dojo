@@ -23,7 +23,7 @@ import { computeTurnAddress } from '../../agent/v2/turn-address.js';
 import type { TurnCounterparty } from '../../agent/v2/counterparty.js';
 
 const AGENT = 'primary';
-const CONTACT = '+15550100';
+const CONTACT = '+12025550100';
 let image: Buffer | null = null;
 function freshDb(): Database.Database {
   if (!image) {

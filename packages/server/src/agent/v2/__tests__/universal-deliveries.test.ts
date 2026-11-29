@@ -78,7 +78,7 @@ beforeEach(() => {
   ).run(AGENT);
   db.prepare(
     `INSERT INTO conversations (id, agent_id, channel, counterparty_id)
-     VALUES ('conv-dash', ?, 'dashboard', 'owner'), ('conv-im', ?, 'imessage', '+15550000')`,
+     VALUES ('conv-dash', ?, 'dashboard', 'owner'), ('conv-im', ?, 'imessage', '+16065550100')`,
   ).run(AGENT, AGENT);
   // PHASE-6 T1: the turn's facts are one bag now, opened by the turn.
   endTurnContext(AGENT);
@@ -94,7 +94,7 @@ beforeEach(() => {
 describe('a door inside an outbound scope writes exactly one row', () => {
   it('POSITIVE: one scope, one row, carrying the caller identity and the door outcome', async () => {
     const id = deliveryIdOf(await withOutboundAsync(
-      { agentId: AGENT, tool: 'imessage_send', channel: 'imessage', recipientId: '+15550000' },
+      { agentId: AGENT, tool: 'imessage_send', channel: 'imessage', recipientId: '+16065550100' },
       async () => recordAtDoor({ outcome: 'delivered', channel: 'imessage', detail: 'via imsg' }),
     ));
     const rows = deliveries();
@@ -105,14 +105,14 @@ describe('a door inside an outbound scope writes exactly one row', () => {
     expect(rows[0].outcome).toBe('delivered');
     expect(rows[0].agent_id).toBe(AGENT);
     expect(rows[0].turn_number).toBe(7);
-    expect(rows[0].recipient_id).toBe('+15550000');
+    expect(rows[0].recipient_id).toBe('+16065550100');
   });
 
   it('NEGATIVE CONTROL: a NESTED door call inside the same scope does not add a second row', async () => {
     // The real shape: a text with files crosses the file door, then the words go alone in the same
     // scope. Two door crossings, ONE thing the user received.
     await withOutboundAsync(
-      { agentId: AGENT, tool: 'imessage_send', channel: 'imessage', recipientId: '+15550000' },
+      { agentId: AGENT, tool: 'imessage_send', channel: 'imessage', recipientId: '+16065550100' },
       async () => {
         recordAtDoor({ outcome: 'delivered', channel: 'imessage', detail: 'file' });
         recordAtDoor({ outcome: 'delivered', channel: 'imessage', detail: 'caption' });
@@ -129,7 +129,7 @@ describe('a door inside an outbound scope writes exactly one row', () => {
     let first: ReturnType<typeof recordAtDoor> | null = null;
     let second: ReturnType<typeof recordAtDoor> | null = null;
     await withOutboundAsync(
-      { agentId: AGENT, tool: 'imessage_send', channel: 'imessage', recipientId: '+15550000' },
+      { agentId: AGENT, tool: 'imessage_send', channel: 'imessage', recipientId: '+16065550100' },
       async () => {
         first = recordAtDoor({ outcome: 'delivered', channel: 'imessage', detail: 'file' });
         second = recordAtDoor({ outcome: 'delivered', channel: 'imessage', detail: 'caption' });
@@ -164,7 +164,7 @@ describe('a door inside an outbound scope writes exactly one row', () => {
 
   it('a FAILURE anywhere in the scope wins: partial success is recorded as failed', async () => {
     await withOutboundAsync(
-      { agentId: AGENT, tool: 'imessage_send', channel: 'imessage', recipientId: '+15550000' },
+      { agentId: AGENT, tool: 'imessage_send', channel: 'imessage', recipientId: '+16065550100' },
       async () => {
         recordAtDoor({ outcome: 'delivered', channel: 'imessage', detail: 'file 1' });
         recordAtDoor({ outcome: 'failed', channel: 'imessage', detail: 'file 2 missing' });
@@ -185,7 +185,7 @@ describe('a door inside an outbound scope writes exactly one row', () => {
   });
 
   it('an UNSCOPED door crossing is still recorded — an outbound is never silently unrecorded', () => {
-    recordAtDoor({ outcome: 'delivered', channel: 'imessage', tool: 'imessage-door', recipientId: '+1555' });
+    recordAtDoor({ outcome: 'delivered', channel: 'imessage', tool: 'imessage-door', recipientId: '+12025550150' });
     const rows = deliveries();
     expect(rows).toHaveLength(1);
     expect(rows[0].agent_id).toBe(PLATFORM_SENDER);
@@ -194,7 +194,7 @@ describe('a door inside an outbound scope writes exactly one row', () => {
 
   it('the scope survives an await (async doors keep their identity)', async () => {
     await withOutboundAsync(
-      { agentId: AGENT, tool: 'sms_send', channel: 'sms', recipientId: '+15551111' },
+      { agentId: AGENT, tool: 'sms_send', channel: 'sms', recipientId: '+17075550101' },
       async () => {
         await new Promise((r) => setTimeout(r, 1));
         recordAtDoor({ outcome: 'delivered', channel: 'sms' });
@@ -203,7 +203,7 @@ describe('a door inside an outbound scope writes exactly one row', () => {
     const rows = deliveries();
     expect(rows).toHaveLength(1);
     expect(rows[0].tool).toBe('sms_send');
-    expect(rows[0].recipient_id).toBe('+15551111');
+    expect(rows[0].recipient_id).toBe('+17075550101');
   });
 });
 
@@ -399,7 +399,7 @@ describe('an answered ask reaches done on the dashboard path', () => {
 
 describe('deliveries.receipt_id is populated when a receipt exists', () => {
   it('POSITIVE: the receipt written inside the scope stamps the scope its row', async () => {
-    await withOutboundAsync({ agentId: AGENT, tool: 'sms_send', channel: 'sms', recipientId: '+1555' }, async () => {
+    await withOutboundAsync({ agentId: AGENT, tool: 'sms_send', channel: 'sms', recipientId: '+12025550150' }, async () => {
       recordAtDoor({ outcome: 'delivered', channel: 'sms' });
       noteReceiptForOutbound('receipt-abc');
     });
@@ -418,11 +418,11 @@ describe('deliveries.receipt_id is populated when a receipt exists', () => {
     // The measured defect this pins: the first live run recorded 119 deliveries and linked
     // ZERO of them, because the auto-route wrote its receipt one statement BELOW the scope.
     // Asserting through `writeToolReceipt` is what makes the ordering part of the contract.
-    const id = await withOutboundAsync({ agentId: AGENT, tool: 'imessage_send', channel: 'imessage', recipientId: '+1555' }, async () => {
+    const id = await withOutboundAsync({ agentId: AGENT, tool: 'imessage_send', channel: 'imessage', recipientId: '+12025550150' }, async () => {
       const d = deliveryIdOf(recordAtDoor({ outcome: 'delivered', channel: 'imessage' }));
       writeToolReceipt({
         agentId: AGENT, tool: 'imessage_send', tier: 3, verified: false,
-        basis: 'exit-code', recipient: '+1555', sentText: 'the roof quote is $4,200',
+        basis: 'exit-code', recipient: '+12025550150', sentText: 'the roof quote is $4,200',
       });
       return d;
     });

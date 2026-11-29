@@ -28,7 +28,7 @@ describe('a call never speaks a mood marker', () => {
   it('the voice and the call transcript get the words only', async () => {
     const s = new CallSession({
       callSid: 'CA1', streamSid: 'MZ1', direction: 'outbound',
-      fromNumber: '+15550100119', toNumber: '+15550100121', send: () => {},
+      fromNumber: '+12025550119', toNumber: '+12025550121', send: () => {},
     });
     await s.queueAgentSay('((mood: calm)) **Done.** The notes are at https://example.com/notes.');
     s.end('completed');

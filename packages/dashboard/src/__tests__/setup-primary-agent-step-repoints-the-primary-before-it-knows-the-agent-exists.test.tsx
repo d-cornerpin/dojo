@@ -24,8 +24,8 @@ import { PrimaryAgentStep } from '../pages/Setup';
 
 const run = async () => {
   render(<PrimaryAgentStep />);
-  await waitFor(() => expect(screen.getByPlaceholderText(/Atlas/)).toBeTruthy());
-  fireEvent.change(screen.getByPlaceholderText(/Atlas/), { target: { value: 'Scout' } });
+  await waitFor(() => expect(screen.getByPlaceholderText(/Your agent's name/)).toBeTruthy());
+  fireEvent.change(screen.getByPlaceholderText(/Your agent's name/), { target: { value: 'Scout' } });
   fireEvent.click(screen.getByRole('button', { name: /Configure Scout/ }));
 };
 

@@ -93,7 +93,7 @@ beforeEach(() => {
   ).run(AGENT);
   db.prepare(
     `INSERT INTO conversations (id, agent_id, channel, counterparty_id)
-     VALUES ('conv-1', ?, 'dashboard', 'owner'), ('conv-2', ?, 'imessage', '+15550000')`,
+     VALUES ('conv-1', ?, 'dashboard', 'owner'), ('conv-2', ?, 'imessage', '+16065550100')`,
   ).run(AGENT, AGENT);
   // A stand-in delivery for the close tests.
   // PHASE-2 T5: its turn_number moved 4 -> 1. It used to say "turn 4 delivered into conv-1",
@@ -175,7 +175,7 @@ describe('an inbound owner message creates work(kind=ask, state=open)', () => {
     insertMessage(ownerInbound({ id: 'm-a', content: 'first thing' }) as never);
     insertMessage(ownerInbound({ id: 'm-b', content: 'second thing' }) as never);
     insertMessage(ownerInbound({ id: 'm-c', conversationId: 'conv-2', channel: 'imessage',
-      senderId: '+15550000', content: 'from the phone',
+      senderId: '+16065550100', content: 'from the phone',
       inboundMeta: JSON.stringify({ channel: 'imessage', relation: 'owner' }) }) as never);
     const waiting = getWaitingHumanConversations(AGENT);
     // Two conversations; the dashboard one is oldest so it is head of the queue, and its

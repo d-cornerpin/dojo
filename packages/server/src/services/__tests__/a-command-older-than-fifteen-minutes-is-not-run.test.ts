@@ -11,7 +11,7 @@ import { getDb } from '../../db/connection.js';
 import { getPrimaryAgentId } from '../../config/platform.js';
 import { processInboundIMessage } from '../imessage-bridge.js';
 
-const OWNER = '+15550100198';
+const OWNER = '+12025550198';
 const OLD = 'Dojo: That command was sent more than 15 minutes ago, so it was not run. Send it again to run it.';
 const MINUTE = 60_000;
 const text = (cleanedText: string, sentAtMs?: number) =>

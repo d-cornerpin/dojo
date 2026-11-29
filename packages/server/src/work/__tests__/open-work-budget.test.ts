@@ -119,8 +119,8 @@ beforeEach(() => {
   seedConversation('conv-email-1', 'email', 'notifications@example.com');
   seedConversation('conv-email-2', 'email', 'notifications@example.com');
   seedConversation('conv-imsg-1', 'imessage', 'behav-mt-bms70kfw2e8');
-  seedConversation('conv-imsg-2', 'imessage', '+15550100126');
-  seedConversation('conv-imsg-3', 'imessage', '+15550100127');
+  seedConversation('conv-imsg-2', 'imessage', '+12025550126');
+  seedConversation('conv-imsg-3', 'imessage', '+12025550127');
   for (const [id, conv, at, title] of OTHER_ROWS) seedRow(id, 'ask', conv, shift(at), title);
   seedCurrentBaseline();
 });

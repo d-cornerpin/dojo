@@ -61,7 +61,7 @@ import { CallSession } from '../call-session.js';
 
 const build = (): CallSession => new CallSession({
   callSid: 'CA888', streamSid: 'MZ8', direction: 'inbound',
-  fromNumber: '+15550100119', toNumber: '+15550100121', send: () => {},
+  fromNumber: '+12025550119', toNumber: '+12025550121', send: () => {},
 });
 const utter = (s: CallSession): Promise<void> =>
   (s as unknown as { handleUtterance(p: Float32Array): Promise<void> }).handleUtterance(new Float32Array(1600));

@@ -10,8 +10,8 @@ describe('memory low needs three bad cycles and recovered three good', () => {
     const send = (_to: string, text: string) => { sent.push(text); return true; };
     const check = (bad: boolean) => {
       const level = readLevel(runs, 'memory_low', bad);
-      if (level === 'low') sendAlert(state, 'memory_low', '+15550100', 'low', send, 1_000);
-      if (level === 'ok') sendRecovery(state, 'memory_low', '+15550100', 'recovered', send);
+      if (level === 'low') sendAlert(state, 'memory_low', '+12025550100', 'low', send, 1_000);
+      if (level === 'ok') sendRecovery(state, 'memory_low', '+12025550100', 'recovered', send);
       return level;
     };
 

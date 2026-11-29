@@ -35,7 +35,7 @@ describe('the owner decides by button or by his own words', () => {
     ['an agent\'s own reply', { role: 'assistant', inbound_meta: null }],
     ['a row the engine wrote (no channel)', { channel: null, inbound_meta: null, lane: 'events' }],
     ['an A2A message from another agent', { source_agent_id: 'some-agent', lane: 'a2a', inbound_meta: null }],
-    ['a contact who is not the owner', { channel: 'imessage', inbound_meta: JSON.stringify({ channel: 'imessage', sender: '+15550100', authorized: true }) }],
+    ['a contact who is not the owner', { channel: 'imessage', inbound_meta: JSON.stringify({ channel: 'imessage', sender: '+12025550100', authorized: true }) }],
     ['the owner\'s own message from before he was asked', { at: -120_000 }],
     ['the owner\'s words to another agent', { agent: OTHER }],
   ] as const) {

@@ -20,7 +20,7 @@ import { runTerminalText } from '../../post-call-classify/terminal-text.js';
 import { START_ACK_ORIGIN_INTENT } from '../../../../../memory/origin-intents.js';
 
 const person = (channel: string, senderIsAgent = false): TurnCounterparty => ({
-  kind: 'user', name: 'Owner Example', relation: 'owner', channel, senderId: channel === 'dashboard' ? null : '+15550100112', threadId: null, senderIsAgent,
+  kind: 'user', name: 'Owner Example', relation: 'owner', channel, senderId: channel === 'dashboard' ? null : '+12025550112', threadId: null, senderIsAgent,
 } as TurnCounterparty);
 
 /** The first call of a turn; true when it asked for a start line. */

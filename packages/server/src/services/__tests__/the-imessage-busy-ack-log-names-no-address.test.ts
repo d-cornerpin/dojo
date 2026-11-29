@@ -24,8 +24,8 @@ import { getDb } from '../../db/connection.js';
 import { activeRuns, agentStartTimes } from '../../agent/shared-state.js';
 import { maybeSendBusyAck } from '../imessage-bridge.js';
 
-const OWNER = '+15550100198';
-const FRIEND = '+15550100777';
+const OWNER = '+12025550198';
+const FRIEND = '+12025550101';
 const AGENT = randomUUID();
 const busyAckLine = (): string => logged.filter((l) => l.startsWith('Busy-ack sent')).at(-1) ?? '';
 

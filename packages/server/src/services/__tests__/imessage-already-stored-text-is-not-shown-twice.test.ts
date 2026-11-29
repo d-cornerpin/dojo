@@ -28,7 +28,7 @@ import { runMigrations } from '../../db/migrations.js';
 import { getDb } from '../../db/connection.js';
 import { processInboundIMessage } from '../imessage-bridge.js';
 
-const SENDER = '+15550100198';
+const SENDER = '+12025550198';
 const storedRows = (guid: string): number =>
   (getDb().prepare('SELECT COUNT(*) AS n FROM messages WHERE external_message_id = ?').get(guid) as { n: number }).n;
 const cursor = (): string | undefined =>

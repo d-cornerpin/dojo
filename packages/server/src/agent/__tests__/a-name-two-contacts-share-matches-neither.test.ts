@@ -18,16 +18,16 @@ beforeEach(() => {
     CREATE TABLE config (key TEXT PRIMARY KEY, value TEXT);
   `);
   const add = db.prepare('INSERT INTO contacts (id, display_name, preferred_name, phones) VALUES (?, ?, ?, ?)');
-  add.run('c1', 'Tutor One', 'Tutor', '["+1 555 010 0001"]');
-  add.run('c2', 'Tutor Two', 'Tutor', '["+1 555 010 0002"]');
-  add.run('c3', 'Surveyor Example', 'Surveyor', '["+1 555 010 0003"]');
+  add.run('c1', 'Tutor One', 'Tutor', '["+1 404 555 0100"]');
+  add.run('c2', 'Tutor Two', 'Tutor', '["+1 909 555 0100"]');
+  add.run('c3', 'Surveyor Example', 'Surveyor', '["+1 303 555 0101"]');
   mockDb.current = db;
 });
 
 describe('a name two contacts share', () => {
   it('matches neither contact', () => {
-    expect(recipientIdsMatch('Tutor', '+15550100001')).toBe(false);
-    expect(recipientIdsMatch('Tutor', '+15550100002')).toBe(false);
+    expect(recipientIdsMatch('Tutor', '+14045550100')).toBe(false);
+    expect(recipientIdsMatch('Tutor', '+19095550100')).toBe(false);
   });
 
   it('resolves to no identity', () => {
@@ -35,8 +35,8 @@ describe('a name two contacts share', () => {
   });
 
   it('leaves a name one contact has, and every address, matching as before', () => {
-    expect(recipientIdsMatch('Surveyor', '+15550100003')).toBe(true);
-    expect(recipientIdsMatch('Tutor One', '+1 (555) 010-0001')).toBe(true);
-    expect(recipientIdsMatch('+1 555 010 0002', '5550100002')).toBe(true);
+    expect(recipientIdsMatch('Surveyor', '+13035550101')).toBe(true);
+    expect(recipientIdsMatch('Tutor One', '+1 (404) 555-0100')).toBe(true);
+    expect(recipientIdsMatch('+1 909 555 0100', '9095550100')).toBe(true);
   });
 });

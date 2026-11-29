@@ -12,8 +12,8 @@ describe('each watchdog alert kind texts once per cooldown', () => {
   it('each kind in the set claims one text, then waits out its cooldown', () => {
     const state = emptyState();
     for (const kind of KINDS) {
-      expect(claimAlert(state, kind, '+15550100', 1_000), kind).toBe(true);
-      expect(claimAlert(state, kind, '+15550100', 2_000), kind).toBe(false);
+      expect(claimAlert(state, kind, '+12025550100', 1_000), kind).toBe(true);
+      expect(claimAlert(state, kind, '+12025550100', 2_000), kind).toBe(false);
     }
     expect(Object.keys(state.alertState).sort()).toEqual([...KINDS].sort());
   });

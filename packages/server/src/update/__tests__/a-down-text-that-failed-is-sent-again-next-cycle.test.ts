@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { emptyState, sendAlert, sendRecovery, tellBack, SEND_TRIES } from '../../../../../watchdog/src/alert-ledger.js';
 
-const OWNER = '+15550100';
+const OWNER = '+12025550100';
 
 describe('a down text that failed is sent again next cycle', () => {
   it('a failed send leaves the alert unclaimed, and the next check sends it', () => {

@@ -16,7 +16,7 @@ import { getDb } from '../../db/connection.js';
 import { homeDir } from '../../home.js';
 import { sendIMessageWithAttachments } from '../imessage-bridge.js';
 
-const OWNER = '+15550100198';
+const OWNER = '+12025550198';
 let file = '';
 
 beforeAll(() => {

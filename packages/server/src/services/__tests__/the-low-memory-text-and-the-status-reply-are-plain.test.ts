@@ -19,7 +19,7 @@ import { getDb } from '../../db/connection.js';
 import { noteCriticalMemory } from '../memory-low-notice.js';
 import { handleIMCommand } from '../imessage-commands.js';
 
-const OWNER = '+15550100198';
+const OWNER = '+12025550198';
 
 beforeAll(() => {
   runMigrations();

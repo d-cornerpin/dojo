@@ -88,7 +88,7 @@ describe('the media tool results say the agent\'s words are what the person gets
     expect(r.content).not.toMatch(COACHES_SILENCE);
   });
   it('image_create over iMessage', async () => {
-    hoisted.recipient = '+15550100';
+    hoisted.recipient = '+12025550100';
     const r = await mediaHandlers.image_create({ agentId: 'a1', name: 'image_create', args: { description: 'a fake cat' }, callId: 'c', toolCall: {} as never });
     expect(r.content).toContain('write that line in this turn');
     expect(r.content).toContain('check the dashboard');

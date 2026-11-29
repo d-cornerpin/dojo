@@ -19,7 +19,7 @@ import { routeTerminalReply } from '../route-reply.js';
 import { computeTurnAddress } from '../../../turn-address.js';
 import type { TurnCounterparty } from '../../../counterparty.js';
 
-const contact: TurnCounterparty = { kind: 'user', name: 'Patron Example', relation: 'known_contact', channel: 'imessage', senderId: '+15550100', threadId: null, senderIsAgent: false };
+const contact: TurnCounterparty = { kind: 'user', name: 'Patron Example', relation: 'known_contact', channel: 'imessage', senderId: '+12025550100', threadId: null, senderIsAgent: false };
 const owner: TurnCounterparty = { kind: 'user', name: 'Owner Example', relation: 'owner', channel: 'dashboard', senderId: null, threadId: null, senderIsAgent: false };
 
 function addressFor(cp: TurnCounterparty, inbound: 'imessage' | 'dashboard' | null, primary = true) {

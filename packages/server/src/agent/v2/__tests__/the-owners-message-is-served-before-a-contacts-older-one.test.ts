@@ -37,20 +37,20 @@ afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 
 describe('the waiting people come back in one order', () => {
   it("the owner's message comes before a contact's older one", () => {
-    contactAsks('are we still on for Saturday?', '+15550100111');
+    contactAsks('are we still on for Saturday?', '+12025550111');
     ownerAsks('book the dentist for next week');
     expect(order()).toEqual(['book the dentist for next week', 'are we still on for Saturday?']);
   });
 
   it('a message never served comes before an older one that was handed back', () => {
-    servedAndHandedBack(contactAsks('send me the quote', '+15550100111'));
-    contactAsks('what time is the call?', '+15550100117');
+    servedAndHandedBack(contactAsks('send me the quote', '+12025550111'));
+    contactAsks('what time is the call?', '+12025550117');
     expect(order()).toEqual(['what time is the call?', 'send me the quote']);
   });
 
   it("the owner's handed-back message still comes before a contact's newer one", () => {
     servedAndHandedBack(ownerAsks('compare the three quotes'));
-    contactAsks('can you call me back?', '+15550100111');
+    contactAsks('can you call me back?', '+12025550111');
     expect(order()).toEqual(['compare the three quotes', 'can you call me back?']);
   });
 });

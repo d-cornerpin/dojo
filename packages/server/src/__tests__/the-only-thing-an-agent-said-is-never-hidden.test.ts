@@ -375,7 +375,7 @@ describe('R4 — what KEEPS the 45 correctly-demoted scheduler notes demoted', (
   });
 
   it('a routed-channel person is a person: the key is non-empty, not the literal "owner"', () => {
-    const rows = [person('you good now?', 'imessage:+15550100112'), plainNote('Yes — all sent.')];
+    const rows = [person('you good now?', 'imessage:+12025550112'), plainNote('Yes — all sent.')];
     expect(askedByAPerson(rows, 1)).toBe(true);
     expect(workingNoteVerdict(rows, 1)).toBe('answer');
   });

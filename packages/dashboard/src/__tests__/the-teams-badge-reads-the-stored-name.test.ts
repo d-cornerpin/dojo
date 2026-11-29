@@ -17,7 +17,7 @@ describe('K33 — the Teams badge reads the stored name', () => {
   it('an older row, another channel, or an unreadable record keeps the parsed label', () => {
     const old = parseInboundChannel('[SOURCE: TEAMS MESSAGE FROM A colleague (c@example.test)] hi')!;
     expect(inboundSenderName(null, old.sender)).toBe('A colleague');
-    expect(inboundSenderName(JSON.stringify({ channel: 'imessage', sender: '+15550100300' }), 'A contact')).toBe('A contact');
+    expect(inboundSenderName(JSON.stringify({ channel: 'imessage', sender: '+14045550101' }), 'A contact')).toBe('A contact');
     expect(inboundSenderName('{not json', 'A contact')).toBe('A contact');
   });
 });

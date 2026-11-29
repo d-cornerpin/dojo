@@ -39,8 +39,8 @@ beforeEach(() => {
 
 describe('resolveOrCreateConversation (P5)', () => {
   it('same identity resolves to the same conversation', () => {
-    const a = resolveOrCreateConversation('agent-1', { channel: 'imessage', provider: 'imessage', counterpartyId: '+15550100111' });
-    const b = resolveOrCreateConversation('agent-1', { channel: 'imessage', provider: 'imessage', counterpartyId: '+15550100111' });
+    const a = resolveOrCreateConversation('agent-1', { channel: 'imessage', provider: 'imessage', counterpartyId: '+12025550111' });
+    const b = resolveOrCreateConversation('agent-1', { channel: 'imessage', provider: 'imessage', counterpartyId: '+12025550111' });
     expect(a).toBeTruthy();
     expect(b).toBe(a);
   });

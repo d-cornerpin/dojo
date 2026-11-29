@@ -98,13 +98,13 @@ async function call() {
 
 describe('image_create failure', () => {
   it('tells the agent, naming the error and the iMessage requester, and texts nobody itself', async () => {
-    hoisted.recipient = '+15550100';
+    hoisted.recipient = '+12025550100';
     await call();
     await vi.waitFor(() => expect(vi.mocked(tellAgentAndWake)).toHaveBeenCalledTimes(1));
     const n = vi.mocked(tellAgentAndWake).mock.calls[0][0];
     expect(n.agentId).toBe('a1');   // the agent is woken so it tells the person now
     expect(n.brief).toContain('provider said no');
-    expect(n.brief).toContain('+15550100');
+    expect(n.brief).toContain('+12025550100');
     expect(n.brief).toMatch(/does NOT reach them/);   // R4: the woken turn is told how to reach the requester
     expect(n.brief).toContain('imessage_send');
     expect(sendSpy).not.toHaveBeenCalled();

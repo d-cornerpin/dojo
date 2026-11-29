@@ -23,12 +23,12 @@ describe('the main agent is the main agent from its first setup step', () => {
   it('has the full reach after the provisioning request alone, and keeps it after the later save', async () => {
     const res = await setupDepsRouter.request('/provision-agent', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ id: 'atlas', name: 'Atlas', classification: 'sensei', primary: true }),
+      body: JSON.stringify({ id: 'steward', name: 'Steward', classification: 'sensei', primary: true }),
     });
     expect(res.status).toBe(200);
-    expect(getAgentPermissions('atlas')).toEqual(PRIMARY_AGENT_PERMISSIONS);
-    setPlatformConfig('primary_agent_id', 'atlas');
-    expect(getAgentPermissions('atlas')).toEqual(PRIMARY_AGENT_PERMISSIONS);
+    expect(getAgentPermissions('steward')).toEqual(PRIMARY_AGENT_PERMISSIONS);
+    setPlatformConfig('primary_agent_id', 'steward');
+    expect(getAgentPermissions('steward')).toEqual(PRIMARY_AGENT_PERMISSIONS);
   });
 
   it('an agent provisioned without the main-agent flag is not made the main agent', async () => {

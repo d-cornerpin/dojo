@@ -37,7 +37,7 @@ beforeEach(() => {
   const db = mockDb.current;
   db.prepare(`INSERT INTO agents (id, name, status, created_at) VALUES (?, 'A', 'idle', datetime('now'))`).run(A);
   db.prepare(`INSERT INTO conversations (id, agent_id, channel, counterparty_id, created_at) VALUES (?, ?, 'dashboard', 'owner', datetime('now'))`).run(C, A);
-  db.prepare(`INSERT INTO conversations (id, agent_id, channel, counterparty_id, created_at) VALUES (?, ?, 'imessage', '+15550100', datetime('now'))`).run(OTHER, A);
+  db.prepare(`INSERT INTO conversations (id, agent_id, channel, counterparty_id, created_at) VALUES (?, ?, 'imessage', '+12025550100', datetime('now'))`).run(OTHER, A);
   const own = (id: string, content: string, subjectKind: 'conv' | 'legacy' | 'delivered' | 'background', conv: string | null, turnNumber?: number) =>
     insertMessage({ id, agentId: A, role: 'assistant', content, conversationId: conv, subjectKind, turnNumber: turnNumber ?? null });
   insertMessage({ id: 'ask', agentId: A, role: 'user', content: 'What is going on?', channel: 'dashboard', senderId: 'owner', conversationId: C });

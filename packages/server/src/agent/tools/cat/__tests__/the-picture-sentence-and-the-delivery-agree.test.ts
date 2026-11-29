@@ -26,7 +26,7 @@ import { insertMessage } from '../../../../memory/message-store.js';
 import { iMessageAddressOf } from '../../../../services/media-delivery.js';
 import { mediaHandlers } from '../media.js';
 
-const PERSON = '+15550100100';
+const PERSON = '+16065550101';
 /** The picture tool's words for a turn serving `request`, with the turn's own address on iMessage. */
 async function toolSays(request: string): Promise<string> {
   hoisted.bag = { root: { kind: 'ask', id: request, sourceMessageId: request }, conversationId: null,

@@ -253,7 +253,7 @@ describe('#19: the reaper reaches a join whose parent has already closed', () =>
   it('C22: a notice to a request that came by iMessage is queued for its sender, and the agent is told it is on its way, not that it arrived', async () => {
     seedClosedParentJoin('m-fb');
     mockDb.current!.prepare(`UPDATE messages SET inbound_meta = ? WHERE id = 'm-fb'`)
-      .run(JSON.stringify({ channel: 'imessage', sender: '+15550100' }));
+      .run(JSON.stringify({ channel: 'imessage', sender: '+12025550100' }));
     await sweep();
     const told = agentToldRows();
     expect(told).toHaveLength(1);
@@ -264,7 +264,7 @@ describe('#19: the reaper reaches a join whose parent has already closed', () =>
     const queued = mockDb.current!.prepare(
       `SELECT outcome, json_extract(payload_json, '$.address.to') AS "to" FROM deliveries WHERE tool = 'a2a-join-failed'`,
     ).all();
-    expect(queued).toEqual([{ outcome: 'pending', to: '+15550100' }]);
+    expect(queued).toEqual([{ outcome: 'pending', to: '+12025550100' }]);
     expect(ownerFacing().filter((m) => /^Dojo: /.test(m.content)), 'the labelled copy is on the dashboard too').toHaveLength(1);
   });
 

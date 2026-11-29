@@ -56,8 +56,8 @@ async function makeSession(callSid: string): Promise<CallSession> {
     callSid,
     streamSid: 'MZ1',
     direction: 'inbound',
-    fromNumber: '+15550100119',
-    toNumber: '+15550100121',
+    fromNumber: '+12025550119',
+    toNumber: '+12025550121',
     send: () => {},
   });
   sessions.push(s);

@@ -13,9 +13,9 @@ import { runMigrations } from '../../db/migrations.js';
 import { getDb } from '../../db/connection.js';
 import { sendSms, placeCall } from '../client.js';
 
-const OWNER = '+15550100198';
-const FRIEND = '+15550100777';
-const DOJO_NUMBER = '+15550100001';
+const OWNER = '+12025550198';
+const FRIEND = '+12025550101';
+const DOJO_NUMBER = '+14045550100';
 
 beforeAll(() => {
   runMigrations();

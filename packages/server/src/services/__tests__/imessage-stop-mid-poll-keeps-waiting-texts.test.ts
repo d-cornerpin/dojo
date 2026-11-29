@@ -28,7 +28,7 @@ import { getDb } from '../../db/connection.js';
 import { homeDir } from '../../home.js';
 import { startIMBridge, stopIMBridge, isIMBridgeRunning } from '../imessage-bridge.js';
 
-const SENDER = '+15550100198';
+const SENDER = '+12025550198';
 const chatPath = path.join(homeDir(), 'Library', 'Messages', 'chat.db');
 const cursor = (): string | undefined =>
   (getDb().prepare("SELECT value FROM config WHERE key = 'imessage_last_rowid'").get() as { value: string } | undefined)?.value;

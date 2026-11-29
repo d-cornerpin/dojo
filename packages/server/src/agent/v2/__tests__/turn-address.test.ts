@@ -6,7 +6,7 @@ import {
 
 const contact: TurnCounterparty = {
   kind: 'user', name: 'Patron Example', relation: 'known_contact', channel: 'imessage',
-  senderId: '+15550100', threadId: null, senderIsAgent: false,
+  senderId: '+12025550100', threadId: null, senderIsAgent: false,
 };
 const owner: TurnCounterparty = {
   kind: 'user', name: 'Owner Example', relation: 'owner', channel: 'dashboard',

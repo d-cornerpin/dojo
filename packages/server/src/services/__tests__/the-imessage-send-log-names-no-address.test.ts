@@ -16,8 +16,8 @@ import { getDb } from '../../db/connection.js';
 import { sendIMessage } from '../imessage-bridge.js';
 import { plantImsg } from './imsg-stand-in.js';
 
-const OWNER = '+15550100198';
-const FRIEND = '+15550100777';
+const OWNER = '+12025550198';
+const FRIEND = '+12025550101';
 const SCRATCH = fs.mkdtempSync(path.join(os.tmpdir(), 'imessage-log-'));
 
 beforeAll(() => {

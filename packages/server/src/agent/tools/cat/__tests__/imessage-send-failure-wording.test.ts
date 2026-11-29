@@ -67,13 +67,13 @@ beforeEach(() => {
   ).run(AGENT);
   db().prepare(
     "INSERT OR REPLACE INTO config (key, value) VALUES ('imessage_approved_senders', ?)",
-  ).run(JSON.stringify([{ name: 'Householder', address: '+15550200', is_primary: true }]));
+  ).run(JSON.stringify([{ name: 'Householder', address: '+17075550100', is_primary: true }]));
   reloadApprovedSenders();
 });
 
 describe('the imessage send-failure door', () => {
   const send = () => commsHandlers['imessage_send']!(
-    { agentId: AGENT, args: { recipient: '+15550200', message: 'hi' } } as never,
+    { agentId: AGENT, args: { recipient: '+17075550100', message: 'hi' } } as never,
   );
 
   it('is an error when nothing went out', async () => {

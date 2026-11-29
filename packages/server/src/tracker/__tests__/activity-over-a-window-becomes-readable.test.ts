@@ -158,7 +158,7 @@ describe('T60 RED — the door the S4 turn needed did not exist', () => {
       openedAt: base, closedAt: base + 1000 });
     seedWork({ id: 'cmt-2', kind: 'commitment', state: 'abandoned', title: 'send the other summary',
       openedAt: base, closedAt: base + 1000 });
-    seedWork({ id: 'proj-1', kind: 'project', state: 'done', title: 'Leavenworth dog trip day plan',
+    seedWork({ id: 'proj-1', kind: 'project', state: 'done', title: 'Mountain town dog trip day plan',
       openedAt: base, closedAt: base + 1000 });
     // The three the list door shows, opened yesterday and still open.
     const yesterday = localMidnightMs() - 3_600_000;

@@ -16,7 +16,7 @@ describe('formatForPlainTextChannel — asterisks inside words survive', () => {
   });
 
   it('star codes keep their stars', () => {
-    expect(f('Call *67*5551234#')).toBe('Call *67*5551234#');
+    expect(f('Call *67*5550123#')).toBe('Call *67*5550123#');
   });
 
   it('bare products without spaces are left alone', () => {

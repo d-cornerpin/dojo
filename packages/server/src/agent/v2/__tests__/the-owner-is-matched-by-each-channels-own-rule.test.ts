@@ -14,7 +14,7 @@ import { openTurnContext, endTurnContext } from '../../turn-context.js';
 import type { TurnCounterparty } from '../counterparty.js';
 
 const owner: TurnCounterparty = { kind: 'user', name: 'Owner Example', relation: 'owner', channel: 'dashboard', senderId: null, threadId: null, senderIsAgent: false };
-const contact: TurnCounterparty = { kind: 'user', name: 'Patron Example', relation: 'known_contact', channel: 'imessage', senderId: '+15550100', threadId: null, senderIsAgent: false };
+const contact: TurnCounterparty = { kind: 'user', name: 'Patron Example', relation: 'known_contact', channel: 'imessage', senderId: '+12025550100', threadId: null, senderIsAgent: false };
 const mk = (cp: TurnCounterparty, inbound: 'imessage' | 'dashboard' | null) =>
   computeTurnAddress({ autoRoutes: true, counterparty: cp, isEngineTurn: false, isNotificationTurn: false, inboundChannel: inbound, inboundContext: null });
 
@@ -34,9 +34,9 @@ describe('R2: the owner is matched by the channel\'s own owner rule', () => {
     expect(recipientNoteFor('primary', 'gmail_send', { to: 'someone@else.test' })).toMatch(/not the person/);
   });
   it('texting the owner\'s number by SMS or iMessage is the same', () => {
-    ownerNumbers.add('+15550199');
+    ownerNumbers.add('+12025550199');
     ownerTurn();
-    for (const [tool, args] of [['sms_send', { to: '+15550199', body: 'x' }], ['imessage_send', { recipient: '+15550199', message: 'x' }]] as const) {
+    for (const [tool, args] of [['sms_send', { to: '+12025550199', body: 'x' }], ['imessage_send', { recipient: '+12025550199', message: 'x' }]] as const) {
       expect(recipientNoteFor('primary', tool, args as Record<string, unknown>), tool).toContain('This is the person this turn is talking to.');
     }
   });

@@ -47,13 +47,13 @@ function inputs(over: Partial<CounterpartyAndRecordInputs>): CounterpartyAndReco
 
 const contactRow = {
   rowid: 1, lane: 'owner', channel: 'imessage', content: 'hi',
-  inbound_meta: JSON.stringify({ channel: 'imessage', relation: 'known_contact', sender: '+15550100', senderName: 'Patron Example', authorized: true }),
+  inbound_meta: JSON.stringify({ channel: 'imessage', relation: 'known_contact', sender: '+12025550100', senderName: 'Patron Example', authorized: true }),
 } as unknown as CounterpartyAndRecordInputs['triggerRow'];
 
 describe('preflight stores one address for the turn', () => {
   it('a contact\'s iMessage turn: the address names the contact and iMessage, and the state is seeded from it', async () => {
     await runCounterpartyAndRecord(turnCtx, pctx, sc, inputs({ triggerRow: contactRow, inboundChannel: 'imessage' }));
-    expect(turnCtx.address?.name).toBe('+15550100'); // a contact with no saved name is named by their address
+    expect(turnCtx.address?.name).toBe('+12025550100'); // a contact with no saved name is named by their address
     expect(turnCtx.address?.deliveryChannel).toBe('imessage');
     expect(turnCtx.address?.kind).toBe('person');
     expect(turnCtx.state?.inboundChannel).toBe('imessage');
@@ -66,7 +66,7 @@ describe('preflight stores one address for the turn', () => {
       isHumanContinuation: true, jobRow: contactRow, lastUserMessageContent: null as never,
       triggerRow: null, inboundChannel: 'teams', inboundContext: { chatId: 'chat-1' },
     }));
-    expect(next.address?.name).toBe('+15550100');
+    expect(next.address?.name).toBe('+12025550100');
     expect(next.address?.deliveryChannel).toBe('teams');
     expect(next.address?.inboundContext).toEqual({ chatId: 'chat-1' });
     expect(next.state?.inboundChannel).toBe('teams');

@@ -8,9 +8,9 @@ import { vi } from 'vitest';
 import type { InboundMeta } from '@dojo/shared';
 
 export const AGENT = 'agent-main';
-export const OWNER = '+15550199';
-export const PERSON = '+15550100';
-export const OTHER = '+15550111';
+export const OWNER = '+12025550199';
+export const PERSON = '+12025550100';
+export const OTHER = '+13035550111';
 export const T0 = 1_900_000_000_000;
 
 const state: { db: Database.Database | null } = { db: null };

@@ -3,7 +3,7 @@
 // RECORDS.
 //
 // ── THE INCIDENT (round-13 S1, catalog §8.1–8.6) ──
-// A fresh owner ask — "how much elevation gain is Mount Si, and do I need a Discover Pass"
+// A fresh owner ask — "how much elevation gain is Mount Example, and do I need a park pass"
 // — answered in 5.2 seconds with ZERO tool calls. Seven factual specifics went out
 // (elevation, two distances, a pass requirement, a land manager, $30/year, $10/day). The
 // recorder then asked whether a source existed anywhere on the box: `messages`, `summaries`,
@@ -29,14 +29,14 @@
 // "the lane reached the model" is very nearly a constant.
 //
 // Driven at HEAD on the dev box (W47, 2026-08-17, receipts on for the drive):
-//   · t4992 "what year did the Alaskan Way Viaduct come down…" — user turn, exit `answered`,
+//   · t4992 "what year did the old harbor bridge come down…" — user turn, exit `answered`,
 //     `effectful_calls` 0, fresh owner ask claimed by that very turn → 0 marker rows.
-//   · t4993 "how tall is the Space Needle…" — same shape, same nothing.
+//   · t4993 "how tall is the city tower…" — same shape, same nothing.
 //   · both iterations of both turns carried `msg.relevant-memory`, ADMITTED, 725 tokens, and
 //     in `full` mode its body was: three of the agent's OWN previously-answered questions
 //     (from the answer stamps) plus four vault notes — an airport parking spot, a gym locker
 //     code, a remembered phrase, a website-hosting decision — and the obligations snapshot.
-//     Not one line of it could be the source of the Space Needle's height, and the engine may
+//     Not one line of it could be the source of the city tower's height, and the engine may
 //     not read prose to say so.
 //
 // So the clause measured THE ENGINE'S act and vetoed on it as though it were THE AGENT'S.
@@ -142,7 +142,7 @@ function seedAsk(opts: { claimedByTurn?: number | null; requester?: string; kind
     `INSERT INTO work (id, kind, agent_id, requester, root_kind, root_id, state, intent,
                        wakes, closes_thread, title, claimed_by_turn, opened_at, updated_at)
      VALUES (?, ?, ?, ?, 'ask', 'm-s1', 'claimed', 'ask', 1, 0,
-             'Mount Si elevation gain and Discover Pass', NULL, ?, ?)`,
+             'Mount Example elevation gain and park pass', NULL, ?, ?)`,
   ).run(ASK, opts.kind ?? 'ask', AGENT, opts.requester ?? 'owner', Date.now() - 6_000, Date.now());
   if (claimTurn !== null) {
     db.prepare(
@@ -182,7 +182,7 @@ beforeEach(() => {
   ).run(AGENT, TURN, CONV);
   db.prepare(
     `INSERT INTO messages (id, agent_id, role, content, lane, conversation_id, turn_number)
-     VALUES ('answer-1', ?, 'assistant', 'Mount Si gains about 3,150 feet…', 'owner', ?, ?)`,
+     VALUES ('answer-1', ?, 'assistant', 'Mount Example gains about 3,150 feet…', 'owner', ?, ?)`,
   ).run(AGENT, CONV, TURN);
 });
 

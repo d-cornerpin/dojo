@@ -9,8 +9,8 @@ import { getDb } from '../../db/connection.js';
 import { getPrimaryAgentId } from '../../config/platform.js';
 import { handleIMCommand } from '../imessage-commands.js';
 
-const OWNER = '+15550100198';
-const GUEST = '+15550100199';
+const OWNER = '+12025550198';
+const GUEST = '+13035550199';
 
 beforeAll(() => {
   runMigrations();

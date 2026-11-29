@@ -115,7 +115,7 @@ describe('2 — the text the agent authored is kept, whichever tool it was writt
   const authored: Array<[string, Record<string, unknown>, string]> = [
     ['a file write', { path: '/work/out/plan.md', content: 'PLAN-BODY step one then step two' }, 'PLAN-BODY step one then step two'],
     ['a message to another agent', { agent: 'agent-x', intent: 'handoff', payload: 'PAYLOAD-BODY please re-check page 9' }, 'PAYLOAD-BODY please re-check page 9'],
-    ['a text message', { recipient: '+15550100', message: 'MESSAGE-BODY running late' }, 'MESSAGE-BODY running late'],
+    ['a text message', { recipient: '+12025550100', message: 'MESSAGE-BODY running late' }, 'MESSAGE-BODY running late'],
     ['a status change with a reason', { task_id: 't', status: 'blocked', notes: 'NOTES-BODY waiting on the supplier answer' }, 'NOTES-BODY waiting on the supplier answer'],
     ['an opened task with a description', { title: 'audit', description: 'DESCRIPTION-BODY check every line total' }, 'DESCRIPTION-BODY check every line total'],
   ];

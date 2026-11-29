@@ -11,7 +11,7 @@ const runner = await import('../../runner.js');
 export async function closeRunsThatDelivered(): Promise<void> { await runner.closeRunsThatDelivered(); await vi.dynamicImportSettled(); }
 export const { db, call, at, MAIN, openBox, closeBox, checkScheduledTasks } = box;
 
-export const OWNER_PHONE = '+15550100119';
+export const OWNER_PHONE = '+12025550119';
 export type Root = { kind: 'occurrence' | 'engine' | 'ask'; id: string } | null;
 let n = 0;
 const sqlNow = (): string => new Date().toISOString().replace('T', ' ').slice(0, 19);
