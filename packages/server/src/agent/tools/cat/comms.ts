@@ -535,24 +535,18 @@ export const commsHandlers: ToolHandlerMap = {
     const recipientLabel = recipientRecord
       ? `${recipientRecord.name} (${recipientRecord.address})`
       : recipient;
-    // "0/N attachment(s)" reads as a successful send, so say plainly when files did not
-    // go; mirror case, files sent but text lost, must not read as a clean whole-message send.
-    const wordsLost = message.trim() !== '' && result.textSent === false && result.sentFiles.length > 0;
+    // "0/N attachment(s)" reads as a successful send, so say plainly when files did not go.
     const failedNote = result.failedFiles.length > 0 ? ` (failed: ${result.failedFiles.join(', ')}${result.fileWhy ? ` - ${result.fileWhy}` : ''})` : '';
-    const wordsNote = wordsLost ? ' - the file(s) went out but your message text did NOT arrive. Tell the recipient or send the words again' : '';
     const attachSummary = attachmentPaths.length === 0 ? ''
       : result.sentFiles.length === 0
         ? ` as text only - NONE of the ${attachmentPaths.length} attachment(s) went out${failedNote}. Tell the recipient the files did not arrive, or send a link instead`
-        : ` with ${result.sentFiles.length}/${attachmentPaths.length} attachment(s)${failedNote}${wordsNote}`;
+        : ` with ${result.sentFiles.length}/${attachmentPaths.length} attachment(s)${failedNote}`;
     // Audit captures the sharing context (level, reply vs switch) for later review.
     const auditDetailParts: string[] = [
       `Sent ${message.length} chars`,
     ];
     if (attachmentPaths.length > 0) {
       auditDetailParts.push(`+ ${result.sentFiles.length}/${attachmentPaths.length} attachments`);
-    }
-    if (wordsLost) {
-      auditDetailParts.push('words not delivered');
     }
     if (recipientRecord) {
       auditDetailParts.push(`recipientLevel=${recipientRecord.sharing_level}`);

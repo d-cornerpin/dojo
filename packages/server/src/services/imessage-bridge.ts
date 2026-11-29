@@ -23,6 +23,7 @@ import { isContentFreeCourtesy } from '../agent/v2/classifiers/inbound-courtesy.
 import { appleMessageDateToUnixMs } from './imessage-date.js';
 import { sanitizeForIMessage } from './imessage-sanitize.js';
 import { recordAtDoor, withOutboundAsync, withOutboundAsyncIfAbsent, PLATFORM_SENDER, recordedId } from '../agent/v2/outbound.js';
+import { toldWords } from '../healer/owner-notices.js';
 import { runMessagesProgram, wasCutByTheStop, wasNeverStarted, getImsgPath, IMSG_CANDIDATE_PATHS, convertHeicToJpeg } from './imessage-run.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { inboundIMessageText, strangerTextNotice } from '../tools/inbound-fences.js';
@@ -1212,7 +1213,7 @@ const byTheStop = (err: unknown): 'cut' | 'not-started' | null => (wasCutByTheSt
 const stopOrFail = (result: SendResult, failed: string): string => (result === 'cut' || result === 'not-started' ? STOP_DETAIL[result] : failed);
 
 // ONE SEND AT A TIME, IN THE ORDER ASKED: two owner notices seconds apart must not reach the phone out of order.
-// Every exported send takes its turn here; a send made INSIDE a send (the words of a send with files) runs in its parent's
+// Every exported send takes its turn here; a send made INSIDE a send (a part of a send with files) runs in its parent's
 // turn. Async work started inside a send inherits that marker and would skip the queue; no send path does that.
 const inASend = new AsyncLocalStorage<true>();
 let sendsInFlight = 0;
@@ -1303,16 +1304,16 @@ export function iMessageFileRefusal(filePath: string): string | null {
 
 /** One file send, and why it did not go when imsg could not send it. */
 interface FileSend { result: SendResult; why?: string }
-const NO_HELPER = 'no iMessage helper (imsg) that can send files is installed; the Dojo repairs it at start-up';
+/** Why no file can go: the start-up check's own words when it could not install imsg, else that it repairs it. */
+const noHelper = (): string => toldWords('dep:imsg') || 'no iMessage helper (imsg) that can send files is installed; the Dojo repairs it at start-up';
 
 /** Sends one file by imsg; null when it went, else why it did not. */
 export async function sendIMessageWithAttachment(recipient: string, filePath: string, opts: SendOpts = {}): Promise<string | null> {
-  const { result, why } = await oneAtATime(() => attachmentDoor(recipient, filePath, opts, false));
+  const { result, why } = await oneAtATime(() => attachmentDoor(recipient, filePath, opts));
   return result === 'sent' ? null : why ?? (result === 'failed' ? 'Messages could not send it' : STOP_DETAIL[result]);
 }
 
-/** `partial`: the words of the same send went, so a file that misses is named in the record, not a failed send. */
-function attachmentDoor(recipient: string, filePath: string, opts: SendOpts, partial: boolean): Promise<FileSend> {
+function attachmentDoor(recipient: string, filePath: string, opts: SendOpts): Promise<FileSend> {
   // The attachment sends are doors too: each opens a scope when the caller declared none, so one file send is ONE row.
   return withOutboundAsyncIfAbsent(
     { agentId: PLATFORM_SENDER, tool: 'imessage-attachment-door', channel: 'imessage', recipientId: recipient },
@@ -1322,7 +1323,6 @@ function attachmentDoor(recipient: string, filePath: string, opts: SendOpts, par
       const file = `attachment ${path.basename(filePath)}`;
       recordedId(recordAtDoor({
         outcome: result === 'sent' ? 'delivered' : 'failed',
-        partial,
         channel: 'imessage',
         tool: 'imessage-attachment-door',
         recipientId: recipient,
@@ -1346,7 +1346,7 @@ async function sendIMessageWithAttachmentInner(recipient: string, filePath: stri
   const imsg = getImsgPath();
   if (!imsg) {
     logger.warn('iMessage attachment not sent: no imsg that can send', { to: recipientKind(recipient), filePath });
-    return { result: 'failed', why: NO_HELPER };
+    return { result: 'failed', why: noHelper() };
   }
   try {
     await runMessagesProgram(imsg, ['send', '--to', recipient, '--file', filePath, '--service', 'imessage'], { timeout: 30000, agentId: opts.agentId });
@@ -1361,52 +1361,33 @@ async function sendIMessageWithAttachmentInner(recipient: string, filePath: stri
   }
 }
 
-/** What a text with files came to; `fileWhy` is why a file did not go, when imsg could not send it. */
+/** What a text with files came to; `fileWhy` is why a file did not go. */
 export interface AttachmentsSent { ok: boolean; sentFiles: string[]; failedFiles: string[]; textSent: boolean; fileWhy: string | null }
 
-/** Sends a text plus files; the result reports partial success honestly. */
+/** The agent's own send of a text with files: one door, so one row with the one verdict of `sendWordsThenFiles`. */
 export function sendIMessageWithAttachments(
   recipient: string,
   text: string,
   filePaths: readonly string[],
   opts: SendOpts = {},
 ): Promise<AttachmentsSent> {
-  // One scope for the whole batch: one row. It is delivered when the words went, with any missed file named in it;
-  // with no words it is delivered only when every file went.
   return oneAtATime(() => withOutboundAsyncIfAbsent(
     { agentId: PLATFORM_SENDER, tool: 'imessage-attachment-door', channel: 'imessage', recipientId: recipient },
-    () => sendIMessageWithAttachmentsInner(recipient, text, filePaths, opts),
+    async () => {
+      const adopted = { id: uuidv4(), agentId: opts.agentId ?? PLATFORM_SENDER, channel: 'imessage' as const };
+      const words = text.trim() || filePaths.length === 0 ? async () => ({ ok: await sendIMessage(recipient, text, opts) }) : null;
+      const sent = await (await import('../agent/v2/channel-sender.js')).sendWordsThenFiles(adopted, recipient, filePaths, words, opts);
+      const failedFiles = sent.words?.delivered === false ? [...filePaths] : sent.missed.map((m) => m.file);
+      recordedId(recordAtDoor({
+        outcome: sent.delivered ? 'delivered' : 'failed', channel: 'imessage', tool: 'imessage-attachment-door', recipientId: recipient,
+        detail: [sent.words?.detail, ...sent.missed.map((m) => `attachment ${path.basename(m.file)} not sent: ${m.why}`)].filter(Boolean).join('; ') || null,
+      }), 'imessage: send with files', { to: recipientKind(recipient), ok: sent.delivered });
+      return {
+        ok: sent.delivered && failedFiles.length === 0, sentFiles: filePaths.filter((f) => !failedFiles.includes(f)), failedFiles,
+        textSent: sent.words?.delivered === true, fileWhy: sent.missed.at(-1)?.why ?? null,
+      };
+    },
   ));
-}
-
-async function sendIMessageWithAttachmentsInner(
-  recipient: string,
-  text: string,
-  filePaths: readonly string[],
-  opts: SendOpts,
-): Promise<AttachmentsSent> {
-  // Verify every file exists before sending: refusing up front beats a half-delivered message.
-  for (const p of filePaths) {
-    if (!fs.existsSync(p)) {
-      logger.error('iMessage attachment file missing - aborting send', { path: p });
-      return { ok: false, sentFiles: [], failedFiles: [p], textSent: false, fileWhy: null };
-    }
-  }
-  // The words go first, then each file once, as the reply sender sends them.
-  const words = text.trim() || filePaths.length === 0 ? await textDoor(recipient, text, opts) : null;
-  const textSent = words === 'sent';
-  // The owner pressed Stop: nothing more goes out.
-  let stopped = words === 'cut' || words === 'not-started';
-  const sentFiles: string[] = [];
-  const failedFiles: string[] = [];
-  let fileWhy: string | null = null;
-  for (const file of filePaths) {
-    const { result, why } = stopped ? { result: 'not-started' as const, why: undefined } : await attachmentDoor(recipient, file, opts, textSent);
-    fileWhy = why ?? fileWhy;
-    stopped ||= result === 'cut' || result === 'not-started';
-    (result === 'sent' ? sentFiles : failedFiles).push(file);
-  }
-  return { ok: failedFiles.length === 0 && (words === null || textSent), sentFiles, failedFiles, textSent, fileWhy };
 }
 
 

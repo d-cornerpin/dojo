@@ -199,36 +199,47 @@ function sendAsItsTurn(row: QueuedRow, payload: Payload, to: string | null): Pro
   return asTurn(row.agent_id, { turnNumber: row.turn_number, root, convKey: null }, async (): Promise<Verdict> => {
     const refused = await refusalOf(row.agent_id, payload.address, to);
     if (refused !== null || to === null) return { delivered: false, final: true, detail: refused?.detail ?? null, receiptId: null, refusal: refused?.kind };
-    const { withAdoptedOutbound } = await import('./outbound.js');
-    const adopted = { id: row.id, agentId: row.agent_id, channel: payload.address.channel };
     const files = payload.files ?? [];
-    const words = payload.text || files.length === 0
-      ? await withAdoptedOutbound(adopted, () => sendBy(row.agent_id, payload.text, payload.address, to)) : null;
+    const sent = await sendWordsThenFiles({ id: row.id, agentId: row.agent_id, channel: payload.address.channel }, to, files,
+      payload.text || files.length === 0 ? () => sendBy(row.agent_id, payload.text, payload.address, to) : null);
+    const { words } = sent;
     if (words && (!words.delivered || files.length === 0)) return words;
-    const missed = await sendFiles(adopted, to, files);
+    const missed = sent.missed.map((m) => `${path.basename(m.file)} (${m.why})`);
     const detail = missed.length > 0 ? `not sent: ${missed.join(', ')}` : null;
-    const anyWent = words !== null || missed.length < files.length;
-    // Files are tried once, never again. The agent hears of a missed file once: here when something went or the reply
-    // is not an answer (it gets no undelivered notice), else by the undelivered notice, which names the files and why.
-    if (detail && (anyWent || row.tool === 'download-links')) await tellOfFilesNotSent(row.agent_id, to, missed);
-    return { delivered: anyWent, final: true, detail: [words?.detail, detail].filter(Boolean).join('; ') || null, receiptId: words?.receiptId ?? null, why: anyWent ? undefined : `its file(s) were ${detail}` };
+    // The agent hears of a missed file once: here when something went or the reply is not an answer (it gets no
+    // undelivered notice), else by the undelivered notice, which names the files and why.
+    if (detail && (sent.delivered || row.tool === 'download-links')) await tellOfFilesNotSent(row.agent_id, to, missed);
+    return { delivered: sent.delivered, final: true, detail: [words?.detail, detail].filter(Boolean).join('; ') || null, receiptId: words?.receiptId ?? null, why: sent.delivered ? undefined : `its file(s) were ${detail}` };
   });
 }
 
-/** Each file in its own try after the words; returns the ones that did not go, with why. A file that does not go
- *  is final for that file: it never holds the row or sends the words again. A missing or too big file is not tried. */
-async function sendFiles(adopted: { id: string; agentId: string; channel: ReplyAddress['channel'] }, to: string, files: string[]): Promise<string[]> {
+/** What words then files came to: the words' verdict (null with none) and each file that did not go, with why.
+ *  Delivered when the words went, or with no words when any file went. */
+export interface WordsThenFiles { words: FoldedVerdict | null; missed: Array<{ file: string; why: string }>; delivered: boolean }
+
+/** THE send of words with files, for the reply sender and the agent's own send alike: the words first, and when they
+ *  fail nothing else goes; then each file once, a missed file final for that file. Each part is a try under
+ *  `adopted`, which writes no row: the caller records the one verdict. */
+export async function sendWordsThenFiles(
+  adopted: { id: string; agentId: string; channel: ReplyAddress['channel'] },
+  to: string,
+  files: readonly string[],
+  sendWords: (() => Promise<{ ok: boolean; final?: boolean; detail?: string | null }>) | null,
+  opts: { agentId?: string } = {},
+): Promise<WordsThenFiles> {
   const { withAdoptedOutbound } = await import('./outbound.js');
   const { sendIMessageWithAttachment, iMessageFileRefusal } = await import('../../services/imessage-bridge.js');
-  const missed: string[] = [];
+  const words = sendWords ? await withAdoptedOutbound(adopted, sendWords) : null;
+  if (words && !words.delivered) return { words, missed: [], delivered: false };
+  const missed: WordsThenFiles['missed'] = [];
   for (const file of files) {
     let why = iMessageFileRefusal(file);
-    if (!why && !(await withAdoptedOutbound(adopted, async () => { why = await sendIMessageWithAttachment(to, file); return { ok: why === null }; })).delivered) {
+    if (!why && !(await withAdoptedOutbound(adopted, async () => { why = await sendIMessageWithAttachment(to, file, opts); return { ok: why === null }; })).delivered) {
       why ??= 'Messages could not send it';
     }
-    if (why) missed.push(`${path.basename(file)} (${why})`);
+    if (why) missed.push({ file, why });
   }
-  return missed;
+  return { words, missed, delivered: words !== null || missed.length < files.length };
 }
 
 /** The words went but some files did not: the agent is woken to tell the person in its own words. */

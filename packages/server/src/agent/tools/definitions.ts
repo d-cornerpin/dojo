@@ -1662,6 +1662,7 @@ export const toolDefinitions: ToolDefinition[] = [
       },
       required: ['message', 'recipient'],
     },
+    fields: { message: { allowEmpty: true } },   // the description says an empty message sends only the files
   },
   {
     name: 'sms_send',
