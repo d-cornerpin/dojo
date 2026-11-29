@@ -43,7 +43,7 @@ import { installJudgment } from '../../../../decision-hooks.js';
 
 const AGENT = 'agent-desk';
 const PROMISE = 'On it. Let me pull up the supplier quotes.';
-const PROMISE_STEER = 'was a promise to start';
+const PROMISE_STEER = 'read as a promise to start';
 const NOTE_STEER = 'you just added a note to';
 
 type Call = { name: string; arguments: Record<string, unknown> };
