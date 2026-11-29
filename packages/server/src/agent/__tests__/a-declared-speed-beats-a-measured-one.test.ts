@@ -21,7 +21,6 @@
 // ════════════════════════════════════════════════════════════════════════════════════════
 import { describe, it, expect } from 'vitest';
 import {
-  resolvePrefillThroughput,
   resolveDoomCeiling,
   providerAwareBudgetTokens,
   PROVIDER_CEILING_SAFETY,
@@ -37,38 +36,21 @@ const OWNER_DECLARED = 200;
 const LEDGER_MEASURED = 181.07;
 const DECLARED_PATIENCE_MS = 600_000;
 
-describe('resolvePrefillThroughput — declared wins, and says so', () => {
-  it('returns the DECLARED number when both exist, and names its source', () => {
-    const r = resolvePrefillThroughput(OWNER_DECLARED, LEDGER_MEASURED);
-    expect(r).toEqual({ tokensPerSec: OWNER_DECLARED, source: 'declared' });
-    // The clause that catches an inversion: the measured number must not appear anywhere in
-    // the answer, not even rounded into it.
-    expect(r?.tokensPerSec).not.toBe(Math.floor(LEDGER_MEASURED));
+describe('the speed the ceiling uses: declared wins, measured fills the gap, floored', () => {
+  const ceilingAt = (tokensPerSec: number): number =>
+    Math.floor(((DECLARED_PATIENCE_MS - TRANSPORT_MARGIN_MS) / 1000) * tokensPerSec);
+
+  it('uses the DECLARED number when both exist', () => {
+    expect(resolveDoomCeiling(DECLARED_PATIENCE_MS, OWNER_DECLARED, LEDGER_MEASURED)).toBe(ceilingAt(OWNER_DECLARED));
   });
 
-  it('returns the MEASURED number, floored, when nobody declared one', () => {
-    expect(resolvePrefillThroughput(null, LEDGER_MEASURED)).toEqual({ tokensPerSec: 181, source: 'measured' });
-    expect(resolvePrefillThroughput(undefined, LEDGER_MEASURED)).toEqual({ tokensPerSec: 181, source: 'measured' });
-  });
-
-  it('FLOORS rather than rounds — every approximation in this feature points the same way', () => {
-    // 181.9 rounds to 182, which would be the one step in the chain claiming the box is faster
-    // than anything ever observed on it. The whole estimator is a max of LOWER bounds; the
-    // floor is what keeps the reader on that side of the truth.
-    expect(resolvePrefillThroughput(null, 181.9)?.tokensPerSec).toBe(181);
-    expect(resolvePrefillThroughput(null, 4999.99)?.tokensPerSec).toBe(4999);
-  });
-
-  it('returns null when neither exists — the byte-preservation control', () => {
-    expect(resolvePrefillThroughput(null, null)).toBeNull();
-    expect(resolvePrefillThroughput(undefined, undefined)).toBeNull();
-    expect(resolvePrefillThroughput(null)).toBeNull();
+  it('uses the MEASURED number, floored, when nobody declared one', () => {
+    expect(resolveDoomCeiling(DECLARED_PATIENCE_MS, null, LEDGER_MEASURED)).toBe(ceilingAt(181));
+    expect(resolveDoomCeiling(DECLARED_PATIENCE_MS, undefined, 181.9)).toBe(ceilingAt(181));
+    expect(resolveDoomCeiling(DECLARED_PATIENCE_MS, null, 4999.99)).toBe(ceilingAt(4999));
   });
 
   it('an INCOHERENT declaration is not a declaration, and the measurement steps in', () => {
-    // Same asymmetry `isCoherent` documents for the patience bounds: the write door refuses
-    // these, but a hand-edited row or a restored backup can still carry them, and the reader
-    // must treat them as "nobody declared" rather than throw at estimate time.
     const junk: Array<[string, unknown]> = [
       ['zero', 0], ['negative', -5], ['fractional', 12.5], ['NaN', Number.NaN],
       ['Infinity', Number.POSITIVE_INFINITY], ['a string', '200'],
@@ -76,8 +58,7 @@ describe('resolvePrefillThroughput — declared wins, and says so', () => {
       ['above the ceiling', PREFILL_THROUGHPUT_MAX_TOK_PER_SEC + 1],
     ];
     for (const [label, value] of junk) {
-      expect(resolvePrefillThroughput(value as number, LEDGER_MEASURED), label)
-        .toEqual({ tokensPerSec: 181, source: 'measured' });
+      expect(resolveDoomCeiling(DECLARED_PATIENCE_MS, value as number, LEDGER_MEASURED), label).toBe(ceilingAt(181));
     }
   });
 
@@ -89,7 +70,7 @@ describe('resolvePrefillThroughput — declared wins, and says so', () => {
       ['above the ceiling', PREFILL_THROUGHPUT_MAX_TOK_PER_SEC + 1],
     ];
     for (const [label, value] of junk) {
-      expect(resolvePrefillThroughput(null, value as number), label).toBeNull();
+      expect(resolveDoomCeiling(DECLARED_PATIENCE_MS, null, value as number), label).toBeNull();
     }
   });
 });

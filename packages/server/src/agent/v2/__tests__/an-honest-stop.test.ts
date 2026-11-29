@@ -399,6 +399,7 @@ import { standingOwnerNotices } from '../../../healer/owner-notice-kinds.js';
 /** The standing cards a stop raises (the budget's crossing card is its own). */
 const stopCards = (): ReturnType<typeof standingOwnerNotices> => standingOwnerNotices().filter((c) => !c.cardKey.startsWith('budget:'));
 import { releaseClearedBudgetStops } from '../honest-stop-lock.js';
+import { parkAgent } from '../honest-stop.js';
 import { configRouter } from '../../../gateway/routes/config.js';
 import { updateRateLimits, clearRateLimits } from '../../../router/rate-limits.js';
 import * as tracker from '../../../costs/tracker.js';
@@ -810,5 +811,48 @@ describe('t148 — a turn stopped by the money guardrail, or by no model that ca
     const ask2 = (db().prepare(`SELECT state FROM work WHERE kind = 'ask' AND root_id = 'msg-user-2'`).get() as { state: string }).state;
     expect([ask(), ask2], 'both answered').toEqual(['done', 'done']);
     expect(db().prepare(`SELECT COUNT(*) AS n FROM messages WHERE agent_id = ? AND id LIKE 'park-note:%'`).get(AGENT), 'once each, however often it was woken').toEqual({ n: 2 });
+  });
+});
+
+// The speed of a local box sizes the history; it never parks the agent, and the owner's speed or patience edit releases a park.
+describe('a slow local box is not an honest stop', () => {
+  /** A local, shared box: patience declared, a speed measured once while it was busy, a large window. */
+  function slowLocalBox(measuredTokensPerSec: number): void {
+    db().prepare(`INSERT INTO providers (id, name, type, base_url, auth_type, first_chunk_timeout_ms, measured_prefill_tokens_per_sec, measured_prefill_at, is_validated)
+      VALUES ('local', 'Local', 'openai-compatible', 'http://127.0.0.1:11234/v1', 'none', 60000, ?, datetime('now'), 1)`).run(measuredTokensPerSec);
+    db().prepare(`INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, max_output_tokens, is_enabled, input_cost_per_m, output_cost_per_m)
+      VALUES ('m-local', 'local', 'Local', 'local-1', '["text","tools"]', 262144, 4096, 1, 0, 0)`).run();
+    db().prepare(`UPDATE agents SET model_id = 'm-local' WHERE id = ?`).run(AGENT);
+  }
+  const patch = (p: string, body: unknown): Promise<Response> =>
+    configRouter.request(p, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+  it('a first speed reading too slow for its own instructions does not park the main agent: the turn is answered', async () => {
+    slowLocalBox(100);   // (60 s - 30 s) x 100 tok/s: a ceiling below the tools alone
+    await runV2Turn(AGENT);
+    expect(callModelSpy.mock.calls.map((c) => (c[0] as { modelId: string }).modelId)).toContain('m-local');
+    expect(ownerSaw()).toContain(ANSWER);
+    expect(status()).not.toBe('paused');
+    expect(sendAlertSpy).not.toHaveBeenCalled();
+  });
+
+  for (const [door, body] of [['prefill-throughput', { prefillTokensPerSec: 2000 }], ['response-patience', { firstChunkTimeoutMs: 600000 }]] as const) {
+    it(`declaring the provider's ${door} releases a no-fit park and wakes the agent`, async () => {
+      slowLocalBox(100);
+      parkAgent(AGENT, { kind: 'no_model_fits', words: 'none of its models can hold it', budget: null });
+      expect(status()).toBe('paused');
+      expect((await patch(`/providers/local/${door}`, body)).status).toBe(200);
+      expect(status()).toBe('idle');
+      expect(handleMessageSpy.mock.calls.map((c) => c[0])).toContain(AGENT);
+    });
+  }
+
+  it('CONTROL: a window that truly cannot hold the agent stays parked after a speed edit', async () => {
+    db().prepare(`UPDATE agents SET model_id = 'm-tiny' WHERE id = ?`).run(AGENT);
+    toolPayload.tokens = 7_000;   // the tiny model cannot hold the agent's tools
+    await runV2Turn(AGENT);
+    expect(status()).toBe('paused');
+    expect((await patch('/providers/test-provider/prefill-throughput', { prefillTokensPerSec: 2000 })).status).toBe(200);
+    expect(status()).toBe('paused');
   });
 });
