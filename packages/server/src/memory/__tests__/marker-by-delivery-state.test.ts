@@ -22,6 +22,7 @@ import { insertMessage } from '../message-store.js';
 import { claimAsk } from '../../work/store.js';
 import { openTurnContext, endTurnContext } from '../../agent/turn-context.js';
 import { assembleContext } from '../assembler.js';
+import { END_OF_HISTORY } from '../end-of-history.js';
 
 const AGENT = 'primary';
 const PREFIX = '[Engine: end of recorded history.';
@@ -68,6 +69,10 @@ async function lastText(): Promise<string> {
   return typeof last.content === 'string' ? last.content : JSON.stringify(last.content);
 }
 
+/** Turn `n` picked up every message through `seq`. */
+const pickedUpThrough = (n: number, seq: number): void => void mockDb.current!.prepare(
+  "INSERT INTO turns (agent_id, turn_number, started_at, answered, pickup_seq) VALUES (?, ?, datetime('now'), 1, ?)").run(AGENT, n, seq);
+
 /** The running turn (number 9) serves the owner message `ask-row`. */
 function runningTurnServes(askId: string): void {
   const bag = openTurnContext(AGENT);
@@ -77,7 +82,7 @@ function runningTurnServes(askId: string): void {
 
 describe('t196 (A3) - the marker is placed by delivery state', () => {
   it('an owner message that arrived during an earlier turn sits above that turn\'s reply: the marker says it is NOT yet answered', async () => {
-    say('user', 'older question'); say('assistant', 'older answer');
+    pickedUpThrough(2, say('user', 'older question')); say('assistant', 'older answer');
     say('user', 'THE-MID-TURN-ASK', 'ask-row', 2);                  // arrived while turn 2 was running
     say('assistant', 'turn 2 final reply', 'late-reply', 2);        // turn 2's own row, written after it
     expect(claimAsk('ask:ask-row', AGENT).kind).toBe('applied');
@@ -88,6 +93,17 @@ describe('t196 (A3) - the marker is placed by delivery state', () => {
     expect(text).not.toMatch(/Everything above, including your own final replies, was already delivered/);
     expect(text.length, 'within the marker lane\'s 216-character reserve').toBeLessThanOrEqual(216);
   });
+
+  // A resumed job, a re-served request and a delegation wake all serve a request an earlier turn had picked up.
+  for (const [what, later] of [['a resumed job', 'Checked 3 of 10 builds so far.'], ['a delegation wake', 'I asked a helper; back soon.']]) {
+    it(`${what}: its request was picked up before the earlier turn wrote, so the plain marker stands`, async () => {
+      pickedUpThrough(2, say('user', 'THE-ASK', 'ask-row', 2));
+      say('assistant', later, 'earlier-reply', 2);
+      expect(claimAsk('ask:ask-row', AGENT).kind).toBe('applied');
+      runningTurnServes('ask-row');
+      expect(await lastText()).toBe(END_OF_HISTORY);
+    });
+  }
 
   it('control: no served message above the reply keeps the unchanged marker', async () => {
     say('user', 'older question'); say('assistant', 'older answer');
