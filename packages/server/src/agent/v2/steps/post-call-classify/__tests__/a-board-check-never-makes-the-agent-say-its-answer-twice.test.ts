@@ -300,14 +300,14 @@ describe('t158 A (iii): the steer no longer orders a restatement', () => {
 });
 
 describe('t158 A (iv): the sibling classes are byte-unchanged, and neither files the answer key itself', () => {
-  it('the forward-promise steer is exactly the sentence it has always been', async () => {
+  it('the forward-promise steer orders the work and leaves an offer its [no-reply] way out', async () => {
     claimedAsk();
     const promise = 'On it. Let me pull up all your calendars.';
     await speak(turnCtxFor(), 'msg-promise', promise);
     expect(steersOf('promise-floor')[0]!.content).toBe(
-      `[System] Your reply to the user was a promise to start ('${promise}') but the turn `
-      + 'was about to end with no work done. Do the work NOW with tool calls and deliver the '
-      + 'result. Do not narrate what you are about to do again.',
+      `[System] Your reply to the user read as a promise to start ('${promise}') but the turn `
+      + 'was about to end with no work done. Do the work NOW with tool calls and deliver the result. Do not narrate '
+      + 'it again; if your reply was an offer waiting on the user, end the turn with [no-reply] and start nothing.',
     );
   });
 
