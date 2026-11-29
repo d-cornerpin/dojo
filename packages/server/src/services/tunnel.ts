@@ -20,6 +20,9 @@ let tunnelStatus: 'inactive' | 'starting' | 'active' | 'error' = 'inactive';
 let tunnelError: string | null = null;
 let tunnelStartedAt: number | null = null;
 let restartAttempted = false;
+// A named tunnel that exits non-zero is started again after each of these waits, counted from each start asked for.
+const NAMED_RETRY_MS = [2_000, 10_000, 30_000, 60_000, 120_000];
+let namedRetries = 0;
 // Bumped by every stopTunnel; a delayed restart compares against it so a stopped tunnel is not restarted.
 let intentionalStopGeneration = 0;
 
@@ -361,6 +364,7 @@ export function startTunnel(mode?: TunnelMode, port?: number): { ok: boolean; er
   tunnelError = null;
   tunnelUrl = null;
   restartAttempted = false;
+  namedRetries = 0;
 
   if (tunnelMode === 'quick') {
     return startQuickTunnel(dashboardPort);
@@ -531,21 +535,24 @@ function startNamedTunnel(): { ok: boolean; error?: string } {
         logger.warn('Ignoring exit from stale tunnel process', { pid: proc.pid, code });
         return;
       }
-      const wasActive = tunnelStatus === 'active';
       const tail = outputBuffer.tail();
       tunnelStatus = 'inactive';
       tunnelUrl = null;
       tunnelProcess = null;
       tunnelStartedAt = null;
 
-      if (wasActive && !restartAttempted && code !== 0) {
-        restartAttempted = true;
-        logger.warn('Named tunnel crashed, attempting restart', { exitCode: code, output: tail });
+      if (code !== 0 && code !== null && namedRetries < NAMED_RETRY_MS.length) {
+        // A failed start (often no name server yet at boot) or a crash is tried again, further apart each time.
+        const delay = NAMED_RETRY_MS[namedRetries++];
+        tunnelStatus = 'error';
+        tunnelError = `${formatTunnelExitError(code, tail)}; trying again in ${delay / 1000} seconds`;
+        logger.warn('Named tunnel exited, trying again', { exitCode: code, delayMs: delay, output: tail });
         const gen = intentionalStopGeneration;
         setTimeout(() => {
           if (intentionalStopGeneration !== gen || tunnelProcess) return;
+          tunnelStatus = 'starting';
           startNamedTunnel();
-        }, 2000);
+        }, delay);
       } else if (code !== 0 && code !== null) {
         tunnelStatus = 'error';
         tunnelError = formatTunnelExitError(code, tail);
