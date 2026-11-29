@@ -1,5 +1,5 @@
-// The messages a running turn's reply is addressed to (its trigger and the open requests after it in its conversation):
-// the assembler re-emits any a fold took out of view (`memory/assembler.ts` `tailRender`). No running turn: `[]`.
+// The messages a running turn's reply is addressed to (its trigger and the open requests after it in its conversation,
+// up to the turn's pick-up mark; a later arrival waits for its own turn): the assembler re-emits any a fold took out of view (`memory/assembler.ts` `tailRender`). No running turn: `[]`.
 
 import { getDb } from '../db/connection.js';
 import { turnContext } from '../agent/turn-context.js';
@@ -22,9 +22,10 @@ export function servedOwnerMessageIds(agentId: string): string[] {
              OR (m.agent_id = @agentId AND m.role = 'user'
                  AND m.conversation_id = (SELECT conversation_id FROM messages WHERE id = @trigger)
                  AND m.seq > (SELECT seq FROM messages WHERE id = @trigger)
+                 AND (@pickup IS NULL OR m.seq <= @pickup)
                  AND EXISTS (SELECT 1 FROM work w WHERE w.kind = 'ask' AND w.root_id = m.id AND w.state = 'open'))
           ORDER BY m.seq ASC`,
-      ).all({ agentId, trigger }) as Array<{ id: string }>;
+      ).all({ agentId, trigger, pickup: bag.pickupSeq }) as Array<{ id: string }>;
       return rows.map((r) => r.id);
     }
     // A trigger-less run (A2A, scheduler, engine event) serves nothing it did not pick up; a job turn started by a
