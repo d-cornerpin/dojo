@@ -1,5 +1,5 @@
 // A file goes only by imsg. With no imsg that can send, or one whose send fails, nothing is handed to Messages for
-// the file: the record says failed and why, and the words still go on their own. imsg and osascript are a mock.
+// the file. With words, the words go once and the record is delivered, naming the file and why; a file alone is failed. imsg and osascript are a mock.
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -40,12 +40,12 @@ beforeEach(() => {
 });
 
 describe('a photo with no imsg that can send', () => {
-  it('is not handed to Messages; the record says failed and why; the words still go', async () => {
+  it('is not handed to Messages; the words go once and the record is delivered, naming the file and why', async () => {
     const r = await sendIMessageWithAttachments(OWNER, 'the words', [file]);
     expect(scripts()).toHaveLength(1);
     expect(scripts()[0]).not.toContain('POSIX file');
     expect(r).toMatchObject({ sentFiles: [], failedFiles: [file], textSent: true, fileWhy: NO_HELPER });
-    expect(rows()[0].outcome).toBe('failed');
+    expect(rows()[0].outcome).toBe('delivered');
     expect(rows()[0].detail).toContain(`attachment pic.png not sent: ${NO_HELPER}`);
   });
 
