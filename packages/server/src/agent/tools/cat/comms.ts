@@ -472,6 +472,12 @@ export const commsHandlers: ToolHandlerMap = {
     // No channel-context guard by design: the engine must not second-guess an explicit
     // imessage_send. The default-channel hint is a HARD RULE in the tool description.
 
+    // An empty message is allowed only beside a file: with neither there is nothing to send.
+    if (!message?.trim() && attachmentPaths.length === 0) {
+      auditLog(agentId, 'imessage_send', recipient, 'error', 'empty message and no attachment');
+      return { content: 'iMessage NOT sent - the message is empty and names no attachment. Write the words to send, or pass a file.', isError: true };
+    }
+
     // Pre-flight: fail fast on any missing file before bytes go over the wire;
     // a partial send leaves the recipient a fragment the agent can't account for.
     if (attachmentPaths.length > 0) {
