@@ -8,6 +8,7 @@ import { getDb } from '../../db/connection.js';
 import { recipientIdsMatch } from '../recipient-identity.js';
 import { askIdForMessage } from '../../work/store.js';
 import { channelLabel, relativeTimeAgo } from './outbound-ledger.js';
+import { resolveRecipientDisplay } from '../../contacts/resolve-recipient.js';
 import type { ChannelKind } from '@dojo/shared';
 
 export interface ClaimedSendInput {
@@ -44,16 +45,16 @@ export function decideClaimedSend(i: ClaimedSendInput): ClaimedSend | null {
   if (toOthers.some((r) => r.outcome === 'delivered' && r.created_at >= since)) return null;
   const failed = toOthers.find((r) => i.turnNumber !== null && r.turn_number === i.turnNumber);
   const before = toOthers.find((r) => r.outcome === 'delivered');
-  const earlier = before ? `${channelLabel(before.channel as ChannelKind)} to ${before.recipient_id ?? 'someone'}, ${relativeTimeAgo(before.created_at)}` : undefined;
+  const earlier = before ? `${channelLabel(before.channel as ChannelKind)} to ${resolveRecipientDisplay(before.channel as ChannelKind, before.recipient_id) || 'someone'}, ${relativeTimeAgo(before.created_at)}` : undefined;
   return failed ? { latchKey: `delivery:${failed.id}`, failedOutcome: failed.outcome, earlier } : { latchKey: `request:${i.request ?? `turn:${i.turnNumber}`}`, failedOutcome: null, earlier };
 }
 
 export function claimedSendSteer(d: ClaimedSend): string {
-  const earlier = d.earlier ? ` Your last send to someone else on record: ${d.earlier}. If your reply is about that earlier send, keep it and carry on; do not send it again.` : '';
-  return (d.failedOutcome
-    ? `[System: your reply says something was sent, but this turn's delivery record is "${d.failedOutcome}": the send did NOT land. `
-      + 'Either retry the send with the correct tool, or tell the person you are talking to plainly that it has not gone through yet.'
-    : '[System: your reply says something was sent, and no send ran for this request. Send it now with the correct tool '
-      + '(send_to_agent for another agent, imessage_send / the email-send tool for a person), or tell the person you are '
-      + 'talking to plainly that it was not sent.') + `${earlier}]`;
+  const head = d.failedOutcome
+    ? `your reply says something was sent, but this turn's delivery record is "${d.failedOutcome}": the send did NOT land.`
+    : 'your reply says something was sent, and no send ran for this request.';
+  const earlier = d.earlier ? ` The record shows an earlier send: ${d.earlier}. Check whether your reply is about that send before sending anything again; if it is, keep your reply and carry on. If nothing went,` : '';
+  const act = d.failedOutcome ? 'retry the send with the correct tool, or tell the person you are talking to plainly that it has not gone through yet'
+    : 'send it now with the correct tool (send_to_agent for another agent, imessage_send / the email-send tool for a person), or tell the person you are talking to plainly that it was not sent';
+  return `[System: ${head}${earlier || ' Either'} ${act}.]`;
 }
