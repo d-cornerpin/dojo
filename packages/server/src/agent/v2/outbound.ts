@@ -39,6 +39,8 @@ export interface OutboundIntent {
 /** What a door observed. The door owns the outcome; the rest are fallbacks for what the scope did not declare. */
 export interface DoorObservation {
   outcome: DeliveryOutcome;
+  /** A part of a send whose words were delivered: a failed part is named in the detail and does not fail the send. */
+  partial?: boolean;
   channel: DeliveryChannel;
   detail?: string | null;
   /** Fallbacks: for an unscoped crossing, and for what an open scope did not declare. */
@@ -199,7 +201,7 @@ export function recordAtDoor(observed: DoorObservation): LedgerOutcome {
       detail: observed.detail ?? null,
     });
   }
-  if (observed.outcome === 'failed') scope.failed = true;
+  if (observed.outcome === 'failed' && !observed.partial) scope.failed = true;
   if (observed.detail) scope.details.push(observed.detail);
   scope.outcome ??= observed.outcome;
   for (const k of SEEN_KEYS) scope.seen[k] ??= observed[k] ?? null;
