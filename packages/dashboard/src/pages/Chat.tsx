@@ -479,7 +479,9 @@ const ChannelSendBubble = ({ msg, toolUse, serverBadge }: { msg: ChatMessage; to
       : typeof toolUse.input?.text === 'string'
         ? toolUse.input.text
         : '';
-  if (!messageText) return null;
+  // The row's files: the server adds the ones this send really delivered.
+  const files = msg.attachments ?? [];
+  if (!messageText && files.length === 0) return null;
   // Prefer the server-resolved badge (carries the display name); fall back to the raw handle, never both.
   const badge = serverBadge ?? outboundBadge(channel, sendToolRecipient(name, (toolUse.input as Record<string, unknown>) ?? {}));
   return (
@@ -489,9 +491,12 @@ const ChannelSendBubble = ({ msg, toolUse, serverBadge }: { msg: ChatMessage; to
         <span>{badge.label}</span>
       </div>
       <div className="bubble-assistant max-w-[75%] px-4 py-3 text-ui">
-        <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed break-words">
-          {messageText}
-        </pre>
+        {messageText && (
+          <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed break-words">
+            {messageText}
+          </pre>
+        )}
+        {files.length > 0 && <AttachmentChips attachments={files} variant="media" />}
         <div className="text-xs mt-2 text-tertiary">
           {formatDate(msg.createdAt)}
         </div>
@@ -1527,7 +1532,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
               return (
                 <div key={msg.id} className="flex flex-col gap-2">
                   {text && (
-                    <AssistantBubble msg={{ ...msg, content: text }} wordyMode={wordyMode} modelNames={modelNames} outboundChannel={null} />
+                    <AssistantBubble msg={{ ...msg, content: text, attachments: undefined }} wordyMode={wordyMode} modelNames={modelNames} outboundChannel={null} />
                   )}
                   <ChannelSendBubble msg={msg} toolUse={channelSend} serverBadge={sendBadge} />
                 </div>
