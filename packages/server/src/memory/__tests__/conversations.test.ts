@@ -46,22 +46,22 @@ describe('resolveOrCreateConversation (P5)', () => {
   });
 
   it('the email collapse is fixed: same sender, different threads = different conversations; same thread = same', () => {
-    const t1 = resolveOrCreateConversation('agent-1', { channel: 'email', provider: 'gmail', counterpartyId: 'pat@example.com', threadRoot: 'thread-A' });
-    const t2 = resolveOrCreateConversation('agent-1', { channel: 'email', provider: 'gmail', counterpartyId: 'pat@example.com', threadRoot: 'thread-B' });
-    const t1again = resolveOrCreateConversation('agent-1', { channel: 'email', provider: 'gmail', counterpartyId: 'pat@example.com', threadRoot: 'thread-A' });
+    const t1 = resolveOrCreateConversation('agent-1', { channel: 'email', provider: 'gmail', counterpartyId: 'patron@example.com', threadRoot: 'thread-A' });
+    const t2 = resolveOrCreateConversation('agent-1', { channel: 'email', provider: 'gmail', counterpartyId: 'patron@example.com', threadRoot: 'thread-B' });
+    const t1again = resolveOrCreateConversation('agent-1', { channel: 'email', provider: 'gmail', counterpartyId: 'patron@example.com', threadRoot: 'thread-A' });
     expect(t1).not.toBe(t2);
     expect(t1again).toBe(t1);
   });
 
   it('providers do not collapse: gmail vs outlook same sender = different conversations', () => {
-    const g = resolveOrCreateConversation('agent-1', { channel: 'email', provider: 'gmail', counterpartyId: 'pat@example.com', threadRoot: 'x' });
-    const o = resolveOrCreateConversation('agent-1', { channel: 'email', provider: 'outlook', counterpartyId: 'pat@example.com', threadRoot: 'x' });
+    const g = resolveOrCreateConversation('agent-1', { channel: 'email', provider: 'gmail', counterpartyId: 'patron@example.com', threadRoot: 'x' });
+    const o = resolveOrCreateConversation('agent-1', { channel: 'email', provider: 'outlook', counterpartyId: 'patron@example.com', threadRoot: 'x' });
     expect(g).not.toBe(o);
   });
 
   it('counterparty ids are case-normalized (one human, one row)', () => {
-    const a = resolveOrCreateConversation('agent-1', { channel: 'email', provider: 'gmail', counterpartyId: 'Pat@Example.com', threadRoot: 't' });
-    const b = resolveOrCreateConversation('agent-1', { channel: 'email', provider: 'gmail', counterpartyId: 'pat@example.com', threadRoot: 't' });
+    const a = resolveOrCreateConversation('agent-1', { channel: 'email', provider: 'gmail', counterpartyId: 'Patron@Example.com', threadRoot: 't' });
+    const b = resolveOrCreateConversation('agent-1', { channel: 'email', provider: 'gmail', counterpartyId: 'patron@example.com', threadRoot: 't' });
     expect(b).toBe(a);
   });
 });

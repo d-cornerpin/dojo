@@ -21,7 +21,7 @@ const pool = (remaining: number): WordsPool => ({ remaining });
 
 /** One later message: the pool charges it in reverse, then it prints in the order it was sent. */
 function later(id: string, words: string | null, extra: Partial<ListedMessage> = {}): ListedMessage {
-  return { messageId: id, words, createdAt: '2026-03-01 10:00:00', label: 'Pat (sms)', ...extra };
+  return { messageId: id, words, createdAt: '2026-03-01 10:00:00', label: 'Patron (sms)', ...extra };
 }
 
 describe('capLabel — one short term capped to its width', () => {
@@ -38,10 +38,10 @@ describe('capLabel — one short term capped to its width', () => {
 
 describe('originLabel — "<party> on <channel>" without repeating the channel', () => {
   it('a party and a channel it does not name are joined with "on"', () => {
-    expect(originLabel('Alice', 'email')).toBe('Alice on email');
+    expect(originLabel('Roommate', 'email')).toBe('Roommate on email');
   });
   it('a party whose label already carries the channel is not joined twice', () => {
-    expect(originLabel('Alice (email)', 'email')).toBe('Alice (email)');
+    expect(originLabel('Roommate (email)', 'email')).toBe('Roommate (email)');
   });
   it('a missing party falls back to the channel', () => {
     expect(originLabel(null, 'email')).toBe('the email channel');
@@ -50,7 +50,7 @@ describe('originLabel — "<party> on <channel>" without repeating the channel',
     expect(originLabel(null, null)).toBe(null);
   });
   it('a party with no channel is just the party', () => {
-    expect(originLabel('Alice', null)).toBe('Alice');
+    expect(originLabel('Roommate', null)).toBe('Roommate');
   });
 });
 

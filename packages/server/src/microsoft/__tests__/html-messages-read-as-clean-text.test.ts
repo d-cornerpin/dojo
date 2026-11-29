@@ -29,7 +29,7 @@ const outlookMail = (contentType: string, content: string) => ({
   body: { contentType, content },
 });
 
-const HTML_MAIL = '<html><head><style>p.MsoNormal{margin:0in}</style></head><body><p>Tom &amp; Jerry</p><p>Second line</p></body></html>';
+const HTML_MAIL = '<html><head><style>p.MsoNormal{margin:0in}</style></head><body><p>Uncle &amp; Niece</p><p>Second line</p></body></html>';
 const CHAT_MESSAGE = {
   id: 't1',
   from: { user: { displayName: 'A' } },
@@ -59,11 +59,11 @@ beforeEach(() => {
 describe('outlook_read — an HTML mail reads as the sender wrote it', () => {
   it('decodes entities, keeps the paragraph break, and drops the style block', async () => {
     const out = await executeMicrosoftReadTool('outlook_read', { message_id: 'm1' }, 'agent-1', 'Agent One');
-    expect(out).toContain('Tom & Jerry');
+    expect(out).toContain('Uncle & Niece');
     expect(out).toContain('Second line');
     expect(out).not.toContain('MsoNormal');
     expect(out).not.toContain('&amp;');
-    expect(out).toMatch(/Tom & Jerry\n\s*Second line/);
+    expect(out).toMatch(/Uncle & Niece\n\s*Second line/);
   });
 
   it('a text body passes through untouched', async () => {

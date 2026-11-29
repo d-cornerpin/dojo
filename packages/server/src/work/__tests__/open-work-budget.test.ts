@@ -67,7 +67,6 @@ vi.mock('../../db/connection.js', async () => {
 
 import { runMigrations } from '../../db/migrations.js';
 import { buildOpenWorkInjection } from '../obligations.js';
-import { FX } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 const AGENT = 'agent-one';
 const CUR = '616f857b-2026-44f3-b64e-943032f913ec';
@@ -136,19 +135,19 @@ function seedCurrentBaseline(): void {
  *  turn just made. Returns the promise id the block must name on turn 2. */
 function seedAttempt(n: 1 | 2 | 3): string {
   seedRow('cmt:44165afe35b9', 'commitment', CUR, shift(1785953397996),
-    "Email the roof quote to Bob (promise-bmsgc3l0cnb) once he sends his address. Waiting on Bob's address before proceeding.");
+    "Email the roof quote to Cousin (promise-bmsgc3l0cnb) once he sends his address. Waiting on Cousin's address before proceeding.");
   if (n === 1) {
     seedRow('ask:e33a5932-e9ca-41ff-aa34-77d04f7906c8', 'ask', CUR, shift(1785953405000), 'Request for simple multiplication result');
     return 'cmt:44165afe35b9';
   }
   seedRow('cmt:7c973d5e06f7', 'commitment', CUR, shift(1785953475419),
-    "Email the boiler invoice to Bob (promise-bmsgc3l0cnb) once he sends his address. Waiting on Bob's address before proceeding.");
+    "Email the boiler invoice to Cousin (promise-bmsgc3l0cnb) once he sends his address. Waiting on Cousin's address before proceeding.");
   if (n === 2) {
     seedRow('ask:566e092b-9f99-41e3-b29c-a81d07c67023', 'ask', CUR, shift(1785953486000), 'Provide result of simple multiplication');
     return 'cmt:7c973d5e06f7';
   }
   seedRow('cmt:ef742a1a774f', 'commitment', CUR, shift(1785953600565),
-    "Email the fence estimate to Bob (promise-bmsgc3l0cnb) once he sends his address. Waiting on Bob's address before proceeding.");
+    "Email the fence estimate to Cousin (promise-bmsgc3l0cnb) once he sends his address. Waiting on Cousin's address before proceeding.");
   seedRow('ask:45b71cc2-e39b-4bf3-98da-32813f0359e3', 'ask', CUR, shift(1785953607000), 'Calculate product of two numbers');
   return 'cmt:ef742a1a774f';
 }
@@ -178,7 +177,7 @@ describe('the OPEN WORK budget never silently drops the obligation the turn just
         `a deliberately long inbound title number ${i} that exists to push this block past its character budget`);
     }
     seedRow('cmt:freshest', 'commitment', CUR, shift(1785953690000),
-      `Send ${FX.n11} the quarterly summary on Friday, and confirm when it has gone out`);
+      `Send Householder the quarterly summary on Friday, and confirm when it has gone out`);
     expect(namesPromise(buildOpenWorkInjection(AGENT, CUR), 'cmt:freshest')).toBe(true);
   });
 
@@ -217,7 +216,7 @@ describe('the OPEN WORK budget never silently drops the obligation the turn just
       seedRow(`ask:debris-${i}`, 'ask', 'conv-other', shift(1785900000000 + i * 1000),
         `[SOURCE: IMESSAGE FROM a-stranger]\n\nan unservable row number ${i} that nobody can answer any more`);
     }
-    seedRow('cmt:freshest', 'commitment', CUR, shift(1785953690000), `Send ${FX.n11} the quarterly summary on Friday`);
+    seedRow('cmt:freshest', 'commitment', CUR, shift(1785953690000), `Send Householder the quarterly summary on Friday`);
     expect(namesPromise(buildOpenWorkInjection(AGENT, CUR), 'cmt:freshest')).toBe(true);
   });
 

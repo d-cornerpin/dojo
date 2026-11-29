@@ -126,7 +126,7 @@ describe('§2c the dashboard-hidden set is resolved by config id, never by displ
 
   it('a RENAMED service agent stays hidden — the config arm is what does the work', () => {
     setConfig('healer_agent_id', 'healer');
-    seedAgent('healer', 'Doc Holiday');
+    seedAgent('healer', 'Fixer');
     expect(getDashboardHiddenAgentIds().has('healer')).toBe(true);
   });
 

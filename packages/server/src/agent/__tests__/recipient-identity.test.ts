@@ -28,7 +28,7 @@ beforeEach(() => {
     CREATE TABLE config (key TEXT PRIMARY KEY, value TEXT);
   `);
   db.prepare(`INSERT INTO contacts (id, display_name, preferred_name, emails, phones, imessage_handles)
-              VALUES ('c1', 'Pat Example', 'Pat', '["pat@example.com"]', '["+1 (555) 123-4567"]', '["pat@example.com"]')`).run();
+              VALUES ('c1', 'Patron Example', 'Patron', '["patron@example.com"]', '["+1 (555) 123-4567"]', '["patron@example.com"]')`).run();
   db.prepare(`INSERT INTO config (key, value) VALUES ('imessage_approved_senders', ?)`)
     .run(JSON.stringify([{ address: '+15559990000', name: 'Sky', is_primary: true }]));
   mockDb.current = db;
@@ -38,9 +38,9 @@ describe('resolveCanonicalRecipientId', () => {
   it('resolves a contact by phone (any formatting), email, handle, and name to ONE id', () => {
     expect(resolveCanonicalRecipientId('5551234567')).toBe('contact:c1');
     expect(resolveCanonicalRecipientId('+1-555-123-4567')).toBe('contact:c1');
-    expect(resolveCanonicalRecipientId('PAT@example.com')).toBe('contact:c1');
-    expect(resolveCanonicalRecipientId('Pat')).toBe('contact:c1');
-    expect(resolveCanonicalRecipientId('pat example')).toBe('contact:c1');
+    expect(resolveCanonicalRecipientId('PATRON@example.com')).toBe('contact:c1');
+    expect(resolveCanonicalRecipientId('Patron')).toBe('contact:c1');
+    expect(resolveCanonicalRecipientId('patron example')).toBe('contact:c1');
   });
 
   it('resolves a safe sender by address or name', () => {
@@ -55,13 +55,13 @@ describe('resolveCanonicalRecipientId', () => {
 
 describe('recipientIdsMatch', () => {
   it('matches a contact name against its phone number (identity, not string, equality)', () => {
-    expect(recipientIdsMatch('Pat', '+1 (555) 123-4567')).toBe(true);
-    expect(recipientIdsMatch('pat@example.com', '5551234567')).toBe(true);
+    expect(recipientIdsMatch('Patron', '+1 (555) 123-4567')).toBe(true);
+    expect(recipientIdsMatch('patron@example.com', '5551234567')).toBe(true);
   });
 
   it('does NOT match two different known identities that share nothing', () => {
-    expect(recipientIdsMatch('Pat', 'Sky')).toBe(false);
-    expect(recipientIdsMatch('pat@example.com', '+15559990000')).toBe(false);
+    expect(recipientIdsMatch('Patron', 'Sky')).toBe(false);
+    expect(recipientIdsMatch('patron@example.com', '+15559990000')).toBe(false);
   });
 
   it('keeps exact and digit-tail tolerance for addresses no store knows', () => {
@@ -73,6 +73,6 @@ describe('recipientIdsMatch', () => {
   it('degrades to string compares when the store is unavailable (never throws)', () => {
     mockDb.current = null;
     expect(recipientIdsMatch('+1 (555) 123-4567', '5551234567')).toBe(true);
-    expect(recipientIdsMatch('Pat', '+15551234567')).toBe(false);
+    expect(recipientIdsMatch('Patron', '+15551234567')).toBe(false);
   });
 });

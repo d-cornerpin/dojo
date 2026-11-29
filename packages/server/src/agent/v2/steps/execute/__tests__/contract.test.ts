@@ -37,7 +37,6 @@ import {
   EXECUTE_PHASE,
   type ExecuteContext,
 } from '../index.js';
-import { FX, FXID } from '../../../../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 // ── The step's outside world ──
 // Each mock stands in for a DOOR the span already went through; none of them
@@ -76,7 +75,7 @@ const persistRoutingMarkerSpy = vi.fn();
 
 function turnCtxFor(over: Record<string, unknown> = {}): ExecuteContext['turnCtx'] {
   return {
-    agentId: FXID.n4,
+    agentId: 'courier',
     convKey: 'ck-1',
     conversationId: 'conv-1',
     servedWork: undefined,
@@ -93,11 +92,11 @@ const modelResult = (toolCalls: ToolCall[]): ExecuteContext['result'] => ({
 
 function ctxFor(over: Partial<ExecuteContext> = {}): ExecuteContext {
   return {
-    agentId: FXID.n4,
+    agentId: 'courier',
     turnCtx: turnCtxFor(),
     turnNumber: 7,
     db: fakeDb,
-    agent: { id: FXID.n4, name: FX.n4 } as unknown as ExecuteContext['agent'],
+    agent: { id: 'courier', name: 'Courier' } as unknown as ExecuteContext['agent'],
     counterparty: { kind: 'user', relation: 'owner', channel: 'dashboard' } as unknown as ExecuteContext['counterparty'],
     chosenConvKey: 'ck-1',
     hasUnansweredUser: true,
@@ -125,7 +124,7 @@ function ctxFor(over: Partial<ExecuteContext> = {}): ExecuteContext {
 }
 
 function freshState(over: Partial<AgentTurnState> = {}): AgentTurnState {
-  return advance(initState(FXID.n4, 'test-model'), { phase: EXECUTE_PHASE, loopCount: 2, ...over });
+  return advance(initState('courier', 'test-model'), { phase: EXECUTE_PHASE, loopCount: 2, ...over });
 }
 
 const call = (name: string, args: Record<string, unknown> = {}, id = `tc-${name}-${Math.random()}`): ToolCall =>
@@ -196,7 +195,7 @@ describe('PHASE-6 CUT 7: the `execute` step\'s contract', () => {
     const turnCtx = turnCtxFor();
     const out = await runExecute(freshState(), ctxFor({
       turnCtx,
-      counterparty: { kind: 'agent', name: FX.n4 } as unknown as ExecuteContext['counterparty'],
+      counterparty: { kind: 'agent', name: 'Courier' } as unknown as ExecuteContext['counterparty'],
       result: modelResult([call('image_create', { prompt: 'a cat' })]),
     }));
     expect(out.directive).toBe('exit');
@@ -210,7 +209,7 @@ describe('PHASE-6 CUT 7: the `execute` step\'s contract', () => {
     const out = await runExecute(
       freshState(),
       ctxFor({
-        result: modelResult([call('complete_task'), call('send_to_agent', { to_agent: 'alice', intent: 'QUESTION', message: 'hi' })]),
+        result: modelResult([call('complete_task'), call('send_to_agent', { to_agent: 'roommate', intent: 'QUESTION', message: 'hi' })]),
         triggerRow: { rowid: 1 } as unknown as ExecuteContext['triggerRow'],
         triggerWorkId: 'work-1',
       }),
@@ -253,7 +252,7 @@ describe('PHASE-6 CUT 7: the `execute` step\'s contract', () => {
     // rather than as nothing, so the model's next context is not missing tool results
     // for tool calls it made.
     const { stoppedAgents } = await import('../../../../shared-state.js');
-    stoppedAgents.add(FXID.n4);
+    stoppedAgents.add('courier');
     try {
       const out = await runExecute(freshState(), ctxFor({
         result: modelResult([call('file_write', { path: 'a', content: 'b' }), call('file_write', { path: 'c', content: 'd' })]),
@@ -269,7 +268,7 @@ describe('PHASE-6 CUT 7: the `execute` step\'s contract', () => {
       // owner's own behaviour in `steps/teardown/__tests__/contract.test.ts`.
       expect(out.state.toolResults.some((r) => String(r.content).includes('Cancelled by user'))).toBe(true);
     } finally {
-      stoppedAgents.delete(FXID.n4);
+      stoppedAgents.delete('courier');
     }
   });
 });

@@ -18,7 +18,6 @@
 // ════════════════════════════════════════════════════════════════════════════════════════
 import { describe, it, expect } from 'vitest';
 import { A2A_INBOUND_PREFIXES, A2A_INBOUND_RE, A2A_INBOUND_ANYWHERE_RE, A2A_ENVELOPE_RE, A2A_THREAD_RE, parseA2AThreadShort, SOURCE_ENVELOPE_PREFIXES, ENGINE_SCAFFOLD_PREFIXES, ENGINE_SCAFFOLD_RE, NEW_SESSION_BRACKET_RE, NEW_SESSION_BRACKET_ANYWHERE_RE, TECHNIQUE_FRESH_SENTINEL, TECHNIQUE_FRESH_HEADER_RE, parseTechniqueFreshRead } from '@dojo/shared';
-import { FXID } from '../../../../deploy/checks/fixture-vocabulary.mjs';
 
 // ════════════════════════════════════════════════════════════════════════════════════════
 // A. BEHAVIOUR — the four named drifts, written as the defect
@@ -26,8 +25,8 @@ import { FXID } from '../../../../deploy/checks/fixture-vocabulary.mjs';
 
 describe('E18 drift 1 — one flag, not two (the /i seed pair)', () => {
   it('matches BOTH cases of the modern envelope from the ONE matcher', () => {
-    expect(A2A_INBOUND_RE.test('[A2A:REQUEST thread:bp0atnn9 from:maddy] hi')).toBe(true);
-    expect(A2A_INBOUND_RE.test('[a2a:request thread:bp0atnn9 from:maddy] hi')).toBe(true);
+    expect(A2A_INBOUND_RE.test('[A2A:REQUEST thread:bp0atnn9 from:notary] hi')).toBe(true);
+    expect(A2A_INBOUND_RE.test('[a2a:request thread:bp0atnn9 from:notary] hi')).toBe(true);
   });
 
   it('the anchored and unanchored forms are built from ONE prefix list', () => {
@@ -47,7 +46,7 @@ describe('E18 drift 2 — GROUP BROADCAST is in the taxonomy', () => {
   });
 
   it('a broadcast is inbound PEER traffic, never the owner speaking', () => {
-    const row = '[SOURCE: GROUP BROADCAST FROM maddy] the deck is ready';
+    const row = '[SOURCE: GROUP BROADCAST FROM notary] the deck is ready';
     expect(A2A_INBOUND_RE.test(row)).toBe(true);
     expect(SOURCE_ENVELOPE_PREFIXES.some((pre) => row.startsWith(pre))).toBe(true);
   });
@@ -80,8 +79,8 @@ describe('E18 drift 4 — thread ids are not hex', () => {
   });
 
   it('still parses a hex id, and the envelope regex agrees with the thread regex', () => {
-    expect(parseA2AThreadShort(`[A2A:REPLY thread:9006a872 from:${FXID.n5}] x`)).toBe('9006a872');
-    const m = A2A_ENVELOPE_RE.exec(`[A2A:REPLY thread:bp0atnn9 from:${FXID.n5}] x`);
+    expect(parseA2AThreadShort(`[A2A:REPLY thread:9006a872 from:herald] x`)).toBe('9006a872');
+    const m = A2A_ENVELOPE_RE.exec(`[A2A:REPLY thread:bp0atnn9 from:herald] x`);
     expect(m?.[2]).toBe('bp0atnn9');
     expect(A2A_THREAD_RE.exec('thread:bp0atnn9]')?.[1]).toBe('bp0atnn9');
   });

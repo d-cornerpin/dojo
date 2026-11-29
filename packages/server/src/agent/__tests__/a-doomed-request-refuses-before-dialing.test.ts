@@ -95,7 +95,6 @@ import { callModel, clearClientCache, type ModelCallResult } from '../model.js';
 import { DECLARED_PATIENCE_EXCEEDED_CODE, STREAM_FIRST_CHUNK_TIMEOUT_MS } from '../stream-patience.js';
 import { PRE_DIAL_REFUSAL_PHRASE } from '../model.js';
 import { AgentError } from '../errors.js';
-import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -170,7 +169,7 @@ const seedOpenAICompatible = (prefillTokensPerSec: number | null): void => {
   `).run();
   db.prepare(`
     INSERT INTO agents (id, name, model_id, status, config, created_at, updated_at)
-    VALUES ('${FXID.n4}', '${FX.n4}', 'm-local', 'idle', '{}', datetime('now'), datetime('now'))
+    VALUES ('courier', 'Courier', 'm-local', 'idle', '{}', datetime('now'), datetime('now'))
   `).run();
 };
 
@@ -192,7 +191,7 @@ const seedOpenAICompatibleUndeclaredFirstChunk = (prefillTokensPerSec: number | 
   `).run();
   db.prepare(`
     INSERT INTO agents (id, name, model_id, status, config, created_at, updated_at)
-    VALUES ('${FXID.n4}', '${FX.n4}', 'm-local', 'idle', '{}', datetime('now'), datetime('now'))
+    VALUES ('courier', 'Courier', 'm-local', 'idle', '{}', datetime('now'), datetime('now'))
   `).run();
 };
 
@@ -213,13 +212,13 @@ const seedAnthropicDirect = (prefillTokensPerSec: number | null, baseUrl: string
   `).run();
   db.prepare(`
     INSERT INTO agents (id, name, model_id, status, config, created_at, updated_at)
-    VALUES ('${FXID.n4}', '${FX.n4}', 'm-anthropic', 'idle', '{}', datetime('now'), datetime('now'))
+    VALUES ('courier', 'Courier', 'm-anthropic', 'idle', '{}', datetime('now'), datetime('now'))
   `).run();
   setProviderCredential('anthropic', 'sk-ant-fake-test-key', 'api_key');
 };
 
 const callOpenAICompatible = (message: string): Promise<ModelCallResult> => callModel({
-  agentId: FXID.n4,
+  agentId: 'courier',
   modelId: 'm-local',
   messages: [{ role: 'user', content: message }],
   systemPrompt: 'You are a local model.',
@@ -227,7 +226,7 @@ const callOpenAICompatible = (message: string): Promise<ModelCallResult> => call
 });
 
 const callAnthropicDirect = (message: string): Promise<ModelCallResult> => callModel({
-  agentId: FXID.n4,
+  agentId: 'courier',
   modelId: 'm-anthropic',
   messages: [{ role: 'user', content: message }],
   systemPrompt: 'You are Claude.',
@@ -396,7 +395,7 @@ const seedOpenAICompatibleMeasuredOnly = (
   `).run();
   db.prepare(`
     INSERT INTO agents (id, name, model_id, status, config, created_at, updated_at)
-    VALUES ('${FXID.n4}', '${FX.n4}', 'm-local', 'idle', '{}', datetime('now'), datetime('now'))
+    VALUES ('courier', 'Courier', 'm-local', 'idle', '{}', datetime('now'), datetime('now'))
   `).run();
 };
 
@@ -556,7 +555,7 @@ const seedAnthropicDirectMeasuredOnly = (measuredTokensPerSec: number | null, ba
   `).run();
   db.prepare(`
     INSERT INTO agents (id, name, model_id, status, config, created_at, updated_at)
-    VALUES ('${FXID.n4}', '${FX.n4}', 'm-anthropic', 'idle', '{}', datetime('now'), datetime('now'))
+    VALUES ('courier', 'Courier', 'm-anthropic', 'idle', '{}', datetime('now'), datetime('now'))
   `).run();
   setProviderCredential('anthropic', 'sk-ant-fake-test-key', 'api_key');
 };

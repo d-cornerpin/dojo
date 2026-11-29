@@ -60,12 +60,11 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: 
 import { runMigrations } from '../../db/migrations.js';
 import { getSoulContent, soulFileForAgent, shippedSoulDefault } from '../assembler.js';
 import { readAgentPromptSurface, writeAgentPromptSurface } from '../agent-prompt-surface.js';
-import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 const HOME = path.join((process.env.DOJO_TEST_HOME_ROOT || realOs.tmpdir()), HOME_DIR_NAME);
 const PROMPTS = path.join(HOME, '.dojo', 'prompts');
-const TRAINER = FXID.n6;
-const PRIMARY = FXID.n4;
+const TRAINER = 'mentor';
+const PRIMARY = 'courier';
 
 const SHIPPED = fs.readFileSync(
   path.resolve(__dirname, '../../../../../templates/TRAINER-SOUL.md'),
@@ -87,15 +86,15 @@ beforeEach(async () => {
   mockDb.current = new Database(':memory:');
   runMigrations();
   setConfig('primary_agent_id', PRIMARY);
-  setConfig('primary_agent_name', FX.n4);
+  setConfig('primary_agent_name', 'Courier');
   setConfig('trainer_agent_id', TRAINER);
-  setConfig('trainer_agent_name', FX.n6);
-  setConfig('owner_name', FX.n11);
+  setConfig('trainer_agent_name', 'Mentor');
+  setConfig('owner_name', 'Householder');
   const platform = await import('../../config/platform.js');
   platform.clearPlatformConfigCache();
   mockDb.current
     .prepare("INSERT INTO agents (id, name, status) VALUES (?, ?, 'idle')")
-    .run(TRAINER, FX.n6);
+    .run(TRAINER, 'Mentor');
 });
 
 afterEach(() => {
@@ -122,7 +121,7 @@ describe('the Trainer runs on its whole soul', () => {
     const soul = getSoulContent(TRAINER);
 
     expect(soul).not.toContain('{{');
-    expect(soul).toContain(`You are ${FX.n6},`);
+    expect(soul).toContain(`You are Mentor,`);
   });
 
   it('T40 HOLDS: the settings card shows exactly what the runtime reads', () => {
@@ -130,7 +129,7 @@ describe('the Trainer runs on its whole soul', () => {
   });
 
   it('an owner edit through the card still reaches the model, and is never re-seeded away', () => {
-    const owned = `# Identity\n\nYou are ${FX.n6} and you write techniques. That is all.`;
+    const owned = `# Identity\n\nYou are Mentor and you write techniques. That is all.`;
     writeAgentPromptSurface(TRAINER, owned);
 
     expect(getSoulContent(TRAINER)).toBe(owned);

@@ -1,5 +1,5 @@
 // sheets_append takes its row as one comma-separated string and the handler splits on
-// every comma, so "Smith, John" silently lands in two cells and the description says
+// every comma, so "Example, Farmer" silently lands in two cells and the description says
 // nothing of it. sheets_write takes a 2D array, where a comma in a value stays in one
 // cell; the description now points a comma-bearing value at that tool instead.
 import { describe, it, expect, vi } from 'vitest';

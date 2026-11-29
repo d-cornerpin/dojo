@@ -45,13 +45,12 @@ import { insertMessage } from '../../memory/message-store.js';
 import { getSoulContent } from '../../prompt/assembler.js';
 import { readAgentPromptSurface, writeAgentPromptSurface } from '../../prompt/agent-prompt-surface.js';
 import { NO_REPLY_CLOSED_MARKER } from '@dojo/shared';
-import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 const HOME = path.join(TEST_HOME_ROOT, HOME_DIR_NAME);
 const PROMPTS = path.join(HOME, '.dojo', 'prompts');
 
-const PRIMARY = FXID.n4;
-const PM = FXID.n5;
+const PRIMARY = 'courier';
+const PM = 'herald';
 const TRAINER = 'trainer';
 const SUB = 'sub-agent-1';
 
@@ -82,17 +81,17 @@ beforeEach(async () => {
   mockDb.current = new Database(':memory:');
   runMigrations();
   setConfig('primary_agent_id', PRIMARY);
-  setConfig('primary_agent_name', FX.n4);
+  setConfig('primary_agent_name', 'Courier');
   setConfig('pm_agent_id', PM);
-  setConfig('pm_agent_name', FX.n5);
+  setConfig('pm_agent_name', 'Herald');
   setConfig('trainer_agent_id', TRAINER);
   setConfig('trainer_agent_name', 'Trainer');
-  setConfig('owner_name', FX.n11);
+  setConfig('owner_name', 'Householder');
   // platform.ts caches config; re-read it against this database.
   const platform = await import('../../config/platform.js');
   platform.clearPlatformConfigCache();
-  seedAgent(PRIMARY, FX.n4);
-  seedAgent(PM, FX.n5);
+  seedAgent(PRIMARY, 'Courier');
+  seedAgent(PM, 'Herald');
   seedAgent(TRAINER, 'Trainer');
   seedAgent(SUB, 'Scout', 'You are Scout. Find things and report back.');
 });
@@ -106,7 +105,7 @@ afterEach(() => {
 describe('the PM card reads the soul the runtime reads', () => {
   it('THE OWNERS BOX: the oldest surviving system row is an engine marker — and it is NOT what the card shows', () => {
     insertMessage({ id: 'm1', agentId: PM, role: 'system', content: NO_REPLY_CLOSED_MARKER });
-    insertMessage({ id: 'm2', agentId: PM, role: 'system', content: `# Identity\n\nYou are ${FX.n5}…` });
+    insertMessage({ id: 'm2', agentId: PM, role: 'system', content: `# Identity\n\nYou are Herald…` });
 
     const shown = readAgentPromptSurface(PM);
 
@@ -119,10 +118,10 @@ describe('the PM card reads the soul the runtime reads', () => {
   it('an edit through the card reaches the runtime (today it writes a row the model never sees)', () => {
     insertMessage({ id: 'm1', agentId: PM, role: 'system', content: NO_REPLY_CLOSED_MARKER });
 
-    writeAgentPromptSurface(PM, `# Identity\n\nYou are ${FX.n5} and you validate closes.`);
+    writeAgentPromptSurface(PM, `# Identity\n\nYou are Herald and you validate closes.`);
 
-    expect(getSoulContent(PM)).toBe(`# Identity\n\nYou are ${FX.n5} and you validate closes.`);
-    expect(readAgentPromptSurface(PM)).toBe(`# Identity\n\nYou are ${FX.n5} and you validate closes.`);
+    expect(getSoulContent(PM)).toBe(`# Identity\n\nYou are Herald and you validate closes.`);
+    expect(readAgentPromptSurface(PM)).toBe(`# Identity\n\nYou are Herald and you validate closes.`);
   });
 
   it('the trainer rides the same surface', () => {
@@ -135,10 +134,10 @@ describe('the PM card reads the soul the runtime reads', () => {
 
 describe('controls — nothing else moves', () => {
   it('the primary still reads and writes SOUL.md', () => {
-    fs.writeFileSync(path.join(PROMPTS, 'SOUL.md'), `# ${FX.n4}\n\nBe useful.`, 'utf-8');
-    expect(readAgentPromptSurface(PRIMARY)).toBe(`# ${FX.n4}\n\nBe useful.`);
-    writeAgentPromptSurface(PRIMARY, `# ${FX.n4}\n\nBe brief.`);
-    expect(fs.readFileSync(path.join(PROMPTS, 'SOUL.md'), 'utf-8')).toBe(`# ${FX.n4}\n\nBe brief.`);
+    fs.writeFileSync(path.join(PROMPTS, 'SOUL.md'), `# Courier\n\nBe useful.`, 'utf-8');
+    expect(readAgentPromptSurface(PRIMARY)).toBe(`# Courier\n\nBe useful.`);
+    writeAgentPromptSurface(PRIMARY, `# Courier\n\nBe brief.`);
+    expect(fs.readFileSync(path.join(PROMPTS, 'SOUL.md'), 'utf-8')).toBe(`# Courier\n\nBe brief.`);
   });
 
   it('an ordinary sub-agent shows its stored charter, and an edit round-trips to the runtime', () => {

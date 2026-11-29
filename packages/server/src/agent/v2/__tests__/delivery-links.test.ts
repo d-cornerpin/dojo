@@ -63,7 +63,7 @@ beforeEach(() => {
 function seedDelivery(over: Record<string, unknown> = {}): void {
   const row = {
     id: 'd-1', agent_id: AGENT, turn_number: 40, tool: 'imessage_send', channel: 'imessage',
-    recipient_id: '+15550000', recipient_display: 'Dave', conversation_id: 'conv-im',
+    recipient_id: '+15550000', recipient_display: 'Lodger', conversation_id: 'conv-im',
     message_id: null, receipt_id: null, outcome: 'delivered', detail: null,
     created_at: rel(2), ...over,
   };

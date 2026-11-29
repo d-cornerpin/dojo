@@ -52,7 +52,7 @@ import {
 import { sweepExpiredJoins } from '../a2a-transport.js';
 
 const AGENT = 'quill';
-const ASSIGNEE = 'tamsin';
+const ASSIGNEE = 'usher';
 const THREAD = 'thread-cccccccc-3333';
 const MIN = 60_000;
 
@@ -118,7 +118,7 @@ beforeEach(() => {
   mockDb.current = db;
   runMigrations();
   db.prepare(`INSERT INTO agents (id, name, status, session_started_at) VALUES (?, 'Quill', 'working', '1970-01-01')`).run(AGENT);
-  db.prepare(`INSERT INTO agents (id, name, status, session_started_at) VALUES (?, 'Tamsin', 'idle', '1970-01-01')`).run(ASSIGNEE);
+  db.prepare(`INSERT INTO agents (id, name, status, session_started_at) VALUES (?, 'Usher', 'idle', '1970-01-01')`).run(ASSIGNEE);
 });
 
 describe('§1 a healthy delegate past the deadline keeps its join', () => {

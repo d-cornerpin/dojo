@@ -37,6 +37,6 @@ describe('contact_search — an empty query is a real, working call', () => {
   });
 
   it('a real query passes', () => {
-    expect(validateToolArgs(def('contact_search'), { query: 'ann' })).toBeNull();
+    expect(validateToolArgs(def('contact_search'), { query: 'auntie' })).toBeNull();
   });
 });

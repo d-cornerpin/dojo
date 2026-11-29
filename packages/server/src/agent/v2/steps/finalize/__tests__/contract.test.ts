@@ -33,7 +33,6 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
-import { FXID } from '../../../../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 const mockDb = { current: null as Database.Database | null };
 
@@ -48,7 +47,7 @@ const { runFinalize, FINALIZE_PHASE } = await import('../index.js');
 const { initState, advance } = await import('../../../state.js');
 const { openTurnContext, endTurnContext } = await import('../../../../turn-context.js');
 
-const AGENT = FXID.n4;
+const AGENT = 'courier';
 
 function ctxFor(overrides: Record<string, unknown> = {}): Parameters<typeof runFinalize>[1] {
   const turnCtx = openTurnContext(AGENT);
@@ -102,7 +101,7 @@ beforeEach(() => {
       result TEXT, opened_at INTEGER, closed_at INTEGER, repeat_interval TEXT,
       source_message_id TEXT, root_kind TEXT);
   `);
-  db.prepare(`INSERT INTO agents VALUES ('${FXID.n4}', 'working', 0)`).run();
+  db.prepare(`INSERT INTO agents VALUES ('courier', 'working', 0)`).run();
   mockDb.current = db;
 });
 

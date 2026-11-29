@@ -70,7 +70,7 @@ describe('isContentFreeCourtesy: conservative rejections', () => {
     'No rush, take your time with the report',
     'Talk soon about the Q4 numbers',
     // real content
-    'Can you ask Sam for his SkyMiles number?',
+    'Can you ask Tutor for his SkyMiles number?',
     '5550001234',
     'The meeting is at noon tomorrow',
     'All set on my side, here is the confirmation code ZZ00000',

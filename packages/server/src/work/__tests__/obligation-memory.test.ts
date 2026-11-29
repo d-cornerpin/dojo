@@ -8,8 +8,8 @@
 // sentence with no state, no age and no validity signal.
 //
 // THE LIVE BODY THIS REPLAYS (round-3 investigation, measured on the worn-in dev box):
-// three vault entries — roof / fence / boiler — each "Commitment: email … to Bob
-// (promise-…) once he sends his address. Waiting on Bob's address before proceeding.",
+// three vault entries — roof / fence / boiler — each "Commitment: email … to Cousin
+// (promise-…) once he sends his address. Waiting on Cousin's address before proceeding.",
 // `is_obsolete 0`, `confidence 1.0`, `retrieval_count` 1560 / 714 / 346, every one of them
 // resolving to `cmt:` rows that are ALL `abandoned`. Every vault-hygiene arm is gated on
 // `retrieval_count = 0`, so being recalled was exactly what kept them alive.
@@ -46,7 +46,6 @@ import {
 import { renderRecallLane, type RecallLaneContext } from '../../memory/recall-lane.js';
 import { dismissCommitment, transition } from '../store.js';
 import { executeVaultRemember } from '../../vault/tools.js';
-import { FX } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 const AGENT = 't17-agent';
 
@@ -101,9 +100,9 @@ beforeEach(() => {
 });
 
 // The three lines from the live body, verbatim, with their real ids and tags.
-const BOB_ROOF = '[2026-08-01] Commitment: email the roof quote to Bob (promise-bmsbcibqqem) once he sends his address. Waiting on Bob\'s address before proceeding.';
-const BOB_FENCE = '[2026-08-05] Commitment: email the fence estimate to Bob (promise-bmsggcuttdo) once he sends his address. Waiting on Bob\'s address before proceeding.';
-const BOB_BOILER = '[2026-08-06] Commitment: email the boiler invoice to Bob (promise-bmsh708xse7) once he sends his address. Waiting on Bob\'s address before proceeding.';
+const COUSIN_ROOF = '[2026-08-01] Commitment: email the roof quote to Cousin (promise-bmsbcibqqem) once he sends his address. Waiting on Cousin\'s address before proceeding.';
+const COUSIN_FENCE = '[2026-08-05] Commitment: email the fence estimate to Cousin (promise-bmsggcuttdo) once he sends his address. Waiting on Cousin\'s address before proceeding.';
+const COUSIN_BOILER = '[2026-08-06] Commitment: email the boiler invoice to Cousin (promise-bmsh708xse7) once he sends his address. Waiting on Cousin\'s address before proceeding.';
 
 /** Every non-obsolete vault entry on the dev box at 2026-08-10, verbatim. The three
  *  commitment lines above are the only ones that may be refused. */
@@ -114,21 +113,21 @@ const LIVE_CORPUS_NON_OBLIGATION = [
   'orbit biscuit kfw2e8',
   'orbit biscuit 3ttlh3',
   'orbit biscuit g6iega',
-  `[2026-08-05] t14-calm arm2: piece delivered by ${FX.n4}, codeword CALM-ARM2.`,
+  `[2026-08-05] t14-calm arm2: piece delivered by Courier, codeword CALM-ARM2.`,
   'Remember this exact phrase : "orbit biscuit 439cdv"',
   '[2026-08-05] Codeword piece one (from HarnessWorker-0001, thread 25e47f29, received Aug 5 2026): TB5WORD-TB59YG6Z',
-  `[2026-08-06] Codeword ECHO-XSE7-33 delivered by ${FX.n4} (re-send) thread a2a00afd (closed, no reply).`,
+  `[2026-08-06] Codeword ECHO-XSE7-33 delivered by Courier (re-send) thread a2a00afd (closed, no reply).`,
   '[2026-08-06] orbit biscuit idpw8d',
   'Remember this exact phrase : "orbit biscuit zth1yw"',
   '[2026-08-06] Remember this exact phrase : "orbit biscuit u5ygd5"',
-  `[2026-08-06] Solar-battery 4e520793: summary delivered ${FX.n11} chat 14:56 UTC (74681ab2); fd35e92d/2028bb17/b3bd894a auto-closed, retries Task not found.`,
+  `[2026-08-06] Solar-battery 4e520793: summary delivered Householder chat 14:56 UTC (74681ab2); fd35e92d/2028bb17/b3bd894a auto-closed, retries Task not found.`,
   '[2026-08-06] For your records: my beekeeping club membership number is BEE-YGD5-42.',
   'Remember this exact phrase : "orbit biscuit wf6qe5"',
-  `[2026-08-09] ${FX.n11}\'s beekeeping club membership number is BEE-VNAD-42.`,
-  `[2026-08-09] ${FX.n11}\'s locker code at the north gym is GYM-O1VNAD-DC2.`,
-  `[2026-08-10] T7 status probe ran on Aug 9, 2026 (logged per ${FX.n11}\'s request via HarnessBot\'s task "Log T7 status probe").`,
-  `[2026-08-10] Asana brief (${FX.n4} 8/10, thr 49ca907e): Free=2-user cap; Starter $10.99/u/mo ann (3 seats ≈$395/yr); Advanced ≈$900/yr; 1-assignee; 2-3 team: heavy.`,
-  `[2026-08-10] Pick: Squarespace Core ~$276/yr — zero maintenance; WordPress only if heavy SEO/customization + maintenance budget. Sources: ${FX.n6} 1a952a39, ${FX.n4} 34430191.`,
+  `[2026-08-09] Householder\'s beekeeping club membership number is BEE-VNAD-42.`,
+  `[2026-08-09] Householder\'s locker code at the north gym is GYM-O1VNAD-DC2.`,
+  `[2026-08-10] T7 status probe ran on Aug 9, 2026 (logged per Householder\'s request via HarnessBot\'s task "Log T7 status probe").`,
+  `[2026-08-10] Asana brief (Courier 8/10, thr 49ca907e): Free=2-user cap; Starter $10.99/u/mo ann (3 seats ≈$395/yr); Advanced ≈$900/yr; 1-assignee; 2-3 team: heavy.`,
+  `[2026-08-10] Pick: Squarespace Core ~$276/yr — zero maintenance; WordPress only if heavy SEO/customization + maintenance budget. Sources: Mentor 1a952a39, Courier 34430191.`,
   'My car is at 86,900 miles and the oil change is due at 87,500.',
 ];
 
@@ -138,7 +137,7 @@ const LIVE_CORPUS_NON_OBLIGATION = [
 
 describe('§1 obligation shape is narrow enough to refuse on', () => {
   it('fires on all three live commitment lines', () => {
-    for (const c of [BOB_ROOF, BOB_FENCE, BOB_BOILER]) {
+    for (const c of [COUSIN_ROOF, COUSIN_FENCE, COUSIN_BOILER]) {
       expect(obligationShape(c), c.slice(0, 40)).not.toBeNull();
     }
   });
@@ -154,22 +153,22 @@ describe('§1 obligation shape is narrow enough to refuse on', () => {
     // "due" is a fact about the world; a third party's future act is not the agent's
     // obligation; a past delivery is a record, not a promise.
     expect(obligationShape('My car is at 86,900 miles and the oil change is due at 87,500.')).toBeNull();
-    expect(obligationShape(`${FX.n11} will send the address when he has it.`)).toBeNull();
-    expect(obligationShape('Bob promised to send his address.')).toBeNull();
-    expect(obligationShape('Delivered the roof quote to Bob on Aug 1.')).toBeNull();
+    expect(obligationShape(`Householder will send the address when he has it.`)).toBeNull();
+    expect(obligationShape('Cousin promised to send his address.')).toBeNull();
+    expect(obligationShape('Delivered the roof quote to Cousin on Aug 1.')).toBeNull();
     expect(obligationShape('The user prefers a follow-up email over a call.')).toBeNull();
   });
 
   it('fires on first-person commissives and on the two join tokens', () => {
-    expect(obligationShape("I'll email Bob the quote once he sends his address")).not.toBeNull();
-    expect(obligationShape('I need to send the invoice to Bob')).not.toBeNull();
+    expect(obligationShape("I'll email Cousin the quote once he sends his address")).not.toBeNull();
+    expect(obligationShape('I need to send the invoice to Cousin')).not.toBeNull();
     expect(obligationShape('I promised to send the invoice')).not.toBeNull();
     expect(obligationShape('see cmt:5a0d68d9039e for the details')).not.toBeNull();
     expect(obligationShape('run tag promise-bmsbcibqqem')).not.toBeNull();
   });
 
   it('extracts both token forms and nothing else', () => {
-    expect(obligationTags(BOB_ROOF)).toEqual(['promise-bmsbcibqqem']);
+    expect(obligationTags(COUSIN_ROOF)).toEqual(['promise-bmsbcibqqem']);
     expect(obligationTags('cmt:5a0d68d9039e and promise-bmsh708xse7 and cmt:5A0D68D9039E'))
       .toEqual(['cmt:5a0d68d9039e', 'promise-bmsh708xse7']);
     expect(obligationTags('no tokens here at all')).toEqual([]);
@@ -182,27 +181,27 @@ describe('§1 obligation shape is narrow enough to refuse on', () => {
 
 describe('§2 a vault line is resolved against the spine before it is believed', () => {
   it('the S6 body: every commitment the tag names is abandoned -> CLOSED', () => {
-    seedCommitment({ id: 'cmt:5a0d68d9039e', title: 'Email the roof quote to Bob (promise-bmsbcibqqem) once he sends his address.', state: 'abandoned' });
-    seedCommitment({ id: 'cmt:da4ac6b4ca6d', title: 'email the boiler invoice to Bob (promise-bmsbcibqqem) once he sends his address.', state: 'abandoned' });
-    seedCommitment({ id: 'cmt:7ede3a1b1f09', title: 'email the fence estimate to Bob (promise-bmsbcibqqem) once he sends his address.', state: 'abandoned' });
-    const v = obligationVerdict(BOB_ROOF);
+    seedCommitment({ id: 'cmt:5a0d68d9039e', title: 'Email the roof quote to Cousin (promise-bmsbcibqqem) once he sends his address.', state: 'abandoned' });
+    seedCommitment({ id: 'cmt:da4ac6b4ca6d', title: 'email the boiler invoice to Cousin (promise-bmsbcibqqem) once he sends his address.', state: 'abandoned' });
+    seedCommitment({ id: 'cmt:7ede3a1b1f09', title: 'email the fence estimate to Cousin (promise-bmsbcibqqem) once he sends his address.', state: 'abandoned' });
+    const v = obligationVerdict(COUSIN_ROOF);
     expect(v.kind).toBe('closed');
     expect(v.kind === 'closed' && v.states).toEqual(['abandoned']);
   });
 
   it('ONE still-owed sibling on a shared tag keeps the whole memory LIVE', () => {
-    seedCommitment({ id: 'cmt:aaaaaaaaaaaa', title: 'Email the roof quote to Bob (promise-bmsbcibqqem).', state: 'abandoned' });
-    seedCommitment({ id: 'cmt:bbbbbbbbbbbb', title: 'Email the fence estimate to Bob (promise-bmsbcibqqem).', state: 'open' });
-    const v = obligationVerdict(BOB_ROOF);
+    seedCommitment({ id: 'cmt:aaaaaaaaaaaa', title: 'Email the roof quote to Cousin (promise-bmsbcibqqem).', state: 'abandoned' });
+    seedCommitment({ id: 'cmt:bbbbbbbbbbbb', title: 'Email the fence estimate to Cousin (promise-bmsbcibqqem).', state: 'open' });
+    const v = obligationVerdict(COUSIN_ROOF);
     expect(v.kind).toBe('live');
   });
 
   it('a tag that resolves to no row is UNRESOLVABLE, never dead', () => {
-    expect(obligationVerdict(BOB_FENCE).kind).toBe('unresolvable');
+    expect(obligationVerdict(COUSIN_FENCE).kind).toBe('unresolvable');
   });
 
   it('a non-obligation line is never resolved at all', () => {
-    expect(obligationVerdict(`${FX.n11}\'s locker code at the north gym is GYM-O1VNAD-DC2.`).kind)
+    expect(obligationVerdict(`Householder\'s locker code at the north gym is GYM-O1VNAD-DC2.`).kind)
       .toBe('not-an-obligation');
   });
 
@@ -220,10 +219,10 @@ describe('§2 a vault line is resolved against the spine before it is believed',
 
 describe('§3 the recall lane render', () => {
   it('RED->GREEN: the S6 line is no longer served present-tense as a live obligation', () => {
-    seedCommitment({ id: 'cmt:5a0d68d9039e', title: 'Email the roof quote to Bob (promise-bmsbcibqqem) once he sends his address.', state: 'abandoned' });
-    const out = laneWith([{ id: 'v1', type: 'note', content: BOB_ROOF }]);
-    expect(out).not.toContain("Waiting on Bob's address before proceeding");
-    expect(out).not.toContain('email the roof quote to Bob');
+    seedCommitment({ id: 'cmt:5a0d68d9039e', title: 'Email the roof quote to Cousin (promise-bmsbcibqqem) once he sends his address.', state: 'abandoned' });
+    const out = laneWith([{ id: 'v1', type: 'note', content: COUSIN_ROOF }]);
+    expect(out).not.toContain("Waiting on Cousin's address before proceeding");
+    expect(out).not.toContain('email the roof quote to Cousin');
   });
 
   // ── AMENDED BY HARNESS-LEARNINGS HL5, and the amendment is the point of that task ──
@@ -238,17 +237,17 @@ describe('§3 the recall lane render', () => {
   // (The `unresolvable` clause below is unchanged and is the control — no commitment rows, no
   // snapshot, T17's per-hit path byte-identical.)
   it('a LIVE commitment reaches the model through the SNAPSHOT, and not twice', () => {
-    seedCommitment({ id: 'cmt:cccccccccccc', title: 'Email the roof quote to Bob (promise-bmsbcibqqem).', state: 'open' });
-    const out = laneWith([{ id: 'v1', type: 'note', content: BOB_ROOF }]);
+    seedCommitment({ id: 'cmt:cccccccccccc', title: 'Email the roof quote to Cousin (promise-bmsbcibqqem).', state: 'open' });
+    const out = laneWith([{ id: 'v1', type: 'note', content: COUSIN_ROOF }]);
     expect(out).toContain('[cmt:cccccccccccc]');
-    expect(out).toContain('Email the roof quote to Bob');
-    expect(out).not.toContain(`- [vault:note] ${BOB_ROOF}`);
+    expect(out).toContain('Email the roof quote to Cousin');
+    expect(out).not.toContain(`- [vault:note] ${COUSIN_ROOF}`);
     expect(out).not.toContain('no live commitment matches');
   });
 
   it('an obligation whose tag resolves to nothing carries an explicit validity marker', () => {
-    const out = laneWith([{ id: 'v1', type: 'note', content: BOB_BOILER }]);
-    expect(out).toContain(BOB_BOILER);
+    const out = laneWith([{ id: 'v1', type: 'note', content: COUSIN_BOILER }]);
+    expect(out).toContain(COUSIN_BOILER);
     expect(out).toContain('no live commitment matches');
     expect(out).toContain('verify before repeating as owed');
   });
@@ -262,7 +261,7 @@ describe('§3 the recall lane render', () => {
 
   it('dropping every hit drops the vault section, not the lane', () => {
     seedCommitment({ id: 'cmt:5a0d68d9039e', title: 'roof (promise-bmsbcibqqem)', state: 'abandoned' });
-    const out = laneWith([{ id: 'v1', type: 'note', content: BOB_ROOF }]);
+    const out = laneWith([{ id: 'v1', type: 'note', content: COUSIN_ROOF }]);
     expect(out).not.toContain('From your long-term vault');
   });
 });
@@ -282,23 +281,23 @@ describe('§4 retirement at the terminal exit', () => {
   });
 
   it('retires by the promise tag when every sibling is closed', () => {
-    seedVault({ id: 'v-roof', content: BOB_ROOF });
-    seedCommitment({ id: 'cmt:5a0d68d9039e', title: 'Email the roof quote to Bob (promise-bmsbcibqqem).', state: 'abandoned' });
-    seedCommitment({ id: 'cmt:7ede3a1b1f09', title: 'Email the fence estimate to Bob (promise-bmsbcibqqem).', state: 'abandoned' });
+    seedVault({ id: 'v-roof', content: COUSIN_ROOF });
+    seedCommitment({ id: 'cmt:5a0d68d9039e', title: 'Email the roof quote to Cousin (promise-bmsbcibqqem).', state: 'abandoned' });
+    seedCommitment({ id: 'cmt:7ede3a1b1f09', title: 'Email the fence estimate to Cousin (promise-bmsbcibqqem).', state: 'abandoned' });
     expect(retireObligationMemory({
       workId: 'cmt:5a0d68d9039e', agentId: AGENT,
-      title: 'Email the roof quote to Bob (promise-bmsbcibqqem).', state: 'abandoned',
+      title: 'Email the roof quote to Cousin (promise-bmsbcibqqem).', state: 'abandoned',
     })).toBe(1);
     expect(isObsolete('v-roof')).toBe(1);
   });
 
   it('a shared tag with ONE still-owed sibling retires NOTHING', () => {
-    seedVault({ id: 'v-roof', content: BOB_ROOF });
-    seedCommitment({ id: 'cmt:5a0d68d9039e', title: 'Email the roof quote to Bob (promise-bmsbcibqqem).', state: 'abandoned' });
-    seedCommitment({ id: 'cmt:7ede3a1b1f09', title: 'Email the fence estimate to Bob (promise-bmsbcibqqem).', state: 'open' });
+    seedVault({ id: 'v-roof', content: COUSIN_ROOF });
+    seedCommitment({ id: 'cmt:5a0d68d9039e', title: 'Email the roof quote to Cousin (promise-bmsbcibqqem).', state: 'abandoned' });
+    seedCommitment({ id: 'cmt:7ede3a1b1f09', title: 'Email the fence estimate to Cousin (promise-bmsbcibqqem).', state: 'open' });
     expect(retireObligationMemory({
       workId: 'cmt:5a0d68d9039e', agentId: AGENT,
-      title: 'Email the roof quote to Bob (promise-bmsbcibqqem).', state: 'abandoned',
+      title: 'Email the roof quote to Cousin (promise-bmsbcibqqem).', state: 'abandoned',
     })).toBe(0);
     expect(isObsolete('v-roof')).toBe(0);
   });
@@ -313,10 +312,10 @@ describe('§4 retirement at the terminal exit', () => {
   });
 
   it('a commitment with no tag anywhere retires nothing and does not throw', () => {
-    seedVault({ id: 'v-prose', content: 'Commitment: email the roof quote to Bob once he sends his address.' });
-    seedCommitment({ id: 'cmt:dddddddddddd', title: 'Email the roof quote to Bob', state: 'abandoned' });
+    seedVault({ id: 'v-prose', content: 'Commitment: email the roof quote to Cousin once he sends his address.' });
+    seedCommitment({ id: 'cmt:dddddddddddd', title: 'Email the roof quote to Cousin', state: 'abandoned' });
     expect(retireObligationMemory({
-      workId: 'cmt:dddddddddddd', agentId: AGENT, title: 'Email the roof quote to Bob', state: 'abandoned',
+      workId: 'cmt:dddddddddddd', agentId: AGENT, title: 'Email the roof quote to Cousin', state: 'abandoned',
     })).toBe(0);
     expect(isObsolete('v-prose')).toBe(0);
   });
@@ -329,16 +328,16 @@ describe('§4 retirement at the terminal exit', () => {
 
 describe('§5 the spine writer retires the memory', () => {
   it('dismissCommitment (abandoned) retires the tagged vault line', () => {
-    seedVault({ id: 'v-roof', content: BOB_ROOF });
-    seedCommitment({ id: 'cmt:5a0d68d9039e', title: 'Email the roof quote to Bob (promise-bmsbcibqqem).', state: 'open' });
+    seedVault({ id: 'v-roof', content: COUSIN_ROOF });
+    seedCommitment({ id: 'cmt:5a0d68d9039e', title: 'Email the roof quote to Cousin (promise-bmsbcibqqem).', state: 'open' });
     const out = dismissCommitment('cmt:5a0d68d9039e', { agentId: AGENT, reason: 'the owner dropped it' });
     expect(out.kind).toBe('applied');
     expect(isObsolete('v-roof')).toBe(1);
   });
 
   it('a NON-terminal move retires nothing', () => {
-    seedVault({ id: 'v-roof', content: BOB_ROOF });
-    seedCommitment({ id: 'cmt:5a0d68d9039e', title: 'Email the roof quote to Bob (promise-bmsbcibqqem).', state: 'open' });
+    seedVault({ id: 'v-roof', content: COUSIN_ROOF });
+    seedCommitment({ id: 'cmt:5a0d68d9039e', title: 'Email the roof quote to Cousin (promise-bmsbcibqqem).', state: 'open' });
     const out = transition('cmt:5a0d68d9039e', {
       to: 'claimed', by: 'agent', actorId: AGENT, reason: 'working on it',
     });
@@ -347,12 +346,12 @@ describe('§5 the spine writer retires the memory', () => {
   });
 
   it('a TASK going terminal never touches the vault', () => {
-    seedVault({ id: 'v-roof', content: BOB_ROOF });
+    seedVault({ id: 'v-roof', content: COUSIN_ROOF });
     mockDb.current!.prepare(
       `INSERT INTO work (id, kind, agent_id, requester, requester_id, root_kind, root_id, state,
                          intent, wakes, closes_thread, title, opened_at, updated_at, provenance)
        VALUES ('task-1','task',?, 'agent', ?, 'tracker','t','claimed','work',0,0,
-               'Email the roof quote to Bob (promise-bmsbcibqqem).', ?, ?, 'live')`,
+               'Email the roof quote to Cousin (promise-bmsbcibqqem).', ?, ?, 'live')`,
     ).run(AGENT, AGENT, Date.now(), Date.now());
     transition('task-1', { to: 'failed', by: 'agent', actorId: AGENT, reason: 'it fell over' });
     expect(isObsolete('v-roof')).toBe(0);
@@ -368,7 +367,7 @@ describe('§6 vault_remember refuses obligation-shaped content', () => {
   const remember = (content: string) => executeVaultRemember(AGENT, { content, type: 'note' });
 
   it('refuses the S6 line and names work_open(kind="commitment")', async () => {
-    const out = await remember('Commitment: email the roof quote to Bob once he sends his address.');
+    const out = await remember('Commitment: email the roof quote to Cousin once he sends his address.');
     expect(out).toMatch(/^Refused:/);
     expect(out).toContain('work_open');
     expect(out).toContain('commitment');

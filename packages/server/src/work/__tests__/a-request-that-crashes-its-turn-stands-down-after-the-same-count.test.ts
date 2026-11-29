@@ -8,7 +8,7 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {} }));
 import { runMigrations } from '../../db/migrations.js';
 import { reconcileOrphanedClaims } from '../orphaned-claims.js';
 import { freshReplyDb, testDb, AGENT, T0 } from '../../agent/v2/__tests__/helpers/reply-sender.js';
-import { samAsks, servedBy, askOf, countsOf } from './helpers/a-request-handed-back.js';
+import { contactAsks, servedBy, askOf, countsOf } from './helpers/a-request-handed-back.js';
 
 /** The turn serving it started and never ended: the process died under it. */
 function diesIn(turn: number): void {
@@ -20,7 +20,7 @@ function diesIn(turn: number): void {
 beforeEach(() => {
   vi.useFakeTimers({ now: T0 });
   freshReplyDb(runMigrations);
-  samAsks('m-1');
+  contactAsks('m-1');
 });
 
 describe('a request that crashes its turn stands down after the same count', () => {

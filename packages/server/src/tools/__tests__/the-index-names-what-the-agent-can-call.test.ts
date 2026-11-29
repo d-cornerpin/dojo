@@ -4,7 +4,6 @@ import { describe, it, expect } from 'vitest';
 import type { ToolDefinition } from '../../agent/tools/types.js';
 import { generateToolIndex, TOOL_CATEGORIES } from '../categories.js';
 import { INDEX_NOTES } from '../index-notes.js';
-import { FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 function makeTool(name: string): ToolDefinition {
   return {

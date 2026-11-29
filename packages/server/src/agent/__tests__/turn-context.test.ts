@@ -16,7 +16,6 @@ import {
   backgroundDrains, lastCompactionDividerAt, lastA2APreemptAt, agentStartTimes,
   statusHeartbeats, recoveryRunStreak,
 } from '../shared-state.js';
-import { FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 // The facts a turn owns; a new fact belongs here only if it dies with the turn.
 const THE_TURN_OWNS = [
@@ -67,7 +66,7 @@ beforeEach(() => {
 
 describe('PHASE-6 T1: TurnContext — what the turn owns', () => {
   it('CENSUS: the bag holds exactly the classified fields and nothing else', () => {
-    const ctx = openTurnContext(FXID.n4);
+    const ctx = openTurnContext('courier');
     expect(Object.keys(ctx).sort()).toEqual([...THE_TURN_OWNS, ...THE_DRIVER_CARRIES].sort());
   });
 
@@ -77,58 +76,58 @@ describe('PHASE-6 T1: TurnContext — what the turn owns', () => {
   });
 
   it('a fresh bag starts empty — which is why no turn-entry clear survives', () => {
-    const first = openTurnContext(FXID.n4);
+    const first = openTurnContext('courier');
     first.kind = 'a2a';
     first.turnNumber = 41;
 
-    const second = openTurnContext(FXID.n4);
+    const second = openTurnContext('courier');
     expect(second).not.toBe(first);
     expect(second.kind).toBeUndefined();
     expect(second.turnNumber).toBeUndefined();
   });
 
   it('ONE CLEAR POINT: endTurnContext removes the bag, and reads answer "outside a turn"', () => {
-    const ctx = openTurnContext(FXID.n4);
+    const ctx = openTurnContext('courier');
     ctx.root = { kind: 'ask', id: 'msg-1', sourceMessageId: 'msg-1', conversationId: 'conv-1' };
     ctx.turnNumber = 7;
     ctx.convKey = 'ck';
-    expect(turnContext(FXID.n4)).toBeDefined();
+    expect(turnContext('courier')).toBeDefined();
 
-    endTurnContext(FXID.n4);
+    endTurnContext('courier');
 
-    expect(turnContext(FXID.n4)).toBeUndefined();
-    expect(openTurnContextAgents()).not.toContain(FXID.n4);
-    expect(getWorkOriginForAgent(FXID.n4, 'model'))
+    expect(turnContext('courier')).toBeUndefined();
+    expect(openTurnContextAgents()).not.toContain('courier');
+    expect(getWorkOriginForAgent('courier', 'model'))
       .toEqual({ kind: 'model', sourceMessageId: null, turn: null, convKey: null });
   });
 
   it('THE THREE-STATE CONTRACT SURVIVES: no bag / explicit null / a conversation', () => {
     // `undefined` = outside a turn, `null` = engine/A2A turn, a string = scope to it.
-    expect(turnConversationScope(FXID.n4)).toBeUndefined();
+    expect(turnConversationScope('courier')).toBeUndefined();
 
-    const ctx = openTurnContext(FXID.n4);
-    expect(turnConversationScope(FXID.n4)).toBeUndefined();   // published nothing yet
+    const ctx = openTurnContext('courier');
+    expect(turnConversationScope('courier')).toBeUndefined();   // published nothing yet
 
     ctx.conversationId = null;
-    expect(turnConversationScope(FXID.n4)).toBeNull();
+    expect(turnConversationScope('courier')).toBeNull();
 
     ctx.conversationId = 'conv-1';
-    expect(turnConversationScope(FXID.n4)).toBe('conv-1');
+    expect(turnConversationScope('courier')).toBe('conv-1');
   });
 
   it('one agent\'s bag is not another\'s', () => {
-    const bagN4 = openTurnContext(FXID.n4);
+    const bagN4 = openTurnContext('courier');
     bagN4.kind = 'user';
-    openTurnContext(FXID.n5);
-    expect(turnContext(FXID.n5)!.kind).toBeUndefined();
-    endTurnContext(FXID.n5);
-    expect(turnContext(FXID.n4)!.kind).toBe('user');
+    openTurnContext('herald');
+    expect(turnContext('herald')!.kind).toBeUndefined();
+    endTurnContext('herald');
+    expect(turnContext('courier')!.kind).toBe('user');
   });
 });
 
 describe('PHASE-6 T1: the other direction — what must NOT be in the bag', () => {
   it('the twelve CROSS-TURN carriers survive endTurnContext', () => {
-    const A = FXID.n4;
+    const A = 'courier';
     openTurnContext(A);
 
     turnBoundary.set(A, 1);

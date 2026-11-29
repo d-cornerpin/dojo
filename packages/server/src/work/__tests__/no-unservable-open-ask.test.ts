@@ -57,9 +57,8 @@ import { runMigrations } from '../../db/migrations.js';
 import { insertMessage } from '../../memory/message-store.js';
 import { abandonUnservableAsks, askIdForMessage, openAsk } from '../store.js';
 import { selfWakeStandDown } from '../work-reaper.js';
-import { FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
-const AGENT = FXID.n4;
+const AGENT = 'courier';
 const CONV = 'conv-1';
 
 /** The shape the iMessage bridge hands the writer, verbatim in the fields that matter:

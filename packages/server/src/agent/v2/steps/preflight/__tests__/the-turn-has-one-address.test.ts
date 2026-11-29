@@ -47,7 +47,7 @@ function inputs(over: Partial<CounterpartyAndRecordInputs>): CounterpartyAndReco
 
 const contactRow = {
   rowid: 1, lane: 'owner', channel: 'imessage', content: 'hi',
-  inbound_meta: JSON.stringify({ channel: 'imessage', relation: 'known_contact', sender: '+15550100', senderName: 'Pat Example', authorized: true }),
+  inbound_meta: JSON.stringify({ channel: 'imessage', relation: 'known_contact', sender: '+15550100', senderName: 'Patron Example', authorized: true }),
 } as unknown as CounterpartyAndRecordInputs['triggerRow'];
 
 describe('preflight stores one address for the turn', () => {

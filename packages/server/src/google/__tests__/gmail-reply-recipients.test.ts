@@ -129,16 +129,16 @@ describe('gmail_reply reply-all recipients', () => {
 
   it('keeps the original display names', async () => {
     vi.mocked(googleRead).mockResolvedValue(ok(originalMessage([
-      { name: 'From', value: 'Ann <a@x.com>' },
-      { name: 'To', value: 'Bob <b@x.com>' },
+      { name: 'From', value: 'Auntie <a@x.com>' },
+      { name: 'To', value: 'Cousin <b@x.com>' },
       { name: 'Subject', value: 'Hello' },
       { name: 'Message-ID', value: '<msg1@x.com>' },
     ])) as never);
 
     const out = await run({ message_id: 'm1', reply_all: true });
     expect(out).toMatch(/^Reply sent/);
-    expect(rawTo()).toBe('Ann <a@x.com>');
-    expect(rawCc()).toBe('Bob <b@x.com>');
+    expect(rawTo()).toBe('Auntie <a@x.com>');
+    expect(rawCc()).toBe('Cousin <b@x.com>');
   });
 
   it('a plain reply stays just the original From with no Cc line', async () => {

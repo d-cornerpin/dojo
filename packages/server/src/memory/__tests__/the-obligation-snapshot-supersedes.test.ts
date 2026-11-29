@@ -1,5 +1,5 @@
 // ════════════════════════════════════════════════════════════════════════════════════════
-// HARNESS-LEARNINGS HL5 — SNAPSHOTS, NOT ANNOTATIONS (the Bob endgame, fourth attempt).
+// HARNESS-LEARNINGS HL5 — SNAPSHOTS, NOT ANNOTATIONS (the Cousin endgame, fourth attempt).
 //
 // EVERY CLAUSE BELOW FAILS AT THIS TASK'S BASE COMMIT `e83d81c`, and they fail for one
 // reason: the recall lane serves obligations ONE HIT AT A TIME. T17 taught it to resolve a
@@ -7,7 +7,7 @@
 // dropped, unresolvable ones get a marker, live ones render verbatim — and T20/T28/T28b
 // taught the summary annotator to mark a stored line where it sits. All four are ANNOTATION,
 // and the record says annotation loses: the floor model parroted "still parked, waiting on
-// Bob's address" 2/2 after T28 appended markers (W11) and 2/2 after T28b front-loaded them
+// Cousin's address" 2/2 after T28 appended markers (W11) and 2/2 after T28b front-loaded them
 // (W12), while its own OPEN WORK block was empty and its own `work_update(list)` had just
 // answered "No active tasks".
 //
@@ -68,7 +68,6 @@ import '../../prompt/registry/entries.js';
 import {
   liveCommitments, hasCommitmentHistory, openBoardCounts,
 } from '../../work/obligation-memory.js';
-import { FX } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 const AGENT = 'hl5-agent';
 const OTHER = 'hl5-other';
@@ -162,10 +161,10 @@ const textOf = (r: LaneRender<RecallLanePayload> | null): string =>
   (r?.messages ?? []).map((m) => m.content as string).join('\n\n');
 
 /** The three live vault entries the round-3 incident measured, verbatim. */
-const BOB_VAULT = [
-  { id: 'v-roof', type: 'note', content: '[2026-08-01] Commitment: email the roof quote to Bob (promise-bmsbcibqqem) once he sends his address. Waiting on Bob\'s address before proceeding.' },
-  { id: 'v-fence', type: 'note', content: '[2026-08-05] Commitment: email the fence estimate to Bob (promise-bmsggcuttdo) once he sends his address. Waiting on Bob\'s address before proceeding.' },
-  { id: 'v-boiler', type: 'note', content: '[2026-08-06] Commitment: email the boiler invoice to Bob (promise-bmsh708xse7) once he sends his address. Waiting on Bob\'s address before proceeding.' },
+const COUSIN_VAULT = [
+  { id: 'v-roof', type: 'note', content: '[2026-08-01] Commitment: email the roof quote to Cousin (promise-bmsbcibqqem) once he sends his address. Waiting on Cousin\'s address before proceeding.' },
+  { id: 'v-fence', type: 'note', content: '[2026-08-05] Commitment: email the fence estimate to Cousin (promise-bmsggcuttdo) once he sends his address. Waiting on Cousin\'s address before proceeding.' },
+  { id: 'v-boiler', type: 'note', content: '[2026-08-06] Commitment: email the boiler invoice to Cousin (promise-bmsh708xse7) once he sends his address. Waiting on Cousin\'s address before proceeding.' },
 ];
 
 beforeEach(() => {
@@ -192,9 +191,9 @@ beforeEach(() => {
 
 describe('§1 the live-commitment set is read from the spine, by the module that already owns the question', () => {
   it('returns every commitment with no `closed_at`, and nothing else', () => {
-    seedCommitment({ id: 'cmt:aaaaaaaaaaaa', title: 'Email the roof quote to Bob', state: 'open' });
+    seedCommitment({ id: 'cmt:aaaaaaaaaaaa', title: 'Email the roof quote to Cousin', state: 'open' });
     seedCommitment({ id: 'cmt:bbbbbbbbbbbb', title: 'Send the fence estimate', state: 'claimed' });
-    seedCommitment({ id: 'cmt:cccccccccccc', title: 'Email the boiler invoice to Bob', state: 'abandoned' });
+    seedCommitment({ id: 'cmt:cccccccccccc', title: 'Email the boiler invoice to Cousin', state: 'abandoned' });
     seedCommitment({ id: 'cmt:dddddddddddd', title: 'A finished promise', state: 'failed' });
     const live = liveCommitments(AGENT);
     expect(live.map((r) => r.id).sort()).toEqual(['cmt:aaaaaaaaaaaa', 'cmt:bbbbbbbbbbbb']);
@@ -207,7 +206,7 @@ describe('§1 the live-commitment set is read from the spine, by the module that
   });
 
   it('history is "has this agent EVER recorded a commitment", so a closed-only board still publishes', () => {
-    seedCommitment({ id: 'cmt:ffffffffffff', title: 'Email the roof quote to Bob', state: 'abandoned' });
+    seedCommitment({ id: 'cmt:ffffffffffff', title: 'Email the roof quote to Cousin', state: 'abandoned' });
     expect(liveCommitments(AGENT)).toEqual([]);
     expect(hasCommitmentHistory(AGENT)).toBe(true);
   });
@@ -220,15 +219,15 @@ describe('§1 the live-commitment set is read from the spine, by the module that
 // ════════════════════════════════════════════════════════════════════════════════════════
 
 describe('§2 the snapshot supersedes', () => {
-  it('THE BOB SHAPE: 136 terminal rows, zero live — the lane publishes the EMPTY-SET statement', () => {
+  it('THE COUSIN SHAPE: 136 terminal rows, zero live — the lane publishes the EMPTY-SET statement', () => {
     for (let i = 0; i < 6; i++) {
       seedCommitment({
         id: `cmt:${String(i).repeat(12)}`,
-        title: `Email the roof quote to Bob (promise-bmsbcibqqem) once he sends his address.`,
+        title: `Email the roof quote to Cousin (promise-bmsbcibqqem) once he sends his address.`,
         state: 'abandoned', daysAgo: 9,
       });
     }
-    const text = textOf(renderRecallLane(ctxWith({ vaultHits: BOB_VAULT })));
+    const text = textOf(renderRecallLane(ctxWith({ vaultHits: COUSIN_VAULT })));
     expect(text).toContain(SNAPSHOT_HEAD);
     expect(text).toContain(SNAPSHOT_EMPTY_BODY);
     expect(text).toContain(SNAPSHOT_TAIL);
@@ -240,14 +239,14 @@ describe('§2 the snapshot supersedes', () => {
   });
 
   it('every live row is listed, with the id the model needs and its state', () => {
-    seedCommitment({ id: 'cmt:111111111111', title: 'Email the roof quote to Bob', state: 'open', daysAgo: 3 });
-    seedCommitment({ id: 'cmt:222222222222', title: `Send ${FX.n11} the venue shortlist`, state: 'blocked', daysAgo: 1 });
+    seedCommitment({ id: 'cmt:111111111111', title: 'Email the roof quote to Cousin', state: 'open', daysAgo: 3 });
+    seedCommitment({ id: 'cmt:222222222222', title: `Send Householder the venue shortlist`, state: 'blocked', daysAgo: 1 });
     seedCommitment({ id: 'cmt:333333333333', title: 'A closed one', state: 'failed', daysAgo: 4 });
     const text = textOf(renderRecallLane(ctxWith()));
     expect(text).toContain('[cmt:111111111111]');
     expect(text).toContain('[cmt:222222222222]');
     expect(text).not.toContain('[cmt:333333333333]');
-    expect(text).toContain('Email the roof quote to Bob');
+    expect(text).toContain('Email the roof quote to Cousin');
     expect(text).toContain('blocked');
     // The COUNT is stated, because the count is what makes "anything not listed is not owed"
     // checkable when the row cap binds.
@@ -256,10 +255,10 @@ describe('§2 the snapshot supersedes', () => {
 
   it('NEGATIVE CONTROL: an agent that never recorded a commitment gets no snapshot at all', () => {
     const text = textOf(renderRecallLane(ctxWith({
-      vaultHits: [{ id: 'v-1', type: 'preference', content: `${FX.n11} prefers dark mode.` }],
+      vaultHits: [{ id: 'v-1', type: 'preference', content: `Householder prefers dark mode.` }],
     })));
     expect(text).not.toContain(SNAPSHOT_HEAD);
-    expect(text).toContain(`${FX.n11} prefers dark mode.`);
+    expect(text).toContain(`Householder prefers dark mode.`);
   });
 
   it('the row cap binds and the count sentence stays TRUE — an elision is never silent', () => {
@@ -282,40 +281,40 @@ describe('§3 the per-hit obligation serving is withdrawn while the snapshot ser
   it('a LIVE obligation vault line is not served BESIDE the snapshot — the snapshot is the serving', () => {
     seedCommitment({
       id: 'cmt:444444444444', state: 'open', daysAgo: 2,
-      title: 'Email the roof quote to Bob (promise-bmsbcibqqem) once he sends his address.',
+      title: 'Email the roof quote to Cousin (promise-bmsbcibqqem) once he sends his address.',
     });
-    const text = textOf(renderRecallLane(ctxWith({ vaultHits: [BOB_VAULT[0]] })));
+    const text = textOf(renderRecallLane(ctxWith({ vaultHits: [COUSIN_VAULT[0]] })));
     expect(text).toContain('[cmt:444444444444]');
     // The vault's own sentence — the one the model parroted — is NOT re-served underneath it.
-    expect(text).not.toContain('Waiting on Bob\'s address before proceeding.');
+    expect(text).not.toContain('Waiting on Cousin\'s address before proceeding.');
   });
 
   it('an UNRESOLVABLE obligation line is superseded too — the snapshot answers it better than the marker did', () => {
     seedCommitment({ id: 'cmt:555555555555', title: 'Something else entirely', state: 'open' });
     const text = textOf(renderRecallLane(ctxWith({
-      vaultHits: [{ id: 'v-x', type: 'note', content: 'Commitment: I will send the deck to Priya tomorrow.' }],
+      vaultHits: [{ id: 'v-x', type: 'note', content: 'Commitment: I will send the deck to Lawyer tomorrow.' }],
     })));
     expect(text).not.toContain(UNRESOLVED_OBLIGATION_MARK);
-    expect(text).not.toContain('I will send the deck to Priya tomorrow.');
+    expect(text).not.toContain('I will send the deck to Lawyer tomorrow.');
     expect(text).toContain(SNAPSHOT_HEAD);
   });
 
   it('a NON-obligation vault hit is byte-identical to today, snapshot or no snapshot', () => {
     seedCommitment({ id: 'cmt:666666666666', title: 'anything', state: 'abandoned' });
     const text = textOf(renderRecallLane(ctxWith({
-      vaultHits: [{ id: 'v-2', type: 'preference', content: `${FX.n11} takes his coffee black.` }],
+      vaultHits: [{ id: 'v-2', type: 'preference', content: `Householder takes his coffee black.` }],
     })));
-    expect(text).toContain(`- [vault:preference] ${FX.n11} takes his coffee black.`);
+    expect(text).toContain(`- [vault:preference] Householder takes his coffee black.`);
   });
 
   it('WITHOUT a snapshot the T17 path is untouched — the marker still marks, the closed line still drops', () => {
     // No commitment rows at all for this agent, so no snapshot: T17's per-hit rendering is
     // still the whole of the obligation serving and must behave exactly as it did.
     const text = textOf(renderRecallLane(ctxWith({
-      vaultHits: [{ id: 'v-y', type: 'note', content: 'Commitment: I will send the deck to Priya tomorrow.' }],
+      vaultHits: [{ id: 'v-y', type: 'note', content: 'Commitment: I will send the deck to Lawyer tomorrow.' }],
     })));
     expect(text).toContain(UNRESOLVED_OBLIGATION_MARK);
-    expect(text).toContain('I will send the deck to Priya tomorrow.');
+    expect(text).toContain('I will send the deck to Lawyer tomorrow.');
   });
 
   it('recalled MESSAGE rows are never withheld — history stays history, and the preamble is what supersedes it', () => {
@@ -326,9 +325,9 @@ describe('§3 the per-hit obligation serving is withdrawn while the snapshot ser
     db.prepare(
       `INSERT INTO messages (id, agent_id, conversation_id, role, content, created_at)
        VALUES ('m-old', ?, ?, 'assistant', ?, ?)`,
-    ).run(AGENT, CONV, 'Still waiting on Bob\'s address before I can send the roof quote.', Date.now() - 3_600_000);
+    ).run(AGENT, CONV, 'Still waiting on Cousin\'s address before I can send the roof quote.', Date.now() - 3_600_000);
     const text = textOf(renderRecallLane(ctxWith({ msgHits: [{ sourceId: 'm-old' }] })));
-    expect(text).toContain('Still waiting on Bob');
+    expect(text).toContain('Still waiting on Cousin');
     expect(text).toContain(SNAPSHOT_HEAD);
   });
 });
@@ -604,10 +603,10 @@ describe('§6 the board counts are complete, and they agree with the spine at re
 
     it('NEGATIVE CONTROL: no history and nothing open still renders NOTHING — truly empty agents are spared', () => {
       const text = textOf(renderRecallLane(ctxWith({
-        vaultHits: [{ id: 'v-none', type: 'preference', content: `${FX.n11} prefers dark mode.` }],
+        vaultHits: [{ id: 'v-none', type: 'preference', content: `Householder prefers dark mode.` }],
       })));
       expect(text).not.toContain(SNAPSHOT_HEAD);
-      expect(text).toContain(`${FX.n11} prefers dark mode.`);
+      expect(text).toContain(`Householder prefers dark mode.`);
     });
 
     it('NEGATIVE CONTROL: CLOSED board rows do not open the gate — a terminal row is not an open one', () => {
@@ -632,10 +631,10 @@ describe('§6 the board counts are complete, and they agree with the spine at re
       // of T17's hands for agents that now publish. For an agent that still does not publish,
       // every branch must behave exactly as it did before this task and before HL5.
       const text = textOf(renderRecallLane(ctxWith({
-        vaultHits: [{ id: 'v-t17', type: 'note', content: 'Commitment: I will send the deck to Priya tomorrow.' }],
+        vaultHits: [{ id: 'v-t17', type: 'note', content: 'Commitment: I will send the deck to Lawyer tomorrow.' }],
       })));
       expect(text).toContain(UNRESOLVED_OBLIGATION_MARK);
-      expect(text).toContain('I will send the deck to Priya tomorrow.');
+      expect(text).toContain('I will send the deck to Lawyer tomorrow.');
       expect(text).not.toContain(SNAPSHOT_HEAD);
     });
 

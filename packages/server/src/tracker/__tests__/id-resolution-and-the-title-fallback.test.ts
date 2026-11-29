@@ -53,9 +53,8 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: () => { /* no-op */ } }));
 import { runMigrations } from '../../db/migrations.js';
 import { resolveTaskId, formatResolveError } from '../schema.js';
 import { openCommitment } from '../../work/store.js';
-import { FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
-const MINE = FXID.n4;
+const MINE = 'courier';
 const THEIRS = 'sensei';
 const T = 1_700_000_000_000;
 

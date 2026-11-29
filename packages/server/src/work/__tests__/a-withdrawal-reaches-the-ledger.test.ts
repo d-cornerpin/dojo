@@ -59,9 +59,8 @@ import { runMigrations } from '../../db/migrations.js';
 import { insertMessage } from '../../memory/message-store.js';
 import { askIdForMessage, claimAsk, stampClaimingTurn, openCommitment } from '../store.js';
 import { trackerHandlers } from '../../agent/tools/cat/tracker.js';
-import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
-const AGENT = FXID.n4;
+const AGENT = 'courier';
 const CONV = 'conv-1';
 const db = (): Database.Database => mockDb.current!;
 
@@ -94,7 +93,7 @@ beforeEach(() => {
   mockDb.current = d;
   runMigrations();
   d.pragma('foreign_keys = ON');
-  d.prepare(`INSERT INTO agents (id, name, status, session_started_at) VALUES (?, '${FX.n4}', 'idle', '1970-01-01')`).run(AGENT);
+  d.prepare(`INSERT INTO agents (id, name, status, session_started_at) VALUES (?, 'Courier', 'idle', '1970-01-01')`).run(AGENT);
   d.prepare(`INSERT INTO conversations (id, agent_id, channel, counterparty_id) VALUES ('conv-1', ?, 'dashboard', 'owner')`).run(AGENT);
 });
 
@@ -163,12 +162,12 @@ describe('§1 an ask the user called off settles `abandoned`, with their words',
 
   it('CONTROL — a real COMMITMENT still drops exactly as before, reason unprefixed', async () => {
     const cmtId = openCommitment({
-      agentId: AGENT, description: 'email Bob the roof quote', conversationId: CONV,
+      agentId: AGENT, description: 'email Cousin the roof quote', conversationId: CONV,
       turnNumber: 1, sourceMessageId: null,
     } as never) as unknown as string;
-    const res = await call({ id: cmtId, disposition: 'dropped', note: 'Bob went with someone else' });
+    const res = await call({ id: cmtId, disposition: 'dropped', note: 'Cousin went with someone else' });
     expect(res.isError).toBeFalsy();
-    expect(res.content).toBe('[OK] Dropped: email Bob the roof quote.');
+    expect(res.content).toBe('[OK] Dropped: email Cousin the roof quote.');
     expect(row(cmtId).state).toBe('abandoned');
     expect(events(cmtId).map((e) => e.payload).join(' ')).not.toContain('cancelled by the user');
   });

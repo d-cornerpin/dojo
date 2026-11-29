@@ -7,15 +7,14 @@ import { runMigrations } from '../../../../db/migrations.js';
 import { clearPlatformConfigCache } from '../../../../config/platform.js';
 import { executeTool } from '../../../../agent/tools/index.js';
 import { toolResultOf } from '../../../../agent/tool-outcome.js';
-import { FXID } from '../../../../../../../deploy/checks/fixture-vocabulary.mjs';
 import { freshDoneDb, doneDb } from './done-db.js';
 import { appendWorkEvent } from '../../../store.js';
 import { openTurnContext, endTurnContext } from '../../../../agent/turn-context.js';
 
-export const PM = FXID.n1;
-export const MAIN = FXID.n2;
-export const WORKER = FXID.n3;
-export const OTHER = FXID.n4;
+export const PM = 'porter';
+export const MAIN = 'steward';
+export const WORKER = 'ranger';
+export const OTHER = 'courier';
 export const TASK = 'task-decide-0001';
 
 const sqlTime = (ms: number): string => new Date(ms).toISOString().replace('T', ' ').slice(0, 19);

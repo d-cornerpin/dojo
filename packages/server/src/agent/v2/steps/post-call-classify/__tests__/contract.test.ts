@@ -46,7 +46,6 @@ import {
   POST_CALL_CLASSIFY_PHASE,
   type PostCallClassifyContext,
 } from '../index.js';
-import { FX, FXID } from '../../../../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 // ── The step's outside world ──
 // Each mock stands in for a DOOR the span already went through; none of them changes
@@ -80,7 +79,7 @@ const startAckRepliedNowSpy = vi.fn(() => false);
 
 function turnCtxFor(over: Record<string, unknown> = {}): PostCallClassifyContext['turnCtx'] {
   return {
-    agentId: FXID.n4,
+    agentId: 'courier',
     kind: 'user',
     convKey: 'ck-1',
     conversationId: 'conv-1',
@@ -104,11 +103,11 @@ const modelResult = (
 
 function ctxFor(over: Partial<PostCallClassifyContext> = {}): PostCallClassifyContext {
   return {
-    agentId: FXID.n4,
+    agentId: 'courier',
     turnCtx: turnCtxFor(),
     turnNumber: 7,
     db: fakeDb,
-    agent: { id: FXID.n4, name: FX.n4 } as unknown as PostCallClassifyContext['agent'],
+    agent: { id: 'courier', name: 'Courier' } as unknown as PostCallClassifyContext['agent'],
     counterparty: { kind: 'user', relation: 'owner', channel: 'dashboard' } as unknown as PostCallClassifyContext['counterparty'],
     counterpartyIsAgentSender: false,
     chosenConvKey: 'ck-1',
@@ -145,7 +144,7 @@ function freshState(over: Partial<AgentTurnState> = {}): AgentTurnState {
   // positionally: `state.modelId` is one of this step's four outputs, so a state built
   // sloppily would make that output read `undefined` and the clause prove nothing.
   const base = initState({
-    agentId: FXID.n4, contextWindow: 128_000, isAutoRouted: false,
+    agentId: 'courier', contextWindow: 128_000, isAutoRouted: false,
     configuredModelId: 'test-model', turnNumber: 7, triggeredByIMessage: false,
     triggeredByA2AReplyIntent: null, lastUserMessageContent: 'what is the answer?',
     lastUserMessageId: 'msg-user-1',
@@ -301,7 +300,7 @@ describe('PHASE-6 CUT 8: the `postCallClassify` step\'s contract', () => {
     // no rows — which is exactly the state the floor exists for.
     const miss = await runPostCallClassify(freshState(), ctxFor({
       result: modelResult({
-        content: "acorn Noted — I've recorded the commitment to email the roof quote to Bob once he sends his address.",
+        content: "acorn Noted — I've recorded the commitment to email the roof quote to Cousin once he sends his address.",
       }),
     }));
     expect(miss.directive).toBe('continue');
@@ -318,7 +317,7 @@ describe('PHASE-6 CUT 8: the `postCallClassify` step\'s contract', () => {
       }),
       ctxFor({
         result: modelResult({
-          content: "acorn Noted — I've recorded the commitment to email the roof quote to Bob once he sends his address.",
+          content: "acorn Noted — I've recorded the commitment to email the roof quote to Cousin once he sends his address.",
         }),
       }),
     );
@@ -329,7 +328,7 @@ describe('PHASE-6 CUT 8: the `postCallClassify` step\'s contract', () => {
     // `promise-floor` needs the decision model's verdict, and none is installed here.
     const out = await runPostCallClassify(freshState(), ctxFor({
       result: modelResult({
-        content: 'acorn Noted — the fence estimate to Bob is recorded as a commitment; I will email it once he sends his address.',
+        content: 'acorn Noted — the fence estimate to Cousin is recorded as a commitment; I will email it once he sends his address.',
       }),
     }));
     const fired = out.state.steerQueue.fired.map((e) => e.floor);

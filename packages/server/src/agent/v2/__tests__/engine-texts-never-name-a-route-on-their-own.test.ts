@@ -12,7 +12,7 @@ import { refuseSendWithNoRecipient, recipientNoteFor, routedReplyWords } from '.
 import { openTurnContext, endTurnContext } from '../../turn-context.js';
 
 // ── The second law: a turn whose counterparty is a contact never gets owner-route text ──
-const contact: TurnCounterparty = { kind: 'user', name: 'Pat Example', relation: 'known_contact', channel: 'imessage', senderId: '+15550100', threadId: null, senderIsAgent: false };
+const contact: TurnCounterparty = { kind: 'user', name: 'Patron Example', relation: 'known_contact', channel: 'imessage', senderId: '+15550100', threadId: null, senderIsAgent: false };
 const FORBIDDEN = /dashboard chat|the owner is watching|reply to the owner|as your chat reply|owner's channel|in this conversation \(do NOT|send Owner Example a note, a promise/i;
 
 describe('a contact\'s turn never gets owner-route text, on any outbound path the engine writes', () => {
@@ -42,8 +42,8 @@ describe('a contact\'s turn never gets owner-route text, on any outbound path th
       expect(text.length, name).toBeGreaterThan(0);
     }
     // And the contact is named wherever a text says who it is talking to.
-    expect(texts['turn block (header, tag, hints)']).toContain('Pat Example');
-    expect(texts['no-recipient refusal']).toContain('Pat Example');
+    expect(texts['turn block (header, tag, hints)']).toContain('Patron Example');
+    expect(texts['no-recipient refusal']).toContain('Patron Example');
     endTurnContext('primary');
   });
 });

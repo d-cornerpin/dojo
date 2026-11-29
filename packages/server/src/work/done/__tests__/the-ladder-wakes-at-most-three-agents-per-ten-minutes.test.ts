@@ -8,12 +8,11 @@ vi.mock('../../../tracker/pm-agent.js', async (orig) => ({ ...(await orig<object
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
 
 import { runLadder } from '../ladder.js';
-import { FXID } from '../../../../../../deploy/checks/fixture-vocabulary.mjs';
 import { freshBoard, MAIN, WORKER, OTHER } from './helpers/decision-world.js';
 import { hintsTo, resetLadderWorld, workingTask, MIN } from './helpers/ladder-world.js';
 import { doneDb } from './helpers/done-db.js';
 
-const FOURTH = FXID.n5;
+const FOURTH = 'herald';
 
 describe('the ladder wakes at most three agents per ten minutes', () => {
   it('five due rows across four agents: three wakes now, the fourth in the next window', async () => {

@@ -393,7 +393,6 @@ import { installDecisionModel, scriptDecisions, yes } from '../../__tests__/deci
 import { insertMessage, START_ACK_ORIGIN_INTENT } from '../../../memory/message-store.js';
 import { UPDATE_LABEL, EMPTIED_LABEL } from '../steps/call-llm/append-only-turn.js';
 import { claimAsk, askIdForMessage } from '../../../work/store.js';
-import { FX } from '../../../../../../deploy/checks/fixture-vocabulary.mjs';
 // HL4 step 2 (2d): the carrier the retired `compaction-recap` steer's model-facing
 // requirement re-homes onto. Imported (not mocked) so the re-home clause DRIVES the
 // real renderer against the real DB rather than reading its source.
@@ -1971,7 +1970,7 @@ describe('runV2Turn integration', () => {
       // honest-fail line, not just `declaredPatienceHonestFailNote` in isolation (that pure-
       // function pin lives in `memory/__tests__/platform-noise.test.ts`).
       mockDb.current!.prepare("UPDATE messages SET content = ? WHERE id = 'msg-user-1'").run(
-        '[SOURCE: IMESSAGE FROM John Smith] How did the presentation go?',
+        '[SOURCE: IMESSAGE FROM Farmer Example] How did the presentation go?',
       );
 
       callModelSpy.mockRejectedValue(midFlightTimeout());
@@ -1985,7 +1984,7 @@ describe('runV2Turn integration', () => {
       for (const line of allHeadsUpWithMarker) {
         expect(line).not.toContain('[SOURCE:');
         expect(line).not.toContain('IMESSAGE FROM');
-        expect(line).not.toContain('John Smith');
+        expect(line).not.toContain('Farmer Example');
       }
       // The actual ask still reaches the owner — just marker-free, exactly like the bubble the
       // dashboard already renders for this same message.
@@ -3483,7 +3482,7 @@ describe('PHASE-6 CUT 4: the deferred answer is recovered at finalize (G-SUP-2)'
     // exited and silence is the worse failure.
     callModelSpy
       .mockResolvedValueOnce({
-        content: `I texted ${FX.n9} the details.`,
+        content: `I texted Envoy the details.`,
         toolCalls: [{ id: 'tc1', name: 'file_write', arguments: { path: '/tmp/r.md', content: 'x' } }] as ToolCall[],
         inputTokens: 100, outputTokens: 10, stopReason: 'tool_use',
       })
@@ -3497,7 +3496,7 @@ describe('PHASE-6 CUT 4: the deferred answer is recovered at finalize (G-SUP-2)'
         .get() as { turn_number: number } | undefined;
       mockDb.current!.prepare(
         `INSERT INTO deliveries (id, agent_id, turn_number, tool, channel, recipient_id, recipient_display, outcome)
-         VALUES ('d-failed-1', 'primary', ?, 'imessage_send', 'imessage', '${FX.n9}', '${FX.n9}', 'failed')`,
+         VALUES ('d-failed-1', 'primary', ?, 'imessage_send', 'imessage', 'Envoy', 'Envoy', 'failed')`,
       ).run(t?.turn_number ?? null);
       return { toolCallId: 'tc1', name: 'file_write', content: 'written', isError: false };
     });
@@ -3508,7 +3507,7 @@ describe('PHASE-6 CUT 4: the deferred answer is recovered at finalize (G-SUP-2)'
     // exited, there is no re-entry to correct the model, and silence is the worse
     // failure. A version of this guard that VETOED would pass a "did not double-send"
     // assertion and re-open the defect G-SUP-2 exists to close.
-    expect(assistantRows().map((r) => r.content)).toEqual([`I texted ${FX.n9} the details.`]);
+    expect(assistantRows().map((r) => r.content)).toEqual([`I texted Envoy the details.`]);
     const fired = loggerWarnSpy.mock.calls.some((c) => String(c[0]).includes('G-SUP-2 recovery: delivered text claims a delivery'));
     expect(fired).toBe(true);
   });
@@ -3648,7 +3647,7 @@ describe('PHASE-6 CUT 5: a turn that dies with no answer hands the ask back — 
       n += 1;
       if (n === 1) {
         return {
-          content: '', toolCalls: [{ id: 'tc1', name: 'imessage_send', arguments: { to: FX.n9, text: 'on it' } }] as ToolCall[],
+          content: '', toolCalls: [{ id: 'tc1', name: 'imessage_send', arguments: { to: 'Envoy', text: 'on it' } }] as ToolCall[],
           inputTokens: 100, outputTokens: 5, stopReason: 'tool_use',
         };
       }

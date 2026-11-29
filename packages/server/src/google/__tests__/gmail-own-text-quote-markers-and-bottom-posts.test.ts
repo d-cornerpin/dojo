@@ -19,8 +19,8 @@ describe('doubt 1: the owner\'s words must also be in the plain part', () => {
     expect(out).toBe(QUOTED_PLAIN);
   });
   it('entities and line wrapping do not make a genuine cut fail the comparison', () => {
-    const tree = alternative('Tom &amp; Jerry\nare   fine\n\nLe lun. a écrit :\nx', '<div>Tom &amp; Jerry are fine</div><div class="gmail_quote">x</div>');
-    expect(extractOwnGmailText(tree)).toBe('Tom & Jerry are fine');
+    const tree = alternative('Uncle &amp; Niece\nare   fine\n\nLe lun. a écrit :\nx', '<div>Uncle &amp; Niece are fine</div><div class="gmail_quote">x</div>');
+    expect(extractOwnGmailText(tree)).toBe('Uncle & Niece are fine');
   });
 });
 
@@ -58,7 +58,7 @@ describe('doubt 3: a bottom-posted reply', () => {
     expect(extractOwnGmailText(tree)).toBe('Ja.');
   });
   it('plain part only: attribution, `>` block, then the answer', () => {
-    const tree = { mimeType: 'text/plain', body: { data: b64('On Mon, Bob wrote:\n> Shall I close it?\n> Really?\n\nYes, close it.\nThanks') } };
+    const tree = { mimeType: 'text/plain', body: { data: b64('On Mon, Cousin wrote:\n> Shall I close it?\n> Really?\n\nYes, close it.\nThanks') } };
     expect(extractOwnGmailText(tree)).toBe('Yes, close it.\nThanks');
   });
   it('uncertain splits give no owner words: Outlook header block (the thread follows it), interleaved quotes, unclosed container', () => {
@@ -67,7 +67,7 @@ describe('doubt 3: a bottom-posted reply', () => {
     expect(extractOwnGmailText(alternative('x\n> q\nlate', '<div class="gmail_quote"><blockquote>q</blockquote><p>late</p>'))).toBe('');
   });
   it('plain part with words above the quote and words below keeps today\'s behaviour (the caller\'s cut decides)', () => {
-    const plain = 'First.\nOn Mon, Bob wrote:\n> q\nSecond.';
+    const plain = 'First.\nOn Mon, Cousin wrote:\n> q\nSecond.';
     expect(extractOwnGmailText({ mimeType: 'text/plain', body: { data: b64(plain) } })).toBe(plain);
   });
   it('html tail that is not in the plain part is not the owner\'s words', () => {

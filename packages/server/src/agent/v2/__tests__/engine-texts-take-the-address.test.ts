@@ -8,14 +8,14 @@ import { compileAskerFromMeta } from '../../../work/compile-asker.js';
 import { startAckSteerText, START_ACK_STEER_TEXT } from '../steps/assemble/start-ack-door.js';
 import { computeTurnAddress, deliveryLabel } from '../turn-address.js';
 
-const contact: TurnCounterparty = { kind: 'user', name: 'Pat Example', relation: 'known_contact', channel: 'imessage', senderId: '+15550100', threadId: null, senderIsAgent: false };
+const contact: TurnCounterparty = { kind: 'user', name: 'Patron Example', relation: 'known_contact', channel: 'imessage', senderId: '+15550100', threadId: null, senderIsAgent: false };
 const owner: TurnCounterparty = { kind: 'user', name: 'Owner Example', relation: 'owner', channel: 'dashboard', senderId: null, threadId: null, senderIsAgent: false };
 const addrOf = (cp: TurnCounterparty, inbound: 'imessage' | 'dashboard') => computeTurnAddress({ autoRoutes: true, counterparty: cp, isEngineTurn: false, isNotificationTurn: false, inboundChannel: inbound, inboundContext: null });
 
 describe('the header\'s close-the-loop line says HOW to reach the owner', () => {
   it('on a contact turn the written reply goes to the contact, so the owner is reached by an explicit send that names them', () => {
     const h = renderCounterpartyHeader(contact, { address: addrOf(contact, 'imessage') });
-    expect(h).toContain('Your written reply goes to Pat Example, not');
+    expect(h).toContain('Your written reply goes to Patron Example, not');
     expect(h).toContain('explicit send that names');
     expect(h).not.toMatch(/or send .* a note, a promise/);
   });
@@ -29,10 +29,10 @@ describe('the compile steer names the person who asked', () => {
     expect(t).toContain('They asked: "plan the trip"');
   });
   it('for a contact it names them, and a late answer names them and their channel', () => {
-    const contactAsker = { name: 'Pat Example', channel: 'iMessage' };
-    expect(compileSteerText({ ...base, asker: contactAsker })).toContain("for Pat Example's request are back");
+    const contactAsker = { name: 'Patron Example', channel: 'iMessage' };
+    expect(compileSteerText({ ...base, asker: contactAsker })).toContain("for Patron Example's request are back");
     expect(compileSteerText({ ...base, kind: 'late', asker: contactAsker }))
-      .toContain('Pat Example (by iMessage) was told there was no answer yet, so start your reply with "Update:"');
+      .toContain('Patron Example (by iMessage) was told there was no answer yet, so start your reply with "Update:"');
     expect(compileSteerText({ ...base, asker: contactAsker })).not.toContain('the owner');
   });
   it('the asker comes from the ask row\'s own stamp; the owner on the dashboard (or stamped owner) is null', () => {
@@ -49,7 +49,7 @@ describe('the compile steer names the person who asked', () => {
 describe('the start-ack steer says who is waiting and where the line lands', () => {
   it('names the person and their channel', () => {
     const t = startAckSteerText({ address: addrOf(contact, 'imessage') } as never);
-    expect(t).toContain('Pat Example has not heard anything');
+    expect(t).toContain('Patron Example has not heard anything');
     expect(t).toContain('reaches them by iMessage');
   });
   it('with no person it is the generic text', () => {
@@ -64,7 +64,7 @@ describe('the others-waiting hint reads the address instead of "this turn\'s cha
       agentId: 'a', lastUserMessageContent: 'hi', isPrimary: true, ownerName: 'Owner Example',
       turnContext: { counterparty: contact, address: addrOf(contact, 'imessage'), othersWaiting: 1 },
     });
-    expect(out.content).toContain('Your written reply goes to Pat Example by iMessage, as usual.');
+    expect(out.content).toContain('Your written reply goes to Patron Example by iMessage, as usual.');
     expect(out.content).not.toContain("Reply on this turn's channel as usual");
     void owner;
   });

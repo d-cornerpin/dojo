@@ -72,30 +72,30 @@ beforeEach(() => {
 
 describe('gmail_reply honours Reply-To', () => {
   it('a plain reply goes to Reply-To', async () => {
-    vi.mocked(googleRead).mockResolvedValue(msg([{ name: 'Reply-To', value: 'Dana <dana@shop.example>' }]) as never);
+    vi.mocked(googleRead).mockResolvedValue(msg([{ name: 'Reply-To', value: 'Realtor <realtor@shop.example>' }]) as never);
     expect(await run({ message_id: 'm1' })).toMatch(/^Reply sent/);
     expect(String(vi.mocked(googleRead).mock.calls[0]?.[0])).toContain('metadataHeaders=Reply-To');
-    expect(rawTo()).toBe('Dana <dana@shop.example>');
+    expect(rawTo()).toBe('Realtor <realtor@shop.example>');
   });
 
   it('reply-all goes to Reply-To with the original Cc, and never to the From address', async () => {
     vi.mocked(googleRead).mockResolvedValue(msg([
-      { name: 'Reply-To', value: 'Dana <dana@shop.example>' },
-      { name: 'Cc', value: 'lee@example.com' },
+      { name: 'Reply-To', value: 'Realtor <realtor@shop.example>' },
+      { name: 'Cc', value: 'florist@example.com' },
     ]) as never);
     expect(await run({ message_id: 'm1', reply_all: true })).toMatch(/^Reply sent/);
-    expect(rawTo()).toBe('Dana <dana@shop.example>');
-    expect(rawCc()).toBe('lee@example.com');
+    expect(rawTo()).toBe('Realtor <realtor@shop.example>');
+    expect(rawCc()).toBe('florist@example.com');
     expect(Buffer.from(rawOf(), 'base64url').toString('utf8')).not.toContain('noreply@shop.example');
   });
 
   it('with no Reply-To header the recipients are the old ones', async () => {
-    vi.mocked(googleRead).mockResolvedValue(msg([{ name: 'Cc', value: 'lee@example.com' }]) as never);
+    vi.mocked(googleRead).mockResolvedValue(msg([{ name: 'Cc', value: 'florist@example.com' }]) as never);
     expect(await run({ message_id: 'm1' })).toMatch(/^Reply sent/);
     expect(rawTo()).toBe('Shop <noreply@shop.example>');
     vi.mocked(googleWrite).mockClear();
     expect(await run({ message_id: 'm1', reply_all: true })).toMatch(/^Reply sent/);
     expect(rawTo()).toBe('Shop <noreply@shop.example>');
-    expect(rawCc()).toBe('lee@example.com');
+    expect(rawCc()).toBe('florist@example.com');
   });
 });

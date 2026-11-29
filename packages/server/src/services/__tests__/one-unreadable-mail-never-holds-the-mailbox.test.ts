@@ -21,7 +21,7 @@ describe('one unreadable mail never holds the mailbox', () => {
   it('gmail: 10 mails, the fourth always "not found": after 3 polls the other 9 are stored once each', async () => {
     await w.addMailbox('gmail', 'agent', 'agent.box@example.com', 'agent', 3600_000);
     const base = Date.now() - 30 * 60_000;
-    w.inboxHolds('gmail', Array.from({ length: 10 }, (_, i) => ({ id: `u-${i}`, from: 'Pat <pat@example.com>', subject: `Note ${i}`, snippet: 'hi', to: 'agent.box@example.com', at: base + i * 60_000, unreadable: i === 3 })));
+    w.inboxHolds('gmail', Array.from({ length: 10 }, (_, i) => ({ id: `u-${i}`, from: 'Patron <patron@example.com>', subject: `Note ${i}`, snippet: 'hi', to: 'agent.box@example.com', at: base + i * 60_000, unreadable: i === 3 })));
     const health: Array<boolean | null> = [];
     await w.poll('gmail', 3, () => health.push(getGmailWatcherStatus().lastPollOk));
     expect(health.slice(0, 2)).toEqual([false, false]);

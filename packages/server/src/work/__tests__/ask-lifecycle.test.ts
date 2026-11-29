@@ -45,9 +45,8 @@ import { settleAsksForDelivery } from '../ask-settlement.js';
 import { reconcileOrphanedClaims } from '../orphaned-claims.js';
 import { insertMessage, insertMessageIfAbsent } from '../../memory/message-store.js';
 import { getWaitingHumanConversations } from '../../agent/v2/counterparty.js';
-import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
-const AGENT = FXID.n4;
+const AGENT = 'courier';
 
 const workFor = (messageId: string): Record<string, unknown> | undefined =>
   mockDb.current!.prepare('SELECT * FROM work WHERE id = ?').get(askIdForMessage(messageId)) as
@@ -90,7 +89,7 @@ beforeEach(() => {
   db.pragma('foreign_keys = ON');
   db.prepare(
     `INSERT INTO agents (id, name, status, session_started_at)
-     VALUES (?, '${FX.n4}', 'idle', '1970-01-01')`,
+     VALUES (?, 'Courier', 'idle', '1970-01-01')`,
   ).run(AGENT);
   db.prepare(
     `INSERT INTO conversations (id, agent_id, channel, counterparty_id)

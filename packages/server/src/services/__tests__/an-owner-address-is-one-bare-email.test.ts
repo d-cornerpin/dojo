@@ -8,7 +8,7 @@ describe('an owner address is cleaned to one bare email, or none', () => {
   });
 
   it('rejects a display-name form and a comma-joined list', () => {
-    expect(cleanEmailAddress('Ann Lee <ann@x.com>')).toBeNull();
+    expect(cleanEmailAddress('Auntie Florist <auntie@x.com>')).toBeNull();
     expect(cleanEmailAddress('a@x.com, b@x.com')).toBeNull();
   });
 

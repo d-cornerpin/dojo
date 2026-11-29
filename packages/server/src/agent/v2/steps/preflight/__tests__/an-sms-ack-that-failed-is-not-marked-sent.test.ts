@@ -21,12 +21,11 @@ import { START_ACK_ORIGIN_INTENT } from '../../../../../memory/message-store.js'
 import { runTurnClosures } from '../turn-closures.js';
 import { deliverDueReplies } from '../../../channel-sender.js';
 import { freshReplyDb, testDb, AGENT } from '../../../__tests__/helpers/reply-sender.js';
-import { FX } from '../../../../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 /** The start line as the turn delivers it to an SMS asker, then one pass of the reply sender. */
 async function startLine(): Promise<void> {
   const turnCtx = { root: { kind: 'ask', id: 'ask-1', sourceMessageId: 'm-1', conversationId: 'conv-1' }, state: { inboundContext: { smsFromNumber: '+15551112222' } } };
-  const counterparty = { kind: 'user', name: FX.n11, relation: 'owner', channel: 'sms', senderId: '+15551112222', threadId: null, senderIsAgent: false };
+  const counterparty = { kind: 'user', name: 'Householder', relation: 'owner', channel: 'sms', senderId: '+15551112222', threadId: null, senderIsAgent: false };
   const { deliverEngineUserAck } = runTurnClosures(turnCtx as never, { agentId: AGENT } as never, { terminalAnswerRowId: null } as never, {
     counterparty: counterparty as never, chosenConvKey: 'sms', chosenConversationId: 'conv-1', turnNumber: 9, revertTriggerStampOnAbort: () => {},
   });

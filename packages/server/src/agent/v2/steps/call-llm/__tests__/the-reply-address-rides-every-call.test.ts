@@ -11,7 +11,7 @@ import { computeTurnAddress } from '../../../turn-address.js';
 import type { TurnCounterparty } from '../../../counterparty.js';
 
 const fits = async () => true;
-const contact: TurnCounterparty = { kind: 'user', name: 'Pat Example', relation: 'known_contact', channel: 'imessage', senderId: '+15550100', threadId: null, senderIsAgent: false };
+const contact: TurnCounterparty = { kind: 'user', name: 'Patron Example', relation: 'known_contact', channel: 'imessage', senderId: '+15550100', threadId: null, senderIsAgent: false };
 const owner: TurnCounterparty = { kind: 'user', name: 'Owner Example', relation: 'owner', channel: 'dashboard', senderId: null, threadId: null, senderIsAgent: false };
 
 function clock(cp: TurnCounterparty, inbound: 'imessage' | 'dashboard'): string {
@@ -24,8 +24,8 @@ function clock(cp: TurnCounterparty, inbound: 'imessage' | 'dashboard'): string 
 describe('the reply address is restated at the tail of every call', () => {
   it('a routed reply: the clock message carries one short line naming who it goes to', () => {
     const c = clock(contact, 'imessage');
-    expect(c).toContain('[Reply goes to Pat Example by iMessage.]');
-    expect(c.trimEnd().endsWith('[Reply goes to Pat Example by iMessage.]')).toBe(true);
+    expect(c).toContain('[Reply goes to Patron Example by iMessage.]');
+    expect(c.trimEnd().endsWith('[Reply goes to Patron Example by iMessage.]')).toBe(true);
   });
 
   it('a dashboard reply gets no restatement', () => {
@@ -45,11 +45,11 @@ describe('the reply address is restated at the tail of every call', () => {
     const r2 = await appendOnlyTurn({ turn, loopCount: 2, fresh: [...H2, lane(c2)], volatileFrom: H1.length, blocksFrom: H2.length, modelId: 'm', fits });
     const msgs = r2.messages;
     expect(msgs[msgs.length - 2].content).toBe('tool result 1');
-    expect(String(msgs[msgs.length - 1].content)).toContain('[Reply goes to Pat Example by iMessage.]');
+    expect(String(msgs[msgs.length - 1].content)).toContain('[Reply goes to Patron Example by iMessage.]');
   });
 
   it('the restatement is one short line', () => {
-    const line = '[Reply goes to Pat Example by iMessage.]';
+    const line = '[Reply goes to Patron Example by iMessage.]';
     expect(line.length).toBeLessThan(80);
   });
 });

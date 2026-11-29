@@ -92,7 +92,7 @@ beforeEach(() => {
   db.pragma('foreign_keys = ON');
   mockDb.current = db;
   createWorkTable(db);
-  seedAgents([{ id: AGENT, status: 'active', name: 'Ada' }]);
+  seedAgents([{ id: AGENT, status: 'active', name: 'Electrician' }]);
   // G7 resolves `result_delivery_id` against a real row, so a run that DELIVERED needs one.
   db.exec(`CREATE TABLE IF NOT EXISTS deliveries (id TEXT PRIMARY KEY)`);
   db.prepare('INSERT INTO deliveries (id) VALUES (?)').run('del-1');
@@ -125,7 +125,7 @@ describe('requirement preserved: the run history the owner reads', () => {
     expect(run.startedAt).not.toBeNull();
     expect(run.completedAt).not.toBeNull();
     expect(run.assignedTo).toBe(AGENT);
-    expect(run.agentName).toBe('Ada');
+    expect(run.agentName).toBe('Electrician');
     expect(run.resultSummary).toBe('the summary the owner opens the row to read');
   });
 
@@ -296,13 +296,13 @@ describe('requirement preserved: the run records WHO ran it, not who was guessed
     // `assigned_to` (or 'scheduler'). A group pick, the primary fallback and the
     // terminated-agent reassignment are all resolved AFTER it, and `task_runs.assigned_to`
     // was written at exactly that point. The run history renders this field.
-    seedAgents([{ id: 'picked', status: 'active', name: 'Grace' }]);
+    seedAgents([{ id: 'picked', status: 'active', name: 'Locksmith' }]);
     seedSchedule(T0);
     const o1 = fire(1);
     assignOccurrence(o1, 'picked');
     const [run] = listOccurrenceRuns(W);
     expect(run.assignedTo).toBe('picked');
-    expect(run.agentName).toBe('Grace');
+    expect(run.agentName).toBe('Locksmith');
   });
 
   it('does not touch a row that is not an occurrence', () => {

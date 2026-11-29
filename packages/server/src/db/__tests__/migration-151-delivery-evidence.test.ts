@@ -20,9 +20,8 @@ vi.mock('../connection.js', async () => {
 });
 
 import { runMigrations } from '../migrations.js';
-import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
-const AGENT = FXID.n4;
+const AGENT = 'courier';
 
 // A delivery row, minimally.
 function seedDelivery(id: string): string {
@@ -52,7 +51,7 @@ beforeEach(() => {
   runMigrations();
   db.prepare(
     `INSERT INTO agents (id, name, status, session_started_at)
-     VALUES (?, '${FX.n4}', 'idle', '1970-01-01')`,
+     VALUES (?, 'Courier', 'idle', '1970-01-01')`,
   ).run(AGENT);
   // OFF on purpose: the state raw sqlite3 clients and the migration chain run in.
   db.pragma('foreign_keys = OFF');
@@ -116,7 +115,7 @@ describe('the delivery-evidence guard: a done row cannot silently lose its recei
     db.pragma('foreign_keys = OFF');
     db.prepare(
       `INSERT INTO agents (id, name, status, session_started_at)
-       VALUES (?, '${FX.n4}', 'idle', '1970-01-01')`,
+       VALUES (?, 'Courier', 'idle', '1970-01-01')`,
     ).run(AGENT);
     expect(() => seedWork('w-orphan', 'done', 'gone-delivery')).not.toThrow();
     expect(() => runMigrations()).not.toThrow();

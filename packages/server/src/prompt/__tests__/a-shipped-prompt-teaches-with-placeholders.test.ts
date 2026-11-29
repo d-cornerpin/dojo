@@ -5,7 +5,7 @@
 // names stay, or anonymized placeholders?)"* — and the ruling is PLACEHOLDERS. The names were
 // adjudicated FICTIONAL on 2026-09-26, so this was never a leak; what the earlier adjudication
 // deliberately left open is the question this ruling closes: *"whether a prompt should teach by
-// example agent NAMES at all"*. It should not. A model handed `[USER · Sam]` as the shape of a
+// example agent NAMES at all"*. It should not. A model handed `[USER · Tutor]` as the shape of a
 // party tag has been given an invented person to reason about, and on a box where the invented
 // word happens to be a real agent or a real contact it is worse than invented.
 //
@@ -91,10 +91,10 @@ const NOT_A_PERSON = new Map<string, string>([
 
 /**
  * THE REPLACEMENT VOCABULARY — a CLOSED set, so the anonymising cannot drift into inventing a
- * new kind of placeholder per prompt, and `<Bob>` cannot pass for one.
+ * new kind of placeholder per prompt, and `<Cousin>` cannot pass for one.
  *
  * Roles, not people: who the party IS to the owner. The upper-case-free shape is deliberate —
- * these read as slots, and the name-shape rule below would flag `<Bob>` exactly as it flags a
+ * these read as slots, and the name-shape rule below would flag `<Cousin>` exactly as it flags a
  * bare name, so the two halves of the rule agree.
  */
 const ROLE_PLACEHOLDERS = [
@@ -128,7 +128,7 @@ describe('owner ruling #5 — example people in shipped prompts are role placeho
   });
 
   it('⚠ CONTROLS — the detector refuses a planted name and accepts the placeholder it replaced', () => {
-    expect(personShapedTokens('([USER · Sam], [USER · Alex Chen (imessage)])')).toEqual(['Sam', 'Alex', 'Chen']);
+    expect(personShapedTokens('([USER · Tutor], [USER · Nephew Example (imessage)])')).toEqual(['Tutor', 'Nephew', 'Example']);
     expect(personShapedTokens('([USER · <the owner>], [USER · <a contact> (imessage)])')).toEqual([]);
     expect(personShapedTokens('| `event` | `<x>.` | `Verve Health deck shipped.` |')).toEqual(['Verve', 'Health']);
     expect(personShapedTokens('| `event` | `<x>.` | `<a client> deck shipped.` |')).toEqual([]);
@@ -140,6 +140,6 @@ describe('owner ruling #5 — example people in shipped prompts are role placeho
     // A placeholder spelled with a capital is a name wearing brackets, and the name-shape rule
     // already refuses it — stated here so the two halves of the rule are visibly consistent.
     expect(ROLE_PLACEHOLDERS.filter(r => /[A-Z]/.test(r))).toEqual([]);
-    expect(personShapedTokens('[USER · <Bob>]')).toEqual(['Bob']);
+    expect(personShapedTokens('[USER · <Cousin>]')).toEqual(['Cousin']);
   });
 });

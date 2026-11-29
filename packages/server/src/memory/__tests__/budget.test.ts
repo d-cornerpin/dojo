@@ -14,7 +14,6 @@ import {
   OUTPUT_RESERVE_TOKENS,
   toolAndOutputReserve,
 } from '../budget.js';
-import { FX } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 describe('the ONE estimator', () => {
   it('divides by 4 — the divisor the measurement chose, not the one inherited', () => {

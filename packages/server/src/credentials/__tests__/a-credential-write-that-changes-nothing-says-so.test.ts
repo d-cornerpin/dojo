@@ -48,7 +48,6 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import { executeCredentialTool } from '../tools.js';
 import { getCredentialByService } from '../store.js';
-import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 const mockDb: { current: Database.Database | null } = { current: null };
 
 vi.mock('../../db/connection.js', () => ({
@@ -63,7 +62,7 @@ vi.mock('../../config/loader.js', () => ({
   getProviderCredential: () => null,
 }));
 
-const OWNER_AGENT = FXID.n4;
+const OWNER_AGENT = 'courier';
 const BATTERY_AGENT = 'harnessbot';
 const SLOT = 'batterytest-forecast';
 /** The payload shape the failed draws sent, with fictional key material. */
@@ -77,7 +76,7 @@ beforeEach(() => {
   const db = new Database(':memory:');
   db.exec(`
     CREATE TABLE agents (id TEXT PRIMARY KEY, name TEXT);
-    INSERT INTO agents (id, name) VALUES ('${OWNER_AGENT}', '${FX.n4}'), ('${BATTERY_AGENT}', 'HarnessBot');
+    INSERT INTO agents (id, name) VALUES ('${OWNER_AGENT}', 'Courier'), ('${BATTERY_AGENT}', 'HarnessBot');
     CREATE TABLE agent_credentials (
       id TEXT PRIMARY KEY,
       service_name TEXT NOT NULL UNIQUE,

@@ -12,20 +12,20 @@ vi.mock('../../memory/embeddings.js', () => ({ generateEmbedding: async () => ne
 import { trackerRouter } from '../../gateway/routes/tracker.js';
 import { standing } from '../../agent/v2/work-lineage.js';
 import { settled } from '../../agent/__tests__/helpers/call-off-world.js';
-import { AGENT, BOT, CORA, agentTurnOnItsRequest, assign, jobOf, ownerAsks, piecesUnder, respond, turnEnds, world } from '../../agent/__tests__/helpers/hand-on-world.js';
+import { AGENT, BOT, DOORMAN, agentTurnOnItsRequest, assign, jobOf, ownerAsks, piecesUnder, respond, turnEnds, world } from '../../agent/__tests__/helpers/hand-on-world.js';
 
 beforeEach(() => world());
 
 describe('an owner done does not read as called off', () => {
   it("the handed-on piece ends, and not as the owner's", async () => {
     ownerAsks('Get a helper to plan a picnic menu, and have it get its own helper to price the food.');
-    await respond(AGENT, [assign(CORA, 'Plan a picnic menu; get your own helper to price the food.')], { reply: 'Cora is on it.' });
+    await respond(AGENT, [assign(DOORMAN, 'Plan a picnic menu; get your own helper to price the food.')], { reply: 'Doorman is on it.' });
     turnEnds(AGENT);
-    agentTurnOnItsRequest(CORA);
-    await respond(CORA, [assign(BOT, 'Price the food on this picnic menu.')]);
-    turnEnds(CORA);
-    const [piece] = piecesUnder(jobOf(CORA).id);
-    expect((await trackerRouter.request(`/tasks/${jobOf(CORA).id}/decision`, { method: 'POST', headers: { 'content-type': 'application/json' },
+    agentTurnOnItsRequest(DOORMAN);
+    await respond(DOORMAN, [assign(BOT, 'Price the food on this picnic menu.')]);
+    turnEnds(DOORMAN);
+    const [piece] = piecesUnder(jobOf(DOORMAN).id);
+    expect((await trackerRouter.request(`/tasks/${jobOf(DOORMAN).id}/decision`, { method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ verdict: 'owner_done', reason: 'Good enough' }) })).status).toBe(200);
     await settled();
     expect(standing(piece!.id)).toBe('ended');

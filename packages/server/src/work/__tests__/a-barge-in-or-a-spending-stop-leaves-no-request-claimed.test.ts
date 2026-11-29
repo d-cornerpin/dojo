@@ -7,12 +7,12 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {} }));
 
 import { runMigrations } from '../../db/migrations.js';
 import { freshReplyDb, T0 } from '../../agent/v2/__tests__/helpers/reply-sender.js';
-import { samAsks, servedBy, turnEnds, askOf, countsOf } from './helpers/a-request-handed-back.js';
+import { contactAsks, servedBy, turnEnds, askOf, countsOf } from './helpers/a-request-handed-back.js';
 
 beforeEach(() => {
   vi.useFakeTimers({ now: T0 });
   freshReplyDb(runMigrations);
-  samAsks('m-1');
+  contactAsks('m-1');
 });
 
 describe('a barge-in or a spending stop leaves no request claimed', () => {

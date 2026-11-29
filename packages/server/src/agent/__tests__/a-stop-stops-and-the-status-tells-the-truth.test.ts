@@ -1,7 +1,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 // T83 — A STOP STOPS, AND THE STATUS TELLS THE TRUTH.
 //
-// THE DEFECT, re-derived from the dev box's own log (`~/.dojo/logs`, FX.n8
+// THE DEFECT, re-derived from the dev box's own log (`~/.dojo/logs`, Warden
 // `a504e5c9`, 2026-09-21) rather than from the triage report's prose:
 //
 //   04:22:16.150  OpenAI call completed          ← the TURN's own call ends,
@@ -54,7 +54,6 @@ import Database from 'better-sqlite3';
 import { stoppedAgents, activeAbortControllers, registerAbortable, activeRuns, releaseAbortable, abortInFlight, pendingWakeups, queueSelfWake, stopFencedRuns, isStopFenced } from '../shared-state.js';
 import * as s from '../shared-state.js';
 import { stopAgent } from '../runtime.js';
-import { FX } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 const mockDb: { current: Database.Database | null } = { current: null };
 const broadcasts: Array<Record<string, unknown>> = [];
@@ -82,7 +81,7 @@ function seedAgent(status: string): void {
     );
   `);
   mockDb.current!.prepare(
-    `INSERT OR REPLACE INTO agents (id, name, status, config, updated_at) VALUES (?, '${FX.n8}', ?, '{}', datetime('now'))`,
+    `INSERT OR REPLACE INTO agents (id, name, status, config, updated_at) VALUES (?, 'Warden', ?, '{}', datetime('now'))`,
   ).run(AGENT, status);
 }
 

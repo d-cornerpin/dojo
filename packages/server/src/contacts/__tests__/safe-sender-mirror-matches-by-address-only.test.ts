@@ -26,9 +26,9 @@ beforeEach(() => {
 
 describe('safe-sender mirror', () => {
   it('a shared label with a different address makes a separate contact and leaves the first alone', () => {
-    createContact({ displayName: 'Pat Example', imessageHandles: ['+15550001'], company: 'Acme' }, null);
+    createContact({ displayName: 'Patron Example', imessageHandles: ['+15550001'], company: 'Acme' }, null);
     const before = all()[0];
-    syncSafeSendersToContacts('imessage', [s('+15550002', 'Pat Example')], null);
+    syncSafeSendersToContacts('imessage', [s('+15550002', 'Patron Example')], null);
     const rows = all();
     expect(rows).toHaveLength(2);
     expect(rows[0]).toEqual(before);
@@ -36,25 +36,25 @@ describe('safe-sender mirror', () => {
   });
 
   it('an address already on file still augments that same person', () => {
-    createContact({ displayName: 'Pat Example', emails: ['pat@x.test'] }, null);
-    syncSafeSendersToContacts('imessage', [s('pat@x.test', 'Pat Example')], null);
+    createContact({ displayName: 'Patron Example', emails: ['patron@x.test'] }, null);
+    syncSafeSendersToContacts('imessage', [s('patron@x.test', 'Patron Example')], null);
     const rows = all();
     expect(rows).toHaveLength(1);
-    expect(String(rows[0].imessage_handles)).toContain('pat@x.test');
+    expect(String(rows[0].imessage_handles)).toContain('patron@x.test');
   });
 
   it('never replaces an owner-set preferred name; fills it when blank', () => {
-    createContact({ displayName: 'Pat Example', preferredName: 'Pat', emails: ['pat@x.test'] }, null);
-    syncSafeSendersToContacts('gmail', [s('pat@x.test', 'Patty')], null);
-    expect(all()[0].preferred_name).toBe('Pat');
-    createContact({ displayName: 'Lee Example', emails: ['lee@x.test'] }, null);
-    syncSafeSendersToContacts('gmail', [s('lee@x.test', 'Leigh')], null);
-    expect(all()[1].preferred_name).toBe('Leigh');
+    createContact({ displayName: 'Patron Example', preferredName: 'Patron', emails: ['patron@x.test'] }, null);
+    syncSafeSendersToContacts('gmail', [s('patron@x.test', 'Pal')], null);
+    expect(all()[0].preferred_name).toBe('Patron');
+    createContact({ displayName: 'Florist Example', emails: ['florist@x.test'] }, null);
+    syncSafeSendersToContacts('gmail', [s('florist@x.test', 'Bloom')], null);
+    expect(all()[1].preferred_name).toBe('Bloom');
   });
 
   it('a safe-sender-tagged contact still follows its label', () => {
     createContact({ displayName: 'Test', emails: ['t@x.test'], tags: ['safe-sender'] }, null);
-    syncSafeSendersToContacts('gmail', [s('t@x.test', 'Ted')], null);
-    expect(all()[0].display_name).toBe('Ted');
+    syncSafeSendersToContacts('gmail', [s('t@x.test', 'Tenor')], null);
+    expect(all()[0].display_name).toBe('Tenor');
   });
 });

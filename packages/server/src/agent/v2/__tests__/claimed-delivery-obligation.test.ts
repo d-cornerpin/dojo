@@ -41,14 +41,13 @@ import { detectUngroundedDeliveryClaim } from '../classifiers/grounding.js';
 import {
   decideClaimedDelivery, claimedDeliverySteer, obligationOwedTo,
 } from '../claimed-delivery.js';
-import { FX, FXID } from '../../../../../../deploy/checks/fixture-vocabulary.mjs';
 
-const AGENT = FXID.n4;
+const AGENT = 'courier';
 /** The third party a transcript names; a coined stand-in, never a real name. */
-const THIRD = FX.n9;
-const THIRD_ID = FXID.n9;
+const THIRD = 'Envoy';
+const THIRD_ID = 'envoy';
 /** The transcript speaker who does the telling. */
-const SPEAKER = FX.n10;
+const SPEAKER = 'Orator';
 const TURN = 4210;
 
 /** The owner's own text, near enough: a transcript quote naming somebody nobody owes. */
@@ -57,7 +56,7 @@ const WEDDING_TRANSCRIPT_REPLY =
   `told ${THIRD} about the seating change before the rehearsal so they could tell the ushers.`;
 
 /** The shape the floor exists for: a completed-delivery claim to a third party. */
-const UNBACKED_SEND_CLAIM = 'All set — I texted Sam the address a minute ago, so she has it.';
+const UNBACKED_SEND_CLAIM = 'All set — I texted Tutor the address a minute ago, so she has it.';
 
 function conversation(id: string, name: string, counterpartyId: string): void {
   mockDb.current!.prepare(
@@ -73,7 +72,7 @@ function openAskFrom(workId: string, conversationId: string, title: string): voi
     INSERT INTO work (id, kind, agent_id, requester, requester_id, conversation_id,
                       root_kind, root_id, state, intent, wakes, closes_thread,
                       title, opened_at, updated_at, provenance)
-    VALUES (?, 'ask', ?, 'owner', 'sam', ?, 'ask', ?, 'open', 'ask', 1, 0, ?, ?, ?, 'live')
+    VALUES (?, 'ask', ?, 'owner', 'tutor', ?, 'ask', ?, 'open', 'ask', 1, 0, ?, ?, ?, 'live')
   `).run(workId, AGENT, conversationId, `msg:${workId}`, title, at, at);
 }
 
@@ -99,7 +98,7 @@ function decide(responseText: string, over: Partial<{
     turnNumber: over.turnNumber === undefined ? TURN : over.turnNumber,
     responseText,
     toolCallsThisTurn: over.toolCallsThisTurn ?? [],
-    counterpartyName: over.counterpartyName ?? FX.n11,
+    counterpartyName: over.counterpartyName ?? 'Householder',
     hasDeliveryReceipt: over.hasDeliveryReceipt ?? (() => false),
   });
 }
@@ -117,7 +116,7 @@ describe('THE DEFECT the owner caught — the old trigger was the model’s pros
     const old = detectUngroundedDeliveryClaim({
       responseText: WEDDING_TRANSCRIPT_REPLY,
       toolCallsThisTurn: [],
-      counterpartyName: FX.n11,
+      counterpartyName: 'Householder',
     });
     expect(old.ungrounded).toBe(true);
     expect(old.ungrounded && old.recipient).toBe(THIRD);
@@ -125,11 +124,11 @@ describe('THE DEFECT the owner caught — the old trigger was the model’s pros
 
   it('and it cannot tell that case apart from a real one — same verdict, opposite truth', () => {
     const real = detectUngroundedDeliveryClaim({
-      responseText: UNBACKED_SEND_CLAIM, toolCallsThisTurn: [], counterpartyName: FX.n11,
+      responseText: UNBACKED_SEND_CLAIM, toolCallsThisTurn: [], counterpartyName: 'Householder',
     });
     expect(real.ungrounded).toBe(true);
     // Two replies, one true and one false, and the old trigger returns the identical shape.
-    expect(real.ungrounded && real.recipient).toBe('Sam');
+    expect(real.ungrounded && real.recipient).toBe('Tutor');
   });
 });
 
@@ -164,8 +163,8 @@ describe('PROOF (a) — the owner’s reply: quoting "told <third party>" does N
 
 describe('PROOF (b) — a genuine unbacked send-claim with an open obligation DOES fire', () => {
   beforeEach(() => {
-    conversation('conv-sam', 'Sam', 'sam@example.com');
-    openAskFrom('ask:sam-1', 'conv-sam', 'what is the address for tomorrow?');
+    conversation('conv-tutor', 'Tutor', 'tutor@example.com');
+    openAskFrom('ask:tutor-1', 'conv-tutor', 'what is the address for tomorrow?');
   });
 
   it('fires, names the row, and latches on the ROW id rather than the phrase', () => {
@@ -173,22 +172,22 @@ describe('PROOF (b) — a genuine unbacked send-claim with an open obligation DO
     expect(d.fires).toBe(true);
     if (!d.fires) return;
     expect(d.basis).toBe('owed-obligation');
-    expect(d.recipient).toBe('Sam');
-    expect(d.obligation?.id).toBe('ask:sam-1');
-    expect(d.latchKey).toBe('work:ask:sam-1');
-    expect(claimedDeliverySteer(d)).toContain('ask:sam-1');
+    expect(d.recipient).toBe('Tutor');
+    expect(d.obligation?.id).toBe('ask:tutor-1');
+    expect(d.latchKey).toBe('work:ask:tutor-1');
+    expect(claimedDeliverySteer(d)).toContain('ask:tutor-1');
   });
 
   it('NEGATIVE CONTROL: a real delivery on the ledger grounds the claim and it stands down', () => {
-    const d = decide(UNBACKED_SEND_CLAIM, { hasDeliveryReceipt: (r) => r === 'Sam' });
+    const d = decide(UNBACKED_SEND_CLAIM, { hasDeliveryReceipt: (r) => r === 'Tutor' });
     expect(d.fires).toBe(false);
     expect(!d.fires && d.reason).toBe('receipt-backs-the-claim');
   });
 
   it('NEGATIVE CONTROL: the obligation resolving (a delivery to point at) silences it', () => {
-    delivery('del-real', { outcome: 'delivered', recipientDisplay: 'Sam' });
+    delivery('del-real', { outcome: 'delivered', recipientDisplay: 'Tutor' });
     mockDb.current!.prepare(
-      `UPDATE work SET state='done', result_delivery_id='del-real', closed_at=? WHERE id='ask:sam-1'`,
+      `UPDATE work SET state='done', result_delivery_id='del-real', closed_at=? WHERE id='ask:tutor-1'`,
     ).run(Date.now());
     expect(owedSendObligations(AGENT).length).toBe(0);
     const d = decide(UNBACKED_SEND_CLAIM);
@@ -197,7 +196,7 @@ describe('PROOF (b) — a genuine unbacked send-claim with an open obligation DO
   });
 
   it('NEGATIVE CONTROL: a CLAIMED ask is the one this turn is serving and never accuses it', () => {
-    mockDb.current!.prepare(`UPDATE work SET state='claimed' WHERE id='ask:sam-1'`).run();
+    mockDb.current!.prepare(`UPDATE work SET state='claimed' WHERE id='ask:tutor-1'`).run();
     const d = decide(UNBACKED_SEND_CLAIM);
     expect(d.fires).toBe(false);
   });
@@ -211,12 +210,12 @@ describe('PROOF (b) — a genuine unbacked send-claim with an open obligation DO
 
 describe('ARM B — the hole the old guard could not see: a send the door recorded as FAILED', () => {
   it('fires when the reply claims a delivery this turn’s ledger says did not land', () => {
-    delivery('del-failed', { outcome: 'failed', recipientDisplay: 'Sam' });
+    delivery('del-failed', { outcome: 'failed', recipientDisplay: 'Tutor' });
     // The send TOOL ran, which is exactly what made the old guard stand down.
     const oldVerdict = detectUngroundedDeliveryClaim({
       responseText: UNBACKED_SEND_CLAIM,
       toolCallsThisTurn: [{ name: 'imessage_send' }],
-      counterpartyName: FX.n11,
+      counterpartyName: 'Householder',
     });
     expect(oldVerdict.ungrounded).toBe(false); // ← the hole, measured
 
@@ -230,14 +229,14 @@ describe('ARM B — the hole the old guard could not see: a send the door record
   });
 
   it('NEGATIVE CONTROL: a failure on an EARLIER turn is history, not this claim', () => {
-    delivery('del-old', { turn: TURN - 1, outcome: 'failed', recipientDisplay: 'Sam' });
+    delivery('del-old', { turn: TURN - 1, outcome: 'failed', recipientDisplay: 'Tutor' });
     const d = decide(UNBACKED_SEND_CLAIM);
     expect(d.fires).toBe(false);
     expect(!d.fires && d.reason).toBe('nothing-owed-to-them');
   });
 
   it('NEGATIVE CONTROL: a failure to somebody ELSE never answers for this recipient', () => {
-    delivery('del-other', { outcome: 'failed', recipientDisplay: 'Jordan' });
+    delivery('del-other', { outcome: 'failed', recipientDisplay: 'Paralegal' });
     const d = decide(UNBACKED_SEND_CLAIM);
     expect(d.fires).toBe(false);
   });
@@ -245,16 +244,16 @@ describe('ARM B — the hole the old guard could not see: a send the door record
 
 describe('the matcher is canonical identity, never substring', () => {
   it('matches an obligation stored by ADDRESS when the reply used the name, and vice versa', () => {
-    conversation('conv-sam2', 'Sam Rivera', 'sam@example.com');
-    openAskFrom('ask:sam-2', 'conv-sam2', 'the address please');
+    conversation('conv-tutor2', 'Tutor Shopkeeper', 'tutor@example.com');
+    openAskFrom('ask:tutor-2', 'conv-tutor2', 'the address please');
     const obligations = owedSendObligations(AGENT);
-    expect(obligationOwedTo(obligations, 'sam@example.com')?.id).toBe('ask:sam-2');
-    expect(obligationOwedTo(obligations, 'Sam Rivera')?.id).toBe('ask:sam-2');
+    expect(obligationOwedTo(obligations, 'tutor@example.com')?.id).toBe('ask:tutor-2');
+    expect(obligationOwedTo(obligations, 'Tutor Shopkeeper')?.id).toBe('ask:tutor-2');
   });
 
   it('does NOT match a different person whose name merely contains the claim', () => {
-    conversation('conv-sammy', 'Sammy Chen', 'sammy@example.com');
-    openAskFrom('ask:sammy', 'conv-sammy', 'unrelated');
-    expect(obligationOwedTo(owedSendObligations(AGENT), 'Sam')).toBeNull();
+    conversation('conv-tutoress', 'Tutoress Example', 'tutoress@example.com');
+    openAskFrom('ask:tutoress', 'conv-tutoress', 'unrelated');
+    expect(obligationOwedTo(owedSendObligations(AGENT), 'Tutor')).toBeNull();
   });
 });

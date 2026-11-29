@@ -17,7 +17,7 @@ describe('maskVolatile(toolName, errorText)', () => {
   });
 
   it('masks an email and an id, collapsing whitespace and a newline to a single space', () => {
-    expect(maskVolatile('t', 'Mail to Jo.Bo@Example.com  failed\n at 18f3a9c2d4e5b601'))
+    expect(maskVolatile('t', 'Mail to A.B@Example.com  failed\n at 18f3a9c2d4e5b601'))
       .toBe('Mail to <email> failed at <id>');
   });
 

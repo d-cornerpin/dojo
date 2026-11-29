@@ -25,7 +25,7 @@ import { executeTool, toolResultOf } from '../../tools/index.js';
 import { getTurnScopedImRecipient } from '../../../services/imessage-bridge.js';
 
 const AGENT = 'primary';
-const contact: TurnCounterparty = { kind: 'user', name: 'Pat Example', relation: 'known_contact', channel: 'imessage', senderId: '+15550100', threadId: null, senderIsAgent: false };
+const contact: TurnCounterparty = { kind: 'user', name: 'Patron Example', relation: 'known_contact', channel: 'imessage', senderId: '+15550100', threadId: null, senderIsAgent: false };
 const owner: TurnCounterparty = { kind: 'user', name: 'Owner Example', relation: 'owner', channel: 'dashboard', senderId: null, threadId: null, senderIsAgent: false };
 
 function turnWith(cp: TurnCounterparty, inbound: 'imessage' | 'dashboard', isEngineTurn = false): void {
@@ -47,7 +47,7 @@ describe('no recipient, no send', () => {
     const r = refuseSendWithNoRecipient(AGENT, 'imessage_send', { message: 'hello' }, 'c1');
     expect(r?.isError).toBe(true);
     expect(r?.content).toContain('was NOT run');
-    expect(r?.content).toContain('Pat Example');
+    expect(r?.content).toContain('Patron Example');
     expect(r?.content).toContain('by iMessage');
     expect(r?.content).toMatch(/person this message is for/i);
   });
@@ -75,11 +75,11 @@ describe('no recipient, no send', () => {
 
 describe('the refusal makes the next call obvious (#27: never block the main agent from texting the owner)', () => {
   it('imessage_send lists the people it can reach, the owner marked, and the turn person\'s own address', () => {
-    senders.push({ name: 'Owner Example', address: '+15550199', is_primary: true }, { name: 'Pat Example', address: '+15550100' });
+    senders.push({ name: 'Owner Example', address: '+15550199', is_primary: true }, { name: 'Patron Example', address: '+15550100' });
     turnWith(contact, 'imessage');
     const c = refuseSendWithNoRecipient(AGENT, 'imessage_send', { message: 'x' }, 'c')!.content;
     expect(c).toContain('Owner Example <+15550199> [the owner]');
-    expect(c).toContain('Pat Example <+15550100>');
+    expect(c).toContain('Patron Example <+15550100>');
     expect(c).toContain('(address +15550100)');
     expect(c).toContain('Call again with the recipient set to the address of the person this message is for.');
     expect(c).not.toMatch(/\bme\b/);
@@ -108,7 +108,7 @@ describe('a send says who it went to', () => {
   it('to someone else on a routed turn: says plainly that it is NOT the person, and where the written reply still goes', () => {
     turnWith(contact, 'imessage');
     const n = recipientNoteFor(AGENT, 'sms_send', { to: '+15550123', body: 'x' });
-    expect(n.trim()).toBe('Sent to +15550123 by SMS. This is not the person this turn is talking to (Pat Example); your written reply still goes to Pat Example.');
+    expect(n.trim()).toBe('Sent to +15550123 by SMS. This is not the person this turn is talking to (Patron Example); your written reply still goes to Patron Example.');
     expect(n).not.toMatch(/confirm/i);
   });
 
@@ -129,9 +129,9 @@ describe('failure results say where the written reply goes, from the address', (
   it('a contact\'s routed turn: the written reply goes to them on their channel', () => {
     turnWith(contact, 'imessage');
     const r = routedReplyWords(AGENT)!;
-    expect(r.name).toBe('Pat Example');
+    expect(r.name).toBe('Patron Example');
     // The turn's own reply goes by iMessage, so a down bridge stops it too.
-    expect(r.where).toContain('will not reach Pat Example by iMessage either');
+    expect(r.where).toContain('will not reach Patron Example by iMessage either');
     expect(r.where).toContain('stays in the dashboard chat');
   });
   it('a dashboard turn: nothing to say, the dashboard wording is already true', () => {
@@ -147,7 +147,7 @@ describe('the executor enforces it at the one door', () => {
     const r = toolResultOf(out);
     expect(r.isError).toBe(true);
     expect(r.content).toContain('was NOT run');
-    expect(r.content).toContain('Pat Example');
+    expect(r.content).toContain('Patron Example');
   }, 60_000);
 });
 
@@ -156,7 +156,7 @@ describe('minors: the failure words, the iMessage recipient and the tool descrip
     endTurnContext(AGENT);
     const t = openTurnContext(AGENT);
     t.address = computeTurnAddress({ autoRoutes: true, counterparty: { ...contact, channel: 'sms' }, isEngineTurn: false, isNotificationTurn: false, inboundChannel: 'sms', inboundContext: null });
-    expect(routedReplyWords(AGENT)!.where).toContain('goes to Pat Example by SMS, so tell them there');
+    expect(routedReplyWords(AGENT)!.where).toContain('goes to Patron Example by SMS, so tell them there');
   });
   it('the image path reads the iMessage recipient from the address, not a second field', async () => {
     turnWith(contact, 'imessage');

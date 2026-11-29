@@ -21,7 +21,7 @@ import { YourProfileStep } from '../pages/SetupProfileStep';
 const fillAndSave = () => {
   const onReady = vi.fn();
   render(<YourProfileStep onReady={onReady} />);
-  fireEvent.change(screen.getByPlaceholderText(/e\.g\., Alex/), { target: { value: 'Sam' } });
+  fireEvent.change(screen.getByPlaceholderText(/Your name/), { target: { value: 'Tutor' } });
   fireEvent.change(screen.getByPlaceholderText(/small tech company/), { target: { value: 'I like short answers' } });
   fireEvent.click(screen.getByRole('button', { name: /save profile/i }));
   return onReady;

@@ -9,7 +9,7 @@
 //   01:59:07  turn 4690's terminal reply:  "Darknet Diaries — …"        (delivery 1abcc63e)
 //   01:59:07  owed_interrupt recorded on ask B, water 15887 — above that very delivery
 //   01:59:07  the seam's steer, HEAD's wording: "Reply ONLY to it, in one or two sentences"
-//   01:59:11  ask B re-serves; turn 4691 answers it AGAIN: "Hardcore History by Dan Carlin…"
+//   01:59:11  ask B re-serves; turn 4691 answers it AGAIN: "Hardcore History by a historian…"
 //
 //   PODCAST-answering bubbles: 2   turns [4690, 4691]   — contradictory picks, one question.
 //
@@ -82,9 +82,8 @@ import type { PostCallClassifyContext, PostCallScratch } from '../index.js';
 import { insertMessage } from '../../../../../memory/message-store.js';
 import { askIdForMessage, claimAsk, stampClaimingTurn } from '../../../../../work/store.js';
 import { recordOwedInterruptSubjects, settleAsksAtTurnFinalize } from '../../../../../work/ask-settlement.js';
-import { FX, FXID } from '../../../../../../../../deploy/checks/fixture-vocabulary.mjs';
 
-const AGENT = FXID.n4;
+const AGENT = 'courier';
 const CONV = 'conv-1';
 const TURN = 4690;
 
@@ -96,7 +95,7 @@ beforeEach(() => {
   mockDb.current = d;
   runMigrations();
   d.pragma('foreign_keys = ON');
-  d.prepare(`INSERT INTO agents (id, name, status, session_started_at) VALUES (?, '${FX.n4}', 'idle', '1970-01-01')`).run(AGENT);
+  d.prepare(`INSERT INTO agents (id, name, status, session_started_at) VALUES (?, 'Courier', 'idle', '1970-01-01')`).run(AGENT);
   d.prepare(`INSERT INTO conversations (id, agent_id, channel, counterparty_id) VALUES ('conv-1', ?, 'dashboard', 'owner')`).run(AGENT);
   broadcastSpy.mockClear();
   owedArrivals.current = [];
@@ -116,7 +115,7 @@ function ctxFor(over: Partial<PostCallClassifyContext> = {}): PostCallClassifyCo
     turnCtx: { conversationId: CONV, root: undefined },
     turnNumber: TURN,
     db: db(),
-    agent: { id: AGENT, name: FX.n4 },
+    agent: { id: AGENT, name: 'Courier' },
     counterparty: { kind: 'user', relation: 'owner', channel: 'dashboard' },
     counterpartyIsAgentSender: false,
     chosenConvKey: 'ck-1',
@@ -301,7 +300,7 @@ const grantedAfterReply = (atLoop = 3): OwedInterruptGrant =>
 
 describe('§3 a second bubble about the arrival never reaches the person', () => {
   it('RED-turned-GREEN: the granted round\'s reply is not persisted as a user bubble', () => {
-    const sc = scratchFor({ persistedContent: 'Hardcore History by Dan Carlin — start with Blueprint for Armageddon.' });
+    const sc = scratchFor({ persistedContent: 'Hardcore History by a historian — start with Blueprint for Armageddon.' });
     const out = runCloseoutFloors(
       freshState({ loopCount: 4, owedInterruptGrant: grantedAfterReply(), surfacedReplyThisTurn: true }),
       ctxFor(), sc,
@@ -311,7 +310,7 @@ describe('§3 a second bubble about the arrival never reaches the person', () =>
   });
 
   it('DEMOTE, DON\'T DISCARD: the words are written and the streamed bubble converts in place', () => {
-    const text = 'Hardcore History by Dan Carlin — start with Blueprint for Armageddon.';
+    const text = 'Hardcore History by a historian — start with Blueprint for Armageddon.';
     runCloseoutFloors(
       freshState({ loopCount: 4, owedInterruptGrant: grantedAfterReply(), surfacedReplyThisTurn: true }),
       ctxFor(), scratchFor({ persistedContent: text }),
@@ -332,7 +331,7 @@ describe('§3 a second bubble about the arrival never reaches the person', () =>
   });
 
   it('CONTENT IS NEVER READ: two texts with nothing in common are treated identically', () => {
-    const a = scratchFor({ persistedContent: 'Hardcore History by Dan Carlin.' });
+    const a = scratchFor({ persistedContent: 'Hardcore History by a historian.' });
     const b = scratchFor({ persistedContent: 'The capital of Peru is Lima.' });
     for (const sc of [a, b]) {
       runCloseoutFloors(freshState({ loopCount: 4, owedInterruptGrant: grantedAfterReply() }), ctxFor(), sc);

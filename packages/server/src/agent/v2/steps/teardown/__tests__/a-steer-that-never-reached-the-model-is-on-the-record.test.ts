@@ -57,9 +57,8 @@ import {
   nextSteer, type SteerQueue,
 } from '../../../steer-queue.js';
 import type { TeardownContext } from '../index.js';
-import { FX, FXID } from '../../../../../../../../deploy/checks/fixture-vocabulary.mjs';
 
-const AGENT = FXID.n4;
+const AGENT = 'courier';
 const CONV = 'conv-1';
 const ASK = 'ask-hl4';
 const TURN = 5200;
@@ -80,7 +79,7 @@ function ctxFor(turnCtx: Bag, over: Partial<TeardownContext> = {}): TeardownCont
     chosenConvKey: 'imessage:+1555', chosenConversationId: CONV,
     terminalAnswerRowId: null, triggerWorkId: ASK,
     toolPhaseEndedByRepeats: false,
-    counterparty: { kind: 'user', name: FX.n11, relation: 'owner', channel: 'imessage', senderId: '+1555', senderIsAgent: false } as never,
+    counterparty: { kind: 'user', name: 'Householder', relation: 'owner', channel: 'imessage', senderId: '+1555', senderIsAgent: false } as never,
     isA2ATurn: false, isEngineTurn: false,
     turnStartedAt: new Date(Date.now() - 180_000).toISOString().slice(0, 19).replace('T', ' '),
     inboundChannel: 'imessage', inboundContext: null,
@@ -111,13 +110,13 @@ beforeEach(() => {
   mockDb.current = db;
   runMigrations();
   db.pragma('foreign_keys = ON');
-  db.prepare(`INSERT INTO agents (id, name, status, session_started_at) VALUES (?, '${FX.n4}', 'idle', '1970-01-01')`).run(AGENT);
+  db.prepare(`INSERT INTO agents (id, name, status, session_started_at) VALUES (?, 'Courier', 'idle', '1970-01-01')`).run(AGENT);
   db.prepare(`INSERT INTO conversations (id, agent_id, channel, counterparty_id) VALUES (?, ?, 'imessage', '+1555')`).run(CONV, AGENT);
   db.prepare(
     `INSERT INTO work (id, kind, agent_id, requester, root_kind, root_id, state, intent,
                        wakes, closes_thread, title, opened_at, updated_at)
      VALUES (?, 'ask', ?, 'owner', 'message', 'm-1', 'claimed', 'answer', 1, 0,
-             'Did you text ${FX.n9}?', ?, ?)`,
+             'Did you text Envoy?', ?, ?)`,
   ).run(ASK, AGENT, Date.now() - 180_000, Date.now());
   db.prepare(
     `INSERT INTO turns (agent_id, turn_number, kind, subject_kind, subject_id, root_kind, root_id,

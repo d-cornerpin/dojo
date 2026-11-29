@@ -8,7 +8,6 @@ import { runPostCallClassify, POST_CALL_CLASSIFY_PHASE, type PostCallClassifyCon
 import { runPromiseFloor } from '../promise-floor.js';
 import type { StepOutcome } from '../../step-outcome.js';
 import { askReplyClaims, type ReplyClaim } from '../../../reply-claims.js';
-import { FX, FXID } from '../../../../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 const emptyStmt = { all: () => [], get: () => undefined, run: () => ({ changes: 0 }) };
 export const fakeDb = {
@@ -30,7 +29,7 @@ export function endTurn(
   over: Record<string, unknown> = {},
 ): Promise<PostCallClassifyOutcome> {
   const base = initState({
-    agentId: FXID.n4, contextWindow: 128_000, isAutoRouted: false, configuredModelId: 'test-model', turnNumber: 7,
+    agentId: 'courier', contextWindow: 128_000, isAutoRouted: false, configuredModelId: 'test-model', turnNumber: 7,
     triggeredByIMessage: false, triggeredByA2AReplyIntent: null, lastUserMessageContent: 'what is the answer?', lastUserMessageId: 'msg-user-1',
     inboundChannel: over.inboundChannel,
   } as Parameters<typeof initState>[0]);
@@ -40,8 +39,8 @@ export function endTurn(
     ...(steerQueue ? { steerQueue } : {}),
   });
   const ctx = {
-    agentId: FXID.n4, turnNumber: 7, db: fakeDb, agent: { id: FXID.n4, name: FX.n4 },
-    turnCtx: { agentId: FXID.n4, kind: 'user', convKey: 'ck-1', conversationId: 'conv-1', ...turnCtx },
+    agentId: 'courier', turnNumber: 7, db: fakeDb, agent: { id: 'courier', name: 'Courier' },
+    turnCtx: { agentId: 'courier', kind: 'user', convKey: 'ck-1', conversationId: 'conv-1', ...turnCtx },
     counterparty: { kind: 'user', relation: 'owner', channel: 'dashboard' },
     counterpartyIsAgentSender: false, chosenConvKey: 'ck-1', hasUnansweredUser: true, triggerRow: null,
     isA2ATurn: false, isEngineTurn: false, isHumanContinuation: false, mostRecentIsA2A: false,

@@ -47,27 +47,27 @@ beforeEach(() => {
 
 describe('address headers encode only the display name', () => {
   it('keeps the address outside the encoded word', async () => {
-    await send({ to: 'José García <jose@example.com>' });
+    await send({ to: 'Señor Dueño <dueno@example.com>' });
     const to = rawHeader('To');
-    expect(to.replace(/=\?utf-8\?B\?[^?]*\?=/g, '')).toContain('<jose@example.com>');
-    expect(words(to)).toEqual(['José García']);
+    expect(to.replace(/=\?utf-8\?B\?[^?]*\?=/g, '')).toContain('<dueno@example.com>');
+    expect(words(to)).toEqual(['Señor Dueño']);
   });
 
   it('leaves ASCII entries alone and encodes just the accented quoted name', async () => {
-    await send({ to: 'Ann Lee <ann@example.com>, "Zoë Q" <zoe@example.com>' });
+    await send({ to: 'Auntie Florist <auntie@example.com>, "Señora Q" <senora@example.com>' });
     const to = rawHeader('To');
-    expect(to.startsWith('Ann Lee <ann@example.com>, =?utf-8?B?')).toBe(true);
-    expect(to.endsWith('?= <zoe@example.com>')).toBe(true);
-    expect(words(to)).toEqual(['Zoë Q']);
+    expect(to.startsWith('Auntie Florist <auntie@example.com>, =?utf-8?B?')).toBe(true);
+    expect(to.endsWith('?= <senora@example.com>')).toBe(true);
+    expect(words(to)).toEqual(['Señora Q']);
   });
 
   it('does not touch an all-ASCII To line', async () => {
-    await send({ to: 'Ann Lee <ann@example.com>,bob@example.com' });
-    expect(rawHeader('To')).toBe('Ann Lee <ann@example.com>,bob@example.com');
+    await send({ to: 'Auntie Florist <auntie@example.com>,cousin@example.com' });
+    expect(rawHeader('To')).toBe('Auntie Florist <auntie@example.com>,cousin@example.com');
   });
 
   it('still encodes a non-ASCII Subject as one word', async () => {
-    await send({ to: 'ann@example.com', subject: 'Café' });
+    await send({ to: 'auntie@example.com', subject: 'Café' });
     const subject = rawHeader('Subject');
     expect(subject).toMatch(/^=\?utf-8\?B\?[^?]*\?=$/);
     expect(words(subject)).toEqual(['Café']);

@@ -87,17 +87,17 @@ describe('P44 — outlook_reply: the sender or everyone, as the agent chooses', 
 });
 
 describe('C4 (R4) — Outlook reply and forward results name who it went to, read back from the draft', () => {
-  const draft = { id: 'draft-1', internetMessageId: '<d@x>', toRecipients: [{ emailAddress: { name: 'Dana', address: 'dana@shop.example' } }], ccRecipients: [{ emailAddress: { address: 'lee@example.com' } }] };
+  const draft = { id: 'draft-1', internetMessageId: '<d@x>', toRecipients: [{ emailAddress: { name: 'Realtor', address: 'realtor@shop.example' } }], ccRecipients: [{ emailAddress: { address: 'florist@example.com' } }] };
   it('outlook_reply names the draft\'s To and Cc', async () => {
     vi.mocked(msGraphWrite).mockResolvedValue(ok(draft) as never);
     const out = await executeMicrosoftWriteTool('outlook_reply', { message_id: 'm1', body: 'ok', reply_all: true }, 'a1', 'A Worker');
-    expect(out).toContain('To: Dana <dana@shop.example>');
-    expect(out).toContain('Cc: lee@example.com');
+    expect(out).toContain('To: Realtor <realtor@shop.example>');
+    expect(out).toContain('Cc: florist@example.com');
   });
   it('outlook_forward names the draft\'s recipients', async () => {
     vi.mocked(msGraphWrite).mockResolvedValue(ok(draft) as never);
     vi.mocked(msGraphRead).mockResolvedValue(ok({ value: [] }) as never);
     const out = await executeMicrosoftWriteTool('outlook_forward', { message_id: 'm1', to: 'x@y.test' }, 'a1', 'A Worker');
-    expect(out).toContain('Dana <dana@shop.example>');
+    expect(out).toContain('Realtor <realtor@shop.example>');
   });
 });

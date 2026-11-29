@@ -1,4 +1,4 @@
-// A history search typed the way people talk ("what did Bob say about the roof?") finds the message, the row
+// A history search typed the way people talk ("what did Cousin say about the roof?") finds the message, the row
 // holding more of its words first: ordinary punctuation never breaks the full-text search, and OR still means OR.
 // Driven through executeTool on a migrated scratch database.
 
@@ -24,7 +24,7 @@ beforeAll(() => {
   row.run('m-lunch', AGENT, 'What about lunch on Friday?');
   // Small words are common in a real history, so the ranking weighs them low.
   for (let i = 0; i < 6; i += 1) row.run(`m-chat-${i}`, AGENT, `What do you think about the plan for week ${i}?`);
-  row.run('m-roof', AGENT, "Bob's roof needs new shingles");
+  row.run('m-roof', AGENT, "Cousin's roof needs new shingles");
   row.run('m-car', AGENT, 'The car is booked in for a service.');
 });
 
@@ -40,13 +40,13 @@ const search = async (pattern: string): Promise<string> => toolResultOf(await ex
 
 describe('a question mark in a history search', () => {
   it('the spoken question finds the message, ahead of one that shares only its small words', async () => {
-    const out = await search('what did Bob say about the roof?');
+    const out = await search('what did Cousin say about the roof?');
     expect(out).toContain('shingles');
     expect(out).toContain('lunch');
     expect(out.indexOf('shingles')).toBeLessThan(out.indexOf('lunch'));
   });
 
-  it.each(["Bob's roof?", 'roof?'])('still finds the message for %j', async (pattern) => {
+  it.each(["Cousin's roof?", 'roof?'])('still finds the message for %j', async (pattern) => {
     expect(await search(pattern)).toContain('shingles');
   });
 

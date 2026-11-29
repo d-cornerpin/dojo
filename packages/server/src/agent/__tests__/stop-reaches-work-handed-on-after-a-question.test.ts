@@ -15,20 +15,20 @@ import { deliverA2AMessage } from '../a2a-transport.js';
 import { isStopFenced } from '../shared-state.js';
 import { testDb } from '../v2/__tests__/helpers/reply-sender.js';
 import { endedBy, settled } from './helpers/call-off-world.js';
-import { AGENT, ASK, BOT, CORA, agentTurnOnItsRequest, assign, jobOf, ownerAsks, piecesUnder, respond, turnEnds, world } from './helpers/hand-on-world.js';
+import { AGENT, ASK, BOT, DOORMAN, agentTurnOnItsRequest, assign, jobOf, ownerAsks, piecesUnder, respond, turnEnds, world } from './helpers/hand-on-world.js';
 
 const wake = vi.spyOn(getAgentRuntime(), 'handleMessage').mockResolvedValue('ran' as never);
 
-/** The owner's request, the main agent's question to Cora, and Cora's hand-on to Tally; returns the question's piece. */
+/** The owner's request, the main agent's question to Doorman, and Doorman's hand-on to Tally; returns the question's piece. */
 async function handedOnAfterAQuestion(): Promise<string> {
   ownerAsks('Find out which lake near us has a picnic area.');
-  await respond(AGENT, [['send_to_agent', { agent: 'Cora', intent: 'QUESTION', payload: 'Which lake near us has a picnic area?' }]], { reply: 'Asking Cora.' });
+  await respond(AGENT, [['send_to_agent', { agent: 'Doorman', intent: 'QUESTION', payload: 'Which lake near us has a picnic area?' }]], { reply: 'Asking Doorman.' });
   turnEnds(AGENT);
-  agentTurnOnItsRequest(CORA);
-  expect(await respond(CORA, [assign(BOT, 'Check which lakes near us have picnic areas.')])).toMatchObject({ directive: 'exit' });
-  turnEnds(CORA);
+  agentTurnOnItsRequest(DOORMAN);
+  expect(await respond(DOORMAN, [assign(BOT, 'Check which lakes near us have picnic areas.')])).toMatchObject({ directive: 'exit' });
+  turnEnds(DOORMAN);
   wake.mockClear();
-  return (testDb().prepare("SELECT id FROM work WHERE root_kind = 'a2a_thread' AND assignee_agent = ?").get(CORA) as { id: string }).id;
+  return (testDb().prepare("SELECT id FROM work WHERE root_kind = 'a2a_thread' AND assignee_agent = ?").get(DOORMAN) as { id: string }).id;
 }
 
 beforeEach(() => { world(); wake.mockClear(); });
@@ -46,11 +46,11 @@ describe('stop reaches work handed on after a question', () => {
   it("while live, the second helper's answer lands on its piece and wakes the first helper", async () => {
     const question = await handedOnAfterAQuestion();
     const thread = (testDb().prepare('SELECT root_id AS t FROM work WHERE parent_id = ?').get(question) as { t: string }).t;
-    expect(await deliverA2AMessage({ intent: 'COMPLETE', threadId: thread, requiresResponse: true, payload: 'Pine Lake has one.', toAgent: CORA, fromAgent: BOT } as never))
+    expect(await deliverA2AMessage({ intent: 'COMPLETE', threadId: thread, requiresResponse: true, payload: 'Pine Lake has one.', toAgent: DOORMAN, fromAgent: BOT } as never))
       .toMatchObject({ delivered: true });
     await settled();
     expect(piecesUnder(question).map((p) => p.state)).toEqual(['done']);
-    expect(wake.mock.calls.map((c) => c[0])).toContain(CORA);
+    expect(wake.mock.calls.map((c) => c[0])).toContain(DOORMAN);
     expect(testDb().prepare('SELECT remaining_children AS left FROM work WHERE id = ?').get(ASK)).toEqual({ left: 1 });
   });
 });

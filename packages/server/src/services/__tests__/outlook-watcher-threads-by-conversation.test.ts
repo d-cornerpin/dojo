@@ -148,10 +148,10 @@ afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 
 // ── the cases ─────────────────────────────────────────────────────────────────────────────
 
-const BOB = { name: 'Bob', address: 'bob@y.test' };
+const COUSIN = { name: 'Cousin', address: 'cousin@y.test' };
 const MAIL = (id: string, conversationId: string | null, subject: string): Mail => ({
   id, conversationId,
-  from: { emailAddress: BOB },
+  from: { emailAddress: COUSIN },
   subject,
   receivedDateTime: new Date(Date.now() - 60_000).toISOString(),
   bodyPreview: `body of ${id}`,

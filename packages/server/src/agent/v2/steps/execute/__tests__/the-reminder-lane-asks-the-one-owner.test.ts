@@ -119,8 +119,8 @@ describe('the reminder lane reads the turn address for where the reminder lands'
     expect(refusalWith({ kind: 'engine', isOwner: true, boundChannel: 'dashboard', autoRoutes: true, heldWake: false, deliveryChannel: 'dashboard' })).toContain('delivers it to the owner by the dashboard chat');
   });
   it('a reminder a contact asked for goes to that contact; a send to anyone else is refused once, naming them', () => {
-    const contact = { kind: 'engine', isOwner: false, name: 'Pat Example', senderId: FIRST, boundChannel: 'imessage', autoRoutes: true, heldWake: false, deliveryChannel: 'imessage' };
+    const contact = { kind: 'engine', isOwner: false, name: 'Patron Example', senderId: FIRST, boundChannel: 'imessage', autoRoutes: true, heldWake: false, deliveryChannel: 'imessage' };
     expect(refusalWith(contact)).toBe('');
-    expect(refusalWith({ ...contact, name: 'Lee Example', senderId: '+15550177' })).toContain('"' + FIRST + '" is not Lee Example');
+    expect(refusalWith({ ...contact, name: 'Florist Example', senderId: '+15550177' })).toContain('"' + FIRST + '" is not Florist Example');
   });
 });

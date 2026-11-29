@@ -5,7 +5,7 @@ import {
 } from '../turn-address.js';
 
 const contact: TurnCounterparty = {
-  kind: 'user', name: 'Pat Example', relation: 'known_contact', channel: 'imessage',
+  kind: 'user', name: 'Patron Example', relation: 'known_contact', channel: 'imessage',
   senderId: '+15550100', threadId: null, senderIsAgent: false,
 };
 const owner: TurnCounterparty = {
@@ -31,7 +31,7 @@ describe('the turn address: who the written reply really goes to', () => {
     const a = addr({ counterparty: contact, inboundChannel: 'imessage' });
     expect(a.deliveryChannel).toBe('imessage');
     expect(a.routed).toBe(true);
-    expect(a.name).toBe('Pat Example');
+    expect(a.name).toBe('Patron Example');
   });
 
   it('A2: nothing arriving later can change it; the same inputs give the same address', () => {
@@ -75,7 +75,7 @@ describe('the turn address: who the written reply really goes to', () => {
   });
 
   it('the tail restatement exists only for a routed reply', () => {
-    expect(renderTailRestatement(addr({ counterparty: contact, inboundChannel: 'imessage' }))).toBe('[Reply goes to Pat Example by iMessage.]');
+    expect(renderTailRestatement(addr({ counterparty: contact, inboundChannel: 'imessage' }))).toBe('[Reply goes to Patron Example by iMessage.]');
     expect(renderTailRestatement(addr({ counterparty: owner, inboundChannel: 'dashboard' }))).toBeNull();
     expect(renderTailRestatement(null)).toBeNull();
   });

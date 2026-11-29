@@ -17,7 +17,7 @@ const queryOf = (): string => new URL(String(fetchMock.mock.calls[0][0])).search
 
 describe('searchSource scope', () => {
   it('a pattern carrying repo:/org:/user: qualifiers searches only the Dojo repository', async () => {
-    await searchSource('secret repo:someone/private org:acme user:bob');
+    await searchSource('secret repo:someone/private org:acme user:cousin');
     const q = queryOf();
     expect(q.match(/\brepo:/g)).toHaveLength(1);
     expect(q).toContain('repo:d-cornerpin/dojo');

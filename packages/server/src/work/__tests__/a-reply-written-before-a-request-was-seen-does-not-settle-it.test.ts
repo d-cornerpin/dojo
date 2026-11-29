@@ -10,7 +10,7 @@ vi.mock('../../agent/runtime.js', () => ({ getAgentRuntime: () => ({ handleMessa
 import { runMigrations } from '../../db/migrations.js';
 import { freshReplyDb, testDb, AGENT } from '../../agent/v2/__tests__/helpers/reply-sender.js';
 import { recordOwedInterruptSubjects, settleAsksAtTurnFinalize } from '../ask-settlement.js';
-import { samAsks, servedBy, askOf, CONV } from './helpers/a-request-handed-back.js';
+import { contactAsks, servedBy, askOf, CONV } from './helpers/a-request-handed-back.js';
 
 const seqOf = (id: string): number => (testDb().prepare('SELECT seq FROM messages WHERE id = ?').get(id) as { seq: number }).seq;
 const turnPickedUpAt = (pickupSeq: number): void => {
@@ -26,19 +26,19 @@ beforeEach(() => { freshReplyDb(runMigrations); });
 
 describe('a reply written before a request was seen does not settle it', () => {
   it('a mid-turn request the turn replied before seeing stays open', () => {
-    samAsks('m-0');
+    contactAsks('m-0');
     turnPickedUpAt(seqOf('m-0'));
     reply('d-early');
-    samAsks('m-1');
+    contactAsks('m-1');
     settleAsksAtTurnFinalize({ agentId: AGENT, turnNumber: 1, assembled: [{ workId: 'ask:m-1', rowid: seqOf('m-1') }] });
     expect(askOf('m-1').state).not.toBe('done');
   });
 
   it('control: the same request shown mid-turn and answered after it is settled by that answer', () => {
-    samAsks('m-0');
+    contactAsks('m-0');
     turnPickedUpAt(seqOf('m-0'));
     reply('d-early');
-    samAsks('m-1');
+    contactAsks('m-1');
     recordOwedInterruptSubjects(AGENT, ['m-1'], 1);
     reply('d-after');
     settleAsksAtTurnFinalize({ agentId: AGENT, turnNumber: 1, assembled: [{ workId: 'ask:m-1', rowid: seqOf('m-1') }] });
@@ -46,7 +46,7 @@ describe('a reply written before a request was seen does not settle it', () => {
   });
 
   it('control: a request picked up by the turn is settled by its reply', () => {
-    samAsks('m-1');
+    contactAsks('m-1');
     turnPickedUpAt(seqOf('m-1'));
     servedBy('m-1', 1);
     reply('d-answer');

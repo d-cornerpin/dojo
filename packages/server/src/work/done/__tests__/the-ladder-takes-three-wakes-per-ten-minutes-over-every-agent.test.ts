@@ -10,12 +10,11 @@ vi.mock('../../../tracker/pm-agent.js', async (orig) => ({ ...(await orig<object
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
 
 import { runLadder, LADDER_ENTRY } from '../ladder.js';
-import { FXID } from '../../../../../../deploy/checks/fixture-vocabulary.mjs';
 import { freshBoard, PM, WORKER, OTHER, TASK } from './helpers/decision-world.js';
 import { turn, entries, resetLadderWorld, workingTask, anchorBack, MIN } from './helpers/ladder-world.js';
 import { doneDb } from './helpers/done-db.js';
 
-const WORKERS = [WORKER, OTHER, FXID.n5, FXID.n6, FXID.n7, FXID.n8];
+const WORKERS = [WORKER, OTHER, 'herald', 'mentor', 'novice', 'warden'];
 afterEach(() => { vi.useRealTimers(); });
 
 describe('the ladder takes three wakes per ten minutes over every agent', () => {

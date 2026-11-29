@@ -40,7 +40,6 @@ import { trackerUpdateStatus, trackerListActive } from '../tools.js';
 import { createWorkTable, seedTrackerTask } from '../../work/__tests__/work-fixture.js';
 import { statusToState, stateToStatus } from '../../work/tracker-view.js';
 import { isTerminalTaskStatus } from '../../agent/tool-helpers.js';
-import { FX } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 const AGENT = 'a1';
 const TASK = 'task-cancel-0001';

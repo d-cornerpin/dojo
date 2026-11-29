@@ -26,14 +26,14 @@ import { findMatchingContact, createContact, updateContact } from '../store.js';
 
 // A safe sender the store can look up or be created from — a plain object cast
 // through `never`, the same shape the product receives.
-const sender = (address: string, name = 'Ann'): never => ({ address, name } as never);
+const sender = (address: string, name = 'Auntie'): never => ({ address, name } as never);
 
 // A contact the store hands back as "already on file". The field arrays are empty
 // by default so a case states which addresses a known contact already carries.
 function known(over: Record<string, unknown> = {}): never {
   return {
     id: 'c1',
-    displayName: 'Ann',
+    displayName: 'Auntie',
     preferredName: null,
     emails: [],
     phones: [],
@@ -82,14 +82,14 @@ describe('configKeyToChannel', () => {
 
 describe('syncSafeSendersToContacts — a new contact', () => {
   it('creates it with the trimmed address, the safe-sender tag, and the trimmed name', () => {
-    const out = syncSafeSendersToContacts('gmail', [sender(' A@x.com ', ' Ann ')], null);
+    const out = syncSafeSendersToContacts('gmail', [sender(' A@x.com ', ' Auntie ')], null);
 
     expect(vi.mocked(findMatchingContact).mock.calls[0][0]).toEqual({
       emails: ['A@x.com'], phones: ['A@x.com'], imessageHandles: ['A@x.com'],
     });
     expect(vi.mocked(findMatchingContact).mock.calls[0][1]).toEqual({ allowNameMatch: false });
     expect(vi.mocked(createContact).mock.calls[0][0]).toEqual({
-      displayName: 'Ann',
+      displayName: 'Auntie',
       tags: ['safe-sender'],
       emails: ['A@x.com'],
     });
@@ -134,7 +134,7 @@ describe('syncSafeSendersToContacts — a new contact', () => {
 describe('syncSafeSendersToContacts — an existing contact', () => {
   it('is a no-op when the address and the name are already on file', () => {
     vi.mocked(findMatchingContact).mockReturnValue(known({ emails: ['a@X.com'] }));
-    const out = syncSafeSendersToContacts('gmail', [sender('A@x.com', 'ann')], null);
+    const out = syncSafeSendersToContacts('gmail', [sender('A@x.com', 'auntie')], null);
 
     expect(updateContact).not.toHaveBeenCalled();
     expect(out).toEqual({ created: 0, updated: 0 });
@@ -142,7 +142,7 @@ describe('syncSafeSendersToContacts — an existing contact', () => {
 
   it('appends a new address to the contact already on file', () => {
     vi.mocked(findMatchingContact).mockReturnValue(known({ emails: ['old@x.com'] }));
-    const out = syncSafeSendersToContacts('gmail', [sender('new@x.com', 'Ann')], null);
+    const out = syncSafeSendersToContacts('gmail', [sender('new@x.com', 'Auntie')], null);
 
     expect(updateContact).toHaveBeenCalledWith('c1', { emails: ['new@x.com'] }, null, 'append');
     expect(out).toEqual({ created: 0, updated: 1 });
@@ -152,15 +152,15 @@ describe('syncSafeSendersToContacts — an existing contact', () => {
     // No safe-sender tag: the user named this record by hand, so the new label
     // lands in preferredName and displayName is left untouched.
     vi.mocked(findMatchingContact).mockReturnValue(known({ emails: ['a@x.com'] }));
-    syncSafeSendersToContacts('gmail', [sender('a@x.com', 'Bea')], null);
+    syncSafeSendersToContacts('gmail', [sender('a@x.com', 'Sitter')], null);
 
-    expect(updateContact).toHaveBeenCalledWith('c1', { preferredName: 'Bea' }, null, 'append');
+    expect(updateContact).toHaveBeenCalledWith('c1', { preferredName: 'Sitter' }, null, 'append');
     expect(vi.mocked(updateContact).mock.calls[0][1]).not.toHaveProperty('displayName');
   });
 
   it('never replaces a preferred name the owner already set', () => {
     vi.mocked(findMatchingContact).mockReturnValue(known({ emails: ['a@x.com'], preferredName: 'Bee' }));
-    const out = syncSafeSendersToContacts('gmail', [sender('a@x.com', 'Bea')], null);
+    const out = syncSafeSendersToContacts('gmail', [sender('a@x.com', 'Sitter')], null);
     expect(updateContact).not.toHaveBeenCalled();
     expect(out).toEqual({ created: 0, updated: 0 });
   });
@@ -169,15 +169,15 @@ describe('syncSafeSendersToContacts — an existing contact', () => {
     // Safe-sender tag: the record tracks the safe-sender label, so the new name
     // updates displayName and preferredName is left untouched.
     vi.mocked(findMatchingContact).mockReturnValue(known({ emails: ['a@x.com'], tags: ['safe-sender'] }));
-    syncSafeSendersToContacts('gmail', [sender('a@x.com', 'Bea')], null);
+    syncSafeSendersToContacts('gmail', [sender('a@x.com', 'Sitter')], null);
 
-    expect(updateContact).toHaveBeenCalledWith('c1', { displayName: 'Bea' }, null, 'append');
+    expect(updateContact).toHaveBeenCalledWith('c1', { displayName: 'Sitter' }, null, 'append');
     expect(vi.mocked(updateContact).mock.calls[0][1]).not.toHaveProperty('preferredName');
   });
 
   it('does not update a contact whose preferred name already matches, case-insensitively', () => {
-    vi.mocked(findMatchingContact).mockReturnValue(known({ emails: ['a@x.com'], preferredName: 'BEA' }));
-    const out = syncSafeSendersToContacts('gmail', [sender('a@x.com', 'Bea')], null);
+    vi.mocked(findMatchingContact).mockReturnValue(known({ emails: ['a@x.com'], preferredName: 'SITTER' }));
+    const out = syncSafeSendersToContacts('gmail', [sender('a@x.com', 'Sitter')], null);
 
     expect(updateContact).not.toHaveBeenCalled();
     expect(out).toEqual({ created: 0, updated: 0 });
@@ -202,7 +202,7 @@ describe('resilience', () => {
 
 describe('syncSafeSenderToContacts — the single-sender mirror', () => {
   it('does the same work as the list form and returns nothing', () => {
-    const ret = syncSafeSenderToContacts('gmail', sender('a@x.com', 'Ann'), null);
+    const ret = syncSafeSenderToContacts('gmail', sender('a@x.com', 'Auntie'), null);
 
     expect(ret).toBeUndefined();
     expect(createContact).toHaveBeenCalledTimes(1);
@@ -212,6 +212,6 @@ describe('syncSafeSenderToContacts — the single-sender mirror', () => {
     vi.mocked(findMatchingContact).mockImplementationOnce(() => {
       throw new Error('store down');
     });
-    expect(() => syncSafeSenderToContacts('gmail', sender('a@x.com', 'Ann'), null)).not.toThrow();
+    expect(() => syncSafeSenderToContacts('gmail', sender('a@x.com', 'Auntie'), null)).not.toThrow();
   });
 });

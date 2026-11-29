@@ -14,7 +14,7 @@ import { openTurnContext, endTurnContext } from '../../turn-context.js';
 import type { TurnCounterparty } from '../counterparty.js';
 
 const owner: TurnCounterparty = { kind: 'user', name: 'Owner Example', relation: 'owner', channel: 'dashboard', senderId: null, threadId: null, senderIsAgent: false };
-const contact: TurnCounterparty = { kind: 'user', name: 'Pat Example', relation: 'known_contact', channel: 'imessage', senderId: '+15550100', threadId: null, senderIsAgent: false };
+const contact: TurnCounterparty = { kind: 'user', name: 'Patron Example', relation: 'known_contact', channel: 'imessage', senderId: '+15550100', threadId: null, senderIsAgent: false };
 const mk = (cp: TurnCounterparty, inbound: 'imessage' | 'dashboard' | null) =>
   computeTurnAddress({ autoRoutes: true, counterparty: cp, isEngineTurn: false, isNotificationTurn: false, inboundChannel: inbound, inboundContext: null });
 
@@ -47,8 +47,8 @@ describe('R3: the bridge-down words', () => {
     const t = openTurnContext('primary');
     t.address = mk(contact, 'imessage');
     const r = routedReplyWords('primary')!;
-    expect(r.where).toBe('your written reply will not reach Pat Example by iMessage either; it stays in the dashboard chat');
+    expect(r.where).toBe('your written reply will not reach Patron Example by iMessage either; it stays in the dashboard chat');
     expect(r.where).not.toMatch(/tell|while it is down/i);
-    expect(r.down).toBe('You cannot reach Pat Example by iMessage right now, and your written reply will not reach them either; it stays in the dashboard chat.');
+    expect(r.down).toBe('You cannot reach Patron Example by iMessage right now, and your written reply will not reach them either; it stays in the dashboard chat.');
   });
 });

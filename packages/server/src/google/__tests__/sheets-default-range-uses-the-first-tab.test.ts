@@ -51,9 +51,9 @@ describe('the default range is the first tab', () => {
   });
 
   it('doubles an apostrophe in the tab name', async () => {
-    metadata(ok({ sheets: [{ properties: { title: "Bob's Budget" } }] }));
+    metadata(ok({ sheets: [{ properties: { title: "Cousin's Budget" } }] }));
     await executeGoogleReadTool('sheets_read', { spreadsheet_id: 's1' }, 'a1', 'A Worker');
-    expect(urls().some((u) => u.includes(`values/${encodeURIComponent("'Bob''s Budget'")}`))).toBe(true);
+    expect(urls().some((u) => u.includes(`values/${encodeURIComponent("'Cousin''s Budget'")}`))).toBe(true);
   });
 
   it('falls back to Sheet1 when the lookup fails', async () => {

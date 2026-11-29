@@ -1,7 +1,7 @@
 // ════════════════════════════════════════════════════════════════════════════════════════
 // T82d (ANSWER-ANYWAY) FIX ROUND 1, IMPORTANT — the two declared-patience Heads-up lines are
 // owner-VISIBLE IN CHAT (R3, "silence is never an acceptable failure mode") but must NOT
-// fossilize into persisted compaction summaries (the Bob-class lesson: a transient status line
+// fossilize into persisted compaction summaries (the Cousin-class lesson: a transient status line
 // read back weeks later as if it were still true). `platform-noise.ts` had no dedicated
 // behavioral suite before this file; `marker-ownership.test.ts`'s "deliberate non-folds" census
 // only asserts this module's SHAPE is imported from `@dojo/shared` and its MEMBERSHIP stays
@@ -32,7 +32,7 @@ describe('T82d: the declared-patience Heads-up lines are chat-visible but never 
   });
 
   it('CASE 3\'s honest-fail line is STILL platform noise once the inbound channel marker is stripped (CRITICAL 1\'s fix)', () => {
-    const note = declaredPatienceHonestFailNote('[SOURCE: IMESSAGE FROM John Smith] how did the presentation go?', true);
+    const note = declaredPatienceHonestFailNote('[SOURCE: IMESSAGE FROM Farmer Example] how did the presentation go?', true);
     expect(note).not.toContain('[SOURCE:'); // CRITICAL 1's own fix, re-asserted here as a precondition
     expect(isPlatformNoise(note)).toBe(true);
   });

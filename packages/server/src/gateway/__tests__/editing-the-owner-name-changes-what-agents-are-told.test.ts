@@ -31,13 +31,13 @@ afterEach(() => { fs.rmSync(HOME, { recursive: true, force: true }); });
 
 describe('editing the owner name', () => {
   it('names the new name in the text the agents are given', async () => {
-    await save('owner_name', 'Alex');
-    expect(renderMessageSources(true)).toContain('direct message from Alex via dashboard');
-    expect(defaultUserProfile()).toContain('- Name: Alex');
+    await save('owner_name', 'Nephew');
+    expect(renderMessageSources(true)).toContain('direct message from Nephew via dashboard');
+    expect(defaultUserProfile()).toContain('- Name: Nephew');
 
-    await save('owner_name', 'Sam');
-    expect(renderMessageSources(true)).toContain('direct message from Sam via dashboard');
-    expect(renderMessageSources(true)).not.toContain('Alex');
+    await save('owner_name', 'Tutor');
+    expect(renderMessageSources(true)).toContain('direct message from Tutor via dashboard');
+    expect(renderMessageSources(true)).not.toContain('Nephew');
   });
 
   it('updates the profile name line the agents read, but never a line the owner rewrote', async () => {
@@ -45,39 +45,39 @@ describe('editing the owner name', () => {
     fs.mkdirSync(`${HOME}/.dojo/prompts`, { recursive: true });
     doneDb().prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('owner_name', 'Old Name')").run();
     fs.writeFileSync(file, '# User Profile\n- Name: Old Name\n');
-    await save('owner_name', 'Alex');
-    expect(renderUserProfile('primary')).toContain('- Name: Alex');
+    await save('owner_name', 'Nephew');
+    expect(renderUserProfile('primary')).toContain('- Name: Nephew');
     expect(renderUserProfile('primary')).not.toContain('Old Name');
     fs.writeFileSync(file, '# User Profile\n- Name: Mr Handwritten\n');
-    await save('owner_name', 'Sam');
+    await save('owner_name', 'Tutor');
     expect(fs.readFileSync(file, 'utf-8')).toContain('- Name: Mr Handwritten');
   });
 
   it('saves the name even when USER.md cannot be read', async () => {
     fs.mkdirSync(`${HOME}/.dojo/prompts/USER.md`, { recursive: true });
-    const res = await save('owner_name', 'Alex');
+    const res = await save('owner_name', 'Nephew');
     expect(res.status).toBe(200);
-    expect(stored('owner_name')).toBe('Alex');
+    expect(stored('owner_name')).toBe('Nephew');
   });
 
   it('migration 217 moves a name saved under the old key onto owner_name, the later edit winning', () => {
     const db = doneDb();
     const put = db.prepare('INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)');
     put.run('owner_name', 'Old Setup Name');
-    put.run('user_name', ' Alex ');
+    put.run('user_name', ' Nephew ');
     db.prepare('DELETE FROM _migrations WHERE name = ?').run('217_one_owner_name_key.sql');
     runMigrations();
-    expect(stored('owner_name')).toBe('Alex');
+    expect(stored('owner_name')).toBe('Nephew');
     expect(stored('user_name')).toBeUndefined();
   });
 
   it('migration 217 keeps owner_name when there is no old key or the old one is blank', () => {
     const db = doneDb();
-    db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('owner_name', 'Sam')").run();
+    db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('owner_name', 'Tutor')").run();
     db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('user_name', '  ')").run();
     db.prepare('DELETE FROM _migrations WHERE name = ?').run('217_one_owner_name_key.sql');
     runMigrations();
-    expect(stored('owner_name')).toBe('Sam');
+    expect(stored('owner_name')).toBe('Tutor');
     expect(stored('user_name')).toBeUndefined();
   });
 });

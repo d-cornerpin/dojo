@@ -1,10 +1,10 @@
 // ════════════════════════════════════════════════════════════════════════════════
 // UX-REPAIR ROUND 4 T20 — SUMMARIES STOP BEING A SECOND MEMORY OF OBLIGATIONS.
 //
-// Bob has a third life. T17 closed the vault door (`eee3eb6`) and closed it correctly, but by
+// Cousin has a third life. T17 closed the vault door (`eee3eb6`) and closed it correctly, but by
 // then the dead promise had already been copied into two conversation summaries — and the
 // summarizer is INSTRUCTED to record obligations, with a worked example that is literally the
-// Bob roof quote (`summarize.ts:66`). That same instruction states the law nothing implemented:
+// Cousin roof quote (`summarize.ts:66`). That same instruction states the law nothing implemented:
 //
 //     "the id is the record, the summary is the context around it"
 //
@@ -47,9 +47,8 @@ vi.mock('../../db/connection.js', async () => {
 import { runMigrations } from '../../db/migrations.js';
 import { getDepthPrompt } from '../summarize.js';
 import { annotateSummaryObligations, SUMMARY_OBLIGATION_MARK } from '../summary-obligations.js';
-import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
-const AGENT = FXID.n4;
+const AGENT = 'courier';
 const DEAD = 'cmt:1a2b3c4d5e6f';
 const LIVE = 'cmt:9f8e7d6c5b4a';
 
@@ -71,7 +70,7 @@ beforeEach(() => {
   runMigrations();
   fresh.pragma('foreign_keys = ON');
   fresh.prepare(
-    `INSERT INTO agents (id, name, status, session_started_at) VALUES (?, '${FX.n4}', 'idle', '1970-01-01')`,
+    `INSERT INTO agents (id, name, status, session_started_at) VALUES (?, 'Courier', 'idle', '1970-01-01')`,
   ).run(AGENT);
 });
 
@@ -117,21 +116,21 @@ describe('the summarizer contract implements its own sentence', () => {
 // ══════════════════════════════════════════════════════════════════════════════
 describe('a cited work id is resolved against the spine before the summary is stored', () => {
   beforeEach(() => {
-    seedCommitment(DEAD, 'abandoned', 'email the roof quote to Bob (promise-bmsbcibqqem)');
-    seedCommitment(LIVE, 'open', 'send Priya the offsite budget');
+    seedCommitment(DEAD, 'abandoned', 'email the roof quote to Cousin (promise-bmsbcibqqem)');
+    seedCommitment(LIVE, 'open', 'send Lawyer the offsite budget');
   });
 
   it('a dead obligation carries its terminal state, as of the write (the incident)', () => {
-    const before = `- Two quotes are still parked, waiting on Bob's address [${DEAD}].`;
+    const before = `- Two quotes are still parked, waiting on Cousin's address [${DEAD}].`;
     const after = annotateSummaryObligations(before);
     expect(after).toContain(SUMMARY_OBLIGATION_MARK);
     expect(after).toContain('abandoned');
     // the agent's own words are never rewritten — the annotation is appended
-    expect(after).toContain("Two quotes are still parked, waiting on Bob's address");
+    expect(after).toContain("Two quotes are still parked, waiting on Cousin's address");
   });
 
   it('a live obligation keeps its date and says it is still open', () => {
-    const after = annotateSummaryObligations(`- still owed: the offsite budget for Priya [${LIVE}].`);
+    const after = annotateSummaryObligations(`- still owed: the offsite budget for Lawyer [${LIVE}].`);
     expect(after).toContain(SUMMARY_OBLIGATION_MARK);
     expect(after).toContain('open');
     expect(after).not.toContain('abandoned');
@@ -147,14 +146,14 @@ describe('a cited work id is resolved against the spine before the summary is st
   it('NON-obligation content is byte-identical — the summary is still a summary', () => {
     const text = [
       '[2026-08-10 09:00–11:30] The owner runs Acme Corp (advertising and video production).',
-      "The owner's favorite movie is Meet Joe Black.",
+      "The owner's favorite movie is Meet Grocer Black.",
       'RESOLVED: the 500 on /api/tracker — fixed by the migration on 2026-08-09',
     ].join('\n');
     expect(annotateSummaryObligations(text)).toBe(text);
   });
 
   it('an obligation line with NO cited id is left exactly as written (no prose guessing)', () => {
-    const text = '- Two quotes are still parked, waiting on Bob\'s address.';
+    const text = '- Two quotes are still parked, waiting on Cousin\'s address.';
     expect(annotateSummaryObligations(text)).toBe(text);
   });
 
@@ -166,12 +165,12 @@ describe('a cited work id is resolved against the spine before the summary is st
   it('only the cited LINE moves; its neighbours are untouched', () => {
     const text = [
       'The owner asked for the fence quote on 2026-08-01.',
-      `- still owed: email Bob the roof quote [${DEAD}].`,
-      "The owner's favorite movie is Meet Joe Black.",
+      `- still owed: email Cousin the roof quote [${DEAD}].`,
+      "The owner's favorite movie is Meet Grocer Black.",
     ].join('\n');
     const out = annotateSummaryObligations(text).split('\n');
     expect(out[0]).toBe('The owner asked for the fence quote on 2026-08-01.');
-    expect(out[2]).toBe("The owner's favorite movie is Meet Joe Black.");
+    expect(out[2]).toBe("The owner's favorite movie is Meet Grocer Black.");
     expect(out[1]).toContain(SUMMARY_OBLIGATION_MARK);
   });
 });

@@ -57,9 +57,8 @@ import {
   writeTaskLog, listTaskLog, getRecentObservations, getRecentTransitions, formatEntryLine,
 } from '../task-log.js';
 import { transition } from '../../work/store.js';
-import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
-const AGENT = FXID.n4;
+const AGENT = 'courier';
 const T = 1_700_000_000_000;
 const SRC = path.join(__dirname, '..', '..');
 
@@ -88,7 +87,7 @@ beforeEach(() => {
   runMigrations();
   mockDb.current.prepare(
     `INSERT INTO agents (id, name, status, config, created_by) VALUES (?, ?, 'idle', '{}', 'system')`,
-  ).run(AGENT, FX.n4);
+  ).run(AGENT, 'Courier');
 });
 
 const events = (kind?: string): Array<{ kind: string; payload: string | null; actor: string; created_at: number }> =>
@@ -104,7 +103,7 @@ describe('the audit trail round-trips through the spine', () => {
   it('an observation is written and read back with every field intact', () => {
     seedWork('w1');
     const id = writeTaskLog({
-      taskId: 'w1', fromEntity: `agent:${FXID.n4}`, entryKind: 'observation',
+      taskId: 'w1', fromEntity: `agent:courier`, entryKind: 'observation',
       reason: 'why it matters', actionTaken: 'notes attached to status=blocked',
       note: 'Both fanout agents are terminated — no codewords on disk.',
     });
@@ -113,7 +112,7 @@ describe('the audit trail round-trips through the spine', () => {
     const [e] = listTaskLog('w1');
     expect(e).toBeDefined();
     expect(e.taskId).toBe('w1');
-    expect(e.fromEntity).toBe(`agent:${FXID.n4}`);
+    expect(e.fromEntity).toBe(`agent:courier`);
     expect(e.entryKind).toBe('observation');
     expect(e.reason).toBe('why it matters');
     expect(e.actionTaken).toBe('notes attached to status=blocked');
@@ -183,7 +182,7 @@ describe('a state change is recorded ONCE, by the spine', () => {
     seedWork('w1');
     const before = events().length;
     const id = writeTaskLog({
-      taskId: 'w1', fromEntity: `agent:${FXID.n4}`, entryKind: 'transition',
+      taskId: 'w1', fromEntity: `agent:courier`, entryKind: 'transition',
       fromStatus: 'in_progress', toStatus: 'blocked', reason: 'waiting on the owner',
     });
     expect(id).toBeNull();
@@ -235,11 +234,11 @@ describe('what the owner reads is unchanged', () => {
   it('formatEntryLine keeps its parts and order, its time in the local zone with the zone named', () => {
     seedWork('w1');
     writeTaskLog({
-      taskId: 'w1', fromEntity: `agent:${FXID.n4}`, entryKind: 'observation',
+      taskId: 'w1', fromEntity: `agent:courier`, entryKind: 'observation',
       actionTaken: 'notes attached', reason: 'because', note: 'the prose',
     });
     const line = formatEntryLine(listTaskLog('w1')[0]);
-    expect(line).toMatch(new RegExp(`^\\[[A-Z][a-z]{2} \\d{1,2}, \\d{4}, \\d{2}:\\d{2} [AP]M UTC[+-]\\d{2}:\\d{2}\\] \\[agent:${FXID.n4}\\] \\[observation\\]`));
+    expect(line).toMatch(new RegExp(`^\\[[A-Z][a-z]{2} \\d{1,2}, \\d{4}, \\d{2}:\\d{2} [AP]M UTC[+-]\\d{2}:\\d{2}\\] \\[agent:courier\\] \\[observation\\]`));
     expect(line).toContain('notes attached');
     expect(line).toContain('reason: because');
     expect(line).toContain('the prose');

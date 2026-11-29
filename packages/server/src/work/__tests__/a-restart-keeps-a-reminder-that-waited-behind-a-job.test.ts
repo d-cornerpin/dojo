@@ -9,7 +9,7 @@ import { runMigrations } from '../../db/migrations.js';
 import { insertEngineEvent } from '../../memory/message-store.js';
 import { sweepBootStaleness } from '../work-reaper.js';
 import { freshReplyDb, testDb, AGENT } from '../../agent/v2/__tests__/helpers/reply-sender.js';
-import { samAsks, askOf } from './helpers/a-request-handed-back.js';
+import { contactAsks, askOf } from './helpers/a-request-handed-back.js';
 
 const FORTY_MINUTES_AGO = (): number => Date.now() - 40 * 60_000;
 const swept = (seq: number): boolean => (testDb().prepare('SELECT swept_at FROM messages WHERE seq = ?').get(seq) as { swept_at: number | null }).swept_at !== null;
@@ -27,7 +27,7 @@ describe('a restart keeps a reminder that waited behind a job', () => {
   });
 
   it('a request waiting on its due is kept while an old backlog is dropped', () => {
-    for (let i = 1; i <= 7; i++) samAsks(`m-${i}`);
+    for (let i = 1; i <= 7; i++) contactAsks(`m-${i}`);
     testDb().prepare("UPDATE work SET opened_at = ? WHERE kind = 'ask'").run(FORTY_MINUTES_AGO());
     testDb().prepare("UPDATE work SET next_attempt_at = ? WHERE id = 'ask:m-7'").run(Date.now() + 60_000);
     sweepBootStaleness();

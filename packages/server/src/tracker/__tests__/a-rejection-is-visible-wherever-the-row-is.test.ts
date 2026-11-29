@@ -10,7 +10,7 @@
 //     reason:"No summary file was ever delivered — …"}     ← the PM ruling
 //   • 24600 `transition` blocked→paused by the agent
 //   • 24601 `audit` {entry_kind:'observation', action_taken:'notes attached to
-//     status=paused', note:"Waiting on FX.n11 to name the notes folder …"}  ← the pause reason
+//     status=paused', note:"Waiting on Householder to name the notes folder …"}  ← the pause reason
 //   • 24602 `claim_upheld` {claim_state:'paused'}          ← NOT a close: a blessed wait
 //
 // Twenty-four hours later the agent told the owner the deliverables "were delivered" and that
@@ -57,21 +57,20 @@ import {
 import { trackerListActive, trackerGetStatus } from '../tools.js';
 import { writeTaskLog } from '../task-log.js';
 import { setHold } from '../../work/done/hold.js';
-import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 const AGENT = 'harnessbot';
-const PM = FXID.n5;
+const PM = 'herald';
 
 /** Verbatim from event 24599 — the PM's recorded rejection reason. */
 const REJECT_REASON =
   'No summary file was ever delivered — the only on-record delivery for this task is your '
   + 'interim "checking likely locations" message, which does not meet the goal (list notes '
   + 'folder, read two largest, write summary file); there is no notes folder, so set this '
-  + `task to blocked and ask ${FX.n11} which folder he means instead of claiming completion.`;
+  + `task to blocked and ask Householder which folder he means instead of claiming completion.`;
 
 /** Verbatim from event 24601 — the pause reason the reply never surfaced. */
 const PAUSE_NOTE =
-  `Waiting on ${FX.n11} to name the notes folder for the reorganization (asked in dashboard `
+  `Waiting on Householder to name the notes folder for the reorganization (asked in dashboard `
   + '2026-08-15: options are create ~/Documents/Project-Notes, keep loose .md files in home, '
   + 'or his own path). HarnessBot should hold until his answer is relayed.';
 
@@ -166,7 +165,7 @@ beforeEach(() => {
   runMigrations();
   db.pragma('foreign_keys = ON');
   db.prepare(`INSERT INTO agents (id, name, status, session_started_at) VALUES (?, 'HarnessBot', 'idle', '1970-01-01')`).run(AGENT);
-  db.prepare(`INSERT INTO agents (id, name, status, session_started_at) VALUES (?, '${FX.n5}', 'idle', '1970-01-01')`).run(PM);
+  db.prepare(`INSERT INTO agents (id, name, status, session_started_at) VALUES (?, 'Herald', 'idle', '1970-01-01')`).run(PM);
   projectId = openTrackerProject({
     title: 'Notes reorg', createdBy: AGENT,
     origin: { kind: 'agent', sourceMessageId: null, turn: null, convKey: null },

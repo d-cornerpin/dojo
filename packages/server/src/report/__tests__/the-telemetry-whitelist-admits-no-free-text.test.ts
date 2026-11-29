@@ -5,7 +5,6 @@ import {
 } from '../telemetry-whitelist.js';
 import { buildTelemetry, type TelemetrySources } from '../telemetry-build.js';
 import { iso } from '../telemetry-coerce.js';
-import { FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 const KINDS = ['enum', 'count', 'millis', 'bytes', 'timestamp', 'ordinal', 'bool', 'version', 'digest'];
 
@@ -186,7 +185,7 @@ describe('(3) an unrecognised value fails CLOSED, it does not pass through', () 
     const turn = (out.turns as Record<string, unknown>[])[0];
     expect(turn.exit_reason).toBe(UNRECOGNISED);
     expect(JSON.stringify(out)).not.toContain('taxes.pdf');
-    expect(JSON.stringify(out)).not.toContain('/Users/dave');
+    expect(JSON.stringify(out)).not.toContain('/Users/lodger');
   });
 
   it('replaces an unregistered tool name and an undeclared arg key with the sentinel', () => {
@@ -243,15 +242,15 @@ describe('(5) a version or digest is checked against its OWN declared shape', ()
   // characters instead of declaring a domain. None is a semver, a `ds1-` digest or
   // the schema constant, so every one of them must now come out as the sentinel.
   const PROBES: readonly [string, string][] = [
-    ['prose sentence', 'the model kept saying my wife Sarah was wrong'],
+    ['prose sentence', 'the model kept saying my wife was wrong'],
     ['absolute path', '/Users/someone/taxes.pdf'],
-    ['windows path', 'C:\\Users\\dave\\taxes.pdf'],
-    ['email', `${FXID.n11}@northwind.example`],
+    ['windows path', 'C:\\Users\\lodger\\taxes.pdf'],
+    ['email', `householder@northwind.example`],
     ['quoted text', '"my password is hunter2"'],
     ['bare filename', 'taxes.pdf'],
-    ['bare filename 2', 'Sarah-divorce-settlement.docx'],
-    ['person name', 'Dave'],
-    ['full name hyphenated', 'Dave-Cliff'],
+    ['bare filename 2', 'Spouse-divorce-settlement.docx'],
+    ['person name', 'Lodger'],
+    ['full name hyphenated', 'First-Last'],
     ['provider name no space', 'DavesMacStudio'],
     ['secret-shaped', 'sk-ant-api03.abcDEF123456789'],
     ['aws-key-shaped', 'AKIAIOSFODNN7EXAMPLE'],
@@ -264,8 +263,8 @@ describe('(5) a version or digest is checked against its OWN declared shape', ()
     // N2 behaviourally, not just declaratively: a valid digest, a newline, then prose.
     // JS `$` is strict end-of-input WITHOUT /m; with /m it is a line anchor and this
     // whole string is admitted. The flags clause declares the rule; this one feels it.
-    ['digest then a newline then prose', 'ds1-000000000000\nthe model kept saying my wife Sarah was wrong'],
-    ['version then a newline then prose', '3.1.28\nmy wife Sarah was wrong'],
+    ['digest then a newline then prose', 'ds1-000000000000\nthe model kept saying my wife was wrong'],
+    ['version then a newline then prose', '3.1.28\nmy wife was wrong'],
   ];
 
   for (const [label, probe] of PROBES) {

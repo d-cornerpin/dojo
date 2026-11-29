@@ -29,10 +29,9 @@ vi.mock('../../../../gateway/ws.js', () => ({
 
 import { agentsHandlers } from '../agents.js';
 import { runMigrations } from '../../../../db/migrations.js';
-import { FX, FXID } from '../../../../../../../deploy/checks/fixture-vocabulary.mjs';
 
-const ME = FXID.n4;
-const OTHER = FXID.n5;
+const ME = 'courier';
+const OTHER = 'herald';
 
 async function send(agent: string): Promise<{ content: string; isError?: boolean }> {
   const h = agentsHandlers['send_to_agent'];
@@ -48,7 +47,7 @@ beforeEach(() => {
   db.pragma('foreign_keys = ON');
   mockDb.current = db;
   runMigrations();
-  for (const [id, name] of [[ME, FX.n4], [OTHER, FX.n5]] as const) {
+  for (const [id, name] of [[ME, 'Courier'], [OTHER, 'Herald']] as const) {
     db.prepare(`INSERT INTO agents (id, name, status, session_started_at) VALUES (?, ?, 'idle', '1970-01-01')`).run(id, name);
   }
   deliverSpy.mockResolvedValue({ delivered: true, threadId: 't-1', messageId: 'm-1' });
@@ -64,7 +63,7 @@ describe('983 — send_to_agent refuses the sender as the recipient', () => {
   });
 
   it('by name', async () => {
-    const r = await send(FX.n4);
+    const r = await send('Courier');
     expect(r.isError).toBe(true);
     expect(r.content).toContain('is you');
     expect(deliverSpy).not.toHaveBeenCalled();

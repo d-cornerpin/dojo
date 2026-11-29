@@ -33,7 +33,6 @@ import {
   type DisplayKind,
   type VisibilityTier,
 } from '@dojo/shared';
-import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 // ── The enum itself ──
 
@@ -91,10 +90,10 @@ const WRITER_LITERALS: Case[] = [
 
   // Outbound routing marker (loop.ts persistRoutingMarker) — raw row hidden, badge derived.
   { site: 'loop.ts persistRoutingMarker', role: 'system',
-    content: '[Reply routed via iMessage to Sam]',
+    content: '[Reply routed via iMessage to Tutor]',
     kind: 'routing-marker', tier: 'agent-only' },
   { site: 'loop.ts persistRoutingMarker (legacy form)', role: 'system',
-    content: '[SENT VIA IMESSAGE to Sam]',
+    content: '[SENT VIA IMESSAGE to Tutor]',
     kind: 'routing-marker', tier: 'agent-only' },
 
   // Owner alerts — the allowlist that until now lived ONLY in the dashboard.
@@ -102,7 +101,7 @@ const WRITER_LITERALS: Case[] = [
     content: `${OWNER_ALERT_HEADS_UP_PREFIX} a scheduled reminder, "water the plants", failed on its final attempt.`,
     kind: 'owner-alert', tier: 'user-visible' },
   { site: 'agent/destructive-gate.ts approval expiry', role: 'system',
-    content: `${OWNER_ALERT_HEADS_UP_PREFIX} "${FX.n4}" asked me to approve a sensitive action.`,
+    content: `${OWNER_ALERT_HEADS_UP_PREFIX} "Courier" asked me to approve a sensitive action.`,
     kind: 'owner-alert', tier: 'user-visible' },
   // ⚠ THE PREFIX HAS NO WRITER SINCE PHASE-4 T4, AND THE NOTE BESIDE IT WAS WRONG (#14).
   // What stood here said this notice arrived as an EVENTS-lane `role='user'` row and therefore
@@ -142,7 +141,7 @@ const WRITER_LITERALS: Case[] = [
 
   // Peer traffic.
   { site: 'a2a-transport.ts inbound', role: 'user', lane: 'a2a',
-    content: `[A2A:QUESTION thread:t1 from:${FXID.n4}] do you have the file?`,
+    content: `[A2A:QUESTION thread:t1 from:courier] do you have the file?`,
     kind: 'a2a', tier: 'agent-only' },
   { site: 'loop.ts a2a own output', role: 'assistant', lane: 'a2a',
     content: 'Yes, sending it now.', kind: 'a2a', tier: 'agent-only' },
@@ -164,7 +163,7 @@ const WRITER_LITERALS: Case[] = [
   { site: 'routes/chat.ts owner message', role: 'user', content: 'what is on my calendar?',
     kind: 'user-text', tier: 'user-visible' },
   { site: 'imessage-bridge.ts inbound', role: 'user',
-    content: '[SOURCE: IMESSAGE FROM Sam] running late',
+    content: '[SOURCE: IMESSAGE FROM Tutor] running late',
     kind: 'user-text', tier: 'user-visible' },
   { site: 'loop.ts terminal reply', role: 'assistant', content: 'Two meetings, both after lunch.',
     kind: 'agent-text', tier: 'user-visible' },

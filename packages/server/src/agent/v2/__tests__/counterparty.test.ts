@@ -52,7 +52,7 @@ describe('RC-4.2 resolveTurnCounterparty threads senderIsAgent', () => {
 
   it('an A2A turn is never flagged senderIsAgent (kind=agent is a separate lane)', () => {
     const cp = resolveTurnCounterparty({
-      isA2ATurn: true, a2aFromName: 'Stella', a2aThreadShort: 'abcd1234',
+      isA2ATurn: true, a2aFromName: 'Treasurer', a2aThreadShort: 'abcd1234',
       triggerContent: null, triggerSource: null, triggerInboundMeta: null, inboundChannel: null,
     });
     expect(cp.kind).toBe('agent');
@@ -62,7 +62,7 @@ describe('RC-4.2 resolveTurnCounterparty threads senderIsAgent', () => {
 
 // ── header builders ──
 const ownerCp: TurnCounterparty = {
-  kind: 'user', name: 'Sam', relation: 'owner', channel: 'dashboard',
+  kind: 'user', name: 'Tutor', relation: 'owner', channel: 'dashboard',
   senderId: null, threadId: null, senderIsAgent: false,
 };
 

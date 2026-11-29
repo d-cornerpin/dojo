@@ -5,42 +5,41 @@
 
 import { describe, it, expect } from 'vitest';
 import { detectUngroundedDeliveryClaim, detectDeliveryDenial } from '../classifiers/grounding.js';
-import { FX } from '../../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 describe('detectUngroundedDeliveryClaim (positive direction)', () => {
   it('fires on a past-tense delivery claim to a named third party with no send tool', () => {
     const r = detectUngroundedDeliveryClaim({
-      responseText: 'Already done. Sent it to Sam a minute ago.',
+      responseText: 'Already done. Sent it to Tutor a minute ago.',
       toolCallsThisTurn: [],
-      counterpartyName: 'Alex',
+      counterpartyName: 'Nephew',
     });
     expect(r.ungrounded).toBe(true);
-    if (r.ungrounded) expect(r.recipient).toBe('Sam');
+    if (r.ungrounded) expect(r.recipient).toBe('Tutor');
   });
 
   it('does NOT fire when a delivery tool ran this turn', () => {
     const r = detectUngroundedDeliveryClaim({
-      responseText: 'Sent it to Sam.',
+      responseText: 'Sent it to Tutor.',
       toolCallsThisTurn: [{ name: 'imessage_send' }],
-      counterpartyName: 'Alex',
+      counterpartyName: 'Nephew',
     });
     expect(r.ungrounded).toBe(false);
   });
 
   it('does NOT fire when the "recipient" is the current counterparty (that is the reply)', () => {
     const r = detectUngroundedDeliveryClaim({
-      responseText: 'Sent it to Sam.',
+      responseText: 'Sent it to Tutor.',
       toolCallsThisTurn: [],
-      counterpartyName: 'Sam',
+      counterpartyName: 'Tutor',
     });
     expect(r.ungrounded).toBe(false);
   });
 
   it('does NOT fire on a future/intent statement', () => {
     const r = detectUngroundedDeliveryClaim({
-      responseText: "I'll text Sam now.",
+      responseText: "I'll text Tutor now.",
       toolCallsThisTurn: [],
-      counterpartyName: 'Alex',
+      counterpartyName: 'Nephew',
     });
     expect(r.ungrounded).toBe(false);
   });
@@ -53,9 +52,9 @@ describe('detectDeliveryDenial (denial direction)', () => {
   });
 
   it('fires on a negated past delivery and captures the named recipient', () => {
-    const r = detectDeliveryDenial({ responseText: `Haven't sent it to ${FX.n9} yet.` });
+    const r = detectDeliveryDenial({ responseText: `Haven't sent it to Envoy yet.` });
     expect(r.denied).toBe(true);
-    expect(r.recipient).toBe(FX.n9);
+    expect(r.recipient).toBe('Envoy');
   });
 
   it('fires on "still need to send it" with no named recipient', () => {

@@ -46,9 +46,8 @@ import {
   COMMITMENT_AGING_DAYS, openObligations, agedObligations,
 } from '../store.js';
 import { buildOpenWorkInjection, buildAgedWorkBriefSection } from '../obligations.js';
-import { FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
-const AGENT = FXID.n4;
+const AGENT = 'courier';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const rowFor = (id: string): Record<string, unknown> | undefined =>
@@ -100,7 +99,7 @@ beforeEach(() => {
 describe('4a — a promise is a work row at creation time, not prose recovered later', () => {
   it('opens work(kind=commitment, state=open) with origin, conversation and the agent that promised', () => {
     const id = openCommitment({
-      agentId: AGENT, description: 'email Bob the roof quote after the site visit',
+      agentId: AGENT, description: 'email Cousin the roof quote after the site visit',
       conversationId: 'conv-1', turnNumber: 4, sourceMessageId: 'm-1',
     });
     const row = rowFor(id)!;
@@ -108,7 +107,7 @@ describe('4a — a promise is a work row at creation time, not prose recovered l
     expect(row.state).toBe('open');
     expect(row.agent_id).toBe(AGENT);
     expect(row.conversation_id).toBe('conv-1');
-    expect(row.title).toBe('email Bob the roof quote after the site visit');
+    expect(row.title).toBe('email Cousin the roof quote after the site visit');
     // Origin is REQUIRED on the spine (Part III). A commitment's origin is the turn that made it.
     expect(row.root_kind).toBe('commitment');
     expect(String(row.root_id)).toContain('m-1');

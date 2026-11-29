@@ -17,23 +17,22 @@ import { setHold } from '../../../../../work/done/hold.js';
 import { openAsk, claimAsk, openDelegationJoin } from '../../../../../work/store.js';
 import { endTurn, modelSays, steered } from './post-call-kit.js';
 import { turnRow } from '../../../__tests__/helpers/live-turn.js';
-import { FXID } from '../../../../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 const PROMISE = 'On it. I will start on the move plan now.';
 /** The kit's turn 7, recorded as serving request `id`. */
 const servingRequest = (id: string) => {
-  getDb().prepare('DELETE FROM turns WHERE agent_id = ?').run(FXID.n4);
-  turnRow(FXID.n4, 7, { kind: 'ask', id }, true);
+  getDb().prepare('DELETE FROM turns WHERE agent_id = ?').run('courier');
+  turnRow('courier', 7, { kind: 'ask', id }, true);
   return { root: { kind: 'ask', id, sourceMessageId: id, conversationId: 'conv-1' } };
 };
 const taskFor = (request: string): string => openTrackerTask({
-  title: 'Plan the move', status: 'in_progress', assignedTo: FXID.n4, createdBy: FXID.n4,
+  title: 'Plan the move', status: 'in_progress', assignedTo: 'courier', createdBy: 'courier',
   origin: { kind: 'user', sourceMessageId: request, turn: 7, convKey: 'ck-1' },
 });
 
 beforeAll(() => {
   runMigrations();
-  getDb().prepare("INSERT OR IGNORE INTO agents (id, name, status, classification) VALUES (?, 'the agent', 'idle', 'sensei')").run(FXID.n4);
+  getDb().prepare("INSERT OR IGNORE INTO agents (id, name, status, classification) VALUES (?, 'the agent', 'idle', 'sensei')").run('courier');
 });
 
 describe('a promise to start and the owner\'s hold', () => {
@@ -53,9 +52,9 @@ describe('a promise to start and the owner\'s hold', () => {
 
   it('the turn handed the request to a helper: "the helper is on it" is not steered to do the work itself', async () => {
     const request = randomUUID();
-    const ask = openAsk({ agentId: FXID.n4, messageId: request, conversationId: null, requesterId: null, openedAt: Date.now(), title: null });
-    claimAsk(ask, FXID.n4);
-    openDelegationJoin({ parentWorkId: ask, agentId: FXID.n4, replyConversationId: null, ttlAt: Date.now() + 3_600_000,
+    const ask = openAsk({ agentId: 'courier', messageId: request, conversationId: null, requesterId: null, openedAt: Date.now(), title: null });
+    claimAsk(ask, 'courier');
+    openDelegationJoin({ parentWorkId: ask, agentId: 'courier', replyConversationId: null, ttlAt: Date.now() + 3_600_000,
       threads: [{ threadId: randomUUID(), assigneeAgent: 'agent-helper', intent: 'ASSIGN', hopCount: 0 }] });
     modelSays({ only_promises_to_start: true });
     expect(steered(await endTurn("Helper's on it; I'll text you the short list when she reports back.", [], undefined, servingRequest(request)))).not.toContain('promise-floor');
@@ -63,7 +62,7 @@ describe('a promise to start and the owner\'s hold', () => {
 
   it('a hold the agent set itself is not the owner\'s: the promise is steered', async () => {
     const request = randomUUID();
-    expect(setHold(taskFor(request), 'blocked', 'waiting on the movers to call back', FXID.n4).ok).toBe(true);
+    expect(setHold(taskFor(request), 'blocked', 'waiting on the movers to call back', 'courier').ok).toBe(true);
     modelSays({ only_promises_to_start: true });
     expect(steered(await endTurn(PROMISE, [], undefined, servingRequest(request)))).toContain('promise-floor');
   });

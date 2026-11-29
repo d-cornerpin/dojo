@@ -18,7 +18,7 @@ beforeEach(() => w.freshWorld());
 describe('a repeat poll does not wake the agent for a stored mail', () => {
   it.each(['gmail', 'outlook'] as const)('%s', async (p) => {
     await w.addMailbox(p, 'agent', 'agent.box@example.com', 'agent');
-    w.inboxHolds(p, [{ id: 'r-1', from: 'Pat <pat@example.com>', subject: 'Plan', snippet: 'hello', to: 'agent.box@example.com' }]);
+    w.inboxHolds(p, [{ id: 'r-1', from: 'Patron <patron@example.com>', subject: 'Plan', snippet: 'hello', to: 'agent.box@example.com' }]);
     await w.poll(p);
     w.rows(`DELETE FROM config WHERE key = ? RETURNING key`, `${p}_notified_ids`);
     await w.poll(p);

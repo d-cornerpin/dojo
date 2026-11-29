@@ -36,13 +36,12 @@ import { runMigrations } from '../../db/migrations.js';
 import { askIdForMessage, claimAsk, stampClaimingTurn } from '../../work/store.js';
 import { insertMessage } from '../../memory/message-store.js';
 import { handBackFactsFor } from '../../work/orphaned-claims.js';
-import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 import * as rt from '../runtime.js';
 import { resetWorkingAgentsToIdleAtBoot } from '../agent-status.js';
 
 rt.startRuntimeSweeps();
 
-const AGENT = FXID.n4;
+const AGENT = 'courier';
 const db = (): Database.Database => mockDb.current!;
 
 const askState = (): string =>
@@ -73,7 +72,7 @@ beforeEach(() => {
   mockDb.current = d;
   runMigrations();
   d.pragma('foreign_keys = ON');
-  d.prepare(`INSERT INTO agents (id, name, status, session_started_at) VALUES (?, '${FX.n4}', 'idle', '1970-01-01')`).run(AGENT);
+  d.prepare(`INSERT INTO agents (id, name, status, session_started_at) VALUES (?, 'Courier', 'idle', '1970-01-01')`).run(AGENT);
   d.prepare(`INSERT INTO conversations (id, agent_id, channel, counterparty_id) VALUES ('conv-1', ?, 'dashboard', 'owner')`).run(AGENT);
 });
 

@@ -14,17 +14,17 @@ import { liveTurn } from '../../v2/__tests__/helpers/live-turn.js';
 import { computeTurnAddress } from '../../v2/turn-address.js';
 import { freshReplyDb, testDb, AGENT, OWNER } from '../../v2/__tests__/helpers/reply-sender.js';
 
-export const CORA = 'agent-cora';
+export const DOORMAN = 'agent-doorman';
 export const BOT = 'agent-bot';
 export const THIRD = 'agent-third';
 export const CONV = 'conv-owner-text';
 export const ASK = 'ask:m-owner';
-const NAMES: Record<string, string> = { [AGENT]: 'Orin', [CORA]: 'Cora', [BOT]: 'Tally', [THIRD]: 'Packer' };
+const NAMES: Record<string, string> = { [AGENT]: 'Librarian', [DOORMAN]: 'Doorman', [BOT]: 'Tally', [THIRD]: 'Packer' };
 
 export function world(): void {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
   freshReplyDb(runMigrations);
-  for (const id of [CORA, BOT, THIRD]) testDb().prepare("INSERT INTO agents (id, name, status, classification) VALUES (?, ?, 'idle', 'standard')").run(id, NAMES[id]);
+  for (const id of [DOORMAN, BOT, THIRD]) testDb().prepare("INSERT INTO agents (id, name, status, classification) VALUES (?, ?, 'idle', 'standard')").run(id, NAMES[id]);
   testDb().prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('primary_agent_id', ?)").run(AGENT);
   clearPlatformConfigCache();
   testDb().prepare("INSERT INTO conversations (id, agent_id, channel, provider, counterparty_id, created_at) VALUES (?, ?, 'imessage', 'imessage', ?, datetime('now'))")
@@ -69,7 +69,7 @@ export async function respond(agent: string, calls: Array<[string, Record<string
     agentId: agent, turnCtx, turnNumber, db: testDb(), agent: { name: NAMES[agent] },
     counterparty: main
       ? { kind: 'user', name: 'Owner', relation: 'owner', channel: 'imessage', senderId: OWNER, threadId: null, senderIsAgent: false }
-      : { kind: 'agent', name: 'Orin', relation: 'agent', channel: 'a2a', senderId: 'Orin', threadId: thread, senderIsAgent: false },
+      : { kind: 'agent', name: 'Librarian', relation: 'agent', channel: 'a2a', senderId: 'Librarian', threadId: thread, senderIsAgent: false },
     chosenConvKey: turnCtx.convKey ?? null, hasUnansweredUser: main,
     triggerRow, triggerWorkId: main ? ASK : null, triggerConversationId: main ? CONV : null,
     turnStartedAt: new Date().toISOString(), persistRoutingMarker: () => undefined,

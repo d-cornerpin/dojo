@@ -33,7 +33,7 @@ async function mailArrives(from: string, subject: string, owner: OwnerEmailOutco
   const mail: MailItem = {
     id: `mail-${subject.length}`, threadRoot: `thread-${subject.length}`, from: `Someone <${from}>`, fromAddr: from, subject,
     date: '2026-11-20', snippet: 'I am away from the office until Monday.', receivedAt: Date.now(),
-    addressing: { to: placement === 'to' ? [{ address: VIEW.email }] : [{ address: 'pat@example.com' }], cc: placement === 'cc' ? [{ address: VIEW.email }] : [],
+    addressing: { to: placement === 'to' ? [{ address: VIEW.email }] : [{ address: 'patron@example.com' }], cc: placement === 'cc' ? [{ address: VIEW.email }] : [],
       placement, authenticationResults: [] } as never,
     owner: async () => owner,
   };
@@ -65,12 +65,12 @@ beforeEach(() => {
   db().prepare("INSERT INTO microsoft_accounts (id, kind, position, email, connected, watch_email, send_email) VALUES (?, 'agent', 0, ?, 1, 1, 1)").run(VIEW.id, VIEW.email);
   db().prepare("INSERT INTO microsoft_accounts (id, kind, position, email, connected) VALUES ('ms-owner', 'user', 1, ?, 1)").run(OWNER);
   db().prepare('INSERT INTO config (key, value) VALUES (?, ?)')
-    .run(`outlook_approved_senders_${VIEW.id}`, JSON.stringify([{ address: OWNER, name: 'Owner' }, { address: 'pat@example.com', name: 'Pat' }]));
+    .run(`outlook_approved_senders_${VIEW.id}`, JSON.stringify([{ address: OWNER, name: 'Owner' }, { address: 'patron@example.com', name: 'Patron' }]));
 });
 
 describe('a mail the agent leaves unanswered needs no reply', () => {
   for (const [who, from, subject] of [
-    ['an approved sender', 'pat@example.com', 'Lunch next week?'],
+    ['an approved sender', 'patron@example.com', 'Lunch next week?'],
     ['an automatic reply from the owner\'s own address', OWNER, 'Automatic reply: Tomorrow brief'],
   ] as const) {
     it(`${who}: read past 30 seconds, then left: no prompt, hold or must-answer call, no card, no email, no later turn`, async () => {
@@ -96,7 +96,7 @@ describe('a mail the agent leaves unanswered needs no reply', () => {
   for (const [what, from, placement, owner] of [
     ['the owner\'s own out-of-office reply', OWNER, 'to', () => ownerJudged([{ name: 'Auto-Submitted', value: 'auto-replied' }])],
     ['a newsletter', 'news@example.com', 'to', async () => ({ state: 'none' }) as const],
-    ['a mail the agent is only copied on', 'pat@example.com', 'cc', async () => ({ state: 'none' }) as const],
+    ['a mail the agent is only copied on', 'patron@example.com', 'cc', async () => ({ state: 'none' }) as const],
   ] as const) {
     it(`${what}, its sender off the list by the turn: one turn, no "Write it now", no "stopped trying" line`, async () => {
       approve([{ address: OWNER }, { address: from }]);
@@ -112,7 +112,7 @@ describe('a mail the agent leaves unanswered needs no reply', () => {
   }
 
   it('a mail whose sender left the list, read past 30 seconds: no "on it" prompt', async () => {
-    await mailArrives('pat@example.com', 'Lunch next week?');
+    await mailArrives('patron@example.com', 'Lunch next week?');
     approve([]);
     model.script.push({ toolCalls: [read(1)], during: () => { skew = 31_000; } }, { toolCalls: [read(2)] });
     await runV2Turn(AGENT);

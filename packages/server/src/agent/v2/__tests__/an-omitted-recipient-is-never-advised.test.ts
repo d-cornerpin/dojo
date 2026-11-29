@@ -34,7 +34,7 @@ import { runMigrations } from '../../../db/migrations.js';
 import { getDb } from '../../../db/connection.js';
 
 const AGENT = 'primary';
-const contact: TurnCounterparty = { kind: 'user', name: 'Pat Example', relation: 'known_contact', channel: 'imessage', senderId: '+15550100', threadId: null, senderIsAgent: false };
+const contact: TurnCounterparty = { kind: 'user', name: 'Patron Example', relation: 'known_contact', channel: 'imessage', senderId: '+15550100', threadId: null, senderIsAgent: false };
 
 function turnWith(cp: TurnCounterparty, inbound: 'imessage' | 'dashboard'): void {
   endTurnContext(AGENT);
@@ -50,12 +50,12 @@ beforeEach(() => {
   // one listed sender seeded there. Same seeding as `stop-cancels-an-imessage-send`.
   runMigrations();
   getDb().prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('imessage_approved_senders', ?)")
-    .run(JSON.stringify([{ name: 'Pat Example', address: '+15550100', is_primary: false, sharing_level: 'full' }]));
+    .run(JSON.stringify([{ name: 'Patron Example', address: '+15550100', is_primary: false, sharing_level: 'full' }]));
   endTurnContext(AGENT);
   presence.now = 'in_dojo';
   ownerAddresses.clear();
   senders.length = 0;
-  senders.push({ name: 'Pat Example', address: '+15550100' });
+  senders.push({ name: 'Patron Example', address: '+15550100' });
 });
 
 describe('the allowlist refusal itself gives no omit-advice', () => {

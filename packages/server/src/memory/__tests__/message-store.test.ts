@@ -32,7 +32,6 @@ import {
   OWNER_ALERT_HEADS_UP_PREFIX, NEW_SESSION_DIVIDER,
 } from '@dojo/shared';
 import { runMigrations } from '../../db/migrations.js';
-import { FX } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 const AGENT = 'agent-msgstore';
 const PEER = 'agent-peer';
@@ -322,7 +321,7 @@ describe('T8 — classify at insert', () => {
       { content: `${WORKING_NOTE_PREFIX}checking the calendar`, role: 'system' as const, kind: 'working-note', tier: 'user-visible' },
       { content: `${INTERNAL_WORKING_NOTE_PREFIX}sending now`, role: 'system' as const, kind: 'working-note', tier: 'agent-only' },
       { content: NEW_SESSION_DIVIDER, role: 'system' as const, kind: 'divider', tier: 'user-visible' },
-      { content: '[Reply routed via iMessage to Sam]', role: 'system' as const, kind: 'routing-marker', tier: 'agent-only' },
+      { content: '[Reply routed via iMessage to Tutor]', role: 'system' as const, kind: 'routing-marker', tier: 'agent-only' },
       { content: `${OWNER_ALERT_HEADS_UP_PREFIX} a reminder failed`, role: 'system' as const, kind: 'owner-alert', tier: 'user-visible' },
     ];
     for (const m of marked) {
@@ -418,7 +417,7 @@ describe('T8 — content is stored display-ready', () => {
 
     // routes/agents.ts and agent/tools.ts both write an agent's instructions through this
     // module as a role='system' row. Those instructions legitimately DOCUMENT the marker.
-    const prompt = `You are ${FX.n4}.\n\nLead a reply with \`((mood: NAME))\` to animate the orb.`;
+    const prompt = `You are Courier.\n\nLead a reply with \`((mood: NAME))\` to animate the orb.`;
     const s = insertMessage({ agentId: AGENT, role: 'system', content: prompt });
     expect(rowOf(s.id).content).toBe(prompt);
   });

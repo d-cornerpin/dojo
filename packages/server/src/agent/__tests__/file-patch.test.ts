@@ -226,7 +226,7 @@ describe('file_patch', () => {
     expect(out).toMatch(/is a directory/);
   });
 
-  it('handles a 5MB file with one inline base64-style line (the Maddy regression case)', async () => {
+  it('handles a 5MB file with one inline base64-style line (the Notary regression case)', async () => {
     const file = path.join(tmpDir, 'big.html');
     const big = 'PREFIX' + 'a'.repeat(5_000_000) + 'SUFFIX';
     fs.writeFileSync(file, big);

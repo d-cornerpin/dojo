@@ -65,9 +65,8 @@ import {
 } from '../../../../../memory/message-store.js';
 import { classifyMessageForDisplay } from '@dojo/shared';
 import { userRequestedCloseWantsReply } from '../../execute/result-notes.js';
-import { FX, FXID } from '../../../../../../../../deploy/checks/fixture-vocabulary.mjs';
 
-const AGENT = FXID.n4;
+const AGENT = 'courier';
 const CONV = 'conv-1';
 const START_ACK_INTENT = 'engine_start_ack';
 const ACK_TEXT = 'On it — reading both files now.';
@@ -84,7 +83,7 @@ beforeEach(() => {
   runMigrations();
   db.pragma('foreign_keys = ON');
   db.prepare(
-    `INSERT INTO agents (id, name, status, session_started_at) VALUES (?, '${FX.n4}', 'idle', '1970-01-01')`,
+    `INSERT INTO agents (id, name, status, session_started_at) VALUES (?, 'Courier', 'idle', '1970-01-01')`,
   ).run(AGENT);
   db.prepare(
     `INSERT INTO conversations (id, agent_id, channel, counterparty_id) VALUES (?, ?, 'dashboard', 'owner')`,

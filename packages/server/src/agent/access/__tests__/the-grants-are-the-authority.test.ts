@@ -61,7 +61,6 @@ import {
 import { materializeAccessGrants, writeGrantsIfAbsent } from '../materialize.js';
 import { channelForTool, CHANNEL_TOOLS } from '../channels.js';
 import { SEND_TO_PEOPLE } from '../../sensei-policy.js';
-import { FXID } from '../../../../../../deploy/checks/fixture-vocabulary.mjs';
 
 // ── A database with exactly the columns these readers touch ──
 function seed(rows: Array<{ id: string; classification?: string; permissions?: string; toolsPolicy?: string }>): void {
@@ -149,7 +148,7 @@ describe('owner ruling 3 — the snapshot reproduces today’s effective access'
     seed([
       { id: 'primary', classification: 'sensei' },
       { id: 'pm', classification: 'sensei' },
-      { id: FXID.n6, classification: 'sensei', toolsPolicy: JSON.stringify({ allow: [], deny: ['gmail_send'] }) },
+      { id: 'mentor', classification: 'sensei', toolsPolicy: JSON.stringify({ allow: [], deny: ['gmail_send'] }) },
       { id: 'worker', classification: 'apprentice' },
     ]);
   });
@@ -166,7 +165,7 @@ describe('owner ruling 3 — the snapshot reproduces today’s effective access'
   });
 
   it('a sensei that is not the primary keeps its set — and carries NO master', () => {
-    const g = deriveLegacyGrants(FXID.n6);
+    const g = deriveLegacyGrants('mentor');
     expect(g.channels.master).toBeNull();
     expect(mayReachChannel(g, 'imessage')).toBe(false);
     // Its curated policy moved into the object verbatim, both directions.

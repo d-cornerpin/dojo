@@ -44,9 +44,8 @@ import {
   settlePieceWithoutResult,
 } from '../../work/store.js';
 import { resolveJoinsAtBoot } from '../a2a-transport.js';
-import { FX, FXID } from '../../../../../deploy/checks/fixture-vocabulary.mjs';
 
-const AGENT = FXID.n4;
+const AGENT = 'courier';
 const PEER = 'dupworker';
 const CONV = 'conv-1';
 const DELEGATING_TURN = 4039;
@@ -153,7 +152,7 @@ beforeEach(() => {
   runMigrations();
   db.prepare(
     `INSERT INTO agents (id, name, status, session_started_at) VALUES
-       (?, '${FX.n4}', 'idle', '1970-01-01'), (?, 'DupWorker', 'idle', '1970-01-01')`,
+       (?, 'Courier', 'idle', '1970-01-01'), (?, 'DupWorker', 'idle', '1970-01-01')`,
   ).run(AGENT, PEER);
   db.prepare(
     `INSERT INTO conversations (id, agent_id, channel, counterparty_id)
