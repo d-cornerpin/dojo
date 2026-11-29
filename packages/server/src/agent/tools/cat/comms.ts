@@ -520,8 +520,8 @@ export const commsHandlers: ToolHandlerMap = {
       content =
         (result.fileWhy ? `iMessage NOT sent - nothing went out. The file was not sent: ${result.fileWhy}. `
           : 'iMessage NOT sent - nothing went out. Either neither the imsg CLI nor AppleScript could deliver it, or the owner pressed Stop. ') +
-        (route ? `${route.failed} ` : 'Tell the user the message did not go through, and respond in the dashboard chat instead. ') +
-        'The user can check System Settings - Privacy & Security - Automation to grant Messages access if AppleScript is the issue.';
+        (route ? `${route.failed}` : 'Tell the user the message did not go through, and respond in the dashboard chat instead.') +
+        (result.fileWhy ? '' : ' The user can check System Settings - Privacy & Security - Automation to grant Messages access if AppleScript is the issue.');
       isError = true;
       auditLog(agentId, 'imessage_send', recipient, 'error', 'send returned false');
       return { content, isError };

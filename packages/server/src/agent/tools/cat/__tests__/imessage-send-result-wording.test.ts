@@ -123,6 +123,11 @@ describe('imessage_send attachment summary', () => {
     expect(out.content).toContain('NONE of the 2');
     expect(out.content).toContain(why);
     expect(out.content).toContain('send a link');
+    // Nothing went at all: the helper is the reason, so no Automation chase is offered.
+    bridgeSend.fn.mockResolvedValue({ ok: false, sentFiles: [], failedFiles: [fileA, fileB], textSent: false, fileWhy: why });
+    const none = await send();
+    expect(none.content).toContain(`The file was not sent: ${why}`);
+    expect(none.content).not.toContain('Automation');
   });
 
   it('says the words went alone when NONE of the attachments did', async () => {
