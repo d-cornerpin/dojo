@@ -58,8 +58,11 @@ async function releaseIfParked(kind: HonestStopKind, opts: { agentId?: string; o
 /** A limit was raised or a window turned over: release the agents it no longer stops. */
 export const releaseClearedBudgetStops = (): Promise<string[]> => releaseIfParked('budget_stop', {});
 
+/** Release the no-fit parks that fit again; the start-up check asks only this. */
+export const releaseFittingNoFits = (agentId?: string): Promise<string[]> => releaseIfParked('no_model_fits', { agentId });
+
 export const noteModelsChanged = async (agentId?: string): Promise<void> => {
   clearOn({ kind: 'own-model-changed', agentId });
-  await releaseIfParked('no_model_fits', { agentId });
+  await releaseFittingNoFits(agentId);
   await releaseIfParked('budget_stop', { agentId, onModelsChange: true });   // only a "free fallback did not answer" park listens to this
 };

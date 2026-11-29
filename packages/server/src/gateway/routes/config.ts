@@ -2292,8 +2292,6 @@ function rowToProvider(row: Record<string, unknown>): Provider {
     firstChunkTimeoutMs: typeof row.first_chunk_timeout_ms === 'number' ? row.first_chunk_timeout_ms : null,
     streamIdleTimeoutMs: typeof row.stream_idle_timeout_ms === 'number' ? row.stream_idle_timeout_ms : null,
     prefillTokensPerSec: typeof row.prefill_tokens_per_sec === 'number' ? row.prefill_tokens_per_sec : null,
-    // Measured prefill is READ-ONLY (no write door): it is the engine's own observation, and a form that
-    // let a person edit it would turn a measurement back into the declaration it exists to stop asking for.
     isValidated: Boolean(row.is_validated),
     validatedAt: row.validated_at as string | null,
     hostRamGb: typeof row.host_ram_gb === 'number' ? row.host_ram_gb : null,
