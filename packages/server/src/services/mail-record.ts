@@ -13,9 +13,17 @@ import { getOwnerName, getPrimaryAgentId } from '../config/platform.js';
 import { onMailList, senderWakes } from './channel-safe-senders.js';
 import { ownerEmailCommandNote } from './mail-owner-intake.js';
 import { mailNoticeContent, mailToAGroup } from '../tools/inbound-fences.js';
+import { requesterReachSentence } from '../agent/wake-with-notice.js';
+import { getDefaultSender } from './imessage-bridge.js';
 import type { MailAccountView, MailItem, MailProvider } from './mail-watcher.js';
 
 const logger = createLogger('mail-record');
+
+/** How the agent reaches the owner, from the one sentence that answers it; none with no owner on iMessage. */
+async function ownerReachSentence(): Promise<string | undefined> {
+  const owner = getDefaultSender();
+  return owner ? requesterReachSentence(owner) : undefined;
+}
 
 /** Stores one mail: 'wakes' or 'waits' for a first sighting, 'seen' when an earlier poll already stored it. */
 export async function recordMail(p: Pick<MailProvider<{ id: string }>, 'name' | 'company'>, view: MailAccountView, mail: MailItem): Promise<'wakes' | 'waits' | 'seen'> {
@@ -30,7 +38,7 @@ export async function recordMail(p: Pick<MailProvider<{ id: string }>, 'name' | 
     provider: p.name === 'gmail' ? 'GMAIL' : 'OUTLOOK', accountSuffix: `${view.kind === 'user' ? "user's" : "agent's"} ${p.company} account`, account: notifyAccount, ownerName,
     kind: view.kind, fromAddr: mail.fromAddr, from: mail.from, subject: mail.subject, date: mail.date, snippet: mail.snippet, messageId: mail.id,
     directToAgent: isDirectToAgent, toolHint: `${view.kind === 'agent' ? '' : 'user_'}${p.name}_read`, addressing: mail.addressing,
-    ownerEmail: ownerMail.state === 'none' ? undefined : ownerMail,
+    ownerEmail: ownerMail.state === 'none' ? undefined : ownerMail, ownerReach: await ownerReachSentence(),
   }) + await ownerEmailCommandNote(ownerMail);
 
   const msgId = uuidv4();

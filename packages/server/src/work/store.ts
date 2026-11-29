@@ -1298,35 +1298,6 @@ export function agedObligations(agentId: string): Obligation[] {
      ORDER BY w.opened_at ASC`).all(agentId, agingCutoff()) as Obligation[];
 }
 
-/** An owed obligation a SEND would discharge: a person's unanswered ask or a recorded promise with no
- *  delivery to point at, the receipt side of the claimed-delivery floor (receipt-keyed, never
- *  prose-keyed). `claimed` is excluded on purpose: the ask this turn is serving is claimed by it, and the
- *  reply being written discharges it. */
-export interface OwedSendObligation {
-  id: string;
-  kind: 'ask' | 'commitment';
-  title: string | null;
-  conversationId: string | null;
-  counterpartyName: string | null;
-  counterpartyId: string | null;
-  state: WorkState;
-  openedAt: number;
-}
-
-/** Every obligation this agent still owes that a delivery would discharge, newest first. `result_delivery_id
- *  IS NULL` is asked directly, not implied by state, so a later state edit cannot change this floor. Callers
- *  match the claimed recipient with the canonical identity matcher, never a substring. */
-export function owedSendObligations(agentId: string, limit = 50): OwedSendObligation[] {
-  return getDb().prepare(`
-    SELECT w.id AS id, w.kind AS kind, w.title AS title, w.conversation_id AS conversationId,
-           c.counterparty_name AS counterpartyName, c.counterparty_id AS counterpartyId,
-           w.state AS state, w.opened_at AS openedAt
-      FROM ${OBLIGATION_FROM}
-     WHERE w.agent_id = ? AND w.kind IN ${OBLIGATION_KINDS} AND w.state IN ${OWED_STATES}
-       AND w.result_delivery_id IS NULL
-     ORDER BY w.opened_at DESC LIMIT ?`).all(agentId, Math.max(1, Math.floor(limit))) as OwedSendObligation[];
-}
-
 /** Resolve an obligation id as a weak model types it: brackets stripped, any case, with or without `cmt:`
  *  (absorb, do not refuse). */
 export function findObligationByTypedId(agentId: string, typed: string): Obligation | null {

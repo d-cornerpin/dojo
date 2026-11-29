@@ -199,8 +199,6 @@ const tableOfHandlers: ToolHandlerMap = {
         // Forwarding the anchor keeps a fixed wall-clock cadence reachable; without it
         // every schedule drifts by its own run duration (held by tracker-door-census.test.ts).
         anchor_time: args.anchor_time as string | undefined,
-        // The wall-clock pair: converted into `scheduled_start` so the model does no UTC math.
-        local_time: args.local_time as string | undefined,
         local_timezone: args.local_timezone as string | undefined,
         assigned_to_group: args.assigned_to_group as string | undefined,
         allow_duplicate: args.allow_duplicate as boolean | undefined,
@@ -240,8 +238,6 @@ const tableOfHandlers: ToolHandlerMap = {
         repeat_end_value: args.repeat_end_value,
         repeat_days_of_week: repeatDaysOfWeek,
         anchor_time: args.anchor_time,
-        // The refusal offers the wall-clock pair, so the door must forward it.
-        local_time: args.local_time,
         local_timezone: args.local_timezone,
       });
     } catch (err) {
@@ -323,10 +319,9 @@ const tableOfHandlers: ToolHandlerMap = {
       if (args[k] !== undefined) editArgs[k] = args[k];
     }
     // Three seeds that are NOT editable fields, kept OUT of `WORK_EDITABLE_TASK_FIELDS`
-    // (which renders the `Editable:` refusal byte-for-byte). The wall-clock pair is an
-    // alternative SPELLING converted before editable fields are read; `revert_to_original`
-    // is an ACKNOWLEDGEMENT the guard still requires.
-    for (const k of ['local_time', 'local_timezone', 'revert_to_original'] as const) {
+    // (which renders the `Editable:` refusal byte-for-byte): the zone a time is read in, and
+    // `revert_to_original`, an ACKNOWLEDGEMENT the guard still requires.
+    for (const k of ['local_timezone', 'revert_to_original'] as const) {
       if (args[k] !== undefined) editArgs[k] = args[k];
     }
     // The day-of-week list on an existing task can change in place; create-side

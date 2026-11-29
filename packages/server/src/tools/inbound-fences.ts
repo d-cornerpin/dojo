@@ -98,14 +98,18 @@ const plainAddress = (a: MailAddress): string => a.address.replace(/[^\w.+%@'-]/
 /** The whole notice both mail watchers write. The direct-message sentence names the sender by address
  *  only (the From header, with its sender-chosen display name, is inside the fence). A known contact's
  *  mail is only possibly meant for the agent; the owner's provider-confirmed words go unfenced. */
-export function mailNoticeContent(m: { provider: 'GMAIL' | 'OUTLOOK'; accountSuffix: string; account: string; ownerName: string; kind: 'agent' | 'user'; fromAddr: string; from: string; subject: string; date: string; snippet: string; messageId: string; directToAgent: boolean; toolHint: string; addressing?: Pick<MailAddressingFacts, 'to' | 'cc' | 'placement'>; ownerEmail?: OwnerEmailNotice }): string {
+export function mailNoticeContent(m: { provider: 'GMAIL' | 'OUTLOOK'; accountSuffix: string; account: string; ownerName: string; kind: 'agent' | 'user'; fromAddr: string; from: string; subject: string; date: string; snippet: string; messageId: string; directToAgent: boolean; toolHint: string; addressing?: Pick<MailAddressingFacts, 'to' | 'cc' | 'placement'>; ownerEmail?: OwnerEmailNotice; ownerReach?: string }): string {
   const owner = m.ownerName;
   const head = `[SOURCE: ${m.provider} NOTIFICATION — ${m.account} (${m.accountSuffix})]\n\n`;
   const a = m.kind === 'agent' ? m.addressing : undefined;
   const where = !a ? '' : a.placement === 'to' ? 'Your address is on the To line. ' : a.placement === 'cc' ? 'Your address is on the Cc line, so you were copied. ' : 'Your address is on neither the To nor the Cc line (a blind copy or a list). ';
+  // Mail from the owner's own address goes back to that address, so only another sender's mail names how to reach the owner.
+  const toOwner = m.ownerEmail ? '' : ` If it asks something only ${owner} can decide, tell ${m.fromAddr} you will check, and tell ${owner}. ${m.ownerReach ?? `Your written reply does not reach ${owner}.`}`;
   const decide = `It is possibly meant for you, and possibly not: read it (and the thread, if you need to) and decide. ` +
-    `If it is addressed to you, respond. If it is a reply to a group where you are only copied, take it as context, and reply only if you have something the thread needs. If it is not for you, note it and move on. ` +
-    `Your reply, if you write one, goes back to the sender by email; to answer everyone on the thread call ${m.provider === 'GMAIL' ? 'gmail_reply' : 'outlook_reply'} with reply_all true. Writing no reply sends nothing.\n\n`;
+    `Your written reply on this turn is sent to ${m.fromAddr} by email, so write it to them. ` +
+    `If it is addressed to you, respond to it: that is the normal case.${toOwner} ` +
+    `If it is a reply to a group where you are only copied, take it as context, and reply only if you have something the thread needs; to answer everyone on the thread call ${m.provider === 'GMAIL' ? 'gmail_reply' : 'outlook_reply'} with reply_all true. ` +
+    `Only a mail that needs no answer ends the turn with [no-reply], which sends nothing.\n\n`;
   if (a && m.ownerEmail?.state === 'confirmed') {
     const shown = (list: ReadonlyArray<MailAddress>): string => list.map(plainAddress).join(', ');
     const group = mailToAGroup(a);

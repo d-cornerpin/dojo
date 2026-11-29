@@ -579,7 +579,7 @@ export const commsHandlers: ToolHandlerMap = {
     writeToolReceipt({ agentId, tool: 'imessage_send', tier: 3, verified: false, basis: 'exit-code', recipient, sentText: message, detail: { textSent: result.textSent, attachmentsSent: result.sentFiles.length }, skipAudit: true });
     if (result.sentFiles.length > 0) showSentFiles(agentId, callId, result.sentFiles);
     content = `iMessage sent to ${recipientLabel}${attachSummary}.`;
-    return { content, isError };
+    return { content, isError, ...(result.failedFiles.length > 0 ? { missedFile: true as const } : {}) };
   },
 
   async "share_publicly"({ agentId, args }) {

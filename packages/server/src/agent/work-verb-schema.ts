@@ -63,7 +63,7 @@ export const WORK_FIELD_TEXT: Record<string, { canonical: string; onUpdate: stri
     onUpdate: 'action="reassign": group ID to assign to (see work_open).',
   },
   scheduled_start: {
-    canonical: 'When to run this task. Use ISO 8601 UTC format like "2026-03-20T22:35:00Z". Call get_current_time first to get the current time, then calculate your target time. If omitted, task runs immediately.',
+    canonical: 'When to run this task, on the Mac\'s clock, with NO zone: "YYYY-MM-DDThh:mm" (24-hour), e.g. "2026-03-20T15:35"; a date alone is the start of that day. The engine converts it; never convert to UTC yourself. A time ending in Z or an offset is read as that exact moment. Call get_current_time first for today\'s date. If omitted, task runs immediately.',
     onUpdate: 'action="edit": new scheduled start (see work_open). Pass null or empty string to clear and run immediately.',
   },
   repeat_interval: {

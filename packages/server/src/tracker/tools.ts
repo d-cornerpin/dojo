@@ -56,50 +56,35 @@ function getTaskStampFields(taskId: string): TaskStampFields | null {
   }
 }
 
-// Local wall-clock schedule input. The model hands over the wall-clock time it means and the engine
-// converts it with the scheduler's own wallToInstant, so the UTC offset is never the model's job. Accepts a
-// tz-less "YYYY-MM-DDTHH:MM[:SS]" (or space separator) plus an optional IANA timezone (default: the box
-// timezone).
-const WALL_CLOCK_RE = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?$/;
-export function resolveLocalWallClock(
-  localTime: string,
-  tz?: string,
-): { ok: true; iso: string; zone: string } | { ok: false; error: string } {
-  const m = WALL_CLOCK_RE.exec(localTime.trim());
-  if (!m) {
-    return {
-      ok: false,
-      error:
-        `Error: local_time="${localTime}" must be a wall-clock time with NO timezone offset, in the form ` +
-        `"YYYY-MM-DDThh:mm" or "YYYY-MM-DD hh:mm[:ss]" (24-hour), e.g. "2026-07-16T21:00" for 9 PM. ` +
-        `The engine converts it to the correct instant for the box timezone, do NOT do the UTC math yourself. ` +
-        `Pass local_timezone (IANA, e.g. "America/Los_Angeles") if it should be resolved in a specific zone.`,
-    };
+// The one reading of a time the model gave. With Z or an offset it is that instant; with none it is a clock time in
+// `tz`, else on the Mac's clock, and a date alone is the start of that day. A date or time that does not exist is refused.
+const ZONED_RE = /(?:Z|[+-]\d\d:?\d\d)$/i;
+const WALL_CLOCK_RE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/;
+export function readModelTime(text: string, tz?: unknown): { ok: true; ms: number } | { ok: false; why: string } {
+  const t = text.trim();
+  const unread = { ok: false as const, why: `The time "${text}" cannot be read as a date` };
+  if (ZONED_RE.test(t)) return Number.isNaN(Date.parse(t)) ? unread : { ok: true, ms: Date.parse(t) };
+  const m = WALL_CLOCK_RE.exec(t);
+  if (!m) return unread;
+  const zone = typeof tz === 'string' && tz.trim() ? tz.trim() : getBoxTimeZone();
+  const wall: WallClock = { year: +m[1], month: +m[2], day: +m[3], hour: +(m[4] ?? 0), minute: +(m[5] ?? 0), second: +(m[6] ?? 0) };
+  let ms: number;
+  try { ms = wallToInstant(wall, zone).getTime(); } catch { return { ok: false, why: `The time zone "${zone}" is not one the engine knows` }; }
+  // The pattern checks shape, not sense: Feb 30 or hour 25 would slide into a day nobody asked for.
+  const back = Number.isNaN(ms) ? null : instantToWall(ms, zone);
+  if (!back || wall.hour > 23 || wall.minute > 59 || wall.second > 59 || back.year !== wall.year || back.month !== wall.month || back.day !== wall.day) {
+    return { ok: false, why: `"${text}" is not a real date or clock time (check the month, day and hour)` };
   }
-  const zone = tz && tz.trim() ? tz.trim() : getBoxTimeZone();
-  const wall: WallClock = {
-    year: Number(m[1]), month: Number(m[2]), day: Number(m[3]),
-    hour: Number(m[4]), minute: Number(m[5]), second: m[6] ? Number(m[6]) : 0,
-  };
-  try {
-    const instant = wallToInstant(wall, zone);
-    if (isNaN(instant.getTime())) {
-      return { ok: false, error: `Error: local_time="${localTime}" in timezone "${zone}" did not resolve to a valid instant.` };
-    }
-    // The regex checks shape, not sense: Feb 31 or hour 25 would be normalised into a day nobody asked for.
-    // A time inside a spring-forward gap still round-trips to the same day, so it stays accepted.
-    const back = instantToWall(instant.getTime(), zone);
-    if (
-      wall.hour > 23 || wall.minute > 59 || wall.second > 59 ||
-      back.year !== wall.year || back.month !== wall.month || back.day !== wall.day
-    ) {
-      return { ok: false, error: `Error: local_time="${localTime}" is not a real date or clock time (check the month, day and hour). Nothing was scheduled; re-call with a real local_time.` };
-    }
-    return { ok: true, iso: instant.toISOString(), zone };
-  } catch (err) {
-    return { ok: false, error: `Error: could not resolve local_time="${localTime}" in timezone "${zone}": ${err instanceof Error ? err.message : String(err)}.` };
-  }
+  return { ok: true, ms };
 }
+
+const modelTimeMs = (v: unknown): number | null => { const r = isSet(v) ? readModelTime(String(v)) : null; return r?.ok ? r.ms : null; };
+/** A time `scheduleError` accepted, as the ISO instant it means. */
+const modelTimeIso = (v: string, tz?: unknown): string => { const r = readModelTime(v, tz); return r.ok ? new Date(r.ms).toISOString() : v; };
+const zoneArg = (args: Record<string, unknown>): string | undefined => {
+  const tz = args.local_timezone ?? args.tz;
+  return typeof tz === 'string' && tz.trim() ? tz.trim() : undefined;
+};
 
 // One-line wall-clock echo for any schedule write, so the local time sits beside the canonical UTC instant;
 // formatTimeForAgent renders both forms.
@@ -112,18 +97,10 @@ function scheduleEchoLines(scheduledStartIso: string | null, nextRunIso: string 
     lines.push(`Next run (local): ${formatTimeForAgent(nextRunIso)}`);
   }
   if (scheduledStartIso || nextRunIso) {
-    // The cheaper local_time route is offered because both work verbs declare it and all three doors
-    // forward it.
-    lines.push('If this local time is NOT what the user asked for, re-call with the corrected time — either as an ISO 8601 UTC instant, or as local_time="YYYY-MM-DDThh:mm" and let the engine do the timezone conversion.');
+    lines.push('If this local time is NOT what the user asked for, re-call with the corrected time on the Mac\'s clock, "YYYY-MM-DDThh:mm" with no zone; the engine converts it.');
   }
   return lines;
 }
-
-// The one reading of a time the model gave: what `new Date` reads, so a time with no offset is box-local.
-const modelTimeMs = (v: unknown): number | null => {
-  const ms = typeof v === 'string' && v !== '' ? new Date(v).getTime() : NaN;
-  return Number.isNaN(ms) ? null : ms;
-};
 
 const REPEAT_UNITS = ['minutes', 'hours', 'days', 'weeks', 'months', 'years', 'weekdays', 'specific_days'];
 const isSet = (v: unknown): boolean => v !== undefined && v !== null && v !== '';
@@ -135,7 +112,8 @@ export function scheduleError(changes: Record<string, unknown>, current: Record<
   const s: Record<string, unknown> = { ...current, anchor_time: undefined };
   for (const [k, v] of Object.entries(changes)) if (v !== undefined) s[k] = v;
   for (const time of [s.scheduled_start, s.anchor_time]) {
-    if (isSet(time) && modelTimeMs(time) === null) return `The time "${String(time)}" cannot be read as a date, so the schedule could never run.`;
+    const read = isSet(time) ? readModelTime(String(time), s.local_timezone ?? s.tz) : null;
+    if (read && !read.ok) return `${read.why}, so the schedule could never run.`;
   }
   const interval = s.repeat_interval;
   const unit = isSet(s.repeat_unit) ? String(s.repeat_unit) : null;
@@ -156,8 +134,9 @@ export function scheduleError(changes: Record<string, unknown>, current: Record<
 // The agent doors' form of the schedule refusal: the plain sentence, then how a model fixes it.
 function toolScheduleError(changes: Record<string, unknown>, current?: Record<string, unknown>): string | null {
   const why = scheduleError(changes, current);
-  return why && `Error: ${why} Nothing was saved. Give a time as scheduled_start, an ISO 8601 UTC timestamp (call `
-    + 'get_current_time to resolve "tomorrow" or "in 2 hours"), or as local_time="YYYY-MM-DDThh:mm"; a reminder\'s first time is `when`; '
+  return why && `Error: ${why} Nothing was saved. Give a time on the Mac\'s clock, "YYYY-MM-DDThh:mm" with no zone (call `
+    + 'get_current_time to resolve "tomorrow" or "in 2 hours"): a task\'s in scheduled_start, a reminder\'s first time in `when`, '
+    + 'with local_timezone when the person named another zone; '
     + 'a repeat is repeat_interval with repeat_unit. If you do not know when it should run, ask the person you are talking to.';
 }
 
@@ -333,24 +312,10 @@ export async function trackerCreateTask(agentId: string, args: Record<string, un
     const dependsOn = args.dependsOn as string[] | undefined;
     const phase = args.phase as number | undefined;
 
-    // local_time (a tz-less wall clock) is converted engine-side into scheduled_start; an explicit
-    // scheduled_start wins if both are given. The anchor defaults to scheduled_start downstream, so only
-    // the start is set here.
-    let resolvedScheduleZone: string | null = null;
-    if (args.local_time !== undefined && args.local_time !== null && args.local_time !== '' && !args.scheduled_start) {
-      if (typeof args.local_time !== 'string') {
-        return 'Error: local_time must be a string wall-clock time, e.g. "2026-07-16T21:00".';
-      }
-      const tz = (args.local_timezone ?? args.tz) as string | undefined;
-      const resolved = resolveLocalWallClock(args.local_time, typeof tz === 'string' ? tz : undefined);
-      if (!resolved.ok) return resolved.error;
-      args.scheduled_start = resolved.iso;
-      // Keep the resolved zone so the per-reminder zone the tool advertises is recorded with the row;
-      // otherwise calendar-unit advances would resolve against the process timezone.
-      resolvedScheduleZone = resolved.zone;
-    }
-
     { const no = toolScheduleError(args); if (no) return no; }
+    // The zone the person named is kept with the row, so its repeats keep that clock too.
+    const resolvedScheduleZone = zoneArg(args) ?? null;
+    for (const k of ['scheduled_start', 'anchor_time'] as const) if (isSet(args[k])) args[k] = modelTimeIso(String(args[k]), resolvedScheduleZone);
     if (args.assigned_to_group) {
       const member = groupMember(String(args.assigned_to_group));
       if (!member.ok) return member.error;
@@ -450,12 +415,7 @@ export async function trackerCreateTask(agentId: string, args: Record<string, un
     // in_progress at fire time); everything else lands in_progress so the assignee and PM keep seeing it as
     // work to do. The schema default is in_progress, overridden to on_deck only when a future schedule
     // justifies it.
-    let scheduledStart = args.scheduled_start as string | undefined;
-    if (scheduledStart) {
-      // Parseability was validated before the row was created; this normalizes to ISO.
-      const parsed = new Date(scheduledStart);
-      if (!isNaN(parsed.getTime())) scheduledStart = parsed.toISOString();
-    }
+    const scheduledStart = args.scheduled_start as string | undefined;
     // True only when scheduled_start is in the future (a past one means fire ASAP and lands in_progress) or
     // repeat_interval is set (recurring tasks always go through the scheduler).
     const scheduledStartIsFuture = !!(
@@ -486,13 +446,7 @@ export async function trackerCreateTask(agentId: string, args: Record<string, un
       const repeatDaysOfWeek = args.repeat_days_of_week as string | undefined;
       // anchor_time defaults to scheduled_start (wall-clock alignment of recurring runs); the caller may
       // override it, e.g. anchor at 06:00 though the task is created at 14:23.
-      let anchorTime = args.anchor_time as string | undefined;
-      if (anchorTime) {
-        const parsed = new Date(anchorTime);
-        if (!isNaN(parsed.getTime())) anchorTime = parsed.toISOString();
-      } else if (repeatInterval) {
-        anchorTime = scheduledStart;
-      }
+      const anchorTime = (args.anchor_time as string | undefined) ?? (repeatInterval ? scheduledStart : undefined);
 
       // The row's own zone reaches the very first advance too.
       const nextRun = calculateNextRun(scheduledTaskFromRow({
@@ -573,16 +527,13 @@ export async function reminderCreate(agentId: string, args: Record<string, unkno
   if (!what) return 'Error: `what` is required (the reminder text).';
 
   const when = (args.when as string | undefined)?.trim();
-  // A local wall-clock (local_time) is accepted in place of `when`; the engine converts it, so the model
-  // never does UTC math.
-  const localTime = (args.local_time as string | undefined)?.trim();
-  if (!when && !localTime) {
+  if (!when) {
     return (
       'ASK_USER: This reminder needs a time. Ask the person you are talking to when they would like to be ' +
       'reminded ("in 5 minutes", "tomorrow at 8am", "every Monday at 9am"). ' +
       'Once they answer, call get_current_time to anchor relative times and re-call ' +
-      'work_open(kind="reminder") with `when` set to the resolved ISO 8601 datetime, ' +
-      'or with local_time="YYYY-MM-DDThh:mm" if they named a plain clock time. ' +
+      'work_open(kind="reminder") with `when` set to that time on the Mac\'s clock, "YYYY-MM-DDThh:mm" with no zone ' +
+      '(with local_timezone when they named another zone). ' +
       'Do NOT create the reminder yet.'
     );
   }
@@ -594,9 +545,6 @@ export async function reminderCreate(agentId: string, args: Record<string, unkno
     description: what,
     kind: 'reminder',
     scheduled_start: when,
-    // Forward the wall-clock inputs; trackerCreateTask converts local_time when scheduled_start (`when`) is
-    // absent.
-    local_time: localTime,
     local_timezone: args.local_timezone,
     tz: args.tz,
     repeat_interval: args.repeat_interval,
@@ -880,20 +828,8 @@ export function trackerEditTask(agentId: string, args: Record<string, unknown>):
     const taskId = resolved.id;
 
     { const no = taskWriteRefusal(agentId, taskId, 'edit'); if (no) return no; }   // editors only: holder, creator, PM, main agent.
-    // local_time converts to scheduled_start engine-side before the field reads below; an explicit
-    // scheduled_start wins.
-    let editedScheduleZone: string | null = null;
-    if (args.local_time !== undefined && args.local_time !== null && args.local_time !== ''
-        && args.scheduledStart === undefined && args.scheduled_start === undefined) {
-      if (typeof args.local_time !== 'string') {
-        return 'Error: local_time must be a string wall-clock time, e.g. "2026-07-16T21:00".';
-      }
-      const tz = (args.local_timezone ?? args.tz) as string | undefined;
-      const resolvedWall = resolveLocalWallClock(args.local_time, typeof tz === 'string' ? tz : undefined);
-      if (!resolvedWall.ok) return resolvedWall.error;
-      args.scheduled_start = resolvedWall.iso;
-      editedScheduleZone = resolvedWall.zone;
-    }
+    // A time with no zone is read on the row's own clock, or the one the person named.
+    const editZone = zoneArg(args) ?? (getDb().prepare('SELECT tz FROM work WHERE id = ?').get(taskId) as { tz: string | null } | undefined)?.tz ?? undefined;
 
     const title = args.title as string | undefined;
     const description = args.description as string | undefined;
@@ -927,8 +863,8 @@ export function trackerEditTask(agentId: string, args: Record<string, unknown>):
 
     if (setsASchedule([scheduledStart, repeatInterval, repeatUnit, repeatEndType, repeatEndValue, repeatDaysOfWeek, anchorTime])) { const no = finishedScheduleRefusal(taskId, getTask(taskId)?.title ?? 'this task', 'changed'); if (no) return no; }
     // The schedule check runs on the values the row will hold once the edit lands; only a new anchor is read.
-    const edited = { scheduled_start: scheduledStart, repeat_interval: repeatInterval, repeat_unit: repeatUnit, repeat_days_of_week: repeatDaysOfWeek, anchor_time: anchorTime };
-    if (Object.values(edited).some((v) => v !== undefined)) {
+    const edited = { scheduled_start: scheduledStart, repeat_interval: repeatInterval, repeat_unit: repeatUnit, repeat_days_of_week: repeatDaysOfWeek, anchor_time: anchorTime, local_timezone: editZone };
+    if ([scheduledStart, repeatInterval, repeatUnit, repeatDaysOfWeek, anchorTime].some((v) => v !== undefined)) {
       const current = getDb().prepare(
         `SELECT ${msToText('scheduled_start')} AS scheduled_start, repeat_interval, repeat_unit, repeat_days_of_week FROM work WHERE id = ?`,
       ).get(taskId) as Record<string, unknown> | undefined;
@@ -1001,8 +937,7 @@ export function trackerEditTask(agentId: string, args: Record<string, unknown>):
     }
     if (stepNumber !== undefined) updates.stepNumber = stepNumber;
     if (phase !== undefined) updates.phase = phase;
-    // Times were checked readable above; they are stored as UTC ISO.
-    const isoOf = (t: string | null): string | null => (t ? new Date(t).toISOString() : null);
+    const isoOf = (t: string | null): string | null => (t ? modelTimeIso(t, editZone) : null);
     if (scheduledStart !== undefined) {
       updates.scheduledStart = isoOf(scheduledStart);
       // A moved start moves the anchor too (create does the same): the old anchor would keep the old time
@@ -1066,8 +1001,8 @@ export function trackerEditTask(agentId: string, args: Record<string, unknown>):
     );
     // Record the zone the new time was resolved in BEFORE the recompute, so the recompute's own
     // read of `tz` already sees it (the create door does the same).
-    if (editedScheduleZone !== null) {
-      noteUnsettled(patchWork(taskId, { tz: editedScheduleZone }, { touch: false }), 'trackerEditTask: schedule zone recorded', { taskId });
+    if (zoneArg(args) && (scheduledStart || anchorTime)) {
+      noteUnsettled(patchWork(taskId, { tz: zoneArg(args) }, { touch: false }), 'trackerEditTask: schedule zone recorded', { taskId });
     }
     if (scheduleChanged) {
       try {
