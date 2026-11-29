@@ -20,7 +20,7 @@ import { homeDir } from '../../home.js';
 import { ensureSystemDeps } from '../ensure-system-deps.js';
 import { sendIMessageWithAttachment } from '../imessage-bridge.js';
 
-const OWNER = '+15550100198';
+const OWNER = '+12025550198';
 const WHY = 'the folder /usr/local/bin cannot be written by this Mac user, so imsg cannot be put there';
 const told = () => getDb().prepare("SELECT value FROM healer_state WHERE scope = 'owner_told' AND key = 'dep:imsg'").get() as { value: string } | undefined;
 let file = '';
