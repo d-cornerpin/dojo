@@ -38,7 +38,8 @@ const START_LINE_FRESH_MS = 60_000;
 const midTry = new Set<string>();
 
 /** A verdict with the kind of refusal the sender found before any send, which the owner and the agent are told. */
-type Verdict = FoldedVerdict & { refusal?: RefusalKind };
+/** `why`: what the agent is told when the reply did not go, when the refusal kind does not say it. */
+type Verdict = FoldedVerdict & { refusal?: RefusalKind; why?: string };
 
 interface QueuedRow {
   id: string; agent_id: string; tool: string; turn_number: number | null; root_kind: string | null; root_id: string | null;
@@ -206,12 +207,11 @@ function sendAsItsTurn(row: QueuedRow, payload: Payload, to: string | null): Pro
     if (words && (!words.delivered || files.length === 0)) return words;
     const missed = await sendFiles(adopted, to, files);
     const detail = missed.length > 0 ? `not sent: ${missed.join(', ')}` : null;
-    // A reply of files alone that sent nothing is a failed try like any other, so it is tried again.
     const anyWent = words !== null || missed.length < files.length;
-    // What follows an early answer is not an answer, so no undelivered notice follows it: its files are told here at its last try.
-    const lastTry = row.attempts + 1 > WAITS_MS.length;
-    if (detail && (anyWent || (lastTry && row.tool === 'download-links'))) await tellOfFilesNotSent(row.agent_id, to, missed);
-    return { delivered: anyWent, final: anyWent, detail: [words?.detail, detail].filter(Boolean).join('; ') || null, receiptId: words?.receiptId ?? null };
+    // Files are tried once, never again. The agent hears of a missed file once: here when something went or the reply
+    // is not an answer (it gets no undelivered notice), else by the undelivered notice, which names the files and why.
+    if (detail && (anyWent || row.tool === 'download-links')) await tellOfFilesNotSent(row.agent_id, to, missed);
+    return { delivered: anyWent, final: true, detail: [words?.detail, detail].filter(Boolean).join('; ') || null, receiptId: words?.receiptId ?? null, why: anyWent ? undefined : `its file(s) were ${detail}` };
   });
 }
 
@@ -223,8 +223,8 @@ async function sendFiles(adopted: { id: string; agentId: string; channel: ReplyA
   const missed: string[] = [];
   for (const file of files) {
     let why = iMessageFileRefusal(file);
-    if (!why && !(await withAdoptedOutbound(adopted, async () => ({ ok: await sendIMessageWithAttachment(to, file) }))).delivered) {
-      why = 'Messages could not send it';
+    if (!why && !(await withAdoptedOutbound(adopted, async () => { why = await sendIMessageWithAttachment(to, file); return { ok: why === null }; })).delivered) {
+      why ??= 'Messages could not send it';
     }
     if (why) missed.push(`${path.basename(file)} (${why})`);
   }
@@ -316,7 +316,7 @@ async function recordVerdict(row: QueuedRow, address: ReplyAddress | null, to: s
   }
   logger.error('a reply could not be delivered', { deliveryId: row.id, attempts, reason: v.detail }, row.agent_id);
   const { plainWhy, tellOfUndeliveredReply } = await import('../dojo-voice.js');
-  const why = plainWhy(v.refusal, address?.channel);
+  const why = v.why ?? plainWhy(v.refusal, address?.channel);
   writeRoutingPill(row.agent_id, row.turn_number, withRoutingState(label, 'not delivered', why));
   // Telling the owner and the agent never undoes or blocks the verdict.
   try { tellOfUndeliveredReply(row.id, label, why); } catch (err) {

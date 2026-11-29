@@ -294,7 +294,7 @@ export const EFFECT_IMPORT_EXCLUSIONS = [
   {
     file: 'services/imessage-run.ts',
     klass: 'honest-label',
-    why: 'v3.5 E19b: the iMessage bridge\'s process calls MOVED OUT of services/imessage-bridge.ts (the entry above, which now holds no child_process) when the sends became async and bound to the owner\'s Stop. Its sends now run through the one Stop-bound runner (agent/stop-bound-run.ts); what it still runs itself is platform-literal: `which`/`imsg --help` for the runnability probe and macOS `sips` for an inbound HEIC photo. An agent\'s own send (imessage_send) binds the child to that agent\'s Stop through the runner. Routing it through agent/effects/proc.ts is refused for RULING P5-R12\'s reason: the per-call capability names the program the agent asked for, never these.',
+    why: 'v3.5 E19b: the iMessage bridge\'s process calls MOVED OUT of services/imessage-bridge.ts (the entry above, which now holds no child_process) when the sends became async and bound to the owner\'s Stop. Its sends now run through the one Stop-bound runner (agent/stop-bound-run.ts); what it still runs itself is platform-literal: the dependency script's `--check-imsg` probe and macOS `sips` for an inbound HEIC photo. An agent\'s own send (imessage_send) binds the child to that agent\'s Stop through the runner. Routing it through agent/effects/proc.ts is refused for RULING P5-R12\'s reason: the per-call capability names the program the agent asked for, never these.',
     residual: 'the text, the recipient (allowlist-checked by the tool) and an attachment path the agent named reach imsg/osascript as arguments, gate-DECIDED by the tool but not facade-carried; the platform sends (owner notices, the auto-route) run with no call context at all.',
   },
 

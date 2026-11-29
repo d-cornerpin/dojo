@@ -24,6 +24,7 @@ import path from 'node:path';
 import { runMigrations } from '../../db/migrations.js';
 import { getDb } from '../../db/connection.js';
 import { homeDir } from '../../home.js';
+import { plantImsg } from './imsg-stand-in.js';
 import { stopWaiterCount } from '../../agent/stop-waiters.js';
 import { stoppedAgents } from '../../agent/shared-state.js';
 import { runMessagesProgram } from '../imessage-run.js';
@@ -41,11 +42,8 @@ beforeAll(() => {
   runMigrations();
   getDb().prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('imessage_approved_senders', ?)")
     .run(JSON.stringify([{ address: OWNER, name: 'Owner', is_primary: true, sharing_level: 'full' }]));
-  const bin = path.join(homeDir(), '.dojo', 'bin');
-  fs.mkdirSync(bin, { recursive: true });
-  // The stand-in: `--help` is the health probe; a text containing "slow" takes half a second.
-  fs.writeFileSync(path.join(bin, 'imsg'), '#!/bin/sh\n[ "$1" = "--help" ] && exit 0\n'
-    + 'case "$*" in *slow*) sleep 0.5;; esac\necho "$5" >> "$E19B_LOG"\n', { mode: 0o755 });
+  // The stand-in: a text containing "slow" takes half a second.
+  plantImsg('case "$*" in *slow*) sleep 0.5;; esac\necho "$5" >> "$E19B_LOG"');
   fs.writeFileSync(path.join(SCRATCH, 'deaf'), '#!/bin/sh\ntrap "" TERM\necho $$ >> "$E19B_PIDS"\nwhile :; do sleep 1; done\n', { mode: 0o755 });
   process.env.E19B_LOG = LOG;
   process.env.E19B_PIDS = PIDS;

@@ -518,9 +518,10 @@ export const commsHandlers: ToolHandlerMap = {
     if (!result.ok && result.sentFiles.length === 0 && !result.textSent) {
       const route = routedReplyWords(agentId);
       content =
-        'iMessage NOT sent - nothing went out. Either neither the imsg CLI nor AppleScript could deliver it, or the owner pressed Stop. ' +
-        (route ? `${route.failed} ` : 'Tell the user the message did not go through, and respond in the dashboard chat instead. ') +
-        'The user can check System Settings - Privacy & Security - Automation to grant Messages access if AppleScript is the issue.';
+        (result.fileWhy ? `iMessage NOT sent - nothing went out. The file was not sent: ${result.fileWhy}. `
+          : 'iMessage NOT sent - nothing went out. Either neither the imsg CLI nor AppleScript could deliver it, or the owner pressed Stop. ') +
+        (route ? `${route.failed}` : 'Tell the user the message did not go through, and respond in the dashboard chat instead.') +
+        (result.fileWhy ? '' : ' The user can check System Settings - Privacy & Security - Automation to grant Messages access if AppleScript is the issue.');
       isError = true;
       auditLog(agentId, 'imessage_send', recipient, 'error', 'send returned false');
       return { content, isError };
@@ -537,11 +538,12 @@ export const commsHandlers: ToolHandlerMap = {
     // "0/N attachment(s)" reads as a successful send, so say plainly when files did not
     // go; mirror case, files sent but text lost, must not read as a clean whole-message send.
     const wordsLost = message.trim() !== '' && result.textSent === false && result.sentFiles.length > 0;
-    const attachSummary = attachmentPaths.length > 0
-      ? result.sentFiles.length === 0
-        ? ` as text only - NONE of the ${attachmentPaths.length} attachment(s) went out${result.failedFiles.length > 0 ? ` (failed: ${result.failedFiles.join(', ')})` : ''}. Tell the recipient the files did not arrive, or try again`
-        : ` with ${result.sentFiles.length}/${attachmentPaths.length} attachment(s)${result.failedFiles.length > 0 ? ` (failed: ${result.failedFiles.join(', ')})` : ''}${wordsLost ? ' - the file(s) went out but your message text did NOT arrive. Tell the recipient or send the words again' : ''}`
-      : '';
+    const failedNote = result.failedFiles.length > 0 ? ` (failed: ${result.failedFiles.join(', ')}${result.fileWhy ? ` - ${result.fileWhy}` : ''})` : '';
+    const wordsNote = wordsLost ? ' - the file(s) went out but your message text did NOT arrive. Tell the recipient or send the words again' : '';
+    const attachSummary = attachmentPaths.length === 0 ? ''
+      : result.sentFiles.length === 0
+        ? ` as text only - NONE of the ${attachmentPaths.length} attachment(s) went out${failedNote}. Tell the recipient the files did not arrive, or send a link instead`
+        : ` with ${result.sentFiles.length}/${attachmentPaths.length} attachment(s)${failedNote}${wordsNote}`;
     // Audit captures the sharing context (level, reply vs switch) for later review.
     const auditDetailParts: string[] = [
       `Sent ${message.length} chars`,

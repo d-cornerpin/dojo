@@ -210,7 +210,7 @@ function spend(recordCost: (r: Parameters<typeof import('../../costs/tracker.js'
   recordCost({ agentId: 'ag', modelId: 'mdl', providerId: 'prov', inputTokens: Math.round(dollars * 1_000_000), outputTokens: 0 });
 }
 
-const texts = (): string[] => transport.filter((t) => !t.includes('--help') && !t.includes('which'));
+const texts = (): string[] => transport.filter((t) => !t.includes('--check-imsg'));
 /** Live frames spoken by the platform: severity info = an all-clear's removal, else a card. */
 const frames = (): Array<{ error: string; severity: unknown }> => broadcasts
   .filter((b) => b.type === 'chat:error' && b.agentId === 'platform')

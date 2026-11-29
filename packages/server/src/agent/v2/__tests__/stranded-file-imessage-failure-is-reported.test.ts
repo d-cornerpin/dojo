@@ -25,6 +25,7 @@ import { imessageTurn } from './helpers/imessage-turn.js';
 
 const report = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dojo-test-files-')), 'report.pdf');
 fs.writeFileSync(report, 'a report');
+const NO_HELPER = 'no iMessage helper (imsg) that can send files is installed; the Dojo repairs it at start-up';
 const strand = () => queuePendingAttachments(AGENT, [{ fileId: 'f1', filename: 'report.pdf', mimeType: 'application/pdf', size: 8, path: report, category: 'pdf' }]);
 
 async function replyWithStrandedFile(): Promise<void> {
@@ -40,7 +41,7 @@ afterEach(() => { vi.useRealTimers(); });
 
 describe('a stranded file that does not reach iMessage', () => {
   it('is reported when the send answers no', async () => {
-    imessage.sendFile.mockResolvedValue(false);
+    imessage.sendFile.mockResolvedValue(NO_HELPER);
     await replyWithStrandedFile();
     expect(sendAlert).not.toHaveBeenCalled();   // the platform does not message the owner; the agent tells the person
     expect(woken).toHaveBeenCalledTimes(1);
@@ -67,9 +68,9 @@ describe('a stranded file that does not reach iMessage', () => {
 });
 
 describe('a stranded file after an early answer', () => {
-  it('rides a row that is not the answer, and its failure is still told once, at its last try', async () => {
+  it('rides a row that is not the answer, and its failure is told once, after its one try', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });   // only the passes below send, on a still clock
-    imessage.sendFile.mockResolvedValue(false);
+    imessage.sendFile.mockResolvedValue(NO_HELPER);
     const turn = imessageTurn();
     await turn.answerEarly('The report is ready.');
     strand();
@@ -98,16 +99,19 @@ describe('a stranded file with no caption from the agent', () => {
     expect(plainNotice.mock.calls[0][0].brief).toMatch(/no caption/i);
   });
 
-  it('gets the normal retries: Messages fails once, and the file goes on the retry, once', async () => {
+  it('is tried once when it cannot go: the reply ends failed and the agent is told why, once', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });   // a pass dates its retry from its own start, so the clock stands still
-    imessage.sendFile.mockResolvedValueOnce(false);
+    imessage.sendFile.mockResolvedValue(NO_HELPER);
     const turn = imessageTurn();
     strand();
     await turn.finalize();
-    const now = Date.now() + 1000;
-    await deliverDueReplies(now);
-    await deliverDueReplies(now + 30_000);
-    expect(imessage.sent).toEqual([`file ${report}`, `file ${report}`]);
-    expect(testDb().prepare('SELECT outcome, attempts FROM deliveries WHERE payload_json IS NOT NULL').all()).toEqual([{ outcome: 'delivered', attempts: 2 }]);
+    let now = Date.now() + 1000;
+    for (const wait of [30_000, 120_000, 600_000, 1_800_000, 0]) { await deliverDueReplies(now); now += wait; }
+    expect(imessage.sent).toEqual([`file ${report}`]);
+    expect(testDb().prepare('SELECT outcome, attempts FROM deliveries WHERE payload_json IS NOT NULL').all()).toEqual([{ outcome: 'failed', attempts: 1 }]);
+    const told = plainNotice.mock.calls.map((c) => (c[0] as { brief: string }).brief).filter((b) => b.includes('did NOT reach'));
+    expect(told).toHaveLength(1);
+    expect(told[0]).toContain(`report.pdf (${NO_HELPER})`);
+    expect(woken).not.toHaveBeenCalled();
   });
 });
