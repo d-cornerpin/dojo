@@ -25,7 +25,7 @@ vi.mock('../../home.js', () => ({ homeDir: () => '/nonexistent-home' }));
 const { ingestInboundSms } = await import('../sms-inbound.js');
 
 const payload = {
-  messageSid: 'SM-retry-1', fromNumber: '+15550000001', toNumber: '+15550000002',
+  messageSid: 'SM-retry-1', fromNumber: '+15550100119', toNumber: '+15550100121',
   body: 'hello', numMedia: 0, mediaUrls: [],
 } as Parameters<typeof ingestInboundSms>[0];
 

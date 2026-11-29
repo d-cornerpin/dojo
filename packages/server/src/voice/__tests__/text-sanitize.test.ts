@@ -48,7 +48,7 @@ describe('sanitizeForSpeech — structure', () => {
 
 describe('sanitizeForSpeech — links and URLs', () => {
   it('keeps link text and drops the URL', () => {
-    expect(sanitizeForSpeech('See [the docs](https://x.io/a) now')).toBe('See the docs now');
+    expect(sanitizeForSpeech('See [the docs](https://example.com/a) now')).toBe('See the docs now');
   });
 
   it('keeps image alt text, or "image" when there is none', () => {

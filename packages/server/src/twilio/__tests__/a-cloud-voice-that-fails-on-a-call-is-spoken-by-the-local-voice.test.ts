@@ -127,7 +127,7 @@ describe('a failing cloud voice through a live call', () => {
   const start = (): InstanceType<typeof CallSession> => {
     const s = new CallSession({
       callSid: 'CA1', streamSid: 'MZ1', direction: 'inbound',
-      fromNumber: '+15550000001', toNumber: '+15550000002', send: (f: string) => { frames.push(f); },
+      fromNumber: '+15550100119', toNumber: '+15550100121', send: (f: string) => { frames.push(f); },
     });
     s.start();
     return s;

@@ -159,13 +159,13 @@ const MAIL = (id: string, conversationId: string | null, subject: string): Mail 
 
 describe('outlook watcher threads by conversation', () => {
   it('asks Graph for conversationId in the $select', async () => {
-    setMailbox('agent', 'agent@x.com');
+    setMailbox('agent', 'agent@example.com');
     await poll([MAIL('o1', 'convA', 'thread A')]);
     expect(lastSelect).toContain('conversationId');
   });
 
   it('groups replies on one thread into one conversation and splits threads apart', async () => {
-    setMailbox('agent', 'agent@x.com');
+    setMailbox('agent', 'agent@example.com');
     await poll([
       MAIL('o1', 'convA', 'thread A first'),
       MAIL('o2', 'convA', 'thread A reply'),
@@ -180,7 +180,7 @@ describe('outlook watcher threads by conversation', () => {
   });
 
   it('a message with no conversationId still arrives with its own conversation', async () => {
-    setMailbox('agent', 'agent@x.com');
+    setMailbox('agent', 'agent@example.com');
     await poll([MAIL('solo', null, 'no thread')]);
     expect(rowCountFor('solo')).toBe(1);
     expect(conversationIdOf('solo')).not.toBeNull();

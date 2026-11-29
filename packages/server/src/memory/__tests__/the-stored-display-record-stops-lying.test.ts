@@ -24,10 +24,10 @@ const S1 = {
           tool('web_search', { query: 'best note-taking apps 2026 comparison', count: 8 }),
           tool('web_search', { query: 'best note-taking app 2026 fast reliable search', count: 8 })],
   58427: [tool('work_open', { kind: 'task', title: `Research note-taking apps for Householder` }),
-          tool('web_fetch', { url: 'https://www.pcmag.com/picks/the-best-note-taking-apps' }),
-          tool('web_fetch', { url: 'https://zapier.com/blog/best-note-taking-apps/' })],
-  58429: [tool('web_fetch', { url: 'https://unstar.app/blog/ranked-2026' }),
-          tool('web_fetch', { url: 'https://toolradar.com/guides/best-note-taking-apps' })],
+          tool('web_fetch', { url: 'https://www.example.com/picks/the-best-note-taking-apps' }),
+          tool('web_fetch', { url: 'https://example.org/blog/best-note-taking-apps/' })],
+  58429: [tool('web_fetch', { url: 'https://example.net/blog/ranked-2026' }),
+          tool('web_fetch', { url: 'https://www.example.org/guides/best-note-taking-apps' })],
   58431: [tool('work_update', { action: 'status', status: 'complete', task_id: '11985f2e-b8b7-40df-a510-9512efc4c44b' })],
 };
 

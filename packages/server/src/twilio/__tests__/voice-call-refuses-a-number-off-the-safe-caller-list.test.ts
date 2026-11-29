@@ -11,8 +11,8 @@ vi.mock('../../logger.js', () => {
 vi.mock('../client.js', () => ({ placeCall: placeMock }));
 vi.mock('../auth.js', () => ({
   isVoiceEnabled: () => true,
-  getDefaultFromNumber: () => '+15550000001',
-  getNumber: () => ({ number: '+15550000001', voiceEnabled: true }),
+  getDefaultFromNumber: () => '+15550100119',
+  getNumber: () => ({ number: '+15550100119', voiceEnabled: true }),
 }));
 vi.mock('../../services/tunnel.js', () => ({ getTunnelStatus: () => ({ status: 'active', url: 'https://example.invalid' }) }));
 vi.mock('../../agent/abortable-call.js', () => ({
@@ -29,7 +29,7 @@ vi.mock('../../services/channel-safe-senders.js', () => ({
 }));
 
 vi.mock('../../services/safe-senders.js', () => ({
-  ownerIMessageRecords: () => [{ name: 'Me', address: '+15550123456' }],
+  ownerIMessageRecords: () => [{ name: 'Me', address: '+15550100123' }],
   recipientKind: () => 'an approved sender',
 }));
 
@@ -42,7 +42,7 @@ describe('voice_call recipient', () => {
   });
 
   it('a number off the list is refused and no call is placed', async () => {
-    const res = await executeVoiceCall({ to: '+15559999999' });
+    const res = await executeVoiceCall({ to: '+15550100124' });
     expect(res.ok).toBe(false);
     expect(res.message).toContain('safe-caller allowlist');
     expect(res.message).toContain('+15550100198');
@@ -70,9 +70,9 @@ describe('voice_call recipient', () => {
   });
 
   it('the owner\'s own number is always allowed, even off the list', async () => {
-    const res = await executeVoiceCall({ to: '(555) 012-3456' });
+    const res = await executeVoiceCall({ to: '(555) 010-0123' });
     expect(res.ok).toBe(true);
-    expect(placeMock.mock.calls[0][0]).toBe('+15550123456');
+    expect(placeMock.mock.calls[0][0]).toBe('+15550100123');
   });
 
   it('a fragment of the owner\'s number is refused', async () => {

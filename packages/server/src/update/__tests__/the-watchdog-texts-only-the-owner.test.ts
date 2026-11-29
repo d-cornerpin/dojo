@@ -15,8 +15,8 @@ describe('chooseOwnerRecipient', () => {
     expect(chooseOwnerRecipient(list(['+15550001'], ['+15550002', true]), '(555) 0001'.replace(/.*/, '+15550001'))).toBe('+15550001');
   });
   it('a legacy key naming someone who is not approved is ignored', () => {
-    expect(chooseOwnerRecipient(list(['+15550001', true]), '+19998887777')).toBe('+15550001');
-    expect(chooseOwnerRecipient(list(['+15550001']), '+19998887777')).toBe('');
+    expect(chooseOwnerRecipient(list(['+15550001', true]), '+15550100120')).toBe('+15550001');
+    expect(chooseOwnerRecipient(list(['+15550001']), '+15550100120')).toBe('');
   });
   it('an empty list texts nobody', () => {
     expect(chooseOwnerRecipient([], '+15550001')).toBe('');

@@ -8,14 +8,14 @@ describe('gmailAddressingFacts', () => {
     const facts = gmailAddressingFacts(
       [
         { name: 'From', value: 'x@y.test' },
-        { name: 'To', value: 'Me <me@x.com>, cousin@y.test' },
+        { name: 'To', value: 'Me <me@example.com>, cousin@y.test' },
         { name: 'Cc', value: 'sailor@z.test' },
         { name: 'Authentication-Results', value: 'mx.google.com; dkim=pass; dmarc=pass (p=NONE) header.from=y.test' },
         { name: 'ARC-Authentication-Results', value: 'i=1; mx.google.com; dmarc=pass' },
       ],
-      ['me@x.com'],
+      ['me@example.com'],
     );
-    expect(facts.to).toEqual([{ address: 'me@x.com', display: 'Me' }, { address: 'cousin@y.test', display: null }]);
+    expect(facts.to).toEqual([{ address: 'me@example.com', display: 'Me' }, { address: 'cousin@y.test', display: null }]);
     expect(facts.cc).toEqual([{ address: 'sailor@z.test', display: null }]);
     expect(facts.placement).toBe('to');
     expect(facts.authenticationResults).toEqual(['mx.google.com; dkim=pass; dmarc=pass (p=NONE) header.from=y.test']);
@@ -24,13 +24,13 @@ describe('gmailAddressingFacts', () => {
   it('reads the same header names regardless of their case', () => {
     const facts = gmailAddressingFacts(
       [
-        { name: 'TO', value: 'Me <me@x.com>' },
+        { name: 'TO', value: 'Me <me@example.com>' },
         { name: 'cc', value: 'sailor@z.test' },
         { name: 'AUTHENTICATION-RESULTS', value: 'result-x' },
       ],
-      ['me@x.com'],
+      ['me@example.com'],
     );
-    expect(facts.to).toEqual([{ address: 'me@x.com', display: 'Me' }]);
+    expect(facts.to).toEqual([{ address: 'me@example.com', display: 'Me' }]);
     expect(facts.cc).toEqual([{ address: 'sailor@z.test', display: null }]);
     expect(facts.placement).toBe('to');
     expect(facts.authenticationResults).toEqual(['result-x']);
@@ -51,12 +51,12 @@ describe('gmailAddressingFacts', () => {
   it('joins every To header in order before parsing', () => {
     const facts = gmailAddressingFacts(
       [
-        { name: 'To', value: 'a@x.com' },
-        { name: 'To', value: 'b@x.com' },
+        { name: 'To', value: 'a@example.com' },
+        { name: 'To', value: 'b@example.com' },
       ],
       [],
     );
-    expect(facts.to.map((a) => a.address)).toEqual(['a@x.com', 'b@x.com']);
+    expect(facts.to.map((a) => a.address)).toEqual(['a@example.com', 'b@example.com']);
   });
 
   it('gives empty facts and "neither" when no To/Cc/Authentication-Results are present', () => {
@@ -66,18 +66,18 @@ describe('gmailAddressingFacts', () => {
           { name: 'From', value: 'x@y.test' },
           { name: 'Subject', value: 'hi' },
         ],
-        ['me@x.com'],
+        ['me@example.com'],
       ),
     ).toEqual({ to: [], cc: [], placement: 'neither', authenticationResults: [] });
-    expect(gmailAddressingFacts([], ['me@x.com'])).toEqual({ to: [], cc: [], placement: 'neither', authenticationResults: [] });
+    expect(gmailAddressingFacts([], ['me@example.com'])).toEqual({ to: [], cc: [], placement: 'neither', authenticationResults: [] });
   });
 
   it('reports "cc" when the own address is on Cc only', () => {
-    expect(gmailAddressingFacts([{ name: 'Cc', value: 'ME@X.COM' }], ['me@x.com']).placement).toBe('cc');
+    expect(gmailAddressingFacts([{ name: 'Cc', value: 'ME@EXAMPLE.COM' }], ['me@example.com']).placement).toBe('cc');
   });
 
   it('does not fuzzy-match a look-alike address', () => {
-    expect(gmailAddressingFacts([{ name: 'To', value: 'own-er@x.com' }], ['owner@x.com']).placement).toBe('neither');
+    expect(gmailAddressingFacts([{ name: 'To', value: 'own-er@example.com' }], ['owner@example.com']).placement).toBe('neither');
   });
 });
 
@@ -86,14 +86,14 @@ describe('outlookAddressingFacts', () => {
     const facts = outlookAddressingFacts(
       {
         toRecipients: [
-          { emailAddress: { name: 'Me', address: 'Me@X.com' } },
+          { emailAddress: { name: 'Me', address: 'Me@Example.com' } },
           { emailAddress: { address: 'cousin@y.test' } },
         ],
         ccRecipients: [{ emailAddress: { name: '  ', address: 'sailor@z.test' } }],
       },
-      ['me@x.com'],
+      ['me@example.com'],
     );
-    expect(facts.to).toEqual([{ address: 'me@x.com', display: 'Me' }, { address: 'cousin@y.test', display: null }]);
+    expect(facts.to).toEqual([{ address: 'me@example.com', display: 'Me' }, { address: 'cousin@y.test', display: null }]);
     expect(facts.cc).toEqual([{ address: 'sailor@z.test', display: null }]);
     expect(facts.placement).toBe('to');
     expect(facts.authenticationResults).toEqual([]);
@@ -105,17 +105,17 @@ describe('outlookAddressingFacts', () => {
         toRecipients: [
           { emailAddress: { address: 'Undisclosed' } },
           {},
-          { emailAddress: { address: 'a@x.com' } },
-          { emailAddress: { address: 'A@x.com', name: 'Second' } },
+          { emailAddress: { address: 'a@example.com' } },
+          { emailAddress: { address: 'A@example.com', name: 'Second' } },
         ],
       },
       [],
     );
-    expect(facts.to).toEqual([{ address: 'a@x.com', display: null }]);
+    expect(facts.to).toEqual([{ address: 'a@example.com', display: null }]);
   });
 
   it('gives empty lists and "neither" when both recipient lists are missing', () => {
-    const facts = outlookAddressingFacts({}, ['me@x.com']);
+    const facts = outlookAddressingFacts({}, ['me@example.com']);
     expect(facts.to).toEqual([]);
     expect(facts.cc).toEqual([]);
     expect(facts.placement).toBe('neither');

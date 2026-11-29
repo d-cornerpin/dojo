@@ -11,7 +11,7 @@ vi.mock('../../logger.js', () => {
 vi.mock('../client.js', () => ({ sendSms: sendSmsMock }));
 vi.mock('../auth.js', () => ({
   isSmsEnabled: () => true,
-  getDefaultFromNumber: () => '+15550000001',
+  getDefaultFromNumber: () => '+15550100119',
   getNumber: (n: string) => ({ number: n, smsEnabled: true }),
 }));
 vi.mock('../../services/channel-safe-senders.js', () => ({
@@ -22,7 +22,7 @@ vi.mock('../../agent/abortable-call.js', () => ({
 }));
 
 vi.mock('../../services/safe-senders.js', () => ({
-  ownerIMessageRecords: () => [{ name: 'Me', address: '+15550123456' }],
+  ownerIMessageRecords: () => [{ name: 'Me', address: '+15550100123' }],
 }));
 
 const { executeSmsSend } = await import('../sms-outbound.js');
@@ -55,7 +55,7 @@ describe('sms_send recipient', () => {
   });
 
   it('a number that is not on the list is refused and nothing is sent', async () => {
-    const res = await executeSmsSend({ to: '+15559999999', body: 'hi' }, 'agent-1');
+    const res = await executeSmsSend({ to: '+15550100124', body: 'hi' }, 'agent-1');
     expect(res.ok).toBe(false);
     expect(res.message).toContain('not on the Twilio SMS safe-sender allowlist');
     expect(sendSmsMock).not.toHaveBeenCalled();
@@ -70,9 +70,9 @@ describe('sms_send recipient', () => {
   });
 
   it('the owner\'s own number is always allowed, even off the list', async () => {
-    const res = await executeSmsSend({ to: '(555) 012-3456', body: 'hi' }, 'agent-1');
+    const res = await executeSmsSend({ to: '(555) 010-0123', body: 'hi' }, 'agent-1');
     expect(res.ok).toBe(true);
-    expect(sendSmsMock.mock.calls[0][0]).toBe('+15550123456');
+    expect(sendSmsMock.mock.calls[0][0]).toBe('+15550100123');
   });
 
   it('a fragment of the owner\'s number is refused', async () => {

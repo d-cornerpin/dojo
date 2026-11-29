@@ -24,7 +24,7 @@ describe('the iMessage setup step', () => {
     render(<IMessageStep onReady={onReady} />);
     fireEvent.click(await screen.findByRole('button', { pressed: false }));   // enable the bridge
     fireEvent.click(screen.getByRole('button', { name: /Add sender/ }));      // opens the add form
-    fireEvent.change(screen.getByPlaceholderText('+15551234567 or user@example.com'), { target: { value: '+15550001111' } });
+    fireEvent.change(screen.getByPlaceholderText('+15550100110 or user@example.com'), { target: { value: '+15550100111' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add sender' }));
     fireEvent.click(screen.getByRole('button', { name: /Save & Test iMessage/ }));
     await screen.findByText(/locked/);

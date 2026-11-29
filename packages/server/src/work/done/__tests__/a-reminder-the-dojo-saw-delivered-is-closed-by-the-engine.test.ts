@@ -20,7 +20,7 @@ import { turnRow } from '../../../agent/v2/__tests__/helpers/live-turn.js';
 import { installDecisionModel, scriptDecisions, yes, type DecisionCall } from '../../../agent/__tests__/decision-fake.js';
 
 const REMINDER = 'Time to stretch: stand up and roll your shoulders.';
-const OWNER_PHONE = '+15550000001';
+const OWNER_PHONE = '+15550100119';
 
 /** A live daily schedule of kind `kind` (or a one-time reminder) worked by WORKER, whose open run delivered REMINDER
  *  to the owner on `channel`. */
@@ -120,12 +120,12 @@ describe('a reminder the Dojo saw delivered is closed by the engine', () => {
   it('a contact asked by text, and only the owner\'s dashboard copy went out: the run is not closed', async () => {
     aDeliveredRun('reminder', true, true, 'dashboard');
     doneDb().prepare(`INSERT INTO messages (id, agent_id, conversation_id, lane, role, content, channel, sender_id, authorized, inbound_meta, sent_at, created_at)
-      VALUES ('m-contact', ?, 'conv-contact', 'owner', 'user', 'Remind me at six to feed the cat', 'sms', '+15550001111', 1, ?, ?, ?)`)
-      .run(WORKER, JSON.stringify({ channel: 'sms', sender: '+15550001111', relation: 'known_contact' }), Date.now() - 60_000, Date.now() - 60_000);
+      VALUES ('m-contact', ?, 'conv-contact', 'owner', 'user', 'Remind me at six to feed the cat', 'sms', '+15550100111', 1, ?, ?, ?)`)
+      .run(WORKER, JSON.stringify({ channel: 'sms', sender: '+15550100111', relation: 'known_contact' }), Date.now() - 60_000, Date.now() - 60_000);
     doneDb().prepare("UPDATE work SET source_message_id = 'm-contact' WHERE id = ?").run(TASK);
     expect(await closeRunsThatDelivered()).toBe(0);
     expect(doneDb().prepare("SELECT state FROM work WHERE id = 'run-1'").get()).toEqual({ state: 'open' });
-    doneDb().prepare("UPDATE deliveries SET turn_number = ?, root_kind = 'occurrence', root_id = 'run-1', channel = 'sms', tool = 'sms', recipient_id = '+15550001111' WHERE id = ?")
+    doneDb().prepare("UPDATE deliveries SET turn_number = ?, root_kind = 'occurrence', root_id = 'run-1', channel = 'sms', tool = 'sms', recipient_id = '+15550100111' WHERE id = ?")
       .run(turnRow(WORKER, 901, { kind: 'occurrence', id: 'run-1' }), deliveredToOwner(WORKER, 'Time to feed the cat.'));
     expect(await closeRunsThatDelivered()).toBe(1);   // the text that reached the contact closes it
   });

@@ -69,100 +69,100 @@ beforeEach(() => {
 describe('gmail_reply reply-all recipients', () => {
   it('puts the original From on To and the original To + Cc on Cc, minus the own mailbox', async () => {
     vi.mocked(googleRead).mockResolvedValue(ok(originalMessage([
-      { name: 'From', value: 'a@x.com' },
-      { name: 'To', value: 'agent@example.com, b@x.com' },
-      { name: 'Cc', value: 'c@x.com' },
+      { name: 'From', value: 'a@example.net' },
+      { name: 'To', value: 'agent@example.com, b@example.net' },
+      { name: 'Cc', value: 'c@example.net' },
       { name: 'Subject', value: 'Hello' },
-      { name: 'Message-ID', value: '<msg1@x.com>' },
+      { name: 'Message-ID', value: '<msg1@example.net>' },
     ])) as never);
 
     const out = await run({ message_id: 'm1', reply_all: true });
     expect(out).toMatch(/^Reply sent/);
-    expect(rawTo()).toBe('a@x.com');
-    expect(rawCc()).toBe('b@x.com, c@x.com');
+    expect(rawTo()).toBe('a@example.net');
+    expect(rawCc()).toBe('b@example.net, c@example.net');
   });
 
   it('drops Cc addresses already on To by bare address, case-insensitively, keeping the first form', async () => {
     vi.mocked(googleRead).mockResolvedValue(ok(originalMessage([
-      { name: 'From', value: 'a@x.com' },
-      { name: 'To', value: 'b@x.com' },
-      { name: 'Cc', value: 'a@x.com, B@X.com' },
+      { name: 'From', value: 'a@example.net' },
+      { name: 'To', value: 'b@example.net' },
+      { name: 'Cc', value: 'a@example.net, B@Example.net' },
       { name: 'Subject', value: 'Hello' },
-      { name: 'Message-ID', value: '<msg1@x.com>' },
+      { name: 'Message-ID', value: '<msg1@example.net>' },
     ])) as never);
 
     const out = await run({ message_id: 'm1', reply_all: true });
     expect(out).toMatch(/^Reply sent/);
-    expect(rawTo()).toBe('a@x.com');
-    expect(rawCc()).toBe('b@x.com');
+    expect(rawTo()).toBe('a@example.net');
+    expect(rawCc()).toBe('b@example.net');
   });
 
   it('drops the own mailbox when it sits on the Cc line', async () => {
     vi.mocked(googleRead).mockResolvedValue(ok(originalMessage([
-      { name: 'From', value: 'a@x.com' },
-      { name: 'To', value: 'b@x.com' },
+      { name: 'From', value: 'a@example.net' },
+      { name: 'To', value: 'b@example.net' },
       { name: 'Cc', value: 'AGENT@example.com' },
       { name: 'Subject', value: 'Hello' },
-      { name: 'Message-ID', value: '<msg1@x.com>' },
+      { name: 'Message-ID', value: '<msg1@example.net>' },
     ])) as never);
 
     const out = await run({ message_id: 'm1', reply_all: true });
     expect(out).toMatch(/^Reply sent/);
-    expect(rawTo()).toBe('a@x.com');
-    expect(rawCc()).toBe('b@x.com');
+    expect(rawTo()).toBe('a@example.net');
+    expect(rawCc()).toBe('b@example.net');
   });
 
   it('replying to its own sent message puts To minus itself on To and Cc minus itself on Cc', async () => {
     vi.mocked(googleRead).mockResolvedValue(ok(originalMessage([
       { name: 'From', value: 'Me <agent@example.com>' },
-      { name: 'To', value: 'b@x.com, agent@example.com' },
-      { name: 'Cc', value: 'c@x.com' },
+      { name: 'To', value: 'b@example.net, agent@example.com' },
+      { name: 'Cc', value: 'c@example.net' },
       { name: 'Subject', value: 'Hello' },
-      { name: 'Message-ID', value: '<msg1@x.com>' },
+      { name: 'Message-ID', value: '<msg1@example.net>' },
     ])) as never);
 
     const out = await run({ message_id: 'm1', reply_all: true });
     expect(out).toMatch(/^Reply sent/);
-    expect(rawTo()).toBe('b@x.com');
-    expect(rawCc()).toBe('c@x.com');
+    expect(rawTo()).toBe('b@example.net');
+    expect(rawCc()).toBe('c@example.net');
   });
 
   it('keeps the original display names', async () => {
     vi.mocked(googleRead).mockResolvedValue(ok(originalMessage([
-      { name: 'From', value: 'Auntie <a@x.com>' },
-      { name: 'To', value: 'Cousin <b@x.com>' },
+      { name: 'From', value: 'Auntie <a@example.net>' },
+      { name: 'To', value: 'Cousin <b@example.net>' },
       { name: 'Subject', value: 'Hello' },
-      { name: 'Message-ID', value: '<msg1@x.com>' },
+      { name: 'Message-ID', value: '<msg1@example.net>' },
     ])) as never);
 
     const out = await run({ message_id: 'm1', reply_all: true });
     expect(out).toMatch(/^Reply sent/);
-    expect(rawTo()).toBe('Auntie <a@x.com>');
-    expect(rawCc()).toBe('Cousin <b@x.com>');
+    expect(rawTo()).toBe('Auntie <a@example.net>');
+    expect(rawCc()).toBe('Cousin <b@example.net>');
   });
 
   it('a plain reply stays just the original From with no Cc line', async () => {
     vi.mocked(googleRead).mockResolvedValue(ok(originalMessage([
-      { name: 'From', value: 'a@x.com' },
-      { name: 'To', value: 'agent@example.com, b@x.com' },
-      { name: 'Cc', value: 'c@x.com' },
+      { name: 'From', value: 'a@example.net' },
+      { name: 'To', value: 'agent@example.com, b@example.net' },
+      { name: 'Cc', value: 'c@example.net' },
       { name: 'Subject', value: 'Hello' },
-      { name: 'Message-ID', value: '<msg1@x.com>' },
+      { name: 'Message-ID', value: '<msg1@example.net>' },
     ])) as never);
 
     const out = await run({ message_id: 'm1' });
     expect(out).toMatch(/^Reply sent/);
-    expect(rawTo()).toBe('a@x.com');
+    expect(rawTo()).toBe('a@example.net');
     expect(rawCc()).toBe('');
   });
 
   it('end to end: the raw gmail_reply message carries the To and Cc lines', async () => {
     vi.mocked(googleRead).mockResolvedValue(ok(originalMessage([
-      { name: 'From', value: 'a@x.com' },
-      { name: 'To', value: 'agent@example.com, b@x.com' },
-      { name: 'Cc', value: 'c@x.com' },
+      { name: 'From', value: 'a@example.net' },
+      { name: 'To', value: 'agent@example.com, b@example.net' },
+      { name: 'Cc', value: 'c@example.net' },
       { name: 'Subject', value: 'Hello' },
-      { name: 'Message-ID', value: '<msg1@x.com>' },
+      { name: 'Message-ID', value: '<msg1@example.net>' },
     ])) as never);
 
     const out = await run({ message_id: 'm1', reply_all: true });
@@ -170,37 +170,37 @@ describe('gmail_reply reply-all recipients', () => {
     // The Cc header must be requested from Gmail's metadata, or it is never present.
     expect(String(vi.mocked(googleRead).mock.calls[0]?.[0])).toContain('metadataHeaders=Cc');
     const headBlock = Buffer.from(writtenBody().raw as string, 'base64url').toString('utf8').split('\r\n\r\n')[0];
-    expect(headBlock).toMatch(/^To: a@x\.com$/m);
-    expect(headBlock).toMatch(/^Cc: b@x\.com, c@x\.com$/m);
+    expect(headBlock).toMatch(/^To: a@example\.net$/m);
+    expect(headBlock).toMatch(/^Cc: b@example\.net, c@example\.net$/m);
   });
 
   it('a reply-all draft uses the context Cc when no cc arg is passed', async () => {
     vi.mocked(googleRead).mockResolvedValue(ok(originalMessage([
-      { name: 'From', value: 'a@x.com' },
-      { name: 'To', value: 'agent@example.com, b@x.com' },
-      { name: 'Cc', value: 'c@x.com' },
+      { name: 'From', value: 'a@example.net' },
+      { name: 'To', value: 'agent@example.com, b@example.net' },
+      { name: 'Cc', value: 'c@example.net' },
       { name: 'Subject', value: 'Hello' },
-      { name: 'Message-ID', value: '<msg1@x.com>' },
+      { name: 'Message-ID', value: '<msg1@example.net>' },
     ])) as never);
 
     const out = await runDraft({ reply_to_message_id: 'm1', reply_all: true, body: 'hi' });
     expect(out).toMatch(/^Draft saved/);
-    expect(rawTo()).toBe('a@x.com');
-    expect(rawCc()).toBe('b@x.com, c@x.com');
+    expect(rawTo()).toBe('a@example.net');
+    expect(rawCc()).toBe('b@example.net, c@example.net');
   });
 
   it('a reply-all draft honors an explicit agent cc over the context Cc', async () => {
     vi.mocked(googleRead).mockResolvedValue(ok(originalMessage([
-      { name: 'From', value: 'a@x.com' },
-      { name: 'To', value: 'agent@example.com, b@x.com' },
-      { name: 'Cc', value: 'c@x.com' },
+      { name: 'From', value: 'a@example.net' },
+      { name: 'To', value: 'agent@example.com, b@example.net' },
+      { name: 'Cc', value: 'c@example.net' },
       { name: 'Subject', value: 'Hello' },
-      { name: 'Message-ID', value: '<msg1@x.com>' },
+      { name: 'Message-ID', value: '<msg1@example.net>' },
     ])) as never);
 
-    const out = await runDraft({ reply_to_message_id: 'm1', reply_all: true, cc: 'z@x.com', body: 'hi' });
+    const out = await runDraft({ reply_to_message_id: 'm1', reply_all: true, cc: 'z@example.net', body: 'hi' });
     expect(out).toMatch(/^Draft saved/);
-    expect(rawTo()).toBe('a@x.com');
-    expect(rawCc()).toBe('z@x.com');
+    expect(rawTo()).toBe('a@example.net');
+    expect(rawCc()).toBe('z@example.net');
   });
 });
