@@ -68,7 +68,6 @@ async function syncOpenAiCompatibleProvider(provider: ProviderRow): Promise<{ up
   const response = await fetch(modelsUrl, {
     headers: {
       Authorization: `Bearer ${credential}`,
-      'HTTP-Referer': 'https://dojo.dev',
     },
     signal: AbortSignal.timeout(15000),
   });

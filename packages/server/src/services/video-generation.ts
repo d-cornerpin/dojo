@@ -110,7 +110,6 @@ const ASSET_BODY_CEILING_MS = 30 * 60_000;
 
 const COMMON_HEADERS = (credential: string): Record<string, string> => ({
   Authorization: `Bearer ${credential}`,
-  'HTTP-Referer': 'https://dojo.dev',
   'X-Title': 'Dojo Agent Platform',
 });
 

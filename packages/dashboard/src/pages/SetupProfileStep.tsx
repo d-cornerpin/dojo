@@ -82,7 +82,7 @@ export const YourProfileStep = ({ onReady }: { onReady?: (ready: boolean) => voi
           Your work, preferences, projects, communication style, anything you want your agents to know about you.
         </p>
         <textarea value={aboutYou} onChange={(e) => { setAboutYou(e.target.value); setSaved(false); }} rows={5}
-          placeholder="I run a small tech company in Seattle. I prefer concise, direct communication..."
+          placeholder="I run a small tech company in City, State. I prefer concise, direct communication..."
           className="glass-textarea resize-none" />
       </div>
 

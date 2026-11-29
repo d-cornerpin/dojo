@@ -315,7 +315,7 @@ const NumbersSection = ({ config, reload }: { config: api.TwilioConfigDto; reloa
     <div className="border-t border-ui/[0.06] pt-3 space-y-2">
       <h4 className="text-xs font-medium text-ui/70 uppercase tracking-wider">Phone numbers</h4>
       <p className="text-[11px] text-ui/40">
-        Add the Twilio phone numbers you own. Format: E.164 (+15550100110). Each number can independently allow SMS / Voice.
+        Add the Twilio phone numbers you own. Format: E.164 (+12025550110). Each number can independently allow SMS / Voice.
       </p>
       {config.numbers.length === 0 && (
         <p className="text-xs text-ui/40 italic">No numbers configured yet.</p>
@@ -350,7 +350,7 @@ const NumbersSection = ({ config, reload }: { config: api.TwilioConfigDto; reloa
           <input
             value={newNumber}
             onChange={e => setNewNumber(e.target.value)}
-            placeholder="+15550100110"
+            placeholder="+12025550110"
             className="glass-input w-full font-mono text-xs"
           />
         </div>
@@ -469,7 +469,7 @@ const SafeSenderSection = ({ kind }: { kind: 'sms' | 'voice' }) => {
       </h4>
       <p className="text-[11px] text-ui/40">
         {kind === 'sms'
-          ? 'Phone numbers the agent is authorized to text proactively, and to auto-reply to when they text the owner. Format: E.164 (+15550100110). Unknown senders arrive as notifications; the agent decides whether to surface or ignore.'
+          ? 'Phone numbers the agent is authorized to text proactively, and to auto-reply to when they text the owner. Format: E.164 (+12025550110). Unknown senders arrive as notifications; the agent decides whether to surface or ignore.'
           : 'Phone numbers the agent will pick up calls from when the unknown-caller policy is set to "Connect to agent" or "Voicemail". Without this allowlist, all unknown callers follow the unknown-caller policy.'}
       </p>
       {loading && <p className="text-xs text-ui/40 italic">Loading…</p>}
@@ -501,7 +501,7 @@ const SafeSenderSection = ({ kind }: { kind: 'sms' | 'voice' }) => {
           <input
             value={newAddress}
             onChange={e => setNewAddress(e.target.value)}
-            placeholder="+15550100110"
+            placeholder="+12025550110"
             className="glass-input w-full font-mono text-xs"
           />
         </div>

@@ -263,7 +263,6 @@ async function dialAudio(req: GenerateAudioRequest, slot: AgentCallSlot): Promis
       method: 'POST',
       headers: {
         Authorization: `Bearer ${credential}`,
-        'HTTP-Referer': 'https://example.com',
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(body),
