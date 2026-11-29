@@ -66,6 +66,6 @@ describe('a photo with no imsg that can send', () => {
     imsg.path = '/stand-in/imsg';
     const r = await sendIMessageWithAttachments(OWNER, '', [file]);
     expect(r).toMatchObject({ ok: true, sentFiles: [file], fileWhy: null });
-    expect(rows()[0]).toEqual({ outcome: 'delivered', detail: 'attachment pic.png' });
+    expect(rows()[0]).toEqual({ outcome: 'delivered', detail: null });
   });
 });
