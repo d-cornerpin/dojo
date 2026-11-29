@@ -104,7 +104,6 @@ describe('THE ONE-SLOT LOSS', () => {
     expect(q.pending.map((e) => e.content)).toEqual([sys('third')]);
     q = markSteerDelivered(q, nextSteer(q)!);
     expect(q.pending).toEqual([]);
-    expect(q.delivered.map((e) => e.content)).toEqual([sys('first'), sys('second'), sys('third')]);
   });
 
   it('FIFO within one priority band (the tiebreak is arrival, and it is deterministic)', () => {
@@ -222,7 +221,7 @@ describe('per-floor latches, keyed on QUEUE ENTRIES', () => {
   it('THE LATCH COUNTS A STEER THAT IS STILL WAITING — this is what a boolean could not do', () => {
     const q = enqueueSteer(emptySteerQueue(), { floor: 'delegation-exit', content: 'x', atLoop: 1 });
     expect(steerFired(q, 'delegation-exit')).toBe(true);  // fired…
-    expect(q.delivered).toEqual([]);                       // …and not yet delivered
+    expect(q.pending.map((e) => e.floor)).toEqual(['delegation-exit']);   // …and still waiting
   });
 
   it('a KEYED floor latches per key (the A2A enforcer: one nudge per assign id)', () => {
@@ -245,17 +244,16 @@ describe('per-floor latches, keyed on QUEUE ENTRIES', () => {
   });
 });
 
-describe('delivered-to-model is RECORDED, not assumed', () => {
+describe('delivered-to-model is confirmed, not assumed', () => {
   function pushed(): { q: SteerQueue; entry: ReturnType<typeof nextSteer> } {
     const q = enqueueSteer(emptySteerQueue(), { floor: 'forced-reply', content: 'speak', atLoop: 1 });
     return { q, entry: nextSteer(q) };
   }
 
-  it('a confirmed entry leaves pending and lands in delivered', () => {
+  it('a confirmed entry leaves pending', () => {
     const { q, entry } = pushed();
     const after = markSteerDelivered(q, entry!);
     expect(after.pending).toEqual([]);
-    expect(after.delivered.map((e) => e.content)).toEqual([sys('speak')]);
   });
 
   it('an UNCONFIRMED push stays queued — it rides the next iteration instead of vanishing', () => {
@@ -263,16 +261,14 @@ describe('delivered-to-model is RECORDED, not assumed', () => {
     const after = markSteerAttempted(q, entry!);
     expect(after.pending.length).toBe(1);
     expect(after.pending[0].attempts).toBe(1);
-    expect(after.delivered).toEqual([]);
   });
 
-  it('after MAX attempts it is ABANDONED — recorded as written-and-never-seen, never silent', () => {
+  it('after MAX attempts it leaves the queue, so it cannot block the drain', () => {
     let { q } = pushed();
     for (let i = 0; i < MAX_STEER_DELIVERY_ATTEMPTS; i++) q = markSteerAttempted(q, nextSteer(q)!);
     expect(q.pending).toEqual([]);
-    expect(q.abandoned.map((e) => e.content)).toEqual([sys('speak')]);
-    expect(q.delivered).toEqual([]);
-    // fired-without-delivered is the fact the single slot destroyed. It survives here.
+    expect(nextSteer(q)).toBeNull();
+    // The latch still counts it as fired this turn.
     expect(steerFired(q, 'forced-reply')).toBe(true);
   });
 
@@ -286,11 +282,10 @@ describe('delivered-to-model is RECORDED, not assumed', () => {
     expect(nextSteer(emptySteerQueue())).toBeNull();
   });
 
-  it('a ladder giving up abandons ITS OWN waiting entries, on the record', () => {
+  it('a ladder giving up drops ITS OWN waiting entries', () => {
     let q = enqueueSteer(emptySteerQueue(), { floor: 'add-notes-stop', content: 'r', atLoop: 1 });
     q = clearSteerQueueFor(q, ['add-notes-stop']);
     expect(q.pending).toEqual([]);
-    expect(q.abandoned.map((e) => e.content)).toEqual([sys('r')]);
   });
 
   it('HL4 2b: …and NOBODY ELSE\'S. The clear is scoped, and the unscoped spelling is gone', () => {
@@ -300,9 +295,7 @@ describe('delivered-to-model is RECORDED, not assumed', () => {
     q = enqueueSteer(q, { floor: 'empty-response', content: 'e', atLoop: 2 });
     q = clearSteerQueueFor(q, ['output-grind', 'empty-response']);
     expect(q.pending.map((e) => e.floor)).toEqual(['ungrounded-claim']);
-    expect(q.abandoned.map((e) => e.floor)).toEqual(['empty-response']);
-    // The latch record is untouched: `fired` without `delivered` is still the honest
-    // "written, never seen by the model" the queue was built to keep.
+    // The latch is untouched: both still count as fired this turn.
     expect(q.fired.map((e) => e.floor)).toEqual(['ungrounded-claim', 'empty-response']);
   });
 

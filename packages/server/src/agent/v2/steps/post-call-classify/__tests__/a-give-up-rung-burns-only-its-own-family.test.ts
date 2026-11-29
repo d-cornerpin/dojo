@@ -118,7 +118,6 @@ function stateWithPendingGuard(over: Partial<AgentTurnState> = {}): AgentTurnSta
 }
 
 const pendingFloors = (s: AgentTurnState): string[] => s.steerQueue.pending.map((e) => e.floor);
-const abandonedFloors = (s: AgentTurnState): string[] => s.steerQueue.abandoned.map((e) => e.floor);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -145,7 +144,7 @@ describe('§1 a give-up rung abandons its own family and nobody else\'s', () => 
 
     expect(out.directive).toBe('exit');
     // The ladder gave up on ITS OWN entry…
-    expect(abandonedFloors(out.state)).toEqual(['output-grind']);
+    expect(pendingFloors(out.state)).not.toContain('output-grind');
     // …and the truth guard is still waiting to be delivered. It was filed about something
     // the person was already told and that is not true; a later empty call is not evidence
     // about it, and burning it means the false claim stands.
@@ -166,7 +165,7 @@ describe('§1 a give-up rung abandons its own family and nobody else\'s', () => 
     const out = runEmptyResponse(start, ctxFor());
 
     expect(out.directive).toBe('exit');
-    expect(abandonedFloors(out.state)).toEqual(['empty-response']);
+    expect(pendingFloors(out.state)).not.toContain('empty-response');
     expect(pendingFloors(out.state)).toContain('ungrounded-claim');
   });
 });
@@ -221,7 +220,7 @@ describe('§2 giving up is unchanged in everything except its reach', () => {
       ),
     });
     const out = runEmptyResponse(start, ctxFor());
-    expect(out.state.steerQueue.abandoned.map((e) => e.content)).toEqual(['[System: empty]']);
+    expect(pendingFloors(out.state)).not.toContain('empty-response');
     expect(out.state.steerQueue.fired.map((e) => e.floor))
       .toEqual(['ungrounded-claim', 'empty-response']);
   });
@@ -237,7 +236,6 @@ describe('§3 the rungs below the give-ups are untouched', () => {
       result: modelResult({ content: 'half a sen', stopReason: 'max_tokens' }),
     }));
     expect(out.directive).toBe('continue');
-    expect(out.state.steerQueue.abandoned).toEqual([]);
     expect(pendingFloors(out.state)).toEqual(['ungrounded-claim', 'output-grind']);
   });
 
@@ -245,7 +243,6 @@ describe('§3 the rungs below the give-ups are untouched', () => {
     const out = runEmptyResponse(stateWithPendingGuard(), ctxFor());
     expect(out.directive).toBe('continue');
     expect(out.state.retriedEmptyResponse).toBe(true);
-    expect(out.state.steerQueue.abandoned).toEqual([]);
     expect(pendingFloors(out.state)).toEqual(['ungrounded-claim']);
   });
 
@@ -253,6 +250,5 @@ describe('§3 the rungs below the give-ups are untouched', () => {
     const out = runEmptyResponse(stateWithPendingGuard({ retriedEmptyResponse: true }), ctxFor());
     expect(out.directive).toBe('continue');
     expect(pendingFloors(out.state)).toEqual(['ungrounded-claim', 'empty-response']);
-    expect(out.state.steerQueue.abandoned).toEqual([]);
   });
 });

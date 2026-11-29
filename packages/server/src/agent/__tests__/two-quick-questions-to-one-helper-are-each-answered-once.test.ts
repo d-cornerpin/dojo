@@ -18,7 +18,7 @@ import { withHandBackFacts } from '../v2/steps/assemble/hand-back-steer.js';
 import { newestMessageSeq } from '../../memory/store.js';
 import { getWaitingHumanConversations } from '../v2/counterparty.js';
 import { initState } from '../v2/state.js';
-import { markSteerDelivered, nextSteer } from '../v2/steer-queue.js';
+import { nextSteer } from '../v2/steer-queue.js';
 import { testDb, AGENT, PERSON } from '../v2/__tests__/helpers/reply-sender.js';
 import { delegatedTextRequest, helperAnswers, ASK, CONV, HELPER, THREAD } from './helpers/text-relay.js';
 import { turnReplies } from './helpers/turn-reply.js';
@@ -58,7 +58,7 @@ describe('two quick questions to one helper', () => {
       expect(entry.content).toContain('Sunscreen');
       expect(entry.content).toContain('Six towels');
       // The steer reaches the model call: each request it carries is recorded as shown, as the call does.
-      for (const s of markSteerDelivered(steered.steerQueue, entry).delivered.flatMap((e) => e.shown ?? [])) recordPiecesShown(s.askId, AGENT, 3, s.putBackId);
+      for (const s of entry.shown ?? []) recordPiecesShown(s.askId, AGENT, 3, s.putBackId);
 
       turnReplies(3, root);
       const otherRow = (testDb().prepare('SELECT rowid FROM messages WHERE id = ?').get(other.slice('ask:'.length)) as { rowid: number }).rowid;

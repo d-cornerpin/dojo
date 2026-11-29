@@ -19,7 +19,7 @@ import { openAsk, claimAsk, stampClaimingTurn, openDelegationJoin, landPiece } f
 import { resolveJoinsAtBoot } from '../../agent/a2a-transport.js';
 import { withHandBackFacts } from '../../agent/v2/steps/assemble/hand-back-steer.js';
 import { initState } from '../../agent/v2/state.js';
-import { markSteerDelivered, nextSteer } from '../../agent/v2/steer-queue.js';
+import { nextSteer } from '../../agent/v2/steer-queue.js';
 import { newestPutBack } from '../../work/ask-settlement.js';
 
 const AGENT = 'agent-order';
@@ -89,7 +89,6 @@ describe('the order reaches only the turn that serves the request', () => {
     expect(steersOf(withHandBackFacts(initState({ agentId: AGENT } as never), turnOf('m-ask'), AGENT, 2))).toEqual([]);
     await resolveJoinsAtBoot();
     const state = withHandBackFacts(initState({ agentId: AGENT } as never), turnOf('m-ask'), AGENT, 2);
-    const delivered = markSteerDelivered(state.steerQueue, nextSteer(state.steerQueue)!);
-    expect(delivered.delivered[0].shown).toEqual([{ askId, putBackId: newestPutBack(askId)!.id }]);
+    expect(nextSteer(state.steerQueue)!.shown).toEqual([{ askId, putBackId: newestPutBack(askId)!.id }]);
   });
 });
