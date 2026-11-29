@@ -16,11 +16,12 @@ const END_OF_HISTORY_SERVED_ABOVE =
 export function endOfHistoryMarker(agentId: string): string {
   const served = servedOwnerMessageIds(agentId);
   if (served.length === 0) return END_OF_HISTORY;
-  // Arrived mid-turn: an earlier turn had picked up before the message and wrote after it.
+  // Arrived mid-turn (an earlier turn had picked up before it and wrote after it), and no earlier turn served it yet.
   const late = getDb().prepare(
     `SELECT 1 FROM messages m JOIN messages a ON a.agent_id = m.agent_id AND a.seq > m.seq AND a.role = 'assistant'
        JOIN turns t ON t.agent_id = a.agent_id AND t.turn_number = a.turn_number AND t.pickup_seq < m.seq
-      WHERE m.agent_id = ? AND m.id IN (SELECT value FROM json_each(?)) AND a.turn_number <> ? LIMIT 1`,
-  ).get(agentId, JSON.stringify(served), liveTurnContext(agentId)?.turnNumber ?? -1);
+      WHERE m.agent_id = @agentId AND m.id IN (SELECT value FROM json_each(@served)) AND a.turn_number <> @now
+        AND NOT EXISTS (SELECT 1 FROM turns r WHERE r.agent_id = m.agent_id AND r.root_id = m.id AND r.turn_number <> @now) LIMIT 1`,
+  ).get({ agentId, served: JSON.stringify(served), now: liveTurnContext(agentId)?.turnNumber ?? -1 });
   return late ? END_OF_HISTORY_SERVED_ABOVE : END_OF_HISTORY;
 }
