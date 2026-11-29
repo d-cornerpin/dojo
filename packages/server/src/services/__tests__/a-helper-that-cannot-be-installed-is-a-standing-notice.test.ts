@@ -1,5 +1,5 @@
 // When the start-up check cannot install imsg, the reason stands as an owner notice (there when he next looks, with no
-// tab open at boot) and is what a file send tells the agent; a later run with no failure ends it. The check's script
+// tab open at boot) and is what a file send tells the agent; a later run that finds imsg working ends it. The check's script
 // run is a stand-in that only prints its markers.
 import { describe, it, expect, vi, beforeAll } from 'vitest';
 import fs from 'node:fs';
@@ -43,8 +43,8 @@ describe('a helper that cannot be installed', () => {
     expect(why).not.toContain('repairs it at start-up');
   });
 
-  it('ends when a later check has no failure', async () => {
-    out.stdout = 'System dependencies: 0 installed, 2 already present, 0 failed\n';
+  it('ends when a later check finds imsg working, even while another program still fails', async () => {
+    out.stdout = 'PRESENT:imsg\nFAILED:whisper-cpp the download failed\n';
     await ensureSystemDeps();
     expect(told()).toBeUndefined();
     expect(await sendIMessageWithAttachment(OWNER, file)).toContain('repairs it at start-up');
