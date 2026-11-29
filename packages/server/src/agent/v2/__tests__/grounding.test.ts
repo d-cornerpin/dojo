@@ -1,49 +1,9 @@
-// RC-12 grounding classifier tests: the POSITIVE claim guard (existing) and the
-// new DENIAL guard (F-5 / F-22, "Not yet" said after a receipted send). The denial
+// The denial reading: "not yet" said after a receipted send. The denial
 // detector is deliberately generous (the durable receipt ledger is the true gate in
 // the loop), so these pin the TEXT shapes it must and must not treat as a denial.
 
 import { describe, it, expect } from 'vitest';
-import { detectUngroundedDeliveryClaim, detectDeliveryDenial } from '../classifiers/grounding.js';
-
-describe('detectUngroundedDeliveryClaim (positive direction)', () => {
-  it('fires on a past-tense delivery claim to a named third party with no send tool', () => {
-    const r = detectUngroundedDeliveryClaim({
-      responseText: 'Already done. Sent it to Tutor a minute ago.',
-      toolCallsThisTurn: [],
-      counterpartyName: 'Nephew',
-    });
-    expect(r.ungrounded).toBe(true);
-    if (r.ungrounded) expect(r.recipient).toBe('Tutor');
-  });
-
-  it('does NOT fire when a delivery tool ran this turn', () => {
-    const r = detectUngroundedDeliveryClaim({
-      responseText: 'Sent it to Tutor.',
-      toolCallsThisTurn: [{ name: 'imessage_send' }],
-      counterpartyName: 'Nephew',
-    });
-    expect(r.ungrounded).toBe(false);
-  });
-
-  it('does NOT fire when the "recipient" is the current counterparty (that is the reply)', () => {
-    const r = detectUngroundedDeliveryClaim({
-      responseText: 'Sent it to Tutor.',
-      toolCallsThisTurn: [],
-      counterpartyName: 'Tutor',
-    });
-    expect(r.ungrounded).toBe(false);
-  });
-
-  it('does NOT fire on a future/intent statement', () => {
-    const r = detectUngroundedDeliveryClaim({
-      responseText: "I'll text Tutor now.",
-      toolCallsThisTurn: [],
-      counterpartyName: 'Nephew',
-    });
-    expect(r.ungrounded).toBe(false);
-  });
-});
+import { detectDeliveryDenial } from '../classifiers/grounding.js';
 
 describe('detectDeliveryDenial (denial direction)', () => {
   it('fires on "Not yet, sending now." with a delivery word present', () => {

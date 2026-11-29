@@ -6,7 +6,7 @@
 //
 // ── WHY THE DOOR AND NOT THE INNER FUNCTION (the T0A seam pattern) ──────────
 // `trackerCreateTask`, `reminderCreate` and `trackerEditTask` have supported
-// `local_time` / `local_timezone` end to end since RC-18, and the exact-revert
+// a zoneless time with `local_timezone` end to end, and the exact-revert
 // guard has read `revert_to_original` since RC-16. The defect T0C measured is
 // one layer above them: the AGENT-FACING doors in `agent/tools/cat/tracker.ts`
 // build a NEW args object and hand-pick which keys go through, and none of the
@@ -126,15 +126,15 @@ afterAll(() => {
 });
 
 // ════════════════════════════════════════════════════════════════════════════
-// 1 · THE `local_time` TRIO — the engine's own hint, finally true
+// 1 · A ZONELESS TIME AND local_timezone, through the agent door
 // ════════════════════════════════════════════════════════════════════════════
-describe('seed 1 — local_time / local_timezone reach the tracker through the agent door', () => {
+describe('seed 1 — a zoneless time and local_timezone reach the tracker through the agent door', () => {
   for (const zone of ZONES) {
     it(`ARM create × ${zone}: a tz-less wall clock is resolved ENGINE-SIDE into scheduled_start`, async () => {
       process.env.TZ = zone;
       const res = await trackerHandlers['work_open:task']({
         agentId: AGENT,
-        args: { kind: 'task', title: 'wall-clock create', goal: 'the wall clock lands', local_time: '2026-08-05T21:00' },
+        args: { kind: 'task', title: 'wall-clock create', goal: 'the wall clock lands', scheduled_start: '2026-08-05T21:00' },
       } as never);
       expect(res.isError, `the create door refused: ${res.content}`).toBe(false);
       const row = mockDb.current!.prepare(
@@ -143,8 +143,7 @@ describe('seed 1 — local_time / local_timezone reach the tracker through the a
       expect(row, 'the task was not created at all').toBeTruthy();
       expect(
         row!.scheduled_start,
-        'the create door DROPPED `local_time`: the task carries no schedule at all, '
-        + 'so the wall-clock conversion the tool advertises is unreachable through the door',
+        'a zoneless scheduled_start was not read on the Mac\'s clock',
       ).toBe(wallToInstant(
         { year: 2026, month: 8, day: 5, hour: 21, minute: 0, second: 0 }, zone,
       ).getTime());
@@ -157,7 +156,7 @@ describe('seed 1 — local_time / local_timezone reach the tracker through the a
       agentId: AGENT,
       args: {
         kind: 'task', title: 'zoned create', goal: 'the zone is honoured',
-        local_time: '2026-08-05T21:00', local_timezone: 'Asia/Tokyo',
+        scheduled_start: '2026-08-05T21:00', local_timezone: 'Asia/Tokyo',
       },
     } as never);
     expect(res.isError, `the create door refused: ${res.content}`).toBe(false);
@@ -176,7 +175,7 @@ describe('seed 1 — local_time / local_timezone reach the tracker through the a
     process.env.TZ = 'America/Los_Angeles';
     const res = await trackerHandlers['work_open:reminder']({
       agentId: AGENT,
-      args: { kind: 'reminder', what: 'stand up', local_time: '2026-08-05T21:00' },
+      args: { kind: 'reminder', what: 'stand up', when: '2026-08-05T21:00', local_timezone: 'Asia/Tokyo' },
     } as never);
     expect(res.isError, `the reminder door refused: ${res.content}`).toBe(false);
     const row = mockDb.current!.prepare(
@@ -185,10 +184,9 @@ describe('seed 1 — local_time / local_timezone reach the tracker through the a
     expect(row, 'the reminder was not created').toBeTruthy();
     expect(
       row!.scheduled_start,
-      'the reminder door DROPPED `local_time`: `reminderCreate` reads it and the door never hands it on, '
-      + 'so the ASK_USER text that offers a wall clock names an unreachable field',
+      'the reminder door dropped `local_timezone` beside `when`',
     ).toBe(wallToInstant(
-      { year: 2026, month: 8, day: 5, hour: 21, minute: 0, second: 0 }, 'America/Los_Angeles',
+      { year: 2026, month: 8, day: 5, hour: 21, minute: 0, second: 0 }, 'Asia/Tokyo',
     ).getTime());
   });
 
@@ -200,38 +198,18 @@ describe('seed 1 — local_time / local_timezone reach the tracker through the a
       schedule_status: 'waiting', next_run_at: Date.parse('2026-08-05T09:15:00.000Z'),
     });
     const res = await trackerHandlers['work_update:edit']({
-      agentId: AGENT, args: { action: 'edit', task_id: 'task-lt-edit', local_time: '2026-08-05T21:00' },
+      agentId: AGENT, args: { action: 'edit', task_id: 'task-lt-edit', scheduled_start: '2026-08-05T21:00' },
     } as never);
-    // THE NEGATIVE CONTROL IS THE DEFECT ITSELF, IN ONE LINE (T0A's shape): on the
-    // pre-fix tree the door drops `local_time`, forwards nothing, and the inner
-    // function answers "at least one editable field must be provided" — the tool
-    // advertising a field and then denying it exists.
     expect(res.isError, `the edit door refused a wall-clock edit: ${res.content}`).toBe(false);
     expect(
       rowOf('task-lt-edit').scheduled_start,
-      'the edit door DROPPED `local_time`',
+      'a zoneless edit was not read on the Mac\'s clock',
     ).toBe(wallToInstant(
       { year: 2026, month: 8, day: 5, hour: 21, minute: 0, second: 0 }, 'America/Los_Angeles',
     ).getTime());
   });
 
   // ── NEGATIVE CONTROLS: green on BOTH trees ────────────────────────────────
-  it('CONTROL: an explicit scheduled_start still WINS over local_time (precedence unchanged)', async () => {
-    process.env.TZ = 'America/Los_Angeles';
-    const res = await trackerHandlers['work_open:task']({
-      agentId: AGENT,
-      args: {
-        kind: 'task', title: 'both given', goal: 'precedence holds',
-        scheduled_start: '2026-08-05T03:00:00Z', local_time: '2026-08-05T21:00',
-      },
-    } as never);
-    expect(res.isError, res.content).toBe(false);
-    const row = mockDb.current!.prepare(
-      "SELECT scheduled_start FROM work WHERE title = 'both given'",
-    ).get() as { scheduled_start: number | null };
-    expect(row.scheduled_start).toBe(Date.parse('2026-08-05T03:00:00Z'));
-  });
-
   it('CONTROL: a task with NO wall clock and NO start is still created unscheduled', async () => {
     const res = await trackerHandlers['work_open:task']({
       agentId: AGENT, args: { kind: 'task', title: 'plain task', goal: 'nothing is scheduled' },
@@ -465,26 +443,23 @@ describe('the declared surface, driven', () => {
   const propsOf = (tool: string): Record<string, unknown> =>
     (DEFS.get(tool)!.input_schema as { properties: Record<string, unknown> }).properties;
 
-  it('work_open declares local_time and local_timezone', () => {
-    const p = propsOf('work_open');
-    expect(Object.keys(p)).toContain('local_time');
-    expect(Object.keys(p)).toContain('local_timezone');
+  it('work_open declares local_timezone', () => {
+    expect(Object.keys(propsOf('work_open'))).toContain('local_timezone');
   });
 
-  it('work_update declares local_time, local_timezone and revert_to_original', () => {
+  it('work_update declares local_timezone and revert_to_original', () => {
     const p = propsOf('work_update');
-    expect(Object.keys(p)).toContain('local_time');
     expect(Object.keys(p)).toContain('local_timezone');
     expect(Object.keys(p)).toContain('revert_to_original');
   });
 
   it('the unknown-argument warning no longer fires on any of them', () => {
     const openExtras = unknownArgsAgainstSchema('work_open', {
-      kind: 'task', title: 't', local_time: '2026-08-05T21:00', local_timezone: 'Asia/Tokyo',
+      kind: 'task', title: 't', scheduled_start: '2026-08-05T21:00', local_timezone: 'Asia/Tokyo',
     }).extras;
     expect(openExtras, `work_open still warns on: ${openExtras.join(', ')}`).toEqual([]);
     const updExtras = unknownArgsAgainstSchema('work_update', {
-      action: 'edit', task_id: 'x', local_time: '2026-08-05T21:00',
+      action: 'edit', task_id: 'x', scheduled_start: '2026-08-05T21:00',
       local_timezone: 'Asia/Tokyo', revert_to_original: true,
     }).extras;
     expect(updExtras, `work_update still warns on: ${updExtras.join(', ')}`).toEqual([]);

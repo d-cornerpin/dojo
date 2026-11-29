@@ -259,18 +259,6 @@ describe('the echo holds for anchor_time too, in zones on both sides of UTC', ()
 });
 
 // ── 3 · THE RECURRING GATE ACCEPTS EVERY SPELLING IT ADVERTISES ─────────────
-// The owner's second report from the same sitting: `local_time`/`local_timezone`
-// refused by `work_open` with "a recurring task needs a scheduled_start".
-//
-// They are DECLARED (T0C-W wired them onto both verbs) and they are FORWARDED
-// (`cat/tracker.ts` passes both), and `trackerCreateTask`/`reminderCreate` have
-// converted them into the start since RC-18. What refused him is the
-// recurring-integrity gate ABOVE the forward block, which asks only for
-// `scheduled_start` — so the one spelling the tool tells the model to prefer
-// ("Use this INSTEAD of scheduled_start whenever the user names a clock time")
-// is the one spelling that cannot open a recurring task. Advertised, forwarded,
-// supported, and refused on the way past.
-//
 // The clauses below are a RUNTIME census, not a hand-kept list: they drive each
 // door with ONLY each accepted spelling and assert it opens, then assert every
 // accepted spelling is actually declared on the tool, then assert the refusal
@@ -282,16 +270,16 @@ describe('the recurring gate accepts every first-run spelling the tool declares'
     {
       door: 'work_open:task' as const,
       tool: 'work_open',
-      spellings: ['scheduled_start', 'local_time'] as const,
+      spellings: ['scheduled_start'] as const,
       base: { title: 'daily brief', goal: 'brief the owner daily' },
-      values: { scheduled_start: '2026-12-09T03:00:00Z', local_time: '2026-12-09T06:30' },
+      values: { scheduled_start: '2026-12-09T06:30' },
     },
     {
       door: 'work_open:reminder' as const,
       tool: 'work_open',
-      spellings: ['when', 'local_time'] as const,
+      spellings: ['when'] as const,
       base: { what: 'stand up and stretch' },
-      values: { when: '2026-12-09T03:00:00Z', local_time: '2026-12-09T06:30' },
+      values: { when: '2026-12-09T06:30' },
     },
   ];
 
@@ -310,7 +298,7 @@ describe('the recurring gate accepts every first-run spelling the tool declares'
         expect(
           res.isError,
           `${d.door} refused a recurrence given ${spelling}, a parameter it declares, forwards, ` +
-          `and (for local_time) tells the model to prefer:\n${res.content}`,
+          `and tells the model to use:\n${res.content}`,
         ).toBe(false);
 
         // It must also have actually SCHEDULED — an accepted-but-unscheduled

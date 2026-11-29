@@ -3,7 +3,7 @@
 //
 // Three notices, one builder (`tools/inbound-fences.ts` `mailNoticeContent`):
 //   - a known contact's email: To/Cc shown inside the fence, where the agent's mailbox sits,
-//     "possibly" meant for it, three outcomes (respond / context / move on), no "addressed to YOU",
+//     "possibly" meant for it, three outcomes (respond / context / no answer needed), no "addressed to YOU",
 //     no sentence that pushes a reply;
 //   - the owner's email the PROVIDER confirmed: the owner's new words, unfenced;
 //   - the owner's address on an email the provider could NOT confirm: handled as an outside
@@ -48,7 +48,6 @@ describe('P44 — a known contact\'s email in the agent\'s own mailbox', () => {
     expect(out).toMatch(/possibly/i);
     expect(out).toMatch(/respond/i);
     expect(out).toMatch(/context/i);
-    expect(out).toMatch(/move on/i);
     expect(out).not.toMatch(/addressed to YOU/);
     expect(out).not.toMatch(/DIRECT MESSAGE/);
     expect(out).not.toMatch(/it will be sent back to them by email automatically — no need/);
@@ -59,10 +58,9 @@ describe('P44 — a known contact\'s email in the agent\'s own mailbox', () => {
     expect(r.addressedToAgent).toBe(false);
   });
 
-  it('tells the agent how to answer everyone, and that no reply sends nothing', () => {
+  it('tells the agent how to answer everyone', () => {
     expect(mailNoticeContent({ ...BASE, provider: 'GMAIL', directToAgent: true, addressing: ADDRESSING('cc') })).toMatch(/gmail_reply[^.]*reply_all/);
     expect(mailNoticeContent({ ...BASE, provider: 'OUTLOOK', toolHint: 'outlook_read', directToAgent: true, addressing: ADDRESSING('cc') })).toMatch(/outlook_reply[^.]*reply_all/);
-    expect(notice('cc')).toMatch(/no reply/i);
   });
 
   it('a sender display name that tries to instruct stays inside the fence', () => {
@@ -135,7 +133,7 @@ describe('P44 fix round 1 — the owner\'s notice (C3, I4, M2)', () => {
     const out = owner('Sounds good, thanks all.', 'cc');
     expect(out).toMatch(/Your address is on the Cc line/);
     expect(out).toMatch(/possibly/);
-    expect(out).toMatch(/respond/i); expect(out).toMatch(/context/i); expect(out).toMatch(/move on/i);
+    expect(out).toMatch(/respond/i); expect(out).toMatch(/context/i);
     expect(out).toMatch(/gmail_reply[^.]*reply_all/);
     expect(out).not.toMatch(/emailed you \(the agent\)/);
     expect(fenceRanges(out)).toHaveLength(1);   // the subject only

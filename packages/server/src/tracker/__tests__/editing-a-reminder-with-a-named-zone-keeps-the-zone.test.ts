@@ -90,7 +90,7 @@ function wallDaysAhead(days: number, time: string): string {
 const rowOf = (title: string): { id: string; tz: string | null; next_run_at: number | null } =>
   mockDb.current!.prepare('SELECT id, tz, next_run_at FROM work WHERE title = ?').get(title) as never;
 
-describe('editing a reminder with local_time keeps the zone', () => {
+describe('editing a reminder with a named zone keeps the zone', () => {
   it('saves the named zone and resolves the new time in it; a later edit without a zone keeps it', async () => {
     const created = await trackerHandlers['work_open:task']({
       agentId: AGENT,
@@ -106,7 +106,7 @@ describe('editing a reminder with local_time keeps the zone', () => {
 
     const edited = await trackerHandlers['work_update:edit']({
       agentId: AGENT,
-      args: { task_id: id, local_time: wallDaysAhead(2, '10:00'), local_timezone: ZONE },
+      args: { task_id: id, scheduled_start: wallDaysAhead(2, '10:00'), local_timezone: ZONE },
     } as never);
     expect(edited.isError, edited.content).toBe(false);
     const after = rowOf('zone-edit');
