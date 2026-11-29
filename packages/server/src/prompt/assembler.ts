@@ -251,7 +251,7 @@ function resolveSoulContent(agentId: string): string {
     try {
       return readSoulFile(soulFile);
     } catch {
-      // Fall through
+      if (soulFile.fallback) return soulFile.fallback;   // an unreadable soul file is its shipped default, never a stored row
     }
   }
 
@@ -263,8 +263,8 @@ function resolveSoulContent(agentId: string): string {
     const classification = agentRow?.classification ?? 'apprentice';
 
     // The creator's charter leads the identity (a real system-prompt slot) and the structural context follows as
-    // framing; `readStoredCharter` resolves it.
-    const charter = readStoredCharter(agentId);
+    // framing; `readStoredCharter` resolves it. A file-backed agent never reads one from its rows.
+    const charter = soulFile ? '' : readStoredCharter(agentId);
 
     let parentInfo = '';
     if (agentRow?.parent_agent) {
