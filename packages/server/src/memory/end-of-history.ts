@@ -11,8 +11,8 @@ export const END_OF_HISTORY =
   'event of THIS turn; do not re-send or re-answer anything above.]';
 
 const END_OF_HISTORY_SERVED_ABOVE =
-  '[Engine: end of recorded history. The message this turn is answering arrived while an earlier ' +
-  'turn ran and is NOT yet answered. Everything else above was already delivered; do not re-send it.]';
+  '[Engine: end of recorded history. The message this turn is answering arrived while an earlier turn ran ' +
+  'and is NOT yet answered. All else above was delivered: answer it now in the light of what they already have.]';
 
 export function endOfHistoryMarker(agentId: string, rows: Message[]): string {
   const served = servedOwnerMessageIds(agentId);

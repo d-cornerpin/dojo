@@ -12,7 +12,7 @@
 
 import { runWithToolCallId } from '../turn-state.js';
 import { turnContext } from '../turn-context.js';
-import { refuseSendWithNoRecipient, recipientNoteFor } from '../v2/send-recipient.js';
+import { refuseSendWithNoRecipient, recipientNoteFor, sendsToAnotherPerson } from '../v2/send-recipient.js';
 import { classifyToolResult, toolErrorCodeForThrow, type ToolOutcome } from '../tool-outcome.js';
 export { toolResultOf, toolWasBlocked, type ToolOutcome } from '../tool-outcome.js';
 
@@ -87,7 +87,9 @@ async function executeToolInCallContext(agentId: string, toolCall: ToolCall): Pr
     return { toolCallId: toolCall.id, name: toolCall.name, content: resolved.tombstone, isError: true };
   }
   // ONE SCOPE PER SEND CALL: the transport records what happened; a pre-transport refusal writes none.
-  const intent = outboundIntentForTool(agentId, resolved.name, resolved.args as Record<string, unknown>, turnContext(agentId)?.root?.conversationId ?? null);
+  // A send to someone else lands in that person's conversation, so it never settles this turn's request.
+  const conversationId = sendsToAnotherPerson(agentId, resolved.name, resolved.args) ? null : turnContext(agentId)?.root?.conversationId ?? null;
+  const intent = outboundIntentForTool(agentId, resolved.name, resolved.args as Record<string, unknown>, conversationId);
   if (intent !== null) {
     return withOutboundAsyncIfAbsent(intent, () => dispatchResolved(agentId, toolCall, resolved));
   }
