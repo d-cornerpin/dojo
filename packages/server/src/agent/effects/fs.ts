@@ -73,11 +73,11 @@ export function mkdirSync(target: fs.PathLike, options?: fs.MakeDirectoryOptions
   fs.mkdirSync(target, options);
 }
 
-/** A copy is a read of the source AND a write of the destination: both asked. */
+/** A copy is a read of the source AND a write of the destination: both asked. A clone where the disk can. */
 export function copyFileSync(src: fs.PathLike, dest: fs.PathLike): void {
   check('fs_read', src);
   check('fs_write', dest);
-  fs.copyFileSync(src, dest);
+  fs.copyFileSync(src, dest, fs.constants.COPYFILE_FICLONE);
 }
 
 // ── Removals ────────────────────────────────────────────────────────────────

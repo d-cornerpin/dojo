@@ -467,6 +467,12 @@ const sendToolRecipient = (name: string, input: Record<string, unknown>): string
   }
 };
 
+// A send's own files on its row: the server adds only files that went, under the names the call gave.
+const sendFiles = (msg: ChatMessage, toolUse: ContentBlock) => {
+  const named = Array.isArray(toolUse.input?.attachments) ? (toolUse.input.attachments as unknown[]).map((p) => String(p).split('/').pop()) : [];
+  return (msg.attachments ?? []).filter((a) => named.includes(a.filename));
+};
+
 const ChannelSendBubble = ({ msg, toolUse, serverBadge }: { msg: ChatMessage; toolUse: ContentBlock; serverBadge?: OutboundChannelInfo | null }) => {
   const name = toolUse.name ?? '';
   const channel = channelOfSendTool(name);
@@ -479,8 +485,7 @@ const ChannelSendBubble = ({ msg, toolUse, serverBadge }: { msg: ChatMessage; to
       : typeof toolUse.input?.text === 'string'
         ? toolUse.input.text
         : '';
-  // The row's files: the server adds the ones this send really delivered.
-  const files = msg.attachments ?? [];
+  const files = sendFiles(msg, toolUse);
   if (!messageText && files.length === 0) return null;
   // Prefer the server-resolved badge (carries the display name); fall back to the raw handle, never both.
   const badge = serverBadge ?? outboundBadge(channel, sendToolRecipient(name, (toolUse.input as Record<string, unknown>) ?? {}));
@@ -1525,16 +1530,19 @@ export const Chat = ({ panel = null }: ChatProps) => {
             const channelSendErrored = channelSend?.id
               ? toolResultById.get(channelSend.id)?.isError === true
               : false;
-            if (channelSend && !channelSendErrored) {
+            // Every send that was not refused gets its own bubble, carrying only its own files.
+            const sends = (blocks ?? []).filter((b) => b.type === 'tool_use' && b.name && isChannelSendBubbleTool(b.name) && !(b.id && toolResultById.get(b.id)?.isError));
+            if (sends.length > 0) {
               // The badge describes the SEND, so it rides on the ChannelSendBubble only:
               // passing it to the text too would double-label (it stays outboundChannel=null).
               const sendBadge = outboundChannelByAssistantId.get(msg.id) ?? null;
+              const sent = sends.flatMap((b) => sendFiles(msg, b));
               return (
                 <div key={msg.id} className="flex flex-col gap-2">
                   {text && (
-                    <AssistantBubble msg={{ ...msg, content: text, attachments: undefined }} wordyMode={wordyMode} modelNames={modelNames} outboundChannel={null} />
+                    <AssistantBubble msg={{ ...msg, content: text, attachments: msg.attachments?.filter((a) => !sent.includes(a)) }} wordyMode={wordyMode} modelNames={modelNames} outboundChannel={null} />
                   )}
-                  <ChannelSendBubble msg={msg} toolUse={channelSend} serverBadge={sendBadge} />
+                  {sends.map((b, i) => <ChannelSendBubble key={b.id ?? i} msg={msg} toolUse={b} serverBadge={i === 0 ? sendBadge : null} />)}
                 </div>
               );
             }

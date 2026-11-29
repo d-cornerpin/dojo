@@ -74,24 +74,26 @@ const categorize = (mimeType: string, filename: string): 'image' | 'pdf' | 'text
   return 'unknown';
 };
 
-/** A file as a chat attachment, copied into the agent's uploads unless already there so the chat's file route serves it. */
+/** A file as a chat attachment, cloned into the agent's uploads unless already there so the chat's file route serves it. */
 function intoUploads(agentId: string, srcPath: string, size: number): PendingAttachment {
   const uploadsDir = path.join(homeDir(), '.dojo', 'uploads', agentId);
   effectFs.mkdirSync(uploadsDir, { recursive: true });
+  const fileId = uuidv4();
   const filename = path.basename(srcPath);
   let destPath = srcPath;
   if (path.dirname(path.resolve(srcPath)) !== path.resolve(uploadsDir)) {
-    destPath = path.join(uploadsDir, `${Date.now()}_${filename.replace(/[^a-zA-Z0-9._-]/g, '_')}`);
+    // The id in the name keeps two same-named files apart.
+    destPath = path.join(uploadsDir, `${fileId}_${filename.replace(/[^a-zA-Z0-9._-]/g, '_')}`);
     effectFs.copyFileSync(srcPath, destPath);
   }
   const mimeType = guessMime(filename);
-  return { fileId: uuidv4(), filename, mimeType, size, path: destPath, category: categorize(mimeType, filename) };
+  return { fileId, filename, mimeType, size, path: destPath, category: categorize(mimeType, filename) };
 }
 
 /** Shows the files a send really delivered under that send in the chat; a failure here never undoes the send. */
 function showSentFiles(agentId: string, callId: string, files: string[]): void {
   try {
-    const row = attachToCallRow(agentId, callId, files.map((p) => intoUploads(agentId, p, effectFs.statSync(p).size)));
+    const row = attachToCallRow(agentId, callId, () => files.map((p) => intoUploads(agentId, p, effectFs.statSync(p).size)));
     if (row) broadcast(ownOutputBroadcast({ interAgentTurn: row.lane === 'a2a', agentId, agentName: null, id: row.id, role: 'assistant', content: '', createdAt: new Date().toISOString(), attachments: row.attachments as PendingAttachment[] }));
   } catch (err) {
     logger.warn('the sent files were not added to the chat', { agentId, error: err instanceof Error ? err.message : String(err) }, agentId);
