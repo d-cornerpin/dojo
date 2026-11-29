@@ -106,6 +106,8 @@ describe('the review file shares its room between notes and reviews', () => {
 
   it('a newest exchange longer than its room leaves the notes their half', async () => {
     await projectWithHistory(1, 600, 'sheet detail');
+    // All 600 notes in one second, as a fast writer leaves them: the newest are then the last written.
+    doneDb().prepare("UPDATE work_events SET created_at = (SELECT MIN(created_at) FROM work_events WHERE work_id = ?) WHERE work_id = ? AND json_extract(payload, '$.entry_kind') = 'observation'").run(PROJECT, PROJECT);
     let thread = '';
     await review(PM, async () => {
       expect((await call(PM, 'send_to_agent', { agent: WORKER, intent: 'QUESTION', payload: 'Question 0: does the last sheet use fiscal weeks' })).isError).toBe(false);
@@ -120,7 +122,7 @@ describe('the review file shares its room between notes and reviews', () => {
     await handIn('task-last');
     const report = await review(PM);
     expect(report).toContain('Answer 39:');
-    // The newest notes are the last written; about half the room holds 89 of them.
+    // About half the room holds 89 of the newest notes.
     expect(report).toContain('Working note 599:');
     expect(report.match(/Working note \d+/g)?.length ?? 0).toBeGreaterThan(80);
   });
