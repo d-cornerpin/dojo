@@ -88,6 +88,14 @@ describe('a cloud model with a declared first chunk and a slow declared rate', (
 describe('a slow LOCAL box keeps its doom guard', () => {
   const ceiling = resolveDoomCeiling(FIRST_CHUNK_MS, DECLARED_TPS) as number;
 
+  it('a hand-edited stored speed that is not a real speed is no ceiling', () => {
+    seed({ type: 'ollama', baseUrl: 'http://127.0.0.1:11434' });
+    for (const bad of [0, -5, 12.5]) {
+      mockDb.current!.prepare("UPDATE providers SET prefill_tokens_per_sec = ? WHERE id = 'prov'").run(bad);
+      expect(getProviderCeilingTokens(MODEL), String(bad)).toBeNull();
+    }
+  });
+
   it('an Ollama provider (on this machine or another of the owner\'s) is capped', () => {
     seed({ type: 'ollama', baseUrl: 'http://gpu-box.example.com:11434' });
     expect(getProviderCeilingTokens(MODEL)).toBe(ceiling);

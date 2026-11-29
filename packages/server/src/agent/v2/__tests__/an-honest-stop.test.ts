@@ -400,7 +400,6 @@ import { standingOwnerNotices } from '../../../healer/owner-notice-kinds.js';
 const stopCards = (): ReturnType<typeof standingOwnerNotices> => standingOwnerNotices().filter((c) => !c.cardKey.startsWith('budget:'));
 import { releaseClearedBudgetStops } from '../honest-stop-lock.js';
 import { parkAgent } from '../honest-stop.js';
-import { dialedPolicy } from '../steps/call-llm/reassemble-for-fit.js';
 import { configRouter } from '../../../gateway/routes/config.js';
 import { updateRateLimits, clearRateLimits } from '../../../router/rate-limits.js';
 import * as tracker from '../../../costs/tracker.js';
@@ -815,40 +814,21 @@ describe('t148 — a turn stopped by the money guardrail, or by no model that ca
   });
 });
 
-// A measured speed is not used; a declared one below the instructions parks with its own words, and his edit releases it.
+// A declared speed below the instructions parks with its own words, and the owner's speed or patience edit releases a park.
 describe('a slow local box', () => {
-  /** A local, shared box: patience declared, a speed measured once while it was busy, a large window. */
-  function slowLocalBox(speed: { measured?: number; declared?: number }): void {
-    db().prepare(`INSERT OR REPLACE INTO providers (id, name, type, base_url, auth_type, first_chunk_timeout_ms, prefill_tokens_per_sec, measured_prefill_tokens_per_sec, measured_prefill_at, is_validated)
-      VALUES ('local', 'Local', 'openai-compatible', 'http://127.0.0.1:11234/v1', 'none', 60000, ?, ?, datetime('now'), 1)`).run(speed.declared ?? null, speed.measured ?? null);
+  /** A local box: patience declared, a speed declared or not, a large window. */
+  function slowLocalBox(declared: number | null): void {
+    db().prepare(`INSERT OR REPLACE INTO providers (id, name, type, base_url, auth_type, first_chunk_timeout_ms, prefill_tokens_per_sec, is_validated)
+      VALUES ('local', 'Local', 'openai-compatible', 'http://127.0.0.1:11234/v1', 'none', 60000, ?, 1)`).run(declared);
     db().prepare(`INSERT OR IGNORE INTO models (id, provider_id, name, api_model_id, capabilities, context_window, max_output_tokens, is_enabled, input_cost_per_m, output_cost_per_m)
       VALUES ('m-local', 'local', 'Local', 'local-1', '["text","tools"]', 262144, 4096, 1, 0, 0)`).run();
     db().prepare(`UPDATE agents SET model_id = 'm-local' WHERE id = ?`).run(AGENT);
   }
   const patch = (p: string, body: unknown): Promise<Response> =>
     configRouter.request(p, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  const budget = async (): Promise<number> => (await dialedPolicy(AGENT, 'm-local')).policy.assemblyBudgetTokens;
-
-  it('a first speed reading too slow for its own instructions does not park the main agent: the turn is answered', async () => {
-    slowLocalBox({ measured: 100 });   // (60 s - 30 s) x 100 tok/s would sit below the tools alone
-    await runV2Turn(AGENT);
-    expect(callModelSpy.mock.calls.map((c) => (c[0] as { modelId: string }).modelId)).toContain('m-local');
-    expect(ownerSaw()).toContain(ANSWER);
-    expect(status()).not.toBe('paused');
-    expect(sendAlertSpy).not.toHaveBeenCalled();
-  });
-
-  it('the history budget does not move with the measured speed: slow, faster and none all get the window', async () => {
-    slowLocalBox({});
-    const none = await budget();
-    for (const measured of [311, 750, 1000]) {
-      slowLocalBox({ measured });
-      expect(await budget(), `measured ${measured}`).toBe(none);
-    }
-  });
 
   it('a DECLARED speed too slow for the instructions parks, names that speed, and his speed edit releases it', async () => {
-    slowLocalBox({ declared: 100 });
+    slowLocalBox(100);
     await runV2Turn(AGENT);
     expect(status()).toBe('paused');
     const texts = sendAlertSpy.mock.calls.map((c) => c[0] as string);
@@ -864,7 +844,7 @@ describe('a slow local box', () => {
 
   for (const [door, body] of [['prefill-throughput', { prefillTokensPerSec: 2000 }], ['response-patience', { firstChunkTimeoutMs: 600000 }]] as const) {
     it(`declaring the provider's ${door} releases a no-fit park and wakes the agent`, async () => {
-      slowLocalBox({ measured: 100 });
+      slowLocalBox(null);
       parkAgent(AGENT, { kind: 'no_model_fits', words: 'none of its models can hold it', budget: null });
       expect(status()).toBe('paused');
       expect((await patch(`/providers/local/${door}`, body)).status).toBe(200);
