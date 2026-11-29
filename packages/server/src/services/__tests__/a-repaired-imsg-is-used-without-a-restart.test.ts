@@ -39,7 +39,7 @@ describe('a repaired imsg', () => {
     await ensureSystemDeps();
     const file = path.join(homeDir(), 'pic.png');
     fs.writeFileSync(file, 'x');
-    expect(await sendIMessageWithAttachment(OWNER, file)).toBe(true);
+    expect(await sendIMessageWithAttachment(OWNER, file)).toBeNull();
     expect(fs.readFileSync(log, 'utf8')).toContain(`--file ${file}`);
   });
 });

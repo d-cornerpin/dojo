@@ -110,8 +110,8 @@ describe('a door inside an outbound scope writes exactly one row', () => {
   });
 
   it('NEGATIVE CONTROL: a NESTED door call inside the same scope does not add a second row', async () => {
-    // The real shape: sendIMessageWithAttachment sends the file, then calls sendIMessage for
-    // the caption. Two door crossings, ONE thing the user received.
+    // The real shape: a text with files crosses the file door, then the words go alone in the same
+    // scope. Two door crossings, ONE thing the user received.
     await withOutboundAsync(
       { agentId: AGENT, tool: 'imessage_send', channel: 'imessage', recipientId: '+15550000' },
       async () => {

@@ -116,13 +116,13 @@ describe('imessage_send attachment summary', () => {
     expect(out.content).toContain('failed:');
   });
 
-  it('says files handed over by the plain route are not confirmed, never a count of sent files', async () => {
-    const unconfirmed = `${fileA}, ${fileB} handed to Messages by the plain route, not the imsg helper (no imsg that can send is installed); delivery not confirmed`;
-    bridgeSend.fn.mockResolvedValue({ ok: true, sentFiles: [fileA, fileB], failedFiles: [], textSent: true, unconfirmed });
+  it('says why a photo did not go when the iMessage helper could not send it', async () => {
+    const why = 'no iMessage helper (imsg) that can send files is installed; the Dojo repairs it at start-up';
+    bridgeSend.fn.mockResolvedValue({ ok: false, sentFiles: [], failedFiles: [fileA, fileB], textSent: true, fileWhy: why });
     const out = await send();
-    expect(out.content).toContain(unconfirmed);
-    expect(out.content).toContain('ask the recipient');
-    expect(out.content).not.toContain('2/2');
+    expect(out.content).toContain('NONE of the 2');
+    expect(out.content).toContain(why);
+    expect(out.content).toContain('send a link');
   });
 
   it('says the words went alone when NONE of the attachments did', async () => {
