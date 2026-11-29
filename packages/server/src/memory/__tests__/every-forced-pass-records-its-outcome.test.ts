@@ -1,5 +1,5 @@
 // Every forced pass records its outcome on every return path, inside the one compaction door: a pass that bought
-// nothing arms the brake, a genuine stall (over budget with nothing left that can shrink) is reported once, a throw
+// nothing arms the brake (the owner's compact-now that finds nothing while the view fits is no outcome), a genuine stall (over budget with nothing left that can shrink) is reported once, a throw
 // is recorded per pass, and the owner's compact-now borrows a running pass's progress only when the view then fits.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -9,7 +9,7 @@ vi.mock('../../db/connection.js', () => ({
 }));
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => undefined }));
 
-import { compactionDoor, lastForcedPass, compactionBrakeMsLeft, notePassOutcome, __resetBrakesForTests } from '../compaction-brakes.js';
+import { compactionDoor, lastForcedPass, compactionBrakeMsLeft, compactionIsBraked, notePassOutcome, __resetBrakesForTests } from '../compaction-brakes.js';
 import { compactionFailureReason } from '../compaction-defect.js';
 
 const AGENT = 'agent-forced-pass';
@@ -55,10 +55,14 @@ describe('the throw flag is per pass', () => {
 });
 
 describe('every return shape records', () => {
-  it('a pass that returned NOTHING recorded (the leaf-less early return) arms the brake', async () => {
-    await compactionDoor(AGENT, async () => NOTHING, { measure: fits });
+  it('a turn\'s pass that returned NOTHING recorded arms the brake; the owner\'s empty compact-now leaves none', async () => {
+    await compactionDoor(AGENT, async () => NOTHING, { measure: fits, inTurn: true });
     expect(compactionBrakeMsLeft(AGENT)).not.toBeNull();
-    expect(compactionFailureReason(AGENT), 'under budget: no defect').toBeNull();
+    __resetBrakesForTests();
+    await compactionDoor(AGENT, async () => NOTHING, { measure: fits });
+    expect(compactionBrakeMsLeft(AGENT)).toBeNull();
+    expect(compactionIsBraked(AGENT, false), 'routine condensing is not held either').toBe(false);
+    expect(compactionFailureReason(AGENT)).toBeNull();
   });
 
   it('over budget with nothing left that can shrink is a genuine stall, reported ONCE as a defect', async () => {
