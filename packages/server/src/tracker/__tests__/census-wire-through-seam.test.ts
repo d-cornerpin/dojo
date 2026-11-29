@@ -128,7 +128,7 @@ afterAll(() => {
 // ════════════════════════════════════════════════════════════════════════════
 // 1 · A ZONELESS TIME AND local_timezone, through the agent door
 // ════════════════════════════════════════════════════════════════════════════
-describe('seed 1 — a zoneless time and local_timezone reach the tracker through the agent door', () => {
+describe('seed 1: a zoneless time and local_timezone reach the tracker through the agent door', () => {
   for (const zone of ZONES) {
     it(`ARM create × ${zone}: a tz-less wall clock is resolved ENGINE-SIDE into scheduled_start`, async () => {
       process.env.TZ = zone;
