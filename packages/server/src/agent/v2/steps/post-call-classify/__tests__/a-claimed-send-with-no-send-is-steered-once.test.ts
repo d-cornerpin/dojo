@@ -1,5 +1,6 @@
 // A reply the decision model says claims a send to someone else, on a turn whose request has no send to anyone
-// else, is held and steered once; a real send stands it down, and with no verdict the floor stands down.
+// else, is held and steered once; a real send stands it down, and with no verdict the floor stands down. A send made
+// before this request is named in the steer, so a true reply about it is not pushed into a second send.
 // Driven through runPostCallClassify on the real migration chain, with the decision model stubbed.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import Database from 'better-sqlite3';
@@ -22,9 +23,9 @@ beforeEach(() => {
   runMigrations(db);
 });
 
-const sentToContact = (): void => {
+const sentToContact = (when = '+1 minute'): void => {
   (kit.db as Database.Database).prepare(`INSERT INTO deliveries (id, agent_id, turn_number, tool, channel, recipient_id, outcome, created_at)
-    VALUES ('d-1', 'courier', 6, 'imessage_send', 'imessage', '+12025550142', 'delivered', datetime('now', '+1 minute'))`).run();
+    VALUES ('d-1', 'courier', 6, 'imessage_send', 'imessage', '+12025550142', 'delivered', datetime('now', ?))`).run(when);
 };
 
 describe('a claimed send with no send is steered once', () => {
@@ -37,6 +38,14 @@ describe('a claimed send with no send is steered once', () => {
     sentToContact();
     modelSays({ claims_sent_to_third_party: true });
     expect(steered(await endTurn(CLAIM))).not.toContain('ungrounded-claim');
+  });
+
+  it('a claim about a send before this request: the steer names that send', async () => {
+    sentToContact('-18 hours');
+    modelSays({ claims_sent_to_third_party: true });
+    const fired = (await endTurn(CLAIM)).state.steerQueue.fired.filter((e) => e.floor === 'ungrounded-claim');
+    expect(fired).toHaveLength(1);
+    expect(fired[0].content).toContain('+12025550142');
   });
 
   it('no verdict from the decision model: the floor stands down', async () => {

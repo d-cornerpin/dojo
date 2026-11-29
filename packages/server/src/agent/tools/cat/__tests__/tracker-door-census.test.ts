@@ -120,7 +120,7 @@ const SPECS: DoorSpec[] = [
       repeat_end_type: 'Task only',
       repeat_end_value: 'Task only',
       anchor_time: 'Task only — a project carries no next_run_at to anchor',
-      local_timezone: 'Task/Reminder only — the zone a time is read in; a project has no schedule of its own',
+      local_timezone: 'Task/Reminder only, the zone a time is read in; a project has no schedule of its own',
     },
   },
   {
