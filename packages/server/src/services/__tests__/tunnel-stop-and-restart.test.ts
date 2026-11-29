@@ -189,6 +189,21 @@ describe('a named tunnel that exits before it comes up', () => {
     expect(tunnel.getTunnelStatus().status).toBe('error');
   });
 
+  it('is not started again after the person starts a quick tunnel or saves a new token', () => {
+    tunnel.startTunnel('named', 3000);
+    child(0).emit('exit', 1);
+    expect(tunnel.startTunnel('quick', 3000).ok).toBe(true);
+    child(1).emit('exit', 1);   // the quick one dies before the named retry's wait is over
+    vi.advanceTimersByTime(2000);
+    expect(H.children.length).toBe(2);
+
+    tunnel.startTunnel('named', 3000);
+    child(2).emit('exit', 1);
+    tunnel.setTunnelToken('tok-2');
+    vi.advanceTimersByTime(2000);
+    expect(H.children.length).toBe(3);
+  });
+
   it('is not started again once the tunnel is stopped', () => {
     tunnel.startTunnel('named', 3000);
     child(0).emit('exit', 1);
