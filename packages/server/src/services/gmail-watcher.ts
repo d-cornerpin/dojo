@@ -11,7 +11,7 @@ import type { WatcherStatus } from './watcher-status.js';
 
 // Ids only, so pages are large: every id is listed before the oldest mails are read.
 const PAGE_SIZE = 500;
-const HEADERS = ['From', 'Subject', 'Date', 'To', 'Cc', 'Authentication-Results', 'Message-ID', 'X-Platform-Send-Id'];
+const HEADERS = ['From', 'Subject', 'Date', 'To', 'Cc', 'Authentication-Results', 'Message-ID', 'X-Platform-Send-Id', 'Auto-Submitted'];
 
 const gmail = new MailWatcher<{ id: string; threadId?: string }>({
   name: 'gmail',
