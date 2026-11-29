@@ -378,7 +378,7 @@ const seedAgentSdkMeasured = (
   `).run();
 };
 
-describe('fix round 1 §E — the agent-sdk dial site reads the measurement, under C1\'s rule', () => {
+describe('the agent-sdk dial site: a measured rate never refuses', () => {
   // A cloud row arms nothing from a measured rate either: the oversized prompt dials.
   it('a cloud row: patience declared + a measured rate dials the oversized prompt', async () => {
     seedAgentSdkMeasured(SCALED_PATIENCE_MS, SCALED_THROUGHPUT_TOK_PER_SEC);

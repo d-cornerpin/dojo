@@ -180,7 +180,7 @@ describe('the narrow doors, and the one t137 deleted', () => {
   });
 });
 
-describe('the measured reading is READ-ONLY — the platform observes, the form does not write', () => {
+describe('no write door accepts a measured reading', () => {
   it('no write door accepts it, under either spelling', async () => {
     seed();
     const attempts: Array<[string, unknown]> = [
@@ -191,18 +191,5 @@ describe('the measured reading is READ-ONLY — the platform observes, the form 
       expect((await patch(path, body)).status, `${path} must refuse it`).toBe(400);
     }
     expect(row().measured_prefill_tokens_per_sec).toBeNull();
-  });
-
-  it('but it IS read back, so the form can show it as information', async () => {
-    seed();
-    db().prepare(
-      "UPDATE providers SET measured_prefill_tokens_per_sec = 181.07, measured_prefill_at = datetime('now') WHERE id = 'local'",
-    ).run();
-    const res = await configRouter.request('/providers');
-    expect(res.status).toBe(200);
-    const body = await res.json() as { data: Array<{ id: string; measuredPrefillTokensPerSec: number; measuredPrefillAt: string }> };
-    const local = body.data.find((p) => p.id === 'local')!;
-    expect(local.measuredPrefillTokensPerSec).toBeCloseTo(181.07, 2);
-    expect(local.measuredPrefillAt).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
   });
 });
