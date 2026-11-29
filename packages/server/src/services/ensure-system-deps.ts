@@ -21,13 +21,15 @@ const EXTENDED_PATH = [
   process.env.PATH ?? '/usr/bin:/bin:/usr/sbin:/sbin',
 ].join(':');
 
-function parseMarkers(output: string): { installed: string[]; failed: string[] } {
+/** `FAILED:<pkg> <why>`: the words after the package say why, for the person. */
+function parseMarkers(output: string): { installed: string[]; failed: Array<{ pkg: string; why?: string }> } {
   const installed: string[] = [];
-  const failed: string[] = [];
+  const failed: Array<{ pkg: string; why?: string }> = [];
   for (const line of output.split('\n')) {
     const trimmed = line.trim();
     if (trimmed.startsWith('INSTALLED:')) installed.push(trimmed.slice('INSTALLED:'.length).trim());
-    else if (trimmed.startsWith('FAILED:')) failed.push(trimmed.slice('FAILED:'.length).trim());
+    const failure = /^FAILED:(\S+)\s*(.*)$/.exec(trimmed);
+    if (failure) failed.push({ pkg: failure[1], why: failure[2] || undefined });
   }
   return { installed, failed };
 }
@@ -75,7 +77,7 @@ export async function ensureSystemDeps(): Promise<void> {
   for (const pkg of installed) {
     broadcast({ type: 'system:dep_installed', data: { pkg, status: 'installed' } });
   }
-  for (const pkg of failed) {
-    broadcast({ type: 'system:dep_installed', data: { pkg, status: 'failed' } });
+  for (const { pkg, why } of failed) {
+    broadcast({ type: 'system:dep_installed', data: { pkg, status: 'failed', why } });
   }
 }

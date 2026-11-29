@@ -14,7 +14,7 @@
 #
 # Output contract — the TS wrapper parses two machine-readable markers:
 #   INSTALLED:<pkg>  emitted once per freshly-installed package
-#   FAILED:<pkg>     emitted once per package that failed to install
+#   FAILED:<pkg>     emitted once per package that failed to install, then optionally a space and why
 # Don't change these markers without updating the parser in
 # services/ensure-system-deps.ts.
 
@@ -75,22 +75,43 @@ done
 
 # ── imsg (iMessage CLI: text + attachments) ─────────────────────────
 # Built from one pinned release and pinned dependency versions, never the newest code (Commander 0.3 removes
-# every command from imsg 0.11.1). An installed imsg that cannot send is rebuilt. The build is staged with its
-# bundle in a temporary folder and probed there; only a build that can send replaces the program in use, and
-# any failure leaves that program exactly as it was.
+# every command from imsg 0.11.1). An installed imsg that cannot send is rebuilt, only when its folder can be written.
+# The build is staged with its bundle in a temporary folder and probed there; only a build that can send replaces
+# the program in use, and any failure leaves that program exactly as it was.
 IMSG_REPO="https://github.com/steipete/imsg.git"
 IMSG_TAG="v0.11.1"
 IMSG_COMMIT="f97a116dc8dff0909a77d18d536a6d45d9bde9a5"
 IMSG_PINS=(Commander@0.2.4 PhoneNumberKit@4.3.0 SQLite.swift@0.17.0)
 imsg_pin_deps() { local p; for p in "${IMSG_PINS[@]}"; do swift package resolve "${p%@*}" --version "${p#*@}" || return 1; done; }
+# Moves each old part aside and the new one in, bundles first and the program last; at a failure every old part is put back.
+imsg_swap() {
+    local dest=$1 new=$2 old="$1/.imsg-old" p n moved=()
+    rm -rf "$old" && mkdir "$old" || return 1
+    for p in "$new"/*.bundle "$new/imsg"; do
+        n=${p##*/}; [ -e "$p" ] || continue
+        if { [ ! -e "$dest/$n" ] || mv "$dest/$n" "$old/"; } && mv "$p" "$dest/"; then moved+=("$n"); continue; fi
+        for n in "${moved[@]}"; do rm -rf "${dest:?}/$n"; done
+        for p in "$old"/*; do [ -e "$p" ] && mv "$p" "$dest/"; done
+        rm -rf "$old"; return 1
+    done
+    rm -rf "$old"
+}
 if imsg_can_send imsg; then
     echo "✅ imsg already installed and can send"
     ((SKIPPED_COUNT++))
 else
-    echo "📦 Building imsg $IMSG_TAG (iMessage CLI)..."
-    IMSG_WORK=$(mktemp -d); IMSG_SRC="$IMSG_WORK/src"; IMSG_STAGE="$IMSG_WORK/stage"; IMSG_WHY=""; IMSG_SWAP=""
-    if ! command -v git &>/dev/null; then IMSG_WHY="git is not installed"
-    elif ! git clone --quiet --depth 1 --branch "$IMSG_TAG" "$IMSG_REPO" "$IMSG_SRC" &>/dev/null; then IMSG_WHY="its source could not be downloaded"
+    # Over the program in use (repairs in place), else the first writable folder the engine looks in; checked before any build.
+    IMSG_DEST=""; IMSG_WHY=""
+    if command -v imsg &>/dev/null; then d="$(dirname "$(command -v imsg)")"; [ -w "$d" ] && IMSG_DEST="$d"
+    else for d in /opt/homebrew/bin /usr/local/bin "$HOME/.dojo/bin"; do
+        mkdir -p "$d" 2>/dev/null; if [ -w "$d" ]; then IMSG_DEST="$d"; break; fi
+    done; fi
+    IMSG_WORK=$(mktemp -d "${TMPDIR:-/tmp}/imsg-build.XXXXXX"); IMSG_SRC="$IMSG_WORK/src"; IMSG_STAGE="$IMSG_WORK/stage"; IMSG_NEW="$IMSG_DEST/.imsg-new"
+    # The temporary build and the copy beside the old program are removed however the script ends.
+    trap 'rm -rf "$IMSG_WORK" ${IMSG_DEST:+"$IMSG_NEW"}' EXIT
+    if [ -z "$IMSG_DEST" ]; then IMSG_WHY="the folder $d cannot be written by this Mac user, so imsg cannot be put there"
+    elif ! command -v git &>/dev/null; then IMSG_WHY="git is not installed"
+    elif echo "📦 Building imsg $IMSG_TAG (iMessage CLI)..." && ! git clone --quiet --depth 1 --branch "$IMSG_TAG" "$IMSG_REPO" "$IMSG_SRC" &>/dev/null; then IMSG_WHY="its source could not be downloaded"
     elif [ "$(git -C "$IMSG_SRC" rev-parse HEAD 2>/dev/null)" != "$IMSG_COMMIT" ]; then IMSG_WHY="the downloaded source is not the pinned commit"
     # Built for this Mac's chip only: imsg's universal `make build` cannot link Intel on a toolchain without Intel libraries.
     elif ! IMSG_LOG=$(cd "$IMSG_SRC" && { scripts/generate-version.sh && swift package resolve && imsg_pin_deps && scripts/patch-deps.sh && swift build -c release --product imsg && codesign --force --sign - --entitlements Resources/imsg.entitlements --identifier com.steipete.imsg .build/release/imsg; } 2>&1); then
@@ -98,39 +119,20 @@ else
     else
         mkdir -p "$IMSG_STAGE" && cp "$IMSG_SRC/.build/release/imsg" "$IMSG_STAGE/imsg"
         cp -R "$IMSG_SRC"/.build/release/*.bundle "$IMSG_STAGE"/ 2>/dev/null
+        rm -rf "$IMSG_NEW" 2>/dev/null
         if ! imsg_can_send "$IMSG_STAGE/imsg"; then IMSG_WHY="the new build cannot send"
-        else
-            # Over the program in use (repairs in place), else the first writable folder the engine looks in.
-            IMSG_DEST=""
-            if command -v imsg &>/dev/null; then IMSG_DEST="$(dirname "$(command -v imsg)")"
-            else for d in /opt/homebrew/bin /usr/local/bin "$HOME/.dojo/bin"; do
-                mkdir -p "$d" 2>/dev/null; if [ -w "$d" ]; then IMSG_DEST="$d"; break; fi
-            done; fi
-            IMSG_NEW="$IMSG_DEST/.imsg-new"
-            rm -rf "$IMSG_NEW" 2>/dev/null
-            if [ -z "$IMSG_DEST" ] || ! cp -R "$IMSG_STAGE" "$IMSG_NEW" 2>/dev/null; then IMSG_WHY="no folder for it can be written"
-            else
-                # Copied beside the old one first, then swapped in by rename: bundles first, binary last, stop at a failure.
-                IMSG_SWAP=1
-                for b in "$IMSG_NEW"/*.bundle; do
-                    rm -rf "$IMSG_DEST/${b##*/}" 2>/dev/null
-                    mv -f "$b" "$IMSG_DEST"/ 2>/dev/null || { IMSG_WHY="its resource bundle could not be moved into $IMSG_DEST"; break; }
-                done
-                [ -z "$IMSG_WHY" ] && { mv -f "$IMSG_NEW/imsg" "$IMSG_DEST/imsg" 2>/dev/null || IMSG_WHY="it could not be moved into $IMSG_DEST"; }
-            fi
-            rm -rf "$IMSG_NEW" 2>/dev/null
+        elif ! cp -R "$IMSG_STAGE" "$IMSG_NEW" 2>/dev/null; then IMSG_WHY="it could not be copied into $IMSG_DEST"
+        elif ! imsg_swap "$IMSG_DEST" "$IMSG_NEW"; then IMSG_WHY="it could not be moved into $IMSG_DEST"
         fi
     fi
-    rm -rf "$IMSG_WORK" 2>/dev/null
     if [ -z "$IMSG_WHY" ]; then
         echo "✅ imsg $IMSG_TAG installed with its resource bundle → $IMSG_DEST"
         echo "INSTALLED:imsg"
         ((INSTALLED_COUNT++))
     else
-        IMSG_LEFT="The program in place is unchanged"; [ -n "$IMSG_SWAP" ] && IMSG_LEFT="The program in place may be partly replaced"
-        command -v imsg &>/dev/null || IMSG_LEFT="No imsg program is in place"
+        IMSG_LEFT="The program in place is unchanged"; command -v imsg &>/dev/null || IMSG_LEFT="No imsg program is in place"
         echo "⚠️  The new imsg was not installed: $IMSG_WHY. $IMSG_LEFT; iMessage text still works through AppleScript."
-        echo "FAILED:imsg"
+        echo "FAILED:imsg $IMSG_WHY"
         ((FAILED_COUNT++))
     fi
 fi
