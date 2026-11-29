@@ -6,7 +6,7 @@
 // (`mergeTargetTokens`). A MERGE THAT DROPPED FACTS IT HAD ROOM FOR (`carriedFacts`) is rewritten once and the
 // answer with fewer dropped facts is kept. The rewrite is sent only if the writer's window holds it; if it throws
 // or is cut, the first answer is kept when it passed its own checks. Worst case: 4 writer calls per `writeWhole`,
-// x2 for the accuracy check's rewrite, x the writers walked (`writer.ts`): at most 8 x candidate writers per span.
+// x the writers walked (`writer.ts`): at most 4 x candidate writers per span.
 
 import { estimateTokens } from './budget.js';
 import { factsDropped, TARGET_SLACK, textTokens } from './summary-target.js';
