@@ -150,6 +150,16 @@ export function askRoot(agentId: string, messageId: string): { row: WaitingConve
   return { row: r, key: conversationKey(o.channel, o.senderId, o.senderName, o.threadId), owner: o.relation === 'owner', state: r.state };
 }
 
+/** A stored row's own words: the text after its leading `[SOURCE: ...]` header (brackets inside it balanced), else all of it. */
+export function ownWords(content: string): string {
+  if (!content.startsWith('[SOURCE: ')) return content;
+  for (let i = 0, depth = 0; i < content.length; i++) {
+    if (content[i] === '[') depth++;
+    else if (content[i] === ']' && --depth === 0) return content.slice(i + 1).trim();
+  }
+  return content;
+}
+
 /** THE ASSEMBLED-CONTEXT SET: asks in front of the model when this turn replied, rows at or below its
  *  pick-up seq; later rows get their own turn. Reports only: settlement decides, closes and stamps. */
 export function assembledContextAsks(
@@ -322,8 +332,7 @@ export function expireExhaustedEngineEvents(agentId: string): number {
       const changed = sweepByRowid({ rowid: r.rowid, agentId });
       if (changed === 0) continue; // another process expired it first; its notice already posted
       expired++;
-      // Strip the engine `[SOURCE: ...]` tag so the 100-char gist is the reminder text itself.
-      const gist = r.content.replace(/^\[SOURCE:[^\]]*\]\s*/, '').slice(0, 100);
+      const gist = ownWords(r.content).slice(0, 100);
       logger.error('engine event expired undelivered (lifecycle exhausted); owner notified', { agentId, rowid: r.rowid, gist }, agentId);
       postAgentNotice({
         toAgentId: agentId,
