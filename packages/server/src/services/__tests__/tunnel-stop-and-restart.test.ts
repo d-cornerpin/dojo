@@ -42,8 +42,13 @@ vi.mock('node:child_process', async (orig) => {
     execSync: vi.fn(() => ''),
   };
 });
+// The config table only: the tunnel reads `tunnel_enabled` and `tunnel_mode` from it, and the URL save writes it.
+const config = vi.hoisted(() => new Map<string, string>());
 vi.mock('../../db/connection.js', () => ({
-  getDb: () => { throw new Error('no db'); },
+  getDb: () => ({ prepare: (sql: string) => ({
+    get: () => { const key = /key = '(\w+)'/.exec(sql)?.[1]; return key && config.has(key) ? { value: config.get(key) } : undefined; },
+    run: (key: string, value: string) => { if (sql.includes('INSERT')) config.set(key, value); },
+  }) }),
   getDbPath: () => ':memory:',
 }));
 vi.mock('../../gateway/ws.js', () => ({ broadcast: vi.fn() }));
@@ -79,6 +84,7 @@ beforeEach(() => {
   vi.clearAllTimers();
   H.children.length = 0;
   H.seq = 0;
+  config.clear();
   // `writeTunnelPidfile` writes into ~/.dojo; the logger only creates it lazily on
   // flush, so the dir is made here rather than hoped for.
   fs.mkdirSync(path.join(H.home, '.dojo'), { recursive: true });
@@ -189,19 +195,29 @@ describe('a named tunnel that exits before it comes up', () => {
     expect(tunnel.getTunnelStatus().status).toBe('error');
   });
 
-  it('is not started again after the person starts a quick tunnel or saves a new token', () => {
+  it('is not started again after the person starts a quick tunnel', () => {
     tunnel.startTunnel('named', 3000);
     child(0).emit('exit', 1);
     expect(tunnel.startTunnel('quick', 3000).ok).toBe(true);
     child(1).emit('exit', 1);   // the quick one dies before the named retry's wait is over
     vi.advanceTimersByTime(2000);
     expect(H.children.length).toBe(2);
+  });
 
+  it('a new token starts it at once in place of the waiting retry; a new public URL leaves the retry to run', () => {
+    config.set('tunnel_enabled', 'true'); config.set('tunnel_mode', 'named');
     tunnel.startTunnel('named', 3000);
-    child(2).emit('exit', 1);
-    tunnel.setTunnelToken('tok-2');
+    child(0).emit('exit', 1);
+    tunnel.setNamedTunnelUrl('https://dojo.example.com');
     vi.advanceTimersByTime(2000);
-    expect(H.children.length).toBe(3);
+    expect(H.children.length, 'the retry ran').toBe(2);
+
+    child(1).emit('exit', 1);
+    tunnel.setTunnelToken('tok-2');
+    expect(H.children.length, 'started with the new token').toBe(3);
+    expect(tunnel.getTunnelStatus()).toMatchObject({ status: 'starting', error: null });
+    vi.advanceTimersByTime(10_000);
+    expect(H.children.length, 'the old retry did not also run').toBe(3);
   });
 
   it('is not started again once the tunnel is stopped', () => {
