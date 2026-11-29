@@ -27,8 +27,8 @@ export const FOLD_IN_TURN_LIMIT = 'fold-in-turn-limit';
 export const abortBlamesWriter = (signal?: AbortSignal): boolean =>
   !(signal?.aborted && (signal.reason === FOLD_STOPPED_BY_OWNER || signal.reason === FOLD_IN_TURN_LIMIT));
 
-export type WaitReason = 'not-answering' | 'no-room' | 'memory-unreadable' | 'cannot-hold' | 'check-failed';
-const REASONS: readonly WaitReason[] = ['not-answering', 'no-room', 'memory-unreadable', 'cannot-hold', 'check-failed'];
+export type WaitReason = 'not-answering' | 'no-room' | 'memory-unreadable' | 'cannot-hold';
+const REASONS: readonly WaitReason[] = ['not-answering', 'no-room', 'memory-unreadable', 'cannot-hold'];
 /** Reasons about the writer now, not about a span: a person speaking or a restart lets them go. */
 const TRANSIENT: readonly WaitReason[] = ['not-answering', 'no-room', 'memory-unreadable'];
 const SCOPE = 'writer_wait.';
@@ -42,7 +42,6 @@ export type Signal =
   | { kind: 'person-spoke'; agentId: string }
   | { kind: 'writer-answered'; providerKey: string; modelId?: string; summaryFor?: string }
   | { kind: 'own-model-changed'; agentId?: string }
-  | { kind: 'span-written'; agentId: string; spanKeys: readonly string[] }
   | { kind: 'boot' }
   | { kind: 'memory-readable' }
   | { kind: 'memory-free'; freeTokens: number };
@@ -96,7 +95,6 @@ export function clearOn(signal: Signal): void {
     switch (signal.kind) {
       case 'person-spoke': rows(TRANSIENT).filter((r) => r.agent === signal.agentId || (r.agent === EVERY_AGENT && candidateOf(signal.agentId, r.writer))).forEach(drop); break;
       case 'own-model-changed': if (signal.agentId) rows(TRANSIENT).filter((r) => r.agent === signal.agentId).forEach(drop); break;   // a writer's verdict is keyed by that writer
-      case 'span-written': rows(['check-failed']).filter((r) => r.agent === signal.agentId && signal.spanKeys.includes(r.span)).forEach(drop); break;
       case 'boot': rows(TRANSIENT).forEach(drop); break;
       case 'memory-readable': rows(['memory-unreadable']).forEach(drop); break;
       case 'memory-free': rows(['no-room']).filter((r) => fitsNow(r.needs, signal.freeTokens)).forEach(drop); break;

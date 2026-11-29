@@ -192,7 +192,7 @@ type RebuildOutcome =
   | 'skipped';      // cannot rebuild safely (e.g. source messages deleted, summary is the sole copy)
 
 async function rebuildOneSummary(flag: FlaggedSummary, modelId: string): Promise<RebuildOutcome> {
-  let input: string; let spanIds: string[];
+  let input: string;
   let depth: number;
   let targetTokens: number;
 
@@ -206,7 +206,6 @@ async function rebuildOneSummary(flag: FlaggedSummary, modelId: string): Promise
       return 'skipped';
     }
     input = buildLeafInput(msgs);
-    spanIds = msgs.map((m) => m.id);   // the check's key: this summary's own span
     if (input.trim().length === 0 || proseChars(input) < MIN_PROSE_CHARS) {
       // Everything in the span is plumbing: the live path's placeholder for all-noise chunks (the raw rows remain).
       writeRebuiltContent(flag, NO_CONVERSATION_PLACEHOLDER);
@@ -232,7 +231,6 @@ async function rebuildOneSummary(flag: FlaggedSummary, modelId: string): Promise
       return 'placeholder';
     }
     input = condensedSummaryInput(children);
-    spanIds = children.map((c) => `summary:${c.id}`);
     depth = flag.depth;
     targetTokens = mergeTargetTokens(input, children.length, modelCharsPerToken(modelId));   // a merge's target
   }
@@ -245,7 +243,7 @@ async function rebuildOneSummary(flag: FlaggedSummary, modelId: string): Promise
     depth,
     targetTokens,
     agentId: flag.agentId,
-    modelId, spanIds,
+    modelId,
   });
 
   // A summariser refusal is a skip: the row stays flagged and the next night tries again. The prefix check below

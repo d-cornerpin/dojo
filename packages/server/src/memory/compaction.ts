@@ -21,7 +21,6 @@ import { generateSummary } from './summarize.js';
 import { modelCharsPerToken } from '../services/token-density.js';
 import { LEAF_CHUNK_TOKENS, fullSpanTargetTokens, leafKeepCap, summaryShare, summaryTargetTokens } from './summary-target.js';
 import { authoredInputLines, fitInputToBudget, resultForSummary, resultText } from './summary-authored-text.js';
-import { annotateSummaryObligations } from './summary-obligations.js';
 import { archiveMessagesBeforeCompaction, isDreamerIgnored, getArchiveHighWaterMark } from '../vault/archive.js';
 import { isSystemServiceAgent } from '../config/platform.js';
 import { keepsNoSummaries } from './pm-view.js';
@@ -666,7 +665,7 @@ export async function runLeafCompaction(
         targetTokens: Math.min(summaryTargetTokens(content, modelCharsPerToken(modelId)), leafKeepCap(viewBudget, conversationLabels(chunk).labelOf.get(chunk[0].id), modelCharsPerToken(modelId))),
         agentId,
         modelId,
-        abortSignal: opts?.abortSignal, spanIds: messageIds, spanOpen: chunks.length === 0,   // known by its rows; the last chunk is open
+        abortSignal: opts?.abortSignal,
       });
 
       // A REFUSAL leaves the chunk uncompacted (`createLeafSummary` is what marks rows compacted), so the next
@@ -678,20 +677,17 @@ export async function runLeafCompaction(
           if (summary.noRoom) break;   // this writer cannot run now; nothing is halved, the rest waits
           continue;
         }
-        (summary.checkFailed ? logger.debug : logger.warn)('SUMMARY_REFUSED leaf chunk left uncompacted', {
+        logger.warn('SUMMARY_REFUSED leaf chunk left uncompacted', {
           messageCount: chunk.length, reason: summary.reason,
         }, agentId);
         if (summary.stopped) break;   // the owner stopped this agent
         continue;
       }
 
-      // The cited work id is resolved against the spine at write, not render (summaries ride the cacheable
-      // prefix). The agent is passed because the id-less leg is agent-scoped: it matches only THIS agent's rows.
-      const resolvedText = annotateSummaryObligations(summary.text, agentId);
       createLeafSummary(
         agentId,
-        resolvedText,
-        resolvedText === summary.text ? summary.tokenCount : estimateTokens(resolvedText),
+        summary.text,
+        summary.tokenCount,
         messageIds,
         earliestAt,
         latestAt,
