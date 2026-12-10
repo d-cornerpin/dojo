@@ -115,6 +115,9 @@ export function registerSharedFile(agentId: string, filePath: string, size?: num
   }
 }
 
+/** The shared file's id inside its download URL. */
+export const sharedFileIdOf = (downloadUrl: string | null): string | undefined => downloadUrl?.match(/\/download\/([^/?#]+)/)?.[1];
+
 /** THE SINGLE SOURCE for whether an agent may end its own lifecycle via complete_task:
  * apprentice classification, a task_id, or the Dreamer/Healer. Deliberately NOT keyed on
  * parent_agent: role agents spawned with a parent must not self-terminate. Gates the tool. */
@@ -192,7 +195,7 @@ export function queueCanvasDocAttachment(agentId: string, filePath: string, down
   try {
     const ext = path.extname(filePath).toLowerCase();
     if (!CANVAS_VIEWABLE_EXTS.has(ext)) return;
-    const fileId = downloadUrl?.match(/\/download\/([^/?#]+)/)?.[1];
+    const fileId = sharedFileIdOf(downloadUrl);
     if (!fileId) return;
     const stat = effectFs.statSync(filePath);
     const category = ext === '.pdf' ? 'pdf'
