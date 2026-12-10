@@ -155,6 +155,14 @@ export interface ImageAsk {
 }
 
 export interface ImageModelFacts { name: string; apiModelId: string; providerType: string; behavesLike: string | null }
+export interface ImageModelRow extends ImageModelFacts { capabilities: string | null; providerId: string; baseUrl: string | null }
+
+/** The one reader of a picture model's row and its provider's connection. */
+export function imageModelRow(modelId: string): ImageModelRow | undefined {
+  return getDb().prepare(`SELECT m.name, m.api_model_id AS apiModelId, m.capabilities, p.id AS providerId, p.type AS providerType,
+    p.base_url AS baseUrl, p.behaves_like AS behavesLike FROM models m JOIN providers p ON p.id = m.provider_id WHERE m.id = ?`)
+    .get(modelId) as ImageModelRow | undefined;
+}
 
 export function imageShapeOf(p: { type: string; behavesLike: string | null }): ImageShape {
   return speaksGeminiApi(p) ? 'gemini' : 'chat-completions';

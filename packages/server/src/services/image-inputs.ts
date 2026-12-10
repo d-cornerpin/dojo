@@ -33,7 +33,8 @@ function inputFile(raw: unknown): Read<{ file: InputFile }> {
   return { ok: true, file: { path: at, mimeType, sizeBytes } };
 }
 
-export function resolveImageInputs(args: Record<string, unknown>): Read<Pick<ImageAsk, 'pictures' | 'videos' | 'mask' | 'youtube'>> {
+/** The tool's arguments as one ask, or the one sentence that says which file or link it cannot use. */
+export function readImageAsk(args: Record<string, unknown>): Read<{ ask: ImageAsk }> {
   if (args.inputs !== undefined && !Array.isArray(args.inputs)) {
     return { ok: false, error: 'inputs must be a list of file paths, like ["/Users/you/Pictures/a.png"].' };
   }
@@ -56,20 +57,9 @@ export function resolveImageInputs(args: Record<string, unknown>): Read<Pick<Ima
     if (read.file.mimeType !== 'image/png') return { ok: false, error: 'The mask must be a PNG file.' };
     mask = read.file;
   }
-  return {
-    ok: true,
-    pictures: files.filter((f) => f.mimeType.startsWith('image/')),
-    videos: files.filter((f) => f.mimeType.startsWith('video/')),
-    mask,
-    youtube,
-  };
-}
-
-export function readImageAsk(args: Record<string, unknown>): Read<{ ask: ImageAsk }> {
-  const inputs = resolveImageInputs(args);
-  if (!inputs.ok) return inputs;
-  const { pictures, videos, mask, youtube } = inputs;
-  const workingFrom = pictures.length + videos.length > 0 || youtube !== null;
+  const pictures = files.filter((f) => f.mimeType.startsWith('image/'));
+  const videos = files.filter((f) => f.mimeType.startsWith('video/'));
+  const workingFrom = files.length > 0 || youtube !== null;
   const task = text(args.task) ?? 'make';
   return { ok: true, ask: {
     format: text(args.format) ?? 'png',

@@ -7,14 +7,13 @@ import * as effectFs from '../agent/effects/fs.js';
 import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
 import { createLogger } from '../logger.js';
-import { getDb } from '../db/connection.js';
 import { getProviderCredential } from '../config/loader.js';
 import { imagePixelDimensions } from '../memory/budget.js';
 import { openAgentCall, STOPPED_BY_USER, type AgentCallSlot } from '../agent/abortable-call.js';
 import { MIME_BY_EXT } from '../agent/tools/util.js';
 import { homeDir } from '../home.js';
 import { openAiCompatibleUrl } from './openai-compatible-url.js';
-import { imageShapeOf, type ImageAsk } from './generation-params.js';
+import { imageModelRow, imageShapeOf, type ImageAsk } from './generation-params.js';
 import { dialGemini } from './image-gemini.js';
 
 const logger = createLogger('image-gen');
@@ -63,16 +62,6 @@ export interface ShapeCall { baseUrl: string | null; apiModelId: string; key: st
 /** What a shape sent back: every part under its own label, its words, its usage, and its reason when it made nothing. */
 export interface ShapeAnswer { parts: Array<{ mimeType: string; bytes: Buffer }>; words: string; usage: Usage; declined: string | null }
 export interface ShapeFailure { failure: string }
-
-interface ModelRow {
-  id: string;
-  api_model_id: string;
-  capabilities: string | null;
-  provider_id: string;
-  provider_type: string;
-  provider_base_url: string | null;
-  provider_behaves_like: string | null;
-}
 
 const PLAIN_ASK: ImageAsk = {
   format: 'png', transparent: false, size: null, aspectRatio: null, task: 'make', webSearch: false, pictures: [], videos: [], mask: null, youtube: null,
@@ -150,15 +139,7 @@ export async function generateImage(req: GenerateImageRequest): Promise<Generate
 async function dialImage(req: GenerateImageRequest, slot: AgentCallSlot): Promise<GenerateImageResult> {
   ensureGeneratedImagesDir();
 
-  const db = getDb();
-  const row = db.prepare(`
-    SELECT m.id, m.api_model_id, m.capabilities, p.id AS provider_id, p.type AS provider_type,
-           p.base_url AS provider_base_url, p.behaves_like AS provider_behaves_like
-    FROM models m
-    JOIN providers p ON p.id = m.provider_id
-    WHERE m.id = ?
-  `).get(req.modelId) as ModelRow | undefined;
-
+  const row = imageModelRow(req.modelId);
   if (!row) {
     return { ok: false, error: `Model not found: ${req.modelId}`, code: 'MODEL_NOT_FOUND' };
   }
@@ -166,32 +147,32 @@ async function dialImage(req: GenerateImageRequest, slot: AgentCallSlot): Promis
   if (!capabilitiesInclude(row.capabilities, 'image_generation')) {
     return {
       ok: false,
-      error: `Model ${row.api_model_id} does not have image_generation capability. ` +
+      error: `Model ${row.apiModelId} does not have image_generation capability. ` +
              `Pick a different model in Settings → Models → Image Generation Model, or refresh capabilities on this row.`,
       code: 'CAPABILITY_MISSING',
     };
   }
 
-  const credential = getProviderCredential(row.provider_id);
+  const credential = getProviderCredential(row.providerId);
   if (!credential) {
     return {
       ok: false,
-      error: `No API credential configured for provider ${row.provider_id}`,
+      error: `No API credential configured for provider ${row.providerId}`,
       code: 'NO_CREDENTIAL',
     };
   }
 
   const ask = req.ask ?? PLAIN_ASK;
   const svgCut = ask.format === 'svg' && (ask.size === '4K' || ask.size === '8K');   // SVG is made at 2K at most
-  const shape = imageShapeOf({ type: row.provider_type, behavesLike: row.provider_behaves_like });
+  const shape = imageShapeOf({ type: row.providerType, behavesLike: row.behavesLike });
   const call: ShapeCall = {
-    baseUrl: row.provider_base_url, apiModelId: row.api_model_id, key: credential, prompt: req.prompt,
+    baseUrl: row.baseUrl, apiModelId: row.apiModelId, key: credential, prompt: req.prompt,
     ask: svgCut ? { ...ask, size: '2K' } : ask,
     // The stop and the 10-minute ceiling on one signal, over every upload, wait and body read of the call.
     signal: AbortSignal.any([slot.signal, AbortSignal.timeout(IMAGE_GEN_TIMEOUT_MS)]),
   };
   logger.info('Generating image', {
-    modelId: req.modelId, apiModelId: row.api_model_id, shape, task: ask.task, format: ask.format,
+    modelId: req.modelId, apiModelId: row.apiModelId, shape, task: ask.task, format: ask.format,
     inputs: ask.pictures.length + ask.videos.length, aspectRatio: ask.aspectRatio ?? '(unset)',
   });
 

@@ -105,6 +105,7 @@ vi.mock('../../../services/generation-params.js', () => ({
   validateCanonicalParams: () => ({ ok: true, normalized: {} }),
   VIDEO_CANONICAL_PARAMS: [],
   imageAskProblem: () => null,
+  imageModelRow: () => undefined,
 }));
 vi.mock('../../../services/voice-catalog.js', () => ({
   getModelVoiceCatalog: () => null,

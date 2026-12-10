@@ -26,7 +26,7 @@ import { getEffectiveMusicGenModel } from '../../../services/music-gen-model.js'
 import { getEffectiveTranscriptionModel } from '../../../services/transcription-model.js';
 import { getEffectiveVideoGenModel } from '../../../services/video-gen-model.js';
 import { standInSentence } from '../../../services/capability-model.js';
-import { getModelGenerationParams, defaultVideoSpecFor, validateCanonicalParams, VIDEO_CANONICAL_PARAMS, imageAskProblem, type ImageModelFacts } from '../../../services/generation-params.js';
+import { getModelGenerationParams, defaultVideoSpecFor, validateCanonicalParams, VIDEO_CANONICAL_PARAMS, imageAskProblem, imageModelRow } from '../../../services/generation-params.js';
 import { readImageAsk } from '../../../services/image-inputs.js';
 import { getModelVoiceCatalog, defaultVoiceCatalogFor, isKnownVoice, formatVoiceCatalog } from '../../../services/voice-catalog.js';
 import { deliverMedia, iMessageAddressOf } from '../../../services/media-delivery.js';
@@ -83,10 +83,8 @@ const handlers = {
     }
 
     // The model that will run, stand-in included; a model with no row is read as the careful default.
-    const model = db.prepare(`SELECT m.name, m.api_model_id AS apiModelId, p.type AS providerType, p.behaves_like AS behavesLike
-      FROM models m JOIN providers p ON p.id = m.provider_id WHERE m.id = ?`).get(modelChoice.modelId) as ImageModelFacts | undefined;
-    const cannot = imageAskProblem(read.ask,
-      model ?? { name: modelChoice.modelId, apiModelId: '', providerType: '', behavesLike: null }, userWords(currentAddress(agentId)));
+    const cannot = imageAskProblem(read.ask, imageModelRow(modelChoice.modelId)
+      ?? { name: modelChoice.modelId, apiModelId: '', providerType: '', behavesLike: null }, userWords(currentAddress(agentId)));
     if (cannot) return { content: cannot, isError: true };
 
     const overLimit = limitRefusal(agentId, 'picture', modelChoice.modelId);

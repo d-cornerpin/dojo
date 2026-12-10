@@ -55,8 +55,8 @@ beforeEach(() => {
   mockDb.current = new Database(':memory:');
   mockDb.current.exec(`CREATE TABLE agents (id TEXT PRIMARY KEY, status TEXT, model_id TEXT);
     INSERT INTO agents VALUES ('a1', 'idle', NULL);
-    CREATE TABLE models (id TEXT PRIMARY KEY, name TEXT, api_model_id TEXT, provider_id TEXT);
-    CREATE TABLE providers (id TEXT PRIMARY KEY, type TEXT, behaves_like TEXT);`);
+    CREATE TABLE models (id TEXT PRIMARY KEY, name TEXT, api_model_id TEXT, provider_id TEXT, capabilities TEXT);
+    CREATE TABLE providers (id TEXT PRIMARY KEY, type TEXT, behaves_like TEXT, base_url TEXT);`);
   vi.mocked(tellAgentAndWake).mockClear();
   statusWrites.mockClear();
   frames.mockClear();
