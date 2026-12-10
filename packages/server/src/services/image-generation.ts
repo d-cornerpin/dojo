@@ -55,8 +55,8 @@ export interface GenerateImageError {
 
 export type GenerateImageResult = GenerateImageSuccess | GenerateImageError;
 
-/** Token counts the provider reported for one call. */
-export interface Usage { inputTokens: number; outputTokens: number; textOutputTokens?: number; textOutputPerM?: number }
+/** Token counts the provider reported for one call, and its own billed figure when it sends one. */
+export interface Usage { inputTokens: number; outputTokens: number; textOutputTokens?: number; textOutputPerM?: number; costUsd?: number }
 /** One picture call on one provider shape, under the one stop-and-deadline signal. */
 export interface ShapeCall { baseUrl: string | null; apiModelId: string; key: string; prompt: string; ask: ImageAsk; signal: AbortSignal }
 /** What a shape sent back: every part under its own label, its words, its usage, and its reason when it made nothing. */
@@ -210,13 +210,14 @@ async function dialChatCompletions(c: ShapeCall): Promise<ShapeAnswer | ShapeFai
   if (!res.ok) return { failure: `Image provider returned HTTP ${res.status}: ${(await res.text().catch(() => '')).slice(0, 300)}` };
   const data = await res.json() as {
     choices?: Array<{ message?: { content?: string | null; images?: Array<{ image_url?: { url?: string } }> } }>;
-    usage?: { prompt_tokens?: number; completion_tokens?: number };
+    usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: unknown };
   };
   const message = data.choices?.[0]?.message;
   return {
     parts: (message?.images ?? []).map((i) => partOfUrl(i.image_url?.url ?? '')),
     words: message?.content ?? '',
-    usage: { inputTokens: data.usage?.prompt_tokens ?? 0, outputTokens: data.usage?.completion_tokens ?? 0 },
+    usage: { inputTokens: data.usage?.prompt_tokens ?? 0, outputTokens: data.usage?.completion_tokens ?? 0,
+      ...(typeof data.usage?.cost === 'number' ? { costUsd: data.usage.cost } : {}) },
     declined: null,
   };
 }
