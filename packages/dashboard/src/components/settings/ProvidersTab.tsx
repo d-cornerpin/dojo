@@ -263,7 +263,8 @@ const ProviderEditForm = ({ provider, onSaved, onCancel }: {
   const armsTheWatchdog = provider.type !== 'ollama' && provider.authType !== 'agent-sdk';
   // The dialect is only ambiguous behind an OpenAI-compatible URL, which is the whole reason
   // it is declarable here. Anthropic, OpenAI and Ollama each speak one known dialect.
-  const canDeclareDialect = provider.type === 'openai-compatible';
+  // Google's picture connection is its own API: changing that means deleting and re-adding it.
+  const canDeclareDialect = provider.type === 'openai-compatible' && provider.behavesLike !== 'gemini-api';
   // A provider with no base URL of its own (Anthropic direct) has nothing to point elsewhere.
   const hasEndpoint = provider.type !== 'anthropic' || provider.baseUrl !== null;
   // Ollama takes no key, and the Agent SDK signs in through the CLI rather than a stored one.
@@ -505,7 +506,7 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel }: {
   const [authType, setAuthType] = useState<'api_key' | 'oauth' | 'agent-sdk'>('api_key');
   const [credential, setCredential] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
-  // Only the manual choice carries one; every preset sends nothing and resolves it from its URL.
+  // The manual choice declares one and the Google preset declares gemini-api; the rest resolve it from their URL.
   const [behavesLike, setBehavesLike] = useState<string>('generic-openai-compatible');
   // The advanced patience pair: SECONDS in the UI, milliseconds on the wire; empty means
   // "declare nothing", which is what every provider does today.
@@ -526,6 +527,7 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel }: {
       case 'openai':      return { backendType: 'openai',             defaultBaseUrl: 'https://api.openai.com',      suggestedName: 'OpenAI' };
       case 'openrouter':  return { backendType: 'openai-compatible',  defaultBaseUrl: 'https://openrouter.ai/api',   suggestedName: 'OpenRouter' };
       case 'deepseek':    return { backendType: 'openai-compatible',  defaultBaseUrl: 'https://api.deepseek.com',    suggestedName: 'DeepSeek' };
+      case 'google-images': return { backendType: 'openai-compatible', defaultBaseUrl: 'https://generativelanguage.googleapis.com', suggestedName: 'Google (images)' };
       case 'ollama':      return { backendType: 'ollama',             defaultBaseUrl: 'http://localhost:11434',      suggestedName: 'Ollama' };
       case 'manual':      return { backendType: 'openai-compatible',  defaultBaseUrl: undefined,                     suggestedName: 'Local Model' };
       default:            return { backendType: 'anthropic',          defaultBaseUrl: undefined,                     suggestedName: 'Anthropic' };
@@ -537,7 +539,7 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel }: {
   useEffect(() => {
     setName((current) => {
       const isAutoFilled = current === '' ||
-        ['Anthropic', 'OpenAI', 'OpenRouter', 'DeepSeek', 'Ollama', 'Local Model'].includes(current);
+        ['Anthropic', 'OpenAI', 'OpenRouter', 'Google (images)', 'DeepSeek', 'Ollama', 'Local Model'].includes(current);
       return isAutoFilled ? presetConfig.suggestedName : current;
     });
   }, [preset, presetConfig.suggestedName]);
@@ -581,7 +583,7 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel }: {
       credential: isManual
         ? (credential.trim() || undefined)
         : preset === 'ollama' || authType === 'agent-sdk' ? undefined : credential,
-      ...(isManual ? { behavesLike } : {}),
+      ...(isManual ? { behavesLike } : preset === 'google-images' ? { behavesLike: 'gemini-api' } : {}),
       // Sent only when actually declared, so an undeclared pair never enters the create body.
       ...(first.ms === null ? {} : { firstChunkTimeoutMs: first.ms }),
       ...(idle.ms === null ? {} : { streamIdleTimeoutMs: idle.ms }),
@@ -601,7 +603,7 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel }: {
     const valResult = await api.validateProvider(id);
     if (valResult.ok && valResult.data.valid) {
       setStatus('valid');
-      onValidated?.(presetConfig.backendType !== 'ollama' && !isManual);   // tells a host at once whether a cloud provider now works
+      onValidated?.(presetConfig.backendType !== 'ollama' && !isManual && preset !== 'google-images');   // tells a host at once whether a cloud provider now works
       // Brief delay so the user sees the green badge before the form closes
       setTimeout(() => onAdded(), 800);
     } else {
@@ -633,6 +635,7 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel }: {
             <option value="anthropic">Anthropic</option>
             <option value="openai">OpenAI</option>
             <option value="openrouter">OpenRouter</option>
+            <option value="google-images">Google (images)</option>
             <option value="deepseek">DeepSeek</option>
             <option value="ollama">Ollama</option>
             <option value="manual">Manual OpenAI API</option>
@@ -763,6 +766,7 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel }: {
                 onChange={(e) => setCredential(e.target.value)}
                 placeholder={
                   preset === 'deepseek' ? 'sk-... (DeepSeek API key from platform.deepseek.com)' :
+                  preset === 'google-images' ? 'AIza... (Google AI Studio API key)' :
                   preset === 'openai' ? 'sk-...' :
                   authType === 'oauth' ? 'sk-ant-oat...' : 'sk-...'
                 }
@@ -817,6 +821,15 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel }: {
                   · No account?{' '}
                   <a href="https://openrouter.ai/sign-up" target="_blank" rel="noopener noreferrer" className="text-cp-teal hover:text-cp-teal/80 underline">
                     Sign up ↗
+                  </a>
+                </p>
+              )}
+              {preset === 'google-images' && (
+                <p className="text-[11px] text-ui/40 mt-1">
+                  Needs a paid key: billing must be on for the key's project. Used only to make pictures; in Models,
+                  search for banana or image.{' '}
+                  <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" className="text-cp-teal hover:text-cp-teal/80 underline">
+                    Get a key in Google AI Studio ↗
                   </a>
                 </p>
               )}

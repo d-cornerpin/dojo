@@ -3,6 +3,7 @@
 // missing or outside the model's allowed set; (2) tool to model: `buildWireBody()` translates the validated values
 // into the provider's body fields. Specs are seeded from the family registry on add and on boot backfill, stored in
 // models.generation_params and user-editable; a stored spec is never overwritten (it may hold user edits).
+// Image abilities are a code table instead: they depend on the connection as well as the model, and probes correct them.
 
 import type { GenerationParamSpec, GenerationParamField } from '@dojo/shared';
 import { getDb } from '../db/connection.js';
@@ -77,6 +78,63 @@ export function defaultVideoSpecFor(apiModelId: string): GenerationParamSpec {
   if (id.includes('seedance')) return structuredClone(SEEDANCE_VIDEO);
   if (id.includes('veo')) return structuredClone(VEO_VIDEO);
   return structuredClone(GENERIC_VIDEO);
+}
+
+// ── Image abilities: what a picture model can do on its connection ──
+
+export type ImageShape = 'gemini' | 'chat-completions';
+export type ImageTask = 'make' | 'upscale' | 'layers' | 'cut_out' | 'map';
+
+export interface ImageAbilities {
+  formats: Array<'png' | 'jpeg' | 'svg'>;
+  transparent: boolean;
+  sizes: string[];            // [] = the model's own size only
+  pictures: number;           // input pictures; 0 = none
+  pictureTypes: string[];     // MIME types taken as input pictures
+  videos: number;             // input video files; 0 = none
+  youtube: boolean;
+  mask: boolean;
+  search: boolean;
+  tasks: ImageTask[];         // [] = the model cannot be used on this connection at all
+  price?: { inputPerM: number; outputPerM: number };
+}
+
+const GEMINI_PICTURES = ['image/png', 'image/jpeg', 'image/webp', 'image/heic', 'image/heif'];
+const OPENAI_PICTURES = ['image/png', 'image/jpeg', 'image/webp'];
+
+// First match on the id wins; a row is keyed by a model family, never one exact id.
+const IMAGE_ROWS: Array<{ shape: ImageShape; family: RegExp; can: ImageAbilities }> = [
+  { shape: 'gemini', family: /nano-banana-3/, can: {
+    formats: ['png', 'jpeg', 'svg'], transparent: true, sizes: ['1K', '2K', '4K', '8K'], pictures: 14,
+    pictureTypes: GEMINI_PICTURES, videos: 10, youtube: true, mask: true, search: true,
+    tasks: ['make', 'upscale', 'layers', 'cut_out', 'map'], price: { inputPerM: 1.5, outputPerM: 30 } } },
+  { shape: 'chat-completions', family: /nano-banana-3/, can: {
+    formats: ['png'], transparent: false, sizes: ['1K', '2K', '4K'], pictures: 14, pictureTypes: OPENAI_PICTURES,
+    videos: 0, youtube: false, mask: false, search: false, tasks: ['make'] } },
+];
+
+// A careful default for a model with no row: every Gemini picture model takes at least 3 input pictures.
+const DEFAULT_ABILITIES: Record<ImageShape, ImageAbilities> = {
+  'gemini': { formats: ['png'], transparent: false, sizes: [], pictures: 3, pictureTypes: GEMINI_PICTURES,
+    videos: 0, youtube: false, mask: false, search: false, tasks: ['make'] },
+  'chat-completions': { formats: ['png'], transparent: false, sizes: [], pictures: 0, pictureTypes: OPENAI_PICTURES,
+    videos: 0, youtube: false, mask: false, search: false, tasks: ['make'] },
+};
+
+/** The model id without its catalog prefix (`google/`, `models/`). */
+const bareImageId = (apiModelId: string): string => apiModelId.replace(/^(models|google)\//, '').toLowerCase();
+
+function imageRow(shape: ImageShape, apiModelId: string): ImageAbilities | null {
+  const id = bareImageId(apiModelId);
+  return IMAGE_ROWS.find((r) => r.shape === shape && r.family.test(id))?.can ?? null;
+}
+
+export function imageAbilities(shape: ImageShape, apiModelId: string): ImageAbilities {
+  return imageRow(shape, apiModelId) ?? DEFAULT_ABILITIES[shape];
+}
+
+export function isImageModelId(apiModelId: string): boolean {
+  return /image|nano-banana/i.test(bareImageId(apiModelId));
 }
 
 // ── Validation (agent → tool boundary) ──

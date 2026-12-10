@@ -76,9 +76,15 @@ export const BEHAVES_LIKE_PROFILES = [
   'generic-openai-compatible',
   'deepseek-native',
   'openrouter-proxy',
+  'gemini-api',
 ] as const;
 
 export type BehavesLikeProfile = typeof BEHAVES_LIKE_PROFILES[number];
+
+/** Whether a provider speaks Google's Gemini API: declared by its row, never guessed from its URL. */
+export function speaksGeminiApi(p: { type: string; behavesLike: string | null }): boolean {
+  return p.type === 'openai-compatible' && p.behavesLike === 'gemini-api';
+}
 
 /** A stored declaration, or `null` when there is none / it names nothing this file ships. */
 function declaredProfile(value: string | null | undefined): BehavesLikeProfile | null {
@@ -118,6 +124,9 @@ function profileContract(
         systemPromptCacheMarker: 'explicit-ephemeral',
         apiRootIsBareHost: facts.apiRootIsBareHost,
       };
+    case 'gemini-api':
+      // Google's own picture API: no agent model runs here (its rows are picture-only).
+      return { ...BASE_CONTRACT, id: 'gemini-api' };
     case 'generic-openai-compatible':
       return {
         ...BASE_CONTRACT,
