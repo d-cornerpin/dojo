@@ -1,7 +1,7 @@
 // Image generation backend, called only by the `image_create` tool (`agent/tools/cat/media.ts`).
-// Request: OpenAI-compatible `/v1/chat/completions` with `modalities: ['image']` (what OpenRouter serves for image
-// models); the image comes back as a base64 data URL in `choices[0].message.images[].image_url.url`.
-// The decoded image is saved to ~/.dojo/uploads/generated/{uuid}.png; the caller gets the path plus cost and usage.
+// One door, two provider shapes: Google's own API (`image-gemini.ts`) for a connection declared as gemini-api, and
+// OpenAI-compatible `/v1/chat/completions` with `modalities: ['image']` (what OpenRouter serves) for every other.
+// Every returned part that truly is a picture or an SVG is saved under its own type in ~/.dojo/uploads/generated/.
 
 import * as effectFs from '../agent/effects/fs.js';
 import path from 'node:path';
@@ -11,9 +11,11 @@ import { getDb } from '../db/connection.js';
 import { getProviderCredential } from '../config/loader.js';
 import { imagePixelDimensions } from '../memory/budget.js';
 import { openAgentCall, STOPPED_BY_USER, type AgentCallSlot } from '../agent/abortable-call.js';
+import { MIME_BY_EXT } from '../agent/tools/util.js';
 import { homeDir } from '../home.js';
 import { openAiCompatibleUrl } from './openai-compatible-url.js';
-import type { ImageAsk } from './generation-params.js';
+import { imageShapeOf, type ImageAsk } from './generation-params.js';
+import { dialGemini } from './image-gemini.js';
 
 const logger = createLogger('image-gen');
 
@@ -29,27 +31,19 @@ export function ensureGeneratedImagesDir(): void {
 export interface GenerateImageRequest {
   modelId: string;     // dojo models.id (not api_model_id)
   prompt: string;      // full prompt text to send the model
-  aspectRatio?: string; // '1:1' | '16:9' | '9:16' | '4:3' | '3:4'; also appended to the prompt as prose
+  ask?: ImageAsk;      // what to make and from what; absent is a plain picture from the prompt alone
   // Whose stop cuts this call. Required: an optional agent id would be an un-abortable dial.
   agentId: string;
 }
 
+export interface GeneratedFile { filePath: string; mimeType: string; sizeBytes: number }
+
 export interface GenerateImageSuccess {
   ok: true;
-  filePath: string;    // absolute path, e.g. ~/.dojo/uploads/generated/<uuid>.png
-  filename: string;    // just the <uuid>.png part
-  mimeType: string;    // always 'image/png' for now
-  sizeBytes: number;
-  // Decoded pixel size (null when unparseable); the cost tracker prices megapixel-priced models from it.
-  width: number | null;
-  height: number | null;
-  apiModelId: string;  // which model actually served the request
-  providerId: string;
-  costUsd: number | null;
-  inputTokens: number;
-  outputTokens: number;
-  latencyMs: number;
-  notes: string[];     // any warnings surfaced to the caller
+  files: GeneratedFile[];  // in the order the provider sent them
+  usage: Usage;
+  megapixels: number;      // over every raster file; megapixel-priced models are charged by it
+  notes: string[];         // what the agent should know about the result
 }
 
 export interface GenerateImageError {
@@ -57,6 +51,7 @@ export interface GenerateImageError {
   error: string;
   // `STOPPED` is the user's own button, not a provider failure; every other code is something that went wrong.
   code: 'MODEL_NOT_FOUND' | 'NO_CREDENTIAL' | 'CAPABILITY_MISSING' | 'HTTP_ERROR' | 'NO_IMAGE_RETURNED' | 'DECODE_ERROR' | 'WRITE_ERROR' | 'TIMEOUT' | 'STOPPED' | 'UNKNOWN';
+  usage?: Usage;           // the provider answered and spent tokens, but nothing could be saved
 }
 
 export type GenerateImageResult = GenerateImageSuccess | GenerateImageError;
@@ -76,12 +71,12 @@ interface ModelRow {
   provider_id: string;
   provider_type: string;
   provider_base_url: string | null;
+  provider_behaves_like: string | null;
 }
 
-function resolveChatCompletionsEndpoint(baseUrl: string | null): string {
-  // The OpenRouter base is `https://openrouter.ai/api`; others may be `.../api/v1` or a bare root.
-  return openAiCompatibleUrl(baseUrl, 'chat/completions');
-}
+const PLAIN_ASK: ImageAsk = {
+  format: 'png', transparent: false, size: null, aspectRatio: null, task: 'make', webSearch: false, pictures: [], videos: [], mask: null, youtube: null,
+};
 
 // Parse "W:H" (e.g. "16:9") into a width/height ratio; null when unreadable, so callers skip the check
 // rather than raise a false mismatch.
@@ -104,21 +99,20 @@ function capabilitiesInclude(capsJson: string | null, capability: string): boole
   }
 }
 
-// A real picture starts with its format's signature; a link or other text decoded as base64 does not.
-function looksLikeImage(b: Buffer): boolean {
-  return (b.length >= 8 && b[0] === 0x89 && b.toString('latin1', 1, 4) === 'PNG')
-    || (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff)
-    || (b.length >= 6 && b.toString('latin1', 0, 4) === 'GIF8')
-    || (b.length >= 12 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP');
+// A raster picture is known by its format's signature; a link or other text decoded as base64 has none.
+function signatureOf(b: Buffer): string | null {
+  if (b.length >= 8 && b[0] === 0x89 && b.toString('latin1', 1, 4) === 'PNG') return 'image/png';
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b.toString('latin1', 0, 4) === 'GIF8') return 'image/gif';
+  if (b.length >= 12 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
+  return null;
 }
 
-// Decode a `data:image/png;base64,...` URL (or plain base64) into picture bytes; null when it is not a picture.
-function decodeImageUrl(url: string): { bytes: Buffer; mimeType: string } | null {
-  if (!url) return null;
-  const match = url.startsWith('data:') ? url.match(/^data:([^;]+);base64,(.+)$/) : null;
-  if (url.startsWith('data:') && !match) return null;
-  const bytes = Buffer.from(match ? match[2] : url, 'base64');
-  return looksLikeImage(bytes) ? { bytes, mimeType: (match && match[1]) || 'image/png' } : null;
+/** The true type of a returned part: a raster picture by its bytes, an SVG by its label and its shape; else null. */
+function typeOf(part: { mimeType: string; bytes: Buffer }): string | null {
+  if (part.mimeType !== 'image/svg+xml') return signatureOf(part.bytes);
+  const text = part.bytes.toString('utf8').replace(/^\uFEFF?\s*/, '');
+  return /^<(svg|\?xml)/.test(text) && text.includes('</svg>') ? 'image/svg+xml' : null;
 }
 
 // Image models routinely take several minutes (OpenRouter under load). Generation runs as a background job and
@@ -154,13 +148,12 @@ export async function generateImage(req: GenerateImageRequest): Promise<Generate
 }
 
 async function dialImage(req: GenerateImageRequest, slot: AgentCallSlot): Promise<GenerateImageResult> {
-  const startTime = Date.now();
   ensureGeneratedImagesDir();
 
   const db = getDb();
   const row = db.prepare(`
-    SELECT m.id, m.api_model_id, m.capabilities,
-           p.id AS provider_id, p.type AS provider_type, p.base_url AS provider_base_url
+    SELECT m.id, m.api_model_id, m.capabilities, p.id AS provider_id, p.type AS provider_type,
+           p.base_url AS provider_base_url, p.behaves_like AS provider_behaves_like
     FROM models m
     JOIN providers p ON p.id = m.provider_id
     WHERE m.id = ?
@@ -188,62 +181,27 @@ async function dialImage(req: GenerateImageRequest, slot: AgentCallSlot): Promis
     };
   }
 
-  // Send the requested aspect ratio on every channel, since none is universal: `image_config.aspect_ratio` on the
-  // body (Gemini-class models honor it) and prose appended to the prompt. Flux-class models honor neither, which
-  // is why the dimension check below measures the delivered image.
-  const fullPrompt = req.aspectRatio
-    ? `${req.prompt}\n\nAspect ratio: ${req.aspectRatio}`
-    : req.prompt;
-
-  const endpoint = resolveChatCompletionsEndpoint(row.provider_base_url);
-  // `modalities: ['image']`, not ['image', 'text']: pure image models (FLUX) return 404 if text is requested;
-  // models that can also emit text (Gemini) still do.
-  const requestBody: {
-    model: string;
-    messages: Array<{ role: 'user'; content: string }>;
-    modalities: string[];
-    image_config?: { aspect_ratio: string };
-  } = {
-    model: row.api_model_id,
-    messages: [{ role: 'user', content: fullPrompt }],
-    modalities: ['image'],
+  const ask = req.ask ?? PLAIN_ASK;
+  const svgCut = ask.format === 'svg' && (ask.size === '4K' || ask.size === '8K');   // SVG is made at 2K at most
+  const shape = imageShapeOf({ type: row.provider_type, behavesLike: row.provider_behaves_like });
+  const call: ShapeCall = {
+    baseUrl: row.provider_base_url, apiModelId: row.api_model_id, key: credential, prompt: req.prompt,
+    ask: svgCut ? { ...ask, size: '2K' } : ask,
+    // The stop and the 10-minute ceiling on one signal, over every upload, wait and body read of the call.
+    signal: AbortSignal.any([slot.signal, AbortSignal.timeout(IMAGE_GEN_TIMEOUT_MS)]),
   };
-  // Structured passthrough, sent only when a ratio was requested: models that support it clamp to their nearest
-  // ratio, others ignore the field.
-  if (req.aspectRatio) {
-    requestBody.image_config = { aspect_ratio: req.aspectRatio };
-  }
-
   logger.info('Generating image', {
-    modelId: req.modelId,
-    apiModelId: row.api_model_id,
-    providerId: row.provider_id,
-    endpoint,
-    promptLength: fullPrompt.length,
-    aspectRatio: req.aspectRatio ?? '(unset)',
+    modelId: req.modelId, apiModelId: row.api_model_id, shape, task: ask.task, format: ask.format,
+    inputs: ask.pictures.length + ask.videos.length, aspectRatio: ask.aspectRatio ?? '(unset)',
   });
 
-  // OpenRouter attribution headers; other providers ignore the extras.
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    'Authorization': `Bearer ${credential}`,
-    'X-Title': 'Dojo Agent Platform - Image Generation',
-  };
-
-  let response: Response;
+  let answer: ShapeAnswer | ShapeFailure;
   try {
-    response = await fetch(endpoint, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(requestBody),
-      // The stop is composed with the 10-minute ceiling on one signal. `isTimeoutError` treats a bare `AbortError`
-      // as the deadline, so the stop is checked FIRST or the user's button would read as a timeout.
-      signal: AbortSignal.any([slot.signal, AbortSignal.timeout(IMAGE_GEN_TIMEOUT_MS)]),
-    });
+    answer = shape === 'gemini' ? await dialGemini(call) : await dialChatCompletions(call);
   } catch (err) {
-    if (slot.cutByStop()) {
-      return { ok: false, error: STOPPED_BY_USER, code: 'STOPPED' };
-    }
+    // `isTimeoutError` reads a bare `AbortError` as the deadline, so the stop is checked FIRST or the user's
+    // button would read as a timeout.
+    if (slot.cutByStop()) return { ok: false, error: STOPPED_BY_USER, code: 'STOPPED' };
     if (isTimeoutError(err)) {
       return {
         ok: false,
@@ -251,155 +209,108 @@ async function dialImage(req: GenerateImageRequest, slot: AgentCallSlot): Promis
         code: 'TIMEOUT',
       };
     }
-    const msg = err instanceof Error ? err.message : String(err);
-    return { ok: false, error: `Image generation request failed: ${msg}`, code: 'HTTP_ERROR' };
+    return { ok: false, error: `Image generation request failed: ${err instanceof Error ? err.message : String(err)}`, code: 'HTTP_ERROR' };
   }
+  if ('failure' in answer) return { ok: false, error: answer.failure, code: 'HTTP_ERROR' };
 
-  if (!response.ok) {
-    const errText = await response.text().catch(() => '');
-    return {
-      ok: false,
-      error: `Image provider returned HTTP ${response.status}: ${errText.slice(0, 300)}`,
-      code: 'HTTP_ERROR',
-    };
-  }
-
-  let data: {
-    model?: string;
-    choices?: Array<{
-      message?: {
-        content?: string | null;
-        images?: Array<{
-          type?: string;
-          image_url?: { url?: string };
-        }>;
-      };
-    }>;
-    usage?: {
-      prompt_tokens?: number;
-      completion_tokens?: number;
-      cost?: number;
-    };
-  };
-  try {
-    data = await response.json() as typeof data;
-  } catch (err) {
-    // The composed signal covers the body read too: a stop landing mid-download surfaces here, checked first.
-    if (slot.cutByStop()) {
-      return { ok: false, error: STOPPED_BY_USER, code: 'STOPPED' };
-    }
-    // The same deadline governs the body read, so a slow provider trips here mid-stream: report it as a timeout.
-    if (isTimeoutError(err)) {
-      return {
-        ok: false,
-        error: `Image generation timed out after ${Math.round(IMAGE_GEN_TIMEOUT_MS / 60000)} minutes while receiving the image. The provider or model is slow or overloaded right now. Try again in a moment, switch the image model, or simplify the prompt.`,
-        code: 'TIMEOUT',
-      };
-    }
-    return {
-      ok: false,
-      error: `Failed to parse image provider response as JSON: ${err instanceof Error ? err.message : String(err)}`,
-      code: 'DECODE_ERROR',
-    };
-  }
-
-  const message = data.choices?.[0]?.message;
-  const imageEntry = message?.images?.[0];
-  const imageUrl = imageEntry?.image_url?.url;
-
-  if (!imageUrl) {
-    return {
-      ok: false,
-      error: `Provider returned no image in response (message content: ${message?.content ? message.content.slice(0, 120) : '(empty)'})`,
-      code: 'NO_IMAGE_RETURNED',
-    };
-  }
-
-  const decoded = decodeImageUrl(imageUrl);
-  if (!decoded) {
-    return {
-      ok: false,
-      error: 'The image provider sent back something that is not a picture the Dojo can save (it has to be a PNG, JPEG, GIF or WEBP picture), so nothing was saved. Try again, or pick a different image model.',
-      code: 'DECODE_ERROR',
-    };
-  }
-
-  // Always saved as .png (universally compatible), whatever the source MIME.
-  const filename = `${uuidv4()}.png`;
-  const filePath = path.join(GENERATED_IMAGES_DIR, filename);
-
-  try {
-    effectFs.writeFileSync(filePath, decoded.bytes);
-  } catch (err) {
-    return {
-      ok: false,
-      error: `Failed to write image to disk: ${err instanceof Error ? err.message : String(err)}`,
-      code: 'WRITE_ERROR',
-    };
-  }
-
-  const latencyMs = Date.now() - startTime;
-  const sizeBytes = decoded.bytes.length;
-  const notes: string[] = [];
-  const dimensions = imagePixelDimensions(decoded.bytes);
-
-  // Tell the caller when the source MIME wasn't PNG: it is saved as .png regardless.
-  if (decoded.mimeType !== 'image/png') {
-    notes.push(`Provider returned ${decoded.mimeType}; saved with .png extension for portability.`);
-  }
-
-  // Aspect-ratio honesty floor: when the delivered image's ratio materially differs from the one asked for, add a
-  // note so the agent can tell the user or retry. A 5% relative tolerance absorbs provider rounding; the
-  // standard ratios are much further apart than that.
-  if (req.aspectRatio && dimensions && dimensions.height > 0) {
-    const requestedRatio = parseAspectRatio(req.aspectRatio);
-    if (requestedRatio) {
-      const actualRatio = dimensions.width / dimensions.height;
-      const relDiff = Math.abs(actualRatio - requestedRatio) / requestedRatio;
-      if (relDiff > 0.05) {
-        notes.push(
-          `Requested aspect ratio ${req.aspectRatio} was not honored: the provider returned ` +
-          `${dimensions.width}x${dimensions.height}. This image model sizes to its own native ` +
-          `output and ignores ratio hints. Tell the person you are talking to, or retry with a model that accepts a size parameter.`,
-        );
-        logger.info('Image aspect ratio not honored by provider', {
-          modelId: req.modelId,
-          apiModelId: row.api_model_id,
-          requestedAspect: req.aspectRatio,
-          actualWidth: dimensions.width,
-          actualHeight: dimensions.height,
-          relDiff: Number(relDiff.toFixed(3)),
-        });
-      }
-    }
-  }
-
-  logger.info('Image generated successfully', {
-    modelId: req.modelId,
-    filePath,
-    sizeBytes,
-    width: dimensions?.width ?? null,
-    height: dimensions?.height ?? null,
-    latencyMs,
-    cost: data.usage?.cost ?? null,
-    promptTokens: data.usage?.prompt_tokens ?? 0,
-    completionTokens: data.usage?.completion_tokens ?? 0,
+  const result = saveOutputs(answer, ask, svgCut ? ['SVG is made at 2K at most, so it was made at 2K.'] : []);
+  logger.info('Image generation answered', {
+    modelId: req.modelId, ok: result.ok, files: result.ok ? result.files.length : 0, ...answer.usage,
   });
+  return result;
+}
 
-  return {
-    ok: true,
-    filePath,
-    filename,
-    mimeType: 'image/png',
-    sizeBytes,
-    width: dimensions?.width ?? null,
-    height: dimensions?.height ?? null,
-    apiModelId: row.api_model_id,
-    providerId: row.provider_id,
-    costUsd: typeof data.usage?.cost === 'number' ? data.usage.cost : null,
-    inputTokens: data.usage?.prompt_tokens ?? 0,
-    outputTokens: data.usage?.completion_tokens ?? 0,
-    latencyMs,
-    notes,
+/** The OpenAI-compatible chat call: the prompt and any input pictures in one user message; shape and size in image_config. */
+async function dialChatCompletions(c: ShapeCall): Promise<ShapeAnswer | ShapeFailure> {
+  const { ask } = c;
+  // The ratio goes on both channels, since none is universal: the body field (Gemini-class models honor it) and
+  // prose. Flux-class models honor neither, which is why the result's shape is measured.
+  const text = ask.aspectRatio ? `${c.prompt}\n\nAspect ratio: ${ask.aspectRatio}` : c.prompt;
+  const pictures = ask.pictures.map((p) => ({
+    type: 'image_url', image_url: { url: `data:${p.mimeType};base64,${effectFs.readFileSync(p.path).toString('base64')}` },
+  }));
+  const imageConfig = { ...(ask.aspectRatio ? { aspect_ratio: ask.aspectRatio } : {}), ...(ask.size ? { image_size: ask.size } : {}) };
+  const res = await fetch(openAiCompatibleUrl(c.baseUrl, 'chat/completions'), {
+    method: 'POST',
+    signal: c.signal,
+    // OpenRouter attribution header; other providers ignore it.
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${c.key}`, 'X-Title': 'Dojo Agent Platform - Image Generation' },
+    // `modalities: ['image']`, not ['image', 'text']: pure image models (FLUX) return 404 if text is requested.
+    body: JSON.stringify({
+      model: c.apiModelId,
+      messages: [{ role: 'user', content: pictures.length ? [{ type: 'text', text }, ...pictures] : text }],
+      modalities: ['image'],
+      ...(Object.keys(imageConfig).length ? { image_config: imageConfig } : {}),
+    }),
+  });
+  if (!res.ok) return { failure: `Image provider returned HTTP ${res.status}: ${(await res.text().catch(() => '')).slice(0, 300)}` };
+  const data = await res.json() as {
+    choices?: Array<{ message?: { content?: string | null; images?: Array<{ image_url?: { url?: string } }> } }>;
+    usage?: { prompt_tokens?: number; completion_tokens?: number };
   };
+  const message = data.choices?.[0]?.message;
+  return {
+    parts: (message?.images ?? []).map((i) => partOfUrl(i.image_url?.url ?? '')),
+    words: message?.content ?? '',
+    usage: { inputTokens: data.usage?.prompt_tokens ?? 0, outputTokens: data.usage?.completion_tokens ?? 0 },
+    declined: null,
+  };
+}
+
+/** A data URL or bare base64 as its bytes; a web link stays a link, so it is never saved as a picture. */
+function partOfUrl(url: string): { mimeType: string; bytes: Buffer } {
+  const data = url.match(/^data:([^;]+);base64,(.+)$/);
+  if (data) return { mimeType: data[1], bytes: Buffer.from(data[2], 'base64') };
+  return /^[a-z]+:/i.test(url) ? { mimeType: 'text/uri-list', bytes: Buffer.from(url) } : { mimeType: 'image/png', bytes: Buffer.from(url, 'base64') };
+}
+
+/** Saves every part that truly is a picture or an SVG, under its own type, and says what was not saved and why. */
+function saveOutputs(answer: ShapeAnswer, ask: ImageAsk, notes: string[]): GenerateImageResult {
+  const { usage, parts, words } = answer;
+  const id = uuidv4();
+  const files: GeneratedFile[] = [];
+  let megapixels = 0;
+  let first: { width: number; height: number } | null = null;
+  for (const [n, part] of parts.entries()) {
+    const mimeType = typeOf(part);
+    if (!mimeType) { notes.push(`One returned part (${part.mimeType}) was not a usable file and was not saved.`); continue; }
+    const filePath = path.join(GENERATED_IMAGES_DIR, `${id}-${n + 1}${Object.keys(MIME_BY_EXT).find((e) => MIME_BY_EXT[e] === mimeType)}`);
+    try {
+      effectFs.writeFileSync(filePath, part.bytes);
+    } catch (err) {
+      return { ok: false, error: `Failed to write image to disk: ${err instanceof Error ? err.message : String(err)}`, code: 'WRITE_ERROR', usage };
+    }
+    files.push({ filePath, mimeType, sizeBytes: part.bytes.length });
+    const size = mimeType === 'image/svg+xml' ? null : imagePixelDimensions(part.bytes);
+    if (size && size.height > 0) { megapixels += (size.width * size.height) / 1_000_000; first ??= size; }
+  }
+
+  if (files.length === 0) {
+    if (answer.declined) {
+      return { ok: false, error: `Google made no picture (its reason: ${answer.declined}).${words ? ` Its words: ${words.slice(0, 300)}` : ''}`, code: 'NO_IMAGE_RETURNED', usage };
+    }
+    const what = parts.length === 0 ? (words ? `words only: ${words.slice(0, 120)}` : 'nothing')
+      : parts[0].mimeType === 'text/uri-list' ? 'a link' : `a part labelled ${parts[0].mimeType}`;
+    return {
+      ok: false,
+      error: `The image provider sent back nothing the Dojo could save as a picture or SVG file (it sent ${what}), so nothing was saved. Try again, or pick a different image model.`,
+      code: parts.length ? 'DECODE_ERROR' : 'NO_IMAGE_RETURNED',
+      usage,
+    };
+  }
+
+  if (ask.format === 'svg' && !files.some((f) => f.mimeType === 'image/svg+xml')) {
+    notes.push('You asked for an SVG, but only the PNG preview came back, so no SVG file was made.');
+  }
+  // When the first picture's shape is more than 5% off the ratio that was sent, the agent is told (provider
+  // rounding stays inside 5%; the standard ratios are much further apart).
+  const asked = ask.aspectRatio ? parseAspectRatio(ask.aspectRatio) : null;
+  if (asked && first && Math.abs(first.width / first.height - asked) / asked > 0.05) {
+    notes.push(
+      `Requested aspect ratio ${ask.aspectRatio} was not honored: the provider returned ` +
+      `${first.width}x${first.height}. This image model sizes to its own native ` +
+      `output and ignores ratio hints. Tell the person you are talking to, or retry with a model that accepts a size parameter.`,
+    );
+  }
+  return { ok: true, files, usage, megapixels, notes };
 }

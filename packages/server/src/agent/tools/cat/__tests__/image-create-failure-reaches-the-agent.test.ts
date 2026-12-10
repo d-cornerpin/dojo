@@ -135,7 +135,7 @@ describe('image_create success: no engine-written words in the agent\'s voice (P
   const okImage = async () => {
     const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');
     const f = path.join(os.tmpdir(), `dojo-img-${Date.now()}.png`); fs.writeFileSync(f, 'png');
-    vi.mocked(generateImage).mockResolvedValueOnce({ ok: true, filePath: f, filename: 'x.png', sizeBytes: 3, latencyMs: 1, providerId: 'p', width: 1, height: 1, inputTokens: 0, outputTokens: 0 } as never);
+    vi.mocked(generateImage).mockResolvedValueOnce({ ok: true, files: [{ filePath: f, mimeType: 'image/png', sizeBytes: 3 }], usage: { inputTokens: 0, outputTokens: 0 }, megapixels: 0, notes: [] } as never);
   };
   it('posts the image with NO caption text and tells the agent where it went', async () => {
     await okImage();

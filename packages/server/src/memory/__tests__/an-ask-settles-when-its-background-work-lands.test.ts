@@ -233,7 +233,7 @@ const wireImageCalls = (): void => {
     return { toolCallId: tc.id, name: tc.name, content: out.content, isError: out.isError };
   });
 };
-const imageSuccess = { ok: true, filePath: '/tmp/none/heron.png', filename: 'heron.png', mimeType: 'image/png', sizeBytes: 2048, width: 64, height: 64, apiModelId: 'x', providerId: 'p', costUsd: null, inputTokens: 1, outputTokens: 1, latencyMs: 5 };
+const imageSuccess = { ok: true, files: [{ filePath: '/tmp/none/heron.png', mimeType: 'image/png', sizeBytes: 2048 }], usage: { inputTokens: 1, outputTokens: 1 }, megapixels: 0, notes: [] };
 /** Let the background job IIFEs run: each waits for the agent to be idle, then dials. */
 async function until(cond: () => boolean): Promise<void> {
   for (let i = 0; i < 80 && !cond(); i++) await new Promise((r) => setTimeout(r, 50));
