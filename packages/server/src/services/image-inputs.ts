@@ -4,7 +4,7 @@ import path from 'node:path';
 import * as effectFs from '../agent/effects/fs.js';
 import { canonicalizeAgentPath } from '../agent/path-resolve.js';
 import { MIME_BY_EXT } from '../agent/tools/util.js';
-import { PIXEL_SIZE, type ImageAsk } from './generation-params.js';
+import { PIXEL_SIZE, type ImageAsk } from './image-abilities.js';
 
 export interface InputFile { path: string; mimeType: string; sizeBytes: number }
 

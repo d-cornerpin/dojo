@@ -3,7 +3,7 @@
 import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import * as effectFs from '../agent/effects/fs.js';
-import { imageAbilities, isImageModelId } from './generation-params.js';
+import { imageAbilities, isImageModelId } from './image-abilities.js';
 import type { InputFile } from './image-inputs.js';
 import type { ShapeAnswer, ShapeCall, ShapeFailure } from './image-generation.js';
 

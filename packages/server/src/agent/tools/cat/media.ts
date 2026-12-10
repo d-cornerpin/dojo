@@ -26,7 +26,8 @@ import { getEffectiveMusicGenModel } from '../../../services/music-gen-model.js'
 import { getEffectiveTranscriptionModel } from '../../../services/transcription-model.js';
 import { getEffectiveVideoGenModel } from '../../../services/video-gen-model.js';
 import { standInSentence } from '../../../services/capability-model.js';
-import { getModelGenerationParams, defaultVideoSpecFor, validateCanonicalParams, VIDEO_CANONICAL_PARAMS, imageAskProblem, imageModelRow } from '../../../services/generation-params.js';
+import { getModelGenerationParams, defaultVideoSpecFor, validateCanonicalParams, VIDEO_CANONICAL_PARAMS } from '../../../services/generation-params.js';
+import { imageAskProblem, imageModelRow } from '../../../services/image-abilities.js';
 import { readImageAsk } from '../../../services/image-inputs.js';
 import { getModelVoiceCatalog, defaultVoiceCatalogFor, isKnownVoice, formatVoiceCatalog } from '../../../services/voice-catalog.js';
 import { deliverMedia, iMessageAddressOf } from '../../../services/media-delivery.js';
