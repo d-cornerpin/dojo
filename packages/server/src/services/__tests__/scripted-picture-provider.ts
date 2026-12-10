@@ -6,6 +6,7 @@ import path from 'node:path';
 import { vi } from 'vitest';
 import { readImageAsk } from '../image-inputs.js';
 import type { ShapeCall } from '../image-generation.js';
+import type { ImageAsk } from '../image-abilities.js';
 
 export const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 export const SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>');
@@ -48,11 +49,16 @@ export const googleAnswer = (parts: Part[], usage: object = { promptTokenCount: 
     usageMetadata: usage,
   });
 
-/** The Google call for these tool arguments, read the way the handler reads them. */
-export function googleCall(args: Record<string, unknown>): ShapeCall {
+/** The ask for these tool arguments, read the way the handler reads them; none is a plain picture from words. */
+export function askOf(args: Record<string, unknown> = {}): ImageAsk {
   const read = readImageAsk(args);
   if (!read.ok) throw new Error(read.error);
-  return { baseUrl: GOOGLE, apiModelId: 'gemini-nano-banana-3', key: 'test-key', prompt: String(args.description), ask: read.ask, signal: new AbortController().signal };
+  return read.ask;
+}
+
+/** The Google call for these tool arguments. */
+export function googleCall(args: Record<string, unknown>): ShapeCall {
+  return { baseUrl: GOOGLE, apiModelId: 'gemini-nano-banana-3', key: 'test-key', prompt: String(args.description), ask: askOf(args), signal: new AbortController().signal };
 }
 
 /** The generateContent body of the last request. */

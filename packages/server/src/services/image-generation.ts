@@ -31,7 +31,7 @@ export function ensureGeneratedImagesDir(): void {
 export interface GenerateImageRequest {
   modelId: string;     // dojo models.id (not api_model_id)
   prompt: string;      // full prompt text to send the model
-  ask?: ImageAsk;      // what to make and from what; absent is a plain picture from the prompt alone
+  ask: ImageAsk;       // what to make and from what
   // Whose stop cuts this call. Required: an optional agent id would be an un-abortable dial.
   agentId: string;
 }
@@ -63,10 +63,6 @@ export interface ShapeCall { baseUrl: string | null; apiModelId: string; key: st
 /** What a shape sent back: every part under its own label, its words, its usage, and its reason when it made nothing. */
 export interface ShapeAnswer { parts: Array<{ mimeType: string; bytes: Buffer }>; words: string; usage: Usage; declined: string | null }
 export interface ShapeFailure { failure: string }
-
-const PLAIN_ASK: ImageAsk = {
-  format: null, effort: 'normal', transparent: false, size: null, aspectRatio: null, task: 'make', webSearch: false, pictures: [], videos: [], mask: null, youtube: null,
-};
 
 // Parse "W:H" (e.g. "16:9") into a width/height ratio; null when unreadable, so callers skip the check
 // rather than raise a false mismatch.
@@ -152,7 +148,7 @@ async function dialImage(req: GenerateImageRequest, slot: AgentCallSlot): Promis
     };
   }
 
-  const ask = req.ask ?? PLAIN_ASK;
+  const { ask } = req;
   const svgCut = ask.format === 'svg' && (ask.size === '4K' || ask.size === '8K');   // SVG is made at 2K at most
   const shape = imageShapeOf({ type: row.providerType, behavesLike: row.behavesLike });
   const call: ShapeCall = {

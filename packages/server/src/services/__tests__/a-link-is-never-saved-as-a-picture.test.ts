@@ -27,6 +27,7 @@ vi.mock('../../agent/effects/fs.js', () => ({
 
 import { runMigrations } from '../../db/migrations.js';
 import { generateImage } from '../image-generation.js';
+import { askOf } from './scripted-picture-provider.js';
 
 const AGENT = 'a-link-picture-agent';
 const MODEL = 'model-media';
@@ -76,21 +77,21 @@ afterEach(() => {
 describe('a link is never saved as a picture', () => {
   it('a web link is not a picture', async () => {
     answerWith(() => imageAnswer('https://example.com/pic.png'));
-    const r = await generateImage({ agentId: AGENT, modelId: MODEL, prompt: 'a cat' });
+    const r = await generateImage({ agentId: AGENT, modelId: MODEL, prompt: 'a cat', ask: askOf() });
     expect(r.ok).toBe(false);
     expect(r.ok === false && r.code).toBe('DECODE_ERROR');
   });
 
   it('a real PNG is a picture', async () => {
     answerWith(() => imageAnswer('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='));
-    const r = await generateImage({ agentId: AGENT, modelId: MODEL, prompt: 'a cat' });
+    const r = await generateImage({ agentId: AGENT, modelId: MODEL, prompt: 'a cat', ask: askOf() });
     expect(r.ok).toBe(true);
   });
 
   it('a picture in a format the Dojo does not keep is refused in plain words', async () => {
     const bmp = Buffer.from('BM' + 'x'.repeat(40)).toString('base64');
     answerWith(() => imageAnswer(`data:image/bmp;base64,${bmp}`));
-    const r = await generateImage({ agentId: AGENT, modelId: MODEL, prompt: 'a cat' });
+    const r = await generateImage({ agentId: AGENT, modelId: MODEL, prompt: 'a cat', ask: askOf() });
     expect(r.ok).toBe(false);
     expect(r.ok === false && r.code).toBe('DECODE_ERROR');
     expect(r.ok === false && r.error).toBe('The image provider sent back nothing the Dojo could save as a picture or SVG file (it sent a part labelled image/bmp), so nothing was saved. Try again, or pick a different image model.');
