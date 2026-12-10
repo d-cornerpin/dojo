@@ -37,6 +37,7 @@ export interface RecordCostParams {
   // the character count.
   characterRate?: number;
   textOutputTokens?: number; textOutputPerM?: number;   // the part of outputTokens billed at this text rate (USD per 1M): a picture model's words and thinking
+  costUsd?: number;   // the provider's own billed figure for the call; when set it is recorded instead of the computed cost
   // Prompt-cache tokens (token-priced calls only), DISJOINT from inputTokens (the UNCACHED input): reads
   // bill at 0.1x the input rate, creation at 1.25x. Undefined (provider reports none) persists as NULL,
   // which a hit-ratio reader must not treat as a miss.
@@ -131,7 +132,7 @@ function getModelPricing(modelId: string): ModelPricing {
 const warnedUnknownPriceModels = new Set<string>();
 
 export function recordCost(params: RecordCostParams): void {
-  const { agentId, modelId, providerId, inputTokens, outputTokens, latencyMs, requestType, units, characterRate, textOutputTokens, textOutputPerM, cacheReadTokens, cacheCreationTokens, estimatedInputTokens, inputTokensEstimated, callPurpose, estimatorCharsPerToken } = params;
+  const { agentId, modelId, providerId, inputTokens, outputTokens, latencyMs, requestType, units, characterRate, textOutputTokens, textOutputPerM, cacheReadTokens, cacheCreationTokens, estimatedInputTokens, inputTokensEstimated, callPurpose, estimatorCharsPerToken, costUsd: billedUsd } = params;
 
   try {
     const pricing: ModelPricing = characterRate === undefined ? getModelPricing(modelId) : {
@@ -152,7 +153,9 @@ export function recordCost(params: RecordCostParams): void {
 
     let costUsd: number;
     let costMode: PricingUnit = 'token';
-    if (pricing.unit !== 'token' && unitCount !== null && pricing.costPerUnit !== null) {
+    if (billedUsd !== undefined) {
+      costUsd = billedUsd;
+    } else if (pricing.unit !== 'token' && unitCount !== null && pricing.costPerUnit !== null) {
       costUsd = unitCount * pricing.costPerUnit;
       costMode = pricing.unit;
     } else {
@@ -214,7 +217,7 @@ export function recordCost(params: RecordCostParams): void {
     // An unknown (NULL) price bills as $0, so warn once per model per process for a paid-type provider
     // (ollama/local are legitimately free); the per-model UI flag carries it in the dashboard.
     const paidProvider = pricing.providerType !== 'ollama' && pricing.providerType !== 'local';
-    if (pricing.priceUnknown && paidProvider && !warnedUnknownPriceModels.has(modelId)) {
+    if (pricing.priceUnknown && paidProvider && billedUsd === undefined && !warnedUnknownPriceModels.has(modelId)) {
       warnedUnknownPriceModels.add(modelId);
       logger.warn('Recorded cost for a paid-provider model with an unknown (NULL) price; the missing rate billed as $0 (set a rate in Settings → Models)', {
         agentId,
