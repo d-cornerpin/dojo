@@ -13,7 +13,7 @@ import { openAgentCall, STOPPED_BY_USER, type AgentCallSlot } from '../agent/abo
 import { MIME_BY_EXT } from '../agent/tools/util.js';
 import { homeDir } from '../home.js';
 import { openAiCompatibleUrl } from './openai-compatible-url.js';
-import { imageAbilities, imageModelRow, imageShapeOf, type ImageAsk } from './generation-params.js';
+import { imageAbilities, imageModelRow, imageShapeOf, type ImageAsk } from './image-abilities.js';
 import { dialGemini } from './image-gemini.js';
 
 const logger = createLogger('image-gen');

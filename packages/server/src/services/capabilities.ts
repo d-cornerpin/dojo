@@ -8,7 +8,7 @@ import { createLogger } from '../logger.js';
 import { getDb } from '../db/connection.js';
 import { getProviderCredential } from '../config/loader.js';
 import { speaksGeminiApi } from '../agent/model-contract.js';
-import { isImageModelId } from './generation-params.js';
+import { isImageModelId } from './image-abilities.js';
 
 const logger = createLogger('capabilities');
 

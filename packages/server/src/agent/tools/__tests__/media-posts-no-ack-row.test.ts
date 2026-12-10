@@ -104,9 +104,9 @@ vi.mock('../../../services/generation-params.js', () => ({
   defaultVideoSpecFor: () => ({}),
   validateCanonicalParams: () => ({ ok: true, normalized: {} }),
   VIDEO_CANONICAL_PARAMS: [],
-  imageAskProblem: () => null,
-  imageModelRow: () => undefined,
-  PIXEL_SIZE: /^(\d+)x(\d+)$/,
+}));
+vi.mock('../../../services/image-abilities.js', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()), imageAskProblem: () => null, imageModelRow: () => undefined,
 }));
 vi.mock('../../../services/voice-catalog.js', () => ({
   getModelVoiceCatalog: () => null,
