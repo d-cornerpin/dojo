@@ -1,6 +1,6 @@
 # image_create
 
-Makes and edits pictures with the image model the owner chose. Where that model can, it also makes layered vector SVGs, works from the pictures and videos you give it (a picture or screenshot into an SVG, a video or YouTube link into a picture or poster), upscales, splits pictures into layers, cuts out objects and makes maps.
+Makes pictures with the image model the owner chose. Where that model can, it also edits them, makes layered vector SVGs, works from the pictures and videos you give it (a picture or screenshot into an SVG, a video or YouTube link into a picture or poster), upscales, splits pictures into layers, cuts out objects and makes maps.
 
 For any SVG (an icon, a logo, a copy of a picture, screenshot or drawing) and for anything made from a picture or a video, call `image_create` with the file in `inputs` (or the link in `youtube_link`): where the image model takes it, it sees the file itself, even when your own model cannot. Writing SVG by hand or tracing is the fallback for when this model cannot do it (the call says so at once). For an exact copy, a user-interface screenshot or a dense layout, set `effort: "high"`.
 
