@@ -70,13 +70,16 @@ export function readImageAsk(args: Record<string, unknown>): Read<{ ask: ImageAs
   if (!inputs.ok) return inputs;
   const { pictures, videos, mask, youtube } = inputs;
   const workingFrom = pictures.length + videos.length > 0 || youtube !== null;
+  const task = text(args.task) ?? 'make';
   return { ok: true, ask: {
     format: text(args.format) ?? 'png',
     transparent: args.transparent === true,
-    size: text(args.size),
-    // Square only when drawing from words alone; with inputs the result keeps their shape unless one is asked.
-    aspectRatio: text(args.aspect_ratio) ?? (workingFrom ? null : '1:1'),
-    task: text(args.task) ?? 'make',
+    // A mask edit keeps the picture's own size.
+    size: mask ? null : text(args.size),
+    // Square only when drawing from words alone; with inputs the result keeps their shape unless one is asked,
+    // and work on given pictures (a mask edit, upscale, layers, cut_out, map) always keeps it.
+    aspectRatio: mask || task !== 'make' ? null : text(args.aspect_ratio) ?? (workingFrom ? null : '1:1'),
+    task,
     webSearch: args.web_search === true,
     pictures, videos, mask, youtube,
   } };
