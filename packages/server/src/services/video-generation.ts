@@ -12,6 +12,7 @@ import { createLogger } from '../logger.js';
 import { getDb } from '../db/connection.js';
 import { getProviderCredential } from '../config/loader.js';
 import { buildWireBody } from './generation-params.js';
+import { MIME_BY_EXT } from '../agent/tools/util.js';
 import { jobLineage } from './generation-jobs.js';
 import { openAgentCall, STOPPED_BY_USER, type AgentCallSlot } from '../agent/abortable-call.js';
 import { phasedTransferDeadline } from './transfer-deadline.js';
@@ -151,8 +152,7 @@ async function dialVideoSubmit(req: SubmitVideoRequest, slot: AgentCallSlot): Pr
     try {
       const refBytes = fs.readFileSync(req.refImagePath!);
       const ext = path.extname(req.refImagePath!).toLowerCase();
-      const refMime = ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg'
-        : ext === '.webp' ? 'image/webp' : 'image/png';
+      const refMime = MIME_BY_EXT[ext] ?? 'image/png';
       form.append('input_reference', new Blob([refBytes], { type: refMime }), `reference${ext || '.png'}`);
     } catch (err) {
       return { ok: false, error: `Failed to read reference image: ${err instanceof Error ? err.message : String(err)}`, code: 'HTTP_ERROR' };

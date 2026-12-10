@@ -8,6 +8,9 @@ Generate an image from a text description. **The engine owns the delivery; the w
 - **title** (string, optional): 2 to 6 plain words summarizing the subject — `coffee shop sunset`, `golden retriever puppy`, `fantasy castle at dusk`. It becomes the file name the user sees when they download the image, so pass it on every call. Omit it and the file falls back to a generic id, which is what the user then has to live with. Plain words only: no file extension, no quotes, no punctuation (anything else is stripped, and the name is cut at 50 characters).
 - **aspect_ratio** (string, optional): one of `1:1` (square), `16:9` (landscape), `9:16` (portrait / vertical), `4:3` (standard), `3:4` (portrait standard). Defaults to `1:1`.
 - **style_hint** (string, optional): a style override such as `photorealistic`, `illustration`, `watercolor`, `3D render`, `pixel art`, `line drawing`. It is appended to your description as an explicit style instruction. Omit it and the style comes from the description itself.
+- **inputs** (list of strings, optional): full paths of pictures or videos to work from: the Path line of an attachment, a file you were told a picture was saved at, any file on this Mac. Up to 14 pictures. Pictures: PNG, JPEG, WEBP, HEIC, HEIF. Videos: MP4, MOV, MPEG, WEBM, WMV, 3GP, FLV. No sound files.
+- **youtube_link** (string, optional): one public YouTube link to work from.
+- **mask** (string, optional): full path of a black-and-white PNG the same size as the one picture in `inputs`; white marks what to change. The result keeps the picture's own size and shape.
 
 ## HOW THE DELIVERY WORKS: the engine delivers the image, you speak in your own words
 

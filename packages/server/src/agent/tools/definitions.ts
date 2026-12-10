@@ -1753,7 +1753,13 @@ export const toolDefinitions: ToolDefinition[] = [
       { kind: 'fs_write', from: 'derived:the calling agent uploads directory', scope: { at: 'tree', template: '~/.dojo/uploads/<agentId>' } },
       { kind: 'fs_write', from: 'derived:the generated-images directory the provider bytes land in', scope: { at: 'tree', template: '~/.dojo/uploads/generated' } },
       { kind: 'fs_read', from: 'derived:the generated image read back for the delivery copy', scope: { at: 'tree', template: '~/.dojo/uploads/generated' } },
+      // Input files go to the picture provider, so each is asked as a share (the secret files never leave).
+      { kind: 'fs_read', from: 'args.inputs[]', leaves: true },
+      { kind: 'fs_read', from: 'args.mask', leaves: true },
     ],
+    nonEffects: {
+      youtube_link: 'a public link handed to Google to fetch; the platform makes no request to it',
+    },
     input_schema: {
       type: 'object',
       properties: {
@@ -1773,6 +1779,19 @@ export const toolDefinitions: ToolDefinition[] = [
         style_hint: {
           type: 'string',
           description: 'Optional style override like "photorealistic", "illustration", "watercolor", "3D render", "pixel art", "line drawing". If omitted, the image model picks the best style for the description.',
+        },
+        inputs: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Files to work from, as full paths: pictures or videos (the Path line of an attachment, a picture you made earlier, any file on this Mac). To change a picture, put it here and describe the change. Up to 14 pictures.',
+        },
+        youtube_link: {
+          type: 'string',
+          description: 'A public YouTube video link to work from.',
+        },
+        mask: {
+          type: 'string',
+          description: 'Full path of a black-and-white PNG the same size as the one picture in inputs. White marks the area to change; the rest stays as it is. The result keeps the picture\'s own size and shape.',
         },
       },
       required: ['description'],

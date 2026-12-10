@@ -210,8 +210,8 @@ describe('the seventeen rows, one clause each', () => {
 
 describe('what the loop does NOT gate', () => {
   it('a path the platform picks mints no file gate; a path the caller names does', () => {
-    // `image_create` writes into the calling agent's uploads directory, a path no argument names.
-    for (const name of ['image_create', 'work_update', 'vault_remember']) {
+    // `tts_create` writes into the calling agent's uploads directory, a path no argument names.
+    for (const name of ['tts_create', 'work_update', 'vault_remember']) {
       const gates = rowsFor(name, { path: '/tmp/x', url: 'https://example.com', command: 'ls', argv: ['ls'], script: 'ls' });
       expect(gates.every((g) => g.row === '17'), `${name}'s only gate is the category grant`).toBe(true);
     }

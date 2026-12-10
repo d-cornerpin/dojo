@@ -79,26 +79,30 @@ export function toDashboardPath(downloadUrl: string): string {
   return downloadUrl.replace(/^https?:\/\/[^/]+/, '');
 }
 
+/** File extension to MIME type. Where several extensions share a type, the first listed is the one to write. */
+export const MIME_BY_EXT: Readonly<Record<string, string>> = {
+  '.txt': 'text/plain', '.md': 'text/markdown', '.json': 'application/json',
+  '.csv': 'text/csv', '.html': 'text/html', '.xml': 'application/xml',
+  '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp',
+  '.heic': 'image/heic', '.heif': 'image/heif',
+  '.svg': 'image/svg+xml', '.zip': 'application/zip',
+  '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.mpeg': 'video/mpeg', '.mpg': 'video/mpeg',
+  '.wmv': 'video/x-ms-wmv', '.3gp': 'video/3gpp', '.flv': 'video/x-flv',
+  '.mp3': 'audio/mpeg', '.wav': 'audio/wav',
+  '.doc': 'application/msword',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.xls': 'application/vnd.ms-excel',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+};
+
 /** Register a file for sharing and return its full download URL. The engine, outside a tool call, passes the size. */
 export function registerSharedFile(agentId: string, filePath: string, size?: number): string | null {
   try {
     const fileId = uuidv4();
     const filename = path.basename(filePath);
-    const ext = path.extname(filename).toLowerCase();
-    const mimeMap: Record<string, string> = {
-      '.txt': 'text/plain', '.md': 'text/markdown', '.json': 'application/json',
-      '.csv': 'text/csv', '.html': 'text/html', '.xml': 'application/xml',
-      '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg',
-      '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp',
-      '.svg': 'image/svg+xml', '.zip': 'application/zip',
-      '.mp4': 'video/mp4', '.mp3': 'audio/mpeg', '.wav': 'audio/wav',
-      '.doc': 'application/msword',
-      '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      '.xls': 'application/vnd.ms-excel',
-      '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-    };
-    const mimeType = mimeMap[ext] ?? 'application/octet-stream';
+    const mimeType = MIME_BY_EXT[path.extname(filename).toLowerCase()] ?? 'application/octet-stream';
     const bytes = size ?? effectFs.statSync(filePath).size;
     const db = getDb();
     db.prepare(`
