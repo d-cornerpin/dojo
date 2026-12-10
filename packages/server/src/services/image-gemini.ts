@@ -26,11 +26,9 @@ export async function googleProblem(res: Response, key: string): Promise<string>
       ? 'Google did not accept the API key saved for this connection. Copy the key again from Google AI Studio into Settings → Providers.'
       : res.status === 403
         ? 'Google refused this key (permission denied). The Gemini API may not be turned on for the key\'s project in Google AI Studio.'
-        : res.status === 429 && /limit: 0|free|billing/i.test(body)
-          ? 'This Google key is on the free tier, and this model needs a paid key. Turn on billing for the key\'s project in Google AI Studio, then try again.'
-          : res.status === 429
-            ? 'Google says too many requests right now. Try again in a minute.'
-            : `Google answered HTTP ${res.status}: ${message.slice(0, 300)}`;
+        : res.status === 429
+          ? `Google refused for quota or billing (a rate or quota limit reached, prepaid credit used up, or billing not set up for the key's project); its words: "${message.slice(0, 500).trim()}". Check billing in Google AI Studio, or try again later.`
+          : `Google answered HTTP ${res.status}: ${message.slice(0, 300)}`;
   return key ? text.split(key).join('[key]') : text;
 }
 
@@ -63,8 +61,6 @@ export async function listGoogleImageModels(baseUrl: string | null, key: string)
         inputCostPerM: price?.inputPerM ?? null,
         outputCostPerM: price?.outputPerM ?? null,
         priceAvailable: price !== undefined,
-        // An unpriced row proposes token pricing in the Add modal (Google bills tokens), not megapixels.
-        outputModalities: price ? ['image'] : [],
       };
     });
 }
@@ -73,7 +69,7 @@ export async function listGoogleImageModels(baseUrl: string | null, key: string)
 // request); a bigger picture and every video go up through the Files API.
 const INLINE_BUDGET_BYTES = 70 * 1024 * 1024;
 
-// Layers, cut-outs and maps are asked in words with the documented settings: one entry each, so a probe corrects one.
+// Layers, cut-outs and maps are asked in words with the documented settings, one entry each.
 const TASK_PROMPTS: Record<string, { words: (d: string) => string; background: 'TRANSPARENT' | null }> = {
   layers: { words: (d) => `Split this picture into separate full-size layers, each its own PNG with a transparent background: first the background with the objects removed and filled in, then one layer for each object in front. ${d}`, background: 'TRANSPARENT' },
   cut_out: { words: (d) => `Cut each of these objects out of the picture as its own PNG on a transparent background: ${d}`, background: 'TRANSPARENT' },

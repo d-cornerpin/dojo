@@ -60,7 +60,8 @@ describe('a Google picture connection lists only its picture models, with prices
     expect(rows.map((r) => [r.apiModelId, r.name])).toEqual([['gemini-nano-banana-3', 'Nano Banana 3'],
       ['gemini-9-flash-image', 'Gemini 9 Flash Image'], ['gemini-nano-banana-2.1', 'Nano Banana 2.1']]);
     expect(rows[0]).toMatchObject({ name: 'Nano Banana 3', inputCostPerM: 1.5, outputCostPerM: 30, priceAvailable: true, contextWindow: 131_072 });
-    expect(rows[1]).toMatchObject({ inputCostPerM: null, outputCostPerM: null, priceAvailable: false, outputModalities: [] });
+    expect(rows[1]).toMatchObject({ inputCostPerM: null, outputCostPerM: null, priceAvailable: false });
+    expect(rows[1].outputModalities, 'no image modality, so the Add modal proposes a token price').toBeUndefined();
     expect(calls[0].url).toBe('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000');
     expect(calls[0].headers['x-goog-api-key']).toBe('AIza-k');
   });
