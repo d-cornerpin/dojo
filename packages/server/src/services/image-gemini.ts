@@ -16,37 +16,38 @@ export function geminiRoot(baseUrl: string | null): string {
 
 const keyHeader = (key: string): Record<string, string> => ({ 'x-goog-api-key': key });
 
-/** The one reader of a Google error, in plain words. */
-export function googleProblem(status: number, body: string, key: string): string {
+/** The one reader of a Google error answer, in plain words, with the key taken out. */
+export async function googleProblem(res: Response, key: string): Promise<string> {
+  const body = await res.text().catch(() => '');
   let message = body;
   try { message = (JSON.parse(body) as { error?: { message?: string } }).error?.message ?? body; } catch { /* not JSON */ }
   const text =
-    status === 400 && /API_KEY_INVALID|API key not valid/i.test(body)
+    res.status === 400 && /API_KEY_INVALID|API key not valid/i.test(body)
       ? 'Google did not accept the API key saved for this connection. Copy the key again from Google AI Studio into Settings → Providers.'
-      : status === 403
+      : res.status === 403
         ? 'Google refused this key (permission denied). The Gemini API may not be turned on for the key\'s project in Google AI Studio.'
-        : status === 429 && /limit: 0|free|billing/i.test(body)
+        : res.status === 429 && /limit: 0|free|billing/i.test(body)
           ? 'This Google key is on the free tier, and this model needs a paid key. Turn on billing for the key\'s project in Google AI Studio, then try again.'
-          : status === 429
+          : res.status === 429
             ? 'Google says too many requests right now. Try again in a minute.'
-            : `Google answered HTTP ${status}: ${message.slice(0, 300)}`;
+            : `Google answered HTTP ${res.status}: ${message.slice(0, 300)}`;
   return key ? text.split(key).join('[key]') : text;
 }
 
-/** Null when Google accepts the key; else what it said. A list call is free. */
+// The model list, a free call: it checks a key and browses the catalog.
+const googleModels = (baseUrl: string | null, key: string, pageSize: number) =>
+  fetch(`${geminiRoot(baseUrl)}/v1beta/models?pageSize=${pageSize}`, { headers: keyHeader(key), signal: AbortSignal.timeout(15_000) });
+
+/** Null when Google accepts the key; else what it said. */
 export async function checkGoogleKey(baseUrl: string | null, key: string): Promise<string | null> {
-  const res = await fetch(`${geminiRoot(baseUrl)}/v1beta/models?pageSize=1`, {
-    headers: keyHeader(key), signal: AbortSignal.timeout(15_000),
-  });
-  return res.ok ? null : googleProblem(res.status, await res.text().catch(() => ''), key);
+  const res = await googleModels(baseUrl, key, 1);
+  return res.ok ? null : googleProblem(res, key);
 }
 
 /** Google's picture models, in the browse shape, priced from the abilities table where it knows them. */
 export async function listGoogleImageModels(baseUrl: string | null, key: string) {
-  const res = await fetch(`${geminiRoot(baseUrl)}/v1beta/models?pageSize=1000`, {
-    headers: keyHeader(key), signal: AbortSignal.timeout(15_000),
-  });
-  if (!res.ok) throw new Error(googleProblem(res.status, await res.text().catch(() => ''), key));
+  const res = await googleModels(baseUrl, key, 1000);
+  if (!res.ok) throw new Error(await googleProblem(res, key));
   type GoogleModel = { name: string; displayName?: string; inputTokenLimit?: number; outputTokenLimit?: number; supportedGenerationMethods?: string[] };
   const { models = [] } = await res.json() as { models?: GoogleModel[] };
   return models
@@ -131,7 +132,7 @@ type GoogleFile = { name: string; uri: string; state: string };
 async function uploadToGoogle(file: InputFile, c: ShapeCall): Promise<string> {
   const root = geminiRoot(c.baseUrl);
   const name = path.basename(file.path);
-  const refused = async (res: Response) => new Error(googleProblem(res.status, await res.text().catch(() => ''), c.key));
+  const refused = async (res: Response) => new Error(await googleProblem(res, c.key));
   const start = await fetch(`${root}/upload/v1beta/files`, {
     method: 'POST', signal: c.signal, body: JSON.stringify({ file: { display_name: name } }),
     headers: { ...keyHeader(c.key), 'Content-Type': 'application/json', 'X-Goog-Upload-Protocol': 'resumable', 'X-Goog-Upload-Command': 'start',
@@ -182,6 +183,6 @@ export async function dialGemini(c: ShapeCall): Promise<ShapeAnswer | ShapeFailu
     method: 'POST', signal: c.signal, headers: { 'Content-Type': 'application/json', ...keyHeader(c.key) },
     body: JSON.stringify(geminiBody(c.ask, c.prompt, await inputParts(c))),
   });
-  if (!res.ok) return { failure: googleProblem(res.status, await res.text().catch(() => ''), c.key) };
+  if (!res.ok) return { failure: await googleProblem(res, c.key) };
   return readGeminiAnswer(await res.json() as GeminiAnswer);
 }
