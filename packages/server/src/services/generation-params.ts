@@ -6,6 +6,9 @@
 // Image abilities are a code table instead: they depend on the connection as well as the model, and probes correct them.
 
 import type { GenerationParamSpec, GenerationParamField } from '@dojo/shared';
+import { settingsPath } from '@dojo/shared';
+import { speaksGeminiApi } from '../agent/model-contract.js';
+import type { InputFile } from './image-inputs.js';
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 
@@ -135,6 +138,100 @@ export function imageAbilities(shape: ImageShape, apiModelId: string): ImageAbil
 
 export function isImageModelId(apiModelId: string): boolean {
   return /image|nano-banana/i.test(bareImageId(apiModelId));
+}
+
+/** One image_create ask, read from the tool's arguments; `imageAskProblem` checks its values. */
+export interface ImageAsk {
+  format: string;
+  transparent: boolean;
+  size: string | null;
+  aspectRatio: string | null;
+  task: string;
+  webSearch: boolean;
+  pictures: InputFile[];
+  videos: InputFile[];
+  mask: InputFile | null;
+  youtube: string | null;
+}
+
+export interface ImageModelFacts { name: string; apiModelId: string; providerType: string; behavesLike: string | null }
+
+export function imageShapeOf(p: { type: string; behavesLike: string | null }): ImageShape {
+  return speaksGeminiApi(p) ? 'gemini' : 'chat-completions';
+}
+
+const listWords = (items: string[]): string =>
+  items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+
+/** An ask whose parts contradict each other, whatever the model. */
+function askShapeProblem(a: ImageAsk): string | null {
+  const onPictures = a.task !== 'make';
+  if (!['make', 'upscale', 'layers', 'cut_out', 'map'].includes(a.task)) return 'task must be one of make, upscale, layers, cut_out, map.';
+  if (!['png', 'jpeg', 'svg'].includes(a.format)) return 'format must be png, jpeg or svg.';
+  if (a.size !== null && !['1K', '2K', '4K', '8K'].includes(a.size)) return 'size must be 1K, 2K, 4K or 8K.';
+  if (a.transparent && a.format === 'jpeg') return 'A see-through background needs png or svg, not jpeg.';
+  if (a.format === 'svg' && (a.mask || onPictures)) return 'SVG cannot be combined with a mask, an upscale, layers, cut_out or map.';
+  if (onPictures && a.task !== 'upscale' && a.format !== 'png') return 'layers, cut_out and map always make PNG files: leave format out.';
+  if (a.mask && (onPictures || a.pictures.length !== 1 || a.videos.length > 0 || a.youtube)) {
+    return 'A mask edit is task make with exactly one picture in inputs, no video and no youtube_link.';
+  }
+  if (onPictures && a.pictures.length === 0) return 'upscale, layers, cut_out and map work on a picture: pass at least one picture in inputs.';
+  if (onPictures && (a.videos.length > 0 || a.youtube)) return 'upscale, layers, cut_out and map work on pictures only: no video and no youtube_link.';
+  if (a.task === 'upscale' && a.size === '1K') return 'upscale makes 2K, 4K or 8K; leave size out for 2K.';
+  // Several 8K results cannot fit in one answer the Dojo can read.
+  if (a.task === 'upscale' && a.size === '8K' && a.pictures.length > 1) return 'An 8K upscale takes one picture per call: call again for the next one.';
+  if (a.webSearch && (a.format === 'svg' || a.mask || a.task === 'upscale')) return 'web_search cannot be combined with SVG, a mask or an upscale.';
+  return null;
+}
+
+/** What the ask needs that this connection lacks, in plain words. */
+function missingAbilities(a: ImageAsk, can: ImageAbilities): string[] {
+  const miss: string[] = [];
+  if (!(can.tasks as string[]).includes(a.task)) miss.push(a.task === 'make' ? 'making pictures' : `the ${a.task} task`);
+  if (!(can.formats as string[]).includes(a.format)) miss.push(`${a.format.toUpperCase()} files`);
+  if (a.transparent && !can.transparent) miss.push('a see-through background');
+  if (a.size && !can.sizes.includes(a.size)) miss.push(`size ${a.size}`);
+  if (a.pictures.length > can.pictures) miss.push(can.pictures === 0 ? 'input pictures' : `more than ${can.pictures} input pictures`);
+  const otherTypes = new Set(a.pictures.map((p) => p.mimeType).filter((m) => !can.pictureTypes.includes(m)));
+  for (const t of otherTypes) miss.push(`${t.slice('image/'.length).split('+')[0].toUpperCase()} pictures`);
+  if (a.videos.length > can.videos) miss.push(can.videos === 0 ? 'video input' : `more than ${can.videos} video files`);
+  if (a.youtube && !can.youtube) miss.push('a YouTube link');
+  if (a.mask && !can.mask) miss.push('mask edits');
+  if (a.webSearch && !can.search) miss.push('web search');
+  return miss;
+}
+
+function canSentence(can: ImageAbilities): string {
+  if (can.tasks.length === 0) return 'nothing (it cannot be used for pictures on this connection at all)';
+  const video = [can.videos ? 'video files' : '', can.youtube ? 'one YouTube link' : ''].filter(Boolean);
+  const tasks = can.tasks.filter((t) => t !== 'make');
+  return [
+    `make ${listWords(can.formats.map((f) => f.toUpperCase()))} files`,
+    can.transparent ? 'see-through backgrounds' : '',
+    can.sizes.length ? `sizes ${listWords(can.sizes)}` : 'its own size only',
+    can.pictures ? `up to ${can.pictures} input pictures` : '',
+    listWords(video),
+    can.mask ? 'mask edits' : '',
+    can.search ? 'web search' : '',
+    listWords(tasks),
+  ].filter(Boolean).join('; ');
+}
+
+/** THE check of an image ask against the model that will run: null to go ahead, or the one text the agent gets. */
+export function imageAskProblem(ask: ImageAsk, model: ImageModelFacts, asker: string): string | null {
+  const shaped = askShapeProblem(ask);
+  if (shaped) return shaped;
+  const shape = imageShapeOf({ type: model.providerType, behavesLike: model.behavesLike });
+  const can = imageAbilities(shape, model.apiModelId);
+  const missing = missingAbilities(ask, can);
+  if (missing.length === 0) return null;
+  const google = shape === 'chat-completions' ? imageRow('gemini', model.apiModelId) : null;
+  const googleLine = google && missingAbilities(ask, google).length === 0
+    ? `The same model through a direct Google connection can do all of it (the owner adds one in ${settingsPath('providers')}, type Google (images), with a paid Google AI Studio key). `
+    : '';
+  return `The image model chosen in Settings (${model.name}) cannot do this on its connection: ${listWords(missing)}. ` +
+    `It can: ${canSentence(can)}. ${googleLine}Nothing was started and nothing was charged. ` +
+    `Tell ${asker} what it can do, or call image_create again without what it cannot do.`;
 }
 
 // ── Validation (agent → tool boundary) ──
