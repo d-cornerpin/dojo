@@ -1,83 +1,78 @@
 # image_create
 
-Generate an image from a text description. **The engine owns the delivery; the words are yours.** Call the tool and say your line in this turn — the finished image arrives in the chat on its own, 10-60 seconds later, in its own message with no caption.
+Make pictures with the image model chosen in Settings: from a description, from pictures or videos you pass in, or by working on pictures (upscale, layers, cut-outs, maps). **The engine owns the delivery; the words are yours.** Call the tool and say your line in this turn; the finished files arrive in the chat on their own, in their own message with no caption.
 
 ## Parameters
 
-- **description** (string, required): A detailed plain-English description of what the image should show — subject, setting, composition, mood, style, lighting, colors, specific details. See "How to write a good description" below. Plain English only: no image-model flags (`--ar 16:9`, `--v 6`, `--style raw`).
-- **title** (string, optional): 2 to 6 plain words summarizing the subject — `coffee shop sunset`, `golden retriever puppy`, `fantasy castle at dusk`. It becomes the file name the user sees when they download the image, so pass it on every call. Omit it and the file falls back to a generic id, which is what the user then has to live with. Plain words only: no file extension, no quotes, no punctuation (anything else is stripped, and the name is cut at 50 characters).
-- **aspect_ratio** (string, optional): one of `1:1` (square), `16:9` (landscape), `9:16` (portrait / vertical), `4:3` (standard), `3:4` (portrait standard). Defaults to `1:1`.
-- **style_hint** (string, optional): a style override such as `photorealistic`, `illustration`, `watercolor`, `3D render`, `pixel art`, `line drawing`. It is appended to your description as an explicit style instruction. Omit it and the style comes from the description itself.
+- **description** (string, required): what the picture should show, in plain English: subject, setting, composition, mood, style, lighting, colors, details. To change a picture, describe the change. For `upscale` write "upscale"; for `cut_out` name the objects; for `map` name the map ("depth map"). No image-model flags (`--ar 16:9`, `--v 6`).
+- **title** (string, optional): 2 to 6 plain words, used as the file name (`coffee shop sunset`). No extension: the engine adds the right one. Cut at 50 characters.
+- **aspect_ratio** (string, optional): width:height, one of `1:1`, `16:9`, `9:16`, `4:3`, `3:4`, `3:2`, `2:3`, `5:4`, `4:5`, `21:9`, `4:1`, `1:4`, `8:1`, `1:8`. Defaults to `1:1`, or with inputs to their own shape. Not used for upscale, mask edits, layers, cut_out or map.
+- **style_hint** (string, optional): a style such as `photorealistic`, `watercolor`, `pixel art`, appended to the description.
+- **format** (string, optional): `png` (default), `jpeg`, or `svg`. An SVG is a vector drawing with editable shapes and text; it comes with a PNG preview.
+- **transparent** (boolean, optional): `true` for a see-through background (png or svg, not jpeg).
+- **size** (string, optional): `1K` (default), `2K`, `4K` or `8K`. Bigger costs more and takes longer. SVG is made at 2K at most.
 - **inputs** (list of strings, optional): full paths of pictures or videos to work from: the Path line of an attachment, a file you were told a picture was saved at, any file on this Mac. Up to 14 pictures. Pictures: PNG, JPEG, WEBP, HEIC, HEIF. Videos: MP4, MOV, MPEG, WEBM, WMV, 3GP, FLV. No sound files.
 - **youtube_link** (string, optional): one public YouTube link to work from.
 - **mask** (string, optional): full path of a black-and-white PNG the same size as the one picture in `inputs`; white marks what to change. The result keeps the picture's own size and shape.
+- **task** (string, optional): `make` (default), `upscale` (each input picture made bigger and sharper; set `size`, default 2K), `layers` (the input picture split into separate layer files), `cut_out` (the objects named in description, each on a see-through background), `map` (a map of the input picture, such as a depth map).
+- **web_search** (boolean, optional): `true` to let the model look things up on Google Search first, for pictures of current facts such as today's weather or a recent event. Not with svg, a mask or upscale. It may add a small Google search fee.
 
-## HOW THE DELIVERY WORKS: the engine delivers the image, you speak in your own words
+## What the chosen model can do
+
+Not every image model, or every connection to it, can do everything above. Never tell the person "the tool only does PNG" or any other limit from memory: ask for what they want. If the model cannot do it, the call returns at once, before anything is made or charged, with what it can do and, when true, that the same model through a direct Google connection can. Tell the person that in your own words.
+
+## Working from pictures and videos
+
+- To change a picture: put its path in `inputs` and describe the change ("make the sky stormy").
+- To change only one area: add a `mask`.
+- To combine pictures: put them all in `inputs` and say what goes where.
+- To work on a picture you made earlier: you were told where it was saved when it was delivered; pass that path.
+- From a video: pass the file in `inputs` or a YouTube link in `youtube_link`, and say what picture to make from it.
+
+## HOW THE DELIVERY WORKS: the engine delivers the files, you speak in your own words
 
 The engine writes no words in your voice: no acknowledgement and no caption.
 
-1. **The words are yours, and they are what the person gets with the image.** Say ONE short line of your own in this turn ("making that now", or what you made it for). The engine adds nothing, so if you say nothing the person gets a bare picture.
-2. **The delivery is the engine's.** When the image is ready the engine posts it directly into the chat as its own message: the image alone, with NO caption. You are told it was delivered, on your next turn; add your own words then only if they help. No model turn is involved in the delivery.
-3. **You get one more step, text only.** This is a fire-and-forget generator: after you call it, no more tools run (a second generator is refused). If you wrote nothing beside the call, your next reply is your chance to say your line; if you already did, the turn simply ends. There is no later round in which you could present the image, and you do not need one.
+1. **The words are yours, and they are what the person gets with the files.** Say ONE short line of your own in this turn ("making that now"). If you say nothing, the person gets bare files.
+2. **The delivery is the engine's.** When the result is ready (usually within a minute; SVG, layers, upscales and big sizes can take several minutes) the engine posts it in the chat as its own message with NO caption. You are told it was delivered, where each file was saved, and any note (for example that no SVG came back). Add your own words then only if they help.
+3. **You get one more step, text only.** After you call it, no more tools run in this turn (a second generator is refused). There is no later round in which you present the result, and you do not need one.
 
-So: **one short line of your own in this turn.** Do not describe the image (you cannot see it), and do not announce it a second time ("here's your image") once it is delivered: that reads as the Dojo repeating itself.
+An SVG arrives as a PNG preview picture plus an "Open in canvas" chip for the SVG file. Layers, cut-outs and upscales of several pictures arrive as several files in one message.
 
-Never name the image model or any internal system to the user. As far as they are concerned, the Dojo made the image.
+Never name the image model or any internal system to the user. As far as they are concerned, the Dojo made it.
 
 ## What the tool result tells you
 
-The call returns immediately — this is a receipt, not the image. It carries:
-
-- a `request_id` for the generation (the same id appears in the file name and the logs),
-- where the finished image will land. On a dashboard turn it goes to the chat. On a turn that came in over iMessage the engine also texts the finished file to the person who asked, so never tell an iMessage requester to "check the dashboard" — they cannot see it and they are about to receive the image itself.
-- a warning if your own model has no vision capability. You will never see the pixels. Do not describe what is "in" the image; anything you say about its visual contents is a hallucination.
+The call returns at once. It is a receipt, not the result: a `request_id`, where the result will land (on an iMessage turn the engine also texts the files to the person who asked, so never tell them to "check the dashboard"), and a warning if your own model cannot see pictures (then never describe what is "in" the result).
 
 ## How to write a good description
 
-You are commissioning an artist. The more specific and vivid the description, the better the result. Think about:
-
-- **Subject:** What is the main focus? Who or what is in the image?
-- **Setting:** Where is it? Indoor/outdoor, time of day, location details.
-- **Composition:** Close-up, wide shot, angle, what is in the foreground vs. the background.
-- **Mood / atmosphere:** Cheerful, moody, dramatic, peaceful, tense.
-- **Style:** Photorealistic, illustrated, painted, 3D rendered, pixel art, line drawing. (Or leave it to `style_hint`.)
-- **Lighting:** Warm golden hour, cool moonlight, harsh studio, soft natural, neon, high contrast.
-- **Colors:** Warm vs. cool, monochromatic vs. saturated, muted vs. vivid.
-- **Specific details:** Any must-have elements — objects, clothing, textures, text or typography (sparingly; image models struggle with text).
-
-## Good vs. bad descriptions
+You are commissioning an artist. Say: subject, setting, composition, mood, style, lighting, colors and the must-have details. For an SVG logo or icon, say what shapes and what text it carries.
 
 **Bad:** `"A cat"`
-
-**Good:** `"A photorealistic close-up of a ginger tabby cat asleep on a sunlit windowsill, warm afternoon light streaming through sheer white curtains, shallow depth of field with the background softly blurred, cozy home atmosphere"`
-
-**Bad:** `"Cool logo for my company"`
-
-**Good:** `"A minimalist logo for a dojo-themed agent platform. Stylized torii gate with subtle circuit board patterns integrated into the wood. Black and red on white background. Flat design, vector style, clean lines, no text."`
+**Good:** `"A photorealistic close-up of a ginger tabby cat asleep on a sunlit windowsill, warm afternoon light through sheer white curtains, background softly blurred"`
 
 ## What not to do
 
-- **Don't write the prompt in image-model syntax.** No `--v 6 --ar 16:9 --style raw` flags. Describe what you want in plain English and use `aspect_ratio` / `style_hint` for the rest; the engine translates for whichever model is configured.
-- **Don't request copyrighted characters, branded IP, or real named people**, and don't request unsafe content. The image model refuses, and the refusal comes back as a failure message in the chat.
-- **Don't send a vague description and expect a clarifying question.** The call is one-way — nothing will come back to ask you what you meant. Decide the details yourself, or ask the USER before you call.
-- **Don't pretend you have the image.** Until the engine posts it, it does not exist; after the engine posts it, the user already has it.
-- **Don't re-call for the same request.** One call, one image. A second call on the same ask generates (and charges for) a second image.
+- No image-model syntax (`--v 6 --ar 16:9`): use the parameters.
+- No copyrighted characters, branded work, real named people or unsafe content: the model refuses and the refusal comes back to you.
+- Do not send a vague description and wait for a question: nothing comes back to ask. Decide the details, or ask the person first.
+- Do not pretend you have the result before it is delivered.
+- Do not call again for the same request: each call makes (and charges for) a new result.
 
-## Example call
+## Example calls
 
-```
-image_create(
-  description: "A minimalist logo for a dojo-themed agent platform. Stylized torii gate with subtle circuit board patterns integrated into the wood. Black and red on white background. Flat design, vector style, clean lines.",
-  title: "dojo torii logo",
-  aspect_ratio: "1:1"
-)
-```
+    image_create(description: "A minimalist logo: a stylized torii gate with circuit lines in the wood, black and red, no text", title: "dojo torii logo", format: "svg", transparent: true)
+    image_create(description: "Put the dog from the first picture into the second picture, sitting on the bench", inputs: ["/path/from/the/attachment/dog.jpg", "/path/park.jpg"], title: "dog in the park")
+    image_create(description: "upscale", task: "upscale", size: "4K", inputs: ["/path/photo.png"])
 
 Then write your one line.
 
 ## Error cases
 
-- **No image model configured:** the call returns an error immediately and nothing is generated. This is the one case that IS yours to speak: tell the user image generation is unavailable until a model is picked in Settings → Models → Image Generation Model, and do not retry.
-- **Generation failed** (model error, content policy, provider outage): the engine says nothing to the person. You get a notice on your next turn naming the provider error; YOU tell the person, in your own words, on the channel they asked from. Do not fire the same description again on a whim; change the description or wait, and only if the user asks.
-- **The user pressed stop:** the generation is cancelled, no image is made, and nothing is said to anyone. Don't announce a cancellation the user just performed.
-- **Delivery failed** (rare): the engine writes a note into the chat carrying the file path of the image it could not attach. If you see one, you may tell the user the image was generated and where it is.
+- **No image model configured:** the call returns an error at once. Tell the person image generation is unavailable until a model is picked in Settings → Models → Image Generation Model; do not retry.
+- **The model cannot do what you asked:** the call returns at once with what it can do. Nothing was made or charged. Tell the person, or call again without what it cannot do.
+- **A file in inputs is missing, is a sound file, or is not a picture or video:** the call says which and why; nothing was started.
+- **Generation failed** (Google or the provider refused, a key problem, an outage): you get a notice on your next turn naming the reason in plain words; tell the person in your own words, on the channel they asked from. Do not fire the same request again unless they ask.
+- **The user pressed stop:** nothing is made and nothing is said. Do not announce it.
+- **Delivery failed** (rare): the engine writes a note into the chat with the file path; you may tell the person where the file is.

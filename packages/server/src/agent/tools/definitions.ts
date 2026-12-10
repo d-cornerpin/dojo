@@ -1744,7 +1744,7 @@ export const toolDefinitions: ToolDefinition[] = [
   // ── Image Generation Tools ──
   {
     name: 'image_create',
-    description: 'Generate an image from a text description. The engine delivers the image itself: 10-60 s later it posts the image alone, with no caption, and you are told it was delivered. The engine writes no acknowledgement or caption for you: you may say ONE short line of your own before you end your turn (if a person is waiting and you say nothing, the engine asks you to). You do NOT need a second turn; do not describe the image or announce it a second time. Do NOT mention the image generation model or any internal system to the user.',
+    description: 'Make pictures with the image model chosen in Settings. It can draw from a description, change or combine pictures you pass in inputs, and work from a video. When the chosen model can, it also makes an SVG vector file, a see-through background, a bigger size, an upscale, layers, cut-outs or maps. If the model cannot do what you ask, the call says so at once and says what it can do, so ask for what the person wants and never guess a limit. The engine delivers the files itself: usually within a minute (SVG, layers, upscales and big sizes can take several minutes) it posts them alone, with no caption, and you are told where they were saved. The engine writes no acknowledgement or caption for you: you may say ONE short line of your own before you end your turn (if a person is waiting and you say nothing, the engine asks you to). You do NOT need a second turn; do not describe the result or announce it a second time. Do NOT mention the image generation model or any internal system to the user.',
     // The generator's bytes land in `~/.dojo/uploads/generated`, a SIBLING of
     // the calling agent's uploads dir, before anything is copied to the caller.
     // The delivery copy reads that directory and writes the caller's uploads
@@ -1765,7 +1765,7 @@ export const toolDefinitions: ToolDefinition[] = [
       properties: {
         description: {
           type: 'string',
-          description: 'A detailed plain-English description of what you want the image to show. Include subject, setting, composition, mood, style, lighting, colors, and any specific details. The more specific you are, the better the result. Example: "A cozy coffee shop interior at sunset, warm golden light streaming through large windows, vintage leather chairs, exposed brick walls, steam rising from a latte on a wooden table in the foreground, cinematic lighting, photorealistic". Do NOT use image-model flags like "--ar 16:9", just describe what you want.',
+          description: 'A detailed plain-English description of what you want the image to show. Include subject, setting, composition, mood, style, lighting, colors, and any specific details. The more specific you are, the better the result. Example: "A cozy coffee shop interior at sunset, warm golden light streaming through large windows, vintage leather chairs, exposed brick walls, steam rising from a latte on a wooden table in the foreground, cinematic lighting, photorealistic". Do NOT use image-model flags like "--ar 16:9", just describe what you want. For upscale, write "upscale". For cut_out, name the objects to cut out. For map, name the map, for example "depth map".',
         },
         title: {
           type: 'string',
@@ -1773,12 +1773,26 @@ export const toolDefinitions: ToolDefinition[] = [
         },
         aspect_ratio: {
           type: 'string',
-          enum: ['1:1', '16:9', '9:16', '4:3', '3:4'],
-          description: 'Aspect ratio. 1:1 square, 16:9 landscape, 9:16 portrait/vertical, 4:3 standard, 3:4 portrait standard. Defaults to 1:1 if omitted.',
+          enum: ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3', '5:4', '4:5', '21:9', '4:1', '1:4', '8:1', '1:8'],
+          description: 'Picture shape, width:height. 1:1 square, 16:9 wide, 9:16 tall, and the rest as written. Defaults to 1:1, or with inputs to their own shape. Not used for upscale, mask edits, layers, cut_out or map.',
         },
         style_hint: {
           type: 'string',
           description: 'Optional style override like "photorealistic", "illustration", "watercolor", "3D render", "pixel art", "line drawing". If omitted, the image model picks the best style for the description.',
+        },
+        format: {
+          type: 'string',
+          enum: ['png', 'jpeg', 'svg'],
+          description: 'File type. png (default), jpeg, or svg: a vector drawing with editable shapes and text, delivered together with a png preview.',
+        },
+        transparent: {
+          type: 'boolean',
+          description: 'true for a see-through background. Works with png and svg, not jpeg.',
+        },
+        size: {
+          type: 'string',
+          enum: ['1K', '2K', '4K', '8K'],
+          description: 'Picture size. 1K (default) is about 1000 pixels on the long side, 2K about 2000, and so on. Bigger costs more and takes longer.',
         },
         inputs: {
           type: 'array',
@@ -1792,6 +1806,15 @@ export const toolDefinitions: ToolDefinition[] = [
         mask: {
           type: 'string',
           description: 'Full path of a black-and-white PNG the same size as the one picture in inputs. White marks the area to change; the rest stays as it is. The result keeps the picture\'s own size and shape.',
+        },
+        task: {
+          type: 'string',
+          enum: ['make', 'upscale', 'layers', 'cut_out', 'map'],
+          description: 'What to do. make (default): draw a new picture or change the input pictures. upscale: make each input picture bigger and sharper (set size, default 2K). layers: split the input picture into separate layer files. cut_out: cut the objects named in description out of the input picture, each on a see-through background. map: make a map of the input picture, such as a depth map, named in description.',
+        },
+        web_search: {
+          type: 'boolean',
+          description: 'true to let the model look things up on Google Search first, for pictures of current facts such as today\'s weather or a recent event; not with svg, mask or upscale.',
         },
       },
       required: ['description'],
