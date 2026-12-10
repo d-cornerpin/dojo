@@ -46,6 +46,12 @@ export function readFileSync(target: fs.PathLike, encoding?: BufferEncoding): st
   return encoding === undefined ? fs.readFileSync(target) : fs.readFileSync(target, encoding);
 }
 
+/** A file as a Blob that streams from disk, for an upload too big to hold in memory. */
+export function openAsBlob(target: string): Promise<Blob> {
+  check('fs_read', target);
+  return fs.openAsBlob(target);
+}
+
 export function readdirSync(target: fs.PathLike, options: { withFileTypes: true }): fs.Dirent[];
 export function readdirSync(target: fs.PathLike): string[];
 export function readdirSync(

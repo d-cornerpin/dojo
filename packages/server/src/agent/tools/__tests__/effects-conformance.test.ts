@@ -24,7 +24,7 @@ const ARGUMENTLESS_EFFECTS_DERIVED_AT_T1 = [
   'plaud_get_recording', 'plaud_get_transcript', 'plaud_get_summary',
   'plaud_get_audio_url', 'plaud_account_info',
   'tunnel', 'screen_broadcast', 'apply_update', 'check_for_update',
-  'image_create', 'tts_create', 'music_create', 'video_create',
+  'tts_create', 'music_create', 'video_create',
   'list_techniques', 'publish_technique', 'submit_technique_for_review',
   'delete_technique', 'technique_list_versions', 'technique_read', 'save_technique',
   'update_technique',
@@ -98,7 +98,7 @@ describe('effects-declaration conformance walk (PHASE-5 T1)', () => {
     const effectful = BASE.filter((d) => d.effects.length > 0);
     expect(effectful.length).toBe(129);
     expect(ALL.filter((d) => d.effects.length > 0).length).toBe(151);
-    expect(BASE.filter((d) => d.nonEffects).length).toBe(27);
+    expect(BASE.filter((d) => d.nonEffects).length).toBe(28);
 
     const kindsInUse = new Set(BASE.flatMap((d) => d.effects.map((e) => e.kind)));
     // Pinned kinds, so a kind that vanishes reads as a deletion rather than a gap.

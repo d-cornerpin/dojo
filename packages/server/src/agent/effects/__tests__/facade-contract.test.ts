@@ -100,6 +100,8 @@ describe('a converted call site cannot act on a resource the call never declared
     await inCall([pathGrant('fs_read', inScope)], 'file_read', () => {
       expect(effectFs.readFileSync(inScope, 'utf8')).toContain('the resource this call declared');
       expect(() => effectFs.readFileSync(outOfScope, 'utf8')).toThrow(EffectNotAuthorized);
+      expect(effectFs.openAsBlob(inScope)).toBeInstanceOf(Promise);
+      expect(() => effectFs.openAsBlob(outOfScope)).toThrow(EffectNotAuthorized);
       // A read grant is not a write grant.
       expect(() => effectFs.writeFileSync(inScope, 'x')).toThrow(EffectNotAuthorized);
     });
