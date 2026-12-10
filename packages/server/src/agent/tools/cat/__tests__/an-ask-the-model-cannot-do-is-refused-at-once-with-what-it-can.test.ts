@@ -1,0 +1,89 @@
+// An image ask the chosen model cannot do on its connection is answered at once, before any job or provider call,
+// with what it can do and, when true, that a direct Google connection can do it.
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import Database from 'better-sqlite3';
+import { runMigrations } from '../../../../db/migrations.js';
+
+const mockDb: { current: Database.Database | null } = { current: null };
+const pick = vi.hoisted(() => ({ modelId: 'm-or' }));
+const createJob = vi.hoisted(() => vi.fn(() => 'job-1'));
+
+vi.mock('../../../../db/connection.js', () => ({
+  getDb: () => { if (!mockDb.current) throw new Error('test DB not initialized'); return mockDb.current; },
+  closeDb: vi.fn(),
+}));
+vi.mock('../../util.js', async (orig) => ({ ...(await orig()), auditLog: vi.fn() }));
+vi.mock('../../../../gateway/ws.js', () => ({ broadcast: vi.fn() }));
+vi.mock('../../../../services/generation-jobs.js', () => ({
+  createGenerationJob: createJob, setRunning: () => false, setSucceeded: vi.fn(), setFailed: vi.fn(), setCancelled: vi.fn(),
+  enqueueAudioOrMusicJob: vi.fn(),
+}));
+vi.mock('../../../../services/image-gen-model.js', () => ({
+  getEffectiveImageGenModel: () => ({ modelId: pick.modelId, providerId: 'p', apiModelId: 'x', source: 'configured' }),
+}));
+vi.mock('../../../turn-context.js', () => ({ turnContext: () => undefined }));
+
+import { mediaHandlers } from '../media.js';
+
+const fetchSpy = vi.fn();
+beforeEach(() => {
+  mockDb.current = new Database(':memory:');
+  runMigrations();
+  mockDb.current.exec(`
+    INSERT INTO agents (id, name, model_id, status) VALUES ('a1', 'Helper', NULL, 'idle');
+    INSERT INTO providers (id, name, type, base_url, auth_type, behaves_like) VALUES
+      ('or', 'OpenRouter', 'openai-compatible', 'https://openrouter.ai/api', 'api_key', NULL),
+      ('g', 'Google (images)', 'openai-compatible', 'https://generativelanguage.googleapis.com', 'api_key', 'gemini-api');
+    INSERT INTO models (id, provider_id, name, api_model_id, capabilities) VALUES
+      ('m-or', 'or', 'Nano Banana 3', 'google/gemini-nano-banana-3', '["image_generation"]'),
+      ('m-g', 'g', 'Nano Banana 3', 'gemini-nano-banana-3', '["image_generation"]'),
+      ('m-other', 'or', 'Some Painter', 'acme/painter-1', '["image_generation"]');
+  `);
+  createJob.mockClear();
+  fetchSpy.mockClear();
+  vi.stubGlobal('fetch', fetchSpy);
+});
+afterEach(() => { vi.unstubAllGlobals(); mockDb.current?.close(); mockDb.current = null; });
+
+const ask = (modelId: string, args: Record<string, unknown>) => {
+  pick.modelId = modelId;
+  return mediaHandlers.image_create({ agentId: 'a1', name: 'image_create', args: { description: 'a logo', ...args }, callId: 'c', toolCall: {} as never });
+};
+
+describe('an ask the model cannot do is refused at once with what it can', () => {
+  it('an SVG ask on the OpenRouter connection names SVG, says what it can, and points at Google', async () => {
+    const r = await ask('m-or', { format: 'svg' });
+    expect(r.isError).toBe(true);
+    expect(r.content).toContain('The image model chosen in Settings (Nano Banana 3) cannot do this on its connection: SVG files.');
+    expect(r.content).toContain('It can: make PNG files; sizes 1K, 2K and 4K; up to 14 input pictures.');
+    expect(r.content).toContain('The same model through a direct Google connection can do all of it');
+    expect(r.content).toContain('Nothing was started and nothing was charged.');
+    expect(createJob).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('the same ask on the Google connection starts a job', async () => {
+    const r = await ask('m-g', { format: 'svg', transparent: true });
+    expect(r.isError).toBe(false);
+    expect(createJob).toHaveBeenCalledTimes(1);
+  });
+
+  it('an unknown model asking for 4K is refused without the Google line', async () => {
+    const r = await ask('m-other', { size: '4K' });
+    expect(r.isError).toBe(true);
+    expect(r.content).toContain('(Some Painter) cannot do this on its connection: size 4K. It can: make PNG files; its own size only.');
+    expect(r.content).not.toContain('Google');
+    expect(createJob).not.toHaveBeenCalled();
+  });
+
+  it('an ask that contradicts itself gets its one sentence, whatever the model', async () => {
+    const r = await ask('m-g', { format: 'jpeg', transparent: true });
+    expect(r).toEqual({ content: 'A see-through background needs png or svg, not jpeg.', isError: true });
+  });
+
+  it('a plain ask, as every earlier call was, still starts a job on any model', async () => {
+    expect((await ask('m-other', { aspect_ratio: '16:9' })).isError).toBe(false);
+    expect((await ask('no-such-row', {})).isError).toBe(false);
+    expect(createJob).toHaveBeenCalledTimes(2);
+  });
+});
