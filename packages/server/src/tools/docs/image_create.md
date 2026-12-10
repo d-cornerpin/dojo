@@ -11,30 +11,30 @@ Make pictures with the image model chosen in Settings: from a description, from 
 - **format** (string, optional): `svg` for a vector drawing with editable shapes and text; it comes with a PNG preview. Leave it out for a picture: the model picks the picture type (on a direct Google connection an opaque picture is JPEG, a see-through one PNG). `png` or `jpeg` asks for that type; the Dojo does not convert, and the result says which type came back.
 - **transparent** (boolean, optional): `true` for a see-through background; the picture comes back as PNG. Works with svg too, not with jpeg.
 - **size** (string, optional): `1K` (default), `2K`, `4K` or `8K`, or `WIDTHxHEIGHT` in pixels such as `1200x800` (512 to 2048 a side, no `aspect_ratio`). Bigger costs more and takes longer. SVG is made at 2K at most.
-- **inputs** (list of strings, optional): full paths of pictures or videos to work from: the Path line of an attachment, a file you were told a picture was saved at, any file on this Mac. Up to 14 pictures. Pictures: PNG, JPEG, WEBP, HEIC, HEIF. Videos: MP4, MOV, MPEG, WEBM, WMV, 3GP, FLV. No sound files.
+- **inputs** (list of strings, optional): full paths of pictures or videos to work from: the Path line of an attachment, a file you were told a picture was saved at, any file on this Mac. Up to 14 pictures. Pictures: PNG, JPEG, WEBP, HEIC, HEIF (no SVG: for an SVG made earlier, pass its PNG preview). Videos: MP4, MOV, MPEG, WEBM, WMV, 3GP, FLV. No sound files.
 - **youtube_link** (string, optional): one public YouTube link to work from.
 - **mask** (string, optional): full path of a black-and-white PNG the same size as the one picture in `inputs`; white marks what to change. The result keeps the picture's own size and shape.
-- **task** (string, optional): `make` (default), `upscale` (each input picture made bigger and sharper, one result each in its own type; `size` 2K, 4K or 8K, default 2K; 8K only from a picture of at least 2K, so upscale to 2K first), `layers` (the input picture split into 3 or more PNG layers, the filled-in background first), `cut_out` (the objects named in description, one PNG each in the order named, each centred and enlarged on a see-through canvas, so they do not line up with the original), `map` (a map of the input picture, such as a depth map, as a JPEG picture).
+- **task** (string, optional): `make` (default), `upscale` (each input picture made bigger and sharper, one result each in its own type; `size` 2K, 4K or 8K, default 2K; 8K takes one picture per call and only one of at least 2K, so upscale to 2K first), `layers` (the input picture split into 3 or more PNG layers, the filled-in background first), `cut_out` (the objects named in description, one PNG each in the order named, each centred and enlarged on a see-through canvas, so they do not line up with the original), `map` (a map of the input picture, such as a depth map, as a JPEG picture).
 - **web_search** (boolean, optional): `true` to let the model look things up on Google Search first, for pictures of current facts such as today's weather or a recent event. Not with svg, a mask or upscale. A search may add a small Google charge the Dojo does not see.
-- **effort** (string, optional): how hard the model thinks: `low` is fastest and plainest, `normal` (default) is in between, `high` is slowest and most exact; use `high` for user-interface screenshots, dense layouts and layers. Roughly, high takes several times as long as low, and cost grows with effort. Upscale ignores it.
+- **effort** (string, optional): how hard the model thinks: `low` is fastest and plainest, `normal` (default) is in between, `high` is slowest and most exact; use `high` for user-interface screenshots, dense layouts and layers. Roughly, high takes several times as long as low, and cost grows with effort. Used only where the model has a thinking control; upscale ignores it.
 
 ## What the chosen model can do
 
-Not every image model, or every connection to it, can do everything above. Never tell the person "the tool only does PNG" or any other limit from memory: ask for what they want. If the model cannot do it, the call returns at once, before anything is made or charged, with what it can do and, when true, that the same model through a direct Google connection can. Tell the person that in your own words.
+Not every image model, or every connection to it, can do everything above. Never tell the person "the tool only does PNG" or any other limit from memory: ask for what they want. If the model cannot do it, or the Dojo does not know whether it can, the call returns at once, before anything is made or charged, with what it is known to do and, when true, that the same model through a direct Google connection can. Tell the person that in your own words.
 
 ## Working from pictures and videos
 
 - To change a picture: put its path in `inputs` and describe the change ("make the sky stormy").
 - To change only one area: add a `mask`.
 - To combine pictures: put them all in `inputs` and say what goes where.
-- To work on a picture you made earlier: you were told where it was saved when it was delivered; pass that path.
+- To work on a picture you made earlier: you were told where it was saved when it was delivered; pass that path (for an SVG, its PNG preview).
 - From a video: pass the file in `inputs` or a YouTube link in `youtube_link`, and say what picture to make from it.
 
 ## HOW THE DELIVERY WORKS: the engine delivers the files, you speak in your own words
 
 The engine writes no words in your voice: no acknowledgement and no caption.
 
-1. **The words are yours, and they are what the person gets with the files.** Say ONE short line of your own in this turn ("making that now"). If you say nothing, the person gets bare files.
+1. **The words are yours, and they are what the person gets with the files.** Say ONE short line of your own in this turn ("making that now"). If you say nothing, the person gets bare files (if a person is waiting, the engine asks you for your line).
 2. **The delivery is the engine's.** When the result is ready (usually within a minute; SVG, layers, upscales and big sizes can take several minutes) the engine posts it in the chat as its own message with NO caption. You are told it was delivered, where each file was saved, and any note (for example that no SVG came back). Add your own words then only if they help.
 3. **You get one more step, text only.** After you call it, no more tools run in this turn (a second generator is refused). There is no later round in which you present the result, and you do not need one.
 

@@ -88,7 +88,7 @@ export async function deliverMedia(m: FinishedMedia): Promise<void> {
   postAgentNotice({
     toAgentId: m.agentId, fromName: 'Media delivery', intent: 'image_delivery_outcome', selfIntro: false,
     brief: `your ${MEDIA_WORD[m.kind]} was posted in the dashboard${phone}, with no caption: the Dojo wrote no words around it. ` +
-      `Saved: ${saved}.${notes} ${m.kind === 'image' ? 'To work on one again, pass its path in image_create inputs. ' : ''}` +
+      `Saved: ${saved}.${notes} ${m.kind === 'image' ? 'To work on one again, pass a picture\'s path (for an SVG, its PNG preview) in image_create inputs. ' : ''}` +
       'If you want to say something about it, say it in your own words.',
   });
 }

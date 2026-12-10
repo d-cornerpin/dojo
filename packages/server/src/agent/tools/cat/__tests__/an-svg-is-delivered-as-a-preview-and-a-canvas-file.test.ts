@@ -40,7 +40,7 @@ describe('an svg is delivered as a preview and a canvas file', () => {
     const brief = notice.mock.calls[0][0].brief;
     expect(brief).toContain(`${svg.path} (SVG file, shown as an Open in canvas chip)`);
     expect(brief).toContain(`${png.path} (PNG picture)`);
-    expect(brief).toContain('pass its path in image_create inputs');
+    expect(brief).toContain("pass a picture's path (for an SVG, its PNG preview) in image_create inputs");
 
     const res = await uploadRouter.request(`/download/${svg.fileId}?inline=1`);
     expect(res.headers.get('content-disposition')).toMatch(/^attachment;/);
