@@ -305,8 +305,8 @@ async function runAudioOrMusicJob(jobId: string): Promise<void> {
 
     const fresh = getJob(jobId);
     if (fresh) {
-      await deliverMedia({ kind: fresh.kind, agentId: fresh.agent_id, jobId, title: fresh.title, filePath: result.filePath, mimeType: result.mimeType,
-        sizeBytes: result.sizeBytes, conversationId: fresh.conversation_id ?? null, requestMessageId: fresh.source_message_id ?? null });
+      await deliverMedia({ kind: fresh.kind, agentId: fresh.agent_id, jobId, title: fresh.title, files: [{ filePath: result.filePath, mimeType: result.mimeType, sizeBytes: result.sizeBytes }],
+        conversationId: fresh.conversation_id ?? null, requestMessageId: fresh.source_message_id ?? null });
     }
     logger.info('generation job succeeded + delivered', {
       jobId, kind: row.kind, durationSeconds: result.durationSeconds, costUsd,

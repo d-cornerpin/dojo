@@ -199,10 +199,8 @@ const handlers = {
           return;
         }
 
-        const [file] = result.files;
-        setImgSucceeded(imgJobId, { assetPath: file.filePath });
-        await deliverMedia({ kind: 'image', agentId, jobId: imgJobId, title: rawTitle || null, filePath: file.filePath, mimeType: file.mimeType,
-          sizeBytes: file.sizeBytes, ...request });
+        setImgSucceeded(imgJobId, { assetPath: result.files[0].filePath });
+        await deliverMedia({ kind: 'image', agentId, jobId: imgJobId, title: rawTitle || null, files: result.files, notes: result.notes, ...request });
         logger.info('image_create: image delivered', { requestId, requesterId: agentId, files: result.files.length });
 
       } catch (err) {

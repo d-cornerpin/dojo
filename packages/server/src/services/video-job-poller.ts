@@ -183,8 +183,8 @@ async function handleSuccess(row: VideoJobRow, durationSeconds: number | null): 
   }
 
   const { deliverMedia } = await import('./media-delivery.js');   // lazy: keeps the poller's import graph light
-  await deliverMedia({ kind: 'video', agentId: row.agent_id, jobId: row.id, title: row.title, filePath: asset.filePath, mimeType: 'video/mp4',
-    sizeBytes: asset.sizeBytes, conversationId: row.conversation_id ?? null, requestMessageId: row.source_message_id ?? null });
+  await deliverMedia({ kind: 'video', agentId: row.agent_id, jobId: row.id, title: row.title, files: [{ filePath: asset.filePath, mimeType: 'video/mp4', sizeBytes: asset.sizeBytes }],
+    conversationId: row.conversation_id ?? null, requestMessageId: row.source_message_id ?? null });
   const fresh = getJob(row.id);
   if (fresh) emitUpdate(fresh);
   logger.info('video job succeeded + delivered', { jobId: row.id, durationSeconds, costUsd });
