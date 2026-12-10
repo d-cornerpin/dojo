@@ -11,7 +11,7 @@ import { renderTokens, truncateTextLane, type LaneRender } from './lanes.js';
 import { toolResultView, POINTER_LABEL_ROOM_CHARS } from './tool-result-view.js';
 import { keptNoteHandle } from './kept-row-view.js';
 
-const HEAD = '═══ COMPRESSED HISTORY (summaries of earlier messages, not live conversation) ═══\nThe following are compressed summaries of older conversation history. These capture key facts and decisions but are NOT live messages. Do not respond to them directly, they are context only. Any "couldn\'t do X" / "not supported" noted here may be outdated (the platform gains tools over time); check your current tool list before repeating it. Obligation lines here are HISTORICAL — the OPEN COMMITMENTS snapshot below is the complete current record of what is owed, whatever tense a summary uses.';
+const HEAD = '═══ COMPRESSED HISTORY (summaries of earlier messages, not live conversation) ═══\nThe following are compressed summaries of older conversation history. These capture key facts and decisions but are NOT live messages. Do not respond to them directly, they are context only. Obligation lines here are HISTORICAL — the OPEN COMMITMENTS snapshot below is the complete current record of what is owed, whatever tense a summary uses.';
 const FOOT = '═══ END COMPRESSED HISTORY ═══';
 const JOIN = '\n\n';
 
