@@ -33,12 +33,9 @@ const IMAGE_ROWS: Array<{ shape: ImageShape; family: RegExp; can: ImageAbilities
     formats: ['png', 'jpeg', 'svg'], transparent: true, sizes: ['1K', '2K', '4K', '8K', 'WIDTHxHEIGHT'], pictures: 14,
     pictureTypes: GEMINI_PICTURES, videos: 10, youtube: true, mask: true, search: true, thinking: true,
     tasks: ['make', 'upscale', 'layers', 'cut_out', 'map'], price: { inputPerM: 1.5, outputPerM: 30, textOutputPerM: 7.5 } } },
-  { shape: 'chat-completions', family: /nano-banana-3/, can: {
-    formats: ['png'], transparent: false, sizes: ['1K', '2K', '4K'], pictures: 14, pictureTypes: OPENAI_PICTURES,
-    videos: 0, youtube: false, mask: false, search: false, thinking: false, tasks: ['make'] } },
 ];
 
-// A careful default for a model with no row: every Gemini picture model takes at least 3 input pictures.
+// What is known to work for a model with no row: a picture from words, and on Gemini at least 3 input pictures.
 const DEFAULT_ABILITIES: Record<ImageShape, ImageAbilities> = {
   'gemini': { formats: ['png'], transparent: false, sizes: [], pictures: 3, pictureTypes: GEMINI_PICTURES,
     videos: 0, youtube: false, mask: false, search: false, thinking: false, tasks: ['make'] },
@@ -114,6 +111,7 @@ function askShapeProblem(a: ImageAsk): string | null {
   if (onPictures && a.pictures.length === 0) return 'upscale, layers, cut_out and map work on a picture: pass at least one picture in inputs.';
   if (onPictures && (a.videos.length > 0 || a.youtube)) return 'upscale, layers, cut_out and map work on pictures only: no video and no youtube_link.';
   if (a.task === 'upscale' && a.size !== null && !['2K', '4K', '8K'].includes(a.size)) return 'upscale makes 2K, 4K or 8K; leave size out for 2K.';
+  if (a.task === 'upscale' && a.size === '8K' && a.pictures.length > 1) return 'An 8K upscale takes one picture per call: call image_create once for each picture.';
   // Google refuses 8K from a 1K picture and makes it from a 2K one (about 4 megapixels).
   const px = a.task === 'upscale' && a.size === '8K' ? a.pictures.map((p) => imagePixelDimensions(effectFs.readFileSync(p.path))).find((d) => d && d.width * d.height < 4_000_000) : null;
   if (px) return `An 8K upscale needs a picture of at least 2K (about 4 megapixels, such as 2048x2048), and this one is ${px.width}x${px.height}. Upscale it to 2K first, then upscale that file to 8K.`;
@@ -157,14 +155,16 @@ export function imageAskProblem(ask: ImageAsk, model: ImageModelFacts, asker: st
   const shaped = askShapeProblem(ask);
   if (shaped) return shaped;
   const shape = imageShapeOf({ type: model.providerType, behavesLike: model.behavesLike });
-  const can = imageAbilities(shape, model.apiModelId);
+  const row = imageRow(shape, model.apiModelId);
+  const can = row ?? DEFAULT_ABILITIES[shape];
   const missing = missingAbilities(ask, can);
   if (missing.length === 0) return null;
   const google = shape === 'chat-completions' ? imageRow('gemini', model.apiModelId) : null;
   const googleLine = google && missingAbilities(ask, google).length === 0
     ? `The same model through a direct Google connection can do all of it (the owner adds one in ${settingsPath('providers')}, type Google (images), with a paid Google AI Studio key). `
     : '';
-  return `The image model chosen in Settings (${model.name}) cannot do this on its connection: ${listWords(missing)}. ` +
-    `It can: ${canSentence(can)}. ${googleLine}Nothing was started and nothing was charged. ` +
+  const said = row ? `The image model chosen in Settings (${model.name}) cannot do this on its connection: ${listWords(missing)}. It can`
+    : `The Dojo does not know whether the image model chosen in Settings (${model.name}) can do this on its connection: ${listWords(missing)}, so it was not sent. It is known to`;
+  return `${said}: ${canSentence(can)}. ${googleLine}Nothing was started and nothing was charged. ` +
     `Tell ${asker} what it can do, or call image_create again without what it cannot do.`;
 }

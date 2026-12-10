@@ -54,11 +54,11 @@ const ask = (modelId: string, args: Record<string, unknown>) => {
 };
 
 describe('an ask the model cannot do is refused at once with what it can', () => {
-  it('an SVG ask on the OpenRouter connection names SVG, says what it can, and points at Google', async () => {
+  it('an SVG ask on the OpenRouter connection names SVG, says what is known to work, and points at Google', async () => {
     const r = await ask('m-or', { format: 'svg' });
     expect(r.isError).toBe(true);
-    expect(r.content).toContain('The image model chosen in Settings (Nano Banana 3) cannot do this on its connection: SVG files.');
-    expect(r.content).toContain('It can: make PNG files; sizes 1K, 2K and 4K; up to 14 input pictures.');
+    expect(r.content).toContain('The Dojo does not know whether the image model chosen in Settings (Nano Banana 3) can do this on its connection: SVG files, so it was not sent.');
+    expect(r.content).toContain('It is known to: make PNG files; its own size only.');
     expect(r.content).toContain('The same model through a direct Google connection can do all of it');
     expect(r.content).toContain('Nothing was started and nothing was charged.');
     expect(createJob).not.toHaveBeenCalled();
@@ -71,10 +71,10 @@ describe('an ask the model cannot do is refused at once with what it can', () =>
     expect(createJob).toHaveBeenCalledTimes(1);
   });
 
-  it('an unknown model asking for 4K is refused without the Google line', async () => {
+  it('an unknown model asking for 4K is refused as not known, without the Google line', async () => {
     const r = await ask('m-other', { size: '4K' });
     expect(r.isError).toBe(true);
-    expect(r.content).toContain('(Some Painter) cannot do this on its connection: size 4K. It can: make PNG files; its own size only.');
+    expect(r.content).toContain('(Some Painter) can do this on its connection: size 4K, so it was not sent. It is known to: make PNG files; its own size only.');
     expect(r.content).not.toContain('Google');
     expect(createJob).not.toHaveBeenCalled();
   });
@@ -91,9 +91,18 @@ describe('an ask the model cannot do is refused at once with what it can', () =>
     expect(createJob).toHaveBeenCalledTimes(1);
   });
 
+  it('an 8K upscale of several pictures is refused before any call: one picture per call', async () => {
+    const big = [fixture('a.jpg', jpeg(2048, 2048)), fixture('b.jpg', jpeg(2048, 2048))];
+    const r = await ask('m-g', { task: 'upscale', size: '8K', inputs: big });
+    expect(r).toEqual({ isError: true, content: 'An 8K upscale takes one picture per call: call image_create once for each picture.' });
+    expect((await ask('m-g', { task: 'upscale', size: '4K', inputs: big })).isError).toBe(false);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(createJob).toHaveBeenCalledTimes(1);
+  });
+
   it('a size in pixels starts on Google, is refused on OpenRouter, and must be in range without a shape', async () => {
     expect((await ask('m-g', { size: '1200x800' })).isError).toBe(false);
-    expect((await ask('m-or', { size: '1200x800' })).content).toContain('cannot do this on its connection: size 1200x800.');
+    expect((await ask('m-or', { size: '1200x800' })).content).toContain('can do this on its connection: size 1200x800, so it was not sent.');
     const range = 'A size in pixels takes 512 to 2048 on each side, such as 1200x800, and sets the shape itself: leave aspect_ratio out.';
     expect((await ask('m-g', { size: '3000x2000' })).content).toBe(range);
     expect((await ask('m-g', { size: '1200x800', aspect_ratio: '16:9' })).content).toBe(range);
