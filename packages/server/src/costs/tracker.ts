@@ -29,10 +29,7 @@ export interface RecordCostParams {
    * here: a writer must not reconstruct a fact the caller withheld.
    */
   callPurpose?: string;
-  // Megapixel-priced image models: the caller passes raw dimensions and MP = width * height / 1_000_000.
-  imageWidth?: number;
-  imageHeight?: number;
-  // Per-unit count for every other non-token unit (second, character, minute, or a flat 'item'); the model
+  // Per-unit count for every non-token unit (megapixel, second, character, minute, or a flat 'item'); the model
   // row's pricing_unit says which. If unset the recorder falls through to token math; for 'item' a missing
   // count is 1.
   units?: number;
@@ -133,21 +130,17 @@ function getModelPricing(modelId: string): ModelPricing {
 const warnedUnknownPriceModels = new Set<string>();
 
 export function recordCost(params: RecordCostParams): void {
-  const { agentId, modelId, providerId, inputTokens, outputTokens, latencyMs, requestType, imageWidth, imageHeight, units, characterRate, cacheReadTokens, cacheCreationTokens, estimatedInputTokens, inputTokensEstimated, callPurpose, estimatorCharsPerToken } = params;
+  const { agentId, modelId, providerId, inputTokens, outputTokens, latencyMs, requestType, units, characterRate, cacheReadTokens, cacheCreationTokens, estimatedInputTokens, inputTokensEstimated, callPurpose, estimatorCharsPerToken } = params;
 
   try {
     const pricing: ModelPricing = characterRate === undefined ? getModelPricing(modelId) : {
       unit: 'character', inputCostPerM: 0, outputCostPerM: 0, costPerUnit: characterRate, priceUnknown: false, providerType: '',
     };
 
-    // Resolve the unit count from the model's pricing_unit (megapixel from the image dimensions, the rest
-    // from `units`). A missing rate or count falls through to token math rather than recording a silent $0.
+    // Resolve the unit count from the model's pricing_unit and `units`. A missing rate or count falls through
+    // to token math rather than recording a silent $0.
     let unitCount: number | null = null;
-    if (pricing.unit === 'megapixel') {
-      if (typeof imageWidth === 'number' && imageWidth > 0 && typeof imageHeight === 'number' && imageHeight > 0) {
-        unitCount = (imageWidth * imageHeight) / 1_000_000;
-      }
-    } else if (pricing.unit === 'second' || pricing.unit === 'character' || pricing.unit === 'minute') {
+    if (pricing.unit === 'megapixel' || pricing.unit === 'second' || pricing.unit === 'character' || pricing.unit === 'minute') {
       if (typeof units === 'number' && units > 0) {
         unitCount = units;
       }
@@ -236,8 +229,6 @@ export function recordCost(params: RecordCostParams): void {
       modelId,
       costMode,
       unitCount: unitCount ?? null,
-      imageWidth: imageWidth ?? null,
-      imageHeight: imageHeight ?? null,
       units: units ?? null,
       inputTokens,
       outputTokens,

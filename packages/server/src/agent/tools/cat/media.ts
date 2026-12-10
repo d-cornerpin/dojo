@@ -152,12 +152,20 @@ const handlers = {
           waitedForIdleMs: Date.now() - waitStart,
         });
 
+        const dialled = Date.now();
         const result = await generateImage({
           agentId,
           modelId: imageModelId,
           prompt: fullPrompt,
           ask: read.ask,
         });
+        // Every answer the provider charged for is recorded, also one that made nothing; a stop records nothing.
+        if (result.usage) {
+          try {
+            recordCost({ agentId, modelId: imageModelId, providerId: modelChoice.providerId, ...result.usage, latencyMs: Date.now() - dialled,
+              requestType: 'image_generation', units: result.ok ? result.megapixels : undefined });
+          } catch { /* best effort */ }
+        }
 
         if (!result.ok) {
           // Honest stop identity: the user's own button is not a generation failure.
@@ -191,11 +199,6 @@ const handlers = {
           settleAskOnJobEnded(agentId, imgJobId);   // no bubble was posted; the request is re-asked now that the job ended
           return;
         }
-
-        // Success: record cost under the calling agent from the provider's token counts.
-        try {
-          recordCost({ agentId, modelId: imageModelId, providerId: modelChoice.providerId, ...result.usage, requestType: 'image_generation' });
-        } catch { /* best effort */ }
 
         const [file] = result.files;
         setImgSucceeded(imgJobId, { assetPath: file.filePath });
