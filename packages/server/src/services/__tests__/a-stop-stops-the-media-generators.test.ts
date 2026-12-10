@@ -86,6 +86,7 @@ vi.mock('../../agent/turn-context.js', async (orig) => {
 vi.mock('../../agent/v2/loop.js', () => ({ runV2Turn: vi.fn(async () => undefined) }));
 
 import { runMigrations } from '../../db/migrations.js';
+import { askOf } from './scripted-picture-provider.js';
 // The two heavy graphs the clauses reach (the runtime and the tool family) are compiled once here, at load:
 // compiled inside a clause, by its first import, they cost 30 s and more on a loaded box, past every wait below.
 import '../../agent/runtime.js';
@@ -222,7 +223,7 @@ describe('§1 a stop cuts an image generation that is on the wire', () => {
     hangUntilAborted();
     const { generateImage } = await import('../image-generation.js');
 
-    const inFlight = generateImage({ agentId: AGENT, modelId: MODEL, prompt: 'a cat' });
+    const inFlight = generateImage({ agentId: AGENT, modelId: MODEL, prompt: 'a cat', ask: askOf() });
     await untilDialled();
     expect(dials.length, 'the generator reached the provider').toBe(1);
 
@@ -241,7 +242,7 @@ describe('§1 a stop cuts an image generation that is on the wire', () => {
     // overloaded right now. Try again in a moment" — advice to retry work he cancelled.
     hangUntilAborted();
     const { generateImage } = await import('../image-generation.js');
-    const inFlight = generateImage({ agentId: AGENT, modelId: MODEL, prompt: 'a cat' });
+    const inFlight = generateImage({ agentId: AGENT, modelId: MODEL, prompt: 'a cat', ask: askOf() });
     await untilDialled();
     await stopNow();
     const result = await inFlight;
@@ -258,7 +259,7 @@ describe('§1 a stop cuts an image generation that is on the wire', () => {
     const { generateImage } = await import('../image-generation.js');
     stoppedAgents.add(AGENT);
 
-    const result = await generateImage({ agentId: AGENT, modelId: MODEL, prompt: 'a cat' });
+    const result = await generateImage({ agentId: AGENT, modelId: MODEL, prompt: 'a cat', ask: askOf() });
 
     expect(dials, 'a call racing a live stop must not reach the provider').toEqual([]);
     expect(result.ok === false && result.code).toBe('STOPPED');
@@ -267,7 +268,7 @@ describe('§1 a stop cuts an image generation that is on the wire', () => {
   it('CONTROL: a genuine provider failure is still reported as a failure', async () => {
     answerWith(() => new Response('upstream exploded', { status: 500 }));
     const { generateImage } = await import('../image-generation.js');
-    const result = await generateImage({ agentId: AGENT, modelId: MODEL, prompt: 'a cat' });
+    const result = await generateImage({ agentId: AGENT, modelId: MODEL, prompt: 'a cat', ask: askOf() });
     expect(result.ok === false && result.code).toBe('HTTP_ERROR');
     expect(result.ok === false && result.error).toMatch(/HTTP 500/);
   });
@@ -278,7 +279,7 @@ describe('§1 a stop cuts an image generation that is on the wire', () => {
       throw new DOMException('The operation timed out.', 'TimeoutError');
     }) as unknown as typeof globalThis.fetch;
     const { generateImage } = await import('../image-generation.js');
-    const result = await generateImage({ agentId: AGENT, modelId: MODEL, prompt: 'a cat' });
+    const result = await generateImage({ agentId: AGENT, modelId: MODEL, prompt: 'a cat', ask: askOf() });
     expect(result.ok === false && result.code).toBe('TIMEOUT');
   });
 
@@ -286,7 +287,7 @@ describe('§1 a stop cuts an image generation that is on the wire', () => {
     answerWith(() => new Response('nope', { status: 500 }));
     const { activeAbortControllers } = await import('../../agent/shared-state.js');
     const { generateImage } = await import('../image-generation.js');
-    await generateImage({ agentId: AGENT, modelId: MODEL, prompt: 'a cat' });
+    await generateImage({ agentId: AGENT, modelId: MODEL, prompt: 'a cat', ask: askOf() });
     expect(activeAbortControllers.get(AGENT)?.size ?? 0).toBe(0);
   });
 });
@@ -716,7 +717,7 @@ describe('§8 only the USER\'S stop reaches a background media job', () => {
       `INSERT INTO config (key, value, updated_at) VALUES ('dojo_transcription_model_id', ?, datetime('now'))`,
     ).run(MODEL);
 
-    const bg = generateImage({ agentId: AGENT, modelId: MODEL, prompt: 'a cat' });
+    const bg = generateImage({ agentId: AGENT, modelId: MODEL, prompt: 'a cat', ask: askOf() });
     const turn = transcribeAudio({
       agentId: AGENT, audio: Buffer.from('audio-bytes'), mimeType: 'audio/mpeg', filename: 'memo.mp3',
     });
