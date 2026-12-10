@@ -15,7 +15,6 @@ import { homeDir } from '../home.js';
 import { openAiCompatibleUrl } from './openai-compatible-url.js';
 import { imageAbilities, imageModelRow, imageShapeOf, type ImageAsk } from './image-abilities.js';
 import { dialGemini } from './image-gemini.js';
-import { checkedPath } from './image-inputs.js';
 
 const logger = createLogger('image-gen');
 
@@ -189,16 +188,12 @@ async function dialImage(req: GenerateImageRequest, slot: AgentCallSlot): Promis
   return result;
 }
 
-/** The OpenAI-compatible chat call: the prompt and any input pictures in one user message; shape and size in image_config. */
+/** The OpenAI-compatible chat call: the prompt in one user message and the shape in image_config; the ask check lets nothing more through. */
 async function dialChatCompletions(c: ShapeCall): Promise<ShapeAnswer | ShapeFailure> {
   const { ask } = c;
   // The ratio goes on both channels, since none is universal: the body field (Gemini-class models honor it) and
   // prose. Flux-class models honor neither, which is why the result's shape is measured.
   const text = ask.aspectRatio ? `${c.prompt}\n\nAspect ratio: ${ask.aspectRatio}` : c.prompt;
-  const pictures = ask.pictures.map((p) => ({
-    type: 'image_url', image_url: { url: `data:${p.mimeType};base64,${effectFs.readFileSync(checkedPath(p)).toString('base64')}` },
-  }));
-  const imageConfig = { ...(ask.aspectRatio ? { aspect_ratio: ask.aspectRatio } : {}), ...(ask.size ? { image_size: ask.size } : {}) };
   const res = await fetch(openAiCompatibleUrl(c.baseUrl, 'chat/completions'), {
     method: 'POST',
     signal: c.signal,
@@ -207,9 +202,9 @@ async function dialChatCompletions(c: ShapeCall): Promise<ShapeAnswer | ShapeFai
     // `modalities: ['image']`, not ['image', 'text']: pure image models (FLUX) return 404 if text is requested.
     body: JSON.stringify({
       model: c.apiModelId,
-      messages: [{ role: 'user', content: pictures.length ? [{ type: 'text', text }, ...pictures] : text }],
+      messages: [{ role: 'user', content: text }],
       modalities: ['image'],
-      ...(Object.keys(imageConfig).length ? { image_config: imageConfig } : {}),
+      ...(ask.aspectRatio ? { image_config: { aspect_ratio: ask.aspectRatio } } : {}),
     }),
   });
   if (!res.ok) return { failure: `Image provider returned HTTP ${res.status}: ${(await res.text().catch(() => '')).slice(0, 300)}` };

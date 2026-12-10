@@ -1,9 +1,10 @@
-// The one annotated tool-index entry: the cached index is names only, and `dojo_report` is the one tool
-// measured to go unreached without a phrase. Every byte here rides the cached prefix, so each new entry
-// costs a deliberate golden re-record.
+// The annotated tool-index entries: the cached index is names only, and these are the tools measured to go
+// unreached without a phrase. Every byte here rides the cached prefix, so each new entry costs a deliberate
+// golden re-record.
 
 export const INDEX_NOTES: Readonly<Record<string, string>> = {
   dojo_report: 'report a problem with the Dojo itself to the people who build it',
+  image_create: 'pictures and layered SVGs, also from a picture, screenshot or video',
 };
 
 // `name`, or `name` (what it is for) when annotated. The annotation rides the NAME, not the category,

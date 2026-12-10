@@ -1744,7 +1744,7 @@ export const toolDefinitions: ToolDefinition[] = [
   // ── Image Generation Tools ──
   {
     name: 'image_create',
-    description: 'Make pictures with the image model chosen in Settings: from a description, from pictures or videos in inputs, or by working on pictures (task). Depending on the model it can also make an SVG, a see-through background, bigger sizes, upscales, layers, cut-outs and maps; if it cannot, the call says so at once with what it can. The engine posts the files itself with no caption (usually within a minute; SVG and big jobs can take several minutes) and tells you where they were saved. Say ONE short line of your own in this turn; you need no second turn and do not announce the result again. Never name the image model or any internal system to the user.',
+    description: 'Makes and edits pictures and layered vector SVGs with the image model the owner chose, and that model sees the pictures and videos you give it: a picture or screenshot into an SVG, a video or YouTube link into a picture. For any SVG (an icon, a logo, a copy of a picture, screenshot or drawing) and anything made from a picture or video, call this with the file in inputs (or youtube_link); writing SVG by hand or tracing is the fallback for when this model cannot do it. For exact copies, user-interface screenshots and dense layouts, set effort high. It also upscales, splits into layers, cuts out objects and makes maps (task); if the model cannot do something, the call says so at once. The engine posts the files itself with no caption (usually within a minute; SVG and big jobs can take several minutes) and tells you where they were saved. Say ONE short line of your own in this turn; you need no second turn and do not announce the result again. Never name the image model or any internal system to the user.',
     // The generator's bytes land in `~/.dojo/uploads/generated`, a SIBLING of
     // the calling agent's uploads dir, before anything is copied to the caller.
     // The delivery copy reads that directory and writes the caller's uploads
@@ -1765,11 +1765,11 @@ export const toolDefinitions: ToolDefinition[] = [
       properties: {
         description: {
           type: 'string',
-          description: 'A detailed plain-English description of what you want the image to show. Example: "A cozy coffee shop interior at sunset, warm golden light streaming through large windows, vintage leather chairs, exposed brick walls, steam rising from a latte on a wooden table in the foreground, cinematic lighting, photorealistic". No image-model flags like "--ar 16:9".',
+          description: 'What the picture should show, in plain detail (subject, setting, style, light), or the change to make. No image-model flags like "--ar 16:9".',
         },
         title: {
           type: 'string',
-          description: 'A short, descriptive title for the image, 2 to 6 words that summarize the subject. Used as the file name when the user downloads it. Examples: "coffee shop sunset", "golden retriever puppy", "fantasy castle at dusk". Plain words only, no extensions, no quotes, no special characters. Strongly recommended; if omitted, the file name will fall back to a generic id.',
+          description: 'A title of 2 to 6 plain words, used as the file name, such as "coffee shop sunset". No extension or quotes.',
         },
         aspect_ratio: {
           type: 'string',
@@ -1778,7 +1778,7 @@ export const toolDefinitions: ToolDefinition[] = [
         },
         style_hint: {
           type: 'string',
-          description: 'Optional style override like "photorealistic", "illustration", "watercolor", "3D render", "pixel art", "line drawing". If omitted, the image model picks the best style for the description.',
+          description: 'A style such as "photorealistic", "watercolor" or "pixel art"; left out, the model picks.',
         },
         format: {
           type: 'string',
@@ -1818,7 +1818,7 @@ export const toolDefinitions: ToolDefinition[] = [
         effort: {
           type: 'string',
           enum: ['low', 'normal', 'high'],
-          description: 'low, normal (default) or high. Use high for user-interface screenshots and dense layouts; it is slower and costs more.',
+          description: 'low, normal (default) or high (more exact, slower, costs more).',
         },
       },
       required: ['description'],
@@ -2670,7 +2670,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'set_capability_model',
-    description: 'Change which model the DOJO uses for a media/perception capability, on the user\'s behalf ("use Flux for image generation", "switch the video model to Veo", "use the on-device whisper for transcription"). Do this yourself with this tool when asked, don\'t tell the user to go change it in Settings. The model must already be added and enabled in Settings → Models and actually have that capability, if it isn\'t, this changes nothing and returns the list of valid models so you can pick correctly. Capabilities: image (the image_create tool), video (video_create), tts (tts_create / spoken audio), music (music_create), vision (the fallback model that reads images + screenshots), transcription (speech-to-text; also accepts local:whisper or local:moonshine for the on-device engines). NOTE: this is only for the platform capability models, to change the PRIMARY agent\'s own chat model, use update_agent instead.',
+    description: 'Change which model the DOJO uses for a media/perception capability, on the user\'s behalf ("use Flux for image generation", "switch the video model to Veo", "use the on-device whisper for transcription"). Do this yourself with this tool when asked, don\'t tell the user to go change it in Settings. The model must already be added and enabled in Settings → Models and actually have that capability, if it isn\'t, this changes nothing and returns the list of valid models so you can pick correctly. Capabilities: image (image_create: pictures and SVGs, also from pictures and videos), video (video_create), tts (tts_create / spoken audio), music (music_create), vision (the fallback model that reads images + screenshots), transcription (speech-to-text; also accepts local:whisper or local:moonshine for the on-device engines). NOTE: this is only for the platform capability models, to change the PRIMARY agent\'s own chat model, use update_agent instead.',
     effects: [],
     input_schema: {
       type: 'object',

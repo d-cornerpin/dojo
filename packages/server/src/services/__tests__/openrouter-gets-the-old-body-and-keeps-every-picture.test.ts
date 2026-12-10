@@ -1,5 +1,4 @@
-// The OpenRouter connection gets input pictures as image parts and a size; a plain ask sends the same body as
-// before, and every returned picture is kept.
+// The OpenRouter connection gets the same body as before for a plain ask, and every returned picture is kept.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
@@ -11,7 +10,7 @@ vi.mock('../../agent/effects/fs.js', async () => await import('node:fs'));
 import { runMigrations } from '../../db/migrations.js';
 import { generateImage } from '../image-generation.js';
 import { readImageAsk } from '../image-inputs.js';
-import { PNG, SEED_PICTURE_MODELS, fixture, scriptFetch, json } from './scripted-picture-provider.js';
+import { PNG, SEED_PICTURE_MODELS, scriptFetch, json } from './scripted-picture-provider.js';
 
 beforeEach(() => { mockDb.current = new Database(':memory:'); runMigrations(); mockDb.current.exec(SEED_PICTURE_MODELS); });
 afterEach(() => { vi.unstubAllGlobals(); mockDb.current?.close(); });
@@ -23,19 +22,7 @@ const make = (args: Record<string, unknown>) => {
   return generateImage({ agentId: 'a1', modelId: 'm-or', prompt: 'a cat', ask: read.ask });
 };
 
-describe('openrouter gets input pictures and a size', () => {
-  it('sends the pictures as image parts and the size in image_config', async () => {
-    const sent = scriptFetch(() => json({ choices: [{ message: { images: [{ image_url: { url: png } }] } }] }));
-    await make({ inputs: [fixture('cat.png')], size: '2K' });
-    expect(sent[0].url).toBe('https://openrouter.ai/api/v1/chat/completions');
-    expect(sent[0].body).toEqual({
-      model: 'google/gemini-nano-banana-3',
-      messages: [{ role: 'user', content: [{ type: 'text', text: 'a cat' }, { type: 'image_url', image_url: { url: png } }] }],
-      modalities: ['image'],
-      image_config: { image_size: '2K' },
-    });
-  });
-
+describe('openrouter gets the old body and keeps every picture', () => {
   it('a plain ask sends the old body, and every returned picture is kept', async () => {
     const sent = scriptFetch(() => json({ choices: [{ message: { images: [{ image_url: { url: png } }, { image_url: { url: png } }] } }] }));
     const r = await make({});

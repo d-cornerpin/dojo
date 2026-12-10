@@ -27,7 +27,7 @@ export const TOOL_CATEGORIES: Array<{ label: string; tools: string[] }> = [
   },
   {
     // Each dispatches to the model configured for that capability (see set_capability_model).
-    label: 'Media Generation (image / video / music / speech)',
+    label: 'Media Generation (pictures and SVGs / video / music / speech)',
     tools: ['image_create', 'video_create', 'music_create', 'tts_create', 'transcribe_audio'],
   },
   {
