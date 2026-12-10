@@ -58,7 +58,6 @@ const handlers = {
     let content = '';
     let isError = false;
     const description = (args.description as string | undefined)?.trim();
-    const aspectRatio = ((args.aspect_ratio as string | undefined) ?? '1:1').trim();
     const styleHint = ((args.style_hint as string | undefined) ?? '').trim();
     const rawTitle = (args.title as string | undefined)?.trim() ?? '';
 
@@ -115,8 +114,10 @@ const handlers = {
     const requesterIMessage = iMessageAddressOf(agentId, request.requestMessageId)?.to ?? null;
     const triggeredByIMessage = requesterIMessage !== null;
 
+    const { ask } = read;
     auditLog(agentId, 'image_create', null, 'success',
-      `Request ${requestId} queued (aspect ${aspectRatio}${styleHint ? `, style ${styleHint}` : ''})`,
+      `Request ${requestId} queued (${ask.task}, ${ask.format}, size ${ask.size ?? 'default'}, aspect ${ask.aspectRatio ?? 'unset'}, ` +
+      `${ask.pictures.length + ask.videos.length} inputs${styleHint ? `, style ${styleHint}` : ''})`,
     );
 
     // ── Async background generation, fire and forget ──
@@ -146,7 +147,7 @@ const handlers = {
         }
 
         logger.info('image_create: generating image', {
-          requestId, requesterId: agentId, modelId: imageModelId, aspectRatio,
+          requestId, requesterId: agentId, modelId: imageModelId, aspectRatio: ask.aspectRatio,
           waitedForIdleMs: Date.now() - waitStart,
         });
 
@@ -155,7 +156,7 @@ const handlers = {
           agentId,
           modelId: imageModelId,
           prompt: fullPrompt,
-          ask: read.ask,
+          ask,
         });
         // Every answer the provider charged for is recorded, also one that made nothing; a stop records nothing.
         if (result.usage) {
@@ -232,8 +233,8 @@ const handlers = {
     // iMessage turn the engine auto-texts the requester, so "check the dashboard"
     // is wrong there; on a dashboard turn it lands in the chat.
     const deliveryClause = triggeredByIMessage
-      ? `When the image is ready in 10-60 s, the engine will post it to the dashboard AND text it to the person who asked over iMessage, no second turn from you. Your own words are what they get with it, so write that line in this turn, in your next reply (it is text only, no more tools run); do not tell them to "check the dashboard" (they are on iMessage and will receive the image itself), just say it is on the way.`
-      : `When the image is ready in 10-60 s, the engine will post it directly to the chat with no caption of its own, no second turn from you. Your own words are what they get with it, so write that line in this turn, in your next reply (it is text only, no more tools run).`;
+      ? `When the result is ready (usually within a minute; SVG, layers, upscales and big sizes can take several minutes), the engine will post it to the dashboard AND text it to the person who asked over iMessage, no second turn from you. Your own words are what they get with it, so write that line in this turn, in your next reply (it is text only, no more tools run); do not tell them to "check the dashboard" (they are on iMessage and will receive the image itself), just say it is on the way.`
+      : `When the result is ready (usually within a minute; SVG, layers, upscales and big sizes can take several minutes), the engine will post it directly to the chat with no caption of its own, no second turn from you. Your own words are what they get with it, so write that line in this turn, in your next reply (it is text only, no more tools run).`;
     content =
       `Image generation kicked off (request_id: ${requestId}). ${deliveryClause} ` +
       `The engine adds no caption: the line you write in this turn is the only text that arrives with the image.` +
