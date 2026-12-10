@@ -217,7 +217,8 @@ async function dialChatCompletions(c: ShapeCall): Promise<ShapeAnswer | ShapeFai
     parts: (message?.images ?? []).map((i) => partOfUrl(i.image_url?.url ?? '')),
     words: message?.content ?? '',
     usage: { inputTokens: data.usage?.prompt_tokens ?? 0, outputTokens: data.usage?.completion_tokens ?? 0,
-      ...(typeof data.usage?.cost === 'number' ? { costUsd: data.usage.cost } : {}) },
+      ...(typeof data.usage?.cost === 'number' && Number.isFinite(data.usage.cost) && data.usage.cost >= 0
+        ? { costUsd: data.usage.cost } : {}) },
     declined: null,
   };
 }

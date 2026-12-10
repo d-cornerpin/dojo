@@ -55,4 +55,9 @@ describe('an OpenRouter picture is charged what OpenRouter billed', () => {
     expect(await makeOne({ prompt_tokens: 81, completion_tokens: 1408 }))
       .toEqual([{ input_tokens: 81, output_tokens: 1408, cost_usd: expect.closeTo(0.0106815, 8) }]);
   });
+
+  it.each([-0.5, '0.036'])('ignores a billed figure of %j and computes from the token counts', async (cost) => {
+    expect(await makeOne({ prompt_tokens: 81, completion_tokens: 1408, cost }))
+      .toEqual([{ input_tokens: 81, output_tokens: 1408, cost_usd: expect.closeTo(0.0106815, 8) }]);
+  });
 });
