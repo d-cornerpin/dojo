@@ -1744,7 +1744,7 @@ export const toolDefinitions: ToolDefinition[] = [
   // ── Image Generation Tools ──
   {
     name: 'image_create',
-    description: 'Make pictures with the image model chosen in Settings. It can draw from a description, change or combine pictures you pass in inputs, and work from a video. When the chosen model can, it also makes an SVG vector file, a see-through background, a bigger size, an upscale, layers, cut-outs or maps. If the model cannot do what you ask, the call says so at once and says what it can do, so ask for what the person wants and never guess a limit. The engine delivers the files itself: usually within a minute (SVG, layers, upscales and big sizes can take several minutes) it posts them alone, with no caption, and you are told where they were saved. The engine writes no acknowledgement or caption for you: you may say ONE short line of your own before you end your turn (if a person is waiting and you say nothing, the engine asks you to). You do NOT need a second turn; do not describe the result or announce it a second time. Do NOT mention the image generation model or any internal system to the user.',
+    description: 'Make pictures with the image model chosen in Settings: from a description, from pictures or videos in inputs, or by working on pictures (task). Depending on the model it can also make an SVG, a see-through background, bigger sizes, upscales, layers, cut-outs and maps; if it cannot, the call says so at once with what it can. The engine posts the files itself with no caption (usually within a minute; SVG and big jobs can take several minutes) and tells you where they were saved. Say ONE short line of your own in this turn; you need no second turn and do not announce the result again. Never name the image model or any internal system to the user.',
     // The generator's bytes land in `~/.dojo/uploads/generated`, a SIBLING of
     // the calling agent's uploads dir, before anything is copied to the caller.
     // The delivery copy reads that directory and writes the caller's uploads
@@ -1765,7 +1765,7 @@ export const toolDefinitions: ToolDefinition[] = [
       properties: {
         description: {
           type: 'string',
-          description: 'A detailed plain-English description of what you want the image to show. Include subject, setting, composition, mood, style, lighting, colors, and any specific details. The more specific you are, the better the result. Example: "A cozy coffee shop interior at sunset, warm golden light streaming through large windows, vintage leather chairs, exposed brick walls, steam rising from a latte on a wooden table in the foreground, cinematic lighting, photorealistic". Do NOT use image-model flags like "--ar 16:9", just describe what you want. For upscale, write "upscale". For cut_out, name the objects to cut out. For map, name the map, for example "depth map". For several versions, ask in words, for example "four different versions, as four separate images".',
+          description: 'A detailed plain-English description of what you want the image to show. Example: "A cozy coffee shop interior at sunset, warm golden light streaming through large windows, vintage leather chairs, exposed brick walls, steam rising from a latte on a wooden table in the foreground, cinematic lighting, photorealistic". No image-model flags like "--ar 16:9".',
         },
         title: {
           type: 'string',
@@ -1774,7 +1774,7 @@ export const toolDefinitions: ToolDefinition[] = [
         aspect_ratio: {
           type: 'string',
           enum: ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3', '5:4', '4:5', '21:9', '4:1', '1:4', '8:1', '1:8'],
-          description: 'Picture shape, width:height. 1:1 square, 16:9 wide, 9:16 tall, and the rest as written. Defaults to 1:1, or with inputs to their own shape. Not used for upscale, mask edits, layers, cut_out or map.',
+          description: 'Shape, width:height. Default 1:1, or the inputs\' own shape.',
         },
         style_hint: {
           type: 'string',
@@ -1783,20 +1783,20 @@ export const toolDefinitions: ToolDefinition[] = [
         format: {
           type: 'string',
           enum: ['png', 'jpeg', 'svg'],
-          description: 'svg: a vector drawing with editable shapes and text, delivered together with a png preview. Leave it out for a picture: the model picks the picture type (on a direct Google connection an opaque picture is JPEG, a see-through one PNG). png or jpeg asks for that type; the Dojo does not convert, and the result says which type came back.',
+          description: 'svg: a vector file with editable shapes and text, plus a PNG preview. Leave out for a picture; the result says which type came back.',
         },
         transparent: {
           type: 'boolean',
-          description: 'true for a see-through background: the picture comes back as PNG. Works with svg too, not with jpeg.',
+          description: 'true: a see-through background (PNG or SVG).',
         },
         size: {
           type: 'string',
-          description: 'Picture size: 1K (default, about 1000 pixels on the long side), 2K, 4K or 8K, or WIDTHxHEIGHT in pixels such as 1200x800 (512 to 2048 a side, no aspect_ratio). Bigger costs more and takes longer.',
+          description: '1K (default), 2K, 4K, 8K, or WIDTHxHEIGHT such as 1200x800.',
         },
         inputs: {
           type: 'array',
           items: { type: 'string' },
-          description: 'Files to work from, as full paths: pictures or videos (the Path line of an attachment, a picture you made earlier, any file on this Mac). To change a picture, put it here and describe the change. Up to 14 pictures.',
+          description: 'Full paths of pictures or videos to work from (an attachment\'s Path line, a file made earlier). To change a picture, pass it and describe the change.',
         },
         youtube_link: {
           type: 'string',
@@ -1804,21 +1804,21 @@ export const toolDefinitions: ToolDefinition[] = [
         },
         mask: {
           type: 'string',
-          description: 'Full path of a black-and-white PNG the same size as the one picture in inputs. White marks the area to change; the rest stays as it is. The result keeps the picture\'s own size and shape.',
+          description: 'Path of a black-and-white PNG the size of the one input picture; white is what to change.',
         },
         task: {
           type: 'string',
           enum: ['make', 'upscale', 'layers', 'cut_out', 'map'],
-          description: 'What to do. make (default): draw a new picture or change the input pictures. upscale: make each input picture bigger and sharper, one result each in its own type (size 2K, 4K or 8K, default 2K; 8K only from a picture of at least 2K, so upscale to 2K first). layers: split the input picture into 3 or more PNG layers, the filled-in background first. cut_out: cut the objects named in description out of the input picture, one PNG each in the order named, each centred and enlarged on a see-through canvas (they do not line up with the original). map: make a map of the input picture, such as a depth map, named in description (a JPEG picture).',
+          description: 'make (default), upscale (size 2K, 4K or 8K), layers, cut_out (name the objects in description), map (name it, such as depth map).',
         },
         web_search: {
           type: 'boolean',
-          description: 'true to let the model look things up on Google Search first, for pictures of current facts such as today\'s weather or a recent event; not with svg, mask or upscale. A search may add a small Google charge the Dojo does not see.',
+          description: 'true: look up current facts on Google Search first.',
         },
         effort: {
           type: 'string',
           enum: ['low', 'normal', 'high'],
-          description: 'How hard the model thinks: low is fastest and plainest, normal (default) is in between, high is slowest and most exact; use high for user-interface screenshots, dense layouts and layers. Roughly, high takes several times as long as low, and cost grows with effort. Upscale ignores it.',
+          description: 'low, normal (default) or high. Use high for user-interface screenshots and dense layouts; it is slower and costs more.',
         },
       },
       required: ['description'],

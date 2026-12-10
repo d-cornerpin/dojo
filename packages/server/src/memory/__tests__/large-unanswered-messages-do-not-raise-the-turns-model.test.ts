@@ -62,8 +62,8 @@ async function servedBehindTheFold(sizes: number[], window = 64_000): Promise<{ 
 }
 
 describe('large unanswered messages do not raise the turn\'s model', () => {
-  // At 64,000 and below the room cannot hold two whole asks beside two pointers, so the newest shrinks too.
-  for (const [window, newestWhole] of [[60_000, false], [64_000, false], [65_000, true], [66_000, true]] as const) {
+  // At 60,000 the room cannot hold two whole asks beside two pointers, so the newest shrinks too.
+  for (const [window, newestWhole] of [[60_000, false], [64_000, true], [65_000, true], [66_000, true]] as const) {
     it(`four large open asks behind the fold at a ${window} window: within the room, the trigger whole, the others by pointer when they do not fit`, async () => {
       const { wire, spent, budget } = await servedBehindTheFold([580, 580, 580, 580], window);
       expect(spent, 'the assembly fits its budget').toBeLessThanOrEqual(budget);
