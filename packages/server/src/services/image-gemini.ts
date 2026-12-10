@@ -4,7 +4,7 @@ import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import * as effectFs from '../agent/effects/fs.js';
 import { imageAbilities, isImageModelId } from './image-abilities.js';
-import type { InputFile } from './image-inputs.js';
+import { checkedPath, type InputFile } from './image-inputs.js';
 import type { ShapeAnswer, ShapeCall, ShapeFailure } from './image-generation.js';
 
 export const GOOGLE_API_ROOT = 'https://generativelanguage.googleapis.com';
@@ -99,7 +99,7 @@ function geminiBody({ ask, prompt, apiModelId }: ShapeCall, inputs: object[]): o
   };
 }
 
-const inline = (f: InputFile) => ({ mimeType: f.mimeType, data: effectFs.readFileSync(f.path).toString('base64') });
+const inline = (f: InputFile) => ({ mimeType: f.mimeType, data: effectFs.readFileSync(checkedPath(f)).toString('base64') });
 
 /** A mask edit: the one picture marked as the base, then its mask. */
 function maskParts(base: InputFile, mask: InputFile): object[] {
@@ -138,7 +138,7 @@ async function uploadToGoogle(file: InputFile, c: ShapeCall): Promise<string> {
   const uploadAt = start.headers.get('x-goog-upload-url');
   if (!start.ok || !uploadAt) throw await refused(start);
   const sent = await fetch(uploadAt, {
-    method: 'POST', signal: c.signal, body: await effectFs.openAsBlob(file.path),
+    method: 'POST', signal: c.signal, body: await effectFs.openAsBlob(checkedPath(file)),
     headers: { 'X-Goog-Upload-Offset': '0', 'X-Goog-Upload-Command': 'upload, finalize' },
   });
   if (!sent.ok) throw await refused(sent);

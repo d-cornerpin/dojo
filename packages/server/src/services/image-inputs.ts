@@ -2,11 +2,17 @@
 // The gate has already asked every named path as a share; this only says what each file is.
 import path from 'node:path';
 import * as effectFs from '../agent/effects/fs.js';
-import { canonicalizeAgentPath } from '../agent/path-resolve.js';
+import { canonicalizeAgentPath, resolveRealPathHardened } from '../agent/path-resolve.js';
 import { MIME_BY_EXT } from '../agent/tools/util.js';
 import { PIXEL_SIZE, type ImageAsk } from './image-abilities.js';
 
-export interface InputFile { path: string; mimeType: string; sizeBytes: number }
+export interface InputFile { path: string; real: string; mimeType: string; sizeBytes: number }   // real: the file the gate checked
+
+/** The path to read an input from, later in the job: the same real file the gate checked, or a refusal if the name now leads elsewhere. */
+export function checkedPath(f: InputFile): string {
+  if (resolveRealPathHardened(f.path).path !== f.real) throw new Error(`The file at ${f.path} changed after it was given; call image_create again.`);
+  return f.real;
+}
 
 type Read<T> = { ok: true } & T | { ok: false; error: string };
 
@@ -18,7 +24,7 @@ const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ?
 function inputFile(raw: unknown): Read<{ file: InputFile }> {
   const named = String(raw);
   const at = canonicalizeAgentPath(named);
-  if (!effectFs.existsSync(at)) return { ok: false, error: `No file at ${named}.` };
+  if (!effectFs.existsSync(at) || !effectFs.statSync(at).isFile()) return { ok: false, error: `No file at ${named}.` };
   const name = path.basename(at);
   const mimeType = MIME_BY_EXT[path.extname(at).toLowerCase()] ?? 'application/octet-stream';
   if (mimeType.startsWith('audio/')) {
@@ -28,7 +34,7 @@ function inputFile(raw: unknown): Read<{ file: InputFile }> {
     return { ok: false, error: `${name} is not a picture or video. The image model takes PNG, JPEG, WEBP, HEIC and HEIF pictures and MP4, MOV, MPEG, WEBM, WMV, 3GP and FLV videos. Convert it first (for a picture, sips can) and pass the new file.` };
   }
   const sizeBytes = effectFs.statSync(at).size;
-  return { ok: true, file: { path: at, mimeType, sizeBytes } };
+  return { ok: true, file: { path: at, real: resolveRealPathHardened(at).path, mimeType, sizeBytes } };
 }
 
 /** The tool's arguments as one ask, or the one sentence that says which file or link it cannot use. */

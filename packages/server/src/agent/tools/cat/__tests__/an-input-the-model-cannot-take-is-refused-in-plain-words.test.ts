@@ -37,6 +37,7 @@ const file = (name: string): string => path.join(dir, name);
 beforeAll(() => {
   fs.mkdirSync(dir, { recursive: true });
   for (const name of ['song.mp3', 'bundle.zip', 'photo.png']) fs.writeFileSync(file(name), 'x');
+  fs.mkdirSync(file('folder.png'), { recursive: true });
 });
 beforeEach(() => {
   mockDb.current = new Database(':memory:');
@@ -58,6 +59,7 @@ describe('an input the model cannot take is refused in plain words', () => {
   it.each([
     [{ inputs: file('photo.png') }, 'inputs must be a list of file paths, like ["/Users/you/Pictures/a.png"].'],
     [{ inputs: [file('missing.png')] }, `No file at ${file('missing.png')}.`],
+    [{ inputs: [file('folder.png')] }, `No file at ${file('folder.png')}.`],
     [{ inputs: [file('song.mp3')] }, 'song.mp3 is a sound file, and the image model does not take sound. For the words in it, use transcribe_audio.'],
     [{ inputs: [file('bundle.zip')] }, 'bundle.zip is not a picture or video. The image model takes PNG, JPEG, WEBP, HEIC and HEIF pictures and MP4, MOV, MPEG, WEBM, WMV, 3GP and FLV videos. Convert it first (for a picture, sips can) and pass the new file.'],
     [{ youtube_link: 'https://vimeo.com/12345' }, 'youtube_link takes a YouTube link only. Save other videos to a file and pass its path in inputs.'],

@@ -15,6 +15,7 @@ import { homeDir } from '../home.js';
 import { openAiCompatibleUrl } from './openai-compatible-url.js';
 import { imageAbilities, imageModelRow, imageShapeOf, type ImageAsk } from './image-abilities.js';
 import { dialGemini } from './image-gemini.js';
+import { checkedPath } from './image-inputs.js';
 
 const logger = createLogger('image-gen');
 
@@ -199,7 +200,7 @@ async function dialChatCompletions(c: ShapeCall): Promise<ShapeAnswer | ShapeFai
   // prose. Flux-class models honor neither, which is why the result's shape is measured.
   const text = ask.aspectRatio ? `${c.prompt}\n\nAspect ratio: ${ask.aspectRatio}` : c.prompt;
   const pictures = ask.pictures.map((p) => ({
-    type: 'image_url', image_url: { url: `data:${p.mimeType};base64,${effectFs.readFileSync(p.path).toString('base64')}` },
+    type: 'image_url', image_url: { url: `data:${p.mimeType};base64,${effectFs.readFileSync(checkedPath(p)).toString('base64')}` },
   }));
   const imageConfig = { ...(ask.aspectRatio ? { aspect_ratio: ask.aspectRatio } : {}), ...(ask.size ? { image_size: ask.size } : {}) };
   const res = await fetch(openAiCompatibleUrl(c.baseUrl, 'chat/completions'), {
