@@ -116,7 +116,7 @@ const handlers = {
 
     const { ask } = read;
     auditLog(agentId, 'image_create', null, 'success',
-      `Request ${requestId} queued (${ask.task}, ${ask.format}, size ${ask.size ?? 'default'}, aspect ${ask.aspectRatio ?? 'unset'}, ` +
+      `Request ${requestId} queued (${ask.task}, ${ask.format ?? 'any type'}, size ${ask.size ?? 'default'}, aspect ${ask.aspectRatio ?? 'unset'}, ` +
       `${ask.pictures.length + ask.videos.length} inputs${styleHint ? `, style ${styleHint}` : ''})`,
     );
 

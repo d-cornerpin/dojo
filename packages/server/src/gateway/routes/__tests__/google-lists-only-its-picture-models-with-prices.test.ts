@@ -27,6 +27,7 @@ const GOOGLE_LIST = { models: [
   { name: 'models/gemini-9-pro', displayName: 'Gemini 9 Pro', inputTokenLimit: 1_000_000, supportedGenerationMethods: ['generateContent'] },
   { name: 'models/gemini-nano-banana-3', displayName: 'Nano Banana 3', inputTokenLimit: 131_072, outputTokenLimit: 32_768, supportedGenerationMethods: ['generateContent'] },
   { name: 'models/gemini-9-flash-image', displayName: 'Gemini 9 Flash Image', supportedGenerationMethods: ['generateContent'] },
+  { name: 'models/gemini-nano-banana-2.1', displayName: 'Nano Banana 2.1', supportedGenerationMethods: ['generateContent'] },
   { name: 'models/text-embedding-image-9', supportedGenerationMethods: ['embedContent'] },
 ] };
 const calls: Array<{ url: string; headers: Record<string, string> }> = [];
@@ -52,11 +53,12 @@ const addProvider = (id: string, baseUrl: string, extra: Record<string, unknown>
   post('/providers', { id, name: id, type: 'openai-compatible', authType: 'api_key', baseUrl, credential: 'AIza-k', ...extra });
 
 describe('a Google picture connection lists only its picture models, with prices', () => {
-  it('browse returns the two picture models, the known one priced, the unknown one asking for a token price', async () => {
+  it('browse returns the picture models by name or "banana", the known one priced, the others asking for a token price', async () => {
     await addProvider('google', 'https://generativelanguage.googleapis.com/', { behavesLike: 'gemini-api' });
     const res = await configRouter.request('/providers/google/browse-models?q=gemini');
     const rows = (await res.json() as { data: Array<Record<string, unknown>> }).data;
-    expect(rows.map((r) => r.apiModelId)).toEqual(['gemini-nano-banana-3', 'gemini-9-flash-image']);
+    expect(rows.map((r) => [r.apiModelId, r.name])).toEqual([['gemini-nano-banana-3', 'Nano Banana 3'],
+      ['gemini-9-flash-image', 'Gemini 9 Flash Image'], ['gemini-nano-banana-2.1', 'Nano Banana 2.1']]);
     expect(rows[0]).toMatchObject({ name: 'Nano Banana 3', inputCostPerM: 1.5, outputCostPerM: 30, priceAvailable: true, contextWindow: 131_072 });
     expect(rows[1]).toMatchObject({ inputCostPerM: null, outputCostPerM: null, priceAvailable: false, outputModalities: [] });
     expect(calls[0].url).toBe('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000');

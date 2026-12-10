@@ -10,6 +10,8 @@ import { settingsPath } from '@dojo/shared';
 import { speaksGeminiApi } from '../agent/model-contract.js';
 import type { InputFile } from './image-inputs.js';
 import { getDb } from '../db/connection.js';
+import * as effectFs from '../agent/effects/fs.js';
+import { imagePixelDimensions } from '../memory/budget.js';
 import { createLogger } from '../logger.js';
 
 const logger = createLogger('generation-params');
@@ -98,8 +100,9 @@ export interface ImageAbilities {
   youtube: boolean;
   mask: boolean;
   search: boolean;
+  thinking: boolean;          // takes a thinking level (effort low or high)
   tasks: ImageTask[];         // [] = the model cannot be used on this connection at all
-  price?: { inputPerM: number; outputPerM: number };
+  price?: { inputPerM: number; outputPerM: number; textOutputPerM?: number };   // outputPerM is the picture rate
 }
 
 const GEMINI_PICTURES = ['image/png', 'image/jpeg', 'image/webp', 'image/heic', 'image/heif'];
@@ -108,20 +111,20 @@ const OPENAI_PICTURES = ['image/png', 'image/jpeg', 'image/webp'];
 // First match on the id wins; a row is keyed by a model family, never one exact id.
 const IMAGE_ROWS: Array<{ shape: ImageShape; family: RegExp; can: ImageAbilities }> = [
   { shape: 'gemini', family: /nano-banana-3/, can: {
-    formats: ['png', 'jpeg', 'svg'], transparent: true, sizes: ['1K', '2K', '4K', '8K'], pictures: 14,
-    pictureTypes: GEMINI_PICTURES, videos: 10, youtube: true, mask: true, search: true,
-    tasks: ['make', 'upscale', 'layers', 'cut_out', 'map'], price: { inputPerM: 1.5, outputPerM: 30 } } },
+    formats: ['png', 'jpeg', 'svg'], transparent: true, sizes: ['1K', '2K', '4K', '8K', 'WIDTHxHEIGHT'], pictures: 14,
+    pictureTypes: GEMINI_PICTURES, videos: 10, youtube: true, mask: true, search: true, thinking: true,
+    tasks: ['make', 'upscale', 'layers', 'cut_out', 'map'], price: { inputPerM: 1.5, outputPerM: 30, textOutputPerM: 7.5 } } },
   { shape: 'chat-completions', family: /nano-banana-3/, can: {
     formats: ['png'], transparent: false, sizes: ['1K', '2K', '4K'], pictures: 14, pictureTypes: OPENAI_PICTURES,
-    videos: 0, youtube: false, mask: false, search: false, tasks: ['make'] } },
+    videos: 0, youtube: false, mask: false, search: false, thinking: false, tasks: ['make'] } },
 ];
 
 // A careful default for a model with no row: every Gemini picture model takes at least 3 input pictures.
 const DEFAULT_ABILITIES: Record<ImageShape, ImageAbilities> = {
   'gemini': { formats: ['png'], transparent: false, sizes: [], pictures: 3, pictureTypes: GEMINI_PICTURES,
-    videos: 0, youtube: false, mask: false, search: false, tasks: ['make'] },
+    videos: 0, youtube: false, mask: false, search: false, thinking: false, tasks: ['make'] },
   'chat-completions': { formats: ['png'], transparent: false, sizes: [], pictures: 0, pictureTypes: OPENAI_PICTURES,
-    videos: 0, youtube: false, mask: false, search: false, tasks: ['make'] },
+    videos: 0, youtube: false, mask: false, search: false, thinking: false, tasks: ['make'] },
 };
 
 /** The model id without its catalog prefix (`google/`, `models/`). */
@@ -137,12 +140,15 @@ export function imageAbilities(shape: ImageShape, apiModelId: string): ImageAbil
 }
 
 export function isImageModelId(apiModelId: string): boolean {
-  return /image|nano-banana/i.test(bareImageId(apiModelId));
+  return /image|banana/i.test(bareImageId(apiModelId));
 }
+
+export const PIXEL_SIZE = /^(\d+)x(\d+)$/;   // a size in pixels; the abilities table lists it as the size 'WIDTHxHEIGHT'
 
 /** One image_create ask, read from the tool's arguments; `imageAskProblem` checks its values. */
 export interface ImageAsk {
-  format: string;
+  format: string | null;      // null: a picture of whatever type the model sends
+  effort: string;             // low, normal (the model's own thinking) or high
   transparent: boolean;
   size: string | null;
   aspectRatio: string | null;
@@ -174,20 +180,24 @@ const listWords = (items: string[]): string =>
 /** An ask whose parts contradict each other, whatever the model. */
 function askShapeProblem(a: ImageAsk): string | null {
   const onPictures = a.task !== 'make';
+  const pixels = PIXEL_SIZE.exec(a.size ?? '');
   if (!['make', 'upscale', 'layers', 'cut_out', 'map'].includes(a.task)) return 'task must be one of make, upscale, layers, cut_out, map.';
-  if (!['png', 'jpeg', 'svg'].includes(a.format)) return 'format must be png, jpeg or svg.';
-  if (a.size !== null && !['1K', '2K', '4K', '8K'].includes(a.size)) return 'size must be 1K, 2K, 4K or 8K.';
+  if (a.format !== null && !['png', 'jpeg', 'svg'].includes(a.format)) return 'format must be png, jpeg or svg.';
+  if (!['low', 'normal', 'high'].includes(a.effort)) return 'effort must be low, normal or high.';
+  if (a.size !== null && !pixels && !['1K', '2K', '4K', '8K'].includes(a.size)) return 'size must be 1K, 2K, 4K, 8K or a WIDTHxHEIGHT in pixels such as 1200x800.';
+  if (pixels && (a.aspectRatio || [pixels[1], pixels[2]].some((n) => +n < 512 || +n > 2048))) return 'A size in pixels takes 512 to 2048 on each side, such as 1200x800, and sets the shape itself: leave aspect_ratio out.';
   if (a.transparent && a.format === 'jpeg') return 'A see-through background needs png or svg, not jpeg.';
   if (a.format === 'svg' && (a.mask || onPictures)) return 'SVG cannot be combined with a mask, an upscale, layers, cut_out or map.';
-  if (onPictures && a.task !== 'upscale' && a.format !== 'png') return 'layers, cut_out and map always make PNG files: leave format out.';
+  if (onPictures && a.task !== 'upscale' && a.format !== null) return 'layers and cut_out make see-through PNG files and map makes a JPEG picture: leave format out.';
   if (a.mask && (onPictures || a.pictures.length !== 1 || a.videos.length > 0 || a.youtube)) {
     return 'A mask edit is task make with exactly one picture in inputs, no video and no youtube_link.';
   }
   if (onPictures && a.pictures.length === 0) return 'upscale, layers, cut_out and map work on a picture: pass at least one picture in inputs.';
   if (onPictures && (a.videos.length > 0 || a.youtube)) return 'upscale, layers, cut_out and map work on pictures only: no video and no youtube_link.';
-  if (a.task === 'upscale' && a.size === '1K') return 'upscale makes 2K, 4K or 8K; leave size out for 2K.';
-  // Several 8K results cannot fit in one answer the Dojo can read.
-  if (a.task === 'upscale' && a.size === '8K' && a.pictures.length > 1) return 'An 8K upscale takes one picture per call: call again for the next one.';
+  if (a.task === 'upscale' && a.size !== null && !['2K', '4K', '8K'].includes(a.size)) return 'upscale makes 2K, 4K or 8K; leave size out for 2K.';
+  // Google refuses 8K from a 1K picture and makes it from a 2K one (about 4 megapixels).
+  const px = a.task === 'upscale' && a.size === '8K' ? a.pictures.map((p) => imagePixelDimensions(effectFs.readFileSync(p.path))).find((d) => d && d.width * d.height < 4_000_000) : null;
+  if (px) return `An 8K upscale needs a picture of at least 2K (about 4 megapixels, such as 2048x2048), and this one is ${px.width}x${px.height}. Upscale it to 2K first, then upscale that file to 8K.`;
   if (a.webSearch && (a.format === 'svg' || a.mask || a.task === 'upscale')) return 'web_search cannot be combined with SVG, a mask or an upscale.';
   return null;
 }
@@ -196,9 +206,9 @@ function askShapeProblem(a: ImageAsk): string | null {
 function missingAbilities(a: ImageAsk, can: ImageAbilities): string[] {
   const miss: string[] = [];
   if (!(can.tasks as string[]).includes(a.task)) miss.push(a.task === 'make' ? 'making pictures' : `the ${a.task} task`);
-  if (!(can.formats as string[]).includes(a.format)) miss.push(`${a.format.toUpperCase()} files`);
+  if (a.format && !(can.formats as string[]).includes(a.format)) miss.push(`${a.format.toUpperCase()} files`);
   if (a.transparent && !can.transparent) miss.push('a see-through background');
-  if (a.size && !can.sizes.includes(a.size)) miss.push(`size ${a.size}`);
+  if (a.size && !can.sizes.includes(PIXEL_SIZE.test(a.size) ? 'WIDTHxHEIGHT' : a.size)) miss.push(`size ${a.size}`);
   if (a.pictures.length > can.pictures) miss.push(can.pictures === 0 ? 'input pictures' : `more than ${can.pictures} input pictures`);
   const otherTypes = new Set(a.pictures.map((p) => p.mimeType).filter((m) => !can.pictureTypes.includes(m)));
   for (const t of otherTypes) miss.push(`${t.slice('image/'.length).split('+')[0].toUpperCase()} pictures`);
@@ -211,17 +221,15 @@ function missingAbilities(a: ImageAsk, can: ImageAbilities): string[] {
 
 function canSentence(can: ImageAbilities): string {
   if (can.tasks.length === 0) return 'nothing (it cannot be used for pictures on this connection at all)';
-  const video = [can.videos ? 'video files' : '', can.youtube ? 'one YouTube link' : ''].filter(Boolean);
-  const tasks = can.tasks.filter((t) => t !== 'make');
   return [
     `make ${listWords(can.formats.map((f) => f.toUpperCase()))} files`,
-    can.transparent ? 'see-through backgrounds' : '',
+    can.transparent && 'see-through backgrounds',
     can.sizes.length ? `sizes ${listWords(can.sizes)}` : 'its own size only',
-    can.pictures ? `up to ${can.pictures} input pictures` : '',
-    listWords(video),
-    can.mask ? 'mask edits' : '',
-    can.search ? 'web search' : '',
-    listWords(tasks),
+    can.pictures && `up to ${can.pictures} input pictures`,
+    listWords([can.videos ? 'video files' : '', can.youtube ? 'one YouTube link' : ''].filter(Boolean)),
+    can.mask && 'mask edits',
+    can.search && 'web search',
+    listWords(can.tasks.filter((t) => t !== 'make')),
   ].filter(Boolean).join('; ');
 }
 

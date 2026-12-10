@@ -1,4 +1,5 @@
-// A Google picture call never sends sampling, thinking or safety settings, whatever the work; tools only for web search.
+// A Google picture call never sends sampling or safety settings, whatever the work; a thinking level only for effort low
+// or high, on a model that has the control, never for an upscale; tools only for web search.
 import { describe, it, expect, afterEach, vi } from 'vitest';
 
 vi.mock('../../agent/effects/fs.js', async () => await import('node:fs'));
@@ -23,6 +24,20 @@ describe('a google call never sends sampling settings', () => {
     const body = JSON.stringify(lastBody(sent));
     for (const name of NEVER) expect(body).not.toContain(`"${name}"`);
     expect(lastBody(sent).tools).toBeUndefined();
+  });
+
+  it('effort sets the thinking level where the model has the control, and never for an upscale', async () => {
+    const sent = scriptFetch(() => googleAnswer([{ mimeType: 'image/png', bytes: PNG }]));
+    const level = async (args: Record<string, unknown>, apiModelId = 'gemini-nano-banana-3') => {
+      await dialGemini({ ...googleCall({ description: 'this screenshot as a layered SVG', ...args }), apiModelId });
+      return (lastBody(sent).generationConfig as { thinkingConfig?: { thinkingLevel: string } }).thinkingConfig?.thinkingLevel;
+    };
+    expect(await level({ format: 'svg', effort: 'low' })).toBe('MINIMAL');
+    expect(await level({ format: 'svg' })).toBeUndefined();
+    expect(await level({ format: 'svg', effort: 'normal' })).toBeUndefined();
+    expect(await level({ format: 'svg', effort: 'high' })).toBe('HIGH');
+    expect(await level({ effort: 'high' }, 'gemini-9-flash-image')).toBeUndefined();
+    expect(await level({ task: 'upscale', effort: 'high', inputs: [fixture('1.png')] })).toBeUndefined();
   });
 
   it('web search is the one tool, and only when asked', async () => {

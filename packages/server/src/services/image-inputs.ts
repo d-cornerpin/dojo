@@ -4,18 +4,17 @@ import path from 'node:path';
 import * as effectFs from '../agent/effects/fs.js';
 import { canonicalizeAgentPath } from '../agent/path-resolve.js';
 import { MIME_BY_EXT } from '../agent/tools/util.js';
-import type { ImageAsk } from './generation-params.js';
+import { PIXEL_SIZE, type ImageAsk } from './generation-params.js';
 
 export interface InputFile { path: string; mimeType: string; sizeBytes: number }
 
 type Read<T> = { ok: true } & T | { ok: false; error: string };
 
-const MOST_GOOGLE_TAKES = 2 * 1024 ** 3;
 const YOUTUBE_HOSTS = ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be'];
 
 const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
 
-/** One named file: present, a picture or a video, and small enough to send. */
+/** One named file: present, and a picture or a video. */
 function inputFile(raw: unknown): Read<{ file: InputFile }> {
   const named = String(raw);
   const at = canonicalizeAgentPath(named);
@@ -29,7 +28,6 @@ function inputFile(raw: unknown): Read<{ file: InputFile }> {
     return { ok: false, error: `${name} is not a picture or video. The image model takes PNG, JPEG, WEBP, HEIC and HEIF pictures and MP4, MOV, MPEG, WEBM, WMV, 3GP and FLV videos. Convert it first (for a picture, sips can) and pass the new file.` };
   }
   const sizeBytes = effectFs.statSync(at).size;
-  if (sizeBytes > MOST_GOOGLE_TAKES) return { ok: false, error: `${name} is larger than 2 GB, the most Google takes for one file.` };
   return { ok: true, file: { path: at, mimeType, sizeBytes } };
 }
 
@@ -62,13 +60,14 @@ export function readImageAsk(args: Record<string, unknown>): Read<{ ask: ImageAs
   const workingFrom = files.length > 0 || youtube !== null;
   const task = text(args.task) ?? 'make';
   return { ok: true, ask: {
-    format: text(args.format) ?? 'png',
+    format: text(args.format),
+    effort: text(args.effort) ?? 'normal',
     transparent: args.transparent === true,
     // A mask edit keeps the picture's own size.
     size: mask ? null : text(args.size),
-    // Square only when drawing from words alone; with inputs the result keeps their shape unless one is asked,
-    // and work on given pictures (a mask edit, upscale, layers, cut_out, map) always keeps it.
-    aspectRatio: mask || task !== 'make' ? null : text(args.aspect_ratio) ?? (workingFrom ? null : '1:1'),
+    // Square only when drawing from words alone at a named size; inputs or a size in pixels set the shape unless one
+    // is asked, and work on given pictures (a mask edit, upscale, layers, cut_out, map) always keeps it.
+    aspectRatio: mask || task !== 'make' ? null : text(args.aspect_ratio) ?? (workingFrom || PIXEL_SIZE.test(text(args.size) ?? '') ? null : '1:1'),
     task,
     webSearch: args.web_search === true,
     pictures, videos, mask, youtube,

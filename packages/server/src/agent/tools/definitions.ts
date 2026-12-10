@@ -1765,7 +1765,7 @@ export const toolDefinitions: ToolDefinition[] = [
       properties: {
         description: {
           type: 'string',
-          description: 'A detailed plain-English description of what you want the image to show. Include subject, setting, composition, mood, style, lighting, colors, and any specific details. The more specific you are, the better the result. Example: "A cozy coffee shop interior at sunset, warm golden light streaming through large windows, vintage leather chairs, exposed brick walls, steam rising from a latte on a wooden table in the foreground, cinematic lighting, photorealistic". Do NOT use image-model flags like "--ar 16:9", just describe what you want. For upscale, write "upscale". For cut_out, name the objects to cut out. For map, name the map, for example "depth map".',
+          description: 'A detailed plain-English description of what you want the image to show. Include subject, setting, composition, mood, style, lighting, colors, and any specific details. The more specific you are, the better the result. Example: "A cozy coffee shop interior at sunset, warm golden light streaming through large windows, vintage leather chairs, exposed brick walls, steam rising from a latte on a wooden table in the foreground, cinematic lighting, photorealistic". Do NOT use image-model flags like "--ar 16:9", just describe what you want. For upscale, write "upscale". For cut_out, name the objects to cut out. For map, name the map, for example "depth map". For several versions, ask in words, for example "four different versions, as four separate images".',
         },
         title: {
           type: 'string',
@@ -1783,16 +1783,15 @@ export const toolDefinitions: ToolDefinition[] = [
         format: {
           type: 'string',
           enum: ['png', 'jpeg', 'svg'],
-          description: 'File type. png (default), jpeg, or svg: a vector drawing with editable shapes and text, delivered together with a png preview.',
+          description: 'svg: a vector drawing with editable shapes and text, delivered together with a png preview. Leave it out for a picture: the model picks the picture type (on a direct Google connection an opaque picture is JPEG, a see-through one PNG). png or jpeg asks for that type; the Dojo does not convert, and the result says which type came back.',
         },
         transparent: {
           type: 'boolean',
-          description: 'true for a see-through background. Works with png and svg, not jpeg.',
+          description: 'true for a see-through background: the picture comes back as PNG. Works with svg too, not with jpeg.',
         },
         size: {
           type: 'string',
-          enum: ['1K', '2K', '4K', '8K'],
-          description: 'Picture size. 1K (default) is about 1000 pixels on the long side, 2K about 2000, and so on. Bigger costs more and takes longer.',
+          description: 'Picture size: 1K (default, about 1000 pixels on the long side), 2K, 4K or 8K, or WIDTHxHEIGHT in pixels such as 1200x800 (512 to 2048 a side, no aspect_ratio). Bigger costs more and takes longer.',
         },
         inputs: {
           type: 'array',
@@ -1810,11 +1809,16 @@ export const toolDefinitions: ToolDefinition[] = [
         task: {
           type: 'string',
           enum: ['make', 'upscale', 'layers', 'cut_out', 'map'],
-          description: 'What to do. make (default): draw a new picture or change the input pictures. upscale: make each input picture bigger and sharper (set size, default 2K). layers: split the input picture into separate layer files. cut_out: cut the objects named in description out of the input picture, each on a see-through background. map: make a map of the input picture, such as a depth map, named in description.',
+          description: 'What to do. make (default): draw a new picture or change the input pictures. upscale: make each input picture bigger and sharper, one result each in its own type (size 2K, 4K or 8K, default 2K; 8K only from a picture of at least 2K, so upscale to 2K first). layers: split the input picture into 3 or more PNG layers, the filled-in background first. cut_out: cut the objects named in description out of the input picture, one PNG each in the order named, each centred and enlarged on a see-through canvas (they do not line up with the original). map: make a map of the input picture, such as a depth map, named in description (a JPEG picture).',
         },
         web_search: {
           type: 'boolean',
-          description: 'true to let the model look things up on Google Search first, for pictures of current facts such as today\'s weather or a recent event; not with svg, mask or upscale.',
+          description: 'true to let the model look things up on Google Search first, for pictures of current facts such as today\'s weather or a recent event; not with svg, mask or upscale. A search may add a small Google charge the Dojo does not see.',
+        },
+        effort: {
+          type: 'string',
+          enum: ['low', 'normal', 'high'],
+          description: 'How hard the model thinks: low is fastest and plainest, normal (default) is in between, high is slowest and most exact; use high for user-interface screenshots, dense layouts and layers. Roughly, high takes several times as long as low, and cost grows with effort. Upscale ignores it.',
         },
       },
       required: ['description'],
