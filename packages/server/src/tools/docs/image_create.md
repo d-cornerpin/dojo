@@ -1,8 +1,8 @@
 # image_create
 
-Makes and edits pictures and layered vector SVGs with the image model the owner chose. That model sees the pictures and videos you give it: a picture or screenshot into an SVG, a video or YouTube link into a picture or poster. It also upscales, splits pictures into layers, cuts out objects and makes maps.
+Makes and edits pictures with the image model the owner chose. Where that model can, it also makes layered vector SVGs, works from the pictures and videos you give it (a picture or screenshot into an SVG, a video or YouTube link into a picture or poster), upscales, splits pictures into layers, cuts out objects and makes maps.
 
-For any SVG (an icon, a logo, a copy of a picture, screenshot or drawing) and for anything made from a picture or a video, call `image_create` with the file in `inputs` (or the link in `youtube_link`): the image model sees the file itself, even when your own model cannot. Writing SVG by hand or tracing is the fallback for when this model cannot do it (the call says so at once). For an exact copy, a user-interface screenshot or a dense layout, set `effort: "high"`.
+For any SVG (an icon, a logo, a copy of a picture, screenshot or drawing) and for anything made from a picture or a video, call `image_create` with the file in `inputs` (or the link in `youtube_link`): where the image model takes it, it sees the file itself, even when your own model cannot. Writing SVG by hand or tracing is the fallback for when this model cannot do it (the call says so at once). For an exact copy, a user-interface screenshot or a dense layout, set `effort: "high"`.
 
 **The engine owns the delivery; the words are yours.** Call the tool and say your line in this turn; the finished files arrive in the chat on their own, in their own message with no caption.
 
@@ -24,7 +24,7 @@ For any SVG (an icon, a logo, a copy of a picture, screenshot or drawing) and fo
 
 ## What the chosen model can do
 
-Not every image model, or every connection to it, can do everything above. Never tell the person "the tool only does PNG" or any other limit from memory: ask for what they want. If the model cannot do it, or the Dojo does not know whether it can, the call returns at once, before anything is made or charged, with what it is known to do and, when true, that the same model through a direct Google connection can. Tell the person that in your own words.
+Not every image model, or every connection to it, can do everything above. Ask for what the person wants. If the model cannot do it, or the Dojo does not know whether it can, the call returns at once, before anything is made or charged, with what it is known to do and, when true, that the same model through a direct Google connection can. Tell the person that in your own words.
 
 ## Working from pictures and videos
 
