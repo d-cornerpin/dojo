@@ -1,5 +1,6 @@
-// Every picture call the provider charged for is on the Costs page at its token price, also one that made no
-// picture; a megapixel-priced model is charged for every picture it returned; a stopped call records nothing.
+// Every picture call the provider charged for is on the Costs page at its token price (picture tokens at the picture
+// rate, words and thinking at the text rate), also one that made no picture; a megapixel-priced model is charged for
+// every picture it returned; a stopped call records nothing.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
@@ -28,7 +29,7 @@ import { runMigrations } from '../../../../db/migrations.js';
 import { stoppedAgents } from '../../../shared-state.js';
 import { tellAgentAndWake } from '../../../wake-with-notice.js';
 import { mediaHandlers } from '../media.js';
-import { PNG, SEED_PICTURE_MODELS, scriptFetch, json, googleAnswer } from '../../../../services/__tests__/scripted-picture-provider.js';
+import { PNG, SVG, TOOL_STEPS, SEED_PICTURE_MODELS, scriptFetch, json, googleAnswer } from '../../../../services/__tests__/scripted-picture-provider.js';
 
 beforeEach(() => {
   mockDb.current = new Database(':memory:');
@@ -39,9 +40,9 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); stoppedAgents.clear(); mockDb.current?.close(); });
 
-async function askAndWait(modelId: string, providerId: string): Promise<string> {
+async function askAndWait(modelId: string, providerId: string, args: Record<string, unknown> = {}): Promise<string> {
   Object.assign(pick, { modelId, providerId });
-  await mediaHandlers.image_create({ agentId: 'a1', name: 'image_create', args: { description: 'a fox' }, callId: 'c', toolCall: {} as never });
+  await mediaHandlers.image_create({ agentId: 'a1', name: 'image_create', args: { description: 'a fox', ...args }, callId: 'c', toolCall: {} as never });
   await vi.waitFor(() => expect(jobs.ended).toHaveBeenCalled());
   return jobs.ended.mock.calls[0][0] as string;
 }
@@ -49,16 +50,24 @@ const costs = () => mockDb.current!.prepare('SELECT input_tokens, output_tokens,
   Array<{ input_tokens: number; output_tokens: number; cost_usd: number }>;
 
 describe('a picture call is charged from its token counts even when nothing came', () => {
-  it('a picture made with 300 input and 1,500 output tokens costs $0.04545', async () => {
-    scriptFetch(() => googleAnswer([{ mimeType: 'image/png', bytes: PNG }]));
+  it('a 1K picture: 1,120 picture tokens at $30 and 322 thinking tokens at $7.50 per million', async () => {
+    scriptFetch(() => googleAnswer([{ mimeType: 'image/png', bytes: PNG }],
+      { promptTokenCount: 300, candidatesTokenCount: 1120, thoughtsTokenCount: 322, candidatesTokensDetails: [{ modality: 'IMAGE', tokenCount: 1120 }] }));
     expect(await askAndWait('m-g', 'g')).toBe('succeeded');
-    expect(costs()).toEqual([{ input_tokens: 300, output_tokens: 1500, cost_usd: expect.closeTo(0.04545, 8) }]);
+    expect(costs()).toEqual([{ input_tokens: 300, output_tokens: 1442, cost_usd: expect.closeTo(0.036465, 8) }]);
+  });
+
+  it('an SVG with no picture tokens listed is all text: about $0.34, not $1.36', async () => {
+    scriptFetch(() => googleAnswer([...TOOL_STEPS, { mimeType: 'image/svg+xml', bytes: SVG }, { mimeType: 'image/png', bytes: PNG }],
+      { promptTokenCount: 1187, candidatesTokenCount: 30241, thoughtsTokenCount: 14868 }));
+    expect(await askAndWait('m-g', 'g', { format: 'svg' })).toBe('succeeded');
+    expect(costs()).toEqual([{ input_tokens: 1187, output_tokens: 45109, cost_usd: expect.closeTo(0.3400980, 7) }]);
   });
 
   it('a refusal that spent tokens is charged, and the agent is told why', async () => {
     scriptFetch(() => googleAnswer([], { promptTokenCount: 300, candidatesTokenCount: 0, thoughtsTokenCount: 200 }, 'IMAGE_SAFETY'));
     expect(await askAndWait('m-g', 'g')).toBe('failed');
-    expect(costs()).toEqual([{ input_tokens: 300, output_tokens: 200, cost_usd: expect.closeTo(0.00645, 8) }]);
+    expect(costs()).toEqual([{ input_tokens: 300, output_tokens: 200, cost_usd: expect.closeTo(0.00195, 8) }]);
     expect(vi.mocked(tellAgentAndWake).mock.calls[0][0].brief).toContain('Google made no picture (its reason: IMAGE_SAFETY).');
   });
 

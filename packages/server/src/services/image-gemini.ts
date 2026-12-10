@@ -3,7 +3,7 @@
 import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import * as effectFs from '../agent/effects/fs.js';
-import { imageAbilities, isImageModelId, type ImageAsk } from './generation-params.js';
+import { imageAbilities, isImageModelId } from './generation-params.js';
 import type { InputFile } from './image-inputs.js';
 import type { ShapeAnswer, ShapeCall, ShapeFailure } from './image-generation.js';
 
@@ -80,9 +80,10 @@ const TASK_PROMPTS: Record<string, { words: (d: string) => string; background: '
   map: { words: (d) => `Make this map of the picture, at the same size as the picture: ${d}`, background: null },
 };
 
-/** The generateContent body. Sampling, thinking and safety settings are never sent: the model's defaults stand. */
-function geminiBody(ask: ImageAsk, prompt: string, inputs: object[]): object {
+/** The generateContent body: no sampling or safety settings, no file-type field; the thinking level is set only here. */
+function geminiBody({ ask, prompt, apiModelId }: ShapeCall, inputs: object[]): object {
   const job = TASK_PROMPTS[ask.task];
+  const level = ask.task !== 'upscale' && imageAbilities('gemini', apiModelId).thinking ? ({ low: 'MINIMAL', high: 'HIGH' } as Record<string, string>)[ask.effort] : undefined;
   const background = ask.transparent ? 'TRANSPARENT' : job?.background;
   const imageSize = ask.size ?? (ask.task === 'upscale' ? '2K' : null);
   const task = ask.format === 'svg' ? 'SVG_LAYERING' : ask.task === 'upscale' ? 'UPSCALE' : null;
@@ -91,12 +92,12 @@ function geminiBody(ask: ImageAsk, prompt: string, inputs: object[]): object {
     ...(ask.webSearch ? { tools: [{ googleSearch: {} }] } : {}),
     generationConfig: {
       responseModalities: ['TEXT', 'IMAGE'],
+      ...(level ? { thinkingConfig: { thinkingLevel: level } } : {}),
       imageConfig: {
         ...(ask.aspectRatio ? { aspectRatio: ask.aspectRatio } : {}),
         ...(imageSize ? { imageSize } : {}),
         ...(background ? { background } : {}),
         ...(task ? { task } : {}),
-        ...(ask.format === 'jpeg' ? { imageOutputOptions: { mimeType: 'image/jpeg' } } : {}),
       },
     },
   };
@@ -159,20 +160,23 @@ async function uploadToGoogle(file: InputFile, c: ShapeCall): Promise<string> {
 type GeminiAnswer = {
   candidates?: Array<{ finishReason?: string; content?: { parts?: Array<{ text?: string; thought?: boolean; inlineData?: { mimeType?: string; data?: string } }> } }>;
   promptFeedback?: { blockReason?: string };
-  usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
+  usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number; candidatesTokensDetails?: Array<{ modality?: string; tokenCount?: number }> };
 };
 
-/** Every non-thought picture part in order, Google's words, its token counts, and its reason when no picture came. */
+/** Every non-thought part carrying a file (tool parts carry none) in order, its words, token counts, and why none came. */
 function readGeminiAnswer(a: GeminiAnswer): ShapeAnswer {
   const said = (a.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought);
   const parts = said.flatMap((p) => p.inlineData?.data
     ? [{ mimeType: p.inlineData.mimeType ?? '', bytes: Buffer.from(p.inlineData.data, 'base64') }] : []);
   const finish = a.candidates?.[0]?.finishReason;
   const u = a.usageMetadata;
+  // Picture tokens are listed by modality; the rest of the answer, and all thinking, is text (none listed: all text).
+  const pictureTokens = u?.candidatesTokensDetails?.find((d) => d.modality === 'IMAGE')?.tokenCount ?? 0;
+  const outputTokens = (u?.candidatesTokenCount ?? 0) + (u?.thoughtsTokenCount ?? 0);
   return {
     parts,
     words: said.map((p) => p.text ?? '').join(''),
-    usage: { inputTokens: u?.promptTokenCount ?? 0, outputTokens: (u?.candidatesTokenCount ?? 0) + (u?.thoughtsTokenCount ?? 0) },
+    usage: { inputTokens: u?.promptTokenCount ?? 0, outputTokens, textOutputTokens: outputTokens - pictureTokens },
     declined: parts.length ? null : a.promptFeedback?.blockReason ?? (finish && finish !== 'STOP' ? finish : null),
   };
 }
@@ -181,7 +185,7 @@ function readGeminiAnswer(a: GeminiAnswer): ShapeAnswer {
 export async function dialGemini(c: ShapeCall): Promise<ShapeAnswer | ShapeFailure> {
   const res = await fetch(`${geminiRoot(c.baseUrl)}/v1beta/models/${c.apiModelId}:generateContent`, {
     method: 'POST', signal: c.signal, headers: { 'Content-Type': 'application/json', ...keyHeader(c.key) },
-    body: JSON.stringify(geminiBody(c.ask, c.prompt, await inputParts(c))),
+    body: JSON.stringify(geminiBody(c, await inputParts(c))),
   });
   if (!res.ok) return { failure: await googleProblem(res, c.key) };
   return readGeminiAnswer(await res.json() as GeminiAnswer);

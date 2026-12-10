@@ -36,6 +36,7 @@ export interface RecordCostParams {
   // USD per character for speech priced outside the models table (the cloud voice's plan rate); `units` is
   // the character count.
   characterRate?: number;
+  textOutputTokens?: number; textOutputPerM?: number;   // the part of outputTokens billed at this text rate (USD per 1M): a picture model's words and thinking
   // Prompt-cache tokens (token-priced calls only), DISJOINT from inputTokens (the UNCACHED input): reads
   // bill at 0.1x the input rate, creation at 1.25x. Undefined (provider reports none) persists as NULL,
   // which a hit-ratio reader must not treat as a miss.
@@ -130,7 +131,7 @@ function getModelPricing(modelId: string): ModelPricing {
 const warnedUnknownPriceModels = new Set<string>();
 
 export function recordCost(params: RecordCostParams): void {
-  const { agentId, modelId, providerId, inputTokens, outputTokens, latencyMs, requestType, units, characterRate, cacheReadTokens, cacheCreationTokens, estimatedInputTokens, inputTokensEstimated, callPurpose, estimatorCharsPerToken } = params;
+  const { agentId, modelId, providerId, inputTokens, outputTokens, latencyMs, requestType, units, characterRate, textOutputTokens, textOutputPerM, cacheReadTokens, cacheCreationTokens, estimatedInputTokens, inputTokensEstimated, callPurpose, estimatorCharsPerToken } = params;
 
   try {
     const pricing: ModelPricing = characterRate === undefined ? getModelPricing(modelId) : {
@@ -160,7 +161,8 @@ export function recordCost(params: RecordCostParams): void {
       const inputCost = inputTokens * inRate;
       const cacheReadCost = (cacheReadTokens ?? 0) * 0.1 * inRate;
       const cacheCreationCost = (cacheCreationTokens ?? 0) * 1.25 * inRate;
-      const outputCost = (outputTokens / 1_000_000) * pricing.outputCostPerM;
+      const textOut = textOutputPerM === undefined ? 0 : textOutputTokens ?? 0;
+      const outputCost = ((outputTokens - textOut) * pricing.outputCostPerM + textOut * (textOutputPerM ?? 0)) / 1_000_000;
       costUsd = inputCost + cacheReadCost + cacheCreationCost + outputCost;
     }
 

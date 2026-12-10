@@ -4,18 +4,19 @@ Make pictures with the image model chosen in Settings: from a description, from 
 
 ## Parameters
 
-- **description** (string, required): what the picture should show, in plain English: subject, setting, composition, mood, style, lighting, colors, details. To change a picture, describe the change. For `upscale` write "upscale"; for `cut_out` name the objects; for `map` name the map ("depth map"). No image-model flags (`--ar 16:9`, `--v 6`).
+- **description** (string, required): what the picture should show, in plain English: subject, setting, composition, mood, style, lighting, colors, details. To change a picture, describe the change. For `upscale` write "upscale"; for `cut_out` name the objects; for `map` name the map ("depth map"). For several versions, ask in words ("four different versions, as four separate images"). No image-model flags (`--ar 16:9`, `--v 6`).
 - **title** (string, optional): 2 to 6 plain words, used as the file name (`coffee shop sunset`). No extension: the engine adds the right one. Cut at 50 characters.
 - **aspect_ratio** (string, optional): width:height, one of `1:1`, `16:9`, `9:16`, `4:3`, `3:4`, `3:2`, `2:3`, `5:4`, `4:5`, `21:9`, `4:1`, `1:4`, `8:1`, `1:8`. Defaults to `1:1`, or with inputs to their own shape. Not used for upscale, mask edits, layers, cut_out or map.
 - **style_hint** (string, optional): a style such as `photorealistic`, `watercolor`, `pixel art`, appended to the description.
-- **format** (string, optional): `png` (default), `jpeg`, or `svg`. An SVG is a vector drawing with editable shapes and text; it comes with a PNG preview.
-- **transparent** (boolean, optional): `true` for a see-through background (png or svg, not jpeg).
-- **size** (string, optional): `1K` (default), `2K`, `4K` or `8K`. Bigger costs more and takes longer. SVG is made at 2K at most.
+- **format** (string, optional): `svg` for a vector drawing with editable shapes and text; it comes with a PNG preview. Leave it out for a picture: the model picks the picture type (on a direct Google connection an opaque picture is JPEG, a see-through one PNG). `png` or `jpeg` asks for that type; the Dojo does not convert, and the result says which type came back.
+- **transparent** (boolean, optional): `true` for a see-through background; the picture comes back as PNG. Works with svg too, not with jpeg.
+- **size** (string, optional): `1K` (default), `2K`, `4K` or `8K`, or `WIDTHxHEIGHT` in pixels such as `1200x800` (512 to 2048 a side, no `aspect_ratio`). Bigger costs more and takes longer. SVG is made at 2K at most.
 - **inputs** (list of strings, optional): full paths of pictures or videos to work from: the Path line of an attachment, a file you were told a picture was saved at, any file on this Mac. Up to 14 pictures. Pictures: PNG, JPEG, WEBP, HEIC, HEIF. Videos: MP4, MOV, MPEG, WEBM, WMV, 3GP, FLV. No sound files.
 - **youtube_link** (string, optional): one public YouTube link to work from.
 - **mask** (string, optional): full path of a black-and-white PNG the same size as the one picture in `inputs`; white marks what to change. The result keeps the picture's own size and shape.
-- **task** (string, optional): `make` (default), `upscale` (each input picture made bigger and sharper; set `size`, default 2K), `layers` (the input picture split into separate layer files), `cut_out` (the objects named in description, each on a see-through background), `map` (a map of the input picture, such as a depth map).
-- **web_search** (boolean, optional): `true` to let the model look things up on Google Search first, for pictures of current facts such as today's weather or a recent event. Not with svg, a mask or upscale. It may add a small Google search fee.
+- **task** (string, optional): `make` (default), `upscale` (each input picture made bigger and sharper, one result each in its own type; `size` 2K, 4K or 8K, default 2K; 8K only from a picture of at least 2K, so upscale to 2K first), `layers` (the input picture split into 3 or more PNG layers, the filled-in background first), `cut_out` (the objects named in description, one PNG each in the order named, each centred and enlarged on a see-through canvas, so they do not line up with the original), `map` (a map of the input picture, such as a depth map, as a JPEG picture).
+- **web_search** (boolean, optional): `true` to let the model look things up on Google Search first, for pictures of current facts such as today's weather or a recent event. Not with svg, a mask or upscale. A search may add a small Google charge the Dojo does not see.
+- **effort** (string, optional): how hard the model thinks: `low` is fastest and plainest, `normal` (default) is in between, `high` is slowest and most exact; use `high` for user-interface screenshots, dense layouts and layers. Roughly, high takes several times as long as low, and cost grows with effort. Upscale ignores it.
 
 ## What the chosen model can do
 
@@ -37,7 +38,7 @@ The engine writes no words in your voice: no acknowledgement and no caption.
 2. **The delivery is the engine's.** When the result is ready (usually within a minute; SVG, layers, upscales and big sizes can take several minutes) the engine posts it in the chat as its own message with NO caption. You are told it was delivered, where each file was saved, and any note (for example that no SVG came back). Add your own words then only if they help.
 3. **You get one more step, text only.** After you call it, no more tools run in this turn (a second generator is refused). There is no later round in which you present the result, and you do not need one.
 
-An SVG arrives as a PNG preview picture plus an "Open in canvas" chip for the SVG file. Layers, cut-outs and upscales of several pictures arrive as several files in one message.
+An SVG arrives as a PNG preview picture plus an "Open in canvas" chip for the SVG file; an SVG with text may load web fonts from the internet, and the note says so. Several versions, layers, cut-outs and upscales of several pictures arrive as several files in one message.
 
 Never name the image model or any internal system to the user. As far as they are concerned, the Dojo made it.
 

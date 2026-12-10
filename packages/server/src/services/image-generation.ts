@@ -13,7 +13,7 @@ import { openAgentCall, STOPPED_BY_USER, type AgentCallSlot } from '../agent/abo
 import { MIME_BY_EXT } from '../agent/tools/util.js';
 import { homeDir } from '../home.js';
 import { openAiCompatibleUrl } from './openai-compatible-url.js';
-import { imageModelRow, imageShapeOf, type ImageAsk } from './generation-params.js';
+import { imageAbilities, imageModelRow, imageShapeOf, type ImageAsk } from './generation-params.js';
 import { dialGemini } from './image-gemini.js';
 
 const logger = createLogger('image-gen');
@@ -56,7 +56,7 @@ export interface GenerateImageError {
 export type GenerateImageResult = GenerateImageSuccess | GenerateImageError;
 
 /** Token counts the provider reported for one call. */
-export interface Usage { inputTokens: number; outputTokens: number }
+export interface Usage { inputTokens: number; outputTokens: number; textOutputTokens?: number; textOutputPerM?: number }
 /** One picture call on one provider shape, under the one stop-and-deadline signal. */
 export interface ShapeCall { baseUrl: string | null; apiModelId: string; key: string; prompt: string; ask: ImageAsk; signal: AbortSignal }
 /** What a shape sent back: every part under its own label, its words, its usage, and its reason when it made nothing. */
@@ -64,28 +64,19 @@ export interface ShapeAnswer { parts: Array<{ mimeType: string; bytes: Buffer }>
 export interface ShapeFailure { failure: string }
 
 const PLAIN_ASK: ImageAsk = {
-  format: 'png', transparent: false, size: null, aspectRatio: null, task: 'make', webSearch: false, pictures: [], videos: [], mask: null, youtube: null,
+  format: null, effort: 'normal', transparent: false, size: null, aspectRatio: null, task: 'make', webSearch: false, pictures: [], videos: [], mask: null, youtube: null,
 };
 
 // Parse "W:H" (e.g. "16:9") into a width/height ratio; null when unreadable, so callers skip the check
 // rather than raise a false mismatch.
 function parseAspectRatio(s: string): number | null {
   const m = s.match(/^\s*(\d+(?:\.\d+)?)\s*:\s*(\d+(?:\.\d+)?)\s*$/);
-  if (!m) return null;
-  const w = parseFloat(m[1]);
-  const h = parseFloat(m[2]);
-  if (!(w > 0) || !(h > 0)) return null;
-  return w / h;
+  const ratio = m ? parseFloat(m[1]) / parseFloat(m[2]) : NaN;
+  return ratio > 0 && Number.isFinite(ratio) ? ratio : null;
 }
 
 function capabilitiesInclude(capsJson: string | null, capability: string): boolean {
-  if (!capsJson) return false;
-  try {
-    const parsed = JSON.parse(capsJson);
-    return Array.isArray(parsed) && parsed.includes(capability);
-  } catch {
-    return false;
-  }
+  try { return (JSON.parse(capsJson ?? '[]') as unknown[]).includes(capability); } catch { return false; }
 }
 
 // A raster picture is known by its format's signature; a link or other text decoded as base64 has none.
@@ -112,9 +103,7 @@ const IMAGE_GEN_TIMEOUT_MS = 600_000;
 // forms) means the deadline was hit, not a decode or transport error.
 function isTimeoutError(err: unknown): boolean {
   const e = err as { name?: string; message?: string } | null;
-  if (!e) return false;
-  if (e.name === 'TimeoutError' || e.name === 'AbortError') return true;
-  return typeof e.message === 'string' && /aborted|timed?\s*out|timeout/i.test(e.message);
+  return !!e && (e.name === 'TimeoutError' || e.name === 'AbortError' || /aborted|timed?\s*out|timeout/i.test(String(e.message)));
 }
 
 /**
@@ -193,6 +182,8 @@ async function dialImage(req: GenerateImageRequest, slot: AgentCallSlot): Promis
     return { ok: false, error: `Image generation request failed: ${err instanceof Error ? err.message : String(err)}`, code: 'HTTP_ERROR' };
   }
   if ('failure' in answer) return { ok: false, error: answer.failure, code: 'HTTP_ERROR' };
+  // Google bills a picture model's words and thinking at its text rate, which the table knows per model family.
+  answer.usage.textOutputPerM = shape === 'gemini' ? imageAbilities('gemini', row.apiModelId).price?.textOutputPerM : undefined;
 
   const result = saveOutputs(answer, ask, svgCut ? ['SVG is made at 2K at most, so it was made at 2K.'] : []);
   logger.info('Image generation answered', {
@@ -262,6 +253,8 @@ function saveOutputs(answer: ShapeAnswer, ask: ImageAsk, notes: string[]): Gener
       return { ok: false, error: `Failed to write image to disk: ${err instanceof Error ? err.message : String(err)}`, code: 'WRITE_ERROR', usage };
     }
     files.push({ filePath, mimeType, sizeBytes: part.bytes.length });
+    if (mimeType === 'image/svg+xml' && /@import|url\(\s*['"]?https?:/i.test(part.bytes.toString('utf8'))) notes.push(
+      'The SVG refers to web fonts or files online: its text looks as designed only where those can load; the Dojo shows it as an image, which loads nothing from outside.');
     const size = mimeType === 'image/svg+xml' ? null : imagePixelDimensions(part.bytes);
     if (size && size.height > 0) { megapixels += (size.width * size.height) / 1_000_000; first ??= size; }
   }
@@ -283,6 +276,12 @@ function saveOutputs(answer: ShapeAnswer, ask: ImageAsk, notes: string[]): Gener
   if (ask.format === 'svg' && !files.some((f) => f.mimeType === 'image/svg+xml')) {
     notes.push('You asked for an SVG, but only the PNG preview came back, so no SVG file was made.');
   }
+  if (words.trim()) notes.push(`The model said: ${words.trim().slice(0, 500)}`);
+  if (ask.task === 'layers') notes.push('The first file is the background with the objects removed and filled in; each next one is one object on a see-through canvas, in its place.');
+  if (ask.task === 'cut_out') notes.push('Each cut-out is centred and enlarged on its own see-through canvas, in the order named, so it does not line up with the original picture.');
+  // No provider field picks the picture type, and the Dojo converts none: the agent is told what came.
+  const other = files.find((f) => (ask.format === 'png' || ask.format === 'jpeg') && f.mimeType !== `image/${ask.format}`);
+  if (other) notes.push(`You asked for ${ask.format}, and the model sent ${other.mimeType}: it picks the type itself (on Google an opaque picture is always JPEG; transparent: true gives a PNG). The Dojo does not convert pictures; sips can.`);
   // When the first picture's shape is more than 5% off the ratio that was sent, the agent is told (provider
   // rounding stays inside 5%; the standard ratios are much further apart).
   const asked = ask.aspectRatio ? parseAspectRatio(ask.aspectRatio) : null;

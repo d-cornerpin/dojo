@@ -22,8 +22,11 @@ vi.mock('../../../../services/image-gen-model.js', () => ({
   getEffectiveImageGenModel: () => ({ modelId: pick.modelId, providerId: 'p', apiModelId: 'x', source: 'configured' }),
 }));
 vi.mock('../../../turn-context.js', () => ({ turnContext: () => undefined }));
+// The handler is called directly, outside a gate-authorized call, so the facade is backed by the real fs.
+vi.mock('../../../effects/fs.js', async () => await import('node:fs'));
 
 import { mediaHandlers } from '../media.js';
+import { fixture, jpeg } from '../../../../services/__tests__/scripted-picture-provider.js';
 
 const fetchSpy = vi.fn();
 beforeEach(() => {
@@ -79,6 +82,22 @@ describe('an ask the model cannot do is refused at once with what it can', () =>
   it('an ask that contradicts itself gets its one sentence, whatever the model', async () => {
     const r = await ask('m-g', { format: 'jpeg', transparent: true });
     expect(r).toEqual({ content: 'A see-through background needs png or svg, not jpeg.', isError: true });
+  });
+
+  it('an 8K upscale of a picture smaller than 2K is refused with the way there', async () => {
+    const r = await ask('m-g', { task: 'upscale', size: '8K', inputs: [fixture('bike.jpg', jpeg(1344, 756))] });
+    expect(r).toEqual({ isError: true, content: 'An 8K upscale needs a picture of at least 2K (about 4 megapixels, such as 2048x2048), and this one is 1344x756. Upscale it to 2K first, then upscale that file to 8K.' });
+    expect((await ask('m-g', { task: 'upscale', size: '8K', inputs: [fixture('big.jpg', jpeg(2048, 2048))] })).isError).toBe(false);
+    expect(createJob).toHaveBeenCalledTimes(1);
+  });
+
+  it('a size in pixels starts on Google, is refused on OpenRouter, and must be in range without a shape', async () => {
+    expect((await ask('m-g', { size: '1200x800' })).isError).toBe(false);
+    expect((await ask('m-or', { size: '1200x800' })).content).toContain('cannot do this on its connection: size 1200x800.');
+    const range = 'A size in pixels takes 512 to 2048 on each side, such as 1200x800, and sets the shape itself: leave aspect_ratio out.';
+    expect((await ask('m-g', { size: '3000x2000' })).content).toBe(range);
+    expect((await ask('m-g', { size: '1200x800', aspect_ratio: '16:9' })).content).toBe(range);
+    expect(createJob).toHaveBeenCalledTimes(1);
   });
 
   it('a plain ask, as every earlier call was, still starts a job on any model', async () => {
