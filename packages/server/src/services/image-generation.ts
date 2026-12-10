@@ -13,6 +13,7 @@ import { imagePixelDimensions } from '../memory/budget.js';
 import { openAgentCall, STOPPED_BY_USER, type AgentCallSlot } from '../agent/abortable-call.js';
 import { homeDir } from '../home.js';
 import { openAiCompatibleUrl } from './openai-compatible-url.js';
+import type { ImageAsk } from './generation-params.js';
 
 const logger = createLogger('image-gen');
 
@@ -59,6 +60,14 @@ export interface GenerateImageError {
 }
 
 export type GenerateImageResult = GenerateImageSuccess | GenerateImageError;
+
+/** Token counts the provider reported for one call. */
+export interface Usage { inputTokens: number; outputTokens: number }
+/** One picture call on one provider shape, under the one stop-and-deadline signal. */
+export interface ShapeCall { baseUrl: string | null; apiModelId: string; key: string; prompt: string; ask: ImageAsk; signal: AbortSignal }
+/** What a shape sent back: every part under its own label, its words, its usage, and its reason when it made nothing. */
+export interface ShapeAnswer { parts: Array<{ mimeType: string; bytes: Buffer }>; words: string; usage: Usage; declined: string | null }
+export interface ShapeFailure { failure: string }
 
 interface ModelRow {
   id: string;

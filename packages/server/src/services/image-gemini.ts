@@ -1,6 +1,11 @@
 // Everything the Dojo says to Google's Gemini API. The key rides only in the `x-goog-api-key` header, never in
 // a URL, and every answer is read into plain words with the key taken out.
-import { imageAbilities, isImageModelId } from './generation-params.js';
+import path from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
+import * as effectFs from '../agent/effects/fs.js';
+import { imageAbilities, isImageModelId, type ImageAsk } from './generation-params.js';
+import type { InputFile } from './image-inputs.js';
+import type { ShapeAnswer, ShapeCall, ShapeFailure } from './image-generation.js';
 
 export const GOOGLE_API_ROOT = 'https://generativelanguage.googleapis.com';
 
@@ -61,4 +66,122 @@ export async function listGoogleImageModels(baseUrl: string | null, key: string)
         outputModalities: price ? ['image'] : [],
       };
     });
+}
+
+// Pictures go inline while their raw total stays under this (base64 adds a third; Google's guidance is 100 MB a
+// request); a bigger picture and every video go up through the Files API.
+const INLINE_BUDGET_BYTES = 70 * 1024 * 1024;
+
+// Layers, cut-outs and maps are asked in words with the documented settings: one entry each, so a probe corrects one.
+const TASK_PROMPTS: Record<string, { words: (d: string) => string; background: 'TRANSPARENT' | null }> = {
+  layers: { words: (d) => `Split this picture into separate full-size layers, each its own PNG with a transparent background: first the background with the objects removed and filled in, then one layer for each object in front. ${d}`, background: 'TRANSPARENT' },
+  cut_out: { words: (d) => `Cut each of these objects out of the picture as its own PNG on a transparent background: ${d}`, background: 'TRANSPARENT' },
+  map: { words: (d) => `Make this map of the picture, at the same size as the picture: ${d}`, background: null },
+};
+
+/** The generateContent body. Sampling, thinking and safety settings are never sent: the model's defaults stand. */
+function geminiBody(ask: ImageAsk, prompt: string, inputs: object[]): object {
+  const job = TASK_PROMPTS[ask.task];
+  const background = ask.transparent ? 'TRANSPARENT' : job?.background;
+  const imageSize = ask.size ?? (ask.task === 'upscale' ? '2K' : null);
+  const task = ask.format === 'svg' ? 'SVG_LAYERING' : ask.task === 'upscale' ? 'UPSCALE' : null;
+  return {
+    contents: [{ role: 'user', parts: [...inputs, ...(ask.task === 'upscale' ? [] : [{ text: job ? job.words(prompt) : prompt }])] }],
+    ...(ask.webSearch ? { tools: [{ googleSearch: {} }] } : {}),
+    generationConfig: {
+      responseModalities: ['TEXT', 'IMAGE'],
+      imageConfig: {
+        ...(ask.aspectRatio ? { aspectRatio: ask.aspectRatio } : {}),
+        ...(imageSize ? { imageSize } : {}),
+        ...(background ? { background } : {}),
+        ...(task ? { task } : {}),
+        ...(ask.format === 'jpeg' ? { imageOutputOptions: { mimeType: 'image/jpeg' } } : {}),
+      },
+    },
+  };
+}
+
+const inline = (f: InputFile) => ({ mimeType: f.mimeType, data: effectFs.readFileSync(f.path).toString('base64') });
+
+/** A mask edit: the one picture marked as the base, then its mask. */
+function maskParts(base: InputFile, mask: InputFile): object[] {
+  return [
+    { inlineData: inline(base), imageMetadata: { referenceType: 'BASE_IMAGE' } },
+    { inlineData: inline(mask), imageMetadata: { referenceType: 'MASK' } },
+  ];
+}
+
+async function inputParts(c: ShapeCall): Promise<object[]> {
+  const { ask } = c;
+  if (ask.mask) return maskParts(ask.pictures[0], ask.mask);
+  const parts: object[] = [];
+  let inlined = 0;
+  for (const f of [...ask.pictures, ...ask.videos]) {
+    const small = f.mimeType.startsWith('image/') && inlined + f.sizeBytes <= INLINE_BUDGET_BYTES;
+    if (small) inlined += f.sizeBytes;
+    parts.push(small ? { inlineData: inline(f) } : { fileData: { mimeType: f.mimeType, fileUri: await uploadToGoogle(f, c) } });
+  }
+  if (ask.youtube) parts.push({ fileData: { fileUri: ask.youtube } });
+  return parts;
+}
+
+type GoogleFile = { name: string; uri: string; state: string };
+
+/** A resumable upload streamed from disk, then a wait until Google has read it. Only the file's name goes with it. */
+async function uploadToGoogle(file: InputFile, c: ShapeCall): Promise<string> {
+  const root = geminiRoot(c.baseUrl);
+  const name = path.basename(file.path);
+  const refused = async (res: Response) => new Error(googleProblem(res.status, await res.text().catch(() => ''), c.key));
+  const start = await fetch(`${root}/upload/v1beta/files`, {
+    method: 'POST', signal: c.signal, body: JSON.stringify({ file: { display_name: name } }),
+    headers: { ...keyHeader(c.key), 'Content-Type': 'application/json', 'X-Goog-Upload-Protocol': 'resumable', 'X-Goog-Upload-Command': 'start',
+      'X-Goog-Upload-Header-Content-Length': String(file.sizeBytes), 'X-Goog-Upload-Header-Content-Type': file.mimeType },
+  });
+  const uploadAt = start.headers.get('x-goog-upload-url');
+  if (!start.ok || !uploadAt) throw await refused(start);
+  const sent = await fetch(uploadAt, {
+    method: 'POST', signal: c.signal, body: await effectFs.openAsBlob(file.path),
+    headers: { 'X-Goog-Upload-Offset': '0', 'X-Goog-Upload-Command': 'upload, finalize' },
+  });
+  if (!sent.ok) throw await refused(sent);
+  let { file: at } = await sent.json() as { file: GoogleFile };
+  while (at.state === 'PROCESSING') {
+    await wait(2000, undefined, { signal: c.signal });
+    const res = await fetch(`${root}/v1beta/${at.name}`, { headers: keyHeader(c.key), signal: c.signal });
+    if (!res.ok) throw await refused(res);
+    at = await res.json() as GoogleFile;
+  }
+  if (at.state !== 'ACTIVE') throw new Error(`Google could not read ${name} (it said ${at.state}).`);
+  return at.uri;
+}
+
+type GeminiAnswer = {
+  candidates?: Array<{ finishReason?: string; content?: { parts?: Array<{ text?: string; thought?: boolean; inlineData?: { mimeType?: string; data?: string } }> } }>;
+  promptFeedback?: { blockReason?: string };
+  usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
+};
+
+/** Every non-thought picture part in order, Google's words, its token counts, and its reason when no picture came. */
+function readGeminiAnswer(a: GeminiAnswer): ShapeAnswer {
+  const said = (a.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought);
+  const parts = said.flatMap((p) => p.inlineData?.data
+    ? [{ mimeType: p.inlineData.mimeType ?? '', bytes: Buffer.from(p.inlineData.data, 'base64') }] : []);
+  const finish = a.candidates?.[0]?.finishReason;
+  const u = a.usageMetadata;
+  return {
+    parts,
+    words: said.map((p) => p.text ?? '').join(''),
+    usage: { inputTokens: u?.promptTokenCount ?? 0, outputTokens: (u?.candidatesTokenCount ?? 0) + (u?.thoughtsTokenCount ?? 0) },
+    declined: parts.length ? null : a.promptFeedback?.blockReason ?? (finish && finish !== 'STOP' ? finish : null),
+  };
+}
+
+/** One picture call on Google's own API, single turn. */
+export async function dialGemini(c: ShapeCall): Promise<ShapeAnswer | ShapeFailure> {
+  const res = await fetch(`${geminiRoot(c.baseUrl)}/v1beta/models/${c.apiModelId}:generateContent`, {
+    method: 'POST', signal: c.signal, headers: { 'Content-Type': 'application/json', ...keyHeader(c.key) },
+    body: JSON.stringify(geminiBody(c.ask, c.prompt, await inputParts(c))),
+  });
+  if (!res.ok) return { failure: googleProblem(res.status, await res.text().catch(() => ''), c.key) };
+  return readGeminiAnswer(await res.json() as GeminiAnswer);
 }
