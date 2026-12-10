@@ -832,7 +832,7 @@ export function renderVisionCapBanner(agentId: string, modelId: string): string 
         `**Your current model does NOT support image input${fallbackUsable ? '; the platform has a fallback vision model configured' : ', and NO fallback vision model is configured'}.**\n\n` +
         `What this means for you:\n` +
         fallbackSection +
-        `- \`image_create\` delivers the generated image to the USER; you never see the pixels. Describe what you asked it to create, not what you "see" in the result.\n` +
+        `- \`image_create\` delivers the generated image to the USER; you never see the pixels. Its image model does see the pictures and videos you pass in its inputs, so it can make an SVG or a new picture from a file you cannot see. Describe what you asked it to create, not what you "see" in the result.\n` +
         `- Never claim to see anything beyond what a description explicitly states.`
       );
     }

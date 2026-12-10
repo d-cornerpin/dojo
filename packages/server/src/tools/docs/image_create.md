@@ -1,16 +1,20 @@
 # image_create
 
-Make pictures with the image model chosen in Settings: from a description, from pictures or videos you pass in, or by working on pictures (upscale, layers, cut-outs, maps). **The engine owns the delivery; the words are yours.** Call the tool and say your line in this turn; the finished files arrive in the chat on their own, in their own message with no caption.
+Makes and edits pictures and layered vector SVGs with the image model the owner chose. That model sees the pictures and videos you give it: a picture or screenshot into an SVG, a video or YouTube link into a picture or poster. It also upscales, splits pictures into layers, cuts out objects and makes maps.
+
+For any SVG (an icon, a logo, a copy of a picture, screenshot or drawing) and for anything made from a picture or a video, call `image_create` with the file in `inputs` (or the link in `youtube_link`): the image model sees the file itself, even when your own model cannot. Writing SVG by hand or tracing is the fallback for when this model cannot do it (the call says so at once). For an exact copy, a user-interface screenshot or a dense layout, set `effort: "high"`.
+
+**The engine owns the delivery; the words are yours.** Call the tool and say your line in this turn; the finished files arrive in the chat on their own, in their own message with no caption.
 
 ## Parameters
 
-- **description** (string, required): what the picture should show, in plain English: subject, setting, composition, mood, style, lighting, colors, details. To change a picture, describe the change. For `upscale` write "upscale"; for `cut_out` name the objects; for `map` name the map ("depth map"). For several versions, ask in words ("four different versions, as four separate images"). No image-model flags (`--ar 16:9`, `--v 6`).
+- **description** (string, required except for `upscale`): what the picture should show, in plain English: subject, setting, composition, mood, style, lighting, colors, details. To change a picture, describe the change. For `cut_out` name the objects; for `map` name the map ("depth map"). For several versions, ask in words ("four different versions, as four separate images"). No image-model flags (`--ar 16:9`, `--v 6`).
 - **title** (string, optional): 2 to 6 plain words, used as the file name (`coffee shop sunset`). No extension: the engine adds the right one. Cut at 50 characters.
 - **aspect_ratio** (string, optional): width:height, one of `1:1`, `16:9`, `9:16`, `4:3`, `3:4`, `3:2`, `2:3`, `5:4`, `4:5`, `21:9`, `4:1`, `1:4`, `8:1`, `1:8`. Defaults to `1:1`, or with inputs to their own shape. Not used for upscale, mask edits, layers, cut_out or map.
 - **style_hint** (string, optional): a style such as `photorealistic`, `watercolor`, `pixel art`, appended to the description.
-- **format** (string, optional): `svg` for a vector drawing with editable shapes and text; it comes with a PNG preview. Leave it out for a picture: the model picks the picture type (on a direct Google connection an opaque picture is JPEG, a see-through one PNG). `png` or `jpeg` asks for that type; the Dojo does not convert, and the result says which type came back.
+- **format** (string, optional): `svg` for a vector drawing with editable shapes and text; it comes with a PNG preview. Leave it out for a picture: the model picks the picture type (on a direct Google connection an opaque picture is JPEG, a see-through one PNG). `png` or `jpeg` does not change what the model sends (the Dojo does not convert); the result says which type came back.
 - **transparent** (boolean, optional): `true` for a see-through background; the picture comes back as PNG. Works with svg too, not with jpeg.
-- **size** (string, optional): `1K` (default), `2K`, `4K` or `8K`, or `WIDTHxHEIGHT` in pixels such as `1200x800` (512 to 2048 a side, no `aspect_ratio`). Bigger costs more and takes longer. SVG is made at 2K at most.
+- **size** (string, optional): `1K` (default), `2K`, `4K` or `8K`, or `WIDTHxHEIGHT` in pixels such as `1200x800` (512 to 2048 a side, no `aspect_ratio`; for a shape outside that, such as a long strip, leave size out and pass the nearest `aspect_ratio`). Bigger costs more and takes longer. SVG is made at 2K at most.
 - **inputs** (list of strings, optional): full paths of pictures or videos to work from: the Path line of an attachment, a file you were told a picture was saved at, any file on this Mac. Up to 14 pictures. Pictures: PNG, JPEG, WEBP, HEIC, HEIF (no SVG: for an SVG made earlier, pass its PNG preview). Videos: MP4, MOV, MPEG, WEBM, WMV, 3GP, FLV. No sound files.
 - **youtube_link** (string, optional): one public YouTube link to work from.
 - **mask** (string, optional): full path of a black-and-white PNG the same size as the one picture in `inputs`; white marks what to change. The result keeps the picture's own size and shape.
@@ -28,7 +32,6 @@ Not every image model, or every connection to it, can do everything above. Never
 - To change only one area: add a `mask`.
 - To combine pictures: put them all in `inputs` and say what goes where.
 - To work on a picture you made earlier: you were told where it was saved when it was delivered; pass that path (for an SVG, its PNG preview).
-- From a video: pass the file in `inputs` or a YouTube link in `youtube_link`, and say what picture to make from it.
 
 ## HOW THE DELIVERY WORKS: the engine delivers the files, you speak in your own words
 
@@ -65,7 +68,9 @@ You are commissioning an artist. Say: subject, setting, composition, mood, style
 
     image_create(description: "A minimalist logo: a stylized torii gate with circuit lines in the wood, black and red, no text", title: "dojo torii logo", format: "svg", transparent: true)
     image_create(description: "Put the dog from the first picture into the second picture, sitting on the bench", inputs: ["/path/from/the/attachment/dog.jpg", "/path/park.jpg"], title: "dog in the park")
-    image_create(description: "upscale", task: "upscale", size: "4K", inputs: ["/path/photo.png"])
+    image_create(description: "A layered vector copy of this screenshot, one named group per element, text kept as text", inputs: ["/path/from/the/attachment/screenshot.png"], format: "svg", effort: "high", title: "app screen svg")
+    image_create(description: "A poster for this video", youtube_link: "https://www.youtube.com/watch?v=VIDEO_ID", aspect_ratio: "2:3", title: "video poster")
+    image_create(task: "upscale", size: "4K", inputs: ["/path/photo.png"])
 
 Then write your one line.
 

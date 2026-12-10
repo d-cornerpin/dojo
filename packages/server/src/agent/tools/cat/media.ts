@@ -58,7 +58,7 @@ const handlers = {
   async "image_create"({ agentId, args }) {
     let content = '';
     let isError = false;
-    const description = (args.description as string | undefined)?.trim();
+    const description = (args.description as string | undefined)?.trim() || (args.task === 'upscale' ? 'upscale' : '');
     const styleHint = ((args.style_hint as string | undefined) ?? '').trim();
     const rawTitle = (args.title as string | undefined)?.trim() ?? '';
 

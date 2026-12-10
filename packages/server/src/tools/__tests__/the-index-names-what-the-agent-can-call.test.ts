@@ -225,7 +225,7 @@ describe('PART 4 — R6 completeness invariant: every held tool name appears lit
   });
 });
 
-// `dojo_report` is the one annotated index entry; every other entry stays names-only.
+// Only the names in INDEX_NOTES are annotated; every other entry stays names-only.
 
 /** Each phrase the annotation must convey, with the reason it is load-bearing. */
 const INDEX_NOTE_ANCHORS: readonly [string, string][] = [
@@ -253,14 +253,15 @@ describe('PART 5 — the index says what `dojo_report` is for, not just that it 
     assertEveryNameAppearsLiterally(META_HOLDER, output);
   });
 
-  it('annotates NOTHING else — the index is names-only and the tokens are the reason', () => {
+  it('annotates nothing outside INDEX_NOTES — the index is names-only and the tokens are the reason', () => {
     const output = generateToolIndex(ALL_ACCESS_PRIMARY, ['load_tool_docs']);
     // A parenthesis right after a backticked name is an annotation; none may appear here.
     const categoryLines = output.split('\n').filter(l => /^\*\*[^*]+:\*\* `/.test(l));
     expect(categoryLines.length, 'no category lines were rendered — this clause is blind')
       .toBeGreaterThan(5);
     for (const line of categoryLines) {
-      expect(line, `an unannounced annotation appeared on: ${line.slice(0, 60)}`)
+      const bare = Object.keys(INDEX_NOTES).reduce((l, n) => l.replace(`\`${n}\` (${INDEX_NOTES[n]})`, `\`${n}\``), line);
+      expect(bare, `an unannounced annotation appeared on: ${line.slice(0, 60)}`)
         .not.toMatch(/` \(/);
     }
   });
