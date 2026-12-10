@@ -156,7 +156,7 @@ const handlers = {
           agentId,
           modelId: imageModelId,
           prompt: fullPrompt,
-          aspectRatio,
+          ask: read.ask,
         });
 
         if (!result.ok) {
@@ -192,26 +192,16 @@ const handlers = {
           return;
         }
 
-        // Success: record cost under the calling agent (per-megapixel models price by
-        // width × height; token-priced models by the provider's token counts).
+        // Success: record cost under the calling agent from the provider's token counts.
         try {
-          recordCost({
-            agentId,
-            modelId: imageModelId,
-            providerId: result.providerId,
-            inputTokens: result.inputTokens,
-            outputTokens: result.outputTokens,
-            latencyMs: result.latencyMs,
-            requestType: 'image_generation',
-            imageWidth: result.width ?? undefined,
-            imageHeight: result.height ?? undefined,
-          });
+          recordCost({ agentId, modelId: imageModelId, providerId: modelChoice.providerId, ...result.usage, requestType: 'image_generation' });
         } catch { /* best effort */ }
 
-        setImgSucceeded(imgJobId, { assetPath: result.filePath });
-        await deliverMedia({ kind: 'image', agentId, jobId: imgJobId, title: rawTitle || null, filePath: result.filePath, mimeType: result.mimeType,
-          sizeBytes: result.sizeBytes, ...request });
-        logger.info('image_create: image delivered', { requestId, requesterId: agentId, sizeBytes: result.sizeBytes, latencyMs: result.latencyMs });
+        const [file] = result.files;
+        setImgSucceeded(imgJobId, { assetPath: file.filePath });
+        await deliverMedia({ kind: 'image', agentId, jobId: imgJobId, title: rawTitle || null, filePath: file.filePath, mimeType: file.mimeType,
+          sizeBytes: file.sizeBytes, ...request });
+        logger.info('image_create: image delivered', { requestId, requesterId: agentId, files: result.files.length });
 
       } catch (err) {
         logger.error('image_create: unexpected error in background generation', {

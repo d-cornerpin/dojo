@@ -28,7 +28,7 @@ beforeEach(() => {
   freshReplyDb(runMigrations);
   setPresence('away');
   notice.mockClear();
-  vi.mocked(generateImage).mockResolvedValue({ ok: true, filePath: picture, filename: 'kite.png', mimeType: 'image/png', sizeBytes: 3, latencyMs: 1, providerId: 'p', width: 1, height: 1, inputTokens: 0, outputTokens: 0 } as never);
+  vi.mocked(generateImage).mockResolvedValue({ ok: true, files: [{ filePath: picture, mimeType: 'image/png', sizeBytes: 3 }], usage: { inputTokens: 0, outputTokens: 0 }, megapixels: 0, notes: [] } as never);
 });
 
 const makePicture = () => mediaHandlers.image_create({ agentId: AGENT, name: 'image_create', args: { description: 'a red kite', title: 'Red Kite' }, callId: 'c', toolCall: {} as never });
