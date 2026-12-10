@@ -7,6 +7,8 @@
 import { createLogger } from '../logger.js';
 import { getDb } from '../db/connection.js';
 import { getProviderCredential } from '../config/loader.js';
+import { speaksGeminiApi } from '../agent/model-contract.js';
+import { isImageModelId } from './generation-params.js';
 
 const logger = createLogger('capabilities');
 
@@ -28,6 +30,7 @@ export interface ProbeInput {
   providerId: string;
   providerType: string;
   providerBaseUrl: string | null;
+  providerBehavesLike: string | null;
   apiModelId: string;
 }
 
@@ -326,6 +329,10 @@ export async function probeModelCapabilities(input: ProbeInput): Promise<Capabil
         // Agent SDK talks to the same Claude models as the Anthropic provider.
         return anthropicCapabilities(apiModelId);
       case 'openai-compatible': {
+        // Google's picture connection serves pictures only, so its rows never become chat models.
+        if (speaksGeminiApi({ type: providerType, behavesLike: input.providerBehavesLike })) {
+          return isImageModelId(apiModelId) ? ['image_generation'] : [];
+        }
         if (isOpenRouter(providerBaseUrl)) {
           return await probeOpenRouter(providerBaseUrl!, providerId, apiModelId);
         }
@@ -414,7 +421,7 @@ export function removeCapability(modelId: string, cap: Capability): boolean {
 export async function probeAndStoreCapabilities(modelId: string): Promise<Capability[]> {
   const db = getDb();
   const row = db.prepare(`
-    SELECT m.id, m.api_model_id, p.id AS provider_id, p.type AS provider_type, p.base_url AS provider_base_url
+    SELECT m.id, m.api_model_id, p.id AS provider_id, p.type AS provider_type, p.base_url AS provider_base_url, p.behaves_like AS provider_behaves_like
     FROM models m
     JOIN providers p ON p.id = m.provider_id
     WHERE m.id = ?
@@ -424,6 +431,7 @@ export async function probeAndStoreCapabilities(modelId: string): Promise<Capabi
     provider_id: string;
     provider_type: string;
     provider_base_url: string | null;
+    provider_behaves_like: string | null;
   } | undefined;
 
   if (!row) return [];
@@ -432,6 +440,7 @@ export async function probeAndStoreCapabilities(modelId: string): Promise<Capabi
     providerId: row.provider_id,
     providerType: row.provider_type,
     providerBaseUrl: row.provider_base_url,
+    providerBehavesLike: row.provider_behaves_like,
     apiModelId: row.api_model_id,
   });
 

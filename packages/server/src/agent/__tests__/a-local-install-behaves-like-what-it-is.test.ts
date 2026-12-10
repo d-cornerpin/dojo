@@ -74,11 +74,12 @@ describe('T63 — what HEAD did for a local install, pinned', () => {
 });
 
 describe('T63 — the declaration is the knob', () => {
-  it('the three declarable profiles are exactly the contract profiles that exist', () => {
+  it('the four declarable profiles are exactly the contract profiles that exist', () => {
     expect([...BEHAVES_LIKE_PROFILES]).toEqual([
       'generic-openai-compatible',
       'deepseek-native',
       'openrouter-proxy',
+      'gemini-api',
     ]);
   });
 

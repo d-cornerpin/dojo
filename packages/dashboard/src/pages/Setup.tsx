@@ -367,8 +367,8 @@ export const ProviderStep = ({ onReady, onCloudProviderChange }: { onReady?: (re
   const cloudFound = useCallback(() => { setHasCloudProvider(true); onCloudProviderChange?.(true); }, [onCloudProviderChange]);
 
   // Load existing providers (on mount + after adding one) so the step shows everything already set up. A stored
-  // provider counts as cloud when it is validated, is not Ollama, and was not made through the manual choice
-  // (only the manual choice stores a `behavesLike`).
+  // provider counts as cloud chat when it is validated, is not Ollama, and stores no `behavesLike` (only the manual
+  // choice and the pictures-only Google choice store one).
   const loadProviders = useCallback(async () => {
     const r = await api.getProviders();
     if (!r.ok) return;

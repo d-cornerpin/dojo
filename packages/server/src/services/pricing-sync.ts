@@ -12,6 +12,7 @@ import { createLogger } from '../logger.js';
 import { getProviderCredential } from '../config/loader.js';
 import { resolveOpenAIBaseUrl } from '../agent/model.js';
 import { parsePrice } from './price-per-million.js';
+import { speaksGeminiApi } from '../agent/model-contract.js';
 
 const logger = createLogger('pricing-sync');
 
@@ -19,6 +20,7 @@ interface ProviderRow {
   id: string;
   type: string;
   base_url: string | null;
+  behaves_like: string | null;
   is_validated: number;
 }
 
@@ -55,7 +57,8 @@ export function providerModelsUrl(baseUrl: string): string {
 }
 
 async function syncOpenAiCompatibleProvider(provider: ProviderRow): Promise<{ updated: number; skipped: boolean }> {
-  if (isDeepSeekBaseUrl(provider.base_url)) {
+  // Google's picture rows are priced from the abilities table when added; its API has no price list.
+  if (isDeepSeekBaseUrl(provider.base_url) || speaksGeminiApi({ type: provider.type, behavesLike: provider.behaves_like })) {
     return { updated: 0, skipped: true };
   }
 
@@ -112,7 +115,7 @@ async function syncOpenAiCompatibleProvider(provider: ProviderRow): Promise<{ up
 export async function syncAllProviderPricing(): Promise<void> {
   const db = getDb();
   const providers = db
-    .prepare('SELECT id, type, base_url, is_validated FROM providers WHERE is_validated = 1')
+    .prepare('SELECT id, type, base_url, behaves_like, is_validated FROM providers WHERE is_validated = 1')
     .all() as ProviderRow[];
 
   if (providers.length === 0) {

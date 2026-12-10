@@ -13,7 +13,8 @@ import { DEFAULT_SOUL_MD as DEFAULT_SOUL, DEFAULT_USER_MD as DEFAULT_USER } from
 import { getOllamaModelInfo } from '../../services/ollama.js';
 import { STANDARD_DECISION_MODEL, STANDARD_ROW_STAYS, isStandardModelRow } from '../../services/local-standard.js';
 import type { Provider, Model, ThinkingLevel } from '@dojo/shared';
-import { contractForModel } from '../../agent/model-contract.js';
+import { contractForModel, speaksGeminiApi } from '../../agent/model-contract.js';
+import { checkGoogleKey, listGoogleImageModels } from '../../services/image-gemini.js';
 import { noteRouteFailure, routeFailure } from './route-failure.js';
 import { renameAgent, roleNameKeyToIdKey } from '../../prompt/agent-rename.js';
 import { homeDir } from '../../home.js';
@@ -824,6 +825,9 @@ configRouter.post('/providers/:id/validate', async (c) => {
       } catch (syncErr) {
         logger.warn('Failed to sync OpenAI models', { error: syncErr instanceof Error ? syncErr.message : String(syncErr) });
       }
+    } else if (speaksGeminiApi(provider)) {
+      const problem = await checkGoogleKey(provider.baseUrl, credential ?? '');
+      if (problem) return c.json({ ok: false, error: problem }, 400);
     } else if (provider.type === 'openai-compatible') {
       // OpenRouter and other OpenAI-compatible providers: validate the credential only. Models are not
       // bulk-inserted; users add them via the UI. Exception: DeepSeek (and other first-class presets) get
@@ -1029,6 +1033,16 @@ configRouter.get('/providers/:id/browse-models', async (c) => {
   // attached to a local server at all.
   if (!credential && provider.authType !== 'none') return c.json({ ok: false, error: 'No credential found' }, 400);
 
+  const addedIds = new Set(
+    (db.prepare('SELECT api_model_id FROM models WHERE provider_id = ?').all(providerId) as Array<{ api_model_id: string }>)
+      .map(r => r.api_model_id),
+  );
+  const matchesQuery = (id: string, name: string | undefined): boolean => {
+    if (!id || addedIds.has(id)) return false;
+    const searchable = `${id} ${name ?? ''}`.toLowerCase();
+    return query.split(/\s+/).every(term => searchable.includes(term));
+  };
+
   const baseUrl = (provider.baseUrl || 'https://openrouter.ai/api').replace(/\/+$/, '');
   const apiRoot = openAiCompatibleApiRoot(baseUrl);
 
@@ -1042,6 +1056,11 @@ configRouter.get('/providers/:id/browse-models', async (c) => {
     : `${apiRoot}/models`;
 
   try {
+    if (speaksGeminiApi(provider)) {
+      const rows = await listGoogleImageModels(provider.baseUrl, credential ?? '');
+      return c.json({ ok: true, data: rows.filter(m => matchesQuery(m.apiModelId, m.name)).slice(0, 50) });
+    }
+
     const response = await fetch(modelsUrl, {
       headers: openAiCompatibleAuthHeaders(credential),
       signal: AbortSignal.timeout(15000),
@@ -1062,21 +1081,8 @@ configRouter.get('/providers/:id/browse-models', async (c) => {
       }>;
     };
 
-    const allModels = data.data ?? [];
-
-    const addedIds = new Set(
-      (db.prepare('SELECT api_model_id FROM models WHERE provider_id = ?').all(providerId) as Array<{ api_model_id: string }>)
-        .map(r => r.api_model_id),
-    );
-
-    const filtered = allModels
-      .filter(m => {
-        if (!m.id) return false;
-        if (addedIds.has(m.id)) return false;
-        if (!query) return true;
-        const searchable = `${m.id} ${m.name ?? ''}`.toLowerCase();
-        return query.split(/\s+/).every(term => searchable.includes(term));
-      })
+    const filtered = (data.data ?? [])
+      .filter(m => matchesQuery(m.id, m.name))
       .slice(0, 50) // Limit results
       .map(m => {
         const contextWindow = m.context_length ?? m.top_provider?.context_length ?? null;
