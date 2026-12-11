@@ -8,6 +8,7 @@ import { setConfigValue } from '../config/config-value.js';
 import { createLogger } from '../logger.js';
 // The tree's one version ordering (handles `X.Y.Z` and `X.Y.Z-preflight.N`).
 import { compareVersions, getCurrentVersion, versionIsOrderable } from '../gateway/routes/update.js';
+import { readMarker } from '../update-state.js';
 
 const logger = createLogger('release-steps');
 
@@ -62,7 +63,7 @@ export const RELEASE_STEPS: readonly ReleaseStep[] = [
 
 /** Does this boot owe step `id`? An unorderable version answers owed, so not knowing holds work back. */
 export function releaseStepOwed(id: string, currentVersion: string = getCurrentVersion()): boolean {
-  const from = readLastVersion();
+  const from = readLastVersion(currentVersion);
   if (!versionIsOrderable(currentVersion) || (from !== null && !versionIsOrderable(from))) return true;
   return stepsInGap(RELEASE_STEPS, { from, to: currentVersion }).some((s) => s.id === id);
 }
@@ -86,12 +87,20 @@ export interface ReleaseStepsReport {
   failed: Array<{ id: string; error: string }>;
 }
 
-function readLastVersion(): string | null {
+// The first release that records the marker: a box last run on an older one has no history.
+const FIRST_MARKED_VERSION = '3.1.17';
+function readLastVersion(current: string): string | null {
   try {
     const row = getDb().prepare('SELECT value FROM config WHERE key = ?')
       .get(RELEASE_STEPS_VERSION_KEY) as { value: string } | undefined;
-    return row?.value ?? null;
+    return row?.value ?? fromUpdateRecord(current);
   } catch { return null; }
+}
+/** A box with no marker yet: the version the installer recorded it came from, if that version kept the marker. */
+function fromUpdateRecord(current: string): string | null {
+  const m = readMarker();
+  const prev = m?.targetVersion === current ? m.previousVersion : null;
+  return prev && versionIsOrderable(prev) && compareVersions(prev, FIRST_MARKED_VERSION) >= 0 ? prev : null;
 }
 
 function recordVersion(version: string): void {
@@ -107,7 +116,7 @@ function recordVersion(version: string): void {
 
 export async function runReleaseSteps(opts?: { currentVersion?: string }): Promise<ReleaseStepsReport> {
   const to = opts?.currentVersion ?? getCurrentVersion();
-  const from = readLastVersion();
+  const from = readLastVersion(to);
   const owed = new Set(stepsInGap(RELEASE_STEPS, { from, to }).map((s) => s.id));
   const report: ReleaseStepsReport = { from, to, ran: [], skipped: [], failed: [] };
 

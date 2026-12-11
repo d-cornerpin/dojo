@@ -68,7 +68,8 @@ vi.mock('../../../config/platform.js', () => ({
 const ensured: string[] = [];
 vi.mock('../../../tracker/pm-agent.js', () => ({ ensurePMAgentRunning: () => { ensured.push('pm'); } }));
 vi.mock('../../../techniques/trainer-agent.js', () => ({ ensureTrainerAgentRunning: () => { ensured.push('trainer'); } }));
-vi.mock('../../../healer/healer-agent.js', () => ({ ensureHealerAgentRunning: () => { ensured.push('healer'); } }));
+vi.mock('../../../healer/healer-agent.js', () => ({ ensureHealerAgentRunning: () => { ensured.push('healer'); }, scheduleHealingCycle: () => {} }));
+vi.mock('../../../router/semantic.js', () => ({ startEmbedderWarmer: () => {} }));
 vi.mock('../../../vault/maintenance.js', () => ({
   ensureDreamerAgentRunning: () => { ensured.push('dreamer'); },
   scheduleDreamingCycle: () => {},

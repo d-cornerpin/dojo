@@ -1,3 +1,4 @@
+// Finishing setup starts the same services, in the same order, that a start of a set-up Dojo starts.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
@@ -49,7 +50,8 @@ vi.mock('../../../config/platform.js', () => ({
 const ensured: string[] = [];
 vi.mock('../../../tracker/pm-agent.js', () => ({ ensurePMAgentRunning: () => { ensured.push('pm'); } }));
 vi.mock('../../../techniques/trainer-agent.js', () => ({ ensureTrainerAgentRunning: () => { ensured.push('trainer'); } }));
-vi.mock('../../../healer/healer-agent.js', () => ({ ensureHealerAgentRunning: () => { ensured.push('healer'); } }));
+vi.mock('../../../healer/healer-agent.js', () => ({ ensureHealerAgentRunning: () => { ensured.push('healer'); }, scheduleHealingCycle: () => { ensured.push('healing-cycle'); } }));
+vi.mock('../../../router/semantic.js', () => ({ startEmbedderWarmer: () => { ensured.push('warmer'); } }));
 vi.mock('../../../vault/maintenance.js', () => ({
   ensureDreamerAgentRunning: () => { ensured.push('dreamer'); },
   scheduleDreamingCycle: () => {},
@@ -58,7 +60,7 @@ vi.mock('../../../vault/maintenance.js', () => ({
 vi.mock('../../../agent/groups.js', () => ({ ensureSystemGroup: () => {} }));
 
 const scheduler = { started: 0 };
-vi.mock('../../../scheduler/clock.js', () => ({ startScheduler: () => { scheduler.started += 1; } }));
+vi.mock('../../../scheduler/clock.js', () => ({ startScheduler: () => { scheduler.started += 1; ensured.push('scheduler'); } }));
 
 import { setupRouter } from '../setup.js';
 
@@ -85,7 +87,15 @@ beforeEach(() => {
 });
 afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 
-describe('setup completion starts the scheduler clock', () => {
+describe('finishing setup starts what a start starts', () => {
+  it('every service a start starts is started once, in the order of the start', async () => {
+    seedPrimary();
+    const res = await complete();
+
+    expect(res.status).toBe(200);
+    expect(ensured).toEqual(['pm', 'scheduler', 'trainer', 'healer', 'healing-cycle', 'warmer', 'dreamer']);
+  });
+
   it('⚠ a fresh box that completes setup has a running clock, not one waiting for a restart', async () => {
     seedPrimary();
     const res = await complete();

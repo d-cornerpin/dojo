@@ -439,94 +439,9 @@ async function main(): Promise<void> {
   }, 20_000);
 
   {
-    const { isSetupCompleted } = await import('./config/platform.js');
-    if (isSetupCompleted()) {
-      try {
-        const { ensurePMAgentRunning } = await import('./tracker/pm-agent.js');
-        ensurePMAgentRunning();
-        logger.info('PM agent ensured on server startup');
-      } catch (err) {
-        logger.error('Failed to ensure PM agent', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    }
-  }
-
-  // 4c1. Start the scheduler clock (independent of the project manager), gated on setup completion.
-  {
     const { isSetupCompleted: isSetupDone } = await import('./config/platform.js');
     if (isSetupDone()) {
-      try {
-        const { startScheduler } = await import('./scheduler/clock.js');
-        startScheduler();
-      } catch (err) {
-        logger.error('Failed to start the scheduler clock', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    }
-  }
-
-  {
-    const { isSetupCompleted: isSetupDone } = await import('./config/platform.js');
-    if (isSetupDone()) {
-      try {
-        const { ensureTrainerAgentRunning } = await import('./techniques/trainer-agent.js');
-        ensureTrainerAgentRunning();
-        logger.info('Trainer agent ensured on server startup');
-      } catch (err) {
-        logger.error('Failed to ensure Trainer agent', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    }
-  }
-
-
-  {
-    const { isSetupCompleted: isSetupDone } = await import('./config/platform.js');
-    if (isSetupDone()) {
-      try {
-        const { ensureHealerAgentRunning } = await import('./healer/healer-agent.js');
-        ensureHealerAgentRunning();
-        logger.info('Healer agent ensured on server startup');
-      } catch (err) {
-        logger.error('Failed to ensure Healer agent', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    }
-  }
-
-  // 4c6. Router background task (embedder keep-warm); a no-op unless an agent uses auto.
-  {
-    const { isSetupCompleted: isSetupDone } = await import('./config/platform.js');
-    if (isSetupDone()) {
-      try {
-        const { startEmbedderWarmer } = await import('./router/semantic.js');
-        startEmbedderWarmer();
-        logger.info('Router background task started');
-      } catch (err) {
-        logger.warn('Failed to start router background tasks', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    }
-  }
-
-  {
-    const { isSetupCompleted: isSetupDone } = await import('./config/platform.js');
-    if (isSetupDone()) {
-      try {
-        const { ensureDreamerAgentRunning } = await import('./vault/maintenance.js');
-        ensureDreamerAgentRunning();
-        logger.info('Dreamer agent ensured on server startup');
-      } catch (err) {
-        logger.error('Failed to ensure Dreamer agent', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
+      await (await import('./services/after-setup.js')).startAfterSetup();
 
       // Purge service-agent archives still in the backlog (idempotent; a no-op once clean).
       try {
@@ -541,20 +456,20 @@ async function main(): Promise<void> {
       // One-shot scan of timezone workarounds for a dropped `anchor_time`; never rewrites a schedule.
       const { runAnchorCompensationPass } = await import('./scheduler/anchor-compensation.js');
       runAnchorCompensationPass();
-
-      // Per-release boot steps: the gap from the last-run version decides which run; every step is
-      // idempotent, so a lost marker costs a wasted pass, never a double repair (release/release-steps.ts).
-      // Awaited so the first step's line is waiting for the primary's first turn.
-      try {
-        const { runReleaseSteps } = await import('./release/release-steps.js');
-        const steps = await runReleaseSteps();
-        logger.info('Release steps pass complete', { from: steps.from, to: steps.to, ran: steps.ran, failed: steps.failed });
-      } catch (err) {
-        logger.warn('Release steps pass failed (non-fatal)', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
     }
+  }
+
+  // Per-release boot steps: the gap from the last-run version decides which run; every step is
+  // idempotent, so a lost marker costs a wasted pass, never a double repair (release/release-steps.ts).
+  // Awaited so the first step's line is waiting for the primary's first turn.
+  try {
+    const { runReleaseSteps } = await import('./release/release-steps.js');
+    const steps = await runReleaseSteps();
+    logger.info('Release steps pass complete', { from: steps.from, to: steps.to, ran: steps.ran, failed: steps.failed });
+  } catch (err) {
+    logger.warn('Release steps pass failed (non-fatal)', {
+      error: err instanceof Error ? err.message : String(err),
+    });
   }
 
   {
@@ -864,16 +779,15 @@ async function main(): Promise<void> {
   // Engine-paused recurring tasks are released once as data by a migration, not scanned for on every boot.
 
   try {
-    const { scheduleHealingCycle, startHealerSelfWatchdog } = await import('./healer/healer-agent.js');
-    scheduleHealingCycle();
+    const { startHealerSelfWatchdog } = await import('./healer/healer-agent.js');
     // Engine-level safety net so the Healer cannot get permanently stuck (every 5 min).
     startHealerSelfWatchdog();
     // Frequent auto-fix sweep that recovers stuck/paused/errored agents past their cooldown.
     const { startFrequentAutoFixes } = await import('./healer/auto-fix.js');
     startFrequentAutoFixes();
-    logger.info('Healer cycle scheduled + self-watchdog + frequent auto-fix started');
+    logger.info('Healer self-watchdog + frequent auto-fix started');
   } catch (err) {
-    logger.warn('Failed to schedule healing cycle', { error: err instanceof Error ? err.message : String(err) });
+    logger.warn('Failed to start the Healer self-watchdog or the frequent auto-fix', { error: err instanceof Error ? err.message : String(err) });
   }
 
   // Injury recovery is event-driven (runtime.ts calls onAgentInjured() when an agent enters 'error');

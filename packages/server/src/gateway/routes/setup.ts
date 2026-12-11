@@ -84,41 +84,7 @@ setupRouter.post('/complete', async (c) => {
     ensureSystemGroup();
   } catch { /* ignore */ }
 
-  try {
-    const { ensurePMAgentRunning } = await import('../../tracker/pm-agent.js');
-    ensurePMAgentRunning();
-  } catch (err) {
-    logger.error('Failed to spawn PM agent', {
-      error: err instanceof Error ? err.message : String(err),
-    });
-  }
-
-  try {
-    const { ensureTrainerAgentRunning } = await import('../../techniques/trainer-agent.js');
-    ensureTrainerAgentRunning();
-  } catch (err) {
-    logger.error('Failed to spawn Trainer agent', {
-      error: err instanceof Error ? err.message : String(err),
-    });
-  }
-
-  try {
-    const { ensureHealerAgentRunning } = await import('../../healer/healer-agent.js');
-    ensureHealerAgentRunning();
-  } catch (err) {
-    logger.error('Failed to ensure Healer agent', {
-      error: err instanceof Error ? err.message : String(err),
-    });
-  }
-
-  try {
-    const { ensureDreamerAgentRunning } = await import('../../vault/maintenance.js');
-    ensureDreamerAgentRunning();
-  } catch (err) {
-    logger.error('Failed to ensure Dreamer agent', {
-      error: err instanceof Error ? err.message : String(err),
-    });
-  }
+  await (await import('../../services/after-setup.js')).startAfterSetup();
 
   // Log the agents that actually exist rather than assuming each ensure call spawned its resident.
   const residents = (getDb().prepare(
@@ -133,22 +99,6 @@ setupRouter.post('/complete', async (c) => {
     reassignGroups();
     logger.info('System group re-assigned after agent creation');
   } catch { /* ignore */ }
-
-  try {
-    const { scheduleDreamingCycle } = await import('../../vault/maintenance.js');
-    scheduleDreamingCycle();
-  } catch { /* ignore */ }
-
-  // Boot starts the scheduler only when setup was already complete, so on a fresh box this is the only start;
-  // it is idempotent.
-  try {
-    const { startScheduler } = await import('../../scheduler/clock.js');
-    startScheduler();
-  } catch (err) {
-    logger.error('Failed to start the scheduler clock after setup', {
-      error: err instanceof Error ? err.message : String(err),
-    });
-  }
 
   try {
     const { runFirstRunProfileBootstrap } = await import('../../vault/maintenance.js');
