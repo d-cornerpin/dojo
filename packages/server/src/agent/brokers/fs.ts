@@ -5,7 +5,7 @@
 
 import path from 'node:path';
 import { isTrainerAgent, isHealerAgent, isPrimaryAgent } from '../../config/platform.js';
-import { dojoDir } from '../../home.js';
+import { dojoDir, homeDir, DOJO_SET_ASIDE } from '../../home.js';
 import { foldPath } from '../fs-case.js';
 import { isProtectedIdentityPath, statOf } from '../path-resolve.js';
 import { hasSquadWorkspaceAccess } from '../squad-workspace.js';
@@ -55,8 +55,12 @@ export function globalDeny(kind: FsKind, resource: ResolvedPath, viewer?: DenyVi
 /** THE SHARE SURFACE, the one answer to "may this file leave the Mac": never a secret file, a file hidden from every
  *  agent (viewer 'main' leaves out rows binding only helpers), or any file directly in the data folder, by any name. */
 export function shareDeny(resource: ResolvedPath, toolName: string): Verdict | null {
-  for (const candidate of resource.lexical === resource.real ? [resource.lexical] : [resource.lexical, resource.real]) {
-    const inDataFolder = foldPath(path.dirname(candidate)) === foldPath(dojoDir('data')) && !statOf(candidate)?.isDirectory();
+  const isDir = statOf(resource.real)?.isDirectory();
+  // Inside a set-aside Dojo folder a path also stands for its place in ~/.dojo; the uninstall copy holds the database at its top.
+  const [top, ...rest] = path.relative(homeDir(), resource.real).split(path.sep);
+  const setAside = top.replace(/^\./, '').startsWith(DOJO_SET_ASIDE) ? [dojoDir(...rest), dojoDir('data', ...rest)] : [];
+  for (const candidate of new Set([resource.lexical, resource.real, ...setAside])) {
+    const inDataFolder = !isDir && foldPath(path.dirname(candidate)) === foldPath(dojoDir('data'));
     if (!inDataFolder && !isSensitivePath(candidate) && !denyRuleFor(candidate, 'global_read', 'main')) continue;
     return deny(
       'sensitive-share',
