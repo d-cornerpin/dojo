@@ -168,9 +168,9 @@ describe('P44 — the owner\'s address on an email the provider could not confir
 });
 
 describe('P44 — the notices that must not change', () => {
-  it('an unknown sender and the owner\'s own inbox keep their exact words', () => {
+  it('an unknown sender to the agent\'s mailbox is told as its own, and the owner\'s own inbox keeps its exact words', () => {
     const unknown = strip(mailNoticeContent({ ...BASE, provider: 'GMAIL', directToAgent: false }));
-    expect(unknown).toContain('[MAILBOX EVENT] The owner\'s inbox@example.test inbox just received an email.');
+    expect(unknown).toContain('[EMAIL TO YOUR MAILBOX] An email reached your own mailbox inbox@example.test from friend@example.test, who is not a known contact on this channel.');
     const user = strip(mailNoticeContent({ ...BASE, provider: 'GMAIL', kind: 'user', directToAgent: false, addressing: ADDRESSING('cc') }));
     expect(user).toContain('and you must NOT reply on The owner\'s behalf');
     // The user-slot block carries no recipient lines: the notice is what it always was.
