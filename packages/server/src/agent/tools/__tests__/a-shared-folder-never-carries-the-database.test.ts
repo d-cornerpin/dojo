@@ -29,6 +29,10 @@ describe('a shared folder never carries the database', () => {
     await share(MAIN, '.dojo');
     noDatabase();
   });
+  it('a backup folder shared by itself publishes no database file', async () => {
+    await share(MAIN, '.dojo/data/backups');
+    noDatabase();
+  });
   it('an ordinary folder still publishes its files', async () => {
     await share(MAIN, 'pictures');
     expect(published()).toContain('a.txt');

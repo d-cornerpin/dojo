@@ -184,7 +184,7 @@ export const DENY_RULES: readonly DenyRule[] = [
     id: 'dojo-database-backups',
     tiers: ['global_read'],
     reason: 'the backup folders hold whole copies of the platform database, credential tables included.',
-    test: ({ folded, home }) => DOJO_BACKUP_DIRS.some((dir) => underDir(folded, path.join(home, '.dojo', dir))),
+    test: ({ folded, home }) => DOJO_BACKUP_DIRS.some((dir) => folded.startsWith(path.join(home, '.dojo', dir) + path.sep)),
   },
   {
     id: 'soul-files',
