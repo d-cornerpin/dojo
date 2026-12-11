@@ -34,6 +34,7 @@ describe('a never mind sent only to the helper is held once', () => {
     const seen = new Set<string>();
     const held = send({ intent: 'QUESTION', thread_id: THREAD, payload: 'Cancel the camping list' }, seen);
     expect(held).toContain(`[${ASK}]`);
+    expect(held).toMatch(/^\[Engine: nothing ran\] Not sent: /);
     expect(held).toContain(`work_close_request(id="${ASK}", disposition="dropped"`);
     expect(send({ intent: 'QUESTION', thread_id: THREAD, payload: 'Cancel the camping list' }, seen)).toBeNull();
     const r = await call(AGENT, 'work_close_request', { id: ASK, disposition: 'dropped', note: 'Cancel the camping list' });

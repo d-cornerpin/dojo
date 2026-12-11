@@ -37,6 +37,7 @@ import {
   EXECUTE_PHASE,
   type ExecuteContext,
 } from '../index.js';
+import { CANCELLED_BY_STOP } from '../stop-race.js';
 
 // ── The step's outside world ──
 // Each mock stands in for a DOOR the span already went through; none of them
@@ -232,7 +233,7 @@ describe('PHASE-6 CUT 7: the `execute` step\'s contract', () => {
 
     expect(executeToolSpy.mock.calls.filter((c) => (c[1] as ToolCall).name === 'image_create')).toHaveLength(1);
     if (out.directive === 'abandon') throw new Error('unreachable');
-    const refused = out.state.toolResults.find((r) => r.isError && String(r.content).includes('Already executed in this response'));
+    const refused = out.state.toolResults.find((r) => r.isError && String(r.content).includes('already ran moments ago in this response'));
     expect(refused).toBeDefined();
   });
 
@@ -266,7 +267,7 @@ describe('PHASE-6 CUT 7: the `execute` step\'s contract', () => {
       // where it covers every mechanism instead of one closure: the compiler (no field), the
       // engine-wide census in `a-stop-stops-and-the-status-tells-the-truth.test.ts`, and the one
       // owner's own behaviour in `steps/teardown/__tests__/contract.test.ts`.
-      expect(out.state.toolResults.some((r) => String(r.content).includes('Cancelled by user'))).toBe(true);
+      expect(out.state.toolResults.some((r) => String(r.content).includes(CANCELLED_BY_STOP))).toBe(true);
     } finally {
       stoppedAgents.delete('courier');
     }

@@ -2348,7 +2348,7 @@ describe('runV2Turn integration', () => {
     expect(executeToolSpy).toHaveBeenCalledTimes(1);
     const db = mockDb.current!;
     const refusal = db.prepare(
-      "SELECT COUNT(*) AS n FROM messages WHERE role = 'tool' AND content LIKE '%Already executed in this response%'",
+      "SELECT COUNT(*) AS n FROM messages WHERE role = 'tool' AND content LIKE '%already ran moments ago in this response%'",
     ).get() as { n: number };
     expect(refusal.n).toBeGreaterThanOrEqual(1);
   });

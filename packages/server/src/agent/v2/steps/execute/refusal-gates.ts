@@ -5,6 +5,7 @@
 import { broadcast } from '../../../../gateway/ws.js';
 import { isPrimaryAgent } from '../../../../config/platform.js';
 import { wouldWreck } from '../../../destructive-gate.js';
+import { NOTHING_RAN } from '../../../engine-lines.js';
 import { identicalCallSignature } from '../../repeat-rule.js';
 import { isOwnerIMessageRecipient } from '../../../../services/safe-senders.js';
 import { LOADING_GATE_THRESHOLD, isStructuringTool } from '../../classifiers/hoarding.js';
@@ -38,7 +39,7 @@ function hurdle(agentId: string, tc: ToolCall, refusedOnceSigs: Set<string>): Pe
   return {
     toolCallId: tc.id,
     name: tc.name,
-    content: `[Engine warning, nothing ran] This call would ${loss}. If that is what you mean to do, repeat the exact same call in this same turn and it will run.`,
+    content: `${NOTHING_RAN} This call would ${loss}. If that is what you mean to do, repeat the exact same call in this same turn and it will run.`,
     isError: true,
   };
 }
@@ -71,7 +72,7 @@ function repeatSend(agentId: string, tc: ToolCall, turnCtx: TurnContext, refused
   refusedOnceSigs.add(sig);
   const sent = went ? `This run was already delivered on ${went.channel} at ${renderInstant(went.at) ?? went.at}`
     : `Turn ${prior!.n} already sent this same message to ${recipient} for this request`;
-  return { toolCallId: tc.id, name: tc.name, isError: true, content: `[Engine: not sent] ${sent}. If you mean to send it again, repeat the exact same call now and it will go.` };
+  return { toolCallId: tc.id, name: tc.name, isError: true, content: `${NOTHING_RAN} Not sent: ${sent}. If you mean to send it again, repeat the exact same call now and it will go.` };
 }
 
 /** "Never mind", with no model: in a turn on the owner's new message, the main agent's first message (not a new job)
@@ -87,7 +88,7 @@ function neverMindHold(agentId: string, tc: ToolCall, turnCtx: TurnContext, refu
     .all(`ask:${turnCtx.root.id}`, agentId, helper.id) as Array<Parameters<typeof ownerWords>[0] & { id: string; title: string | null }>).find((r) => ownerWords(r, 0) !== null) : undefined;
   if (!other) return null;
   refusedOnceSigs.add('never-mind');
-  return { toolCallId: tc.id, name: tc.name, isError: true, content: `[Engine: not sent yet] ${String(a.agent)} is still working on his earlier request ${other.title ? `"${other.title}" ` : ''}[${other.id}]. `
+  return { toolCallId: tc.id, name: tc.name, isError: true, content: `${NOTHING_RAN} Not sent: ${String(a.agent)} is still working on his earlier request ${other.title ? `"${other.title}" ` : ''}[${other.id}]. `
     + `To pass your message on, send it again and it will go; only if he called that request off, end it with work_close_request(id="${other.id}", disposition="dropped", note=<his exact words>).` };
 }
 
@@ -103,7 +104,7 @@ export function runRefusalGates(
   if (turnCtx.startAckSteersInjected === 2 && turnCtx.startAckSteerInjectedAtLoop === state.loopCount
       && !turnCtx.engineStartAckDeliveredThisTurn && !personShownALineThisTurn(agentId, turnNumber)) {
     return { state, refusal: { toolCallId: tc.id, name: tc.name, isError: true, content:
-      `[Engine: nothing ran] ${userWords(turnCtx.address, true)} has heard nothing from you yet. Write your one line to them first, as plain text, then make the calls again.` } };
+      `${NOTHING_RAN} ${userWords(turnCtx.address, true)} has heard nothing from you yet. Write your one line to them first, as plain text, then make the calls again.` } };
   }
   const warning = hurdle(agentId, tc, refusedOnceSigs);
   if (warning) return { state, refusal: warning };
@@ -129,7 +130,7 @@ export function runRefusalGates(
           toolCallId: tc.id,
           name: tc.name,
           content:
-            `Refused once: this turn is delivering a reminder for ${who}, and "${recip}" is not ${who}. ` +
+            `${NOTHING_RAN} Not sent: this turn is delivering a reminder for ${who}, and "${recip}" is not ${who}. ` +
             `Reminders are delivered to whoever asked: write it as your reply (the engine delivers it to ${who} by ${replyChannelWords(addr)}), ` +
             `or send to ${who}'s own address. If ${who} explicitly asked for this reminder to be delivered to "${recip}", ` +
             `repeat the exact same send and it will go through.`,

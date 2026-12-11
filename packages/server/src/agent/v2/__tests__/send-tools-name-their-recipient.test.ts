@@ -20,6 +20,7 @@ vi.mock('../../../services/imessage-bridge.js', async (orig) => ({
 import { openTurnContext, endTurnContext } from '../../turn-context.js';
 import { computeTurnAddress } from '../turn-address.js';
 import { refuseSendWithNoRecipient, recipientNoteFor, routedReplyWords } from '../send-recipient.js';
+import { NOTHING_RAN } from '../../engine-lines.js';
 import type { TurnCounterparty } from '../counterparty.js';
 import { executeTool, toolResultOf } from '../../tools/index.js';
 import { getTurnScopedImRecipient } from '../../../services/imessage-bridge.js';
@@ -46,7 +47,8 @@ describe('no recipient, no send', () => {
     turnWith(contact, 'imessage');
     const r = refuseSendWithNoRecipient(AGENT, 'imessage_send', { message: 'hello' }, 'c1');
     expect(r?.isError).toBe(true);
-    expect(r?.content).toContain('was NOT run');
+    expect(r?.content).toContain(NOTHING_RAN);
+    expect(r?.content).toContain('needs a recipient');
     expect(r?.content).toContain('Patron Example');
     expect(r?.content).toContain('by iMessage');
     expect(r?.content).toMatch(/person this message is for/i);
@@ -146,7 +148,8 @@ describe('the executor enforces it at the one door', () => {
     const out = await executeTool(AGENT, { id: 'call-1', name: 'imessage_send', arguments: { message: 'hello' } });
     const r = toolResultOf(out);
     expect(r.isError).toBe(true);
-    expect(r.content).toContain('was NOT run');
+    expect(r.content).toContain(NOTHING_RAN);
+    expect(r.content).toContain('needs a recipient');
     expect(r.content).toContain('Patron Example');
   }, 60_000);
 });

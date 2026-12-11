@@ -43,7 +43,7 @@ const archives = () => (connection.getDb().prepare('SELECT COUNT(*) AS n FROM va
 describe('the main agent is warned once before discarding vault archives', () => {
   it('the first try is a warning; the identical repeat in the same turn deletes the archive', async () => {
     const seen = new Set<string>();
-    expect(gate(seen)?.content).toMatch(/^\[Engine warning, nothing ran\] This call would permanently delete saved conversation archives/);
+    expect(gate(seen)?.content).toMatch(/^\[Engine: nothing ran\] This call would permanently delete saved conversation archives/);
     expect(archives()).toBe(1);
     expect(gate(seen)).toBeNull();
     await executeTool(MAIN, call);

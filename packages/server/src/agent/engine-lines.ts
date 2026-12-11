@@ -1,7 +1,10 @@
-// Every owner-facing engine line goes through `dojoVoice`, so it reads as the engine speaking
-// and not the agent. They live here so one test holds them all; senders also tell the agent.
+// Fixed engine sentences: every owner-facing line goes through `dojoVoice`; `NOTHING_RAN` opens a tool
+// result the agent reads. They live here so one test holds them all; senders also tell the agent.
 
 import { dojoVoice } from './dojo-voice-label.js';
+
+/** Opens the result of a call that did not run this time and may run if repeated or fixed. */
+export const NOTHING_RAN = '[Engine: nothing ran]';
 
 /** The card and the text share this body: what the paused change would do, and that declining is safe. */
 export function healerApprovalBody(what: string): string {

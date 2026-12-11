@@ -1,7 +1,7 @@
 // The executor stops waiting when the owner presses Stop: each call in `run-one.ts` races the stop
-// (`stop-waiters.ts`), and a cut call's slot reads CANCELLED_BY_STOP. Not a timeout: no tool run is bounded.
-// The tool's own cancel handles the action. This file never applies an abandoned call's late result;
-// its slot says an action may already have happened, and the owner is told the real outcome when it settles.
+// (`stop-waiters.ts`); a cut call's slot reads CUT_BY_STOP; a call the stop kept from starting reads CANCELLED_BY_STOP.
+// Not a timeout: no tool run is bounded. The tool's own cancel handles the action. This file never applies an abandoned
+// call's late result; its slot says an action may already have happened, and the owner is told the real outcome when it settles.
 
 import { classifyTool, type ToolCall } from '@dojo/shared';
 import { untilUserStop } from '../../../stop-waiters.js';
@@ -10,15 +10,15 @@ import { createLogger } from '../../../../logger.js';
 import { toolResultOf, type ToolOutcome } from '../../../tool-outcome.js';
 import { outboundChannelForTool } from '../../outbound.js';
 import type { PendingToolResult } from './index.js';
+import { NOTHING_RAN } from '../../../engine-lines.js';
 
 const logger = createLogger('v2-loop');
 
-/** The slot text for a call the owner's stop cut. Shared with the executor's not-started arm. */
-export const CANCELLED_BY_STOP = 'Cancelled by user (agent stopped).';
-
-const MAY_HAVE_ACTED =
-  ' It was already running when the stop came, so what it does may already have happened.' +
-  ' Check before doing it again.';
+/** The slot text for a call the owner's stop kept from starting. Shared with the executor's not-started arm. */
+export const CANCELLED_BY_STOP = `${NOTHING_RAN} Stopped by the owner before it started.`;
+/** The slot text for a call the stop cut while it ran: something may have happened, so it carries no NOTHING_RAN. */
+const CUT_BY_STOP = 'Stopped by the owner while it was running.';
+const MAY_HAVE_ACTED = ' What it does may already have happened. Check before doing it again.';
 
 export type StopRace =
   | { readonly stopped: false; readonly outcome: ToolOutcome }
@@ -43,7 +43,7 @@ export async function runUnlessStopped(
   const acted = classifyTool(tc.name, tc.arguments as Record<string, unknown> | undefined) !== 'retrieval';
   logger.info('v2: owner stop ended the wait on a running tool call', { tool: tc.name }, agentId);
   followAbandoned(agentId, tc, work);
-  return { stopped: true, result: cancelled(agentId, tc, CANCELLED_BY_STOP + (acted ? MAY_HAVE_ACTED : '')) };
+  return { stopped: true, result: cancelled(agentId, tc, CUT_BY_STOP + (acted ? MAY_HAVE_ACTED : '')) };
 }
 
 function cancelled(agentId: string, tc: ToolCall, content: string): PendingToolResult {

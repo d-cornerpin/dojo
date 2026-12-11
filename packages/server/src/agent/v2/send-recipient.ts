@@ -12,6 +12,7 @@ import { addressesMatch } from '../../services/safe-senders.js';
 import { isOwnerOn } from '../../services/owner-on.js';
 import { getSafeSenders } from '../../services/imessage-bridge.js';
 import { getSmsReachability, describeSmsRecipients } from '../../services/capability-registry.js';
+import { NOTHING_RAN } from '../engine-lines.js';
 
 /** The send tools whose recipient is a plain argument, with the argument names that carry it. */
 const RECIPIENT_ARGS: Readonly<Record<string, readonly string[]>> = {
@@ -48,7 +49,7 @@ export function refuseSendWithNoRecipient(
   const talkingTo = describeAddressee(addr) + (addr?.kind === 'person' && addr.senderId ? ` (address ${addr.senderId})` : '');
   const list = reachablePeople(base);
   const content =
-    `${toolName} was NOT run: it needs a recipient, and it never defaults to the person this turn is talking to. ` +
+    `${NOTHING_RAN} ${toolName} needs a recipient, and it never defaults to the person this turn is talking to. ` +
     `This turn is talking to: ${talkingTo}. ` +
     (list ? `People you can reach with ${base}: ${list}. ` : '') +
     `Call again with the recipient set to the address of the person this message is for.`;

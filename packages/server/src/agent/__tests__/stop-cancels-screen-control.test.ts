@@ -24,7 +24,8 @@ vi.mock('../../db/connection.js', () => ({
   getDb: () => ({ prepare: () => emptyStmt, exec: () => undefined, transaction: (fn: () => unknown) => fn }),
 }));
 
-import { runUnlessStopped, CANCELLED_BY_STOP } from '../v2/steps/execute/stop-race.js';
+import { runUnlessStopped } from '../v2/steps/execute/stop-race.js';
+import { NOTHING_RAN } from '../engine-lines.js';
 import { notifyUserStop, stopWaiterCount } from '../stop-waiters.js';
 import { hidHandlers } from '../tools/cat/hid.js';
 import { classifyToolResult } from '../tool-outcome.js';
@@ -107,7 +108,8 @@ describe('E19: Stop cancels an in-flight screen-control call', () => {
     it(`${name}: Stop ends the wait before the child finishes and kills the child`, async () => {
       const { raced } = await callAndStop(name, args, 200);
       expect(raced.stopped, 'the Stop, not the child, ended the wait').toBe(true);
-      if (raced.stopped) expect(raced.result.content.startsWith(CANCELLED_BY_STOP)).toBe(true);
+      if (raced.stopped) expect(raced.result.content.startsWith('Stopped by the owner while it was running.')).toBe(true);
+      if (raced.stopped) expect(raced.result.content.startsWith(NOTHING_RAN)).toBe(false);
       expect(await until(() => pids().length === 1, 2_000), 'the stand-in ran').toBe(true);
       expect(await until(() => !alive(pids()[0]), 2_000), 'the child is gone').toBe(true);
       if (raced.stopped) expect(raced.result.content, 'the model is told it may have acted').toContain('may already have happened');

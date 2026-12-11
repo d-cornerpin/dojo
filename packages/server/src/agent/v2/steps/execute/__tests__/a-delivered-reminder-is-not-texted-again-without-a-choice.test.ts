@@ -38,7 +38,7 @@ describe('a delivered reminder is not texted again without a choice', () => {
   it('refused once with where and when it went; the repeat goes', () => {
     reminderRun(true);
     const seen = new Set<string>();
-    expect(send(seen)).toMatch(/^\[Engine: not sent\] This run was already delivered on imessage at .+ repeat the exact same call now and it will go\.$/);
+    expect(send(seen)).toMatch(/^\[Engine: nothing ran\] Not sent: This run was already delivered on imessage at .+ repeat the exact same call now and it will go\.$/);
     expect(send(seen)).toBeNull();
   });
 

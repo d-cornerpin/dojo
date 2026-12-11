@@ -44,7 +44,7 @@ describe('a re-served request does not send the same message twice', () => {
   it('the same email is refused once with its reason; the identical second call goes through', () => {
     sentOnTurnOne(ASK);
     const seen = new Set<string>();
-    expect(sendOnTurnTwo(EMAIL, seen)).toBe('[Engine: not sent] Turn 1 already sent this same message to person@example.com '
+    expect(sendOnTurnTwo(EMAIL, seen)).toBe('[Engine: nothing ran] Not sent: Turn 1 already sent this same message to person@example.com '
       + 'for this request. If you mean to send it again, repeat the exact same call now and it will go.');
     expect(sendOnTurnTwo(EMAIL, seen)).toBeNull();
   });
@@ -52,9 +52,9 @@ describe('a re-served request does not send the same message twice', () => {
   it('the same text by iMessage, the number spelled another way, and the user account twin are the same send', () => {
     sentOnTurnOne(ASK, 'imessage_send', '+16065550101', 'On my way.');
     expect(sendOnTurnTwo({ recipient: '+1 (606) 555-0101', message: 'On my way.' }, new Set(), 'imessage_send'))
-      .toMatch(/^\[Engine: not sent\] Turn 1/);
+      .toMatch(/^\[Engine: nothing ran\] Not sent: Turn 1/);
     sentOnTurnOne(ASK);
-    expect(sendOnTurnTwo(EMAIL, new Set(), 'user_gmail_send')).toMatch(/^\[Engine: not sent\] Turn 1/);
+    expect(sendOnTurnTwo(EMAIL, new Set(), 'user_gmail_send')).toMatch(/^\[Engine: nothing ran\] Not sent: Turn 1/);
   });
 
   it('other words or another person go at once', () => {

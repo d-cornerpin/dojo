@@ -3,6 +3,7 @@
 
 import type { ToolCall } from '@dojo/shared';
 import { refusalForTerminated } from '../../../ended-mid-run.js';
+import { NOTHING_RAN } from '../../../engine-lines.js';
 import { broadcast } from '../../../../gateway/ws.js';
 import { isPrimaryAgent } from '../../../../config/platform.js';
 import { classifyToolResult } from '../../../tool-outcome.js';
@@ -56,8 +57,8 @@ export async function runOneToolCall(tc: ToolCall, ctx: ExecuteContext, sc: Exec
       toolCallId: tc.id,
       name: tc.name,
       content:
-        `Already executed in this response: an identical ${tc.name} call ran moments ago and its side effect is real ` +
-        `(${onceGuardExecuted.get(callSig)}). It was NOT run again; re-running would duplicate the ` +
+        `${NOTHING_RAN} An identical ${tc.name} call already ran moments ago in this response and its side effect is real ` +
+        `(${onceGuardExecuted.get(callSig)}). Running it again would duplicate the ` +
         `send/generation. Reference the first result. If you genuinely intend a second identical ${tc.name}, ` +
         `issue it in your NEXT response.`,
       isError: true,

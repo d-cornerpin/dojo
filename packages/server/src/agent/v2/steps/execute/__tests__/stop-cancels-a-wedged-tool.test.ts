@@ -150,10 +150,10 @@ describe('t203: Stop ends a turn whose tool call is stuck', () => {
     expect(o.state.engineCutExit).toBe('stop');
     const slot = o.state.toolResults.find((r) => r.toolCallId === tc.id);
     expect(slot?.isError).toBe(true);
-    expect(slot?.content).toMatch(/^Cancelled by user \(agent stopped\)/);
+    expect(slot?.content).toMatch(/^Stopped by the owner while it was running\./);
     // The dashboard's tool card is closed, not left spinning.
     expect(broadcasts.some((b) => b.type === 'chat:tool_result' && b.tool === 'shell'
-      && String(b.result).startsWith('Cancelled by user'))).toBe(true);
+      && String(b.result).startsWith('Stopped by the owner while it was running'))).toBe(true);
   });
 
   it('a parallel batch with one stuck call and one finished call: the finished result is KEPT', async () => {
@@ -175,7 +175,7 @@ describe('t203: Stop ends a turn whose tool call is stuck', () => {
     expect(kept?.content).toContain('file body');
     expect(kept?.isError).toBe(false);
     const cut = o.state.toolResults.find((r) => r.toolCallId === stuck.id);
-    expect(cut?.content).toMatch(/^Cancelled by user \(agent stopped\)/);
+    expect(cut?.content).toMatch(/^Stopped by the owner while it was running\./);
   });
 
   it('the abandoned call\'s LATE result is never applied to the turn, and records no success', async () => {
@@ -210,7 +210,7 @@ describe('t203: Stop ends a turn whose tool call is stuck', () => {
     const o = (await within(1500, turn)) as ExecuteOutcome;
     expect(o).not.toBe(TOO_LONG);
     const slot = o.state.toolResults.find((r) => r.toolCallId === tc.id);
-    expect(slot?.content).toMatch(/^Cancelled by user \(agent stopped\)/);
+    expect(slot?.content).toMatch(/^Stopped by the owner while it was running\./);
     // The model must not read "cancelled" as "it did not happen" and send it again blind.
     expect(slot?.content).toMatch(/may already have/i);
 

@@ -53,7 +53,7 @@ describe('a Dojo-wrecking call warns once, then runs', () => {
   it('the first attempt is a warning naming the loss; the identical repeat passes the gate', () => {
     for (const call of WRECKS) {
       const seen = new Set<string>();
-      expect(gate(PRIMARY, call, seen)?.content, call.name).toMatch(/^\[Engine warning, nothing ran\] This call would .+ repeat the exact same call in this same turn and it will run\.$/);
+      expect(gate(PRIMARY, call, seen)?.content, call.name).toMatch(/^\[Engine: nothing ran\] This call would .+ repeat the exact same call in this same turn and it will run\.$/);
       expect(gate(PRIMARY, call, seen), JSON.stringify(call)).toBeNull();
     }
   });

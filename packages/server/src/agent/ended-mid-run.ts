@@ -4,6 +4,7 @@ import { createLogger } from '../logger.js';
 import type { ToolCall } from '@dojo/shared';
 import { isRunUnwinding, isStopFenced } from './shared-state.js';
 import { hasLiveWork, liveWork } from './live-work.js';
+import { NOTHING_RAN } from './engine-lines.js';
 
 function statusOf(agentId: string): string | undefined {
   return (getDb().prepare('SELECT status FROM agents WHERE id = ?').get(agentId) as { status?: string } | undefined)?.status;
@@ -27,7 +28,7 @@ export function refusalForTerminated(
 ): { toolCallId: string; name: string; content: string; isError: true } | null {
   if (completedItself || !isTerminated(agentId)) return null;
   logger.warn('v2: tool call refused, this agent has been terminated', { agentId, tool: tc.name }, agentId);
-  return { toolCallId: tc.id, name: tc.name, content: 'Refused: this agent has been terminated, so no tool runs.', isError: true };
+  return { toolCallId: tc.id, name: tc.name, content: `${NOTHING_RAN} This agent has ended, so no tool runs.`, isError: true };
 }
 
 /** Only a Stop raises the fence, so it marks ended-mid-run apart from a finished terminated agent. */

@@ -28,7 +28,8 @@ import { runMigrations } from '../../db/migrations.js';
 import { getDb } from '../../db/connection.js';
 import { homeDir } from '../../home.js';
 import { plantImsg } from '../../services/__tests__/imsg-stand-in.js';
-import { runUnlessStopped, CANCELLED_BY_STOP } from '../v2/steps/execute/stop-race.js';
+import { runUnlessStopped } from '../v2/steps/execute/stop-race.js';
+import { NOTHING_RAN } from '../engine-lines.js';
 import { notifyUserStop, stopWaiterCount } from '../stop-waiters.js';
 import { commsHandlers } from '../tools/cat/comms.js';
 import { classifyToolResult } from '../tool-outcome.js';
@@ -126,7 +127,8 @@ describe('E19b: Stop cancels an in-flight iMessage send', () => {
     expect(raced.stopped, 'the race saw the Stop').toBe(true);
     expect(ms, 'the turn stopped waiting at once, not when the send finished').toBeLessThan(500);
     if (raced.stopped) {
-      expect(raced.result.content.startsWith(CANCELLED_BY_STOP)).toBe(true);
+      expect(raced.result.content.startsWith('Stopped by the owner while it was running.')).toBe(true);
+      expect(raced.result.content.startsWith(NOTHING_RAN)).toBe(false);
       expect(raced.result.content, 'the model is told it may have gone').toContain('may already have happened');
     }
     expect(await until(() => !alive(pids()[0]), 2_000), 'the send\'s process is gone').toBe(true);

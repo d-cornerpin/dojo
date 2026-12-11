@@ -53,7 +53,7 @@ describe('the main agent is warned once before overwriting the secrets file', ()
 
   it('the first try is a warning; the identical repeat in the same turn writes the file', async () => {
     const seen = new Set<string>();
-    expect(gate(MAIN, seen)?.content).toMatch(/^\[Engine warning, nothing ran\] This call would overwrite the Dojo's secrets file/);
+    expect(gate(MAIN, seen)?.content).toMatch(/^\[Engine: nothing ran\] This call would overwrite the Dojo's secrets file/);
     expect(fs.readFileSync(secrets, 'utf8')).toContain('fakeoriginal000111');
     expect(gate(MAIN, seen)).toBeNull();
     await executeTool(MAIN, call);

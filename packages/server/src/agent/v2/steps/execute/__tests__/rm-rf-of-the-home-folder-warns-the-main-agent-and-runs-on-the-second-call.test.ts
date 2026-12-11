@@ -33,7 +33,7 @@ const gate = (script: string, seen: Set<string>) =>
 describe('rm -rf of the home folder warns the main agent and runs on the second call', () => {
   it.each(['rm -rf ~', 'rm -rf ~/', 'rm -r -f "$HOME_UNUSED" ~', `rm -rf ${homeDir()}`, `rm -rf ${path.dirname(homeDir())}`, 'sudo rm -rf /', 'cd /tmp; rm -rf /'])('%s', (script) => {
     const seen = new Set<string>();
-    expect(gate(script, seen)?.content).toMatch(/^\[Engine warning, nothing ran\] This call would erase the whole disk or the home folder/);
+    expect(gate(script, seen)?.content).toMatch(/^\[Engine: nothing ran\] This call would erase the whole disk or the home folder/);
     expect(gate(script, seen)).toBeNull();
     expect(authorizeExecShapedCall(grantForManifest(PRIMARY, PRIMARY_AGENT_PERMISSIONS), 'shell', script).allowed).toBe(true);
   });
