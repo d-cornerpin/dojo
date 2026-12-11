@@ -111,7 +111,7 @@ function ctxFor(overrides: Partial<ModelCallInputs> = {}): ModelCallInputs {
     isA2ATurn: false,
     excludedModels: [],
     revertTriggerStampOnAbort: () => undefined,
-    assembled: { systemVolatile: '', reserveTokens: 0 } as unknown as ModelCallInputs['assembled'],
+    assembled: { reserveTokens: 0 } as unknown as ModelCallInputs['assembled'],
     routerTier: 'standard',
     counterparty: { kind: 'user', id: 'owner', displayName: 'Owner' } as unknown as ModelCallInputs['counterparty'],
     volatileFrom: 1,
@@ -149,7 +149,7 @@ describe('T82a fix 2 — the fallback only picks a model the assembly fits', () 
     assembleContextSpy.mockResolvedValue({
       systemPrompt: `you are courier (re-assembled for slow-b)`,
       messages: [{ role: 'user', content: 'trimmed to fit slow-b' }],
-      systemVolatile: '', reserveTokens: 0,
+      reserveTokens: 0,
     });
 
     const out = await callWithRetryAndFallback(freshState(), CLOUD_MODEL, ctxFor());

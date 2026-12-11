@@ -92,7 +92,7 @@ function ctxFor(overrides: Partial<CallLLMContext> = {}): CallLLMContext {
     systemPrompt: `you are courier`,
     assembled: {
       systemEntryIds: [], messageEntryIds: [], allocation: null, freshTailDropped: 0,
-      systemVolatile: '', reserveTokens: 0,
+      reserveTokens: 0,
     } as unknown as CallLLMContext['assembled'],
     modelContext: {} as unknown as CallLLMContext['modelContext'],
     volatileFrom: undefined,

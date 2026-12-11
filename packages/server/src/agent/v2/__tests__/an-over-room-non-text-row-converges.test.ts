@@ -183,7 +183,7 @@ function anthropicPairsValid(messages: ValidatedMessage[]): void {
 /** The OpenAI-compatible shape: every tool_call is followed by its `tool` message, and its arguments parse. */
 async function openAIPairsValid(messages: ValidatedMessage[], systemPrompt: string): Promise<Array<Record<string, unknown>>> {
   const contract = contractForModel({ providerBaseUrl: 'https://openrouter.ai/api', apiModelId: 'minimax/minimax-m2.7' });
-  const wire = await buildOpenAIMessages(systemPrompt, messages as never, AGENT, contract, '') as unknown as Array<Record<string, unknown>>;
+  const wire = await buildOpenAIMessages(systemPrompt, messages as never, AGENT, contract) as unknown as Array<Record<string, unknown>>;
   wire.forEach((m, i) => {
     const calls = (m.tool_calls as Array<{ id: string; function: { arguments: string } }> | undefined) ?? [];
     if (calls.length === 0) return;

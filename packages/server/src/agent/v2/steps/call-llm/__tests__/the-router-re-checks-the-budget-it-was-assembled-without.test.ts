@@ -96,7 +96,7 @@ function ctxFor(overrides: Partial<CallLLMContext> = {}): CallLLMContext {
     systemPrompt: `you are courier`,
     assembled: {
       systemEntryIds: [], messageEntryIds: [], allocation: null, freshTailDropped: 0,
-      systemVolatile: '', reserveTokens: 0,
+      reserveTokens: 0,
     } as unknown as CallLLMContext['assembled'],
     modelContext: {} as unknown as CallLLMContext['modelContext'],
     volatileFrom: undefined,
@@ -133,7 +133,7 @@ describe('T82a fix wave — the router\'s pick re-checks the budget it was assem
     assembleContextSpy.mockResolvedValue({
       systemPrompt: `you are courier (re-assembled, trimmed)`,
       messages: [{ role: 'user', content: 'trimmed to fit' }],
-      systemVolatile: '', reserveTokens: 0,
+      reserveTokens: 0,
     });
 
     await runCallLLM(freshState(), ctxFor({

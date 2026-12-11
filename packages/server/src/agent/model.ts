@@ -196,9 +196,6 @@ export interface ModelCallParams {
   modelId: string;
   messages: Array<{ role: 'user' | 'assistant'; content: string | Anthropic.ContentBlockParam[]; reasoningContent?: string }>;
   systemPrompt: string;
-  /** Optional system-side volatile tail, rendered AFTER the cached stable system block
-   *  so it can never invalidate the cached prefix. */
-  systemVolatile?: string;
   tools?: boolean;
   onChunk?: (chunk: string) => void;
   /** Streamed thinking chunks from providers that expose thinking as a sibling of `content`.
@@ -1198,7 +1195,6 @@ export async function buildOpenAIMessages(
   messages: Array<{ role: 'user' | 'assistant'; content: string | Anthropic.ContentBlockParam[]; reasoningContent?: string }>,
   agentId: string,
   contract: ModelContract,
-  systemVolatile = '',
 ): Promise<OpenAI.ChatCompletionMessageParam[]> {
   // OpenAI & DeepSeek auto-cache a stable system prefix with NO markup, so they get a plain string.
   // OpenRouter needs an explicit marker; which one a provider is lives in the contract field.
@@ -1206,10 +1202,6 @@ export async function buildOpenAIMessages(
     ? { role: 'system', content: [{ type: 'text', text: systemPrompt, cache_control: { type: 'ephemeral' } }] }
     : { role: 'system', content: systemPrompt }) as OpenAI.ChatCompletionMessageParam;
   const openaiMessages: OpenAI.ChatCompletionMessageParam[] = [systemMessage];
-  // A second unmarked system message puts volatile content after the cached prefix so it cannot break it.
-  if (systemVolatile) {
-    openaiMessages.push({ role: 'system', content: systemVolatile } as OpenAI.ChatCompletionMessageParam);
-  }
 
   for (const m of messages) {
     if (m.role === 'user') {
@@ -1517,7 +1509,7 @@ async function callOpenAIModel(
 
   // Which knobs a provider needs is the contract's business, not a name check.
   const contract = contractForModel(modelInfo);
-  const openaiMessages = await buildOpenAIMessages(systemPrompt, messages, agentId, contract, params.systemVolatile ?? '');
+  const openaiMessages = await buildOpenAIMessages(systemPrompt, messages, agentId, contract);
 
   let openaiTools: OpenAI.ChatCompletionTool[] | undefined = undefined;
   if (tools) {
@@ -2308,11 +2300,6 @@ async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
         { type: 'text' as const, text: systemPrompt, cache_control: CACHE_EPHEMERAL },
       ]
     : [{ type: 'text' as const, text: systemPrompt, cache_control: CACHE_EPHEMERAL }];
-  // The stable system block above carries the breakpoint; system-side volatile content trails
-  // it UNCACHED so it cannot invalidate the cached prefix. Only added if ever populated.
-  if (params.systemVolatile) {
-    systemParam.push({ type: 'text' as const, text: params.systemVolatile });
-  }
 
   // Two-phase tool loading: only always-loaded + session-loaded tools are sent.
   let filteredTools: ToolDefinition[] = [];

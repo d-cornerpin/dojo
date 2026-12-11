@@ -98,16 +98,16 @@ const freshParams = (): OpenAI.ChatCompletionCreateParams =>
 
 describe('HL1 — every declared field moves the request', () => {
   it('systemPromptCacheMarker decides the system message shape', async () => {
-    const marked = await buildOpenAIMessages('SYS', [], 'a', FICTIONAL, '');
+    const marked = await buildOpenAIMessages('SYS', [], 'a', FICTIONAL);
     expect(marked[0].content).toEqual([{ type: 'text', text: 'SYS', cache_control: { type: 'ephemeral' } }]);
-    const plain = await buildOpenAIMessages('SYS', [], 'a', NOTHING, '');
+    const plain = await buildOpenAIMessages('SYS', [], 'a', NOTHING);
     expect(plain[0].content).toBe('SYS');
   });
 
   it('requiresReasoningReplay decides the empty-string fallback', async () => {
-    const withReplay = await buildOpenAIMessages('SYS', [TOOL_CALL_MSG], 'a', FICTIONAL, '');
+    const withReplay = await buildOpenAIMessages('SYS', [TOOL_CALL_MSG], 'a', FICTIONAL);
     expect((withReplay[1] as unknown as Record<string, unknown>).reasoning_content).toBe('');
-    const without = await buildOpenAIMessages('SYS', [TOOL_CALL_MSG], 'a', NOTHING, '');
+    const without = await buildOpenAIMessages('SYS', [TOOL_CALL_MSG], 'a', NOTHING);
     expect('reasoning_content' in (without[1] as object)).toBe(false);
   });
 

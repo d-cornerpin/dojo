@@ -212,7 +212,6 @@ export async function injectAndRecord(
     volatileFrom: sent.volatileFrom,
     allocation: ctx.allocation,
     freshTailDropped: ctx.freshTailDropped,
-    systemVolatileChars: (ctx.systemVolatile ?? '').length,
     reserveTokens: ctx.reserveTokens,
   });
 

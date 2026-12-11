@@ -106,7 +106,6 @@ export async function callWithRetryAndFallback(
           return r ? { messages: r.messages, systemPrompt: r.systemPrompt } : null;
         },
         outputRoomAsk: state.outputTokensEscalated,
-        systemVolatile: ctx.systemVolatile,
         tools: useTools,
         // Declared, never inferred from `tools`: the capability gate in `runtime.ts` can turn tools off.
         purpose: 'agent_turn',

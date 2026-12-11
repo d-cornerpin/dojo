@@ -221,7 +221,7 @@ describe('T65b — the phone buffer is cleared on the idle retry', () => {
       isA2ATurn: false,
       excludedModels: [],
       revertTriggerStampOnAbort: () => {},
-      assembled: { systemVolatile: '' } as unknown as ModelCallInputs['assembled'],
+      assembled: {} as unknown as ModelCallInputs['assembled'],
       routerTier: null,
       counterparty: { kind: 'user' } as unknown as ModelCallInputs['counterparty'],
     };

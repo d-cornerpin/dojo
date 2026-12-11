@@ -54,7 +54,7 @@ vi.mock('../../tools/tool-docs.js', () => ({ measureAgentToolPayloadTokens: asyn
 vi.mock('../../memory/assembler.js', () => ({
   assembleContext: async () => ({
     systemPrompt: 'system', messages: [{ role: 'user', content: 'hi' }],
-    systemVolatile: '', reserveTokens: 0,
+    reserveTokens: 0,
   }),
 }));
 
@@ -130,7 +130,7 @@ function ctxFor(): ModelCallInputs {
     isA2ATurn: false,
     excludedModels: [],
     revertTriggerStampOnAbort: () => undefined,
-    assembled: { systemVolatile: '', reserveTokens: 0 } as unknown as ModelCallInputs['assembled'],
+    assembled: { reserveTokens: 0 } as unknown as ModelCallInputs['assembled'],
     routerTier: 'standard',
     counterparty: { kind: 'user', id: 'owner', displayName: 'Owner' } as unknown as ModelCallInputs['counterparty'],
     volatileFrom: 1,

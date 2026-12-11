@@ -66,7 +66,7 @@ describe('T63 — what HEAD did for a local install, pinned', () => {
   });
 
   it('t63-red-2: and its serialized tool-call turn carries no reasoning field at all', async () => {
-    const msgs = await buildOpenAIMessages('SYS', TOOL_CALL_TURN, 'a', contractForModel(LOCAL_DS4), '');
+    const msgs = await buildOpenAIMessages('SYS', TOOL_CALL_TURN, 'a', contractForModel(LOCAL_DS4));
     const assistant = msgs.find(m => m.role === 'assistant') as unknown as Record<string, unknown>;
     expect(assistant.tool_calls).toHaveLength(1);
     expect('reasoning_content' in assistant).toBe(false);
@@ -106,13 +106,13 @@ describe('T63 — the declaration is the knob', () => {
 
   it('RULE 3 — the difference is visible on the wire, on the tool-call turn', async () => {
     const declared = contractForModel({ ...LOCAL_DS4, providerBehavesLike: 'deepseek-native' });
-    const msgs = await buildOpenAIMessages('SYS', TOOL_CALL_TURN, 'a', declared, '');
+    const msgs = await buildOpenAIMessages('SYS', TOOL_CALL_TURN, 'a', declared);
     const assistant = msgs.find(m => m.role === 'assistant') as unknown as Record<string, unknown>;
     // The `''` 400-guard dsh's passback rule asks for, which the generic profile omits.
     expect(assistant.reasoning_content).toBe('');
 
     // And stored reasoning rides back verbatim on the same turn.
-    const withStored = await buildOpenAIMessages('SYS', [{ ...TOOL_CALL_TURN[0], reasoningContent: 'R-LOCAL' }], 'a', declared, '');
+    const withStored = await buildOpenAIMessages('SYS', [{ ...TOOL_CALL_TURN[0], reasoningContent: 'R-LOCAL' }], 'a', declared);
     expect((withStored.find(m => m.role === 'assistant') as unknown as Record<string, unknown>).reasoning_content).toBe('R-LOCAL');
   });
 

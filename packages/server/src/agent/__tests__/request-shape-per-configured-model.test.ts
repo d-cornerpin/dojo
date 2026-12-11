@@ -66,7 +66,6 @@ async function shapeFor(entry: RosterEntry): Promise<unknown> {
     FIXTURE_MESSAGES,
     'test-agent',
     contract,
-    '',
   );
   const requestParams = {
     model: entry.apiModelId,

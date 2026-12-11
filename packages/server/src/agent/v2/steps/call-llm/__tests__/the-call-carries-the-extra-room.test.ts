@@ -41,7 +41,7 @@ vi.mock('../../../../../router/selector.js', () => ({
 vi.mock('../../../../../memory/assembler.js', () => ({
   assembleContext: vi.fn().mockResolvedValue({
     systemPrompt: 'you are an agent', messages: [{ role: 'user', content: 'hello' }],
-    systemVolatile: '', reserveTokens: 0,
+    reserveTokens: 0,
   }),
 }));
 
@@ -54,7 +54,7 @@ function ctxFor(): CallLLMContext {
     isA2ATurn: false, isAutoRouted: false, selection: { modelId: 'test-model', routerTier: null, excludedModels: [] },   // chosen in `assemble`
     messages: [{ role: 'user', content: 'go' }] as unknown as CallLLMContext['messages'],
     systemPrompt: 'you are an agent',
-    assembled: { systemEntryIds: [], messageEntryIds: [], allocation: null, freshTailDropped: 0, systemVolatile: '', reserveTokens: 0 } as unknown as CallLLMContext['assembled'],
+    assembled: { systemEntryIds: [], messageEntryIds: [], allocation: null, freshTailDropped: 0, reserveTokens: 0 } as unknown as CallLLMContext['assembled'],
     modelContext: {} as unknown as CallLLMContext['modelContext'],
     volatileFrom: undefined, steerAwaitingConfirm: null,
     assemblyTurnContext: { latestUserSource: null },

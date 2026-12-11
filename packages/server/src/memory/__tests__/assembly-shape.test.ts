@@ -141,7 +141,6 @@ describe('F22 — the PM path returns the same shape', () => {
     expect(pm.messageEntryIds).toContain('lane.pm-tail');
     expect(typeof pm.freshTailDropped).toBe('number');
     expect(typeof pm.reserveTokens).toBe('number');
-    expect(pm.systemVolatile).toBe('');
     expect(pm.allocation).toBeDefined();
     // The report is not a stub: it names the lane, its cost, and its reason in words.
     const grant = pm.allocation!.grants.find((g) => g.id === 'lane.pm-tail');

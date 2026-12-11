@@ -244,8 +244,6 @@ function applyIntegrityPass(messages: LoopMsg[], agentId: string, markerText = E
 
 export interface AssembledContext {
   systemPrompt: string;
-  // A system-side lane for volatile per-turn content, rendered after the cached system block; stays empty.
-  systemVolatile: string;
   messages: Array<{ role: 'user' | 'assistant'; content: string | Anthropic.ContentBlockParam[]; reasoningContent?: string }>;
   systemEntryIds?: (string | null)[];
   messageEntryIds?: (string | null)[];
@@ -310,7 +308,7 @@ async function assembleContextViaRegistry(
   const systemPrompt = sys.text;
   const built = await assembleMessageContext(agentId, modelId, systemPrompt, turnContext);
   // SPREAD the built result, never re-list its fields: a re-listing wrapper silently drops new ones.
-  return { ...built, systemPrompt, systemVolatile: '', systemEntryIds: sys.entryIds };
+  return { ...built, systemPrompt, systemEntryIds: sys.entryIds };
 }
 
 
@@ -674,7 +672,7 @@ function assemblePMView(a: {
     const fit = { budget: a.contentBudget, cached: 0, before: kept, kept, outOfViewThroughSeq: 0 };
     const view = viewOf(fit, policy, a.systemTokens);
     return {
-      systemPrompt: a.systemPrompt, systemVolatile: '', messages: [], reserveTokens: policy.toolAndOutputReserve,
+      systemPrompt: a.systemPrompt, messages: [], reserveTokens: policy.toolAndOutputReserve,
       view: { ...view, leavingThroughSeq: 0, leavingRows: 0, leavingTokens: 0 },
     };
   }
@@ -711,7 +709,6 @@ function assemblePMView(a: {
   }, agentId);
   return {
     systemPrompt: a.systemPrompt,
-    systemVolatile: '',
     messages,
     messageEntryIds: collectMessageLaneIds(messages),
     freshTailDropped: 0,
@@ -890,7 +887,7 @@ async function assembleMessageContext(
   const outOfViewThroughSeq = Math.max(tailPayload?.droppedThroughSeq ?? 0, horizonSkippedThroughSeq);
   if (dryRun) {
     const summaryGrant = report.grants.find((g) => g.id === 'lane.summaries');
-    return { systemPrompt, systemVolatile: '', messages: [], reserveTokens: policy.toolAndOutputReserve, view: viewOf({
+    return { systemPrompt, messages: [], reserveTokens: policy.toolAndOutputReserve, view: viewOf({
       budget: contentBudget, before: tailBefore, kept: tailPayload?.rows ?? [], outOfViewThroughSeq,
       cached: report.grants.filter((g) => g.slot < MessageSlot.FreshTail).reduce((n, g) => n + g.granted, 0),
       summaries: laneCtx.summaries(), summaryGrantTokens: summaryGrant?.granted ?? 0,
@@ -1113,7 +1110,6 @@ async function assembleMessageContext(
 
   return {
     systemPrompt,
-    systemVolatile: '',
     messages: merged,
     // Read off the final array after every mutation, so the ids align by construction.
     messageEntryIds: collectMessageLaneIds(merged),

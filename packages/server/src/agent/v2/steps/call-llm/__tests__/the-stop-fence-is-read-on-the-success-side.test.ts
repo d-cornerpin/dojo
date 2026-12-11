@@ -79,7 +79,7 @@ vi.mock('../../../../../router/selector.js', () => ({
 vi.mock('../../../../../memory/assembler.js', () => ({
   assembleContext: vi.fn().mockResolvedValue({
     systemPrompt: 'you are an agent', messages: [{ role: 'user', content: 'hello' }],
-    systemVolatile: '', reserveTokens: 0,
+    reserveTokens: 0,
   }),
 }));
 
@@ -107,7 +107,7 @@ function ctxFor(overrides: Partial<CallLLMContext> = {}): CallLLMContext {
     systemPrompt: 'you are an agent',
     assembled: {
       systemEntryIds: [], messageEntryIds: [], allocation: null, freshTailDropped: 0,
-      systemVolatile: '', reserveTokens: 0,
+      reserveTokens: 0,
     } as unknown as CallLLMContext['assembled'],
     modelContext: {} as unknown as CallLLMContext['modelContext'],
     volatileFrom: undefined,

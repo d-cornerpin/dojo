@@ -48,7 +48,7 @@ describe('K33 fix round 3 — a received attachment stays fenced on every provid
   it('OpenAI-compatible, PDF: the PDF arrives inside its own fence, inside the tool message itself', async () => {
     extractPdf.mockResolvedValue({ text: ORDERS, pageCount: 1, charCount: ORDERS.length, truncated: false, pagesExtracted: 1 });
     const { head, end, messages } = turn('document');
-    const out = await buildOpenAIMessages('SYS', messages, 'agent-1', CONTRACT, '') as unknown as Array<Record<string, unknown>>;
+    const out = await buildOpenAIMessages('SYS', messages, 'agent-1', CONTRACT) as unknown as Array<Record<string, unknown>>;
     // Fix round 4 (ruling 5): the fenced text travels in the tool message, never in a user message.
     const tool = flat(out.find((m) => m.role === 'tool')!);
     expect(tool.startsWith('PDF: a (1KB)\n')).toBe(true);
@@ -62,7 +62,7 @@ describe('K33 fix round 3 — a received attachment stays fenced on every provid
 
   it('OpenAI-compatible, image: the head, the image and the end sit in that order in one message', async () => {
     const { head, end, messages } = turn('image');
-    const out = await buildOpenAIMessages('SYS', messages, 'agent-1', CONTRACT, '') as unknown as Array<Record<string, unknown>>;
+    const out = await buildOpenAIMessages('SYS', messages, 'agent-1', CONTRACT) as unknown as Array<Record<string, unknown>>;
     expect(flat(out.find((m) => m.role === 'tool')!)).toBe('Image: a (1KB)');
     const parts = (out.find((m) => m.role === 'user' && Array.isArray(m.content))!.content as Array<Record<string, unknown>>);
     const at = (pred: (p: Record<string, unknown>) => boolean): number => parts.findIndex(pred);
@@ -102,7 +102,7 @@ describe('K33 fix round 3 — a received attachment stays fenced on every provid
       ] as unknown as Anthropic.ContentBlockParam[] },
     ];
     const out = (provider === 'Ollama' ? await buildNativeOllamaMessages('SYS', messages, 'agent-1')
-      : await buildOpenAIMessages('SYS', messages, 'agent-1', CONTRACT, '')) as unknown as Array<Record<string, unknown>>;
+      : await buildOpenAIMessages('SYS', messages, 'agent-1', CONTRACT)) as unknown as Array<Record<string, unknown>>;
     const a = out.findIndex((m) => m.role === 'assistant');
     expect(out.slice(a + 1, a + 4).map((m) => m.role), JSON.stringify(out.map((m) => m.role))).toEqual(['tool', 'tool', 'tool']);
     const pdfTool = String(provider === 'Ollama' ? out[a + 2].content : flat(out[a + 2]));
@@ -128,7 +128,7 @@ describe('K33 fix round 3 — a received attachment stays fenced on every provid
     ];
     const messages = [{ role: 'user' as const, content: blocks as unknown as Anthropic.ContentBlockParam[] }];
     const out = (provider === 'Ollama' ? await buildNativeOllamaMessages('SYS', messages, 'agent-1')
-      : await buildOpenAIMessages('SYS', messages, 'agent-1', CONTRACT, '')) as unknown as Array<Record<string, unknown>>;
+      : await buildOpenAIMessages('SYS', messages, 'agent-1', CONTRACT)) as unknown as Array<Record<string, unknown>>;
     const all = out.filter((m) => m.role === 'user').map(flat).join('\n');
     const pdfAt = all.indexOf(d.head);
     expect(pdfAt, all).toBeGreaterThanOrEqual(0);

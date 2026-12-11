@@ -49,8 +49,6 @@ export interface ReceiptInput {
   allocation?: AllocationReport;
   /** How many fresh-tail messages the assembler dropped to fit the window. */
   freshTailDropped?: number;
-  /** The cache law says this stays 0; recording it makes a regression visible per assembly. */
-  systemVolatileChars?: number;
   reserveTokens?: number;
 }
 
@@ -310,7 +308,6 @@ export function writeContextReceipt(input: ReceiptInput): void {
       // so the receipt cannot disagree with the assembly.
       assembly: {
         freshTailDropped: input.freshTailDropped ?? null,
-        systemVolatileChars: input.systemVolatileChars ?? null,
         reserveTokens: input.reserveTokens ?? null,
         // Token cost through the VALIDATOR's own estimator, at the last point before the provider call.
         tokenTotalAtBoundary: assemblyTokens(input.messages),
