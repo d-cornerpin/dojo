@@ -1,5 +1,5 @@
-// A page served for the canvas (`/download/:id?inline=1`) that sits beside the Dojo's database never carries the
-// database, its write-ahead file, or any other file of that folder.
+// A page served for the canvas (`/download/:id?inline=1`) that names files in the Dojo's data folder never carries
+// the database, its write-ahead file, or any other file of that folder.
 
 import { describe, it, expect, vi, beforeAll } from 'vitest';
 import fs from 'node:fs';
@@ -21,13 +21,16 @@ beforeAll(() => {
   fs.writeFileSync(path.join(data, 'dojo.db'), 'SQLite format 3 MAIN');
   fs.writeFileSync(path.join(data, 'dojo.db-wal'), 'WAL PAGES');
   fs.writeFileSync(path.join(data, 'chart.png'), 'OWN-PIC');
-  fs.writeFileSync(path.join(data, 'view.html'), '<img src="dojo.db">\n<img src="dojo.db-wal">\n<img src="chart.png">');
-  db.prepare('INSERT INTO shared_files VALUES (?, ?, ?, ?, ?, ?)').run('v1', 'a', path.join(data, 'view.html'), 'view.html', 'text/html', 1);
+  fs.writeFileSync(path.join(data, '..', 'view.html'), '<p>Quarterly view</p>\n<img src="data/dojo.db">\n<img src="data/dojo.db-wal">\n<img src="data/chart.png">');
+  db.prepare('INSERT INTO shared_files VALUES (?, ?, ?, ?, ?, ?)').run('v1', 'a', path.join(data, '..', 'view.html'), 'view.html', 'text/html', 1);
 });
 
-describe('a canvas page beside the database', () => {
+describe('a canvas page naming the database', () => {
   it('does not inline the database', async () => {
-    const page = await (await uploadRouter.request('/download/v1?inline=1')).text();
+    const res = await uploadRouter.request('/download/v1?inline=1');
+    const page = await res.text();
+    expect(res.status).toBe(200);
+    expect(page).toContain('Quarterly view');
     for (const s of ['SQLite format 3 MAIN', 'WAL PAGES', 'OWN-PIC']) expect(page).not.toContain(b64(s));
   });
 });
