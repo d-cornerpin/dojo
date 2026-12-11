@@ -51,4 +51,9 @@ describe('a shared folder never carries the database', () => {
     for (let i = 0; i < 2; i++) expect(await share(MAIN, '.dojo')).toContain('/share/');
     expect(fs.readdirSync(out).filter((slug) => fs.existsSync(path.join(out, slug, 'out')))).toEqual([]);
   });
+  it('a share of the Dojo folder spelled in capitals does not carry the publish folder', async () => {
+    const out = path.join(home, '.dojo', 'out');
+    expect(await share(MAIN, '.DOJO')).toContain('/share/');
+    expect(fs.readdirSync(out).filter((slug) => fs.existsSync(path.join(out, slug, 'out')))).toEqual([]);
+  });
 });

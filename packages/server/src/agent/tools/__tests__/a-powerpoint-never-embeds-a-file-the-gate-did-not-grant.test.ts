@@ -31,6 +31,7 @@ describe('a PowerPoint never embeds a file the gate did not grant', () => {
   });
   it.each([
     ['an element url', element({ url: at('.dojo', 'data', 'dojo.db') })],
+    ['an element url in capitals', element({ url: 'HTTP://x/../../etc/hosts' })],
     ['a slide image_url', { filename: 'Deck.pptx', slides: [{ layout: 'image', image_url: at('.dojo', 'secrets.yaml') }] }],
   ])('%s holding a path on the Mac is refused', async (_what, args) => {
     expect(await deck(MAIN, args)).toMatch(/is not a web address/);

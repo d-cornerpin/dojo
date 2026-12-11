@@ -89,7 +89,12 @@ export function readSmallFile(inputPath: string, maxBytes: number): string | nul
 
 // For outside callers: canonicalize, THEN resolve links. { resolved:false } means the caller MUST fail closed.
 export function resolveRealPathHardened(filePath: string): { path: string; resolved: boolean } {
-  return realResolveDeepest(canonicalizeAgentPath(filePath));
+  const lexical = realResolveDeepest(canonicalizeAgentPath(filePath));
+  const typed = path.isAbsolute(expandTilde(filePath)) ? expandTilde(filePath) : `${process.cwd()}${path.sep}${filePath}`;
+  if (!lexical.resolved || !typed.split(path.sep).includes('..')) return lexical;
+  // `..` after a link: the disk opens another file than the text names, so the path is that file and names none safely.
+  const onDisk = realResolveDeepest(typed);
+  return onDisk.path === lexical.path ? lexical : { path: onDisk.path, resolved: false };
 }
 
 // The protected-identity tier lives entirely under ~/.dojo; a candidate under that

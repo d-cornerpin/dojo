@@ -1,5 +1,6 @@
 // A path macOS opens as the Dojo's database, a backup, a data-folder file or the keys file is that file however it
-// is spelled: through the second root, through /.nofollow, with a long s, or through a link on a linked home.
+// is spelled: through the second root, /.nofollow, /.resolve or /.vol, with a long s, through a link on a linked home, or
+// through a link followed by `..`.
 // Sharing it is refused for every agent, a folder share carries none of it, and a helper cannot read it.
 
 import { describe, it, expect, vi } from 'vitest';
@@ -14,7 +15,11 @@ const { home, text } = await scratchDojo('spellings', {
   '.dojo/secrets.yaml': 'key: KEYS FILE\n',
 });
 fs.symlinkSync(path.join(home, '.dojo'), path.join(home, 'dojo-alias'));
+fs.mkdirSync(path.join(home, 'a', 'b'), { recursive: true });
+fs.mkdirSync(path.join(home, 'pictures'));
+fs.symlinkSync(path.join(home, 'pictures'), path.join(home, 'a', 'b', 'l'));
 const realHome = fs.realpathSync(home);
+const disk = fs.statSync(home).dev;
 
 /** Each spelling of a path under `.dojo`, given relative to it. */
 const SPELLINGS: Array<[string, (rel: string) => string]> = [
@@ -22,6 +27,9 @@ const SPELLINGS: Array<[string, (rel: string) => string]> = [
   ['/.nofollow', (rel) => path.join('/.nofollow', realHome, '.dojo', rel)],
   ['a long s', (rel) => path.join(realHome.replace('s', 'ſ'), '.dojo', rel)],
   ['a link on a linked home', (rel) => path.join(home, 'dojo-alias', rel)],
+  ['/.resolve', (rel) => path.join('/.resolve/1', realHome, '.dojo', rel)],
+  ['/.vol by the disk root', (rel) => path.join(`/.vol/${disk}/2`, realHome, '.dojo', rel)],
+  ['a link then ..', (rel) => `${home}/a/b/l/../.dojo/${rel}`],
 ];
 const FILES = [['the database', 'data/dojo.db'], ['a backup', 'data/backups/dojo-pre.db'], ['a data-folder file', 'data/notes.txt'], ['the keys file', 'secrets.yaml']];
 const AGENTS = [['the main agent', MAIN], ['a helper allowed every file', HELPER], ['the Healer', HEALER]];
@@ -53,4 +61,10 @@ describe('the same file is the same file however its path is spelled', () => {
       expect(await text(HELPER, 'file_read', { path: spell(rel) })).toMatch(REFUSED);
     });
   }
+  it('the keys file by its /.vol file number, which holds no name, is refused', async () => {
+    const byNumber = `/.vol/${disk}/${fs.statSync(path.join(home, '.dojo', 'secrets.yaml')).ino}`;
+    expect(fs.readFileSync(byNumber, 'utf8')).toContain('KEYS FILE');
+    expect(await text(MAIN, 'share_file', { path: byNumber })).toMatch(REFUSED);
+    expect(await text(HELPER, 'file_read', { path: byNumber })).toMatch(REFUSED);
+  });
 });
