@@ -1,0 +1,44 @@
+// A folder published with share_publicly never carries the Dojo's database files or its backups,
+// while ordinary files and the logs folder still go out. Driven through the tool executor in a scratch home.
+
+import { describe, it, expect, vi } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { scratchDojo, MAIN, HELPER } from './scratch-dojo.js';
+
+vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
+
+const { home, text } = await scratchDojo('share-db', {
+  '.dojo/data/backups/dojo-pre.db': 'BACKUP', '.dojo/logs/dojo.log': 'some log text', 'pictures/a.txt': 'some text',
+});
+
+const published = (dir = path.join(home, '.dojo', 'out')): string[] =>
+  !fs.existsSync(dir) ? [] : fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? published(path.join(dir, e.name)) : [e.name]);
+const share = (who: string, rel: string) => text(who, 'share_publicly', { source_path: path.join(home, rel) });
+const noDatabase = () => {
+  expect(published().filter((n) => n.startsWith('dojo.db') || n.endsWith('.db'))).toEqual([]);
+};
+
+describe('a shared folder never carries the database', () => {
+  it('the data folder publishes no database file', async () => {
+    await share(MAIN, '.dojo/data');
+    noDatabase();
+  });
+  it('the Dojo folder publishes no database file', async () => {
+    await share(MAIN, '.dojo');
+    noDatabase();
+  });
+  it('an ordinary folder still publishes its files', async () => {
+    await share(MAIN, 'pictures');
+    expect(published()).toContain('a.txt');
+  });
+  it('the logs folder still publishes the log', async () => {
+    await share(MAIN, '.dojo/logs');
+    expect(published()).toContain('dojo.log');
+  });
+  it('a helper allowed every file publishes no database file either', async () => {
+    await share(HELPER, '.dojo/data');
+    noDatabase();
+  });
+});
