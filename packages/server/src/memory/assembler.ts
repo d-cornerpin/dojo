@@ -215,7 +215,7 @@ function applyIntegrityPass(messages: LoopMsg[], agentId: string, markerText = E
   const prePairingCount = merged.length;
   const pairingRepair = repairToolPairing(merged as unknown as PairedMessage[]);
   if (pairingRepair.strippedToolUse > 0 || pairingRepair.strippedToolResult > 0) {
-    logger.warn('Sanitized orphaned tool blocks from context', {
+    logger.debug('Sanitized orphaned tool blocks from context', {
       droppedToolUse: pairingRepair.strippedToolUse,
       droppedToolResult: pairingRepair.strippedToolResult,
       droppedMessages: pairingRepair.droppedMessages,
