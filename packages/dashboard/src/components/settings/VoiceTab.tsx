@@ -30,8 +30,7 @@ export const VoiceTab = () => {
   const [sleepPhrase, setSleepPhrase] = useState('stop listening');
   const [bargeInEnabled, setBargeInEnabled] = useState(false);
   const [soundEffectsEnabled, setSoundEffectsEnabled] = useState(true);
-  // Primary agent name drives both the "Voice for X" header and the default
-  // wake phrase ("hey <name>") so neither hardcodes a specific name.
+  // The main agent's name gives the default wake phrase, as the server's default does.
   const [primaryAgentName, setPrimaryAgentName] = useState('Agent');
   const defaultWakePhrase = `hey ${primaryAgentName.toLowerCase()}`;
 
@@ -476,9 +475,9 @@ export const VoiceTab = () => {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
       {ttsTab === 'local' && (<>
       <div className="tile space-y-3">
-        <h3 className="scard__title">Voice for {primaryAgentName}</h3>
+        <h3 className="scard__title">Voice</h3>
         <p className="text-xs text-ui/40">
-          The voice your primary agent uses when reading replies back to you in voice mode.
+          The voice every agent uses when it reads its replies to you in voice mode.
         </p>
         <div className="flex items-center gap-2">
           <select
@@ -506,7 +505,7 @@ export const VoiceTab = () => {
 
       <div className="tile space-y-3">
         <h3 className="scard__title">Playback speed</h3>
-        <p className="text-xs text-ui/40">How fast {primaryAgentName}'s voice plays back. 1.0 is the natural Kokoro rate.</p>
+        <p className="text-xs text-ui/40">How fast the voice plays back. 1.0 is the natural Kokoro rate.</p>
         <div className="flex items-center gap-3">
           <input
             type="range"
@@ -701,7 +700,7 @@ export const VoiceTab = () => {
       </div>
 
       <div className="tile space-y-3 md:col-span-2">
-        <h3 className="scard__title">Voice for {primaryAgentName}</h3>
+        <h3 className="scard__title">Voice</h3>
         <p className="text-xs text-ui/40">
           Pulled live from Hume's Voice Library (HUME_AI provider) plus any custom voices saved
           to your account. The voice carries between turns within a session.
@@ -797,9 +796,9 @@ export const VoiceTab = () => {
       <div className="tile space-y-3">
         <h3 className="scard__title">Turn-taking patience</h3>
         <p className="text-xs text-ui/40">
-          How long {primaryAgentName} waits for you to finish a thought when you pause mid-sentence.
-          {primaryAgentName} uses semantic turn detection to tell a real pause from a finished turn;
-          this dial sets how patient it is before responding.
+          How long the agent waits for you to finish a thought when you pause mid-sentence. The
+          Dojo uses semantic turn detection to tell a real pause from a finished turn; this dial
+          sets how patient it is before responding.
         </p>
         <div className="flex flex-col gap-2">
           {VAD_OPTIONS.map((opt) => (
@@ -828,10 +827,10 @@ export const VoiceTab = () => {
           {savedKey === 'barge' && <span className="text-xs text-cp-teal">Saved!</span>}
         </div>
         <p className="text-xs text-ui/40">
-          When on, talking while {primaryAgentName} is speaking interrupts the reply so you can
-          jump in mid-sentence. Heads up: on phone speakers (and some laptops), the mic picks up
-          {' '}{primaryAgentName}'s own voice and false-triggers the interrupt within a word or
-          two. Works reliably on headphones or with good speaker isolation. Off by default.
+          When on, talking while the agent is speaking interrupts the reply so you can jump in
+          mid-sentence. Heads up: on phone speakers (and some laptops), the mic picks up the
+          agent's own voice and false-triggers the interrupt within a word or two. Works
+          reliably on headphones or with good speaker isolation. Off by default.
         </p>
         <label className="flex items-center gap-3 cursor-pointer">
           <input
@@ -845,7 +844,7 @@ export const VoiceTab = () => {
             }}
             className="accent-cp-teal"
           />
-          <span className="text-sm text-ui">Allow voice to interrupt {primaryAgentName}</span>
+          <span className="text-sm text-ui">Allow voice to interrupt the agent</span>
         </label>
       </div>
 
@@ -857,7 +856,7 @@ export const VoiceTab = () => {
         <p className="text-xs text-ui/40">
           Subtle chimes give you audible feedback during voice mode: a wake chime when the
           wake phrase is heard, a sleep chime when the sleep phrase is heard, and a
-          message-sent chime once your prompt has been submitted to {primaryAgentName}.
+          message-sent chime once your prompt has been submitted to the agent.
           Turn off if you'd rather have silent voice mode.
         </p>
         <label className="flex items-center gap-3 cursor-pointer">
@@ -883,7 +882,7 @@ export const VoiceTab = () => {
         </div>
         <p className="text-xs text-ui/40">
           When enabled, voice mode stays in a passive listening state and only routes your speech
-          to {primaryAgentName} after it hears the wake phrase. Say the sleep phrase to put it back to sleep.
+          to the agent open in the chat after it hears the wake phrase. Say the sleep phrase to put it back to sleep.
           Phrase match is case-insensitive. Heads up: passive mode runs STT continuously, so it
           uses noticeably more CPU than push-to-talk voice mode.
         </p>
@@ -1144,7 +1143,7 @@ export const VoiceTab = () => {
             )}
           </div>
           <p className="text-xs text-ui/40">
-            Kokoro generates {primaryAgentName}'s spoken replies. One model, ~330&nbsp;MB.
+            Kokoro speaks the agents' replies. One model, ~330&nbsp;MB.
           </p>
 
           <div className="glass-nested px-3 py-2.5 rounded-lg space-y-2">
