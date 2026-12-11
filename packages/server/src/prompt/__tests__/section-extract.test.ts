@@ -9,17 +9,6 @@
 // the clause was measuring a shipped file no model ever saw, behind an `if (!existsSync) return`
 // that would have turned it into a silent no-op the day the file moved. The orphan is deleted;
 // the clause now asks BOTH texts the extraction is really run against.
-//
-// ── t111-A2: THE GAP THIS FILE RECORDED IS CLOSED, AND THE CLAUSE FLIPPED ──────────────
-// t107 pinned a finding here rather than hiding one: `DEFAULT_SOUL_MD` had NO `Rules` section
-// (its headings were Core Traits / Capabilities / Communication Style / Credentials), so on a
-// box whose `SOUL.md` was ENGINE-SEEDED the carry-through at `assembler.ts:601-605` extracted
-// the empty string and spawned agents inherited no standing rules — only an OOBE-completed box
-// had a heading to find. t111 added `## Rules` to the shipped soul carrying the same four
-// universal rules the OOBE route writes, which moves the primary's prompt bytes ONCE and is
-// argued as a deliberate re-bless in that commit. The last clause below is therefore the
-// INVERSE of what t107 wrote, by design: it now asserts the heading exists and the extraction
-// returns those four rules. That is the pinning working as intended, not drift.
 
 import { describe, it, expect } from 'vitest';
 import { extractMarkdownSection } from '../assembler.js';
@@ -62,23 +51,8 @@ describe('extractMarkdownSection', () => {
     expect(rules).not.toContain('Be direct and concise'); // and so does the style block
   });
 
-  it('the ENGINE-SEEDED primary soul now carries the `Rules` the carry-through reads (t111-A2)', () => {
-    // t107 pinned the GAP here: `DEFAULT_SOUL_MD` had no `Rules` heading, so the
-    // `assembler.ts:601` carry-through extracted `''` and spawned agents on an engine-seeded
-    // box inherited no standing rules. t111 closed it by adding the section, which is why this
-    // clause is the inverse of what it said — the deliberate prefix move is argued in that
-    // commit. Both directions: the heading EXISTS, and the extraction returns the three
-    // universal rules by their own bytes, so deleting the section or re-levelling the heading
-    // past `extractMarkdownSection`'s `#{1,3}` window reds here.
+  it('the ENGINE-SEEDED primary soul keeps an empty Rules section for the owner\'s own rules', () => {
     expect(DEFAULT_SOUL_MD).toMatch(/^#{1,3}\s*Rules\s*$/m);
-    const rules = extractMarkdownSection(DEFAULT_SOUL_MD, 'Rules');
-    expect(rules).not.toContain('platform configuration');
-    expect(rules).toContain('- Always confirm before deleting files or running destructive commands.');
-    expect(rules).toContain('- If a task will take multiple steps, briefly outline the plan before starting.');
-    expect(rules).toContain("- When you encounter an error, explain what went wrong and what you'll try next.");
-    // and it is the RULES, not the whole soul: the neighbouring sections stay with the primary.
-    expect(rules).not.toContain('Core Traits');
-    expect(rules).not.toContain('Credentials');
-    expect(rules).not.toContain('{{agent_name}}');
+    expect(extractMarkdownSection(DEFAULT_SOUL_MD, 'Rules')).toBe('');
   });
 });

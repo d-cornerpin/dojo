@@ -145,7 +145,7 @@ describe('§1 a soul carrying {{agent_name}} renders the agent\'s real name', ()
 
     const rendered = getSoulContent(PRIMARY);
     expect(rendered).not.toContain(TOKEN);
-    expect(rendered).toContain('# Dojo Master — System Identity');
+    expect(rendered).toContain('# Dojo Master: System Identity');
     expect(rendered).toContain('You are Dojo Master, an AI agent running on the DOJO Agent Platform.');
 
     // The STORED bytes are untouched — the ruling's "no edits to files on user boxes". The

@@ -29,7 +29,6 @@ describe('the OOBE seeds the shipped soul', () => {
     for (const heading of ['## Core Traits', '## Communication Style', '## Rules']) {
       expect(soul, `an OOBE box lost ${heading}`).toContain(heading);
     }
-    expect(soul).toContain('- You are cautious with destructive operations (deleting files, overwriting data).');
   });
 
   it('⚠ leaves `{{agent_name}}` STANDING — the name is the assembler\'s job, every turn', () => {
@@ -70,7 +69,7 @@ describe('the OOBE seeds the shipped soul', () => {
 
     const carried = extractMarkdownSection(soul, 'Rules');
     expect(carried).toContain('always cc the shop email');
-    expect(carried).toContain('- Always confirm before deleting files or running destructive commands.');
+    expect(carried).toBe('always cc the shop email');
     expect(soul).not.toContain('Additional Rules');
   });
 
