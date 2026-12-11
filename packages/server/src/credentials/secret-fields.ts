@@ -10,6 +10,7 @@ import {
   REDACTED_CREDENTIAL,
   CREDENTIAL_NAME,
   noteHandedCredentialValues,
+  noteFilledValues,
   hasHandedCredentialValues,
   redactHandedCredentials,
 } from './secret-values.js';
@@ -95,7 +96,7 @@ const FILLED: Readonly<Record<string, readonly string[]>> = {
 /** The args a call runs with: each saved-login name in a FILLED argument becomes its value, which joins the values
  *  blanked wherever the engine writes text out. `missing` is the first name no saved login answers; then nothing is filled. */
 export function fillCredentialNames(agentId: string, toolName: string, args: Record<string, unknown>):
-  { args: Record<string, unknown>; missing: { service: string; field: string } | null } {
+  { args: Record<string, unknown>; missing: { service: string; field: string } | null; release: () => void } {
   const runArgs = new Set(FILLED[toolName] ?? []);
   const filled: string[] = [];
   let missing: { service: string; field: string } | null = null;
@@ -112,9 +113,9 @@ export function fillCredentialNames(agentId: string, toolName: string, args: Rec
     return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x)])) : v;
   };
   const out = Object.fromEntries(Object.entries(args).map(([k, v]) => [k, runArgs.has(k) ? fill(v) : v]));
-  if (missing) return { args, missing };
+  if (missing) return { args, missing, release: () => {} };
   noteHandedCredentialValues(agentId, filled);
-  return { args: filled.length > 0 ? out : args, missing: null };
+  return { args: filled.length > 0 ? out : args, missing: null, release: noteFilledValues(agentId, filled) };
 }
 
 /** Register declared secret values for the value scrub before any persist, index or broadcast; idempotent. */

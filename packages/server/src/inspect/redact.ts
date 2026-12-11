@@ -178,7 +178,7 @@ export function redactText(s: string, agentIds: readonly string[] = [], literals
   if (!s) return s;
   let out = s;
   // Handled values first, so a shape rule never blanks half of one.
-  for (const a of new Set(agentIds)) out = redactHandedCredentials(a, out);
+  for (const a of new Set(agentIds)) out = redactHandedCredentials(a, out, true);
   for (const v of [...literals, ...secretsFileValues()]) out = out.split(v).join(REDACTED_CREDENTIAL);
   for (const p of PATTERNS) {
     out = out.replace(p.regex, (match: string, ...rest: unknown[]) => {

@@ -11,6 +11,7 @@ import type { PersonFirst } from './process-run.js';
 import { getCurrentToolCallId } from '../turn-state.js';
 import { exitStatusOf, NO_RESULT_FAILURE } from '../../work/command-status.js';
 import { redactText } from '../../inspect/redact.js';
+import { retainFilledValues } from '../../credentials/secret-values.js';
 
 /** The exec door's person-first wiring for one call by `agentId`, which runs `command` (blanked, then cut, for the record). */
 export function personFirstFor(agentId: string, command: string): PersonFirst {
@@ -35,16 +36,19 @@ export function personFirstFor(agentId: string, command: string): PersonFirst {
       const recordId = backgrounded || callId
         ? recordHandOff({ agentId, pid: pid ?? 0, what, startedAt: Date.now(), callId })
         : null;
+      const releaseHeld = retainFilledValues(agentId);
       void (async () => {
-        const text = redactText(await outcome.catch(() => NO_RESULT_FAILURE), [agentId]);
-        if (recordId) settleHandOff(recordId, exitStatusOf(text));
-        const reach = askedOnIMessage ? await requesterReachSentence(askedOnIMessage) : 'If the person who asked is on the dashboard, your written reply reaches them.';
-        await tellAgentAndWake({
-          agentId, from: 'Dojo: background command', intent: 'background_command_done', inFailureTurn: false,
-          brief: `The command you moved to the background${pid !== undefined ? ` (pid ${pid})` : ''}, ${what}, has ended. ${reach} Its result:\n${text}`,
-        });
-        // Off the record only once the result is saved for the agent.
-        if (recordId) endHandOff(recordId);
+        try {
+          const text = redactText(await outcome.catch(() => NO_RESULT_FAILURE), [agentId]);
+          if (recordId) settleHandOff(recordId, exitStatusOf(text));
+          const reach = askedOnIMessage ? await requesterReachSentence(askedOnIMessage) : 'If the person who asked is on the dashboard, your written reply reaches them.';
+          await tellAgentAndWake({
+            agentId, from: 'Dojo: background command', intent: 'background_command_done', inFailureTurn: false,
+            brief: `The command you moved to the background${pid !== undefined ? ` (pid ${pid})` : ''}, ${what}, has ended. ${reach} Its result:\n${text}`,
+          });
+          // Off the record only once the result is saved for the agent.
+          if (recordId) endHandOff(recordId);
+        } finally { releaseHeld(); }
       })().catch(() => { /* the record stays, so a restart still tells the agent */ });
     },
   };

@@ -237,6 +237,7 @@ async function executeToolInner(agentId: string, toolCall: ToolCall): Promise<To
     }
   }
 
+  let release = (): void => {};
   try {
     // Dispatch on the OPERATION, not the raw name: verbs key as `<verb>:<discriminator>`.
     const dispatchKey = workOperation(name, args) ?? name;
@@ -247,6 +248,7 @@ async function executeToolInner(agentId: string, toolCall: ToolCall): Promise<To
     if (handler) {
       // A saved login named in the args is filled in only now, after the log line and every gate.
       const filled = fillCredentialNames(agentId, name, args);
+      release = filled.release;
       if (filled.missing) {
         content = `No saved login "${filled.missing.service}" has a field "${filled.missing.field}". credential_list shows the saved logins, and credential_get gives their names. Nothing was run.`;
         isError = true;
@@ -277,7 +279,7 @@ async function executeToolInner(agentId: string, toolCall: ToolCall): Promise<To
   // A secret in any result is blanked here, before the agent, the store or the live frame sees it.
   // Admission: a result longer than its view is kept WHOLE and the agent sees its pointer.
   // The other-people's-text fence applies HERE, before admission, so a whole is stored fenced.
-  content = fenceOutsideSpan(name, args, redactText(content, [agentId]), toolCall);
+  try { content = fenceOutsideSpan(name, args, redactText(content, [agentId]), toolCall); } finally { release(); }
   const admitted = admitToolResult(name, id, content, isError);
   content = admitted.content;
   const keptWhole = admitted.keptWhole;
