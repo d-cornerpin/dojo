@@ -2422,7 +2422,7 @@ async function generatePptxBuffer(
   slides: PptxSlide[],
   options: PptxOptions = {},
 ): Promise<Buffer> {
-  const notWeb = slides.flatMap((s) => [s.image_url, ...(s.elements ?? []).map((e) => (e.type === 'image' ? e.url : undefined))]).find((u) => u && !/^https?:\/\//i.test(u));
+  const notWeb = slides.flatMap((s) => [s.image_url, ...(s.elements ?? []).map((e) => (e.type === 'image' ? e.url : undefined))]).find((u) => u && !/^https?:\/\//.test(u));
   if (notWeb) throw new Error(`${notWeb} is not a web address (http:// or https://); pass a file on this Mac as path or image_path instead.`);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const pptxMod: any = await (Function('return import("pptxgenjs")')());

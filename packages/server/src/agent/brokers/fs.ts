@@ -61,7 +61,7 @@ export function shareDeny(resource: ResolvedPath, toolName: string): Verdict | n
   const setAside = top.replace(/^\./, '').startsWith(DOJO_SET_ASIDE) ? [dojoDir(...rest), dojoDir('data', ...rest)] : [];
   for (const candidate of new Set([resource.lexical, resource.real, ...setAside])) {
     const inDataFolder = !isDir && foldPath(path.dirname(candidate)) === foldPath(dojoDir('data'));
-    if (!inDataFolder && !isSensitivePath(candidate) && !denyRuleFor(candidate, 'global_read', 'main')) continue;
+    if (resource.realResolved && !inDataFolder && !isSensitivePath(candidate) && !denyRuleFor(candidate, 'global_read', 'main')) continue;
     return deny(
       'sensitive-share',
       'sensitive path block list',
@@ -90,6 +90,8 @@ export function authorizeFs(
   // A scoped row binds every agent except the one it names, so the viewer is derived from the grant's agent.
   const globallyDenied = globalDeny(kind, resource, () => viewerFor(grant.agentId));
   if (globallyDenied) return globallyDenied;
+  // A path the disk opens but will not name can be matched against no row: only the main agent uses it.
+  if (!resource.realResolved && !isPrimaryAgent(grant.agentId)) return deny('unresolved-path', `${resource.raw} does not resolve to a file the disk can name`);
 
   // The trainer's broad file_write never re-opens the owner's identity/profile or
   // platform config: this runs ahead of the allow AND the squad fallback.

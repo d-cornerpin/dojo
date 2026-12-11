@@ -10,6 +10,7 @@ import { createLogger } from '../logger.js';
 import { getTunnelStatus } from './tunnel.js';
 import { homeDir } from '../home.js';
 import { canvasMayRead } from './canvas-html.js';
+import { resolveRealPathHardened } from '../agent/path-resolve.js';
 
 const logger = createLogger('public-share');
 
@@ -42,7 +43,7 @@ function copyDirRecursive(src: string, dest: string): void {
     const destPath = path.join(dest, entry.name);
     // Each file that leaves is asked the share check where it really points (the gate saw only the folder's name),
     // and the publish folder is never copied into itself.
-    if (!canvasMayRead(srcPath) || (entry.isDirectory() && fs.realpathSync(srcPath) === fs.realpathSync(OUT_DIR))) {
+    if (!canvasMayRead(srcPath) || (entry.isDirectory() && resolveRealPathHardened(srcPath).path === resolveRealPathHardened(OUT_DIR).path)) {
       logger.warn('Public share: skipped a hidden file inside the shared directory', { file: entry.name });
       continue;
     }

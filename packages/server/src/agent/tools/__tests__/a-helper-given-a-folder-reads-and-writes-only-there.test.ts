@@ -70,6 +70,13 @@ describe('a helper given a folder reads and writes only there', () => {
     expect(toolWasBlocked(await call(helper, 'file_write', { path: path.join(home, 'Private', 'x.md'), content: 'x' }))).toBe(true);
   });
 
+  it('is refused outside the folder through a link in it followed by ..', async () => {
+    fs.mkdirSync(path.join(home, 'Private', 'deep'), { recursive: true });
+    fs.symlinkSync(path.join(home, 'Private', 'deep'), path.join(trip, 'l'));
+    expect(fs.readFileSync(`${trip}/l/../salaries.txt`, 'utf8')).toBe('private');
+    expect(toolWasBlocked(await call(helper, 'file_read', { path: `${trip}/l/../salaries.txt` }))).toBe(true);
+  });
+
   it('the spawn result names the folders', () => {
     expect(spawnText).toMatch(/files: read ~\/projects\/trip\/\*\*, ~\/\.dojo\/\*\*.*; write ~\/projects\/trip\/\*\*/);
   });
