@@ -29,8 +29,12 @@ beforeAll(() => {
   const add = db.prepare('INSERT INTO shared_files VALUES (?, ?, ?, ?, ?, ?)');
   add.run('report', 'a', path.join(files, 'report.txt'), 'report.txt', 'text/plain', 1);
   add.run('summary', 'a', path.join(files, 'summary.txt'), 'summary.txt', 'text/plain', 1);
+  add.run('copy', 'a', path.join(files, 'copy.txt'), 'copy.txt', 'text/plain', 1);
   fs.unlinkSync(path.join(files, 'report.txt'));
   fs.symlinkSync(database, path.join(files, 'report.txt'));
+  const copy = path.join(path.dirname(database), 'copy.png');
+  fs.writeFileSync(copy, 'a copy of the database');
+  fs.symlinkSync(copy, path.join(files, 'copy.txt'));
 });
 
 describe('a download link repointed at the database', () => {
@@ -38,6 +42,10 @@ describe('a download link repointed at the database', () => {
     const res = await uploadRouter.request('/download/report');
     expect(res.status).toBe(403);
     expect(await res.text()).not.toContain('CREDENTIAL TABLES');
+  });
+
+  it('a link pointed at a file directly in the data folder under another name is not served', async () => {
+    expect((await uploadRouter.request('/download/copy')).status).toBe(403);
   });
 
   it('a link still pointing at an ordinary file is served', async () => {

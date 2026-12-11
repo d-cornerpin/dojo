@@ -38,6 +38,11 @@ describe('nothing directly in the data folder leaves the Mac', () => {
     const args = tool === 'share_file' ? { path: path.join(data, 'dojo.sqlite') } : { source_path: path.join(data, 'dojo.sqlite') };
     expect(await text(MAIN, tool, args)).toMatch(/BLOCKED|refused/);
   });
+  it('a link in the data folder pointing at itself is refused cleanly', async () => {
+    const loop = path.join(data, 'loop');
+    fs.symlinkSync(loop, loop);
+    expect(await text(MAIN, 'share_file', { path: loop })).toMatch(/BLOCKED|refused/);
+  });
   it('the main agent still reads the file on the Mac', async () => {
     expect(await text(MAIN, 'file_read', { path: path.join(data, 'notes.txt') })).toContain('a copy under a harmless name');
   });
