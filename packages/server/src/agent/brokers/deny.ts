@@ -53,6 +53,7 @@ const SENSITIVE_BASENAMES: ReadonlySet<string> = new Set<string>([
 
 /** A project's own settings files: the main agent works with them, every other agent and every share does not. */
 const PROJECT_KEY_FILES: ReadonlySet<string> = new Set(['.env', '.env.local', '.env.production', '.env.development', '.npmrc']);
+const inSshFolder = ({ folded, base, home }: DenyMatchContext): boolean => folded.startsWith(path.join(home, '.ssh') + path.sep) && !base.endsWith('.pub');
 
 /** No glob matcher lives here: importing permissions.ts's would close a cycle, so the
  *  rows below express containment with plain string ops that match each legacy glob. */
@@ -109,9 +110,15 @@ export const DENY_RULES: readonly DenyRule[] = [
   {
     id: 'ssh-directory-except-public-keys',
     tiers: ['sensitive'],
-    reason: 'everything under ~/.ssh is private key material except the .pub half of a key pair.',
-    test: ({ folded, base, home }) =>
-      folded.startsWith(path.join(home, '.ssh') + path.sep) && !base.endsWith('.pub'),
+    reason: 'everything under ~/.ssh except the settings file and the .pub half of a key pair is private key material.',
+    test: (ctx) => inSshFolder(ctx) && ctx.folded !== path.join(ctx.home, '.ssh', 'config'),
+  },
+  {
+    id: 'ssh-settings',
+    tiers: ['sensitive'],
+    exceptFor: 'main',
+    reason: '~/.ssh/config names hosts, users and key files but holds no key: the main agent reads it; no other agent reads it and no door sends it off the Mac.',
+    test: ({ folded, home }) => folded === path.join(home, '.ssh', 'config'),
   },
   {
     id: 'aws-credentials',
@@ -212,7 +219,7 @@ const bindsViewer = (rule: DenyRule, viewer?: DenyViewerArg): boolean =>
   !rule.exceptFor || viewer === undefined || (typeof viewer === 'function' ? viewer() : viewer) !== rule.exceptFor;
 
 /** Sensitive by name, but they list public keys only: a read returns them, every other door keeps them shut. */
-const SSH_PUBLIC_LISTS: ReadonlySet<string> = new Set(['known_hosts', 'authorized_keys']);
+const SSH_PUBLIC_LISTS: ReadonlySet<string> = new Set(['known_hosts', 'known_hosts.old', 'authorized_keys']);
 
 /** The first rule that shuts `tier` on `absPath`, or null. */
 export function denyRuleFor(absPath: string, tier: DenyTier, viewer?: DenyViewerArg, reading = false): DenyRule | null {
@@ -232,9 +239,8 @@ export function isSensitivePath(absPath: string): boolean {
   return denyRuleFor(absPath, 'sensitive') !== null;
 }
 
-/** A file that lets someone sign in to this Mac: what the ~/.ssh deny row covers. */
-const SSH_ROW = DENY_RULES.find((r) => r.id === 'ssh-directory-except-public-keys') as DenyRule;
-export const isLoginKeyFile = (absPath: string): boolean => SSH_ROW.test(contextFor(absPath));
+/** A file that lets someone sign in to this Mac: any file in ~/.ssh that is not a public key. */
+export const isLoginKeyFile = (absPath: string): boolean => inSshFolder(contextFor(absPath));
 const KEYS_ROW = DENY_RULES.find((r) => r.id === 'dojo-secrets-store') as DenyRule;
 
 /** The hidden locations a word may name as a folder: a line naming one is refused to every agent but the

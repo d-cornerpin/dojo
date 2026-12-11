@@ -37,6 +37,7 @@ beforeAll(() => {
   fs.mkdirSync(ssh, { recursive: true });
   fs.writeFileSync(path.join(ssh, 'known_hosts'), 'host.example.com ssh-ed25519 FAKEHOSTKEY');
   fs.writeFileSync(path.join(ssh, 'authorized_keys'), 'ssh-ed25519 FAKEPUBKEY someone@example.com');
+  fs.writeFileSync(path.join(ssh, 'known_hosts.old'), 'old.example.com ssh-ed25519 FAKEOLDHOSTKEY');
   fs.writeFileSync(path.join(ssh, 'id_ed25519'), 'FAKE PRIVATE KEY BYTES');
   fs.writeFileSync(path.join(home, 'stranger.pub'), 'ssh-ed25519 STRANGERKEY');
 });
@@ -59,6 +60,9 @@ describe('the SSH host and authorized-key lists are readable', () => {
     });
     it(`${who} reads ~/.ssh/authorized_keys`, async () => {
       expect(toolResultOf(await read(who, '~/.ssh/authorized_keys')).content).toContain('FAKEPUBKEY');
+    });
+    it(`${who} reads ~/.ssh/known_hosts.old`, async () => {
+      expect(toolResultOf(await read(who, path.join(ssh, 'known_hosts.old'))).content).toContain('FAKEOLDHOSTKEY');
     });
     it(`${who} is still refused ~/.ssh/id_ed25519`, async () => {
       const outcome = await read(who, '~/.ssh/id_ed25519');
