@@ -9,6 +9,7 @@ import crypto from 'node:crypto';
 import { createLogger } from '../logger.js';
 import { getTunnelStatus } from './tunnel.js';
 import { isSensitivePath } from '../agent/path-guards.js';
+import { denyRuleFor } from '../agent/brokers/deny.js';
 import { homeDir } from '../home.js';
 import { canvasMayRead } from './canvas-html.js';
 
@@ -41,9 +42,10 @@ function copyDirRecursive(src: string, dest: string): void {
   for (const entry of entries) {
     const srcPath = path.join(src, entry.name);
     const destPath = path.join(dest, entry.name);
-    // A directory share must not sweep a secret in as a passenger; the tool-level gate only sees the named directory.
-    if (isSensitivePath(srcPath)) {
-      logger.warn('Public share: skipped a sensitive file inside the shared directory', { file: entry.name });
+    // A directory share must not sweep in a secret or the Dojo's own database as a passenger: the tool-level gate
+    // only sees the named directory. The viewer 'main' asks only the rows that hide a file from every agent.
+    if (isSensitivePath(srcPath) || denyRuleFor(srcPath, 'global_read', 'main')) {
+      logger.warn('Public share: skipped a hidden file inside the shared directory', { file: entry.name });
       continue;
     }
     if (entry.isDirectory()) copyDirRecursive(srcPath, destPath);
