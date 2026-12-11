@@ -1,5 +1,5 @@
-// Per reply, the model's verdicts on what it claims, in one request; the floors' receipts still decide.
-// A turn that opened a work row is not asked about a standing promise: the row is where that promise is kept.
+// Per reply, the model's verdicts on what it claims, in one request; the floors' receipts still decide. A turn that opened
+// a work row is not asked about a standing promise (the row keeps it). One word list remains, for board state, in the unsure band.
 
 import { isBareNoReplySentinel, stripMoodMarker } from '@dojo/shared';
 import type { Question } from '../decide.js';
@@ -45,35 +45,8 @@ export async function askReplyClaims(state: AgentTurnState, ctx: PostCallClassif
   await entry.settled;
 }
 
-// The word lists that answer standing_promise and asserts_board_state inside the model's unsure band (an asked
-// question the model left without a verdict); outside the band, and with no answer at all, they are not read.
-const STANDING_SCOPE_PATTERNS: readonly RegExp[] = [
-  /\bfrom now on\b/i,
-  /\bgoing forward\b/i,
-  /\bmoving forward\b/i,
-  /\bfrom here on(?: out)?\b/i,
-  /\b(?:every|each) time\b/i,
-  /\bwhenever\b/i,
-  /\bany time (?:you|that|there|a|an|the)\b/i,
-  /\bin (?:the )?future\b/i,
-];
-const FIRST_PERSON_COMMITMENT = /\bi(?:'|’)?ll\b|\bi will\b|\bi(?:'|’)?m going to\b/i;
-const DISCLOSED_INABILITY =
-  /\bi\s(?:can(?:no|’|')?t|cannot|won(?:’|')?t be able|am not able|(?:’|')?m not able|do(?:n(?:’|')?t| not) have)\b/i;
-
-function isStandingPromiseReply(text: string | null | undefined): boolean {
-  if (!text) return false;
-  const s = text.replace(/\s+/g, ' ').trim();
-  if (!s) return false;
-  if (s.includes('?')) return false;
-  if (DISCLOSED_INABILITY.test(s)) return false;
-  const sentences = s.split(/(?<=[.!])\s+/).map((x) => x.trim()).filter(Boolean);
-  return (sentences.length > 0 ? sentences : [s]).some(
-    (sentence) => STANDING_SCOPE_PATTERNS.some((re) => re.test(sentence))
-      && FIRST_PERSON_COMMITMENT.test(sentence),
-  );
-}
-
+// The word list that answers asserts_board_state inside the model's unsure band (an asked question the model left
+// without a verdict); outside the band, and with no answer at all, it is not read. A promise has no word list.
 const STANDING_STATE_PATTERNS: readonly RegExp[] = [
   /\bon deck\b/i,
   /\bstill (?:parked|pending|outstanding|owed|queued|scheduled|set|booked|waiting|unresolved|in progress)\b/i,
@@ -98,15 +71,9 @@ function standingStateClaimSentence(text: string | null | undefined): string | n
   return null;
 }
 
-const LIST_IN_BAND: Partial<Record<ReplyClaim, (reply: string) => boolean>> = {
-  standing_promise: isStandingPromiseReply,
-  asserts_board_state: (reply) => standingStateClaimSentence(reply) !== null,
-};
 function withListInBand(said: Partial<Record<ReplyClaim, boolean>>, asked: object, reply: string): Partial<Record<ReplyClaim, boolean>> {
   const out = { ...said };
-  for (const [name, list] of Object.entries(LIST_IN_BAND) as Array<[ReplyClaim, (r: string) => boolean]>) {
-    if (name in asked && out[name] === undefined) out[name] = list(reply);
-  }
+  if ('asserts_board_state' in asked && out.asserts_board_state === undefined) out.asserts_board_state = standingStateClaimSentence(reply) !== null;
   return out;
 }
 
