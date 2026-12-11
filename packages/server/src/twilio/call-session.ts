@@ -33,6 +33,7 @@ import { insertInboundMessageIfAbsent } from '../work/ask-title.js';
 import { recordAtDoor, recordedId, recordHeld } from '../agent/v2/outbound.js';
 import { mayUseChannel } from '../agent/access/read.js';
 import { sanitizeForSpeech } from '../voice/text-sanitize.js';
+import { isBackchannel, endsWithQuestion } from '../voice/backchannel.js';
 
 const logger = createLogger('twilio-call-session');
 
@@ -125,6 +126,8 @@ export class CallSession {
   // ritual can finish. Caller speech during the window cancels the hangup.
   private pendingHangupTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingHangupReason: string | null = null;
+  // The speech now being heard cut the agent off or cancelled a goodbye hang-up: it is always answered.
+  private spokeOver = false;
 
   constructor(init: CallSessionInit) {
     this.callSid = init.callSid;
@@ -259,6 +262,7 @@ export class CallSession {
           this.ttsCarry.length > 0 ||
           this.pendingSpeechTexts.length > 0
         ) {
+          this.spokeOver = true;
           const drained = this.ttsQueue.length;
           const carryBytes = this.ttsCarry.length;
           const droppedTexts = this.pendingSpeechTexts.length;
@@ -280,6 +284,7 @@ export class CallSession {
         }
         // Soft hangup pending (agent said goodbye): caller speech means they are not done, so cancel it.
         if (this.pendingHangupTimer) {
+          this.spokeOver = true;
           clearTimeout(this.pendingHangupTimer);
           this.pendingHangupTimer = null;
           logger.info('Soft hangup cancelled: caller resumed speaking', {
@@ -301,6 +306,7 @@ export class CallSession {
 
     if (this.hasSpeech && this.silenceMs >= VAD_SILENCE_MS_TO_END) {
       const buf = this.flushBuffer();
+      const spokeOver = this.spokeOver; this.spokeOver = false;
       const speechMsCaptured = this.speechMs;
       this.silenceMs = 0;
       this.hasSpeech = false;
@@ -313,7 +319,7 @@ export class CallSession {
       });
       if (buf.length / 16 >= VAD_MIN_SPEECH_MS) {
         // 16 samples/ms at 16 kHz.
-        await this.handleUtterance(buf);
+        await this.handleUtterance(buf, spokeOver);
       }
     }
   }
@@ -331,7 +337,7 @@ export class CallSession {
     return out;
   }
 
-  private async handleUtterance(pcm16k: Float32Array): Promise<void> {
+  private async handleUtterance(pcm16k: Float32Array, spokeOver = false): Promise<void> {
     let text = '';
     const t0 = Date.now();
     try {
@@ -358,6 +364,9 @@ export class CallSession {
     if (this.ended) return;
     this.transcript.push({ at: new Date().toISOString(), speaker: 'caller', text });
     logger.debug('Caller utterance', { callSid: this.callSid, text: text.slice(0, 200) });
+    // A bare "ok" said while the agent was silent is not a request, unless the agent had just asked something.
+    const lastSaid = [...this.transcript].reverse().find((t) => t.speaker === 'agent' && !t.text.startsWith('(not heard'))?.text ?? '';
+    if (!spokeOver && isBackchannel(text) && !endsWithQuestion(lastSaid)) return;
 
     // Submit to the agent runtime as a user-role message.
     const primaryId = this.agentId ?? getPrimaryAgentId();

@@ -26,6 +26,7 @@ import { getDb } from '../db/connection.js';
 import { markSpokenAloud } from '../memory/message-store.js';
 import { KOKORO_MODEL_ID } from './model-manager.js';
 import { predictTurnComplete, TURN_COMPLETE_THRESHOLD, warmUpSmartTurn } from './smart-turn.js';
+import { isBackchannel, endsWithQuestion } from './backchannel.js';
 import type { WsEvent } from '@dojo/shared';
 import { stripNoReplySentinel } from '@dojo/shared';
 
@@ -487,19 +488,6 @@ function concatPcm(chunks: Float32Array[]): Float32Array {
   return out;
 }
 
-// ── Backchannel filter ──
-// Short acknowledgments ("yeah", "mhmm") are not prompts and would preempt the agent. The match is exact:
-// "ok do that" passes through, bare "ok" does not.
-const BACKCHANNELS = new Set([
-  'hm', 'hmm', 'hmmm', 'mhm', 'mhmm', 'mmhm', 'mmhmm', 'mm hmm', 'mm hm',
-  'uh huh', 'uhuh', 'uhhuh',
-  'yeah', 'yep', 'yup', 'ya', 'yah',
-  'ok', 'okay', 'kay', 'k',
-  'right', 'sure', 'got it', 'gotcha', 'understood', 'cool', 'nice',
-  // Negations (no / nope / nah) are deliberately absent: a bare "no" is usually a real instruction, such
-  // as stopping an action the agent just announced, so it always submits.
-]);
-
 // Turn-taking fallback: when the final transcript ends on a continuing conjunction, hold it for another
 // TURN_EXTENSION_MS so a continuation can merge into one turn. Final transcripts only, never partials,
 // whose endings flicker.
@@ -578,18 +566,6 @@ function endsWithUnfinishedConjunction(transcript: string): boolean {
   return TURN_TAKING_CONJUNCTIONS.has(lastWord);
 }
 
-export function isBackchannel(transcript: string): boolean {
-  const cleaned = transcript
-    .toLowerCase()
-    .trim()
-    .replace(/[.!?,;:]+$/g, '')
-    .replace(/\s+/g, ' ');
-  if (!cleaned) return false;
-  // Cap at 3 words so phrases like "got it cool" still match but "yeah do that" doesn't.
-  if (cleaned.split(' ').length > 3) return false;
-  return BACKCHANNELS.has(cleaned);
-}
-
 // Carve-out for the backchannel filter: when the agent's latest owner-lane message from the last 60s ends
 // with `?`, a short "yeah" or "ok" is a real answer and is submitted. The window keeps a stale question
 // from staying open.
@@ -621,8 +597,7 @@ function lastAssistantWasQuestion(agentId: string): boolean {
         }
       } catch { /* not JSON, treat as text */ }
     }
-    const cleaned = text.trim();
-    if (!cleaned.endsWith('?')) return false;
+    if (!endsWithQuestion(text)) return false;
     // created_at is stored as UTC datetime string without timezone marker.
     const ageMs = Date.now() - new Date(row.created_at + (row.created_at.includes('Z') ? '' : 'Z')).getTime();
     return ageMs >= 0 && ageMs < 60_000;
