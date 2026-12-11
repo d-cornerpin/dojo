@@ -32,6 +32,7 @@ import { currentAddress, userWords } from './turn-address.js';
 import {
   formatErrorForHuman,
   formatTierBNoteForAgent,
+  messageKeptWords,
   type ErrorKind,
 } from './error-format.js';
 
@@ -137,7 +138,7 @@ export async function recoverFromError(
   }
 
   // 3. Platform errors (Tier D): the user must act: human-language note, status='error', banner + iMessage.
-  if (await tryHonestStopRecovery(state, error) || await tryPlatformErrorRecovery(state, fullErrText, message, facts)) {
+  if (await tryHonestStopRecovery(state, error) || await tryPlatformErrorRecovery(state, fullErrText, message, facts, turnFacing)) {
     return;
   }
 
@@ -147,7 +148,7 @@ export async function recoverFromError(
   }
 
   // 5. Unclassified: persist the plain note FIRST (context for the next turn), then record the wound.
-  await recordInjury(state, message, cause, code, turnFacing, facts, declaredPatienceDidCompact);
+  await recordInjury(state, message, cause, code, turnFacing, declaredPatienceDidCompact);
 }
 
 /** Fingerprint of the agent's "inputs": stable across identical retries, changes when the
@@ -393,6 +394,7 @@ async function tryPlatformErrorRecovery(
   fullErrText: string,
   message: string,
   facts: ProviderErrorFacts,
+  turnFacing: RecoveryTurnFacing,
 ): Promise<boolean> {
   const agentId = state.agentId;
   let platform;
@@ -430,7 +432,9 @@ async function tryPlatformErrorRecovery(
   // Persist a chat-history system note: the agent won't run again until the platform issue is
   // fixed, but when it does, this note heads its next session context.
   const humanText = formatErrorForHuman(platform.kind as ErrorKind, { agentName, providerName });
-  const systemNote = `[System (platform error): ${humanText}]`;
+  // Only a turn that served a person names his message; a network-name failure is retried by itself, the others wait for his fix.
+  const shownText = !turnFacing.isUserFacingTurn ? humanText : `${humanText} ${messageKeptWords(platform.kind === 'dns_failure' ? 'retried' : 'after-fix')}`;
+  const systemNote = `[System (platform error): ${shownText}]`;
   persistAndBroadcastSystemNote(agentId, systemNote);
 
   // status='error' AND the sanitized last_error in ONE statement: two could leave an `error`
@@ -445,7 +449,7 @@ async function tryPlatformErrorRecovery(
   broadcast({
     type: 'chat:error',
     agentId,
-    error: humanText,
+    error: shownText,
     code,
     severity: 'error',
     cardClass: 'action',   // a platform lock: the engine cannot proceed until he fixes the account, the quota or the network
@@ -466,7 +470,6 @@ async function recordInjury(
   cause: string | undefined,
   code: string | undefined,
   turnFacing: RecoveryTurnFacing,
-  facts?: ProviderErrorFacts,
   /** True iff a compaction genuinely completed for this doomed chain; only read under
    *  `DECLARED_PATIENCE_EXCEEDED_CODE`. Default `false`: never consulted for other classes. */
   declaredPatienceDidCompact = false,
@@ -486,8 +489,7 @@ async function recordInjury(
 
   // ALWAYS persist a chat-history system note FIRST so the agent has context on its next turn;
   // plain language, never raw provider JSON. The provider's own verdict, not this message's digits.
-  // A rate limit or overload never reaches here (step 0); out of credit is the owner's to fix.
-  const outOfCredit = (facts ?? classifyProviderErrorText(message)).class === 'quota';
+  // A rate limit or overload never reaches here (step 0), and out of credit is taken by the platform step.
 
   // The patience honest fail has no later turn coming on its own, so on a human-facing turn
   // the generic apology note is REPLACED by one honest in-channel line naming the ask and cause.
@@ -534,16 +536,14 @@ async function recordInjury(
 
   // Broadcast the plain-English chat:error toast; the system note above is the durable
   // record and this toast the ephemeral signal.
-  const userMsg = outOfCredit
-    ? 'The AI provider says this account is out of credit. Add credit with the provider, then send the message again.'
-    : paused
-      ? pausedWords(agentId) // the owner card's words: on this chat the two fold into one
-      : 'Agent hit an error and the Healer is looking into it. Send a new message to retry, or check the Vitals page if it keeps failing.';
+  const userMsg = paused
+    ? pausedWords(agentId) // the owner card's words: on this chat the two fold into one
+    : `Agent hit an error and the Healer is looking into it.${turnFacing.isUserFacingTurn ? ` ${messageKeptWords('retried')}` : ''}`;
   broadcast({
     type: 'chat:error',
     agentId,
     error: userMsg,
-    code: outOfCredit ? 'QUOTA_EXHAUSTED' : paused ? 'ERROR_LOOP' : 'MODEL_FAILED',
+    code: paused ? 'ERROR_LOOP' : 'MODEL_FAILED',
     // "the Healer is looking into it" asks nothing of the user: only a paused agent is his.
     severity: paused ? 'error' : 'warning',
     cardClass: paused ? 'action' : 'informational',

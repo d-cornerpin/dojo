@@ -318,6 +318,7 @@ import { serveLater } from './v2/serve-later.js';
 import { taskScope, STATE_TO_STATUS_SQL } from '../work/tracker-view.js';
 import { attachmentFenceOf, bracketed, droppedAttachmentNote } from '../tools/inbound-fences.js';
 import { userWords, currentAddress } from './v2/turn-address.js';
+import { messageKeptWords } from './v2/error-format.js';
 import { setHold } from '../work/done/hold.js';
 import { workingExpr } from '../work/terminal-states.js';
 import { healerRepairs } from '../healer/healer-mode.js';
@@ -562,7 +563,7 @@ class AgentRuntime {
         toastError = "That agent couldn't be found in the database. It may have been deleted. Refresh the page and check the Agents list.";
         toastCode = 'AGENT_NOT_FOUND';
       } else {
-        toastError = 'Agent hit a problem the recovery system could not handle. Send a new message to retry, or check the Vitals page.';
+        toastError = `Agent hit a problem the recovery system could not handle. ${messageKeptWords('next-message')} If it keeps failing, check the Vitals page.`;
         toastCode = 'MODEL_FAILED';
       }
 

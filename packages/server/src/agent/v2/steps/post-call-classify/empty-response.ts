@@ -12,6 +12,7 @@ import { outputTruncationClassifier } from '../../classifiers/output.js';
 import { continueLoop, proceed, requestExit, type StepOutcome } from '../step-outcome.js';
 import type { PostCallClassifyContext } from './index.js';
 import { replyCanBeRequired, silenceIsAnAnswer } from '../../forced-reply.js';
+import { messageKeptWords } from '../../error-format.js';
 
 const logger = createLogger('v2-loop');
 
@@ -66,7 +67,7 @@ export function runEmptyResponse(state: AgentTurnState, ctx: PostCallClassifyCon
     broadcast({
       type: 'chat:error', cardClass: 'informational',
       agentId,
-      error: 'Agent kept thinking until it ran out of room, twice, without answering. Send your message again to retry.',
+      error: `Agent kept thinking until it ran out of room, twice, without answering.${ctx.hasUnansweredUser ? ` ${messageKeptWords('next-message')}` : ''}`,
       code: 'MODEL_FAILED',
       severity: 'warning',
       retryable: true,
@@ -145,7 +146,7 @@ export function runEmptyResponse(state: AgentTurnState, ctx: PostCallClassifyCon
     broadcast({
       type: 'chat:error', cardClass: 'informational',
       agentId,
-      error: 'Agent gave an empty reply. Send your message again to retry.',
+      error: `Agent gave an empty reply.${ctx.hasUnansweredUser ? ` ${messageKeptWords('next-message')}` : ''}`,
       code: 'MODEL_FAILED',
       severity: 'warning',
       retryable: true,

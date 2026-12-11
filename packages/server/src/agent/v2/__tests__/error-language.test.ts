@@ -125,25 +125,3 @@ describe('scrubTechnicalDetail (last-line defense)', () => {
     expect(scrubTechnicalDetail(raw)).not.toMatch(/\[\d/);
   });
 });
-
-describe('chat:error toast wording in recovery.ts (regression)', () => {
-  // recovery.ts has two non-Tier-D fallback strings (one for out of credit,
-  // one for generic injury). These should also be plain English.
-  // The actual strings are inline in recovery.ts:recordInjury; we don't
-  // import them here, but the test asserts that the helper outputs match
-  // the same standard.
-  it('out-of-credit fallback wording is plain English', () => {
-    const outOfCreditFallback = 'The AI provider says this account is out of credit. Add credit with the provider, then send the message again.';
-    for (const pattern of FORBIDDEN_PATTERNS) {
-      expect(outOfCreditFallback).not.toMatch(pattern);
-    }
-  });
-
-  it('generic-injury fallback wording is plain English and mentions the Healer', () => {
-    const fallback = 'Agent hit an error and the Healer is looking into it. Send a new message to retry, or check the Vitals page if it keeps failing.';
-    for (const pattern of FORBIDDEN_PATTERNS) {
-      expect(fallback).not.toMatch(pattern);
-    }
-    expect(fallback).toMatch(/Healer/);
-  });
-});
