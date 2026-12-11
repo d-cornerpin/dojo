@@ -106,6 +106,7 @@ beforeEach(() => {
   d.prepare(
     `INSERT INTO conversations (id, agent_id, channel, counterparty_id) VALUES ('conv-1', ?, 'dashboard', 'owner')`,
   ).run(AGENT);
+  d.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('imessage_approved_senders', ?)").run('[{"address":"+16065550100","name":"Owner","is_primary":true}]');
 });
 
 afterEach(() => {

@@ -7,8 +7,12 @@ import { getDb } from '../db/connection.js';
 import { appendWorkEvent } from './store.js';
 import { formatTimeForAgent } from '../services/format-time.js';
 import { isEffectfulTool } from '../agent/v2/steps/execute/effectful-call.js';
-import { outboundChannelForTool } from '../agent/v2/outbound.js';
+import { outboundChannelForTool, outboundRecipientForTool } from '../agent/v2/outbound.js';
 import { redactDeclaredSecretArgs } from '../credentials/secret-fields.js';
+import { receiptOfSend } from '../receipts/store.js';
+import { isOwnerOn } from '../services/owner-on.js';
+import { recipientIdsMatch } from '../agent/recipient-identity.js';
+import { ownerWords, ROW_COLS } from '../tracker/owner-words.js';
 
 /** The `audit` marker one hand-back writes on the ask it hands back. */
 export const HAND_BACK_MARKER = 'orphan_hand_back';
@@ -22,10 +26,10 @@ export function ageInWords(ms: number): string {
 }
 
 /** One effectful call the dead turn made, read back from its own stored tool rows. */
-interface DeadTurnEffect { name: string; input: unknown; finished: boolean }
+interface DeadTurnEffect { name: string; input: unknown; finished: boolean; went: boolean }
 
 /** What the dead turn already DID, from its stored tool rows (same rule as `turns.effectful_calls`); a call with no
- *  result is the one the process died inside, so it may or may not have happened. */
+ *  result is the one the process died inside: a send with a receipt went, anything else may or may not have happened. */
 function effectsOf(agentId: string, turnNumber: number | null): DeadTurnEffect[] {
   if (turnNumber == null) return [];
   const rows = getDb().prepare(
@@ -49,19 +53,32 @@ function effectsOf(agentId: string, turnNumber: number | null): DeadTurnEffect[]
   }
   return calls
     .filter((c) => isEffectfulTool(c.name) && results.get(c.id) !== true)
-    .map((c) => ({ name: c.name, input: c.input, finished: results.has(c.id) }));
+    .map((c) => {
+      const went = !results.has(c.id) && receiptOfSend(agentId, { callId: c.id }) !== null;
+      return { name: c.name, input: c.input, finished: results.has(c.id) || went, went };
+    });
 }
 
-function describeEffect(e: DeadTurnEffect): string {
+/** Is this send to the person the request serves: the owner when its root message is his, else that message's sender. */
+function toPersonServed(e: DeadTurnEffect, root: Parameters<typeof ownerWords>[0] | undefined): boolean {
+  const channel = outboundChannelForTool(e.name);
+  const recipient = outboundRecipientForTool(e.name, e.input as Record<string, unknown> | undefined);
+  if (!root || !channel || !recipient) return false;
+  return ownerWords(root, 0) !== null ? isOwnerOn(channel, recipient) : recipientIdsMatch(recipient, root.sender_id);
+}
+
+function describeEffect(e: DeadTurnEffect, served: boolean): string {
   const args = e.input && typeof e.input === 'object'
     ? redactDeclaredSecretArgs(e.name, e.input as Record<string, unknown>) : e.input;
   const shown = JSON.stringify(args ?? {}).slice(0, 200);
-  if (e.finished) return `${e.name} ${shown}`;
-  // A send leaves no row until it ends, so nothing says whether it went: answering twice is the lesser harm.
+  if (e.finished) return `${e.name} ${shown}${e.went ? ' (went: receipt on record)' : ''}`;
+  // A send writes its receipt when the provider returns, before its result row: a receipt means it went.
+  // With neither, nothing says: the person served gets it again; anyone else is checked first.
   // A second phone call is worse than a second text, so an unfinished call is checked, never redialed blindly.
   const unknown = e.name === 'voice_call' ? 'the call may not have been placed. Check before calling again.'
-    : outboundChannelForTool(e.name) !== null ? 'it may not have gone. If you cannot tell, send it again; a duplicate is the lesser harm.'
-    : 'the run stopped inside it, so it may or may not have happened: check';
+    : outboundChannelForTool(e.name) === null ? 'the run stopped inside it, so it may or may not have happened: check'
+    : served ? 'it may not have gone. If you cannot tell, send it again; a duplicate is the lesser harm.'
+    : 'nothing shows it went. Do not send it again unless you can check; tell the person you are serving that it may not have reached them.';
   return `${e.name} ${shown} (no result was recorded: ${unknown})`;
 }
 
@@ -74,12 +91,14 @@ interface HandBackRecord {
 /** Record, on the ask itself, what its dead turn left behind. */
 export function recordHandBack(o: { id: string; agent_id: string; turn_number: number | null; effectful_calls: number }, by: string): void {
   const effects = effectsOf(o.agent_id, o.turn_number);
+  const root = getDb().prepare(`SELECT ${ROW_COLS} FROM messages WHERE id = (SELECT root_id FROM work WHERE id = ?)`)
+    .get(o.id) as Parameters<typeof ownerWords>[0] | undefined;
   const rec: HandBackRecord = {
     marker: HAND_BACK_MARKER, turn: o.turn_number, by,
-    effects: effects.map(describeEffect),
+    effects: effects.map((e) => describeEffect(e, toPersonServed(e, root))),
     // The count is the durable fact: a model whose calls left no structured rows (text-only tool fallback,
     // an aliased name) still made them, and the agent must hear that much.
-    unnamedEffectful: Math.max(0, o.effectful_calls - effects.filter((e) => e.finished).length),
+    unnamedEffectful: Math.max(0, o.effectful_calls - effects.filter((e) => e.finished && !e.went).length),
   };
   appendWorkEvent(o.id, 'audit', 'orphaned-claims', rec);
 }

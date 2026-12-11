@@ -161,6 +161,7 @@ beforeEach(() => {
               VALUES ('m', 'p', 'M', 'm-1', '["tools"]', 200000, 1)`).run();
   db.prepare(`INSERT INTO agents (id, name, model_id, status, config, classification)
               VALUES ('primary', 'Primary', 'm', 'idle', '{}', 'sensei')`).run();
+  db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('imessage_approved_senders', ?)").run('[{"address":"+16065550100","name":"Owner","is_primary":true}]');
   seen.length = 0;
   callModelSpy.mockReset();
 });

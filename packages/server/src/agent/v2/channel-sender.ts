@@ -43,7 +43,7 @@ type Verdict = FoldedVerdict & { refusal?: RefusalKind; why?: string };
 
 interface QueuedRow {
   id: string; agent_id: string; tool: string; turn_number: number | null; root_kind: string | null; root_id: string | null;
-  conversation_id: string | null; attempts: number; next_attempt_at: number; payload_json: string;
+  conversation_id: string | null; attempts: number; next_attempt_at: number; payload_json: string; created_at: string;
 }
 
 /** The address of a reply to a request, from its inbound record or the turn's inbound context (same keys). */
@@ -133,7 +133,7 @@ export async function deliverDueReplies(now: number): Promise<void> {
   const passStartedAt = Date.now();
   try {
     const rows = getDb().prepare(
-      `SELECT id, agent_id, tool, turn_number, root_kind, root_id, conversation_id, attempts, next_attempt_at, payload_json
+      `SELECT id, agent_id, tool, turn_number, root_kind, root_id, conversation_id, attempts, next_attempt_at, payload_json, created_at
          FROM deliveries WHERE outcome = 'pending' AND payload_json IS NOT NULL ORDER BY rowid`,
     ).all() as QueuedRow[];
     const queues = new Map<string, QueuedRow[]>();
@@ -172,7 +172,13 @@ async function tryOnce(row: QueuedRow, now: number): Promise<boolean> {
       to = payload.address.channel === 'imessage' && payload.address.to === null
         ? (await import('../../services/imessage-bridge.js')).getDefaultSender()
         : payload.address.to;
-      verdict = row.tool === 'engine-ack' && now - row.next_attempt_at > START_LINE_FRESH_MS
+      const tool = payload.address.channel === 'imessage' ? 'imessage_send' : payload.address.channel === 'sms' ? 'sms_send' : null;
+      // A words-only row a crash left mid-try is checked against the receipts first: words on record are never sent twice. With files it goes again whole: the receipt proves the words only.
+      const went = row.attempts > 0 && tool && to && row.root_kind && row.root_id && !payload.files?.length ? (await import('../../receipts/store.js')).receiptOfSend(row.agent_id, {
+        tool, recipient: to, rootKind: row.root_kind, rootId: row.root_id, since: row.created_at,
+        sentText: tool === 'imessage_send' ? (await import('../../services/imessage-bridge.js')).stripSystemTags(payload.text) : payload.text,
+      }) : null;
+      verdict = went ? { delivered: true, final: true, detail: 'sent before the restart; receipt on record', receiptId: went } : row.tool === 'engine-ack' && now - row.next_attempt_at > START_LINE_FRESH_MS
         ? { delivered: false, final: true, detail: 'a start line goes within a minute or not at all', receiptId: null }
         : await sendAsItsTurn(row, payload, to);
     } catch (err) {

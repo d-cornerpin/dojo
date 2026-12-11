@@ -147,6 +147,17 @@ export function writeToolReceipt(params: WriteReceiptParams): string {
   return receiptId;
 }
 
+/** The receipt of a send on record as gone, or null. Null means unknown, never "not sent": a failed write leaves no row. */
+export function receiptOfSend(agentId: string, by: { callId: string }
+  | { tool: string; recipient: string; sentText: string; rootKind: string; rootId: string; since: string }): string | null {
+  const row = 'callId' in by
+    ? getDb().prepare('SELECT id FROM tool_receipts WHERE agent_id = ? AND call_id = ? LIMIT 1').get(agentId, by.callId)
+    : getDb().prepare(`SELECT id FROM tool_receipts WHERE agent_id = ? AND tool = ? AND recipient = ? AND sent_text = ?
+        AND root_kind = ? AND root_id = ? AND created_at >= ? LIMIT 1`)
+      .get(agentId, by.tool, by.recipient, by.sentText.slice(0, SENT_TEXT_MAX_CHARS), by.rootKind, by.rootId, by.since);
+  return (row as { id: string } | undefined)?.id ?? null;
+}
+
 export function getReceiptsForTask(taskId: string): ToolReceiptRow[] {
   const db = getDb();
   return db.prepare(
