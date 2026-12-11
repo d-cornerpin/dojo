@@ -11,8 +11,6 @@ db.exec('CREATE TABLE shared_files (id TEXT PRIMARY KEY, agent_id TEXT, file_pat
 vi.mock('../../db/connection.js', () => ({ getDb: () => db }));
 
 const { homeDir } = await import('../../home.js');
-// The real spelling, as a /Users home has: under a linked temp folder a followed link never matches the home.
-vi.stubEnv('DOJO_HOME', fs.realpathSync(homeDir()));
 const { uploadRouter } = await import('../routes/upload.js');
 
 const DATABASE = 'SQLite format 3\0 CREDENTIAL TABLES';

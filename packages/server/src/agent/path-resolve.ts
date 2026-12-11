@@ -4,7 +4,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { PROTECTED_IDENTITY_PATHS } from './sensei-policy.js';
 import { foldPath } from './fs-case.js';
-import { homeDir } from '../home.js';
+import { homeDir, dojoDir } from '../home.js';
 
 /** Expand `~` / `~/…` / `~user` to a home-relative path; anything else passes through unchanged. */
 export function resolveHomePath(inputPath: string): string {
@@ -25,6 +25,18 @@ export function expandTilde(pattern: string): string {
 // allowlist yet resolves to the protected target. path.resolve folds '..' so checks see the real file.
 export function canonicalizeAgentPath(filePath: string): string {
   return path.resolve(expandTilde(filePath));
+}
+
+/** A real path inside the home, spelled the way the home is spelled: a second root, another letter or a linked
+ *  home all name the same folder, and every deny row compares against the home as spelled. */
+function underHomeAsSpelled(real: string): string {
+  const anchors = [dojoDir(), homeDir()].map((at) => ({ at, st: fs.statSync(at, { throwIfNoEntry: false }) }));
+  for (let dir = real; dir !== path.dirname(dir); dir = path.dirname(dir)) {
+    const st = fs.statSync(dir, { throwIfNoEntry: false });
+    const anchor = st && anchors.find((a) => a.st?.dev === st.dev && a.st.ino === st.ino);
+    if (anchor) return path.join(anchor.at, path.relative(dir, real));
+  }
+  return real;
 }
 
 // path.resolve is LEXICAL: a planted symlink under an allowed dir can point INTO a protected
@@ -52,7 +64,7 @@ function realResolveDeepest(lexicalAbs: string, depth = 0): { path: string; reso
     existing = parent;
   }
   try {
-    const real = fs.realpathSync(existing);
+    const real = underHomeAsSpelled(fs.realpathSync.native(existing));
     return { path: tail.length > 0 ? path.join(real, ...tail) : real, resolved: true };
   } catch {
     return { path: lexicalAbs, resolved: false };
