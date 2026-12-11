@@ -1,8 +1,8 @@
 // ════════════════════════════════════════
 // VNC WebSocket Bridge
 // A pipe between a browser noVNC client (binary WebSocket) and the local macOS
-// Screen Sharing server (TCP localhost:5900). Authenticated by the dojo JWT
-// (?token=) AND gated on the feature being enabled.
+// Screen Sharing server (TCP localhost:5900). Authenticated by the dojo session (cookie or Bearer header)
+// AND gated on the feature being enabled.
 //
 // The dojo stores NO password. The user sets a VNC password in macOS and types
 // it in the viewer (the second factor; the dojo login is the first). To use
@@ -22,16 +22,7 @@ const logger = createLogger('screen-share-bridge');
 const VNC_PORT = 5900;
 const VNC_AUTH_TYPE = 2; // classic VNC password auth
 
-function userIdFromUrl(reqUrl: string): string | null {
-  try {
-    const token = new URL(reqUrl, 'http://localhost').searchParams.get('token');
-    if (!token) return null;
-    const payload = jwt.verify(token, getJwtSecret()) as { userId: string };
-    return payload.userId;
-  } catch {
-    return null;
-  }
-}
+function userIdOf(token: string | null): string | null { if (!token) return null; try { return (jwt.verify(token, getJwtSecret()) as { userId: string }).userId; } catch { return null; } }
 
 function toBuffer(data: unknown): Buffer | null {
   if (typeof data === 'string') return null; // RFB is binary; ignore stray text
@@ -43,7 +34,7 @@ function toBuffer(data: unknown): Buffer | null {
 
 // Per-connection bridge (the factory runs once per WebSocket). Exposes simple
 // methods so the Hono handler literal in server.ts stays typed against Hono.
-export function createVncBridge(reqUrl: string) {
+export function createVncBridge(token: string | null) {
   let tcp: net.Socket | null = null;
   let userId = '';
 
@@ -107,7 +98,7 @@ export function createVncBridge(reqUrl: string) {
         ws.close(1008, 'Screen sharing is disabled');
         return;
       }
-      const uid = userIdFromUrl(reqUrl);
+      const uid = userIdOf(token);
       if (!uid) {
         ws.close(1008, 'Authentication required');
         return;

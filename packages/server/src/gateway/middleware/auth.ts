@@ -59,6 +59,15 @@ function parseCookies(cookieHeader: string | undefined): Record<string, string> 
   return cookies;
 }
 
+/** The session token a request carries: the Bearer header, else the `token` cookie; never the address. A sandboxed
+ *  page the Dojo serves (a share, a displayed page) sends `Origin: null` and never rides the owner's session. */
+export function requestToken(c: Context): string | null {
+  if (c.req.header('Origin') === 'null') return null;
+  const bearer = c.req.header('Authorization');
+  if (bearer?.startsWith('Bearer ')) return bearer.slice(7);
+  return parseCookies(c.req.header('Cookie'))['token'] ?? null;
+}
+
 
 const SESSION_S = 30 * 86400;
 const RENEW_AFTER_S = 86400;
@@ -98,16 +107,7 @@ export const authMiddleware = async (c: Context, next: Next): Promise<Response |
   }
 
   const cookies = parseCookies(c.req.header('Cookie'));
-  let token: string | null = null;
-
-  const authHeader = c.req.header('Authorization');
-  if (authHeader?.startsWith('Bearer ')) {
-    token = authHeader.slice(7);
-  }
-
-  if (!token) {
-    token = cookies['token'] ?? null;
-  }
+  const token = requestToken(c);
 
   if (!token) {
     return c.json({ ok: false, error: 'Authentication required' }, 401);

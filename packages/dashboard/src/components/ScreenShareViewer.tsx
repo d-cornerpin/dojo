@@ -115,9 +115,8 @@ export function ScreenShareViewer() {
       savedPasswordRef.current = saved;
       setHasSaved(!!saved);
 
-      const token = localStorage.getItem('dojo_token') ?? '';
       const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
-      const url = `${proto}://${window.location.host}/api/screen/vnc?token=${encodeURIComponent(token)}`;
+      const url = `${proto}://${window.location.host}/api/screen/vnc`;
 
       let rfb: RFB;
       try {

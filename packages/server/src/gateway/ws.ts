@@ -184,13 +184,7 @@ export function broadcast(event: WsEvent): void {
 
 // ── Connection Management ──
 
-export function verifyAndTrackClient(ws: WSContext, url: string): boolean {
-  let token: string | null = null;
-  try {
-    const urlObj = new URL(url, 'http://localhost');
-    token = urlObj.searchParams.get('token');
-  } catch { /* ignore */ }
-
+export function verifyAndTrackClient(ws: WSContext, token: string | null): boolean {
   if (!token) {
     logger.warn('WS rejected: no token');
     ws.close(1008, 'Authentication required');

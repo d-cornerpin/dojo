@@ -52,7 +52,7 @@ afterEach(() => { closeVoiceSession(ws as never); vi.useRealTimers(); });
 describe('a spoken request with a pause is one turn', () => {
   it('a long second part spoken during the hold joins the first', async () => {
     vi.useFakeTimers();
-    verifyAndOpenVoiceSession(ws as never, `/voice?token=${jwt.sign({ userId: 'u1' }, 'secret')}&agentId=agent-1`);
+    verifyAndOpenVoiceSession(ws as never, jwt.sign({ userId: 'u1' }, 'secret'), 'agent-1');
     heard.push('Add milk to the list and', 'also remind me at five.');
     doneness.push(0.1, 0.9);
 
@@ -69,7 +69,7 @@ describe('a spoken request with a pause is one turn', () => {
   it('a sound that starts and never ends still lets the held words go', async () => {
     vi.useFakeTimers();
     submitted.length = 0;
-    verifyAndOpenVoiceSession(ws as never, `/voice?token=${jwt.sign({ userId: 'u1' }, 'secret')}&agentId=agent-1`);
+    verifyAndOpenVoiceSession(ws as never, jwt.sign({ userId: 'u1' }, 'secret'), 'agent-1');
     heard.push('Add milk to the list and');
     doneness.push(0.1);
 

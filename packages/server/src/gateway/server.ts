@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { insideFolder } from '../techniques/technique-folder.js';
 import { DISPLAY_CSP } from '../services/canvas-html.js';
-import { authMiddleware } from './middleware/auth.js';
+import { authMiddleware, requestToken } from './middleware/auth.js';
 import { authRouter } from './routes/auth.js';
 import { configRouter } from './routes/config.js';
 import { setupRouter } from './routes/setup.js';
@@ -139,10 +139,10 @@ export function createServer() {
 
   // WebSocket endpoint
   app.get('/api/ws', upgradeWebSocket((c) => {
+    const token = requestToken(c);
     return {
       onOpen: (_event, ws) => {
-        const url = c.req.url;
-        verifyAndTrackClient(ws, url);
+        verifyAndTrackClient(ws, token);
       },
       onMessage: (event, ws) => {
         if (typeof event.data === 'string') {
@@ -165,7 +165,8 @@ export function createServer() {
   // (TCP 5900). JWT-gated and gated on the feature being enabled; noVNC does the
   // VNC auth handshake (second factor). See screen-share/bridge.ts.
   app.get('/api/screen/vnc', upgradeWebSocket((c) => {
-    const bridge = createVncBridge(c.req.url);
+    const token = requestToken(c);
+    const bridge = createVncBridge(token);
     return {
       onOpen: (_evt, ws) => bridge.open(ws),
       onMessage: (evt, _ws) => bridge.message(evt.data),
@@ -177,9 +178,10 @@ export function createServer() {
   // Voice mode WebSocket, separate endpoint because it carries binary audio
   // frames in both directions and runs its own per-session state machine.
   app.get('/api/ws/voice', upgradeWebSocket((c) => {
+    const token = requestToken(c);
     return {
       onOpen: (_event, ws) => {
-        verifyAndOpenVoiceSession(ws, c.req.url);
+        verifyAndOpenVoiceSession(ws, token, new URL(c.req.url, 'http://localhost').searchParams.get('agentId'));
       },
       onMessage: (event, ws) => {
         void handleVoiceMessage(ws, event.data as string | ArrayBuffer | Buffer);

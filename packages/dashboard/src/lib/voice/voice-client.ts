@@ -376,7 +376,7 @@ export class VoiceClient {
         return;
       }
       const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
-      const url = `${proto}://${window.location.host}${this.wsUrl}?token=${encodeURIComponent(token)}&agentId=${encodeURIComponent(this.agentId)}`;
+      const url = `${proto}://${window.location.host}${this.wsUrl}?agentId=${encodeURIComponent(this.agentId)}`;
       const ws = new WebSocket(url);
       ws.binaryType = 'arraybuffer';
       const timer = setTimeout(() => {

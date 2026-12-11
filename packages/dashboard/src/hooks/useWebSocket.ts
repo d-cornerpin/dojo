@@ -105,7 +105,7 @@ export const WebSocketProvider = ({ children }: { children: ReactNode }) => {
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const host = window.location.host;
-    const wsUrl = `${protocol}//${host}/api/ws?token=${encodeURIComponent(token)}`;
+    const wsUrl = `${protocol}//${host}/api/ws`;
 
     try {
       const ws = new WebSocket(wsUrl);

@@ -115,7 +115,7 @@ const localReplyEnded = (): Promise<void> =>
 
 async function openCloudSession(): Promise<void> {
   saved = { 'voice.tts_engine': 'cloud', 'voice.cloud_voice': 'v1' };
-  verifyAndOpenVoiceSession(ws as never, `/voice?token=${jwt.sign({ userId: 'u1' }, 'secret')}&agentId=${A}`);
+  verifyAndOpenVoiceSession(ws as never, jwt.sign({ userId: 'u1' }, 'secret'), A);
 }
 
 beforeEach(() => {
@@ -253,7 +253,7 @@ describe('a cloud voice that breaks mid-reply continues in the local voice', () 
     let release = (): void => {};
     gate = new Promise<void>((r) => { release = r; });
     saved = { 'voice.wake_word_enabled': 'true' };
-    verifyAndOpenVoiceSession(ws as never, `/voice?token=${jwt.sign({ userId: 'u1' }, 'secret')}&agentId=${A}`);
+    verifyAndOpenVoiceSession(ws as never, jwt.sign({ userId: 'u1' }, 'secret'), A);
     await hear('hey agent');
     await new Promise((r) => setTimeout(r, 260));
     emit(chunk('First part. ', true));
@@ -281,7 +281,7 @@ describe('what is spoken from the streamed chunks', () => {
   const STAMP = '[Nov 14, 2026, 07:05 AM UTC-08:00]';
   async function openLocalSession(): Promise<void> {
     saved = {};
-    verifyAndOpenVoiceSession(ws as never, `/voice?token=${jwt.sign({ userId: 'u1' }, 'secret')}&agentId=${A}`);
+    verifyAndOpenVoiceSession(ws as never, jwt.sign({ userId: 'u1' }, 'secret'), A);
   }
   const spoken = async (open: () => Promise<void>, parts: string[]): Promise<string> => {
     await open();

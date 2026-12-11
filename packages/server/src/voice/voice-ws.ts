@@ -256,15 +256,7 @@ function notifyCloudVoiceFallbackOnce(session: VoiceSession): void {
   });
 }
 
-export function verifyAndOpenVoiceSession(ws: WSContext, url: string): boolean {
-  let token: string | null = null;
-  let agentId: string | null = null;
-  try {
-    const u = new URL(url, 'http://localhost');
-    token = u.searchParams.get('token');
-    agentId = u.searchParams.get('agentId');
-  } catch { /* ignore */ }
-
+export function verifyAndOpenVoiceSession(ws: WSContext, token: string | null, agentId: string | null): boolean {
   if (!token) {
     logger.warn('Voice WS rejected: no token');
     ws.close(1008, 'Authentication required');

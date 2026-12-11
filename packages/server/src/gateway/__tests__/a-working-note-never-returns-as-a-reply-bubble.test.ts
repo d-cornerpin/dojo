@@ -25,7 +25,7 @@ const note = { type: 'chat:workingnote', agentId: 'a1', messageId: 'm1', noteId:
 beforeEach(() => {
   vi.useFakeTimers();
   sent.length = 0;
-  expect(verifyAndTrackClient(socket, `/ws?token=${jwt.sign({ userId: 'owner' }, 'test-secret')}`)).toBe(true);
+  expect(verifyAndTrackClient(socket, jwt.sign({ userId: 'owner' }, 'test-secret'))).toBe(true);
 });
 afterEach(() => { removeClient(socket); vi.useRealTimers(); });
 

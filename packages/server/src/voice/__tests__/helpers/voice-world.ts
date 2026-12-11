@@ -35,7 +35,7 @@ export const wsMock = () => ({
 /** Opens a voice session of `agentId` on the fake socket. */
 export async function openVoice(agentId: string): Promise<void> {
   const jwt = (await import('jsonwebtoken')).default;
-  (await import('../../voice-ws.js')).verifyAndOpenVoiceSession(ws as never, `/voice?token=${jwt.sign({ userId: 'u1' }, 'secret')}&agentId=${agentId}`);
+  (await import('../../voice-ws.js')).verifyAndOpenVoiceSession(ws as never, jwt.sign({ userId: 'u1' }, 'secret'), agentId);
 }
 
 /** A database of its own (`dbMock`), for a file with no other: agent-1 with a spoken request m1 its turn serves. */
