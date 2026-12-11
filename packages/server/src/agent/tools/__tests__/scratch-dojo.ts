@@ -15,7 +15,8 @@ export const OPEN_SCOPE = { file_read: '*', file_write: '*', exec_allow: ['*'], 
 
 /** Make the scratch home (files are paths under it with their contents), migrate, and seed the agents. */
 export async function scratchDojo(name: string, files: Record<string, string> = {}, helperScope: object | null = OPEN_SCOPE) {
-  const home = fs.mkdtempSync(path.join(process.env.DOJO_TEST_HOME_ROOT || os.tmpdir(), `${name}-`));
+  // The real spelling, as a /Users home has: under a linked temp folder a followed link never matches the home.
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(process.env.DOJO_TEST_HOME_ROOT || os.tmpdir(), `${name}-`)));
   vi.stubEnv('DOJO_HOME', home);
   for (const [rel, body] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(home, rel)), { recursive: true });

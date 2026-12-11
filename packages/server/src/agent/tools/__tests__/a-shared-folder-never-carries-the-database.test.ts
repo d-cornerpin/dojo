@@ -41,4 +41,14 @@ describe('a shared folder never carries the database', () => {
     await share(HELPER, '.dojo/data');
     noDatabase();
   });
+  it('a link to the data folder publishes no database file', async () => {
+    fs.symlinkSync(path.join(home, '.dojo', 'data'), path.join(home, 'data-alias'));
+    await share(MAIN, 'data-alias');
+    noDatabase();
+  });
+  it('a second share of the Dojo folder does not carry the first', async () => {
+    const out = path.join(home, '.dojo', 'out');
+    for (let i = 0; i < 2; i++) expect(await share(MAIN, '.dojo')).toContain('/share/');
+    expect(fs.readdirSync(out).filter((slug) => fs.existsSync(path.join(out, slug, 'out')))).toEqual([]);
+  });
 });
