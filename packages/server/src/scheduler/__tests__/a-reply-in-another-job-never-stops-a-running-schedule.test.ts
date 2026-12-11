@@ -46,13 +46,13 @@ describe('a reply in another job never stops a running schedule', () => {
     await box.checkScheduledTasks();
     await runTurnReplies(runs(stretch)[0].id);
 
-    // The schedule's next slot passes while its run is still being worked, and the reaper's orphan sweep runs.
-    box.at('2026-03-02T12:12:00Z');
+    // The reaper's sweep runs while the schedule's run is still being worked, before its next slot.
+    box.at('2026-03-02T12:09:00Z');
     await box.checkScheduledTasks();
     cleanupStaleRuns();
     expect(runs(moving)).toMatchObject([{ sequence: 1, state: 'open' }]);
     expect(await onTaskRunComplete(moving, 'complete', 'moved three files')).toBe(true);
-    box.at('2026-03-02T12:15:30Z');
+    box.at('2026-03-02T12:10:30Z');
     await box.checkScheduledTasks();
     expect(runs(moving).map((r) => r.sequence)).toEqual([1, 2]);
   });

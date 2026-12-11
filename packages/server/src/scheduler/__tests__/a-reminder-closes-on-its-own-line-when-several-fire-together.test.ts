@@ -10,7 +10,7 @@ vi.mock('../../agent/v2/loop.js', () => ({ runV2Turn: async () => {} }));
 const box = await import('./helpers/reminders-box.js');
 const { at, db, turn, line, reminder, openRun, runState, handIn, ghosts, checkScheduledTasks, closeRunsThatDelivered, otherTasksHint, decidedBy, lastHandIn } = box;
 const { proofFor } = await import('../../work/done/proof.js');
-const { cleanupStaleRuns } = await import('../runner.js');
+const { onTaskRunComplete } = await import('../runner.js');
 const realNow = Date.now();
 
 beforeAll(() => box.openBox());
@@ -140,8 +140,7 @@ describe('a reminder closes on its own line when several fire together', () => {
     await turn(null, () => { line('Time to call the shop.', 'dashboard'); });
     await closeRunsThatDelivered();
     expect(runState(shop).state, 'no turn tied the line to the run').toBe('open');
-    at(min(40));
-    cleanupStaleRuns();
+    await onTaskRunComplete(shop, 'failed', 'closed for the test');
     const cards = (): unknown => db().prepare("SELECT COUNT(*) AS n FROM work_events WHERE kind = 'floor_ghosted' AND work_id IN (?, ?)").get(run, shop);
     await vi.waitFor(() => expect(cards()).toEqual({ n: 1 }));
     expect(runState(shop).result_delivery_id).toBeNull();

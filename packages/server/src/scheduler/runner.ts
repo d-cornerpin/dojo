@@ -131,6 +131,17 @@ export async function checkScheduledTasks(): Promise<void> {
   // One instant in both forms (ISO for recurrence maths, epoch-ms for the spine), so a tick has one "now".
   const nowMs = Date.parse(now);
 
+  // A repeating run still open when its next run comes due is closed, and that slot fires on this tick.
+  const overdueOpen = db.prepare(`
+    SELECT t.id AS id, t.agent_id AS holder FROM work t
+    WHERE ${taskScope('t')} AND t.repeat_interval IS NOT NULL AND t.schedule_status = 'running'
+      AND t.next_run_at IS NOT NULL AND t.next_run_at <= ? AND t.is_paused = 0 AND NOT ${heldExpr('t', 'paused')}
+  `).all(nowMs) as Array<{ id: string; holder: string | null }>;
+  for (const row of overdueOpen) {
+    if (row.holder && activeRuns.has(row.holder)) continue;
+    if (!(await onTaskRunComplete(row.id, 'failed', 'the next run came due before this one was handed in', true))) forceResetStuckRecurringTask(row.id);
+  }
+
   // The tick keeps only scheduling. The other periodic sweeps are kinds on work/work-reaper.ts's own 30 s
   // timer, so a row it repairs reaches this scan a tick later: `orphaned-and-stale-runs` (cleanupOrphanedRuns +
   // cleanupStaleRuns), `expired-pauses` (resumeExpiredPauses), `ladder` (runLadder) and
@@ -299,7 +310,7 @@ export async function checkScheduledTasks(): Promise<void> {
 }
 
 
-export async function onTaskRunComplete(taskId: string, status: string, summary: string): Promise<boolean> {
+export async function onTaskRunComplete(taskId: string, status: string, summary: string, keepDueSlot = false): Promise<boolean> {
   const db = getDb();
 
   const inFlight = inFlightOccurrence(taskId);
@@ -374,12 +385,13 @@ export async function onTaskRunComplete(taskId: string, status: string, summary:
   const scheduledTask = scheduledTaskFromRow(task, { last_run_at: now });
 
   // The NEXT occurrence was written at claim time: honor it, and recompute only when the run overran its cadence
-  // (the stored occurrence is already due or past), so passed slots never re-fire. NULL means no further runs.
+  // (the stored occurrence is already due or past), so passed slots never re-fire; the close at the next due run
+  // keeps the slot that came due. NULL means no further runs.
   const storedNext = task.next_run_at as string | null;
   let nextRun: string | null = null;
   if (storedNext) {
     const storedMs = new Date(normalizeDbTimestamp(storedNext)).getTime();
-    nextRun = !isNaN(storedMs) && storedMs > Date.now()
+    nextRun = !isNaN(storedMs) && (keepDueSlot || storedMs > Date.now())
       ? storedNext
       : calculateNextRun(scheduledTask);
   }
@@ -572,11 +584,10 @@ export function cleanupOrphanedRuns(): void {
   }
 }
 
-/** Safety net: fail runs stuck 'running' whose agent has been silent 30+ minutes. */
+/** Repairs run rows that are out of step with themselves; never judges an agent by time. */
 export function cleanupStaleRuns(): void {
   const db = getDb();
-  const AGENT_IDLE_THRESHOLD_MINUTES = 30;
-  // The longer stuck cliff, HARD_STUCK_THRESHOLD_MINUTES, lives in `agent/stuck-thresholds.ts`.
+  // The stuck cliff, HARD_STUCK_THRESHOLD_MINUTES, lives in `agent/stuck-thresholds.ts`.
 
   // Orphaned occurrences: the recovery below keys on TASKS (schedule_status='running'), so it cannot see runs
   // orphaned when a path reset the task row without closing the run. A legitimately in-flight run always has its
@@ -585,37 +596,7 @@ export function cleanupStaleRuns(): void {
   // Silent by design (no owner heads-up), with a short age guard so it does not race an in-flight advance.
   sweepOrphanedOccurrences();
 
-  // 1. Stale-running detection: the NEWEST evidence of life decides (the later of the agent's last message and the
-  // row's `updated_at`), because `work.updated_at` only moves on an explicit work_* write and a run that emits
-  // messages without calling a tracker tool is alive. Catches a recurring run the agent finished without
-  // calling work_update(action="status").
-  const staleTasksRaw = db.prepare(`
-    SELECT t.id AS id, t.title AS title, t.agent_id AS assigned_to
-    FROM work t
-    WHERE ${taskScope('t')} AND t.schedule_status = 'running'
-      AND NOT ${heldExpr('t', 'paused')}
-      AND t.agent_id IS NOT NULL
-      AND MAX(
-        COALESCE(
-          (SELECT MAX(m.created_at) FROM messages m WHERE m.agent_id = t.agent_id),
-          t.updated_at
-        ),
-        t.updated_at
-      ) < ?
-  `).all(Date.now() - AGENT_IDLE_THRESHOLD_MINUTES * 60_000) as Array<{ id: string; title: string; assigned_to: string }>;
-
-  // A run this process is actively executing is not stale, whatever the clocks say: `activeRuns` is checked before
-  // any verdict is written, and the decline is logged so a human can see the reaper choosing not to act.
-  // Force-failing a live run would re-schedule the row and could dispatch a SECOND run of the same task.
-  const staleTasks = staleTasksRaw.filter((t) => {
-    if (!activeRuns.has(t.assigned_to)) return true;
-    logger.info('cleanupStaleRuns: declining to fail a task whose agent is RUNNING right now', {
-      taskId: t.id, agentId: t.assigned_to, thresholdMinutes: AGENT_IDLE_THRESHOLD_MINUTES,
-    });
-    return false;
-  });
-
-  // 2. Also catch running tasks with no assigned agent at all
+  // 1. Running tasks with no assigned agent at all.
   const unassigned = db.prepare(`
     SELECT t.id AS id, t.title AS title
     FROM work t
@@ -625,7 +606,7 @@ export function cleanupStaleRuns(): void {
       AND t.last_run_at < ?
   `).all(Date.now() - 5 * 60_000) as Array<{ id: string; title: string }>;
 
-  // 3. Recurring tasks in state 'claimed' whose schedule_status is NOT 'running' (an out-of-sync row): the filter
+  // 2. Recurring tasks in state 'claimed' whose schedule_status is NOT 'running' (an out-of-sync row): the filter
   // above misses them and onTaskRunComplete bails with no active run, so they are force-reset directly.
   const stuckOutOfSyncRaw = db.prepare(`
     SELECT t.id AS id, t.title AS title, t.agent_id AS assigned_to
@@ -637,8 +618,8 @@ export function cleanupStaleRuns(): void {
       AND t.updated_at < ?
   `).all(Date.now() - HARD_STUCK_THRESHOLD_MINUTES * 60_000) as Array<{ id: string; title: string; assigned_to: string | null }>;
 
-  // The same liveness guard as the 30-minute arm: this arm reads only `t.updated_at`, which a tracker-tool-quiet
-  // run never moves, so an actively running task must not be force-recovered.
+  // This arm reads only `t.updated_at`, which a tracker-tool-quiet run never moves, so an actively running
+  // task must not be force-recovered.
   const stuckOutOfSync = stuckOutOfSyncRaw.filter((t) => {
     if (!t.assigned_to || !activeRuns.has(t.assigned_to)) return true;
     logger.info('cleanupStaleRuns: declining to force-recover a recurring task whose agent is RUNNING right now', {
@@ -647,7 +628,7 @@ export function cleanupStaleRuns(): void {
     return false;
   });
 
-  // 4. Recurring tasks with full repeat config but no next_run_at (partial schedules): the due scan's
+  // 3. Recurring tasks with full repeat config but no next_run_at (partial schedules): the due scan's
   // `next_run_at <= now` filter excludes NULL, so they never fire. They are recomputed and restored, or finished.
   const missingNextRun = db.prepare(`
     SELECT t.id AS id, t.title AS title
@@ -662,8 +643,7 @@ export function cleanupStaleRuns(): void {
   `).all() as Array<{ id: string; title: string }>;
 
   const allStale = [
-    ...staleTasks.map(t => ({ id: t.id, title: t.title, reason: `assigned agent produced nothing for ${AGENT_IDLE_THRESHOLD_MINUTES}+ minutes and is not running now`, kind: 'stale_running' as const })),
-    ...unassigned.map(t => ({ id: t.id, title: t.title, reason: 'no agent assigned', kind: 'stale_running' as const })),
+    ...unassigned.map(t => ({ id: t.id, title: t.title, reason: 'no agent assigned', kind: 'unassigned' as const })),
     ...stuckOutOfSync.map(t => ({ id: t.id, title: t.title, reason: `recurring task stuck in_progress with out-of-sync schedule_status for ${HARD_STUCK_THRESHOLD_MINUTES}+ minutes`, kind: 'stuck_out_of_sync' as const })),
     ...missingNextRun.map(t => ({ id: t.id, title: t.title, reason: 'recurring task has repeat_interval+repeat_unit but next_run_at is NULL — scheduler can\'t see it', kind: 'missing_next_run' as const })),
   ];
@@ -671,7 +651,6 @@ export function cleanupStaleRuns(): void {
   if (allStale.length === 0) return;
 
   logger.warn(`Scheduler: ${allStale.length} stale/stuck task(s) detected`, {
-    staleRunning: staleTasks.length,
     unassigned: unassigned.length,
     stuckOutOfSync: stuckOutOfSync.length,
     missingNextRun: missingNextRun.length,
@@ -680,7 +659,7 @@ export function cleanupStaleRuns(): void {
   for (const task of allStale) {
     logger.warn('Scheduler: auto-recovering task', { taskId: task.id, title: task.title, reason: task.reason, kind: task.kind });
 
-    if (task.kind === 'stale_running') {
+    if (task.kind === 'unassigned') {
       // onTaskRunComplete fails the active run, advances run_count and computes nextRun; when the run record is
       // already terminal it bails, and the forceResetStuckRecurringTask call after it handles the row directly.
       onTaskRunComplete(task.id, 'failed', `Auto-failed: ${task.reason}`)

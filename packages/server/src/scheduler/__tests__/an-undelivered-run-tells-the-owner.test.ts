@@ -1,8 +1,8 @@
 // ════════════════════════════════════════════════════════════════════════════════
 // UX-REPAIR ROUND 4 T19 (D4) — A RUN THAT REACHED NOBODY IS NOT A NEUTRAL BADGE.
 //
-// 2026-08-10, the owner's box. A reminder occurrence sat `open` for thirty minutes and was
-// closed by `cleanupStaleRuns` with `'failed'` and the note *"Auto-failed: assigned agent idle
+// 2026-08-10, the owner's box. A reminder occurrence went quiet and was closed without delivering,
+// as `'failed'`, with the note *"Auto-failed: assigned agent idle
 // for 30+ minutes"*. That path walked straight past `settleOccurrence`'s deliverable gate
 // (which only ever looked at `complete`), the one-shot owner notice was skipped because the
 // claim had pre-advanced `next_run_at`, and the only place the failure was visible to the
@@ -16,8 +16,8 @@
 //   * the close SURFACES it in the PLATFORM's own voice — OR2's last rung, the same
 //     `recordFloorGhost` three-part record the in-turn floors use, never the agent's face.
 //
-// The safety net itself is untouched: same 30-minute rule, same trigger, same retry-next-cycle
-// promise. Only the word and the surface changed.
+// The safety net itself is untouched: a run closed without delivering still tells the owner, and the
+// schedule keeps its retry-next-cycle promise. Only the word and the surface changed.
 // ════════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -105,7 +105,7 @@ beforeEach(() => {
   mockDb.current.prepare("INSERT INTO agents (id, name, status) VALUES (?, 'Agent', 'idle')").run(AGENT);
 });
 
-describe('the 30-minute idle reaper stops closing an undelivered reminder in silence', () => {
+describe('an undelivered reminder closed without delivering is never closed in silence', () => {
   it('the owner is told, in the platform\'s own voice, that nothing was delivered', async () => {
     const taskId = seedReminder('reminder');
     const runId = seedRun(taskId);

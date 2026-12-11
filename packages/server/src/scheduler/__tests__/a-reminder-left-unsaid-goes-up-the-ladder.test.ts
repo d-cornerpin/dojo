@@ -1,5 +1,5 @@
-// A reminder whose turn says nothing, even after the required call, is closed undelivered by the stale-run sweep
-// and the owner gets the run-undelivered card exactly once.
+// A reminder whose turn says nothing stays open: no clock closes it. The stalled-work ladder gives its agent
+// one hint.
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
@@ -10,6 +10,7 @@ vi.mock('../../agent/model.js', async (orig) => ({
 }));
 const box = await import('./helpers/missed-runs-box.js');
 const { cleanupStaleRuns } = await import('../runner.js');
+const { runLadder } = await import('../../work/done/ladder.js');
 
 // The fake clock starts at the real minute: rows SQLite stamps itself carry its own clock, which must not run ahead.
 const T0 = Math.floor(Date.now() / 60_000) * 60_000;
@@ -28,10 +29,11 @@ beforeAll(() => {
 afterAll(() => box.closeBox());
 
 describe('a reminder left unsaid', () => {
-  it('gets the required call, then one run-undelivered card when the run is swept', async () => {
+  it('gets the required call, stays open through the sweep, and its agent gets one ladder hint', async () => {
     box.at(at(0));
     const made = await box.call('work_open', { kind: 'reminder', what: 'Take the bins out', when: at(5) });
     expect(made.isError, made.content).toBeFalsy();
+    const id = /task_id=([\w-]+)/.exec(made.content)![1]!;
     box.at(at(5.5));
     await box.checkScheduledTasks();
     const turnEnded = () => box.db().prepare('SELECT 1 FROM turns WHERE ended_at IS NOT NULL').get();
@@ -41,9 +43,10 @@ describe('a reminder left unsaid', () => {
 
     box.at(at(40));
     cleanupStaleRuns();
-    await vi.waitFor(() => expect(cards()).toBe(1));
-    cleanupStaleRuns();
-    await new Promise((r) => setTimeout(r, 50));
-    expect(cards()).toBe(1);
+    expect(cards()).toBe(0);
+    await runLadder(Date.parse(at(40)));
+    expect(box.db().prepare(
+      "SELECT COUNT(*) AS n FROM work_events WHERE work_id = ? AND kind = 'audit' AND json_extract(payload, '$.entry_kind') = 'ladder_hint'",
+    ).get(id)).toEqual({ n: 1 });
   });
 });

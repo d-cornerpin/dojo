@@ -67,7 +67,7 @@ export const REAPER_KINDS: readonly ReaperKind[] = [
   {
     id: 'orphaned-and-stale-runs',
     everyMs: 30_000,
-    // One kind for two functions: both close or recover a run whose actor died or went silent.
+    // One kind for two functions: both close or repair a run row out of step with itself.
     wakes: false,
     run: async () => {
       const { cleanupOrphanedRuns, cleanupStaleRuns } = await import('../scheduler/runner.js');
