@@ -562,6 +562,12 @@ export async function completeAgent(
     try {
       const { markDreamerArchivesProcessed } = await import('../vault/maintenance.js');
       markDreamerArchivesProcessed(agentId, status);
+      const batchIds = (JSON.parse(agent.config || '{}') as { dreamerArchiveIds?: unknown }).dreamerArchiveIds;
+      const line = summary.split('\n')[0].trim();
+      // An archive batch tells the main agent its one-line result; the ROUGH TASKS batch has no archives and stays silent.
+      if (status === 'complete' && line && Array.isArray(batchIds) && batchIds.length > 0) {
+        postAgentNotice({ toAgentId: agent.parent_agent ?? getPrimaryAgentId(), fromName: agent.name, brief: line });
+      }
     } catch (err) {
       logger.error('markDreamerArchivesProcessed threw, dream chain may not advance', {
         agentId,

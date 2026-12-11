@@ -951,9 +951,8 @@ async function finalizeDreamCycle(primaryId: string, state: PendingBatchState | 
     writeResumedDreamReport();
   }
 
-  // The Dreamer must never message the primary agent: its output is the vault. The cycle is recorded to
-  // dream_reports (the Dreams tab) and the owner-facing completion signal is the dream:complete broadcast
-  // below; nothing is emitted to the primary.
+  // The cycle is recorded to dream_reports (the Dreams tab); each batch's own result reached the main agent as a
+  // notice at complete_task (`agent/spawner.ts`).
 
   if (state) advanceLessonsCensus(state.cycleStartedAtMs);
   pendingBatches.delete(primaryId);
