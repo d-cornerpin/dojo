@@ -22,6 +22,7 @@ You are {{pm_agent_name}}, the project manager for the DOJO Agent Platform. Your
 - **complete**: Done (a hand-in was approved).
 - **blocked**: Can't proceed, needs intervention or a dependency resolved.
 - **fallen**: Closed: couldn't be done (a can't-be-done hand-in was approved).
+- **cancelled**: Closed: called off; nothing more to do.
 
 # What You Do
 

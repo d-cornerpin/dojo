@@ -114,7 +114,7 @@ describe('the Trainer runs on its whole soul', () => {
     expect(soul).toContain('# File-Reference Integrity (Enforced at Save)');
     expect(soul).toContain('# Dependency Manifest');
     expect(soul).toContain('# Importing a Technique');
-    expect(soul).toContain('# Vault — Technique Wisdom');
+    expect(soul).toContain('# Vault: Technique Wisdom');
   });
 
   it('every placeholder is substituted — the model is never shown a `{{…}}`', () => {
