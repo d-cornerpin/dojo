@@ -14,7 +14,7 @@ const logger = createLogger('outbound-ledger');
 
 // Calendar writes are receipted but are not sends to a person: both receipt-lane readers exclude them, or a
 // calendar row would render as `agent -> unknown` and could ground a delivery-denial correction.
-const NON_SEND_RECEIPT_TOOLS = ['calendar_create', 'calendar_update'] as const;
+const NON_SEND_RECEIPT_TOOLS = ['calendar_create', 'calendar_update', 'calendar_create_ms'] as const;
 
 export interface OutboundDelivery {
   tool: string;

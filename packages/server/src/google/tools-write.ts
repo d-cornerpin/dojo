@@ -1480,7 +1480,8 @@ export async function executeGoogleWriteTool(
         writeToolReceipt({ agentId, tool: 'calendar_create', tier: 1, verified: false, basis: 'http-status', detail: { anomaly: 'calendar create 2xx but no event id', calendarId } });
         return `Error: the Calendar API accepted the request but returned no event id, so the event "${resolvedTitle}" could not be verified as created. It may still exist: check the calendar FIRST, and re-create only if it is not there.`;
       }
-      writeToolReceipt({ agentId, tool: 'calendar_create', tier: 1, verified: true, basis: 'provider-id', providerId: data.id, detail: { calendarId, htmlLink: data.htmlLink ?? null } });
+      const guests = invitesGuests(args) ? (args.attendees as string[]).join(', ') : null;   // who the invitation was emailed to
+      writeToolReceipt({ agentId, tool: 'calendar_create', tier: 1, verified: true, basis: 'provider-id', providerId: data.id, recipient: guests, detail: { calendarId, htmlLink: data.htmlLink ?? null, ...(guests ? { invited: true } : {}) } });
       return `Calendar event "${resolvedTitle}" created (ID: ${data.id})${data?.htmlLink ? `\nLink: ${data.htmlLink}` : ''}`;
     }
 
