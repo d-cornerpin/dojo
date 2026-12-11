@@ -47,6 +47,21 @@ export const EFFECT_FROM_ARGS = 'args.';
 export const EFFECT_FROM_FIXED = 'fixed:';
 export const EFFECT_FROM_DERIVED = 'derived:';
 
+/** The values an `args.<dotted>` source names: `[]` after a segment takes every element of that list, at any depth. */
+export function argValues(args: Record<string, unknown>, from: string): unknown[] {
+  if (!from.startsWith(EFFECT_FROM_ARGS)) return [];
+  let cursor: unknown[] = [args];
+  for (const seg of from.slice(EFFECT_FROM_ARGS.length).split('.')) {
+    const many = seg.endsWith('[]');
+    const key = many ? seg.slice(0, -2) : seg;
+    cursor = cursor.flatMap((c) => {
+      const v = c !== null && typeof c === 'object' ? (c as Record<string, unknown>)[key] : undefined;
+      return many ? (Array.isArray(v) ? v : []) : [v];
+    });
+  }
+  return cursor;
+}
+
 export interface ToolFieldDeclaration {
   /** This argument carries credential material; never store, index or broadcast its value. */
   secret?: true;

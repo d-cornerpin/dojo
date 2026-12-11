@@ -16,7 +16,7 @@ import {
   grantFor, type Verdict,
 } from '../brokers/index.js';
 import { deny } from '../brokers/types.js';
-import { EFFECT_FROM_ARGS, EFFECT_FROM_FIXED, type EffectKind } from './types.js';
+import { EFFECT_FROM_ARGS, EFFECT_FROM_FIXED, argValues, type EffectKind } from './types.js';
 import {
   mayUseChannel, holdsCredentialGrant,
   toolCategoryGranted, toolCategoryLabels,
@@ -78,15 +78,6 @@ function declaredFrom(name: string, kind: EffectKind): string | null {
   return effect?.from ?? null;
 }
 
-function readArgPath(args: Record<string, unknown>, dotted: string): unknown {
-  let cursor: unknown = args;
-  for (const segment of dotted.split('.')) {
-    if (cursor === null || typeof cursor !== 'object') return undefined;
-    cursor = (cursor as Record<string, unknown>)[segment];
-  }
-  return cursor;
-}
-
 export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<GateOutcome> {
   const { agentId, name, args } = ctx;
 
@@ -108,7 +99,7 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
     case 'shell': {
       const from = declaredFrom(name, gate.kind);
       if (!from || !from.startsWith(EFFECT_FROM_ARGS)) return skip(gate);
-      const raw = readArgPath(args, from.slice(EFFECT_FROM_ARGS.length));
+      const [raw] = argValues(args, from);
       if (raw === undefined || raw === null) return skip(gate);
       const verdict = authorizeExecShapedCall(grantFor(agentId), gate.kind, raw, resolveProcessCwd(args.cwd).cwd);
       return {
@@ -124,7 +115,7 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
     case 'applescript': {
       const from = declaredFrom(name, 'applescript');
       if (!from || !from.startsWith(EFFECT_FROM_ARGS)) return skip(gate);
-      const raw = readArgPath(args, from.slice(EFFECT_FROM_ARGS.length));
+      const [raw] = argValues(args, from);
       const resolved = resolveCommandArg(raw);
       if (!resolved.ok) {
         if (resolved.code === 'not_present') return skip(gate);
@@ -156,7 +147,7 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
         };
       }
       if (!from.startsWith(EFFECT_FROM_ARGS)) return skip(gate);
-      const raw = readArgPath(args, from.slice(EFFECT_FROM_ARGS.length));
+      const [raw] = argValues(args, from);
       const resolved = resolveUrlArg(raw);
       if (!resolved.ok) {
         if (resolved.code === 'not_present') return skip(gate);
