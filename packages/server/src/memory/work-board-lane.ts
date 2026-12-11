@@ -9,6 +9,7 @@ import { attemptLedgerFrom, attemptLedgerWorstCaseTokens } from './attempt-ledge
 import { getDb } from '../db/connection.js';
 import { taskScope, stampColumns } from '../work/tracker-view.js';
 import { renderTaskStamps, renderStepFacts, type TaskStampFields } from '../tracker/task-stamps.js';
+import { listTaskLog } from '../tracker/task-log.js';
 import { estimateTokens, estimateTokensFromChars, CHARS_PER_TOKEN } from './budget.js';
 import { laneLimit, renderTokens, POST_BUDGET_LANES } from './lanes.js';
 import { recordedInstant } from './message-stamp.js';
@@ -31,6 +32,7 @@ export interface BoardTask {
   notes: string | null;
   status?: string;
   hold?: 'paused' | 'blocked' | null;
+  holdReason?: string | null;
   createdAt?: string;
 }
 
@@ -64,6 +66,7 @@ interface TaskView {
   inView?: boolean;
   measure?: MeasureFacts | null;
   planLine?: string | null;
+  lastNote?: string | null;   // a held task's reason, else the newest note of its history; the notes field is the fallback
 }
 
 type WaitingBy = 'blocked' | 'engine' | 'owner' | 'other' | 'later';
@@ -127,10 +130,8 @@ function taskLine(v: TaskView, req: string, edited: string, caps: TermCaps): str
   if (v.measure && !v.waiting) line += `\n  ${formatMeasureLine(v.measure, caps.title)}`;
   if (v.planLine && !v.waiting) line += `\n  ${v.planLine.length > caps.note ? `${v.planLine.slice(0, caps.note)}...` : v.planLine}`;   // the plan's words, cut at the note width only when the room is short
   line += v.waiting ? pointerLine(v.origin, caps) : req + newerLine(v) + edited;
-  if (t.notes) {
-    const lastNote = t.notes.split('\n').filter(Boolean).pop();
-    if (lastNote) line += `\n  Last note: ${lastNote.slice(0, caps.note)}`;
-  }
+  const lastNote = (v.lastNote ?? t.notes)?.split('\n').filter(Boolean).pop();
+  if (lastNote) line += `\n  Last note: ${lastNote.slice(0, caps.note)}`;
   return line;
 }
 
@@ -429,7 +430,9 @@ function activeTasksFrom(tasks: BoardTask[], roomTokens: number, inView: (o: Tas
       try { measure = isWaiting ? null : readMeasureFacts(t.id); } catch { /* progress is best-effort, like the stamps */ }
       let planLine: string | null = null;
       try { planLine = isWaiting ? null : planStepLineOf(t.id); } catch { /* the plan line is best-effort, like the stamps */ }
-      return { t, stamp, steps, origin, waiting, edited, newer, laters, inView: !isWaiting && inView(origin), measure, planLine };
+      let lastNote = t.holdReason ?? null;   // a held task's last note is why it is held
+      try { lastNote ??= listTaskLog(t.id, { limit: 1, kinds: ['observation'] })[0]?.note ?? null; } catch { /* the history is best-effort, like the stamps */ }
+      return { t, stamp, steps, origin, waiting, edited, newer, laters, inView: !isWaiting && inView(origin), measure, planLine, lastNote };
     };
     const seen: TaskView[] = [];
     const viewAt = (i: number): TaskView => (seen[i] ??= read(tasks[i]));
