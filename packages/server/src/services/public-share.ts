@@ -8,8 +8,6 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { createLogger } from '../logger.js';
 import { getTunnelStatus } from './tunnel.js';
-import { isSensitivePath } from '../agent/path-guards.js';
-import { denyRuleFor } from '../agent/brokers/deny.js';
 import { homeDir } from '../home.js';
 import { canvasMayRead } from './canvas-html.js';
 
@@ -42,9 +40,9 @@ function copyDirRecursive(src: string, dest: string): void {
   for (const entry of entries) {
     const srcPath = path.join(src, entry.name);
     const destPath = path.join(dest, entry.name);
-    // A directory share must not sweep in a secret or the Dojo's own database as a passenger: the tool-level gate
-    // only sees the named directory. The viewer 'main' asks only the rows that hide a file from every agent.
-    if (isSensitivePath(srcPath) || denyRuleFor(srcPath, 'global_read', 'main')) {
+    // Each file that leaves is asked the share check where it really points (the gate saw only the folder's name),
+    // and the publish folder is never copied into itself.
+    if (!canvasMayRead(srcPath) || (entry.isDirectory() && fs.realpathSync(srcPath) === fs.realpathSync(OUT_DIR))) {
       logger.warn('Public share: skipped a hidden file inside the shared directory', { file: entry.name });
       continue;
     }
@@ -266,8 +264,8 @@ export function createPublicShare(input: CreatePublicShareInput): PublicShareRes
   }
   // Layered on purpose: the share_publicly tool gates the agent's request, and this second check belongs to
   // the FUNCTION, so no future caller (route, job) can publish a secret by not knowing about the tool-level gate.
-  if (isSensitivePath(src)) {
-    throw new Error(`${src} is on the sensitive-files block list and can never be published to a public URL`);
+  if (!canvasMayRead(src)) {
+    throw new Error(`${src} is a secret file or the Dojo's database and can never be published to a public URL`);
   }
 
   fs.mkdirSync(OUT_DIR, { recursive: true });
