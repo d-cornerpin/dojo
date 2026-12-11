@@ -8,7 +8,7 @@ export interface OobeSoulFields {
   readonly rules?: string;
 }
 
-// Keys match the style radios in `dashboard/src/pages/Setup.tsx`; an unknown value falls back to `balanced`.
+// Keys match the style radios in `dashboard/src/pages/Setup.tsx`.
 export const OOBE_STYLE_GUIDES: Readonly<Record<string, string>> = {
   casual:
     '- Be casual and relaxed. Use contractions, humor when appropriate.\n- Keep things light but stay helpful.',
@@ -18,15 +18,21 @@ export const OOBE_STYLE_GUIDES: Readonly<Record<string, string>> = {
     '- Be professional and precise.\n- Use clear, structured language. Avoid slang.',
 };
 
+// A guide an earlier version shipped: a restyle strips it like a current one. A reworded guide's old text joins it.
+export const PAST_STYLE_GUIDES: readonly string[] = [
+  '- Be direct and concise. Skip filler.\n- Match the user\'s energy — casual is fine, don\'t be overly formal.',
+];
+const KNOWN_GUIDES = [...Object.values(OOBE_STYLE_GUIDES), ...PAST_STYLE_GUIDES];
 // The shipped soul heading: a rename in `templates.ts` silently no-ops the insertion (the test checks it).
-const RULES_HEADING = '\n## Rules\n';
+export const RULES_HEADING = '\n## Rules\n';
 
+// Every known guide is stripped; the asked one, else the one the soul held, else balanced, goes before Rules.
 export function composePrimarySoul(fields: OobeSoulFields, base: string = DEFAULT_SOUL_MD): string {
-  const asked = fields.communicationStyle ?? '';
-  const style = (Object.hasOwn(OOBE_STYLE_GUIDES, asked) ? OOBE_STYLE_GUIDES[asked] : undefined) ?? OOBE_STYLE_GUIDES.balanced;
-  const extraRules = (fields.rules ?? '').trim();
-
   if (!base.includes(RULES_HEADING)) return base;
-  const soul = base.replace(RULES_HEADING, () => `${style}\n${RULES_HEADING}`);
-  return extraRules ? `${soul.trimEnd()}\n${extraRules}\n` : soul;
+  const asked = fields.communicationStyle ?? '';
+  const held = KNOWN_GUIDES.find((g) => base.includes(`${g}\n`));
+  const style = (Object.hasOwn(OOBE_STYLE_GUIDES, asked) ? OOBE_STYLE_GUIDES[asked] : held) ?? OOBE_STYLE_GUIDES.balanced;
+  const soul = KNOWN_GUIDES.reduce((s, g) => s.split(`${g}\n`).join(''), base).replace(RULES_HEADING, () => `${style}\n${RULES_HEADING}`);
+  const extraRules = (fields.rules ?? '').trim();
+  return extraRules && !soul.includes(extraRules) ? `${soul.trimEnd()}\n${extraRules}\n` : soul;
 }

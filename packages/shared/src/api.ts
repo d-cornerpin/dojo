@@ -69,7 +69,7 @@ export interface IdentityFileResponse {
 
 export interface GenerateIdentityRequest {
   agentName: string;
-  communicationStyle: string;
+  communicationStyle?: string;
   rules: string;
   userName: string;
   userRole: string;
@@ -80,8 +80,8 @@ export interface GenerateIdentityRequest {
 
 export interface GenerateIdentityResponse {
   soul: string;
-  /** File the previous soul was copied to before a re-style, or null. */
-  soulBackup?: string | null;
+  /** True when a restyle changed nothing because the soul has no "## Rules" heading. */
+  soulHasNoRules?: boolean;
   user: string;
   tools: string;
 }

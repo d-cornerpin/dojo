@@ -2215,10 +2215,9 @@ configRouter.post('/identity/generate', async (c) => {
   // The OOBE substitutes into the shipped defaults and composes nothing: both composers live beside the
   // text they seed from (`prompt/oobe-soul.ts`, `prompt/user-profile.ts`) and the writes go through the
   // one soul door and the one profile door.
-  const { communicationStyle = 'balanced', rules = '', userName = '', userRole = '', userPreferences = '' } = body;
+  const { communicationStyle, rules = '', userName = '', userRole = '', userPreferences = '' } = body;
 
-  // Past first run an edited soul is kept unless the owner changed style/rules (then backed up).
-  const { soul, backup: soulBackup } = writeOobeSoul({ communicationStyle, rules }, isPastFirstRun(), body.restyle === true);
+  const { soul, noRules } = writeOobeSoul({ communicationStyle, rules }, isPastFirstRun(), body.restyle === true);
 
   // Only while no human has written in it: a guard of "absent, or under 20 characters" cannot tell the
   // engine's own ~600-byte seed from an owner's profile.
@@ -2230,7 +2229,7 @@ configRouter.post('/identity/generate', async (c) => {
   const user = readUserProfile();
 
   logger.info('Identity files generated', { style: communicationStyle, namedOwner: !!String(userName).trim() });
-  return c.json({ ok: true, data: { soul, user, soulBackup } });
+  return c.json({ ok: true, data: { soul, user, soulHasNoRules: noRules } });
 });
 
 

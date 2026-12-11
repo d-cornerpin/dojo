@@ -655,7 +655,8 @@ export const PrimaryAgentStep = ({ onReady }: { onReady?: (ready: boolean) => vo
   const [personality, setPersonality] = useState('');
   const [saved, setSaved] = useState(false);
   const [restyled, setRestyled] = useState(false);
-  const [backup, setBackup] = useState<string | null>(null), [error, setError] = useState<string | null>(null);
+  const [styleChosen, setStyleChosen] = useState(false);
+  const [noRules, setNoRules] = useState(false), [error, setError] = useState<string | null>(null);
 
   const [loadFailed, setLoadFailed] = useState(false);
   const [loadTry, setLoadTry] = useState(0);
@@ -717,7 +718,7 @@ export const PrimaryAgentStep = ({ onReady }: { onReady?: (ready: boolean) => vo
     const userName = userNameResult.ok ? userNameResult.data.value ?? '' : '';
     const identityResult = await api.generateIdentity({
       agentName: agentName.trim(),
-      communicationStyle: style,
+      communicationStyle: styleChosen ? style : undefined,
       rules: personality.trim(),
       userName,
       userRole: '',
@@ -726,7 +727,7 @@ export const PrimaryAgentStep = ({ onReady }: { onReady?: (ready: boolean) => vo
     });
     if (!identityResult.ok) { setError(`Agent created, but its identity files could not be written: ${identityResult.error ?? 'unknown error'}`); return; }
 
-    setBackup(identityResult.data?.soulBackup ?? null);
+    setNoRules(identityResult.data?.soulHasNoRules === true);
     setSaved(true);
   };
 
@@ -767,7 +768,7 @@ export const PrimaryAgentStep = ({ onReady }: { onReady?: (ready: boolean) => vo
         <div className="flex gap-4">
           {['casual', 'balanced', 'formal'].map((s) => (
             <label key={s} className="flex items-center gap-2 cursor-pointer">
-              <input type="radio" name="style" value={s} checked={style === s} onChange={() => { setStyle(s); setRestyled(true); setSaved(false); }}
+              <input type="radio" name="style" value={s} checked={style === s} onChange={() => { setStyle(s); setStyleChosen(true); setRestyled(true); setSaved(false); }}
                 className="w-4 h-4 text-cp-amber bg-ui/[0.08] text-ui/25 focus:ring-cp-amber" />
               <span className="text-sm text-ui/70 capitalize">{s}</span>
             </label>
@@ -791,7 +792,7 @@ export const PrimaryAgentStep = ({ onReady }: { onReady?: (ready: boolean) => vo
       {error && <div className="px-3 py-2 rounded-lg bg-cp-coral/10 border border-cp-coral/20 text-cp-coral text-sm">{error}</div>}
       {saved && (
         <div className="px-3 py-2 rounded-lg glass-badge-teal border border-cp-teal/20 text-sm">
-          {agentName} is configured!{backup && ` Your previous SOUL.md was saved as ${backup} in your prompts folder.`}
+          {agentName} is configured!{noRules && " Your agent's personality has no Rules section, so its style and rules were not changed."}
         </div>
       )}
 

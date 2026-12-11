@@ -57,15 +57,18 @@ describe('PrimaryAgentStep', () => {
 });
 
 describe('PrimaryAgentStep re-run soul', () => {
-  it('says where the previous SOUL.md went, and sends restyle only after the owner changed the style', async () => {
+  it('says when the soul has no Rules section, and sends the style and restyle only after the owner chose a style', async () => {
     state.provision = { ok: true, data: { id: 'zed', name: 'Scout', action: 'updated' } };
-    state.identity = { ok: true, data: { soulBackup: 'SOUL.md.2026.bak' } } as never;
+    state.identity = { ok: true, data: { soulHasNoRules: true } } as never;
     const api = await import('../lib/api');
+    const lastCall = () => (api.generateIdentity as unknown as { mock: { calls: Array<[{ restyle?: boolean; communicationStyle?: string }]> } }).mock.calls.at(-1)![0];
     await run();
-    await screen.findByText(/SOUL\.md\.2026\.bak/);
-    expect((api.generateIdentity as unknown as { mock: { calls: Array<[{ restyle?: boolean }]> } }).mock.calls.at(-1)![0].restyle).toBe(false);
+    await screen.findByText(/has no Rules section, so its style and rules were not changed/);
+    expect(lastCall().restyle).toBe(false);
+    expect(lastCall().communicationStyle).toBeUndefined();
     fireEvent.click(screen.getByLabelText(/formal/i));
     fireEvent.click(screen.getByRole('button', { name: /Configure Scout/ }));
-    await waitFor(() => expect((api.generateIdentity as unknown as { mock: { calls: Array<[{ restyle?: boolean }]> } }).mock.calls.at(-1)![0].restyle).toBe(true));
+    await waitFor(() => expect(lastCall().restyle).toBe(true));
+    expect(lastCall().communicationStyle).toBe('formal');
   });
 });
