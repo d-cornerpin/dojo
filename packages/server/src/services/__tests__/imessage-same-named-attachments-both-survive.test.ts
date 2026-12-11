@@ -9,7 +9,6 @@ import Database from 'better-sqlite3';
 vi.mock('../imessage-run.js', async (orig) => ({
   ...(await orig<typeof import('../imessage-run.js')>()),
   getImsgPath: () => null,
-  convertHeicToJpeg: vi.fn(),
 }));
 
 import { homeDir } from '../../home.js';

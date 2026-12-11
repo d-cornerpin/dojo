@@ -42,8 +42,3 @@ export function getImsgPath(): string | null {
 }
 /** A fresh install or repair is used at the next send, with no restart. */
 export function forgetImsgPath(): void { imsgPathCached = undefined; }
-
-export function convertHeicToJpeg(srcPath: string, destPath: string): void {
-  // HEIC to JPEG (vision models reject HEIC). Argument array, no shell: the file name comes from the sender's phone.
-  execFileSync('/usr/bin/sips', ['-s', 'format', 'jpeg', srcPath, '--out', destPath], { stdio: 'pipe', timeout: 30_000 });
-}

@@ -28,7 +28,7 @@ export interface RectificationResult {
 export type Rectifier = (att: AttachmentInput) => RectificationResult | null;
 
 
-// Prep failure returns null so raw bytes go through; recovery.ts handles the rejection.
+// A picture that cannot be prepared is dropped, and the turn gets the "could not be processed" note.
 function imageDownscaleRectifier(att: AttachmentInput): RectificationResult | null {
   if (att.category !== 'image') return null;
   const prepared: PreparedImage | null = prepareImageForModel(att.path, att.mimeType);

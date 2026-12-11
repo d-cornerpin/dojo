@@ -2,7 +2,7 @@
 // and one rejected request injures the agent; past 1568 px on the long side Anthropic
 // resizes server-side anyway, so a big photo costs vision tokens for nothing.
 // Probe with `sips -g`, resize only when a bound is overshot, cache the variant beside the
-// original, fall back to raw bytes where `sips` is missing.
+// original; a known type falls back to raw bytes where `sips` is missing, an unknown type is never sent raw.
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -41,6 +41,14 @@ export interface PreparedImage {
   finalSize: number;
 }
 
+/** A phone photo (HEIC or HEIF), by its type or, because some browsers send it with no type, by its name. */
+export function isHeic(mimeType: string, filename: string): boolean { return /^image\/hei[cf]$/i.test(mimeType) || /\.hei[cf]$/i.test(filename); }
+
+/** HEIC to JPEG (vision models reject HEIC). Argument array, no shell: the file name comes from outside. */
+export function convertHeicToJpeg(srcPath: string, destPath: string): void {
+  execFileSync('/usr/bin/sips', ['-s', 'format', 'jpeg', srcPath, '--out', destPath], { stdio: 'pipe', timeout: 30_000 });
+}
+
 /** Read an image and return a model-safe variant under the 5 MB base64 cap; null if the
  *  file can't be read or sips fails irrecoverably. The resized variant is cached as
  *  `<filePath>.modelsafe.jpg`; the cache goes stale when the source's mtime passes it. */
@@ -67,7 +75,7 @@ export function prepareImageForModel(
   const needsResizeForBytes = originalSize > SAFE_RAW_BYTES;
   const needsResizeForDims = longSidePx !== null && longSidePx > VISION_LONG_SIDE;
 
-  if (!needsResizeForBytes && !needsResizeForDims) {
+  if (declaredType && !needsResizeForBytes && !needsResizeForDims) {
     let data: Buffer;
     try { data = fs.readFileSync(filePath); }
     catch { return null; }
@@ -140,6 +148,7 @@ export function prepareImageForModel(
   logger.warn('image-prep: could not resize image under budget — returning raw bytes', {
     filePath, originalSize,
   });
+  if (!declaredType) return null;   // raw bytes of an unknown type are never sent under a false label
   let raw: Buffer;
   try { raw = fs.readFileSync(filePath); }
   catch { return null; }
@@ -200,15 +209,13 @@ function runSips(src: string, dest: string, longSide: number, quality: number): 
   }
 }
 
-function normalizeMediaType(mt: string): ModelSafeMediaType {
+function normalizeMediaType(mt: string): ModelSafeMediaType | null {
   const lower = mt.toLowerCase();
   if (lower === 'image/jpg' || lower === 'image/jpeg') return 'image/jpeg';
   if (lower === 'image/png') return 'image/png';
   if (lower === 'image/gif') return 'image/gif';
   if (lower === 'image/webp') return 'image/webp';
-  // HEIC etc.: declare as JPEG, the bridge already converts those on the way in
-  // (imessage-bridge.fetchImessageAttachments).
-  return 'image/jpeg';
+  return null;
 }
 
 /** Format byte sizes for user-visible resize notes (e.g. "8.2 MB" / "780 KB"). */

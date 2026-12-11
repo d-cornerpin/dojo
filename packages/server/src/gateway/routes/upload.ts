@@ -9,6 +9,7 @@ import { routeFailure } from './route-failure.js';
 import { homeDir } from '../../home.js';
 import { insideFolder } from '../../techniques/technique-folder.js';
 import { isSensitivePath } from '../../agent/path-guards.js';
+import { isHeic, convertHeicToJpeg } from '../../agent/image-prep.js';
 
 const logger = createLogger('upload');
 
@@ -61,6 +62,22 @@ function getFileCategory(mimeType: string, filename: string): UploadedFile['cate
   return 'unknown';
 }
 
+/** A file as stored for the chat: an iPhone photo becomes a JPEG beside it; anything else is kept as it came. */
+function storedUpload(filePath: string, filename: string, mimeType: string): Omit<UploadedFile, 'fileId'> {
+  if (isHeic(mimeType, filename)) {
+    const jpg = `${filePath.replace(/\.(heic|heif)$/i, '')}.jpg`;
+    try {
+      convertHeicToJpeg(filePath, jpg);
+      const size = fs.statSync(jpg).size;
+      fs.rmSync(filePath, { force: true });
+      return { path: jpg, filename: `${filename.replace(/\.(heic|heif)$/i, '')}.jpg`, mimeType: 'image/jpeg', category: 'image', size };
+    } catch (err) {
+      logger.warn('A phone photo could not be converted; it is kept as it came', { filePath, error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+  return { path: filePath, filename, mimeType, category: getFileCategory(mimeType, filename), size: fs.statSync(filePath).size };
+}
+
 const uploadRouter = new Hono();
 
 // POST /upload/:agentId: upload files for a chat message
@@ -100,19 +117,10 @@ uploadRouter.post('/:agentId', async (c) => {
       const buffer = Buffer.from(await file.arrayBuffer());
       await fs.promises.writeFile(filePath, buffer);
 
-      const mimeType = file.type || 'application/octet-stream';
-      const category = getFileCategory(mimeType, file.name);
+      const stored = storedUpload(filePath, file.name, file.type || 'application/octet-stream');
+      uploaded.push({ fileId, ...stored });
 
-      uploaded.push({
-        fileId,
-        filename: file.name,
-        mimeType,
-        size: file.size,
-        path: filePath,
-        category,
-      });
-
-      logger.info('File uploaded', { agentId, fileId, filename: file.name, size: file.size, category });
+      logger.info('File uploaded', { agentId, fileId, filename: file.name, size: stored.size, category: stored.category });
     }
 
     return c.json({ ok: true, data: uploaded });
@@ -272,18 +280,10 @@ uploadRouter.post('/finish/:agentId/:uploadId', async (c) => {
 
   chunkSessions.delete(uploadId);
 
-  const category = getFileCategory(session.mimeType, session.filename);
-  const uploaded: UploadedFile = {
-    fileId: uuidv4(),
-    filename: session.filename,
-    mimeType: session.mimeType,
-    size: session.declaredSize,
-    path: finalPath,
-    category,
-  };
+  const uploaded: UploadedFile = { fileId: uuidv4(), ...storedUpload(finalPath, session.filename, session.mimeType) };
 
   logger.info('Chunked upload finished', {
-    uploadId, agentId, filename: session.filename, size: session.declaredSize, category,
+    uploadId, agentId, filename: session.filename, size: uploaded.size, category: uploaded.category,
   });
   return c.json({ ok: true, data: uploaded });
 });

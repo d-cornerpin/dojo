@@ -5,6 +5,7 @@
 // JPEG of noise inside a test is more apparatus than the boundary deserves.
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -46,11 +47,16 @@ describe('prepareImageForModel', () => {
     expect(result!.mediaType).toBe('image/jpeg');
   });
 
-  it('declares HEIC as JPEG (the bridge converts on the way in)', () => {
-    const p = path.join(tmpDir, 'photo.heic');
-    fs.writeFileSync(p, TINY_PNG);
-    const result = prepareImageForModel(p, 'image/heic');
+  it('a picture of a type the models do not take is converted, never relabelled', () => {
+    const png = path.join(tmpDir, 'tiny.png');
+    fs.writeFileSync(png, TINY_PNG);
+    const tiff = path.join(tmpDir, 'small.tiff');
+    execFileSync('/usr/bin/sips', ['-s', 'format', 'tiff', png, '--out', tiff], { stdio: 'pipe' });
+    const result = prepareImageForModel(tiff, 'image/tiff');
+    expect(result).not.toBeNull();
     expect(result!.mediaType).toBe('image/jpeg');
+    expect(result!.data[0]).toBe(0xff);
+    expect(result!.data[1]).toBe(0xd8);
   });
 
   it('returns null when the source file does not exist', () => {

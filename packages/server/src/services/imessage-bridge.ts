@@ -24,7 +24,8 @@ import { appleMessageDateToUnixMs } from './imessage-date.js';
 import { sanitizeForIMessage } from './imessage-sanitize.js';
 import { recordAtDoor, withOutboundAsync, withOutboundAsyncIfAbsent, PLATFORM_SENDER, recordedId } from '../agent/v2/outbound.js';
 import { toldWords } from '../healer/owner-notices.js';
-import { runMessagesProgram, wasCutByTheStop, wasNeverStarted, getImsgPath, IMSG_CANDIDATE_PATHS, convertHeicToJpeg } from './imessage-run.js';
+import { runMessagesProgram, wasCutByTheStop, wasNeverStarted, getImsgPath, IMSG_CANDIDATE_PATHS } from './imessage-run.js';
+import { convertHeicToJpeg, isHeic } from '../agent/image-prep.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { inboundIMessageText, strangerTextNotice } from '../tools/inbound-fences.js';
 import { homeDir } from '../home.js';
@@ -55,7 +56,6 @@ interface UploadedFile {
 
 const DOJO_UPLOAD_DIR = path.join(homeDir(), '.dojo', 'uploads');
 const IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
-const HEIC_MIMES = new Set(['image/heic', 'image/heif']);
 const PDF_MIMES = new Set(['application/pdf']);
 const AUDIO_EXTENSIONS = new Set(['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.opus', '.flac', '.webm', '.caf', '.amr']);
 const VIDEO_EXTENSIONS = new Set(['.mp4', '.mov', '.mkv', '.avi', '.3gp']);
@@ -197,7 +197,7 @@ export function fetchImessageAttachments(
         continue;
       }
 
-      if (HEIC_MIMES.has(mimeType)) {
+      if (isHeic(mimeType, displayName)) {
         // Vision models reject HEIC: convert to JPEG via macOS's `sips`.
         const jpegBase = safeFilenamePart(displayName).replace(/\.(heic|heif)$/i, '.jpg');
         const jpegName = `imessage_${timestamp}_${row.ROWID}_${jpegBase}`;

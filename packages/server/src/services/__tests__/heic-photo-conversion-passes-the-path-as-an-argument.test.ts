@@ -10,7 +10,7 @@ vi.mock('node:child_process', async (orig) => ({
   execSync: execMock,
 }));
 
-const { convertHeicToJpeg } = await import('../imessage-run.js');
+const { convertHeicToJpeg } = await import('../../agent/image-prep.js');
 
 describe('HEIC photo conversion', () => {
   beforeEach(() => {
