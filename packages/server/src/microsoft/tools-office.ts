@@ -935,12 +935,12 @@ export const officeToolDefinitions: ToolDefinition[] = [
     effects: [
       { kind: 'fs_write', from: 'derived:the calling agent uploads directory', scope: { at: 'tree', template: '~/.dojo/uploads/<agentId>' } },
       { kind: 'fs_read', from: 'args.slides[].image_path', leaves: true },
-      { kind: 'fs_read', from: 'args.slides[].elements[].path' },
+      { kind: 'fs_read', from: 'args.slides[].elements[].path', leaves: true },
     ],
     nonEffects: {
       filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares (the OneDrive branch writes no file at all). Resolved as a path it would name a file in the server working directory that this tool never touches — the false resolution RULING P5-R15 ADDENDUM 2 named',
-      'slides[].image_url': 'handed to the deck builder as a remote image reference recorded in the generated file; this call does not fetch it',
-      'slides[].elements[].url': 'handed to the deck builder as a remote image reference recorded in the generated file; this call does not fetch it',
+      'slides[].image_url': 'an http or https address the deck builder fetches and embeds; any other value is refused before the deck is built',
+      'slides[].elements[].url': 'an http or https address the deck builder fetches and embeds; any other value is refused before the deck is built',
     },
     input_schema: {
       type: 'object',
@@ -2226,8 +2226,7 @@ function renderPptxElement(PptxGenJS: any, s: any, el: PptxElement, theme: Resol
     }
     case 'image': {
       const opts: Record<string, unknown> = { x: el.x, y: el.y, w: el.w, h: el.h };
-      if (el.path) opts.path = el.path;
-      else if (el.url) opts.path = el.url;
+      if (el.path || el.url) Object.assign(opts, pptxPicture(el.path, el.url));
       else if (el.data) opts.data = `data:image/png;base64,${el.data}`;
       if (el.alt) opts.altText = el.alt;
       if (el.sizing === 'contain') opts.sizing = { type: 'contain', w: el.w, h: el.h };
@@ -2395,7 +2394,7 @@ function placeLayoutContent(PptxGenJS: any, s: any, slide: PptxSlide, theme: Res
       }
       if (slide.image_path || slide.image_url) {
         s.addImage({
-          path: slide.image_path ?? slide.image_url,
+          ...pptxPicture(slide.image_path, slide.image_url),
           x: 1, y: 1.2, w: slideW - 2, h: 4.5,
           sizing: { type: 'contain', w: slideW - 2, h: 4.5 },
         });
@@ -2411,10 +2410,20 @@ function placeLayoutContent(PptxGenJS: any, s: any, slide: PptxSlide, theme: Res
   }
 }
 
+/** A picture for the deck: a file on this Mac is read through the call's file capability and handed over as bytes,
+ *  so a file the gate did not grant is never embedded; a web address is passed as is. */
+function pptxPicture(file?: string, url?: string): { data: string } | { path: string } {
+  if (!file) return { path: url ?? '' };
+  const ext = path.extname(file).slice(1).toLowerCase() || 'png';
+  return { data: `image/${ext === 'svg' ? 'svg+xml' : ext};base64,${effectFs.readFileSync(file).toString('base64')}` };
+}
+
 async function generatePptxBuffer(
   slides: PptxSlide[],
   options: PptxOptions = {},
 ): Promise<Buffer> {
+  const notWeb = slides.flatMap((s) => [s.image_url, ...(s.elements ?? []).map((e) => (e.type === 'image' ? e.url : undefined))]).find((u) => u && !/^https?:\/\//i.test(u));
+  if (notWeb) throw new Error(`${notWeb} is not a web address (http:// or https://); pass a file on this Mac as path or image_path instead.`);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const pptxMod: any = await (Function('return import("pptxgenjs")')());
   // pptxgenjs ships as a CJS module with a default export class. The
