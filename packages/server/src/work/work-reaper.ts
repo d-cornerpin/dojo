@@ -31,6 +31,8 @@ export interface ReaperKind {
   readonly everyMs: number;
   /** True if running this kind can queue a WAKEUP. Those obey the storm law. */
   readonly wakes: boolean;
+  /** Started and not awaited: a kind that can wait on the network never holds up the others. */
+  readonly kicked?: true;
   readonly run: () => Promise<void>;
 }
 
@@ -108,6 +110,7 @@ export const REAPER_KINDS: readonly ReaperKind[] = [
     id: 'steered-run-delivery-close',
     everyMs: 30_000,
     wakes: false,
+    kicked: true,
     run: async () => {
       const { closeRunsThatDelivered } = await import('../scheduler/runner.js');
       await closeRunsThatDelivered();
@@ -236,17 +239,25 @@ export interface ReaperTickReport {
 
 let tickCount = 0;
 let reaperTimer: ReturnType<typeof setInterval> | null = null;
+const kickedBusy = new Set<string>();   // kicked kinds still running: skipped until they end
 
 /**
- * One pass of the reaper, exported so the boot path and tests can drive it. Sequential on purpose: the
- * sweeps write to the same database and two of them relay messages.
+ * One pass of the reaper, exported so the boot path and tests can drive it. Sequential on purpose (the
+ * sweeps write to the same database and two of them relay messages), except a kicked kind.
  */
 export async function runReaperTick(): Promise<ReaperTickReport> {
   const report: ReaperTickReport = { ran: [], skipped: [], failed: [] };
   const tick = tickCount++;
   for (const kind of REAPER_KINDS) {
     const every = Math.max(1, Math.round(kind.everyMs / REAPER_BASE_TICK_MS));
-    if (tick % every !== 0) { report.skipped.push(kind.id); continue; }
+    if (tick % every !== 0 || kickedBusy.has(kind.id)) { report.skipped.push(kind.id); continue; }
+    if (kind.kicked) {
+      kickedBusy.add(kind.id);
+      void kind.run().catch((err: unknown) => logger.warn('reaper kind failed (non-fatal)', { kind: kind.id, error: err instanceof Error ? err.message : String(err) }))
+        .finally(() => kickedBusy.delete(kind.id));
+      report.ran.push(kind.id);
+      continue;
+    }
     try {
       await kind.run();
       report.ran.push(kind.id);
