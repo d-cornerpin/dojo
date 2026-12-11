@@ -523,7 +523,7 @@ export async function executeFilePatch(
   if (dryRun) {
     const beforeBytes = Buffer.byteLength(original, 'utf-8');
     const afterBytes = Buffer.byteLength(working, 'utf-8');
-    auditLog(agentId, 'file_patch', filePath, 'success', `dry_run: ${counts.reduce((a, b) => a + b, 0)} total replacements`);
+    auditLog(agentId, 'file_patch_dry_run', filePath, 'success', `dry_run: ${counts.reduce((a, b) => a + b, 0)} total replacements`);
     return (
       `[Dry run, no changes written.]\n` +
       `${filePath} (${beforeBytes} → ${afterBytes} bytes)\n${summary}`
