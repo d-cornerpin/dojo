@@ -143,7 +143,7 @@ function rewriteHtmlWithInlinedAssets(htmlPath: string, shareDir: string): Asset
     // spellings, before anything reads it); unlike the canvas, a share may publish files outside the page folder.
     if (!canvasMayRead(path.resolve(absSource))) {
       logger.warn('Public share: skipped a sensitive asset named by the shared page', { ref });
-      warnings.push(`Skipped asset on the sensitive-files block list: ${ref}`);
+      warnings.push(`Skipped asset that may not leave the Mac: ${ref}`);
       skippedCount++;
       return null;
     }

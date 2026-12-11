@@ -3,6 +3,7 @@
 // fixed order (global deny, trainer write-deny, grant rows, squad fallback), and that
 // order is the guarantee: a later stage never re-opens what an earlier stage shut.
 
+import fs from 'node:fs';
 import path from 'node:path';
 import { isTrainerAgent, isHealerAgent, isPrimaryAgent } from '../../config/platform.js';
 import { dojoDir } from '../../home.js';
@@ -56,15 +57,14 @@ export function globalDeny(kind: FsKind, resource: ResolvedPath, viewer?: DenyVi
  *  agent (viewer 'main' leaves out rows binding only helpers), or any file directly in the data folder, by any name. */
 export function shareDeny(resource: ResolvedPath, toolName: string): Verdict | null {
   for (const candidate of resource.lexical === resource.real ? [resource.lexical] : [resource.lexical, resource.real]) {
-    const inDataFolder = foldPath(path.dirname(candidate)) === foldPath(dojoDir('data'));
+    const inDataFolder = foldPath(path.dirname(candidate)) === foldPath(dojoDir('data')) && !fs.statSync(candidate, { throwIfNoEntry: false })?.isDirectory();
     if (!inDataFolder && !isSensitivePath(candidate) && !denyRuleFor(candidate, 'global_read', 'main')) continue;
     return deny(
       'sensitive-share',
       'sensitive path block list',
       `[BLOCKED] ${toolName} refused: ${resource.lexical} is on the sensitive-files block list ` +
         `(secrets.yaml, .env files, SSH keys, cloud credentials, the Dojo's data files). The DOJO never publishes ` +
-        `secret files or reads them into the conversation. If you need a value from this file, ` +
-        `ask the person you are talking to, those values live in process memory only.`,
+        `secret files or reads them into the conversation. If you need something from this file, say so to the person you are talking to.`,
     );
   }
   return null;
