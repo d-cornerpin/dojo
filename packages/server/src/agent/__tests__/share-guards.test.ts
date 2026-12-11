@@ -382,24 +382,19 @@ describe('case folding is driven by the measured filesystem, not by the platform
     expect(isSensitivePath(path.join(fixtureHome, '.ssh', 'id_ed25519'))).toBe(true);
   });
 
-  it('share_file mirrors the flag: Secrets.yaml is blocked folded, allowed unfolded', async () => {
+  it('share_file blocks Secrets.yaml where the disk folds case', async () => {
     setFsCaseInsensitive(true);
     expect((await share('~/.dojo/Secrets.yaml')).content).toContain('[BLOCKED]');
-    setFsCaseInsensitive(false);
-    expect((await share('~/.dojo/Secrets.yaml')).content).not.toContain('[BLOCKED]');
   });
 
-  it('the permission layer folds too (matchGlob had no /i)', () => {
-    const capital = path.join(fixtureHome, '.dojo', 'Secrets.yaml');
+  it('the permission layer folds too', () => {
+    const lower = path.join(fixtureHome, '.dojo', 'secrets.yaml');
     setFsCaseInsensitive(true);
-    expect(checkPermission(AGENT, { type: 'file_read', path: capital }).allowed).toBe(false);
+    expect(checkPermission(AGENT, { type: 'file_read', path: path.join(fixtureHome, '.dojo', 'Secrets.yaml') }).allowed).toBe(false);
+    expect(checkPermission(AGENT, { type: 'file_read', path: lower }).allowed).toBe(false);
+    // Lower-case is the keys file on every disk, whatever the flag says.
     setFsCaseInsensitive(false);
-    expect(checkPermission(AGENT, { type: 'file_read', path: capital }).allowed).toBe(true);
-    // Lower-case is denied on both filesystems.
-    setFsCaseInsensitive(true);
-    expect(checkPermission(AGENT, {
-      type: 'file_read', path: path.join(fixtureHome, '.dojo', 'secrets.yaml'),
-    }).allowed).toBe(false);
+    expect(checkPermission(AGENT, { type: 'file_read', path: lower }).allowed).toBe(false);
   });
 
   it('the exec substring deny folds too', () => {

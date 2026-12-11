@@ -20,7 +20,7 @@ import { runPostMigrationChecks, setLastManifest, type PostMigrationCheck } from
 import { broadcast } from '../gateway/ws.js';
 import { createLogger } from '../logger.js';
 import type { ExportManifest } from './manifest.js';
-import { homeDir } from '../home.js';
+import { homeDir, DOJO_SET_ASIDE } from '../home.js';
 
 const logger = createLogger('migration-import');
 
@@ -227,7 +227,7 @@ async function runImport(
 
     broadcastProgress('backup', 50, 'Backing up current dojo...');
     const timestamp = Date.now();
-    const backupDir = `${DOJO_DIR}-backup-${timestamp}`;
+    const backupDir = path.join(path.dirname(DOJO_DIR), `.${DOJO_SET_ASIDE}${timestamp}`);
     if (fs.existsSync(DOJO_DIR)) {
       fs.renameSync(DOJO_DIR, backupDir);
       ownBackup = backupDir;
@@ -375,7 +375,7 @@ export function recordedOldCopy(): { path: string; bytes: number } | null {
   let rec: { path?: unknown; bytes?: unknown };
   try { rec = JSON.parse(row?.value ?? 'null') ?? {}; } catch { return null; }
   const p = rec.path;
-  if (typeof p !== 'string' || path.dirname(p) !== homeDir() || !path.basename(p).startsWith('.dojo-backup-')) return null;
+  if (typeof p !== 'string' || path.dirname(p) !== homeDir() || !path.basename(p).startsWith(`.${DOJO_SET_ASIDE}`)) return null;
   return fs.lstatSync(p, { throwIfNoEntry: false })?.isDirectory() ? { path: p, bytes: Number(rec.bytes) || 0 } : null;
 }
 

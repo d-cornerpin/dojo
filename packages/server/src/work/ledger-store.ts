@@ -6,7 +6,7 @@ import { getDb } from '../db/connection.js';
 import { sendReachesAsker } from './done/asker.js';
 import { handsOverWork, isStatusClaimOnly } from './done/proof-kinds.js';
 import { redactHandedCredentials } from '../credentials/secret-values.js';
-import type { ToolEffect } from '../agent/tools/types.js';
+import { argValues, type ToolEffect } from '../agent/tools/types.js';
 import { appliedKeysOf } from '../google/gmail-label.js';
 import { appendWorkEvent } from './store.js';
 import { STILL_RUNNING, exitStatusOf } from './command-status.js';
@@ -45,21 +45,6 @@ const uniq = (xs: string[]): string[] => [...new Set(xs)];
 const base = (name: string): string => name.startsWith('user_') ? name.slice(5) : name;
 
 const OUTLOOK_MESSAGE_MUTATIONS = new Set(['outlook_move_to_folder', 'outlook_mark_read', 'outlook_delete', 'outlook_categories_set']);
-
-/** The value an `args.<path>` effect names: a dotted path, `[]` for array elements. */
-function argValues(args: Record<string, unknown>, from: string): unknown[] {
-  if (!from.startsWith('args.')) return [];
-  let cursor: unknown[] = [args];
-  for (const seg of from.slice('args.'.length).split('.')) {
-    const many = seg.endsWith('[]');
-    const key = many ? seg.slice(0, -2) : seg;
-    cursor = cursor.flatMap((c) => {
-      const v = c !== null && typeof c === 'object' ? (c as Record<string, unknown>)[key] : undefined;
-      return many ? (Array.isArray(v) ? v : []) : [v];
-    });
-  }
-  return cursor;
-}
 
 function commandText(v: unknown): string | null {
   if (typeof v === 'string') return v.trim() || null;

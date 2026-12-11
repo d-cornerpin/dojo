@@ -1550,7 +1550,7 @@ export const toolDefinitions: ToolDefinition[] = [
     // route finds them: the write is declared, and the scope is the CALLING
     // agent's own uploads dir, so no agent writes into another's.
     effects: [
-      { kind: 'fs_read', from: 'args.file_paths[]' },
+      { kind: 'fs_read', from: 'args.file_paths[]', leaves: true },
       { kind: 'fs_write', from: 'derived:the calling agent uploads directory', scope: { at: 'tree', template: '~/.dojo/uploads/<agentId>' } },
     ],
     input_schema: {

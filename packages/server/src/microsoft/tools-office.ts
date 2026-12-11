@@ -447,7 +447,7 @@ export const officeToolDefinitions: ToolDefinition[] = [
     description: 'Create a Word document (.docx) with formatted content. When Microsoft is connected, the file uploads to OneDrive and you get back a file ID (and the file_id-driven edit tools, append, insert, replace, etc., become usable). When Microsoft is NOT connected, the file is saved locally under your agent uploads dir and the result tells you the absolute path, and the Word edit tools (replace / insert / delete / append) work on that LOCAL path directly (pass path="..."), so you NEVER need to regenerate a document just to make a small change.\n\nThe document is composed of `content` blocks (paragraphs, headings, tables, lists, images, page breaks, table of contents). Optional top-level fields control page setup, default font, headers, footers, footnotes, and multi-column layouts.\n\nDefaults: US Letter, 1" margins, Arial 12pt, full-width tables with light-blue header row and grey borders. You only need to specify these if you want to override the default.\n\n**For long documents, use chunked create + append.** Everything you write into the `content` array counts against your model\'s output token budget (typically 8K-32K tokens depending on which model is in play). A single multi-page document with rich blocks (paragraphs, tables, lists, formatting) can blow that budget mid-tool-call and the call will truncate / fail. The correct pattern for anything longer than ~3-5 dense pages: open the doc with this tool carrying the first section (title page, intro, opening section), then use **office_append_to_word_document** for each subsequent chunk. The file_id stays alive across appends; the doc grows in place. Plan for this upfront, don\'t try to cram a whole report into one call.\n\nKey rules the renderer follows for you (no manual handling needed):\n- Tables get proper widths and cell margins automatically, no more 1-character-wide columns.\n- Bullet/numbered lists use real Word list semantics, not unicode bullet characters.\n- Headings include outlineLevel so Word\'s navigation pane and Table of Contents work.\n- Page breaks are wrapped in valid paragraphs.\n- Cell text can be a plain string; only wrap it in a cell object when you actually need per-cell formatting. Plain strings save a lot of output budget.',
     effects: [
       { kind: 'fs_write', from: 'derived:the calling agent uploads directory', scope: { at: 'tree', template: '~/.dojo/uploads/<agentId>' } },
-      { kind: 'fs_read', from: 'args.content[].path' },
+      { kind: 'fs_read', from: 'args.content[].path', leaves: true },
     ],
     nonEffects: {
       filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares (the OneDrive branch writes no file at all). Resolved as a path it would name a file in the server working directory that this tool never touches — the false resolution RULING P5-R15 ADDENDUM 2 named',
@@ -934,13 +934,13 @@ export const officeToolDefinitions: ToolDefinition[] = [
     description: 'Create a PowerPoint presentation (.pptx). When Microsoft is connected, the file uploads to OneDrive (file_id returned, file_id-driven slide edit tools usable). When Microsoft is NOT connected, the file is saved locally under your agent uploads dir and the result tells you the absolute path; the file_id-driven edit tools aren\'t available against that path.\n\nThe deck has an optional `theme` (colors, fonts, slide size) and an array of `slides`. Each slide picks a `layout` preset (title / content / two_column / comparison / big_stat / image / blank) that auto-places common content (title, body, bullets), OR provides explicit `elements[]` (text boxes, shapes, images, tables) at exact x/y/w/h positions. Both can be mixed on the same slide, layout-driven content renders first, free-form elements go on top.\n\nLayouts:\n- `title`: centered hero title + subtitle. Use for the opening slide.\n- `content`: title at top + body underneath. If `body` is a string[], renders as bullets.\n- `two_column`: title + two side-by-side bodies (`body_left`, `body_right`). Both can be string[] for bullets.\n- `comparison`: like two_column but adds a vertical accent divider between columns. Use for pros/cons, before/after, option A vs B.\n- `big_stat`: huge centered statistic (`stat_value`, e.g. "$2.4M") with optional small `title` above and `stat_label` below.\n- `image`: title + centered image (path or URL) + optional caption (body).\n- `blank`: no auto-placed content; use `elements[]` exclusively for fully custom slides.\n\nText content fields (`title`, `body`, `body_left`, etc., and the `text` field of a text-element) accept three shapes: a plain string, an array of strings (renders as bullets / multiple lines depending on context), or an array of run objects `{text, bold, italic, underline, color, size, font, break, url}` for mixed formatting.\n\nSpeaker notes go on `notes` per slide. Slide background can be overridden via `background_hex`.',
     effects: [
       { kind: 'fs_write', from: 'derived:the calling agent uploads directory', scope: { at: 'tree', template: '~/.dojo/uploads/<agentId>' } },
-      { kind: 'fs_read', from: 'args.slides[].image_path' },
-      { kind: 'fs_read', from: 'args.slides[].elements[].path' },
+      { kind: 'fs_read', from: 'args.slides[].image_path', leaves: true },
+      { kind: 'fs_read', from: 'args.slides[].elements[].path', leaves: true },
     ],
     nonEffects: {
       filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares (the OneDrive branch writes no file at all). Resolved as a path it would name a file in the server working directory that this tool never touches — the false resolution RULING P5-R15 ADDENDUM 2 named',
-      'slides[].image_url': 'handed to the deck builder as a remote image reference recorded in the generated file; this call does not fetch it',
-      'slides[].elements[].url': 'handed to the deck builder as a remote image reference recorded in the generated file; this call does not fetch it',
+      'slides[].image_url': 'an http or https address the deck builder fetches and embeds; any other value is refused before the deck is built',
+      'slides[].elements[].url': 'an http or https address the deck builder fetches and embeds; any other value is refused before the deck is built',
     },
     input_schema: {
       type: 'object',
@@ -2226,8 +2226,7 @@ function renderPptxElement(PptxGenJS: any, s: any, el: PptxElement, theme: Resol
     }
     case 'image': {
       const opts: Record<string, unknown> = { x: el.x, y: el.y, w: el.w, h: el.h };
-      if (el.path) opts.path = el.path;
-      else if (el.url) opts.path = el.url;
+      if (el.path || el.url) Object.assign(opts, pptxPicture(el.path, el.url));
       else if (el.data) opts.data = `data:image/png;base64,${el.data}`;
       if (el.alt) opts.altText = el.alt;
       if (el.sizing === 'contain') opts.sizing = { type: 'contain', w: el.w, h: el.h };
@@ -2395,7 +2394,7 @@ function placeLayoutContent(PptxGenJS: any, s: any, slide: PptxSlide, theme: Res
       }
       if (slide.image_path || slide.image_url) {
         s.addImage({
-          path: slide.image_path ?? slide.image_url,
+          ...pptxPicture(slide.image_path, slide.image_url),
           x: 1, y: 1.2, w: slideW - 2, h: 4.5,
           sizing: { type: 'contain', w: slideW - 2, h: 4.5 },
         });
@@ -2411,10 +2410,20 @@ function placeLayoutContent(PptxGenJS: any, s: any, slide: PptxSlide, theme: Res
   }
 }
 
+/** A picture for the deck: a file on this Mac is read through the call's file capability and handed over as bytes,
+ *  so a file the gate did not grant is never embedded; a web address is passed as is. */
+function pptxPicture(file?: string, url?: string): { data: string } | { path: string } {
+  if (!file) return { path: url ?? '' };
+  const ext = path.extname(file).slice(1).toLowerCase() || 'png';
+  return { data: `image/${ext === 'svg' ? 'svg+xml' : ext};base64,${effectFs.readFileSync(file).toString('base64')}` };
+}
+
 async function generatePptxBuffer(
   slides: PptxSlide[],
   options: PptxOptions = {},
 ): Promise<Buffer> {
+  const notWeb = slides.flatMap((s) => [s.image_url, ...(s.elements ?? []).map((e) => (e.type === 'image' ? e.url : undefined))]).find((u) => u && !/^https?:\/\//.test(u));
+  if (notWeb) throw new Error(`${notWeb} is not a web address (http:// or https://); pass a file on this Mac as path or image_path instead.`);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const pptxMod: any = await (Function('return import("pptxgenjs")')());
   // pptxgenjs ships as a CJS module with a default export class. The

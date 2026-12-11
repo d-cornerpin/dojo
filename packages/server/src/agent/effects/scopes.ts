@@ -10,7 +10,7 @@ import { canonicalizeAgentPath, resolveRealPathHardened } from '../path-resolve.
 import { effectsFor } from '../tools/registry.js';
 import { resolvePathArg, resolveArgvArg, resolveUrlArg, type Resolution, type ResolvedPath } from '../brokers/resolve.js';
 import {
-  EFFECT_FROM_ARGS, EFFECT_FROM_FIXED, EFFECT_FROM_DERIVED,
+  EFFECT_FROM_ARGS, EFFECT_FROM_FIXED, EFFECT_FROM_DERIVED, argValues,
   type ToolEffect, type EffectScope, type EffectIndirection,
 } from '../tools/types.js';
 import { resolveAttachmentPath } from '../../services/attachment-resolve.js';
@@ -67,15 +67,6 @@ export function expandScopeTemplate(
   return canonicalizeAgentPath(out);
 }
 
-function readArgPath(args: Record<string, unknown>, dotted: string): unknown {
-  let cursor: unknown = args;
-  for (const segment of dotted.split('.')) {
-    if (cursor === null || typeof cursor !== 'object') return undefined;
-    cursor = (cursor as Record<string, unknown>)[segment];
-  }
-  return cursor;
-}
-
 function fsKindOf(kind: string): 'fs_read' | 'fs_write' | 'fs_delete' | null {
   return kind === 'fs_read' || kind === 'fs_write' || kind === 'fs_delete' ? kind : null;
 }
@@ -93,8 +84,8 @@ function pushResolved(
   if (value.real !== value.lexical) grants.push({ kind, at: 'tree', root: value.real });
 }
 
-/** THE PATHS THE CALLER NAMED for one `args.` file effect: the argument, each list element (or that
- *  element's property), or the path an id resolves to. An absent value names nothing; a present
+/** THE PATHS THE CALLER NAMED for one `args.` file effect: the argument, each list element at any depth (or
+ *  that element's property), or the path an id resolves to. An absent value names nothing; a present
  *  non-string stays a failed resolution so the gate can refuse it. */
 export function callerPaths(
   effect: ToolEffect,
@@ -102,20 +93,12 @@ export function callerPaths(
   resolvers: Readonly<Record<EffectIndirection, IndirectResolver>> = INDIRECT_RESOLVERS,
 ): Resolution<ResolvedPath>[] {
   if (!fsKindOf(effect.kind) || !effect.from.startsWith(EFFECT_FROM_ARGS)) return [];
-  const dotted = effect.from.slice(EFFECT_FROM_ARGS.length);
-  let named: unknown[];
+  let named = argValues(args, effect.from);
   if (effect.via) {
     // A `via` not in the table, or nothing recorded: no path, fail closed; the handler's message stands.
-    const id = readArgPath(args, dotted);
+    const [id] = named;
     const resolve = resolvers[effect.via] as IndirectResolver | undefined;
     named = typeof id === 'string' && id.trim().length > 0 && resolve ? [resolve(id)?.path] : [];
-  } else if (dotted.includes('[]')) {
-    const arrayAt = dotted.indexOf('[]');
-    const prop = dotted.slice(arrayAt + 2).replace(/^\./, '');
-    const list = readArgPath(args, dotted.slice(0, arrayAt));
-    named = Array.isArray(list) ? list.map((el) => (prop === '' ? el : readArgPath(el as Record<string, unknown>, prop))) : [];
-  } else {
-    named = [readArgPath(args, dotted)];
   }
   return named.map(resolvePathArg).filter((r) => r.ok || r.code !== 'not_present');
 }
@@ -139,7 +122,7 @@ export function grantsForCall(
         for (const r of callerPaths(effect, args, resolvers)) if (r.ok) pushResolved(grants, fsKind, r.value, effect.scope?.at === 'argTree');
         continue;
       }
-      const raw = readArgPath(args, effect.from.slice(EFFECT_FROM_ARGS.length));
+      const [raw] = argValues(args, effect.from);
       if (effect.kind === 'proc') {
         const resolved = resolveArgvArg(raw);
         if (resolved.ok) {

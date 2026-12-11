@@ -8,9 +8,9 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { createLogger } from '../logger.js';
 import { getTunnelStatus } from './tunnel.js';
-import { isSensitivePath } from '../agent/path-guards.js';
 import { homeDir } from '../home.js';
 import { canvasMayRead } from './canvas-html.js';
+import { resolveRealPathHardened } from '../agent/path-resolve.js';
 
 const logger = createLogger('public-share');
 
@@ -41,9 +41,10 @@ function copyDirRecursive(src: string, dest: string): void {
   for (const entry of entries) {
     const srcPath = path.join(src, entry.name);
     const destPath = path.join(dest, entry.name);
-    // A directory share must not sweep a secret in as a passenger; the tool-level gate only sees the named directory.
-    if (isSensitivePath(srcPath)) {
-      logger.warn('Public share: skipped a sensitive file inside the shared directory', { file: entry.name });
+    // Each file that leaves is asked the share check where it really points (the gate saw only the folder's name),
+    // and the publish folder is never copied into itself.
+    if (!canvasMayRead(srcPath) || (entry.isDirectory() && resolveRealPathHardened(srcPath).path === resolveRealPathHardened(OUT_DIR).path)) {
+      logger.warn('Public share: skipped a hidden file inside the shared directory', { file: entry.name });
       continue;
     }
     if (entry.isDirectory()) copyDirRecursive(srcPath, destPath);
@@ -143,7 +144,7 @@ function rewriteHtmlWithInlinedAssets(htmlPath: string, shareDir: string): Asset
     // spellings, before anything reads it); unlike the canvas, a share may publish files outside the page folder.
     if (!canvasMayRead(path.resolve(absSource))) {
       logger.warn('Public share: skipped a sensitive asset named by the shared page', { ref });
-      warnings.push(`Skipped asset on the sensitive-files block list: ${ref}`);
+      warnings.push(`Skipped asset that may not leave the Mac: ${ref}`);
       skippedCount++;
       return null;
     }
@@ -264,8 +265,8 @@ export function createPublicShare(input: CreatePublicShareInput): PublicShareRes
   }
   // Layered on purpose: the share_publicly tool gates the agent's request, and this second check belongs to
   // the FUNCTION, so no future caller (route, job) can publish a secret by not knowing about the tool-level gate.
-  if (isSensitivePath(src)) {
-    throw new Error(`${src} is on the sensitive-files block list and can never be published to a public URL`);
+  if (!canvasMayRead(src)) {
+    throw new Error(`${src} is a secret file or the Dojo's database and can never be published to a public URL`);
   }
 
   fs.mkdirSync(OUT_DIR, { recursive: true });

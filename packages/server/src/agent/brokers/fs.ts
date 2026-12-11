@@ -3,8 +3,11 @@
 // fixed order (global deny, trainer write-deny, grant rows, squad fallback), and that
 // order is the guarantee: a later stage never re-opens what an earlier stage shut.
 
+import path from 'node:path';
 import { isTrainerAgent, isHealerAgent, isPrimaryAgent } from '../../config/platform.js';
-import { isProtectedIdentityPath } from '../path-resolve.js';
+import { dojoDir, homeDir, DOJO_SET_ASIDE } from '../../home.js';
+import { foldPath } from '../fs-case.js';
+import { isProtectedIdentityPath, statOf } from '../path-resolve.js';
 import { hasSquadWorkspaceAccess } from '../squad-workspace.js';
 import { denyRuleFor, tiersForKind, isSensitivePath, type DenyTier, type DenyViewer, type DenyViewerArg } from './deny.js';
 import { evaluateRules, matchPathPattern, type Grant } from './grants.js';
@@ -49,18 +52,22 @@ export function globalDeny(kind: FsKind, resource: ResolvedPath, viewer?: DenyVi
   return null;
 }
 
-/** THE SHARE SURFACE: a path an agent may legitimately READ may still not be published
- *  to an unauthenticated URL or extracted into the model's context. */
+/** THE SHARE SURFACE, the one answer to "may this file leave the Mac": never a secret file, a file hidden from every
+ *  agent (viewer 'main' leaves out rows binding only helpers), or any file directly in the data folder, by any name. */
 export function shareDeny(resource: ResolvedPath, toolName: string): Verdict | null {
-  for (const candidate of resource.lexical === resource.real ? [resource.lexical] : [resource.lexical, resource.real]) {
-    if (!isSensitivePath(candidate)) continue;
+  const isDir = statOf(resource.real)?.isDirectory();
+  // Inside a set-aside Dojo folder a path also stands for its place in ~/.dojo; the uninstall copy holds the database at its top.
+  const [top, ...rest] = path.relative(homeDir(), resource.real).split(path.sep);
+  const setAside = top.replace(/^\./, '').startsWith(DOJO_SET_ASIDE) ? [dojoDir(...rest), dojoDir('data', ...rest)] : [];
+  for (const candidate of new Set([resource.lexical, resource.real, ...setAside])) {
+    const inDataFolder = !isDir && foldPath(path.dirname(candidate)) === foldPath(dojoDir('data'));
+    if (resource.realResolved && !inDataFolder && !isSensitivePath(candidate) && !denyRuleFor(candidate, 'global_read', 'main')) continue;
     return deny(
       'sensitive-share',
       'sensitive path block list',
       `[BLOCKED] ${toolName} refused: ${resource.lexical} is on the sensitive-files block list ` +
-        `(secrets.yaml, .env files, SSH keys, cloud credentials). The DOJO never publishes ` +
-        `secret files or reads them into the conversation. If you need a value from this file, ` +
-        `ask the person you are talking to, those values live in process memory only.`,
+        `(secrets.yaml, .env files, SSH keys, cloud credentials, the Dojo's data files). The DOJO never publishes ` +
+        `secret files or reads them into the conversation. If you need something from this file, say so to the person you are talking to.`,
     );
   }
   return null;
@@ -83,6 +90,8 @@ export function authorizeFs(
   // A scoped row binds every agent except the one it names, so the viewer is derived from the grant's agent.
   const globallyDenied = globalDeny(kind, resource, () => viewerFor(grant.agentId));
   if (globallyDenied) return globallyDenied;
+  // A path the disk opens but will not name can be matched against no row: only the main agent uses it.
+  if (!resource.realResolved && !isPrimaryAgent(grant.agentId)) return deny('unresolved-path', `${resource.raw} does not resolve to a file the disk can name`);
 
   // The trainer's broad file_write never re-opens the owner's identity/profile or
   // platform config: this runs ahead of the allow AND the squad fallback.

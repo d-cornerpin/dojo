@@ -20,6 +20,8 @@ export function homeDir(): string {
   return os.homedir();
 }
 
+/** The name a set-aside Dojo folder starts with: `.` before it for an import's old folder, none for the uninstall copy. */
+export const DOJO_SET_ASIDE = 'dojo-backup-';
 export function dojoDir(...segments: string[]): string {
   return path.join(homeDir(), '.dojo', ...segments);
 }
