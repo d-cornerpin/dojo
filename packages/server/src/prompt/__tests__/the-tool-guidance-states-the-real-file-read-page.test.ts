@@ -75,6 +75,7 @@ import { generateToolsGuidance_v2 } from '../assembler.js';
 
 describe('generateToolsGuidance_v2', () => {
   it('the tool guidance states the real file_read page size', () => {
+    surface.tools = [{ name: 'file_read', description: 'file_read', input_schema: { type: 'object', properties: {}, required: [] } }];
     const out = generateToolsGuidance_v2('bot');
     expect(out).toContain('returns up to ~15K tokens with line numbers');
     expect(out).not.toContain('~8K tokens');

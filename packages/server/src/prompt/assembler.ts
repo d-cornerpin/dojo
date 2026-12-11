@@ -434,19 +434,22 @@ Leave it off when you're just neutrally working, the orb has its own resting and
 
 export function generateToolsGuidance_v2(agentId: string): string {
   const agentTools = getFilteredTools(agentId);
+  const holds = (name: string): boolean => agentTools.some((t) => t.name === name);
   const lines: string[] = [];
 
-  // The prompt/goal idiom and the expand-on-demand pairs.
+  // The prompt/goal idiom and the expand-on-demand pairs; a tool's note goes only to an agent that holds the tool.
+  const returnNotes: ReadonlyArray<readonly [string, string]> = [
+    ['web_fetch', `- **\`web_fetch\`** requires a \`prompt\` parameter, the tool fetches the URL, runs a fast model with your prompt, returns ~1-2K tokens of focused extract. Be specific in the prompt.\n`],
+    ['web_browse', `- **\`web_browse\`** with \`extract\` action accepts an optional \`goal\` for the same focused-extract pattern. Use it when the page is large.\n`],
+    ['file_read', `- **\`file_read\`** returns up to ~15K tokens with line numbers. If the file is bigger you get a clear pagination trailer with the exact \`offset\`/\`limit\` to call next.\n`],
+    ['tool_result_read', `- **A result too long to show whole is kept whole**: you see its start, its end and a note; \`tool_result_read\` reads or searches the rest.\n`],
+  ];
   lines.push(`## How Tools Return Content
 
 Tools default to **compact**: focused summaries, not raw dumps. The engine caps each tool's output and the tool itself returns the smallest useful slice. Patterns to know:
 
-- **Search/list tools** return short snippets per result (subject + sender + ~200 char snippet, etc.). Use the matching expand tool when a snippet isn't enough: \`vault_search\` → \`vault_get(entry_id)\`.
-- **\`web_fetch\`** requires a \`prompt\` parameter, the tool fetches the URL, runs a fast model with your prompt, returns ~1-2K tokens of focused extract. Be specific in the prompt.
-- **\`web_browse\`** with \`extract\` action accepts an optional \`goal\` for the same focused-extract pattern. Use it when the page is large.
-- **\`file_read\`** returns up to ~15K tokens with line numbers. If the file is bigger you get a clear pagination trailer with the exact \`offset\`/\`limit\` to call next.
-- **A result too long to show whole is kept whole**: you see its start, its end and a note; \`tool_result_read\` reads or searches the rest.
-`);
+- **Search/list tools** return short snippets per result (subject + sender + ~200 char snippet, etc.). Use the matching read or get tool when a snippet isn't enough.
+${returnNotes.filter(([tool]) => holds(tool)).map(([, text]) => text).join('')}`);
   lines.push('');
 
   // Tool index: names by category, the always-loaded set listed once at the top. It advertises what the API call
@@ -458,7 +461,7 @@ Tools default to **compact**: focused summaries, not raw dumps. The engine caps 
 
   // Brief per-category notes; the engine enforces the underlying rules.
 
-  const hasImessage = agentTools.some(t => t.name === 'imessage_send');
+  const hasImessage = holds('imessage_send');
   if (hasImessage) {
     const ownerName = getOwnerName();
     // Stable text only: the live `iMessage bridge: on|off` state is in the [Turn context] tail note, because the
@@ -482,8 +485,8 @@ Tools default to **compact**: focused summaries, not raw dumps. The engine caps 
   }
 
   // States that the inspect view exists and is safe; it never bans the shell.
-  if (agentTools.some((t) => t.name === 'dojo_inspect')) lines.push('## Your Own Dojo\ndojo_inspect answers questions about your Dojo (a task, an agent, a turn, the log, the configuration, your own code). It is read-only and safe: it refuses the credential tables and blanks secrets. The shell can read the same database and log.', '');
-  const hasSendToAgent = agentTools.some(t => t.name === 'send_to_agent');
+  if (holds('dojo_inspect')) lines.push('## Your Own Dojo\ndojo_inspect answers questions about your Dojo (a task, an agent, a turn, the log, the configuration, your own code). It is read-only and safe: it refuses the credential tables and blanks secrets. The shell can read the same database and log.', '');
+  const hasSendToAgent = holds('send_to_agent');
   if (hasSendToAgent) {
     lines.push(`## Talking to Other Agents`);
     lines.push(`Other agents can't see your chat. Use \`send_to_agent\` to message them; the DOJO validates intent and threading. FYI and STATUS do not wake the receiver; every other intent does.`);
@@ -505,14 +508,14 @@ Tools default to **compact**: focused summaries, not raw dumps. The engine caps 
     lines.push('');
   }
 
-  const hasTechniques = agentTools.some(t => t.name === 'use_technique' || t.name === 'list_techniques');
+  const hasTechniques = holds('use_technique') || holds('list_techniques');
   if (hasTechniques) {
     lines.push(`## Techniques`);
     lines.push(`Curated procedures available via \`list_techniques\` and \`use_technique\`. The DOJO surfaces relevant ones automatically; you can also browse explicitly.`);
     lines.push('');
   }
 
-  const canSpawn = agentTools.some(t => t.name === 'spawn_agent');
+  const canSpawn = holds('spawn_agent');
   if (canSpawn) {
     lines.push(`## Spawning Sub-Agents`);
     lines.push(`Create a work_open(kind="project") first, then spawn agents into a group with \`spawn_agent\` and \`create_agent_group\`. Clean up via \`delete_group(terminate_members=true)\`. PM monitors all tasks, don't create your own monitoring agents.`);
@@ -521,7 +524,7 @@ Tools default to **compact**: focused summaries, not raw dumps. The engine caps 
     // States capability only: 'mention it' advice is turn-conditional and belongs in the tail, not the cached prefix.
     lines.push(`## Sub-Agents`);
     lines.push(
-      `You cannot create new agents; \`spawn_agent\` is not on your tool list.` +
+      `You cannot create new agents.` +
       (hasSendToAgent
         ? ` The agents that already exist are still reachable: \`list_agents\` shows who they are and \`send_to_agent\` tasks them.`
         : ''),
@@ -796,7 +799,7 @@ export function renderVisibility(): string {
     'or "the file shows" about anything except your own delivered reply, because ' +
     'the user cannot see it. If the user needs a fact, number, URL, or quote that ' +
     'lives in a tool result or another agent\'s message, state it in your reply or ' +
-    'deliver the file with show_to_user. The user knows only what you tell them.'
+    'deliver the file. The user knows only what you tell them.'
   );
 }
 

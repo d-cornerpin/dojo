@@ -241,7 +241,11 @@ export function generateToolIndex(agentTools: ToolDefinition[], alwaysLoaded: st
     alwaysLoadedSet.has('scratchpad_set');
   if (!isPrimaryClass) {
     lines.push('Tools listed below by category. Always-loaded tools are callable immediately; for any other tool, call `load_tool_docs` first to get the full schema.');
-    lines.push('**Before defaulting to `exec`**, scan the index below for a purpose-built tool that fits the task, file/web/office/forms/tracker/vault/chat-recall all have dedicated tools. **If you feel disoriented or have just been compacted/model-switched**, call `recall_recent_thread` first. **When sharing a URL or file path with the user**: paste the literal string from the most recent tool result, ONCE, surrounded by spaces. Never wrap a URL in backticks (the closing tick gets sucked into the href and breaks the link). Never write the same URL twice in a row. Never paraphrase, truncate, or type a URL from memory, if you don\'t have the full string, call the source tool again.');
+    lines.push([
+      toolMap.has('exec') ? '**Before defaulting to `exec`**, scan the index below for a purpose-built tool that fits the task.' : '',
+      toolMap.has('recall_recent_thread') ? '**If you feel disoriented or have just been compacted/model-switched**, call `recall_recent_thread` first.' : '',
+      '**When sharing a URL or file path with the user**: paste the literal string from the most recent tool result, ONCE, surrounded by spaces. Never wrap a URL in backticks (the closing tick gets sucked into the href and breaks the link). Never write the same URL twice in a row. Never paraphrase, truncate, or type a URL from memory, if you don\'t have the full string, call the source tool again.',
+    ].filter(Boolean).join(' '));
   } else {
     lines.push('Tools listed below by category. Always-loaded tools are callable immediately; for any other tool, call `load_tool_docs` first to get the full schema.');
     lines.push('');
