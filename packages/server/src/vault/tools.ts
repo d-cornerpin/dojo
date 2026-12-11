@@ -377,18 +377,15 @@ export async function executeVaultSearch(
   }
 }
 
-// By-id access guard for vault_update / vault_forget: a leaked entry id must not grant an edit of another
-// agent's private entry. The author, squad-shared and owner-authored entries pass, and the main agent may
-// correct or forget any household entry. Reads as "not found" so it does not leak existence.
+// By-id guards for vault_update, vault_forget and vault_get: a leaked entry id must not let a helper or service
+// agent reach another agent's private entry. The main agent reaches every entry. Reads as "not found" so it does
+// not leak existence.
 function ownedByOtherAgent(entry: { agentId: string; namespace: string | null }, callerAgentId: string): boolean {
-  if (entry.agentId === callerAgentId || entry.namespace !== null || entry.agentId === OWNER_VAULT_AGENT_ID) return false;
-  return !(isPrimaryAgent(callerAgentId) && resolveRecallScope(callerAgentId).includes(entry.agentId));
+  return !(isPrimaryAgent(callerAgentId) || entry.agentId === callerAgentId || entry.namespace !== null || entry.agentId === OWNER_VAULT_AGENT_ID);
 }
 
-// READ gate for vault_get: a member may open a hit authored by another household member (recall surfaced it);
-// a non-member gets "not found". The author must be in the caller's resolveRecallScope; squad-namespaced and
-// owner-authored entries stay readable.
 function ownedByNonHouseholdAgent(entry: { agentId: string; namespace: string | null }, callerAgentId: string): boolean {
+  if (isPrimaryAgent(callerAgentId)) return false;
   if (entry.namespace !== null) return false;                 // squad-shared: readable
   if (entry.agentId === OWNER_VAULT_AGENT_ID) return false;   // owner-authored: readable
   if (entry.agentId === callerAgentId) return false;          // own entry
