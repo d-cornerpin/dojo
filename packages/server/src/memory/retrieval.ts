@@ -147,6 +147,10 @@ export async function memoryGrep(
   return results.join('\n');
 }
 
+// Scheduled-run rows rank after conversation: their daily text would crowd out what was said.
+export const SCHEDULED_RUN_TURN_JOIN = 'LEFT JOIN turns t ON t.agent_id = m.agent_id AND t.turn_number = m.turn_number';
+export const SCHEDULED_RUNS_LAST = "(COALESCE(m.origin_intent, '') = 'scheduler' OR COALESCE(t.root_kind, '') = 'occurrence')";
+
 async function searchMessagesInner(
   db: ReturnType<typeof getDb>,
   agentId: string,
@@ -190,9 +194,10 @@ async function searchMessagesInner(
              snippet(messages_fts, 0, '>>>', '<<<', '...', 64) as snippet
       FROM messages_fts
       CROSS JOIN messages m ON messages_fts.rowid = m.rowid
+      ${SCHEDULED_RUN_TURN_JOIN}
       WHERE messages_fts MATCH ?
         AND ${conditions.join(' AND ')}
-      ORDER BY rank
+      ORDER BY ${SCHEDULED_RUNS_LAST}, rank
       LIMIT ?
     `;
 

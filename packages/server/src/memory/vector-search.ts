@@ -155,14 +155,15 @@ export async function hybridSearch(
   // MATCH text is FTS-safe (`ftsSafeQuery`; a `?`, `.`, `'` or `-` must not throw a syntax error the catch
   // swallows, dropping the keyword half); it ranks only the agent's newest `FTS_CANDIDATE_ROWS` rows (a common term
   // over a large table is a full synchronous walk on the serving thread); it drops the agent's own pure
-  // tool_use echo (`isPureToolCallMessage`), which would trigger the grep-the-grep loop.
+  // tool_use echo (`isPureToolCallMessage`), which would trigger the grep-the-grep loop; it ranks scheduled-run
+  // rows last, with the same order key.
   const ftsResults: Array<{ sourceType: string; sourceId: string; preview: string; score: number }> = [];
   const pattern = ftsSafeQuery(query);
   if (pattern.length > 0) {
     try {
       // Dynamic import: retrieval.ts already imports this module dynamically, so a static import
       // here would close the cycle.
-      const { isPureToolCallMessage } = await import('./retrieval.js');
+      const { isPureToolCallMessage, SCHEDULED_RUN_TURN_JOIN, SCHEDULED_RUNS_LAST } = await import('./retrieval.js');
 
       const candidateFloor = agentMessagesFloor(db, agentId);
 
@@ -181,8 +182,9 @@ export async function hybridSearch(
         SELECT m.id, m.content, m.role, rank
         FROM messages_fts fts
         CROSS JOIN messages m ON m.rowid = fts.rowid
+        ${SCHEDULED_RUN_TURN_JOIN}
         WHERE messages_fts MATCH ? AND m.agent_id = ?${floorClause}
-        ORDER BY rank
+        ORDER BY ${SCHEDULED_RUNS_LAST}, rank
         LIMIT ?
       `).all(...params) as Array<{ id: string; content: string; role: string; rank: number }>;
 
