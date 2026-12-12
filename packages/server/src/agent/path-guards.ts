@@ -20,7 +20,7 @@ export type SharePathVerdict =
   | { allowed: false; absPath: string; reason: string; blockedMessage: string | null };
 
 // The share surface's own question, asked after the one file check: a file the agent may
-// read may still not be published or shown. Agents parse these strings: keep [BLOCKED].
+// read may still not be published or shown. The loop reads the errorCode, never these strings.
 export async function sharePathGuard(
   agentId: string,
   toolName: string,

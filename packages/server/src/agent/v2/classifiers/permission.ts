@@ -1,5 +1,5 @@
 // When a tool call is denied, this finder proposes alternatives. The engine
-// appends them to the [BLOCKED] tool result so the agent adapts instead of
+// appends them to the PERMISSION_DENIED refusal so the agent adapts instead of
 // retrying the same disallowed call. Enforcement is unchanged: the per-agent
 // manifest in permissions.ts stays authoritative, and this is only a layer
 // that suggests other approaches once a denial has happened.

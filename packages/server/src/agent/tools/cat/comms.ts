@@ -598,7 +598,7 @@ export const commsHandlers: ToolHandlerMap = {
       auditLog(agentId, 'share_publicly', publishGuard.absPath, 'denied', publishGuard.reason);
       content = publishGuard.blockedMessage ?? permissionDeniedMessage(publishGuard.reason, agentId);
       isError = true;
-      return { content, isError };
+      return { content, isError, errorCode: 'PERMISSION_DENIED' };
     }
     try {
       // Publish the guard-approved absPath (the guard expanded `~`; createPublicShare

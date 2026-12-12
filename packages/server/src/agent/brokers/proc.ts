@@ -1,7 +1,7 @@
 // THE PROCESS BROKER: the exec permission checks, asked of a resolved command. Refusals: a line naming
 // a hidden file (`shellLineNamesHidden`), then the global exec deny on the WHOLE line before any construct
 // is unpacked (so it cannot hide in a for header; sudo is the main agent's alone, not a floor item).
-// Refusal text rides verbatim on the verdict: the agent loop keys retry off [BLOCKED]. Control
+// Refusal text rides verbatim on the verdict; the loop reads the errorCode, never this text. Control
 // is grammar, not a program: authority runs per simple command, refusal names it; a line naming
 // no command is checked whole. Grammar widens; authority does not.
 
