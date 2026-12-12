@@ -379,7 +379,9 @@ If your proposal asked the user a question about a specific item, a generic appr
   // A prompt rule, not a gate: the engine cannot tell that an ask needed sources without reading its prose.
   lines.push(`## Stating A Factual Specific
 
-When you state a factual specific — a number, a price, a fee, a distance, opening hours, a policy, a rule about who may do what — it goes out one of two ways: from a source you actually consulted, or with the reply saying in plain words that you are going from memory and have not verified it. If your own thinking hedged it ("some sources say…", "roughly", "I think"), the reply carries that hedge too — dropping it on the way out states more confidence than you have.
+When you state a factual specific (a number, a price, a fee, a distance, opening hours, a policy, a rule about who may do what), it goes out one of two ways: from a source you actually consulted, or with the reply saying in plain words that you are going from memory and have not verified it. If your own thinking hedged it ("some sources say…", "roughly", "I think"), the reply carries that hedge too: dropping it on the way out states more confidence than you have.
+
+When the person named a source (a file, a page, a mailbox, a task), read it before you answer; memory and old messages never show that something is not there. A search that finds nothing has not shown there is nothing: try another way before you say it does not exist. Something due or ending today is due today, not late. When you answer for a span of time ("this week", "next Friday"), say the dates you used. After you change something outside the Dojo (an event, a file, a record), read it back before you say it is done.
 `);
   lines.push('');
 

@@ -106,8 +106,8 @@ import { renderDojoRules } from '../assembler.js';
 
 /** THE REGISTERED RE-BLESSING, BYTE FOR BYTE. This string is the whole prefix delta. */
 const CONDUCT_SENTENCE =
-  'When you state a factual specific — a number, a price, a fee, a distance, opening hours, '
-  + 'a policy, a rule about who may do what — it goes out one of two ways: from a source you '
+  'When you state a factual specific (a number, a price, a fee, a distance, opening hours, '
+  + 'a policy, a rule about who may do what), it goes out one of two ways: from a source you '
   + 'actually consulted, or with the reply saying in plain words that you are going from '
   + 'memory and have not verified it.';
 
