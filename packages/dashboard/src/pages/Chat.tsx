@@ -28,12 +28,14 @@ import { useActiveAgent } from '../components/ActiveAgentProvider';
 import { useTechniqueSession, stripBuilderContext } from '../components/TechniqueSessionProvider';
 import { useToast } from '../hooks/useToast';
 import { AttachmentChips } from '../components/AttachmentChips';
+import { TakeBackPill } from '../components/TakeBackPill';
 import { ThinkingBubble } from '../components/ThinkingBubble';
 import { AnswerFooter } from '../components/AnswerFooter';
 import { Dojo3Stage } from '../components/Dojo3Stage';
 import { PresenceProvider } from '../components/PresenceProvider';
 import { useAgentState } from '../hooks/useAgentScopedState';
 import { useChatCatchUp, toMessage } from '../hooks/useChatCatchUp';
+import { useWaitingSends } from '../hooks/useWaitingSends';
 import { backfillUntilRenderable } from '../lib/chat-history-backfill';
 
 // Map a model-emitted `((mood: NAME))` marker to one of the orb's emotions.
@@ -87,6 +89,8 @@ interface ChatMessage {
   conversationId?: string | null;
   /** Stored display kind (`messages.display_kind`): `working-note` means drafting, not the answer. */
   displayKind?: string | null;
+  /** The owner called this send off before the agent started on it. A mark, never a removal. */
+  calledOff?: boolean;
 }
 
 // Owner-facing text: drop the SOURCE envelope and internal tracker tag; plain notes pass through.
@@ -116,7 +120,9 @@ const WorkingNoteBubble = ({ text }: { text: string }) => {
 
 // Inbound framing is stripped by the canonical @dojo/shared helpers; badges live in ../lib/channel-display.
 
-const UserBubble = ({ msg, wordyMode = false }: { msg: ChatMessage; wordyMode?: boolean }) => {
+const UserBubble = ({ msg, wordyMode = false, waiting = false, onTakeBack }: {
+  msg: ChatMessage; wordyMode?: boolean; waiting?: boolean; onTakeBack?: () => void;
+}) => {
   // ONE clean inbound badge; the canonical parser strips [SOURCE: …] framing, wordy shows raw content.
   const inbound = parseInboundChannel(msg.content);
   const fromVoice = msg.source === 'voice';
@@ -186,6 +192,7 @@ const UserBubble = ({ msg, wordyMode = false }: { msg: ChatMessage; wordyMode?: 
           {formatDate(msg.createdAt)}
         </div>
       </div>
+      <TakeBackPill waiting={waiting} calledOff={!!msg.calledOff} onTakeBack={onTakeBack ?? (() => {})} />
     </div>
   );
 };
@@ -539,6 +546,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
   const [modelNames, setModelNames] = useState<Record<string, string>>({});
   const [messages, setMessages] = useAgentState<ChatMessage[]>(AGENT_ID, []);
   const [isWorking, setIsWorking] = useAgentState(AGENT_ID, false);
+  const { waitingIds, noteSent, takenBack } = useWaitingSends(AGENT_ID);
   // Turn kind from agent:status; 'a2a' turns stay composer-quiet (no dots/stop) unless wordy is on.
   const [turnKind, setTurnKind] = useAgentState<'user' | 'a2a'>(AGENT_ID, 'user');
   // What the LAST working frame said about serving a human; a background turn is 'user' kind AND false.
@@ -1126,6 +1134,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
   const refusedSeq = useRef(0);
 
   const handleSend = async (content: string, attachments?: AttachmentInfo[]) => {
+    const wasWorking = isWorking; // a send made behind a running turn is the one that can be taken back
     setIsWorking(true);
     setAwaitingUserReply(true); // user is now waiting on a reply, keep the working UI up through any a2a sub-work
     // Sending re-pins: the user wants to see their message and the reply.
@@ -1159,7 +1168,19 @@ export const Chat = ({ panel = null }: ChatProps) => {
         : `${result.error} Your message was not sent: "${content.slice(0, 80)}${content.length > 80 ? '…' : ''}"`) });
     } else {
       plan?.commit();
+      noteSent(result.data.messageId, wasWorking);
     }
+  };
+
+  /** The one place that decides whether a waiting send can still be taken back: ask the server. */
+  const takeBackMessage = async (id: string) => {
+    const res = await api.takeBackMessage(AGENT_ID, id);
+    takenBack(id);
+    if (!res.ok) {
+      toast.info(res.error);
+      return;
+    }
+    setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, calledOff: true } : m)));
   };
 
   // tool_use_id → { content, isError }: the chip expansion shows the text, and a refused
@@ -1443,7 +1464,15 @@ export const Chat = ({ panel = null }: ChatProps) => {
             if (how === 'answer') return <NoteAsAnswer key={msg.id} msg={msg} text={noteText || msg.content} wordyMode={wordyMode} modelNames={modelNames} />;
             return <WorkingNoteBubble key={msg.id} text={noteText || msg.content} />;
           }
-          if (msg.role === 'user') return <UserBubble key={msg.id} msg={msg} wordyMode={wordyMode} />;
+          if (msg.role === 'user') return (
+            <UserBubble
+              key={msg.id}
+              msg={msg}
+              wordyMode={wordyMode}
+              waiting={waitingIds.has(msg.id)}
+              onTakeBack={() => void takeBackMessage(msg.id)}
+            />
+          );
           if (msg.role === 'tool') {
             if (!wordyMode) return null; // Hide tool results in non-wordy mode
             return <ToolResultBubble key={msg.id} msg={msg} />;

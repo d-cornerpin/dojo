@@ -17,6 +17,7 @@ export const toMessage = (m: Message) => ({
   conversationId: m.conversationId,
   displayKind: m.displayKind ?? null,
   reasoningContent: m.reasoningContent ?? null,
+  calledOff: m.calledOff,
 });
 
 interface CatchUp<T extends { id: string; createdAt: string; isStreaming?: boolean }> {

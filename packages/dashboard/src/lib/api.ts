@@ -488,6 +488,13 @@ export const sendMessage = async (
   });
 };
 
+// Calls off a waiting owner send: the server marks it called off; the bubble is never deleted.
+export const takeBackMessage = async (agentId: string, messageId: string): Promise<ApiResponse<{ messageId: string }>> => {
+  return request<{ messageId: string }>(`/chat/${agentId}/messages/${messageId}/take-back`, {
+    method: 'POST',
+  });
+};
+
 export const getChatHistory = async (
   agentId: string,
   limit?: number,
