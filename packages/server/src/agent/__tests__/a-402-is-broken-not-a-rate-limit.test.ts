@@ -74,7 +74,7 @@ import { runMigrations } from '../../db/migrations.js';
 import { clearSecretsCache, setProviderCredential } from '../../config/loader.js';
 import { callModel, clearClientCache } from '../model.js';
 import { openTurnContext, turnContext, endTurnContext } from '../turn-context.js';
-import { recoverFromError, classifyError } from '../v2/recovery.js';
+import { recoverFromError } from '../v2/recovery.js';
 import { initState } from '../v2/state.js';
 import { AgentError } from '../errors.js';
 import { classifyProviderErrorText, providerClassOf } from '../provider-error.js';
@@ -226,8 +226,8 @@ describe('C — a 402 on a pinned model is the platform\'s honest BROKEN path, n
     expect(await shown()).not.toContain(words);
   });
 
-  it('classifyError (the SDK transport\'s reader) does not file out-of-credit as a rate limit either', () => {
-    expect(classifyError(new Error('API error 402: {"message":"Insufficient Balance"}')).kind).not.toBe('rate_limit');
+  it('the prose table (the SDK transport\'s reader) does not file out-of-credit as a rate limit either', () => {
+    expect(classifyProviderErrorText('API error 402: {"message":"Insufficient Balance"}').class).not.toBe('rate_limit');
   });
 
   it('CONTROL: a genuine 429 waits for the reset (waiting does fix that)', async () => {
@@ -244,10 +244,9 @@ describe('C — a 402 on a pinned model is the platform\'s honest BROKEN path, n
 const GEMINI_PER_MINUTE = '429 RESOURCE_EXHAUSTED: Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15 per minute';
 
 describe('ROUND 2 — only out-of-credit is `quota`; a per-window "quota exceeded" is a rate limit', () => {
-  it('the Gemini per-minute text is a rate limit, read the same way by the classifier and classifyError', () => {
+  it('the Gemini per-minute text is a rate limit, read as prose or through providerClassOf', () => {
     expect(classifyProviderErrorText(GEMINI_PER_MINUTE).class).toBe('rate_limit');
     expect(providerClassOf(new Error(GEMINI_PER_MINUTE))).toBe('rate_limit');
-    expect(classifyError(new Error(GEMINI_PER_MINUTE)).kind).toBe('rate_limit');
   });
 
   it('through recovery the Gemini per-minute error is NOT the Tier-D out-of-credit lock: no quota_exhausted, no card, no owner text', async () => {

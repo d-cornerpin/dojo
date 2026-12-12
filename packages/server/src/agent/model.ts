@@ -2121,12 +2121,11 @@ async function callAnthropicSdkModel(
     settleFailedCall('Agent SDK call', message, { model: modelInfo.apiModelId, providerId: modelInfo.providerId, latencyMs },
       { providerId: modelInfo.providerId, agentId, signal: params.abortSignal, bestEffort: params.bestEffort, facts: classifyProviderError(err) });
 
-    // The shared recovery classifier decides rate limits for every path, 'usage limit' wording included.
+    // The one prose table decides rate limits here too, 'usage limit' wording included.
     // Known drift: the direct/OpenAI catches keep their own substring sets.
-    const { classifyError } = await import('./v2/recovery.js');
-    const kind = classifyError(err instanceof Error ? err : new Error(message)).kind;
-    const isRateLimited = kind === 'rate_limit';
-    const isOverloaded = kind === 'overloaded';
+    const textClass = classifyProviderErrorText(message).class;
+    const isRateLimited = textClass === 'rate_limit';
+    const isOverloaded = textClass === 'overloaded';
 
     // The SDK usually throws headerless errors, so retry-after stays null and the reset falls back to 60s.
     let retryAfterSeconds: number | null = null;

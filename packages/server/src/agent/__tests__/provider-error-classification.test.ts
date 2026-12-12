@@ -244,6 +244,27 @@ describe('provider errors — the prose fallback matches a status as a token', (
   }
 });
 
+describe('provider errors: the prose words the table was missing', () => {
+  it('a "usage limit" message is a rate limit, the kind fixed by waiting', () => {
+    expect(classifyProviderErrorText('You have hit your usage limit, please try again later').class)
+      .toBe('rate_limit');
+  });
+
+  it('a "socket hang up" message is a network failure', () => {
+    expect(classifyProviderErrorText('socket hang up').class).toBe('network');
+  });
+
+  it('a 429 whose headers are a fetch Headers object carries its retry-after', () => {
+    // Both SDKs put a `Headers` object on their errors, readable only through `.get`.
+    const err = Object.assign(new Error('429 slow down'), {
+      status: 429, headers: new Headers({ 'retry-after': '17' }),
+    });
+    const facts = classifyProviderError(err);
+    expect(facts.class).toBe('rate_limit');
+    expect(facts.retryAfterSeconds).toBe(17);
+  });
+});
+
 describe('T81a — a declared-patience exhaustion is not a network blip', () => {
   const declaredPatienceError = (): AgentError => new AgentError(
     'model first-chunk timeout: no data from provider for too long (elapsed 300ms; ' +

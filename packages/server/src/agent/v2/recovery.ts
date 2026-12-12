@@ -14,7 +14,7 @@ import { getMessagesByIds } from '../../memory/store.js';
 import { recordError, AgentError, pausedWords } from '../errors.js';
 import { turnContext } from '../turn-context.js';
 import { classifyRecoverableProviderError, classifyPlatformError, isEngineAssemblyFault } from './classifiers/provider.js';
-import { classifyProviderError, classifyProviderErrorText, neverConnected, type ProviderErrorFacts } from '../provider-error.js';
+import { classifyProviderError, neverConnected, type ProviderErrorFacts } from '../provider-error.js';
 import { DECLARED_PATIENCE_EXCEEDED_CODE } from '../stream-patience.js';
 import { compactionBrakeMsLeft } from '../../memory/compaction-brakes.js';
 import { parkAfterForcedPass, parkUntilCompactionLands } from './full-context-wait.js';
@@ -66,24 +66,6 @@ export interface RecoveryTurnFacing {
   readonly isUserFacingTurn: boolean;
 }
 
-export type RecoveryKind =
-  | 'rate_limit'
-  | 'overloaded'
-  | 'context_overflow'
-  | 'output_truncated'
-  | 'vision_mismatch'
-  | 'tool_format_rejected'
-  | 'auto_router_fallback'
-  | 'tool_crash'
-  | 'network'
-  | 'unknown';
-
-export interface ClassifiedError {
-  kind: RecoveryKind;
-  retryAfter?: number | null;
-  guidance?: string;
-}
-
 /** Cascade entry point: the first path that handles it wins, else an injury is recorded for the Healer. */
 export async function recoverFromError(
   state: AgentTurnState,
@@ -102,12 +84,12 @@ export async function recoverFromError(
   const facts = error instanceof AgentError && error.provider ? error.provider : classifyProviderError(error);
 
   // 0. A rate limit, an overload, or a call that never reached its provider waits on its request's row; nothing else handles it.
-  const rlKind = classifyError(new Error(fullErrText), facts).kind;
+  const waitKind = facts.class === 'rate_limit' || facts.class === 'overloaded' ? facts.class : null;
   const offline = neverConnected(facts, fullErrText) && state.engineCutExit !== 'stream_idle';
-  if (rlKind === 'rate_limit' || rlKind === 'overloaded' || offline) {
+  if (waitKind || offline) {
     const turnCtx = turnContext(agentId);
     if (turnCtx) turnCtx.retryAt = Date.now() + (offline ? 60 : Math.max(60, facts.retryAfterSeconds ?? 60)) * 1000;
-    logger.info('v2: the request waits for its provider', { agentId, cause: offline ? 'never connected' : rlKind, retryAt: turnCtx?.retryAt }, agentId);
+    logger.info('v2: the request waits for its provider', { agentId, cause: offline ? 'never connected' : waitKind, retryAt: turnCtx?.retryAt }, agentId);
     return;
   }
 
@@ -166,22 +148,6 @@ export function computeInputsFingerprint(state: AgentTurnState): string {
   }
   // The turn number is NOT an input: with it the streak could only match within one turn.
   return `h${h.toString(36)}`;
-}
-
-/** Classify an error to a recovery kind, for callers reporting the KIND without running recovery. */
-export function classifyError(error: Error, facts?: ProviderErrorFacts): ClassifiedError {
-  const msg = error.message.toLowerCase();
-  // The two message shapes that carry a big number read FIRST, then the provider's verdict:
-  // "usage limit" is the SDK's own rate-limit phrasing and must ride the passthrough.
-  if (/context.*overflow|prompt.*too.?long/.test(msg)) return { kind: 'context_overflow' };
-  if (/output.*token.*(limit|exceed|max)|max_output_tokens|truncat/.test(msg))
-    return { kind: 'output_truncated' };
-  if (msg.includes('usage limit')) return { kind: 'rate_limit' };
-  const cls = (facts ?? classifyProviderErrorText(msg)).class;
-  if (cls === 'rate_limit') return { kind: 'rate_limit' };   // Not `quota`: out of credit is the owner's to fix, not a wait
-  if (cls === 'overloaded') return { kind: 'overloaded' };
-  if (cls === 'network' || msg.includes('socket')) return { kind: 'network' };
-  return { kind: 'unknown' };
 }
 
 // Both run it through the one door the context gate's surrenders use (`parkAfterForcedPass`): the wake is

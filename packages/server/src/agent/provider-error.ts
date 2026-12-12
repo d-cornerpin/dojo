@@ -162,8 +162,10 @@ function readTransportCode(err: Record<string, unknown>): string | null {
 function readRetryAfter(err: Record<string, unknown>): number | null {
   const headers = err.headers;
   if (!headers || typeof headers !== 'object') return null;
-  const raw = (headers as Record<string, unknown>)['retry-after']
-    ?? (headers as Record<string, unknown>)['Retry-After'];
+  // Both SDKs put a fetch `Headers` object on their errors, readable only through `.get`.
+  const raw = typeof (headers as Headers).get === 'function'
+    ? (headers as Headers).get('retry-after')
+    : (headers as Record<string, unknown>)['retry-after'] ?? (headers as Record<string, unknown>)['Retry-After'];
   if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
   if (typeof raw !== 'string') return null;
   const secs = parseInt(raw, 10);
@@ -191,7 +193,7 @@ export function classifyProviderErrorText(text: string): ProviderErrorFacts {
     return decided('quota', anchored402 ? 402 : null);
   }
   if (hasStatusToken(lower, 429) || lower.includes('rate_limit') || lower.includes('rate limit')
-    || lower.includes('too many requests')) {
+    || lower.includes('too many requests') || lower.includes('usage limit')) {
     return decided('rate_limit', hasStatusToken(lower, 429) ? 429 : null);
   }
   if (hasStatusToken(lower, 401) || lower.includes('unauthorized')
@@ -216,7 +218,8 @@ export function classifyProviderErrorText(text: string): ProviderErrorFacts {
   for (const code of TRANSPORT_CODES) {
     if (lower.includes(code.toLowerCase())) return decided('network');
   }
-  if (lower.includes('fetch failed') || lower.includes('socket hang up') || /(?:^|:\s*)terminated\.?$/.test(lower.trim())
+  if (lower.includes('fetch failed') || lower.includes('socket hang up') || lower.includes('socket')
+    || /(?:^|:\s*)terminated\.?$/.test(lower.trim())
     || lower.includes('other side closed') || lower.includes('getaddrinfo') || lower.includes('network')
     || lower.includes('timed out') || lower.includes('timeout')) {
     return decided('network');
