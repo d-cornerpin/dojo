@@ -1380,7 +1380,8 @@ const CompleteStep = () => {
         </button>
       </div>
       <p className="text-sm text-ui/40">
-        Or click <strong className="text-green-700">Enter</strong> to open the dashboard and start chatting.
+        Click <strong className="text-green-700">Enter</strong>, then tap one of the suggestions in your first
+        chat to see your agent work with what you just connected. Each one is a normal reply, at the cost of one message.
       </p>
       {showTutorial && <DojoTutorial onClose={() => setShowTutorial(false)} />}
     </div>
