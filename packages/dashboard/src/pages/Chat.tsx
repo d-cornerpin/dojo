@@ -35,6 +35,7 @@ import { PurposePicks } from '../components/PurposePicks';
 import { Dojo3Stage } from '../components/Dojo3Stage';
 import { PresenceProvider } from '../components/PresenceProvider';
 import { useAgentState } from '../hooks/useAgentScopedState';
+import { useNowDoing } from '../hooks/useNowDoing';
 import { useChatCatchUp, toMessage } from '../hooks/useChatCatchUp';
 import { useWaitingSends } from '../hooks/useWaitingSends';
 import { backfillUntilRenderable } from '../lib/chat-history-backfill';
@@ -537,6 +538,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
   // During a technique session the chat becomes the trainer conversation (target, context, docked Mat).
   const techSession = useTechniqueSession();
   const AGENT_ID = techSession.active ? techSession.trainerAgentId : activeAgentId;
+  const nowDoing = useNowDoing(AGENT_ID);
   const activeAgentName = techSession.active
     ? (techSession.trainerName || 'Trainer')
     : selectedAgentName;
@@ -1601,7 +1603,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
         })}
         </div>
         )}
-        {showWorkingUi && !messages.some(m => m.isStreaming) && <ThinkingBubble />}
+        {showWorkingUi && !messages.some(m => m.isStreaming) && <ThinkingBubble step={nowDoing} />}
       </div>
     </Dojo3Stage>
     </PresenceProvider>
