@@ -33,6 +33,7 @@ vi.mock('../../config/platform.js', () => ({
   isPMAgent: () => false,
   isDreamerAgent: () => false,
   isHealerAgent: () => false,
+  isSystemServiceAgent: () => false,
   getPrimaryAgentId: () => 'primary',
   getPMAgentId: () => 'pm',
   getTrainerAgentId: () => 'trainer',

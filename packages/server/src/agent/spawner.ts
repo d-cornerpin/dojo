@@ -676,6 +676,13 @@ function helperStateWords(status: string, busy: boolean): string {
   return status === 'error' ? 'is in error' : status === 'paused' ? 'is paused' : busy ? 'is still working' : 'is idle';
 }
 
+/** The agent that made this helper while it is still there, else the main agent: who hears about the helper. */
+export function liveMakerOf(agentId: string): string {
+  const row = getDb().prepare('SELECT created_by, parent_agent FROM agents WHERE id = ?').get(agentId) as { created_by: string | null; parent_agent: string | null } | undefined;
+  const maker = row?.created_by ?? row?.parent_agent ?? null;
+  return maker && getDb().prepare("SELECT 1 FROM agents WHERE id = ? AND status != 'terminated'").get(maker) ? maker : getPrimaryAgentId();
+}
+
 /**
  * The timeout fired: request the creator's decision. Idempotent (guards on
  * timeout_decision_pending) so the in-memory timer, the 30s DB sweep, and the boot re-arm all reach
@@ -707,10 +714,7 @@ export function fireSpawnTimeoutDecision(agentId: string): void {
 
   // The creator owns the decision. Fall back to the primary if the creator is
   // gone so the decision never lands nowhere.
-  const primaryId = getPrimaryAgentId();
-  const creatorId = agent.created_by ?? agent.parent_agent ?? primaryId;
-  const creatorRow = db.prepare(`SELECT id FROM agents WHERE id = ? AND status != 'terminated'`).get(creatorId) as { id: string } | undefined;
-  const recipientId = creatorRow ? creatorId : primaryId;
+  const recipientId = liveMakerOf(agentId);
 
   const chosenMinutes = agent.max_runtime ? Math.round(agent.max_runtime / 60) : null;
   const createdMs = new Date(agent.created_at.replace(' ', 'T') + (agent.created_at.includes('Z') ? '' : 'Z')).getTime();

@@ -36,7 +36,7 @@ import { getRegisteredMaxResultTokens } from '../v2/classifiers/concurrency.js';
 import { TOOL_RESULT_VIEW_CHARS, toolResultView } from '../../memory/tool-result-view.js';
 import { CHARS_PER_TOKEN } from '../../memory/budget.js';
 import { fenceOutsideSpan } from '../../tools/inbound-fences.js';
-import { auditLog } from './util.js';
+import { auditLog, noteRepeatedRefusal } from './util.js';
 import { openCallCapability } from '../effects/scopes.js';
 import type { ToolCall, ToolResult, ToolErrorCode } from '@dojo/shared';
 
@@ -102,7 +102,7 @@ async function executeToolInner(agentId: string, toolCall: ToolCall): Promise<To
   // Every answer a call can get before it runs comes from `firstRefusal`; this door writes the audit row and the log line.
   const { refusal, unknownArgsWarning } = await firstRefusal(agentId, name, args);
   if (refusal) {
-    if (refusal.audit) auditLog(agentId, refusal.audit.as, refusal.audit.resource, 'denied', refusal.audit.reason);
+    if (refusal.audit) { auditLog(agentId, refusal.audit.as, refusal.audit.resource, 'denied', refusal.audit.reason); noteRepeatedRefusal(agentId, name, refusal.audit.reason); }
     logger.warn('Tool call refused before it ran', { tool: name, reason: refusal.audit?.reason ?? refusal.content.slice(0, 200) }, agentId);
     return { toolCallId: id, name, content: refusal.content, isError: true, ...(refusal.errorCode ? { errorCode: refusal.errorCode } : {}) };
   }
