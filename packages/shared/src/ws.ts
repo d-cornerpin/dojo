@@ -202,6 +202,12 @@ export interface MemoryCompactionEvent {
   tokensReclaimed: number;
 }
 
+export interface AgentWindowEvent {
+  type: 'agent:window';
+  agentId: string;
+  percent: number;
+}
+
 export interface MemoryBriefingEvent {
   type: 'memory:briefing';
   agentId: string;
@@ -384,7 +390,8 @@ export type WsEvent =
   | TaskRunCompleteEvent
   | MigrationDepsetupEvent
   | SystemRestartEvent
-  | PresenceChangedEvent;
+  | PresenceChangedEvent
+  | AgentWindowEvent;
 
 /** The canvas/dock was collapsed to the edge handle (by the user or another device); content stays
  *  server-side. */

@@ -4,6 +4,7 @@
 
 import { createLogger } from '../../../../logger.js';
 import { checkAndCompact, estimateAssembledTokens, leavingFromView } from '../../../../memory/compaction.js';
+import { broadcast } from '../../../../gateway/ws.js';
 import type { LeavingView } from '../../../../memory/tail-horizon.js';
 import { agentTurnWindow } from '../../../../router/router-window.js';
 import { backgroundDrains } from '../../../shared-state.js';
@@ -74,7 +75,10 @@ export async function condenseForTheDialedModel(args: {
   try {
     const { view, total } = await estimateAssembledTokens(agentId, contextWindow, dialedModelId,
       { turnContext: args.counterparty ? { latestUserSource: null, counterparty: args.counterparty } : undefined });
-    windowShown.set(agentId, windowPercent({ total, view }, contextWindow));
+    const percent = windowPercent({ total, view }, contextWindow);
+    windowShown.set(agentId, percent);
+    // The gauge: one frame per model call, the same number the gate keeps.
+    broadcast({ type: 'agent:window', agentId, percent });
     const leaving = leavingFromView(view);
     if (!args.measureOnly && leaving) condenseLeavingInBackground({ agentId, writerModelId, dialedModelId, contextWindow, leaving });
     return view.budgetTokens > 0 ? total / view.budgetTokens : null;

@@ -10,6 +10,7 @@ import { useTechniqueSession } from './TechniqueSessionProvider';
 import { useRightDock, isMediaDock } from './RightDockProvider';
 import { RightDock } from './RightDock';
 import { Dojo3Notifications } from './Dojo3Notifications';
+import { ContextGauge } from './ContextGauge';
 import { usePresence } from './PresenceProvider';
 
 interface Dojo3StageProps {
@@ -305,6 +306,7 @@ export function Dojo3Stage({
         <span className="dojo3-wordmark__dot" />
         <span className="dojo3-wordmark__state">{wordmarkStateLabel}</span>
       </button>
+      {!inTechSession && <ContextGauge agentId={activeAgent.agentId} />}
 
       {/* tiered notification cards that drop in under the orb + drive its
           reaction (pulse / startle / held-red); consume the shared toast queue */}

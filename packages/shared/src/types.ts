@@ -138,6 +138,8 @@ export interface AgentDetail extends Agent {
   inFlight?: { turn: number; background: number };
   /** Lifetime totals read from real history (GET /agents/:id only); absent on the list route. */
   lifetime?: { answered: number; tasks: number; runs: number };
+  /** How full the window was at the last measure; null before any since the server started (GET /agents/:id only). */
+  windowPercent?: number | null;
 }
 
 export type MessageRole = 'user' | 'assistant' | 'system' | 'tool';

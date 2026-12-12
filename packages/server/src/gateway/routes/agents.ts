@@ -19,6 +19,7 @@ import { caseVariantClash, caseVariantClashMessage } from '../../agent/tool-help
 import { purgeAgentRows } from '../../agent/purge.js';
 import { getAgentPermissions } from '../../agent/permissions.js';
 import { agentLifetime } from '../../agent/lifetime.js';
+import { windowPercentShown } from '../../agent/v2/steps/pre-call-gates/context-gates.js';
 import { renameAgent } from '../../prompt/agent-rename.js';
 // Owner-side half of the grant door: same resolver, schema and merge as `spawn_agent` / `update_agent`.
 import { resolveSpawnGrants, resolveUpdateGrants, grantsDelta } from '../../agent/access/authorize.js';
@@ -68,7 +69,7 @@ agentsRouter.get('/:id', (c) => {
   // applied); `permissions` stays the stored blob. `effectiveGrants` is what the agent may reach.
   return c.json({
     ok: true,
-    data: { ...agent, effectiveScope: getAgentPermissions(id), effectiveGrants: getAccessGrants(id), lifetime: agentLifetime(id) },
+    data: { ...agent, effectiveScope: getAgentPermissions(id), effectiveGrants: getAccessGrants(id), lifetime: agentLifetime(id), windowPercent: windowPercentShown(id) },
   });
 });
 
