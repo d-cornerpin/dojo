@@ -1,15 +1,14 @@
 // Twilio inbound SMS handler: ingests an SMS as a user-role message on the primary agent, using the same
 // source-tag pattern as iMessage, Gmail and Teams so the engine's channel detection picks it up.
 
-import fs from 'node:fs';
 import { resolveOrCreateConversation } from '../memory/conversations.js';
-import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
 import { recordInboundMeta } from '../agent/v2/inbound-channel.js';
 import { insertInboundMessageIfAbsent } from '../work/ask-title.js';
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
+import { saveUpload, type UploadedFile } from '../gateway/upload-store.js';
 import { getPrimaryAgentId, getOwnerName } from '../config/platform.js';
 import { getAgentRuntime } from '../agent/runtime.js';
 import { senderWakes } from '../services/channel-safe-senders.js';
@@ -18,7 +17,6 @@ import { fenceExternal } from '../tools/external-content.js';
 import { strangerTextNotice } from '../tools/inbound-fences.js';
 import { resolveRecipientDisplay } from '../contacts/resolve-recipient.js';
 import { isSmsEnabled, getTwilioCreds } from './auth.js';
-import { homeDir } from '../home.js';
 
 const logger = createLogger('twilio-sms-inbound');
 
@@ -40,25 +38,14 @@ export interface InboundSmsPayload {
 // it up. Any failure degrades to the text-only behavior (URL listed in the body) with a WARN log.
 
 const MAX_MMS_MEDIA = 5;                       // per message
-const MAX_MMS_MEDIA_BYTES = 10 * 1024 * 1024;  // per media item
+export const MAX_MMS_MEDIA_BYTES = 10 * 1024 * 1024;  // per media item
 const MMS_DOWNLOAD_TIMEOUT_MS = 30_000;        // per media item: a host that never answers is listed as a link
-
-// Same shape as UploadedFile in upload.ts and imessage-bridge.ts, so attachment injection reads every producer.
-interface UploadedFile {
-  fileId: string;
-  filename: string;
-  mimeType: string;
-  size: number;
-  path: string;
-  category: 'image' | 'pdf' | 'text' | 'office' | 'audio' | 'video' | 'unknown';
-}
 
 export interface MmsMediaResult {
   files: UploadedFile[];
   failedUrls: string[]; // listed in the body (degraded path)
 }
 
-const IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 const MIME_EXTENSIONS: Record<string, string> = {
   'image/jpeg': '.jpg',
   'image/png': '.png',
@@ -80,14 +67,6 @@ function extensionForMime(mime: string): string {
   if (known) return known;
   const subtype = mime.split('/')[1]?.replace(/[^a-z0-9]/gi, '');
   return subtype ? `.${subtype}` : '.bin';
-}
-
-function categoryForMime(mime: string): UploadedFile['category'] {
-  if (IMAGE_MIMES.has(mime)) return 'image';
-  if (mime === 'application/pdf') return 'pdf';
-  if (mime.startsWith('audio/')) return 'audio';
-  if (mime.startsWith('video/')) return 'video';
-  return 'unknown';
 }
 
 /**
@@ -115,17 +94,6 @@ export async function downloadMmsMedia(payload: InboundSmsPayload, agentId: stri
       messageSid: payload.messageSid, total: payload.mediaUrls.length, cap: MAX_MMS_MEDIA,
     });
     result.failedUrls.push(...payload.mediaUrls.slice(MAX_MMS_MEDIA));
-  }
-
-  const dir = path.join(homeDir(), '.dojo', 'uploads', agentId);
-  try {
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-  } catch (err) {
-    logger.warn('MMS media not downloaded: uploads dir unavailable', {
-      dir, error: err instanceof Error ? err.message : String(err),
-    });
-    result.failedUrls.push(...urls);
-    return result;
   }
 
   const authHeader = 'Basic ' + Buffer.from(`${creds.sid}:${creds.token}`).toString('base64');
@@ -163,19 +131,17 @@ export async function downloadMmsMedia(payload: InboundSmsPayload, agentId: stri
       const mime = (payload.mediaContentTypes?.[i]
         || res.headers.get('content-type')?.split(';')[0].trim()
         || 'application/octet-stream').toLowerCase();
-      const filename = `mms_${Date.now()}_${i + 1}${extensionForMime(mime)}`;
-      const destPath = path.join(dir, filename);
-      fs.writeFileSync(destPath, buf);
-      result.files.push({
-        fileId: uuidv4(),
-        filename,
-        mimeType: mime,
-        size: buf.length,
-        path: destPath,
-        category: categoryForMime(mime),
-      });
+      const saved = await saveUpload(agentId, `mms_${i + 1}${extensionForMime(mime)}`, mime, buf);
+      if (!saved) {
+        logger.warn('MMS media not saved: uploads folder unavailable, listing URL instead', {
+          messageSid: payload.messageSid, url,
+        });
+        result.failedUrls.push(url);
+        continue;
+      }
+      result.files.push(saved);
       logger.info('MMS media downloaded', {
-        messageSid: payload.messageSid, filename, mimeType: mime, size: buf.length,
+        messageSid: payload.messageSid, filename: saved.filename, mimeType: mime, size: saved.size,
       });
     } catch (err) {
       logger.warn('MMS media download errored, listing URL instead', {

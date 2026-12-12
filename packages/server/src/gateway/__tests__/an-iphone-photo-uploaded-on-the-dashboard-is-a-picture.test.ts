@@ -7,7 +7,8 @@ import { Hono } from 'hono';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { uploadRouter, type UploadedFile } from '../routes/upload.js';
+import { uploadRouter } from '../routes/upload.js';
+import { type UploadedFile } from '../upload-store.js';
 
 // Mounted the way the real gateway mounts it, so every request takes the route's real path.
 const app = new Hono();

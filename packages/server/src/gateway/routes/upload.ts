@@ -6,13 +6,11 @@ import { createLogger } from '../../logger.js';
 import { inlineHtmlAssets, canvasMayRead, DISPLAY_CSP } from '../../services/canvas-html.js';
 import { renderOfficeToHtml, isOfficeRenderable } from '../../services/office-render.js';
 import { routeFailure } from './route-failure.js';
-import { homeDir } from '../../home.js';
 import { insideFolder } from '../../techniques/technique-folder.js';
-import { isHeic, convertHeicToJpeg } from '../../agent/image-prep.js';
+import { UPLOAD_DIR, agentUploadDir, ensureUploadDir, saveUpload, storedUpload, type UploadedFile } from '../upload-store.js';
 
 const logger = createLogger('upload');
 
-const UPLOAD_DIR = path.join(homeDir(), '.dojo', 'uploads');
 // 1 GB per file / 2 GB per message. Single-user local install: the caps catch obviously-wrong inputs, not
 // abuse. Hono's formData() buffers the whole body in memory before our handler runs (a 1 GB upload stages 1
 // GB of RAM); tunnel uploads use the chunked endpoints below to stay under Cloudflare's 100 MB per-request
@@ -20,62 +18,6 @@ const UPLOAD_DIR = path.join(homeDir(), '.dojo', 'uploads');
 const MAX_FILE_SIZE = 1024 * 1024 * 1024;       // 1 GB
 const MAX_TOTAL_SIZE = 2 * 1024 * 1024 * 1024;  // 2 GB
 const CHUNK_SESSION_IDLE_MS = 60 * 60 * 1000;   // sessions auto-expire after 1h idle
-
-const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
-const PDF_TYPES = new Set(['application/pdf']);
-const AUDIO_EXTENSIONS = new Set(['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.opus', '.flac', '.webm']);
-const VIDEO_EXTENSIONS = new Set(['.mp4', '.mov', '.webm', '.mkv', '.avi']);
-const TEXT_EXTENSIONS = new Set(['.txt', '.md', '.csv', '.json', '.xml', '.js', '.ts', '.py', '.html', '.css', '.sh', '.yaml', '.yml', '.toml', '.env', '.tsx', '.jsx', '.sql', '.rs', '.go', '.java', '.rb', '.php', '.swift', '.kt', '.c', '.cpp', '.h']);
-
-export interface UploadedFile {
-  fileId: string;
-  filename: string;
-  mimeType: string;
-  size: number;
-  path: string;
-  category: 'image' | 'pdf' | 'text' | 'office' | 'audio' | 'video' | 'unknown';
-}
-
-/** The agent's upload folder, or null when `agentId` (a URL param) would name a place outside the upload root. */
-function agentUploadDir(agentId: string): string | null {
-  return insideFolder(UPLOAD_DIR, agentId);
-}
-
-function ensureUploadDir(agentId: string): string | null {
-  const dir = agentUploadDir(agentId);
-  if (dir) fs.mkdirSync(dir, { recursive: true });
-  return dir;
-}
-
-function getFileCategory(mimeType: string, filename: string): UploadedFile['category'] {
-  if (IMAGE_TYPES.has(mimeType)) return 'image';
-  if (PDF_TYPES.has(mimeType)) return 'pdf';
-  if (mimeType.startsWith('audio/')) return 'audio';
-  if (mimeType.startsWith('video/')) return 'video';
-  const ext = path.extname(filename).toLowerCase();
-  if (AUDIO_EXTENSIONS.has(ext)) return 'audio';
-  if (VIDEO_EXTENSIONS.has(ext)) return 'video';
-  if (TEXT_EXTENSIONS.has(ext)) return 'text';
-  if (['.doc', '.docx', '.xls', '.xlsx', '.pptx'].includes(ext)) return 'office';
-  if (mimeType.startsWith('text/')) return 'text';
-  return 'unknown';
-}
-
-/** A file as stored for the chat: an iPhone photo becomes a JPEG beside it; anything else is kept as it came. */
-function storedUpload(filePath: string, filename: string, mimeType: string): Omit<UploadedFile, 'fileId'> {
-  if (isHeic(mimeType, filename)) {
-    const jpg = `${filePath.replace(/\.(heic|heif)$/i, '')}.jpg`;
-    try {
-      convertHeicToJpeg(filePath, jpg);
-      const size = fs.statSync(jpg).size;
-      fs.rmSync(filePath, { force: true });
-      return { path: jpg, filename: `${filename.replace(/\.(heic|heif)$/i, '')}.jpg`, mimeType: 'image/jpeg', category: 'image', size };
-    } catch (err) {
-      logger.warn('A phone photo could not be converted; it is kept as it came', { filePath, error: err instanceof Error ? err.message : String(err) });
-    }
-  }
-  return { path: filePath, filename, mimeType, category: getFileCategory(mimeType, filename), size: fs.statSync(filePath).size };
-}
 
 const uploadRouter = new Hono();
 
@@ -102,24 +44,14 @@ uploadRouter.post('/:agentId', async (c) => {
       return c.json({ ok: false, error: `Total upload size exceeds ${MAX_TOTAL_SIZE / (1024 * 1024 * 1024)}GB per message.` }, 400);
     }
 
-    const dir = ensureUploadDir(agentId);
-    if (!dir) return c.json({ ok: false, error: 'invalid path' }, 400);
     const uploaded: UploadedFile[] = [];
 
     for (const file of files) {
-      const fileId = uuidv4();
-      const timestamp = Date.now();
-      const safeFilename = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-      const storedName = `${timestamp}_${safeFilename}`;
-      const filePath = path.join(dir, storedName);
+      const saved = await saveUpload(agentId, file.name, file.type || 'application/octet-stream', Buffer.from(await file.arrayBuffer()));
+      if (!saved) return c.json({ ok: false, error: 'invalid path' }, 400);
+      uploaded.push(saved);
 
-      const buffer = Buffer.from(await file.arrayBuffer());
-      await fs.promises.writeFile(filePath, buffer);
-
-      const stored = storedUpload(filePath, file.name, file.type || 'application/octet-stream');
-      uploaded.push({ fileId, ...stored });
-
-      logger.info('File uploaded', { agentId, fileId, filename: file.name, size: stored.size, category: stored.category });
+      logger.info('File uploaded', { agentId, fileId: saved.fileId, filename: file.name, size: saved.size, category: saved.category });
     }
 
     return c.json({ ok: true, data: uploaded });
