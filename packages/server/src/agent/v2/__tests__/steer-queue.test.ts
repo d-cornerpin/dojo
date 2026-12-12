@@ -178,11 +178,15 @@ describe('the declared precedence table', () => {
     // `start-ack-reminder` left: an ignored start-line steer is followed by one held pass, a refusal, not a steer.
     // `tracker-stop-directive` and `tracker-scaffold` went with the engine's own "Multi-step task" card (owner, 23 November).
     // `unsourced-quote` is new behaviour, the sixth truth guard: a quotation that nothing read this turn contains.
-    expect(STEER_PRECEDENCE.length).toBe(21);
+    // `long-text-reply` joins the hold-once band as the 22nd: a reply to a text message longer than one long text.
+    expect(STEER_PRECEDENCE.length).toBe(22);
     expect(STEER_PRECEDENCE.filter((f) => f.id === 'forced-reply').length).toBe(1);
-    for (const id of ['redundant-closeout', 'near-duplicate-reply']) {
+    for (const id of ['redundant-closeout', 'near-duplicate-reply', 'long-text-reply']) {
       expect(STEER_PRECEDENCE.filter((f) => f.id === id).length).toBe(1);
     }
+    const p = (id: string) => STEER_PRECEDENCE.find((f) => f.id === id)!.priority;
+    expect(p('long-text-reply')).toBe(75);
+    expect(p('near-duplicate-reply')).toBeLessThan(p('long-text-reply'));
     expect(STEER_PRECEDENCE.filter((f) => f.id === 'handed-back-ask').length).toBe(1);
     expect(STEER_PRECEDENCE.filter((f) => f.id === 'output-grind').length).toBe(1);
     // THE ARM C FLOOR (2026-09-26): an agent asserted "submitted!" in the same turn its report

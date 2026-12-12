@@ -1,5 +1,5 @@
 // Floors that read the reply itself: the truth guards (the reply asserts X, the ledger says not-X),
-// the cross-turn near-duplicate hold, and the sub-agent exit latch.
+// the cross-turn near-duplicate hold, the long text reply hold, and the sub-agent exit latch.
 
 import { openBoardTitlesBefore } from '../../open-work-names.js';
 import { createLogger } from '../../../../logger.js';
@@ -14,6 +14,7 @@ import { decideRefusedDelivery, refusedDeliverySteer } from '../../refused-deliv
 import { decideUncommittedPromise, openedBoardWorkSince, uncommittedPromiseSteer } from '../../recorded-commitment.js';
 import { askReplyClaims, replyClaim } from '../../reply-claims.js';
 import { tsToMs } from '../../../../work/tracker-view.js';
+import { SMS_PART_CHARS } from '../../../../twilio/client.js';
 import { callerFileEffects } from '../../../tools/gates.js';
 import { isBareNoReplySentinel } from '@dojo/shared';
 import { proceed, type StepOutcome } from '../step-outcome.js';
@@ -251,6 +252,27 @@ export async function runReplyFloors(
       }
     } catch {
       // best-effort; never block a reply on a dedup read failure
+    }
+  }
+
+  // Long text reply: an answer to a text message longer than one long text is held once and pointed to a
+  // file. Unlike the near-duplicate hold it runs on human-driven turns too: that is when a text gets a reply.
+  const addr = ctx.turnCtx.address;
+  if (
+    persistedContent && !isBareNoReplySentinel(persistedContent) && result.toolCalls.length === 0
+    && addr?.routed && (addr.deliveryChannel === 'imessage' || addr.deliveryChannel === 'sms')
+    && persistedContent.length > SMS_PART_CHARS
+  ) {
+    const held = holdAndSteer(state, { agentId, messageId: ctx.messageId, turnNumber, sc, db: ctx.db }, {
+      floor: 'long-text-reply', text: persistedContent,
+      steer: `[Engine: not sent yet] This reply is ${persistedContent.length} characters, long for a text message. `
+        + 'A long answer belongs in a file: write the full answer with file_write, then reply in a few lines and '
+        + `${addr.deliveryChannel === 'imessage' ? 'attach the file with show_to_user' : 'give its link from share_file'}. `
+        + 'Written again as it is, this reply is sent as it is.]',
+    });
+    if (held) {
+      logger.info('v2: held a long text reply and told the agent to put it in a file', { turnNumber }, agentId);
+      return held;
     }
   }
 

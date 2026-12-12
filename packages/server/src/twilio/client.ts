@@ -69,13 +69,16 @@ export interface TwilioSmsResponse {
   date_created: string;
 }
 
+/** One SMS part, and what counts as long for a text. */
+export const SMS_PART_CHARS = 1500;
+
 /**
  * Twilio refuses a Body over 1600 characters (error 21617), so a long answer goes out as several texts.
  * Cut at the last blank line, newline, sentence end or space before the cap (a hard cut only when none
  * exists); a hard cut backs off one unit rather than split a surrogate pair. Parts are trimmed and every
  * non-space character of the input survives, in order.
  */
-export function splitForSms(text: string, maxLen = 1500): string[] {
+export function splitForSms(text: string, maxLen = SMS_PART_CHARS): string[] {
   const parts: string[] = [];
   let rest = text;
   while (rest.length > maxLen) {
