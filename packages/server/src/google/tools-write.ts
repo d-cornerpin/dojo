@@ -27,7 +27,6 @@ import { canonicalizeAgentPath } from '../agent/path-resolve.js';
 import { CALENDAR_NOTHING_TO_CHANGE } from '../agent/tools/nothing-to-change.js';
 import { GMAIL_BASE } from './gmail-search.js';
 import { invitesGuests, sendsAs } from '../agent/tools/sends-as.js';
-export { invitesGuests };   // still read from here by the refusal gates
 
 const CALENDAR_BASE = 'https://www.googleapis.com/calendar/v3';
 const DRIVE_BASE = 'https://www.googleapis.com/drive/v3';

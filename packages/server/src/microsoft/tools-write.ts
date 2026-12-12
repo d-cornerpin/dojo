@@ -26,7 +26,6 @@ import { homeDir } from '../home.js';
 import { canonicalizeAgentPath } from '../agent/path-resolve.js';
 import { CALENDAR_NOTHING_TO_CHANGE } from '../agent/tools/nothing-to-change.js';
 import { sendsAs } from '../agent/tools/sends-as.js';
-export { hasAttendees as invitesGuests } from '../agent/tools/sends-as.js';   // still read from here by the refusal gates
 
 // ── Tool Definitions ──
 

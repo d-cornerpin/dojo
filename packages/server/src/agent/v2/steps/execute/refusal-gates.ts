@@ -25,8 +25,7 @@ import { standing } from '../../work-lineage.js';
 import { renderInstant } from '../../../../memory/message-stamp.js';
 import { resolveAgentRef } from '../../../tool-helpers.js';
 import { toolOpKey } from '../../../../tools/work-verbs.js';
-import { invitesGuests as googleInvitesGuests } from '../../../../google/tools-write.js';
-import { invitesGuests as microsoftInvitesGuests } from '../../../../microsoft/tools-write.js';
+import { sendsAs } from '../../../tools/sends-as.js';
 import { mayReachOthersOn } from '../../../access/read.js';
 import { cleanEmailAddress } from '../../../../services/owner-mailboxes.js';
 import { isHouseholdAddress } from '../../channel-auth.js';
@@ -133,7 +132,7 @@ const PLACEHOLDER = /\[(?:your|insert|enter|add|fill in|todo|tbd|placeholder|rec
 const placeholderLeft: SendHold = (tc, ctx) => {
   const tool = tc.name.replace(/^user_/, '');
   const args = (tc.arguments ?? {}) as Record<string, unknown>;
-  if (isPrimaryAgent(ctx.agentId) || (tool === 'calendar_create' && !googleInvitesGuests(args)) || (tool === 'calendar_create_ms' && !microsoftInvitesGuests(args))) return null;
+  if (isPrimaryAgent(ctx.agentId) || ((tool === 'calendar_create' || tool === 'calendar_create_ms') && sendsAs(tool, args) === null)) return null;
   const words = (OUTGOING_WORDS[tool] ?? []).map((k) => args[k]).filter((v): v is string => typeof v === 'string').join('\n');
   const found = [...new Set(words.match(PLACEHOLDER) ?? [])].slice(0, 3);
   if (found.length === 0) return null;
