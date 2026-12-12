@@ -8,7 +8,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { homeDir } from '../home.js';
-import { isSensitivePath } from '../agent/path-guards.js';
+import { shareDeny } from '../agent/brokers/fs.js';
+import { resolvePathArg } from '../agent/brokers/resolve.js';
 
 export const DEPENDENCY_MANIFEST_FILENAME = 'dependencies.json';
 export const DEPENDENCY_MANIFEST_VERSION = 1;
@@ -242,8 +243,8 @@ function normalize(p: string): string {
 // author's disk (absolute, ~/ or `..`-escape) is copied into the export bundle and declared in the manifest.
 // (2) A path that exists nowhere (a runtime file such as /tmp/campaign.yaml) becomes a manual_step. (3) A
 // relative path missing from the technique dir becomes a manual_step noting the author must re-export.
-// Sensitive files (~/.ssh keys, secrets, .env, cloud creds) are never bundled whatever the reference points at:
-// they get a manual step instead, so secrets never cross the share boundary.
+// A file the share check refuses (keys, secrets, .env, the database and its copies) or any file in ~/.ssh is never
+// bundled, wherever the reference really points: it gets a manual step instead, before anything reads it.
 
 /** Max size of any single auto-bundled file (avoid bloating the zip). */
 const AUTO_BUNDLE_MAX_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -263,10 +264,8 @@ export interface AutoResolveResult {
   filesToBundle: Array<{ relPath: string; absSourcePath: string }>;
 }
 
-// The platform's sensitive list, plus all of ~/.ssh: an imported authorized_keys or public key would hand login
-// to the exporter, so no file from that folder crosses the share boundary.
-const isSensitiveForBundling = (absPath: string): boolean =>
-  isSensitivePath(absPath) || absPath.startsWith(path.join(homeDir(), '.ssh') + path.sep);
+// No file from ~/.ssh goes into a package, public keys too: an importer who installs one gives the exporter its login.
+const fromSshFolder = (p: string): boolean => p.startsWith(path.join(homeDir(), '.ssh') + path.sep);
 
 // Resolve a raw reference to an absolute source path on disk, or null when it does not point at a locatable
 // path (a URL-like string, or a relative path under the technique dir that is already known to be missing).
@@ -309,7 +308,8 @@ export function autoResolveViolations(
     const sourcePath = resolveSourcePath(raw, dirPath);
 
     if (sourcePath) {
-      if (isSensitiveForBundling(sourcePath)) {
+      const at = resolvePathArg(sourcePath);
+      if (!at.ok || shareDeny(at.value, 'technique export') || fromSshFolder(at.value.lexical) || fromSshFolder(at.value.real)) {
         const step = `Provide value for "${raw}" at import time: original was on the sensitive-files blocklist and was deliberately NOT bundled with this technique.`;
         addManualStep(step);
         resolutions.push({ reference: v.reference, action: 'declared_as_manual_step', detail: step });
