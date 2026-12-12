@@ -23,7 +23,7 @@ import { runMigrations } from '../../db/migrations.js';
 import { holdModelAfterFailure, heldAfterFailure, isRateLimited, clearRateLimits } from '../rate-limits.js';
 import { settleFailedCall } from '../../agent/failed-call.js';
 import { openTurnContext, endTurnContext, openTurnContextAgents } from '../../agent/turn-context.js';
-import { DECLARED_PATIENCE_EXCEEDED_CODE } from '../../agent/stream-patience.js';
+import { DECLARED_PATIENCE_EXCEEDED_CODE, STREAM_IDLE_TIMEOUT_CODE, STREAM_NO_FINISH_CODE } from '../../agent/stream-patience.js';
 import type { ProviderErrorFacts } from '../../agent/provider-error.js';
 
 const facts = (over: Partial<ProviderErrorFacts>): ProviderErrorFacts => ({
@@ -84,6 +84,20 @@ describe('a model that just failed is passed over for the rest of the request', 
     expect(isRateLimited('model-a')).toBe(true);
     vi.advanceTimersByTime(18_000);
     expect(isRateLimited('model-a')).toBe(false);
+  });
+
+  it('a stream cut by the idle timer holds its model', () => {
+    const agent = 'cutler';
+    openTurn(agent, 'msg-1');
+    holdModelAfterFailure(agent, 'model-a', undefined, STREAM_IDLE_TIMEOUT_CODE);
+    expect([...heldAfterFailure(agent)]).toContain('model-a');
+  });
+
+  it('a stream that ended without finishing holds its model', () => {
+    const agent = 'turner';
+    openTurn(agent, 'msg-1');
+    holdModelAfterFailure(agent, 'model-a', undefined, STREAM_NO_FINISH_CODE);
+    expect([...heldAfterFailure(agent)]).toContain('model-a');
   });
 
   it('a declared-patience cut holds nothing', () => {

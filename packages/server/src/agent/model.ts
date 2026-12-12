@@ -26,7 +26,7 @@ import { collectMessageLaneIds } from '../memory/message-lane-tag.js';
 import { recordCost } from '../costs/tracker.js';
 import { measuredDivisorsFor } from '../costs/estimator-divisors.js';
 import { checkBudget, WALL_ESTIMATE_USD } from '../costs/budget.js';
-import { updateRateLimits } from '../router/rate-limits.js';
+import { updateRateLimits, holdModelAfterFailure } from '../router/rate-limits.js';
 import { routerWindowTokens } from '../router/router-window.js';
 import { recordProviderSuccess, recordProviderError } from '../gateway/routes/services.js';
 import { settleFailedCall } from './failed-call.js';
@@ -1116,6 +1116,7 @@ async function callOllamaModel(
       const code = streamTimeoutCode(watchdog, bounds);
       const declaredMsg = `${streamTimeoutPhrase(watchdog, bounds)}: no data from provider for too long (elapsed ${watchdog.elapsedMs()}ms)${declaredPatienceClause(watchdog, bounds, nativeEstimate)}`;
       recordProviderError(modelInfo.providerId);
+      holdModelAfterFailure(agentId, modelId, undefined, code);
       logger.warn(`Ollama call aborted by ${streamTripBound(watchdog, bounds)}: ${declaredMsg}`, {
         model: ollamaModelName, baseUrl, latencyMs,
       }, agentId);
@@ -1930,6 +1931,7 @@ async function callOpenAIModel(
     watchdog.finish();
     if (err instanceof StreamEndedUnfinished) {
       recordProviderError(modelInfo.providerId);
+      holdModelAfterFailure(agentId, modelId, undefined, STREAM_NO_FINISH_CODE);
       logger.warn(`OpenAI call ended without a finish signal: ${err.message}`, {
         model: modelInfo.apiModelId, providerId: modelInfo.providerId,
       }, agentId);
@@ -1940,6 +1942,7 @@ async function callOpenAIModel(
       // external signal). Translate to the retryable phrase the v2 loop matches for its one retry.
       recordProviderError(modelInfo.providerId);
       const code = streamTimeoutCode(watchdog, patience);
+      holdModelAfterFailure(agentId, modelId, undefined, code);
       const msg = `${streamTimeoutPhrase(watchdog, patience)}: no data from provider for too long (elapsed ${watchdog.elapsedMs()}ms)${declaredPatienceClause(watchdog, patience, finalInputEstimate)}`;
       logger.warn(`OpenAI call aborted by stream watchdog: ${msg}`, {
         model: modelInfo.apiModelId, providerId: modelInfo.providerId,
@@ -2113,6 +2116,7 @@ async function callAnthropicSdkModel(
       const code = streamTimeoutCode(syntheticWatchdog, patience);
       const declaredMsg = `${streamTimeoutPhrase(syntheticWatchdog, patience)}: no data from provider for too long (elapsed ${latencyMs}ms)${declaredPatienceClause(syntheticWatchdog, patience, sdkInputEstimate)}`;
       recordProviderError(modelInfo.providerId);
+      holdModelAfterFailure(agentId, modelId, undefined, code);
       logger.warn(`Agent SDK call aborted by declared patience: ${declaredMsg}`, {
         model: modelInfo.apiModelId, providerId: modelInfo.providerId, timeoutMs: err.timeoutMs,
       }, agentId);
@@ -2529,6 +2533,7 @@ async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
     if (streamWasCutByWatchdog(anthWatchdog, params.abortSignal)) {
       recordProviderError(modelInfo.providerId);
       const code = streamTimeoutCode(anthWatchdog, anthPatience);
+      holdModelAfterFailure(agentId, modelId, undefined, code);
       const msg = `${streamTimeoutPhrase(anthWatchdog, anthPatience)}: no data from provider for too long (elapsed ${anthWatchdog.elapsedMs()}ms)${declaredPatienceClause(anthWatchdog, anthPatience, inputEstimate)}`;
       logger.warn(`Anthropic call aborted by stream watchdog: ${msg}`, {}, agentId);
       throw new AgentError(msg, agentId, { code, retryable: code === STREAM_IDLE_TIMEOUT_CODE });
