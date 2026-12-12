@@ -11,7 +11,7 @@ import { setPlatformConfig } from '../../config/platform.js';
 import { deleteAllForAgent } from '../../memory/message-store.js';
 import { noteRouteFailure, routeFailure } from './route-failure.js';
 import { homeDir } from '../../home.js';
-import { messagesReadable } from '../../services/imessage-health.js';
+import { CHAT_DB_PATH, messagesReadable } from '../../services/imessage-health.js';
 import { pullOllamaModel, type PullProgress } from '../../services/ollama-pull.js';
 import { ensureLocalOllamaProvider, STANDARD_DECISION_MODEL, STANDARD_ROW_STAYS, STANDARD_WRITER_MODEL, isStandardTag } from '../../services/local-standard.js';
 import { standardProgressLines, standardState, upkeep } from '../../services/ollama-upkeep.js';
@@ -403,7 +403,7 @@ setupDepsRouter.post('/permissions/request/:perm', (c) => {
       case 'full-disk-access': {
         // Reading the Messages database fails, but the attempt registers the Node process in the Full Disk
         // Access list; without it the user would see no "node" entry to toggle on.
-        const chatDbPath = path.join(homeDir(), 'Library', 'Messages', 'chat.db');
+        const chatDbPath = CHAT_DB_PATH;
         try { fs.readFileSync(chatDbPath); } catch { /* expected to fail, the attempt is what registers it */ }
         // Also try via sqlite3 CLI which may register Terminal
         try { execSync(`sqlite3 "${chatDbPath}" "SELECT 1" 2>/dev/null`, { timeout: 3000, env: execEnv }); } catch { /* expected */ }

@@ -18,10 +18,10 @@
 // `serverExecPath` and both surfaces render it through ONE shared function.
 //
 // ── THE VERIFY AFFORDANCE IS REAL, so there is no "we cannot check this" line ──
-// `checkPermission('full-disk-access')` attempts `fs.accessSync(~/Library/Messages/chat.db, R_OK)`
-// — the very read the permission protects — so a pass is proof. The one thing it cannot see is
-// stated rather than hidden: macOS applies a new grant only to a freshly started process, so
-// `denied` right after granting means "restart", not "failed".
+// `checkPermission('full-disk-access')` calls `messagesReadable()`, which opens
+// `~/Library/Messages/chat.db` (the very read the permission protects), so a pass is proof. The
+// one thing it cannot see is stated rather than hidden: macOS applies a new grant only to a
+// freshly started process, so `denied` right after granting means "restart", not "failed".
 // ════════════════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect } from 'vitest';
