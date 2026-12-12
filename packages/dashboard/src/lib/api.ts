@@ -1394,6 +1394,12 @@ export const getAccessCatalog = async (): Promise<ApiResponse<AccessCatalog>> =>
   return request<AccessCatalog>('/access/catalog');
 };
 
+export type TryAction = 'read' | 'write' | 'run' | 'web';
+export type TryAnswer = { outcome: 'runs' | 'refused' | 'held'; reason: string | null };
+/** What the engine would do with one action of this agent, by its saved settings. Nothing runs. */
+export const tryAgentCall = (agentId: string, action: TryAction, target: string): Promise<ApiResponse<TryAnswer>> =>
+  request<TryAnswer>(`/access/try/${agentId}`, { method: 'POST', body: JSON.stringify({ action, target }) });
+
 export const updateAgentConfig = async (
   id: string,
   updates: { modelId?: string; systemPrompt?: string; systemPromptBase?: string; basePermissions?: Record<string, unknown>; baseToolsPolicy?: { allow: string[]; deny: string[] }; permissions?: Record<string, unknown>; toolsPolicy?: { allow: string[]; deny: string[] }; dreamerIgnore?: boolean; silentWindowMinutes?: number | null; config?: Record<string, unknown>; grants?: Record<string, unknown> },

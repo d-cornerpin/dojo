@@ -10,7 +10,7 @@ import { getDb } from '../db/connection.js';
 import { insertMessage } from '../memory/message-store.js';
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
-import { getPrimaryAgentId, getPrimaryAgentName, isHealerAgent } from '../config/platform.js';
+import { getPrimaryAgentId, getPrimaryAgentName, isHealerAgent, isPrimaryAgent } from '../config/platform.js';
 import { isProtectedIdentityPath } from './permissions.js';
 import { getAgentPermissions } from './manifest.js';
 import { grantForManifest } from './brokers/grants.js';
@@ -151,6 +151,13 @@ export function manifestPermitsDestructiveCall(
     });
   }
   return verdict.allowed;
+}
+
+/** The hold a call of this agent meets before it runs, or null: asked by the turn loop and by the Access preview. */
+export function holdKindFor(agentId: string, toolName: string, args: Record<string, unknown>): string | null {
+  if (isPrimaryAgent(agentId)) return null;
+  const kind = isDestructiveCall(toolName, args, agentId);
+  return kind && manifestPermitsDestructiveCall(agentId, toolName, args) ? kind : null;
 }
 
 /** One-shot check: is there a live approval for this exact call? Consumes it. */

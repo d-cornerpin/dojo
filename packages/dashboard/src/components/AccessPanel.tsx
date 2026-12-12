@@ -9,6 +9,7 @@ import { useGuardedLoad } from '../lib/load-guard';
 import { CollapseToggle, usePanelCollapse } from './CollapseToggle';
 import { Check, Choice, Item, Row, Toggle, splitLabel } from './AccessControls';
 import { KnowsManifestItem, ManageManifestItems, ReachManifestItems } from './AccessManifest';
+import { AccessTryCall } from './AccessTryCall';
 import {
   accountLevel, categoryChecked, clone, credentialsGranted, grantsPatch, hasMaster, inertChannels,
   isDirty, mailWriteWithoutSend, masterOn, setAccountLevel, setCategory, setChannelTier, setCredentials, setKindLevel,
@@ -411,6 +412,7 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
       >
         <ManageManifestItems state={legacy} onChange={setLegacy} editable={manifestEditable} note={manifestNote} />
       </Row>
+      {manifestEditable && <AccessTryCall agentId={agent.id} />}
 
       <div className="srow" style={{ justifyContent: 'flex-end', marginTop: 16, gap: 8 }}>
         <button
