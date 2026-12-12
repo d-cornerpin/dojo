@@ -375,6 +375,11 @@ export function getEntry(id: string): VaultEntry | null {
   return row ? rowToEntry(row) : null;
 }
 
+// The words a change replaces stay as a hidden memory pointing at the live one, the record a correction leaves.
+function keepEarlierWords(id: string): void {
+  getDb().prepare(`INSERT INTO vault_entries (id, agent_id, agent_name, type, content, context, confidence, is_permanent, tags, is_pinned, source_conversation_id, source, citation, embedding, embedding_model, namespace, created_at, updated_at, is_obsolete, superseded_by, retrieval_count, last_retrieved_at, last_decayed_at) SELECT ?, agent_id, agent_name, type, content, context, confidence, is_permanent, tags, 0, source_conversation_id, source, citation, NULL, NULL, namespace, created_at, datetime('now'), 1, ?, retrieval_count, last_retrieved_at, last_decayed_at FROM vault_entries WHERE id = ?`).run(uuidv4(), id, id);
+}
+
 export function updateEntry(id: string, updates: {
   content?: string;
   tags?: string[];
@@ -415,7 +420,10 @@ export function updateEntry(id: string, updates: {
   }
 
   params.push(id);
-  db.prepare(`UPDATE vault_entries SET ${sets.join(', ')} WHERE id = ?`).run(...params);
+  db.transaction(() => {
+    if (updates.content !== undefined && (db.prepare('SELECT content FROM vault_entries WHERE id = ?').get(id) as { content: string } | undefined)?.content !== updates.content) keepEarlierWords(id);
+    db.prepare(`UPDATE vault_entries SET ${sets.join(', ')} WHERE id = ?`).run(...params);
+  })();
 
   if (updates.content !== undefined) {
     const model = embeddingModelKey();
