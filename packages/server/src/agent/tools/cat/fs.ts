@@ -54,6 +54,7 @@ async function executeArgv(agentId: string, args: Record<string, unknown>): Prom
     timeout, cwd, note,
     audit: processAuditFor(agentId),
     personFirst: personFirstFor(agentId, resolved.value.display),   // "your messages come first" (tools/person-first.ts)
+    background: args.background === true,
   });
 }
 
@@ -78,6 +79,7 @@ async function executeShellScript(agentId: string, args: Record<string, unknown>
     timeout, cwd, note,
     audit: processAuditFor(agentId),
     personFirst: personFirstFor(agentId, `shell script "${script}"`),
+    background: args.background === true,
   });
 }
 

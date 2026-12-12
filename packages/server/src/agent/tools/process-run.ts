@@ -99,26 +99,34 @@ export async function runProcess(input: {
   audit: ProcessAudit;
   /** A person's message can hand the call back while the command runs; absent, the call waits for it. */
   personFirst?: PersonFirst;
+  /** true: hand the command to the background as soon as it has started. */
+  background?: boolean;
 }): Promise<string> {
   const { auditTarget, file, argv, timeout, cwd, audit, personFirst } = input;
   // `timeout` bounds OUTPUT SILENCE here, not total duration; the run streams so each chunk re-arms it.
   let pid: number | undefined;
   const startedAt = Date.now();
   // The watch starts BEFORE the child: only a message arriving after this instant hands the call back.
-  const watch = personFirst?.watchFrom(startedAt);
+  // The agent's own background ask needs no watch: it hands back without waiting for anyone.
+  const watch = input.background ? undefined : personFirst?.watchFrom(startedAt);
   const running = runWithIdleBound(file, argv, {
     idleMs: timeout,   // no total-life cap on the agent's own command
     ...(cwd ? { cwd } : {}),
     onSpawn: (p) => { pid = p; },
   });
   const settle = (p: Promise<{ stdout: string; stderr: string }>): Promise<string> => settleProcess(p, input);
+  if (input.background && personFirst) {
+    // `onSpawn` ran inside the call above, so the pid is known and the command is already going.
+    personFirst.handedBack(pid, settle(running));
+    return handBackText(pid, 'asked');
+  }
   if (!personFirst || !watch) return settle(running);
   const outcome = settle(running);
   const first = await Promise.race([outcome, watch.arrived.then(() => 'person' as const)]);
   watch.cancel();
   if (first !== 'person') return first;
   personFirst.handedBack(pid, outcome);
-  return handBackText(pid);
+  return handBackText(pid, 'person');
 }
 
 /** One background hand-off, as the exec door wires it (`tools/person-first.ts`). */
@@ -129,11 +137,23 @@ export interface PersonFirst {
   handedBack(pid: number | undefined, outcome: Promise<string>): void;
 }
 
-export function handBackText(pid: number | undefined): string {
-  return '[A message from a person arrived while this command was running, and it comes first, so the command was moved to the background'
-    + `${pid !== undefined ? ` (pid ${pid})` : ''}. Its result is NOT available yet. Nothing that depends on this command's result can run now: `
-    + 'wait for the Dojo to hand you the result, which it does when the command ends, and wake you. '
-    + `${pid !== undefined ? `It is still running as process group ${pid}; \`kill -- -${pid}\` through the shell ends it and everything it started, and so does the Stop button.` : 'The Stop button ends it.'}]`;
+/** How the handed-back command ends: by its own group kill, or by Stop when no pid is known. */
+const handBackTail = (pid: number | undefined): string => pid !== undefined
+  ? `\`kill -- -${pid}\` through the shell ends it and everything it started, and so does the Stop button.`
+  : 'The Stop button ends it.';
+
+/** What the call answers with once the command went to the background, by who asked for it. */
+export function handBackText(pid: number | undefined, reason: 'person' | 'asked'): string {
+  const asked = reason === 'asked';
+  const moved = asked
+    ? 'Moved to the background as you asked'
+    : 'A message from a person arrived while this command was running, and it comes first, so the command was moved to the background';
+  const notYet = asked
+    ? 'Its result is NOT available yet: the Dojo wakes you with it when the command ends. Do not run anything that needs its result before then.'
+    : 'Its result is NOT available yet. Nothing that depends on this command\'s result can run now: '
+      + 'wait for the Dojo to hand you the result, which it does when the command ends, and wake you.';
+  const group = !asked && pid !== undefined ? `It is still running as process group ${pid}; ` : '';
+  return `[${moved}${pid !== undefined ? ` (pid ${pid})` : ''}. ${notYet} ${group}${handBackTail(pid)}]`;
 }
 
 async function settleProcess(

@@ -157,6 +157,10 @@ export const toolDefinitions: ToolDefinition[] = [
           type: 'number',
           description: 'Milliseconds of SILENCE to tolerate before the command is stopped. Optional: without it the command may stay quiet for as long as your silent window (two hours unless the owner set yours longer). This bounds the gap between writes to stdout/stderr, NOT total runtime; a command that keeps producing output is never killed for taking long. Pass a short value only when you know the command should answer fast.',
         },
+        background: {
+          type: 'boolean',
+          description: 'true: return at once and be woken with the result when the command ends. Use it for a command that takes minutes (a build, a download, a conversion) so you can keep working or answer the person.',
+        },
       },
       required: ['argv'],
     },
@@ -180,6 +184,10 @@ export const toolDefinitions: ToolDefinition[] = [
         timeout: {
           type: 'number',
           description: 'Milliseconds of SILENCE to tolerate before the command is stopped. Optional: without it the command may stay quiet for as long as your silent window (two hours unless the owner set yours longer). This bounds the gap between writes to stdout/stderr, NOT total runtime; a command that keeps producing output is never killed for taking long. Pass a short value only when you know the command should answer fast.',
+        },
+        background: {
+          type: 'boolean',
+          description: 'true: return at once and be woken with the result when the command ends. Use it for a command that takes minutes (a build, a download, a conversion) so you can keep working or answer the person.',
         },
       },
       required: ['script'],

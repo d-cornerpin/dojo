@@ -77,7 +77,7 @@ afterEach(() => { noticeFails.on = false; mockDb.current?.close(); mockDb.curren
 async function handBack(callId: string, outcome: Promise<string>): Promise<string> {
   return runWithToolCallId(WORKER, callId, async () => {
     personFirstFor(WORKER, 'shell script "npm run build"').handedBack(4242, outcome);
-    return handBackText(4242);
+    return handBackText(4242, 'person');
   });
 }
 const record = (callId: string, content: string) => recordCallsTouched(TASK,
@@ -160,7 +160,7 @@ describe('N4: a backgrounded command is "still running" on the ledger, then its 
   });
 
   it('a result that is not a hand-back is read as before (the mark is the call, never the words)', () => {
-    record('call-plain-6', handBackText(4242));   // the same words, but no hand-back happened on this call
+    record('call-plain-6', handBackText(4242, 'person'));   // the same words, but no hand-back happened on this call
     expect(statusOf()).toBe('exit 0');
   });
 });
