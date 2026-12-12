@@ -69,6 +69,12 @@ export function byBestSimilarity(a: ScoredVaultCandidate, b: ScoredVaultCandidat
   return b.similarity - a.similarity || a.rid - b.rid;
 }
 
+// Matches equal to two decimals are equals for a search answer, and the NEWER one wins; `byBestSimilarity`
+// stays for the duplicate check, which wants the oldest.
+export function bySearchRank(a: { similarity: number; rid: number }, b: { similarity: number; rid: number }): number {
+  return Math.round(b.similarity * 100) - Math.round(a.similarity * 100) || b.rid - a.rid;
+}
+
 /** The candidate window's rowid floor: 0 on any vault smaller than the cap. */
 export function vaultCandidateFloor(maxRowid: number, candidateRows = VAULT_CANDIDATE_ROWS): number {
   return ftsCandidateRowidFloor(maxRowid, candidateRows);

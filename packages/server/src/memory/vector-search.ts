@@ -7,6 +7,7 @@ import { embeddingSourceAliveSql } from './embedding-sources.js';
 import { ftsSafeQuery } from './fts-query.js';
 import { agentMessagesFloor } from './search-bounds.js';
 import { embeddingModelKey } from './embedding-model.js';
+import { bySearchRank } from '../vault/bounded-reads.js';
 
 const logger = createLogger('vector-search');
 
@@ -85,7 +86,7 @@ export async function vectorSearch(
   const where = conditions.join(' AND ');
 
   const rows = db.prepare(`
-    SELECT e.id, e.source_type, e.source_id, e.agent_id, e.content_preview, e.embedding, e.dimensions
+    SELECT e.id, e.source_type, e.source_id, e.agent_id, e.content_preview, e.embedding, e.dimensions, e.rowid AS rid
     FROM embeddings e
     WHERE ${where}
   `).all(...params) as Array<{
@@ -96,10 +97,11 @@ export async function vectorSearch(
     content_preview: string;
     embedding: Buffer;
     dimensions: number;
+    rid: number;
   }>;
 
   // Score each embedding
-  const scored: VectorSearchResult[] = [];
+  const scored: Array<VectorSearchResult & { rid: number }> = [];
 
   for (const row of rows) {
     const embedding = new Float32Array(
@@ -116,14 +118,15 @@ export async function vectorSearch(
         preview: row.content_preview,
         similarity,
         agentId: row.agent_id,
+        rid: row.rid,
       });
     }
   }
 
-  // Sort by similarity descending
-  scored.sort((a, b) => b.similarity - a.similarity);
+  // Best first, two matches equal to two decimals broken toward the newer row.
+  scored.sort(bySearchRank);
 
-  return scored.slice(0, limit);
+  return scored.slice(0, limit).map(({ rid: _rid, ...hit }) => hit);
 }
 
 // ── Hybrid Search (FTS5 + Vector) ──

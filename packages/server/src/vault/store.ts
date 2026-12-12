@@ -14,7 +14,7 @@ import { getHouseholdAgentIds, isSystemServiceAgent } from '../config/platform.j
 import { getAccessGrants } from '../agent/access/read.js';
 import {
   scanVaultCandidates, fetchVaultRowsByIds, vaultLikeScan, vaultLikeScanSync,
-  byBestSimilarity, VAULT_CANDIDATE_ROWS, type VaultLikeScanQuery,
+  byBestSimilarity, bySearchRank, VAULT_CANDIDATE_ROWS, type VaultLikeScanQuery,
 } from './bounded-reads.js';
 
 const logger = createLogger('vault-store');
@@ -704,10 +704,10 @@ export async function semanticSearch(query: string, options?: {
     cap: VAULT_CANDIDATE_ROWS,
   };
 
-  // Ties break to the older entry (see `byBestSimilarity`), independent of the scan's direction.
+  // Near-equal matches go to the newer entry (see `bySearchRank`), independent of the scan's direction.
   const winners = scan.scored
     .filter((c) => c.similarity >= minSim)
-    .sort(byBestSimilarity)
+    .sort(bySearchRank)
     .slice(0, limit);
   if (winners.length === 0) return [];
 
