@@ -13,6 +13,7 @@ import { decideRefusedDelivery, refusedDeliverySteer } from '../../refused-deliv
 import { decideUncommittedPromise, openedBoardWorkSince, uncommittedPromiseSteer } from '../../recorded-commitment.js';
 import { askReplyClaims, replyClaim } from '../../reply-claims.js';
 import { tsToMs } from '../../../../work/tracker-view.js';
+import { callerFileEffects } from '../../../tools/gates.js';
 import { isBareNoReplySentinel } from '@dojo/shared';
 import { proceed, type StepOutcome } from '../step-outcome.js';
 import { holdAndSteer } from './closeout-floors.js';
@@ -90,7 +91,7 @@ const TRUTH_GUARD_SET: TruthGuard[] = [
     },
   },
 
-  // Failed save: every vault_remember this turn was rejected and the turn is ending with a reply.
+  // Failed save: every vault_remember this turn rejected, or a named file write that failed with no later success on its path.
   {
     floor: 'failed-save-claim',
     gate: (state) => !steerFired(state.steerQueue, 'failed-save-claim'),
@@ -99,16 +100,22 @@ const TRUTH_GUARD_SET: TruthGuard[] = [
       const vaultRemembers = state.toolResults.filter((r) => r.name === 'vault_remember');
       const rejected = vaultRemembers.filter((r) => r.isError).length;
       const succeeded = vaultRemembers.filter((r) => !r.isError).length;
-      if (!(succeeded === 0 && rejected >= 1)) return null;
-      logger.info('v2 save-claim floor fired, all vault saves rejected this turn, re-entering', {
-        agentId, rejected,
+      const writes = state.toolResults.filter((r) => typeof r.arguments?.path === 'string'
+        && callerFileEffects(r.name, 'fs_write').some((e) => e.from === 'args.path'));
+      const failed = [...new Map(writes.filter((r, i) => r.isError && !writes.slice(i + 1).some((l) => !l.isError
+        && l.arguments!.path === r.arguments!.path && l.arguments!.dry_run !== true)).map((r) => [String(r.arguments!.path), r])).values()];
+      const vault = succeeded === 0 && rejected >= 1;
+      if (!vault && failed.length === 0) return null;
+      logger.info('v2 save-claim floor fired: a save or a file write failed this turn, re-entering', {
+        agentId, rejected, failedWrites: failed.length,
       }, agentId);
-      return {
-        content:
-          `[System: All ${rejected} vault_remember call${rejected === 1 ? '' : 's'} this turn `
-          + `${rejected === 1 ? 'was' : 'were'} REJECTED and nothing was stored. Either retry with the correction the tool `
-          + `gave you, or tell the counterpart truthfully that it is not saved yet. Do not claim it was saved.]`,
-      };
+      const vaultLine = `All ${rejected} vault_remember call${rejected === 1 ? '' : 's'} this turn `
+        + `${rejected === 1 ? 'was' : 'were'} REJECTED and nothing was stored. Either retry with the correction the tool `
+        + `gave you, or tell the counterpart truthfully that it is not saved yet. Do not claim it was saved.`;
+      const fileLine = `${failed.length} file write${failed.length === 1 ? '' : 's'} this turn FAILED and nothing later fixed them: `
+        + `${failed.map((r) => `${r.arguments!.path} (${r.content.split('\n')[0].slice(0, 120)})`).join('; ')}. If your reply says the file is done or `
+        + `changed, correct it: retry with the fix the tool gave, or tell the counterpart plainly what was not written.`;
+      return { content: `[System: ${[vault ? vaultLine : '', failed.length > 0 ? fileLine : ''].filter(Boolean).join(' ')}]` };
     },
   },
 

@@ -25,7 +25,7 @@ export interface SteerFloorSpec {
 export const STEER_PRECEDENCE: readonly SteerFloorSpec[] = [
   { id: 'ungrounded-claim',      priority: 10, why: 'reply claims a delivery no send tool made' },
   { id: 'delivery-denial',       priority: 11, why: 'reply denies a send the receipt ledger recorded' },
-  { id: 'failed-save-claim',     priority: 12, why: 'reply claims a save every vault call rejected' },
+  { id: 'failed-save-claim',     priority: 12, why: 'reply may claim a save or a file write that failed this turn' },
   { id: 'uncommitted-promise',   priority: 13, why: 'reply says the promise is recorded and the work ledger holds nothing' },
   // Reads this turn's tool results: dojo_report writes no deliveries row, so guard 10 cannot see it.
   { id: 'false-delivery-claim',  priority: 14, why: 'reply says the artifact was delivered and the only tool that could send it ERRORED this turn' },
