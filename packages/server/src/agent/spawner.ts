@@ -352,19 +352,23 @@ export async function spawnAgent(params: SpawnParams): Promise<{ agentId: string
 }
 
 
+const REPORT_RULE = 'Keep that reply short: the result, what you checked, and anything left undone, never a story of how you worked. '
+  + 'When the result is long (a report, a document, a long list), write it to a file and attach it with attach_paths=["<its path>"]; the reply then gives the file\'s full path and says in a few lines what it holds.';
+
 /** The working rules a new helper's job carries in its ASSIGN: the caller's own first message, else the default. */
 export function jobBrief({ systemPrompt, initialMessage }: { systemPrompt: string; initialMessage?: string }): string {
   if (initialMessage) {
     // A custom first message is used as written, with a reminder of how to finish when it names none.
     if (initialMessage.toLowerCase().includes('complete_task')) return initialMessage;
-    return `${initialMessage}\n\nIMPORTANT: When you are finished, reply on this thread with send_to_agent(intent="COMPLETE") carrying your full result (that hands your task in), then call complete_task with status="complete" and a summary. Do NOT just stop responding.`;
+    return `${initialMessage}\n\nIMPORTANT: When you are finished, reply on this thread with send_to_agent(intent="COMPLETE") carrying your result (that hands your task in), then call complete_task with status="complete" and a summary. ${REPORT_RULE} Do NOT just stop responding.`;
   }
   // A system prompt that already says how to finish gets no default instructions.
   if (systemPrompt.toLowerCase().includes('complete_task')) return `Your task: ${systemPrompt}\n\nBegin working immediately.`;
   const steps = [
     'Begin working immediately.',
     'Use absolute file paths (e.g., /Users/<your-user>/Desktop/...), do NOT use ~ or relative paths, as they may resolve differently in your context.',
-    'When the work is done, reply on this thread with send_to_agent(intent="COMPLETE", thread_id=<the thread_id named at the end of this message>, payload=<your full result>). That reply hands your task in. If it cannot be done, send intent="FAIL" with the reason instead.',
+    'When the work is done, reply on this thread with send_to_agent(intent="COMPLETE", thread_id=<the thread_id named at the end of this message>, payload=<your result>). That reply hands your task in. If it cannot be done, send intent="FAIL" with the reason instead.',
+    REPORT_RULE,
     'After that reply, you MUST call the complete_task tool with status="complete", a summary of what you did, and any results. Do NOT just stop responding, call complete_task so your parent agent knows you are done.',
     'If you get stuck or cannot complete the task, call complete_task with status="blocked" or status="fallen" and explain why.',
     'Do not wait for further instructions unless you need clarification, just do the work and report back via complete_task.',
