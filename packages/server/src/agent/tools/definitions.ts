@@ -2252,7 +2252,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'delete_technique',
-    description: 'Permanently delete a technique and all its files. **Trainer agent and main agent only**, other callers get refused with a redirect. Only use when the user explicitly asks to delete. Cannot be undone.',
+    description: 'Permanently delete a technique and all its files. Trainer agent and main agent only; other callers get refused with a redirect. Cannot be undone.',
     effects: [{ kind: 'fs_delete', from: 'derived:the technique directory named by args.name' }],
     input_schema: {
       type: 'object',
@@ -2561,7 +2561,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'contact_forget',
-    description: 'Delete a contact from the DOJO store. Irreversible. Use only when the owner has explicitly asked to drop a contact, or for cleanup of a record you mistakenly created.',
+    description: 'Delete a contact from the DOJO store. Irreversible: the contact and its notes are gone.',
     effects: [],
     input_schema: {
       type: 'object',
