@@ -282,19 +282,6 @@ export async function checkScheduledTasks(): Promise<void> {
       work: { taskId, runId, rootKind: 'occurrence', rootId: runId },
     });
 
-    broadcast({
-      type: 'chat:message',
-      agentId: assignedAgent,
-      message: {
-        id: msgId,
-        agentId: assignedAgent,
-        role: 'user' as const,
-        content: `[SOURCE: SCHEDULER — automated scheduled task trigger, not a message from the user] ${message}`,
-        tokenCount: null, modelId: null, cost: null, latencyMs: null,
-        createdAt: new Date().toISOString(),
-      },
-    });
-
     const runtime = getAgentRuntime();
     runtime.handleMessage(assignedAgent, message).catch(err => {
       logger.error('Scheduler: failed to trigger agent', {
