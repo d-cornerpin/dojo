@@ -103,6 +103,16 @@ export const VaultEntryCard = ({ entry, index = 0, onUpdated, onDeleted }: Vault
     onUpdated();
   };
 
+  // A hidden memory comes back as a live memory, counted used once by the server.
+  const handleRestore = async () => {
+    const res = await api.restoreVaultEntry(entry.id);
+    if (!res.ok) {
+      toast.error(res.error || 'That change could not be saved.');
+      return;
+    }
+    onUpdated();
+  };
+
   const handleDelete = async () => {
     if (!confirm('Permanently delete this entry?')) return;
     setDeleting(true);
@@ -121,6 +131,12 @@ export const VaultEntryCard = ({ entry, index = 0, onUpdated, onDeleted }: Vault
   // Pinned and permanent rows get the trailing Perm pill and the matching
   // padding reservation (.vrow--pinned).
   const flagged = entry.isPinned || entry.isPermanent;
+  // Delete belongs to both action rows; one button, two branches.
+  const deleteButton = (
+    <button type="button" className="btn btn--sm" onClick={handleDelete} disabled={deleting}>
+      Delete
+    </button>
+  );
 
   return (
     <article
@@ -152,6 +168,9 @@ export const VaultEntryCard = ({ entry, index = 0, onUpdated, onDeleted }: Vault
           <span>{ago}</span>
           <span>conf: {(entry.confidence * 100).toFixed(0)}%</span>
           {entry.retrievalCount > 0 && <span>used {entry.retrievalCount}x</span>}
+          {entry.isObsolete && (
+            <span>{entry.supersededBy ? 'replaced by a newer memory' : `hidden ${formatRelative(entry.updatedAt)}`}</span>
+          )}
           <span>{entry.source}</span>
           {citation && <span title={entry.citation ?? undefined}>source: {citation}</span>}
         </div>
@@ -170,24 +189,27 @@ export const VaultEntryCard = ({ entry, index = 0, onUpdated, onDeleted }: Vault
             style={{ marginTop: 12, gap: 8 }}
             onClick={(e) => e.stopPropagation()}
           >
-            <button type="button" className="btn btn--sm" onClick={openEditor}>Edit</button>
-            <button type="button" className="btn btn--sm" onClick={handleTogglePin}>
-              {entry.isPinned ? 'Unpin' : 'Pin'}
-            </button>
-            <button type="button" className="btn btn--sm" onClick={handleTogglePermanent}>
-              {entry.isPermanent ? 'Unpermanent' : 'Permanent'}
-            </button>
-            <button type="button" className="btn btn--sm" onClick={handleMarkObsolete}>
-              Obsolete
-            </button>
-            <button
-              type="button"
-              className="btn btn--sm"
-              onClick={handleDelete}
-              disabled={deleting}
-            >
-              Delete
-            </button>
+            {entry.isObsolete ? (
+              // A hidden memory is restored or deleted; the live actions do not apply.
+              <>
+                <button type="button" className="btn btn--sm" onClick={handleRestore}>Bring back</button>
+                {deleteButton}
+              </>
+            ) : (
+              <>
+                <button type="button" className="btn btn--sm" onClick={openEditor}>Edit</button>
+                <button type="button" className="btn btn--sm" onClick={handleTogglePin}>
+                  {entry.isPinned ? 'Unpin' : 'Pin'}
+                </button>
+                <button type="button" className="btn btn--sm" onClick={handleTogglePermanent}>
+                  {entry.isPermanent ? 'Unpermanent' : 'Permanent'}
+                </button>
+                <button type="button" className="btn btn--sm" onClick={handleMarkObsolete}>
+                  Obsolete
+                </button>
+                {deleteButton}
+              </>
+            )}
           </div>
         )}
       </div>

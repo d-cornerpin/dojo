@@ -1794,6 +1794,7 @@ export const getVaultEntries = async (params?: {
   tag?: string;
   pinned?: boolean;
   permanent?: boolean;
+  hidden?: boolean;
   search?: string;
   limit?: number;
 }): Promise<ApiResponse<VaultEntry[]>> => {
@@ -1803,6 +1804,7 @@ export const getVaultEntries = async (params?: {
   if (params?.tag) q.set('tag', params.tag);
   if (params?.pinned) q.set('pinned', 'true');
   if (params?.permanent) q.set('permanent', 'true');
+  if (params?.hidden) q.set('hidden', '1');
   if (params?.search) q.set('search', params.search);
   if (params?.limit) q.set('limit', String(params.limit));
   return request<VaultEntry[]>(`/vault/entries?${q.toString()}`);
@@ -1827,6 +1829,10 @@ export const markVaultEntryObsolete = async (id: string, reason: string): Promis
     method: 'POST',
     body: JSON.stringify({ reason }),
   });
+};
+
+export const restoreVaultEntry = async (id: string): Promise<ApiResponse<VaultEntry>> => {
+  return request<VaultEntry>(`/vault/entries/${id}/restore`, { method: 'POST' });
 };
 
 export const deleteVaultEntry = async (id: string): Promise<ApiResponse<void>> => {

@@ -17,7 +17,7 @@ import { formatDate } from '../lib/dates';
 import { isEnterNotComposing } from '../lib/enter-key';
 
 type RightPanel = 'detail' | 'search' | 'briefing' | 'none';
-type MainTab = 'dag' | 'vault' | 'dreams' | 'forensic' | 'credentials' | 'contacts';
+type MainTab = 'dag' | 'vault' | 'hidden' | 'dreams' | 'forensic' | 'credentials' | 'contacts';
 
 const VAULT_PAGE = 100;
 
@@ -135,6 +135,7 @@ export const Memory = () => {
       api.getVaultEntries({
         type: vaultTypeFilter || undefined,
         search: vaultSearch || undefined,
+        hidden: mainTab === 'hidden',
         limit: vaultLimit,
       }),
       api.getVaultStats(),
@@ -144,7 +145,7 @@ export const Memory = () => {
     else { setVaultEntries([]); setVaultError(entriesResult.error); }
     if (statsResult.ok) setVaultStats(statsResult.data);
     setVaultLoading(false);
-  }, [vaultTypeFilter, vaultSearch, vaultLimit]);
+  }, [vaultTypeFilter, vaultSearch, vaultLimit, mainTab]);
 
   const loadDreamReports = useCallback(async () => {
     const result = await api.getDreamHistory(5);
@@ -153,7 +154,7 @@ export const Memory = () => {
   dreamRefresh.current = () => { loadVault(); loadDreamReports(); };
 
   useEffect(() => {
-    if (mainTab === 'vault') loadVault();
+    if (mainTab === 'vault' || mainTab === 'hidden') loadVault();
     if (mainTab === 'dreams') loadDreamReports();
   }, [mainTab, loadVault, loadDreamReports]);
 
@@ -225,6 +226,7 @@ export const Memory = () => {
 
   const TABS: { id: MainTab; label: string }[] = [
     { id: 'vault', label: 'Entries' },
+    { id: 'hidden', label: 'Recently hidden' },
     { id: 'dag', label: 'DAG' },
     { id: 'dreams', label: 'Dreams' },
     { id: 'forensic', label: 'Forensic' },
@@ -305,7 +307,7 @@ export const Memory = () => {
               role="tab"
               aria-selected={mainTab === tab.id}
               className={`tab${mainTab === tab.id ? ' is-active' : ''}`}
-              onClick={() => setMainTab(tab.id)}
+              onClick={() => { setMainTab(tab.id); setVaultLimit(VAULT_PAGE); }}
             >
               {tab.label}
             </button>
@@ -313,17 +315,21 @@ export const Memory = () => {
         </div>
       </div>
 
-      {/* Vault Entries Tab */}
-      {mainTab === 'vault' && (
+      {/* Vault Entries Tab (also serves the Recently hidden tab) */}
+      {(mainTab === 'vault' || mainTab === 'hidden') && (
         <>
-          <VaultStats stats={vaultStats} loading={vaultLoading} onArchivesDiscarded={loadVault} />
+          {mainTab === 'vault' && (
+            <VaultStats stats={vaultStats} loading={vaultLoading} onArchivesDiscarded={loadVault} />
+          )}
           {vaultError && <div className="note--warn" style={{ color: 'var(--dojo3-rust)' }} role="alert">Could not load vault entries: {vaultError}{' '}<button type="button" className="btn btn--ghost" onClick={loadVault}>Retry</button></div>}
           {vaultLoading ? (
             <div className="stub"><p className="stub__line">Loading vault entries...</p></div>
           ) : vaultError ? null : vaultEntries.length === 0 ? (
             <div className="stub">
               <p className="stub__line">
-                No vault entries yet. Agents will populate the vault as they learn, or the dreaming cycle will extract knowledge from conversations.
+                {mainTab === 'hidden'
+                  ? 'Nothing was hidden in the last 14 days.'
+                  : 'No vault entries yet. Agents will populate the vault as they learn, or the dreaming cycle will extract knowledge from conversations.'}
               </p>
             </div>
           ) : (

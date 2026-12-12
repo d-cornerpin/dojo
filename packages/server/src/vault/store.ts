@@ -438,6 +438,17 @@ export function recordVaultUse(ids: readonly string[]): void {
   ).run(sqlUtcStamp(new Date()), ...ids);
 }
 
+/** A hidden memory made live again and counted as used once; null when it was not hidden. */
+export function restoreEntry(id: string): VaultEntry | null {
+  const db = getDb();
+  const changed = db.prepare(
+    `UPDATE vault_entries SET is_obsolete = 0, superseded_by = NULL, confidence = MAX(confidence, 0.5), updated_at = datetime('now') WHERE id = ? AND is_obsolete = 1`,
+  ).run(id);
+  if (changed.changes === 0) return null;
+  recordVaultUse([id]);
+  return getEntry(id);
+}
+
 // The clean-up's hides since 2026-08-31 were blind to use: they come back once, counted as used once today.
 // A correction, a stored vault_forget call, a logged Obsolete mark or a closed commitment stays hidden.
 const CLEANUP_RESTORE_KEY = 'vault_cleanup_restore';
@@ -452,10 +463,8 @@ export function restoreCleanupHidesOnce(isClosedCommitment: (content: string) =>
     `SELECT id, content FROM vault_entries WHERE is_obsolete = 1 AND superseded_by IS NULL AND updated_at >= '2026-08-31 00:00:00'`,
   ).all() as Array<{ id: string; content: string }>;
   const ids = hidden.filter((r) => !purposeful.includes(r.id) && !isClosedCommitment(r.content)).map((r) => r.id);
-  const back = db.prepare(`UPDATE vault_entries SET is_obsolete = 0, confidence = MAX(confidence, 0.5), updated_at = datetime('now') WHERE id = ?`);
   db.transaction(() => {
-    for (const id of ids) back.run(id);
-    recordVaultUse(ids);
+    for (const id of ids) restoreEntry(id);
     db.prepare(`INSERT INTO config (key, value, updated_at) VALUES (?, ?, datetime('now'))`)
       .run(CLEANUP_RESTORE_KEY, JSON.stringify({ at: sqlUtcStamp(new Date()), restored: ids.length }));
   })();
@@ -467,6 +476,9 @@ export function deleteEntry(id: string): void {
   db.prepare('DELETE FROM vault_entries WHERE id = ?').run(id);
 }
 
+/** How far back the Vault's recently-hidden listing reaches. */
+export const RECENTLY_HIDDEN_DAYS = 14;
+
 export interface ListEntriesOptions {
   type?: string;
   agentId?: string;
@@ -476,6 +488,8 @@ export interface ListEntriesOptions {
   search?: string;
   limit?: number;
   includeObsolete?: boolean;
+  /** Only memories hidden within that many days, newest change first. */
+  hiddenWithinDays?: number;
   /**
    * Namespace filter. null/omitted = personal vault (`namespace IS NULL`); 'squad:<group_id>' = that
    * namespace. The scopes never overlap.
@@ -489,13 +503,16 @@ export interface ListEntriesOptions {
 }
 
 /** The listing's WHERE, split into SCOPE (always bounded) and MATCH (the LIKE, scanned separately). */
-function buildListQuery(options?: ListEntriesOptions): VaultLikeScanQuery & { search: boolean } {
+function buildListQuery(options?: ListEntriesOptions): VaultLikeScanQuery & { search: boolean; newestChangeFirst: boolean } {
   const conditions: string[] = [];
   const params: unknown[] = [];
   const match: string[] = [];
   const matchParams: unknown[] = [];
 
-  if (!options?.includeObsolete) {
+  if (options?.hiddenWithinDays !== undefined) {
+    conditions.push(`is_obsolete = 1 AND updated_at >= datetime('now', ?)`);
+    params.push(`-${options.hiddenWithinDays} days`);
+  } else if (!options?.includeObsolete) {
     conditions.push('is_obsolete = 0');
   }
   if (options?.type) {
@@ -543,21 +560,23 @@ function buildListQuery(options?: ListEntriesOptions): VaultLikeScanQuery & { se
   return {
     scope: conditions, scopeParams: params, match, matchParams,
     limit: options?.limit ?? 100, search: match.length > 0,
+    newestChangeFirst: options?.hiddenWithinDays !== undefined,
   };
 }
 
 /** The unfiltered listing: bounded by its own LIMIT, because no LIKE stands between it and its rows. */
-function listUnmatched(q: VaultLikeScanQuery): VaultEntryRow[] {
+function listUnmatched(q: VaultLikeScanQuery & { newestChangeFirst?: boolean }): VaultEntryRow[] {
   const db = getDb();
   const where = q.scope.length > 0 ? `WHERE ${q.scope.join(' AND ')}` : '';
-  return db.prepare(`SELECT * FROM vault_entries ${where} ORDER BY created_at DESC LIMIT ?`)
+  const order = q.newestChangeFirst ? 'updated_at DESC' : 'created_at DESC';
+  return db.prepare(`SELECT * FROM vault_entries ${where} ORDER BY ${order} LIMIT ?`)
     .all(...q.scopeParams, q.limit) as VaultEntryRow[];
 }
 
 export function listEntries(options?: ListEntriesOptions): VaultEntry[] {
   const q = buildListQuery(options);
   // Only the search arm has a leading-wildcard LIKE; the unmatched arm's LIMIT bounds the answer, but its
-  // `ORDER BY created_at DESC` still scans the scope (vault_entries has no created_at index).
+  // `ORDER BY` still scans the scope (vault_entries has no index on either date column).
   const rows = q.search ? vaultLikeScanSync<VaultEntryRow>(q) : listUnmatched(q);
   return rows.map(rowToEntry);
 }

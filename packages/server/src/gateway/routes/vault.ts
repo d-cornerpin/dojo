@@ -12,6 +12,8 @@ import {
   updateEntry,
   CredentialContentError,
   markObsolete,
+  restoreEntry,
+  RECENTLY_HIDDEN_DAYS,
   deleteEntry,
   getVaultStats,
   getDreamReports,
@@ -39,8 +41,9 @@ vaultRouter.get('/entries', (c) => {
   const permanent = c.req.query('permanent') === 'true' ? true : undefined;
   const search = c.req.query('search');
   const limit = parseInt(c.req.query('limit') ?? '50', 10);
+  const hiddenWithinDays = c.req.query('hidden') === '1' ? RECENTLY_HIDDEN_DAYS : undefined;
 
-  const entries = listEntries({ type: type ?? undefined, agentId: agentId ?? undefined, tag: tag ?? undefined, pinned, permanent, search: search ?? undefined, limit });
+  const entries = listEntries({ type: type ?? undefined, agentId: agentId ?? undefined, tag: tag ?? undefined, pinned, permanent, search: search ?? undefined, limit, hiddenWithinDays });
   return c.json({ ok: true, data: entries });
 });
 
@@ -65,6 +68,12 @@ vaultRouter.post('/entries/:id/obsolete', async (c) => {
   const body = await c.req.json();
   markObsolete(c.req.param('id'), body.reason);
   return c.json({ ok: true });
+});
+
+vaultRouter.post('/entries/:id/restore', (c) => {
+  const entry = restoreEntry(c.req.param('id'));
+  if (!entry) return c.json({ ok: false, error: 'That memory is not hidden.' }, 404);
+  return c.json({ ok: true, data: entry });
 });
 
 vaultRouter.delete('/entries/:id', (c) => {
