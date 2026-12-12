@@ -4,6 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
 import { TIER_FALLBACK, getTierModels, type TierModelRow } from './tier-chain.js';
 import { standingSkip, estimateRequestCost, requestPrice, type RoutedSkip } from './standing-filters.js';
+import { heldAfterFailure } from './rate-limits.js';
 import { turnContext } from '../agent/turn-context.js';
 import { createLogger } from '../logger.js';
 import { checkBudget } from '../costs/budget.js';
@@ -144,6 +145,10 @@ export function selectModel(
   const fallbackChain = TIER_FALLBACK[effectiveTier];
   const priceCap = failedModelId ? requestPrice(failedModelId) : Infinity;
   let fallbackUsed = false;
+  // A model that failed this request is set aside, but only after it passed every filter below: the walk never
+  // answers with a model over the cap, over budget or too small, and takes a held one only when nothing else does.
+  const held = heldAfterFailure(agentId);
+  let heldPick: SelectedModel | null = null;
 
   for (const candidateTier of fallbackChain) {
     const models = getTierModels(candidateTier);
@@ -173,18 +178,22 @@ export function selectModel(
         continue;
       }
 
-      return {
+      const pick = {
         modelId: model.model_id,
         providerId: model.provider_id,
         apiModelId: model.api_model_id,
         fallbackUsed,
       };
+      if (held.has(model.model_id)) { heldPick ??= pick; continue; }
+      return pick;
     }
 
     if (candidateTier === tier) {
       fallbackUsed = true;
     }
   }
+
+  if (heldPick) return heldPick;
 
   logger.warn('No available model found', { tier, agentId, excludedCount: excluded.size }, agentId);
   return null;
