@@ -4,6 +4,7 @@ import type { AgentDetail, Model } from '@dojo/shared';
 import * as api from '../lib/api';
 import { stopAffordance } from '../lib/stop-affordance';
 import { useToast } from '../hooks/useToast';
+import { useNowDoing } from '../hooks/useNowDoing';
 import { useActiveAgent } from './ActiveAgentProvider';
 import { resolveAgentHue, ORB_PALETTE, CHAMPAGNE_HUE } from '../lib/agent-hue';
 import { AgentModelOption } from './AgentModelOption';
@@ -102,6 +103,7 @@ const formatUptime = (seconds: number): string => {
 export const AgentCard = ({ agent, models, providerNameById, onModelChanged, index = 0 }: AgentCardProps) => {
   const navigate = useNavigate();
   const toast = useToast();
+  const nowDoing = useNowDoing(agent.id);
   const { selectAgent, agentId: activeAgentId, primaryId } = useActiveAgent();
   const [changingModel, setChangingModel] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -256,6 +258,7 @@ export const AgentCard = ({ agent, models, providerNameById, onModelChanged, ind
             <span className="truncate" title={agent.name}>{agent.name}</span>
           </div>
           {senseiRole && <div className="agent-card__role">{senseiRole}</div>}
+          {agent.status === 'working' && nowDoing && <div className="agent-card__role">{nowDoing}</div>}
         </div>
         <span className="status" title={parkedCause} style={status.color ? { color: status.color } : undefined}>
           <i style={status.color ? { background: status.color, boxShadow: 'none' } : undefined} />

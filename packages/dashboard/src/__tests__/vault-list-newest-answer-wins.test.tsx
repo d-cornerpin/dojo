@@ -19,10 +19,7 @@ vi.mock('../lib/api', async () => {
 });
 vi.mock('../hooks/useWebSocket', async () => {
   const { fakeUseWebSocket } = await import('./helpers/frames');
-  // The real hook hands out ONE stable `subscribe` (a useCallback); the stock fake makes
-  // a new one every render, which would re-subscribe the page each time and hide the defect.
-  const stable = fakeUseWebSocket();
-  return { useWebSocket: () => stable, WebSocketProvider: ({ children }: { children: ReactElement }) => children };
+  return { useWebSocket: fakeUseWebSocket, WebSocketProvider: ({ children }: { children: ReactElement }) => children };
 });
 
 vi.mock('../hooks/useToast', async () => {

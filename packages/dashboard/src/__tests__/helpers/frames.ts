@@ -20,14 +20,18 @@ const handlers = new Map<string, Set<Handler>>();
 let reconnectCount = 0;
 export const setReconnectCount = (n: number): void => { reconnectCount = n; };
 
+// One identity across renders, like the real provider's `useCallback([])`: a hook that keys its
+// effect on `subscribe` would otherwise tear down and re-run it on every render.
+const stableSubscribe = (eventType: string, callback: Handler) => {
+  let set = handlers.get(eventType);
+  if (!set) { set = new Set(); handlers.set(eventType, set); }
+  set.add(callback);
+  return () => { set?.delete(callback); };
+};
+
 /** Stand-in for `useWebSocket()`. Same shape, no network. */
 export const fakeUseWebSocket = () => ({
-  subscribe: (eventType: string, callback: Handler) => {
-    let set = handlers.get(eventType);
-    if (!set) { set = new Set(); handlers.set(eventType, set); }
-    set.add(callback);
-    return () => { set?.delete(callback); };
-  },
+  subscribe: stableSubscribe,
   isConnected: () => true,
   connectionStatus: 'connected' as const,
   reconnectCount,

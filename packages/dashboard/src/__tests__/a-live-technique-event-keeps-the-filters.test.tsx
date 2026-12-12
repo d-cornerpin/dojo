@@ -10,12 +10,6 @@
 // still held the query. The page must keep a ref to the latest `load` and let
 // the handlers go through it.
 //
-// One adaptation of the usual fake: `fakeUseWebSocket` builds a NEW subscribe
-// on every call, which would re-run the effect on every render and hand its
-// handlers a fresh `load` — the opposite of production, where the effect runs
-// once. Pinning one instance is what lets this file see the mount-time binding
-// the owner is actually exposed to; `emitFrame` and the handler registry stay
-// the shared ones from ./helpers/frames.
 // ════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -41,9 +35,8 @@ vi.mock('../lib/api', async () => {
 });
 vi.mock('../hooks/useWebSocket', async () => {
   const { fakeUseWebSocket } = await import('./helpers/frames');
-  const pinned = fakeUseWebSocket();
   return {
-    useWebSocket: () => pinned,
+    useWebSocket: fakeUseWebSocket,
     WebSocketProvider: ({ children }: { children: ReactElement }) => children,
   };
 });
