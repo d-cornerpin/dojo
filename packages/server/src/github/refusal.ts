@@ -100,7 +100,7 @@ export function reportUnreadableAnswer(
   noteGithubFailure(recorded);
   return {
     ok: false,
-    error: `${recorded} The report may or may not have reached the tracker — check it before `
+    error: `${recorded} The report may or may not have reached the tracker: check it before `
       + 'sending again.',
   };
 }

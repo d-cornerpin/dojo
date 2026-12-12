@@ -229,13 +229,13 @@ async function runAudioOrMusicJob(jobId: string): Promise<void> {
     if (!row) return;
     if (row.status !== 'queued') return;
     if (row.kind !== 'audio' && row.kind !== 'music') {
-      logger.warn('runAudioOrMusicJob called for non-audio kind — ignoring', { jobId, kind: row.kind });
+      logger.warn('runAudioOrMusicJob called for non-audio kind: ignoring', { jobId, kind: row.kind });
       return;
     }
 
     // The CAS result is read: a stop between create and here already cancelled the row, so do not dial for it.
     if (!setRunning(jobId)) {
-      logger.info('generation job: not dialling — the row is no longer queued (stopped or cancelled)', { jobId });
+      logger.info('generation job: not dialling: the row is no longer queued (stopped or cancelled)', { jobId });
       return;
     }
 

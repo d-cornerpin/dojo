@@ -51,7 +51,7 @@ export async function fetchArtifactManifest(url: string | null | undefined): Pro
       const res = await fetch(url, { signal: AbortSignal.timeout(MANIFEST_FETCH_TIMEOUT_MS) });
       // A non-OK status is final (the manifest is not there), so it returns without retrying.
       if (!res.ok) {
-        logger.warn('release manifest fetch returned a non-OK status — the release will be refused', {
+        logger.warn('release manifest fetch returned a non-OK status: the release will be refused', {
           url, status: res.status, attempt,
         });
         return '';
@@ -64,7 +64,7 @@ export async function fetchArtifactManifest(url: string | null | undefined): Pro
       }
     }
   }
-  logger.error('release manifest UNREACHABLE after retries — refusing the release on absence of proof, NOT on a byte mismatch', {
+  logger.error('release manifest UNREACHABLE after retries: refusing the release on absence of proof, NOT on a byte mismatch', {
     url, attempts: MANIFEST_FETCH_ATTEMPTS, lastError: lastWhy,
   });
   return '';
@@ -76,7 +76,7 @@ export async function verifyArtifactAgainstManifest(
   manifestBody: string | null,
 ): Promise<IntegrityVerdict> {
   if (manifestBody === null) {
-    const reason = `no ${ARTIFACT_MANIFEST_ASSET} manifest published for this release — bytes not verified`;
+    const reason = `no ${ARTIFACT_MANIFEST_ASSET} manifest published for this release, bytes not verified`;
     logger.warn('Update artifact is UNVERIFIED', { artifactPath, reason });
     return { outcome: 'unverified', reason };
   }
@@ -86,7 +86,7 @@ export async function verifyArtifactAgainstManifest(
     logger.error('Update artifact REFUSED: published manifest is unreadable', { artifactPath });
     return {
       outcome: 'refused',
-      reason: `the release publishes ${ARTIFACT_MANIFEST_ASSET} but it could not be read — refusing to apply an artifact that cannot be confirmed`,
+      reason: `the release publishes ${ARTIFACT_MANIFEST_ASSET} but it could not be read, refusing to apply an artifact that cannot be confirmed`,
       expected: null,
       actual,
     };
@@ -95,7 +95,7 @@ export async function verifyArtifactAgainstManifest(
     logger.error('Update artifact REFUSED: digest mismatch', { artifactPath, expected, actual });
     return {
       outcome: 'refused',
-      reason: `downloaded artifact does not match the published sha256 (expected ${expected}, got ${actual}) — nothing was installed`,
+      reason: `downloaded artifact does not match the published sha256 (expected ${expected}, got ${actual}), nothing was installed`,
       expected,
       actual,
     };

@@ -20,7 +20,7 @@ export const REPORT_STATE_MAX_ROWS = 5;
 /** Safety cap on LIVE (non-terminal) rows, which never age out or get elided; hitting it is REPORTED. */
 export const REPORT_STATE_LIVE_CAP = 20;
 
-export const REPORT_STATE_HEAD = '═══ YOUR DOJO BUG REPORTS — CURRENT STATE, READ FROM THE ROWS ═══';
+export const REPORT_STATE_HEAD = '═══ YOUR DOJO BUG REPORTS: CURRENT STATE, READ FROM THE ROWS ═══';
 export const REPORT_STATE_TAIL = '═══ END DOJO BUG REPORTS ═══';
 
 /** The superseding sentence (as `SNAPSHOT_SUPERSEDES`); it names the words the model used. */
@@ -30,7 +30,7 @@ const SUPERSEDES =
   + 'when the user presses Post on a preview card they can see, so if an earlier line of yours '
   + 'says a card is "sitting on your dashboard", is a "preview card", or is "waiting for you to '
   + 'press Post", and that report is not listed below as PREVIEW CARD UP, then that line is '
-  + 'history and no longer applies — do not repeat it as the current state.';
+  + 'history and no longer applies: do not repeat it as the current state.';
 
 /** What one read of this agent's report state holds: the live rows and the settled window. */
 export interface ReportStateRead {
@@ -64,7 +64,7 @@ function stateWord(status: string): string {
     case 'approved': return 'APPROVED, SENDING';
     case 'posted': return 'FILED';
     case 'exported': return 'EXPORTED TO THIS BOX';
-    default: return 'UNRECOGNISED STATE — treat as NOT on their dashboard';
+    default: return 'UNRECOGNISED STATE: treat as NOT on their dashboard';
   }
 }
 
@@ -73,14 +73,14 @@ function legendFor(statuses: readonly string[]): string {
   const has = (s: string) => statuses.includes(s);
   const parts: string[] = [];
   if (has('cancelled')) {
-    parts.push('WITHDRAWN means the user can see NOTHING for it — no preview card exists and '
+    parts.push('WITHDRAWN means the user can see NOTHING for it: no preview card exists and '
       + 'nothing reached the Dojo builders. It cannot be revived: if they ask about it again, file '
       + 'a FRESH report with dojo_report rather than pointing them at that one.');
   }
   if (has('drafting')) {
     parts.push('UNFINISHED means you opened a report and never submitted it, so there is no card '
-      + 'and the user can see NOTHING yet. This one CAN still be finished — dojo_report '
-      + 'phase="draft" then phase="submit" on that id — or say plainly that nothing is filed.');
+      + 'and the user can see NOTHING yet. This one CAN still be finished (dojo_report '
+      + 'phase="draft" then phase="submit" on that id), or say plainly that nothing is filed.');
   }
   if (has('awaiting_approval')) {
     parts.push('PREVIEW CARD UP means a card IS on their dashboard and the decision is theirs: '
@@ -88,18 +88,18 @@ function legendFor(statuses: readonly string[]): string {
       + 'cannot press Post for them.');
   }
   if (has('approved')) {
-    parts.push('APPROVED, SENDING means they pressed Post and the send is in flight — do not '
+    parts.push('APPROVED, SENDING means they pressed Post and the send is in flight: do not '
       + 'promise a link until the row reads FILED.');
   }
   if (has('posted')) parts.push('FILED means it reached the builders, at the link shown.');
   if (has('exported')) {
     parts.push('EXPORTED TO THIS BOX means the report was written to a FILE on this machine '
-      + 'because the box could not reach GitHub — it has NOT reached the Dojo builders. The path '
+      + 'because the box could not reach GitHub: it has NOT reached the Dojo builders. The path '
       + 'shown is local: do not offer it as a link, and do not say the report was filed or sent. '
       + 'Someone has to hand that file over.');
   }
   if (parts.length === 0) {
-    parts.push('A state this release does not recognise is not a card the user can see — do not '
+    parts.push('A state this release does not recognise is not a card the user can see: do not '
       + 'claim it is filed.');
   }
   return `What these states mean: ${parts.join(' ')}`;
@@ -108,9 +108,9 @@ function legendFor(statuses: readonly string[]): string {
 function renderRow(r: ReportStateRow): string {
   const state = laneState(r);
   // The export path is LABELLED so the row cannot read as an address someone else could open.
-  const link = state === 'exported' ? ` — written to ${r.exportPath ?? ''}`
-    : r.status === 'posted' ? ` — ${r.issueUrl ?? r.exportPath ?? '(no link recorded)'}` : '';
-  return `${r.id} — ${stateWord(state)} ${recordedInstant(r.updatedAt)}${link}`;
+  const link = state === 'exported' ? `, written to ${r.exportPath ?? ''}`
+    : r.status === 'posted' ? `, ${r.issueUrl ?? r.exportPath ?? '(no link recorded)'}` : '';
+  return `${r.id}: ${stateWord(state)} ${recordedInstant(r.updatedAt)}${link}`;
 }
 
 /** A non-terminal row never ages out and is never elided by the cap, and the negative claim ("anything not
@@ -136,9 +136,9 @@ export function renderReportStateBlock(
     : '';
   const bound = read.liveTruncated
     ? `⚠ INCOMPLETE: you hold more live reports than this block lists (${read.live.length} shown). `
-      + 'Do NOT tell the user that nothing of theirs is pending — some of their cards are not on '
+      + 'Do NOT tell the user that nothing of theirs is pending: some of their cards are not on '
       + 'this list.' + settledNote
-    : 'Every report of yours that is still LIVE is listed above, however old it is — so anything '
+    : 'Every report of yours that is still LIVE is listed above, however old it is, so anything '
       + 'not listed is settled, and not a card on their dashboard.' + settledNote;
   const legend = legendFor([...new Set(rows.map(laneState))]);
   return `${REPORT_STATE_HEAD}\n${SUPERSEDES}\n${legend}\n${lines.join('\n')}\n${bound}\n${REPORT_STATE_TAIL}`;

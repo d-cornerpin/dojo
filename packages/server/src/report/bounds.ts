@@ -123,7 +123,7 @@ export function boundBundleSections(
         + 'rows this collector returned for the window (collectors are row-capped, so there may '
         + 'be more in the window than were read)';
       if (shrunk === null) {
-        notes.push(`${head} — the rest are not included here, to stay inside this section's size budget.`);
+        notes.push(`${head}: the rest are not included here, to stay inside this section's size budget.`);
       } else {
         const what = shrunk === 'fields'
           ? 'so its largest fields were replaced with a marker naming their size'
@@ -131,7 +131,7 @@ export function boundBundleSections(
             ? 'and is a single value larger than this whole section, so only its size is recorded'
             : 'and its field names alone exceed this section\'s budget, so only its size is recorded';
         const behind = items.length > kept.length ? ' Everything behind it is not included here.' : '';
-        notes.push(`${head} — and that one entry was itself over this section's size budget, ${what}.${behind}`);
+        notes.push(`${head}, and that one entry was itself over this section's size budget, ${what}.${behind}`);
       }
     }
   }

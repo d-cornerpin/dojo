@@ -234,7 +234,7 @@ function resolveStyle(input: unknown): DeckStyle {
     // Merge onto clean_light so missing keys are filled in
     return { ...STYLE_PRESETS.clean_light.style, ...(input as Partial<DeckStyle>) };
   }
-  throw new Error(`Invalid style value — must be a preset name or DeckStyle object`);
+  throw new Error(`Invalid style value: must be a preset name or DeckStyle object`);
 }
 
 function getStoredStyle(presentationId: string): DeckStyle {
@@ -639,7 +639,7 @@ export const slidesToolDefinitions: ToolDefinition[] = [
   {
     name: 'slides_add_image_from_local_path',
     writes: true,
-    description: 'Insert an image from a LOCAL file path (e.g., an image just made by image_create at ~/.dojo/uploads/<agent>/...) into a slide. Uploads the file to Drive internally and embeds it in one call — you don\'t have to chain drive_upload + slides_add_image_from_drive yourself. Returns the slide image_id and the Drive file_id (so you can reuse the same upload across multiple slides without re-uploading).',
+    description: 'Insert an image from a LOCAL file path (e.g., an image just made by image_create at ~/.dojo/uploads/<agent>/...) into a slide. Uploads the file to Drive internally and embeds it in one call: you don\'t have to chain drive_upload + slides_add_image_from_drive yourself. Returns the slide image_id and the Drive file_id (so you can reuse the same upload across multiple slides without re-uploading).',
     effects: [{ kind: 'fs_read', from: 'args.file_path', leaves: true }],
     input_schema: {
       type: 'object',
@@ -872,7 +872,7 @@ export const slidesToolDefinitions: ToolDefinition[] = [
       properties: {
         presentation_id: { type: 'string' },
         title: { type: 'string' },
-        items: { type: 'array', items: { type: 'object' }, description: 'Array of {heading, points, image_url?} — 2 to 4 items' },
+        items: { type: 'array', items: { type: 'object' }, description: 'Array of {heading, points, image_url?}, 2 to 4 items' },
       },
       required: ['presentation_id', 'title', 'items'],
     },
@@ -882,7 +882,7 @@ export const slidesToolDefinitions: ToolDefinition[] = [
   {
     name: 'slides_build_slide',
     writes: true,
-    description: 'Build an entire slide from a freeform list of elements in ONE Slides API call. Much faster than chaining slides_add_text_box / slides_add_shape / slides_add_image / etc., because every element creation, styling, text insert, and the slide background are bundled into a single batchUpdate (one HTTP round trip instead of N). Use this when designing a custom slide that doesn\'t match a layout helper. Omit slide_id to create a new slide; pass slide_id to add elements to an existing slide. Each element kind is fully optional — leave kinds out if you don\'t need them. Returns { slide_id, element_ids: [...] } where element_ids is in the same order as the elements you supplied.',
+    description: 'Build an entire slide from a freeform list of elements in ONE Slides API call. Much faster than chaining slides_add_text_box / slides_add_shape / slides_add_image / etc., because every element creation, styling, text insert, and the slide background are bundled into a single batchUpdate (one HTTP round trip instead of N). Use this when designing a custom slide that doesn\'t match a layout helper. Omit slide_id to create a new slide; pass slide_id to add elements to an existing slide. Each element kind is fully optional: leave kinds out if you don\'t need them. Returns { slide_id, element_ids: [...] } where element_ids is in the same order as the elements you supplied.',
     effects: [{ kind: 'fs_read', from: 'fixed:~/.dojo/data/slides_styles.json' }, { kind: 'fs_read', from: 'args.elements[].file_path', leaves: true }],
     // `kind` is a key of the ELEMENT OBJECT described in prose
     // inside `elements[]` (the array's items are free-form by design), not a
@@ -900,7 +900,7 @@ export const slidesToolDefinitions: ToolDefinition[] = [
         background_hex: { type: 'string', description: 'Optional hex color for the slide background. If omitted, the deck style\'s slide_background_color is used when creating a new slide; existing slides are left untouched.' },
         elements: {
           type: 'array',
-          description: 'Array of elements to place on the slide. Each element is one of these kinds (all kinds are optional — include only what you need):\n- { kind: "rect", x_pt, y_pt, width_pt, height_pt, fill_hex, outline_hex?, outline_weight_pt?, text? } — solid filled rectangle, optional outline and body-styled text\n- { kind: "shape", shape_type, x_pt, y_pt, width_pt, height_pt, fill_hex?, outline_hex?, outline_weight_pt?, text? } — any Slides shape_type (RECTANGLE, ROUND_RECTANGLE, ELLIPSE, TRIANGLE, DIAMOND, etc.)\n- { kind: "text_box", x_pt, y_pt, width_pt, height_pt, text, role?, color_hex?, size?, font?, bold?, italic?, underline?, line_spacing? } — styled text (role: title/heading/body/subtitle/caption; the role-specific properties from the deck style are applied first, then per-call overrides)\n- { kind: "bullet_list", x_pt, y_pt, width_pt, height_pt, items, role? } — bulleted list, prefix items with \\t to nest\n- { kind: "image_url", x_pt, y_pt, width_pt, height_pt, image_url } — image from a publicly accessible URL\n- { kind: "image_drive", x_pt, y_pt, width_pt, height_pt, drive_file_id } — image from a Drive file\n- { kind: "image_local", x_pt, y_pt, width_pt, height_pt, file_path } — image from a local path; uploads to Drive transparently\n- { kind: "line", x1_pt, y1_pt, x2_pt, y2_pt, color_hex?, weight_pt?, dash_style? } — straight line (dash_style: SOLID, DOT, DASH, DASH_DOT, LONG_DASH)',
+          description: 'Array of elements to place on the slide. Each element is one of these kinds (all kinds are optional: include only what you need):\n- { kind: "rect", x_pt, y_pt, width_pt, height_pt, fill_hex, outline_hex?, outline_weight_pt?, text? }: solid filled rectangle, optional outline and body-styled text\n- { kind: "shape", shape_type, x_pt, y_pt, width_pt, height_pt, fill_hex?, outline_hex?, outline_weight_pt?, text? }: any Slides shape_type (RECTANGLE, ROUND_RECTANGLE, ELLIPSE, TRIANGLE, DIAMOND, etc.)\n- { kind: "text_box", x_pt, y_pt, width_pt, height_pt, text, role?, color_hex?, size?, font?, bold?, italic?, underline?, line_spacing? }: styled text (role: title/heading/body/subtitle/caption; the role-specific properties from the deck style are applied first, then per-call overrides)\n- { kind: "bullet_list", x_pt, y_pt, width_pt, height_pt, items, role? }: bulleted list, prefix items with \\t to nest\n- { kind: "image_url", x_pt, y_pt, width_pt, height_pt, image_url }: image from a publicly accessible URL\n- { kind: "image_drive", x_pt, y_pt, width_pt, height_pt, drive_file_id }: image from a Drive file\n- { kind: "image_local", x_pt, y_pt, width_pt, height_pt, file_path }: image from a local path; uploads to Drive transparently\n- { kind: "line", x1_pt, y1_pt, x2_pt, y2_pt, color_hex?, weight_pt?, dash_style? }: straight line (dash_style: SOLID, DOT, DASH, DASH_DOT, LONG_DASH)',
           items: {
             type: 'object',
             properties: {
@@ -941,7 +941,7 @@ export const slidesToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'slides_export_pngs',
-    description: 'Export Google Slides as individual PNG files so a vision-capable agent can actually look at how the slides render. Returns a list of {slide_index, page_id, path, width, height}. After this tool returns, call file_read on each path to load the image into context. REQUIRES A VISION-CAPABLE MODEL — if your model lacks vision the tool will refuse rather than waste an export, and you should either ask the user to switch your model or delegate the review to a vision-capable peer. Tip: export only the slides you need (slide_indices) rather than the whole deck, since each loaded image consumes a lot of context tokens.',
+    description: 'Export Google Slides as individual PNG files so a vision-capable agent can actually look at how the slides render. Returns a list of {slide_index, page_id, path, width, height}. After this tool returns, call file_read on each path to load the image into context. REQUIRES A VISION-CAPABLE MODEL: if your model lacks vision the tool will refuse rather than waste an export, and you should either ask the user to switch your model or delegate the review to a vision-capable peer. Tip: export only the slides you need (slide_indices) rather than the whole deck, since each loaded image consumes a lot of context tokens.',
     effects: [{ kind: 'fs_write', from: 'derived:the calling agent uploads directory', scope: { at: 'tree', template: '~/.dojo/uploads/<agentId>' } }],
     input_schema: {
       type: 'object',
@@ -2807,7 +2807,7 @@ export async function executeGoogleSlidesTool(
             // a known cap list AND vision isn't in it.
             if (caps.length > 0 && !caps.includes('vision')) {
               return err(
-                `Your model does not support vision input — exporting slide PNGs would be wasteful because file_read on the resulting paths would have its image blocks stripped before the model sees them. ` +
+                `Your model does not support vision input: exporting slide PNGs would be wasteful because file_read on the resulting paths would have its image blocks stripped before the model sees them. ` +
                 `Skip slides_export_pngs for this turn. Options: (a) ask the owner to switch your model to a vision-capable one (look for the "Vision" badge in Settings → Models), or (b) delegate the visual review to a vision-capable peer agent via send_to_agent + spawn_agent.`,
               );
             }
@@ -2898,7 +2898,7 @@ export async function executeGoogleSlidesTool(
             });
           } catch (downloadErr) {
             const msg = downloadErr instanceof Error ? downloadErr.message : String(downloadErr);
-            errors.push(`slide ${index}: download threw — ${msg}`);
+            errors.push(`slide ${index}: download threw: ${msg}`);
           }
         }
 

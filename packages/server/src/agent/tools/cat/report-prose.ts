@@ -9,7 +9,7 @@ import type { GatherWindow } from '../../../report/window.js';
 export function windowNote(w: GatherWindow): string {
   return w.truncated
     ? `You asked for ${w.askedFor}. The window is capped, so this is the last ${w.turns} turns `
-      + `within the last ${w.minutes} minutes — the cap is deliberate and cannot be raised from a tool call.`
+      + `within the last ${w.minutes} minutes: the cap is deliberate and cannot be raised from a tool call.`
     : `Window: the last ${w.turns} turns within the last ${w.minutes} minutes.`;
 }
 
@@ -19,14 +19,14 @@ export function gatherHead(reportId: string, w: GatherWindow): string[] {
     + 'written, there is no preview card, and the user cannot see any of this until you finish the two calls below. '
     + 'Do not tell them it is filed.',
     '',
-    `NEXT — call dojo_report with phase="draft", report_id="${reportId}", a lane from [${FAILURE_LANES.join(', ')}], `
+    `NEXT: call dojo_report with phase="draft", report_id="${reportId}", a lane from [${FAILURE_LANES.join(', ')}], `
     + 'and your five-part write-up (title, what_happened, what_should_have_happened, why_it_went_wrong, fix_ideas). '
-    + 'Describe the SHAPE of the failure — no quotes from the conversation, no file paths, no names, no file '
-    + 'contents. Then phase="submit" with the same report_id — that is what puts the card in front of them.',
+    + 'Describe the SHAPE of the failure: no quotes from the conversation, no file paths, no names, no file '
+    + 'contents. Then phase="submit" with the same report_id: that is what puts the card in front of them.',
     '',
     windowNote(w),
     'The evidence below is size-bounded; its own `bounds` section names anything dropped. A shortened or '
-    + 'engine-truncated bundle does NOT block you and is not a reason to gather again — you already have what '
+    + 'engine-truncated bundle does NOT block you and is not a reason to gather again: you already have what '
     + 'the brief needs.',
   ];
 }
@@ -35,11 +35,11 @@ export function gatherHead(reportId: string, w: GatherWindow): string[] {
  *  is what stops a truncation notice reading as "the draft did not take". */
 export function draftHead(reportId: string, lane: string, signature: string): string[] {
   return [
-    `Draft saved on ${reportId} (lane ${lane}, signature ${signature}). STILL NOT FILED — no card exists and the user cannot see this yet.`,
-    `NEXT — call dojo_report with phase="submit", report_id="${reportId}": that call, and only that call, puts the preview card in front of the user.`,
+    `Draft saved on ${reportId} (lane ${lane}, signature ${signature}). STILL NOT FILED: no card exists and the user cannot see this yet.`,
+    `NEXT: call dojo_report with phase="submit", report_id="${reportId}": that call, and only that call, puts the preview card in front of the user.`,
     '',
     'Everything below is a COPY of what is already stored on the report. The attachment echo is trimmed to stay '
-    + 'readable — the stored attachment is complete and is what rides the issue — and if this result is cut off, or '
+    + 'readable (the stored attachment is complete and is what rides the issue), and if this result is cut off, or '
     + 'the engine stamps a truncation notice on it, nothing is lost and nothing needs redoing: submit, do not draft '
     + 'again. Draft again ONLY to fix the text below.',
   ];
@@ -52,7 +52,7 @@ export function draftHead(reportId: string, lane: string, signature: string): st
 export function submitHead(reportId: string): string {
   return `Submitted as \`${reportId}\`. That is the state your report lane calls PREVIEW CARD UP: the `
     + 'preview card is now on the user\'s dashboard with your brief and the telemetry attachment, and '
-    + 'they can read it, edit it and decide. NOTHING has reached the Dojo builders yet — the only thing '
+    + 'they can read it, edit it and decide. NOTHING has reached the Dojo builders yet: the only thing '
     + 'that does is the user pressing Post on that card, and you cannot press it for them. When you '
     + 'tell them, say the card is up and waiting for their Post.';
 }

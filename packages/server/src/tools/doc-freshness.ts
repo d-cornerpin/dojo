@@ -31,7 +31,7 @@ export function recordToolDocsGeneration(measured: {
 
   const shortfall = toolDocsShortfall(current);
   if (shortfall) {
-    logger.error('Tool manuals are INCOMPLETE — agents may be reading stale instructions', {
+    logger.error('Tool manuals are INCOMPLETE: agents may be reading stale instructions', {
       expected: current.expected,
       written: current.written,
       missing: current.missing,

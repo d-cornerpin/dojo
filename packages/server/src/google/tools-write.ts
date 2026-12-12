@@ -94,7 +94,7 @@ export const googleWriteToolDefinitions: ToolDefinition[] = [
     // (`agent/access/channels.ts` answers `null` for any name outside `SEND_TO_PEOPLE`). An agent with a
     // full account grant and "Can talk to people" off can draft all day and send nothing.
     name: 'gmail_draft',
-    description: 'Create a DRAFT email in the connected Google account\'s Drafts folder. This sends nothing: the draft sits in Drafts until a person opens it and presses Send themselves. Use it to prepare a message for the user to review and send, and whenever you want a mail written but the decision to send it left with them. For a NEW message pass `to` and `subject`. To draft a REPLY on an existing thread pass `reply_to_message_id` instead — the recipient, the "Re:" subject and the threading are taken from that message, so the draft opens inside the conversation. Supports attachments on the same rules as gmail_send (25MB inline cap, overflow auto-uploads to Drive and appends a link).',
+    description: 'Create a DRAFT email in the connected Google account\'s Drafts folder. This sends nothing: the draft sits in Drafts until a person opens it and presses Send themselves. Use it to prepare a message for the user to review and send, and whenever you want a mail written but the decision to send it left with them. For a NEW message pass `to` and `subject`. To draft a REPLY on an existing thread pass `reply_to_message_id` instead: the recipient, the "Re:" subject and the threading are taken from that message, so the draft opens inside the conversation. Supports attachments on the same rules as gmail_send (25MB inline cap, overflow auto-uploads to Drive and appends a link).',
     effects: [{ kind: 'fs_read', from: 'args.attachments[]', leaves: true }],
     input_schema: {
       type: 'object',
@@ -1298,7 +1298,7 @@ export async function executeGoogleWriteTool(
       const where = resolved.account.email ? `${resolved.account.email}'s Drafts folder` : 'the Drafts folder';
       const threaded = threadId ? ' on the existing thread' : '';
       const idNote = draftData?.id ? ` Draft id: ${draftData.id}.` : '';
-      return `Draft saved in ${where}${threaded}, addressed to ${to}${draftCc ? ` (Cc: ${draftCc})` : ''} with subject "${subject}"${gmailAttachSummary(prepared.inline.length, prepared.overflowCount)}. NOTHING HAS BEEN SENT — it stays in Drafts until a person opens it and presses Send.${idNote}`;
+      return `Draft saved in ${where}${threaded}, addressed to ${to}${draftCc ? ` (Cc: ${draftCc})` : ''} with subject "${subject}"${gmailAttachSummary(prepared.inline.length, prepared.overflowCount)}. NOTHING HAS BEEN SENT: it stays in Drafts until a person opens it and presses Send.${idNote}`;
     }
 
     case 'gmail_forward': {

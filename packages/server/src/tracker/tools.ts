@@ -1273,7 +1273,7 @@ export function trackerListActive(agentId: string, args: Record<string, unknown>
       if (overdue) {
         const late = listTasks({ overdue: true, assignedTo: filterAssignedTo });
         if (late.length > 0) {
-          parts.push(`Overdue Tasks (${late.length}) — scheduled to run, still waiting:`);
+          parts.push(`Overdue Tasks (${late.length}), scheduled to run, still waiting:`);
           for (const t of late) parts.push(taskRow(t as Parameters<typeof taskRow>[0]));
           totalShown += late.length;
         } else {
@@ -1397,8 +1397,8 @@ export function trackerListActive(agentId: string, args: Record<string, unknown>
 /** The list door's decision-moment pointer at the tracker's other read. One sentence,
  *  exported so the test that pins "the list is otherwise byte-identical" can subtract it. */
 export const ACTIVITY_POINTER =
-  'For what CHANGED over a window rather than what is open right now — rows opened and '
-  + 'closed, schedules that fired, what reached a person — call work_update(action="activity"). '
+  'For what CHANGED over a window rather than what is open right now (rows opened and '
+  + 'closed, schedules that fired, what reached a person), call work_update(action="activity"). '
   + 'This list is a snapshot of the present and carries no history.';
 
 /** How many rows the report titles before it starts counting instead. */
@@ -1508,7 +1508,7 @@ export function trackerActivity(
     const deliveredTotal = deliveries.reduce((a, r) => a + r.n, 0);
 
     const parts: string[] = [];
-    parts.push(`Activity ${windowLabel} — the work ledger's own record, every kind of row on your board (asks, tasks, projects, commitments, scheduled occurrences).`);
+    parts.push(`Activity ${windowLabel}: the work ledger's own record, every kind of row on your board (asks, tasks, projects, commitments, scheduled occurrences).`);
     if (forPerson) parts.push(PEER_WORK_NOTE);
     parts.push('');
 
@@ -1557,13 +1557,13 @@ export function trackerActivity(
         const title = r.title && r.title.trim() ? r.title.trim() : '(no title)';
         const opened = r.opened_at >= since ? 'opened' : 'opened before this window';
         const closed = r.closed_at !== null && r.closed_at >= since ? `, ${r.state}` : '';
-        parts.push(`  [${activityRowId(r.id)}] ${r.kind}: ${title} — ${opened}${closed}`);
+        parts.push(`  [${activityRowId(r.id)}] ${r.kind}: ${title}, ${opened}${closed}`);
       }
       const hidden = touched - rows.length;
       if (hidden > 0) {
         // The elision is never silent: the number above is the complete figure, and this says which part is
         // listed.
-        parts.push(`  … and ${plural(hidden, 'more row')} not listed here — the ${touched} above is the complete number for this window${verbose ? '' : ' (re-call with verbose=true for more rows)'}.`);
+        parts.push(`  … and ${plural(hidden, 'more row')} not listed here: the ${touched} above is the complete number for this window${verbose ? '' : ' (re-call with verbose=true for more rows)'}.`);
       }
     }
 

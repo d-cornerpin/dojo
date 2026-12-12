@@ -54,7 +54,7 @@ export function formatTierBNoteForAgent(kind: ErrorKind, ctx: ErrorContext = {})
         : `One attached image was too large for the model even after compression and was dropped. Tell the person you are talking to the image exceeded the model's size limit.`;
 
     case 'image_too_many':
-      return `Only the first ${ctx.imageCount ?? 'N'} of ${ctx.imageTotal ?? 'M'} images were sent — the model has a per-request limit. Mention this to the person you are talking to.`;
+      return `Only the first ${ctx.imageCount ?? 'N'} of ${ctx.imageTotal ?? 'M'} images were sent: the model has a per-request limit. Mention this to the person you are talking to.`;
 
     case 'vision_mismatch':
       return `This model can't see images. Describe what you can from the filename and surrounding context, or suggest the owner switch to a vision-capable model in Settings.`;
@@ -77,7 +77,7 @@ export function formatTierBNoteForAgent(kind: ErrorKind, ctx: ErrorContext = {})
       return `The provider rejected your last tool call format. Re-issue with the correct argument types and required fields. Call load_tool_docs for the tool if you need to recheck its schema.`;
 
     case 'output_truncated':
-      return `Your last response was rejected because it exceeded the output token limit. Be more concise — produce a shorter response, or break the task into smaller pieces. If a tool result is too large to summarize in one turn, update the person you are talking to with what you've done so far and continue next turn.`;
+      return `Your last response was rejected because it exceeded the output token limit. Be more concise: produce a shorter response, or break the task into smaller pieces. If a tool result is too large to summarize in one turn, update the person you are talking to with what you've done so far and continue next turn.`;
 
     case 'empty_response_repeat':
       return `Two empty responses in a row. Apologize to the person you are talking to and end your turn.`;
@@ -91,7 +91,7 @@ export function formatTierBNoteForAgent(kind: ErrorKind, ctx: ErrorContext = {})
         : `The provider is rate-limited right now and retries haven't cleared. Tell the person you are talking to you'll try again in a few minutes, or end this thread cleanly.`;
 
     case 'malformed_request':
-      return `The provider rejected your last request as malformed. Try a different approach — simpler input, different tool, or skip the step that triggered this.`;
+      return `The provider rejected your last request as malformed. Try a different approach: simpler input, different tool, or skip the step that triggered this.`;
 
     case 'unsupported_modality':
       return `The model does not support the type of input that was sent. Try the same request without the unsupported attachment, or use a different tool.`;

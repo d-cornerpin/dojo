@@ -1052,7 +1052,7 @@ async function assembleMessageContext(
   try {
     integrationStatusLane = await buildIntegrationStatusLane(agentId);
   } catch (err) {
-    logger.warn('Integration-status lane failed — live connection truth is NOT in front of the model', {
+    logger.warn('Integration-status lane failed: live connection truth is NOT in front of the model', {
       error: err instanceof Error ? err.message : String(err),
     }, agentId);
   }
@@ -1069,7 +1069,7 @@ async function assembleMessageContext(
     attemptLedgerLane = board.attemptLedger;
     activeTasksLane = board.activeTasks;
   } catch (err) {
-    logger.warn('Work-board lane failed — the active task board is NOT in front of the model', {
+    logger.warn('Work-board lane failed: the active task board is NOT in front of the model', {
       error: err instanceof Error ? err.message : String(err),
     }, agentId);
   }

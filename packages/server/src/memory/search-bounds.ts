@@ -153,7 +153,7 @@ export function logBoundedFallback(
   const sentence = report.truncated
     ? `${subsystem}: the bounded fallback STOPPED EARLY (${report.stoppedBecause}) with an incomplete answer`
     : `${subsystem}: the bounded fallback ran (${report.stoppedBecause})`;
-  logger.warn(`${sentence} — ${reason}`, {
+  logger.warn(`${sentence}: ${reason}`, {
     subsystem,
     reason,
     rowsScanned: report.rowsScanned,

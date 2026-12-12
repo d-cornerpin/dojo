@@ -71,7 +71,7 @@ describe('state', () => {
 
   it('fix round 1: a family of per-agent settings is one line with its count and how to read it', () => {
     const out = state(db);
-    expect(out).toContain("- proactive_send_streak:* — 5 rows; read them with sql: select key, value from config where key like 'proactive_send_streak:%'");
+    expect(out).toContain("- proactive_send_streak:*, 5 rows; read them with sql: select key, value from config where key like 'proactive_send_streak:%'");
     expect(out).not.toContain('proactive_send_streak:agent-3');
     expect(out).toMatch(/- platform_name: /);
   });

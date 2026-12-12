@@ -136,7 +136,7 @@ export function selectModel(
   // A null or unknown tier (a fallback firing mid-tool-loop) defaults to 'standard' so every tier is still tried.
   const effectiveTier = (tier && TIER_FALLBACK[tier]) ? tier : 'standard';
   if (effectiveTier !== tier) {
-    logger.warn('selectModel called with unknown tier — defaulting to standard fallback chain', {
+    logger.warn('selectModel called with unknown tier: defaulting to standard fallback chain', {
       requestedTier: tier ?? null,
       effectiveTier,
     }, agentId);

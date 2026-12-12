@@ -304,8 +304,8 @@ export async function checkFtsHealthAndRepair(
   // fallback runs; unpopulated and stale still answer, only partially.
   const meanwhile = (health.state === 'missing' || health.state === 'corrupt')
     ? 'until it finishes, message search takes the bounded LIKE fallback'
-    : 'the index still answers until it finishes, but not for every message — results may be incomplete';
-  logger.warn(`the message search index is ${health.state} — rebuilding it in the background; ${meanwhile}`, {
+    : 'the index still answers until it finishes, but not for every message: results may be incomplete';
+  logger.warn(`the message search index is ${health.state}: rebuilding it in the background; ${meanwhile}`, {
     state: health.state, plan, detail: health.detail,
     indexedRows: health.indexedRows, tableRows: health.tableRows,
   });

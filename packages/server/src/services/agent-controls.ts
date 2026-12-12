@@ -190,7 +190,7 @@ export async function setVoice(opts: { voice?: string; speed?: number }): Promis
   }
 
   if (changes.length === 0) {
-    return { ok: false, message: 'Nothing to change — provide a voice, a speed, or both.' };
+    return { ok: false, message: 'Nothing to change: provide a voice, a speed, or both.' };
   }
   return { ok: true, message: `Done: ${changes.join('; ')}. Takes effect the next time voice mode starts.` };
 }
@@ -233,7 +233,7 @@ export async function setChannelEnabled(channel: ChannelKey, enabled: boolean): 
     case 'twilio': {
       const { isTwilioConfigured, updateTwilioSettings } = await import('../twilio/auth.js');
       if (enabled && !isTwilioConfigured()) {
-        return { ok: false, message: "Can't enable Twilio — no Twilio credentials are configured. Add the Account SID + Auth Token in Settings → Channels first." };
+        return { ok: false, message: "Can't enable Twilio: no Twilio credentials are configured. Add the Account SID + Auth Token in Settings → Channels first." };
       }
       updateTwilioSettings({ enabled });
       return { ok: true, message: `Twilio ${enabled ? 'enabled' : 'disabled'}.` };
@@ -248,7 +248,7 @@ export async function setChannelEnabled(channel: ChannelKey, enabled: boolean): 
       if (channel === 'sms') updateTwilioSettings({ smsEnabled: enabled });
       else updateTwilioSettings({ voiceEnabled: enabled });
       const label = channel === 'sms' ? 'Twilio SMS' : 'Twilio voice calls';
-      const note = enabled && !cfg.enabled ? ' (note: Twilio itself is still off — enable it too for this to take effect)' : '';
+      const note = enabled && !cfg.enabled ? ' (note: Twilio itself is still off, enable it too for this to take effect)' : '';
       return { ok: true, message: `${label} ${enabled ? 'enabled' : 'disabled'}.${note}` };
     }
     default:

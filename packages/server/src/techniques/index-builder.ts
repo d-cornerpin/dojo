@@ -20,7 +20,7 @@ export function generateTechniqueIndex(agentId?: string): string {
 
   let index = '## Available Techniques\n';
   // The live user message outranks a technique's standing steps.
-  index += 'You have learned the following techniques. When a task matches one, call `use_technique(name="<technique-id>")` first to load the full instructions, then follow them — they carry steps, scripts, and context that improve the result. The user\'s live message outranks a technique: if they conflict, follow the user.\n\n';
+  index += 'You have learned the following techniques. When a task matches one, call `use_technique(name="<technique-id>")` first to load the full instructions, then follow them: they carry steps, scripts, and context that improve the result. The user\'s live message outranks a technique: if they conflict, follow the user.\n\n';
 
   for (const t of techniques) {
     let tags = '';

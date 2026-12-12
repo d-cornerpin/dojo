@@ -163,7 +163,7 @@ export async function executeVaultRemember(
   if (obligationTags(content).length > 0 || await isObligationNote(agentId, content)) {
     return (
       `Refused: this reads as an OBLIGATION rather than a memory. ` +
-      `A promise changes state — it gets kept or dropped — and the vault has no way to find out: ` +
+      `A promise changes state (it gets kept or dropped) and the vault has no way to find out: ` +
       `it does not age, it never enters your OPEN WORK block, and nothing will ever surface it as ` +
       `still owed. Worse, recall keeps it alive: vault hygiene only expires entries nobody reads. ` +
       `Record it as work instead: work_open(kind="commitment", description="...") puts it in your ` +

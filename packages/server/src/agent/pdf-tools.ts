@@ -712,7 +712,7 @@ async function getPdfInfo(filePath: string): Promise<Record<string, unknown>> {
 export const pdfToolDefinitions: ToolDefinition[] = [
   {
     name: 'pdf_create',
-    description: 'Create a new PDF (.pdf) from a content-blocks schema and save it under your agent uploads dir. Returns the absolute output path. Mirrors the docx schema where possible — paragraph / heading / table / bullet_list / numbered_list / image / page_break / horizontal_rule — so an outline that worked for a Word doc can be re-used here.\n\nKey defaults applied automatically: US Letter, 1" margins, Helvetica 11pt, tables get borders + light-blue header shading, page numbers in the footer only when explicitly requested.',
+    description: 'Create a new PDF (.pdf) from a content-blocks schema and save it under your agent uploads dir. Returns the absolute output path. Mirrors the docx schema where possible (paragraph / heading / table / bullet_list / numbered_list / image / page_break / horizontal_rule), so an outline that worked for a Word doc can be re-used here.\n\nKey defaults applied automatically: US Letter, 1" margins, Helvetica 11pt, tables get borders + light-blue header shading, page numbers in the footer only when explicitly requested.',
     // The effects below must name every resource touched: the uploads tree the
     // write lands in, and each `content[].path` an image block reads.
     effects: [
@@ -720,7 +720,7 @@ export const pdfToolDefinitions: ToolDefinition[] = [
       { kind: 'fs_read', from: 'args.content[].path' },
     ],
     nonEffects: {
-      filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares. Resolved as a path it would name a file in the server working directory that this tool never touches — the false resolution RULING P5-R15 ADDENDUM 2 named',
+      filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares. Resolved as a path it would name a file in the server working directory that this tool never touches: the false resolution RULING P5-R15 ADDENDUM 2 named',
     },
     input_schema: {
       type: 'object',
@@ -744,7 +744,7 @@ export const pdfToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'pdf_get_info',
-    description: 'Read structural and metadata info from a PDF on disk — page count, per-page dimensions (in points and inches), title/author/subject/creator/producer/dates, and AcroForm field names. Use this before pdf_extract_pages / pdf_reorder_pages / pdf_fill_form to know what you have.',
+    description: 'Read structural and metadata info from a PDF on disk: page count, per-page dimensions (in points and inches), title/author/subject/creator/producer/dates, and AcroForm field names. Use this before pdf_extract_pages / pdf_reorder_pages / pdf_fill_form to know what you have.',
     effects: [{ kind: 'fs_read', from: 'args.path' }],
     input_schema: {
       type: 'object',
@@ -756,7 +756,7 @@ export const pdfToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'pdf_read',
-    description: 'Extract and return the TEXT CONTENT of a PDF on disk. This is the tool for actually READING what a PDF says — e.g. an attached document the user wants you to look at. (pdf_get_info returns only metadata like page count and title, not the words.) Returns the text with per-page markers; very large PDFs are truncated. If the PDF is scanned / image-only with no text layer, little or no text comes back — say so rather than guessing. When a PDF is attached and your model already shows you its contents inline, you do not need this; reach for it when the inline contents are absent or you want the raw text on demand.',
+    description: 'Extract and return the TEXT CONTENT of a PDF on disk. This is the tool for actually READING what a PDF says, e.g. an attached document the user wants you to look at. (pdf_get_info returns only metadata like page count and title, not the words.) Returns the text with per-page markers; very large PDFs are truncated. If the PDF is scanned / image-only with no text layer, little or no text comes back: say so rather than guessing. When a PDF is attached and your model already shows you its contents inline, you do not need this; reach for it when the inline contents are absent or you want the raw text on demand.',
     effects: [{ kind: 'fs_read', from: 'args.path' }],
     input_schema: {
       type: 'object',
@@ -771,7 +771,7 @@ export const pdfToolDefinitions: ToolDefinition[] = [
     description: 'Combine multiple PDFs (in the given order) into a single new PDF. Returns the absolute output path. Original files are not modified.',
     effects: [{ kind: 'fs_read', from: 'args.input_paths[]' }, { kind: 'fs_write', from: 'derived:the calling agent uploads directory', scope: { at: 'tree', template: '~/.dojo/uploads/<agentId>' } }],
     nonEffects: {
-      output_filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares. Resolved as a path it would name a file in the server working directory that this tool never touches — the false resolution RULING P5-R15 ADDENDUM 2 named',
+      output_filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares. Resolved as a path it would name a file in the server working directory that this tool never touches: the false resolution RULING P5-R15 ADDENDUM 2 named',
     },
     input_schema: {
       type: 'object',
@@ -787,7 +787,7 @@ export const pdfToolDefinitions: ToolDefinition[] = [
     description: 'Pull a list of pages from an existing PDF into a new file (useful for splits, single-page extracts, or "give me just the first chapter"). Returns the absolute output path.',
     effects: [{ kind: 'fs_read', from: 'args.path' }, { kind: 'fs_write', from: 'derived:the calling agent uploads directory', scope: { at: 'tree', template: '~/.dojo/uploads/<agentId>' } }],
     nonEffects: {
-      output_filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares. Resolved as a path it would name a file in the server working directory that this tool never touches — the false resolution RULING P5-R15 ADDENDUM 2 named',
+      output_filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares. Resolved as a path it would name a file in the server working directory that this tool never touches: the false resolution RULING P5-R15 ADDENDUM 2 named',
     },
     input_schema: {
       type: 'object',
@@ -804,7 +804,7 @@ export const pdfToolDefinitions: ToolDefinition[] = [
     description: 'Rotate specific pages of an existing PDF and save the result. Returns the output path.',
     effects: [{ kind: 'fs_read', from: 'args.path' }, { kind: 'fs_write', from: 'derived:the calling agent uploads directory', scope: { at: 'tree', template: '~/.dojo/uploads/<agentId>' } }],
     nonEffects: {
-      output_filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares. Resolved as a path it would name a file in the server working directory that this tool never touches — the false resolution RULING P5-R15 ADDENDUM 2 named',
+      output_filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares. Resolved as a path it would name a file in the server working directory that this tool never touches: the false resolution RULING P5-R15 ADDENDUM 2 named',
     },
     input_schema: {
       type: 'object',
@@ -832,7 +832,7 @@ export const pdfToolDefinitions: ToolDefinition[] = [
     description: 'Rearrange the pages of an existing PDF. Returns the output path. The `new_order` list must include every page exactly once.',
     effects: [{ kind: 'fs_read', from: 'args.path' }, { kind: 'fs_write', from: 'derived:the calling agent uploads directory', scope: { at: 'tree', template: '~/.dojo/uploads/<agentId>' } }],
     nonEffects: {
-      output_filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares. Resolved as a path it would name a file in the server working directory that this tool never touches — the false resolution RULING P5-R15 ADDENDUM 2 named',
+      output_filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares. Resolved as a path it would name a file in the server working directory that this tool never touches: the false resolution RULING P5-R15 ADDENDUM 2 named',
     },
     input_schema: {
       type: 'object',
@@ -849,7 +849,7 @@ export const pdfToolDefinitions: ToolDefinition[] = [
     description: 'Remove pages from an existing PDF and save the result. Returns the output path.',
     effects: [{ kind: 'fs_read', from: 'args.path' }, { kind: 'fs_write', from: 'derived:the calling agent uploads directory', scope: { at: 'tree', template: '~/.dojo/uploads/<agentId>' } }],
     nonEffects: {
-      output_filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares. Resolved as a path it would name a file in the server working directory that this tool never touches — the false resolution RULING P5-R15 ADDENDUM 2 named',
+      output_filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares. Resolved as a path it would name a file in the server working directory that this tool never touches: the false resolution RULING P5-R15 ADDENDUM 2 named',
     },
     input_schema: {
       type: 'object',
@@ -866,14 +866,14 @@ export const pdfToolDefinitions: ToolDefinition[] = [
     description: 'Stamp a text watermark diagonally across pages of an existing PDF. Returns the output path. Useful for "DRAFT", "CONFIDENTIAL", or per-recipient marks.',
     effects: [{ kind: 'fs_read', from: 'args.path' }, { kind: 'fs_write', from: 'derived:the calling agent uploads directory', scope: { at: 'tree', template: '~/.dojo/uploads/<agentId>' } }],
     nonEffects: {
-      output_filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares. Resolved as a path it would name a file in the server working directory that this tool never touches — the false resolution RULING P5-R15 ADDENDUM 2 named',
+      output_filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares. Resolved as a path it would name a file in the server working directory that this tool never touches: the false resolution RULING P5-R15 ADDENDUM 2 named',
     },
     input_schema: {
       type: 'object',
       properties: {
         path: { type: 'string', description: 'Absolute path to the source PDF.' },
         text: { type: 'string', description: 'Watermark text.' },
-        opacity: { type: 'number', description: '0-1. Default 0.18 — visible but not obstructive.' },
+        opacity: { type: 'number', description: '0-1. Default 0.18: visible but not obstructive.' },
         size_pt: { type: 'number', description: 'Font size in points. Default 60.' },
         color: { type: 'string', description: 'Hex color without "#". Default "888888".' },
         rotation_deg: { type: 'number', description: 'Rotation in degrees. Default 45.' },
@@ -888,7 +888,7 @@ export const pdfToolDefinitions: ToolDefinition[] = [
     description: 'Fill AcroForm fields in an existing PDF and save the result. Use pdf_get_info first to discover field names. Returns the output path and counts of filled vs unmatched fields. Pass `flatten: true` to make the filled fields non-editable.',
     effects: [{ kind: 'fs_read', from: 'args.path' }, { kind: 'fs_write', from: 'derived:the calling agent uploads directory', scope: { at: 'tree', template: '~/.dojo/uploads/<agentId>' } }],
     nonEffects: {
-      output_filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares. Resolved as a path it would name a file in the server working directory that this tool never touches — the false resolution RULING P5-R15 ADDENDUM 2 named',
+      output_filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares. Resolved as a path it would name a file in the server working directory that this tool never touches: the false resolution RULING P5-R15 ADDENDUM 2 named',
     },
     input_schema: {
       type: 'object',
@@ -898,7 +898,7 @@ export const pdfToolDefinitions: ToolDefinition[] = [
           type: 'object',
           description: 'Map of field name → value. Text fields take strings, checkboxes take booleans, dropdowns take the option string.',
         },
-        flatten: { type: 'boolean', description: 'When true, the filled form is flattened — fields become non-editable on the output. Default false (keeps fields editable).' },
+        flatten: { type: 'boolean', description: 'When true, the filled form is flattened: fields become non-editable on the output. Default false (keeps fields editable).' },
         output_filename: { type: 'string' },
       },
       required: ['path', 'values', 'output_filename'],
@@ -937,7 +937,7 @@ export async function executePdfTool(
         return (
           `PDF created at ${out} (${buf.length} bytes, ${blocks.length - skipped.length} of ${blocks.length} block(s) drawn). ` +
           (skipped.length > 0 ? `Skipped: ${skipped.join('; ')}. ` : '') +
-          `To give the person you are talking to a downloadable URL for this file, call share_file with path="${out}" — do NOT invent or guess a URL.`
+          `To give the person you are talking to a downloadable URL for this file, call share_file with path="${out}". Do NOT invent or guess a URL.`
         );
       }
       case 'pdf_get_info': {
@@ -957,9 +957,9 @@ export async function executePdfTool(
           const extracted = await extractPdfText(data);
           const trimmed = extracted.text.trim();
           if (!trimmed) {
-            return `This PDF (${extracted.pageCount} page${extracted.pageCount === 1 ? '' : 's'}) has no extractable text layer — it is almost certainly scanned or image-only. There is nothing to read as text; tell the user it looks image-based.`;
+            return `This PDF (${extracted.pageCount} page${extracted.pageCount === 1 ? '' : 's'}) has no extractable text layer: it is almost certainly scanned or image-only. There is nothing to read as text; tell the user it looks image-based.`;
           }
-          const header = `[PDF text — ${extracted.pageCount} page${extracted.pageCount === 1 ? '' : 's'}, ${extracted.charCount} chars${extracted.truncated ? `, truncated to the first ${extracted.pagesExtracted} page(s)` : ''}]`;
+          const header = `[PDF text: ${extracted.pageCount} page${extracted.pageCount === 1 ? '' : 's'}, ${extracted.charCount} chars${extracted.truncated ? `, truncated to the first ${extracted.pagesExtracted} page(s)` : ''}]`;
           return `${header}\n${outsideSpan(trimmed)}`;   // header + image-only note are platform text
         } catch (err) {
           const reason = err instanceof PdfExtractError ? err.message : (err instanceof Error ? err.message : String(err));

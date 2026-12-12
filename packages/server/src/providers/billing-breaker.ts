@@ -66,12 +66,12 @@ export function permanentFailureReason(
 function cardText(providerId: string, reason: PermanentReason): string {
   switch (reason) {
     case 'no_balance':
-      return `Provider "${providerId}" is out of balance — it refused every call (HTTP 402). `
+      return `Provider "${providerId}" is out of balance: it refused every call (HTTP 402). `
         + 'Top up that account or switch this agent to another provider in Settings → Providers. '
         + 'Nothing will be retried against it until you do; your agents keep working on any other provider.';
     case 'credential_rejected':
       return `Provider "${providerId}" rejected its credential (HTTP 401). `
-        + 'The key is missing, expired or revoked — paste a fresh one in Settings → Providers. '
+        + 'The key is missing, expired or revoked: paste a fresh one in Settings → Providers. '
         + 'Nothing will be retried against it until you do.';
     case 'access_refused':
       return `Provider "${providerId}" refused access to this model (HTTP 403). `

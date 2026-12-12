@@ -15,7 +15,7 @@ vi.mock('../lib/api', async () => {
         {
           id: 'r2', taskId: 't', runNumber: 2, scheduledFor: '2026-10-22 09:00:00',
           startedAt: '2026-10-22T09:00:01.000Z', completedAt: '2026-10-22T09:04:00.000Z',
-          status: 'incomplete', statusLabel: 'Incomplete — 5 messages left',
+          status: 'incomplete', statusLabel: 'Incomplete: 5 messages left',
           assignedTo: 'a', agentName: 'An agent', resultSummary: 'closed on that delivery', error: null,
         },
         {
@@ -35,9 +35,9 @@ vi.mock('../hooks/useWebSocket', async () => {
 import { TaskRunHistory } from '../components/TaskRunHistory';
 
 describe('the run history names what an incomplete run left', () => {
-  it('shows "Incomplete — 5 messages left", and only the real skip reads Skipped', async () => {
+  it('shows "Incomplete: 5 messages left", and only the real skip reads Skipped', async () => {
     render(<TaskRunHistory taskId="t" />);
-    const badge = await screen.findByText('Incomplete — 5 messages left');
+    const badge = await screen.findByText('Incomplete: 5 messages left');
     expect(badge.className).not.toMatch(/coral/);
     expect(screen.getAllByText(/^skipped$/i)).toHaveLength(1);
   });

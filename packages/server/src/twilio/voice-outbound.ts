@@ -131,7 +131,7 @@ export function executeVoiceCallEnd(input: { call_id?: string; reason?: string }
       } catch { /* best effort */ }
     })();
   }, 6000);
-  return { ok: true, message: `Call ${callSid} closing — waiting ~6 s for caller goodbye before disconnecting.` };
+  return { ok: true, message: `Call ${callSid} closing: waiting ~6 s for caller goodbye before disconnecting.` };
 }
 
 export function executeVoiceCallStatus(input: { call_id?: string }): { ok: boolean; message: string } {

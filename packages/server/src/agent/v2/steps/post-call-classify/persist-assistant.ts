@@ -41,7 +41,7 @@ export async function runPersistAssistant(
       state.modelId === '__auto__' ? configuredModelId : state.modelId;
     broadcast({ type: 'chat:chunk', agentId, messageId, content: '', done: true });
     broadcast({ type: 'chat:retract', agentId, messageId });
-    logger.info('v2: the owner stopped this agent while the post-call stages ran — the reply is NOT persisted and NOT broadcast', {
+    logger.info('v2: the owner stopped this agent while the post-call stages ran: the reply is NOT persisted and NOT broadcast', {
       agentId, turnNumber, hadText: !!(persistedContent && persistedContent.trim().length > 0),
       toolCalls: result.toolCalls.length,
     }, agentId);

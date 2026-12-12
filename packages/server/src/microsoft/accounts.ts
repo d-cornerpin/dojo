@@ -126,7 +126,7 @@ export function resolveMicrosoftAccountForTool(
     const sibling = kind === 'agent' ? 'user' : 'agent';
     const siblingConnected = listMicrosoftAccounts(sibling).some(a => a.connected);
     const pointer = siblingConnected
-      ? ` Your ${sibling} Microsoft account IS connected — the ${sibling === 'user' ? '`user_` tool variants read' : 'unprefixed tools read'} that one.`
+      ? ` Your ${sibling} Microsoft account IS connected: the ${sibling === 'user' ? '`user_` tool variants read' : 'unprefixed tools read'} that one.`
       : '';
     return { error: `No ${kind} Microsoft account is connected. Connect one in Settings → Channels (${kind === 'user' ? "User's" : "Agent's"} Microsoft Accounts card).${pointer}` };
   }
@@ -134,7 +134,7 @@ export function resolveMicrosoftAccountForTool(
   if (email) {
     return { error: `No connected ${kind} Microsoft account matches "${email}". Available: ${emails}.` };
   }
-  return { error: `More than one ${kind} Microsoft account is connected — say which with the \`account\` parameter. Available: ${emails}.` };
+  return { error: `More than one ${kind} Microsoft account is connected: say which with the \`account\` parameter. Available: ${emails}.` };
 }
 
 /** Read-side resolution of a slot's account. */

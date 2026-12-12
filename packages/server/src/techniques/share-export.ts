@@ -92,7 +92,7 @@ async function runTrainerReviewPass(
   }
 
   if (!modelId) {
-    logger.warn('No model configured for Trainer review pass — falling back to deterministic README');
+    logger.warn('No model configured for Trainer review pass: falling back to deterministic README');
     return { readme: buildFallbackReadme(technique, entries, initialPlaceholders), additionalRedactions: [] };
   }
 
@@ -101,14 +101,14 @@ async function runTrainerReviewPass(
   const bundleForModel = textEntries.map(e => `### File: ${e.relPath}\n\`\`\`\n${e.content}\n\`\`\``).join('\n\n');
 
   const placeholderSummary = initialPlaceholders.length === 0
-    ? '(none — the deterministic scrubber found no secrets)'
+    ? '(none: the deterministic scrubber found no secrets)'
     : initialPlaceholders.map(p => `- ${p.label}: ${p.hint} (in: ${p.files.join(', ')})`).join('\n');
 
   const systemPrompt = `You are reviewing a technique package being exported from one Dojo agent platform to another, and writing the README that the receiving Dojo's trainer will follow to recreate the technique.
 
 You have two jobs:
 
-1. SECRET REVIEW. A deterministic scrubber has already replaced obvious API keys, tokens, and credentials with placeholders like {{NEEDS_FROM_USER:LABEL}}. Look at the files for anything secret-shaped it might have missed — unusual API key formats, long opaque strings near words like "key"/"token"/"secret", hardcoded passwords, private URLs that should be customized per install, etc. If you find any, list each one as JSON inside a <ADDITIONAL_REDACTIONS> block.
+1. SECRET REVIEW. A deterministic scrubber has already replaced obvious API keys, tokens, and credentials with placeholders like {{NEEDS_FROM_USER:LABEL}}. Look at the files for anything secret-shaped it might have missed: unusual API key formats, long opaque strings near words like "key"/"token"/"secret", hardcoded passwords, private URLs that should be customized per install, etc. If you find any, list each one as JSON inside a <ADDITIONAL_REDACTIONS> block.
 
 2. README. Write a README.md that the receiving trainer (also you, on the importing side) will use to recreate the technique. Cover:
    - One-paragraph summary of what the technique does.
@@ -117,7 +117,7 @@ You have two jobs:
    - Any manual setup steps (installing deps, granting permissions, etc.) that aren't already in TECHNIQUE.md.
    - Anything else a future trainer needs to know that isn't obvious from the files.
 
-Output format — output EXACTLY this structure, nothing else:
+Output format (output EXACTLY this structure, nothing else):
 
 <ADDITIONAL_REDACTIONS>
 [
@@ -174,7 +174,7 @@ ${bundleForModel}`;
     const readme = readmeBlock ? readmeBlock[1].trim() : buildFallbackReadme(technique, entries, initialPlaceholders);
     return { readme, additionalRedactions };
   } catch (err) {
-    logger.warn('Trainer review pass failed — falling back to deterministic README', { err: err instanceof Error ? err.message : String(err) });
+    logger.warn('Trainer review pass failed: falling back to deterministic README', { err: err instanceof Error ? err.message : String(err) });
     return { readme: buildFallbackReadme(technique, entries, initialPlaceholders), additionalRedactions: [] };
   }
 }
@@ -199,7 +199,7 @@ function buildFallbackReadme(
     lines.push('The exporter scrubbed the following secrets from the package. Your trainer will ask you for each one during import:');
     lines.push('');
     for (const p of placeholders) {
-      lines.push(`- **${p.label}** — ${p.hint}`);
+      lines.push(`- **${p.label}**: ${p.hint}`);
     }
     lines.push('');
   } else {

@@ -371,7 +371,7 @@ export function repairAssembly(
     `assembly is STILL over budget${who} after dropping every droppable lane ` +
       `(${droppedLaneIds.join(', ') || 'none'}): ${after.tokenTotal} tokens against ` +
       `${after.budgetTokens}. Failing loud rather than sending an assembly known to be ` +
-      `wrong — the warn-and-send path is what requirement C11 deletes.`,
+      `wrong: the warn-and-send path is what requirement C11 deletes.`,
     after.violations,
     droppedLaneIds,
   );

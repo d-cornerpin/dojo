@@ -252,7 +252,7 @@ export const POST_BUDGET_LANES: PostBudgetLane[] = [
   {
     id: 'lane.integration-status',
     slot: MessageSlot.IntegrationStatusTail,
-    reserveTokens: 612,   // the failure term names its account
+    reserveTokens: 610,   // the failure term names its account
   },
   {
     id: 'lane.deliveries',
@@ -267,7 +267,7 @@ export const POST_BUDGET_LANES: PostBudgetLane[] = [
     // Derived by calling `recallLaneWorstCaseTokens()` (snapshot and recall halves), which
     // `recall-lane.test.ts` pins this literal to. The snapshot is its own message, emitted first, so an ask
     // does not re-bill the board state.
-    reserveTokens: 2250,
+    reserveTokens: 2247,
   },
 ];
 

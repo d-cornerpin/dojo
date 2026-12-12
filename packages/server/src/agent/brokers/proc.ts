@@ -145,14 +145,14 @@ export function authorizeArgv(grant: Grant, resource: ResolvedArgv, cwd?: string
     return deny(
       `argv-builtin:${resource.base}`,
       `"${resource.base}" is a shell builtin, not a program`,
-      `[BLOCKED] exec refused: "${resource.base}" is a shell builtin, not a program, so there is nothing for exec to run. If you need shell behaviour use the shell tool — shell({script:"…"}) runs the whole line under /bin/zsh.`,
+      `[BLOCKED] exec refused: "${resource.base}" is a shell builtin, not a program, so there is nothing for exec to run. If you need shell behaviour use the shell tool: shell({script:"…"}) runs the whole line under /bin/zsh.`,
     );
   }
   if (!isPrimaryAgent(grant.agentId) && isInlineShellScript(resource.argv)) {
     return deny(
       'argv-inline-script',
       'exec runs one program with literal arguments; inline shell script text belongs at the shell door',
-      `[BLOCKED] exec refused: this is inline shell script text ("-c"), and exec({argv:[…]}) runs one program with literal arguments and no shell — pipes, redirects, loops and substitution do not work there. Use shell({script:"…"}) instead, which runs the whole line under /bin/zsh. Running a script FILE is fine here: exec({argv:["sh","/path/to/script.sh"]}) works.`,
+      `[BLOCKED] exec refused: this is inline shell script text ("-c"), and exec({argv:[…]}) runs one program with literal arguments and no shell: pipes, redirects, loops and substitution do not work there. Use shell({script:"…"}) instead, which runs the whole line under /bin/zsh. Running a script FILE is fine here: exec({argv:["sh","/path/to/script.sh"]}) works.`,
     );
   }
 

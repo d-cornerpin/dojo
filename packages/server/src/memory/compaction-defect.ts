@@ -119,7 +119,7 @@ export function noteCompactionRecovered(agentId: string, tokensReclaimed: number
   const was = failures.get(agentId);
   if (!was) return;
   failures.delete(agentId);
-  logger.info('Compaction is working again — this pass reclaimed memory, and nothing had to be clicked', {
+  logger.info('Compaction is working again: this pass reclaimed memory, and nothing had to be clicked', {
     wasFailingAt: was.stage, failingSince: was.since, tokensReclaimed,
   }, agentId);
 }

@@ -20,7 +20,7 @@ const REMEDIES: readonly ErrorRemedy[] = [
       return (
         'That label does not exist on this Gmail account ' +
         `(label names are per-account, not shared). Call ${prefix}gmail_list_labels to see the account's actual label ` +
-        'names before retrying — do not guess or invent one. Two common cases already have a standard label: ' +
+        'names before retrying: do not guess or invent one. Two common cases already have a standard label: ' +
         'to archive a message, remove_labels: ["INBOX"] (there is no separate "Archive" label to add); to ' +
         'mark it as junk/spam, add_labels the system label "SPAM". If you intended a genuinely new custom ' +
         `label, call ${prefix}gmail_create_label first, then retry gmail_label with the exact name it returns.`

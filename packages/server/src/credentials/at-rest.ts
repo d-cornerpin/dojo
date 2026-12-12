@@ -71,7 +71,7 @@ export function openSecretColumn(value: string | null, where: string): string | 
   try {
     return openSecretFromText(value);
   } catch (err) {
-    atRestLogger.error('Sealed column failed to open — treating it as absent', {
+    atRestLogger.error('Sealed column failed to open: treating it as absent', {
       where,
       error: err instanceof Error ? err.message : String(err),
     });

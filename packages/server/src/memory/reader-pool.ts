@@ -82,7 +82,7 @@ function spawn(): Worker | null {
     w.on('message', (msg: { id: string; rows?: unknown[]; error?: string }) => {
       if (msg.id === '__open_failed__') {
         // Latch shut so `readerPoolAvailable()` turns false and callers really take the serving-thread path.
-        logger.warn('reader worker could not open the database read-only — searches stay on the serving thread', {
+        logger.warn('reader worker could not open the database read-only: searches stay on the serving thread', {
           error: msg.error,
         });
         failPool(new Error(`reader database could not be opened: ${msg.error ?? 'unknown'}`), w);
@@ -101,7 +101,7 @@ function spawn(): Worker | null {
     // replacement may hold queued queries that failing all pending would reject.
     w.on('error', (err) => {
       if (!sawFirstReply) {
-        logger.warn('reader worker failed before it ever answered — searches stay on the serving thread', {
+        logger.warn('reader worker failed before it ever answered: searches stay on the serving thread', {
           error: err.message,
         });
         failPool(new Error(`reader worker error: ${err.message}`), w);
@@ -122,7 +122,7 @@ function spawn(): Worker | null {
     return w;
   } catch (err) {
     spawnFailed = true;
-    logger.warn('reader worker could not be spawned — searches stay on the serving thread', {
+    logger.warn('reader worker could not be spawned: searches stay on the serving thread', {
       error: err instanceof Error ? err.message : String(err),
     });
     return null;
@@ -192,7 +192,7 @@ export function readerQuery<T>(
 
     const timer = setTimeout(() => {
       pending.delete(id);
-      logger.warn('reader query exceeded its deadline — terminating the reader worker', {
+      logger.warn('reader query exceeded its deadline: terminating the reader worker', {
         label, deadlineMs,
       });
       // Drop the pool's reference FIRST, so this worker's `exit` event finds `worker !== w` and cannot

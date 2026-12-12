@@ -85,7 +85,7 @@ export const microsoftWriteToolDefinitions: ToolDefinition[] = [
     // nobody. It creates a draft in the mailbox and stops, so it passes the
     // integration WRITE grant and consults no channel grant.
     name: 'outlook_draft',
-    description: 'Create a DRAFT email in the connected Microsoft account\'s Drafts folder. This sends nothing: the draft sits in Drafts until a person opens it and presses Send themselves. Use it to prepare a message for the user to review and send, and whenever you want a mail written but the decision to send it left with them. For a NEW message pass `to` and `subject`. To draft a REPLY on an existing thread pass `reply_to_message_id` instead — Outlook builds the reply draft on that conversation, pre-addressed and quoting the original. Supports attachments on the same rules as outlook_send (files go inline while their total stays within 3MB; any file over 3MB, or past that total, is sent as a OneDrive link).',
+    description: 'Create a DRAFT email in the connected Microsoft account\'s Drafts folder. This sends nothing: the draft sits in Drafts until a person opens it and presses Send themselves. Use it to prepare a message for the user to review and send, and whenever you want a mail written but the decision to send it left with them. For a NEW message pass `to` and `subject`. To draft a REPLY on an existing thread pass `reply_to_message_id` instead: Outlook builds the reply draft on that conversation, pre-addressed and quoting the original. Supports attachments on the same rules as outlook_send (files go inline while their total stays within 3MB; any file over 3MB, or past that total, is sent as a OneDrive link).',
     effects: [{ kind: 'fs_read', from: 'args.attachments[]', leaves: true }],
     input_schema: {
       type: 'object',
@@ -1119,7 +1119,7 @@ export async function executeMicrosoftWriteTool(
       const attachSummary = (prepared.inlineCount + prepared.overflowCount) === 0 ? '' :
         ` with ${prepared.inlineCount} inline attachment(s)${prepared.overflowCount > 0 ? ` and ${prepared.overflowCount} OneDrive link(s)` : ''}`;
       const idNote = draftData?.id ? ` Draft id: ${draftData.id}.` : '';
-      return `Draft saved in ${where}, ${describe}${attachSummary}. NOTHING HAS BEEN SENT — it stays in Drafts until a person opens it and presses Send.${idNote}`;
+      return `Draft saved in ${where}, ${describe}${attachSummary}. NOTHING HAS BEEN SENT: it stays in Drafts until a person opens it and presses Send.${idNote}`;
     }
 
     case 'outlook_forward': {

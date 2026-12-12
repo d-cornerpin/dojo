@@ -53,7 +53,7 @@ describe('E1: the Measure line, in its four shapes', () => {
     setMeasure(TASK, MEASURE, { ok: true, count: 25 }, T0 - 120_000, { setBy: 'the-creator' });
     recordMeasured(TASK, { ok: true, count: 9 }, T0 - 60_000);
     recordMeasured(TASK, { ok: false, error: 'Gmail 503' }, T0);
-    expect(await lines()).toContain(`\n  Measure: gmail_search "label:Sweep-1": could not be read at close (Gmail 503) — last good reading 9 at ${renderInstant(T0 - 60_000)}\n`);
+    expect(await lines()).toContain(`\n  Measure: gmail_search "label:Sweep-1": could not be read at close (Gmail 503), last good reading 9 at ${renderInstant(T0 - 60_000)}\n`);
   });
 
   it('no measure: says none is set and what the ledger shows', async () => {

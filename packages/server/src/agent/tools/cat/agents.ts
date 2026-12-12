@@ -1247,7 +1247,7 @@ export const agentsHandlers: ToolHandlerMap = {
           dormant = true;
         }
         const caps = capabilityClause(a.id as string);
-        let line = `- ${a.name} (ID: ${a.id}), ${labelForStatus(a.status as string, false)}, ${a.classification}${a.group_name ? `, group: ${a.group_name}` : ''}${activityStr}${caps ? ` — ${caps}` : ''}`;
+        let line = `- ${a.name} (ID: ${a.id}), ${labelForStatus(a.status as string, false)}, ${a.classification}${a.group_name ? `, group: ${a.group_name}` : ''}${activityStr}${caps ? `, ${caps}` : ''}`;
         if ((a.status === 'error' || a.status === 'paused') && a.last_error) {
           const errorSnippet = (a.last_error as string).slice(0, 150);
           line += `\n    Last error: ${errorSnippet}`;
@@ -1265,7 +1265,7 @@ export const agentsHandlers: ToolHandlerMap = {
         const groupSuffix = a.group_name ? `, group: ${a.group_name}` : '';
         // Capability truth in BOTH modes: compact is what an agent reads before delegating.
         const caps = capabilityClause(a.id as string);
-        return `- ${a.name} (${a.id}), ${labelForStatus(a.status as string, true)}, ${a.classification}${groupSuffix}${caps ? ` — ${caps}` : ''}`;
+        return `- ${a.name} (${a.id}), ${labelForStatus(a.status as string, true)}, ${a.classification}${groupSuffix}${caps ? `, ${caps}` : ''}`;
       });
     }
 

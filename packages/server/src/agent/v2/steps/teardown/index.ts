@@ -121,7 +121,7 @@ export async function runTurnTeardown(
   try {
     reclassifyTurnDrafts({ agentId: ctx.agentId, turnNumber: ctx.turnNumber });
   } catch (err) {
-    logger.warn('v2: the turn-end draft re-classification FAILED — this turn\'s drafting will render as answers', {
+    logger.warn('v2: the turn-end draft re-classification FAILED: this turn\'s drafting will render as answers', {
       agentId: ctx.agentId, turnNumber: ctx.turnNumber,
       error: err instanceof Error ? err.message : String(err),
     }, ctx.agentId);

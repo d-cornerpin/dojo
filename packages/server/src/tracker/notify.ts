@@ -62,7 +62,7 @@ export function injectTaskAssignmentNotification(
   }
 
   const lines = [
-    `[SOURCE: TRACKER TASK ASSIGNMENT — you have been assigned a new task]`,
+    `[SOURCE: TRACKER TASK ASSIGNMENT: you have been assigned a new task]`,
     ``,
     `Task: ${title}`,
     `ID: ${taskId}`,
@@ -115,7 +115,7 @@ export function injectTaskAssignmentNotification(
     // Unconditional: the wake IS the delivery.
     const runtime = getAgentRuntime();
     runtime.handleMessage(assignedAgentId, content).catch((err) => {
-      logger.error('Task assignment notification — handleMessage failed', {
+      logger.error('Task assignment notification: handleMessage failed', {
         taskId, assignedAgentId,
         error: err instanceof Error ? err.message : String(err),
       }, creatorAgentId);

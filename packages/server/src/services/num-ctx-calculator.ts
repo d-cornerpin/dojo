@@ -246,7 +246,7 @@ export async function computeRecommendedNumCtx(
   if (availableBytes <= 0) {
     // Fail closed: a NULL recommendation sends no `num_ctx`, so Ollama would use the Modelfile default
     // (often the full trained context), most dangerous on the tightest box. The floor is the answer.
-    logger.warn('num-ctx: the box has no room for a KV cache after its obligations — recommending the floor', {
+    logger.warn('num-ctx: the box has no room for a KV cache after its obligations: recommending the floor', {
       apiModelId,
       totalRamGiB: +(totalRamBytes / GIB).toFixed(1),
       weightsGiB: +(weightsBytes / GIB).toFixed(1),
@@ -273,7 +273,7 @@ export async function computeRecommendedNumCtx(
   if (capped < MIN_RECOMMENDED_NUM_CTX) {
     // Same fail-closed direction: a window below the floor is still a bound, and recommending nothing
     // would mean unlimited.
-    logger.warn('num-ctx: computed window is below the floor — recommending the floor rather than nothing', {
+    logger.warn('num-ctx: computed window is below the floor: recommending the floor rather than nothing', {
       apiModelId, computed: capped, floor: MIN_RECOMMENDED_NUM_CTX,
     });
     return {
@@ -343,7 +343,7 @@ export async function computeAndStoreRecommendedNumCtx(modelId: string): Promise
   const totalRamBytes = resolveOllamaTotalRamBytes(row.provider_base_url, row.host_ram_gb);
 
   if (totalRamBytes === null) {
-    logger.info('num-ctx: remote Ollama provider missing host_ram_gb — skipping', {
+    logger.info('num-ctx: remote Ollama provider missing host_ram_gb: skipping', {
       modelId,
       apiModelId: row.api_model_id,
       baseUrl,

@@ -225,7 +225,7 @@ async function installIdleBounded(cmd: string, opts?: { cwd?: string; env?: Node
   } catch (err) {
     const f = err as { message?: string; stderr?: string; stdout?: string };
     const detail = (f.stderr || f.stdout || '').trim().slice(0, 400);
-    throw new Error(`${cmd} failed${f.message ? `: ${f.message}` : ''}${detail ? ` — ${detail}` : ''}`);
+    throw new Error(`${cmd} failed${f.message ? `: ${f.message}` : ''}${detail ? ` (${detail})` : ''}`);
   }
 }
 

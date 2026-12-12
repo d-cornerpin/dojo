@@ -58,7 +58,7 @@ function pickAvailableId(desiredId: string): string {
     const candidate = `${desiredId}-${n}`;
     if (!exists(candidate)) return candidate;
   }
-  throw new Error(`Could not find a free id for "${desiredId}" — too many duplicates`);
+  throw new Error(`Could not find a free id for "${desiredId}": too many duplicates`);
 }
 
 /**
@@ -275,7 +275,7 @@ async function notifyTrainerOfImport(
   parts.push('');
   parts.push('Your job:');
   parts.push(`1. Read TECHNIQUE.md and dependencies.json (use technique_read action="read_file"). Understand what the technique does and what it needs.`);
-  parts.push(`2. For each entry in dependencies.json, install it on this machine — system_packages via brew/apt, language_packages via npm/pip, repos via git clone into install_to, assets via download to destination. Use \`exec\` for each install command; check first whether anything is already installed.`);
+  parts.push(`2. For each entry in dependencies.json, install it on this machine: system_packages via brew/apt, language_packages via npm/pip, repos via git clone into install_to, assets via download to destination. Use \`exec\` for each install command; check first whether anything is already installed.`);
   parts.push(`3. For each manual_step, message ${ownerName} and walk them through it. Do NOT skip these.`);
   parts.push(`4. If there are placeholders, ask ${ownerName} for each value (don't guess), then call technique_set_placeholder.`);
   parts.push(`5. Once everything is set up and all placeholders are filled, call technique_finalize (flips state from needs_setup → draft), then publish_technique to make it usable.`);

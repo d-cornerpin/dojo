@@ -192,7 +192,7 @@ export function readSoulFile(soul: AgentSoulFile): string {
   // `readPromptFile` seeds only when the file is absent, so a stored soul still carrying `{{…}}` is an
   // engine-seeded stub and is re-seeded. An authored soul has no placeholders and is never touched.
   if (soul.reseedUnsubstituted && UNSUBSTITUTED.test(stored)) {
-    logger.warn('stored soul still carried unsubstituted template placeholders — re-seeding it from the shipped template', {
+    logger.warn('stored soul still carried unsubstituted template placeholders: re-seeding it from the shipped template', {
       file: soul.file, storedChars: stored.length, seedChars: soul.fallback.length,
     });
     writeSoulFile(soul, soul.fallback);

@@ -14,7 +14,7 @@ import {
 export const credentialsToolDefinitions: ToolDefinition[] = [
   {
     name: 'credential_list',
-    description: '**This is the canonical place credentials live in the dojo.** API keys, OAuth tokens, PATs, passwords, secrets, and any other authentication material belong here — NEVER in vault_remember (the engine will refuse credential-shaped vault entries). Lists the names + descriptions of all stored credentials. **Never returns the actual credential values** - use credential_get for that. Useful at the start of a technique that needs a credential, so you know what is already saved and what you may need to ask the user for.',
+    description: '**This is the canonical place credentials live in the dojo.** API keys, OAuth tokens, PATs, passwords, secrets, and any other authentication material belong here, NEVER in vault_remember (the engine will refuse credential-shaped vault entries). Lists the names + descriptions of all stored credentials. **Never returns the actual credential values** - use credential_get for that. Useful at the start of a technique that needs a credential, so you know what is already saved and what you may need to ask the user for.',
     effects: [{ kind: 'secrets', from: 'derived:the encrypted credential store' }],
     input_schema: { type: 'object', properties: {}, required: [] },
   },
@@ -32,7 +32,7 @@ export const credentialsToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'credential_add',
-    description: '**This is the ONLY place credentials should be stored in the dojo. Never put API keys, tokens, passwords, or secrets in vault_remember — the engine will refuse those entries.** When the user hands you any value labeled secret/key/token/password/credential (whether for a technique you are building, a placeholder you are filling, or a service the user wants connected), store it here. Pass `credentials` as an OBJECT with whatever fields the service needs (e.g. {api_key: "..."} for a single-key API, or {api_key: "...", workspace_id: "...", secret: "..."} for a multi-field API). Description should be short but specific - what is the credential for, when did the user provide it, what service does it authenticate against. If a credential is already stored under that service_name this REFUSES and tells you when that one was created and by whom: the stored value cannot be recovered once replaced, so either pick an unused service_name, or pass overwrite=true if the user has genuinely handed you a replacement for that same credential. When in doubt, ask the user first.',
+    description: '**This is the ONLY place credentials should be stored in the dojo. Never put API keys, tokens, passwords, or secrets in vault_remember: the engine will refuse those entries.** When the user hands you any value labeled secret/key/token/password/credential (whether for a technique you are building, a placeholder you are filling, or a service the user wants connected), store it here. Pass `credentials` as an OBJECT with whatever fields the service needs (e.g. {api_key: "..."} for a single-key API, or {api_key: "...", workspace_id: "...", secret: "..."} for a multi-field API). Description should be short but specific - what is the credential for, when did the user provide it, what service does it authenticate against. If a credential is already stored under that service_name this REFUSES and tells you when that one was created and by whom: the stored value cannot be recovered once replaced, so either pick an unused service_name, or pass overwrite=true if the user has genuinely handed you a replacement for that same credential. When in doubt, ask the user first.',
     effects: [{ kind: 'secrets', from: 'derived:the encrypted credential store' }],
     fields: {
       'credentials': { secret: true },
@@ -43,14 +43,14 @@ export const credentialsToolDefinitions: ToolDefinition[] = [
         service_name: { type: 'string', description: 'Short identifier (lowercase, no spaces; e.g. "openweather", "github_pat", "shopify_admin"). Used as the key for credential_get / credential_update / credential_delete later.' },
         credentials: { type: 'object', description: 'The credential payload as an object. Single-key APIs: {api_key: "..."}. Multi-key: include each field the API requires.' },
         description: { type: 'string', description: 'Short note about what the credential is for and where the user got it (e.g., "OpenWeatherMap free-tier API key, provided by user on 2026-05-25 for the weather-dashboard technique").' },
-        overwrite: { type: 'boolean', description: 'Authorise DESTROYING the value already stored under this service_name. Omit it (or pass false) unless the user has explicitly handed you a replacement for that exact credential — the previous value is unrecoverable and the overwrite is recorded against you.' },
+        overwrite: { type: 'boolean', description: 'Authorise DESTROYING the value already stored under this service_name. Omit it (or pass false) unless the user has explicitly handed you a replacement for that exact credential: the previous value is unrecoverable and the overwrite is recorded against you.' },
       },
       required: ['service_name', 'credentials'],
     },
   },
   {
     name: 'credential_update',
-    description: 'Replace the value of an existing credential. Pass the same service_name and the new credentials object. Optionally pass a new description; omit to leave the existing description unchanged. Use when the user rotates a token or replaces an API key. REQUIRES overwrite=true: replacing a credential destroys the stored value permanently (there is no prior version and no undo), so the engine refuses until you say you mean it, and the refusal tells you when the existing value was created and by whom. Never pass overwrite=true to make an error go away — if you are storing a different service\'s key, use credential_add with a service_name that is not taken.',
+    description: 'Replace the value of an existing credential. Pass the same service_name and the new credentials object. Optionally pass a new description; omit to leave the existing description unchanged. Use when the user rotates a token or replaces an API key. REQUIRES overwrite=true: replacing a credential destroys the stored value permanently (there is no prior version and no undo), so the engine refuses until you say you mean it, and the refusal tells you when the existing value was created and by whom. Never pass overwrite=true to make an error go away: if you are storing a different service\'s key, use credential_add with a service_name that is not taken.',
     effects: [{ kind: 'secrets', from: 'derived:the encrypted credential store' }],
     fields: {
       'credentials': { secret: true },
@@ -115,11 +115,11 @@ export async function executeCredentialTool(
       }
       if (!record) {
         return (
-          `No credential found for service "${serviceName}" — the name is case-sensitive. ` +
+          `No credential found for service "${serviceName}". The name is case-sensitive. ` +
           `Call credential_list() to see the names that ARE stored. If this value has not been ` +
           `saved yet, ask the person you are talking to for it and store it with ` +
           `credential_add(service_name="${serviceName}", credentials={…}). Do not retry this read ` +
-          `with the same name — it will fail the same way until something is stored under it.`
+          `with the same name: it will fail the same way until something is stored under it.`
         );
       }
       const names = Object.keys(record.credentials).map((field) => `  ${field}: ${credentialName(serviceName, field)}`).join('\n');
@@ -155,7 +155,7 @@ export async function executeCredentialTool(
       const result = updateCredential(serviceName, credentials, description, agentId, { overwrite: args.overwrite === true });
       if (!result.ok) return `Error: ${result.error}`;
       if (result.unchanged) return unchangedReceipt(result.record.serviceName, result.descriptionChanged === true);
-      return `Credential "${result.record.serviceName}" updated — the previous value is gone. Its names from credential_get(service_name="${result.record.serviceName}") now fill in the new value.`;
+      return `Credential "${result.record.serviceName}" updated: the previous value is gone. Its names from credential_get(service_name="${result.record.serviceName}") now fill in the new value.`;
     }
 
     case 'credential_delete': {

@@ -145,7 +145,7 @@ export function prepareImageForModel(
 
   // Still over budget: hand back the raw bytes. The API rejects and the user sees the
   // existing "image too large" path, which beats silently dropping the image.
-  logger.warn('image-prep: could not resize image under budget — returning raw bytes', {
+  logger.warn('image-prep: could not resize image under budget: returning raw bytes', {
     filePath, originalSize,
   });
   if (!declaredType) return null;   // raw bytes of an unknown type are never sent under a false label

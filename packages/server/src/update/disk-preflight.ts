@@ -115,7 +115,7 @@ export function describeUpdateDiskShortfall(need: UpdateDiskNeed): string {
     `The update needs about ${readableBytes(need.totalNeedBytes)} free while it works: `
     + `${readableBytes(need.artifactBytes + need.modelBytes)} to download, ${readableBytes(need.platformBytes * 2)} to unpack it and `
     + `prepare it beside the version you have now, and ${readableBytes(need.backupNeedBytes)} to back up your data `
-    + `(your database is ${readableBytes(need.dbBytes)}). This disk has ${readableBytes(need.freeBytes ?? 0)} free — `
+    + `(your database is ${readableBytes(need.dbBytes)}). This disk has ${readableBytes(need.freeBytes ?? 0)} free, `
     + `about ${readableBytes(need.shortfallBytes)} short.`,
     '',
     'Nothing has been downloaded and nothing has changed. Free up some space and check for '
@@ -171,7 +171,7 @@ export function isOutOfSpaceError(err: unknown): boolean {
 export function outOfSpaceFailureMessage(detail: string): string {
   return (
     'The update ran out of disk space part-way through and stopped before switching anything. '
-    + 'Free up space on this Mac and run the update again — the new version is prepared beside '
+    + 'Free up space on this Mac and run the update again: the new version is prepared beside '
     + 'the one you have, and Dojo never switches to a version it could not finish preparing. '
     + `(Technical detail: ${detail})`
   );

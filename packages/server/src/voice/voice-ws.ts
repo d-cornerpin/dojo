@@ -653,7 +653,7 @@ async function handleUtteranceEnd(session: VoiceSession): Promise<void> {
         // The reason carries both numbers so the bound is visibly sized for the recording.
         () => reject(new Error(
           `transcribe_timeout (${Math.round(transcribeBudgetMs / 1000)}s for `
-          + `${Math.round(audioSeconds)}s of audio) — STT engine not ready`,
+          + `${Math.round(audioSeconds)}s of audio): STT engine not ready`,
         )),
         transcribeBudgetMs,
       ),

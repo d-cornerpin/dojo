@@ -65,7 +65,7 @@ function telemetryJsonWithin(telemetry: Record<string, unknown>, room: number): 
 
 const ATTACHMENT_NOTE = [
   'Built by the platform from a fixed field whitelist. No conversation content, no',
-  'file contents, no argument values — tool names, argument shapes and sizes,',
+  'file contents, no argument values: tool names, argument shapes and sizes,',
   'timings, token counts and settings only. Raw evidence stayed on the reporter\'s',
   'machine under this report id.',
 ];

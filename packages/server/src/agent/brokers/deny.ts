@@ -149,7 +149,7 @@ export const DENY_RULES: readonly DenyRule[] = [
     tiers: ['global_read'],
     exceptFor: 'main',
     reason:
-      'the Healer may ASK ABOUT its history but not via raw file reads — those bypass the engine helpers ' +
+      'the Healer may ASK ABOUT its history but not via raw file reads: those bypass the engine helpers ' +
       'that cap response size and would choke its prompt. Use healer_recent_actions / healer_action_detail.',
     test: ({ folded, home }) => folded === path.join(home, '.dojo', 'logs', 'healer.log'),
   },

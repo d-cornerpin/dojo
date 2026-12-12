@@ -29,7 +29,7 @@ function measureText(taskId: string, touched: number, commands: number, byTool: 
       .map((e): Reading => { try { return JSON.parse(e.payload ?? 'null') as Reading; } catch { return null; } });
     const good = reads.find((x) => x?.ok === true && typeof x.remaining === 'number');
     const why = reads.find((x) => x?.ok === false)?.error;
-    return `${name}: could not be read at close${why ? ` (${why.slice(0, 160)})` : ''} — `
+    return `${name}: could not be read at close${why ? ` (${why.slice(0, 160)})` : ''}, `
       + (good ? `last good reading ${fmt(good.remaining as number)}${good.at ? ` at ${renderInstant(good.at)}` : ''}` : 'no earlier reading');
   }
   const named = r.measure_remaining === 0 ? undefined

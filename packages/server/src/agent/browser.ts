@@ -422,7 +422,7 @@ export async function executeWebBrowse(
                 return `Extracted (goal: ${goal})${readNote}:\n\n${outsideSpan(extract)}`;
               }
               extractionSkipped = 'the extractor returned nothing, so the raw page is shown instead';
-              logger.warn('web_browse extract: extractor returned empty content — falling back to raw', { agentId });
+              logger.warn('web_browse extract: extractor returned empty content: falling back to raw', { agentId });
             } else {
               extractionSkipped = 'no light-tier model was available to apply it, so the raw page is shown instead';
             }
@@ -431,7 +431,7 @@ export async function executeWebBrowse(
             extractionSkipped = /abort|timed out|timeout/i.test(why)
               ? 'the extractor was still working at its 45s bound and was abandoned, so the raw page is shown instead'
               : 'the extractor failed, so the raw page is shown instead';
-            logger.warn('web_browse extract: goal extraction failed — falling back to raw', {
+            logger.warn('web_browse extract: goal extraction failed: falling back to raw', {
               error: why,
             }, agentId);
           }

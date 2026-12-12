@@ -141,7 +141,7 @@ const handlers = {
         // fence, so the abort registry cannot refuse the dial. The row can: a cancelled
         // job never moves to `running`, so nothing is dialled, spent or said.
         if (!setImgRunning(imgJobId)) {
-          logger.info('image_create: not dialling — the job is no longer queued (stopped or cancelled)', {
+          logger.info('image_create: not dialling: the job is no longer queued (stopped or cancelled)', {
             requestId, requesterId: agentId,
           });
           return;
@@ -172,7 +172,7 @@ const handlers = {
           // No `failed` row, no error column, no failure notice for work the user stopped.
           if (result.code === 'STOPPED') {
             setImgCancelled(imgJobId);
-            logger.info('image_create: cancelled — the user stopped this agent mid-generation', {
+            logger.info('image_create: cancelled: the user stopped this agent mid-generation', {
               requestId, requesterId: agentId,
             });
             return;

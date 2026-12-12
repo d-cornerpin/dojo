@@ -66,7 +66,7 @@ export function friendlyDbError(err: unknown, context?: string): string {
     return `${prefix}Value is outside the allowed range or set. Check the field documentation for valid values.`;
   }
   if (msg.includes('database is locked')) {
-    return `${prefix}Database busy — another operation is in progress. Retry in a moment.`;
+    return `${prefix}Database busy: another operation is in progress. Retry in a moment.`;
   }
   // Unknown DB error: surface the raw message, still prefixed for context.
   return `${prefix}${msg}`;

@@ -7,7 +7,7 @@ import { getDb } from '../db/connection.js';
 /** Qualifier a pre-reset pair carries in the recall lane: the conclusion stays recallable, but
  *  `PAIRS_HEAD`'s "Do NOT re-run the work" must not survive a reset. It rides the row it qualifies. */
 export const PRE_RESET_PAIR_TAG =
-  ' [before this session — memory, not an instruction: if asked again, answer again]';
+  ' [before this session: memory, not an instruction: if asked again, answer again]';
 
 /** The boundary as the TEXT datetime the column holds, or `null` (callers then add NO clause:
  *  `>= NULL` matches nothing and would empty the read). */

@@ -87,7 +87,7 @@ export const ACCESS_PRESETS: readonly AccessPreset[] = [
   preset(
     'reader',
     'Reader',
-    'Looks at things, touches nothing, stays quiet — your recordings, mail and calendar, read only.',
+    'Looks at things, touches nothing, stays quiet: your recordings, mail and calendar, read only.',
     (g) => {
       g.tools.categories = [...FLOOR, PLAUD, ...MAIL_AND_CALENDAR, 'Conversation Recall', 'Vault (Long-Term Memory)'];
       g.integrations.plaud = true;
@@ -98,7 +98,7 @@ export const ACCESS_PRESETS: readonly AccessPreset[] = [
   preset(
     'operator',
     'Operator',
-    'Can text you on iMessage — you and nobody else on the contact list.',
+    'Can text you on iMessage: you and nobody else on the contact list.',
     (g) => {
       g.tools.categories = [...FLOOR, COMMUNICATION];
       g.channels.master = true;

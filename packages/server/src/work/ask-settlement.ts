@@ -510,7 +510,7 @@ export function settleAsk(workId: string, ctx: SettlementContext): AskSettlement
       to: 'open', by: 'engine', actorId: 'ask-settlement', expectedState: 'done',
       evidenceRef: ask.result_delivery_id ?? undefined,
       clearResultDelivery: true,
-      reason: 'handed back: this turn closed the ask and THEN delegated the work under it — '
+      reason: 'handed back: this turn closed the ask and THEN delegated the work under it: '
         + 'the delivery it closed on answered nothing, and the delegated pieces are still out',
     });
     if (undo.kind === 'applied') {
@@ -553,7 +553,7 @@ export function settleAsk(workId: string, ctx: SettlementContext): AskSettlement
         from_delivery_id: ask.result_delivery_id, to_delivery_id: answer.id, tool: answer.tool,
         turn_number: ctx.turnNumber,
         reason: 'the ask was closed mid-turn on the model\'s opening start-ack. The same turn '
-          + 'went on to deliver a real answer, and the receipt now points at that instead — '
+          + 'went on to deliver a real answer, and the receipt now points at that instead: '
           + 'a start-ack is not an answer, and the ticket must name what answered.',
       });
       logger.info('ask receipt re-pointed: it named the start-ack, not the answer', {
@@ -567,7 +567,7 @@ export function settleAsk(workId: string, ctx: SettlementContext): AskSettlement
       evidenceRef: ask.result_delivery_id ?? undefined,
       clearResultDelivery: true,
       reason: 'handed back: this ask was closed on the model\'s opening start-ack and the turn '
-        + 'then finished without delivering an answer — nobody was answered, so the person is '
+        + 'then finished without delivering an answer: nobody was answered, so the person is '
         + 'still waiting and the ask is owed again rather than left looking finished',
     });
     if (undo.kind === 'applied') {
@@ -600,7 +600,7 @@ export function settleAsk(workId: string, ctx: SettlementContext): AskSettlement
     if (ask.state === 'blocked') return out('held', 'already held on the delegation');
     const reason = 'held: delegated work is still outstanding '
       + `(${ask.remaining_children ?? 0} child(ren) remaining`
-      + `${ask.compile_pending === 1 ? ', compile pending' : ''}) — `
+      + `${ask.compile_pending === 1 ? ', compile pending' : ''}): `
       + 'an ask is not answered because a turn spoke about starting it';
     const r = transition(workId, {
       to: 'blocked', by: 'agent', actorId, expectedState: ask.state, reason,

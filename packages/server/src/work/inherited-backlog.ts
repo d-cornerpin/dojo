@@ -144,7 +144,7 @@ export function inheritedAskDoor(workId: string, disposition: string, note: stri
     // The agent names it; the engine closes it only on a real delivery of the agent's own in that ask's
     // conversation since the park, and that delivery is the receipt. Nothing else closes it.
     const v = settleAsk(workId, { agentId, actorId: agentId, turnNumber: null, at: 'delivery', inheritedKept: true });
-    if (v.verdict === 'closed') return { isError: false, content: `[OK] Closed: ${workId} — answered late, on your delivery ${v.deliveryId}.` };
+    if (v.verdict === 'closed') return { isError: false, content: `[OK] Closed: ${workId}, answered late, on your delivery ${v.deliveryId}.` };
     return { isError: true, content: `Not closed: nothing you delivered in ${workId}'s own conversation since it was held owed. `
       + `${SETTLE_BOTH_WAYS}.` };
   }
@@ -153,8 +153,8 @@ export function inheritedAskDoor(workId: string, disposition: string, note: stri
     return { isError: true, content: `Not dropped: pass \`note\` with your own reason why ${workId} no longer needs an answer. `
       + 'It goes on the record as your judgement (nobody called it off).' };
   }
-  const r = callOff(workId, { deciderAgentId: agentId }, `no longer needs an answer — the agent's judgement on an inherited message (nobody called it off): ${note}`);
+  const r = callOff(workId, { deciderAgentId: agentId }, `no longer needs an answer, the agent's judgement on an inherited message (nobody called it off): ${note}`);
   return r.kind === 'decided'
-    ? { isError: false, content: `[OK] Stood down: ${workId} — recorded as your judgement that it no longer needs an answer, not as answered.` }
+    ? { isError: false, content: `[OK] Stood down: ${workId}, recorded as your judgement that it no longer needs an answer, not as answered.` }
     : { isError: true, content: `Error: could not stand down ${workId} (${r.text}).` };
 }

@@ -115,8 +115,8 @@ export function runPromiseFloor(
           `was never created is not "on deck" and will not fire. This round is for checking THAT ` +
           `answer: do not pick up new work you were not asked for.`
         ) : standingPromise ? (
-          `[System] Your reply made a STANDING promise to ${userWords(ctx.turnCtx.address)} ('${quoted}') — a commitment ` +
-          `about every future occasion — but nothing durable was written this turn, so nothing ` +
+          `[System] Your reply made a STANDING promise to ${userWords(ctx.turnCtx.address)} ('${quoted}'), a commitment ` +
+          `about every future occasion, but nothing durable was written this turn, so nothing ` +
           `will carry it out. A promise that lives only in this conversation does not survive a ` +
           `session reset. Either record what you can actually deliver where it will be kept ` +
           `(vault_remember with verbatim:true and pin:true for a standing instruction; work_open ` +

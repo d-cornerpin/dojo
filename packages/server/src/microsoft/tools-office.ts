@@ -450,7 +450,7 @@ export const officeToolDefinitions: ToolDefinition[] = [
       { kind: 'fs_read', from: 'args.content[].path', leaves: true },
     ],
     nonEffects: {
-      filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares (the OneDrive branch writes no file at all). Resolved as a path it would name a file in the server working directory that this tool never touches — the false resolution RULING P5-R15 ADDENDUM 2 named',
+      filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares (the OneDrive branch writes no file at all). Resolved as a path it would name a file in the server working directory that this tool never touches: the false resolution RULING P5-R15 ADDENDUM 2 named',
       'content[].runs[].url': 'stored as a hyperlink target inside the document; nothing fetches it',
     },
     input_schema: {
@@ -510,7 +510,7 @@ export const officeToolDefinitions: ToolDefinition[] = [
         },
         smart_quotes: {
           type: 'boolean',
-          description: 'When true, converts straight quotes (\' and ") to smart curly quotes (‘ ’ “ ”) throughout the document body. Default false to preserve backward compatibility — set true for professional typography in memos, letters, and reports. Disable if you have code samples or other content where straight quotes must stay literal.',
+          description: 'When true, converts straight quotes (\' and ") to smart curly quotes (‘ ’ “ ”) throughout the document body. Default false to preserve backward compatibility: set true for professional typography in memos, letters, and reports. Disable if you have code samples or other content where straight quotes must stay literal.',
         },
         revision_author: {
           type: 'string',
@@ -609,7 +609,7 @@ export const officeToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'office_append_to_word_document',
-    description: 'Append content to the END of an existing Word document — a LOCAL .docx (pass path="...") or one on OneDrive (pass file_id). The original content is preserved. For inserting at a specific position, use office_insert_in_word_document instead.\n\n**This is the natural continuation tool for long documents.** Because every block you pass to office_create_word_document counts against your model\'s per-call output token budget, multi-page docs (anything past ~3-5 dense pages of content) reliably overflow a single tool call. The shipping pattern: open the doc with office_create_word_document carrying the first chunk (title, intro, opening section), then call this tool once per subsequent chunk until the doc is complete. Each append is an independent tool call with its own output budget, so a 30-page report becomes ~5-10 sequential append calls, each well within budget. No content limit per call from us — only the model\'s output cap, which resets per call.',
+    description: 'Append content to the END of an existing Word document: a LOCAL .docx (pass path="...") or one on OneDrive (pass file_id). The original content is preserved. For inserting at a specific position, use office_insert_in_word_document instead.\n\n**This is the natural continuation tool for long documents.** Because every block you pass to office_create_word_document counts against your model\'s per-call output token budget, multi-page docs (anything past ~3-5 dense pages of content) reliably overflow a single tool call. The shipping pattern: open the doc with office_create_word_document carrying the first chunk (title, intro, opening section), then call this tool once per subsequent chunk until the doc is complete. Each append is an independent tool call with its own output budget, so a 30-page report becomes ~5-10 sequential append calls, each well within budget. No content limit per call from us, only the model\'s output cap, which resets per call.',
     effects: [
       { kind: 'fs_read', from: 'args.path' }, { kind: 'fs_write', from: 'args.path' },
       { kind: 'fs_read', from: 'args.file_id', via: 'office_local_path' }, { kind: 'fs_write', from: 'args.file_id', via: 'office_local_path' },
@@ -644,7 +644,7 @@ export const officeToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'office_read_word_document',
-    description: 'Read the FULL text content of a Word document (.docx). Returns headings, paragraphs, and table contents in document order — this is the read-equivalent of file_read for .docx files. Supports pagination via offset+limit (block-indexed) for large documents. Use this when the user asks you to read, summarize, quote, or extract content from a Word doc; use office_get_word_document_outline only when you need to know block indexes for an edit operation.',
+    description: 'Read the FULL text content of a Word document (.docx). Returns headings, paragraphs, and table contents in document order: this is the read-equivalent of file_read for .docx files. Supports pagination via offset+limit (block-indexed) for large documents. Use this when the user asks you to read, summarize, quote, or extract content from a Word doc; use office_get_word_document_outline only when you need to know block indexes for an edit operation.',
     effects: [{ kind: 'fs_read', from: 'args.path' }, { kind: 'fs_read', from: 'args.file_id', via: 'office_local_path' }],
     input_schema: {
       type: 'object',
@@ -653,7 +653,7 @@ export const officeToolDefinitions: ToolDefinition[] = [
         file_id: { type: 'string', description: 'OneDrive file ID of the .docx to read. Provide either file_id OR path.' },
         offset: { type: 'number', description: 'Zero-based block index to start reading from. Default 0.' },
         limit: { type: 'number', description: 'Maximum number of blocks to return. Default 200, max 500. Combined with a per-call response cap; very large blocks may produce fewer.' },
-        format: { type: 'string', enum: ['text', 'json'], description: 'Output format: "text" (default — clean, readable transcript with markdown-style headings) or "json" (structured array of {index, type, text, rows?} objects, useful before edits).' },
+        format: { type: 'string', enum: ['text', 'json'], description: 'Output format: "text" (default: clean, readable transcript with markdown-style headings) or "json" (structured array of {index, type, text, rows?} objects, useful before edits).' },
       },
       required: [],
     },
@@ -662,7 +662,7 @@ export const officeToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'office_replace_in_word_document',
-    description: 'Find and replace text throughout an existing Word document. Preserves formatting. Limitation: the find string must be contained within a single formatted run — works for unformatted text or text in one consistent style; cannot match text that spans bold/italic boundaries.',
+    description: 'Find and replace text throughout an existing Word document. Preserves formatting. Limitation: the find string must be contained within a single formatted run: works for unformatted text or text in one consistent style; cannot match text that spans bold/italic boundaries.',
     effects: [
       { kind: 'fs_read', from: 'args.path' }, { kind: 'fs_write', from: 'args.path' },
       { kind: 'fs_read', from: 'args.file_id', via: 'office_local_path' }, { kind: 'fs_write', from: 'args.file_id', via: 'office_local_path' },
@@ -680,7 +680,7 @@ export const officeToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'office_insert_in_word_document',
-    description: 'Insert content blocks at a specific position in an existing Word document. The position is a zero-based index — call office_get_word_document_outline first to know which index to target. To insert at the very beginning use position 0; to insert before the third block use position 2.',
+    description: 'Insert content blocks at a specific position in an existing Word document. The position is a zero-based index: call office_get_word_document_outline first to know which index to target. To insert at the very beginning use position 0; to insert before the third block use position 2.',
     effects: [
       { kind: 'fs_read', from: 'args.path' }, { kind: 'fs_write', from: 'args.path' },
       { kind: 'fs_read', from: 'args.file_id', via: 'office_local_path' }, { kind: 'fs_write', from: 'args.file_id', via: 'office_local_path' },
@@ -702,7 +702,7 @@ export const officeToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'office_delete_block_in_word_document',
-    description: 'Delete one or more blocks from an existing Word document by zero-based index. Use office_get_word_document_outline first to know which indexes to target. Can delete a single block or a range. Indexes refer to the document BEFORE the delete — to delete blocks 5, 6, and 7, pass start=5, count=3.',
+    description: 'Delete one or more blocks from an existing Word document by zero-based index. Use office_get_word_document_outline first to know which indexes to target. Can delete a single block or a range. Indexes refer to the document BEFORE the delete: to delete blocks 5, 6, and 7, pass start=5, count=3.',
     effects: [
       { kind: 'fs_read', from: 'args.path' }, { kind: 'fs_write', from: 'args.path' },
       { kind: 'fs_read', from: 'args.file_id', via: 'office_local_path' }, { kind: 'fs_write', from: 'args.file_id', via: 'office_local_path' },
@@ -736,7 +736,7 @@ export const officeToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'office_write_spreadsheet_range',
-    description: 'Write values to a specific range in an existing Excel spreadsheet — true in-place edit. Works on a LOCAL .xlsx (pass path="...") or one on OneDrive (pass file_id). Do NOT recreate the whole workbook to change a few cells.',
+    description: 'Write values to a specific range in an existing Excel spreadsheet: true in-place edit. Works on a LOCAL .xlsx (pass path="...") or one on OneDrive (pass file_id). Do NOT recreate the whole workbook to change a few cells.',
     effects: [
       { kind: 'fs_read', from: 'args.path' }, { kind: 'fs_write', from: 'args.path' },
       { kind: 'fs_read', from: 'args.file_id', via: 'office_local_path' }, { kind: 'fs_write', from: 'args.file_id', via: 'office_local_path' },
@@ -813,14 +813,14 @@ export const officeToolDefinitions: ToolDefinition[] = [
     // `columns`, `header_row`, or `currency_format` field"), which is not a false promise and must not be
     // deleted to satisfy a scan. `formula` is a cell-object key described in prose inside `sheets[].rows`.
     advertisedNotDeclared: {
-      formulas: 'named only to say it does NOT exist — an explicit negative advertisement, the opposite of a false promise',
-      columns: 'named only to say it does NOT exist — an explicit negative advertisement',
-      header_row: 'named only to say it does NOT exist — an explicit negative advertisement',
-      currency_format: 'named only to say it does NOT exist at SHEET level — an explicit negative advertisement; it is a cell-object key',
+      formulas: 'named only to say it does NOT exist, an explicit negative advertisement, the opposite of a false promise',
+      columns: 'named only to say it does NOT exist, an explicit negative advertisement',
+      header_row: 'named only to say it does NOT exist, an explicit negative advertisement',
+      currency_format: 'named only to say it does NOT exist at SHEET level, an explicit negative advertisement; it is a cell-object key',
       formula: 'a key of the cell object described in prose inside `sheets[].rows`, not a parameter of this tool',
     },
     nonEffects: {
-      filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares (the OneDrive branch writes no file at all). Resolved as a path it would name a file in the server working directory that this tool never touches — the false resolution RULING P5-R15 ADDENDUM 2 named',
+      filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares (the OneDrive branch writes no file at all). Resolved as a path it would name a file in the server working directory that this tool never touches: the false resolution RULING P5-R15 ADDENDUM 2 named',
     },
     input_schema: {
       type: 'object',
@@ -872,7 +872,7 @@ export const officeToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'office_read_presentation',
-    description: 'Read the FULL text content of a PowerPoint deck (.pptx) on OneDrive — title and body text per slide. This is the read-equivalent of file_read for .pptx files. Supports pagination via offset+limit (slide-indexed) for large decks. Use this when the user asks you to read, summarize, quote, or extract content from a PowerPoint; use office_get_presentation_outline only when you need slide indexes for an edit operation.',
+    description: 'Read the FULL text content of a PowerPoint deck (.pptx) on OneDrive: title and body text per slide. This is the read-equivalent of file_read for .pptx files. Supports pagination via offset+limit (slide-indexed) for large decks. Use this when the user asks you to read, summarize, quote, or extract content from a PowerPoint; use office_get_presentation_outline only when you need slide indexes for an edit operation.',
     effects: [],
     input_schema: {
       type: 'object',
@@ -880,7 +880,7 @@ export const officeToolDefinitions: ToolDefinition[] = [
         file_id: { type: 'string', description: 'OneDrive file ID of the .pptx to read' },
         offset: { type: 'number', description: 'Zero-based slide index to start reading from. Default 0.' },
         limit: { type: 'number', description: 'Maximum number of slides to return. Default 50, max 200.' },
-        format: { type: 'string', enum: ['text', 'json'], description: 'Output format: "text" (default — clean per-slide transcript) or "json" (structured array of {index, title, body[]} objects).' },
+        format: { type: 'string', enum: ['text', 'json'], description: 'Output format: "text" (default: clean per-slide transcript) or "json" (structured array of {index, title, body[]} objects).' },
       },
       required: ['file_id'],
     },
@@ -938,7 +938,7 @@ export const officeToolDefinitions: ToolDefinition[] = [
       { kind: 'fs_read', from: 'args.slides[].elements[].path', leaves: true },
     ],
     nonEffects: {
-      filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares (the OneDrive branch writes no file at all). Resolved as a path it would name a file in the server working directory that this tool never touches — the false resolution RULING P5-R15 ADDENDUM 2 named',
+      filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares (the OneDrive branch writes no file at all). Resolved as a path it would name a file in the server working directory that this tool never touches: the false resolution RULING P5-R15 ADDENDUM 2 named',
       'slides[].image_url': 'an http or https address the deck builder fetches and embeds; any other value is refused before the deck is built',
       'slides[].elements[].url': 'an http or https address the deck builder fetches and embeds; any other value is refused before the deck is built',
     },
@@ -1259,13 +1259,13 @@ async function saveOfficeBuffer(
   const outPath = path.join(dir, safe);
   effectFs.writeFileSync(outPath, buffer);
   const kindLabel = kind === 'word' ? 'Word document' : kind === 'excel' ? 'Excel spreadsheet' : 'PowerPoint presentation';
-  const shareLine = `To give the person you are talking to a downloadable URL for this file, call share_file with path="${outPath}" — do NOT invent or guess a URL.`;
+  const shareLine = `To give the person you are talking to a downloadable URL for this file, call share_file with path="${outPath}". Do NOT invent or guess a URL.`;
   // Word and Excel are editable IN PLACE on disk (their edit tools accept a local `path`), so the model
   // need not regenerate the whole file on every change. PowerPoint edits still need the Graph connection.
   if (kind === 'word') {
     return (
       `Word document created locally at ${outPath} (${buffer.length} bytes). ` +
-      `To EDIT it (now or later) do NOT regenerate it — call the Word edit tools with path="${outPath}": ` +
+      `To EDIT it (now or later) do NOT regenerate it: call the Word edit tools with path="${outPath}": ` +
       `office_replace_in_word_document (change text), office_insert_in_word_document / office_delete_block_in_word_document (add or remove blocks), office_append_to_word_document (add to the end). ` +
       `Call office_get_word_document_outline or office_read_word_document with path="${outPath}" first to see current block indexes. Edits save back to the same file and refresh the canvas automatically. ` +
       shareLine
@@ -1274,7 +1274,7 @@ async function saveOfficeBuffer(
   if (kind === 'excel') {
     return (
       `Excel spreadsheet created locally at ${outPath} (${buffer.length} bytes). ` +
-      `To EDIT it (now or later) do NOT recreate it — call the spreadsheet edit tools with path="${outPath}": ` +
+      `To EDIT it (now or later) do NOT recreate it: call the spreadsheet edit tools with path="${outPath}": ` +
       `office_write_spreadsheet_range (set cells in a range), office_append_spreadsheet_rows (add rows), office_add_sheet / office_delete_sheet (manage worksheets). ` +
       `Call office_get_spreadsheet_range with path="${outPath}" first to see current values. Edits save back to the same file and refresh the canvas automatically. ` +
       shareLine
@@ -1283,7 +1283,7 @@ async function saveOfficeBuffer(
   return (
     `${kindLabel} created locally at ${outPath} (${buffer.length} bytes). ` +
     shareLine + ' ' +
-    `Microsoft is not connected, so this was saved to disk instead of OneDrive — the file_id-driven slide edit tools are NOT available for it. To edit presentations in place, connect Microsoft in Settings → Channels; otherwise recreate the file with your changes.`
+    `Microsoft is not connected, so this was saved to disk instead of OneDrive: the file_id-driven slide edit tools are NOT available for it. To edit presentations in place, connect Microsoft in Settings → Channels; otherwise recreate the file with your changes.`
   );
 }
 
@@ -2435,7 +2435,7 @@ async function generatePptxBuffer(
     PptxGenJS = PptxGenJS?.default ?? PptxGenJS;
   }
   if (typeof PptxGenJS !== 'function') {
-    throw new Error('pptxgenjs did not expose a constructor — module shape changed?');
+    throw new Error('pptxgenjs did not expose a constructor: module shape changed?');
   }
   const pptx = new PptxGenJS();
   pptx.author = 'DOJO';
@@ -2565,7 +2565,7 @@ export async function executeOfficeTool(
         const existingBuffer = await target.read();
         const zip = await JSZip.loadAsync(existingBuffer);
         const docFile = zip.file('word/document.xml');
-        if (!docFile) return 'Error: existing file is missing word/document.xml — not a valid Word doc?';
+        if (!docFile) return 'Error: existing file is missing word/document.xml. Not a valid Word doc?';
         const documentXml = await docFile.async('string');
         const { prefix, bodyInner, suffix } = splitDocumentXml(documentXml);
 
@@ -2588,7 +2588,7 @@ export async function executeOfficeTool(
         const buf = await target.read();
         const zip = await JSZip.loadAsync(buf);
         const docFile = zip.file('word/document.xml');
-        if (!docFile) return 'Error: file is missing word/document.xml — not a valid Word doc?';
+        if (!docFile) return 'Error: file is missing word/document.xml. Not a valid Word doc?';
         const xml = await docFile.async('string');
         const { bodyInner } = splitDocumentXml(xml);
         const blocks = parseBodyBlocks(bodyInner);
@@ -2621,7 +2621,7 @@ export async function executeOfficeTool(
         const buf = await target.read();
         const zip = await JSZip.loadAsync(buf);
         const docFile = zip.file('word/document.xml');
-        if (!docFile) return 'Error: file is missing word/document.xml — not a valid Word doc?';
+        if (!docFile) return 'Error: file is missing word/document.xml. Not a valid Word doc?';
         const xml = await docFile.async('string');
         const { bodyInner } = splitDocumentXml(xml);
         const blocks = parseBodyBlocks(bodyInner);
@@ -2692,7 +2692,7 @@ export async function executeOfficeTool(
         }
         // The document is outside text; the "next slice" call is the platform's.
         const more = offset + parsed.length < totalBlocks
-          ? `\n[truncated — ${totalBlocks - offset - parsed.length} more blocks. Call office_read_word_document(${target.isLocal ? `path="${target.handle}"` : `file_id="${target.handle}"`}, offset=${offset + parsed.length}) for the next slice.]`
+          ? `\n[truncated: ${totalBlocks - offset - parsed.length} more blocks. Call office_read_word_document(${target.isLocal ? `path="${target.handle}"` : `file_id="${target.handle}"`}, offset=${offset + parsed.length}) for the next slice.]`
           : '';
         return outsideSpan(lines.join('\n').trim()) + more;
       } catch (err) {
@@ -2711,11 +2711,11 @@ export async function executeOfficeTool(
         const existingBuffer = await target.read();
         const zip = await JSZip.loadAsync(existingBuffer);
         const docFile = zip.file('word/document.xml');
-        if (!docFile) return 'Error: file is missing word/document.xml — not a valid Word doc?';
+        if (!docFile) return 'Error: file is missing word/document.xml. Not a valid Word doc?';
         const documentXml = await docFile.async('string');
         const { newXml, replacements } = replaceTextInDocumentXml(documentXml, find, replace);
         if (replacements === 0) {
-          return `No matches for "${find}" found in the document. Note: find/replace only matches text within a single formatted run — text spanning bold/italic boundaries can't be matched this way.`;
+          return `No matches for "${find}" found in the document. Note: find/replace only matches text within a single formatted run: text spanning bold/italic boundaries can't be matched this way.`;
         }
         const updatedBuffer = await rewriteDocumentXml(existingBuffer, newXml);
         const w = await target.writeBack(updatedBuffer, DOCX_MIME);
@@ -2736,7 +2736,7 @@ export async function executeOfficeTool(
         const existingBuffer = await target.read();
         const zip = await JSZip.loadAsync(existingBuffer);
         const docFile = zip.file('word/document.xml');
-        if (!docFile) return 'Error: file is missing word/document.xml — not a valid Word doc?';
+        if (!docFile) return 'Error: file is missing word/document.xml. Not a valid Word doc?';
         const documentXml = await docFile.async('string');
         const { prefix, bodyInner, suffix } = splitDocumentXml(documentXml);
         const existingBlocks = parseBodyBlocks(bodyInner);
@@ -2769,7 +2769,7 @@ export async function executeOfficeTool(
         const existingBuffer = await target.read();
         const zip = await JSZip.loadAsync(existingBuffer);
         const docFile = zip.file('word/document.xml');
-        if (!docFile) return 'Error: file is missing word/document.xml — not a valid Word doc?';
+        if (!docFile) return 'Error: file is missing word/document.xml. Not a valid Word doc?';
         const documentXml = await docFile.async('string');
         const { prefix, bodyInner, suffix } = splitDocumentXml(documentXml);
         const existingBlocks = parseBodyBlocks(bodyInner);
@@ -3050,7 +3050,7 @@ export async function executeOfficeTool(
             const hints = wrong.map((k) => `  - \`${k}\`: ${WRONG_TO_RIGHT[k] ?? 'not a recognized sheet field.'}`).join('\n');
             return (
               `Error: sheet "${sheet.name ?? '(unnamed)'}" used field(s) that are not part of the office_create_spreadsheet schema: ${wrong.map((w) => `\`${w}\``).join(', ')}. ` +
-              `These fields were going to be silently dropped — refusing to write the file so you can fix them.\n\n${hints}\n\n` +
+              `These fields were going to be silently dropped: refusing to write the file so you can fix them.\n\n${hints}\n\n` +
               `Allowed sheet fields: ${[...KNOWN_SHEET_KEYS].join(', ')}. Re-call this tool with the corrections.`
             );
           }
@@ -3139,7 +3139,7 @@ export async function executeOfficeTool(
         }
         // The deck is outside text; the "next slice" call is the platform's.
         const more = offset + slides.length < totalSlides
-          ? `\n[truncated — ${totalSlides - offset - slides.length} more slides. Call office_read_presentation(file_id="${fileId}", offset=${offset + slides.length}) for the next slice.]`
+          ? `\n[truncated: ${totalSlides - offset - slides.length} more slides. Call office_read_presentation(file_id="${fileId}", offset=${offset + slides.length}) for the next slice.]`
           : '';
         return outsideSpan(lines.join('\n').trim()) + more;
       } catch (err) {

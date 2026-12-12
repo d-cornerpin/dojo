@@ -88,7 +88,7 @@ export function makeCapabilityModelResolver(opts: {
         };
       }
 
-      logger.warn('Configured capability model is no longer usable — trying failover', {
+      logger.warn('Configured capability model is no longer usable: trying failover', {
         configKey,
         capability,
         modelId: configuredId,

@@ -264,7 +264,7 @@ describe('fix round 4: the deliverable gate decides before the measure', () => {
   });
 });
 
-describe('fix round 4: the owner\'s run history reads an incomplete run as "Incomplete — N left", never "Skipped"', () => {
+describe('fix round 4: the owner\'s run history reads an incomplete run as "Incomplete: N left", never "Skipped"', () => {
   it('status incomplete, the label names what is left, and it is not shown as an error', async () => {
     seedSchedule(W, 'reminder');
     declareDeliverableOnSchedule(W);
@@ -275,7 +275,7 @@ describe('fix round 4: the owner\'s run history reads an incomplete run as "Inco
     expect(await onTaskRunComplete(W, 'complete', 'closed on that delivery')).toBe(true);
     const [row] = listOccurrenceRuns(W);
     expect(row.status).toBe('incomplete');
-    expect(row.statusLabel).toBe('Incomplete — 5 messages left');
+    expect(row.statusLabel).toBe('Incomplete: 5 messages left');
     expect(row.error).toBeNull();
   });
 
@@ -287,7 +287,7 @@ describe('fix round 4: the owner\'s run history reads an incomplete run as "Inco
     seedTurn(4621);
     deliverInRun('d-real', 'agent-text', 4621, run);
     expect(await onTaskRunComplete(W, 'complete', 'closed on that delivery')).toBe(true);
-    expect(listOccurrenceRuns(W)[0].statusLabel).toBe('Incomplete — 1 message left');
+    expect(listOccurrenceRuns(W)[0].statusLabel).toBe('Incomplete: 1 message left');
     expect(remainderOnTask()).toEqual([expect.stringContaining('A run ended with 1 message left')]);
   });
 });

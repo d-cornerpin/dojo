@@ -477,7 +477,7 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
       threadInfo +=
         `\n[Handing this off? If another agent is going to do this instead of you, send it to `
         + `them FIRST, then reply here with hands_off_thread set to the thread id that send `
-        + `returned — the assignment follows the work to them and their deliverable closes it. `
+        + `returned: the assignment follows the work to them and their deliverable closes it. `
         + `A plain reply is read as YOUR finished work. If it cannot be done at all, reply `
         + `with intent FAIL.]`;
     }
@@ -662,7 +662,7 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
       handOffReport = landed.handOff;
     } catch (err) {
       // The join owns this thread, so if landing fails here NOBODY tells the owner; hence the error tier.
-      logger.error('A2A close-the-loop delivery failed — the reply came back and was not landed on its join; the owner will not be told', {
+      logger.error('A2A close-the-loop delivery failed: the reply came back and was not landed on its join; the owner will not be told', {
         agentId: target.id, thread: threadShort, fromAgent: envelope.fromAgent,
         intent: effectiveIntent, error: err instanceof Error ? err.message : String(err),
       });
@@ -876,7 +876,7 @@ function tellAgentTheJoinFailed(join: JoinState, what: string, outcome: string):
       agentId: join.agentId,
       content:
         `${JOIN_STEER_LABEL} A piece of work you delegated never came back: ${what} ${outcome} `
-        + `If ${askerWords} should know more — what you were after, whether it is worth another try — WRITE it to them in `
+        + `If ${askerWords} should know more (what you were after, whether it is worth another try), WRITE it to them in `
         + `your own words on your next turn, as your written reply if that turn is talking to them, otherwise in an explicit send that names them.`,
       sourceAgentId: null,
       originIntent: 'fanout_join',
@@ -1036,7 +1036,7 @@ function applyDeclaredHandOff(
 ): { applied: boolean; message: string } {
   const target = (p.handsOffThread ?? '').trim();
   const refused = (why: string): { applied: boolean; message: string } =>
-    ({ applied: false, message: `[Engine: hand-off NOT applied — ${why}]` });
+    ({ applied: false, message: `[Engine: hand-off NOT applied: ${why}]` });
 
   // The named send must be one the SENDER made with a wake intent; its recipient is the new assignee.
   const sent = getDb().prepare(`
@@ -1073,7 +1073,7 @@ function applyDeclaredHandOff(
     applied: true,
     message:
       `[Engine: hand-off recorded. The assignment on thread ${p.threadShort} now follows `
-      + `${newName} on thread ${out.toThreadId.slice(0, A2A_THREAD_SHORT_LENGTH)} — your reply `
+      + `${newName} on thread ${out.toThreadId.slice(0, A2A_THREAD_SHORT_LENGTH)}: your reply `
       + `did NOT close it, and ${newName}'s deliverable will. You do not need to relay their `
       + 'answer; the engine closes the loop when it arrives.]',
   };

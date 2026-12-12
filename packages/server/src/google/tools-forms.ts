@@ -306,7 +306,7 @@ export const formsToolDefinitions: ToolDefinition[] = [
   {
     name: 'forms_update_question',
     writes: true,
-    description: 'Replace an existing question on a form. You must specify what kind of question it should become — pass the same fields you would for forms_add_*. The item_id stays the same; the question content is replaced.',
+    description: 'Replace an existing question on a form. You must specify what kind of question it should become: pass the same fields you would for forms_add_*. The item_id stays the same; the question content is replaced.',
     effects: [],
     input_schema: {
       type: 'object',
@@ -404,7 +404,7 @@ export const formsToolDefinitions: ToolDefinition[] = [
   {
     name: 'forms_delete_form',
     writes: true,
-    description: 'Delete an entire form. Forms are stored as Drive files, so this routes through the Drive API. Defaults to TRASH (recoverable for 30 days from Drive trash). Pass permanent: true to skip trash and delete immediately — irreversible.\n\nFor deleting a single QUESTION inside a form, use forms_delete_item instead.',
+    description: 'Delete an entire form. Forms are stored as Drive files, so this routes through the Drive API. Defaults to TRASH (recoverable for 30 days from Drive trash). Pass permanent: true to skip trash and delete immediately (irreversible).\n\nFor deleting a single QUESTION inside a form, use forms_delete_item instead.',
     effects: [],
     input_schema: {
       type: 'object',

@@ -107,7 +107,7 @@ export function loadKokoro(
   modelPromise = promise;
   // Drop a rejected promise so the next call retries instead of replaying the first failure forever.
   promise.catch((err) => {
-    logger.warn('Kokoro load rejected — clearing cached promise so retry works', {
+    logger.warn('Kokoro load rejected: clearing cached promise so retry works', {
       error: err instanceof Error ? err.message : String(err),
     });
     if (modelPromise === promise) modelPromise = null;

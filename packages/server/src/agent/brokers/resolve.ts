@@ -105,7 +105,7 @@ export function resolveArgvArg(raw: unknown): Resolution<ResolvedArgv> {
     return {
       ok: false,
       code: 'not_a_string',
-      reason: `argv must be an array of strings, got ${typeof raw === 'string' ? 'a string (exec no longer takes a shell command line — pass argv, or use the shell tool)' : typeof raw}`,
+      reason: `argv must be an array of strings, got ${typeof raw === 'string' ? 'a string (exec no longer takes a shell command line: pass argv, or use the shell tool)' : typeof raw}`,
     };
   }
   if (raw.length === 0) return absent('argv');

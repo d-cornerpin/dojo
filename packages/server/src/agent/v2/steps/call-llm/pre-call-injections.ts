@@ -120,7 +120,7 @@ export async function injectAndRecord(
       const openWorkBlock = buildOpenWorkInjection(agentId, pendConvId);
       if (openWorkBlock) pushEngineMessage(messages, openWorkBlock, 'engine.open-work'); // registry-exempt: the open-work block reads conv-scoped rows mid-iteration; migrate with the volatile-injection registry refactor
     } catch (err) {
-      logger.warn('OPEN WORK injection FAILED — work this agent owes is NOT in front of the model this call', {
+      logger.warn('OPEN WORK injection FAILED: work this agent owes is NOT in front of the model this call', {
         agentId, turnNumber, error: err instanceof Error ? err.message : String(err),
       }, agentId);
     }
@@ -139,7 +139,7 @@ export async function injectAndRecord(
     const reportStateBlock = buildReportStateInjection(agentId);
     if (reportStateBlock) pushEngineMessage(messages, reportStateBlock, 'engine.report-state'); // registry-exempt: per-turn report-row state read mid-iteration, like engine.open-work; migrate with the volatile-injection registry refactor
   } catch (err) {
-    logger.warn('REPORT STATE injection FAILED — a withdrawn report card is NOT contradicted in front of the model this call', {
+    logger.warn('REPORT STATE injection FAILED: a withdrawn report card is NOT contradicted in front of the model this call', {
       agentId, turnNumber, error: err instanceof Error ? err.message : String(err),
     }, agentId);
   }

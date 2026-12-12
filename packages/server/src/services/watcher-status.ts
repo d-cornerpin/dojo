@@ -45,9 +45,9 @@ export const MIN_CONSECUTIVE_FAILURES_FOR_ALERT = 2;
 
 // Coalesces null, undefined and empty-string errors to a stable fallback so alerts never read "Last error: .".
 export function normalizeError(raw: string | null | undefined): string {
-  if (raw === null || raw === undefined) return '(no error message — check server logs)';
+  if (raw === null || raw === undefined) return '(no error message, check server logs)';
   const trimmed = String(raw).trim();
-  if (trimmed.length === 0) return '(empty error — check server logs)';
+  if (trimmed.length === 0) return '(empty error, check server logs)';
   return trimmed;
 }
 

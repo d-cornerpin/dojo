@@ -223,7 +223,7 @@ export function buildCombinedInstaller(): string {
   if (needOllama || needCloudflared) {
     pre.push('note "Core tools"');
     pre.push('if ! command -v brew >/dev/null 2>&1; then');
-    pre.push('  echo "  ! Homebrew not found — install it from https://brew.sh, then re-run."; FAILED=1');
+    pre.push('  echo "  ! Homebrew not found: install it from https://brew.sh, then re-run."; FAILED=1');
     pre.push('fi');
     if (needOllama) {
       pre.push('command -v ollama >/dev/null 2>&1 || run brew install ollama');

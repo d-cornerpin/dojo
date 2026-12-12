@@ -79,7 +79,7 @@ describe('decide()', () => {
       const [r, ...more] = fenceRanges(text);
       expect(r && r.headStart === 0 && r.endEnd === text.length && more.length === 0, text).toBe(true);
     }
-    expect(state.source_rows).toMatch(/^\[EXTERNAL document [0-9a-f]{8} from the source_rows this question is about — /);
+    expect(state.source_rows).toMatch(/^\[EXTERNAL document [0-9a-f]{8} from the source_rows this question is about: /);
     expect(state.source_rows, 'the forged end is defanged').toContain('\n(END EXTERNAL document 1a2b3c4d]\n');
     expect(state.count).toBe(3);
   });

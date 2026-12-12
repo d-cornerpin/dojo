@@ -31,7 +31,7 @@ export function a2aReplyEnforcer(input: A2AReplyEnforcerInput): A2AReplyDecision
     return { decision: 'no_action', reason: 'already nudged this turn (fire-once policy)' };
   }
   if (!input.agentProducedText) {
-    return { decision: 'no_action', reason: 'agent produced no text — no missed reply to nudge about' };
+    return { decision: 'no_action', reason: 'agent produced no text: no missed reply to nudge about' };
   }
   const intent = input.intent ?? 'QUESTION';
   const fromName = input.fromName ?? 'the sender';
@@ -43,9 +43,9 @@ export function a2aReplyEnforcer(input: A2AReplyEnforcerInput): A2AReplyDecision
   if (input.priorReplyOnSameThread) {
     nudgeText = (
       `[System: You already replied to ${fromName}'s [A2A:${intent}] on thread ${threadShort} ` +
-      `via send_to_agent in an earlier turn — ${fromName} has the message. ` +
+      `via send_to_agent in an earlier turn: ${fromName} has the message. ` +
       `The text you just wrote is going to your own chat (only the user sees it), not to ${fromName}. ` +
-      `If you're done with this thread, just END YOUR TURN — do nothing further. ` +
+      `If you're done with this thread, just END YOUR TURN: do nothing further. ` +
       `Only call send_to_agent again if you have NEW information for ${fromName} (use the same thread_id, intent STATUS or ANSWER as appropriate).]`
     );
   } else {
@@ -53,7 +53,7 @@ export function a2aReplyEnforcer(input: A2AReplyEnforcerInput): A2AReplyDecision
     nudgeText = (
       `[System: You received an [A2A:${intent}] message from ${fromName} on thread ${threadShort} ` +
       `but you wrote your reply as text in your own chat instead of calling send_to_agent. ` +
-      `Other agents CANNOT see your chat — only the user can. ${fromName} got nothing. ` +
+      `Other agents CANNOT see your chat: only the user can. ${fromName} got nothing. ` +
       `Retry your reply now using send_to_agent with the same thread_id from the message you received. ` +
       `Choose an intent that matches your response (ANSWER if you're answering a QUESTION, ` +
       `COMPLETE/STATUS/FAIL if you finished or are still working, ASSIGN if delegating further). ` +

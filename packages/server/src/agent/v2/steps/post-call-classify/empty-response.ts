@@ -42,7 +42,7 @@ export function runEmptyResponse(state: AgentTurnState, ctx: PostCallClassifyCon
       if (grindTrunc.escalateTo !== null) {
         state = advance(state, { outputTokensEscalated: grindTrunc.escalateTo });
       }
-      logger.warn('v2: the model spent its whole output budget (cut off) — steering, not re-running', {
+      logger.warn('v2: the model spent its whole output budget (cut off): steering, not re-running', {
         loopCount: state.loopCount, stopReason: result.stopReason,
         contentChars: result.content?.length ?? 0, cutToolCalls: result.toolCalls.length,
       }, agentId);
@@ -60,7 +60,7 @@ export function runEmptyResponse(state: AgentTurnState, ctx: PostCallClassifyCon
     }
     // A second grind after the steer: the person is told, the ask is re-armed so the drain re-serves it,
     // and the turn exits with the reason.
-    logger.warn('v2: the output budget was spent grinding a SECOND time after the steer — giving up on this turn', {
+    logger.warn('v2: the output budget was spent grinding a SECOND time after the steer: giving up on this turn', {
       loopCount: state.loopCount, stopReason: result.stopReason,
     }, agentId);
     state = advance(state, { steerQueue: clearSteerQueueFor(state.steerQueue, EMPTY_LADDER_FAMILY) });
@@ -98,7 +98,7 @@ export function runEmptyResponse(state: AgentTurnState, ctx: PostCallClassifyCon
         && !state.retriedEmptyResponse
         && contract.emptyRetryBudget > 0
       ) {
-        logger.warn('v2: answer-in-wrong-channel — this turn owed a person a reply, returned no visible content, and left a substantive body in the reasoning channel; spending the ladder\'s silent retry', {
+        logger.warn('v2: answer-in-wrong-channel: this turn owed a person a reply, returned no visible content, and left a substantive body in the reasoning channel; spending the ladder\'s silent retry', {
           reason: 'answer-in-wrong-channel',
           loopCount: state.loopCount, stopReason: result.stopReason,
           reasoningChars: reasoningBody.length,

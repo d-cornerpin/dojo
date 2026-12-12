@@ -107,7 +107,7 @@ export async function readSourceFile(path: string, from?: number, to?: number, a
   const a = Math.max(1, Math.min(from ?? 1, total));
   const b = Math.max(a, Math.min(to ?? total, total));
   const range = a === 1 && b === total ? `all ${total} lines` : `lines ${a}–${b} of ${total}`;
-  return `${p} — ${range}\n\n${numbered(lines, a, b)}\n\n${pointerLine(ref)}`;
+  return `${p} (${range})\n\n${numbered(lines, a, b)}\n\n${pointerLine(ref)}`;
 }
 
 function hitLines(p: string, got: Got, terms: string[]): string {

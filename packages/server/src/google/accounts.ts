@@ -125,7 +125,7 @@ export function resolveGoogleAccountForTool(
     const sibling = kind === 'agent' ? 'user' : 'agent';
     const siblingConnected = listGoogleAccounts(sibling).some(a => a.connected);
     const pointer = siblingConnected
-      ? ` Your ${sibling} Google account IS connected — the ${sibling === 'user' ? '`user_` tool variants read' : 'unprefixed tools read'} that one.`
+      ? ` Your ${sibling} Google account IS connected: the ${sibling === 'user' ? '`user_` tool variants read' : 'unprefixed tools read'} that one.`
       : '';
     return { error: `No ${kind} Google account is connected. Connect one in Settings → Channels (${kind === 'user' ? "User's" : "Agent's"} Google Accounts card).${pointer}` };
   }
@@ -133,7 +133,7 @@ export function resolveGoogleAccountForTool(
   if (email) {
     return { error: `No connected ${kind} Google account matches "${email}". Available: ${emails}.` };
   }
-  return { error: `More than one ${kind} Google account is connected — say which with the \`account\` parameter. Available: ${emails}.` };
+  return { error: `More than one ${kind} Google account is connected: say which with the \`account\` parameter. Available: ${emails}.` };
 }
 
 /** Read-side resolution of a slot's account. */

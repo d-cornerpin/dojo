@@ -107,7 +107,7 @@ export async function executeGmailSearch(
     }
     // Compact: one line per email, To dropped, snippet capped to 200 chars.
     const shortSnippet = it.snippet.length > 200 ? it.snippet.slice(0, 200) + '…' : it.snippet;
-    return `- ${it.dateDisplay} | ${it.from} — ${it.subject}\n  ID: ${it.id} | ${shortSnippet}`;
+    return `- ${it.dateDisplay} | ${it.from}: ${it.subject}\n  ID: ${it.id} | ${shortSnippet}`;
   });
 
   if (details.length === 0) return `Found ${fetched.total} email(s)${inAcct} but could not fetch details.${note}` + others;

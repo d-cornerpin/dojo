@@ -148,7 +148,7 @@ describe('T76b §1 — the line carries only what a ledger records', () => {
     expect(block).toBeTruthy();
     // The newest SUCCESS, rendered in the one stamp format the fresh tail already uses.
     // t141: read off THE formatter (it gained its UTC offset), never re-derived beside it.
-    expect(block).toContain(`Google Workspace — CONNECTED. Last successful use ${renderMessageTimeStamp(sqliteStamp(DAY_ONE - HOUR))}.`);
+    expect(block).toContain(`Google Workspace: CONNECTED. Last successful use ${renderMessageTimeStamp(sqliteStamp(DAY_ONE - HOUR))}.`);
   });
 
   it('a FAILED activity row is never read as a successful use', async () => {
@@ -173,7 +173,7 @@ describe('T76b §1 — the line carries only what a ledger records', () => {
     // the connect instant plus the failure ledger, and an UNEXPLAINED blank is the W84 defect
     // one surface over — a confident absence.
     const block = await buildIntegrationStatusLane(AGENT);
-    expect(block).toContain('• Plaud — CONNECTED since [');
+    expect(block).toContain('• Plaud: CONNECTED since [');
     expect(block).not.toMatch(/• Plaud[^\n]*Last successful use/);
     expect(block).toContain(INTEGRATION_STATUS_NO_LEDGER_NOTE);
     expect(INTEGRATION_STATUS_NO_LEDGER_NOTE).toContain('absence of RECORDS, not a record of failure');
@@ -190,7 +190,7 @@ describe('T76b §1 — the line carries only what a ledger records', () => {
     // sentence worth printing, and it is the one outcome fact available for a family with no
     // success ledger at all — which is exactly the family the incident was about.
     const block = await buildIntegrationStatusLane(AGENT);
-    expect(block).toContain('• Plaud — CONNECTED since');
+    expect(block).toContain('• Plaud: CONNECTED since');
     expect(block).toMatch(/• Plaud[^\n]*No unresolved tool failure on record\./);
   });
 
@@ -282,8 +282,8 @@ describe('T76b §3 — the line is grant-scoped, and a down connection reads dow
       { name: 'plaud', configured: true, connected: true },
     ];
     const block = await buildIntegrationStatusLane(AGENT);
-    expect(block).toContain('• Microsoft 365 — DISCONNECTED. Its tools are not in your toolset this turn.');
-    expect(block).not.toMatch(/• Microsoft 365 — CONNECTED/);
+    expect(block).toContain('• Microsoft 365: DISCONNECTED. Its tools are not in your toolset this turn.');
+    expect(block).not.toMatch(/• Microsoft 365: CONNECTED/);
   });
 
   it('an agent granted nothing at all renders NO BLOCK, rather than an empty frame', async () => {
@@ -388,7 +388,7 @@ describe('T76b §5 — the lane declares a derived reserve and a defended positi
       lastSuccessAt: null, connectedSince: '2026-09-14T06:22:14.954Z',
       unresolved: null, hasSuccessLedger: false,
     }];
-    expect(renderIntegrationStatusBlock(rows)).toContain('• Plaud — CONNECTED since [');
+    expect(renderIntegrationStatusBlock(rows)).toContain('• Plaud: CONNECTED since [');
     expect(renderIntegrationStatusBlock([])).toBeNull();
   });
 });

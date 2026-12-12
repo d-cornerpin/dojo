@@ -117,7 +117,7 @@ class OllamaModelLock {
           this.logQueueWarnings();
           reject(new Error(
             `Ollama request timed out after ${Math.round(timeoutMs / 1000)}s waiting behind a long ` +
-            `prefill on the same model (${modelName}) on provider ${providerId} — the earlier ` +
+            `prefill on the same model (${modelName}) on provider ${providerId}: the earlier ` +
             `request has not finished yet. Try again once it completes, or raise this provider's ` +
             `declared patience if this keeps happening.`
           ));
@@ -166,7 +166,7 @@ class OllamaModelLock {
         this.logQueueWarnings();
         reject(new Error(
           `Ollama model swap timed out after ${Math.round(sameModelQueueTimeoutMs(declaredFirstChunkMs) / 1000)}s ` +
-          `on provider ${providerId} — other model(s) (${currentModels}) still in use. ` +
+          `on provider ${providerId}: other model(s) (${currentModels}) still in use. ` +
           `Try again, switch this agent to the same model, or raise this provider's declared patience.`
         ));
       }, sameModelQueueTimeoutMs(declaredFirstChunkMs));

@@ -79,8 +79,8 @@ describe('§1 the three round-4 shapes get the contradiction their reply needed'
     seedReport({ id: ID, status: 'cancelled', updatedAt: daysAgo(0) });
     const b = block();
     // Match the row's own state word, not the legend's: a row with a wrong word must still fail.
-    expect(b).toContain(`${ID} — WITHDRAWN `);
-    expect(b).not.toContain('— PREVIEW CARD UP');
+    expect(b).toContain(`${ID}: WITHDRAWN `);
+    expect(b).not.toContain(': PREVIEW CARD UP');
     expect(b).toContain('the user can see NOTHING');
     expect(b).toContain('nothing reached the Dojo builders');
     expect(b).toMatch(/file a FRESH report/i);
@@ -99,7 +99,7 @@ describe('§1 the three round-4 shapes get the contradiction their reply needed'
     expect(b).toContain('the decision is theirs');
     expect(b).toContain('Nothing has been sent yet');
     expect(b).toContain('cannot press Post for them');
-    expect(b, 'a standing card must not be described as withdrawn').not.toContain('— WITHDRAWN');
+    expect(b, 'a standing card must not be described as withdrawn').not.toContain(': WITHDRAWN');
   });
 
   it('shape 2 — the deeper re-ask: the lane is the same record however many times they ask', () => {
@@ -123,8 +123,8 @@ describe('§1 the three round-4 shapes get the contradiction their reply needed'
     expect(block()).toContain('PREVIEW CARD UP');
     expect(cancelReport(row.id)?.status).toBe('cancelled');
     const after = block();
-    expect(after).toContain('— WITHDRAWN');
-    expect(after).not.toContain('— PREVIEW CARD UP');
+    expect(after).toContain(': WITHDRAWN');
+    expect(after).not.toContain(': PREVIEW CARD UP');
   });
 
   it('another agent\'s report is never in this agent\'s lane', () => {
@@ -195,7 +195,7 @@ describe('§2b a live card cannot be elided, aged out, or called history', () =>
     const card = seedReport({ id: 'the-live-card', status: 'awaiting_approval', updatedAt: daysAgo(3) });
     const b = block();
     expect(b, 'the card the user is looking at RIGHT NOW was elided by the row cap').toContain(card);
-    expect(b).toContain(`${card} — PREVIEW CARD UP`);
+    expect(b).toContain(`${card}: PREVIEW CARD UP`);
     // A live card outranks settled rows, so it must render before them.
     expect(b.indexOf(card)).toBeLessThan(b.indexOf('fresh-cancel-0'));
     expect(b).toContain('Every report of yours that is still LIVE is listed above');
@@ -208,7 +208,7 @@ describe('§2b a live card cannot be elided, aged out, or called history', () =>
     expect(read.live.map((r) => r.id)).toEqual([old]);
     const b = block();
     expect(b, 'an aged-out standing card is the F1 defect: the block would call a true claim history')
-      .toContain(`${old} — PREVIEW CARD UP`);
+      .toContain(`${old}: PREVIEW CARD UP`);
     expect(b).toContain('however old it is');
   });
 
@@ -383,7 +383,7 @@ describe('§5 it does not tick, and it does not touch the prefix', () => {
     const id = seedReportAtDbTime('ctrl', 'awaiting_approval');
     const before = block();
     expect(before, 'the live row did not render at all — the fixture, not the product')
-      .toContain(`${id} — PREVIEW CARD UP`);
+      .toContain(`${id}: PREVIEW CARD UP`);
 
     // The row really changes, and stays INSIDE the horizon so the change is a re-render.
     db().prepare(
@@ -391,10 +391,10 @@ describe('§5 it does not tick, and it does not touch the prefix', () => {
     ).run(id);
     const after = block();
     expect(after, 'a cancelled row inside the horizon did not re-render as WITHDRAWN')
-      .toContain(`${id} — WITHDRAWN`);
+      .toContain(`${id}: WITHDRAWN`);
     expect(after, 'the bytes did not change when the row changed').not.toBe(before);
     expect(after, 'the old state is still being claimed for this row')
-      .not.toContain(`${id} — PREVIEW CARD UP`);
+      .not.toContain(`${id}: PREVIEW CARD UP`);
     expect(after.length, 'the block collapsed — this control is passing on an absence again')
       .toBeGreaterThan(0);
 
@@ -502,14 +502,14 @@ describe('§5b the tool and the lane speak one vocabulary', () => {
 
   it('the lane renders the reserved word ONLY for a row that really reached the builders', () => {
     seedReport({ id: 'vocab-posted', status: 'posted', updatedAt: daysAgo(0), issueUrl: 'https://example.invalid/i/1' });
-    expect(block()).toContain('— FILED');
+    expect(block()).toContain(': FILED');
     db().prepare('DELETE FROM dojo_reports').run();
     // Every NOT-delivered state: the reserved word may not appear as a row's state word.
     for (const status of ['awaiting_approval', 'drafting', 'approved', 'cancelled']) {
       db().prepare('DELETE FROM dojo_reports').run();
       seedReport({ id: `vocab-${status}`, status, updatedAt: daysAgo(0) });
       const rows = block().split('\n').filter((l) => /^\d+\. /.test(l)).join('\n');
-      expect(rows, `a ${status} row may not wear a delivery word`).not.toMatch(/— FILED|— POSTED|— SENT/);
+      expect(rows, `a ${status} row may not wear a delivery word`).not.toMatch(/: FILED|: POSTED|: SENT/);
     }
   });
 

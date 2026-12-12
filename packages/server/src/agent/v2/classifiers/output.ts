@@ -90,7 +90,7 @@ export function outputPersistenceClassifier(
   if (input.isInterAgentTrigger) {
     return {
       decision: 'suppress',
-      reason: 'inter-agent turn — all user-facing text is agent-internal',
+      reason: 'inter-agent turn: all user-facing text is agent-internal',
     };
   }
   return { decision: 'persist', reason: 'normal text persistence' };

@@ -208,7 +208,7 @@ export function renderEmailSearch(
       const snip = m.snippet
         ? ` | ${m.snippet.length > 160 ? m.snippet.slice(0, 160) + '…' : m.snippet}`
         : '';
-      return outsideSpan(`- ${label}${unread} ${m.when} | ${m.from} — ${m.subject}\n  ID: ${m.id}${snip}`);
+      return outsideSpan(`- ${label}${unread} ${m.when} | ${m.from}: ${m.subject}\n  ID: ${m.id}${snip}`);
     }).join('\n'));
   } else {
     lines.push('');
@@ -667,7 +667,7 @@ export const EMAIL_SEARCH_TOOL: ToolDefinition = {
   // An explicit NEGATIVE advertisement: this tool says it has no `account` parameter (the merged view spans
   // every mailbox), because the four Google and Microsoft families have one, injected at module load.
   advertisedNotDeclared: {
-    account: 'named only to say it does NOT exist on this merged view — an explicit negative advertisement distinguishing it from the per-mailbox tools that do take it',
+    account: 'named only to say it does NOT exist on this merged view, an explicit negative advertisement distinguishing it from the per-mailbox tools that do take it',
   },
   input_schema: {
     type: 'object',

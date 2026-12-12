@@ -632,7 +632,7 @@ export function cleanupStaleRuns(): void {
   const allStale = [
     ...unassigned.map(t => ({ id: t.id, title: t.title, reason: 'no agent assigned', kind: 'unassigned' as const })),
     ...stuckOutOfSync.map(t => ({ id: t.id, title: t.title, reason: `recurring task stuck in_progress with out-of-sync schedule_status for ${HARD_STUCK_THRESHOLD_MINUTES}+ minutes`, kind: 'stuck_out_of_sync' as const })),
-    ...missingNextRun.map(t => ({ id: t.id, title: t.title, reason: 'recurring task has repeat_interval+repeat_unit but next_run_at is NULL — scheduler can\'t see it', kind: 'missing_next_run' as const })),
+    ...missingNextRun.map(t => ({ id: t.id, title: t.title, reason: 'recurring task has repeat_interval+repeat_unit but next_run_at is NULL: scheduler can\'t see it', kind: 'missing_next_run' as const })),
   ];
 
   if (allStale.length === 0) return;

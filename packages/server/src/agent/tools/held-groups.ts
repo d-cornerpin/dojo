@@ -19,10 +19,10 @@ export function heldGroupsClause(agentId: string): string {
   const held = heldGroupLabels(agentId);
   if (held === '*') {
     return ' This agent holds every tool group, so this refusal is a deny rule or a tool that'
-      + ' belongs to no group — retrying a different tool in the same family will not help.';
+      + ' belongs to no group: retrying a different tool in the same family will not help.';
   }
   if (held.length === 0) {
-    return ' This agent holds NO tool groups, so no other tool will reach this either —'
+    return ' This agent holds NO tool groups, so no other tool will reach this either:'
       + ' retrying a different one cannot work. Ask for the group by name.';
   }
   const named = held.slice(0, HELD_GROUPS_NAMED_MAX);

@@ -11,7 +11,7 @@ import { BATCH_MODIFY_IDS } from './gmail-limits.js';
 
 /** The refusal for a call with nothing to add and nothing to remove. */
 export const NOTHING_TO_CHANGE =
-  'Error: nothing to change — pass add_labels and/or remove_labels (arrays of label names). ' +
+  'Error: nothing to change. Pass add_labels and/or remove_labels (arrays of label names). ' +
   'Target one message with message_id, several with message_ids, a conversation with thread_id, several with thread_ids. ' +
   'Any other argument name is not read by this tool.';
 

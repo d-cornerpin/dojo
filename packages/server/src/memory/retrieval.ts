@@ -82,7 +82,7 @@ function noteBoundedFtsMiss(p: {
   readonly beforeGiven?: boolean;
 }): string | null {
   if (p.candidateFloor <= 0 || p.matched >= p.limit) return null;
-  logger.warn(`${p.subsystem} answered from a bounded candidate window — the result may be incomplete`, {
+  logger.warn(`${p.subsystem} answered from a bounded candidate window: the result may be incomplete`, {
     subsystem: p.subsystem,
     candidateFloor: p.candidateFloor,
     candidateRows: FTS_CANDIDATE_ROWS,
@@ -787,7 +787,7 @@ export async function memoryExpand(
     const why = err instanceof Error ? err.message : String(err);
     const abandoned = /abort|timed out|timeout/i.test(why);
     return abandoned
-      ? `Expanded material (synthesis ran out of time for this much material — ask a narrower question to have it summarised):\n\n${materialParts.join('\n')}`
+      ? `Expanded material (synthesis ran out of time for this much material: ask a narrower question to have it summarised):\n\n${materialParts.join('\n')}`
       : `Expanded material (model call failed):\n\n${materialParts.join('\n')}`;
   }
 }

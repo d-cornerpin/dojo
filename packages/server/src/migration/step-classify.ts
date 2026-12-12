@@ -76,7 +76,7 @@ function classifyOne(stepRaw: string): ClassifiedStep {
   }
 
   if (VAULT_RE.test(step)) {
-    return { text: step, bucket: 'automated', detail: 'Stored in your vault — migrated with your data' };
+    return { text: step, bucket: 'automated', detail: 'Stored in your vault, migrated with your data' };
   }
 
   if (CLI_RE.test(step)) {
@@ -99,7 +99,7 @@ function classifyOne(stepRaw: string): ClassifiedStep {
       return { text: step, bucket: 'automated', detail: 'Present on this machine' };
     }
     // Missing paths that are not a known human prerequisite likely live outside the dojo: an action.
-    return { text: step, bucket: 'action', detail: `Not found here: ${missing.map(c => c.p).join(', ')} — copy it from your old machine` };
+    return { text: step, bucket: 'action', detail: `Not found here: ${missing.map(c => c.p).join(', ')}. Copy it from your old machine` };
   }
 
   // Unrecognized: never guess "done"; a low-key note so it is never lost.

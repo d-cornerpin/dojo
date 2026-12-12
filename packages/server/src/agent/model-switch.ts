@@ -15,7 +15,7 @@ import { MAIN_MODEL_SETTING_KEYS } from './main-model-floor.js';
 const logger = createLogger('model-switch');
 
 const RECALL_NUDGE_TEXT =
-  '[System: Model just changed. If the recent thread feels unclear or tool history looks malformed, call recall_recent_thread(include_tool_results: true) BEFORE responding — it reads directly from your messages table and shows you what was actually said.]';
+  '[System: Model just changed. If the recent thread feels unclear or tool history looks malformed, call recall_recent_thread(include_tool_results: true) BEFORE responding: it reads directly from your messages table and shows you what was actually said.]';
 
 function insertModelSwitchNudge(agentId: string): void {
   try {

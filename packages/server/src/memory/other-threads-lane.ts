@@ -77,7 +77,7 @@ export function readOtherThreads(agentId: string, currentConversationId: string 
   return { rows: named, hidden, channels, route: routeSentence(agentId) };
 }
 
-export const OTHER_THREADS_HEAD = '═══ YOUR OTHER LIVE THREADS — LIVE PLATFORM TRUTH ═══';
+export const OTHER_THREADS_HEAD = '═══ YOUR OTHER LIVE THREADS: LIVE PLATFORM TRUTH ═══';
 export const OTHER_THREADS_TAIL = '═══ END OTHER THREADS ═══';
 
 export const OTHER_THREADS_HEADLINE =
@@ -94,13 +94,13 @@ export function routeSentence(agentId: string): string {
       .filter((t) => toolCategoryGranted(agentId, t));
   } catch { granted = []; }
   if (granted.length === 0) {
-    return ': you have no conversation-recall tool granted, so you cannot read them from here — say '
+    return ': you have no conversation-recall tool granted, so you cannot read them from here. Say '
       + 'that the thread exists and offer to look it up, and never say you have no way to see it.';
   }
   const named = granted
     .map((t) => (t === 'recall_recent_thread' ? '`recall_recent_thread(scope:"all")`' : `\`${t}\``))
     .join(' or ');
-  return `: to read any of these, call ${named} — searching ALL of your threads, not just this one. `
+  return `: to read any of these, call ${named}, searching ALL of your threads, not just this one. `
     + 'Do that BEFORE telling anyone you cannot see another conversation.';
 }
 
@@ -110,7 +110,7 @@ const CHANNELS_LINE = (channels: OtherThreadsRead['channels']): string =>
 
 function threadLine(t: OtherThread, n: number): string {
   const who = t.theySpokeLast ? 'they messaged last' : 'you replied last';
-  return `${n}. ${t.label} — last activity ${recordedInstant(t.lastAtMs)}, ${who} [other conversation]`;
+  return `${n}. ${t.label}: last activity ${recordedInstant(t.lastAtMs)}, ${who} [other conversation]`;
 }
 
 /** Null when there is nothing true to say; a pure function of its read, testable without a database. */
@@ -130,7 +130,7 @@ export function buildOtherThreadsInjection(agentId: string, currentConversationI
   try {
     return renderOtherThreads(readOtherThreads(agentId, currentConversationId), roomTokens);
   } catch (err) {
-    logger.warn('OTHER THREADS lane FAILED — the agent is not told its other live threads exist', {
+    logger.warn('OTHER THREADS lane FAILED: the agent is not told its other live threads exist', {
       agentId, error: err instanceof Error ? err.message : String(err),
     }, agentId);
     return null;

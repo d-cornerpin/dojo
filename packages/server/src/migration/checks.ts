@@ -150,7 +150,7 @@ function checkTechniqueDependencies(): void {
         category: 'technique',
         action: 'A few things only you can set up for this technique',
         detailItems: actionSteps.map((c) => ({
-          text: c.detail ? `${c.text} — ${c.detail}` : c.text,
+          text: c.detail ? `${c.text}: ${c.detail}` : c.text,
           kind: 'manual' as const,
         })),
       });
@@ -261,7 +261,7 @@ export async function runPostMigrationChecks(manifest: CheckedManifest): Promise
       const valid = await accountTokenValid('google', acc.id);
       currentChecks.push({
         id: `google-account-${acc.id}`,
-        label: valid ? `Google connected — ${acc.email ?? `${acc.kind} account`}` : `Reconnect Google — ${acc.email ?? `${acc.kind} account`}`,
+        label: valid ? `Google connected: ${acc.email ?? `${acc.kind} account`}` : `Reconnect Google: ${acc.email ?? `${acc.kind} account`}`,
         status: valid ? 'ok' : 'action_needed',
         category: valid ? 'automated' : 'action',
         detail: valid
@@ -290,7 +290,7 @@ export async function runPostMigrationChecks(manifest: CheckedManifest): Promise
       const valid = await accountTokenValid('microsoft', acc.id);
       currentChecks.push({
         id: `microsoft-account-${acc.id}`,
-        label: valid ? `Microsoft connected — ${acc.email ?? `${acc.kind} account`}` : `Reconnect Microsoft — ${acc.email ?? `${acc.kind} account`}`,
+        label: valid ? `Microsoft connected: ${acc.email ?? `${acc.kind} account`}` : `Reconnect Microsoft: ${acc.email ?? `${acc.kind} account`}`,
         status: valid ? 'ok' : 'action_needed',
         category: valid ? 'automated' : 'action',
         detail: valid
@@ -350,11 +350,11 @@ export async function runPostMigrationChecks(manifest: CheckedManifest): Promise
     } catch { /* ignore */ }
     // A named tunnel runs on one machine only: the old dojo's tunnel must be off or the two fight over it.
     const conflictNote = isNamed
-      ? ' IMPORTANT: a named tunnel runs on one machine only — make sure the old dojo has its tunnel turned OFF, or neither will connect.'
+      ? ' IMPORTANT: a named tunnel runs on one machine only: make sure the old dojo has its tunnel turned OFF, or neither will connect.'
       : '';
     currentChecks.push({
       id: 'cloudflare-tunnel',
-      label: isNamed ? 'Cloudflare named tunnel restored — disable it on the old dojo' : 'Cloudflare tunnel configuration restored',
+      label: isNamed ? 'Cloudflare named tunnel restored: disable it on the old dojo' : 'Cloudflare tunnel configuration restored',
       status: cfInstalled ? 'ok' : 'action_needed',
       category: isNamed ? 'action' : 'automated',
       cta: cfInstalled ? undefined : { type: 'run_installer', label: 'Re-run installer' },

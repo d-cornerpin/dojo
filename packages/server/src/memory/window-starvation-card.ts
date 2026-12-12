@@ -65,7 +65,7 @@ export function noteWindowHolds(agentId: string): void {
   const was = starved.get(agentId);
   if (!was) return;
   starved.delete(agentId);
-  logger.info('This agent\'s window holds its prompt again — the configuration changed', {
+  logger.info('This agent\'s window holds its prompt again: the configuration changed', {
     wasStarvedSince: was.since, wasSystemPromptTokens: was.systemPromptTokens,
   }, agentId);
 }

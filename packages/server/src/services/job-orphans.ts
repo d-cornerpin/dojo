@@ -75,7 +75,7 @@ export function sweepAbandonedJobRows(): AbandonedJob[] {
 
   if (moved.length > 0) {
     const agents = [...new Set(moved.map((j) => j.agentId))];
-    logger.warn('closed media job rows that no process could own — these were showing as live work', {
+    logger.warn('closed media job rows that no process could own: these were showing as live work', {
       total: moved.length,
       generationJobs: moved.filter((j) => j.table === 'generation_jobs').length,
       videoJobs: moved.filter((j) => j.table === 'video_jobs').length,
@@ -98,7 +98,7 @@ let alreadyReconciled = false;
 // work (an adopter owns rows by then), so it is refused loudly.
 export function reconcileOrphanedJobsAtBoot(): AbandonedJob[] {
   if (alreadyReconciled) {
-    logger.warn('boot reconciliation asked for twice in one process — refused (live jobs exist by now)');
+    logger.warn('boot reconciliation asked for twice in one process: refused (live jobs exist by now)');
     return [];
   }
   alreadyReconciled = true;

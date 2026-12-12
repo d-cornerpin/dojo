@@ -214,7 +214,7 @@ export function runAnchorCompensationPass(
     });
 
     if (result.suspects.length > 0) {
-      logger.warn('compensated-anchor suspects found — reported, NOT rewritten', {
+      logger.warn('compensated-anchor suspects found: reported, NOT rewritten', {
         suspects: result.suspects,
       });
       // The record is saved only after the notice has gone out: a failed send

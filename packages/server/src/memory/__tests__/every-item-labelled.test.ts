@@ -534,7 +534,7 @@ describe('fix round 1 — I-4: the email wake\'s own work is labelled with ITS e
     await submitUserMessage(AGENT, 'What have you finished for me today?');
     const t3 = await turn({ content: 'The ORCHID note.' });
     expect(labelBefore(wireText(t3[0]), 'ZEBRA invoice 4471'))
-      .toMatch(/work on the email notice from billing@vendor\.example, subject "ZEBRA invoice" — not part of any conversation/);
+      .toMatch(/work on the email notice from billing@vendor\.example, subject "ZEBRA invoice": not part of any conversation/);
   });
 });
 
@@ -554,7 +554,7 @@ describe('fix round 1 — I-3: work done elsewhere for the owner\'s request appe
     const t = await turn({ content: 'No.' });
     const label = labelBefore(wireText(t[0]), "Dojo: The helper's answer");
     // t196: a relayed result now says it was SENT (the old "result delivered later" wording stays for media results).
-    expect(label).toMatch(/dashboard conversation with TestUser — sent to TestUser on dashboard at .* by the engine as the result of the request of /);
+    expect(label).toMatch(/dashboard conversation with TestUser: sent to TestUser on dashboard at .* by the engine as the result of the request of /);
     expect(label).not.toMatch(/subject not recorded/);
   });
 

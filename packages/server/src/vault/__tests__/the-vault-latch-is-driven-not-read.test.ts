@@ -30,7 +30,7 @@ vi.mock('../../db/connection.js', () => ({
 }));
 vi.mock('../../logger.js', () => ({ createLogger: () => h.logger }));
 
-const LATCH = 'Embedding backend unavailable — embeddings are paused until it answers again';
+const LATCH = 'Embedding backend unavailable: embeddings are paused until it answers again';
 const CREATE_GENUINE = 'Failed to generate embedding for vault entry';
 const SEARCH_GENUINE = 'Failed to generate query embedding, falling back to text search';
 const NOT_FOUND = '{"error":"model \\"nomic-embed-text\\" not found, try pulling it first"}';

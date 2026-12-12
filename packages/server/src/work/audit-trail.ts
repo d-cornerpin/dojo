@@ -102,7 +102,7 @@ export function readAuditTrail(
     // the card shows the pending close. It adds no event kind and writes nothing.
     `SELECT e.id, e.work_id, e.actor, 'validation_requested',
             ${STATE_TO_STATUS_SQL(jx('from'))}, ${STATE_TO_STATUS_SQL(jx('requested_state'))},
-            ${jx('reason')}, NULL, 'close requested — awaiting validation', NULL, e.created_at
+            ${jx('reason')}, NULL, 'close requested, awaiting validation', NULL, e.created_at
        FROM work_events e
       WHERE e.work_id = ? AND e.kind = 'validation_requested'`,
     `SELECT e.id, e.work_id, e.actor, e.kind, NULL, NULL, CASE e.kind WHEN 'handed_in' THEN ${jx('note')} ELSE ${jx('reason')} END,

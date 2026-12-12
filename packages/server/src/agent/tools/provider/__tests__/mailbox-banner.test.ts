@@ -83,7 +83,7 @@ describe('the mail-read ownership header', () => {
   // ── CLAUSE 2: THE BEHAVIOUR, PER TOOL, BOTH PROVIDERS ──
   it.each([...USER_MAILBOX_READ_TOOLS])('%s names the OWNER and carries the injection guard', async (name) => {
     const out = await call(name);
-    expect(out.content.startsWith(`[Mailbox: Householder\'s inbox — owner@`), `${name} lost its mailbox header`).toBe(true);
+    expect(out.content.startsWith(`[Mailbox: Householder\'s inbox: owner@`), `${name} lost its mailbox header`).toBe(true);
     for (const sentence of INJECTION_GUARD) expect(out.content).toContain(sentence);
     expect(out.isError).toBe(false);
   });
@@ -91,7 +91,7 @@ describe('the mail-read ownership header', () => {
   // ── CLAUSE 3: THE AGENT'S OWN READS SAY SO TOO, AND DIFFERENTLY ──
   it.each([...AGENT_MAILBOX_READ_TOOLS])('%s names the AGENT\'s own account', async (name) => {
     const out = await call(name);
-    expect(out.content.startsWith('[Mailbox: your OWN inbox — agent@'), `${name} says nothing about whose inbox it is`).toBe(true);
+    expect(out.content.startsWith('[Mailbox: your OWN inbox: agent@'), `${name} says nothing about whose inbox it is`).toBe(true);
     expect(out.content).toContain(`not Householder\'s`);
     expect(out.isError).toBe(false);
   });

@@ -48,7 +48,7 @@ export function capItemsByText(
   }
 
   if (dropped > 0) {
-    logger.warn('Diagnostic collector cap fired — dropping low-severity items', {
+    logger.warn('Diagnostic collector cap fired: dropping low-severity items', {
       collector: collectorLabel,
       total: items.length,
       kept: kept.length,

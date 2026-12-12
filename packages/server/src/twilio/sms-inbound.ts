@@ -196,7 +196,7 @@ export function buildContent(payload: InboundSmsPayload, knownSender: boolean, o
   const mediaBlock = payload.numMedia > 0
     ? `\n\nAttached media (${payload.numMedia}):\n${payload.mediaUrls.map((u, i) => `  ${i + 1}. ${u}`).join('\n')}`
     : '';
-  return strangerTextNotice(`[SOURCE: SMS NOTIFICATION — ${payload.toNumber}]`, ownerName, payload.fromNumber, payload.body.trim(),
+  return strangerTextNotice(`[SOURCE: SMS NOTIFICATION: ${payload.toNumber}]`, ownerName, payload.fromNumber, payload.body.trim(),
     `${mediaBlock}\nMessage SID: ${payload.messageSid}`);
 }
 

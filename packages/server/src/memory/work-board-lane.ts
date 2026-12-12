@@ -142,7 +142,7 @@ function waitingOn(v: TaskView, caps: TermCaps): string {
     case 'blocked': return 'waiting on what blocked it (its last note says what)';
     case 'engine': return `waiting on ${capLabel(v.origin.party, 'the person who asked', caps)} to answer`;
     case 'owner': return 'paused by the owner';
-    case 'later': return 'set aside for later with no time set — resume it when asked';
+    case 'later': return 'set aside for later with no time set: resume it when asked';
     default: return 'paused by whoever paused it';
   }
 }

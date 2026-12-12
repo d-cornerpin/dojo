@@ -52,7 +52,7 @@ export function finalizeImportedTechnique(techniqueId: string): { ok: true } | {
 
   const remaining = findRemainingPlaceholders(row.directory_path);
   if (remaining.length > 0) {
-    return { ok: false, error: `Cannot finalize: ${remaining.length} placeholder(s) still unfilled — ${remaining.join(', ')}.` };
+    return { ok: false, error: `Cannot finalize: ${remaining.length} placeholder(s) still unfilled (${remaining.join(', ')}).` };
   }
 
   // The technique is now indistinguishable from a locally created one.

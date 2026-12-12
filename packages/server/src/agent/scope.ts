@@ -149,13 +149,13 @@ export function resolveChildScope(
   }
   const validated = validateManifest(requested);
   if (!validated.ok) {
-    return { ok: false, reason: `invalid permission manifest — ${validated.reason}` };
+    return { ok: false, reason: `invalid permission manifest: ${validated.reason}` };
   }
   const excesses = scopeExcesses(validated.manifest, parent);
   if (excesses.length > 0) {
     return {
       ok: false,
-      reason: `a sub-agent cannot exceed its parent's scope — ${excesses.join('; ')}`,
+      reason: `a sub-agent cannot exceed its parent's scope: ${excesses.join('; ')}`,
     };
   }
   // Omitted fields take the default, so naming one field never inherits the parent's reach.

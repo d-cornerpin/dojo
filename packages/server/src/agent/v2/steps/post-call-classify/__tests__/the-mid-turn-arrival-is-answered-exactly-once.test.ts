@@ -257,7 +257,7 @@ describe('§2 the steer text', () => {
   it('IT RELEASES ITSELF ON A LATER TURN — the row outlives its turn and must say when it stops', async () => {
     // Driven 2026-08-11 02:32 without this clause: the arrival's OWN turn read "do not answer
     // it here" out of the persisted row and spent its whole budget not answering.
-    expect(await steer()).toContain('If you are reading this on a LATER turn, that turn IS its turn — answer it normally.');
+    expect(await steer()).toContain('If you are reading this on a LATER turn, that turn IS its turn: answer it normally.');
   });
 
   it('says what the round IS for: stop or change work the arrival affects', async () => {

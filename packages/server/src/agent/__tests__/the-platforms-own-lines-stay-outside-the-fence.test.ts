@@ -182,7 +182,7 @@ describe('K33 fix round 2 — the platform\'s own lines stay outside the fence',
     expect(fenceRanges(remedy)).toHaveLength(0);
     extractPdf.mockResolvedValue({ text: ORDERS, pageCount: 1, charCount: ORDERS.length, truncated: false, pagesExtracted: 1 });
     const text = await read('tc-pdf-2');
-    outside(text, '[PDF text — 1 page');
+    outside(text, '[PDF text: 1 page');
     inside(text, ORDERS);
   });
 

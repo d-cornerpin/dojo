@@ -161,7 +161,7 @@ export function classifyRecoverableProviderError(
       kind: 'vision_mismatch',
       userFacingReason: 'the configured model does not support image input',
       guidance:
-        "Continue without trying to look at images. If the person you are talking to asked you to analyze an image and you have a path to it, describe what you can infer from the filename, surrounding text, or metadata — or tell the person you are talking to this model can't see images and they may want to switch.",
+        "Continue without trying to look at images. If the person you are talking to asked you to analyze an image and you have a path to it, describe what you can infer from the filename, surrounding text, or metadata, or tell the person you are talking to this model can't see images and they may want to switch.",
     };
   }
 
@@ -200,7 +200,7 @@ export function classifyRecoverableProviderError(
     return {
       kind: 'malformed_request',
       userFacingReason: 'the provider rejected the request as malformed or unsupported',
-      guidance: 'Adjust your approach — try a different tool, simpler input, or skip the step that triggered this.',
+      guidance: 'Adjust your approach: try a different tool, simpler input, or skip the step that triggered this.',
     };
   }
 

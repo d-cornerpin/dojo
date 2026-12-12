@@ -16,7 +16,7 @@ const logger = createLogger('report-post');
 export type PostChoice = { addToExisting: number } | { postSeparately: true };
 
 export const DUPLICATE_ANSWER_HELP = 'The Post button sends either nothing, `{"addToExisting": '
-  + '<issue number>}` or `{"postSeparately": true}` — the answers to “someone already reported '
+  + '<issue number>}` or `{"postSeparately": true}`, the answers to “someone already reported '
   + 'this”.';
 
 /** The owner's answer read off an HTTP body; `undefined` means not asked. Anything unrecognised is 'invalid'

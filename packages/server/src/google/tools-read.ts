@@ -62,7 +62,7 @@ function docTabsToText(tabs: DocTab[] | undefined): string | undefined {
 export const googleReadToolDefinitions: ToolDefinition[] = [
   {
     name: 'gmail_search',
-    description: 'Search Gmail. Default returns one compact line per email (date | sender — subject + 200-char snippet + ID). For To/CC + full snippet on every result, pass verbose=true; for the full body of ONE email, use gmail_read(message_id). When more results exist the reply ends with next_page_token: pass it back as page_token (same query) to get the next page; keep paging until no next_page_token is printed.',
+    description: 'Search Gmail. Default returns one compact line per email (date | sender: subject + 200-char snippet + ID). For To/CC + full snippet on every result, pass verbose=true; for the full body of ONE email, use gmail_read(message_id). When more results exist the reply ends with next_page_token: pass it back as page_token (same query) to get the next page; keep paging until no next_page_token is printed.',
     effects: [],
     input_schema: {
       type: 'object',
@@ -88,7 +88,7 @@ export const googleReadToolDefinitions: ToolDefinition[] = [
       properties: {
         message_id: { type: 'string', description: 'Gmail message ID (from gmail_search results)' },
         offset: { type: 'number', description: 'Body character offset to start from (default 0). Use the value from the previous call\'s pagination trailer.' },
-        limit: { type: 'number', description: 'Body characters to return (default 12000 ≈ 3K tokens). Don\'t exceed 16000 — engine cap will truncate.' },
+        limit: { type: 'number', description: 'Body characters to return (default 12000 ≈ 3K tokens). Don\'t exceed 16000: engine cap will truncate.' },
       },
       required: ['message_id'],
     },
@@ -98,7 +98,7 @@ export const googleReadToolDefinitions: ToolDefinition[] = [
   {
     name: 'gmail_list_attachments',
     description:
-      'List attachments on a Gmail message — name, MIME type, size, and attachment ID for each. Use gmail_read_attachment with one of these IDs to download to local disk.',
+      'List attachments on a Gmail message: name, MIME type, size, and attachment ID for each. Use gmail_read_attachment with one of these IDs to download to local disk.',
     effects: [],
     input_schema: {
       type: 'object',
@@ -134,7 +134,7 @@ export const googleReadToolDefinitions: ToolDefinition[] = [
       properties: {
         days: { type: 'number', description: 'How many days to span (1 = a single day, 7 = a week, default 1).' },
         timezone: { type: 'string', description: 'IANA timezone (e.g. "America/Los_Angeles"). Defaults to the system timezone. When set, the window snaps to local midnight in this timezone.' },
-        start_date: { type: 'string', description: 'Anchor the window to a specific local date in YYYY-MM-DD (interpreted in `timezone`). Use this when the user asks about a specific day like "Wednesday" or "tomorrow" — compute the date, then pass it here. Omit to default to "today" in the given timezone.' },
+        start_date: { type: 'string', description: 'Anchor the window to a specific local date in YYYY-MM-DD (interpreted in `timezone`). Use this when the user asks about a specific day like "Wednesday" or "tomorrow": compute the date, then pass it here. Omit to default to "today" in the given timezone.' },
         calendar_id: { type: 'string', description: 'Ignored on the merged view. To read a single shared calendar by ID, use the provider-specific variant (user_calendar_agenda / calendar_agenda_ms).' },
       },
       required: [],
@@ -192,7 +192,7 @@ export const googleReadToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'drive_read',
-    description: 'Read the content of a Google Drive file (Docs, Sheets, or text files). Returns text content paginated by character — defaults to first ~16K chars (~4K tokens). For long files, use `offset` + `limit` per the pagination trailer.',
+    description: 'Read the content of a Google Drive file (Docs, Sheets, or text files). Returns text content paginated by character: defaults to first ~16K chars (~4K tokens). For long files, use `offset` + `limit` per the pagination trailer.',
     effects: [],
     input_schema: {
       type: 'object',
@@ -230,7 +230,7 @@ export const googleReadToolDefinitions: ToolDefinition[] = [
       type: 'object',
       properties: {
         spreadsheet_id: { type: 'string', description: 'Spreadsheet ID' },
-        range: { type: 'string', description: "Cell range to read (e.g., 'Sheet1!A1:D10', default: 'Sheet1'). Native pagination — narrow this first before falling back to offset/limit." },
+        range: { type: 'string', description: "Cell range to read (e.g., 'Sheet1!A1:D10', default: 'Sheet1'). Native pagination: narrow this first before falling back to offset/limit." },
         offset: { type: 'number', description: 'Character offset within the rendered rows (default 0). Useful for big rendered outputs.' },
         limit: { type: 'number', description: 'Characters to return (default 16000 ≈ 4K tokens).' },
       },
@@ -696,7 +696,7 @@ export async function executeGoogleReadTool(
           : f.mimeType.includes('pdf') ? 'pdf'
           : f.mimeType.startsWith('image/') ? 'image'
           : 'file';
-        return `- ${f.name}${size} [${shortType}] (${f.id}) — ${f.modifiedTime.slice(0, 10)}`;
+        return `- ${f.name}${size} [${shortType}] (${f.id}), ${f.modifiedTime.slice(0, 10)}`;
       });
 
       const header = `Found ${data.files.length} file(s)${acctLabel ? ` in ${acctLabel}` : ''}:\n\n${files.map((item) => outsideSpan(item)).join(verbose ? '\n\n' : '\n')}`;

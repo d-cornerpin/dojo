@@ -333,15 +333,15 @@ export function hasCommitmentHistory(agentId: string): boolean {
 // cached prefix bytes.
 
 export const COMMITMENT_POSITION_NONE =
-  'Commitments: none open. Every commitment on your board is closed, so nothing is owed — '
+  'Commitments: none open. Every commitment on your board is closed, so nothing is owed, '
   + 'whatever an older summary or note still says in the present tense.';
 
 export function commitmentPositionLine(agentId: string): string | null {
   if (!hasCommitmentHistory(agentId)) return null;
   const live = liveCommitments(agentId);
   if (live.length === 0) return COMMITMENT_POSITION_NONE;
-  return `Commitments: ${live.length} open commitment${live.length === 1 ? '' : 's'} — `
-    + 'the complete list is in the OPEN COMMITMENTS snapshot in your context; this tool lists '
+  return `Commitments: ${live.length} open commitment${live.length === 1 ? '' : 's'}. `
+    + 'The complete list is in the OPEN COMMITMENTS snapshot in your context; this tool lists '
     + 'tasks and projects only.';
 }
 

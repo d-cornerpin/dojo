@@ -129,7 +129,7 @@ export interface RecallLanePayload {
 const HEAD = '═══ RELEVANT MEMORY (retrieved by meaning, context only, not live conversation) ═══';
 const TAIL = '═══ END RELEVANT MEMORY ═══';
 const PAIRS_HEAD =
-  'Questions you have ALREADY ANSWERED (engine record, read from the answer stamps — the ' +
+  'Questions you have ALREADY ANSWERED (engine record, read from the answer stamps: the ' +
   'question was asked and you answered it. Do NOT re-run the work: restate what you ' +
   'concluded, or point at the earlier answer):';
 const PAIR_ROW = (askAt: string, ask: string, answerAt: string, answer: string, preReset = false) =>
@@ -140,39 +140,39 @@ const MSG_HEAD =
 const VAULT_HEAD = 'From your long-term vault (retrieved by meaning):';
 /** An obligation-shaped memory with NO matching commitment record: "nothing" is not "still owed". */
 export const UNRESOLVED_OBLIGATION_MARK =
-  '[no live commitment matches this on the work board — verify before repeating as owed]';
+  '[no live commitment matches this on the work board: verify before repeating as owed]';
 
 // The snapshot is CURRENT STATE, so it is its own block outside the END RELEVANT MEMORY frame ("context only").
 // It carries no as-of stamp: serving a turn opens an ask row it counts, so a stamp would change every turn and
 // the block must stay byte-identical until its content changes.
-export const SNAPSHOT_HEAD = '═══ OPEN COMMITMENTS — COMPLETE SNAPSHOT ═══';
+export const SNAPSHOT_HEAD = '═══ OPEN COMMITMENTS: COMPLETE SNAPSHOT ═══';
 export const SNAPSHOT_TAIL = '═══ END OPEN COMMITMENTS ═══';
 
 const SNAPSHOT_SUPERSEDES =
-  'This snapshot supersedes every earlier mention of what you owe — in summaries, in '
+  'This snapshot supersedes every earlier mention of what you owe: in summaries, in '
   + 'recalled memory, and earlier in this conversation.';
 
 export const SNAPSHOT_EMPTY_BODY =
   `${SNAPSHOT_SUPERSEDES} The work board holds NO open commitments for you: every commitment `
   + 'it ever recorded is closed. Nothing is owed. If an earlier line still reads as parked, '
-  + 'pending, outstanding or waiting on someone, that line is history and no longer applies '
-  + '— do not report it as current.';
+  + 'pending, outstanding or waiting on someone, that line is history and no longer applies: '
+  + 'do not report it as current.';
 
 const snapshotOpenBody = (total: number): string =>
   `${SNAPSHOT_SUPERSEDES} The work board holds ${total} open commitment${total === 1 ? '' : 's'} `
   + 'for you, listed below, and that is the whole of what is owed. Anything not listed here is '
-  + 'not owed — do not report it as outstanding, parked, pending or waiting.';
+  + 'not owed: do not report it as outstanding, parked, pending or waiting.';
 
 // States the REST of the board as four counts, never rows (O(1) bytes, so no cap needed).
 // work_update(action="list") lists tracker items only, not asks or commitments, and the sentence says so.
 export const snapshotBoardLine = (b: BoardCounts): string =>
   `Beyond commitments, your work board holds ${b.asks} open ask${b.asks === 1 ? '' : 's'} `
   + `(${b.asksBlocked} blocked) and ${b.tracker} open tracker `
-  + `item${b.tracker === 1 ? '' : 's'} — tasks and projects — of which `
+  + `item${b.tracker === 1 ? '' : 's'} (tasks and projects) of which `
   + `${b.trackerBlocked} ${b.trackerBlocked === 1 ? 'is' : 'are'} blocked. Those two counts are `
   + 'complete: they are the whole board, not a sample, so do not state a different number for '
   + 'what you have open. For the rows themselves call work_update(action="list"), which lists '
-  + 'the tracker items — not the asks, and not the commitments above.';
+  + 'the tracker items, not the asks, and not the commitments above.';
 
 function renderSnapshot(s: { total: number; rows: string[]; board: BoardCounts }): string {
   const head = SNAPSHOT_HEAD;

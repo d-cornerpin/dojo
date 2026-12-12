@@ -61,7 +61,7 @@ export async function finalizeTurnRecord(
       : 'no_reply_intended';
     const outcome = exitReason;
     if (answerRow && !terminalDeliveryId) {
-      logger.warn('v2: the turn recorded an ANSWER with no delivery receipt behind it — the answered edge has only one of its two halves for this turn', {
+      logger.warn('v2: the turn recorded an ANSWER with no delivery receipt behind it: the answered edge has only one of its two halves for this turn', {
         agentId, turnNumber, answerMessageId: answerRow.id, exitReason,
       }, agentId);
     }
@@ -99,7 +99,7 @@ export async function finalizeTurnRecord(
       const askedNothing = triggerWorkId && await inboundAsksNothing(turnCtx) ? triggerWorkId : null;
       settleAsksAtTurnFinalize({ agentId, turnNumber, assembled, askedNothing, ...turnEnd });
     } catch (err) {
-      logger.warn('v2: the turn-finalize ask adjudication FAILED — an owner ask may be left mid-flight', {
+      logger.warn('v2: the turn-finalize ask adjudication FAILED: an owner ask may be left mid-flight', {
         agentId, turnNumber, error: err instanceof Error ? err.message : String(err),
       }, agentId);
     }

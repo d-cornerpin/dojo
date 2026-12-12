@@ -100,11 +100,11 @@ export function getReceiptMode(): ReceiptMode {
     const from = lastAnnouncedMode;
     lastAnnouncedMode = mode;
     if (mode === 'off') {
-      logger.info('context receipts are OFF — no record of what any model is being sent will be written from here on. Nothing is broken; this is the shipped default and the state a tool that borrowed the switch restores it to', {
+      logger.info('context receipts are OFF: no record of what any model is being sent will be written from here on. Nothing is broken; this is the shipped default and the state a tool that borrowed the switch restores it to', {
         from, source,
       });
     } else {
-      logger.info('context receipts are ON — every model call from here on records what the model was sent', {
+      logger.info('context receipts are ON: every model call from here on records what the model was sent', {
         from, mode, source, root: receiptsRoot(),
       });
     }
@@ -262,7 +262,7 @@ function withMeasuredLoopTail(input: ReceiptInput): AllocationReport['grants'] {
       status: 'admitted' as const,
       reason: `${label}, MEASURED at the receipt boundary: ${msgs.length} message(s) ` +
         `(${names.join(', ')}) costing ${tokens} tokens against the ${reserve}-token reserve ` +
-        `lanes.ts declares` + (tokens > reserve ? ' — OVER' : ''),
+        `lanes.ts declares` + (tokens > reserve ? ', OVER' : ''),
     };
   };
   return grants.map((g) => {
@@ -363,13 +363,13 @@ export function writeContextReceipt(input: ReceiptInput): void {
       // WARN, not debug: an ENABLED instrument writing nothing is exactly the silence this
       // must end, and the turn stays untouched: receipts are still fire-and-forget.
       .catch((err) => {
-        logger.warn('context receipts are ON and this receipt COULD NOT BE WRITTEN — the record of what the model was sent is being lost for every call while this persists', {
+        logger.warn('context receipts are ON and this receipt COULD NOT BE WRITTEN: the record of what the model was sent is being lost for every call while this persists', {
           agentId: input.agentId, mode, file, error: err instanceof Error ? err.message : String(err),
         });
       });
   } catch (err) {
     // Receipts must never affect the turn, but they must not fail invisibly either.
-    logger.warn('context receipts are ON and this receipt COULD NOT BE BUILT — the record of what the model was sent is being lost for every call while this persists', {
+    logger.warn('context receipts are ON and this receipt COULD NOT BE BUILT: the record of what the model was sent is being lost for every call while this persists', {
       agentId: input.agentId, error: err instanceof Error ? err.message : String(err),
     });
   }

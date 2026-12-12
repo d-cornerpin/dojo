@@ -59,7 +59,7 @@ export function authorizeTechniqueMutation(agentId: string, classification: stri
   const trainerName = getTrainerAgentName();
   return (
     `Refused: ${verb} is reserved for the trainer agent (${trainerName}). ` +
-    `Techniques are owned by ${trainerName} so that support files, dependency manifests, and file-reference integrity all stay in one place — when techniques get shared, that ownership is what makes the package portable. ` +
+    `Techniques are owned by ${trainerName} so that support files, dependency manifests, and file-reference integrity all stay in one place: when techniques get shared, that ownership is what makes the package portable. ` +
     `Send a message to ${trainerName} describing what you want built (include any custom scripts/files in the message body or via shared-files), and they'll make the change on your behalf (create, edit or delete).`
   );
 }
@@ -173,7 +173,7 @@ export function executeListTechniques(agentId: string, classification: string, a
     const tags = t.tags.length > 0 ? ` [${t.tags.join(', ')}]` : '';
     const state = t.state !== 'published' ? ` (${t.state})` : '';
     if (verbose) {
-      return `- ${t.name} (${t.id}): ${t.description ?? 'No description'}${tags}${state} — used ${t.usageCount} time(s)`;
+      return `- ${t.name} (${t.id}): ${t.description ?? 'No description'}${tags}${state}, used ${t.usageCount} time(s)`;
     }
     // Compact: name, id, tags and non-default state; description and usage count only matter when choosing
     // between options (verbose=true or use_technique gives the full thing).
@@ -321,10 +321,10 @@ export function executeTechniqueSetPlaceholder(agentId: string, classification: 
   logger.info('Placeholder applied', { techniqueId: technique.id, label, replacements, remaining: remaining.length }, agentId);
 
   if (replacements === 0) {
-    return `Placeholder "${label}" was already filled in (no remaining markers in the files). Remaining placeholders: ${remaining.length === 0 ? 'none — ready to finalize.' : remaining.join(', ')}.`;
+    return `Placeholder "${label}" was already filled in (no remaining markers in the files). Remaining placeholders: ${remaining.length === 0 ? 'none, ready to finalize.' : remaining.join(', ')}.`;
   }
   if (remaining.length === 0) {
-    return `Placeholder "${label}" set across ${replacements} location(s). All placeholders are now filled — call technique_finalize to publish this technique as a draft.`;
+    return `Placeholder "${label}" set across ${replacements} location(s). All placeholders are now filled: call technique_finalize to publish this technique as a draft.`;
   }
   return `Placeholder "${label}" set across ${replacements} location(s). Remaining placeholders: ${remaining.join(', ')}.`;
 }
@@ -464,7 +464,7 @@ function formatOutline(technique: { name: string; directoryPath: string; descrip
   }
   parts.push('');
   if (supporting.length > 0) {
-    parts.push(`Supporting files (${supporting.length}) — call technique_read action="read_file" file="<path>":`);
+    parts.push(`Supporting files (${supporting.length}), call technique_read action="read_file" file="<path>":`);
     for (const f of supporting) {
       parts.push(`  - ${f.path} (${f.size.toLocaleString()} bytes)`);
     }
@@ -499,10 +499,10 @@ function formatSection(technique: { name: string; instructions: string | null },
         `Error: section "${sectionName}" not found in "${technique.name}".\n` +
         `Available sections: ${available}.\n\n` +
         `Try one of:\n` +
-        `  • technique_read(name="${technique.name}", action="search", query="${sectionName.toLowerCase()}") — greps TECHNIQUE.md + supporting files for that term\n` +
+        `  • technique_read(name="${technique.name}", action="search", query="${sectionName.toLowerCase()}"): greps TECHNIQUE.md + supporting files for that term\n` +
         `  • technique_read(name="${technique.name}", action="section", section_name="<one of the available titles above>")\n` +
-        `  • technique_read(name="${technique.name}", action="outline") — full structure if the list above isn't enough\n\n` +
-        `Do NOT fall back to memory or exec the technique directory — the on-disk file is the source of truth and the actions above will reach it.`
+        `  • technique_read(name="${technique.name}", action="outline"): full structure if the list above isn't enough\n\n` +
+        `Do NOT fall back to memory or exec the technique directory: the on-disk file is the source of truth and the actions above will reach it.`
       );
     }
     startLine = match.startLine;
@@ -522,7 +522,7 @@ function formatSection(technique: { name: string; instructions: string | null },
   const slice = lines.slice(startLine - 1, endLine).join('\n');
   if (slice.length > SECTION_SOFT_CAP) {
     const midpoint = startLine + Math.floor((endLine - startLine) / 2);
-    return `Error: Section ${label} is ${slice.length.toLocaleString()} chars — too large for a single read (cap: ${SECTION_SOFT_CAP.toLocaleString()}). Page through with explicit line ranges, e.g. lines="${startLine}-${midpoint}" then lines="${midpoint + 1}-${endLine}". Or narrow with action="search" query="<term>".`;
+    return `Error: Section ${label} is ${slice.length.toLocaleString()} chars, too large for a single read (cap: ${SECTION_SOFT_CAP.toLocaleString()}). Page through with explicit line ranges, e.g. lines="${startLine}-${midpoint}" then lines="${midpoint + 1}-${endLine}". Or narrow with action="search" query="<term>".`;
   }
   const numbered = lines.slice(startLine - 1, endLine)
     .map((ln, idx) => `${String(startLine + idx).padStart(5, ' ')}  ${ln}`)
@@ -592,7 +592,7 @@ function formatSearch(technique: { name: string; directoryPath: string; instruct
   }
 
   const parts: string[] = [];
-  parts.push(`=== Search "${query}" in ${technique.name} — ${hits.length} hit${hits.length === 1 ? '' : 's'}${hits.length >= SEARCH_MAX_HITS ? ' (capped — narrow your query for more)' : ''} ===`);
+  parts.push(`=== Search "${query}" in ${technique.name}: ${hits.length} hit${hits.length === 1 ? '' : 's'}${hits.length >= SEARCH_MAX_HITS ? ' (capped: narrow your query for more)' : ''} ===`);
   for (const h of hits) {
     parts.push('');
     parts.push(`[${h.file}:L${h.lineNumber}]`);
@@ -648,7 +648,7 @@ function formatReadFile(technique: { name: string; directoryPath: string }, args
   const slice = lines.slice(startLine - 1, endLine).join('\n');
   if (slice.length > READ_FILE_SOFT_CAP) {
     const midpoint = startLine + Math.floor((endLine - startLine) / 2);
-    return `Error: ${normalized} L${startLine}-${endLine} is ${slice.length.toLocaleString()} chars — too large for a single read (cap: ${READ_FILE_SOFT_CAP.toLocaleString()}). Page through, e.g. lines="${startLine}-${midpoint}" then lines="${midpoint + 1}-${endLine}".`;
+    return `Error: ${normalized} L${startLine}-${endLine} is ${slice.length.toLocaleString()} chars, too large for a single read (cap: ${READ_FILE_SOFT_CAP.toLocaleString()}). Page through, e.g. lines="${startLine}-${midpoint}" then lines="${midpoint + 1}-${endLine}".`;
   }
   const numbered = lines.slice(startLine - 1, endLine)
     .map((ln, idx) => `${String(startLine + idx).padStart(5, ' ')}  ${ln}`)

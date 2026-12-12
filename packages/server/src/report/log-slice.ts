@@ -16,7 +16,7 @@ export function withoutOwnPayload(e: LogRow): LogRow {
   if (dropped.length === 0) return e;
   const meta: Record<string, unknown> = { ...e.meta };
   for (const f of dropped) delete meta[f];
-  meta.omitted = `${dropped.join(', ')} — this tool's own payload. A report refers to an earlier `
+  meta.omitted = `${dropped.join(', ')}: this tool's own payload. A report refers to an earlier `
     + 'report by its id and never re-swallows its text.';
   return { ...e, meta };
 }

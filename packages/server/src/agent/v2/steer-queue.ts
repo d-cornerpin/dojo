@@ -52,7 +52,7 @@ export const STEER_PRECEDENCE: readonly SteerFloorSpec[] = [
   // These two hold the reply once and state the fact; written again, the reply goes out.
   { id: 'redundant-closeout',    priority: 73, why: 'a short final line after this turn already delivered its answer' },
   { id: 'near-duplicate-reply',  priority: 74, why: 'a final reply matching one already sent' },
-  { id: 'hoarding-advisory',     priority: 90, why: 'advice only — it never blocks and says so' },
+  { id: 'hoarding-advisory',     priority: 90, why: 'advice only: it never blocks and says so' },
 ];
 
 const BY_ID = new Map<SteerFloorId, SteerFloorSpec>(STEER_PRECEDENCE.map((f) => [f.id, f]));

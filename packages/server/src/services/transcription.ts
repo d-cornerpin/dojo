@@ -118,7 +118,7 @@ async function dialAudioUrl(slot: AgentCallSlot, url: string): Promise<{ buffer:
       deadline.done();
       if (slot.cutByStop()) return { error: STOPPED_BY_USER, stopped: true };
       if (stalled) {
-        return { error: `The audio stopped arriving inside its ${Math.round((granted ?? 0) / 1000)}s transfer window — the download stalled rather than the file being rejected.` };
+        return { error: `The audio stopped arriving inside its ${Math.round((granted ?? 0) / 1000)}s transfer window: the download stalled rather than the file being rejected.` };
       }
       throw err;
     }
@@ -326,7 +326,7 @@ export async function transcribeAudio(req: TranscribeAudioRequest): Promise<Tran
       ok: false,
       code: 'NO_MODEL_CONFIGURED',
       error:
-        'No transcription model is configured. Go to Settings → Models → Transcription Model and pick either a local engine (Whisper / Moonshine) or a cloud model. Tell the person you are talking to transcription is unavailable until this is configured — do not retry.',
+        'No transcription model is configured. Go to Settings → Models → Transcription Model and pick either a local engine (Whisper / Moonshine) or a cloud model. Tell the person you are talking to transcription is unavailable until this is configured: do not retry.',
     };
   }
 

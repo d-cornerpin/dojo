@@ -147,7 +147,7 @@ export const toolDefinitions: ToolDefinition[] = [
         argv: {
           type: 'array',
           items: { type: 'string' },
-          description: 'The program and its arguments, one per element. E.g. ["git","status","--short"]. NOT a shell command line — do not put a whole command in one string, and do not use pipes or redirection here.',
+          description: 'The program and its arguments, one per element. E.g. ["git","status","--short"]. NOT a shell command line: do not put a whole command in one string, and do not use pipes or redirection here.',
         },
         cwd: {
           type: 'string',
@@ -325,7 +325,7 @@ export const toolDefinitions: ToolDefinition[] = [
       patches: {
         requiredNotEnforced:
           'the handler rejects a missing/empty patches list with a SHAPE message the generic one would lose ' +
-          '("patches must be a non-empty array of { search, replace } objects.") — see the file_patch case in executeToolInner',
+          '("patches must be a non-empty array of { search, replace } objects."): see the file_patch case in executeToolInner',
       },
     },
     maxResultTokens: 2000,
@@ -572,7 +572,7 @@ export const toolDefinitions: ToolDefinition[] = [
       prompt: {
         requiredNotEnforced:
           'the handler refuses a missing prompt with the message that TEACHES the parameter (an example call plus the ' +
-          'reason — a prompt keeps the result ~1-2K tokens instead of dumping a 50K page); the generic message would drop it',
+          'reason: a prompt keeps the result ~1-2K tokens instead of dumping a 50K page); the generic message would drop it',
       },
     },
     concurrency: 'safe',
@@ -686,7 +686,7 @@ export const toolDefinitions: ToolDefinition[] = [
       properties: {
         name: {
           type: 'string',
-          description: 'A regular human first name for the sub-agent — any ordinary given name. Name it like you would name a person. Do NOT use a functional label such as "Cleaner", "File Remover", "Scraper", or "Worker"; pick an ordinary first name even for a throwaway one-shot helper.',
+          description: 'A regular human first name for the sub-agent: any ordinary given name. Name it like you would name a person. Do NOT use a functional label such as "Cleaner", "File Remover", "Scraper", or "Worker"; pick an ordinary first name even for a throwaway one-shot helper.',
         },
         system_prompt: {
           type: 'string',
@@ -722,7 +722,7 @@ export const toolDefinitions: ToolDefinition[] = [
           properties: {
             tools: { type: 'object', description: 'Tool access by category: {"categories": ["Web", "Gmail", ...]} or {"categories": "*"}, using the labels from your tool index. tools.add (named tools appended to an allow list) does nothing here: a new agent has no allow list (it is unrestricted), and add never narrows or creates one.' },
             integrations: { type: 'object', description: 'Connected services: {"plaud": bool, "credentials": ["service_name", ...] or "*", "google": {"agent": "none"|"read"|"full", "user": same}, "microsoft": same as google}. agent and user are the two connected account slots (the work/personal split).' },
-            channels: { type: 'object', description: 'Reaching humans: {"master": bool, "imessage"/"sms"/"voice"/"email"/"teams": "none"|"owner" (the owner only)|"all" (any approved contact)}. master is "allowed to talk to humans at all" — every per-channel value is inert without it, and ONLY the primary agent may set it.' },
+            channels: { type: 'object', description: 'Reaching humans: {"master": bool, "imessage"/"sms"/"voice"/"email"/"teams": "none"|"owner" (the owner only)|"all" (any approved contact)}. master is "allowed to talk to humans at all": every per-channel value is inert without it, and ONLY the primary agent may set it.' },
             techniques: { type: 'array', items: { type: 'string' }, description: 'Technique IDs this agent may run, or "*" for every published technique. A technique it does not hold is not advertised in its index, is never auto-injected when its ask matches, and is refused at use_technique. Default: none.' },
             household: { type: 'boolean', description: 'true lets this agent read the household memories (the main agent\'s and the Dreamer\'s); it can never change them. ONLY the primary agent may set it.' },
           },
@@ -863,13 +863,13 @@ export const toolDefinitions: ToolDefinition[] = [
     fields: {
       intent: {
         requiredNotEnforced:
-          'the handler refuses a missing/invalid intent with the full WAKE-INTENT ENUMERATION and what each one means — ' +
+          'the handler refuses a missing/invalid intent with the full WAKE-INTENT ENUMERATION and what each one means: ' +
           'the message exists because a silent FYI default once left wake-needing messages dead on arrival',
       },
       payload: {
         requiredNotEnforced:
           'the handler accepts `message` as an ALIAS for `payload` (args.payload ?? args.message), which the schema ' +
-          'cannot express — enforcing `payload` here would REFUSE a call that works today',
+          'cannot express: enforcing `payload` here would REFUSE a call that works today',
       },
     },
   },
@@ -899,13 +899,13 @@ export const toolDefinitions: ToolDefinition[] = [
     fields: {
       intent: {
         requiredNotEnforced:
-          'same as send_to_agent — the handler refuses a missing/invalid intent with the enumeration and the ' +
+          'same as send_to_agent: the handler refuses a missing/invalid intent with the enumeration and the ' +
           'wake-everyone warning that the generic message would lose',
       },
       message: {
         requiredNotEnforced:
           'the handler reads args.payload ?? args.message, so a broadcast passing `payload` (the send_to_agent spelling) ' +
-          'works today; enforcing `message` here would REFUSE it — an ALIAS the schema cannot express',
+          'works today; enforcing `message` here would REFUSE it: an ALIAS the schema cannot express',
       },
     },
   },
@@ -1229,7 +1229,7 @@ export const toolDefinitions: ToolDefinition[] = [
     fields: {
       evidence: {
         requiredNotEnforced:
-          'the EVIDENCE GATE is stricter than "present and non-empty" — it filters the array to non-blank strings and ' +
+          'the EVIDENCE GATE is stricter than "present and non-empty": it filters the array to non-blank strings and ' +
           'refuses with worked examples, so a healer can never propose a fix backed by nothing (see migration 055)',
       },
     },
@@ -1315,7 +1315,7 @@ export const toolDefinitions: ToolDefinition[] = [
     // `url` is a field of this tool's RESULT ("the `url` field is what to
     // share"), the opposite direction from an input parameter.
     advertisedNotDeclared: {
-      url: "a field of this tool's RESULT, not an input — the description tells the agent which returned value to share",
+      url: "a field of this tool's RESULT, not an input: the description tells the agent which returned value to share",
     },
     input_schema: {
       type: 'object',
@@ -1345,14 +1345,14 @@ export const toolDefinitions: ToolDefinition[] = [
   // ── Session Management ──
   {
     name: 'reset_session',
-    description: 'Wipe a sub-agent\'s (or your own) conversation context and start fresh. This is THE tool for clearing an agent\'s memory when it\'s stuck in a loop, confused, or when the user explicitly asks for a clean slate. Archives the existing conversation to the vault first so nothing is lost.\n\n**T82c: compaction comes first for a declared-patience exhaustion (the model could not be served fast enough for a request).** For that injury class this refuses until compact-and-redial has already failed on 2 distinct turns for the target agent — wake it again with send_to_agent(intent="QUESTION") first and let the engine\'s own forced-compaction-then-redial run before reaching for this. This guard applies no matter whose agent_id you pass, including your own — resetting yourself is not exempt. It becomes available early if you pass `reason="corruption"` (you have diagnosed corrupted context) or `owner_requested=true` (the owner explicitly asked) — both are audit-logged. Every other injury class is unaffected.',
+    description: 'Wipe a sub-agent\'s (or your own) conversation context and start fresh. This is THE tool for clearing an agent\'s memory when it\'s stuck in a loop, confused, or when the user explicitly asks for a clean slate. Archives the existing conversation to the vault first so nothing is lost.\n\n**T82c: compaction comes first for a declared-patience exhaustion (the model could not be served fast enough for a request).** For that injury class this refuses until compact-and-redial has already failed on 2 distinct turns for the target agent: wake it again with send_to_agent(intent="QUESTION") first and let the engine\'s own forced-compaction-then-redial run before reaching for this. This guard applies no matter whose agent_id you pass, including your own: resetting yourself is not exempt. It becomes available early if you pass `reason="corruption"` (you have diagnosed corrupted context) or `owner_requested=true` (the owner explicitly asked): both are audit-logged. Every other injury class is unaffected.',
     effects: [],
     input_schema: {
       type: 'object',
       properties: {
         agent_id: { type: 'string', description: 'REQUIRED. The agent ID or name of the agent to reset. Pass a sub-agent\'s ID/name to reset them, or pass your own ID to reset yourself.' },
-        reason: { type: 'string', description: 'T82c: pass "corruption" when you have diagnosed corrupted context on the target — bypasses the compaction-first guard for a declared-patience injury. Audit-logged. Omit for every other reset.' },
-        owner_requested: { type: 'boolean', description: 'T82c: set true ONLY when relaying an explicit owner instruction to reset this agent right now — bypasses the compaction-first guard for a declared-patience injury. Audit-logged. Do not set this speculatively.' },
+        reason: { type: 'string', description: 'T82c: pass "corruption" when you have diagnosed corrupted context on the target: bypasses the compaction-first guard for a declared-patience injury. Audit-logged. Omit for every other reset.' },
+        owner_requested: { type: 'boolean', description: 'T82c: set true ONLY when relaying an explicit owner instruction to reset this agent right now: bypasses the compaction-first guard for a declared-patience injury. Audit-logged. Do not set this speculatively.' },
       },
       required: ['agent_id'],
     },
@@ -1372,7 +1372,7 @@ export const toolDefinitions: ToolDefinition[] = [
         tools: { type: 'object', description: 'Tool-access policy to MERGE: { allow?: string[], deny?: string[] } of tool names.' },
         grants: {
           type: 'object',
-          description: 'Access to MERGE, same shape as spawn_agent\'s grants. Only the sections you name change; everything else the agent holds is left alone, EXCEPT that tools.allow, if you send it, REPLACES the whole list. To give an agent more named tools without touching what it has, send tools.add (a list of names): it appends and never drops one. Call get_agent_profile first to see what it has now. YOU CAN ONLY GRANT WHAT YOU HOLD — anything beyond your own access is refused, named, and audited.',
+          description: 'Access to MERGE, same shape as spawn_agent\'s grants. Only the sections you name change; everything else the agent holds is left alone, EXCEPT that tools.allow, if you send it, REPLACES the whole list. To give an agent more named tools without touching what it has, send tools.add (a list of names): it appends and never drops one. Call get_agent_profile first to see what it has now. YOU CAN ONLY GRANT WHAT YOU HOLD: anything beyond your own access is refused, named, and audited.',
           properties: {
             tools: { type: 'object', description: 'Tool access by category: {"categories": ["Web", ...]} or {"categories": "*"}. {"add": ["tool_name", ...]} appends named tools to its allow list (nothing dropped); {"allow": [...]} replaces that list.' },
             integrations: { type: 'object', description: 'Connected services: {"plaud": bool, "credentials": [...] or "*", "google"/"microsoft": {"agent": "none"|"read"|"full", "user": same}}.' },
@@ -2140,7 +2140,7 @@ export const toolDefinitions: ToolDefinition[] = [
     description: 'Read a technique with surgical precision instead of slurping the whole thing. Five actions: (1) outline [default], returns headings, line ranges, char counts, and supporting files; never truncates; ALWAYS your first call when consulting a technique. (2) section, read one section by section_name="<title>" (case-insensitive substring match) or lines="start-end"; oversize sections require explicit line ranges. (3) search, query="<term>" greps TECHNIQUE.md AND all supporting files, returns matches with file + line number + surrounding context; best path through a huge technique. (4) list_files, list the technique\'s supporting files. (5) read_file, read one supporting file by file="<path>", optional lines="start-end".\n\nWhen you read a technique, apply what it says rather than falling back to cached memory (agents used to read techniques and then ignore them). Pattern: technique_read (one or more times to load what you need), then do the work.',
     effects: [{ kind: 'fs_read', from: 'args.name', via: 'technique_dir', scope: { at: 'argTree' } }],
     nonEffects: {
-      file: 'a RELATIVE path INSIDE the technique directory — the handler refuses an absolute path or a traversal at the site before it opens anything. Resolved as a path of its own it would name a file relative to the server working directory, which this tool never touches; the real read is covered by the technique-tree effect above',
+      file: 'a RELATIVE path INSIDE the technique directory: the handler refuses an absolute path or a traversal at the site before it opens anything. Resolved as a path of its own it would name a file relative to the server working directory, which this tool never touches; the real read is covered by the technique-tree effect above',
     },
     input_schema: {
       type: 'object',
@@ -2226,7 +2226,7 @@ export const toolDefinitions: ToolDefinition[] = [
       change_summary: {
         requiredNotEnforced:
           'executeUpdateTechnique DEFAULTS it (`args.change_summary as string || "Updated by agent"`), so an update ' +
-          'without one succeeds today — enforcing it here would be a new refusal that removes a working call',
+          'without one succeeds today: enforcing it here would be a new refusal that removes a working call',
       },
     },
   },
@@ -2316,7 +2316,7 @@ export const toolDefinitions: ToolDefinition[] = [
     description: 'Save an important piece of knowledge to the dojo\'s long-term memory vault. Saved immediately. Only you recall it, unless you are the main agent or the Dreamer: then both of them, the project manager, the Healer, the Trainer and any helper granted household memory recall it.\n\n**NEVER store credentials, API keys, tokens, passwords, secrets, or any other authentication material in the vault.** Those go in `credential_add`, they live in a separate encrypted store that never decays, never appears in vault_search or Dreamer summaries, and is read on-demand at API-call time via `credential_get`. The engine will refuse vault entries that look like credentials.\n\nWHEN THE USER EXPLICITLY ASKS YOU TO REMEMBER SOMETHING, phrases like "remember that…", "I want you to remember…", "always do X", "never do Y", "from now on, …", "make sure you always…", call this tool with `verbatim: true` and `pin: true`. Pass the user\'s instruction word-for-word in `content`. Do NOT paraphrase or compress; the user\'s exact wording is the point.\n\nFor everything else (facts you observed, decisions made, preferences inferred), write a tight summary and let the DOJO handle filler-stripping.\n\nExample (user-explicit): vault_remember({ content: "Always confirm with the user before pushing to main.", type: "preference", verbatim: true, pin: true }).\nExample (observed): vault_remember({ content: "Tunnel: Cloudflare named.", type: "fact" }).\n\nWhen a fact came from a URL, a file, or a document, pass its location in source_ref (and source_page / source_section when you know them) so you can cite it and re-open the original later. Example (with source): vault_remember({ content: "Cardiologist cleared patient for surgery.", type: "fact", source_ref: "doctor-report-2026.pdf", source_page: 3 }).',
     effects: [],
     nonEffects: {
-      'source_ref': 'RULING (T1): a polymorphic locator — a URL or a file/document reference — STORED as provenance on the vault entry, never dereferenced by the platform. Declares no effect today; a future reader that fetches it declares the effect here',
+      'source_ref': 'RULING (T1): a polymorphic locator (a URL or a file/document reference), STORED as provenance on the vault entry, never dereferenced by the platform. Declares no effect today; a future reader that fetches it declares the effect here',
     },
     input_schema: {
       type: 'object',
@@ -2338,7 +2338,7 @@ export const toolDefinitions: ToolDefinition[] = [
       type: {
         requiredNotEnforced:
           'executeVaultRemember refuses a missing type by NAMING the seven valid kinds (fact, preference, decision, ' +
-          'procedure, relationship, event, note) — the generic message would send the model guessing',
+          'procedure, relationship, event, note): the generic message would send the model guessing',
       },
     },
   },
@@ -2407,7 +2407,7 @@ export const toolDefinitions: ToolDefinition[] = [
       reason: {
         requiredNotEnforced:
           'executeVaultForget refuses a missing reason with what the reason is FOR ("explain why this is no longer ' +
-          'accurate") — the audit value of the field is in that sentence',
+          'accurate"): the audit value of the field is in that sentence',
       },
     },
   },
@@ -2755,7 +2755,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'dojo_report',
-    description: 'THE USER WANTS THE PEOPLE WHO BUILD THE DOJO TO KNOW ABOUT A PROBLEM WITH THE DOJO ITSELF — that is what this tool is for, and it is the only tool that does it. You gather the evidence, you write the problem up in your own words, and it lands on the user\'s dashboard as an issue they can post to the Dojo\'s public issue tracker. Every agent holds it by default.\n\nREACH FOR IT WHEN THE USER\'S WORDS POINT AT TELLING THE MAKERS. People say that a hundred different ways, so what follows is EXAMPLES, NOT A PATTERN TO MATCH: "that wasn\'t right, why did that happen, let\'s get this fixed in the Dojo" · "can we let DOJO know about this?" · "can we get that fixed?" · "report this problem" · "tell the Dojo devs" · "can we report this" · "submit a bug" · "let them know this is broken" · "file an issue" · "this is a platform problem". The list does not end there and is not meant to: if the SENSE of what they said is that the people who build this platform should know about this, this is the tool. Do not wait for a particular phrase, and do not require the word "bug".\n\nTHIS IS ABOUT THE PLATFORM, NOT ABOUT YOUR SITUATION. In scope: the engine, the tools, the dashboard, how a turn went, your own machinery misbehaving. THE WRONG BRANCHES, every one of which burns the turn: investigating your own grants or permissions; asking whether you need a permission for this; delegating to another agent or asking a peer for help; retrying the thing that just failed; fixing the user\'s immediate situation instead of reporting it. When the user\'s words point at REPORTING, none of those is the answer and this tool is — you already hold it, so there is nothing to request and nobody to ask.\n\nIF YOU ARE NOT SURE THAT IS WHAT THEY MEANT, ASK — ONE SHORT LINE, THEN ACT: "Do you want me to file this as a problem report to the Dojo\'s developers?" Asking costs one sentence. Guessing silently costs the whole turn, in either direction: a problem that never gets reported, or a write-up nobody asked for. Ask once, take the answer, act on it — and do not ask at all when their words already say it plainly.\n\nThree calls: `gather` gives you the evidence for a bounded recent window (at most 20 turns / 120 minutes); `draft` takes your write-up; `submit` shows it to the user for approval.\n\nYOU CANNOT SEND ANYTHING. `submit` puts a preview card in front of the user with your exact text; only the user pressing Post on that card can publish it, and only they can edit it. Say so when you tell them you have filed it.\n\nWHAT YOUR BRIEF MAY CONTAIN: your own abstracted description of the failure. WHAT IT MAY NOT CONTAIN, because this becomes a PUBLIC page: quotes from the conversation, anything the user wrote, anyone\'s name or address, file contents, file paths, or credentials. Describe the SHAPE ("a tool call was refused by a permission gate the engine had just told me to use"), never the content. A separate machine-built attachment carries the timings, token counts and tool names — you do not write it and cannot add to it.\n\nPick `lane` from the fixed list: tool-error (a tool refused or broke), wrong-answer (the platform answered, incorrectly), silence (nothing came back), permission (a gate refused something it should have allowed), other.',
+    description: 'THE USER WANTS THE PEOPLE WHO BUILD THE DOJO TO KNOW ABOUT A PROBLEM WITH THE DOJO ITSELF: that is what this tool is for, and it is the only tool that does it. You gather the evidence, you write the problem up in your own words, and it lands on the user\'s dashboard as an issue they can post to the Dojo\'s public issue tracker. Every agent holds it by default.\n\nREACH FOR IT WHEN THE USER\'S WORDS POINT AT TELLING THE MAKERS. People say that a hundred different ways, so what follows is EXAMPLES, NOT A PATTERN TO MATCH: "that wasn\'t right, why did that happen, let\'s get this fixed in the Dojo" · "can we let DOJO know about this?" · "can we get that fixed?" · "report this problem" · "tell the Dojo devs" · "can we report this" · "submit a bug" · "let them know this is broken" · "file an issue" · "this is a platform problem". The list does not end there and is not meant to: if the SENSE of what they said is that the people who build this platform should know about this, this is the tool. Do not wait for a particular phrase, and do not require the word "bug".\n\nTHIS IS ABOUT THE PLATFORM, NOT ABOUT YOUR SITUATION. In scope: the engine, the tools, the dashboard, how a turn went, your own machinery misbehaving. THE WRONG BRANCHES, every one of which burns the turn: investigating your own grants or permissions; asking whether you need a permission for this; delegating to another agent or asking a peer for help; retrying the thing that just failed; fixing the user\'s immediate situation instead of reporting it. When the user\'s words point at REPORTING, none of those is the answer and this tool is. You already hold it, so there is nothing to request and nobody to ask.\n\nIF YOU ARE NOT SURE THAT IS WHAT THEY MEANT, ASK, ONE SHORT LINE, THEN ACT: "Do you want me to file this as a problem report to the Dojo\'s developers?" Asking costs one sentence. Guessing silently costs the whole turn, in either direction: a problem that never gets reported, or a write-up nobody asked for. Ask once, take the answer, act on it, and do not ask at all when their words already say it plainly.\n\nThree calls: `gather` gives you the evidence for a bounded recent window (at most 20 turns / 120 minutes); `draft` takes your write-up; `submit` shows it to the user for approval.\n\nYOU CANNOT SEND ANYTHING. `submit` puts a preview card in front of the user with your exact text; only the user pressing Post on that card can publish it, and only they can edit it. Say so when you tell them you have filed it.\n\nWHAT YOUR BRIEF MAY CONTAIN: your own abstracted description of the failure. WHAT IT MAY NOT CONTAIN, because this becomes a PUBLIC page: quotes from the conversation, anything the user wrote, anyone\'s name or address, file contents, file paths, or credentials. Describe the SHAPE ("a tool call was refused by a permission gate the engine had just told me to use"), never the content. A separate machine-built attachment carries the timings, token counts and tool names: you do not write it and cannot add to it.\n\nPick `lane` from the fixed list: tool-error (a tool refused or broke), wrong-answer (the platform answered, incorrectly), silence (nothing came back), permission (a gate refused something it should have allowed), other.',
     effects: [{ kind: 'fs_write', from: 'fixed:the local report bundle under ~/.dojo/reports' }],
     input_schema: {
       type: 'object',

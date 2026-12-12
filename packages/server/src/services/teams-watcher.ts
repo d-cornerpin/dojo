@@ -61,7 +61,7 @@ function recordPollSuccess(): void {
   status.consecutiveFailures = 0;
   status.firstFailureAt = null;
   if (alreadyAlerted || watcherFailingOnRecord('teams')) {
-    logger.info('Teams watcher recovered — sending recovery alert');
+    logger.info('Teams watcher recovered: sending recovery alert');
     alreadyAlerted = maybeAlertOnRecovery({
       name: 'teams', alreadyAlerted, totalNotificationsSinceFailure: notificationsSinceFailureAlert,
     });
@@ -168,7 +168,7 @@ async function fetchChatMembers(chatId: string, accountId: string): Promise<void
 async function pollForNewMessages(): Promise<void> {
   status.totalPolls++;
   if (!isMicrosoftEnabled() || !isMicrosoftConnected()) {
-    recordPollSkip(!isMicrosoftEnabled() ? 'Microsoft integration disabled in Settings' : 'Microsoft not connected — re-auth in Settings');
+    recordPollSkip(!isMicrosoftEnabled() ? 'Microsoft integration disabled in Settings' : 'Microsoft not connected, re-auth in Settings');
     return;
   }
 

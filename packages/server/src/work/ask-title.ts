@@ -54,7 +54,7 @@ export function acceptModelTitle(agentId: string, raw: string | null | undefined
   const violatesFormat = t.length > ASK_TITLE_MAX_CHARS || t.includes('{') || t.includes('}');
   if (violatesFormat) {
     logger.warn('ask title refused: the model\'s answer does not obey the instruction\'s own '
-      + 'format (too long for a 3-8 word title, or structured output rather than prose) — '
+      + 'format (too long for a 3-8 word title, or structured output rather than prose): '
       + 'the ticket keeps its own identifier', { agentId, answeredChars: t.length });
     return null;
   }
@@ -67,7 +67,7 @@ export function acceptModelTitle(agentId: string, raw: string | null | undefined
 
   // Refuse the whole title if the declared-value scrub would change it, never the scrubbed form.
   if (redactHandedCredentials(agentId, t) !== t) {
-    logger.warn('ask title refused: the model copied a declared secret value into it — '
+    logger.warn('ask title refused: the model copied a declared secret value into it: '
       + 'the ticket keeps its own identifier as its title', { agentId });
     return null;
   }
@@ -107,7 +107,7 @@ export function priorOwnerContext(agentId: string, conversationId: string | null
 export function buildTitlePrompt(content: string, priorContext: readonly string[] = []): string {
   if (priorContext.length === 0) return unfenceExternal(stripInboundChannelMarker(content)).slice(0, ASK_TITLE_INPUT_CHARS);
   const block =
-    'Earlier in this conversation, for context only — do NOT title these:\n'
+    'Earlier in this conversation, for context only, do NOT title these:\n'
     + priorContext.map((s) => `- ${s}`).join('\n')
     + '\n\nThe request to title:\n';
   const room = Math.max(0, ASK_TITLE_INPUT_CHARS - block.length);

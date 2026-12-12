@@ -41,7 +41,7 @@ export function formatToolDoc(tool: ToolDefinition): string {
         line += `: ${prop.description}`;
       }
       if (prop.enum) {
-        line += ` — one of: ${prop.enum.join(', ')}`;
+        line += ` (one of: ${prop.enum.join(', ')})`;
       }
       lines.push(line);
     }

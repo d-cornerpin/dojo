@@ -629,7 +629,7 @@ async function downloadAndInstall(o: {
     });
     // Integrity before anything is unpacked; only a rollback arrives here without a manifest.
     const verdict = await verifyArtifactAgainstManifest(zipPath, await fetchArtifactManifest(o.manifestUrl));
-    if (verdict.outcome === 'refused') return { ok: false, message: `REFUSED — ${verdict.reason}. ${kept}`, status: 502 };
+    if (verdict.outcome === 'refused') return { ok: false, message: `REFUSED: ${verdict.reason}. ${kept}`, status: 502 };
 
     // No `-q` and no flat total: `unzip -o` prints a line per file and each re-arms the idle bound, so a
     // slow Mac still unpacking is never failed by a clock; the bounded spawner also keeps the output from

@@ -55,7 +55,7 @@ describe('t196 (A1.1) - a relayed row says it was sent', () => {
   it('a join relay with its delivery receipt: who, channel, instant, the request, and that they have it', () => {
     relayRow('relay-1', 'Heard back from Peer: HERON is fine');
     const label = labelOf('relay-1');
-    expect(label).toMatch(/dashboard conversation with TestUser — sent to TestUser on dashboard at /);
+    expect(label).toMatch(/dashboard conversation with TestUser: sent to TestUser on dashboard at /);
     expect(label).toMatch(/ by the engine as the result of the request of [^"]*: "Ask the peer about HERON"; TestUser has it\]$/);
     expect(label).not.toMatch(/result delivered later/);
   });
@@ -67,7 +67,7 @@ describe('t196 (A1.1) - a relayed row says it was sent', () => {
 
   it('a delivered row with no relay receipt (a media result) keeps the plain wording', () => {
     relayRow('media-1', 'Your image is ready', { delivery: false });
-    expect(labelOf('media-1')).toMatch(/dashboard conversation with TestUser — result delivered later, for the request of /);
+    expect(labelOf('media-1')).toMatch(/dashboard conversation with TestUser: result delivered later, for the request of /);
   });
 
   it('a delivered row whose receipt belongs to another tool is not a relay either', () => {

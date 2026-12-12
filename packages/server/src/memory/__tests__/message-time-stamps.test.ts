@@ -89,7 +89,7 @@ describe('renderMessageTimeStamp', () => {
 });
 
 describe('labelContent (t141 — the tail prefix is the row\'s label)', () => {
-  const LABEL = '[Jul 16, 2026, 06:41 PM UTC+00:00 · background wake — not part of any conversation]';
+  const LABEL = '[Jul 16, 2026, 06:41 PM UTC+00:00 · background wake: not part of any conversation]';
   it('prefixes plain-text content with the label', () => {
     expect(labelContent('hey, quick question', LABEL)).toBe(`${LABEL} hey, quick question`);
   });

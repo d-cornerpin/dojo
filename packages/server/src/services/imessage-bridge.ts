@@ -270,7 +270,7 @@ export function fetchImessageAttachments(
         }
         try {
           const content = fs.readFileSync(srcPath, 'utf8');
-          const header = `[Text file: ${displayName} — ${formatBytes(srcSize)}]`;
+          const header = `[Text file: ${displayName}: ${formatBytes(srcSize)}]`;
           const footer = `[end of ${displayName}]`;
           result.inlinedTextBlocks.push(`${header}\n${content}\n${footer}`);
           logger.info('iMessage text file inlined', { displayName, size: srcSize });
@@ -291,7 +291,7 @@ export function fetchImessageAttachments(
         name: displayName,
         mimeType: mimeType || 'application/octet-stream',
         size: srcSize,
-        reason: 'format not yet deliverable to models — metadata only',
+        reason: 'format not yet deliverable to models: metadata only',
       });
       logger.info('iMessage attachment mentioned (not delivered)', {
         displayName, mimeType, size: srcSize,

@@ -106,7 +106,7 @@ function providerExcesses(
     const want = child[kind];
     if (want === undefined) continue;
     if (rank(want) > rank(providerLevelOf(held, kind))) {
-      out.push(`integrations.${which}.${kind}: cannot grant "${want}" — you hold "${providerLevelOf(held, kind)}"`);
+      out.push(`integrations.${which}.${kind}: cannot grant "${want}", you hold "${providerLevelOf(held, kind)}"`);
     }
   }
   for (const [accountId, want] of Object.entries(child.accounts ?? {})) {
@@ -115,7 +115,7 @@ function providerExcesses(
       ? held.accounts[accountId]
       : (rank(held.agent) >= rank(held.user) ? held.agent : held.user);
     if (rank(want) > rank(heldForAccount)) {
-      out.push(`integrations.${which}.accounts.${accountId}: cannot grant "${want}" — you hold "${heldForAccount}"`);
+      out.push(`integrations.${which}.accounts.${accountId}: cannot grant "${want}", you hold "${heldForAccount}"`);
     }
   }
 }
@@ -135,24 +135,24 @@ export function grantExcesses(
     const { ok, extra } = nameSubset(patch.tools.categories, holder.tools.categories);
     if (!ok) {
       out.push(extra[0] === '*'
-        ? 'tools.categories: cannot grant every category — your own grant names a bounded list'
-        : `tools.categories: cannot grant ${extra.map((c) => `"${c}"`).join(', ')} — you do not hold ${extra.length > 1 ? 'them' : 'it'}`);
+        ? 'tools.categories: cannot grant every category, your own grant names a bounded list'
+        : `tools.categories: cannot grant ${extra.map((c) => `"${c}"`).join(', ')}, you do not hold ${extra.length > 1 ? 'them' : 'it'}`);
     }
   }
   for (const f of ['allow', 'add'] as const) {   // `add` is judged exactly as `allow` is
     const wanted = patch.tools?.[f];
     if (wanted === undefined || holder.tools.allow.length === 0) continue;
     const { extra } = nameSubset(wanted, holder.tools.allow);
-    if (f === 'allow' && wanted.length === 0) out.push('tools.allow: cannot grant an unrestricted tool list — your own surface is restricted to a named set');
-    else if (extra.length > 0) out.push(`tools.${f}: cannot grant ${extra.map((t) => `"${t}"`).join(', ')} — ${extra.length > 1 ? 'they are' : 'it is'} outside your own tool list`);
+    if (f === 'allow' && wanted.length === 0) out.push('tools.allow: cannot grant an unrestricted tool list, your own surface is restricted to a named set');
+    else if (extra.length > 0) out.push(`tools.${f}: cannot grant ${extra.map((t) => `"${t}"`).join(', ')}, ${extra.length > 1 ? 'they are' : 'it is'} outside your own tool list`);
   }
 
   if (patch.integrations?.plaud === true && !holder.integrations.plaud) {
-    out.push('integrations.plaud: cannot grant Plaud — you do not hold it');
+    out.push('integrations.plaud: cannot grant Plaud, you do not hold it');
   }
   // One switch, so the plaud rule: withholding is always allowed, granting what you lack is not.
   if (patch.integrations?.credentials === true && !holder.integrations.credentials) {
-    out.push('integrations.credentials: cannot grant access to stored credentials — you do not hold it');
+    out.push('integrations.credentials: cannot grant access to stored credentials, you do not hold it');
   }
   providerExcesses('google', patch.integrations?.google, holder.integrations.google, out);
   providerExcesses('microsoft', patch.integrations?.microsoft, holder.integrations.microsoft, out);
@@ -168,7 +168,7 @@ export function grantExcesses(
     // EFFECTIVE tier: channelTierOf applies the master switch, so a master-off granter holds nothing.
     const heldTier = channelTierOf(holder, channel);
     if (tierRank(want) > tierRank(heldTier)) {
-      out.push(`channels.${channel}: cannot grant "${want}" — you hold "${heldTier}" on that channel`);
+      out.push(`channels.${channel}: cannot grant "${want}", you hold "${heldTier}" on that channel`);
     }
   }
 
@@ -176,8 +176,8 @@ export function grantExcesses(
     const { ok, extra } = nameSubset(patch.techniques, techniqueGrantOf(holder));
     if (!ok) {
       out.push(extra[0] === '*'
-        ? 'techniques: cannot grant every technique — your own grant names a bounded list'
-        : `techniques: cannot grant ${extra.map((t) => `"${t}"`).join(', ')} — ${extra.length > 1 ? 'they are' : 'it is'} not in your technique grant`);
+        ? 'techniques: cannot grant every technique, your own grant names a bounded list'
+        : `techniques: cannot grant ${extra.map((t) => `"${t}"`).join(', ')}, ${extra.length > 1 ? 'they are' : 'it is'} not in your technique grant`);
     }
   }
 
@@ -272,7 +272,7 @@ export class GrantRefusedError extends Error {
 }
 
 const refusal = (excesses: string[]): string =>
-  `An agent can only grant access it holds itself — ${excesses.join('; ')}.`;
+  `An agent can only grant access it holds itself: ${excesses.join('; ')}.`;
 
 // THE SPAWN DOOR. No grants named: the most restrictive default, clamped to the
 // granter. Grants named: validated, bounded by no-escalation, merged OVER that
@@ -292,7 +292,7 @@ export function resolveSpawnGrants(
   let resolved = base;
   if (requested !== undefined && requested !== null) {
     const validated = validateGrants(requested);
-    if (!validated.ok) return { ok: false, reason: `invalid grants — ${validated.reason}` };
+    if (!validated.ok) return { ok: false, reason: `invalid grants: ${validated.reason}` };
     const excesses = granter ? grantExcesses(validated.patch, granter, granterIsPrimary) : [];
     if (excesses.length > 0) return { ok: false, reason: refusal(excesses) };
     resolved = mergeGrants(base, validated.patch);
@@ -316,7 +316,7 @@ export function resolveUpdateGrants(
   granterIsPrimary: boolean,
 ): GrantsResolution {
   const validated = validateGrants(requested);
-  if (!validated.ok) return { ok: false, reason: `invalid grants — ${validated.reason}` };
+  if (!validated.ok) return { ok: false, reason: `invalid grants: ${validated.reason}` };
   const excesses = granter ? grantExcesses(validated.patch, granter, granterIsPrimary) : [];
   if (excesses.length > 0) return { ok: false, reason: refusal(excesses) };
   return { ok: true, grants: mergeGrants(current, validated.patch) };

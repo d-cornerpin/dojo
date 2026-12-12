@@ -24,7 +24,7 @@ const names = (list: unknown): boolean => Array.isArray(list) && list.includes(D
 
 export function inspectGrantRefusal(granterId: string, ...allows: unknown[]): string | null {
   if (!allows.some(names) || mayGrantDojoInspect(granterId)) return null;
-  return 'tools.allow: cannot grant dojo_inspect — only the owner or the main agent can grant it.';
+  return 'tools.allow: cannot grant dojo_inspect, only the owner or the main agent can grant it.';
 }
 
 // Null when dropping an ungrantable inherited dojo_inspect empties it: an empty allow list means every tool.

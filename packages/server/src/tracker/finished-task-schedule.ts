@@ -51,7 +51,7 @@ export function armScheduleOnOwnerSave(taskId: string, arm: () => WorkPatchOutco
       if (finished) afterCommit(() => { const t = getTask(taskId); if (t) broadcast({ type: 'tracker:task_updated', data: t }); });
     });
   } catch (err) {
-    if (err instanceof ReopenRefused) return finished ? `the task is finished and could not be reopened to take the new schedule — ${err.message}` : `the schedule could not be saved — ${err.message}`;
+    if (err instanceof ReopenRefused) return finished ? `the task is finished and could not be reopened to take the new schedule: ${err.message}` : `the schedule could not be saved: ${err.message}`;
     logger.error('owner schedule save failed and was rolled back', { taskId, error: err instanceof Error ? err.message : String(err) });
     throw new Error('the new schedule could not be saved, and nothing was changed.');
   }

@@ -230,7 +230,7 @@ function refusalMessage(outcome: MigrationBackupOutcome, dataDir: string): strin
     what,
     '',
     'Why this stops the update: these migrations change your data. Putting the old',
-    'version of the app back does NOT undo them — only this backup can. Running them',
+    'version of the app back does NOT undo them: only this backup can. Running them',
     'with no backup would leave you with no way back, so Dojo has changed nothing.',
     '',
     'What to do:',
@@ -271,7 +271,7 @@ export function ensurePreChainBackup(
   if (!hasHistory) {
     recordOutcome(db, {
       status: 'not-applicable', at, overridden: false, pendingMigrations: pending.length,
-      reason: 'first run — no applied migrations to restore to',
+      reason: 'first run: no applied migrations to restore to',
     });
     return;
   }

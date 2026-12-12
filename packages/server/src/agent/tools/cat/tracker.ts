@@ -413,7 +413,7 @@ const tableOfHandlers: ToolHandlerMap = {
       isError = true;
       return { content, isError };
     }
-    content = `[OK] Recorded: ${(args.description as string).trim()} — id ${coId}. It stays open until you deliver it or drop it.`;
+    content = `[OK] Recorded: ${(args.description as string).trim()} (id ${coId}). It stays open until you deliver it or drop it.`;
     return { content, isError };
   },
 
@@ -493,7 +493,7 @@ const tableOfHandlers: ToolHandlerMap = {
         return { content, isError };
       }
       const withdrawn = callOff(crRow.id, his ? { deciderAgentId: null, via: agentId } : { deciderAgentId: agentId }, `cancelled by the user: ${crNote}`);
-      content = withdrawn.kind === 'decided' ? `[OK] Dropped: ${crRow.title ?? crRow.id} — recorded as cancelled by the user, not answered.` : `Error: could not drop ${crRow.id} (${withdrawn.text}).`;
+      content = withdrawn.kind === 'decided' ? `[OK] Dropped: ${crRow.title ?? crRow.id} (recorded as cancelled by the user, not answered).` : `Error: could not drop ${crRow.id} (${withdrawn.text}).`;
       isError = withdrawn.kind !== 'decided';
       return { content, isError };
     }
@@ -515,7 +515,7 @@ const tableOfHandlers: ToolHandlerMap = {
     if (rr.kind === 'applied') {
       content = `[OK] Closed: ${crRow.title ?? crRow.id}.`;
     } else if (rr.kind === 'refused' && rr.reason === 'done-requires-delivery') {
-      content = `Not closed: nothing was delivered for "${crRow.title ?? crRow.id}" on this turn, so it is still owed. Send it first, then call this again — or use disposition "dropped" if it is no longer owed.`;
+      content = `Not closed: nothing was delivered for "${crRow.title ?? crRow.id}" on this turn, so it is still owed. Send it first, then call this again, or use disposition "dropped" if it is no longer owed.`;
       isError = true;
     } else {
       content = `Error: could not close ${crRow.id} (${rr.kind}).`;

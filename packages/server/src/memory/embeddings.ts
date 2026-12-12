@@ -44,7 +44,7 @@ let backendAbsenceReported = false;
 export function warnEmbeddingBackendAbsentOnce(context: Record<string, unknown>): void {
   if (backendAbsenceReported) return;
   backendAbsenceReported = true;
-  logger.warn('Embedding backend unavailable — embeddings are paused until it answers again', context);
+  logger.warn('Embedding backend unavailable: embeddings are paused until it answers again', context);
 }
 
 // The one place a non-OK embed response becomes an error: a 404, or a body that says so, is "no such model".

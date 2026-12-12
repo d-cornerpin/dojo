@@ -12,7 +12,7 @@ export function requestForAnotherTurn(agentId: string): AwaitingRequest[] {
   const facts = new LabelFacts(agentId);
   return requestsAwaitingTheirOwnTurn(agentId).map((owed) => ({
     messageId: owed.messageId,
-    label: `[this request belongs to ${facts.thread(owed.threadId)}; it is handled on its own turn, right after this one — do not work on it here]`,
+    label: `[this request belongs to ${facts.thread(owed.threadId)}; it is handled on its own turn, right after this one: do not work on it here]`,
   }));
 }
 

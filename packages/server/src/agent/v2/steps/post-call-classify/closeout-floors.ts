@@ -113,7 +113,7 @@ export function runCloseoutFloors(
     state.loopCount > grant.atLoop &&
     persistedContent && persistedContent.trim().length > 0
   ) {
-    logger.info('v2 T31: the owed-interrupt round produced a second user-facing answer to the arrival; holding it as a working note — the arrival is served by its own turn', {
+    logger.info('v2 T31: the owed-interrupt round produced a second user-facing answer to the arrival; holding it as a working note: the arrival is served by its own turn', {
       agentId, turnNumber, loopCount: state.loopCount, grantedAtLoop: grant.atLoop,
       owedCount: grant.messageIds.length,
     }, agentId);

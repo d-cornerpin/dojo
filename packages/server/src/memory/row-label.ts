@@ -109,8 +109,8 @@ export class LabelFacts {
     if (own !== null && (own === '' || own === threadId)) return base;
     // Concatenated, not interpolated: the label census test counts template interpolations.
     // A thread the agent opened by delegating a person's request is that person's work, not "not for you".
-    if (delegatedPiece(this.agentId, threadId)) return base + ' — work you delegated to ' + (this.peers.get(threadId) ?? 'another agent') + ' for the request of the person you are talking with';
-    return base + ' — work for ' + (this.peers.get(threadId) ?? 'another agent')
+    if (delegatedPiece(this.agentId, threadId)) return base + ': work you delegated to ' + (this.peers.get(threadId) ?? 'another agent') + ' for the request of the person you are talking with';
+    return base + ': work for ' + (this.peers.get(threadId) ?? 'another agent')
       + ' in its own conversation, not for the person you are talking with; do not report it to them as theirs';
   }
 
@@ -209,7 +209,7 @@ export function rowSubject(m: LabelledMessage, facts: LabelFacts): string {
     case 'engine_event': return 'engine event (a scheduled task, reminder or system notice)';
     case 'background': {
       const notice = facts.wakeNotice(m.turnNumber);
-      return notice ? `work on ${notice} — not part of any conversation` : 'background wake — not part of any conversation';
+      return notice ? `work on ${notice}: not part of any conversation` : 'background wake: not part of any conversation';
     }
     case 'delivered': {
       const where = (m.conversationId && facts.conversation(m.conversationId)) || 'no conversation recorded';
@@ -218,9 +218,9 @@ export function rowSubject(m: LabelledMessage, facts: LabelFacts): string {
       const receipt = facts.relayReceipt(m.id);
       if (receipt) {
         const who = labelText(readCounterparty(m.conversationId) ?? 'the person who asked', 64);   // concatenated: the label census counts interpolations
-        return where + ' — sent to ' + who + ' on ' + receipt.channel + ' at ' + receipt.at + ' by the engine' + (asked ? ' as the result of the request of ' + asked : '') + '; ' + who + ' has it';
+        return where + ': sent to ' + who + ' on ' + receipt.channel + ' at ' + receipt.at + ' by the engine' + (asked ? ' as the result of the request of ' + asked : '') + '; ' + who + ' has it';
       }
-      return `${where} — result delivered later${asked ? `, for the request of ${asked}` : ''}`;
+      return `${where}: result delivered later${asked ? `, for the request of ${asked}` : ''}`;
     }
     default: return 'subject not recorded';
   }

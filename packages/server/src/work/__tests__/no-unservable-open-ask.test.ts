@@ -245,7 +245,7 @@ describe('the unservable reaper closes the existing population with a named reas
     expect(reasons.some((r) => /session/i.test(r))).toBe(true);
     // The record is never falsified: every reason says "unservable" so the whole set is
     // findable as one class months later.
-    expect(reasons.every((r) => r.startsWith('unservable — '))).toBe(true);
+    expect(reasons.every((r) => r.startsWith('unservable: '))).toBe(true);
   });
 
   it('is idempotent — a second pass finds nothing, because the predicate is structural', () => {

@@ -58,7 +58,7 @@ const NOT_FOUND = 'No such report. It may have been cancelled, or this box may h
 
 function editRefusal(status: ReportStatus): string {
   if (status === 'approved' || status === 'posted') {
-    return 'This report was already approved — the text is frozen. What you read is what was '
+    return 'This report was already approved: the text is frozen. What you read is what was '
       + 'delivered. Nothing to retry.';
   }
   if (status === 'cancelled') return 'This report was cancelled. Nothing more happens to it.';
@@ -103,7 +103,7 @@ reportsRouter.patch('/:id', async (c) => {
     // A lost write race is a save that did not happen, not a broken server: tell the owner to save again.
     return routeFailure(c, logger, err, {
       status: 500, level: 'warn',
-      message: 'That edit did not save — the report was being written by something else at the '
+      message: 'That edit did not save: the report was being written by something else at the '
         + 'same moment. Your text is still here; press Save again.',
     });
   }

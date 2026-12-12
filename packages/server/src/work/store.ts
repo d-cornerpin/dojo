@@ -177,7 +177,7 @@ export function transition(workId: string, input: TransitionInput): WorkOutcome 
     if (!input.evidenceRef) {
       return {
         kind: 'refused', workId, reason: 'engine-needs-evidence',
-        detail: 'transition(by:"engine") requires evidence_ref — an occurrence, delivery or artifact id',
+        detail: 'transition(by:"engine") requires evidence_ref: an occurrence, delivery or artifact id',
       };
     }
     if (!evidenceResolves(input.evidenceRef)) {
@@ -194,7 +194,7 @@ export function transition(workId: string, input: TransitionInput): WorkOutcome 
     if (!deliveryId) {
       return {
         kind: 'refused', workId, reason: 'done-requires-delivery',
-        detail: 'work is done because something was delivered — supply result_delivery_id',
+        detail: 'work is done because something was delivered: supply result_delivery_id',
       };
     }
     if (!deliveryExists(deliveryId)) {
@@ -488,7 +488,7 @@ const UNSERVABLE_REASON: Readonly<Record<string, string>> = {
     'the agent that owes this answer is TERMINATED and the platform refuses to resurrect one '
     + '(C20), so there is nobody left who could ever serve it',
   'below-session-boundary':
-    'this ask predates its own agent\'s session boundary, which is the user\'s own line — the '
+    'this ask predates its own agent\'s session boundary, which is the user\'s own line: the '
     + 'waiting set and the staleness sweep both floor on it, so nothing will ever pick it up',
 };
 
@@ -509,7 +509,7 @@ export function abandonUnservableAsks(agentId?: string): {
     if (why === undefined) continue;   // a class with no reason is not closed by silence
     const res = transition(r.id, {
       to: 'abandoned', by: 'agent', actorId: 'work-reaper',
-      expectedState: r.state, reason: `unservable — ${why}`,
+      expectedState: r.state, reason: `unservable: ${why}`,
     });
     if (res.kind === 'applied') { ids.push(r.id); byClass[r.cls] = (byClass[r.cls] ?? 0) + 1; }
   }
@@ -742,7 +742,7 @@ export function clearPhantomCountdowns(): { cleared: number; ids: string[] } {
       remaining_children: r.remainingChildren,
       reason: 'the countdown claimed ' + r.remainingChildren + ' outstanding child(ren) and '
         + 'there are no child rows at all, so no settlement could ever move it. The state, the '
-        + 'receipt and the close time are untouched — only the number that could never reach '
+        + 'receipt and the close time are untouched: only the number that could never reach '
         + 'zero is cleared.',
     });
     ids.push(r.id);
@@ -1233,7 +1233,7 @@ export function resolveCommitment(
     return {
       kind: 'refused', workId, reason: 'ask-not-a-commitment',
       detail: 'an owner ask is closed by the delivery record that answers it, not by a close '
-        + 'call — the settlement authority does it at the delivery and again at turn end',
+        + 'call: the settlement authority does it at the delivery and again at turn end',
     };
   }
   return transition(workId, {

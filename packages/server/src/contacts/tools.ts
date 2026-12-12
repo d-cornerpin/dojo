@@ -33,7 +33,7 @@ function formatLine(r: ContactRecord): string {
   if (r.preferredName && r.preferredName !== r.displayName) parts.push(`(${r.preferredName})`);
   if (r.company || r.role) {
     const wo = [r.role, r.company].filter(Boolean).join(' @ ');
-    if (wo) parts.push(`— ${wo}`);
+    if (wo) parts.push(`(${wo})`);
   }
   if (r.emails.length > 0) parts.push(`📧 ${r.emails[0]}${r.emails.length > 1 ? ` (+${r.emails.length - 1})` : ''}`);
   if (r.phones.length > 0) parts.push(`📞 ${r.phones[0]}${r.phones.length > 1 ? ` (+${r.phones.length - 1})` : ''}`);

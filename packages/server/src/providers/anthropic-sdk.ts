@@ -112,7 +112,7 @@ export class AgentSdkPatienceExceededError extends Error {
   readonly timeoutMs: number;
   readonly sawAnyContent: boolean;
   constructor(timeoutMs: number, sawAnyContent: boolean) {
-    super(`Agent SDK call aborted after ${timeoutMs}ms — exceeded this provider's declared patience`);
+    super(`Agent SDK call aborted after ${timeoutMs}ms: exceeded this provider's declared patience`);
     this.name = 'AgentSdkPatienceExceededError';
     this.timeoutMs = timeoutMs;
     this.sawAnyContent = sawAnyContent;

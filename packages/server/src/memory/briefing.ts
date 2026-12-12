@@ -81,13 +81,13 @@ export async function generateBriefing(
   // Build the briefing prompt
   const systemPrompt = `You are generating a morning briefing for an AI agent. Create a concise, structured briefing that covers:
 
-1. **What's In Progress** — Active tasks, ongoing projects, pending decisions
-2. **Recent Decisions** — Key decisions made in the last 48 hours
-3. **System Health** — Platform status, any issues
-4. **Notable Items** — Anything unusual or requiring attention
+1. **What's In Progress**: Active tasks, ongoing projects, pending decisions
+2. **Recent Decisions**: Key decisions made in the last 48 hours
+3. **System Health**: Platform status, any issues
+4. **Notable Items**: Anything unusual or requiring attention
 
 Write in a clear, professional tone. Be concise but thorough. Use bullet points.
-Do NOT include preamble like "Here is your briefing" — start directly with the content.`;
+Do NOT include preamble like "Here is your briefing": start directly with the content.`;
 
   const userMessage = `Generate a morning briefing from the following material:\n\n${summaryMaterial}\n\n${systemState}`;
 

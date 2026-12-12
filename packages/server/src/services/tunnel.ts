@@ -168,7 +168,7 @@ function recognizeKnownTunnelFailure(tail: string): string | null {
   }
   // Connector failed to register, usually an auth or cert problem on a named tunnel.
   if (/Connector registration error|Failed to fetch tunnel/i.test(tail)) {
-    return 'Could not register the tunnel connector with Cloudflare. Your tunnel credentials or cert may have expired — re-run "cloudflared tunnel login" and recreate the tunnel.';
+    return 'Could not register the tunnel connector with Cloudflare. Your tunnel credentials or cert may have expired: re-run "cloudflared tunnel login" and recreate the tunnel.';
   }
   // cloudflared cannot bind its metrics port.
   if (/address already in use|bind: address already in use/i.test(tail)) {

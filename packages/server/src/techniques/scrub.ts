@@ -140,7 +140,7 @@ export const PATTERNS: Pattern[] = [
     name: 'jwt',
     regex: /\beyJ[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]{10,}\b/g,
     label: () => 'JWT_TOKEN',
-    hint: 'JSON Web Token (JWT). Typically a session or bearer token — get a fresh one for your install.',
+    hint: 'JSON Web Token (JWT). Typically a session or bearer token: get a fresh one for your install.',
   },
   {
     name: 'bearer-header',

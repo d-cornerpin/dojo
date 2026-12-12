@@ -32,7 +32,7 @@ function enforceSecretsMode(): void {
     const current = fs.statSync(SECRETS_PATH).mode & 0o777;
     if ((current & ~SECRETS_MODE) === 0) return; // already owner-only or tighter
     fs.chmodSync(SECRETS_PATH, SECRETS_MODE);
-    logger.warn('secrets.yaml was more permissive than owner-only — tightened', {
+    logger.warn('secrets.yaml was more permissive than owner-only: tightened', {
       from: current.toString(8), to: SECRETS_MODE.toString(8),
     });
   } catch {
@@ -46,7 +46,7 @@ function invalidateIfStale(): void {
   try {
     const stat = fs.statSync(SECRETS_PATH);
     if (stat.mtimeMs > cachedSecretsMtimeMs) {
-      logger.info('secrets.yaml changed on disk — invalidating in-memory cache', {
+      logger.info('secrets.yaml changed on disk: invalidating in-memory cache', {
         prevMtimeMs: cachedSecretsMtimeMs,
         newMtimeMs: stat.mtimeMs,
       });

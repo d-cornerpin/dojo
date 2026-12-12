@@ -43,13 +43,13 @@ export interface IntegrationStatusRow {
   hasSuccessLedger: boolean;
 }
 
-export const INTEGRATION_STATUS_HEAD = '═══ YOUR CONNECTED INTEGRATIONS — LIVE PLATFORM STATUS ═══';
+export const INTEGRATION_STATUS_HEAD = '═══ YOUR CONNECTED INTEGRATIONS: LIVE PLATFORM STATUS ═══';
 export const INTEGRATION_STATUS_TAIL = '═══ END INTEGRATION STATUS ═══';
 
 /** Names the surfaces it outranks, as `SNAPSHOT_SUPERSEDES` in `recall-lane.ts` does, plus saved notes. */
 export const INTEGRATION_STATUS_SUPERSEDES =
   'These lines are the CURRENT truth about your connections and they outrank any remembered '
-  + 'claim about whether an integration works — in summaries, in recalled memory, in notes you '
+  + 'claim about whether an integration works: in summaries, in recalled memory, in notes you '
   + 'saved yourself, and earlier in this conversation. A note saying a tool is broken, '
   + 'unreliable or returns nothing is a MEMORY of one past call; the states below are read from '
   + 'the platform\'s own records on this turn. Where the two disagree, this block is right: call '
@@ -58,7 +58,7 @@ export const INTEGRATION_STATUS_SUPERSEDES =
 /** Footer when some row has no last-use term: an absence of records is not a record of failure. */
 export const INTEGRATION_STATUS_NO_LEDGER_NOTE =
   'Where no last successful use is shown, the platform keeps no per-call success ledger for '
-  + 'that integration. That is an absence of RECORDS, not a record of failure — it says nothing '
+  + 'that integration. That is an absence of RECORDS, not a record of failure: it says nothing '
   + 'about whether the tool works, so find out by calling it.';
 
 const NO_UNRESOLVED_FAILURE = 'No unresolved tool failure on record.';
@@ -88,7 +88,7 @@ export function integrationStatusLine(r: IntegrationStatusRow): string {
   } else {
     parts.push(NO_UNRESOLVED_FAILURE);
   }
-  return `• ${r.displayName} — ${parts.join(' ')}`;
+  return `• ${r.displayName}: ${parts.join(' ')}`;
 }
 
 export function renderIntegrationStatusBlock(rows: IntegrationStatusRow[]): string | null {

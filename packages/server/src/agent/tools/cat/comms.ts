@@ -470,7 +470,7 @@ export const commsHandlers: ToolHandlerMap = {
       content =
         'iMessage bridge is currently disabled, so this message was NOT sent. ' +
         (sms.live
-          ? `SMS IS live on this server (approved: ${describeSmsRecipients(sms)}) — send it with `
+          ? `SMS IS live on this server (approved: ${describeSmsRecipients(sms)}): send it with `
             + (route ? `sms_send instead. If that fails too, ${route.where}. ` : 'sms_send instead. Only if that fails too should you tell the user and answer in '
             + 'the dashboard chat. ')
           : (route ? `${route.down} ` : 'Tell the user that iMessage is turned off on this server and respond to them in the dashboard chat instead. ')) +

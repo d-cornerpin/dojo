@@ -21,7 +21,7 @@ const base = {
 const FRESH_MISS_NOTE =
   `[System: You received an [A2A:QUESTION] message from ${PEER} on thread ${THREAD_SHORT} `
   + `but you wrote your reply as text in your own chat instead of calling send_to_agent. `
-  + `Other agents CANNOT see your chat — only the user can. ${PEER} got nothing. `
+  + `Other agents CANNOT see your chat: only the user can. ${PEER} got nothing. `
   + `Retry your reply now using send_to_agent with the same thread_id from the message you received. `
   + `Choose an intent that matches your response (ANSWER if you're answering a QUESTION, `
   + `COMPLETE/STATUS/FAIL if you finished or are still working, ASSIGN if delegating further). `
@@ -30,9 +30,9 @@ const FRESH_MISS_NOTE =
 /** The already-replied note, verbatim. It never instructs a re-send. */
 const ALREADY_REPLIED_NOTE =
   `[System: You already replied to ${PEER}'s [A2A:QUESTION] on thread ${THREAD_SHORT} `
-  + `via send_to_agent in an earlier turn — ${PEER} has the message. `
+  + `via send_to_agent in an earlier turn: ${PEER} has the message. `
   + `The text you just wrote is going to your own chat (only the user sees it), not to ${PEER}. `
-  + `If you're done with this thread, just END YOUR TURN — do nothing further. `
+  + `If you're done with this thread, just END YOUR TURN: do nothing further. `
   + `Only call send_to_agent again if you have NEW information for ${PEER} (use the same thread_id, intent STATUS or ANSWER as appropriate).]`;
 
 describe('the wrong-form note reads the reply on record', () => {

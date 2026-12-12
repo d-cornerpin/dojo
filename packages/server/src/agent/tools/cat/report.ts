@@ -62,7 +62,7 @@ export const reportHandlers: ToolHandlerMap = {
       return ok([
         ...gatherHead(row.id, ev.window),
         '',
-        'EVIDENCE (local only — this raw material never leaves this machine; a separate machine-built '
+        'EVIDENCE (local only: this raw material never leaves this machine; a separate machine-built '
         + 'attachment carries the timings and tool names onto the issue):',
         JSON.stringify(ev.bundle, null, 2),
       ].join('\n'));
@@ -71,7 +71,7 @@ export const reportHandlers: ToolHandlerMap = {
     const reportId = text(args.report_id);
     if (reportId === '') return bad('report_id is required for draft and submit. Call phase="gather" first; it returns the id.');
     const existing = getReport(reportId);
-    if (!existing) return bad(`No report ${reportId}. Call phase="gather" first — it opens the report and returns its id.`);
+    if (!existing) return bad(`No report ${reportId}. Call phase="gather" first: it opens the report and returns its id.`);
     if (existing.agentId !== agentId) return bad(`Report ${reportId} belongs to another agent. Open your own with phase="gather".`);
 
     // ── DRAFT ───────────────────────────────────────────────────────────────
@@ -87,7 +87,7 @@ export const reportHandlers: ToolHandlerMap = {
       if (!asked) {
         return bad(`The window \`gather\` resolved for ${reportId} is no longer held (the server `
           + 'restarted, or too many reports were opened after it). Call phase="gather" again and draft '
-          + 'against the id it returns — drafting now would attach a window nobody asked for.');
+          + 'against the id it returns: drafting now would attach a window nobody asked for.');
       }
       const ev = gatherEvidence(agentId, asked);
       const signature = deriveReportSignature(lane, ev.dominant);
@@ -105,7 +105,7 @@ export const reportHandlers: ToolHandlerMap = {
         lane, signature, brief, telemetry, bundlePath: written.path,
       });
       if (!row) {
-        return bad(`Report ${reportId} is ${existing.status}, not drafting — a brief may only be attached `
+        return bad(`Report ${reportId} is ${existing.status}, not drafting: a brief may only be attached `
           + 'before anyone has seen it. Open a new report with phase="gather".');
       }
       // The hand-off leads: a cut `submit` line strands the row in `drafting`. Only this echo copy

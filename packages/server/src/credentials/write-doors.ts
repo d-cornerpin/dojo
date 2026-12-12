@@ -20,7 +20,7 @@ export function missingRefusal(serviceName: string, verb: string): string {
   const next = verb === 'credential_update'
     ? `Nothing has been stored under that name yet, so there is no value to replace. If this is a ` +
       `credential the person you are talking to has just handed you, store it with ` +
-      `credential_add(service_name="${serviceName}", credentials={…}) — no overwrite flag is needed ` +
+      `credential_add(service_name="${serviceName}", credentials={…}): no overwrite flag is needed ` +
       `for a name that is free. If you expected it to exist, call credential_list() to see the names ` +
       `that ARE stored; the name is case-sensitive.`
     : `Nothing is stored under that name, so there is nothing to remove and no further call is ` +
@@ -35,7 +35,7 @@ export function undecryptableRefusal(serviceName: string): string {
     `Credential "${serviceName}" cannot be decrypted (the master key was likely rotated), so its ` +
     `stored value is unrecoverable. Ask the person you are talking to for a replacement value, then call ` +
     `credential_add(service_name="${serviceName}", credentials={…}, overwrite=true) to seal the new ` +
-    `one under the same name. Do not retry this read — it will fail the same way every time.`
+    `one under the same name. Do not retry this read: it will fail the same way every time.`
   );
 }
 
@@ -44,11 +44,11 @@ export function deleteRefusal(serviceName: string, row: StoredRowFacts): string 
   const by = row.created_by_agent_id ? ` by ${row.created_by_agent_id}` : '';
   const changed = row.updated_at !== row.created_at ? `, last changed ${row.updated_at}` : '';
   return (
-    `"${serviceName}" is a stored credential — created ${row.created_at}${by}${changed}. ` +
+    `"${serviceName}" is a stored credential, created ${row.created_at}${by}${changed}. ` +
     `Deleting it is permanent: the value is gone, there is no recycle bin and no prior version. ` +
     `If the person you are talking to explicitly asked you to remove this credential, call ` +
     `credential_delete(service_name="${serviceName}", confirm=true) and the deletion will be recorded. ` +
-    `If you are only replacing its value, do NOT delete it — call ` +
+    `If you are only replacing its value, do NOT delete it: call ` +
     `credential_update(service_name="${serviceName}", credentials={…}, overwrite=true) instead, which keeps ` +
     `the row's history of who created it and when. If you are unsure, ask the person you are talking to before removing anything.`
   );
@@ -59,11 +59,11 @@ export function overwriteRefusal(serviceName: string, row: StoredRowFacts, verb:
   const by = row.created_by_agent_id ? ` by ${row.created_by_agent_id}` : '';
   const changed = row.updated_at !== row.created_at ? `, last changed ${row.updated_at}` : '';
   return (
-    `A credential is already stored under "${serviceName}" — created ${row.created_at}${by}${changed}. ` +
+    `A credential is already stored under "${serviceName}", created ${row.created_at}${by}${changed}. ` +
     `Replacing it destroys the stored value permanently; there is no prior version and no undo. ` +
     `If the person you are talking to has genuinely handed you a replacement for THIS credential, call ` +
     `${verb}(service_name="${serviceName}", credentials={…}, overwrite=true) and the overwrite will be ` +
-    `recorded. If you are storing a DIFFERENT service's key, pick a service_name that is not taken — ` +
+    `recorded. If you are storing a DIFFERENT service's key, pick a service_name that is not taken: ` +
     `credential_list() shows which names are in use. ` +
     // The third case: re-sending a value already in this slot, where the right answer is to write nothing.
     `If you think the value already stored here is the same one you were about to write, do NOT ` +
@@ -107,10 +107,10 @@ export function unchangedReceipt(serviceName: string, descriptionChanged: boolea
     ? ' Its description was updated to the note you passed.'
     : '';
   return (
-    `Credential "${serviceName}" already holds exactly these values — nothing was written, and ` +
+    `Credential "${serviceName}" already holds exactly these values: nothing was written, and ` +
     `no stored value was destroyed.${note} The credential is saved and ready to use: call ` +
     `credential_get(service_name="${serviceName}") at the moment you make the API call. ` +
-    `Do NOT send this value again — it is already stored, and repeating an identical write is ` +
+    `Do NOT send this value again: it is already stored, and repeating an identical write is ` +
     `what the engine's repeat rule stops.`
   );
 }

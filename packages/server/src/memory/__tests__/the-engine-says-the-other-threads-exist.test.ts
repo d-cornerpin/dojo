@@ -412,20 +412,20 @@ describe('§8 every thread line names its channel', () => {
     seedMessage({ conversationId: 'conv-own-im', role: 'user', content: 'x', atMs: hoursAgo(2) });
     const rows = rowsOf();
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toContain('the owner via iMessage — last activity');
+    expect(rows[0]).toContain('the owner via iMessage: last activity');
   });
 
   it('the owner on email reads "<owner> via email"', () => {
     seedConversation('conv-own-em', { channel: 'email', counterpartyId: 'owner' });
     seedMessage({ conversationId: 'conv-own-em', role: 'user', content: 'x', atMs: hoursAgo(2) });
-    expect(rowsOf()[0]).toContain('the owner via email — last activity');
+    expect(rowsOf()[0]).toContain('the owner via email: last activity');
   });
 
   it('a contact thread is unchanged: channel once, never doubled', () => {
     seedConversation('conv-im', { channel: 'imessage', counterpartyId: 'x', counterpartyName: 'a contact' });
     seedMessage({ conversationId: 'conv-im', role: 'user', content: 'x', atMs: hoursAgo(2) });
     const row = rowsOf()[0];
-    expect(row).toContain('a contact (imessage) — last activity');
+    expect(row).toContain('a contact (imessage): last activity');
     expect(row).not.toContain(' via ');
   });
 

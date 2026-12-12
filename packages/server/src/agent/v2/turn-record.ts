@@ -98,7 +98,7 @@ export function bumpEffectfulCalls(agentId: string, turnNumber: number, by = 1):
       'UPDATE turns SET effectful_calls = effectful_calls + ? WHERE agent_id = ? AND turn_number = ?',
     ).run(by, agentId, turnNumber);
   } catch (err) {
-    logger.warn('effectful-call count not recorded — a crash here could duplicate an effect', {
+    logger.warn('effectful-call count not recorded: a crash here could duplicate an effect', {
       agentId, turnNumber, error: err instanceof Error ? err.message : String(err),
     });
   }

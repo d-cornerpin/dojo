@@ -106,7 +106,7 @@ export function remediateAskLedger(opts: { dryRun?: boolean } = {}): AskRemediat
     const undo = transition(row.id, {
       to: 'open', by: 'engine', actorId: REMEDIATION_ACTOR, expectedState: 'abandoned',
       evidenceRef: ev.id,
-      reason: 'remediation (SWEEP-A TB3): this ask was ANSWERED and then written off — the '
+      reason: 'remediation (SWEEP-A TB3): this ask was ANSWERED and then written off: the '
         + 'delivery that answered it is on the ledger, so the write-off label was wrong',
     });
     if (undo.kind !== 'applied') { r.answeredThenAbandoned.refused++; continue; }
@@ -130,7 +130,7 @@ export function remediateAskLedger(opts: { dryRun?: boolean } = {}): AskRemediat
     if (clearJoinCompilePending(
       row.id,
       'remediation (SWEEP-A TB3): the delegated pieces all settled and the row is closed, but '
-      + 'the compile-pending flag was never cleared — the gate that should have cleared it read '
+      + 'the compile-pending flag was never cleared: the gate that should have cleared it read '
       + "the delegating turn's own answer stamp. The flag is stale, not the work.",
     ) === 1) r.compilePendingOrphans.cleared++;
   }
@@ -185,7 +185,7 @@ export function remediateAskLedger(opts: { dryRun?: boolean } = {}): AskRemediat
       to: 'open', by: 'engine', actorId: REMEDIATION_ACTOR, expectedState: 'done',
       evidenceRef: row.chip_id,
       reason: 'remediation (SWEEP-A TB3): this ask was closed on a tool-call CHIP and no real '
-        + 'answer ever followed in its conversation — the person was never actually answered, '
+        + 'answer ever followed in its conversation: the person was never actually answered, '
         + 'so the ask is owed again rather than left looking finished',
     });
     if (undo.kind === 'applied') r.reopenedIds.push(row.id);

@@ -39,7 +39,7 @@ export function reclassifyTurnDrafts(
     });
   }
   if (reclassified.length > 0) {
-    logger.info('v2: the turn ended and its drafting was re-classified as working notes — the ledger named a different bubble as the answer', {
+    logger.info('v2: the turn ended and its drafting was re-classified as working notes: the ledger named a different bubble as the answer', {
       agentId, turnNumber, answerMessageId,
       reclassified: reclassified.map((r) => r.id),
     }, agentId);

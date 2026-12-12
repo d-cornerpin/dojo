@@ -39,7 +39,7 @@ export interface DeliveriesLanePayload {
 // Each frame's one substitution is the RECORDED INSTANT, so the lane does not move on the clock.
 const ONE_HEAD = (name: string, at: string) => `[Your most recent message to ${name}, sent ${at}: "`;
 const ONE_TAIL = '"]';
-const MANY_HEAD = (name: string) => `[Your recent messages to ${name}, most recent first (engine record, read from the delivery rows — these are messages YOU sent that are not in the conversation above):`;
+const MANY_HEAD = (name: string) => `[Your recent messages to ${name}, most recent first (engine record, read from the delivery rows: these are messages YOU sent that are not in the conversation above):`;
 const MANY_ROW = (at: string, text: string) => `\n- sent ${at}: "${text}"`;
 const MANY_TAIL = '\n]';
 

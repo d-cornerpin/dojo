@@ -570,7 +570,7 @@ async function notifyHealerOfInjury(agentId: string, errorMessage: string): Prom
       // reset_session as a first move (evaluateSessionResetGuard refuses it outside its criteria regardless of this text).
       parts.push(
         'This is a declared-patience exhaustion (the model could not be served fast enough for ' +
-        'this request) — the engine already ran ONE forced compaction + redial automatically ' +
+        'this request): the engine already ran ONE forced compaction + redial automatically ' +
         'inside the failed turn (or could not, e.g. the agent is on the \'auto\' model sentinel), ' +
         'and it did not resolve.',
       );
@@ -578,13 +578,13 @@ async function notifyHealerOfInjury(agentId: string, errorMessage: string): Prom
       parts.push(
         `1. Compaction-first: send_to_agent(agent="${agentId}", intent="QUESTION", payload="...") ` +
         'to wake the agent again. Its next turn runs the SAME forced-compaction-then-redial ' +
-        'automatically if it hits the same exhaustion — reach for this BEFORE session reset.',
+        'automatically if it hits the same exhaustion: reach for this BEFORE session reset.',
       );
       parts.push(
         `2. reset_session(agent_id="${agentId}") is available once compact-and-redial has ` +
         'already failed on 2 distinct turns for this agent. It will refuse otherwise, unless ' +
         'you pass reason="corruption" (you have diagnosed corrupted context) or ' +
-        'owner_requested=true (the owner explicitly asked) — both are audit-logged.',
+        'owner_requested=true (the owner explicitly asked): both are audit-logged.',
       );
     } else {
       parts.push('Please investigate and attempt recovery:');
@@ -744,7 +744,7 @@ export function evaluateSessionResetGuard(
       refusalText:
         `Session reset refused: ${label}'s most recent injury is a declared-patience exhaustion ` +
         `(the model could not be served fast enough for this request), not corrupted context. ` +
-        `Compaction comes first for this injury class — the engine already runs one forced ` +
+        `Compaction comes first for this injury class: the engine already runs one forced ` +
         `compaction + redial automatically inside a failed turn. Wake ${label} again with ` +
         `send_to_agent(agent="${targetAgentId}", intent="QUESTION", payload="...") and let that ` +
         `run before reaching for a reset. reset_session becomes available here once compact-and-` +

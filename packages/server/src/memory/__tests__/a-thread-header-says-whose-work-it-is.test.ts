@@ -118,7 +118,7 @@ describe('t174 — the clause is left off the thread the view IS the conversatio
     a2aTurnOn(THREAD);
     const labelled = withSubjectKinds(A, getRecentMessages(A, 100));
     const facts = new LabelFacts(A);
-    for (const id of ['y-in', 'y-own']) expect(renderRowLabel(labelled.find((r) => r.id === id)!, facts), id).toMatch(/with PeerY — work for PeerY in its own conversation/);
+    for (const id of ['y-in', 'y-own']) expect(renderRowLabel(labelled.find((r) => r.id === id)!, facts), id).toMatch(/with PeerY: work for PeerY in its own conversation/);
     expect(renderRowLabel(labelled.find((r) => r.id === 'peer-own')!, facts)).not.toMatch(CLAUSE);
   });
 

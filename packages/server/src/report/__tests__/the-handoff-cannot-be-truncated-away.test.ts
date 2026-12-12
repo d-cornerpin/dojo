@@ -385,7 +385,7 @@ describe('a report about a report refers to it by id and never re-swallows its t
     const text = JSON.stringify(gatherEvidence(AGENT, {}).bundle);
     expect(text, 'the agent\'s own write-up came back as evidence').not.toContain(MARKER);
     expect(text, 'the reason the last report call FAILED was deleted with the payload').toContain(WHY);
-    expect(text, 'the note does not name what it actually dropped').toContain('args —');
+    expect(text, 'the note does not name what it actually dropped').toContain('args:');
   });
 
   it('15 — a row of this tool\'s that carried no payload is returned untouched, with no false claim', () => {

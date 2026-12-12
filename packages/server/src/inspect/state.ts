@@ -37,7 +37,7 @@ function settings(rows: Row[]): string[] {
     if (!p || (family.get(p) ?? 0) < 2) return [`- ${r.key}: ${r.value}`];
     if (shown.has(p)) return [];
     shown.add(p);
-    return [`- ${p}:* — ${family.get(p)} rows; read them with sql: select key, value from config where key like '${p}:%'`];
+    return [`- ${p}:*, ${family.get(p)} rows; read them with sql: select key, value from config where key like '${p}:%'`];
   });
 }
 

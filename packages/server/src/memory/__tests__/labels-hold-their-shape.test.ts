@@ -99,7 +99,7 @@ describe('round 3 — m-a / m-b: the result and unknown wordings are pinned', ()
     mockDb.current!.prepare(`INSERT INTO conversations (id, agent_id, channel, counterparty_id, created_at) VALUES ('c-owner', ?, 'dashboard', 'owner', datetime('now'))`).run(A);
     insertMessage({ id: 'req-media', agentId: A, role: 'user', content: 'Make a short song about herons.', channel: 'dashboard', senderId: 'owner', conversationId: 'c-owner' });
   }
-  const RESULT = /^dashboard conversation with TestUser — result delivered later, for the request of [^"]+: "Make a short song about herons\."$/;
+  const RESULT = /^dashboard conversation with TestUser: result delivered later, for the request of [^"]+: "Make a short song about herons\."$/;
 
   it('an audio/music job interrupted by a restart is told to the AGENT (no engine bubble in its voice)', () => {
     seedRequest();

@@ -236,8 +236,8 @@ export class MailWatcher<Ref extends { id: string }> {
         const notifyAccount = view.email ?? view.kind;
         // Neutral trigger: the per-email rows carry the real framing, so this must not contradict them.
         const summary = woken === 1
-          ? `[SOURCE: ${this.NAME} NOTIFICATION] New email in ${notifyAccount}. Details above — act on it as the framing there indicates.`
-          : `[SOURCE: ${this.NAME} NOTIFICATION] ${woken} new emails in ${notifyAccount}. Details above — act on each as the framing there indicates.`;
+          ? `[SOURCE: ${this.NAME} NOTIFICATION] New email in ${notifyAccount}. Details above: act on it as the framing there indicates.`
+          : `[SOURCE: ${this.NAME} NOTIFICATION] ${woken} new emails in ${notifyAccount}. Details above: act on each as the framing there indicates.`;
         getAgentRuntime().handleMessage(getPrimaryAgentId(), summary).catch(err => {
           this.logger.error('Failed to wake the main agent for new email', { accountId, error: err instanceof Error ? err.message : String(err) });
         });

@@ -182,7 +182,7 @@ async function tryContextOverflowRecovery(
 
     // BOUNDED (200) like every log message here: a provider's overflow text can echo the whole
     // prompt and push the `code`/`cause` that classify the death past the reader's truncation.
-    logger.warn(`v2: context overflow detected — ${message.slice(0, 200)}`, { agentId, code, cause }, agentId);
+    logger.warn(`v2: context overflow detected: ${message.slice(0, 200)}`, { agentId, code, cause }, agentId);
 
     const { getDreamerAgentId } = await import('../../config/platform.js');
     if (agentId === getDreamerAgentId()) {
@@ -257,14 +257,14 @@ async function tryOutputTruncationRecovery(
     (lower.includes('max_tokens') && lower.includes('exceed'));
   if (!matches) return false;
 
-  logger.warn('v2: output truncation thrown as error — system note + wakeup', {
+  logger.warn('v2: output truncation thrown as error: system note + wakeup', {
     agentId,
     errorPreview: fullErrText.slice(0, 200),
   }, agentId);
 
   const note =
     `[System: Your last response was rejected because it exceeded the output token limit. ` +
-    `Be more concise — produce a shorter response, or break the task into smaller pieces. ` +
+    `Be more concise: produce a shorter response, or break the task into smaller pieces. ` +
     `If a tool result is too large to summarize in one turn, call complete_task or update the person you are talking to with what you've done so far and continue next turn.]`;
   noteForRetry(agentId, note);
   queueSelfWake(agentId, 'recovery-output-cap-note');
@@ -305,7 +305,7 @@ async function tryProviderRecovery(
   if (newCount > MAX_INLOOP_RECOVERIES_SAME_INPUTS) {
     // Same error, same inputs, repeatedly: stop looping and hand the agent to the Healer, still IDLE.
     recoveryRunStreak.delete(agentId);
-    logger.warn('v2: in-loop recovery exhausted on same inputs — handing off to Healer (Tier C)', {
+    logger.warn('v2: in-loop recovery exhausted on same inputs: handing off to Healer (Tier C)', {
       agentId,
       kind: recovery.kind,
       count: newCount,
@@ -320,7 +320,7 @@ async function tryProviderRecovery(
     return false;
   }
 
-  logger.warn('v2: recoverable provider error — injecting Tier B system note', {
+  logger.warn('v2: recoverable provider error: injecting Tier B system note', {
     agentId,
     kind: recovery.kind,
     count: newCount,
@@ -392,7 +392,7 @@ async function tryPlatformErrorRecovery(
     if (row?.provider_name) providerName = row.provider_name;
   } catch { /* */ }
 
-  logger.error('v2: platform error — Tier D (locking agent, alerting user)', {
+  logger.error('v2: platform error: Tier D (locking agent, alerting user)', {
     agentId, kind: platform.kind, message: message.slice(0, 200),
   }, agentId);
 

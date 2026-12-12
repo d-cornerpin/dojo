@@ -150,7 +150,7 @@ function silentlyDroppedNote(sent: string[], kept: string[], dropped: string[]):
     : 'What removed the rest is not something this box can see, and it will not guess. Someone with '
       + 'write access can add them, and ';
   return `Your report posted. It asked for the label${sent.length === 1 ? '' : 's'} ${sent.join(', ')}, and `
-    + `GitHub saved the issue ${kept.length === 0 ? 'with no labels at all' : `with only ${kept.join(', ')}`} — `
+    + `GitHub saved the issue ${kept.length === 0 ? 'with no labels at all' : `with only ${kept.join(', ')}`}: `
     + `${dropped.join(', ')} ${dropped.length === 1 ? 'was' : 'were'} dropped. ${why}nothing triage needs is `
     + 'missing: the `dojo-sig:` trailer is in the issue body, which is what a search finds this report by.';
 }

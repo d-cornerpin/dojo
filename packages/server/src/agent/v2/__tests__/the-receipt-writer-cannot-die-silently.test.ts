@@ -104,9 +104,9 @@ describe('T67 — every change of the switch says so, which is the line that did
     vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
     expect(getReceiptMode()).toBe('off');
 
-    expect(modeLines().map((l) => l.msg.slice(0, 30))).toEqual([
-      'context receipts are ON — ever',
-      'context receipts are OFF — no ',
+    expect(modeLines().map((l) => l.msg.slice(0, 29))).toEqual([
+      'context receipts are ON: ever',
+      'context receipts are OFF: no ',
     ]);
     expect(modeLines()[1].data, 'the line states what it changed FROM, so a log reader sees the flip').toMatchObject({ from: 'meta' });
   });

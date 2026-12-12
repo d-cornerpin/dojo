@@ -19,7 +19,7 @@ const LIST_READ_LIMIT = 500;
 export const microsoftReadToolDefinitions: ToolDefinition[] = [
   {
     name: 'outlook_search',
-    description: 'Search Outlook email. Default returns one compact line per email (date | sender — subject + ID + unread flag). For previews on every result, pass verbose=true; for the full body of ONE email, use outlook_read(message_id).',
+    description: 'Search Outlook email. Default returns one compact line per email (date | sender: subject + ID + unread flag). For previews on every result, pass verbose=true; for the full body of ONE email, use outlook_read(message_id).',
     effects: [],
     input_schema: {
       type: 'object',
@@ -36,7 +36,7 @@ export const microsoftReadToolDefinitions: ToolDefinition[] = [
   {
     name: 'outlook_read',
     description:
-      'Read a specific Outlook email by message ID. Returns sender, recipients, subject, date, and plain-text body (HTML stripped). Body is paginated: defaults to first ~12K chars (~3K tokens). For long emails, use `offset` + `limit` (in characters) — the pagination trailer tells you the exact next call.',
+      'Read a specific Outlook email by message ID. Returns sender, recipients, subject, date, and plain-text body (HTML stripped). Body is paginated: defaults to first ~12K chars (~3K tokens). For long emails, use `offset` + `limit` (in characters): the pagination trailer tells you the exact next call.',
     effects: [],
     input_schema: {
       type: 'object',
@@ -67,15 +67,15 @@ export const microsoftReadToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'calendar_agenda_ms',
-    description: "Show upcoming Microsoft Calendar events. Defaults to today's agenda on your default calendar. Pass calendar_id to read from a shared calendar (use calendar_list_ms to find IDs). When a user asks about a specific local day (e.g. \"events for Wednesday\"), pass start_date + timezone so the window aligns to local midnight rather than UTC — otherwise late-evening events that have already crossed into the next day in UTC will be missed.",
+    description: "Show upcoming Microsoft Calendar events. Defaults to today's agenda on your default calendar. Pass calendar_id to read from a shared calendar (use calendar_list_ms to find IDs). When a user asks about a specific local day (e.g. \"events for Wednesday\"), pass start_date + timezone so the window aligns to local midnight rather than UTC, otherwise late-evening events that have already crossed into the next day in UTC will be missed.",
     effects: [],
     input_schema: {
       type: 'object',
       properties: {
         days: { type: 'number', description: 'How many days to span (1 = a single day, 7 = a week, default 1).' },
         timezone: { type: 'string', description: 'IANA timezone (e.g. "America/Los_Angeles"). Defaults to the system timezone. When set, the window snaps to local midnight in this timezone.' },
-        start_date: { type: 'string', description: 'Anchor the window to a specific local date in YYYY-MM-DD (interpreted in `timezone`). Use this when the user asks about a specific day — compute the date, then pass it here. Omit to default to "today" in the given timezone.' },
-        calendar_id: { type: 'string', description: 'Calendar to read from. Two forms: (1) a calendar UUID from calendar_list_ms — for own + accepted shared calendars; (2) an email address like "owner@example.com" — for direct delegate access to someone else\'s calendar that has been shared with you (no Outlook UI acceptance required, just the share grant). Defaults to your default calendar.' },
+        start_date: { type: 'string', description: 'Anchor the window to a specific local date in YYYY-MM-DD (interpreted in `timezone`). Use this when the user asks about a specific day: compute the date, then pass it here. Omit to default to "today" in the given timezone.' },
+        calendar_id: { type: 'string', description: 'Calendar to read from. Two forms: (1) a calendar UUID from calendar_list_ms, for own + accepted shared calendars; (2) an email address like "owner@example.com", for direct delegate access to someone else\'s calendar that has been shared with you (no Outlook UI acceptance required, just the share grant). Defaults to your default calendar.' },
       },
       required: [],
     },
@@ -128,7 +128,7 @@ export const microsoftReadToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'onedrive_list',
-    description: 'List files in OneDrive (your personal drive by default). Pass drive_id to list a shared OneDrive item or a SharePoint document library — get drive_ids from onedrive_list_shared, sharepoint_list_drives, or onedrive_list_drives. Default returns one compact line per item.',
+    description: 'List files in OneDrive (your personal drive by default). Pass drive_id to list a shared OneDrive item or a SharePoint document library: get drive_ids from onedrive_list_shared, sharepoint_list_drives, or onedrive_list_drives. Default returns one compact line per item.',
     effects: [],
     input_schema: {
       type: 'object',
@@ -145,7 +145,7 @@ export const microsoftReadToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'onedrive_read',
-    description: 'Read the content or metadata of a file. Defaults to your personal OneDrive; pass drive_id to read from a shared drive or SharePoint library. Text content is paginated by character — defaults to first ~16K chars.',
+    description: 'Read the content or metadata of a file. Defaults to your personal OneDrive; pass drive_id to read from a shared drive or SharePoint library. Text content is paginated by character: defaults to first ~16K chars.',
     effects: [],
     input_schema: {
       type: 'object',
@@ -162,7 +162,7 @@ export const microsoftReadToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'onedrive_list_shared',
-    description: 'List files shared with you on OneDrive (other people gave you access). Returns each item with its drive_id and file_id — pass both to onedrive_read / onedrive_list / onedrive_upload / etc. to operate on the shared file.',
+    description: 'List files shared with you on OneDrive (other people gave you access). Returns each item with its drive_id and file_id: pass both to onedrive_read / onedrive_list / onedrive_upload / etc. to operate on the shared file.',
     effects: [],
     input_schema: {
       type: 'object',
@@ -176,7 +176,7 @@ export const microsoftReadToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'onedrive_list_drives',
-    description: 'List all drives you can access — your personal OneDrive plus any shared drives surfaced by Microsoft Graph. Returns each drive with its drive_id, name, and owner. For SharePoint document libraries use sharepoint_list_drives instead.',
+    description: 'List all drives you can access: your personal OneDrive plus any shared drives surfaced by Microsoft Graph. Returns each drive with its drive_id, name, and owner. For SharePoint document libraries use sharepoint_list_drives instead.',
     effects: [],
     input_schema: {
       type: 'object',
@@ -217,7 +217,7 @@ export const microsoftReadToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'teams_list_attachments',
-    description: 'List attachments on a Microsoft Teams chat message — name, contentType, and attachment ID for each. Requires a Microsoft work/school account (Entra ID). Use teams_download_attachment with one of these IDs to save to local disk.',
+    description: 'List attachments on a Microsoft Teams chat message: name, contentType, and attachment ID for each. Requires a Microsoft work/school account (Entra ID). Use teams_download_attachment with one of these IDs to save to local disk.',
     effects: [],
     input_schema: {
       type: 'object',
@@ -749,7 +749,7 @@ export async function executeMicrosoftReadTool(
         const unread = m.read ? '' : ' [UNREAD]';
         if (verbose) return `${unread.trim()}ID: ${m.id}\nFrom: ${m.from}\nSubject: ${m.subject}\nDate: ${m.dateDisplay}\nPreview: ${m.snippet}${conversationLine(m.conversationId)}`;
         // Compact: one line per email, drops the preview body, keeps date+sender+subject+unread.
-        return `-${unread} ${m.dateDisplay} | ${m.from} — ${m.subject}\n  ID: ${m.id}${conversationLine(m.conversationId, '\n  ')}`;
+        return `-${unread} ${m.dateDisplay} | ${m.from}: ${m.subject}\n  ID: ${m.id}${conversationLine(m.conversationId, '\n  ')}`;
       });
 
       const header = `Found ${fetched.items.length} email(s)${inAcct}:\n\n${emails.map((item) => outsideSpan(item)).join(verbose ? '\n\n---\n\n' : '\n')}`;
@@ -967,7 +967,7 @@ export async function executeMicrosoftReadTool(
           : f.file?.mimeType?.includes('pdf') ? 'pdf'
           : f.file?.mimeType?.startsWith('image/') ? 'image'
           : 'file');
-        return `- ${f.name}${size} [${shortType}] (${f.id}) — ${f.lastModifiedDateTime.slice(0, 10)}`;
+        return `- ${f.name}${size} [${shortType}] (${f.id}), ${f.lastModifiedDateTime.slice(0, 10)}`;
       });
 
       const header = `Found ${data.value.length} item(s)${acctLabel ? ` in ${acctLabel}` : ''}:\n\n${files.map((item) => outsideSpan(item)).join(verbose ? '\n\n' : '\n')}`;
@@ -1021,7 +1021,7 @@ export async function executeMicrosoftReadTool(
         }
       }
 
-      return `File: ${outsideSpan(metaData.name)}\nSize: ${metaData.size ? Math.round(metaData.size / 1024) + 'KB' : 'unknown'}\nType: ${mimeType || 'unknown'}${metaData.webUrl ? `\nURL: ${metaData.webUrl}` : ''}\n\n(Binary file — use onedrive_download_attachment or open the URL above in a browser)`;
+      return `File: ${outsideSpan(metaData.name)}\nSize: ${metaData.size ? Math.round(metaData.size / 1024) + 'KB' : 'unknown'}\nType: ${mimeType || 'unknown'}${metaData.webUrl ? `\nURL: ${metaData.webUrl}` : ''}\n\n(Binary file: use onedrive_download_attachment or open the URL above in a browser)`;
     }
 
     case 'teams_read_messages': {
@@ -1469,7 +1469,7 @@ export async function executeMicrosoftReadTool(
         const dueStr = t.dueDateTime?.dateTime ? ` | due ${formatTimeForAgent(t.dueDateTime.dateTime)}` : '';
         const completedStr = t.completedDateTime?.dateTime ? ` | done ${formatTimeForAgent(t.completedDateTime.dateTime)}` : '';
         const bodyPreview = t.body?.content
-          ? ` — ${t.body.content.replace(/\s+/g, ' ').trim().slice(0, 120)}${t.body.content.length > 120 ? '…' : ''}`
+          ? `: ${t.body.content.replace(/\s+/g, ' ').trim().slice(0, 120)}${t.body.content.length > 120 ? '…' : ''}`
           : '';
         return `- [${flags.join(' | ')}] ${t.title}${dueStr}${completedStr}${bodyPreview}\n    ID: ${t.id}`;
       });
@@ -1507,7 +1507,7 @@ export async function executeMicrosoftReadTool(
       const c = result.data as MicrosoftContact & { birthday?: string; personalNotes?: string; businessAddress?: { street?: string; city?: string; state?: string; postalCode?: string; countryOrRegion?: string }; homeAddress?: typeof c['businessAddress']; categories?: string[] };
       const lines: string[] = [];
       lines.push(`Name: ${c.displayName ?? `${c.givenName ?? ''} ${c.surname ?? ''}`.trim() ?? '(no name)'}`);
-      if (c.companyName) lines.push(`Company: ${c.companyName}${c.jobTitle ? ` — ${c.jobTitle}` : ''}`);
+      if (c.companyName) lines.push(`Company: ${c.companyName}${c.jobTitle ? `, ${c.jobTitle}` : ''}`);
       if (c.emailAddresses && c.emailAddresses.length > 0) {
         lines.push(`Email(s): ${c.emailAddresses.map(e => e.address).filter(Boolean).join(', ')}`);
       }

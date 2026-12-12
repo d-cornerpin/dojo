@@ -833,14 +833,14 @@ async function callOllamaModel(
       options.num_predict = modelInfo.maxOutputTokens;
       if (modelInfo.maxOutputTokens > modelInfo.contextWindow && modelInfo.contextWindow > 0) {
         // Incoherent stored row, not a decision: report it; the honest repair is a person correcting it.
-        logger.warn('this model\'s Max output exceeds its own context window — the stored row is incoherent', {
+        logger.warn('this model\'s Max output exceeds its own context window: the stored row is incoherent', {
           model: ollamaModelName,
           maxOutputTokens: modelInfo.maxOutputTokens,
           contextWindow: modelInfo.contextWindow,
         }, agentId);
       }
     } else {
-      logger.warn('ignoring an implausibly small stored Max output — this call uses the model default', {
+      logger.warn('ignoring an implausibly small stored Max output: this call uses the model default', {
         model: ollamaModelName,
         storedMaxOutputTokens: modelInfo.maxOutputTokens,
         floor: MIN_BINDABLE_MAX_OUTPUT_TOKENS,
@@ -1901,7 +1901,7 @@ async function callOpenAIModel(
 
     if (stopReason === 'length' && toolCalls.length === 0) {
       // THE GRIND, named where it happens; restart lives in `v2/steps/post-call-classify/empty-response.ts`.
-      logger.warn('OpenAI call ran out its ENTIRE output budget with no tool call — the grind class', {
+      logger.warn('OpenAI call ran out its ENTIRE output budget with no tool call: the grind class', {
         model: modelInfo.apiModelId,
         outputTokens, latencyMs,
         reasoningChars: fullReasoning.length,

@@ -54,10 +54,10 @@ export async function runOwedInterrupt(
       // The steer is persisted, so it is still in the tail on the arrival's own turn; it must say
       // when it stops applying or that turn will not answer.
       const laterTurnRelease =
-        ` (If you are reading this on a LATER turn, that turn IS ${itsTheir} turn — answer ${itThem} normally.)`;
+        ` (If you are reading this on a LATER turn, that turn IS ${itsTheir} turn: answer ${itThem} normally.)`;
       const afterReplyPrompt = (
         `[System] While you were working, ${userWords(turnCtx.address)} also sent: ${quoted}. ` +
-        `Do NOT answer ${itThem} in this turn — ${isAre} queued and will be served on ${itsTheir} own turn next, ` +
+        `Do NOT answer ${itThem} in this turn: ${isAre} queued and will be served on ${itsTheir} own turn next, ` +
         `and a second answer from you now would reach ${userWords(turnCtx.address)} as a duplicate.${laterTurnRelease} ` +
         `Do not re-run the tools you used for the main task; that work is done and delivered. ` +
         `Do NOT repeat, summarize, or re-deliver ANY part of your earlier reply; ${userWords(turnCtx.address)} already has it. ` +
@@ -69,8 +69,8 @@ export async function runOwedInterrupt(
       const servingAskId = taken.length === 1 ? taken[0] : null;
       const inFlightPrompt = (
         `[System] While you are working, ${userWords(turnCtx.address)} also sent: ${quoted}. ` +
-        `Nothing has reached them yet this turn. Do NOT answer ${itThem} in this turn — ${isAre} queued and will be served on ${itsTheir} own turn next.${laterTurnRelease} ` +
-        `What this changes is the work you are doing RIGHT NOW: if it cancels or replaces that work, STOP — do not finish it and do not deliver its answer, ` +
+        `Nothing has reached them yet this turn. Do NOT answer ${itThem} in this turn: ${isAre} queued and will be served on ${itsTheir} own turn next.${laterTurnRelease} ` +
+        `What this changes is the work you are doing RIGHT NOW: if it cancels or replaces that work, STOP: do not finish it and do not deliver its answer, ` +
         `and record the cancellation with work_close_request(action="commitment", disposition="dropped"` +
         `${servingAskId ? `, id="${servingAskId}"` : ', id=<the id in [brackets] from your OPEN WORK block>'}` +
         `, note="<${userWords(turnCtx.address)}'s own words>"). ` +

@@ -330,7 +330,7 @@ function registryManual(name: string, registry: readonly ToolDefinition[]): stri
   if (!d) return null;
   const schema = (d as { input_schema?: unknown }).input_schema;
   return `# ${name}\n\n`
-    + '⚠ No generated manual is present on this install, so this is the LIVE REGISTRY entry — '
+    + '⚠ No generated manual is present on this install, so this is the LIVE REGISTRY entry: '
     + 'the same description and argument schema the model is given on the wire. It is complete '
     + 'enough to call the tool correctly, and it carries none of the worked examples or failure '
     + 'notes a generated manual would.\n\n'
@@ -379,14 +379,14 @@ export function executeLoadToolDocs(
       + results.join('\n\n---\n\n'));
   }
   if (registryServed.length > 0) {
-    parts.push(`No generated manual is present on this install for: ${registryServed.join(', ')} — `
-      + 'the LIVE REGISTRY entry was served instead, which is the same description and argument '
+    parts.push(`No generated manual is present on this install for: ${registryServed.join(', ')}. `
+      + 'The LIVE REGISTRY entry was served instead, which is the same description and argument '
       + 'schema the model is given on the wire. It is complete enough to call the tool correctly; '
       + 'it carries none of the worked examples a generated manual would.');
   }
   if (manualMissing.length > 0) {
     parts.push(`Loaded, but no manual is available on this install for: ${manualMissing.join(', ')}. `
-      + 'Those tools are real and callable — the generated documentation is missing, not the tool, '
+      + 'Those tools are real and callable: the generated documentation is missing, not the tool, '
       + 'and the registry has no entry under this name to fall back to either.');
   }
   const output = parts.join('\n\n');

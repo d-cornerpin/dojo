@@ -276,16 +276,16 @@ export async function webFetch(
     const lower = msg.toLowerCase();
     let friendly: string;
     if (lower.includes('enotfound') || lower.includes('getaddrinfo')) {
-      friendly = `Couldn't reach ${url} — the domain doesn't resolve. Check the URL for typos or confirm the site is live.`;
+      friendly = `Couldn't reach ${url}: the domain doesn't resolve. Check the URL for typos or confirm the site is live.`;
     } else if (lower.includes('econnrefused')) {
-      friendly = `Couldn't reach ${url} — connection refused. The server may be down or blocking the request.`;
+      friendly = `Couldn't reach ${url}: connection refused. The server may be down or blocking the request.`;
     } else if (lower.includes('etimedout') || lower.includes('timeout')) {
-      friendly = `Couldn't reach ${url} — request timed out. The server is slow or unresponsive.`;
+      friendly = `Couldn't reach ${url}: request timed out. The server is slow or unresponsive.`;
     } else if (lower.includes('certificate') || lower.includes('cert_') || lower.includes('ssl')) {
-      friendly = `Couldn't reach ${url} — TLS/certificate problem. The site may have an invalid HTTPS certificate.`;
+      friendly = `Couldn't reach ${url}: TLS/certificate problem. The site may have an invalid HTTPS certificate.`;
     } else if (msg === 'fetch failed' || lower === 'fetch failed') {
       // Generic Node fetch fallback when no `cause` was attached.
-      friendly = `Couldn't reach ${url} — the request failed at the network layer. The domain may not exist or there may be no internet connection.`;
+      friendly = `Couldn't reach ${url}: the request failed at the network layer. The domain may not exist or there may be no internet connection.`;
     } else {
       friendly = `Web fetch of ${url} failed: ${msg}`;
     }
@@ -336,10 +336,10 @@ export async function webFetch(
           return `Fetched from ${url} (extracted via prompt${readNote}):\n\n${outsideSpan(extract)}`;
         }
         extractionSkipped = 'the extractor returned nothing, so the raw page is shown instead';
-        logger.warn('web_fetch extractor returned empty content — falling back to raw', { url }, agentId);
+        logger.warn('web_fetch extractor returned empty content: falling back to raw', { url }, agentId);
       } else {
         extractionSkipped = 'no light-tier model was available to apply it, so the raw page is shown instead';
-        logger.warn('web_fetch: no light-tier model available — falling back to raw fetch', { url }, agentId);
+        logger.warn('web_fetch: no light-tier model available: falling back to raw fetch', { url }, agentId);
       }
     } catch (err) {
       const why = err instanceof Error ? err.message : String(err);
@@ -349,7 +349,7 @@ export async function webFetch(
       extractionSkipped = /abort|timed out|timeout/i.test(why)
         ? 'the extractor was still working at its 45s bound and was abandoned, so the raw page is shown instead'
         : 'the extractor failed, so the raw page is shown instead';
-      logger.warn('web_fetch prompt extraction failed — falling back to raw', {
+      logger.warn('web_fetch prompt extraction failed: falling back to raw', {
         url, error: why,
       }, agentId);
     }

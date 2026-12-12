@@ -78,7 +78,7 @@ function mapRun(r: OccurrenceRunRow): OccurrenceRun {
     completedAt: iso(r.closed_at),
     status,
     statusLabel: status === 'incomplete'
-      ? (r.items_left === null ? 'Incomplete' : `Incomplete — ${countOf(r.items_left, r.unit ?? 'items')} left`)
+      ? (r.items_left === null ? 'Incomplete' : `Incomplete: ${countOf(r.items_left, r.unit ?? 'items')} left`)
       : null,
     assignedTo: r.agent_id,
     agentName: r.agent_name,

@@ -28,8 +28,8 @@ export function primaryReady(who: string, primaryId: string, retry: () => void):
     logger.error(
       `${who} still cannot start: the primary agent does not exist, and this has been retried ` +
       `${cycles} times (~${cycles * 5}s). This box completed setup without provisioning a ` +
-      'primary agent, so no agent can be created. CURE: provision it — the dashboard\'s setup ' +
-      'step, or POST /api/setup/provision-agent — or restart the server, whose boot path creates ' +
+      'primary agent, so no agent can be created. CURE: provision it (the dashboard\'s setup ' +
+      'step, or POST /api/setup/provision-agent), or restart the server, whose boot path creates ' +
       'it. Retrying every 5s until then.',
       { who, primaryId, cycles },
     );

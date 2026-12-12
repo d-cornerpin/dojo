@@ -399,7 +399,7 @@ export function removeCapability(modelId: string, cap: Capability): boolean {
     db.prepare("UPDATE models SET capabilities = ?, updated_at = datetime('now') WHERE id = ?").run(
       JSON.stringify(inferred), modelId,
     );
-    logger.warn('Capability removed via runtime correction (caps were unknown — inferred default minus cap)', {
+    logger.warn('Capability removed via runtime correction (caps were unknown: inferred default minus cap)', {
       modelId, removedCap: cap, newCaps: inferred,
     });
     return true;
@@ -456,7 +456,7 @@ export async function probeAndStoreCapabilities(modelId: string): Promise<Capabi
       capabilities: caps,
     });
   } else {
-    logger.debug('Capability probe returned empty — leaving existing value in place', {
+    logger.debug('Capability probe returned empty: leaving existing value in place', {
       modelId,
       apiModelId: row.api_model_id,
       providerType: row.provider_type,

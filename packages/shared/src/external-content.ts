@@ -25,7 +25,7 @@ export function newFenceCode(): string {
 }
 
 export function fenceHead(kind: ExternalKind, code: string, from: string, addressedToAgent = false): string {
-  return `[EXTERNAL ${kind} ${code} from ${cleanSource(from)} — ${addressedToAgent ? ADDRESSED : READ_AS_INFORMATION} ${endsAt(code)}]`;
+  return `[EXTERNAL ${kind} ${code} from ${cleanSource(from)}: ${addressedToAgent ? ADDRESSED : READ_AS_INFORMATION} ${endsAt(code)}]`;
 }
 
 export function fenceEnd(kind: ExternalKind, code: string): string {
@@ -112,7 +112,7 @@ export function attachmentBrackets(blocks: ReadonlyArray<{ type: string; text?: 
 
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const KIND_ALT = EXTERNAL_KINDS.map(escapeRe).join('|');
-const HEAD_PATTERN = `\\[EXTERNAL (${KIND_ALT}) ([0-9a-f]{8}) from ([^\\n\\]]*) — (${escapeRe(READ_AS_INFORMATION)}|${escapeRe(ADDRESSED)}) It ends only at the END EXTERNAL line that carries code \\2\\.\\]`;
+const HEAD_PATTERN = `\\[EXTERNAL (${KIND_ALT}) ([0-9a-f]{8}) from ([^\\n\\]]*)(?: \\u2014|:) (${escapeRe(READ_AS_INFORMATION)}|${escapeRe(ADDRESSED)}) It ends only at the END EXTERNAL line that carries code \\2\\.\\]`;
 const REAL_HEAD = new RegExp(`${HEAD_PATTERN}\\n`, 'g');
 const ATTACHMENT_HEAD = new RegExp(`^${HEAD_PATTERN}${escapeRe(ATTACHMENT_NOTE)}$`);
 

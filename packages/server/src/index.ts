@@ -408,7 +408,7 @@ async function main(): Promise<void> {
       const remediation = runArmedAskRemediation();
       if (remediation) {
         logger.warn(
-          'Boot: ask-ledger remediation ran (SWEEP-A TB3) — '
+          'Boot: ask-ledger remediation ran (SWEEP-A TB3): '
           + `stuck-claimed ${remediation.stuckClaimed.candidates} (closed ${remediation.stuckClaimed.closed}, held ${remediation.stuckClaimed.held}, handed back ${remediation.stuckClaimed.reopened}); `
           + `answered-then-abandoned corrected ${remediation.answeredThenAbandoned.corrected}; `
           + `compile-pending flags cleared ${remediation.compilePendingOrphans.cleared}/${remediation.compilePendingOrphans.candidates}; `

@@ -95,7 +95,7 @@ export function answerStillStands(
     // on the agent (all answered-edge reads filter through this); failing open loses only the check.
     logger.error(
       'withdrawn-claim: the withdrawn-report check could not run, so this answer stamp STANDS '
-      + '(pre-fix behaviour) — until this is fixed a cancelled report card can be asserted as live',
+      + '(pre-fix behaviour): until this is fixed a cancelled report card can be asserted as live',
       { askSeq, answerMessageId, error: err instanceof Error ? err.message : String(err) },
       agentId,
     );

@@ -259,7 +259,7 @@ async function pollLoop(jobId: string): Promise<void> {
         // Transient error: the only branch where the wall may end the job, since the provider has told us
         // nothing. The failure names the absence of evidence and the last error.
         if (pastWall) {
-          markFailed(jobId, `Timed out — the provider gave no usable answer for ${Math.round(MAX_JOB_AGE_MS / 60_000)} minutes; last poll error: ${poll.error}`);
+          markFailed(jobId, `Timed out: the provider gave no usable answer for ${Math.round(MAX_JOB_AGE_MS / 60_000)} minutes; last poll error: ${poll.error}`);
           return;
         }
       } else if (poll.status === 'completed') {
@@ -273,7 +273,7 @@ async function pollLoop(jobId: string): Promise<void> {
         // polling continues and the overrun is logged with the provider's own progress. The owner's stop
         // and a provider gone quiet (the `pastWall` branch above) still end the loop.
         if (pastWall) {
-          logger.warn('video job is past the 30-minute wall but the PROVIDER still reports it running — not failing it', {
+          logger.warn('video job is past the 30-minute wall but the PROVIDER still reports it running: not failing it', {
             jobId,
             ageMinutes: Math.round(age / 60_000),
             providerStatus: poll.status,
@@ -297,7 +297,7 @@ async function pollLoop(jobId: string): Promise<void> {
   } catch (err) {
     // Backstop: a stand-down returns before here, so reaching it on shutdown means a guard was missed.
     if (pollerStopped()) {
-      logger.warn('video poll loop unwound through its ERROR PATH on shutdown — a stand-down guard was missed; the row stays open', {
+      logger.warn('video poll loop unwound through its ERROR PATH on shutdown: a stand-down guard was missed; the row stays open', {
         jobId, error: err instanceof Error ? err.message : String(err),
       });
       return;

@@ -310,7 +310,7 @@ export function autoResolveViolations(
 
     if (sourcePath) {
       if (isSensitiveForBundling(sourcePath)) {
-        const step = `Provide value for "${raw}" at import time — original was on the sensitive-files blocklist and was deliberately NOT bundled with this technique.`;
+        const step = `Provide value for "${raw}" at import time: original was on the sensitive-files blocklist and was deliberately NOT bundled with this technique.`;
         addManualStep(step);
         resolutions.push({ reference: v.reference, action: 'declared_as_manual_step', detail: step });
         continue;
@@ -343,13 +343,13 @@ export function autoResolveViolations(
           continue;
         }
         if (stat.isFile() && stat.size > AUTO_BUNDLE_MAX_BYTES) {
-          const step = `Provide file at "${raw}" (${(stat.size / 1024 / 1024).toFixed(1)}MB, exceeds the ${AUTO_BUNDLE_MAX_BYTES / 1024 / 1024}MB auto-bundle cap) — receiving user must supply manually at runtime.`;
+          const step = `Provide file at "${raw}" (${(stat.size / 1024 / 1024).toFixed(1)}MB, exceeds the ${AUTO_BUNDLE_MAX_BYTES / 1024 / 1024}MB auto-bundle cap): receiving user must supply manually at runtime.`;
           addManualStep(step);
           resolutions.push({ reference: v.reference, action: 'declared_as_manual_step', detail: step });
           continue;
         }
         // Directory or zero-byte file: describe rather than bundle.
-        const step = `Provide path at "${raw}" — author had ${stat.isDirectory() ? 'a directory' : 'an empty file'} here at export time; receiving user supplies real contents.`;
+        const step = `Provide path at "${raw}": author had ${stat.isDirectory() ? 'a directory' : 'an empty file'} here at export time; receiving user supplies real contents.`;
         addManualStep(step);
         resolutions.push({ reference: v.reference, action: 'declared_as_manual_step', detail: step });
         continue;
@@ -358,7 +358,7 @@ export function autoResolveViolations(
       }
 
       // A concrete-looking path that does not exist (a runtime path the user creates at use time).
-      const step = `User must supply file at "${raw}" at runtime — the technique's instructions reference this path, but no file was present on the author's machine at export. (Common for /tmp paths and other runtime artifacts.)`;
+      const step = `User must supply file at "${raw}" at runtime: the technique's instructions reference this path, but no file was present on the author's machine at export. (Common for /tmp paths and other runtime artifacts.)`;
       addManualStep(step);
       resolutions.push({ reference: v.reference, action: 'declared_as_manual_step', detail: step });
       continue;
@@ -366,7 +366,7 @@ export function autoResolveViolations(
 
     // No locatable source: usually a relative path the author meant to ship but did not; flag it so the
     // author re-exports with the file included.
-    const step = `MISSING file "${raw}" — the technique's TECHNIQUE.md references this path, but no such file exists in the technique directory and no source could be located on the author's machine. The original author should add the file and re-export.`;
+    const step = `MISSING file "${raw}": the technique's TECHNIQUE.md references this path, but no such file exists in the technique directory and no source could be located on the author's machine. The original author should add the file and re-export.`;
     addManualStep(step);
     resolutions.push({ reference: v.reference, action: 'declared_as_manual_step', detail: step });
   }
