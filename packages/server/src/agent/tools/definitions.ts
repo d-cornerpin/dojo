@@ -1310,7 +1310,7 @@ export const toolDefinitions: ToolDefinition[] = [
   // ── Tunnel (Remote Access) ──
   {
     name: 'tunnel',
-    description: 'Manage the Cloudflare tunnel for remote access. Pass `action`:\n  - "status": get the current tunnel status + public URL (use when the user asks for the dojo URL or whether remote access is running). The `url` field is what to share; `mode` tells you quick (trycloudflare.com) vs named (custom domain).\n  - "start": start the tunnel (only when the user explicitly asks to start/enable it). Optional `mode`: "quick" for a random URL, "named" for the configured persistent tunnel; defaults to the saved config.\n  - "stop": stop the tunnel (only when the user explicitly asks to stop/disable remote access).\n  - "restart": restart it (useful when stuck or the user wants a fresh URL).',
+    description: 'Manage the Cloudflare tunnel for remote access. Pass `action`:\n  - "status": get the current tunnel status + public URL (use when the user asks for the dojo URL or whether remote access is running). The `url` field is what to share; `mode` tells you quick (trycloudflare.com) vs named (custom domain).\n  - "start": start the tunnel. Optional `mode`: "quick" for a random URL, "named" for the configured persistent tunnel; defaults to the saved config.\n  - "stop": stop the tunnel.\n  - "restart": restart it (useful when stuck or the user wants a fresh URL).\nStart, stop and restart run only in a turn that answers the owner or one the engine started, such as his routine (the engine checks).',
     effects: [{ kind: 'proc', from: 'derived:cloudflared (spawn; brew install on first use)' }],
     // `url` is a field of this tool's RESULT ("the `url` field is what to
     // share"), the opposite direction from an input parameter.
@@ -1328,7 +1328,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'set_user_presence',
-    description: 'Set whether the user is "in the dojo" (at their computer, using the dashboard) or "away" (not at the computer). Only use this when the user explicitly asks you to mark them as away or back.',
+    description: 'Set the owner\'s In/Out switch: "in the dojo" (at the computer, using the dashboard) or "away". He uses it to tell the Dojo where he is. Runs only in a turn that answers him or one the engine started (the engine checks).',
     effects: [],
     input_schema: {
       type: 'object',
@@ -2700,7 +2700,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'apply_update',
-    description: 'Download and install the latest DOJO platform update FROM THE USER\'S SELECTED CHANNEL (Stable or Preflight, see check_for_update), then restart the server. If the user is on Preflight this installs a pre-release/test build; if they ask to update but you suspect they want a normal release, confirm the channel first. Do this ONLY when the user explicitly asks you to update ("update the dojo", "install the new version", "go ahead and update"). The DOJO will be briefly unavailable while it restarts (a few seconds under normal supervision), so let the user know it\'s restarting. Only works on production installs, not a dev server. If already up to date it just says so. Prefer calling check_for_update first so you can confirm what\'s changing.',
+    description: 'Download and install the latest DOJO platform update FROM THE USER\'S SELECTED CHANNEL (Stable or Preflight, see check_for_update), then restart the server. If the user is on Preflight this installs a pre-release/test build. Runs only in a turn that answers the owner or one the engine started (the engine checks). The DOJO will be briefly unavailable while it restarts (a few seconds under normal supervision), so let the user know it\'s restarting. Only works on production installs, not a dev server. If already up to date it just says so. Prefer calling check_for_update first so you can confirm what\'s changing.',
     effects: [
       { kind: 'net', from: 'fixed:the release archive of the selected channel' },
       { kind: 'proc', from: 'derived:unzip, rsync and npm install over the running install' },

@@ -27,6 +27,10 @@ import type { ToolGate } from './gates.js';
 import { callerPaths } from '../effects/scopes.js';
 import { resolveProcessCwd } from './process-run.js';
 import { getDb } from '../../db/connection.js';
+import { currentAddress, describeAddressee } from '../v2/turn-address.js';
+import { NOTHING_RAN } from '../engine-lines.js';
+import { turnContext } from '../turn-context.js';
+import { askerOf } from '../../work/done/asker.js';
 
 /** Who holds reset_session (the main agent and the Healer): read by this gate and by the tool surface's strip. */
 export const holdsResetSession = (agentId: string): boolean => isPrimaryAgent(agentId) || isHealerAgent(agentId);
@@ -41,6 +45,9 @@ const keptForGood = (id: string): boolean => !!getDb().prepare("SELECT 1 FROM ag
 const isHealerModelSwitch = ({ agentId, name, args, resolveRef }: GateContext): boolean => isHealerAgent(agentId)
   && name === 'update_agent' && args.model_id !== undefined && ['name', 'system_prompt', 'permissions', 'tools', 'grants'].every((k) => args[k] === undefined)
   && healerMayRepair(resolveRef('agent', String(args.agent_id ?? '')));
+/** Does this call change the Dojo itself? `tunnel` status only looks; changing a helper is the main agent's own work. */
+const controlsTheDojo = ({ name, args, resolveRef }: GateContext): boolean => name === 'tunnel' ? args.action !== 'status'
+  : name !== 'update_agent' || isPrimaryAgent(resolveRef('agent', String(args.agent_id ?? ''))?.id ?? '');
 
 /** What a gate answered, plus enough to audit and render it. */
 export interface GateOutcome {
@@ -184,6 +191,21 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
             errorCode: gate.row === '9' ? null : 'PERMISSION_DENIED',
             auditAs: name,
           };
+
+    // Only the owner's own words change the Dojo itself: the turn's address decides, and on an engine turn who asked for the work it serves.
+    case 'owner_turn': {
+      const addr = currentAddress(agentId);
+      if (!controlsTheDojo(ctx) || !addr || (addr.kind === 'person' && addr.isOwner)) return skip(gate);
+      const served = addr.kind === 'engine' ? turnContext(agentId)?.servedWork?.taskId : null;
+      const asker = served ? askerOf(served) : null;
+      if (addr.kind === 'engine' && (!asker || (asker.kind === 'person' && asker.owner))) return skip(gate);
+      const whom = addr.kind === 'engine' ? 'runs work someone else asked for' : `answers ${describeAddressee(addr)}`;
+      return {
+        gate, verdict: deny('owner-turn', `${name} changes the Dojo itself and this turn does not answer the owner`,
+          `${NOTHING_RAN} Only the owner's own words change the Dojo itself (updates, channels, models, voices, his In/Out, the tunnel), and this turn ${whom}, not him. Nothing was changed. If the owner wants it, he asks you himself; you may tell him it was asked for.`),
+        resource: null, errorCode: 'PERMISSION_DENIED', auditAs: name,
+      };
+    }
 
     // The channel row asks `mayUseChannel`, not `isPrimaryAgent`: the refused
     // set is the same (the primary holds it) but the owner can now change it.

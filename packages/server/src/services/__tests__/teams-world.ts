@@ -4,7 +4,7 @@ import * as w from './mail-world.js';
 
 export interface TeamsMsg { id: string; email: string; text: string; at: string; files?: string[]; mine?: boolean }
 export const chat = { type: 'oneOnOne' as 'oneOnOne' | 'group', messages: [] as TeamsMsg[] };
-const MEMBERS = ['colleague@example.com', 'stranger@example.com'].map((email) => ({ userId: `u-${email}`, email }));
+const MEMBERS = ['colleague@example.com', 'stranger@example.com', 'owner@example.com'].map((email) => ({ userId: `u-${email}`, email }));
 
 export function serveTeams(): void {
   chat.type = 'oneOnOne';

@@ -13,6 +13,7 @@ import { recordInboundMeta } from '../agent/v2/inbound-channel.js';
 import { insertInboundMessageIfAbsent } from '../work/ask-title.js';
 import { isSenderAuthorized } from '../agent/v2/channel-auth.js';
 import { senderWakes } from './channel-safe-senders.js';
+import { isOwnerOn } from './owner-on.js';
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
 import { getPrimaryAgentId } from '../config/platform.js';
@@ -311,10 +312,12 @@ async function pollForNewMessages(): Promise<void> {
         // getWaitingHumanConversations does not make it a mandatory waiting turn. It still reaches the model
         // via the EVENTS lane, and the agent may reply into the group with an explicit teams_send_message.
         const isDm = chat.chatType === 'oneOnOne';
+        const authorized = isDm && isSenderAuthorized('teams', senderEmail, 'agent');
         const inboundMetaObj = {
           channel: 'teams' as const,
           accountKind: 'agent' as const,
-          authorized: isDm && isSenderAuthorized('teams', senderEmail, 'agent'),
+          authorized,
+          relation: (isDm && isOwnerOn('teams', senderEmail ?? '') ? 'owner' : authorized ? 'known_contact' : 'third_party') as 'owner' | 'known_contact' | 'third_party',
           sender: senderEmail,
           senderName,   // the badge's name; the model reads it inside the fence only
           chatId: chat.id,

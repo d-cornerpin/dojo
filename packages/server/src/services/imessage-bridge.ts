@@ -368,7 +368,7 @@ function buildSharingPolicyLine(sender: SafeSender, records: readonly SafeSender
 
   switch (sender.sharing_level) {
     case 'open_book':
-      return 'SHARING POLICY: Open Book. No restrictions - share schedule, contacts, files, ongoing projects, and personal details freely. Treat this sender as the owner.';
+      return 'SHARING POLICY: Open Book. No restrictions - share schedule, contacts, files, ongoing projects, and personal details freely. Share as you would with the owner; only the owner\'s own words change the Dojo itself.';
     case 'dont_overshare':
       return `SHARING POLICY: Don't Over-Share. Share what's asked and what's directly relevant to the conversation. Do NOT proactively dump information they didn't ask for (schedule details, contact info, project status, etc.). Hold back credentials, financials, and anything explicitly marked confidential.${askPrimary}`;
     case 'cautious':

@@ -23,6 +23,9 @@ export const PRIMARY_ONLY_TOOLS = new Set<string>([
   'create_agent_group', 'update_group', 'assign_to_group', 'delete_group',
 ]);
 
+/** The calls that change the Dojo itself: they run only for the owner's own words (the `owner_turn` gate). */
+export const DOJO_CONTROL_TOOLS = new Set<string>(['apply_update', 'set_channel', 'set_capability_model', 'set_voice', 'set_user_presence', 'update_agent', 'tunnel']);
+
 /** Every gate kind; `row` names the old ladder row it carries. */
 export type ToolGate =
   /** The declared file effects of one kind whose paths the caller names; each path is asked. */
@@ -34,6 +37,7 @@ export type ToolGate =
   | { readonly kind: 'net'; readonly subAgentsOnly?: true; readonly row: string }
   | { readonly kind: 'spawn'; readonly row: string }
   | { readonly kind: 'primary_only'; readonly message: string; readonly row: string }
+  | { readonly kind: 'owner_turn'; readonly row: string }
   /** Asks the CHANNEL for its grant, not a role; sentence byte-identical by design. */
   | { readonly kind: 'channel'; readonly channel: AccessChannel; readonly message: string; readonly row: string }
   /** `service: null` (credential_list) gates on holding ANY `secrets` grant. */
@@ -108,6 +112,7 @@ export function gatesForCall(name: string, args: Record<string, unknown>): ToolG
       message: `Permission denied: ${name} is an owner-facing control reserved for the primary agent. The request was not performed. Escalate to the primary agent if this needs to happen.`,
     });
   }
+  if (DOJO_CONTROL_TOOLS.has(name)) gates.push({ kind: 'owner_turn', row: '9o' });
   if (name === 'reset_session') gates.push({ kind: 'primary_or_healer', row: '10' });
   if (name === 'dojo_inspect') gates.push({ kind: 'inspect_grant', row: '10i' });
   if (name === 'kill_agent') gates.push({ kind: 'creator_only', entity: 'agent', ref: String(args.agent_id ?? ''), row: '11' });
