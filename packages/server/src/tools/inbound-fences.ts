@@ -5,7 +5,9 @@ import { createHmac, randomBytes } from 'node:crypto';
 import path from 'node:path';
 import type Anthropic from '@anthropic-ai/sdk';
 import type { InboundMeta } from '@dojo/shared';
-import { fenceExternal, fenceAttachment, fenceMarkedSpan, stripOutsideMarks, type ExternalKind } from './external-content.js';
+import { fenceExternal, fenceAttachment, fenceMarkedSpan, stripOutsideMarks, fenceRanges, type ExternalKind } from './external-content.js';
+import { turnContext } from '../agent/turn-context.js';
+import { getDb } from '../db/connection.js';
 import { isOwnerIMessageRecipient } from '../services/safe-senders.js';
 import { isPrimaryAgent, isSystemServiceAgent } from '../config/platform.js';
 import type { MailAddress, MailAddressingFacts } from '../services/mail-inbound-facts.js';
@@ -260,6 +262,38 @@ export function outsideReadOf(toolName: string): OutsideRead | undefined {
   return OUTSIDE_READS[toolName] ?? (toolName.startsWith('user_') ? OUTSIDE_READS[toolName.slice('user_'.length)] : undefined);
 }
 
+/** Whether this call reads outside text: a registered read whose `from` names the source. */
+export function readsOutsideText(name: string, args: Record<string, unknown>): boolean {
+  const read = outsideReadOf(name);
+  return read !== undefined && read.from(args) !== null;
+}
+
+/** Whether the agent's open turn read outside text: its trigger row carries a fence, or one of its stored
+ *  steps is a registered read. One bounded query by agent and turn (the idx_messages_agent_turn index);
+ *  rows that fail to parse are skipped. */
+export function turnReadOutsideText(agentId: string): boolean {
+  const ctx = turnContext(agentId);
+  if (!ctx) return false;
+  const trigger = ctx.triggerMessageId
+    ? getDb().prepare('SELECT content FROM messages WHERE id = ?').get(ctx.triggerMessageId) as { content: string } | undefined
+    : undefined;
+  if (trigger && fenceRanges(trigger.content).length > 0) return true;
+  if (ctx.turnNumber === undefined) return false;
+  const steps = getDb().prepare(
+    `SELECT content FROM messages WHERE agent_id = ? AND turn_number = ? AND role = 'assistant'`,
+  ).all(agentId, ctx.turnNumber) as { content: string }[];
+  for (const step of steps) {
+    let blocks: unknown;
+    try { blocks = JSON.parse(step.content); } catch { continue; }
+    if (!Array.isArray(blocks)) continue;
+    for (const block of blocks) {
+      const b = block as { type?: string; name?: string; input?: Record<string, unknown> } | null;
+      if (b?.type === 'tool_use' && typeof b.name === 'string' && readsOutsideText(b.name, b.input ?? {})) return true;
+    }
+  }
+  return false;
+}
+
 export const OUTSIDE_READ_NAMES: readonly string[] = Object.keys(OUTSIDE_READS);
 
 type ContentBlock = { type: string; text?: string };
@@ -271,9 +305,9 @@ type ContentBlock = { type: string; text?: string };
  * to the same rule. An attached image or PDF is bracketed by a head note and an end.
  */
 export function fenceOutsideSpan(toolName: string, args: Record<string, unknown>, content: string, toolCall: object): string {
-  const read = outsideReadOf(toolName);
-  const from = read ? read.from(args) : null;
-  if (!read || from === null) return stripOutsideMarks(content);
+  if (!readsOutsideText(toolName, args)) return stripOutsideMarks(content);
+  const read = outsideReadOf(toolName)!;
+  const from = read.from(args)!;
   const call = toolCall as { __contentBlocks?: ContentBlock[] };
   if (Array.isArray(call.__contentBlocks)) {
     call.__contentBlocks = call.__contentBlocks.flatMap((b) => {

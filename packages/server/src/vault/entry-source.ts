@@ -2,10 +2,12 @@
 // no refusal, no skipped pin, no change in compression follows from it.
 
 import { isDreamerAgent } from '../config/platform.js';
+import { turnReadOutsideText } from '../tools/inbound-fences.js';
 import type { VaultSource } from '@dojo/shared';
 
 export function entrySourceFor(agentId: string, content: string, opts: { verbatim: boolean }): VaultSource {
-  // First match wins. `content` and `opts.verbatim` feed later arms (outside text, owner words).
+  // First match wins. The outside arm asks the open turn what it read; `content` and `opts.verbatim` feed later arms.
+  if (turnReadOutsideText(agentId)) return 'outside';
   if (isDreamerAgent(agentId)) return 'dreamer';
   return 'agent';
 }
