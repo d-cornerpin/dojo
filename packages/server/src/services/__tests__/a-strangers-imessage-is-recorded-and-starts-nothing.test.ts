@@ -86,7 +86,8 @@ describe("a stranger's iMessage", () => {
       expect(JSON.parse(r.inbound_meta).relation).toBe('third_party');
     }
     expect(mocks.handleMessage).toHaveBeenCalledTimes(1);
-    expect(mocks.handleMessage.mock.calls[0]).toEqual(['primary', expect.stringContaining('text-from-the-owner')]);
+    expect(mocks.handleMessage.mock.calls[0][0]).toBe('primary');
+    expect(rows('text-from-the-owner')).toHaveLength(1);
     expect(mocks.send).not.toHaveBeenCalled();
     const asks = getDb().prepare('SELECT COUNT(*) AS n FROM work').get() as { n: number };
     expect(asks.n).toBe(1);
