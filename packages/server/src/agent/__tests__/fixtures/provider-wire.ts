@@ -162,6 +162,36 @@ export const HISTORY: Array<{ role: 'user' | 'assistant'; content: string | Anth
   { role: 'user', content: 'Thanks, and what does that mean?' },
 ];
 
+/** Four damaged histories, each ending on a user message: a result with no call, a call with no
+ * result, blank texts, and a result whose only text is empty. */
+export const DAMAGED: Record<'a' | 'b' | 'c' | 'd', typeof HISTORY> = {
+  a: [
+    { role: 'user', content: 'Hi.' },
+    { role: 'assistant', content: 'Hello.' },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'call_gone', content: 'Stray result.' }] },
+    { role: 'user', content: 'Go on.' },
+  ],
+  b: [
+    { role: 'user', content: 'Read it.' },
+    { role: 'assistant', content: [{ type: 'tool_use', id: 'call_1', name: 'file_read', input: { arg: '/x' } }] },
+    { role: 'user', content: 'Never mind, what time is it?' },
+  ],
+  c: [
+    { role: 'user', content: 'Hi.' },
+    { role: 'assistant', content: [{ type: 'text', text: ' ' }] },
+    { role: 'user', content: '' },
+    { role: 'assistant', content: 'Hello.' },
+    { role: 'user', content: 'Go on.' },
+  ],
+  d: [
+    { role: 'user', content: 'Read it.' },
+    { role: 'assistant', content: [{ type: 'tool_use', id: 'call_1', name: 'file_read', input: { arg: '/x' } }] },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'call_1', content: [{ type: 'text', text: '' }] }] },
+    { role: 'assistant', content: 'It was empty.' },
+    { role: 'user', content: 'Thanks.' },
+  ],
+};
+
 /** Every request captured for the last call on this form, as the exact text that left. */
 export function sentBodies(form: ProviderForm): string[] {
   if (form === 'anthropic') return wire.anthropic.map((p) => JSON.stringify(p, null, 1));
