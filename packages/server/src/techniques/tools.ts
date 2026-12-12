@@ -65,11 +65,10 @@ export function authorizeTechniqueMutation(agentId: string, classification: stri
 }
 
 // Every technique_read / use_technique response is prefixed with TECHNIQUE_FRESH_SENTINEL (from @dojo/shared).
-// Consumers: memory/assembler.ts stubs prior technique reads so an agent cannot lean on an earlier one;
-// vault_remember and scratchpad_set refuse content containing it; compaction stubs sentinel-wrapped blocks
-// before summarizing so technique text never reaches a summary as authority. The banner only identifies the
-// result: the enforcement policy lives in the tool descriptions, because spelling it out in every response
-// made agents doubt the content was fresh.
+// Consumers: vault_remember and scratchpad_set refuse content containing it; compaction stubs
+// sentinel-wrapped blocks before summarizing so technique text never reaches a summary as authority.
+// The banner only identifies the result: the enforcement policy lives in the tool descriptions, because
+// spelling it out in every response made agents doubt the content was fresh.
 export { TECHNIQUE_FRESH_SENTINEL } from '@dojo/shared';
 import { TECHNIQUE_FRESH_SENTINEL } from '@dojo/shared';
 import { compactCountNote } from '../agent/tool-helpers.js';

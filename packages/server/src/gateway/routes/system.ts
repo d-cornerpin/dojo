@@ -1,15 +1,12 @@
 import { Hono } from 'hono';
 import os from 'node:os';
 import { getDb } from '../../db/connection.js';
-import { readLogEntries } from '../../logger.js';
 import { broadcast } from '../ws.js';
 import { assertPublicHttpTarget } from '../../agent/net-guard.js';
 import { toolDocsStatus } from '../../tools/doc-freshness.js';
-import type { HealthData, LogEntry } from '@dojo/shared';
-import { noteRouteFailure, routeFailure } from './route-failure.js';
+import type { HealthData } from '@dojo/shared';
+import { noteRouteFailure } from './route-failure.js';
 import { createLogger } from '../../logger.js';
-import { unattendedWork } from '../../inspect/unattended.js';
-import { recapSince } from '../../work/recap.js';
 
 const logger = createLogger('system-routes');
 
@@ -52,63 +49,6 @@ systemRouter.get('/health', (c) => {
   };
 
   return c.json({ ok: true, data: health });
-});
-
-// GET /system/logs
-systemRouter.get('/system/logs', (c) => {
-  const limit = parseInt(c.req.query('limit') ?? '100', 10);
-  const level = c.req.query('level') as LogEntry['level'] | undefined;
-  const component = c.req.query('component');
-
-  const entries = readLogEntries({
-    limit: Math.min(limit, 1000),
-    level: level,
-    component: component ?? undefined,
-  });
-
-  return c.json({ ok: true, data: entries });
-});
-
-// GET /system/unattended: what an agent did in the last 7 days that the owner did not start at
-// the dashboard. The window is fixed here; the reader in inspect/unattended.js is the one home.
-systemRouter.get('/system/unattended', (c) => {
-  try {
-    return c.json({ ok: true, data: { turns: unattendedWork(Date.now() - 7 * 86_400_000) } });
-  } catch (err) {
-    return routeFailure(c, logger, err, { status: 500 });
-  }
-});
-
-// GET /system/recap: the quiet words for what ran without the owner since T. The words live in
-// work/recap.js, the one home for "what happened since".
-systemRouter.get('/system/recap', (c) => {
-  const since = Number(c.req.query('since'));
-  if (!Number.isFinite(since) || since <= 0) {
-    return c.json({ ok: false, error: 'since must be a time in milliseconds' }, 400);
-  }
-  return c.json({ ok: true, data: { words: recapSince(since) } });
-});
-
-// GET /system/watchers: status of the Gmail, Outlook and Teams watchers, so a stale OAuth token or a broken
-// poll is visible on the Health page.
-systemRouter.get('/system/watchers', async (c) => {
-  try {
-    const [{ getGmailWatcherStatus }, { getOutlookWatcherStatus }, { getTeamsWatcherStatus }] = await Promise.all([
-      import('../../services/gmail-watcher.js'),
-      import('../../services/outlook-watcher.js'),
-      import('../../services/teams-watcher.js'),
-    ]);
-    return c.json({
-      ok: true,
-      data: {
-        gmail: getGmailWatcherStatus(),
-        outlook: getOutlookWatcherStatus(),
-        teams: getTeamsWatcherStatus(),
-      },
-    });
-  } catch (err) {
-    return routeFailure(c, logger, err, { status: 500 });
-  }
 });
 
 // og-preview fetches a URL server-side for every link in rendered (possibly untrusted) messages, so it must
@@ -192,21 +132,5 @@ export function restartDojo(reason: string): void {
     process.exit(0);
   }, 300);
 }
-
-// POST /system/restart: the owner's restart button.
-systemRouter.post('/system/restart', async (c) => {
-  const isDev = process.env.NODE_ENV !== 'production';
-  restartDojo('the owner asked');
-  return c.json({
-    ok: true,
-    data: {
-      restarting: true,
-      mode: isDev ? 'dev' : 'production',
-      message: isDev
-        ? 'Server exiting. tsx watch will NOT restart it automatically - re-run `npm run dev` manually.'
-        : 'Server exiting. launchd will bring it back in 1-2 seconds.',
-    },
-  });
-});
 
 export { systemRouter };

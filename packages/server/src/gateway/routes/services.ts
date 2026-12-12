@@ -3,7 +3,7 @@
 import { Hono } from 'hono';
 import path from 'node:path';
 import fs from 'node:fs';
-import { createLogger } from '../../logger.js';
+import { createLogger, readLogEntries } from '../../logger.js';
 import { getDb } from '../../db/connection.js';
 import { getIMBridgeStatus, sendIMessage, startIMBridge, getDefaultSender, getSafeSenders, findSafeSenderByAddress } from '../../services/imessage-bridge.js';
 import { withOutboundAsyncIfAbsent, PLATFORM_SENDER } from '../../agent/v2/outbound.js';
@@ -12,6 +12,10 @@ import { checkOllamaHealth, getOllamaStatus } from '../../services/ollama.js';
 import { getOllamaLock, getActiveOllamaModelsByProvider } from '../../services/ollama-lock.js';
 import { getPresence, setPresence, isImessageConfigured, type PresenceStatus } from '../../services/presence.js';
 import { getTunnelStatus, enableTunnel, disableTunnel, isCloudflaredInstalled, installCloudflared, setTunnelToken, setNamedTunnelUrl, type TunnelMode } from '../../services/tunnel.js';
+import { restartDojo } from './system.js';
+import { unattendedWork } from '../../inspect/unattended.js';
+import { recapSince } from '../../work/recap.js';
+import type { LogEntry } from '@dojo/shared';
 
 // In-memory provider health tracking, updated by model.ts after successful calls
 const providerLastSuccess = new Map<string, string>();
@@ -349,6 +353,79 @@ servicesRouter.post('/tunnel/install-cloudflared', (c) => {
   }
   const result = installCloudflared();
   return c.json({ ok: result.ok, error: result.error });
+});
+
+// GET /logs (recent log entries)
+servicesRouter.get('/logs', (c) => {
+  const limit = parseInt(c.req.query('limit') ?? '100', 10);
+  const level = c.req.query('level') as LogEntry['level'] | undefined;
+  const component = c.req.query('component');
+
+  const entries = readLogEntries({
+    limit: Math.min(limit, 1000),
+    level: level,
+    component: component ?? undefined,
+  });
+
+  return c.json({ ok: true, data: entries });
+});
+
+// GET /unattended: what an agent did in the last 7 days that the owner did not start at
+// the dashboard. The window is fixed here; the reader in inspect/unattended.js is the one home.
+servicesRouter.get('/unattended', (c) => {
+  try {
+    return c.json({ ok: true, data: { turns: unattendedWork(Date.now() - 7 * 86_400_000) } });
+  } catch (err) {
+    return routeFailure(c, logger, err, { status: 500 });
+  }
+});
+
+// GET /recap: the quiet words for what ran without the owner since T. The words live in
+// work/recap.js, the one home for "what happened since".
+servicesRouter.get('/recap', (c) => {
+  const since = Number(c.req.query('since'));
+  if (!Number.isFinite(since) || since <= 0) {
+    return c.json({ ok: false, error: 'since must be a time in milliseconds' }, 400);
+  }
+  return c.json({ ok: true, data: { words: recapSince(since) } });
+});
+
+// GET /watchers: status of the Gmail, Outlook and Teams watchers, so a stale OAuth token or a broken
+// poll is visible on the Health page.
+servicesRouter.get('/watchers', async (c) => {
+  try {
+    const [{ getGmailWatcherStatus }, { getOutlookWatcherStatus }, { getTeamsWatcherStatus }] = await Promise.all([
+      import('../../services/gmail-watcher.js'),
+      import('../../services/outlook-watcher.js'),
+      import('../../services/teams-watcher.js'),
+    ]);
+    return c.json({
+      ok: true,
+      data: {
+        gmail: getGmailWatcherStatus(),
+        outlook: getOutlookWatcherStatus(),
+        teams: getTeamsWatcherStatus(),
+      },
+    });
+  } catch (err) {
+    return routeFailure(c, logger, err, { status: 500 });
+  }
+});
+
+// POST /restart: the owner's restart button.
+servicesRouter.post('/restart', async (c) => {
+  const isDev = process.env.NODE_ENV !== 'production';
+  restartDojo('the owner asked');
+  return c.json({
+    ok: true,
+    data: {
+      restarting: true,
+      mode: isDev ? 'dev' : 'production',
+      message: isDev
+        ? 'Server exiting. tsx watch will NOT restart it automatically - re-run `npm run dev` manually.'
+        : 'Server exiting. launchd will bring it back in 1-2 seconds.',
+    },
+  });
 });
 
 export { servicesRouter };

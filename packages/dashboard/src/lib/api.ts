@@ -552,15 +552,13 @@ export const exportConversation = async (
 
 // Load the inter-agent (A2A + engine-notice) messages the agent RECEIVED, in
 // chronological order. Backs the dashboard's Inter-Agent lane; the live path is
-// the `interagent:message` WS event. Paginated by a `before` message-id cursor.
+// the `interagent:message` WS event.
 export const getInterAgentMessages = async (
   agentId: string,
   limit?: number,
-  before?: string,
 ): Promise<ApiResponse<InterAgentMessage[]>> => {
   const params = new URLSearchParams();
   if (limit) params.set('limit', String(limit));
-  if (before) params.set('before', before);
   const query = params.toString();
   return request<InterAgentMessage[]>(`/interagent/${agentId}${query ? `?${query}` : ''}`);
 };

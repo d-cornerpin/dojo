@@ -3,6 +3,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
 import { turnContext } from '../agent/turn-context.js';
+import { LOCAL_PROVIDER_TYPES } from '../agent/stream-patience.js';
 import { createLogger } from '../logger.js';
 import { checkAlertsAfterCost } from './budget.js';
 import { recalibrateFromLedgerRow } from './ledger-calibration.js';
@@ -237,8 +238,8 @@ export function recordCost(params: RecordCostParams): void {
     }
 
     // An unknown (NULL) price bills as $0, so warn once per model per process for a paid-type provider
-    // (ollama/local are legitimately free); the per-model UI flag carries it in the dashboard.
-    const paidProvider = pricing.providerType !== 'ollama' && pricing.providerType !== 'local';
+    // (a local provider is legitimately free); the per-model UI flag carries it in the dashboard.
+    const paidProvider = !LOCAL_PROVIDER_TYPES.has(pricing.providerType);
     if (pricing.priceUnknown && paidProvider && billedUsd === undefined && !warnedUnknownPriceModels.has(modelId)) {
       warnedUnknownPriceModels.add(modelId);
       logger.warn('Recorded cost for a paid-provider model with an unknown (NULL) price; the missing rate billed as $0 (set a rate in Settings → Models)', {

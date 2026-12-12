@@ -268,7 +268,7 @@ export function createServer() {
   app.route('/api/screen-share', screenShareRouter); // /api/screen-share/status, /enable, /disable
   app.route('/api/canvas', canvasRouter); // GET /api/canvas (restore on mount), POST /api/canvas/status
   app.route('/api/costs', costsRouter);    // /api/costs/summary, /api/costs/budget
-  app.route('/api/system', servicesRouter); // /api/system/watchdog, /api/system/resources, etc.
+  app.route('/api/system', servicesRouter); // /api/system/logs, /api/system/watchers, /api/system/restart, /api/system/watchdog, /api/system/resources, etc.
   app.route('/api/groups', groupsRouter);   // /api/groups, /api/groups/:id
   app.route('/api/techniques', techniquesRouter); // /api/techniques, /api/techniques/:id
   app.route('/api/vault', vaultRouter);     // /api/vault/entries, /api/vault/dream, etc.
@@ -286,7 +286,7 @@ export function createServer() {
   app.route('/api/voice/assets', voiceAssetsRouter); // VAD/ORT static runtime assets
   app.route('/api/voice', voiceRouter);              // voice settings + models + preview
   app.route('/api', taskRunsRouter);        // /api/tasks/:taskId/runs
-  app.route('/api', systemRouter);        // /api/health, /api/system/logs
+  app.route('/api', systemRouter);        // /api/health, /api/og-preview
 
   // In production, serve the built dashboard static files
   if (process.env.NODE_ENV === 'production') {

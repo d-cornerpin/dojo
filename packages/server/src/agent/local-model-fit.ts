@@ -15,6 +15,7 @@ import { localOllamaProvider, STANDARD_DECISION_MODEL, STANDARD_WRITER_MODEL, ST
 import { effectiveContextWindow, resolveNumCtx } from './model.js';
 import { MAIN_MODEL_MIN_WINDOW } from './main-model-floor.js';
 import { tellOwner, ownerConditionCleared, wordsOf, uncheckedFitWords } from '../healer/owner-notices.js';
+import { readEmbeddingConfig } from '../memory/embedding-model.js';
 
 export type ModelUse = 'agent' | 'job';
 export interface FitVerdict {
@@ -33,15 +34,6 @@ export const decisionModelWords = (name: string): string =>
 interface Row {
   name: string; api_model_id: string; capabilities: string; provider_id: string; type: string; base_url: string | null;
   host_ram_gb: number | null; context_window: number | null; num_ctx_override: number | null; num_ctx_recommended: number | null;
-}
-
-function embedderName(): string {
-  try {
-    const row = getDb().prepare("SELECT value FROM config WHERE key = 'embedding_config'").get() as { value: string } | undefined;
-    return (row ? (JSON.parse(row.value) as { model?: string }).model : undefined) ?? 'nomic-embed-text';
-  } catch {
-    return 'nomic-embed-text';
-  }
 }
 
 /** `/api/tags` lists each model's file size; `/api/ps` each LOADED model and what it really
@@ -111,7 +103,7 @@ export async function localModelFit(modelId: string, use: ModelUse = 'agent'): P
   const chargedKv = isWriter ? kv * Math.max(0, contextTokens - writerJob) : kvBytes;
   const needBytes = (isWriter ? 0 : weights) + chargedKv;
   const openBytes = totalRamBytes - pickDesktopReserve(totalRamBytes) - ENGINE_RESERVE_BYTES
-    - (dojoBox ? (sizeOf(sizes, embedderName()) ?? 0) + pair + await dojoWorkingBytes(baseUrl) : 0);
+    - (dojoBox ? (sizeOf(sizes, readEmbeddingConfig().model) ?? 0) + pair + await dojoWorkingBytes(baseUrl) : 0);
   const fits = needBytes <= Math.max(0, openBytes);   // nothing more needed (the writer at its own jobs) always fits
   return {
     fits, openBytes, needBytes, contextTokens,
@@ -186,7 +178,7 @@ export async function freeWriterWindowTokens(): Promise<number | null> {
   const kv = arch ? kvBytesPerTokenOf(arch.modelInfo, arch.archField) : null;
   if (typeof kv !== 'number' || kv <= 0) return null;
   const pair = (sizes.get(STANDARD_DECISION_MODEL.tag) ?? STANDARD_DECISION_MODEL.bytes) + (sizes.get(STANDARD_WRITER_MODEL.tag) ?? STANDARD_WRITER_MODEL.bytes);
-  const embedder = embedderName();
+  const embedder = readEmbeddingConfig().model;
   const counted = new Set([...STANDARD_TAGS, STANDARD_DECISION_MODEL.windowTag, embedder, embedder.includes(':') ? embedder : `${embedder}:latest`]);
   const loaded = [...loadedNow].filter(([name]) => !counted.has(name)).reduce((n, [, bytes]) => n + bytes, 0);
   const open = total - pickDesktopReserve(total) - ENGINE_RESERVE_BYTES - (sizeOf(sizes, embedder) ?? 0) - pair - await dojoWorkingBytes(provider.baseUrl) - loaded;

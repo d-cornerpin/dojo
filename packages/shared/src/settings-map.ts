@@ -23,6 +23,7 @@ export const SETTINGS_CARDS = {
   ollama: { tab: 'platform', title: 'Ollama (Local Models)' },
   agentGoogle: { tab: 'channels', title: "Agent's Google Accounts" },
   userGoogle: { tab: 'channels', title: "User's Google Accounts" },
+  fallbackVision: { tab: 'models', title: 'Fallback Vision Model' },
 } as const satisfies Record<string, { tab: SettingsTabKey; title: string }>;
 
 const settingsTabLabel = (tab: SettingsTabKey): string =>

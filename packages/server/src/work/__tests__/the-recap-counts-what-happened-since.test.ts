@@ -12,7 +12,7 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: () => undefined, stampPersist
 import { runMigrations } from '../../db/migrations.js';
 import { recapSince } from '../recap.js';
 import { tellOwner } from '../../healer/owner-notices.js';
-import { systemRouter } from '../../gateway/routes/system.js';
+import { servicesRouter } from '../../gateway/routes/services.js';
 
 const WORKER = 'agent-worker';
 const T0 = Date.UTC(2026, 9, 19, 9, 0, 0);
@@ -84,7 +84,7 @@ describe('recapSince, the quiet recap of what happened since', () => {
 describe('the recap route answers with the words or a plain refusal', () => {
   it('words what ran without the owner since the asked time', async () => {
     turn({ turnNumber: 1, startedAt: at(1) });
-    const body = (await (await systemRouter.request(`/system/recap?since=${at(0)}`)).json()) as {
+    const body = (await (await servicesRouter.request(`/recap?since=${at(0)}`)).json()) as {
       ok: boolean; data?: { words: string | null };
     };
     expect(body.ok).toBe(true);
@@ -92,14 +92,14 @@ describe('the recap route answers with the words or a plain refusal', () => {
   });
 
   it('says there is nothing to say when nothing happened', async () => {
-    const res = await systemRouter.request(`/system/recap?since=${at(0)}`);
+    const res = await servicesRouter.request(`/recap?since=${at(0)}`);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true, data: { words: null } });
   });
 
   it('refuses a since that is not a positive time in milliseconds', async () => {
     for (const query of ['?since=abc', '?since=-5', '']) {
-      const res = await systemRouter.request(`/system/recap${query}`);
+      const res = await servicesRouter.request(`/recap${query}`);
       expect(res.status).toBe(400);
       expect(await res.json()).toEqual({ ok: false, error: 'since must be a time in milliseconds' });
     }

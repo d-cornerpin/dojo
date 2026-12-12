@@ -6,6 +6,7 @@ import { createLogger } from '../logger.js';
 import { terminateAgent } from '../agent/spawner.js';
 import { getPrimaryAgentId, getPrimaryAgentName } from '../config/platform.js';
 import { dojoVoice } from '../agent/dojo-voice.js';
+import { busyWith } from '../agent/agent-status.js';
 
 const logger = createLogger('imessage-commands');
 
@@ -131,9 +132,7 @@ function getStatusReport(): string {
       SELECT COUNT(*) as count FROM agents WHERE status NOT IN ('terminated')
     `).get() as { count: number }).count;
 
-    const workingCount = (db.prepare(`
-      SELECT COUNT(*) as count FROM agents WHERE status = 'working'
-    `).get() as { count: number }).count;
+    const busy = busyWith();
 
     const primaryStatus = (db.prepare(
       'SELECT status FROM agents WHERE id = ?'
@@ -154,7 +153,7 @@ function getStatusReport(): string {
     return [
       'Status report',
       `${getPrimaryAgentName()}: ${primaryStatus}`,
-      `Agents: ${agentCount} active (${workingCount} working)`,
+      `Agents: ${agentCount} active (${busy.length ? `busy: ${busy.join(', ')}` : 'none busy'})`,
       `Memory: ${Math.round(freeMem / 1024 / 1024)}MB free / ${Math.round(totalMem / 1024 / 1024)}MB total`,
       `Today's cost: $${todayCost.toFixed(4)}`,
       `Uptime: ${hours}h ${mins}m`,

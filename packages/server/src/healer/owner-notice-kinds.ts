@@ -63,7 +63,6 @@ const KINDS: Record<string, Kind> = {
   slept: { cls: () => 'informational', stands: () => true },
   bootdropped: { cls: () => 'informational', stands: () => true },
   fitunchecked: informational,
-  lessons: informational,
   healerask: action(() => !!one("SELECT 1 FROM healer_proposals WHERE status = 'pending'")),
   loop: { cls: () => 'action', stands: () => true },
 };

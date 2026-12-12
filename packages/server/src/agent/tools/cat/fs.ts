@@ -6,8 +6,8 @@
 // 2. The destructive-question authority is ONE function in
 //    `brokers/exec-seam.ts`, NOT here.
 // 3. `file_write(content:"")` writes an empty file; nothing here re-validates.
-// 4. `syncCanvasAfterWrite` lives in `agent/tools/util.ts` so the office block
-//    and the pdf interceptor call the SAME copy as this module.
+// 4. `syncCanvasAfterWrite` lives in `agent/tools/util.ts`; the writes in this
+//    module call it.
 
 import * as effectFs from '../../effects/fs.js';
 import { keptVersionLine } from '../../effects/kept-versions.js';

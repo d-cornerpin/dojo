@@ -96,13 +96,11 @@ function rowToInterAgentMessage(
   };
 }
 
-// GET /:agentId, inter-agent messages the agent received, newest-first,
-// paginated by a `before` message-id cursor (same idiom as the chat history
-// route). Returns { ok, data: InterAgentMessage[] } in chronological order.
+// GET /:agentId, the agent's received inter-agent messages: the newest `limit`
+// rows, returned in time order. Returns { ok, data: InterAgentMessage[] }.
 interAgentRouter.get('/:agentId', (c) => {
   const agentId = c.req.param('agentId');
   const limit = Math.min(parseInt(c.req.query('limit') ?? '100', 10) || 100, 200);
-  const before = c.req.query('before'); // cursor: message id for pagination
 
   const db = getDb();
 
@@ -113,29 +111,13 @@ interAgentRouter.get('/:agentId', (c) => {
 
   let rows: LaneRow[];
   try {
-    if (before) {
-      // The cursor is the insertion key (strictly monotonic), so same-second siblings at a page
-      // boundary are not skipped. An unknown cursor id answers 400.
-      const cursor = db.prepare('SELECT seq AS _rowid FROM messages WHERE id = ?').get(before) as { _rowid: number } | undefined;
-      if (!cursor) {
-        return c.json({ ok: false, error: 'Invalid cursor message ID' }, 400);
-      }
-      rows = db.prepare(`
-        SELECT ${LANE_COLS}
-        FROM messages
-        WHERE agent_id = @agentId AND ${THREADS_LANES} AND rowid < @cRowid
-        ORDER BY rowid DESC
-        LIMIT @limit
-      `).all({ agentId, cRowid: cursor._rowid, limit }) as LaneRow[];
-    } else {
-      rows = db.prepare(`
-        SELECT ${LANE_COLS}
-        FROM messages
-        WHERE agent_id = ? AND ${THREADS_LANES}
-        ORDER BY rowid DESC
-        LIMIT ?
-      `).all(agentId, limit) as LaneRow[];
-    }
+    rows = db.prepare(`
+      SELECT ${LANE_COLS}
+      FROM messages
+      WHERE agent_id = ? AND ${THREADS_LANES}
+      ORDER BY rowid DESC
+      LIMIT ?
+    `).all(agentId, limit) as LaneRow[];
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     logger.error('Failed to load inter-agent messages', { agentId, error: msg }, agentId);

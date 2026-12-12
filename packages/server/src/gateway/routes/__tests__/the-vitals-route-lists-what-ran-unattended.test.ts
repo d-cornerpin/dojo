@@ -14,7 +14,7 @@ vi.mock('../../ws.js', () => ({ broadcast: vi.fn(), stampPersistedRow: (e: unkno
 
 import { runMigrations } from '../../../db/migrations.js';
 import { sqlTime } from '../../../inspect/__tests__/seed.js';
-import { systemRouter } from '../system.js';
+import { servicesRouter } from '../services.js';
 
 const DAY = 86_400_000;
 
@@ -38,7 +38,7 @@ describe('the Vitals route lists what ran unattended', () => {
     const now = Date.now();
     seedTurn(1, now - 8 * DAY);
     seedTurn(2, now - DAY);
-    const res = await systemRouter.request('/system/unattended');
+    const res = await servicesRouter.request('/unattended');
     expect(res.status).toBe(200);
     const body = await res.json() as { ok: boolean; data?: { turns: { turnNumber: number }[] } };
     expect(body.ok).toBe(true);
@@ -47,14 +47,14 @@ describe('the Vitals route lists what ran unattended', () => {
 
   it('answers 500 with ok false when the read fails', async () => {
     mockDb.current!.close();
-    const closed = await systemRouter.request('/system/unattended');
+    const closed = await servicesRouter.request('/unattended');
     expect(closed.status).toBe(500);
     expect(((await closed.json()) as { ok: boolean }).ok).toBe(false);
 
     mockDb.current = new Database(':memory:');
     runMigrations();
     mockDb.current.prepare('DROP TABLE turns').run();
-    const dropped = await systemRouter.request('/system/unattended');
+    const dropped = await servicesRouter.request('/unattended');
     expect(dropped.status).toBe(500);
     expect(((await dropped.json()) as { ok: boolean }).ok).toBe(false);
   });
