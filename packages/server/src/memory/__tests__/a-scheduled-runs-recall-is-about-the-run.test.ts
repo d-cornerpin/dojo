@@ -64,8 +64,14 @@ describe('a scheduled run recalls its own subject', () => {
     const ctx = openTurnContext(AGENT);
     ctx.address = addressOf('engine');
     ctx.triggerMessageId = engineId;
-    expect(buildPerTurnRecallQuery(AGENT)).toContain('garden');
-    expect(buildPerTurnRecallQuery(AGENT)).not.toContain('plumbing');
+    const query = buildPerTurnRecallQuery(AGENT);
+    expect(query).toContain('garden');
+    expect(query).toContain('Say what grew');
+    expect(query).not.toContain('plumbing');
+    // Neither envelope head nor run book-keeping belongs in the query: it is the task, not its wrapping.
+    expect(query).not.toContain('Scheduled Task');
+    expect(query).not.toContain('Task ID');
+    expect(query).not.toContain('The routine keeps');
   });
 
   it('a person turn still recalls the owner\'s last chat message', () => {

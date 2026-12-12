@@ -50,10 +50,9 @@ export function isSyntheticRow(content: string): boolean {
     || parseDivider(content)?.label.startsWith(NEW_SESSION_DIVIDER_LABEL) === true;
 }
 
-// Strip a leading [..] envelope so the query is the content: "[A2A:QUESTION thread:ab from:PM] go" -> "go".
+// Strip every leading [..] envelope head so the query is the content: "[SOURCE: ..] [Scheduled Task, Run #3] go" -> "go".
 function stripRecallEnvelope(content: string): string {
-  const m = content.match(/^\[[^\]]*\]\s*/);
-  return m ? content.slice(m[0].length) : content;
+  return content.replace(/^(\[[^\]]*\]\s*)+/, '');
 }
 
 // Memoised on turnBoundary: mid-turn tool iterations push the human row out of the window, so recomputing
@@ -80,7 +79,7 @@ function deriveRecallQuery(agentId: string): string {
   let run = '';
   try {
     const content = trigger ? getMessagesByIds([trigger])[0]?.content : undefined;
-    if (typeof content === 'string') run = oneLine(stripRecallEnvelope(content));
+    if (typeof content === 'string') run = oneLine(stripRecallEnvelope(content).split(/\n\s*\n/)[0]);
   } catch { /* an unreadable trigger row costs nothing: the owner's words answer instead */ }
   if (run.length > 10) return run.slice(0, laneLimit(RECALL_LANE_ID, 'chars', 'recallTail'));
   let recent: ReturnType<typeof getRecentMessages> = [];
