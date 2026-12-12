@@ -8,7 +8,7 @@ import { broadcast } from '../../../../gateway/ws.js';
 import { isPrimaryAgent } from '../../../../config/platform.js';
 import { classifyToolResult } from '../../../tool-outcome.js';
 import { executeTool, toolResultOf } from '../../../tools/index.js';
-import { LIFT_TOOL, fingerprint, identicalCallSignature, isSignatureTerminal, noteRepeatResult, repeatStopRefusal } from '../../repeat-rule.js';
+import { LIFT_TOOL, fingerprint, identicalCallSignature, identicalResultPointer, isSignatureTerminal, noteRepeatResult, repeatStopRefusal } from '../../repeat-rule.js';
 import { markToolsLoaded } from '../../../../tools/tool-session-set.js';
 import { isTrackerFamilyCall } from '../../../../tools/work-verbs.js';
 import { createLogger } from '../../../../logger.js';
@@ -127,7 +127,7 @@ export async function runOneToolCall(tc: ToolCall, ctx: ExecuteContext, sc: Exec
       onceGuardExecuted.set(callSig, preview);
     }
     // Repeat rule, post-result half: count an executed call's result, content blocks included; at a stop the notice
-    // offers the lift tool, which joins the session's tools then.
+    // offers the lift tool, which joins the session's tools then. An exact repeat with no notice comes back as a pointer.
     if (!refusal && !isA2AReplyTool) {
       const blocks = (tc as unknown as Record<string, unknown>).__contentBlocks;
       const work = !toolResult.isError && tc.name !== LIFT_TOOL && !isTrackerFamilyCall(tc.name, tc.arguments);
@@ -136,6 +136,9 @@ export async function runOneToolCall(tc: ToolCall, ctx: ExecuteContext, sc: Exec
         toolResult = { ...toolResult, content: toolResult.content + repeatNotice };
         markToolsLoaded(agentId, [LIFT_TOOL]);
       }
+      const pointer = !repeatNotice && work && !blocks
+        ? identicalResultPointer(agentId, turnCtx, tc.name, tc.arguments, tc.id, (toolResult as PendingToolResult).keptWhole ?? toolResult.content) : null;
+      if (pointer) toolResult = { ...toolResult, content: pointer, keptWhole: undefined };
     }
     // Transfer content blocks from the tool call (set by file_read for images/PDFs)
     const contentBlocks = (tc as unknown as Record<string, unknown>).__contentBlocks as

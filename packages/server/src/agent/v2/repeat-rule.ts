@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { createLogger } from '../../logger.js';
 import type { TurnContext } from '../turn-context.js';
 import { markToolsLoaded } from '../../tools/tool-session-set.js';
+import { RESULT_READ_TOOL, readCall } from '../../memory/tool-result-view.js';
 
 const logger = createLogger('v2-loop');
 
@@ -26,6 +27,7 @@ interface Window {
   turn: number;
   before: Counts;
   now: Counts;
+  first: [Map<string, string>, Map<string, string>];   // the first call id per exact result, this turn and the last
   stopAt: Map<string, number>;
   refused: Map<string, number>;
   fresh: number;
@@ -86,6 +88,7 @@ function windowAt(agentId: string, ref: TurnContext): Window {
   const stopAt = new Map([...(w?.stopAt ?? [])].filter(([key]) => before.has(key)));
   const next: Window = {
     ref, turn, before, now: new Map(), stopAt, refused: new Map(), fresh: 0,
+    first: [new Map(), w?.turn === turn - 1 ? w.first[0] : new Map()],
   };
   windows.set(agentId, next);
   return next;
@@ -130,6 +133,20 @@ export function noteRepeatResult(agentId: string, turn: TurnContext, tool: strin
   if (isSend(key) || n !== stopOf(w, key)) return null;
   logger.warn('v2: repeat rule stopped a call', { agentId, call: key.slice(0, 160), times: n }, agentId);
   return `\n\n[Engine: ${seenWords(key, n)}, so the engine has stopped this call; asking again will not change the answer. ${WAYS}]`;
+}
+
+/** The pointer for an exact repeat of a result already in the window (never a send or the read tool's own result); records a first sight. */
+export function identicalResultPointer(agentId: string, turn: TurnContext, tool: string, args: unknown, callId: string, raw: string): string | null {
+  const { first } = windowAt(agentId, turn);
+  const key = keyOf(tool, args);
+  if (isSend(key) || tool === RESULT_READ_TOOL) return null;
+  const at = `${key}|${createHash('sha1').update(raw).digest('hex')}`;
+  const seen = first[0].get(at) ?? first[1].get(at);
+  if (!seen) { first[0].set(at, callId); return null; }
+  const pointer = `[Engine: the same result as your identical call ${seen} earlier; nothing changed. Read it again with ${readCall(seen)} if you need it.]`;
+  if (raw.length <= pointer.length) return null;
+  markToolsLoaded(agentId, [RESULT_READ_TOOL]); // a reset may have dropped the read tool from the session's tools
+  return pointer;
 }
 
 /** The job's momentum this turn: work results new to the window, and the agent's choices to continue. */
