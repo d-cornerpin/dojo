@@ -16,56 +16,31 @@ import { refuseSendWithNoRecipient, recipientNoteFor, sendsToAnotherPerson } fro
 import { classifyToolResult, toolErrorCodeForThrow, type ToolOutcome } from '../tool-outcome.js';
 export { toolResultOf, toolWasBlocked, type ToolOutcome } from '../tool-outcome.js';
 
-import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
 import { resolveToolAlias } from '../../tools/aliases.js';
 import { workOperation } from '../../tools/work-verbs.js';
 import { withOutboundAsyncIfAbsent, outboundIntentForTool } from '../v2/outbound.js';
-import { resolveAgentRef, resolveGroupRef } from '../tool-helpers.js';
-import { gatesForCall } from './gates.js';
+import { firstRefusal } from './call-checks.js';
 import { fillCredentialNames, redactDeclaredSecretArgs } from '../../credentials/secret-fields.js';
 import { redactText } from '../../inspect/redact.js';
 import { validateToolArgs } from './validate-args.js';
 import { toolDefinitions, toolDefinitionsByName, isBoundaryValidated, getAllToolDefinitions } from './definitions.js';
-import { getFilteredTools, getAgentDenySet } from './surface.js';
+import { getFilteredTools } from './surface.js';
 import { describeNameFailure } from '../../tools/name-help.js';
-import { allUnknownArgsRefusal, unreadArgsRefusal } from './unknown-args-refusal.js';
-import { unreadWorkArgs, type WorkOp } from '../../tools/work-verbs.js';
 import { handlerFor } from './handlers.js';
 // The definitions leaf owns the registration loop; this file keeps only the cap's reader.
 import { getRegisteredMaxResultTokens } from '../v2/classifiers/concurrency.js';
 import { TOOL_RESULT_VIEW_CHARS, toolResultView } from '../../memory/tool-result-view.js';
 import { CHARS_PER_TOKEN } from '../../memory/budget.js';
 import { fenceOutsideSpan } from '../../tools/inbound-fences.js';
-import { auditLog, agentCanSelfCompleteById, permissionDeniedMessage } from './util.js';
-import { evaluateGate } from './gate-eval.js';
+import { auditLog } from './util.js';
 import { openCallCapability } from '../effects/scopes.js';
-import { isPMAgent } from '../../config/platform.js';
-// Single-source PM allow-list, re-checked at this chokepoint: the wall sits above the gate loop.
-import { pmMayCall } from '../../tracker/pm-agent.js';
 import type { ToolCall, ToolResult, ToolErrorCode } from '@dojo/shared';
 
 const logger = createLogger('tools');
 
 
-/** The unknown-argument census over the RUNTIME surface, not the core array (blind to
- *  provider tools and `user_` twins). `declared: null` for a not-live name: warn nothing. */
-export function unknownArgsAgainstSchema(
-  name: string,
-  args: Record<string, unknown> | undefined,
-): { declared: ReadonlySet<string> | null; extras: string[]; unread: string[]; op: WorkOp | null } {
-  const def = toolDefinitionsByName().get(name);
-  if (!def || !def.input_schema || typeof def.input_schema !== 'object') {
-    return { declared: null, extras: [], unread: [], op: null };
-  }
-  const schema = def.input_schema as { properties?: Record<string, unknown> };
-  const declared = new Set(Object.keys(schema.properties ?? {}));
-  const extras = Object.keys(args ?? {}).filter(
-    (k) => !k.startsWith('__') && !declared.has(k),
-  );
-  const { op, unread } = unreadWorkArgs(name, args, declared);
-  return { declared, extras, unread, op };
-}
+export { unknownArgsAgainstSchema } from './call-checks.js';
 
 
 // One execution context per call, at the single door (not a shared slot the batch overwrites).
@@ -114,118 +89,24 @@ async function executeToolInner(agentId: string, toolCall: ToolCall): Promise<To
 
   logger.info('Executing tool', { tool: name, args: redactDeclaredSecretArgs(name, args) }, agentId);
 
-  // tools_policy.deny: the surface strip is only advice, so a floor model can still emit a
-  // denied name. Re-check the SAME deny set ahead of any outbound capture (name is canonical).
-  if (getAgentDenySet(agentId).has(name)) {
-    auditLog(agentId, name, null, 'denied', `${name} is denied by this agent's tools_policy`);
-    logger.warn('Blocked tools_policy-denied tool call', { tool: name }, agentId);
-    return {
-      toolCallId: id,
-      name,
-      content: `[BLOCKED by engine] ${name} is not available to this agent (denied by policy). The request was not performed. If this needs to happen, escalate to the primary agent with send_to_agent.`,
-      isError: true, errorCode: 'PERMISSION_DENIED',
-    };
-  }
-
-  // The PM validates, retasks and inspects; it never executes. The surface strip is advice,
-  // so re-check the SAME allow-list (`pmMayCall`, matched on the OPERATION) at this wall.
-  if (isPMAgent(agentId) && !pmMayCall(name, args)) {
-    auditLog(agentId, name, null, 'denied', `${name} is outside the PM overseer allow-list`);
-    logger.warn('Blocked PM tool call outside overseer allow-list', { tool: name }, agentId);
-    return {
-      toolCallId: id,
-      name,
-      content: `[BLOCKED by engine] You are the project manager (overseer), so "${name}" is not available to you. You do NOT execute work; you oversee it. Your overseer verbs are: work_validate (open a hand-in's proof with action="open_proof", approve it or send it back with action="decide", redirect open work with action="retask"), work_schedule (pause / resume), work_note (a note on a task or project), work_update (action="get", "list" or "activity" to inspect, "edit" for a task's fields, "hand_in" for a task you work yourself), plus read-only inspection (file_read/file_list, history_search, vault_search) and messaging (send_to_agent, broadcast_to_group). If a worker needs to do "${name}", direct the assigned agent to do it via send_to_agent or work_validate(action="retask").`,
-      isError: true, errorCode: 'PERMISSION_DENIED',
-    };
-  }
-
   let content: string = '';
   let isError = false;
   // The guard branches assign and `break`, so this holds "the platform refused" until the return.
   let errorCode: ToolErrorCode | undefined;
   let missedFile: true | undefined;
 
-  // Unknown-arg detection: without it a dropped arg is silent and the agent believes it took effect.
-  let unknownArgsWarning: string | null = null;
-  try {
-    const { declared, extras, unread, op } = unknownArgsAgainstSchema(name, args);
-    // A declared arg the chosen operation does not read refuses the WHOLE call, before anything runs.
-    if (op && unread.length > 0) {
-      logger.warn('Tool call refused: declared args its operation does not read', { tool: name, op, unread }, agentId);
-      return { toolCallId: id, name, content: unreadArgsRefusal(op, unread), isError: true, errorCode: 'UNKNOWN_ARGS' };
-    }
-    if (declared) {
-      if (extras.length > 0) {
-        // Not-available refusals speak alone: schema advice ("check the spelling") implies the tool
-        // is usable and contradicts the refusal's own redirect.
-        const refusalWillSpeak = name === 'complete_task' && !agentCanSelfCompleteById(agentId);
-        if (!refusalWillSpeak) {
-          const declaredList = [...declared].join(', ') || '(none)';
-          const refusal = allUnknownArgsRefusal(name, args, declared, extras);
-          if (refusal) return { toolCallId: id, name, content: refusal, isError: true, errorCode: 'UNKNOWN_ARGS' };
-          unknownArgsWarning =
-            `[Engine warning: "${name}" was called with arg(s) not in its schema, ${extras.map((e) => `"${e}"`).join(', ')}. These were silently ignored. Declared args: ${declaredList}. If you meant a different param, check the spelling with load_tool_docs(tools=["${name}"]).]`;
-        }
-        logger.warn('Unknown tool args ignored', {
-          tool: name, extras, declared: [...declared],
-        }, agentId);
-      }
-    }
-  } catch { /* best effort */ }
-
-  // Invalid-JSON args are flagged by model.ts as `__malformed_args`; answer so the model can retry.
-  if (args.__malformed_args) {
-    const rawSnippet = String(redactDeclaredSecretArgs(name, args)?.__malformed_args).slice(0, 300);
-    content = `Error: Your tool call arguments for "${name}" were malformed JSON and could not be parsed.\n\nThe raw text was:\n${rawSnippet}\n\nPlease retry this tool call with valid JSON arguments. Call load_tool_docs(tools=["${name}"]) to see the expected parameter schema.`;
-    logger.warn('Rejecting tool call with malformed arguments', { tool: name, rawSnippet }, agentId);
-    return { toolCallId: id, name, content, isError: true, errorCode: 'PARSE_ERROR' as const };
+  // Every answer a call can get before it runs comes from `firstRefusal`; this door writes the audit row and the log line.
+  const { refusal, unknownArgsWarning } = await firstRefusal(agentId, name, args);
+  if (refusal) {
+    if (refusal.audit) auditLog(agentId, refusal.audit.as, refusal.audit.resource, 'denied', refusal.audit.reason);
+    logger.warn('Tool call refused before it ran', { tool: name, reason: refusal.audit?.reason ?? refusal.content.slice(0, 200) }, agentId);
+    return { toolCallId: id, name, content: refusal.content, isError: true, ...(refusal.errorCode ? { errorCode: refusal.errorCode } : {}) };
   }
+  if (unknownArgsWarning) logger.warn('Unknown tool args ignored', { tool: name }, agentId);
 
-  // THE GATE LOOP: the gates `agent/tools/gates.ts` declares for this call, in order; the
-  // first refusal is the result.
-  {
-    const gates = gatesForCall(name, args);
-    for (const gate of gates) {
-      const outcome = await evaluateGate(gate, {
-        agentId,
-        name,
-        args,
-        // Resolvers the handlers use too, injected so the gate module never imports this file.
-        resolveRef: (entity, ref) => {
-          const resolved = entity === 'agent'
-            ? resolveAgentRef(ref, 'kill_agent')
-            : resolveGroupRef(ref, 'delete_group');
-          if (!resolved.ok) return null;
-          const table = entity === 'agent' ? 'agents' : 'agent_groups';
-          const row = getDb()
-            .prepare(`SELECT created_by, name FROM ${table} WHERE id = ?`)
-            .get(resolved.id) as { created_by: string | null; name: string | null } | undefined;
-          if (!row) return null;
-          return { id: resolved.id, createdBy: row.created_by, label: row.name ?? resolved.id };
-        },
-      });
-
-      const { verdict } = outcome;
-      if (verdict.allowed) continue;
-
-      auditLog(agentId, outcome.auditAs || name, outcome.resource, 'denied', verdict.reason);
-      logger.warn('Blocked by a registry-declared gate', {
-        tool: name, gateRow: outcome.gate.row, rule: verdict.rule, reason: verdict.reason,
-      }, agentId);
-      return {
-        toolCallId: id,
-        name,
-        content: verdict.blockedMessage ?? permissionDeniedMessage(verdict.reason, agentId),
-        isError: true,
-        ...(outcome.errorCode ? { errorCode: outcome.errorCode as ToolErrorCode } : {}),
-      };
-    }
-
-    // THE CAPABILITY: all gates answered. The declared effects resolved against these
-    // args are the only resources the facade will perform; it mints no permission.
-    openCallCapability(agentId, name, id, args);
-  }
+  // THE CAPABILITY: all gates answered. The declared effects resolved against these
+  // args are the only resources the facade will perform; it mints no permission.
+  openCallCapability(agentId, name, id, args);
 
   // THE ONE SCHEMA-VALIDATION BOUNDARY: one validator over `input_schema` and the
   // `fields` sibling (`allowEmpty`, `requiredNotEnforced`); no check, no new refusal.
