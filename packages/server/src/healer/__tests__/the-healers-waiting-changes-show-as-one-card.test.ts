@@ -98,6 +98,19 @@ describe('the Healer\'s waiting changes show as one card', () => {
     expect(servedOwnerNotices().map((c) => c.cardKey)).toEqual(['healerask']);
   });
 
+  it('a filing with the same words brings back a card he closed', () => {
+    fileProposal('p-1');
+    tellOwnerHealerAsks(true);
+    dismissOwnerNotice('healerask');
+    decide('p-1', 'auto_resolved');
+    fileProposal('p-2');
+    tellOwnerHealerAsks(true);
+    const cards = servedOwnerNotices();
+    expect(cards).toHaveLength(1);
+    expect(cards[0].cardKey).toBe('healerask');
+    expect(cards[0].words).toContain('a change');
+  });
+
   it('a change resolved outside the owner is off the card without a call', () => {
     fileProposal('p-1');
     tellOwnerHealerAsks(true);

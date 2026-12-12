@@ -41,12 +41,12 @@ export function ownerProgressFrame(phase: 'start' | 'end', progressKey: string, 
 /** The words of the Healer's cases; their texts and cards carry the same ones. */
 export const HEALER_BROKEN_WORDS = `The Healer agent is broken and can't auto-fix itself. Open the Healer's chat and press Reset in the orb menu.`;
 export const HEALER_ASK_KEY = 'healerask';
-/** The one card for the Healer's held changes: how many wait for the owner's OK. `filed` says a proposal was just filed, so the card stands; a false `filed` is a decision, which updates a standing card and never re-stands a cleared one. */
+/** The one card for the Healer's held changes: how many wait for the owner's OK. `filed` says a proposal was just filed, so the card stands again, even one he closed; a false `filed` is a decision, which updates a standing card and never re-stands a cleared one. */
 export function tellOwnerHealerAsks(filed: boolean): void {
   try {
     const { n } = getDb().prepare("SELECT COUNT(*) AS n FROM healer_proposals WHERE status = 'pending'").get() as { n: number };
     if (n === 0) { ownerConditionCleared(HEALER_ASK_KEY); return; }
-    if (!filed && !ownerToldOf(HEALER_ASK_KEY)) return;
+    if (!ownerToldOf(HEALER_ASK_KEY)) { if (!filed) return; ownerConditionCleared(HEALER_ASK_KEY); }
     tellOwner(HEALER_ASK_KEY, n === 1
       ? 'The Healer has a change waiting for your OK. Open Vitals to read it and approve or decline.'
       : `The Healer has ${n} changes waiting for your OK. Open Vitals to read them and approve or decline.`);
