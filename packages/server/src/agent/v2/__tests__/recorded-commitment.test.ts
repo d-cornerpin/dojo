@@ -102,4 +102,21 @@ describe('PHASE-6 T-PROMISE: the decision — the LEDGER fires it, never the tex
     expect(steer).toMatch(/work_open\(kind="commitment"\)/);
     expect(steer).toMatch(/tell the person you are talking to\s+plainly that it is NOT recorded/i);
   });
+
+  it('the steer presents the quoted words as how the reply BEGINS, not as the claim itself', () => {
+    // The claim field holds the reply's first 200 characters, which need not be the promise sentence.
+    const d = decideUncommittedPromise({
+      agentId: 'courier', claimed: true,
+      responseText: 'Tomorrow will be sunny, with a high of 18 degrees and light winds through the afternoon. '
+        + 'Later in the day, clouds may gather from the west, so keep an umbrella nearby if you head out in the evening. '
+        + 'That is the outlook we have for the day ahead. Also, I have added the follow-up to your list.',
+      toolResultsThisTurn: [], openedWorkThisTurn: noWork,
+    });
+    if (!d.fires) throw new Error('unreachable');
+    const steer = uncommittedPromiseSteer(d);
+    expect(steer).toContain(`begins "${d.claim}"`);
+    expect(steer).toMatch(/^\[System:/);
+    expect(steer).toMatch(/work_open\(kind="commitment"\)/);
+    expect(steer).toMatch(/tell the person you are talking to\s+plainly that it is NOT recorded/i);
+  });
 });
