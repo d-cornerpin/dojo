@@ -1,0 +1,77 @@
+import { DEFAULT_SCHEDULE, parseDaysCSV, ScheduleConfig } from './TaskScheduleForm';
+
+export interface StarterRoutine {
+  label: string;
+  title: string;
+  description: string;
+  /** `time` is the local time of day HH:MM; `dayOfMonth` pins a date rule. */
+  schedule?: Partial<ScheduleConfig> & { time: string; dayOfMonth?: number };
+  /** Plain-words time, shown beside the starter. */
+  when?: string;
+  /** Words a chat pick sends when they differ from starterSentence. */
+  sentence?: string;
+  needs?: 'mail' | 'calendar';
+}
+
+/** The one list of shipped starters for the Create Task form and the chat picks. */
+export const STARTER_ROUTINES: StarterRoutine[] = [
+  {
+    label: 'Morning brief',
+    title: 'Morning brief',
+    description: 'Write my morning brief and send it to me.',
+    schedule: { repeatUnit: 'weekdays', repeatInterval: 1, time: '07:30' },
+    when: 'every weekday at 7:30 am',
+  },
+  {
+    label: 'Weekly review',
+    title: 'Weekly review',
+    description: 'Send me a short review of this week: what was done, what is still open, what is waiting on me.',
+    schedule: { repeatUnit: 'specific_days', repeatInterval: 1, repeatDaysOfWeek: '5', time: '16:00' },
+    when: 'every Friday at 4 pm',
+  },
+  {
+    label: 'Bill heads-up',
+    title: 'Bill heads-up',
+    description: 'Check my mail for bills due in the next week and send me a list with amounts and due dates.',
+    schedule: { repeatUnit: 'months', repeatInterval: 1, time: '09:00', dayOfMonth: 25 },
+    when: 'on the 25th of every month at 9 am',
+  },
+];
+
+/** Whether a candidate day matches the starter's repeat rule (weekdays or a listed day). */
+function fitsRule(sch: NonNullable<StarterRoutine['schedule']>, d: Date): boolean {
+  if (sch.repeatUnit === 'weekdays') return d.getDay() >= 1 && d.getDay() <= 5;
+  if (sch.repeatUnit === 'specific_days') return parseDaysCSV(sch.repeatDaysOfWeek ?? null).has(d.getDay());
+  return true;
+}
+
+/** The words a chat pick sends: the description plus the plain-words time when there is one. */
+export function starterSentence(s: StarterRoutine): string {
+  return s.when ? `${s.description} ${s.when}. Set it up as a scheduled job.` : s.description;
+}
+
+/** The next local moment after `now` that has the starter's time of day and fits its rule. */
+export function starterSchedule(s: StarterRoutine, now: Date = new Date()): ScheduleConfig {
+  const sch = s.schedule;
+  if (!sch) return { ...DEFAULT_SCHEDULE };
+  const [h, m] = sch.time.split(':').map((p) => parseInt(p, 10));
+  const next = new Date(Number(now));
+  if (sch.dayOfMonth != null) {
+    next.setDate(sch.dayOfMonth);
+    next.setHours(h, m, 0, 0);
+    if (next.getTime() <= now.getTime()) next.setMonth(next.getMonth() + 1);
+  } else {
+    next.setHours(h, m, 0, 0);
+    while (next.getTime() <= now.getTime() || !fitsRule(sch, next)) next.setDate(next.getDate() + 1);
+  }
+  const iso = next.toISOString();
+  return {
+    ...DEFAULT_SCHEDULE,
+    repeatUnit: sch.repeatUnit ?? null,
+    repeatInterval: sch.repeatInterval ?? null,
+    repeatDaysOfWeek: sch.repeatDaysOfWeek ?? null,
+    repeatEndType: 'never',
+    scheduledStart: iso,
+    anchorTime: iso,
+  };
+}

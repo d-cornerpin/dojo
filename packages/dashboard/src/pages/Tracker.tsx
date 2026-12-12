@@ -12,6 +12,7 @@ import { KanbanBoard } from '../components/KanbanBoard';
 import { HOLD_WORDS, STATUS_WORDS, entryWords, statusWords, whoWords } from '../lib/task-status';
 import { TaskRunHistory } from '../components/TaskRunHistory';
 import { TaskScheduleForm, DEFAULT_SCHEDULE, type ScheduleConfig } from '../components/TaskScheduleForm';
+import { STARTER_ROUTINES, starterSchedule } from '../components/StarterRoutines';
 import { ModalShell } from '../components/ModalShell';
 
 // ── Task Detail Slide-Out Panel ──
@@ -972,6 +973,7 @@ const CreateTaskModal = ({
   const [assignedTo, setAssignedTo] = useState('');
   const [projectId, setProjectId] = useState('');
   const [schedule, setSchedule] = useState<ScheduleConfig>(DEFAULT_SCHEDULE);
+  const [starterNo, setStarterNo] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -1026,6 +1028,27 @@ const CreateTaskModal = ({
 
         <div className="space-y-4">
           <div>
+            <label className="text-xs font-semibold text-ui/55 uppercase tracking-wide block mb-1">Start from</label>
+            <div className="flex flex-wrap gap-1.5">
+              {STARTER_ROUTINES.filter((s) => s.schedule).map((s) => (
+                <button
+                  key={s.label}
+                  type="button"
+                  onClick={() => {
+                    setTitle(s.title);
+                    setDescription(s.description);
+                    setSchedule(starterSchedule(s));
+                    setStarterNo((n) => n + 1);
+                  }}
+                  className="px-2.5 py-1 rounded-lg text-xs font-medium transition-colors bg-ui/[0.05] text-ui/55 border border-ui/[0.10] hover:bg-ui/[0.08]"
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
             <label className="text-xs font-semibold text-ui/55 uppercase tracking-wide block mb-1">Title</label>
             <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Task title"
               className="glass-input" autoFocus />
@@ -1067,7 +1090,8 @@ const CreateTaskModal = ({
 
           {/* Schedule */}
           <div className="glass-nested rounded-xl p-3">
-            <TaskScheduleForm value={schedule} onChange={setSchedule} />
+            {/* The key remounts the form on a starter pick so its switches re-read the value. */}
+            <TaskScheduleForm key={starterNo} value={schedule} onChange={setSchedule} />
           </div>
         </div>
 

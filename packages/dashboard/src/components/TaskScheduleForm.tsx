@@ -36,7 +36,7 @@ const DAY_PILLS: Array<{ value: number; label: string }> = [
   { value: 6, label: 'Sat' },
 ];
 
-function parseDaysCSV(s: string | null): Set<number> {
+export function parseDaysCSV(s: string | null): Set<number> {
   if (!s) return new Set();
   const out = new Set<number>();
   for (const part of s.split(',')) {
