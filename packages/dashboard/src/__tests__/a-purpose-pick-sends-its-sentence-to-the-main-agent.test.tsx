@@ -97,6 +97,9 @@ afterEach(() => { localStorage.removeItem(ACTIVE_AGENT_STORAGE_KEY); vi.resetAll
 describe('a purpose pick sends its sentence to the main agent', () => {
   it('the main agent\'s empty chat offers one of each shipped starter', async () => {
     await openChat([]);
+    // The row grows its mail and calendar picks only once PurposePicks has applied
+    // the reach answer; wait for one on screen before counting the row.
+    await screen.findByRole('button', { name: 'Morning brief' });
     expect(pickButtons(), 'the starters are not a row of tap buttons').toHaveLength(STARTER_ROUTINES.length);
     for (const starter of STARTER_ROUTINES) {
       expect(screen.queryByRole('button', { name: starter.label }), `no "${starter.label}" pick`).not.toBeNull();
@@ -114,7 +117,9 @@ describe('a purpose pick sends its sentence to the main agent', () => {
 
   it('a scheduled starter sends its words with its time', async () => {
     await openChat([]);
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Morning brief' })); });
+    // This mail pick does not exist until the reach answer is applied; wait for it.
+    const morningBrief = await screen.findByRole('button', { name: 'Morning brief' });
+    await act(async () => { fireEvent.click(morningBrief); });
     expect(api.sendMessage).toHaveBeenCalledWith(
       AGENT,
       'Write my morning brief and send it to me. every weekday at 7:30 am. Set it up as a scheduled job.',
