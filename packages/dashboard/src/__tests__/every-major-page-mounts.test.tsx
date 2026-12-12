@@ -67,6 +67,7 @@ import { Costs } from '../pages/Costs';
 import { Techniques } from '../pages/Techniques';
 import { Settings } from '../pages/Settings';
 import { InterAgentLane } from '../pages/InterAgentLane';
+import { Files } from '../pages/Files';
 import { ActiveAgentProvider } from '../components/ActiveAgentProvider';
 import { RightDockProvider } from '../components/RightDockProvider';
 import { TechniqueSessionProvider } from '../components/TechniqueSessionProvider';
@@ -100,6 +101,7 @@ const PAGES: ReadonlyArray<readonly [string, () => ReactElement]> = [
   ['Techniques', () => <Techniques />],
   ['Settings', () => <Settings />],
   ['InterAgentLane', () => <InterAgentLane />],
+  ['Files', () => <Files />],
 ];
 
 beforeEach(() => {

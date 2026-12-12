@@ -517,6 +517,23 @@ export const getInterAgentMessages = async (
   return request<InterAgentMessage[]>(`/interagent/${agentId}${query ? `?${query}` : ''}`);
 };
 
+// ── Files ──
+
+/** One row of the shared_files registry: a file an agent made or showed. */
+export interface AgentFileRow {
+  id: string;
+  filename: string;
+  mimeType: string;
+  size: number;
+  path: string;
+  createdAt: string;
+}
+
+// Files the viewed agent made or showed the owner, newest first. Backs the Files page.
+export const getAgentFiles = async (agentId: string): Promise<ApiResponse<{ files: AgentFileRow[] }>> => {
+  return request<{ files: AgentFileRow[] }>(`/files/${agentId}`);
+};
+
 // ── Agents ──
 
 /** Live agents only; `all` adds the ended ones (the Agents page's history). */

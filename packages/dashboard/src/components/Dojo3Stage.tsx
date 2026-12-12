@@ -31,7 +31,7 @@ interface Dojo3StageProps {
   } | null;
 }
 
-// The nine controls render as a wrapping cluster of labeled glass pills that
+// The ten controls render as a wrapping cluster of labeled glass pills that
 // blooms from beneath the orb (the tab-pill aesthetic the pages already use).
 // Order is the reading order; each pill staggers in left-to-right (see render).
 const fanItems = [
@@ -39,6 +39,7 @@ const fanItems = [
   { panel: 'vault', label: 'Vault', path: '/memory' },
   { panel: 'techniques', label: 'Techniques', path: '/techniques' },
   { panel: 'tracker', label: 'Tracker', path: '/tracker' },
+  { panel: 'files', label: 'Files', path: '/files' },
   { panel: 'ledger', label: 'Ledger', path: '/costs' },
   { panel: 'vitals', label: 'Vitals', path: '/health' },
   { panel: 'settings', label: 'Settings', path: '/settings' },

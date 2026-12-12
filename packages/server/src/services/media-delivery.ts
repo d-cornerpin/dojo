@@ -44,7 +44,8 @@ const SAVED_AS: Record<string, string> = { 'image/svg+xml': 'SVG file, shown as 
  *  download door and shown only as an image through the canvas chip, filed as text so no reader takes it for a raster. */
 function attachmentOf(m: FinishedMedia, f: FinishedMedia['files'][number]) {
   const base = { filename: path.basename(f.filePath), mimeType: f.mimeType, size: f.sizeBytes, path: f.filePath };
-  if (f.mimeType !== 'image/svg+xml') return { fileId: uuidv4(), ...base, category: CATEGORY[m.kind] };
+  // Every finished file joins the one registry the Files page reads; the chat attachment keeps its fresh id.
+  if (f.mimeType !== 'image/svg+xml') { registerSharedFile(m.agentId, f.filePath, f.sizeBytes); return { fileId: uuidv4(), ...base, category: CATEGORY[m.kind] }; }
   const shared = sharedFileIdOf(registerSharedFile(m.agentId, f.filePath, f.sizeBytes));
   return { fileId: shared ?? uuidv4(), ...base, category: 'text' as const, ...(shared ? { openInCanvas: true } : {}) };
 }

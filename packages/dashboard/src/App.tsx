@@ -11,6 +11,7 @@ import { InterAgentLane } from './pages/InterAgentLane';
 import { Agents } from './pages/Agents';
 import { AgentConfigPanel } from './pages/AgentConfigPanel';
 import { Tracker } from './pages/Tracker';
+import { Files } from './pages/Files';
 import { Techniques } from './pages/Techniques';
 import { TechniqueDetail } from './pages/TechniqueDetail';
 import { TechniqueSessionRoute } from './pages/TechniqueSessionRoute';
@@ -212,6 +213,7 @@ const AppRoutes = () => {
                 <Route path="agents/:id" element={<AgentConfigPanel />} />
                 <Route path="techniques" element={<Techniques />} />
                 <Route path="tracker" element={<Tracker />} />
+                <Route path="files" element={<Files />} />
                 <Route path="memory" element={<Memory />} />
                 <Route path="costs" element={<Costs />} />
                 <Route path="health" element={<Health />} />
