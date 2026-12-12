@@ -25,6 +25,7 @@ import { sanitizeForIMessage } from './imessage-sanitize.js';
 import { recordAtDoor, withOutboundAsync, withOutboundAsyncIfAbsent, PLATFORM_SENDER, recordedId } from '../agent/v2/outbound.js';
 import { toldWords } from '../healer/owner-notices.js';
 import { runMessagesProgram, wasCutByTheStop, wasNeverStarted, getImsgPath, IMSG_CANDIDATE_PATHS } from './imessage-run.js';
+import { imsgMayControl, noteImsgSend } from './imessage-health.js';
 import { convertHeicToJpeg, isHeic } from '../agent/image-prep.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { inboundIMessageText, strangerTextNotice } from '../tools/inbound-fences.js';
@@ -1257,15 +1258,17 @@ async function sendIMessageInner(recipient: string, rawText: string, opts: SendO
   try {
     const imsg = getImsgPath();
     let via: 'imsg' | 'applescript' = 'applescript';
-    if (imsg) {
+    if (imsg && imsgMayControl()) {
       try {
         // The text is a raw argument (argv, never a shell line): a shell would expand $100 into
         // a variable ("00") and pass JSON-escaped \n sequences literally instead of as newlines.
         await runMessagesProgram(imsg, ['send', '--to', recipient, '--text', text, '--service', 'imessage'], { timeout: 15000, agentId: opts.agentId });
         via = 'imsg';
+        noteImsgSend(null);
       } catch (imsgErr) {
         // A Stop is not a broken imsg: nothing is retried another way.
         if (byTheStop(imsgErr)) throw imsgErr;
+        noteImsgSend(imsgErr);
         // imsg is present but FAILED (e.g. a raw binary crashes with SIGTRAP when its PhoneNumberKit bundle did not
         // ship alongside): text does not need imsg, so fall back to AppleScript instead of dropping the message.
         logger.warn('imsg send failed, falling back to AppleScript', {
@@ -1350,11 +1353,13 @@ async function sendIMessageWithAttachmentInner(recipient: string, filePath: stri
   }
   try {
     await runMessagesProgram(imsg, ['send', '--to', recipient, '--file', filePath, '--service', 'imessage'], { timeout: 30000, agentId: opts.agentId });
+    noteImsgSend(null);
     logger.info('iMessage attachment sent', { to: recipientKind(recipient), filePath, via: 'imsg' });
     return { result: 'sent' };
   } catch (err) {
     const stopped = byTheStop(err);
     if (stopped) return { result: stopped };
+    noteImsgSend(err);
     const message = err instanceof Error ? err.message : String(err);
     logger.error('iMessage attachment send failed', { error: message.slice(0, 300), to: recipientKind(recipient), filePath });
     return { result: 'failed', why: `the imsg helper failed: ${message.split('\n')[0].slice(0, 200)}` };

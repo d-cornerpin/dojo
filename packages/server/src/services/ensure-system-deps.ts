@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
 import { systemDepsScript, forgetImsgPath } from './imessage-run.js';
+import { imsgRebuilt } from './imessage-health.js';
 import { tellOwner, ownerConditionCleared } from '../healer/owner-notices.js';
 
 const execFileAsync = promisify(execFile);
@@ -32,9 +33,6 @@ function parseMarkers(output: string): { installed: string[]; fine: string[]; fa
   });
   return { installed, fine: [...installed, ...marked('PRESENT')], failed };
 }
-
-const IMSG_PERMISSION = 'The iMessage helper (imsg) was just installed or rebuilt, and macOS may treat it as a new program. If files sent by '
-  + 'iMessage stop arriving, open System Settings, Privacy & Security, Automation, and allow it to control Messages.';
 
 export async function ensureSystemDeps(): Promise<void> {
   // Escape hatch for non-production boots (e.g. the release-gate smoke boot): never touch Homebrew or the network.
@@ -78,8 +76,7 @@ export async function ensureSystemDeps(): Promise<void> {
   if (installed.includes('imsg')) forgetImsgPath();
   for (const pkg of installed) broadcast({ type: 'system:dep_installed', data: { pkg, status: 'installed' } });
   for (const pkg of fine) ownerConditionCleared(`dep:${pkg}`);
-  // A new build is a new program to macOS (signed ad hoc), so the leave it had to control Messages may be gone.
-  if (installed.includes('imsg')) { ownerConditionCleared('dep:imsg-permission'); tellOwner('dep:imsg-permission', IMSG_PERMISSION); }
+  if (installed.includes('imsg')) imsgRebuilt();
   for (const { pkg, why } of failed) {
     tellOwner(`dep:${pkg}`, `The system program ${pkg} could not be installed${why ? `: ${why}` : ''}. What needs it stays off until it is; the Dojo checks again at each start.`);
   }
