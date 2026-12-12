@@ -190,17 +190,25 @@ function exitOf(result: string, detail: string | null): number | string {
   return code ? Number(code[1]) : result === 'denied' ? 'refused before it ran' : (detail ?? 'failed').split(' | ')[0];
 }
 
+/** The newest file the worker changed after audit row `rid`, or null: a check run before a change does not show the change works. */
+const changedAfter = (workerId: string, rid: number): string | null => (getDb().prepare(
+  `SELECT target FROM audit_log WHERE agent_id = ? AND action_type = 'file_write' AND result = 'success' AND rowid > ?
+    ORDER BY rowid DESC LIMIT 1`,
+).get(workerId, rid) as { target: string | null } | undefined)?.target ?? null;
+
 /** The worker's newest run of the command as it ran it: the shell script, or the exec argv joined by spaces. */
 function command(ctx: ProofContext, ref: string): Facts | string {
   const a = getDb().prepare(
-    `SELECT target, result, detail, created_at, turn_number FROM audit_log a
+    `SELECT rowid AS rid, target, result, detail, created_at, turn_number FROM audit_log a
       WHERE action_type = 'exec' AND agent_id = ? AND target = ? ORDER BY created_at DESC, rowid DESC LIMIT 1`,
   ).get(ctx.workerId, ref) as
-    { target: string | null; result: string; detail: string | null; created_at: string; turn_number: number | null } | undefined;
+    { rid: number; target: string | null; result: string; detail: string | null; created_at: string; turn_number: number | null } | undefined;
   if (!a) return 'is not a command the worker ran';
   if (!(sqlTimeMs(a.created_at) >= openedFloor(ctx.task))) return 'was run before the task was opened';
   const exit = exitOf(a.result, a.detail);
   if (ctx.outcome === 'finished' && exit !== 0) return `did not succeed (exit ${exit}), so it cannot prove a finished task`;
+  const changed = ctx.outcome === 'finished' ? changedAfter(ctx.workerId, a.rid) : null;
+  if (changed) return `was run before the worker's later change to ${changed}; run it again after the last change and cite that run`;
   return { command: a.target ?? '', exit, output: excerpt(a.detail), at: a.created_at, tied: tieOf(ctx, ctx.workerId, a.turn_number) };
 }
 
