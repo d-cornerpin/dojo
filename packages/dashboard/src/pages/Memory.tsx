@@ -19,6 +19,8 @@ import { isEnterNotComposing } from '../lib/enter-key';
 type RightPanel = 'detail' | 'search' | 'briefing' | 'none';
 type MainTab = 'dag' | 'vault' | 'dreams' | 'forensic' | 'credentials' | 'contacts';
 
+const VAULT_PAGE = 100;
+
 export const Memory = () => {
   // Agent selection, default to 'primary' alias (server resolves to actual ID)
   const [agentId, setAgentId] = useState('primary');
@@ -41,6 +43,7 @@ export const Memory = () => {
   const [vaultStats, setVaultStats] = useState<VaultStatsType | null>(null);
   const [vaultLoading, setVaultLoading] = useState(true);
   const [vaultTypeFilter, setVaultTypeFilter] = useState<string>('');
+  const [vaultLimit, setVaultLimit] = useState(VAULT_PAGE);
   const [vaultSearch, setVaultSearchText] = useState('');
   const [dreaming, setDreaming] = useState(false);
   const [vaultError, setVaultError] = useState<string | null>(null);
@@ -132,7 +135,7 @@ export const Memory = () => {
       api.getVaultEntries({
         type: vaultTypeFilter || undefined,
         search: vaultSearch || undefined,
-        limit: 100,
+        limit: vaultLimit,
       }),
       api.getVaultStats(),
     ]);
@@ -141,7 +144,7 @@ export const Memory = () => {
     else { setVaultEntries([]); setVaultError(entriesResult.error); }
     if (statsResult.ok) setVaultStats(statsResult.data);
     setVaultLoading(false);
-  }, [vaultTypeFilter, vaultSearch]);
+  }, [vaultTypeFilter, vaultSearch, vaultLimit]);
 
   const loadDreamReports = useCallback(async () => {
     const result = await api.getDreamHistory(5);
@@ -246,7 +249,7 @@ export const Memory = () => {
                 className="field field--select"
                 aria-label="Type filter"
                 value={vaultTypeFilter}
-                onChange={(e) => setVaultTypeFilter(e.target.value)}
+                onChange={(e) => { setVaultTypeFilter(e.target.value); setVaultLimit(VAULT_PAGE); }}
               >
                 <option value="">All types</option>
                 <option value="fact">Facts</option>
@@ -263,7 +266,7 @@ export const Memory = () => {
                 placeholder="Search vault"
                 aria-label="Search vault"
                 value={vaultSearch}
-                onChange={(e) => setVaultSearchText(e.target.value)}
+                onChange={(e) => { setVaultSearchText(e.target.value); setVaultLimit(VAULT_PAGE); }}
                 onKeyDown={(e) => isEnterNotComposing(e) && loadVault()}
               />
             </>
@@ -334,8 +337,11 @@ export const Memory = () => {
               />
             ))
           )}
-          <div style={{ marginTop: 16 }}>
+          <div className="flex gap-2" style={{ marginTop: 16 }}>
             <button type="button" className="btn btn--sm" onClick={loadVault}>Refresh</button>
+            {vaultEntries.length === vaultLimit && (
+              <button type="button" className="btn btn--sm" onClick={() => setVaultLimit(vaultLimit + VAULT_PAGE)}>Show older</button>
+            )}
           </div>
         </>
       )}
