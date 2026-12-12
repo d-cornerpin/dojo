@@ -193,6 +193,11 @@ describe('outlook watcher stamps email addressing', () => {
       provider: 'OUTLOOK', accountSuffix: "agent's Microsoft account", account: 'agent@example.com',
       ownerName: 'Test Owner', kind: 'agent', fromAddr: 'cousin@y.test', from: 'Cousin <cousin@y.test>',
       subject: 'Plan', date: '', snippet: 'hello', messageId: 'o1', directToAgent: false, toolHint: 'outlook_read',
+      addressing: {
+        to: [{ address: 'agent@example.com', display: 'Agent' }, { address: 'sailor@z.test', display: null }],
+        cc: [{ address: 'lodger@w.test', display: 'Lodger' }],
+        placement: 'to',
+      },
     }));
   });
 

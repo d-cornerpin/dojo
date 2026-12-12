@@ -250,6 +250,11 @@ describe('P44 — the Gmail watcher stamps mail addressing on the inbound meta',
       ownerName: 'Test Owner', kind: 'agent', fromAddr: 'cousin@y.test', from: 'Cousin <cousin@y.test>',
       subject: 'Plan', date: 'Mon, 12 Oct 2026 10:00:00 +0000', snippet: 'hello',
       messageId: 'g1', directToAgent: false, toolHint: 'gmail_read',
+      addressing: {
+        to: [{ address: 'agent@example.com', display: 'Agent' }, { address: 'sailor@z.test', display: null }],
+        cc: [{ address: 'lodger@w.test', display: null }],
+        placement: 'to',
+      },
     })));
   });
 
