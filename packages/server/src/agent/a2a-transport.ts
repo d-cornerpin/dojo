@@ -512,7 +512,8 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
   const promotionTag = autoPromotedFromFyi
     ? ` (auto-promoted from FYI by the engine, payload looked deliverable-shaped)`
     : '';
-  const theirReport = a2aPayloadForModel(target.id, envelope.fromAgent, isEngineEnvelope, senderName, envelope.payload);
+  const receiverMaker = (db.prepare('SELECT parent_agent FROM agents WHERE id = ?').get(target.id) as { parent_agent: string | null } | undefined)?.parent_agent ?? null;
+  const theirReport = a2aPayloadForModel(envelope.fromAgent, receiverMaker, isEngineEnvelope, senderName, envelope.payload);
   let contextMessage = `[A2A:${effectiveIntent} thread:${threadShort} from:${senderName}${promotionTag}] ${theirReport}${threadInfo}${primaryDeliverableHint}`;
 
   // Own-task evidence attaches AFTER the [Thread ...] footer, so marker parsers see only payload.

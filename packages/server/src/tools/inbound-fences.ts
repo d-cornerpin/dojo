@@ -147,12 +147,11 @@ export function mailNoticeContent(m: { provider: 'GMAIL' | 'OUTLOOK'; accountSuf
     `Use \`${m.toolHint}\`${m.kind === 'user' ? ` (account: ${m.account})` : ''} to read the full body${m.directToAgent ? ' if you need it' : ' before deciding'}.`;
 }
 
-/** An A2A payload as the receiving model reads it (`agent/a2a-transport.ts`): another non-platform
- *  agent's message to the main agent is fenced; engine envelopes, platform agents and the
- *  main agent's own sends are not. */
-export function a2aPayloadForModel(targetId: string, fromAgent: string, engineEnvelope: boolean, senderName: string, payload: string): string {
-  const fromAnotherAgent = isPrimaryAgent(targetId) && !isPrimaryAgent(fromAgent) && !engineEnvelope && !isSystemServiceAgent(fromAgent);
-  return fromAnotherAgent ? fenceExternal('agent report', senderName, payload, { addressedToAgent: true }) : payload;
+/** An A2A payload as the receiving model reads it (`agent/a2a-transport.ts`): a message is fenced unless its sender
+ *  stands above the receiver (the main agent, a service agent, the engine, or the receiver's maker). */
+export function a2aPayloadForModel(fromAgent: string, receiverMaker: string | null, engineEnvelope: boolean, senderName: string, payload: string): string {
+  const standsAbove = isPrimaryAgent(fromAgent) || isSystemServiceAgent(fromAgent) || engineEnvelope || fromAgent === receiverMaker;
+  return standsAbove ? payload : fenceExternal('agent report', senderName, payload, { addressedToAgent: true });
 }
 
 

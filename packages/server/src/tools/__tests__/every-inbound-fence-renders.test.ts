@@ -129,10 +129,10 @@ describe('K33 — every inbound producer hands the model fenced bytes', () => {
   });
 
   it('A2A: a worker\'s message to the main agent is an agent report addressed to it; the engine, a platform agent and the main agent\'s own sends are not fenced', () => {
-    fencedOnce(a2aPayloadForModel('primary', 'worker-1', false, 'A worker', ESCAPE), 'agent report', 'A worker', true);
-    expect(a2aPayloadForModel('primary', 'pm', false, 'The PM', ESCAPE)).toBe(ESCAPE);
-    expect(a2aPayloadForModel('primary', 'system', true, 'Engine', ESCAPE)).toBe(ESCAPE);
-    expect(a2aPayloadForModel('worker-1', 'primary', false, 'The main agent', ESCAPE)).toBe(ESCAPE);
+    fencedOnce(a2aPayloadForModel('worker-1', null, false, 'A worker', ESCAPE), 'agent report', 'A worker', true);
+    expect(a2aPayloadForModel('pm', null, false, 'The PM', ESCAPE)).toBe(ESCAPE);
+    expect(a2aPayloadForModel('system', null, true, 'Engine', ESCAPE)).toBe(ESCAPE);
+    expect(a2aPayloadForModel('primary', 'primary', false, 'The main agent', ESCAPE)).toBe(ESCAPE);
   });
 
   it('the Dreamer: each archive is an archive, inside its own === ARCHIVE === wrapper', () => {
