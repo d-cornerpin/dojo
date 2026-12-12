@@ -42,8 +42,9 @@ vaultRouter.get('/entries', (c) => {
   const search = c.req.query('search');
   const limit = parseInt(c.req.query('limit') ?? '50', 10);
   const hiddenWithinDays = c.req.query('hidden') === '1' ? RECENTLY_HIDDEN_DAYS : undefined;
+  const notFromOwner = c.req.query('notFromOwner') === '1';
 
-  const entries = listEntries({ type: type ?? undefined, agentId: agentId ?? undefined, tag: tag ?? undefined, pinned, permanent, search: search ?? undefined, limit, hiddenWithinDays });
+  const entries = listEntries({ type: type ?? undefined, agentId: agentId ?? undefined, tag: tag ?? undefined, pinned, permanent, search: search ?? undefined, limit, hiddenWithinDays, notFromOwner });
   return c.json({ ok: true, data: entries });
 });
 
@@ -58,9 +59,11 @@ vaultRouter.put('/entries/:id', async (c) => {
   if (typeof body.content === 'string' && isOverEntryLimit(body.content)) {
     return c.json({ ok: false, error: ownerEntryTooLongMessage(body.content) }, 400);
   }
-  // A content edit by the owner says so: the memory records where it came from.
-  const source = typeof body.content === 'string' ? 'owner' : undefined;
-  let updated; try { updated = updateEntry(c.req.param('id'), { content: body.content, tags: body.tags, isPinned: body.pin, isPermanent: body.permanent, confidence: body.confidence, source }); }
+  // The owner standing behind a memory, by rewriting it or by keeping it, is the one place that says 'owner'.
+  // Keeping also lifts the confidence to full; it never touches the pin or the permanent mark.
+  const kept = body.keep === true;
+  const source = typeof body.content === 'string' || kept ? 'owner' : undefined;
+  let updated; try { updated = updateEntry(c.req.param('id'), { content: body.content, tags: body.tags, isPinned: body.pin, isPermanent: body.permanent, confidence: kept ? 1 : body.confidence, source }); }
   catch (err) { if (err instanceof CredentialContentError) return c.json({ ok: false, error: err.message }, 400); throw err; }
   if (!updated) return c.json({ ok: false, error: 'Entry not found' }, 404);
   return c.json({ ok: true, data: updated });

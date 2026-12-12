@@ -133,7 +133,11 @@ export const Memory = () => {
     setVaultLoading(true);
     const [entriesResult, statsResult] = await Promise.all([
       api.getVaultEntries({
-        type: vaultTypeFilter || undefined,
+        // The "not yet kept by you" filter is not a type: it asks for memories
+        // the owner has not confirmed, across every type.
+        ...(vaultTypeFilter === '__not_owner'
+          ? { notFromOwner: true }
+          : { type: vaultTypeFilter || undefined }),
         search: vaultSearch || undefined,
         hidden: mainTab === 'hidden',
         limit: vaultLimit,
@@ -261,6 +265,7 @@ export const Memory = () => {
                 <option value="relationship">Relationships</option>
                 <option value="event">Events</option>
                 <option value="note">Notes</option>
+                <option value="__not_owner">Not yet kept by you</option>
               </select>
               <input
                 className="field"

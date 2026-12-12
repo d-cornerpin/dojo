@@ -113,6 +113,16 @@ export const VaultEntryCard = ({ entry, index = 0, onUpdated, onDeleted }: Vault
     onUpdated();
   };
 
+  // Keeping a memory makes it the owner's own, so the card's origin label changes.
+  const handleKeep = async () => {
+    const res = await api.updateVaultEntry(entry.id, { keep: true });
+    if (!res.ok) {
+      toast.error(res.error || 'That change could not be saved.');
+      return;
+    }
+    onUpdated();
+  };
+
   // A hidden memory comes back as a live memory, counted used once by the server.
   const handleRestore = async () => {
     const res = await api.restoreVaultEntry(entry.id);
@@ -147,6 +157,10 @@ export const VaultEntryCard = ({ entry, index = 0, onUpdated, onDeleted }: Vault
       Delete
     </button>
   );
+  // A memory the owner has not stood behind yet can be kept.
+  const keepButton = entry.source !== 'owner' && entry.agentId !== 'manual' ? (
+    <button type="button" className="btn btn--sm" onClick={handleKeep}>Keep</button>
+  ) : null;
 
   return (
     <article
@@ -206,6 +220,7 @@ export const VaultEntryCard = ({ entry, index = 0, onUpdated, onDeleted }: Vault
               </>
             ) : (
               <>
+                {keepButton}
                 <button type="button" className="btn btn--sm" onClick={openEditor}>Edit</button>
                 <button type="button" className="btn btn--sm" onClick={handleTogglePin}>
                   {entry.isPinned ? 'Unpin' : 'Pin'}

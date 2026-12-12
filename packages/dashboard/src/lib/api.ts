@@ -1795,6 +1795,7 @@ export const getVaultEntries = async (params?: {
   pinned?: boolean;
   permanent?: boolean;
   hidden?: boolean;
+  notFromOwner?: boolean;
   search?: string;
   limit?: number;
 }): Promise<ApiResponse<VaultEntry[]>> => {
@@ -1805,6 +1806,7 @@ export const getVaultEntries = async (params?: {
   if (params?.pinned) q.set('pinned', 'true');
   if (params?.permanent) q.set('permanent', 'true');
   if (params?.hidden) q.set('hidden', '1');
+  if (params?.notFromOwner) q.set('notFromOwner', '1');
   if (params?.search) q.set('search', params.search);
   if (params?.limit) q.set('limit', String(params.limit));
   return request<VaultEntry[]>(`/vault/entries?${q.toString()}`);
@@ -1817,6 +1819,7 @@ export const updateVaultEntry = async (id: string, body: {
   pin?: boolean;
   permanent?: boolean;
   confidence?: number;
+  keep?: boolean;
 }): Promise<ApiResponse<VaultEntry>> => {
   return request<VaultEntry>(`/vault/entries/${id}`, {
     method: 'PUT',
