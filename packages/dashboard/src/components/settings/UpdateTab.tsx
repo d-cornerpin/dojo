@@ -152,9 +152,10 @@ export const UpdateTab = () => {
           </div>
         )}
 
-        {updateInfo?.releaseNotes && updateInfo.updateAvailable && (
+        {/* Notes stay visible after installing: the newest release becomes what is installed. */}
+        {updateInfo?.releaseNotes && (updateInfo.updateAvailable || updateInfo.latestVersion === updateInfo.currentVersion) && (
           <div>
-            <span className="text-xs text-ui/40">Release Notes</span>
+            <span className="text-xs text-ui/40">{updateInfo.updateAvailable ? 'Release Notes' : `What's new in ${updateInfo.currentVersion}`}</span>
             <div className="mt-1 text-xs text-ui/55 bg-ui/[0.03] rounded p-2 max-h-60 overflow-y-auto">
               <CanvasMarkdown content={updateInfo.releaseNotes} />
             </div>

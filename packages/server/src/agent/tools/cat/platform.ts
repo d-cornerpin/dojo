@@ -13,7 +13,7 @@
 import { getUnprocessedConversationCount } from '../../../vault/store.js';
 import { runDreamingCycle } from '../../../vault/maintenance.js';
 import { buildChannelInspectReport } from '../../../services/channel-inspect.js';
-import { getUpdateCache, refreshUpdateCache, getUpdateChannel, applyUpdate } from '../../../gateway/routes/update.js';
+import { getUpdateCache, refreshUpdateCache, getUpdateChannel, getCurrentVersion, applyUpdate } from '../../../gateway/routes/update.js';
 import { getCostSummary, getDailySpend } from '../../../costs/tracker.js';
 import { broadcast } from '../../../gateway/ws.js';
 import { coerceNumberArg } from '../pagination.js';
@@ -94,11 +94,11 @@ export const platformHandlers: ToolHandlerMap = {
 
   async check_for_update() {
     // Read the engine's daily cache, no GitHub round-trip per call. On a cold
-    // cache or one left by the OTHER channel (user toggled Stable/Preflight),
-    // do one live check so the report matches the user's CURRENT channel.
+    // cache, one left by the OTHER channel, or one written by another version
+    // (right after an update), do one live check so the report matches now.
     const channel = getUpdateChannel();
     let info = getUpdateCache();
-    if (!info || info.channel !== channel) info = await refreshUpdateCache();
+    if (!info || info.channel !== channel || info.currentVersion !== getCurrentVersion()) info = await refreshUpdateCache();
     const asOf = info.checkedAt ? ` (as of ${info.checkedAt.slice(0, 16).replace('T', ' ')} UTC)` : '';
     // State the channel explicitly, so a pre-release is not read as a stable release.
     const chanNote = channel === 'preflight'
@@ -113,7 +113,11 @@ export const platformHandlers: ToolHandlerMap = {
         isError: false,
       };
     }
-    return { content: `The DOJO is on the latest version (${info.currentVersion})${asOf}.${chanNote}`, isError: false };
+    // On the newest release, name what changed in this very version, from the notes the cache holds.
+    const latestNote = info.latestVersion === info.currentVersion && info.releaseNotes
+      ? `\n\nWhat changed in this version:\n${info.releaseNotes.slice(0, 1000)}`
+      : '';
+    return { content: `The DOJO is on the latest version (${info.currentVersion})${asOf}.${chanNote}${latestNote}`, isError: false };
   },
 
   async apply_update() {
