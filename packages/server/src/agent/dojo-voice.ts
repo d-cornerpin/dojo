@@ -11,7 +11,7 @@ import { renderInstant } from '../memory/message-stamp.js';
 
 export { DOJO_VOICE_PREFIX, dojoVoice } from './dojo-voice-label.js';
 
-export function tellAgentWhatDojoSent(opts: { agentId: string; recipient: string; text: string; why: string; sent?: boolean }): void {
+export function tellAgentWhatDojoSent(opts: { agentId: string; recipient: string; text: string; why: string; sent?: boolean; inAgentVoice?: boolean }): void {
   try {
     postAgentNotice({
       toAgentId: opts.agentId,
@@ -19,7 +19,10 @@ export function tellAgentWhatDojoSent(opts: { agentId: string; recipient: string
       brief: opts.sent === false
         ? `The Dojo itself (not you) tried to text ${opts.recipient} this, ${opts.why}, but the send FAILED and they did NOT get it: "${opts.text}". ` +
           `If they need to know, tell them in your own words.`
-        : `The Dojo itself (not you) sent ${opts.recipient} this text, ${opts.why}: "${opts.text}". ` +
+        : opts.inAgentVoice
+          // A holding line the agent's own model wrote: it went in the agent's name, so the agent owns it.
+          ? `The Dojo sent ${opts.recipient} this text in your name, in your voice, because you were busy with your job when their text arrived: "${opts.text}". It promised only that you will look at their message. Answer their message yourself on your turn; do not repeat this line or say it again in other words.`
+          : `The Dojo itself (not you) sent ${opts.recipient} this text, ${opts.why}: "${opts.text}". ` +
         `It was labelled as the Dojo. Do not repeat it or claim it as your own words; if the person needs more, follow up in your own words.`,
       intent: 'dojo_message_sent',
       selfIntro: false,

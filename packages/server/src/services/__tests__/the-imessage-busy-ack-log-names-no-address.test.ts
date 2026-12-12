@@ -1,5 +1,5 @@
 // The busy-ack log (a text arrived while the agent was mid-turn) names the sender by kind, never the address.
-import { describe, it, expect, vi, beforeAll } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 
 const logged: string[] = [];
@@ -22,11 +22,13 @@ vi.mock('../../agent/runtime.js', async (orig) => ({
 import { runMigrations } from '../../db/migrations.js';
 import { getDb } from '../../db/connection.js';
 import { activeRuns, agentStartTimes } from '../../agent/shared-state.js';
+import { openTurnContext, endTurnContext } from '../../agent/turn-context.js';
 import { maybeSendBusyAck } from '../imessage-bridge.js';
 
 const OWNER = '+12025550198';
 const FRIEND = '+12025550101';
 const AGENT = randomUUID();
+const CONVERSATION = 'conv-busy-log';
 const busyAckLine = (): string => logged.filter((l) => l.startsWith('Busy-ack sent')).at(-1) ?? '';
 
 beforeAll(() => {
@@ -36,18 +38,27 @@ beforeAll(() => {
     { address: OWNER, name: 'Owner', is_primary: true, sharing_level: 'full' },
     { address: FRIEND, name: 'Friend', is_primary: false, sharing_level: 'dont_overshare' },
   ]));
+});
+// The line is earned by a turn that has started a tool, never by its age: each test runs against such a turn.
+beforeEach(() => {
   activeRuns.add(AGENT);
-  agentStartTimes.set(AGENT, Date.now() - 120_000);   // a turn running for two minutes
+  agentStartTimes.set(AGENT, Date.now());
+  openTurnContext(AGENT).anyToolStartedThisTurn = true;
+});
+afterEach(() => {
+  activeRuns.delete(AGENT);
+  agentStartTimes.delete(AGENT);
+  endTurnContext(AGENT);
 });
 
 describe('the busy-ack log', () => {
-  it('names the owner by kind and never writes his number', () => {
-    maybeSendBusyAck(AGENT, OWNER);
+  it('names the owner by kind and never writes the number', () => {
+    maybeSendBusyAck(AGENT, OWNER, CONVERSATION, ['hi']);
     expect(busyAckLine()).toContain('the owner');
     expect(busyAckLine()).not.toContain(OWNER);
   });
   it('names another approved sender by kind and never writes the number', () => {
-    maybeSendBusyAck(AGENT, FRIEND);
+    maybeSendBusyAck(AGENT, FRIEND, CONVERSATION, ['hi']);
     expect(busyAckLine()).toContain('an approved sender');
     expect(busyAckLine()).not.toContain(FRIEND);
   });

@@ -9,7 +9,8 @@ export type UtilityPurpose =
   | 'memory_import'
   | 'continuity_brief'
   | 'vision_caption'
-  | 'page_summary';
+  | 'page_summary'
+  | 'holding_line';
 
 export interface UtilityDial {
   readonly purpose: UtilityPurpose;
@@ -33,6 +34,9 @@ const DIALS: Readonly<Record<UtilityPurpose, UtilityDial>> = {
   vision_caption: { purpose: 'vision_caption', maxOutputTokens: 256, latencyBudgetMs: 30_000 },
 
   page_summary: { purpose: 'page_summary', maxOutputTokens: 512, latencyBudgetMs: 30_000 },
+
+  // 10s: past it the fixed Dojo line goes; the deadline decides nothing about the agent's work.
+  holding_line: { purpose: 'holding_line', maxOutputTokens: 80, latencyBudgetMs: 10_000 },
 };
 
 // Unknown purpose returns null: the call stays EXACTLY as today, never silently capped, because

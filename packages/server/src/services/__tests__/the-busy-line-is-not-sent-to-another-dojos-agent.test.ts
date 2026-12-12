@@ -1,6 +1,8 @@
-// A busy-ack to another Dojo's agent lands on that box and starts a paid turn there: the line
-// goes to people only. The sender's own text still wakes this agent either way.
-// imsg/osascript are mocks; the inbound path is called directly, chat.db is never opened.
+// A busy line to another Dojo's agent lands on that box and starts a paid turn there: the processor owes a line
+// only for a person. The sender's own text still wakes this agent either way.
+// The poll is what sends the line (maybeSendBusyAck), after its pass and before its one wake; the inbound path is
+// called directly here, so the person test mirrors the poll: take the owed text from the outcome and send it.
+// imsg/osascript are mocks; chat.db is never opened.
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -26,9 +28,16 @@ vi.mock('../../agent/runtime.js', async (orig) => ({
 import { runMigrations } from '../../db/migrations.js';
 import { getDb } from '../../db/connection.js';
 import { activeRuns, agentStartTimes } from '../../agent/shared-state.js';
-import { processInboundIMessage } from '../imessage-bridge.js';
+import { openTurnContext, endTurnContext } from '../../agent/turn-context.js';
+import { processInboundIMessage, maybeSendBusyAck, type InboundIMessageOutcome } from '../imessage-bridge.js';
 
 const busyTexts = () => runMock.mock.calls.filter((c) => JSON.stringify(c).includes('Dojo: your message arrived')).length;
+
+// What the processor says the poll owes as a busy line for this dispatch: the conversation and text, or nothing.
+const owedLine = (result: InboundIMessageOutcome): { conversationId: string | null; text: string } | null =>
+  result.outcome === 'dispatched' && result.busyText !== null
+    ? { conversationId: result.conversationId, text: result.busyText }
+    : null;
 
 beforeAll(() => {
   runMigrations();
@@ -45,22 +54,30 @@ beforeAll(() => {
 beforeEach(() => {
   runMock.mockClear();
   activeRuns.add('primary');
-  agentStartTimes.set('primary', Date.now() - 120_000);
+  agentStartTimes.set('primary', Date.now());
+  openTurnContext('primary').anyToolStartedThisTurn = true;
 });
 afterEach(() => {
   activeRuns.delete('primary');
   agentStartTimes.delete('primary');
+  endTurnContext('primary');
 });
 
 describe('the busy line', () => {
   it("is not sent to another Dojo's agent", async () => {
-    await processInboundIMessage({ sender: '+13035550102', cleanedText: 'Here are the three dates for the dinner: May 4, May 11 and May 18', advanceRowId: null, wakeAgent: true, externalMessageId: 'GUID-agent-1' });
+    const result = await processInboundIMessage({ sender: '+13035550102', cleanedText: 'Here are the three dates for the dinner: May 4, May 11 and May 18', advanceRowId: null, wakeAgent: true, externalMessageId: 'GUID-agent-1' });
+    // The processor owes no line for an agent sender: the poll gets nothing to send for that box.
+    expect(owedLine(result)).toBeNull();
     await vi.waitFor(() => expect(mocks.handleMessage).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 50));
     expect(busyTexts()).toBe(0);
   });
   it('still goes to a person', async () => {
-    await processInboundIMessage({ sender: '+14045550102', cleanedText: 'Are we still on for dinner on May 4?', advanceRowId: null, wakeAgent: true, externalMessageId: 'GUID-person-1' });
+    const result = await processInboundIMessage({ sender: '+14045550102', cleanedText: 'Are we still on for dinner on May 4?', advanceRowId: null, wakeAgent: true, externalMessageId: 'GUID-person-1' });
+    // A person's wake-worthy text is owed a line; the poll sends it before its one wake, so do the same here.
+    const owed = owedLine(result);
+    expect(owed).not.toBeNull();
+    maybeSendBusyAck('primary', '+14045550102', owed!.conversationId, [owed!.text]);
     await vi.waitFor(() => expect(busyTexts()).toBe(1));
   });
 });

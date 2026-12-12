@@ -19,10 +19,12 @@ import { scrubTechnicalDetail } from '../agent/v2/error-format.js';
 import { recordInboundMeta } from '../agent/v2/inbound-channel.js';
 import { insertMessageIfAbsent, sweepById, type NewMessage } from '../memory/message-store.js';
 import { replaceAskTitleFromModel } from '../work/ask-title.js';
+import { realAnswerInConversationSince } from '../work/ask-settlement.js';
 import { isContentFreeCourtesy } from '../agent/v2/classifiers/inbound-courtesy.js';
 import { appleMessageDateToUnixMs } from './imessage-date.js';
 import { sanitizeForIMessage } from './imessage-sanitize.js';
 import { recordAtDoor, withOutboundAsync, withOutboundAsyncIfAbsent, PLATFORM_SENDER, recordedId } from '../agent/v2/outbound.js';
+import { BUSY_ACK_TEXT, holdingLine, jobFor } from '../agent/v2/holding-line.js';
 import { toldWords } from '../healer/owner-notices.js';
 import { runMessagesProgram, wasCutByTheStop, wasNeverStarted, getImsgPath, IMSG_CANDIDATE_PATHS } from './imessage-run.js';
 import { CHAT_DB_PATH, imsgMayControl, messagesReadNow, noteImsgSend, noteMessagesRead } from './imessage-health.js';
@@ -32,6 +34,7 @@ import { inboundIMessageText, strangerTextNotice } from '../tools/inbound-fences
 import { homeDir } from '../home.js';
 import {
   type SafeSender, parseSafeSenders, findSafeSenderByAddress, ownerIMessageRecord, recipientKind,
+  isOwnerIMessageRecipient,
 } from './safe-senders.js';
 import type { UploadedFile } from '../gateway/upload-store.js';
 import { loopHold } from './channel-safe-senders.js';
@@ -405,38 +408,93 @@ let recentGuids: string[] = []; // insertion order, oldest first
 let recentGuidSet = new Set<string>();
 let recentGuidsLoaded = false;
 
-// Busy-ack: when an authorized sender's iMessage lands while a LONG turn (older than 60 s) is running, send ONE
-// deterministic engine ack per sender per running turn so they know they were heard. Never a model turn.
-const BUSY_ACK_TURN_AGE_MS = 60_000;
-const BUSY_ACK_TEXT = 'Dojo: your message arrived, but the agent is in the middle of a longer task. It will get to your message when that turn ends.';
-// agentId -> the running turn (identified by its start timestamp) + senders acked for it
-const busyAckState = new Map<string, { turnStartedAt: number; ackedSenders: Set<string> }>();
+// Busy-ack: when an authorized person's iMessage queues behind a turn that has ALREADY started a tool (so the agent
+// is deep in work and cannot answer yet), the Dojo sends ONE line per sender per running turn and never a second for
+// the same progress: the owner gets a short line the local writer writes in the agent's voice, earned again only once
+// the job moved on; anyone else gets the fixed engine line, once, with no model call for them. Never time-based: the
+// age of a turn earns or waives nothing; the tool it has started is what says the agent cannot answer yet. Callers
+// offer lines for people only: a line to another Dojo's agent would start a turn on that box.
+// agentId -> the running turn (identified by its start timestamp) + per sender: the last line key sent, and whether one is being written
+const busyAckState = new Map<string, { turnStartedAt: number; senders: Map<string, { key: string | null; writing: boolean }> }>();
 
-export function maybeSendBusyAck(agentId: string, sender: string): void {
-  // Only when a turn is ALREADY running (checked before this message is dispatched) and older than 60 s.
+// ms since 1970 -> the SQLite datetime text `deliveries.created_at` is stored in (UTC).
+const asSqlDateTime = (ms: number): string => new Date(ms).toISOString().replace('T', ' ').slice(0, 19);
+
+/** How far the running turn's job has gone: the tool rows it has written. */
+function toolRowsThisTurn(agentId: string): number {
+  const turnNumber = turnContext(agentId)?.turnNumber;
+  if (turnNumber === undefined) return 0;
+  const row = getDb().prepare(
+    `SELECT COUNT(*) AS n FROM messages WHERE agent_id = ? AND turn_number = ? AND role = 'tool'`,
+  ).get(agentId, turnNumber) as { n: number };
+  return row.n;
+}
+
+export function maybeSendBusyAck(agentId: string, sender: string, conversationId: string | null, texts: string[]): void {
+  // A line is due only when a turn is ALREADY running (checked before these texts were dispatched), its first tool
+  // has started, and the agent has sent no real answer into this conversation since the turn began. `texts` is what
+  // the sender said this pass; only the owner's line reads them, and only through the accepting writer.
   if (!activeRuns.has(agentId)) return;
   const turnStartedAt = agentStartTimes.get(agentId);
   if (!turnStartedAt) return;
-  if (Date.now() - turnStartedAt < BUSY_ACK_TURN_AGE_MS) return;
+  if (turnContext(agentId)?.anyToolStartedThisTurn !== true) return;
+  if (realAnswerInConversationSince(agentId, conversationId, asSqlDateTime(turnStartedAt)) !== null) return;
   let st = busyAckState.get(agentId);
   if (!st || st.turnStartedAt !== turnStartedAt) {
-    st = { turnStartedAt, ackedSenders: new Set<string>() };
+    st = { turnStartedAt, senders: new Map<string, { key: string | null; writing: boolean }>() };
     busyAckState.set(agentId, st);
   }
   const key = canonicalContactAddress(sender);
-  if (st.ackedSenders.has(key)) return; // at most once per sender per running turn
-  st.ackedSenders.add(key);
-  // Attributed to the agent's lane (this agent is why the person is waiting); labelled Dojo; the agent is told once the send is done.
-  void withOutboundAsyncIfAbsent(
-    { agentId, tool: 'busy-ack', channel: 'imessage', recipientId: sender },
-    () => sendIMessage(sender, BUSY_ACK_TEXT),
-  ).then((ok) => tellAgentWhatDojoSent({ agentId, recipient: sender, text: BUSY_ACK_TEXT, why: 'because your turn was still running when their text arrived', sent: ok === true }), () => tellAgentWhatDojoSent({ agentId, recipient: sender, text: BUSY_ACK_TEXT, why: 'because your turn was still running when their text arrived', sent: false }));
+  const senderLine: { key: string | null; writing: boolean } = st.senders.get(key) ?? { key: null, writing: false };
+  st.senders.set(key, senderLine);
+  // The owner earns a new line within the turn only once the job has moved on (its title and its tool rows); everyone
+  // else keeps the constant key: the Dojo's one fixed line per sender per turn, and never a model call for them.
+  const forOwner = isOwnerIMessageRecipient(sender);
+  const progressKey = forOwner ? `${jobFor(agentId)}|${toolRowsThisTurn(agentId)}` : '';
+  if (senderLine.writing || senderLine.key === progressKey) return;
+  senderLine.key = progressKey;
+  senderLine.writing = true;
+  if (forOwner) {
+    void sendOwnerLine(agentId, sender, conversationId, turnStartedAt, texts, senderLine);
+  } else {
+    // Attributed to the agent's lane (this agent is why the person is waiting); labelled Dojo; the agent is told once the send is done.
+    void withOutboundAsyncIfAbsent(
+      { agentId, tool: 'busy-ack', channel: 'imessage', recipientId: sender },
+      () => sendIMessage(sender, BUSY_ACK_TEXT),
+    ).then((ok) => tellAgentWhatDojoSent({ agentId, recipient: sender, text: BUSY_ACK_TEXT, why: 'because your turn was still running when their text arrived', sent: ok === true }), () => tellAgentWhatDojoSent({ agentId, recipient: sender, text: BUSY_ACK_TEXT, why: 'because your turn was still running when their text arrived', sent: false }))
+      .finally(() => { senderLine.writing = false; });
+  }
   // No 'queued' broadcast: the busy-ack above tells the person and the 30 s heartbeat re-asserts 'working'.
   logger.info('Busy-ack sent: inbound iMessage queued behind a running turn', {
     agentId,
     to: recipientKind(sender),
-    turnAgeMs: Date.now() - turnStartedAt,
   });
+}
+
+/** The owner's holding line, off the poll's clock (never awaited): sent only while that same turn is still running
+ *  and has still not answered this conversation, in the agent's voice when the local writer wrote a usable line. */
+async function sendOwnerLine(
+  agentId: string,
+  sender: string,
+  conversationId: string | null,
+  turnStartedAt: number,
+  texts: string[],
+  senderLine: { key: string | null; writing: boolean },
+): Promise<void> {
+  try {
+    const line = await holdingLine(agentId, sender, texts);
+    if (agentStartTimes.get(agentId) !== turnStartedAt) return;
+    if (realAnswerInConversationSince(agentId, conversationId, asSqlDateTime(turnStartedAt)) !== null) return;
+    await withOutboundAsyncIfAbsent(
+      { agentId, tool: 'busy-ack', channel: 'imessage', recipientId: sender },
+      () => sendIMessage(sender, line.text),
+    ).then(
+      (ok) => tellAgentWhatDojoSent({ agentId, recipient: sender, text: line.text, inAgentVoice: line.inAgentVoice, why: 'because your turn was still running when their text arrived', sent: ok === true }),
+      () => tellAgentWhatDojoSent({ agentId, recipient: sender, text: line.text, inAgentVoice: line.inAgentVoice, why: 'because your turn was still running when their text arrived', sent: false }),
+    );
+  } finally {
+    senderLine.writing = false;
+  }
 }
 
 // A reply routes to the sender of the message it answers through structural identity: the turn's counterparty
@@ -546,7 +604,7 @@ export interface InboundIMessageInput {
 
 export type InboundIMessageOutcome =
   | { outcome: 'command'; reply: string; messageId: null }
-  | { outcome: 'dispatched'; reply: null; messageId: string; wakes: boolean };
+  | { outcome: 'dispatched'; reply: null; messageId: string; wakes: boolean; conversationId: string | null; busyText: string | null };
 
 export async function processInboundIMessage(
   input: InboundIMessageInput,
@@ -715,7 +773,7 @@ export async function processInboundIMessage(
   if (persisted === null) {
     // This guid is already stored: a broadcast for an unstored id would render a bubble that vanishes on reload.
     logger.info('Inbound iMessage already stored (same guid), not shown or woken again', { rowid: advanceRowId });
-    return { outcome: 'dispatched', reply: null, messageId: msgId, wakes: false };
+    return { outcome: 'dispatched', reply: null, messageId: msgId, wakes: false, conversationId, busyText: null };
   }
 
   // Everything below is POST-COMMIT: the row is durable and (poll loop) the cursor advanced, so a failure here
@@ -727,6 +785,8 @@ export async function processInboundIMessage(
 
   // Whether this row needs the agent woken; the poll reads it to wake once after its whole pass.
   let wakes = false;
+  // The text owed a busy line, once the poll has read its whole pass: only a person's wake-worthy row earns one.
+  let busyText: string | null = null;
   try {
     broadcast({
       type: 'chat:message',
@@ -790,15 +850,9 @@ export async function processInboundIMessage(
       });
     } else if (wakeAgent && senderRecord && !held) {
       wakes = true;
-      // Busy-ack: tell the sender once if this message queued behind a running turn older than 60 s. Never to another
-      // Dojo's agent: the line would start a turn on that box.
-      try {
-        if (!senderRecord?.is_agent) maybeSendBusyAck(primaryId, sender);
-      } catch (ackErr) {
-        logger.warn('Busy-ack attempt failed (non-fatal)', {
-          error: ackErr instanceof Error ? ackErr.message : String(ackErr),
-        });
-      }
+      // The busy line is owed only to a person, never to another Dojo's agent: a line to that box would start a
+      // turn there. The poll decides whether to send it, once the pass is read and before it wakes a new turn.
+      if (!senderRecord.is_agent) busyText = cleanedText;
       // A deferred wake: the poll wakes the agent once after its pass, so a burst of rows lands as one turn.
       if (!input.deferWake) {
         // Do NOT await the turn: the runtime serializes per agent and rows persist in ROWID order before dispatch.
@@ -817,7 +871,7 @@ export async function processInboundIMessage(
     });
   }
 
-  return { outcome: 'dispatched', reply: null, messageId: msgId, wakes };
+  return { outcome: 'dispatched', reply: null, messageId: msgId, wakes, conversationId, busyText };
 }
 
 async function pollMessages(): Promise<void> {
@@ -874,6 +928,9 @@ async function pollMessages(): Promise<void> {
       };
 
       let woke = false;
+      // Per sender: the conversation and every text owed a busy line this pass. Sent after the pass and BEFORE the
+      // single wake: the line is only ever for a turn already working, and the wake may start a new one.
+      const busyLines = new Map<string, { conversationId: string | null; texts: string[] }>();
       for (const msg of messages) {
         if (!pollTimer) {
           logger.info('iMessage poll cut short: the bridge was stopped mid-batch; remaining texts stay for the next start');
@@ -1056,6 +1113,21 @@ async function pollMessages(): Promise<void> {
         deferredAttachmentRetries.delete(msg.ROWID);
         persistRetries.delete(msg.ROWID);
         woke ||= inboundOutcome.wakes;
+        if (inboundOutcome.busyText !== null) {
+          const owed = busyLines.get(sender) ?? { conversationId: inboundOutcome.conversationId, texts: [] };
+          owed.texts.push(inboundOutcome.busyText);
+          busyLines.set(sender, owed);
+        }
+      }
+      // One busy line per sender for a turn already working, before the wake below (which may start a new turn).
+      for (const [lineSender, owed] of busyLines) {
+        try {
+          maybeSendBusyAck(getPrimaryAgentId(), lineSender, owed.conversationId, owed.texts);
+        } catch (ackErr) {
+          logger.warn('Busy-ack attempt failed (non-fatal)', {
+            error: ackErr instanceof Error ? ackErr.message : String(ackErr),
+          });
+        }
       }
       // One wake for the whole pass, after its rows are stored: a burst of texts becomes a single turn.
       if (woke) {
