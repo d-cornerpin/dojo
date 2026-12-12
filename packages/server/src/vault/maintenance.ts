@@ -116,6 +116,7 @@ function getDefaultDreamModel(): string | null {
 }
 
 
+// Only a hide stamps updated_at; the confidence step keeps its own time in last_decayed_at.
 export function runEngineMaintenance(): { pruned: number; decayed: number; unpinned: number; agedOut: number } {
   restoreCleanupHidesOnce((content) => obligationVerdict(content).kind === 'closed');
   const db = getDb();
@@ -139,7 +140,7 @@ export function runEngineMaintenance(): { pruned: number; decayed: number; unpin
   // (last_decayed_at)
   const thirtyDaysAgo = sqlUtcStamp(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000));
   const decayResult = db.prepare(`
-    UPDATE vault_entries SET confidence = MAX(0, confidence - 0.1), updated_at = datetime('now'),
+    UPDATE vault_entries SET confidence = MAX(0, confidence - 0.1),
       last_decayed_at = ?
     WHERE is_obsolete = 0 AND is_pinned = 0 AND is_permanent = 0
       AND (last_retrieved_at IS NULL OR last_retrieved_at < ?)
@@ -151,7 +152,7 @@ export function runEngineMaintenance(): { pruned: number; decayed: number; unpin
   // are exempt.
   const sixtyDaysAgo = sqlUtcStamp(new Date(Date.now() - 60 * 24 * 60 * 60 * 1000));
   const unpinResult = db.prepare(`
-    UPDATE vault_entries SET is_pinned = 0, updated_at = datetime('now')
+    UPDATE vault_entries SET is_pinned = 0
     WHERE is_pinned = 1 AND is_permanent = 0 AND is_obsolete = 0
       AND created_at < ?
       AND (last_retrieved_at IS NULL OR last_retrieved_at < ?)
