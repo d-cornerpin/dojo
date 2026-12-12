@@ -2,7 +2,7 @@
 // the four tools `tools/categories.ts` files under "Conversation Recall". Every
 // import is static; none of these modules imports anything from the toolbox.
 
-import { coerceNumberArg } from '../pagination.js';
+import { numberArg } from '../pagination.js';
 import { turnConversationScope } from '../../turn-context.js';
 import { recallRecentThread } from '../../../memory/recall.js';
 import { memoryGrep, memoryDescribe, memoryExpand } from '../../../memory/retrieval.js';
@@ -10,16 +10,16 @@ import type { ToolHandlerMap } from '../handler.js';
 
 export const recallHandlers: ToolHandlerMap = {
   async recall_recent_thread({ agentId, args }) {
-    const turnCount = Math.min(30, Math.max(1, Math.floor(coerceNumberArg(args.turn_count) ?? 8)));
+    const turnCount = Math.min(30, Math.max(1, Math.floor(numberArg(args.turn_count) ?? 8)));
     const includeToolCalls = args.include_tool_calls === false ? false : true;
     const includeToolResults = args.include_tool_results === true;
     const truncateToolResultChars = Math.min(
       4000,
-      Math.max(200, Math.floor(coerceNumberArg(args.truncate_tool_result_chars) ?? 1500)),
+      Math.max(200, Math.floor(numberArg(args.truncate_tool_result_chars) ?? 1500)),
     );
     const truncateMessageChars = Math.min(
       8000,
-      Math.max(200, Math.floor(coerceNumberArg(args.truncate_message_chars) ?? 1500)),
+      Math.max(200, Math.floor(numberArg(args.truncate_message_chars) ?? 1500)),
     );
     const beforeId = typeof args.before_id === 'string' ? args.before_id : undefined;
     const since = typeof args.since === 'string' ? args.since : undefined;

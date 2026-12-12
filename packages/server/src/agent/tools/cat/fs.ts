@@ -1,14 +1,12 @@
 // Files, the scratchpad and the two exec doors (`exec`: argv, no shell;
 // `shell`: an audited /bin/zsh script behind its own grant), plus file and
-// scratchpad keys. Five things here are load bearing:
+// scratchpad keys. Four things here are load bearing:
 // 1. `executeFilePatch` stays EXPORTED, `agent/__tests__/file-patch.test.ts`
 //    imports it from HERE.
 // 2. The destructive-question authority is ONE function in
 //    `brokers/exec-seam.ts`, NOT here.
 // 3. `file_write(content:"")` writes an empty file; nothing here re-validates.
-// 4. `coerceNumberArg` is arg REPAIR, not validation, and runs INSIDE the
-//    handler, after the boundary. Keep that ordering.
-// 5. `syncCanvasAfterWrite` lives in `agent/tools/util.ts` so the office block
+// 4. `syncCanvasAfterWrite` lives in `agent/tools/util.ts` so the office block
 //    and the pdf interceptor call the SAME copy as this module.
 
 import * as effectFs from '../../effects/fs.js';
@@ -19,7 +17,7 @@ import { isPrimaryAgent } from '../../../config/platform.js';
 import type { Stats } from 'node:fs';
 import path from 'node:path';
 import { getDb } from '../../../db/connection.js';
-import { coerceNumberArg } from '../pagination.js';
+import { numberArg } from '../pagination.js';
 import { TOOL_RESULT_VIEW_CHARS } from '../../../memory/tool-result-view.js';
 import { queueLinkArtifact } from '../../pending-attachments.js';
 import { resolvePath } from '../../path-guards.js';
@@ -245,10 +243,9 @@ async function executeFileRead(
     const allLines = content.split('\n');
     const totalLines = allLines.length;
 
-    // Pagination returns exactly the requested range with line numbers. coerce is needed
-    // because some models emit offset/limit as strings despite the number schema.
-    const offsetNum = coerceNumberArg(args.offset);
-    const limitNum = coerceNumberArg(args.limit);
+    // Pagination returns exactly the requested range with line numbers.
+    const offsetNum = numberArg(args.offset);
+    const limitNum = numberArg(args.limit);
     const offset = offsetNum !== null ? Math.max(0, Math.floor(offsetNum)) : null;
     const limit = limitNum !== null ? Math.max(1, Math.floor(limitNum)) : null;
 

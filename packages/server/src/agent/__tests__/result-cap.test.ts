@@ -160,20 +160,6 @@ describe('applyTextPagination (Phase 3.5)', () => {
     expect(out).toMatch(/Read chars 0-20000 of 50000 total/);
   });
 
-  it('coerces string offset/limit to numbers (DeepSeek / weak models emit them as strings)', () => {
-    const body = 'q'.repeat(50_000);
-    const out = applyTextPagination(
-      body,
-      'gmail_read',
-      // String values, what DeepSeek actually sends despite schema saying number
-      { offset: '0' as unknown as number, limit: '200' as unknown as number },
-      { message_id: 'abc' },
-    );
-    expect(out).toMatch(/Read chars 0-200 of 50000 total/);
-    // Confirm only 200 chars of body returned (plus trailer).
-    expect(out.length).toBeLessThan(500);
-  });
-
   it('the own-page carve-out shows a page that slightly overshoots its tool\'s size whole', async () => {
     // A page within twice its tool's declared size keeps its trailer in sight, as before t200.
     const size = resultViewChars('gmail_read', 'x');

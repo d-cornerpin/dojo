@@ -2,7 +2,7 @@
 // agent's stop); the code views get the calling agent's id so their GitHub calls fall under that stop too.
 // A number sent as text ("12") is a number; any other non-number is left out, as if not given.
 
-import { coerceNumberArg } from '../agent/tools/pagination.js';
+import { numberArg } from '../agent/tools/pagination.js';
 import { isPrimaryAgent } from '../config/platform.js';
 import { INSPECT_VIEWS } from './definition.js';
 import { timeline, type TimelineArgs } from './timeline.js';
@@ -16,7 +16,7 @@ import { codeSearch, codeRead } from './code.js';
 type Args = Record<string, unknown>;
 
 const text = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() !== '' ? v : undefined);
-const count = (v: unknown): number | undefined => coerceNumberArg(v) ?? undefined;
+const count = (v: unknown): number | undefined => numberArg(v) ?? undefined;
 const bool = (v: unknown): boolean | undefined => (typeof v === 'boolean' ? v : undefined);
 const span = (args: Args) => ({ since: text(args.since), until: text(args.until), around: text(args.around) });
 

@@ -16,7 +16,7 @@ import { buildChannelInspectReport } from '../../../services/channel-inspect.js'
 import { getUpdateCache, refreshUpdateCache, getUpdateChannel, getCurrentVersion, applyUpdate } from '../../../gateway/routes/update.js';
 import { getCostSummary, getDailySpend } from '../../../costs/tracker.js';
 import { broadcast } from '../../../gateway/ws.js';
-import { coerceNumberArg } from '../pagination.js';
+import { numberArg } from '../pagination.js';
 import type { ToolHandlerMap } from '../handler.js';
 import { SETTINGS_TAB_LIST, settingsPath, type SettingsTabKey } from '@dojo/shared';
 
@@ -128,7 +128,7 @@ export const platformHandlers: ToolHandlerMap = {
 
   async set_voice({ args }) {
     const voiceArg = typeof args.voice === 'string' ? args.voice : undefined;
-    const speedArg = coerceNumberArg(args.speed) ?? undefined;
+    const speedArg = numberArg(args.speed) ?? undefined;
     if (voiceArg === undefined && speedArg === undefined) {
       return { content: 'Provide a voice and/or a speed to change.', isError: true };
     }

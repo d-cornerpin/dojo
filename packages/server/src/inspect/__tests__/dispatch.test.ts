@@ -40,8 +40,8 @@ const AGENT = 'agent-inspect-dispatch';
 beforeEach(() => vi.clearAllMocks());
 
 describe('the dispatcher: what → view', () => {
-  it('timeline gets its scope and window; a turn sent as text is a number', async () => {
-    const out = await dojoInspect({ what: 'timeline', agent: 'a1', task_id: 't1', project_id: 'p1', turn: '12', conversation: 'c1',
+  it('timeline gets its scope and window', async () => {
+    const out = await dojoInspect({ what: 'timeline', agent: 'a1', task_id: 't1', project_id: 'p1', turn: 12, conversation: 'c1',
       since: '2026-10-01', until: '2026-10-02', around: 'm1', include: ['tools', 'logs'], query: 'ignored' }, AGENT);
     expect(out).toBe('TIMELINE');
     expect(timeline).toHaveBeenCalledWith({ agent: 'a1', task_id: 't1', project_id: 'p1', turn: 12, conversation: 'c1',
@@ -51,7 +51,7 @@ describe('the dispatcher: what → view', () => {
   it('conversation, logs, state and schema get exactly their own arguments', async () => {
     expect(await dojoInspect({ what: 'conversation', agent: 'a2', since: 's', until: 'u', around: 'm', pattern: 'p', include_engine: false }, AGENT)).toBe('CONVERSATION');
     expect(conversation).toHaveBeenCalledWith({ agent: 'a2', since: 's', until: 'u', around: 'm', pattern: 'p', include_engine: false });
-    expect(await dojoInspect({ what: 'logs', since: 's', until: 'u', around: 'm', level: 'warn', component: 'engine', agent: 'a3', pattern: 'p', tail: '50' }, AGENT)).toBe('LOGS');
+    expect(await dojoInspect({ what: 'logs', since: 's', until: 'u', around: 'm', level: 'warn', component: 'engine', agent: 'a3', pattern: 'p', tail: 50 }, AGENT)).toBe('LOGS');
     expect(logs).toHaveBeenCalledWith({ since: 's', until: 'u', around: 'm', level: 'warn', component: 'engine', agent: 'a3', pattern: 'p', tail: 50 });
     expect(await dojoInspect({ what: 'state' }, AGENT)).toBe('STATE');
     expect(state).toHaveBeenCalledWith();
@@ -68,7 +68,7 @@ describe('the dispatcher: what → view', () => {
   it('the code views run under the calling agent, so its stop button ends their GitHub calls', async () => {
     expect(await dojoInspect({ what: 'code_search', pattern: 'taskMovedAtSql', path: 'packages/server' }, AGENT)).toBe('SEARCH');
     expect(codeSearch).toHaveBeenCalledWith({ pattern: 'taskMovedAtSql', path: 'packages/server' }, AGENT);
-    expect(await dojoInspect({ what: 'code_read', path: 'packages/server/src/index.ts', from: '3', to: 9 }, AGENT)).toBe('READ');
+    expect(await dojoInspect({ what: 'code_read', path: 'packages/server/src/index.ts', from: 3, to: 9 }, AGENT)).toBe('READ');
     expect(codeRead).toHaveBeenCalledWith({ path: 'packages/server/src/index.ts', from: 3, to: 9 }, AGENT);
   });
 

@@ -9,7 +9,7 @@
 // any other from the `tool` row it was recorded on (`memory/kept-results.ts`).
 // ════════════════════════════════════════════════════════════════════════════
 
-import { coerceNumberArg } from '../pagination.js';
+import { numberArg } from '../pagination.js';
 import { findToolResult } from '../../../memory/kept-results.js';
 import { RESULT_READ_TOOL, TOOL_RESULT_VIEW_CHARS, charBoundary, readCall, resultLines } from '../../../memory/tool-result-view.js';
 import type { ToolHandlerMap } from '../handler.js';
@@ -89,7 +89,7 @@ export function readResultPage(text: string, id: string, args: ReadArgs): string
   const total = lines.length;
   const width = String(total).length;
   const row = (i: number, body: string): string => `${String(i).padStart(width)}\t${body}`;
-  const fromArg = coerceNumberArg(args.from_line);
+  const fromArg = numberArg(args.from_line);
   const from = Math.max(1, Math.floor(fromArg ?? 1));
   const search = typeof args.search === 'string' ? args.search : '';
 
@@ -128,7 +128,7 @@ export function readResultPage(text: string, id: string, args: ReadArgs): string
       : `${head}\n${presentRows(out, lineOf, map).join('\n')}\n${foot}`;
   }
 
-  const offsetArg = coerceNumberArg(args.offset);
+  const offsetArg = numberArg(args.offset);
   if (offsetArg !== null) {
     const asked = Math.max(0, Math.floor(offsetArg));
     if (asked >= text.length) return `[Tool result ${id} has ${n(text.length)} characters; offset ${n(asked)} is past its end.]`;
@@ -143,7 +143,7 @@ export function readResultPage(text: string, id: string, args: ReadArgs): string
   }
 
   if (from > total) return `[Tool result ${id} has ${n(total)} lines; line ${n(from)} is past its end.]`;
-  const toArg = coerceNumberArg(args.to_line);
+  const toArg = numberArg(args.to_line);
   const to = toArg === null ? total : Math.min(total, Math.max(from, Math.floor(toArg)));
   const out: string[] = [];
   const at: number[] = [];

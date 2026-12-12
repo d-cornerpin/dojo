@@ -43,7 +43,7 @@ import {
   trackerListActive, trackerActivity, activityWindowStart,
   trackerPauseSchedule, trackerResumeSchedule, trackerRetask,
 } from '../../../tracker/tools.js';
-import { coerceNumberArg } from '../pagination.js';
+import { numberArg } from '../pagination.js';
 import { readMeasureArg, remeasureTask, editWithMeasure } from './measure-door.js';   // DONE IS MEASURED
 import { checkPlan, tasksFromPlan, explicitTasks, taskPlanMismatch, PLAN_REFUSAL_PREFIX } from '../../../work/plan.js';   // PLAN BEFORE PROJECT
 import { scaleFactsForAgent } from '../../../tools/scale-facts.js';
@@ -354,7 +354,7 @@ const tableOfHandlers: ToolHandlerMap = {
     if (getErr) { content = getErr; isError = true; return { content, isError }; }
     // The tool takes a single 'id' param, try as task first, then project
     const lookupId = args.id as string;
-    content = trackerGetStatus(agentId, { taskId: lookupId, projectId: lookupId, offset: coerceNumberArg(args.offset) });   // pages the task's notes
+    content = trackerGetStatus(agentId, { taskId: lookupId, projectId: lookupId, offset: numberArg(args.offset) });   // pages the task's notes
     return { content, isError };
   },
 
@@ -544,7 +544,7 @@ const tableOfHandlers: ToolHandlerMap = {
     if (err) return { content: err, isError: true };
     const r = resolveAnyBoardId(String(args.task_id), agentId);
     if (!r.ok) return { content: r.text, isError: true };
-    const out = openProof(agentId, r.id, coerceNumberArg(args.item) ?? 0);
+    const out = openProof(agentId, r.id, numberArg(args.item) ?? 0);
     return { content: out.text, isError: !out.ok };
   },
 

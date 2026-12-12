@@ -60,3 +60,20 @@ export function validateToolArgs(
   }
   return null;
 }
+
+/** What the model meant: a declared number or yes/no that arrives as text becomes that number or yes/no, before any
+ *  check reads the arguments. Everything else (nested values, lists, text that is no number) is left as it came. */
+export function repairArgTypes(def: ToolDefinition | undefined, args: Record<string, unknown>): Record<string, unknown> {
+  const props = def?.input_schema?.properties as Record<string, { type?: unknown } | undefined> | undefined;
+  if (!props) return args;
+  let repaired: Record<string, unknown> | null = null;
+  for (const [key, value] of Object.entries(args)) {
+    if (typeof value !== 'string' || value.trim() === '') continue;
+    const type = props[key]?.type;
+    const text = value.trim();
+    const meant = type === 'number' && Number.isFinite(Number(text)) ? Number(text)
+      : type === 'boolean' && /^(true|false)$/i.test(text) ? text.toLowerCase() === 'true' : undefined;
+    if (meant !== undefined) (repaired ??= { ...args })[key] = meant;
+  }
+  return repaired ?? args;
+}

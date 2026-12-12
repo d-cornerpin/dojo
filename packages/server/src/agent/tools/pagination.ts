@@ -3,15 +3,9 @@
 
 import { outsideSpan } from '@dojo/shared';
 
-/** Some providers emit numeric tool args as JSON strings despite the schema's `type: 'number'`,
- *  so a plain `typeof` check drops them to defaults; accept number or parseable string, else null. */
-export function coerceNumberArg(v: unknown): number | null {
-  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
-  if (typeof v === 'string' && v.trim() !== '') {
-    const n = Number(v);
-    return Number.isFinite(n) ? n : null;
-  }
-  return null;
+/** A finite number, else null; a number sent as text was already read at the tool door (`repairArgTypes`). */
+export function numberArg(v: unknown): number | null {
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
 }
 
 /** Slice a fetched text body by (offset, limit) chars for the `*_read` tools; the trailer names the
@@ -21,13 +15,13 @@ export function coerceNumberArg(v: unknown): number | null {
 export function applyTextPagination(
   content: string,
   toolName: string,
-  args: { offset?: number | string; limit?: number | string },
+  args: { offset?: number; limit?: number },
   callExampleArgs: Record<string, unknown>,
   defaultLimit: number = 20_000,
 ): string {
   const total = content.length;
-  const offsetNum = coerceNumberArg(args.offset);
-  const limitNum = coerceNumberArg(args.limit);
+  const offsetNum = numberArg(args.offset);
+  const limitNum = numberArg(args.limit);
   const offset = offsetNum !== null ? Math.max(0, Math.floor(offsetNum)) : 0;
   const limit = limitNum !== null ? Math.max(1, Math.floor(limitNum)) : defaultLimit;
 

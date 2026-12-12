@@ -6,7 +6,7 @@ import os from 'node:os';
 import { execSimpleCommands } from '../exec-grammar.js';
 import { isSudoLine } from '../brokers/sudo-policy.js';
 import { SUDO_WANTS_PASSWORD, sudoPasswordPromptMessage } from '../brokers/sudo-copy.js';
-import { coerceNumberArg } from './pagination.js';
+import { numberArg } from './pagination.js';
 import { silentWindowMs } from '../../tracker/silent-window.js';
 import { runWithIdleBound } from './process-idle-bound.js';
 import { namedFileSecrets, redactText } from '../../inspect/redact.js';
@@ -23,7 +23,7 @@ const LARGEST_TIMER_MS = 2 ** 31 - 1;
 
 /** How long a command may stay quiet: the agent's own `timeout` when it asks, else its silent window. */
 export function processTimeout(raw: unknown, agentId: string): number {
-  const coerced = coerceNumberArg(raw);
+  const coerced = numberArg(raw);
   const asked = coerced !== null && coerced > 0 ? coerced : silentWindowMs(agentId);
   return Math.min(asked, LARGEST_TIMER_MS);
 }

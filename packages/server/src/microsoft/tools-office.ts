@@ -1697,7 +1697,7 @@ function renderBlock(
 
 async function generateWordBuffer(blocks: ContentBlock[], options: WordDocOptions = {}): Promise<Buffer> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const docx: any = await (Function('return import("docx")')());
+  const docx: any = await import('docx');
 
   const pageKey = options.page_size ?? 'letter';
   const pageDxa = PAGE_SIZES_DXA[pageKey] ?? PAGE_SIZES_DXA.letter;

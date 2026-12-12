@@ -17,7 +17,7 @@ import { isPrimaryAgent, isHealerAgent, isPMAgent } from '../../../config/platfo
 import { readAgentPromptSurface, writeAgentPromptSurface } from '../../../prompt/agent-prompt-surface.js';
 import { renameAgent } from '../../../prompt/agent-rename.js';
 import { mismatchWarning } from '../assignment-capability.js';
-import { coerceNumberArg } from '../pagination.js';
+import { numberArg } from '../pagination.js';
 import { writeToolReceipt } from '../../../receipts/store.js';
 import { askedAbout } from '../../../work/done/who-decides.js';
 import { taskScope, projectScope } from '../../../work/tracker-view.js';
@@ -652,7 +652,7 @@ export const agentsHandlers: ToolHandlerMap = {
       callerAgentId: agentId,
       agentId: stdResolved.id,
       action: stdAction as 'extend' | 'terminate',
-      extendMinutes: coerceNumberArg(args.extend_minutes) ?? undefined,
+      extendMinutes: numberArg(args.extend_minutes) ?? undefined,
     });
     content = stdResult.message;
     isError = !stdResult.ok;

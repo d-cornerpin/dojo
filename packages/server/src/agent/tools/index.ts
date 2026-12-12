@@ -1,13 +1,16 @@
 // THE EXECUTOR. `executeTool` is the single door every tool call goes through: the
 // loop's batches, its auto-delivery sends, the parked a2a resumes. THE ORDER IS THE CONTRACT:
-//   1. tools_policy.deny FIRST, ahead of any outbound-capture instrumentation.
-//   2. The PM overseer wall: it validates and retasks, never executes.
-//   3. Malformed-argument JSON -> PARSE_ERROR. 4. The declared gate loop.
-//   5. The schema boundary: AFTER refusals (a refused call answers "permission
+//   0. Repair argument types against the tool's own schema (`repairArgTypes`): a number or a yes/no sent as text.
+//   1-5. `firstRefusal`: the deny set, the PM overseer wall, unknown arguments, malformed JSON, the declared gates.
+//   6. Open the call's capability.
+//   7. The schema boundary (`validateToolArgs`): AFTER the refusals (a refused call answers "permission
 //      denied"), BEFORE dispatch (no handler sees a shape it could crash on).
-//   6. Dispatch: the handler table, else "unknown tool".
-//   7. The tail: secret blanking, fence, admission, unknown-args warning, audit, for every tool's result;
-//      handlers must not return early (a context-budget guarantee rides it).
+//   8. Dispatch: the handler table, else "unknown tool"; saved-login names are filled in only here.
+//   9. The tail: secret blanking, fence, admission, unknown-args warning, audit, for every tool's result;
+//      handlers must not return early (a context-budget guarantee rides it). The filled values are released
+//      in the call's `finally`.
+// Before step 0, outside `executeToolInner`: the send with no recipient, alias resolution, the outbound intent.
+// Before the door, in the turn loop: the hold on a helper's destructive call and the main agent's hurdle read the arguments as sent.
 
 
 import { runWithToolCallId } from '../turn-state.js';
@@ -23,7 +26,7 @@ import { withOutboundAsyncIfAbsent, outboundIntentForTool } from '../v2/outbound
 import { firstRefusal } from './call-checks.js';
 import { fillCredentialNames, redactDeclaredSecretArgs } from '../../credentials/secret-fields.js';
 import { redactText } from '../../inspect/redact.js';
-import { validateToolArgs } from './validate-args.js';
+import { validateToolArgs, repairArgTypes } from './validate-args.js';
 import { toolDefinitions, toolDefinitionsByName, isBoundaryValidated, getAllToolDefinitions } from './definitions.js';
 import { getFilteredTools } from './surface.js';
 import { describeNameFailure } from '../../tools/name-help.js';
@@ -85,7 +88,8 @@ async function dispatchResolved(
 }
 
 async function executeToolInner(agentId: string, toolCall: ToolCall): Promise<ToolResult> {
-  const { id, name, arguments: args } = toolCall;
+  const { id, name } = toolCall;
+  const args = repairArgTypes(toolDefinitionsByName().get(name), toolCall.arguments ?? {});
 
   logger.info('Executing tool', { tool: name, args: redactDeclaredSecretArgs(name, args) }, agentId);
 
