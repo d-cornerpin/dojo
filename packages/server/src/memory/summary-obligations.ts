@@ -13,7 +13,7 @@ import {
 export const SUMMARY_OBLIGATION_MARK = '[work state as of ';
 
 /** A line naming a known counterparty but no recorded deliverable: says only that nothing LIVE matches. */
-export const SUMMARY_NO_MATCH_MARK = '[historical note — no live commitment matches]';
+export const SUMMARY_NO_MATCH_MARK = '[historical note: no live commitment matches]';
 
 function today(): string {
   return new Date().toISOString().slice(0, 10);
@@ -29,7 +29,7 @@ function findingFor(line: string): string | null {
       return `${SUMMARY_OBLIGATION_MARK}${today()}: open]`;
     case 'unresolvable':
       // Not dead, unknown: declaring a record dead because it was not found makes a memory a lie.
-      return `${SUMMARY_OBLIGATION_MARK}${today()}: no matching record on the work spine — `
+      return `${SUMMARY_OBLIGATION_MARK}${today()}: no matching record on the work spine: `
         + 'verify before repeating as owed]';
     case 'not-an-obligation':
     default:
@@ -43,7 +43,7 @@ function idlessFindingFor(line: string, agentId: string, vocab: RowVocabulary[])
   const verdict = idlessObligationVerdict(line, agentId, vocab);
   switch (verdict.kind) {
     case 'closed':
-      return `${SUMMARY_OBLIGATION_MARK}${today()}: ${verdict.states.join('/')} — matched by name to `
+      return `${SUMMARY_OBLIGATION_MARK}${today()}: ${verdict.states.join('/')}: matched by name to `
         + `${verdict.workIds.length} commitment row(s), newest ${verdict.newest}]`;
     case 'unmatched':
       return SUMMARY_NO_MATCH_MARK;
