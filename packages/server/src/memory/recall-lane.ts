@@ -4,7 +4,7 @@
 
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
-import { getRecentMessages, idsInView } from './store.js';
+import { getMessagesByIds, getRecentMessages, idsInView } from './store.js';
 import {
   LANE_TRUNCATION_MARKER, laneLimit, renderTokens,
   type Lane, type LaneRender,
@@ -25,6 +25,8 @@ import { formatCitationSuffix } from '../vault/store.js';
 import { formatSourceNote } from '../vault/entry-source.js';
 import { parseDivider, NEW_SESSION_DIVIDER_LABEL } from '@dojo/shared';
 import { turnBoundary } from '../agent/turn-state.js';
+import { turnContext } from '../agent/turn-context.js';
+import { currentAddress } from '../agent/v2/turn-address.js';
 
 const logger = createLogger('recall-lane');
 
@@ -69,9 +71,18 @@ export function buildPerTurnRecallQuery(agentId: string): string {
   return query;
 }
 
-// ONE per-turn recall query for summary-relevance and this lane: the newest human user rows, else the newest
-// substantive row with its envelope stripped.
+// ONE per-turn recall query for summary-relevance and this lane: on a turn the engine started, the row that
+// started it, else the newest human user rows, else the newest substantive row with its envelope stripped.
 function deriveRecallQuery(agentId: string): string {
+  // The engine's own row is the subject of an engine turn: it leads with the task, so its FIRST chars are the
+  // subject and the book-keeping paragraph at its end is what gets dropped.
+  const trigger = currentAddress(agentId)?.kind === 'engine' ? turnContext(agentId)?.triggerMessageId : undefined;
+  let run = '';
+  try {
+    const content = trigger ? getMessagesByIds([trigger])[0]?.content : undefined;
+    if (typeof content === 'string') run = oneLine(stripRecallEnvelope(content));
+  } catch { /* an unreadable trigger row costs nothing: the owner's words answer instead */ }
+  if (run.length > 10) return run.slice(0, laneLimit(RECALL_LANE_ID, 'chars', 'recallTail'));
   let recent: ReturnType<typeof getRecentMessages> = [];
   try { recent = getRecentMessages(agentId, laneLimit(RECALL_LANE_ID, 'rows', 'recallWindow')); } catch { return ''; }
   const humanUser = recent
@@ -82,7 +93,7 @@ function deriveRecallQuery(agentId: string): string {
   for (let i = recent.length - 1; i >= 0; i--) {
     const c = recent[i]?.content;
     if (typeof c !== 'string') continue;
-    const stripped = stripRecallEnvelope(c).replace(/\s+/g, ' ').trim();
+    const stripped = oneLine(stripRecallEnvelope(c));
     if (stripped.length > 10) return stripped.slice(-laneLimit(RECALL_LANE_ID, 'chars', 'recallTail'));
   }
   return '';
