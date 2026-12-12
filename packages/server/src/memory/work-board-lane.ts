@@ -123,13 +123,14 @@ function taskLine(v: TaskView, req: string, edited: string, caps: TermCaps): str
   const title = t.title.length > caps.title ? `${t.title.slice(0, caps.title)}...` : t.title;
   let line = `• ${title} (ID: ${t.id.slice(0, 8)}, priority: ${t.priority})`;
   if (v.waiting) {
-    line += `\n  Status: ${t.hold ?? t.status} since ${recordedInstant(v.waiting.since)}: ${waitingOn(v, caps)}. `
-      + 'Not current work: do not resume it unless asked.';
+    line += `\n  Status: ${t.hold ?? t.status} since ${recordedInstant(v.waiting.since)}: ${waitingOn(v, caps)}. Not current work: `
+      + (v.waiting.by !== 'engine' ? 'do not resume it unless asked.'   // the engine's own pause is the agent's to lift, when the answer comes
+        : `resume it with work_update(action="status", task_id="${t.id.slice(0, 8)}", status="in_progress") only when a message from them is about this task.`);
   }
   if (v.stamp) line += `\n  State: ${v.stamp}${v.steps ? ` | ${v.steps}` : ''}`;
   if (v.measure && !v.waiting) line += `\n  ${formatMeasureLine(v.measure, caps.title)}`;
   if (v.planLine && !v.waiting) line += `\n  ${v.planLine.length > caps.note ? `${v.planLine.slice(0, caps.note)}...` : v.planLine}`;   // the plan's words, cut at the note width only when the room is short
-  line += v.waiting ? pointerLine(v.origin, caps) : req + newerLine(v) + edited;
+  line += (v.waiting ? pointerLine(v.origin, caps) : req) + newerLine(v) + edited;
   const lastNote = (v.lastNote ?? t.notes)?.split('\n').filter(Boolean).pop();
   if (lastNote) line += `\n  Last note: ${lastNote.slice(0, caps.note)}`;
   return line;
@@ -421,7 +422,7 @@ function activeTasksFrom(tasks: BoardTask[], roomTokens: number, inView: (o: Tas
       }
       const edited = !isWaiting && !!editedStmt.get(t.id);
       let newer: TaskView['newer'] = { count: 0, newestAt: null };
-      if (!isWaiting && conversationId && seq !== null) {
+      if ((!isWaiting || waiting?.by === 'engine') && conversationId && seq !== null) {
         const r = newerStmt.get(conversationId, seq) as { n: number; newest: number | null } | undefined;
         if (r) newer = { count: r.n, newestAt: r.newest };
       }
