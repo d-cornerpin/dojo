@@ -1,6 +1,6 @@
 // DOJO CONTROLS + OVERSIGHT: `dreamer_run_now`, `channel_inspect`, `open_settings`,
 // `dashboard_navigate`, `set_capability_model`, `check_for_update`, `apply_update`,
-// `set_voice`, `set_channel`, `cost_summary`. The `ui:navigate` broadcast payloads
+// `set_voice`, `set_channel`, `set_daily_limit`, `cost_summary`. The `ui:navigate` broadcast payloads
 // are the shapes the dashboard router keys on.
 // The gates here (`apply_update`/`dreamer_run_now` primary-only, `set_*` DOJO
 // controls) are DECLARED gates evaluated by the executor's gate loop before
@@ -14,6 +14,7 @@ import { getUnprocessedConversationCount } from '../../../vault/store.js';
 import { runDreamingCycle } from '../../../vault/maintenance.js';
 import { buildChannelInspectReport } from '../../../services/channel-inspect.js';
 import { getUpdateCache, refreshUpdateCache, getUpdateChannel, getCurrentVersion, applyUpdate } from '../../../gateway/routes/update.js';
+import { budgetLimitOf, setDailyLimit } from '../../../costs/budget.js';
 import { getCostSummary, getDailySpend } from '../../../costs/tracker.js';
 import { getBudgets } from '../../../costs/budget.js';
 import { windowOf } from '../../../costs/budget-cards.js';
@@ -150,6 +151,17 @@ export const platformHandlers: ToolHandlerMap = {
       args.enabled as boolean,
     );
     return { content: chanResult.message, isError: !chanResult.ok };
+  },
+
+  async set_daily_limit({ args }) {
+    const limit = budgetLimitOf(args.limit_usd);
+    if (limit === undefined) {
+      return { content: 'Error: limit_usd must be a number above 0, or 0 to remove the limit. Nothing was changed.', isError: true };
+    }
+    await setDailyLimit(limit);
+    const spend = getDailySpend();
+    const words = limit === null ? 'Daily limit removed.' : `Daily limit set to $${limit.toFixed(2)}.`;
+    return { content: `${words} Spent today: $${spend.toFixed(2)}.`, isError: false };
   },
 
   async cost_summary({ agentId }) {

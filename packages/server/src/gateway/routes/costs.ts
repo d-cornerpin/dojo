@@ -5,7 +5,7 @@
 import { Hono } from 'hono';
 import { createLogger } from '../../logger.js';
 import { getCostSummary } from '../../costs/tracker.js';
-import { getBudgets, setGlobalBudget, setAgentBudget, removeBudget } from '../../costs/budget.js';
+import { getBudgets, setAgentBudget, removeBudget, budgetLimitOf, setDailyLimit } from '../../costs/budget.js';
 import { releaseClearedBudgetStops } from '../../agent/v2/honest-stop-lock.js';
 
 const logger = createLogger('costs-routes');
@@ -13,12 +13,6 @@ const costsRouter = new Hono();
 
 // A limit of 0 or null means no limit (the budget row is removed); any other limit must be a number above 0.
 const LIMIT_ERROR = 'limitUsd must be a number above 0, or 0 or null for no limit';
-function limitOf(body: unknown): number | null | undefined {
-  const v = (body as { limitUsd?: unknown } | null)?.limitUsd;
-  if (v === null || v === 0) return null;
-  if (typeof v === 'number' && Number.isFinite(v) && v > 0) return v;
-  return undefined;
-}
 
 // GET /summary, cost summary by period
 costsRouter.get('/summary', (c) => {
@@ -55,15 +49,13 @@ costsRouter.get('/budget', (c) => {
 costsRouter.put('/budget/global', async (c) => {
   const body = await c.req.json().catch(() => null);
 
-  const limitUsd = limitOf(body);
+  const limitUsd = budgetLimitOf((body as { limitUsd?: unknown } | null)?.limitUsd);
   if (limitUsd === undefined) {
     return c.json({ ok: false, error: LIMIT_ERROR }, 400);
   }
 
   try {
-    if (limitUsd === null) removeBudget('global_daily');
-    else setGlobalBudget(limitUsd);
-    await releaseClearedBudgetStops();   // A changed limit lifts the honest stop it was holding
+    await setDailyLimit(limitUsd);
     return c.json({ ok: true, data: { scope: 'global', limitUsd, period: 'daily' } });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -77,7 +69,7 @@ costsRouter.put('/budget/agent/:agentId', async (c) => {
   const agentId = c.req.param('agentId');
   const body = await c.req.json().catch(() => null);
 
-  const limitUsd = limitOf(body);
+  const limitUsd = budgetLimitOf((body as { limitUsd?: unknown } | null)?.limitUsd);
   if (limitUsd === undefined) {
     return c.json({ ok: false, error: LIMIT_ERROR }, 400);
   }

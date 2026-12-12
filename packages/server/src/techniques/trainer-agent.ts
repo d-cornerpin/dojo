@@ -39,7 +39,7 @@ export function ensureTrainerAgentRunning(): void {
     deny: [
       ...SEND_TO_PEOPLE,
       'apply_update', 'check_for_update',
-      'set_capability_model', 'set_channel', 'set_voice', 'set_user_presence',
+      'set_capability_model', 'set_channel', 'set_daily_limit', 'set_voice', 'set_user_presence',
       'open_settings', 'dashboard_navigate',
       'update_agent', 'kill_agent', 'reset_session',
       'spawn_agent',

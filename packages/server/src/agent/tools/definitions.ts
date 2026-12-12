@@ -2770,6 +2770,20 @@ export const toolDefinitions: ToolDefinition[] = [
     maxResultTokens: 1000,
   },
   {
+    name: 'set_daily_limit',
+    description: 'Set or remove the Dojo\'s daily spending limit on the owner\'s word ("raise today\'s limit to $20", "remove the spending limit"). `limit_usd` above 0 sets it in US dollars; 0 removes it. The limit counts paid providers only; free local models are never limited. Answers with today\'s spend against the new limit.',
+    effects: [],
+    input_schema: {
+      type: 'object',
+      properties: {
+        limit_usd: { type: 'number', description: 'The new daily limit in US dollars; 0 removes the limit.' },
+      },
+      required: ['limit_usd'],
+    },
+    concurrency: 'serial',
+    maxResultTokens: 1000,
+  },
+  {
     name: 'dojo_report',
     description: 'THE USER WANTS THE PEOPLE WHO BUILD THE DOJO TO KNOW ABOUT A PROBLEM WITH THE DOJO ITSELF: that is what this tool is for, and it is the only tool that does it. You gather the evidence, you write the problem up in your own words, and it lands on the user\'s dashboard as an issue they can post to the Dojo\'s public issue tracker. Every agent holds it by default.\n\nREACH FOR IT WHEN THE USER\'S WORDS POINT AT TELLING THE MAKERS. People say that a hundred different ways, so what follows is EXAMPLES, NOT A PATTERN TO MATCH: "that wasn\'t right, why did that happen, let\'s get this fixed in the Dojo" · "can we let DOJO know about this?" · "can we get that fixed?" · "report this problem" · "tell the Dojo devs" · "can we report this" · "submit a bug" · "let them know this is broken" · "file an issue" · "this is a platform problem". The list does not end there and is not meant to: if the SENSE of what they said is that the people who build this platform should know about this, this is the tool. Do not wait for a particular phrase, and do not require the word "bug".\n\nTHIS IS ABOUT THE PLATFORM, NOT ABOUT YOUR SITUATION. In scope: the engine, the tools, the dashboard, how a turn went, your own machinery misbehaving. THE WRONG BRANCHES, every one of which burns the turn: investigating your own grants or permissions; asking whether you need a permission for this; delegating to another agent or asking a peer for help; retrying the thing that just failed; fixing the user\'s immediate situation instead of reporting it. When the user\'s words point at REPORTING, none of those is the answer and this tool is. You already hold it, so there is nothing to request and nobody to ask.\n\nIF YOU ARE NOT SURE THAT IS WHAT THEY MEANT, ASK, ONE SHORT LINE, THEN ACT: "Do you want me to file this as a problem report to the Dojo\'s developers?" Asking costs one sentence. Guessing silently costs the whole turn, in either direction: a problem that never gets reported, or a write-up nobody asked for. Ask once, take the answer, act on it, and do not ask at all when their words already say it plainly.\n\nThree calls: `gather` gives you the evidence for a bounded recent window (at most 20 turns / 120 minutes); `draft` takes your write-up; `submit` shows it to the user for approval.\n\nYOU CANNOT SEND ANYTHING. `submit` puts a preview card in front of the user with your exact text; only the user pressing Post on that card can publish it, and only they can edit it. Say so when you tell them you have filed it.\n\nWHAT YOUR BRIEF MAY CONTAIN: your own abstracted description of the failure. WHAT IT MAY NOT CONTAIN, because this becomes a PUBLIC page: quotes from the conversation, anything the user wrote, anyone\'s name or address, file contents, file paths, or credentials. Describe the SHAPE ("a tool call was refused by a permission gate the engine had just told me to use"), never the content. A separate machine-built attachment carries the timings, token counts and tool names: you do not write it and cannot add to it.\n\nPick `lane` from the fixed list: tool-error (a tool refused or broke), wrong-answer (the platform answered, incorrectly), silence (nothing came back), permission (a gate refused something it should have allowed), other.',
     effects: [{ kind: 'fs_write', from: 'fixed:the local report bundle under ~/.dojo/reports' }],

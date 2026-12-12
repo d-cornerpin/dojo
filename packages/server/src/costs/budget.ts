@@ -269,6 +269,14 @@ const CLEAR_FLAGS_ON_CHANGE = ['alert_50_sent', 'alert_75_sent', 'alert_90_sent'
   .map((f) => `${f} = CASE WHEN budgets.limit_usd = excluded.limit_usd AND budgets.period = excluded.period THEN budgets.${f} ELSE 0 END`)
   .join(', ');
 
+/** Reading a proposed limit: `null` or `0` means no limit, a finite number above 0 is the limit itself,
+ *  anything else is invalid (`undefined`). */
+export function budgetLimitOf(value: unknown): number | null | undefined {
+  if (value === null || value === 0) return null;
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) return value;
+  return undefined;
+}
+
 export function setGlobalBudget(limitUsd: number): void {
   const db = getDb();
   endBudgetCardOnChange('global_daily', limitUsd, 'daily');
@@ -299,4 +307,12 @@ export function removeBudget(budgetId: string): void {
   ownerConditionCleared(budgetStopKey(budgetId));
   getDb().prepare('DELETE FROM budgets WHERE id = ?').run(budgetId);
   logger.info('Budget removed', { budgetId });
+}
+
+/** Set or remove the daily limit; the release lifts the honest stop the old limit was holding. */
+export async function setDailyLimit(limitUsd: number | null): Promise<void> {
+  if (limitUsd === null) removeBudget('global_daily');
+  else setGlobalBudget(limitUsd);
+  // Lazy so the budgets module never pulls the turn engine in at load.
+  await (await import('../agent/v2/honest-stop-lock.js')).releaseClearedBudgetStops();
 }

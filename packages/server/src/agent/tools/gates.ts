@@ -17,7 +17,7 @@ import type { AccessChannel } from '@dojo/shared';
  *  lists. `reset_session` is absent on purpose: the Healer needs it. */
 export const PRIMARY_ONLY_TOOLS = new Set<string>([
   'apply_update', 'check_for_update',
-  'set_capability_model', 'set_channel', 'set_voice', 'set_user_presence',
+  'set_capability_model', 'set_channel', 'set_daily_limit', 'set_voice', 'set_user_presence',
   'open_settings', 'dashboard_navigate',
   'update_agent', 'get_agent_profile',
   'create_agent_group', 'update_group', 'assign_to_group', 'delete_group',

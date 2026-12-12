@@ -99,7 +99,7 @@ export const TOOL_CATEGORIES: Array<{ label: string; tools: string[] }> = [
   {
     // Tools the owner-facing primary uses to run the Dojo on the owner's behalf (see agent-controls.ts).
     label: 'DOJO Controls (change settings / navigate the dashboard on the owner\'s behalf)',
-    tools: ['set_user_presence', 'open_settings', 'dashboard_navigate', 'set_capability_model', 'set_voice', 'set_channel', 'check_for_update', 'apply_update'],
+    tools: ['set_user_presence', 'open_settings', 'dashboard_navigate', 'set_capability_model', 'set_voice', 'set_channel', 'set_daily_limit', 'check_for_update', 'apply_update'],
   },
   {
     // Owner-facing oversight and the engine's self-repair surface.

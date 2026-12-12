@@ -20,7 +20,7 @@ export const PER_TOOL_VALIDATED_AT_BOUNDARY: readonly string[] = [
   'technique_finalize', 'technique_list_versions', 'vault_remember', 'vault_search',
   'vault_get', 'vault_forget', 'vault_update', 'contact_search',
   'contact_get', 'contact_update', 'contact_forget', 'set_capability_model',
-  'set_channel',
+  'set_channel', 'set_daily_limit',
 ] as const;
 
 /** Null = the call may proceed; else ONE message, byte-identical to what the floor model keys its
