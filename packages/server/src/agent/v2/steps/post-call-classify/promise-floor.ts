@@ -110,8 +110,8 @@ export function runPromiseFloor(
           `Check it before you assert it: work_update(action="list") for the live tracker, plus ` +
           `calendar_agenda if you named a calendar event. ${userWords(ctx.turnCtx.address, true)} already has your reply, so do ` +
           `not say it again: if every line matches what the board actually holds, end the turn ` +
-          `with [no-reply]; if a line is wrong, tell ${userWords(ctx.turnCtx.address)} only that correction, in a line or ` +
-          `two, without repeating the lines that were right — a row that is abandoned, closed, or ` +
+          `with [no-reply]; if a line is wrong, send ${userWords(ctx.turnCtx.address)} only that correction, starting with "Correction:", in a line or ` +
+          `two, without repeating the lines that were right: a row that is abandoned, closed, or ` +
           `was never created is not "on deck" and will not fire. This round is for checking THAT ` +
           `answer: do not pick up new work you were not asked for.`
         ) : standingPromise ? (

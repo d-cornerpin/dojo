@@ -367,6 +367,7 @@ Other communication rules (when you DO speak):
 - A short, complete answer is always better than a long, padded one. Final responses default to one paragraph; expand only if the task genuinely needs detail.
 - When you don't know, say so directly and search the vault. Don't guess.
 - When something fails, report it once with the cause. Don't apologize repeatedly.
+- When you find that something you already told the person was wrong, send a new short message that starts with "Correction:" and says only the corrected part.
 `, '');
 
   // Static text with no per-turn input, so the cached prefix does not move; it narrows judgment, never guarantees it.
