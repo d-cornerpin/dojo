@@ -22,6 +22,7 @@ import type { ToolDefinition } from './tools/types.js';
 import { estimateRequestTokens, reasoningRidesThisTurn, effectiveDivisor, contextWindowPolicy } from '../memory/budget.js';
 import { validateAtProviderBoundary, AssemblyValidationError } from '../memory/assembly-validation.js';
 import { repairToolPairing } from './tool-pairing.js';
+import { dropEmptyMessages } from '../memory/drop-empty.js';
 import { resolveProviderStopReason } from './provider-stop-reason.js';
 import { collectMessageLaneIds } from '../memory/message-lane-tag.js';
 import { recordCost } from '../costs/tracker.js';
@@ -405,7 +406,8 @@ function getMaxOutputTokens(apiModelId: string, providerType: string): number {
   return 16384;
 }
 
-// Orphan repair lives in `agent/tool-pairing.ts` (its header carries the derivation); this is the warn log.
+// Orphan repair lives in `agent/tool-pairing.ts` (its header carries the derivation); this is the warn log
+// and the last repair: what says nothing never reaches the provider.
 function sanitizeOrphanToolBlocks(
   messages: Array<{ role: string; content: unknown }>,
   agentId: string,
@@ -419,6 +421,9 @@ function sanitizeOrphanToolBlocks(
       messageCount: messages.length,
     }, agentId);
   }
+  // `dropEmptyMessages` returns a new array; splice puts it back into the same one the callers read.
+  const kept = dropEmptyMessages(messages);
+  if (kept.length !== messages.length || kept.some((m, i) => m !== messages[i])) messages.splice(0, messages.length, ...kept);
 }
 
 function getModelInfo(modelId: string): { providerId: string; apiModelId: string; contextWindow: number; maxOutputTokens: number; providerType: string; providerBaseUrl: string | null; providerAuthType: string; providerBehavesLike: string | null; firstChunkTimeoutMs: number | null; streamIdleTimeoutMs: number | null; prefillTokensPerSec: number | null; thinkingEnabled: boolean; thinkingLevel: string; capabilities: string[]; numCtxOverride: number | null; numCtxRecommended: number | null } {
@@ -596,7 +601,7 @@ export async function buildNativeOllamaMessages(
             // A fenced attachment's head and end travel WITH the image, not in the tool text.
             const { around, isBracket } = attachmentBrackets(contentBlocks as Array<{ type: string; text?: unknown }>);
             const textParts = contentBlocks.filter((b, i) => b.type === 'text' && !isBracket[i]).map(b => (b.text as string) ?? '').join('\n');
-            native.push({ role: 'tool', content: textParts || '[Image loaded]', tool_name: toolName });
+            native.push({ role: 'tool', content: textParts || (contentBlocks.some((b) => b.type === 'image') ? '[Image loaded]' : '(the tool returned nothing)'), tool_name: toolName });
 
             contentBlocks.forEach((img, i) => {
               if (img.type !== 'image') return;
@@ -1267,7 +1272,7 @@ export async function buildOpenAIMessages(
             openaiMessages.push({
               role: 'tool',
               tool_call_id: tr.tool_use_id as string,
-              content: [textParts, ...pdfTexts].filter(Boolean).join('\n') || '[Image loaded, see below]',
+              content: [textParts, ...pdfTexts].filter(Boolean).join('\n') || (imageBlks.length > 0 ? '[Image loaded, see below]' : '(the tool returned nothing)'),
             });
 
             for (const { b: img, fence } of imageBlks) {

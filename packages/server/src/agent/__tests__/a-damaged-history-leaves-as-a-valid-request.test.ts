@@ -98,12 +98,12 @@ const strandedPlaceholders = (form: ProviderForm, messages: SentMessage[]): stri
 };
 
 const PAIRS: Array<[ProviderForm, CaseKey]> = [
-  ['openai', 'a'], ['openai', 'b'],
-  ['compatible', 'a'], ['compatible', 'b'],
-  ['deepseek', 'a'], ['deepseek', 'b'],
-  ['openrouter', 'a'], ['openrouter', 'b'],
-  ['ollama', 'a'], ['ollama', 'b'],
-  ['anthropic', 'a'], ['anthropic', 'b'],
+  ['openai', 'a'], ['openai', 'b'], ['openai', 'c'], ['openai', 'd'],
+  ['compatible', 'a'], ['compatible', 'b'], ['compatible', 'c'], ['compatible', 'd'],
+  ['deepseek', 'a'], ['deepseek', 'b'], ['deepseek', 'c'], ['deepseek', 'd'],
+  ['openrouter', 'a'], ['openrouter', 'b'], ['openrouter', 'c'], ['openrouter', 'd'],
+  ['ollama', 'a'], ['ollama', 'b'], ['ollama', 'c'], ['ollama', 'd'],
+  ['anthropic', 'a'], ['anthropic', 'b'], ['anthropic', 'c'],
 ];
 
 describe('a damaged history leaves every provider door as a valid request', () => {
