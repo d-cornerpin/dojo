@@ -6,22 +6,8 @@ import { createLogger } from '../../logger.js';
 
 const logger = createLogger('recorded-commitment');
 
-/** A recording claim in the past tense. Both halves must be present, in ONE sentence. */
-const RECORDED_VERB =
-  /\b(recorded|logged|tracked|noted|saved|filed|captured|added|booked|put)\b/i;
-const COMMITMENT_NOUN =
-  /\b(commitment|commitments|promise|promised|obligation|follow[-\s]?up|to[-\s]?do)\b/i;
-/** "it's on the books" / "is on my list" carry the claim without either word above, only as a state: "rely on my list" is not one. */
-const RECORDED_IDIOM = /\b(?:is|are|['’]s|now|already|put|got)\s+(?:\w+\s+)?(?:on the books|on my list|in the tracker|on the board)\b/i;
-
-// Same-sentence negation or a future marker cancels the claim: the steer itself tells the model
-// to say the promise is NOT tracked, and obeying that must never re-trigger the floor.
-// `\w+n['’]t`, not `\bn['’]t`: there is no word boundary inside "haven't", so the bare form never matches.
-const CANCELS_THE_CLAIM =
-  /(?:\w+n['’]t|\bnot|\bnever|\bno)\s+(?:yet\s+)?(?:been\s+)?(?:\w+\s+){0,3}?(recorded|logged|tracked|noted|saved|filed|captured|added|booked)\b|\b(i['’]ll|i will|will be|going to|gonna|about to|let me|need to|should|can|could|shall)\s+(?:\w+\s+){0,2}?(record|log|track|note|save|file|capture|add|book|put)\b/i;
-
 export type UncommittedPromiseStandDown =
-  | 'no-claim-in-text'    // the narrowing found no past-tense recorded-commitment claim
+  | 'no-claim-in-text'    // the decision model did not say the reply claims a recorded promise
   | 'work-open-ran'       // a `work_open` succeeded this turn; the kind is not our business
   | 'ledger-holds-work'   // ← THE AUTHORITY: the spine has a row from this turn
   | 'claim-names-open-work'; // a STATUS of work already open on the board, named by its own title
@@ -39,29 +25,11 @@ export interface UncommittedPromiseStandsDown {
 
 export type UncommittedPromiseDecision = UncommittedPromiseFires | UncommittedPromiseStandsDown;
 
-export interface RecordedCommitmentClaim {
-  claimed: boolean;
-  sentence: string;
-}
-
-// The narrowing only: does the reply claim a recording? The ledger, asked by the caller, decides.
-export function detectRecordedCommitmentClaim(input: { responseText: string | null }): RecordedCommitmentClaim {
-  const text = input.responseText?.replace(/\s+/g, ' ').trim();
-  if (!text || text.length < 4) return { claimed: false, sentence: '' };
-  // Sentence-scoped: a claim in one sentence counts, halves split across two sentences do not.
-  const sentences = text.split(/(?<=[.!;:])\s+|\s+[—–]\s+/).map((s) => s.trim()).filter(Boolean);
-  for (const s of sentences) {
-    if (CANCELS_THE_CLAIM.test(s)) continue;
-    const hasIdiom = RECORDED_IDIOM.test(s);
-    const hasPair = RECORDED_VERB.test(s) && COMMITMENT_NOUN.test(s);
-    if (hasIdiom || hasPair) return { claimed: true, sentence: s.slice(0, 200) };
-  }
-  return { claimed: false, sentence: '' };
-}
-
 export interface UncommittedPromiseInput {
   agentId: string;
   responseText: string | null;
+  /** The decision model's verdict on "does this reply say a promise was recorded"; unsure or not asked is undefined and never fires. */
+  claimed: boolean | undefined;
   /** Cumulative tool activity this turn, never just the terminal iteration. */
   toolResultsThisTurn: ReadonlyArray<{ name?: string | null; isError?: boolean }>;
   /** Spine read, injected so the decision is testable without a database; ids opened this turn. */
@@ -71,8 +39,8 @@ export interface UncommittedPromiseInput {
 }
 
 export function decideUncommittedPromise(input: UncommittedPromiseInput): UncommittedPromiseDecision {
-  const claim = detectRecordedCommitmentClaim({ responseText: input.responseText });
-  if (!claim.claimed) return { fires: false, reason: 'no-claim-in-text' };
+  if (input.claimed !== true) return { fires: false, reason: 'no-claim-in-text' };
+  const head = (input.responseText ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
 
   const succeeded = (name: string): boolean => input.toolResultsThisTurn.some((r) => r.name === name && r.isError !== true);
 
@@ -81,9 +49,9 @@ export function decideUncommittedPromise(input: UncommittedPromiseInput): Uncomm
 
   const rows = input.openedWorkThisTurn();
   if (rows.length > 0) return { fires: false, reason: 'ledger-holds-work' };
-  if (namesOpenWork(claim.sentence, input.openBoardTitles?.() ?? [])) return { fires: false, reason: 'claim-names-open-work' };
+  if (namesOpenWork(head, input.openBoardTitles?.() ?? [])) return { fires: false, reason: 'claim-names-open-work' };
 
-  return { fires: true, claim: claim.sentence, wentToMemory: succeeded('vault_remember') };
+  return { fires: true, claim: head, wentToMemory: succeeded('vault_remember') };
 }
 
 export function openedBoardWorkSince(agentId: string, sinceMs: number): readonly string[] {

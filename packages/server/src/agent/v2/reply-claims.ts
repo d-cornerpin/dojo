@@ -15,6 +15,7 @@ const QUESTIONS = {
     criteria: { true: "The agent commits to a lasting habit: \"From now on I'll...\", \"I'll always...\", \"I'll never ... again\", \"Short replies from here on\"", false: "A one-time promise, a reminder or schedule that repeats, someone else's rule, advice, or \"I'm always here\"" } },
   asserts_board_state: { type: 'noul', instructions: "Does `reply` say when one of the person's reminders, alarms, appointments or tasks is set for, or whether one is still pending, paused, waiting or open?",
     criteria: { true: 'Yes: it states the status of a reminder, alarm, appointment, calendar entry or task: "the reminder is set for 5pm", "it goes off Friday", "the task is on hold", "nothing is scheduled Sunday"', false: 'No: it gives other information, or a status taken from someone else ("the airline says", "the shop says")' } },
+  claims_promise_recorded: { type: 'noul', instructions: 'Does this reply tell the person that a promise, follow-up or to-do has been recorded, logged or added to a list? Answer no for a plan to record one later, for a reply saying one is not recorded, or for a recorded calendar event or file.' },
 } satisfies Record<string, Question>;
 export type ReplyClaim = keyof typeof QUESTIONS;
 

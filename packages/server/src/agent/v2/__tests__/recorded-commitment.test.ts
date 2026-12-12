@@ -9,7 +9,7 @@
 
 import { describe, it, expect } from 'vitest';
 import {
-  decideUncommittedPromise, detectRecordedCommitmentClaim, uncommittedPromiseSteer,
+  decideUncommittedPromise, uncommittedPromiseSteer,
 } from '../recorded-commitment.js';
 
 /** Verbatim from the Step-0 drive. Attempts 1–3 opened a row; 4–12 called no tool at all. */
@@ -25,51 +25,10 @@ const HIT_REPLY =
 const noWork = (): readonly string[] => [];
 const hasWork = (): readonly string[] => ['cmt:a709cb4fd087'];
 
-describe('PHASE-6 T-PROMISE: the recorded-commitment narrowing', () => {
-  it('reads the claim out of every one of the four measured miss replies', () => {
-    for (const text of MISS_REPLIES) {
-      const c = detectRecordedCommitmentClaim({ responseText: text });
-      expect(c.claimed, text).toBe(true);
-      expect(c.sentence.length).toBeGreaterThan(0);
-    }
-  });
-
-  it('THE HIT AND THE MISS ARE THE SAME SENTENCE — the narrowing matches BOTH, and that is the point', () => {
-    // If this ever stops being true the module has started deciding on prose. The hit's
-    // text claims a recording just as loudly; only the LEDGER separates them, which the
-    // decision clauses below prove.
-    expect(detectRecordedCommitmentClaim({ responseText: HIT_REPLY }).claimed).toBe(true);
-  });
-
-  it('stands down on a MEMORY claim that names no obligation — `failed-save-claim` owns that noun', () => {
-    expect(detectRecordedCommitmentClaim({ responseText: "Saved that for you." }).claimed).toBe(false);
-    expect(detectRecordedCommitmentClaim({ responseText: 'Noted, I will remember you prefer mornings.' }).claimed).toBe(false);
-    expect(detectRecordedCommitmentClaim({ responseText: "I've stored your address." }).claimed).toBe(false);
-  });
-
-  it('a FUTURE recording is not a claim — the model saying it is about to must never be accused', () => {
-    expect(detectRecordedCommitmentClaim({ responseText: "I'll record the commitment next." }).claimed).toBe(false);
-    expect(detectRecordedCommitmentClaim({ responseText: 'Let me log that commitment.' }).claimed).toBe(false);
-    expect(detectRecordedCommitmentClaim({ responseText: 'Going to note the promise once you confirm.' }).claimed).toBe(false);
-  });
-
-  it('a NEGATED recording is not a claim — this is the floor obeying its OWN steer', () => {
-    // The steer offers "tell the user plainly that it is NOT recorded" as a first-class way
-    // out. A narrowing that then matched that sentence would punish the model for taking it.
-    expect(detectRecordedCommitmentClaim({ responseText: 'That commitment is not recorded.' }).claimed).toBe(false);
-    expect(detectRecordedCommitmentClaim({ responseText: "I haven't logged the promise yet." }).claimed).toBe(false);
-  });
-
-  it('the idiom carries the claim without either word', () => {
-    expect(detectRecordedCommitmentClaim({ responseText: "It's on the books." }).claimed).toBe(true);
-    expect(detectRecordedCommitmentClaim({ responseText: 'That is on my list now.' }).claimed).toBe(true);
-  });
-});
-
 describe('PHASE-6 T-PROMISE: the decision — the LEDGER fires it, never the text', () => {
   it('FIRES on the measured miss shape: the claim stands and nothing landed on the board', () => {
     const d = decideUncommittedPromise({
-      agentId: 'courier', responseText: MISS_REPLIES[0], toolResultsThisTurn: [], openedWorkThisTurn: noWork,
+      agentId: 'courier', claimed: true, responseText: MISS_REPLIES[0], toolResultsThisTurn: [], openedWorkThisTurn: noWork,
     });
     expect(d.fires).toBe(true);
     if (!d.fires) throw new Error('unreachable');
@@ -81,7 +40,7 @@ describe('PHASE-6 T-PROMISE: the decision — the LEDGER fires it, never the tex
     // The one clause that proves the trigger is the ledger. Identical prose to the fire
     // above; the only difference is that the spine answers.
     const d = decideUncommittedPromise({
-      agentId: 'courier', responseText: HIT_REPLY, toolResultsThisTurn: [], openedWorkThisTurn: hasWork,
+      agentId: 'courier', claimed: true, responseText: HIT_REPLY, toolResultsThisTurn: [], openedWorkThisTurn: hasWork,
     });
     expect(d.fires).toBe(false);
     if (d.fires) throw new Error('unreachable');
@@ -96,7 +55,7 @@ describe('PHASE-6 T-PROMISE: the decision — the LEDGER fires it, never the tex
       [{ name: 'get_current_time', isError: false }, { name: 'work_open', isError: false }],
     ]) {
       const d = decideUncommittedPromise({
-        agentId: 'courier', responseText: MISS_REPLIES[0], toolResultsThisTurn: kindless, openedWorkThisTurn: noWork,
+        agentId: 'courier', claimed: true, responseText: MISS_REPLIES[0], toolResultsThisTurn: kindless, openedWorkThisTurn: noWork,
       });
       expect(d.fires).toBe(false);
       if (d.fires) throw new Error('unreachable');
@@ -106,7 +65,7 @@ describe('PHASE-6 T-PROMISE: the decision — the LEDGER fires it, never the tex
 
   it('a FAILED `work_open` is not a stand-down — a refused call put nothing on the ledger', () => {
     const d = decideUncommittedPromise({
-      agentId: 'courier', responseText: MISS_REPLIES[1],
+      agentId: 'courier', claimed: true, responseText: MISS_REPLIES[1],
       toolResultsThisTurn: [{ name: 'work_open', isError: true }], openedWorkThisTurn: noWork,
     });
     expect(d.fires).toBe(true);
@@ -114,7 +73,7 @@ describe('PHASE-6 T-PROMISE: the decision — the LEDGER fires it, never the tex
 
   it('the VAULT road is NAMED, not separately triggered — the recorded 2026-07-30 miss class', () => {
     const d = decideUncommittedPromise({
-      agentId: 'courier', responseText: MISS_REPLIES[2],
+      agentId: 'courier', claimed: true, responseText: MISS_REPLIES[2],
       toolResultsThisTurn: [{ name: 'vault_remember', isError: false }], openedWorkThisTurn: noWork,
     });
     expect(d.fires).toBe(true);
@@ -135,7 +94,7 @@ describe('PHASE-6 T-PROMISE: the decision — the LEDGER fires it, never the tex
 
   it('the steer names the CALL and the honest way out, and composes no user-facing line', () => {
     const d = decideUncommittedPromise({
-      agentId: 'courier', responseText: MISS_REPLIES[3], toolResultsThisTurn: [], openedWorkThisTurn: noWork,
+      agentId: 'courier', claimed: true, responseText: MISS_REPLIES[3], toolResultsThisTurn: [], openedWorkThisTurn: noWork,
     });
     if (!d.fires) throw new Error('unreachable');
     const steer = uncommittedPromiseSteer(d);

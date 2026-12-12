@@ -46,6 +46,7 @@ import {
   POST_CALL_CLASSIFY_PHASE,
   type PostCallClassifyContext,
 } from '../index.js';
+import { installJudgment } from '../../../../decision-hooks.js';
 
 // ── The step's outside world ──
 // Each mock stands in for a DOOR the span already went through; none of them changes
@@ -152,7 +153,9 @@ function freshState(over: Partial<AgentTurnState> = {}): AgentTurnState {
   return advance(base, { phase: POST_CALL_CLASSIFY_PHASE, loopCount: 2, modelId: 'test-model', ...over });
 }
 
-beforeEach(() => { vi.clearAllMocks(); });
+/** The decision model answers yes to "does this reply say a promise was recorded", and nothing else. */
+const modelSaysPromiseRecorded = (): void => installJudgment(async (_q, ask) => ('claims_promise_recorded' in ask.questions ? { claims_promise_recorded: true } : null));
+beforeEach(() => { vi.clearAllMocks(); installJudgment(async () => null); });
 
 describe('PHASE-6 CUT 8: the `postCallClassify` step\'s contract', () => {
   it('INPUTS (state, ctx) → ONE outcome, and the FOUR values this span produces come back as its OUTPUT', async () => {
@@ -298,7 +301,8 @@ describe('PHASE-6 CUT 8: the `postCallClassify` step\'s contract', () => {
     // The measured miss, verbatim from the Step-0 drive (9 of 9 misses called no tool at all
     // and claimed the recording anyway). `fakeDb` answers nothing, so the spine read returns
     // no rows — which is exactly the state the floor exists for.
-    const miss = await runPostCallClassify(freshState(), ctxFor({
+    modelSaysPromiseRecorded();
+    const miss = await runPostCallClassify(freshState(), ctxFor({ messageId: 'msg-miss',
       result: modelResult({
         content: "acorn Noted — I've recorded the commitment to email the roof quote to Cousin once he sends his address.",
       }),
@@ -315,7 +319,7 @@ describe('PHASE-6 CUT 8: the `postCallClassify` step\'s contract', () => {
           { toolCallId: 'wo-1', name: 'work_open', content: 'Recorded: cmt:a709cb4fd087', isError: false },
         ] as AgentTurnState['toolResults'],
       }),
-      ctxFor({
+      ctxFor({ messageId: 'msg-hit',
         result: modelResult({
           content: "acorn Noted — I've recorded the commitment to email the roof quote to Cousin once he sends his address.",
         }),
@@ -325,8 +329,9 @@ describe('PHASE-6 CUT 8: the `postCallClassify` step\'s contract', () => {
   });
 
   it('PHASE-6 T-PROMISE: it is NOT `promise-floor` — different trigger, different action, and it is sequenced first', async () => {
-    // `promise-floor` needs the decision model's verdict, and none is installed here.
-    const out = await runPostCallClassify(freshState(), ctxFor({
+    // The decision model says only that the reply claims a recorded promise; `promise-floor` reads other verdicts.
+    modelSaysPromiseRecorded();
+    const out = await runPostCallClassify(freshState(), ctxFor({ messageId: 'msg-order',
       result: modelResult({
         content: 'acorn Noted — the fence estimate to Cousin is recorded as a commitment; I will email it once he sends his address.',
       }),

@@ -7,7 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import { decideUncommittedPromise } from '../recorded-commitment.js';
 
-const base = { agentId: 'a1', toolResultsThisTurn: [], openedWorkThisTurn: () => [] as string[] };
+const base = { agentId: 'a1', claimed: true, toolResultsThisTurn: [], openedWorkThisTurn: () => [] as string[] };
 const REPLY = 'Yep, still here. Your two items (the RWNWC0KXA10DEL check for tomorrow, the garage receipt ledger) are both on my list and open.';
 
 describe('t179: a status of listed work is not a new promise', () => {

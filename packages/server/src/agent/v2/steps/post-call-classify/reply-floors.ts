@@ -125,6 +125,7 @@ const TRUTH_GUARD_SET: TruthGuard[] = [
       const promise = decideUncommittedPromise({
         agentId,
         responseText: reply,
+        claimed: replyClaim(ctx, 'claims_promise_recorded'),
         // Cumulative tool activity, as above; `result.toolCalls` is empty by the shared gate.
         toolResultsThisTurn: state.toolResults,
         openedWorkThisTurn: () => openedBoardWorkSince(agentId, turnStartedAtMs),
