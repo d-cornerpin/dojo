@@ -5,6 +5,7 @@
 import { getDb } from '../db/connection.js';
 import { withUnit } from '../db/unit.js';
 import { insertMessageIfAbsent, type NewMessage } from './message-store.js';
+import { MAX_SEARCH_WORDS, searchWords } from './fts-query.js';
 import { KEPT_ROW_PREFIX, KEPT_NOTE_PREFIX, argumentText, callInputText, contentBlocksOf, isMedia, keptRowText, oversizeMediaNote, viewPointeredRow } from './kept-row-view.js';
 
 export interface KeptWhole {
@@ -26,6 +27,27 @@ export function insertToolRowKeepingWhole(row: NewMessage & { id: string }, kept
     );
     for (const k of kept) keep.run(row.id, k.toolUseId, row.agentId, k.toolName, k.content);
   });
+}
+
+/** The pattern's words scored against this agent's newest 200 kept results, one line per hit: ONE query scores and extracts, so a whole result never enters JavaScript. */
+export function searchKeptResults(agentId: string, pattern: string, limit: number): string[] {
+  const words = [...new Set(searchWords(pattern))].slice(0, MAX_SEARCH_WORDS);
+  if (words.length === 0) return [];
+  const positions = words.map((_, i) => `instr(lower(content), ?) AS w${i}`).join(', ');
+  const score = words.map((_, i) => `(w${i} > 0)`).join(' + ');
+  const snippet = words.map((_, i) => `WHEN w${i} > 0 THEN substr(content, max(1, w${i} - 40), 80)`).join(' ');
+  const first = words.map((_, i) => `WHEN w${i} > 0 THEN ${i}`).join(' ');
+  const rows = getDb().prepare(
+    `SELECT tool_use_id, tool_name, snippet, first_word FROM (
+       SELECT tool_use_id, tool_name, rowid, CASE ${snippet} END AS snippet, CASE ${first} END AS first_word, (${score}) AS score
+       FROM (SELECT tool_use_id, tool_name, rowid, content, ${positions}
+             FROM kept_tool_results WHERE agent_id = ? ORDER BY rowid DESC LIMIT 200))
+     WHERE score > 0 ORDER BY score DESC, rowid DESC LIMIT ?`,
+  ).all(...words.map((word) => word.toLowerCase()), agentId, limit) as Array<{
+    tool_use_id: string; tool_name: string | null; snippet: string; first_word: number;
+  }>;
+  return rows.map((row) => `[kept result of ${row.tool_name || 'a tool'}, id=${row.tool_use_id}] ...${row.snippet.replace(/\s+/g, ' ')}...`
+    + ` call tool_result_read(id="${row.tool_use_id}", search="${words[row.first_word]}") to read it`);
 }
 
 export interface FoundResult {

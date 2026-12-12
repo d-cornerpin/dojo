@@ -11,7 +11,7 @@
 // ════════════════════════════════════════════════════════════════════════════════════════
 import { describe, it, expect } from 'vitest';
 import Database from 'better-sqlite3';
-import { ftsSafeQuery } from '../fts-query.js';
+import { ftsSafeQuery, searchWords } from '../fts-query.js';
 
 describe('ftsSafeQuery: strips non-word punctuation, quotes every kept word and joins them with OR', () => {
   it('keeps only letter/digit/underscore words, drops 1-2 letter pieces', () => {
@@ -34,6 +34,11 @@ describe('ftsSafeQuery: strips non-word punctuation, quotes every kept word and 
 
   it('unicode letters, digits and underscore survive', () => {
     expect(ftsSafeQuery('café déjà_vu 2026', 8)).toBe('"café" OR "déjà_vu" OR "2026"');
+  });
+
+  it('searchWords gives the words a search looks for, in order', () => {
+    expect(searchWords('ERRNO-4471 at ab')).toEqual(['ERRNO', '4471']);
+    expect(searchWords('to be', 1)).toEqual(['to', 'be']);
   });
 
   it('a quoted phrase stays one phrase and a trailing * stays a prefix, both rebuilt from words', () => {

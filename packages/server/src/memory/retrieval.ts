@@ -5,6 +5,7 @@ import {
   logBoundedFallback, FTS_CANDIDATE_ROWS,
 } from './search-bounds.js';
 import { ftsSafeQuery } from './fts-query.js';
+import { searchKeptResults } from './kept-results.js';
 import { newestMessageSeq } from './store.js';
 import { renderInstant } from './message-stamp.js';
 import { pickWriter, summaryRoom } from './writer.js';
@@ -128,6 +129,11 @@ export async function memoryGrep(
     if (messageResults.length > 0) {
       results.push(`=== RAW MESSAGES (${messageResults.length} results, exact conversation records) ===`);
       results.push(...messageResults);
+    }
+    // The word search also reads inside the wholes kept beside the view; an exact phrase does not.
+    if (mode === 'full_text') {
+      const keptLines = searchKeptResults(agentId, pattern, limit);
+      if (keptLines.length > 0) results.push(`=== INSIDE LONG TOOL RESULTS (${keptLines.length}) ===`, ...keptLines);
     }
   }
 
