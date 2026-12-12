@@ -1145,7 +1145,7 @@ async function shareCreatedFileWithOwner(
 }
 
 /** A create with guests emails them an invitation unless the agent passed notify_guests: false. */
-const invitesGuests = (args: Record<string, unknown>): boolean =>
+export const invitesGuests = (args: Record<string, unknown>): boolean =>
   Array.isArray(args.attendees) && args.attendees.length > 0 && args.notify_guests !== false;
 
 /** What a call sends to people from its account, or null when it sends nothing. */

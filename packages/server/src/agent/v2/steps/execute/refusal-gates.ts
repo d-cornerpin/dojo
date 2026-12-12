@@ -25,6 +25,8 @@ import { standing } from '../../work-lineage.js';
 import { renderInstant } from '../../../../memory/message-stamp.js';
 import { resolveAgentRef } from '../../../tool-helpers.js';
 import { toolOpKey } from '../../../../tools/work-verbs.js';
+import { invitesGuests as googleInvitesGuests } from '../../../../google/tools-write.js';
+import { invitesGuests as microsoftInvitesGuests } from '../../../../microsoft/tools-write.js';
 import { ownerWords, ROW_COLS } from '../../../../tracker/owner-words.js';
 import type { TurnContext } from '../../../turn-context.js';
 import type { ToolCall } from '@dojo/shared';
@@ -104,8 +106,33 @@ const readsFirst: SendHold = (tc, ctx) => {
       : `It was written in the same step as ${n} reads whose results you had not seen yet; read those results above first.` };
 };
 
+/** Which arguments of a send hold words a person will read, by the tool's base name. A draft is not here: it may hold placeholders on purpose. */
+const OUTGOING_WORDS: Readonly<Record<string, readonly string[]>> = {
+  imessage_send: ['message'], sms_send: ['body'], voice_call: ['opening_message'],
+  gmail_send: ['subject', 'body'], outlook_send: ['subject', 'body'],
+  gmail_reply: ['body'], outlook_reply: ['body'], gmail_forward: ['body'], outlook_forward: ['body'],
+  teams_send_message: ['message'], teams_send_channel_message: ['message'],
+  calendar_create: ['title', 'summary', 'subject', 'description', 'location'],
+  calendar_create_ms: ['title', 'summary', 'subject', 'description', 'location'],
+};
+/** A template placeholder left in outgoing words. It carries the `g` flag: use it only with `String.prototype.match`, never `.test` or `.exec`. */
+const PLACEHOLDER = /\[(?:your|insert|enter|add|fill in|todo|tbd|placeholder|recipient)\b[^\]\n]{0,40}\](?!\()|\[(?:(?:first|last|full|client|customer|company|contact)\s+)?(?:name|company|date|time|address|email|phone(?: number)?|amount|price|link|url|signature|title|location)\](?!\()|\{\{[^{}\n]{1,40}\}\}/gi;
+
+/** A helper's send, call opening or event that emails guests, whose words still hold a template placeholder. */
+const placeholderLeft: SendHold = (tc, ctx) => {
+  const tool = tc.name.replace(/^user_/, '');
+  const args = (tc.arguments ?? {}) as Record<string, unknown>;
+  if (isPrimaryAgent(ctx.agentId) || (tool === 'calendar_create' && !googleInvitesGuests(args)) || (tool === 'calendar_create_ms' && !microsoftInvitesGuests(args))) return null;
+  const words = (OUTGOING_WORDS[tool] ?? []).map((k) => args[k]).filter((v): v is string => typeof v === 'string').join('\n');
+  const found = [...new Set(words.match(PLACEHOLDER) ?? [])].slice(0, 3);
+  if (found.length === 0) return null;
+  const one = found.length === 1;
+  return { key: `placeholder|${identicalCallSignature(tc.name, tc.arguments)}`, why: `It still holds ${found.map((p) => `"${p}"`).join(', ')}, which look${one ? 's' : ''} like `
+    + `${one ? 'a placeholder' : 'placeholders'} left from a template. Put the real ${one ? 'value' : 'values'} in and send it.` };
+};
+
 /** Every reason to hold a call that speaks to a person, in the order their sentences appear. */
-const SEND_HOLDS: readonly SendHold[] = [repeatSend, reminderLane, readsFirst];
+const SEND_HOLDS: readonly SendHold[] = [repeatSend, reminderLane, readsFirst, placeholderLeft];
 
 /** One refusal naming every reason that holds this call and has not been shown this turn; the identical call then goes. */
 function holdSendOnce(tc: ToolCall, ctx: ExecuteContext): PendingToolResult | null {

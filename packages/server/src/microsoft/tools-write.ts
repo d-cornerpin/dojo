@@ -950,7 +950,7 @@ async function refetchOutlookSentId(params: {
 }
 
 /** A create with guests: Graph emails each of them an invitation (it has no notify switch). */
-const invitesGuests = (args: Record<string, unknown>): boolean => Array.isArray(args.attendees) && args.attendees.length > 0;
+export const invitesGuests = (args: Record<string, unknown>): boolean => Array.isArray(args.attendees) && args.attendees.length > 0;
 
 /** What a call sends to people from its account, or null when it sends nothing. */
 function sendsAs(canonicalName: string, args: Record<string, unknown>): string | null {
