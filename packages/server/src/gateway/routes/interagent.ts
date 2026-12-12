@@ -150,4 +150,44 @@ interAgentRouter.get('/:agentId', (c) => {
   return c.json({ ok: true, data });
 });
 
+// GET /:agentId/answer-threads: for each answered turn, the answer message id and the
+// A2A thread ids the request's helper pieces lived in. One bounded query, grouped in code.
+interAgentRouter.get('/:agentId/answer-threads', (c) => {
+  const agentId = c.req.param('agentId');
+  const db = getDb();
+  const agent = db.prepare('SELECT id FROM agents WHERE id = ?').get(agentId) as { id: string } | undefined;
+  if (!agent) {
+    return c.json({ ok: false, error: 'Agent not found' }, 404);
+  }
+
+  try {
+    const rows = db.prepare(`
+      SELECT t.answer_message_id AS messageId, c.root_id AS threadId
+      FROM work j
+      JOIN deliveries d ON d.id = j.result_delivery_id
+      JOIN turns t ON t.agent_id = d.agent_id AND t.turn_number = d.turn_number
+      JOIN work c ON c.parent_id = j.id AND c.root_kind = 'a2a_thread'
+      WHERE j.agent_id = ? AND d.turn_number IS NOT NULL
+      ORDER BY j.closed_at DESC
+      LIMIT 400
+    `).all(agentId) as Array<{ messageId: string | null; threadId: string }>;
+    const byMessage = new Map<string, string[]>();
+    for (const row of rows) {
+      if (!row.messageId) continue;
+      const ids = byMessage.get(row.messageId);
+      if (ids) {
+        if (!ids.includes(row.threadId)) ids.push(row.threadId);
+      } else {
+        byMessage.set(row.messageId, [row.threadId]);
+      }
+    }
+    const data = [...byMessage].map(([messageId, threadIds]) => ({ messageId, threadIds }));
+    return c.json({ ok: true, data });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    logger.error('Failed to load answer threads', { agentId, error: msg }, agentId);
+    return c.json({ ok: false, error: msg }, 500);
+  }
+});
+
 export { interAgentRouter };

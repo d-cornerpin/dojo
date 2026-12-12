@@ -517,6 +517,13 @@ export const getInterAgentMessages = async (
   return request<InterAgentMessage[]>(`/interagent/${agentId}${query ? `?${query}` : ''}`);
 };
 
+// Which helper threads sit behind each of an agent's answers. Backs the chat's "Helpers' own words" link.
+export const getAnswerThreads = async (
+  agentId: string,
+): Promise<ApiResponse<Array<{ messageId: string; threadIds: string[] }>>> => {
+  return request<Array<{ messageId: string; threadIds: string[] }>>(`/interagent/${agentId}/answer-threads`);
+};
+
 // ── Files ──
 
 /** One row of the shared_files registry: a file an agent made or showed. */

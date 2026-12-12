@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import type { WsEvent, InterAgentMessage } from '@dojo/shared';
 import * as api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
@@ -76,6 +77,10 @@ const MessageRow = ({ msg, recipientFallback }: { msg: InterAgentMessage; recipi
 
 export function InterAgentLane() {
   const { agentId, agentName } = useActiveAgent();
+  const [searchParams] = useSearchParams();
+  const linkedThread = searchParams.get('thread');
+  // Remembers the thread already scrolled to, so the deep-link scroll happens once, not on every re-render.
+  const scrolledThreadRef = useRef<string | null>(null);
   const { subscribe, reconnectCount } = useWebSocket();
   const [messages, setMessages] = useState<InterAgentMessage[]>([]);
   const [loading, setLoading] = useState(true);
@@ -179,6 +184,10 @@ export function InterAgentLane() {
     return Array.from(byKey.values()).sort((a, b) => (a.lastAt < b.lastAt ? 1 : -1));
   }, [messages]);
 
+  // Deep link from chat (?thread=…): ring that thread's tile; if it is older than
+  // the newest 200 messages, say so above the list.
+  const linkedMissing = linkedThread !== null && !groups.some((g) => g.key === linkedThread);
+
   return (
     <>
       <header className="phead">
@@ -196,11 +205,21 @@ export function InterAgentLane() {
           No inter-agent messages yet. Agent-to-agent coordination and engine notices for {agentName || 'this agent'} show up here.
         </p>
       ) : (
-        <div className="space-y-3">
+        <>
+          {linkedMissing && (
+            <p className="text-tertiary" style={{ fontSize: 12 }}>That thread is older than the newest 200 messages shown here.</p>
+          )}
+          <div className="space-y-3">
           {groups.map((group, i) => (
             <div
               key={group.key}
-              className="tile anim"
+              className={`tile anim${linkedThread === group.key ? ' ring-1 ring-cp-teal/40' : ''}`}
+              ref={linkedThread === group.key ? (el) => {
+                if (el && scrolledThreadRef.current !== linkedThread) {
+                  scrolledThreadRef.current = linkedThread;
+                  el.scrollIntoView?.();
+                }
+              } : undefined}
               style={{ '--ci': `${40 + i * 30}ms` } as React.CSSProperties}
             >
               <div className="flex items-center gap-2 mb-1">
@@ -214,7 +233,8 @@ export function InterAgentLane() {
               ))}
             </div>
           ))}
-        </div>
+          </div>
+        </>
       )}
     </>
   );

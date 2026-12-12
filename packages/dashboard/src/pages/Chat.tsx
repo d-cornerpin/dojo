@@ -14,6 +14,7 @@ import { formatDate } from '../lib/dates';
 // Whether a demoted note is dimmed, gone, or the reply itself: four rules, shared with the server.
 import { renderWorkingNote } from '../lib/working-note-visibility';
 import { useWebSocket } from '../hooks/useWebSocket';
+import { useAnswerThreads } from '../hooks/useAnswerThreads';
 import { ToolCallCard, ToolResultBlock } from '../components/ToolCallBlock';
 import { stripVoiceMarkers, stripVoiceMarkersForStream, parseMoodMarker } from '../lib/voice-markers';
 import { useDojoOrb } from '../components/orb/OrbProvider';
@@ -1284,6 +1285,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
   // underOf gives exactly the rows turnEnds keyed one footer slot; a streaming row
   // waits until it is done.
   const newestId = [...messages].reverse().find((m) => m.role === 'user' || m.role === 'assistant')?.id;
+  const answerThreads = useAnswerThreads(AGENT_ID);
   const underOf = (m: ChatMessage): ReactNode =>
     !ends.has(m.id) || m.isStreaming ? undefined : (
       <AnswerFooter
@@ -1292,7 +1294,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
         working={showWorkingUi}
         wordyMode={wordyMode}
         calls={ends.get(m.id)!}
-        threadIds={[]}
+        threadIds={answerThreads.get(m.id) ?? []}
         onPick={(s) => { void handleSend(s); }}
       />
     );

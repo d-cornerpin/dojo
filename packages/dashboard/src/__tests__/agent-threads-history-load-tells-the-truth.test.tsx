@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 
 const handlers: Record<string, (e: unknown) => void> = {};
 const getMsgs = vi.fn();
@@ -25,7 +26,7 @@ beforeEach(() => { getMsgs.mockReset(); });
 describe('Agent Threads history load', () => {
   it('a failed load says so, with Retry, and not "No inter-agent messages yet"', async () => {
     getMsgs.mockResolvedValueOnce({ ok: false, error: 'boom' });
-    render(<InterAgentLane />);
+    render(<MemoryRouter><InterAgentLane /></MemoryRouter>);
     expect(await screen.findByText(/Could not load inter-agent messages: boom/)).toBeTruthy();
     expect(screen.queryByText(/No inter-agent messages yet/)).toBeNull();
     getMsgs.mockResolvedValueOnce({ ok: true, data: [msg('m1', 'hello there')] });
@@ -37,7 +38,7 @@ describe('Agent Threads history load', () => {
   it('a live message that arrives while history loads is kept', async () => {
     let resolve!: (v: unknown) => void;
     getMsgs.mockReturnValueOnce(new Promise((r) => { resolve = r; }));
-    render(<InterAgentLane />);
+    render(<MemoryRouter><InterAgentLane /></MemoryRouter>);
     await waitFor(() => expect(handlers['interagent:message']).toBeTruthy());
     act(() => {
       handlers['interagent:message']({ type: 'interagent:message', agentId: 'a1', message: msg('live', 'arrived live') });
