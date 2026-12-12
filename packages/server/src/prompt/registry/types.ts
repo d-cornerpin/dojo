@@ -95,6 +95,8 @@ export interface AssemblyContext {
   pendingSteer: string | null;
 
   techniqueStrong?: string | null;
+  /** The id of the technique `techniqueStrong` inlines, for counting the use; no system render reads it. */
+  techniqueStrongId?: string | null;
   techniqueWeakHint?: string | null;
   /** Rendered deliveries lane; the loop computes it because its dedup needs the in-flight array. */
   deliveriesLane?: string | null;
@@ -124,6 +126,7 @@ export const VOLATILE_TURN_FIELDS = [
   'lastUserMessageContent',
   'pendingSteer',
   'techniqueStrong',
+  'techniqueStrongId',
   'techniqueWeakHint',
   'deliveriesLane',
   'recallLane',

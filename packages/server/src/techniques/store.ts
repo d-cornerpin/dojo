@@ -7,6 +7,7 @@ import { getDb } from '../db/connection.js';
 import { withUnit } from '../db/unit.js';
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
+import { turnContext } from '../agent/turn-context.js';
 import { refreshEmbedding } from '../memory/embeddings.js';
 import { writeDiskVersionSnapshot } from './versioning.js';
 import {
@@ -477,20 +478,28 @@ export function deleteTechnique(id: string): boolean {
   return true;
 }
 
-export function recordTechniqueUsage(techniqueId: string, agentId: string, agentName?: string): void {
+export function recordTechniqueUse(techniqueIds: readonly string[], agentId: string): void {
   const db = getDb();
-  // The usage row and the usage_count that summarises it are one unit, or the counter can disagree with the rows.
+  const turnNumber = turnContext(agentId)?.turnNumber ?? null;
+  const agentName = (db.prepare('SELECT name FROM agents WHERE id = ?').get(agentId) as { name: string } | undefined)?.name ?? null;
+  // The usage rows and the usage_count that summarises them are one unit, or the counter can disagree with the rows.
+  // A second use of the same technique in the same turn is ignored, so the counter moves once per turn.
+  const counted: string[] = [];
   withUnit(() => {
-    db.prepare(`
-      INSERT INTO technique_usage (id, technique_id, agent_id, agent_name, used_at)
-      VALUES (?, ?, ?, ?, datetime('now'))
-    `).run(uuidv4(), techniqueId, agentId, agentName ?? null);
-
-    db.prepare("UPDATE techniques SET usage_count = usage_count + 1, last_used_at = datetime('now'), updated_at = datetime('now') WHERE id = ?").run(techniqueId);
+    for (const id of techniqueIds) {
+      const result = db.prepare("INSERT OR IGNORE INTO technique_usage (id, technique_id, agent_id, agent_name, turn_number, used_at) VALUES (?, ?, ?, ?, ?, datetime('now'))").run(uuidv4(), id, agentId, agentName, turnNumber);
+      if (result.changes === 1) {
+        // A use is not a change: updated_at stays untouched.
+        db.prepare("UPDATE techniques SET usage_count = usage_count + 1, last_used_at = datetime('now') WHERE id = ?").run(id);
+        counted.push(id);
+      }
+    }
   });
 
   // Emitted after the commit by `broadcast` itself (see gateway/ws.ts).
-  broadcast({ type: 'technique:used', data: { id: techniqueId, name: '', agentId, agentName: agentName ?? '' } });
+  for (const id of counted) {
+    broadcast({ type: 'technique:used', data: { id, name: '', agentId, agentName: agentName ?? '' } });
+  }
 }
 
 

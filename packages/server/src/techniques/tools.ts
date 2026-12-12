@@ -14,7 +14,7 @@ import {
   updateTechniqueInstructions,
   updateTechniqueDependencies,
   publishTechnique,
-  recordTechniqueUsage,
+  recordTechniqueUse,
   resolveTechniqueRef,
   TechniqueValidationError,
   readImportManifest,
@@ -674,12 +674,6 @@ export function executeTechniqueRead(
   const accessErr = checkTechniqueAccess(technique, agentGroupId, agentId);
   if (accessErr) return accessErr;
 
-  // Outline doesn't count as "usage" (it's introspection). Section/search/read_file
-  // do (the agent is actually consuming the technique's content).
-  if (action !== 'outline' && action !== 'list_files') {
-    try { recordTechniqueUsage(technique.id, agentId, agentName); } catch { /* best effort */ }
-  }
-
   let body: string;
   switch (action) {
     case 'outline':    body = formatOutline(technique); break;
@@ -693,5 +687,6 @@ export function executeTechniqueRead(
       // refusal message.
       return `Error: unknown action "${action}". Valid actions: outline, section, search, list_files, read_file.`;
   }
+  if (!body.startsWith('Error')) recordTechniqueUse([technique.id], agentId);
   return wrapTechniqueResult(technique.name, body);
 }

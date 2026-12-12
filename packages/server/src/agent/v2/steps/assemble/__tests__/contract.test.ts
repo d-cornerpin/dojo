@@ -70,7 +70,7 @@ vi.mock('../../../../../db/connection.js', () => ({ getDb: () => fakeDb }));
 vi.mock('../../../../../techniques/store.js', () => ({
   listTechniques: () => [],
   getTechniqueDetail: () => null,
-  recordTechniqueUsage: () => undefined,
+  recordTechniqueUse: () => undefined,
 }));
 vi.mock('../../../../../memory/embeddings.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../../memory/embeddings.js')>()),

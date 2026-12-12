@@ -971,36 +971,48 @@ export function renderIntegrationReconnect(agentId: string): string[] {
   return out;
 }
 
-/** The `techniques-equipped` slot: full TECHNIQUE.md of equipped techniques, user outranks them; null if none. */
-export function renderEquippedTechniques(agentId: string): string | null {
+/** Ids of the equipped techniques this agent may run: granted, published, enabled; in equipped order, [] if none.
+ *  Never throws; the counting caller and the renderer both read this one answer. */
+export function equippedTechniqueIds(agentId: string): string[] {
   try {
     const db = getDb();
     const agentEquipped = db.prepare('SELECT equipped_techniques FROM agents WHERE id = ?').get(agentId) as { equipped_techniques: string | null } | undefined;
-    if (agentEquipped?.equipped_techniques) {
-      const techniqueIds: string[] = JSON.parse(agentEquipped.equipped_techniques || '[]');
-      if (techniqueIds.length > 0) {
-        const equippedParts: string[] = ['## Equipped Techniques\nYou have equipped techniques (specialized procedures). When a task matches one, follow its steps in order rather than improvising. The user\'s live message outranks a technique: if they conflict, follow the user.\n'];
-        for (const techId of techniqueIds) {
-          // Equipping is a pre-load, not a grant: several writers set `equipped_techniques` without validating the id,
-          // so an ungranted technique must load nothing here or the other access checks could be bypassed.
-          if (!mayUseTechnique(agentId, techId)) continue;
-          const technique = db.prepare('SELECT id, name, directory_path FROM techniques WHERE id = ? AND state = \'published\' AND enabled = 1').get(techId) as { id: string; name: string; directory_path: string } | undefined;
-          if (technique) {
-            try {
-              const mdPath = path.join(technique.directory_path, 'TECHNIQUE.md');
-              if (fs.existsSync(mdPath)) {
-                const content = fs.readFileSync(mdPath, 'utf-8');
-                equippedParts.push(`═══ EQUIPPED TECHNIQUE: ${technique.name} ═══\nWhen performing "${technique.name}", follow these steps IN ORDER:\n\n${content}\n═══ END TECHNIQUE ═══`);
-              }
-            } catch { /* skip unreadable */ }
-          }
-        }
-        if (equippedParts.length > 1) {
-          return equippedParts.join('\n\n');
-        }
-      }
+    if (!agentEquipped?.equipped_techniques) return [];
+    const techniqueIds: string[] = JSON.parse(agentEquipped.equipped_techniques || '[]');
+    const out: string[] = [];
+    for (const techId of techniqueIds) {
+      // Equipping is a pre-load, not a grant: several writers set `equipped_techniques` without validating the id,
+      // so an ungranted technique must load nothing here or the other access checks could be bypassed.
+      if (!mayUseTechnique(agentId, techId)) continue;
+      const technique = db.prepare('SELECT id FROM techniques WHERE id = ? AND state = \'published\' AND enabled = 1').get(techId);
+      if (technique) out.push(techId);
     }
+    return out;
   } catch { /* equipped_techniques column may not exist yet */ }
+  return [];
+}
+
+/** The `techniques-equipped` slot: full TECHNIQUE.md of equipped techniques, user outranks them; null if none. */
+export function renderEquippedTechniques(agentId: string): string | null {
+  const techniqueIds = equippedTechniqueIds(agentId);
+  if (techniqueIds.length === 0) return null;
+  const db = getDb();
+  const equippedParts: string[] = ['## Equipped Techniques\nYou have equipped techniques (specialized procedures). When a task matches one, follow its steps in order rather than improvising. The user\'s live message outranks a technique: if they conflict, follow the user.\n'];
+  for (const techId of techniqueIds) {
+    const technique = db.prepare('SELECT name, directory_path FROM techniques WHERE id = ?').get(techId) as { name: string; directory_path: string } | undefined;
+    if (technique) {
+      try {
+        const mdPath = path.join(technique.directory_path, 'TECHNIQUE.md');
+        if (fs.existsSync(mdPath)) {
+          const content = fs.readFileSync(mdPath, 'utf-8');
+          equippedParts.push(`═══ EQUIPPED TECHNIQUE: ${technique.name} ═══\nWhen performing "${technique.name}", follow these steps IN ORDER:\n\n${content}\n═══ END TECHNIQUE ═══`);
+        }
+      } catch { /* skip unreadable */ }
+    }
+  }
+  if (equippedParts.length > 1) {
+    return equippedParts.join('\n\n');
+  }
   return null;
 }
 

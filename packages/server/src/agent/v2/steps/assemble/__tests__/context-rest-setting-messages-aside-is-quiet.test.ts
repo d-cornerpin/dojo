@@ -24,7 +24,7 @@ const emptyStmt = { all: () => [], get: () => undefined, run: () => ({ changes: 
 const fakeDb = { prepare: () => emptyStmt } as unknown as AssembleContext['db'];
 vi.mock('../../../../../db/connection.js', () => ({ getDb: () => fakeDb }));
 vi.mock('../../../../../techniques/store.js', () => ({
-  listTechniques: () => [], getTechniqueDetail: () => null, recordTechniqueUsage: () => undefined,
+  listTechniques: () => [], getTechniqueDetail: () => null, recordTechniqueUse: () => undefined,
 }));
 vi.mock('../../../../../memory/embeddings.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../../memory/embeddings.js')>()),

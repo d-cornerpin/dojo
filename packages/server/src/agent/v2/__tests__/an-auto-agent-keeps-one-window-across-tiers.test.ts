@@ -54,7 +54,7 @@ vi.mock('../../../memory/embeddings.js', () => ({
 }));
 vi.mock('../../../memory/vector-search.js', () => ({ vectorSearch: async () => [] }));
 vi.mock('../../../techniques/store.js', () => ({
-  listTechniques: () => [], getTechniqueDetail: () => null, recordTechniqueUsage: () => undefined,
+  listTechniques: () => [], getTechniqueDetail: () => null, recordTechniqueUse: () => undefined,
 }));
 vi.mock('../../../tools/tool-docs.js', async () => {
   const actual = await vi.importActual<typeof import('../../../tools/tool-docs.js')>('../../../tools/tool-docs.js');

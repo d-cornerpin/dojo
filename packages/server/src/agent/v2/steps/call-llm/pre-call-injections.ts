@@ -11,6 +11,8 @@ import type { AssemblyContext } from '../../../../prompt/registry/types.js';
 import type { AssembledContext } from '../../../../memory/assembler.js';
 import { collectMessageLaneIds } from '../../../../memory/message-lane-tag.js';
 import { recordVaultUse } from '../../../../vault/store.js';
+import { recordTechniqueUse } from '../../../../techniques/store.js';
+import { equippedTechniqueIds } from '../../../../prompt/assembler.js';
 import { renderDeliveriesLaneMessage } from '../../../../memory/deliveries-lane.js';
 import { buildOpenWorkInjection } from '../../../../work/obligations.js';
 import { buildReportStateInjection } from '../../../../report/state-lane.js';
@@ -189,6 +191,13 @@ export async function injectAndRecord(
     state = advance(state, { recallLaneReachedModelThisTurn: true });
     recordVaultUse(ctx.recalledVaultIds ?? []);
   }
+  // A technique reached the model in full: a strong match inlined in this call's messages, or the equipped
+  // steps rendered into the system prompt. Every call of the turn may say so; the usage rows' unique index
+  // keeps the count to one per turn, so no latch of its own is needed here.
+  const shown: string[] = [];
+  if (laneIdsForThisCall.includes('msg.technique-strong') && mctx.techniqueStrongId) shown.push(mctx.techniqueStrongId);
+  if ((ctx.systemEntryIds ?? []).includes('sys.techniques-equipped')) shown.push(...equippedTechniqueIds(agentId));
+  if (shown.length) recordTechniqueUse(shown, agentId);
   if (steerAwaitingConfirm) {
     const delivered = laneIdsForThisCall.includes('msg.pending-nudge');
     state = advance(state, {

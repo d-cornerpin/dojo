@@ -29,7 +29,7 @@ vi.mock('../store.js', () => ({
   updateTechniqueInstructions: vi.fn(),
   updateTechniqueDependencies: vi.fn(),
   publishTechnique: vi.fn(),
-  recordTechniqueUsage: vi.fn(),
+  recordTechniqueUse: vi.fn(),
   resolveTechniqueRef: vi.fn(() => ({ ok: true, id: 't1' })),
   TechniqueValidationError: class TechniqueValidationError extends Error {},
   readImportManifest: vi.fn(),

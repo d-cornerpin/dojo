@@ -31,7 +31,7 @@ vi.mock('../../runtime.js', () => ({
 vi.mock('../../../techniques/store.js', () => ({
   listTechniques: () => [],
   getTechniqueDetail: () => null,
-  recordTechniqueUsage: () => undefined,
+  recordTechniqueUse: () => undefined,
 }));
 
 vi.mock('../../../memory/embeddings.js', () => ({

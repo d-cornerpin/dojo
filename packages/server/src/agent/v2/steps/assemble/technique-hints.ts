@@ -75,6 +75,8 @@ export async function injectTechniqueAndGapHints(state: AgentTurnState, input: T
                 techniqueInjection =
                   `${header} Its steps follow.]\n\n` +
                   `--- TECHNIQUE: ${strongMatch.technique.name} ---\n${md}\n--- END TECHNIQUE ---`;
+                // The steps reached the agent, so the call step counts the use off this id.
+                mctx.techniqueStrongId = strongMatch.technique.id;
               }
               injectedTechniqueId = strongMatch.technique.id;
               logger.info('v2 techniqueMatcher: injecting strong-match technique as engine message', {
