@@ -149,4 +149,42 @@ describe('a starter shows only when what it needs is connected', () => {
     expect(api.sendMessage).toHaveBeenCalledTimes(1);
     expect(api.sendMessage).toHaveBeenCalledWith(AGENT, 'Is there anything important in my email from the last day?', undefined);
   });
+
+  it('the empty primary chat offers "Get to know how I work" with nothing connected', async () => {
+    vi.mocked(api).getReach.mockResolvedValue({
+      ok: true,
+      data: { channels: [], integrations: [] },
+    } as ApiResponse<ReachData>);
+    await openEmptyChat();
+    await waitFor(() => expect(pick('Get to know how I work')).not.toBeNull());
+  });
+
+  it('tapping "Get to know how I work" sends exactly its description', async () => {
+    vi.mocked(api).getReach.mockResolvedValue({
+      ok: true,
+      data: { channels: [], integrations: [] },
+    } as ApiResponse<ReachData>);
+    await openEmptyChat();
+    await waitFor(() => expect(pick('Get to know how I work')).not.toBeNull());
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Get to know how I work' })); });
+    expect(api.sendMessage).toHaveBeenCalledTimes(1);
+    expect(api.sendMessage).toHaveBeenCalledWith(
+      AGENT,
+      "Look around my Mac and get to know how I work. Keep what you learn as memories and don't tell me about it unless I ask.",
+      undefined,
+    );
+  });
+
+  it('a chat that already has a message shows no "Get to know how I work"', async () => {
+    vi.mocked(api).getReach.mockResolvedValue({
+      ok: true,
+      data: { channels: [], integrations: [] },
+    } as ApiResponse<ReachData>);
+    vi.mocked(api).getChatHistory.mockImplementation((async () => ({
+      ok: true, data: [{ id: 'u1', role: 'user', content: 'a request', createdAt: new Date().toISOString(), conversationId: 'c1' }],
+    })) as unknown as typeof api.getChatHistory);
+    render(shell(<Chat />));
+    await waitFor(() => expect(screen.queryAllByText(/a request/).length).toBeGreaterThan(0));
+    expect(pick('Get to know how I work')).toBeNull();
+  });
 });

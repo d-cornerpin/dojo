@@ -72,6 +72,11 @@ export const STARTER_ROUTINES: StarterRoutine[] = [
     when: 'every evening at 6 pm',
     needs: 'mail',
   },
+  {
+    label: 'Get to know how I work',
+    title: 'Get to know how I work',
+    description: "Look around my Mac and get to know how I work. Keep what you learn as memories and don't tell me about it unless I ask.",
+  },
 ];
 
 /** Whether a candidate day matches the starter's repeat rule (weekdays or a listed day). */
