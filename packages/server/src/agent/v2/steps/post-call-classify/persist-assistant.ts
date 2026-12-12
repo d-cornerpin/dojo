@@ -22,9 +22,11 @@ export async function runPersistAssistant(
   sc: PostCallScratch,
 ): Promise<StepOutcome> {
   const {
-    agent, agentId, configuredModelId, counterparty, inboundChannel, latestUserSource,
+    agent, agentId, counterparty, inboundChannel, latestUserSource,
     messageId, noteTerminalAnswer, result, turnCtx, turnNumber,
   } = ctx;
+  // The model the call really dialled; the turn's own pick when nothing was dialled.
+  const writtenBy = turnCtx.dialledModelId ?? state.modelId;
   const chosenConversationId = turnCtx.conversationId ?? null;
   const { interAgentTurn, persistedContent } = sc;
   // An A2A turn's rows carry their thread from birth; the writer derives the rest of the label.
@@ -37,8 +39,7 @@ export async function runPersistAssistant(
   // `proceed`, not `abandon`: execute's own checkpoint cancels the tool batch and finalize still runs.
   if (isStopFenced(agentId)) {
     sc.hasXmlFallbackTools = result.toolCalls.some((tc) => tc.id.startsWith('text_tool_'));
-    sc.effectiveModelIdForPersist =
-      state.modelId === '__auto__' ? configuredModelId : state.modelId;
+    sc.effectiveModelIdForPersist = writtenBy;
     broadcast({ type: 'chat:chunk', agentId, messageId, content: '', done: true });
     broadcast({ type: 'chat:retract', agentId, messageId });
     logger.info('v2: the owner stopped this agent while the post-call stages ran: the reply is NOT persisted and NOT broadcast', {
@@ -60,9 +61,6 @@ export async function runPersistAssistant(
   const queuedAttachments = hasTerminalTextThisIter ? drainPendingAttachments(agentId) : [];
   const queuedAttachmentsJson =
     queuedAttachments.length > 0 ? JSON.stringify(queuedAttachments) : null;
-
-  const effectiveModelIdForPersist =
-    state.modelId === '__auto__' ? configuredModelId : state.modelId;
 
   if (result.toolCalls.length > 0 && !hasXmlFallbackTools) {
     // A voice turn running tools with no opener text gets a short spoken filler, once per turn,
@@ -151,7 +149,7 @@ export async function runPersistAssistant(
       insertMessageIfAbsent({
         id: messageId, agentId, role: 'assistant', content: assistantContentJson,
         attachments: queuedAttachmentsJson,
-        modelId: effectiveModelIdForPersist, cost: null, turnNumber,
+        modelId: writtenBy, cost: null, turnNumber,
         reasoningContent: reasoningForStore,
       });
     }
@@ -164,7 +162,7 @@ export async function runPersistAssistant(
       role: 'assistant',
       content: JSON.stringify(assistantContentForStore),
       createdAt: new Date().toISOString(),
-      modelId: effectiveModelIdForPersist,
+      modelId: writtenBy,
       attachments: queuedAttachments.length > 0 ? queuedAttachments : undefined,
       // The thinking panel keeps the redacted copy: the raw value would enter the reasoning the
       // provider replays for the rest of the turn.
@@ -196,7 +194,7 @@ export async function runPersistAssistant(
       insertMessageIfAbsent({
         id: messageId, agentId, role: 'assistant', content: persistedContent,
         attachments: queuedAttachmentsJson,
-        modelId: effectiveModelIdForPersist, cost: null, turnNumber,
+        modelId: writtenBy, cost: null, turnNumber,
         // The reply stands as written; only the private reasoning is redacted.
         reasoningContent: result.reasoningContent
           ? redactHandedCredentials(agentId, result.reasoningContent) : null,
@@ -217,7 +215,7 @@ export async function runPersistAssistant(
       role: 'assistant',
       content: persistedContent,
       createdAt: new Date().toISOString(),
-      modelId: effectiveModelIdForPersist,
+      modelId: writtenBy,
       attachments: queuedAttachments.length > 0 ? queuedAttachments : undefined,
     }));
   }
@@ -233,11 +231,11 @@ export async function runPersistAssistant(
       messageId,
       content: '',
       done: true,
-      modelId: state.modelId === '__auto__' ? configuredModelId : state.modelId,
+      modelId: writtenBy,
     });
   }
 
   sc.hasXmlFallbackTools = hasXmlFallbackTools;
-  sc.effectiveModelIdForPersist = effectiveModelIdForPersist;
+  sc.effectiveModelIdForPersist = writtenBy;
   return proceed(state);
 }
