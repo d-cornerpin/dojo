@@ -69,6 +69,7 @@ const QUESTIONS: Array<{ name: string; run: () => Promise<boolean | undefined>; 
   { name: 'standing_promise', run: () => replyClaimSaid('standing_promise'), cases: [[0.8, true], [0.2, false]], none: undefined },
   { name: 'asserts_board_state', run: () => replyClaimSaid('asserts_board_state'), cases: [[0.8, true], [0.2, false]], none: undefined },
   { name: 'claims_promise_recorded', run: () => replyClaimSaid('claims_promise_recorded'), cases: [[0.8, true], [0.2, false], [0.5, undefined]], none: undefined },
+  { name: 'promises_later_follow_up', run: () => replyClaimSaid('promises_later_follow_up'), cases: [[0.8, true], [0.2, false], [0.5, undefined]], none: undefined },
 ];
 
 describe('each judgment the owner put on the decision model is answered on its own lines', () => {
@@ -99,19 +100,20 @@ describe('with no decision model, a schedule\'s declaration is the word list', (
 });
 
 describe('the reply claims are one request', () => {
-  it('one reply asks all five questions in a single call', async () => {
+  it('one reply asks all six questions in a single call', async () => {
     installDecisionModel(db());
     const calls = scriptDecisions(() => yes(0.97));
     await replyClaimSaid('only_promises_to_start');
     expect(calls).toHaveLength(1);
-    expect(calls[0].questions.sort()).toEqual(['asserts_board_state', 'claims_promise_recorded', 'claims_sent_to_third_party', 'only_promises_to_start', 'standing_promise']);
+    expect(calls[0].questions.sort()).toEqual(['asserts_board_state', 'claims_promise_recorded', 'claims_sent_to_third_party', 'only_promises_to_start', 'promises_later_follow_up', 'standing_promise']);
   });
 
-  it('a turn that opened a work row is not asked about a standing promise', async () => {
+  it('a turn that opened a work row is not asked about a standing promise or a later follow-up', async () => {
     installDecisionModel(db());
     const calls = scriptDecisions(() => yes(0.97));
     expect(await replyClaimSaid('standing_promise', true)).toBeUndefined();
     expect(calls[0].questions).not.toContain('standing_promise');
+    expect(calls[0].questions).not.toContain('promises_later_follow_up');
   });
 });
 

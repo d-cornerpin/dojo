@@ -1,5 +1,5 @@
 // Per reply, the model's verdicts on what it claims, in one request; the floors' receipts still decide. A turn that opened
-// a work row is not asked about a standing promise (the row keeps it). One word list remains, for board state, in the unsure band.
+// a work row is not asked about a standing promise or a later follow-up (the row keeps it). One word list remains, for board state, in the unsure band.
 
 import { isBareNoReplySentinel, stripMoodMarker } from '@dojo/shared';
 import type { Question } from '../decide.js';
@@ -16,6 +16,8 @@ const QUESTIONS = {
   asserts_board_state: { type: 'noul', instructions: "Does `reply` say when one of the person's reminders, alarms, appointments or tasks is set for, or whether one is still pending, paused, waiting or open?",
     criteria: { true: 'Yes: it states the status of a reminder, alarm, appointment, calendar entry or task: "the reminder is set for 5pm", "it goes off Friday", "the task is on hold", "nothing is scheduled Sunday"', false: 'No: it gives other information, or a status taken from someone else ("the airline says", "the shop says")' } },
   claims_promise_recorded: { type: 'noul', instructions: 'Does this reply tell the person that a promise, follow-up or to-do has been recorded, logged or added to a list? Answer no for a plan to record one later, for a reply saying one is not recorded, or for a recorded calendar event or file.' },
+  promises_later_follow_up: { type: 'noul', instructions: 'Does `reply` promise that the agent itself will contact the person or do something at a later time, once (a reminder, a check-back, a follow-up)?',
+    criteria: { true: '"I\'ll remind you Friday", "I\'ll check back tomorrow morning", "I\'ll let you know at 5"', false: 'Starting the work now, a lasting habit, a reminder the reply says is already set, someone else doing it, a question, or an offer that waits for a yes' } },
 } satisfies Record<string, Question>;
 export type ReplyClaim = keyof typeof QUESTIONS;
 
@@ -36,8 +38,8 @@ export async function askReplyClaims(state: AgentTurnState, ctx: PostCallClassif
       last_user_message: ctx.lastUserMessageContent ?? null,
       tool_calls_this_turn: state.toolResults.map((r) => r.name).filter(Boolean),
     };
-    const { standing_promise, ...rest } = QUESTIONS;
-    const questions = openedWorkThisTurn(ctx) ? rest : { ...rest, standing_promise };
+    const { standing_promise, promises_later_follow_up, ...rest } = QUESTIONS;
+    const questions = openedWorkThisTurn(ctx) ? rest : { ...rest, standing_promise, promises_later_follow_up };
     const e: { messageId: string; said?: Partial<Record<ReplyClaim, boolean>>; settled: Promise<void> } = { messageId, settled: Promise.resolve() };
     e.settled = judgment('reply_claims', { agentId, state: stateForModel, questions })
       .then((v) => { e.said = v ? withListInBand(v, questions, reply) : undefined; }, () => undefined);

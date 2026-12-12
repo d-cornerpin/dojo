@@ -41,13 +41,14 @@ export function runPromiseFloor(
 ): StepOutcome {
   const { agentId, chosenConvKey, counterparty, db, isEngineTurn, turnNumber } = ctx;
   const { persistedContent } = sc;
-  // Three classes share the guards and one steer per turn: a promise to start with no work done, a
-  // standing promise with nothing durable written, and a claim about live state with no board read.
+  // Four classes share the guards and one steer per turn: a promise to start with no work done, a standing promise
+  // with nothing durable written, a claim about live state with no board read, and a later follow-up nothing scheduled.
   // Earlier classes take precedence. Exemptions are receipts (rows, tool results), never the reply's prose.
   // One-shot: a second promise ending is logged and the turn ends rather than spins.
   const forwardPromise = replyClaim(ctx, 'only_promises_to_start') === true;
   const standingPromise = !forwardPromise && replyClaim(ctx, 'standing_promise') === true;
   const standingStateClaim = !forwardPromise && !standingPromise && replyClaim(ctx, 'asserts_board_state') === true ? persistedContent : null;
+  const laterPromise = !forwardPromise && !standingPromise && standingStateClaim === null && replyClaim(ctx, 'promises_later_follow_up') === true;
   if (
     counterparty.kind === 'user' &&
     !isEngineTurn &&
@@ -55,7 +56,7 @@ export function runPromiseFloor(
     turnWindow(state, agentId, 1) !== 'checkpoint' &&
     chosenConvKey &&
     chosenConvKey !== 'engine' &&
-    (forwardPromise || standingPromise || standingStateClaim !== null)
+    (forwardPromise || standingPromise || standingStateClaim !== null || laterPromise)
   ) {
     const didEffectfulWorkThisTurn = state.toolResults.some(
       (tr) => !tr.isError && !!tr.name && classifyTool(tr.name, tr.arguments) === 'effectful-action',
@@ -94,8 +95,10 @@ export function runPromiseFloor(
         (tr) => !tr.isError && !!tr.name && isBoardContact(tr.name),
       );
     }
-    if (!didEffectfulWorkThisTurn && !transitionedATaskThisTurn && !openedFutureScheduledWorkThisTurn
-      && !wroteSomethingDurableThisTurn && !readTheBoardThisTurn && !ownerHoldsItsTask && !notThisTurns) {
+    // A later follow-up is kept by the board alone: other work this turn says nothing about it.
+    const laterUnkept = laterPromise && !state.toolResults.some((tr) => !tr.isError && !!tr.name && isBoardContact(tr.name));
+    if (laterUnkept || (!laterPromise && !didEffectfulWorkThisTurn && !transitionedATaskThisTurn && !openedFutureScheduledWorkThisTurn
+      && !wroteSomethingDurableThisTurn && !readTheBoardThisTurn && !ownerHoldsItsTask && !notThisTurns)) {
       const quoted = persistedContent.replace(/\s+/g, ' ').trim().slice(0, 200);
       if (steerFired(state.steerQueue, 'promise-floor')) {
         logger.warn('promise floor: second promise ending, letting the turn end', {
@@ -122,6 +125,11 @@ export function runPromiseFloor(
           `(vault_remember with verbatim:true and pin:true for a standing instruction; work_open ` +
           `for a tracked task or a scheduled reminder), or tell ${userWords(ctx.turnCtx.address)} honestly what you can ` +
           `and cannot do. Do not repeat the promise without recording it.`
+        ) : laterPromise ? (
+          `[System] Your reply to ${userWords(ctx.turnCtx.address)} promised to follow up later ('${quoted}'), but nothing this turn scheduled it, ` +
+          `so nothing will do it. Set it up now with work_open (a scheduled reminder) and end the turn with [no-reply], or tell ` +
+          `${userWords(ctx.turnCtx.address)} in one line that you will not be able to follow up by yourself. ` +
+          `If a reminder for this is already on your board, end the turn with [no-reply].`
         ) : (
           `[System] Your reply to ${userWords(ctx.turnCtx.address)} read as a promise to start ('${quoted}') but the turn ` +
           `was about to end with no work done. Do the work NOW with tool calls and deliver the result. If you will not, say so plainly. ` +
@@ -137,7 +145,7 @@ export function runPromiseFloor(
         logger.info('v2 promise floor: the reply cleared none of this class\'s receipts; steering the model', {
           agentId, turnNumber, convKey: chosenConvKey,
           floorClass: standingStateClaim !== null ? 'standing-state-claim'
-            : standingPromise ? 'standing-promise' : 'forward-promise',
+            : standingPromise ? 'standing-promise' : laterPromise ? 'later-promise' : 'forward-promise',
         }, agentId);
         return continueLoop(state); // one more round to actually do the work and deliver
       }
