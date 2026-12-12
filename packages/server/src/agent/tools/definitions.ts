@@ -2057,14 +2057,14 @@ export const toolDefinitions: ToolDefinition[] = [
   {
     name: 'web_browse',
     description:
-      'Open a headless browser to interact with web pages. Can navigate, take screenshots, click elements, fill forms, and extract content. Use for pages that require JavaScript rendering or interaction. The browser session persists across calls, navigate first, then interact.\n\nFor the `extract` action, ALWAYS pass a `goal` describing what you\'re looking for, the tool returns a focused extract (~1-2K tokens) instead of the raw page (often 30K+).',
+      'Open a headless browser to interact with web pages. Can navigate, take screenshots, click elements, fill forms, and extract content. Use for pages that require JavaScript rendering or interaction. The browser session persists across calls, navigate first, then interact. `hand_over` opens your current page as a visible window on the Mac so the owner can finish a sign-in, a code or a puzzle; carry on after he says he is done.\n\nFor the `extract` action, ALWAYS pass a `goal` describing what you\'re looking for, the tool returns a focused extract (~1-2K tokens) instead of the raw page (often 30K+).',
     effects: [{ kind: 'net', from: 'args.url' }],
     input_schema: {
       type: 'object',
       properties: {
         action: {
           type: 'string',
-          enum: ['navigate', 'screenshot', 'click', 'type', 'scroll', 'extract', 'close'],
+          enum: ['navigate', 'screenshot', 'click', 'type', 'scroll', 'extract', 'hand_over', 'close'],
           description: 'The browser action to perform',
         },
         url: { type: 'string', description: 'URL to navigate to (for "navigate" action)' },

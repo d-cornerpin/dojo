@@ -3,7 +3,7 @@
 // Playwright-backed web_browse tool
 // ════════════════════════════════════════
 
-import { chromium, type Browser, type Page } from 'playwright';
+import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
 import { createLogger } from '../logger.js';
 import { callModel } from './model.js';
 import { getEffectiveVisionModel } from '../services/vision-model.js';
@@ -71,6 +71,9 @@ function checkRateLimit(agentId: string): boolean {
 
 // ── Browser Session ──
 
+// The cookies and storage a context keeps, in memory only: what a handed-over page carries over.
+type StorageState = Awaited<ReturnType<BrowserContext['storageState']>>;
+
 export class BrowserSession {
   private browser: Browser | null = null;
   private page: Page | null = null;
@@ -99,11 +102,12 @@ export class BrowserSession {
     }
   }
 
-  private async launchPage(): Promise<Page> {
+  private async launchPage(opts: { headless?: boolean; storageState?: StorageState } = {}): Promise<Page> {
     // Launch new browser
-    logger.info('Launching headless browser', {}, this.agentId);
+    const headless = opts.headless ?? true;
+    logger.info('Launching browser', { headless }, this.agentId);
     const browser = await chromium.launch({
-      headless: true,
+      headless,
       args: ['--disable-gpu', '--no-sandbox'],
     });
 
@@ -120,6 +124,7 @@ export class BrowserSession {
       const context = await browser.newContext({
         viewport: { width: 1280, height: 800 },
         userAgent: 'DOJO/1.0 (Headless Browser)',
+        storageState: opts.storageState,
       });
       const page = await context.newPage();
       this.browser = browser;
@@ -292,6 +297,21 @@ export class BrowserSession {
     return { page: `Page: ${outsideSpan(`"${title}"`)} (${currentUrl})\n\n${content}`, readNote };
   }
 
+  /** Reopen the live page as a visible window so the owner can finish a sign-in. */
+  async handOver(): Promise<string> {
+    if (!this.page) {
+      return 'Error: No browser session. Use action "navigate" first.';
+    }
+
+    const url = this.page.url();
+    const state = await this.page.context().storageState();   // memory only: a sign-in cookie never reaches disk
+    await this.close();
+    const page = await this.launchPage({ headless: false, storageState: state });
+    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+
+    return `The page ${url} is now open as a window on this Mac, with what you did so far. Ask the owner to finish the sign-in there and to tell you when he is done. If he is away from the Mac, open screen_broadcast so he can take control. Then carry on with web_browse; the window stays until you close it.`;
+  }
+
   async close(): Promise<string> {
     if (this.browser) {
       logger.info('Closing browser session', {}, this.agentId);
@@ -442,19 +462,22 @@ export async function executeWebBrowse(
           : raw;
       }
 
+      case 'hand_over':
+        return await session.handOver();
+
       case 'close':
         await closeSession(agentId);
         return 'Browser session closed.';
 
       default:
-        return `Error: Unknown action "${action}". Valid actions: navigate, screenshot, click, type, scroll, extract, close`;
+        return `Error: Unknown action "${action}". Valid actions: navigate, screenshot, click, type, scroll, extract, hand_over, close`;
     }
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     logger.error('web_browse action failed', { action, error: msg }, agentId);
     return `Error: Browser action "${action}" failed: ${msg}`;
   } finally {
-    // Every action but close restarts the 10-minute clock; close leaves none running.
-    if (action !== 'close') startIdleClock(agentId);
+    // Every action but close and hand_over restarts the clock; neither leaves one running.
+    if (action !== 'close' && action !== 'hand_over') startIdleClock(agentId);
   }
 }
