@@ -303,7 +303,7 @@ describe('PART 6 — the seven-reflex block follows the three names its predicat
 
   it('RENDERS for an agent holding all three — the structured block, not the paragraph', () => {
     const index = generateToolIndex(makeTools(ALL), ['load_tool_docs', ...THREE]);
-    expect(index).toContain('**Seven reflexes worth building:**');
+    expect(index).toContain('**Reflexes worth building:**');
     // A sample of the block's own bullets, so "renders" means the reflexes and not just the heading.
     expect(index).toContain('**Document > memory.**');
     expect(index).toContain('**Default ON tracker');
@@ -315,7 +315,7 @@ describe('PART 6 — the seven-reflex block follows the three names its predicat
   it.each(THREE)('does NOT render when %s is missing from the always-loaded head', (dropped) => {
     const head = ['load_tool_docs', ...THREE.filter((n) => n !== dropped)];
     const index = generateToolIndex(makeTools([...ALL, 'exec']), head);
-    expect(index).not.toContain('**Seven reflexes worth building:**');
+    expect(index).not.toContain('**Reflexes worth building:**');
     expect(index).not.toContain('**Document > memory.**');
     // The other arm is what such an agent gets, and it is still a complete instruction.
     expect(index).toContain('Tools listed below by category.');
@@ -325,7 +325,7 @@ describe('PART 6 — the seven-reflex block follows the three names its predicat
   it('reads the HEAD it is handed, not the tool universe — the T85 knock-on, asserted', () => {
     // The tools exist but none is in the always-loaded head, so the block must not render.
     const index = generateToolIndex(makeTools(ALL), ['load_tool_docs']);
-    expect(index).not.toContain('**Seven reflexes worth building:**');
+    expect(index).not.toContain('**Reflexes worth building:**');
   });
 });
 

@@ -249,7 +249,7 @@ export function generateToolIndex(agentTools: ToolDefinition[], alwaysLoaded: st
   } else {
     lines.push('Tools listed below by category. Always-loaded tools are callable immediately; for any other tool, call `load_tool_docs` first to get the full schema.');
     lines.push('');
-    lines.push('**Seven reflexes worth building:**');
+    lines.push('**Reflexes worth building:**');
     lines.push('- **Document > memory.** When a technique, vault entry, or file *might* have the answer, READ IT before relying on what you think you remember. Your conversation memory is compacted aggressively and grows outdated, recited "facts" from memory are often subtly wrong (renamed sections, removed steps, outright fabrications). Documents on disk are the source of truth. Specifically: when following a technique, call `technique_read` (action="outline" to see structure, then "section" or "search" for what you need), NEVER recite from memory what you think a technique says. Memory is the fallback when no document exists, not the default.');
     lines.push('- **Before defaulting to `exec`**, scan the index below for a purpose-built tool, file/web/office/forms/tracker/vault/technique/chat-recall all have dedicated tools. `exec` is the fallback, not the default.');
     lines.push('- **If you feel disoriented, just got compacted, or just switched models**, call `recall_recent_thread` first, it reads the actual chat history from your messages table and is your fastest path back to context.');
