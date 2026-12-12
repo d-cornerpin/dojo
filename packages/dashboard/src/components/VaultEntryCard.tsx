@@ -8,7 +8,7 @@ import { formatRelative } from '../lib/dates';
 // prototype ships (fact / procedure / event). Procedures and events keep
 // their own chips; everything else (fact, preference, decision,
 // relationship, note) reads as the indigo "fact" chip.
-const TBADGE_BY_TYPE: Record<string, string> = {
+export const TBADGE_BY_TYPE: Record<string, string> = {
   fact: 'tbadge--fact',
   preference: 'tbadge--fact',
   decision: 'tbadge--fact',

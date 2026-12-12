@@ -12,7 +12,7 @@ import { VaultStats } from '../components/VaultStats';
 import { ForensicSearchPanel } from '../components/ForensicSearchPanel';
 import { CredentialsPanel } from '../components/CredentialsPanel';
 import { ContactsPanel } from '../components/ContactsPanel';
-import { ModalShell } from '../components/ModalShell';
+import { VaultImport } from '../components/VaultImport';
 import { formatDate } from '../lib/dates';
 import { isEnterNotComposing } from '../lib/enter-key';
 
@@ -58,10 +58,7 @@ export const Memory = () => {
   // Action states
   const [compacting, setCompacting] = useState(false);
   const [compactResult, setCompactResult] = useState<string | null>(null);
-  const [injectOpen, setInjectOpen] = useState(false);
-  const [injectContent, setInjectContent] = useState('');
-  const [injecting, setInjecting] = useState(false);
-  const [injectError, setInjectError] = useState<string | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
 
   const { subscribe } = useWebSocket();
 
@@ -213,21 +210,6 @@ export const Memory = () => {
     setTimeout(() => setCompactResult(null), 5000);
   };
 
-  const handleInject = async () => {
-    if (!injectContent.trim()) return;
-    setInjecting(true);
-    setInjectError(null);
-    const result = await api.injectMemory(agentId, injectContent);
-    if (result.ok) {
-      setInjectContent('');
-      setInjectOpen(false);
-      loadDag();
-    } else {
-      setInjectError(result.error);
-    }
-    setInjecting(false);
-  };
-
   const TABS: { id: MainTab; label: string }[] = [
     { id: 'vault', label: 'Entries' },
     { id: 'hidden', label: 'Recently hidden' },
@@ -353,9 +335,15 @@ export const Memory = () => {
             {vaultEntries.length === vaultLimit && (
               <button type="button" className="btn btn--sm" onClick={() => setVaultLimit(vaultLimit + VAULT_PAGE)}>Show older</button>
             )}
+            {mainTab === 'vault' && (
+              <button type="button" className="btn btn--sm" onClick={() => setImportOpen(true)}>Bring in memories</button>
+            )}
           </div>
         </>
       )}
+
+      {/* Bring in memories: read pasted notes into ticked facts, save the ticked ones. */}
+      {importOpen && <VaultImport onClose={() => setImportOpen(false)} onSaved={loadVault} />}
 
       {/* DAG Tab keeps its split-pane layout; given a fixed height so the
           internal flex-1 columns size correctly inside the scrolling body. */}
@@ -406,20 +394,10 @@ export const Memory = () => {
         </div>
       )}
 
-      {/* DAG actions row. Inject / Compact /
-          Briefing live here so the DAG view keeps its full operator set. */}
+      {/* DAG actions row. Compact / Briefing live here so the DAG view
+          keeps its full operator set. */}
       {mainTab === 'dag' && (
         <div className="toolbar" style={{ marginTop: 14 }}>
-          <button
-            type="button"
-            className="btn btn--sm"
-            onClick={() => {
-              setInjectOpen(!injectOpen);
-              setInjectError(null);
-            }}
-          >
-            Inject Memory
-          </button>
           <button type="button" className="btn btn--sm" onClick={handleCompact} disabled={compacting}>
             {compacting ? 'Compacting...' : 'Compact Now'}
           </button>
@@ -502,65 +480,6 @@ export const Memory = () => {
         </>
       )}
 
-      {/* Inject Memory modal */}
-      {injectOpen && (
-        <ModalShell
-          onClose={() => setInjectOpen(false)}
-          label="Inject Memory"
-          backdropClassName="glass-modal-backdrop fixed inset-0 z-50 flex items-center justify-center"
-          panelClassName="glass-modal rounded-2xl w-full max-w-lg mx-4"
-          closeOnEscape={!injecting}
-          closeOnBackdrop={false}
-        >
-            <div className="px-5 py-4 border-b border-ui/[0.06]">
-              <h3 className="text-sm font-medium text-ui">Inject Memory</h3>
-              <p className="text-xs text-ui/40 mt-1">
-                Add content directly into the agent's memory store.
-              </p>
-            </div>
-            <div className="p-5">
-              <textarea
-                value={injectContent}
-                onChange={(e) => {
-                  setInjectContent(e.target.value);
-                  setInjectError(null);
-                }}
-                placeholder="Enter memory content to inject..."
-                className="glass-textarea w-full h-40 font-mono resize-y"
-              />
-              {injectError && (
-                <p
-                  role="alert"
-                  className="text-xs mt-2"
-                  style={{ color: 'var(--dojo3-rust)' }}
-                >
-                  Error: {injectError}
-                </p>
-              )}
-            </div>
-            <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-ui/[0.06]">
-              <button
-                type="button"
-                className="btn btn--sm"
-                onClick={() => {
-                  setInjectOpen(false);
-                  setInjectContent('');
-                  setInjectError(null);
-                }}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn btn--sm btn--primary"
-                onClick={handleInject}
-                disabled={injecting || !injectContent.trim()}
-              >
-                {injecting ? 'Injecting...' : 'Inject'}
-              </button>
-            </div>
-        </ModalShell>
-      )}
     </>
   );
 };

@@ -1,0 +1,54 @@
+import { callModel } from '../agent/model.js';
+import { getPrimaryAgentId } from '../config/platform.js';
+import { pickWriter, refuseWhatTheWriterCannotHold } from '../memory/writer.js';
+import { CredentialContentError, OWNER_VAULT_AGENT_ID, createEntry } from './store.js';
+import { VAULT_ENTRY_TYPES } from './tools.js';
+
+export const IMPORT_INSTRUCTION = 'You read notes that another assistant kept about its user, who is the owner of this Dojo. Write each lasting fact the notes state about the owner, the people in the owner\'s life, their work and their preferences, one per line, as kind: text. kind is one of fact, preference, decision, procedure, relationship, event, note. Keep each line short and in plain words. Write only what the notes state; never guess. Leave out passwords, keys and codes, and anything about the assistant itself. Write nothing else.';
+
+const FACT_LINE = /^\s*(?:[-*]\s*)?([A-Za-z][A-Za-z-]*)\s*:\s*(\S[\s\S]*)$/;
+const MOST_FACTS = 200;
+
+export interface ImportedFact { type: string; content: string }
+
+export async function readImportedFacts(text: string): Promise<{ ok: true; facts: ImportedFact[] } | { ok: false; error: string }> {
+  const primary = getPrimaryAgentId();
+  const writer = pickWriter(primary);
+  if (!writer) return { ok: false, error: 'No model can read this right now.' };
+  if (refuseWhatTheWriterCannotHold(writer, IMPORT_INSTRUCTION, text, primary)) {
+    return { ok: false, error: 'This is too long to read at once. Paste it in parts.' };
+  }
+  const answer = await callModel({
+    agentId: primary, modelId: writer, messages: [{ role: 'user', content: text }],
+    systemPrompt: IMPORT_INSTRUCTION, tools: false, purpose: 'memory_import',
+  });
+
+  const facts: ImportedFact[] = [];
+  const seen = new Set<string>();
+  for (const line of answer.content.split('\n')) {
+    if (facts.length >= MOST_FACTS) break;
+    const parts = FACT_LINE.exec(line);
+    if (!parts) continue;
+    const type = parts[1]!.toLowerCase();
+    const content = parts[2]!.trim();
+    if (!VAULT_ENTRY_TYPES.includes(type) || !content || seen.has(content)) continue;
+    seen.add(content);
+    facts.push({ type, content });
+  }
+  return { ok: true, facts };
+}
+
+export async function saveImportedFacts(facts: ImportedFact[]): Promise<{ saved: number; skipped: number }> {
+  let saved = 0;
+  let skipped = 0;
+  for (const fact of facts) {
+    try {
+      await createEntry({ agentId: OWNER_VAULT_AGENT_ID, type: fact.type, content: fact.content, source: 'owner' });
+      saved += 1;
+    } catch (err) {
+      if (!(err instanceof CredentialContentError)) throw err;
+      skipped += 1;
+    }
+  }
+  return { saved, skipped };
+}

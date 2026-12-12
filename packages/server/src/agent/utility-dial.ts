@@ -6,6 +6,7 @@ import { effectiveDivisor } from '../memory/budget.js';
 export type UtilityPurpose =
   | 'ask_title'
   | 'memory_summarize'
+  | 'memory_import'
   | 'continuity_brief'
   | 'vision_caption'
   | 'page_summary';
@@ -23,6 +24,9 @@ const DIALS: Readonly<Record<UtilityPurpose, UtilityDial>> = {
 
   // 4,096 on purpose: truncating a compaction summary loses conversation history permanently.
   memory_summarize: { purpose: 'memory_summarize', maxOutputTokens: 4_096, latencyBudgetMs: null },
+
+  // A long paste yields many fact lines, and the owner waits on purpose.
+  memory_import: { purpose: 'memory_import', maxOutputTokens: 4_096, latencyBudgetMs: null },
 
   continuity_brief: { purpose: 'continuity_brief', maxOutputTokens: 1_024, latencyBudgetMs: null },
 

@@ -1,15 +1,12 @@
 // ════════════════════════════════════════════════════════════════════════════════════════
-// t140 round 4 (fence extended to `gateway/routes/memory.ts`) — THE MANUAL SUMMARY WRITERS AND
+// t140 round 4 (fence extended to `gateway/routes/memory.ts`) — THE MANUAL SUMMARY WRITER AND
 // THE NOT-YET-CONDENSED NOTE.
 //
-// The memory routes write summaries by hand: `POST /:agentId/inject` (a memory with no source rows)
-// and `PUT /:agentId/summary/:summaryId` (an edit). Every other summary writer obeys one rule
-// about placeholder notes: a real summary wins, and only the engine writes a note. Measured at the
-// lane's head, the routes broke it from the other side: a summary whose text starts with the
-// reserved head IS a placeholder to the engine, so
-//   · an injected memory beginning "[Not yet condensed]" was taken for a note with no rows and
-//     DELETED by the next placeholder replacement — the owner's own memory, gone;
-//   · an edit that kept the head was OVERWRITTEN by the replacement with a model summary.
+// The memory route writes summaries by hand: `PUT /:agentId/summary/:summaryId` (an edit). Every
+// other summary writer obeys one rule about placeholder notes: a real summary wins, and only the
+// engine writes a note. Measured at the lane's head, the route broke it from the other side: a
+// summary whose text starts with the reserved head IS a placeholder to the engine, so an edit that
+// kept the head was OVERWRITTEN by the replacement with a model summary.
 // And an edit that turns a note into the owner's own words makes it a real summary of those rows,
 // which the replacement must then leave alone.
 //
@@ -77,23 +74,6 @@ afterEach(() => {
 });
 
 describe('t140 — the manual summary routes never pass a summary off as a placeholder note', () => {
-  it('a user may write ANY text: an injected memory that begins with the note\'s heading is accepted and survives a replacement', async () => {
-    const text = `${UNCONDENSED_PLACEHOLDER_HEAD} remember: the vault key is in the blue binder.`;
-    const res = await call('POST', `/${AGENT}/inject`, { content: text });
-    expect(res.status).toBe(200);
-    await replaceUncondensedPlaceholders(AGENT);
-    expect(summaryContents()).toEqual([text]);
-    expect(writer.calls).toBe(0);
-  });
-
-  it('an ordinary injected memory survives a placeholder replacement untouched', async () => {
-    const res = await call('POST', `/${AGENT}/inject`, { content: 'Remember: the ledger closes on Fridays.' });
-    expect(res.status).toBe(200);
-    await replaceUncondensedPlaceholders(AGENT);
-    expect(summaryContents()).toEqual(['Remember: the ledger closes on Fridays.']);
-    expect(writer.calls).toBe(0);
-  });
-
   it('an edit of a note is the owner\'s own words whatever they say — even the heading — and the replacement leaves it alone', async () => {
     const last = (db().prepare('SELECT MAX(seq) AS s FROM messages WHERE agent_id = ?').get(AGENT) as { s: number }).s;
     expect(writeUncondensedPlaceholders(AGENT, last - 2)).toBeGreaterThan(0);

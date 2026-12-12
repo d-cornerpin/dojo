@@ -1,0 +1,134 @@
+// AN IMPORTED MEMORY IS SAVED ONLY WHEN TICKED: `VaultImport.tsx` reads what
+// another assistant knew about the owner and then saves exactly the fact rows the
+// owner left ticked, so nothing is written while the notes sit in the textarea
+// and an unticked row never reaches the write door.
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+
+// The permissive factory the smoke floor uses: every exported FUNCTION answers
+// `{ ok: true, data: [] }` and every exported constant stays real, so the window
+// mounts on its own terms and the two doors this file is about are overrides.
+vi.mock('../lib/api', async () => {
+  const actual = await vi.importActual<Record<string, unknown>>('../lib/api');
+  const stub: Record<string, unknown> = {};
+  for (const key of Object.keys(actual)) {
+    stub[key] = typeof actual[key] === 'function'
+      ? vi.fn(async () => ({ ok: true, data: [] }))
+      : actual[key];
+  }
+  stub.getToken = vi.fn(() => null);
+  stub.clearToken = vi.fn(() => undefined);
+  return stub;
+});
+
+vi.mock('../hooks/useWebSocket', async () => {
+  const { fakeUseWebSocket } = await import('./helpers/frames');
+  return { useWebSocket: fakeUseWebSocket };
+});
+
+import * as api from '../lib/api';
+import { VaultImport } from '../components/VaultImport';
+import { ToastProvider } from '../hooks/useToast';
+import { Dojo3Notifications } from '../components/Dojo3Notifications';
+import { Memory } from '../pages/Memory';
+
+const mocked = () => vi.mocked(api);
+
+const NOTES = 'The owner works from a standing desk. Meetings before noon are preferred.';
+const FACTS = [
+  { type: 'fact', content: 'The owner works from a standing desk.' },
+  { type: 'preference', content: 'Meetings before noon are preferred.' },
+  { type: 'procedure', content: 'The owner reviews the morning log.' },
+];
+
+const mount = (onSaved = vi.fn(), onClose = vi.fn()) => {
+  render(
+    <ToastProvider>
+      <VaultImport onClose={onClose} onSaved={onSaved} />
+      <Dojo3Notifications />
+    </ToastProvider>,
+  );
+  return { onSaved, onClose };
+};
+
+// Paste the notes and read them, the way the owner does.
+const readIt = async (answer: unknown) => {
+  mocked().readImportedFacts.mockResolvedValue(answer as never);
+  fireEvent.change(screen.getByPlaceholderText('Paste what another assistant knew...'), { target: { value: NOTES } });
+  fireEvent.click(screen.getByRole('button', { name: 'Read it' }));
+  await waitFor(() => expect(mocked().readImportedFacts).toHaveBeenCalledWith(NOTES));
+};
+
+afterEach(() => { vi.clearAllMocks(); });
+
+describe('an imported memory is saved only when ticked', () => {
+  it('"Read it" reads the pasted text and shows each fact with its box ticked', async () => {
+    mount();
+    fireEvent.change(screen.getByPlaceholderText('Paste what another assistant knew...'), { target: { value: NOTES } });
+    mocked().readImportedFacts.mockResolvedValue({ ok: true, data: { facts: FACTS } } as never);
+    fireEvent.click(screen.getByRole('button', { name: 'Read it' }));
+
+    await waitFor(() => expect(mocked().readImportedFacts).toHaveBeenCalledWith(NOTES));
+    for (const fact of FACTS) {
+      expect(screen.getByText(fact.content), 'the fact is on the list').toBeTruthy();
+    }
+    for (const fact of FACTS) {
+      expect((screen.getByRole('checkbox', { name: fact.content }) as HTMLInputElement).checked).toBe(true);
+    }
+  });
+
+  it('saves exactly the ticked facts and tells the page they arrived', async () => {
+    const { onSaved } = mount();
+    mocked().saveImportedFacts.mockResolvedValue({ ok: true, data: { saved: 2, skipped: 0 } } as never);
+    await readIt({ ok: true, data: { facts: FACTS } });
+
+    fireEvent.click(screen.getByRole('checkbox', { name: FACTS[1]!.content }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save 2 memories' }));
+
+    await waitFor(() => expect(mocked().saveImportedFacts).toHaveBeenCalledWith([FACTS[0], FACTS[2]]));
+    expect(onSaved).toHaveBeenCalled();
+  });
+
+  it('says so when the text held no facts', async () => {
+    mount();
+    await readIt({ ok: true, data: { facts: [] } });
+
+    expect(screen.getByText('No facts found in that text.')).toBeTruthy();
+    expect(mocked().saveImportedFacts).not.toHaveBeenCalled();
+  });
+
+  it('keeps the pasted text when the read is refused', async () => {
+    const REFUSAL = 'This is too long to read at once. Paste it in parts.';
+    const { onSaved } = mount();
+    mocked().readImportedFacts.mockResolvedValue({ ok: false, error: REFUSAL } as never);
+    fireEvent.change(screen.getByPlaceholderText('Paste what another assistant knew...'), { target: { value: NOTES } });
+    fireEvent.click(screen.getByRole('button', { name: 'Read it' }));
+
+    await screen.findByText(`Error: ${REFUSAL}`);
+    expect((screen.getByPlaceholderText('Paste what another assistant knew...') as HTMLTextAreaElement).value).toBe(NOTES);
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+});
+
+// The page's footer is where the owner starts: the button lives only on the
+// Entries tab and opens the window above.
+describe('the page opens the bring-in window from the Entries tab', () => {
+  beforeEach(() => {
+    mocked().getAgents.mockResolvedValue({ ok: true, data: [] } as never);
+    mocked().getSetting.mockResolvedValue({ ok: false, error: 'x' } as never);
+    mocked().getVaultStats.mockResolvedValue({ ok: false, error: 'x' } as never);
+  });
+
+  it('the Entries tab shows "Bring in memories" and pressing it opens the window', async () => {
+    render(<ToastProvider><Memory /></ToastProvider>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Bring in memories' }));
+    expect(await screen.findByRole('button', { name: 'Read it' })).toBeTruthy();
+  });
+
+  it('the Recently hidden tab does not show the button', async () => {
+    render(<ToastProvider><Memory /></ToastProvider>);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Recently hidden' }));
+    expect(screen.queryByRole('button', { name: 'Bring in memories' })).toBeNull();
+  });
+});

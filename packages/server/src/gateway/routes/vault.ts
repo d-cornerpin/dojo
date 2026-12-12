@@ -3,6 +3,7 @@
 // ════════════════════════════════════════
 
 import { Hono } from 'hono';
+import { z } from 'zod';
 import type { AppEnv } from '../server.js';
 import { createLogger } from '../../logger.js';
 import {
@@ -21,6 +22,8 @@ import {
   bulkDiscardUnprocessedConversations,
 } from '../../vault/store.js';
 import { runDreamingCycle, getDreamingConfig, setDreamingConfig } from '../../vault/maintenance.js';
+import { readImportedFacts, saveImportedFacts } from '../../vault/import.js';
+import { VAULT_ENTRY_TYPES } from '../../vault/tools.js';
 import { routeFailure } from './route-failure.js';
 import { getDb } from '../../db/connection.js';
 import { refuseAgentModel } from '../../agent/main-model-floor.js';
@@ -84,6 +87,31 @@ vaultRouter.post('/entries/:id/restore', (c) => {
 vaultRouter.delete('/entries/:id', (c) => {
   deleteEntry(c.req.param('id'));
   return c.json({ ok: true });
+});
+
+// ── Memories brought in from another assistant ──
+
+function schemaRefusal(error: z.ZodError): { ok: false; error: string } {
+  return { ok: false, error: `Invalid request: ${error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ')}` };
+}
+
+vaultRouter.post('/import/read', async (c) => {
+  const parsed = z.object({ text: z.string().min(1).max(200_000) }).safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json(schemaRefusal(parsed.error), 400);
+  const out = await readImportedFacts(parsed.data.text);
+  if (!out.ok) return c.json({ ok: false, error: out.error }, 400);
+  return c.json({ ok: true, data: { facts: out.facts } });
+});
+
+vaultRouter.post('/import/save', async (c) => {
+  const parsed = z.object({
+    facts: z.array(z.object({
+      type: z.string().refine((t) => VAULT_ENTRY_TYPES.includes(t)),
+      content: z.string().min(1).max(2_000),
+    })).max(200),
+  }).safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json(schemaRefusal(parsed.error), 400);
+  return c.json({ ok: true, data: await saveImportedFacts(parsed.data.facts) });
 });
 
 // ── Conversations ──

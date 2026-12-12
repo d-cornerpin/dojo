@@ -1,5 +1,5 @@
 
-import type { AgentDetail, Briefing, DagResponse, HealthData, LogEntry, Message, Model, PermissionManifest, Project, Provider, SearchResult, SetupStatus, Summary, SummaryDetail, Task } from './types.js';
+import type { AgentDetail, Briefing, DagResponse, HealthData, LogEntry, Message, Model, PermissionManifest, Project, Provider, SearchResult, SetupStatus, SummaryDetail, Task } from './types.js';
 
 export interface ApiSuccess<T> {
   ok: true;
@@ -99,7 +99,6 @@ export type DagApiResponse = DagResponse;
 export type SummaryDetailResponse = SummaryDetail;
 export type SearchResultsResponse = SearchResult[];
 export type BriefingResponse = Briefing;
-export type InjectMemoryResponse = Summary;
 export interface CompactionResponse {
   leafSummariesCreated: number;
 }

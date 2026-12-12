@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
 import { estimateTokens } from '../../memory/budget.js';
-import { createLeafSummary, getSummary, getSummariesByAgent, updateSummaryContent, deleteSummary } from '../../memory/dag.js';
+import { getSummary, getSummariesByAgent, updateSummaryContent, deleteSummary } from '../../memory/dag.js';
 import { checkAndCompact } from '../../memory/compaction.js';
 import { agentTurnWindow } from '../../router/router-window.js';
 import { generateBriefing, updateBriefing } from '../../memory/briefing.js';
@@ -190,36 +190,6 @@ memoryRouter.get('/:agentId/search', async (c) => {
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     logger.error('Memory search failed', { agentId, q, error: msg }, agentId);
-    return c.json({ ok: false, error: msg }, 500);
-  }
-});
-
-// POST /:agentId/inject: inject manual memory
-memoryRouter.post('/:agentId/inject', async (c) => {
-  const agentId = c.req.param('agentId');
-
-  try {
-    const body = await c.req.json<{ content: string }>();
-    if (!body.content || typeof body.content !== 'string') {
-      return c.json({ ok: false, error: 'Missing or invalid content field' }, 400);
-    }
-
-    const now = new Date().toISOString();
-    const tokenCount = estimateTokens(body.content);
-
-    const summary = createLeafSummary(
-      agentId,
-      body.content,
-      tokenCount,
-      [], // no source messages
-      now,
-      now,
-    );
-
-    return c.json({ ok: true, data: summary });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    logger.error('Failed to inject memory', { agentId, error: msg }, agentId);
     return c.json({ ok: false, error: msg }, 500);
   }
 });

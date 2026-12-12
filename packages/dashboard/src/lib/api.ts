@@ -23,7 +23,6 @@ import type {
   SummaryDetailResponse,
   SearchResultsResponse,
   BriefingResponse,
-  InjectMemoryResponse,
   CompactionResponse,
   ProjectsListResponse,
   CreateProjectRequest,
@@ -1158,16 +1157,6 @@ export const searchMemory = async (
   return request<SearchResultsResponse>(`/memory/${agentId}/search?${params.toString()}`);
 };
 
-export const injectMemory = async (
-  agentId: string,
-  content: string,
-): Promise<ApiResponse<InjectMemoryResponse>> => {
-  return request<InjectMemoryResponse>(`/memory/${agentId}/inject`, {
-    method: 'POST',
-    body: JSON.stringify({ content }),
-  });
-};
-
 export const getBriefing = async (
   agentId: string,
 ): Promise<ApiResponse<BriefingResponse | null>> => {   // null = a successful "none yet"
@@ -1889,6 +1878,27 @@ export const deleteVaultEntry = async (id: string): Promise<ApiResponse<void>> =
 
 export const getVaultStats = async (): Promise<ApiResponse<VaultStats>> => {
   return request<VaultStats>('/vault/stats');
+};
+
+// Memories brought in from another assistant. The engine reads the pasted notes
+// into fact lines; the dashboard only shows them and sends back the ticked ones.
+export interface ImportedFact {
+  type: string;
+  content: string;
+}
+
+export const readImportedFacts = async (text: string): Promise<ApiResponse<{ facts: ImportedFact[] }>> => {
+  return request<{ facts: ImportedFact[] }>('/vault/import/read', {
+    method: 'POST',
+    body: JSON.stringify({ text }),
+  });
+};
+
+export const saveImportedFacts = async (facts: ImportedFact[]): Promise<ApiResponse<{ saved: number; skipped: number }>> => {
+  return request<{ saved: number; skipped: number }>('/vault/import/save', {
+    method: 'POST',
+    body: JSON.stringify({ facts }),
+  });
 };
 
 export const bulkDiscardArchives = async (filter: {

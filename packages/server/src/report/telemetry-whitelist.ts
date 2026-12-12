@@ -72,7 +72,7 @@ export const TELEMETRY_WHITELIST: readonly TelemetryField[] = [
     members: ['light', 'standard', 'heavy', 'budget_fallback', 'ollama', 'agent_turn',
       'agent-sdk', 'completion', 'image_generation', 'transcription', 'music_generation',
       'audio_generation', 'video_generation',
-      'ask_title', 'multistep_classify', 'memory_summarize', 'continuity_brief',
+      'ask_title', 'multistep_classify', 'memory_summarize', 'memory_import', 'continuity_brief',
       'vision_caption', 'page_summary', 'speech'] },
   { path: 'call.input_tokens',        kind: 'count',     source: 'cost_records.input_tokens' },
   { path: 'call.output_tokens',       kind: 'count',     source: 'cost_records.output_tokens' },
