@@ -126,7 +126,17 @@ export async function vectorSearch(
   // Best first, two matches equal to two decimals broken toward the newer row.
   scored.sort(bySearchRank);
 
-  return scored.slice(0, limit).map(({ rid: _rid, ...hit }) => hit);
+  // One place per source: the list is best first, so the first hit of a source is its best window, and a long
+  // message stored as several windows takes a single place in the result.
+  const seen = new Set<string>();
+  const deduped = scored.filter((hit) => {
+    const key = `${hit.sourceType}:${hit.sourceId}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  return deduped.slice(0, limit).map(({ rid: _rid, ...hit }) => hit);
 }
 
 // ── Hybrid Search (FTS5 + Vector) ──

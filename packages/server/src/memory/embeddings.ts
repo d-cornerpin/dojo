@@ -60,6 +60,29 @@ function embedResponseError(prefix: string, status: number, body: string): Error
 // (the router) pass a short timeoutMs so a slow embedder degrades to the fallback instead of stalling first token.
 const DEFAULT_EMBED_TIMEOUT_MS = 30000;
 
+// The char cap embeds most summaries whole; a dense input that overflows the model's token context is rescued by
+// the halving retry in generateEmbedding.
+const EMBED_CHAR_CAP = 7000;
+// A long message is embedded as overlapping stretches so its middle and end stay findable by meaning; ten
+// stretches are the most one message gets, the rest is still found by word search.
+const EMBED_WINDOW_OVERLAP = 500;
+const EMBED_MAX_WINDOWS = 10;
+
+/** The stretches of content that get a vector: a long MESSAGE becomes overlapping windows (each next one starts
+ *  EMBED_WINDOW_OVERLAP characters after the one before, at most EMBED_MAX_WINDOWS); every other source, and any
+ *  message at or under the cap, is one window, the whole content. */
+function embeddingWindows(sourceType: EmbeddingSourceType, content: string): string[] {
+  if (sourceType !== 'message' || content.length <= EMBED_CHAR_CAP) return [content];
+  const windows: string[] = [];
+  let start = 0;
+  while (windows.length < EMBED_MAX_WINDOWS) {
+    windows.push(content.slice(start, start + EMBED_CHAR_CAP));
+    if (start + EMBED_CHAR_CAP >= content.length) break;   // this window reached the end; no next one
+    start += EMBED_CHAR_CAP - EMBED_WINDOW_OVERLAP;
+  }
+  return windows;
+}
+
 export async function generateEmbedding(
   text: string,
   // `agentId` is whose stop this answers to: an agent AWAITS this on seven paths (`recall-lane`, `vector-search`,
@@ -69,9 +92,6 @@ export async function generateEmbedding(
   const config = getEmbeddingConfig();
   const timeoutMs = opts?.timeoutMs ?? DEFAULT_EMBED_TIMEOUT_MS;
 
-  // The char cap embeds most summaries whole; a dense input that overflows the model's token context is rescued by
-  // the halving retry below.
-  const EMBED_CHAR_CAP = 7000;
   let truncated = text.length > EMBED_CHAR_CAP ? text.slice(0, EMBED_CHAR_CAP) : text;
 
   const baseUrl = config.baseUrl.replace(/\/+$/, '');
@@ -127,22 +147,36 @@ export async function storeEmbedding(
     const db = getDb();
     if (db.prepare('SELECT 1 FROM embeddings WHERE source_type = ? AND source_id = ? AND embedding_model = ?').get(sourceType, sourceId, model)) return;
 
-    const embedding = await generateEmbedding(content);
-    // A vector another model made for this source is replaced in the same step the new one lands.
+    // Every window's vector is made before any row is written, so a failing window leaves nothing behind.
+    const windows = embeddingWindows(sourceType, content);
+    const vectors: Float32Array[] = [];
+    for (const window of windows) vectors.push(await generateEmbedding(window));
+
+    // A vector another model made for this source is replaced in the same step the new ones land.
     db.prepare('DELETE FROM embeddings WHERE source_type = ? AND source_id = ? AND embedding_model IS NOT ?').run(sourceType, sourceId, model);
 
-    // GUARDED WRITE: the `await` above is the orphan class's whole mechanism; see `embedding-sources.ts`.
-    const written = insertEmbeddingIfSourceAlive(db, {
-      id: uuidv4(), sourceType, sourceId, agentId, preview: content.slice(0, 200),
-      vector: Buffer.from(embedding.buffer), dimensions: embedding.length, model,
-    }, (kind) => logger.warn(UNDECLARED_EMBEDDING_KIND_WARNING, { sourceType: kind, sourceId }, agentId ?? undefined));
-    if (!written) {
+    // GUARDED WRITE, in ONE transaction: the `await` above is the orphan class's whole mechanism; see
+    // `embedding-sources.ts`. All windows of a source land together or not at all.
+    const allWritten = db.transaction((): boolean => {
+      let written = true;
+      for (let i = 0; i < windows.length; i++) {
+        const embedding = vectors[i];
+        if (!insertEmbeddingIfSourceAlive(db, {
+          id: uuidv4(), sourceType, sourceId, agentId, preview: windows[i].slice(0, 200),
+          vector: Buffer.from(embedding.buffer), dimensions: embedding.length, model,
+        }, (kind) => logger.warn(UNDECLARED_EMBEDDING_KIND_WARNING, { sourceType: kind, sourceId }, agentId ?? undefined))) {
+          written = false;
+        }
+      }
+      return written;
+    })();
+    if (!allWritten) {
       logger.debug('Embedding discarded: its source was deleted while it was being computed',
         { sourceType, sourceId }, agentId ?? undefined);
       return;
     }
 
-    logger.debug('Embedding stored', { sourceType, sourceId, dimensions: embedding.length }, agentId ?? undefined);
+    logger.debug('Embedding stored', { sourceType, sourceId, dimensions: vectors[0].length }, agentId ?? undefined);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     // The default embed backend (Ollama) is engine-optional: absent is WARN, said once (see the latch above).
@@ -201,7 +235,8 @@ export function getEmbeddingStatus(): {
   const sumCount = (db.prepare('SELECT COUNT(*) as count FROM summaries').get() as { count: number }).count;
   const total = msgCount + sumCount;
 
-  const embedded = (db.prepare('SELECT COUNT(*) as count FROM embeddings').get() as { count: number }).count;
+  // A long message holds several windows; the census counts SOURCES, not rows.
+  const embedded = (db.prepare("SELECT COUNT(DISTINCT source_type || ':' || source_id) as count FROM embeddings").get() as { count: number }).count;
 
   return {
     total,
