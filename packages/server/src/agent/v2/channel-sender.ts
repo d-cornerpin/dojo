@@ -10,6 +10,7 @@ import { afterCommit } from '../../db/unit.js';
 import { createLogger } from '../../logger.js';
 import { broadcast } from '../../gateway/ws.js';
 import { asTurn, type TurnRoot } from '../turn-context.js';
+import { repliesMidSend } from '../shared-state.js';
 import { announceLiveWork } from '../live-work.js';
 import { resolveRecipientDisplay } from '../../contacts/resolve-recipient.js';
 import { getDefaultSender } from '../../services/imessage-bridge.js';
@@ -34,8 +35,6 @@ const WAITS_MS = [30_000, 120_000, 600_000, 1_800_000];
 const LEASE_MS = 600_000;
 /** A start line goes on its first try within this long of being written, or not at all. */
 const START_LINE_FRESH_MS = 60_000;
-
-const midTry = new Set<string>();
 
 /** A verdict with the kind of refusal the sender found before any send, which the owner and the agent are told. */
 /** `why`: what the agent is told when the reply did not go, when the refusal kind does not say it. */
@@ -101,7 +100,7 @@ export function writeRoutingPill(agentId: string, turnNumber: number | null, lab
 }
 
 export function isMidTry(rowId: string): boolean {
-  return midTry.has(rowId);
+  return repliesMidSend.has(rowId);
 }
 
 export interface WaitingReply { channel: ReplyAddress['channel']; recipient: string | null; createdAt: string }
@@ -142,7 +141,7 @@ export async function deliverDueReplies(now: number): Promise<void> {
       queues.set(key, [...(queues.get(key) ?? []), row]);
     }
     await Promise.all([...queues.values()].map(async (queue) => {
-      if (queue.some((row) => midTry.has(row.id))) return;
+      if (queue.some((row) => repliesMidSend.has(row.id))) return;
       for (const row of queue) {
         const startsAt = now + Date.now() - passStartedAt;
         if (row.next_attempt_at > startsAt || !(await tryOnce(row, startsAt))) return;
@@ -161,7 +160,7 @@ async function tryOnce(row: QueuedRow, now: number): Promise<boolean> {
       WHERE id = ? AND outcome = 'pending' AND next_attempt_at <= ?`,
   ).run(now + LEASE_MS, row.id, now).changes === 1;
   if (!leased) return false;
-  midTry.add(row.id);
+  repliesMidSend.add(row.id);
   try {
     const payload = parsedPayload(row);
     let to: string | null = null;
@@ -186,7 +185,7 @@ async function tryOnce(row: QueuedRow, now: number): Promise<boolean> {
     }
     return await recordVerdict(row, payload?.address ?? null, to, verdict, now);
   } finally {
-    midTry.delete(row.id);
+    repliesMidSend.delete(row.id);
     announceLiveWork(row.agent_id);
   }
 }

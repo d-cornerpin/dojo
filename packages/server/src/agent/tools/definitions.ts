@@ -2700,7 +2700,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'apply_update',
-    description: 'Download and install the latest DOJO platform update FROM THE USER\'S SELECTED CHANNEL (Stable or Preflight, see check_for_update), then restart the server. If the user is on Preflight this installs a pre-release/test build. Runs only in a turn that answers the owner or one the engine started (the engine checks). The DOJO will be briefly unavailable while it restarts (a few seconds under normal supervision), so let the user know it\'s restarting. Only works on production installs, not a dev server. If already up to date it just says so. Prefer calling check_for_update first so you can confirm what\'s changing.',
+    description: 'Download and install the latest DOJO platform update FROM THE USER\'S SELECTED CHANNEL (Stable or Preflight, see check_for_update), then restart the server once no agent is mid-turn (your own turn included, so finish your reply). If the user is on Preflight this installs a pre-release/test build. Runs only in a turn that answers the owner or one the engine started (the engine checks). The DOJO will be briefly unavailable while it restarts (a few seconds under normal supervision), so let the user know it\'s restarting. Only works on production installs, not a dev server. If already up to date it just says so. Prefer calling check_for_update first so you can confirm what\'s changing.',
     effects: [
       { kind: 'net', from: 'fixed:the release archive of the selected channel' },
       { kind: 'proc', from: 'derived:unzip, rsync and npm install over the running install' },

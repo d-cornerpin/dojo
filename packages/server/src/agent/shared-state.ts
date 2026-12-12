@@ -6,6 +6,9 @@ const sharedStateLogger = createLogger('shared-state');
 
 export const activeRuns = new Set<string>();
 
+// Delivery rows whose send is running right now (channel-sender adds and removes them).
+export const repliesMidSend = new Set<string>();
+
 /** A run sets `working` only after it is in activeRuns, so a `working` row with no live run here is stale, whatever its age. */
 export const isStaleWorkingRow = (agentId: string, status: string): boolean => status === 'working' && !activeRuns.has(agentId);
 

@@ -1997,7 +1997,9 @@ export const setUpdateChannel = async (channel: UpdateChannel): Promise<ApiRespo
 };
 
 export interface UpdateEpisode { phase: string; targetVersion: string | null; previousVersion: string | null; failedReason: string | null }
-type VersionInfo = { version: string; episode: UpdateEpisode | null };
+/** What an install is waiting for before it takes effect: who is mid-turn, and since when. */
+export interface UpdateWait { target: string; since: string; waitingFor: string[] }
+type VersionInfo = { version: string; episode: UpdateEpisode | null; waiting?: UpdateWait | null };
 export const getVersion = async (): Promise<ApiResponse<VersionInfo>> => request<VersionInfo>('/update/version');
 
 /**
@@ -2024,11 +2026,14 @@ export const getDbBackupStatus = async (): Promise<ApiResponse<{ backup: Migrati
   return request<{ backup: MigrationBackupOutcome | null }>('/update/db-backup');
 };
 
-export const applyUpdate = async (): Promise<ApiResponse<{ message: string; previousVersion: string; newVersion: string; backupDir: string }>> => {
-  return request<{ message: string; previousVersion: string; newVersion: string; backupDir: string }>('/update/apply', {
+export const applyUpdate = async (): Promise<ApiResponse<{ message: string; previousVersion: string; newVersion: string; backupDir: string; waiting?: string[] }>> => {
+  return request<{ message: string; previousVersion: string; newVersion: string; backupDir: string; waiting?: string[] }>('/update/apply', {
     method: 'POST',
   });
 };
+
+/** Ends the wait before an update installs, the owner's way out of it. */
+export const updateNow = async () => request<{ started: boolean }>('/update/now', { method: 'POST' });
 
 export interface ReleaseInfo {
   version: string;

@@ -15,6 +15,8 @@ export const UpdateTab = () => {
   const [updating, setUpdating] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<api.UpdateCheckResult | null>(null);
   const [updateResult, setUpdateResult] = useState<string | null>(null);
+  // True when the last apply answer said the install is waiting for a quiet moment.
+  const [applyWaits, setApplyWaits] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [channel, setChannel] = useState<api.UpdateChannel>('stable');
   const [switchingChannel, setSwitchingChannel] = useState(false);
@@ -70,12 +72,13 @@ export const UpdateTab = () => {
   };
 
   const handleUpdate = async () => {
-    if (!confirm('This will download the latest version, update the platform, and restart the server. Continue?')) return;
+    if (!confirm('This downloads the latest version and restarts Dojo as soon as no agent is in the middle of something. Continue?')) return;
     setUpdating(true);
     setError(null);
     setUpdateResult(null);
     const result = await api.applyUpdate();
     if (result.ok) {
+      setApplyWaits(!!result.data.waiting);
       setUpdateResult(result.data.message);
       const failure = await restart.follow(result.data.newVersion ?? null, result.data.previousVersion ?? updateInfo?.currentVersion ?? null);
       if (failure) { setError(failure); setUpdateResult(null); setUpdating(false); }
@@ -201,6 +204,16 @@ export const UpdateTab = () => {
                 : undefined}
             >
               {updating ? 'Updating...' : 'Update Now'}
+            </button>
+          )}
+
+          {applyWaits && (
+            <button
+              type="button"
+              onClick={() => api.updateNow()}
+              className="btn btn--sm"
+            >
+              Update now
             </button>
           )}
         </div>

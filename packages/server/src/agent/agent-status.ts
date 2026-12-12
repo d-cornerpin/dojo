@@ -8,6 +8,7 @@ import { turnContext } from './turn-context.js';
 import { markTurnsTerminated } from './v2/turn-record.js';
 import type { AgentStatus } from '@dojo/shared';
 import { agentStatusMoved } from './agent-owner-cards.js';
+import { activeRuns, repliesMidSend } from './shared-state.js';
 
 const logger = createLogger('agent-status');
 
@@ -40,6 +41,25 @@ export function writeAgentStatus(
   // An agent back at idle may be owed what waited while it was paused or in error: the one clock looks.
   if (status === 'idle') void import('./v2/owed.js').then((m) => m.armOwedClock());
   if (status === 'terminated') void import('./a2a-transport.js').then((m) => m.judgeKeptRequests(agentId));   // its kept requests are judged now
+}
+
+// THE ONE ANSWER to "is anything running now": the names of the agents with a live run or a `working` row,
+// each name once and sorted; the words `a reply being sent` come last when a send is in flight. Never throws.
+export function busyWith(): string[] {
+  const runningIds = [...activeRuns];
+  const rowNames = new Map<string, string>();
+  try {
+    const rows = (runningIds.length > 0
+      ? getDb().prepare(`SELECT id, name FROM agents WHERE status = 'working' OR id IN (${runningIds.map(() => '?').join(',')})`).all(...runningIds)
+      : getDb().prepare("SELECT id, name FROM agents WHERE status = 'working'").all()) as Array<{ id: string; name: string }>;
+    for (const row of rows) rowNames.set(row.id, row.name);
+  } catch { /* a failed read counts only what it could read */ }
+  // An in-process run with no row is still running: it is named by its id.
+  const names = new Set(rowNames.values());
+  for (const id of runningIds) if (!rowNames.has(id)) names.add(id);
+  const list = [...names].sort();
+  if (repliesMidSend.size > 0) list.push('a reply being sent');
+  return list;
 }
 
 // Diagnostic-only write; a caller holding both facts passes { lastError } to the status writers instead.

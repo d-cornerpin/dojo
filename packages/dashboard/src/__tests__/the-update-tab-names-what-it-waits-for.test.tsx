@@ -1,0 +1,73 @@
+// An update downloads and checks at once but installs when no agent is mid-turn. The apply answer
+// can name what the install is waiting for; the tab then offers a button that ends the wait.
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, act } from '@testing-library/react';
+import type { ReactElement } from 'react';
+
+vi.mock('../lib/api', async () => {
+  const actual = await vi.importActual<Record<string, unknown>>('../lib/api');
+  const stub: Record<string, unknown> = {};
+  for (const key of Object.keys(actual)) {
+    stub[key] = typeof actual[key] === 'function' ? vi.fn(async () => ({ ok: false, error: 'not in this test' })) : actual[key];
+  }
+  return stub;
+});
+vi.mock('../components/DataBackupNotice', () => ({ DataBackupNotice: () => null }));
+vi.mock('../components/DiskSpaceNotice', () => ({ DiskSpaceNotice: () => null }));
+
+import * as api from '../lib/api';
+import { waitForRestart } from '../lib/wait-for-restart';
+import { UpdateTab } from '../components/settings/UpdateTab';
+
+const mocked = () => vi.mocked(api);
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal('confirm', () => true);
+  mocked().checkForUpdates.mockResolvedValue({ ok: true, data: { currentVersion: '3.3.3', latestVersion: '3.4.0', updateAvailable: true, channel: 'stable' } } as never);
+  mocked().getUpdateChannel.mockResolvedValue({ ok: true, data: { channel: 'stable' } } as never);
+  mocked().getDbBackupStatus.mockResolvedValue({ ok: true, data: { backup: null } } as never);
+  mocked().listReleases.mockResolvedValue({ ok: true, data: { currentVersion: '3.3.3', releases: [] } } as never);
+});
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+// Press the update button and let the apply answer land.
+const pressUpdate = async () => {
+  render(<UpdateTab /> as ReactElement);
+  await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+  fireEvent.click(screen.getByText('Update Now'));
+  await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+};
+
+describe('Settings > Update waiting for a quiet moment', () => {
+  it('names what it is waiting for and offers a way to end the wait', async () => {
+    mocked().applyUpdate.mockResolvedValue({ ok: true, data: { message: '3.4.0 is downloaded and checked. It installs as soon as Main finishes what it is doing.', newVersion: '3.4.0', previousVersion: '3.3.3', waiting: ['Main'] } } as never);
+    await pressUpdate();
+    expect(screen.getByText(/Main/)).toBeTruthy();
+    expect(screen.getByText('Update now')).toBeTruthy();
+  });
+
+  it('the wait-ending button calls the server', async () => {
+    mocked().applyUpdate.mockResolvedValue({ ok: true, data: { message: '3.4.0 is downloaded and checked. It installs as soon as Main finishes what it is doing.', newVersion: '3.4.0', previousVersion: '3.3.3', waiting: ['Main'] } } as never);
+    await pressUpdate();
+    fireEvent.click(screen.getByText('Update now'));
+    expect(mocked().updateNow).toHaveBeenCalledTimes(1);
+  });
+
+  it('an apply that installs at once offers no wait-ending button', async () => {
+    mocked().applyUpdate.mockResolvedValue({ ok: true, data: { message: 'Updated to 3.4.0.', newVersion: '3.4.0', previousVersion: '3.3.3' } } as never);
+    await pressUpdate();
+    expect(screen.queryByText('Update now')).toBeNull();
+  });
+
+  it('the reload wait names who the install is waiting for', async () => {
+    mocked().getVersion.mockResolvedValue({ ok: true, data: { version: '3.3.3', waiting: { target: '3.4.0', since: '2026-12-11T12:00:00.000Z', waitingFor: ['Main', 'Helper'] } } } as never);
+    const ac = new AbortController();
+    const statuses: string[] = [];
+    const p = waitForRestart({ expectedVersion: '3.4.0', previousVersion: '3.3.3', signal: ac.signal, onStatus: (s) => statuses.push(s), intervalMs: 1000 });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(statuses).toContain('Waiting for Main and Helper to finish before restarting.');
+    ac.abort();
+    await p;
+  });
+});

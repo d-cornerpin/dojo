@@ -15,6 +15,7 @@ import { migrationAheadOfBuild } from '../../db/migrations.js';
 import { markBootingNew, readMarker } from '../../update-state.js';
 import { rollbackTargetPaths } from '../../update/rollback-target.js';
 import { installPlatformTree, newInstallWorkDir, runNpmInstall, acquireSwapLock } from '../../update/install-tree.js';
+import { updateWaiting, updateNow, waitForQuietMoment, waitingWords } from '../../update/quiet-moment.js';
 import { episodeSummary } from '../../update-episode.js';
 // The updater's long subprocesses are bounded by silence, not a flat total. The bound takes an
 // already-spawned child, so this route keeps its own spawn (the toolbox's capability facade would refuse
@@ -588,6 +589,8 @@ export interface ApplyUpdateResult {
   newVersion?: string;
   backupDir?: string;
   status?: number;
+  /** Who is busy while this update waits for a quiet moment; absent when it installed at once. */
+  waiting?: string[];
 }
 
 /**
@@ -599,6 +602,8 @@ async function downloadAndInstall(o: {
   zipUrl: string; manifestUrl: string | undefined; targetVersion: string; currentVersion: string;
   /** The release asset's own size, for re-measuring the volume after a write failure. */
   artifactBytes: number;
+  /** Runs once the download is checked and unpacked, just before the swap. Absent: the swap is immediate. */
+  beforeInstall?: () => Promise<void>;
 }): Promise<{ ok: true; backupDir: string | null } | { ok: false; message: string; status: number }> {
   const kept = `Nothing was changed: Dojo is still running ${o.currentVersion}.`;
   // Disk-space pre-flight before a single byte (the artifact's size is a fact; going back installs no models):
@@ -646,6 +651,7 @@ async function downloadAndInstall(o: {
     if (fs.existsSync(steps) && migrationAheadOfBuild(getDb(), fs.readdirSync(steps))) {
       return { ok: false, message: `${o.targetVersion} cannot read your data: the last change made to it is one ${o.targetVersion} does not have. Choose Roll Back in the menu bar, which puts your data from before the update back too. ${kept}`, status: 409 };
     }
+    await o.beforeInstall?.();
     const r = await installPlatformTree({
       dojoDir: DOJO_DIR, stagedDir: staged, targetVersion: o.targetVersion, previousVersion: o.currentVersion,
       runInstall: (cwd) => runNpmInstall(cwd),
@@ -734,6 +740,12 @@ export async function applyUpdate(channel?: UpdateChannel): Promise<ApplyUpdateR
     return { ok: false, message: 'Updates are only supported for production installs (~/.dojo/platform). For development, use git pull.', status: 400 };
   }
 
+  // A press while one update is waiting for a quiet moment starts nothing: the waiting one carries on.
+  const w = updateWaiting();
+  if (w) {
+    return { ok: true, message: waitingWords(w.target, w.waitingFor), waiting: w.waitingFor, newVersion: w.target, previousVersion: currentVersion };
+  }
+
   try {
     let release: GhRelease | null;
     try {
@@ -763,20 +775,34 @@ export async function applyUpdate(channel?: UpdateChannel): Promise<ApplyUpdateR
     }
 
     logger.info('Starting update', { channel: ch, from: currentVersion, to: latestVersion, url: zipAsset.browser_download_url });
-    const installed = await downloadAndInstall({
+    // The download and check run at once; the swap holds for a quiet moment. `started` settling means an
+    // agent is mid-turn: the answer says so, and the install continues on its own once they go quiet.
+    let resolveStarted!: (busy: string[]) => void;
+    const started = new Promise<string[]>((resolve) => { resolveStarted = resolve; });
+    const run = downloadAndInstall({
       zipUrl: zipAsset.browser_download_url,
       manifestUrl: release.assets.find(a => a.name === ARTIFACT_MANIFEST_ASSET)?.browser_download_url,
       targetVersion: latestVersion, currentVersion, artifactBytes: zipAsset.size ?? 0,
+      beforeInstall: () => waitForQuietMoment(latestVersion, resolveStarted),
+    }).then(async (installed): Promise<ApplyUpdateResult> => {
+      if (!installed.ok) return { ok: false, message: installed.message, status: installed.status };
+      await finishAndRestart('update', currentVersion, latestVersion);
+      return {
+        ok: true,
+        message: `Updated from ${currentVersion} to ${latestVersion}. Server is restarting...`,
+        previousVersion: currentVersion,
+        newVersion: latestVersion,
+        backupDir: installed.backupDir ?? undefined,
+      };
     });
-    if (!installed.ok) return { ok: false, message: installed.message, status: installed.status };
-    await finishAndRestart('update', currentVersion, latestVersion);
-    return {
-      ok: true,
-      message: `Updated from ${currentVersion} to ${latestVersion}. Server is restarting...`,
-      previousVersion: currentVersion,
-      newVersion: latestVersion,
-      backupDir: installed.backupDir ?? undefined,
-    };
+    const winner = await Promise.race([run, started]);
+    if (Array.isArray(winner)) {
+      // Whatever the install does after the wait is only a log line now: the answer above is already given.
+      run.then((r) => { if (!r.ok) logger.error('Update failed after waiting for a quiet moment', { message: r.message }); })
+        .catch((err: unknown) => logger.error('Update failed after waiting for a quiet moment', { error: childFailureText(err) }));
+      return { ok: true, message: waitingWords(latestVersion, winner), waiting: winner, newVersion: latestVersion, previousVersion: currentVersion };
+    }
+    return winner;
   } catch (err) {
     const msg = childFailureText(err);
     logger.error('Update failed', { error: msg });
@@ -815,7 +841,7 @@ updateRouter.post('/channel', async (c) => {
 });
 
 
-updateRouter.get('/version', (c) => c.json({ ok: true, data: { version: getCurrentVersion(), episode: episodeSummary() } }));
+updateRouter.get('/version', (c) => c.json({ ok: true, data: { version: getCurrentVersion(), episode: episodeSummary(), waiting: updateWaiting() } }));
 
 // The DATA backup: did the last update leave a way back? Unlike `/backups` (copies of the APP, which restore
 // old code and leave the database alone), the pre-migration snapshot is what undoes the migrations' changes
@@ -949,6 +975,9 @@ updateRouter.post('/apply', async (c) => {
   const { ok: _ok, message, status: _status, ...rest } = result;
   return c.json({ ok: true, data: { message, ...rest } });
 });
+
+// The owner's "Update now": installs a waiting update at once, without waiting for a quiet moment.
+updateRouter.post('/now', (c) => c.json({ ok: true, data: { started: updateNow() } }));
 
 // Backups: auto-prune runs after every update/rollback (keeps the last 2); this pair lets the user inspect
 // and free space on demand. The listing is mtime and name only, so it returns in ms even with hundreds on

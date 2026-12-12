@@ -11,7 +11,7 @@
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
-import { activeRuns } from '../agent/shared-state.js';
+import { busyWith } from '../agent/agent-status.js';
 
 const logger = createLogger('vault-disk-reclaim');
 
@@ -26,19 +26,6 @@ export interface DiskReclaimResult {
   vacuumSkippedReason: string | null;
   fileBytesBefore: number;
   fileBytesAfter: number;
-}
-
-/** True when no in-process agent turn is running and no agent row claims to be mid-turn (safe for a VACUUM). */
-export function isPlatformIdleForVacuum(): { idle: boolean; reason: string | null } {
-  if (activeRuns.size > 0) {
-    return { idle: false, reason: `${activeRuns.size} in-process agent run(s) active` };
-  }
-  const db = getDb();
-  const working = (db.prepare("SELECT COUNT(*) AS c FROM agents WHERE status = 'working'").get() as { c: number }).c;
-  if (working > 0) {
-    return { idle: false, reason: `${working} agent(s) in status 'working'` };
-  }
-  return { idle: true, reason: null };
 }
 
 /** Nightly entry point: deletes redundant processed archives, then VACUUMs when worthwhile and safe. Synchronous. */
@@ -162,11 +149,11 @@ export function reclaimVaultArchiveSpace(): DiskReclaimResult {
       return result;
     }
 
-    const idleCheck = isPlatformIdleForVacuum();
-    if (!idleCheck.idle) {
-      result.vacuumSkippedReason = `platform busy: ${idleCheck.reason}`;
+    const busy = busyWith();
+    if (busy.length > 0) {
+      result.vacuumSkippedReason = `busy: ${busy.join(', ')}`;
       logger.warn('Vault disk reclaim: VACUUM needed but skipped (platform busy), retrying next night', {
-        reason: idleCheck.reason, freelist, pageCount,
+        busy, freelist, pageCount,
       });
       return result;
     }

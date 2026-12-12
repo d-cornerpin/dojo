@@ -79,9 +79,15 @@ export async function waitForRestart(o: WaitForRestartOptions): Promise<RestartO
         return { state: 'failed', message: `The install was cut off before it changed anything. Dojo is still running ${running}.` };
       }
     }
+    // While the server answers, it can name who it is waiting for before restarting.
+    const names = r.data.waiting
+      ? new Intl.ListFormat('en', { type: 'conjunction' }).format(r.data.waiting.waitingFor)
+      : null;
     say(sawDown
       ? `The server is back but still on ${running || 'the old version'}; waiting for ${expected || 'the new version'} to finish starting...${waited()}`
-      : `Waiting for the server to restart...${waited()}`);
+      : names
+        ? `Waiting for ${names} to finish before restarting.${waited()}`
+        : `Waiting for the server to restart...${waited()}`);
   }
   return { state: 'cancelled' };
 }
