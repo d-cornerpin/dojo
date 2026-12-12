@@ -16,7 +16,7 @@ export const FIXED_TOOLS = ['file_read', 'load_tool_docs', 'web_fetch'].map((nam
 
 /** What the next HTTP request is answered with. */
 export type StubReply = { text: string } | { toolCall: { name: string; args: string } } | { toolCalls: Array<{ name: string; args: string }> }
-  | { status: number; message?: string };
+  | { status: number; message?: string } | { cut: string };
 
 export const wire = {
   http: [] as Array<{ url: string; body: string }>,
@@ -35,6 +35,12 @@ function answer(res: http.ServerResponse, url: string, reply: StubReply): void {
   if ('status' in reply) {
     res.writeHead(reply.status, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ error: { message: reply.message ?? 'tool_choice is not supported', type: 'invalid_request_error' } }));
+    return;
+  }
+  if ('cut' in reply) {   // one piece of the answer, then the connection drops: no finish, no [DONE], no `done: true`
+    const ndjson = url.startsWith('/api/chat');
+    res.writeHead(200, { 'content-type': ndjson ? 'application/x-ndjson' : 'text/event-stream' });
+    res.write(ndjson ? `${JSON.stringify({ message: { role: 'assistant', content: reply.cut } })}\n` : chunk({ content: reply.cut }), () => res.destroy());
     return;
   }
   if (url.startsWith('/api/chat')) {
@@ -85,6 +91,10 @@ export function fakeAnthropicModule(): Record<string, unknown> {
     on(ev: string, fn: (x: unknown) => void): FakeStream { (this.handlers[ev] ??= []).push(fn); return this; }
     async finalMessage(): Promise<unknown> {
       if ('status' in this.reply) throw new APIError(this.reply.status);
+      if ('cut' in this.reply) {
+        for (const fn of this.handlers.text ?? []) fn(this.reply.cut);
+        throw Object.assign(new TypeError('terminated'), { cause: Object.assign(new Error('other side closed'), { code: 'UND_ERR_SOCKET' }) });
+      }
       if ('text' in this.reply) for (const fn of this.handlers.text ?? []) fn(this.reply.text);
       else if ('toolCall' in this.reply) {
         const block = { type: 'tool_use', id: 'toolu_r', name: this.reply.toolCall.name, input: JSON.parse(this.reply.toolCall.args) };
@@ -181,9 +191,9 @@ export function useProviderWire(hooks: Pick<typeof import('vitest'), 'beforeAll'
   hooks.afterEach(() => { db.current?.close(); db.current = null; });
 }
 
-/** One call on a form's agent and model, over the shared history. */
-export const callOn = async (form: ProviderForm, forceReply: boolean) => (await import('../../model.js')).callModel({
-  agentId: `a-${form}`, modelId: `m-${form}`, messages: structuredClone(HISTORY), systemPrompt: 'You are a helpful agent.', forceReply,
+/** One call on a form's agent and model, over the shared history or the one given. */
+export const callOn = async (form: ProviderForm, forceReply: boolean, messages: typeof HISTORY = HISTORY, systemPrompt = 'You are a helpful agent.') => (await import('../../model.js')).callModel({
+  agentId: `a-${form}`, modelId: `m-${form}`, messages: structuredClone(messages), systemPrompt, forceReply,
 });
 
 /** The JSON body of the i-th HTTP request. */
