@@ -100,7 +100,7 @@ const plainAddress = (a: MailAddress): string => a.address.replace(/[^\w.+%@'-]/
  *  mail is only possibly meant for the agent; the owner's provider-confirmed words go unfenced. */
 export function mailNoticeContent(m: { provider: 'GMAIL' | 'OUTLOOK'; accountSuffix: string; account: string; ownerName: string; kind: 'agent' | 'user'; fromAddr: string; from: string; subject: string; date: string; snippet: string; messageId: string; directToAgent: boolean; toolHint: string; addressing?: Pick<MailAddressingFacts, 'to' | 'cc' | 'placement'>; ownerEmail?: OwnerEmailNotice; ownerReach?: string }): string {
   const owner = m.ownerName;
-  const head = `[SOURCE: ${m.provider} NOTIFICATION — ${m.account} (${m.accountSuffix})]\n\n`;
+  const head = `[SOURCE: ${m.provider} NOTIFICATION: ${m.account} (${m.accountSuffix})]\n\n`;
   const a = m.kind === 'agent' ? m.addressing : undefined;
   const where = !a ? '' : a.placement === 'to' ? 'Your address is on the To line. ' : a.placement === 'cc' ? 'Your address is on the Cc line, so you were copied. ' : 'Your address is on neither the To nor the Cc line (a blind copy or a list). ';
   // Mail from the owner's own address goes back to that address, so only another sender's mail names how to reach the owner.

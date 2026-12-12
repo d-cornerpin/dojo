@@ -1,4 +1,5 @@
 // Parses an engine MAILBOX EVENT notice into the card's display fields; the agent still sees everything.
+import { inboundMetaText } from './inbound-sender-name';
 
 export interface MailboxEvent {
   account: string | null;
@@ -7,7 +8,7 @@ export interface MailboxEvent {
   body: string | null;
 }
 
-export function parseMailboxEvent(content: string): MailboxEvent | null {
+export function parseMailboxEvent(content: string, inboundMeta?: string | null): MailboxEvent | null {
   if (!content.includes('[MAILBOX EVENT]') && !content.includes('[EMAIL FROM A KNOWN CONTACT]') && !content.includes('[DIRECT MESSAGE]') && !content.includes('[EMAIL TO YOUR MAILBOX]')) return null;
 
   const subject = content.match(/^Subject:[ \t]*(.*)$/m)?.[1]?.trim() ?? null;
@@ -15,8 +16,8 @@ export function parseMailboxEvent(content: string): MailboxEvent | null {
   if (subject === null) return null;
 
   const account =
+    inboundMetaText(inboundMeta, 'emailAccount') ??
     content.match(/\[MAILBOX EVENT\][^\n]*?'s[ \t]+(\S+)[ \t]+inbox/i)?.[1] ??
-    content.match(/\[SOURCE:[^\]]*?NOTIFICATION[^\]]*?—[ \t]*([^\s()\]]+)/i)?.[1] ??
     null;
 
   const from = content.match(/^From:[ \t]*(.*)$/m)?.[1]?.trim() ?? null;

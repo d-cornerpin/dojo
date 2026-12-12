@@ -156,7 +156,7 @@ const UserBubble = ({ msg, wordyMode = false }: { msg: ChatMessage; wordyMode?: 
 
   // Engine inbox-watcher notifications become a clean email card in non-wordy mode: raw
   // framing hidden, the account header replaces the generic "via email" badge.
-  const mailbox = !wordyMode ? parseMailboxEvent(withoutFence(msg.content)) : null;
+  const mailbox = !wordyMode ? parseMailboxEvent(withoutFence(msg.content), msg.inboundMeta) : null;
 
   return (
     <div className="flex flex-col items-end">

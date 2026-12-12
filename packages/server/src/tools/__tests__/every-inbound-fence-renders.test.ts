@@ -119,7 +119,7 @@ describe('K33 — every inbound producer hands the model fenced bytes', () => {
       fromAddr: 's@example.test', from: `${NAME} <s@example.test>`, subject: 'Hi', date: 'today', snippet: ESCAPE, messageId: 'm1', directToAgent: direct, toolHint: 'gmail_read' });
     for (const provider of ['GMAIL', 'OUTLOOK'] as const) {
       const direct = notice(true, provider);
-      expect(direct.startsWith(`[SOURCE: ${provider} NOTIFICATION — inbox@example.test (agent)]\n\n[EMAIL FROM A KNOWN CONTACT] s@example.test is a known contact on this channel`), direct).toBe(true);
+      expect(direct.startsWith(`[SOURCE: ${provider} NOTIFICATION: inbox@example.test (agent)]\n\n[EMAIL FROM A KNOWN CONTACT] s@example.test is a known contact on this channel`), direct).toBe(true);
       fencedOnce(direct, 'email', 'a new email in inbox@example.test', false);
       for (const o of [direct, notice(false, provider)]) {
         expect(outsideFences(o), 'the sender\'s display name outside the fence').not.toContain(NAME);
