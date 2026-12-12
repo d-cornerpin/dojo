@@ -25,6 +25,8 @@ import { moveToFolder } from './outlook-conversation.js';
 import { homeDir } from '../home.js';
 import { canonicalizeAgentPath } from '../agent/path-resolve.js';
 import { CALENDAR_NOTHING_TO_CHANGE } from '../agent/tools/nothing-to-change.js';
+import { sendsAs } from '../agent/tools/sends-as.js';
+export { hasAttendees as invitesGuests } from '../agent/tools/sends-as.js';   // still read from here by the refusal gates
 
 // ── Tool Definitions ──
 
@@ -949,19 +951,6 @@ async function refetchOutlookSentId(params: {
   return null;
 }
 
-/** A create with guests: Graph emails each of them an invitation (it has no notify switch). */
-export const invitesGuests = (args: Record<string, unknown>): boolean => Array.isArray(args.attendees) && args.attendees.length > 0;
-
-/** What a call sends to people from its account, or null when it sends nothing. */
-function sendsAs(canonicalName: string, args: Record<string, unknown>): string | null {
-  if (canonicalName === 'outlook_send' || canonicalName === 'outlook_reply' || canonicalName === 'outlook_forward') return 'email';
-  if (canonicalName === 'calendar_respond_invite_ms') return 'meeting reply';
-  if (canonicalName === 'calendar_create_ms' && invitesGuests(args)) return 'invitation to the guests';
-  if (canonicalName === 'onedrive_share' && args.type === 'invite' && typeof args.email === 'string' && args.email) return 'file invitation';
-  if (canonicalName === 'teams_send_message' || canonicalName === 'teams_send_channel_message') return 'Teams post';
-  return null;
-}
-
 export async function executeMicrosoftWriteTool(
   name: string,
   args: Record<string, unknown>,
@@ -1211,7 +1200,7 @@ export async function executeMicrosoftWriteTool(
 
       const data = result.data as { id?: string; webLink?: string };
       // The invitation Graph emails is a send: recorded with who was invited and whether the event id came back.
-      if (invitesGuests(args)) writeToolReceipt({ agentId, tool: 'calendar_create_ms', tier: 1, verified: !!data?.id, basis: data?.id ? 'provider-id' : 'http-status', providerId: data?.id, recipient: (args.attendees as string[]).join(', '), detail: { invited: true } });
+      if (sendsAs('calendar_create_ms', args) !== null) writeToolReceipt({ agentId, tool: 'calendar_create_ms', tier: 1, verified: !!data?.id, basis: data?.id ? 'provider-id' : 'http-status', providerId: data?.id, recipient: (args.attendees as string[]).join(', '), detail: { invited: true } });
       return `Calendar event "${resolvedTitle}" created${data?.id ? ` (ID: ${data.id})` : ''}${data?.webLink ? `\nLink: ${data.webLink}` : ''}`;
     }
 

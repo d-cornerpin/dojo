@@ -33,6 +33,7 @@ import { homeDir } from '../home.js';
 import {
   type SafeSender, parseSafeSenders, findSafeSenderByAddress, ownerIMessageRecord, recipientKind,
 } from './safe-senders.js';
+import type { UploadedFile } from '../gateway/upload-store.js';
 
 // Attachments: each file joined to a chat.db message is copied into `~/.dojo/uploads/<agentId>/` (HEIC to JPEG)
 // as an `UploadedFile[]` in the shape the /upload route writes, so `injectAttachmentBlocks` reads it. Files that
@@ -43,16 +44,6 @@ interface IMessageAttachmentRow {
   filename: string | null;
   mime_type: string | null;
   transfer_name: string | null;
-}
-
-// Mirror of upload.ts UploadedFile: same shape, so attachment injection reads both without branching.
-interface UploadedFile {
-  fileId: string;
-  filename: string;
-  mimeType: string;
-  size: number;
-  path: string;
-  category: 'image' | 'pdf' | 'text' | 'office' | 'audio' | 'video' | 'unknown';
 }
 
 const DOJO_UPLOAD_DIR = path.join(homeDir(), '.dojo', 'uploads');

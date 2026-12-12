@@ -26,6 +26,8 @@ import { homeDir } from '../home.js';
 import { canonicalizeAgentPath } from '../agent/path-resolve.js';
 import { CALENDAR_NOTHING_TO_CHANGE } from '../agent/tools/nothing-to-change.js';
 import { GMAIL_BASE } from './gmail-search.js';
+import { invitesGuests, sendsAs } from '../agent/tools/sends-as.js';
+export { invitesGuests };   // still read from here by the refusal gates
 
 const CALENDAR_BASE = 'https://www.googleapis.com/calendar/v3';
 const DRIVE_BASE = 'https://www.googleapis.com/drive/v3';
@@ -1142,18 +1144,6 @@ async function shareCreatedFileWithOwner(
   const share = await shareDriveFileWithEmail(fileId, ownerEmail, 'reader', agentId, agentName, slot);
   if (share.ok) return " Shared with the owner's account.";
   return ` (Could not auto-share with the owner's account: ${share.error ?? 'unknown error'}. Send them the link above.)`;
-}
-
-/** A create with guests emails them an invitation unless the agent passed notify_guests: false. */
-export const invitesGuests = (args: Record<string, unknown>): boolean =>
-  Array.isArray(args.attendees) && args.attendees.length > 0 && args.notify_guests !== false;
-
-/** What a call sends to people from its account, or null when it sends nothing. */
-function sendsAs(canonicalName: string, args: Record<string, unknown>): string | null {
-  if (canonicalName === 'gmail_send' || canonicalName === 'gmail_reply' || canonicalName === 'gmail_forward') return 'email';
-  if (canonicalName === 'calendar_respond_invite') return 'meeting reply';
-  if (canonicalName === 'calendar_create' && invitesGuests(args)) return 'invitation to the guests';
-  return null;
 }
 
 export async function executeGoogleWriteTool(

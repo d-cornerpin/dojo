@@ -57,6 +57,7 @@ import { deliveryLabel } from './v2/turn-address.js';
 import type { ReplyDestination } from './v2/reply-destination.js';
 import { homeDir } from '../home.js';
 import { servedRequestThreadFrom } from './a2a-own-turn.js';
+import type { UploadedFile } from '../gateway/upload-store.js';
 
 
 // Only FYI and STATUS are ambient no-wake. COMPLETE and FAIL must wake: the assigner has a next
@@ -522,14 +523,6 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
   }
 
   // Attachments are processed BEFORE the broadcast, so it goes out with them (one consistent pass).
-  interface UploadedFile {
-    fileId: string;
-    filename: string;
-    mimeType: string;
-    size: number;
-    path: string;
-    category: 'unknown' | 'text' | 'image' | 'pdf' | 'office' | 'audio' | 'video';
-  }
   let attachmentsList: UploadedFile[] = [];
   if (envelope.attachPaths && envelope.attachPaths.length > 0) {
     try {
