@@ -7,6 +7,8 @@ import { noteProviderFailure } from '../providers/billing-breaker.js';
 import { holdModelAfterFailure } from '../router/rate-limits.js';
 import type { ProviderErrorFacts } from './provider-error.js';
 import { callerStopped, stopReason } from './caller-stop.js';
+import { recordCost } from '../costs/tracker.js';
+import { CHARS_PER_TOKEN } from '../memory/budget.js';
 
 const logger = createLogger('model');
 const summarizeLog = createLogger('memory-summarize');   // the same tag the summary call's own lines carry
@@ -26,6 +28,18 @@ export function settleFailedCall(
   recordProviderError(o.providerId);
   noteProviderFailure(o.providerId, message, o.agentId, o.facts);   // permanent refusals open the breaker; passing ones are ignored
   logger[o.bestEffort ? 'warn' : 'error'](`${what} failed: ${message}`, { ...detail, bestEffort: o.bestEffort ?? false }, o.agentId);
+}
+
+/** What a call the provider accepted and then lost cost: priced by the one `recordCost`, with no latency (a stall is
+ *  no measure of a call's length) and no estimate beside it (calibration never reads a cut row). */
+export function recordCutCallCost(p: { agentId: string; modelId: string; providerId: string; purpose?: string; routerTier?: string;
+  inputTokens: number; inputIsEstimate: boolean; cacheReadTokens?: number; cacheCreationTokens?: number; outputChars: number }): void {
+  try {
+    recordCost({ agentId: p.agentId, modelId: p.modelId, providerId: p.providerId, inputTokens: p.inputTokens,
+      outputTokens: Math.ceil(p.outputChars / CHARS_PER_TOKEN), requestType: p.routerTier ?? p.purpose ?? 'completion',
+      callPurpose: p.purpose, cacheReadTokens: p.cacheReadTokens, cacheCreationTokens: p.cacheCreationTokens,
+      inputTokensEstimated: p.inputIsEstimate });
+  } catch { /* a cost row never turns one failure into another */ }
 }
 
 /** Logs a failed summary call; a caller-stopped one is the caller's decision, not the writer's failure. The breaker hears of the failure in `settleFailedCall`, once. */

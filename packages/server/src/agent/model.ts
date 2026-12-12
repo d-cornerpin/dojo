@@ -30,7 +30,7 @@ import { checkBudget, WALL_ESTIMATE_USD } from '../costs/budget.js';
 import { updateRateLimits, holdModelAfterFailure } from '../router/rate-limits.js';
 import { routerWindowTokens } from '../router/router-window.js';
 import { recordProviderSuccess, recordProviderError } from '../gateway/routes/services.js';
-import { settleFailedCall } from './failed-call.js';
+import { settleFailedCall, recordCutCallCost } from './failed-call.js';
 import { broadcast } from '../gateway/ws.js';
 // The abort registry's two doors. shared-state.ts imports nothing but the logger: leaf edge, no cycle.
 import { registerAbortable, releaseAbortable } from './shared-state.js';
@@ -1712,11 +1712,16 @@ async function callOpenAIModel(
   // The watchdog is the BINDING bound: the transport clock gets the same numbers plus a margin, so it
   // never aborts first, and `streamTimeoutPhrase` names every timeout a caller can see.
   const watchdog = makeStreamWatchdog(params.abortSignal, patience.firstChunkMs, patience.idleMs);
+  // Declared above the `try` so the catch can price a call the provider accepted and then lost: the
+  // characters emitted are the only measure of its output, and `accepted` says it was billed at all.
+  let accepted = false;
+  let outChars = 0;
   try {
     const requestOptions = { signal: watchdog.signal };
     // .withResponse() returns the stream AND the raw Response (rate limits) without consuming the body.
     const { data: stream, response: rawResponse } =
       await client.chat.completions.create(requestParams, requestOptions).withResponse();
+    accepted = true;   // the provider took the call: from here a cut call is a call it bills
 
     let fullText = '';
     let fullReasoning = '';
@@ -1760,10 +1765,11 @@ async function callOpenAIModel(
         ?? null;
       if (reasoningChunk) {
         fullReasoning += reasoningChunk;
+        outChars += reasoningChunk.length;
         if (params.onReasoningChunk) params.onReasoningChunk(reasoningChunk);
       }
 
-      if (delta.content) route(splitter.push(delta.content));
+      if (delta.content) { outChars += delta.content.length; route(splitter.push(delta.content)); }
 
       if (delta.tool_calls) {
         for (const tc of delta.tool_calls) {
@@ -1774,7 +1780,7 @@ async function callOpenAIModel(
           const acc = toolCallAccumulator.get(idx)!;
           if (tc.id) acc.id = tc.id;
           if (tc.function?.name) acc.name = tc.function.name;
-          if (tc.function?.arguments) acc.args += tc.function.arguments;
+          if (tc.function?.arguments) { outChars += tc.function.arguments.length; acc.args += tc.function.arguments; }
         }
       }
     }
@@ -1892,6 +1898,7 @@ async function callOpenAIModel(
       // True only on the no-usage fallback above; the speedometer refuses such a row.
       inputTokensEstimated,
     });
+    accepted = false;   // this call is priced; a throw from here on must not bill it twice
 
     recordProviderSuccess(modelInfo.providerId, { modelId, purpose });
 
@@ -1946,6 +1953,8 @@ async function callOpenAIModel(
       outputRoom: { sent: effectiveMaxTokens, ceiling: outputRoomCeiling },
     };
   } catch (err) {
+    // Priced first: the provider bills a call it accepted, whatever happens to this function next.
+    if (accepted) recordCutCallCost({ agentId, modelId, providerId: modelInfo.providerId, purpose, routerTier, inputTokens: finalInputEstimate, inputIsEstimate: true, outputChars: outChars });
     watchdog.finish();
     if (err instanceof StreamEndedUnfinished) {
       recordProviderError(modelInfo.providerId);
@@ -2373,6 +2382,12 @@ async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
   // Provider-declared bounds from the PROVIDER row: a column that silently did nothing would be
   // a form that lies; NULL (every provider today) = the two standing constants the client uses.
   const anthWatchdog = makeStreamWatchdog(params.abortSignal, anthPatience.firstChunkMs, anthPatience.idleMs);
+  // Declared above the `try` so the catch can price what arrived before the cut: the provider accepted
+  // the call (`accepted`), and `message_start` already carried its real input counts.
+  let accepted = false;
+  let startUsage: Anthropic.Usage | undefined;
+  let fullText = '';
+  const toolCalls: ToolCall[] = [];
   try {
     // Stream idle watchdog (see makeStreamWatchdog): bounds first-token and
     // inter-event gaps; the stop button rides the combined signal unchanged.
@@ -2384,11 +2399,12 @@ async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
     // `content_block_start` are ack frames and do not qualify.
     stream.on('streamEvent', (event) => {
       anthWatchdog.bump();
+      accepted = true;
+      // `message_start` is the provider's own count of the accepted call: the only place the real
+      // input and cache tokens exist before the answer finishes.
+      if (event.type === 'message_start') startUsage = event.message?.usage;
       if (event.type === 'content_block_delta') anthWatchdog.contentStarted();
     });
-
-    let fullText = '';
-    const toolCalls: ToolCall[] = [];
 
     stream.on('text', (text) => {
       anthWatchdog.bump();
@@ -2466,6 +2482,7 @@ async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
       // As on the OpenAI path: the divisor this estimate was really produced by.
       estimatorCharsPerToken: anthropicEstimate.effectiveCharsPerToken,
     });
+    accepted = false;   // this call is priced; a throw from here on must not bill it twice
 
     try {
       const rawResponse = (stream as unknown as { response?: { headers?: Record<string, string> } }).response;
@@ -2501,6 +2518,9 @@ async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
       stopReason: finalMessage.stop_reason,
     };
   } catch (err) {
+    // The provider accepted this call and then lost it: it bills us either way, so the ledger says so
+    // before anything else here can turn the failure into a second one.
+    if (accepted) recordCutCallCost({ agentId, modelId, providerId: modelInfo.providerId, purpose, routerTier, inputTokens: startUsage?.input_tokens ?? inputEstimate, inputIsEstimate: !startUsage, cacheReadTokens: startUsage?.cache_read_input_tokens ?? undefined, cacheCreationTokens: startUsage?.cache_creation_input_tokens ?? undefined, outputChars: fullText.length + JSON.stringify(toolCalls).length });
     anthWatchdog.finish();
     if (streamWasCutByWatchdog(anthWatchdog, params.abortSignal)) {
       recordProviderError(modelInfo.providerId);
