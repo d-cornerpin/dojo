@@ -1002,7 +1002,7 @@ async function callOllamaModel(
         }
         if (Array.isArray(message.tool_calls) && message.tool_calls.length > 0) {
           // Ollama emits the whole tool_calls array in one chunk, not per-arg deltas, so replacing is safe.
-          accumulatedToolCalls = message.tool_calls.map((tc, idx) => {
+          accumulatedToolCalls = message.tool_calls.map((tc) => {
             const rawArgs = tc.function?.arguments;
             let parsedArgs: Record<string, unknown>;
             if (rawArgs && typeof rawArgs === 'object') {
@@ -1030,7 +1030,7 @@ async function callOllamaModel(
               parsedArgs = {};
             }
             return {
-              id: tc.id && tc.id.length > 0 ? tc.id : `ollama_tool_${Date.now()}_${idx}`,
+              id: tc.id ?? '',
               name: tc.function?.name ?? '',
               arguments: parsedArgs,
             };
@@ -2152,6 +2152,15 @@ async function callAnthropicSdkModel(
 // wall BY TYPE, not by dispatch position. The set lives beside the doom guard that reads it.
 const FREE_LOCAL_PROVIDER_TYPES = LOCAL_PROVIDER_TYPES;
 
+/** Every call gets a fresh engine id; a call read from text keeps its `text_tool_` mark, which persist reads. */
+function nameToolCalls(r: ModelCallResult): ModelCallResult {
+  for (const tc of r.toolCalls) {
+    const hex = uuidv4().replace(/-/g, '');
+    tc.id = tc.id.startsWith('text_tool_') ? `text_tool_${hex.slice(0, 12)}` : `call_${hex.slice(0, 24)}`;
+  }
+  return r;
+}
+
 // EVERY PROVIDER CALL AN AGENT MAKES IS ABORTABLE BY THAT AGENT'S STOP. One place dials every
 // provider call, so the stop reaches all its callers: register at the stop-aware door, release by
 // identity on every exit; the door REFUSES while a stop is live.
@@ -2169,7 +2178,7 @@ export async function callModel(params: ModelCallParams): Promise<ModelCallResul
     ? AbortSignal.any([params.abortSignal, stopCtl.signal])
     : stopCtl.signal;
   try {
-    return await (params.forceReply ? dialRequiringReply : dialModel)({ ...params, abortSignal: signal });
+    return nameToolCalls(await (params.forceReply ? dialRequiringReply : dialModel)({ ...params, abortSignal: signal }));
   } finally {
     releaseAbortable(params.agentId, stopCtl);
   }

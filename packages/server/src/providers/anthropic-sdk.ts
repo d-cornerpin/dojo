@@ -24,8 +24,6 @@ interface ParsedToolCall {
   arguments: Record<string, unknown>;
 }
 
-let toolCallIdCounter = 0;
-
 /** Formats tool definitions into the prompt as text; the model answers with <tool_call> XML blocks. */
 export function formatToolsForPrompt(tools: ToolDefinition[]): string {
   if (tools.length === 0) return '';
@@ -74,7 +72,7 @@ export function parseToolCallsFromText(text: string, offeredNames?: string[]): {
       args = { __malformed_args: match[2].trim().slice(0, 500) }; // the tool door answers this with a tool error; the tool never runs
     }
     toolCalls.push({
-      id: `sdk_tool_${++toolCallIdCounter}`,
+      id: `sdk_tool_${toolCalls.length}`,
       name,
       arguments: args,
     });

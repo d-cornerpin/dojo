@@ -15,7 +15,7 @@ export const FIXED_TOOLS = ['file_read', 'load_tool_docs', 'web_fetch'].map((nam
 }));
 
 /** What the next HTTP request is answered with. */
-export type StubReply = { text: string } | { toolCall: { name: string; args: string } } | { toolCalls: Array<{ name: string; args: string }> }
+export type StubReply = { text: string } | { toolCall: { name: string; args: string } } | { toolCalls: Array<{ name: string; args: string; id?: string }> }
   | { status: number; message?: string } | { cut: string } | { refused: true }
   | { unfinished: string } | { errorLine: string };
 
@@ -75,7 +75,7 @@ function answer(res: http.ServerResponse, url: string, reply: StubReply): void {
   if ('text' in reply) res.write(chunk({ content: reply.text }));
   else {
     const calls = 'toolCalls' in reply ? reply.toolCalls : [reply.toolCall];
-    res.write(chunk({ tool_calls: calls.map((c, index) => ({ index, id: `call_${index}`, type: 'function', function: { name: c.name, arguments: c.args } })) }));
+    res.write(chunk({ tool_calls: calls.map((c, index) => ({ index, id: c.id ?? `call_${index}`, type: 'function', function: { name: c.name, arguments: c.args } })) }));
   }
   res.write(chunk({}, 'text' in reply ? 'stop' : 'tool_calls'));
   res.write(sse({ id: 'c1', object: 'chat.completion.chunk', created: 0, model: 'm', choices: [], usage: { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 } }));

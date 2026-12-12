@@ -29,7 +29,7 @@ export function extractTextToolCalls(
   }
   const pushIfOffered = (name: string, args: Record<string, unknown>): void => {
     if (!isOfferedTool(offered, name)) return;
-    toolCalls.push({ id: `text_tool_${Date.now()}_${toolCalls.length}`, name, arguments: args });
+    toolCalls.push({ id: `text_tool_${toolCalls.length}`, name, arguments: args });
   };
 
   // Pattern 1: <invoke name="tool"><parameter name="key">value</parameter></invoke>
