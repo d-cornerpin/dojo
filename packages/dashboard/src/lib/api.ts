@@ -1289,8 +1289,8 @@ export const terminateAgent = async (id: string): Promise<ApiResponse<void>> => 
   });
 };
 
-export const stopAgent = async (id: string): Promise<ApiResponse<void>> => {
-  return request<void>(`/agents/${id}/stop`, {
+export const stopAgent = async (id: string): Promise<ApiResponse<{ said: string }>> => {
+  return request<{ said: string }>(`/agents/${id}/stop`, {
     method: 'POST',
   });
 };

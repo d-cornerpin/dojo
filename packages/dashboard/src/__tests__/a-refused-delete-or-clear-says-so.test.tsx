@@ -31,7 +31,7 @@ vi.mock('../lib/api', async () => {
     getAgent: vi.fn(async () => ({ ok: true, data: {} })),
     updateAgentConfig: vi.fn(async () => ({ ok: true, data: {} })),
     setAgentModel: vi.fn(async () => ({ ok: true, data: {} })),
-    stopAgent: vi.fn(async () => ({ ok: true, data: {} })),
+    stopAgent: vi.fn(async () => ({ ok: true, data: { said: 'Stopped.' } })),
     terminateAgent: vi.fn(async () => ({ ok: true, data: {} })),
     ...Object.fromEntries(
       Array.from({ length: 40 }, (_, i) => [

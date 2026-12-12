@@ -295,7 +295,7 @@ export const AgentCard = ({ agent, models, providerNameById, onModelChanged, ind
               type="button"
               className="group__action"
               title={stop.why}
-              onClick={async (e) => { e.stopPropagation(); const r = await api.stopAgent(agent.id); if (!r.ok) toast.error(r.error ?? 'The stop did not go through.'); onModelChanged(); }}
+              onClick={async (e) => { e.stopPropagation(); const r = await api.stopAgent(agent.id); if (!r.ok) toast.error(r.error ?? 'The stop did not go through.'); else toast.info(r.data.said); onModelChanged(); }}
             >
               {stop.label}
             </button>

@@ -64,7 +64,7 @@ async function runCommand(trimmed: string, isOwner: boolean, senderRecord: unkno
     if (tooOld && strict.kind !== 'kill-named') return OLD_COMMAND_REPLY;
     switch (strict.kind) {
       case 'status': return getStatusReport();
-      case 'stop': return stopPrimaryWork((n) => (n === 0 ? 'Stopped.' : `Stopped. ${n} ${n === 1 ? 'request' : 'requests'} ended.`));
+      case 'stop': return stopPrimaryWork();
       case 'kill-all': return killAllAgents();
       case 'kill-named': return killNamedAgent(strict.name, tooOld);
     }
@@ -203,7 +203,7 @@ async function killNamedAgent(name: string, tooOld: boolean): Promise<string | n
     // No live agent has that name: the text was ordinary chat, however old. The main agent's own name stops its work only.
     if (!agent) return null;
     if (tooOld) return OLD_COMMAND_REPLY;
-    if (agent.id === getPrimaryAgentId()) return stopPrimaryWork(() => `Stopped ${agent.name}'s work. ${agent.name} is still here.`);
+    if (agent.id === getPrimaryAgentId()) return stopPrimaryWork(`Stopped ${agent.name}'s work. ${agent.name} is still here.`);
 
     terminateAgent(agent.id, 'Killed via iMessage command', true);
     return `Terminated agent "${agent.name}" (${agent.id}).`;
@@ -216,14 +216,13 @@ async function killNamedAgent(name: string, tooOld: boolean): Promise<string | n
   }
 }
 
-/** The owner's Stop on the main agent: the one call the dashboard button makes. `said` words the reply from the
- *  number of requests it ended; queued replies it kept from going are named after it. */
-async function stopPrimaryWork(said: (ended: number) => string): Promise<string> {
+/** The owner's Stop on the main agent: the one call the dashboard button makes. `lead` replaces the opening sentence
+ *  (the kill text names the agent); the words are `stopSaid`'s, the same the dashboard shows. */
+async function stopPrimaryWork(lead?: string): Promise<string> {
   try {
-    const { stopByOwner } = await import('../agent/runtime.js');
-    const { ended, repliesNotSent: n, nothingRunning } = stopByOwner(getPrimaryAgentId());
-    if (nothingRunning) return 'Nothing was running.';
-    return n === 0 ? said(ended) : `${said(ended)} ${n === 1 ? 'A queued reply was' : `${n} queued replies were`} not sent.`;
+    const { stopByOwner, stopSaid } = await import('../agent/runtime.js');
+    const r = stopByOwner(getPrimaryAgentId());
+    return r.nothingRunning ? 'Nothing was running.' : stopSaid(r, lead);
   } catch (err) {
     logger.error('Failed to stop the main agent', { error: err instanceof Error ? err.message : String(err) });
     return 'Error stopping the agent.';

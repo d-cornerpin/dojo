@@ -106,7 +106,7 @@ describe('a refused stop keeps the chat working state', () => {
   });
 
   it('CONTROL: an accepted stop ends the working state', async () => {
-    vi.mocked(api).stopAgent.mockResolvedValue({ ok: true, data: undefined } as never);
+    vi.mocked(api).stopAgent.mockResolvedValue({ ok: true, data: { said: 'Stopped.' } } as never);
     await arrive();
     const stop = await screen.findByRole('button', { name: 'Stop' });
 

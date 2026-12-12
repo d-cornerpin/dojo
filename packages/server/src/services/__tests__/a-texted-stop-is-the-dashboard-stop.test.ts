@@ -8,6 +8,7 @@ import { runMigrations } from '../../db/migrations.js';
 import { getDb } from '../../db/connection.js';
 import { getPrimaryAgentId } from '../../config/platform.js';
 import { handleIMCommand } from '../imessage-commands.js';
+import { agentsRouter } from '../../gateway/routes/agents.js';
 
 const OWNER = '+12025550198';
 const GUEST = '+13035550199';
@@ -48,5 +49,26 @@ describe('a texted stop does what the Stop button does', () => {
   it('a guest\'s "stop" is ordinary chat: not a command, nothing stopped', async () => {
     expect(await handleIMCommand('stop', GUEST)).toBeNull();
     expect(calls.stopByOwner).not.toHaveBeenCalled();
+  });
+});
+
+describe('the Stop button says what a texted stop says', () => {
+  beforeAll(() => {
+    getDb().prepare("INSERT OR IGNORE INTO agents (id, name, status, session_started_at) VALUES (?, 'Main', 'idle', '1970-01-01')").run(getPrimaryAgentId());
+  });
+
+  it.each([[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 2]])('%i requests ended, %i queued replies not sent', async (ended, repliesNotSent) => {
+    calls.stopByOwner.mockReturnValue({ ended, repliesNotSent });
+    const texted = await handleIMCommand('stop', OWNER);
+    const res = await agentsRouter.request(`/${getPrimaryAgentId()}/stop`, { method: 'POST' });
+    const body = await res.json() as { ok: boolean; data: { said: string } };
+    expect(body.ok).toBe(true);
+    expect(`Dojo: ${body.data.said}`).toBe(texted);
+  });
+
+  it('for two requests and one queued reply, the words', async () => {
+    calls.stopByOwner.mockReturnValue({ ended: 2, repliesNotSent: 1 });
+    const res = await agentsRouter.request(`/${getPrimaryAgentId()}/stop`, { method: 'POST' });
+    expect((await res.json() as { data: { said: string } }).data.said).toBe('Stopped. 2 requests ended. A queued reply was not sent.');
   });
 });

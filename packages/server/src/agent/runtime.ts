@@ -422,6 +422,13 @@ export function stopByOwner(agentId: string): { ended: number; repliesNotSent: n
   }
 }
 
+/** What a Stop did, in the words every door gives the owner: the requests it ended, then the queued replies it kept from going. */
+export function stopSaid(r: { ended: number; repliesNotSent: number }, lead?: string): string {
+  const said = lead ?? (r.ended === 0 ? 'Stopped.' : `Stopped. ${r.ended} ${r.ended === 1 ? 'request' : 'requests'} ended.`);
+  const n = r.repliesNotSent;
+  return n === 0 ? said : `${said} ${n === 1 ? 'A queued reply was' : `${n} queued replies were`} not sent.`;
+}
+
 // Clear the one-shot preempt marker (a2a-transport); the DELIVERING turn clears, never the assembler: assembly is an
 // outside-turn read.
 export function clearConsumedOneShotFlags(

@@ -1334,6 +1334,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
         // The press settles BOTH halves: the control never outlives its own click waiting for
         // the route's zero frame. The stop is idempotent, so a later frame costs nothing.
         setBackgroundStoppable(false);
+        toast.info(res.data.said);
       }}
     />
   );

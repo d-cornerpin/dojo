@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../../db/connection.js';
-import { getAgentRuntime, stopByOwner } from '../../agent/runtime.js';
+import { getAgentRuntime, stopByOwner, stopSaid } from '../../agent/runtime.js';
 import { liveWork } from '../../agent/live-work.js';
 import { terminateAgent } from '../../agent/spawner.js';
 import { insertMessageIfAbsent } from '../../memory/message-store.js';
@@ -498,7 +498,7 @@ agentsRouter.post('/:id/stop', (c) => {
   });
   // The counts were read before the stop (what it was asked to cut); the payload reports what is left.
   return c.json({ ok: true, data: {
-    agentId: id, status: after.status, stopping: after.status === 'working', inFlight: liveWork(id), ended, repliesNotSent,
+    agentId: id, status: after.status, stopping: after.status === 'working', inFlight: liveWork(id), ended, repliesNotSent, said: stopSaid({ ended, repliesNotSent }),
   } });
 });
 
