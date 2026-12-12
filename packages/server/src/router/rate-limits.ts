@@ -1,6 +1,9 @@
 // In-memory rate limit tracking: not persisted, resets on restart.
 
 import { createLogger } from '../logger.js';
+import { turnContext } from '../agent/turn-context.js';
+import { STREAM_IDLE_TIMEOUT_CODE, STREAM_NO_FINISH_CODE } from '../agent/stream-patience.js';
+import type { ProviderErrorFacts } from '../agent/provider-error.js';
 
 const logger = createLogger('rate-limits');
 
@@ -111,4 +114,29 @@ export function getRateLimitInfo(modelId: string): RateLimitState | null {
 
 export function clearRateLimits(): void {
   rateLimits.clear();
+}
+
+const CUT_CODES = new Set([STREAM_IDLE_TIMEOUT_CODE, STREAM_NO_FINISH_CODE]);
+const failedOn = new Map<string, { rootKey: string; models: Set<string> }>();
+const rootKeyOf = (agentId: string): string | null => { const r = turnContext(agentId)?.root; return r ? `${r.kind}:${r.id}` : null; };
+
+/** The one answer to "does the router pass this model over after a failure": a rate limit or overload waits out the
+ *  provider's own reset; a server error or a cut stream holds it for the rest of the request it was serving. */
+export function holdModelAfterFailure(agentId: string, modelId: string, facts?: ProviderErrorFacts, code?: string): void {
+  if (facts?.class === 'rate_limit' || facts?.class === 'overloaded') {
+    const secs = facts.retryAfterSeconds ?? 60;
+    rateLimits.set(modelId, { remaining: 0, resetAt: Date.now() + secs * 1000, retryAfter: secs, lastUpdated: Date.now() });
+    return;
+  }
+  const rootKey = rootKeyOf(agentId);
+  if (!rootKey || (facts?.class !== 'server' && !(code && CUT_CODES.has(code)))) return;
+  const held = failedOn.get(agentId);
+  if (held?.rootKey === rootKey) held.models.add(modelId);
+  else failedOn.set(agentId, { rootKey, models: new Set([modelId]) });
+}
+
+/** The models a failure holds for this agent's current request (empty for any other request). */
+export function heldAfterFailure(agentId: string): ReadonlySet<string> {
+  const held = failedOn.get(agentId);
+  return held && held.rootKey === rootKeyOf(agentId) ? held.models : new Set();
 }

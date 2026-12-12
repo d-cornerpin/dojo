@@ -50,6 +50,7 @@ export function resolveStreamPatience(declared?: DeclaredPatience | null): Strea
 // A first-chunk timeout on a declared patience gets its own code: recovery must not re-dial the unfinishable.
 export const DECLARED_PATIENCE_EXCEEDED_CODE = 'declared_patience_exceeded';
 export const STREAM_IDLE_TIMEOUT_CODE = 'stream_idle_timeout';
+export const STREAM_NO_FINISH_CODE = 'stream_no_finish';
 
 // The transport has its own timers; the watchdog must stay the binding bound, or the abort is not ours.
 
