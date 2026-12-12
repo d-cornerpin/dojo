@@ -218,7 +218,7 @@ export function resolveHealerProposal(input: {
       const primaryId = getPrimaryAgentId();
       const msgId = uuidv4();
       const content = [
-        '[SOURCE: HEALER PROPOSAL DENIED — the user denied a proposed fix and may want to discuss alternatives]',
+        '[SOURCE: HEALER PROPOSAL DENIED: the user denied a proposed fix and may want to discuss alternatives]',
         '',
         `Denied proposal: ${proposal.title}`,
         `Reason from Healer: ${proposal.description}`,

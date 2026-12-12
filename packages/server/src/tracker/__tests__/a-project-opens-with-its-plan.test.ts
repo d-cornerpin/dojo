@@ -195,8 +195,8 @@ describe('tasks and plan passed together agree, or the call is refused plainly',
     expect(out.content).toMatch(/^\[OK\]/);
     const rows = db().prepare('SELECT id, title, step_number, description, goal FROM work WHERE parent_id = ? ORDER BY step_number').all(projectIdFrom(out)) as Array<{ id: string; title: string; step_number: number; description: string | null; goal: string | null }>;
     expect(rows.map((r) => [r.title, r.step_number])).toEqual([['Second thing', 1], ['First thing', 2]]);
-    expect(planStepLineOf(rows[0].id)).toContain('Plan step 1 of 2 — First: do the first');
-    expect(planStepLineOf(rows[1].id)).toContain('Plan step 2 of 2 — Second: do the second');
+    expect(planStepLineOf(rows[0].id)).toContain('Plan step 1 of 2, First: do the first');
+    expect(planStepLineOf(rows[1].id)).toContain('Plan step 2 of 2, Second: do the second');
     // A task without its own words takes its step's.
     expect(rows[0]).toMatchObject({ description: 'do the first', goal: 'first done' });
   });

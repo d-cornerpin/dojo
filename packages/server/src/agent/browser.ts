@@ -438,7 +438,7 @@ export async function executeWebBrowse(
         }
         // The note rides the RESULT, so the agent learns its goal was not applied.
         return extractionSkipped
-          ? `(NOTE: your extraction goal was NOT applied — ${extractionSkipped})\n\n${raw}`
+          ? `(NOTE: your extraction goal was NOT applied: ${extractionSkipped})\n\n${raw}`
           : raw;
       }
 

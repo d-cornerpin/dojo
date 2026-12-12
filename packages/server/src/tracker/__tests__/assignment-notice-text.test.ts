@@ -83,6 +83,6 @@ describe('the assignment notice', () => {
     const { projectId, taskIds } = createProject({ title: 'Inbox', level: 2, createdBy: CREATOR, origin: ORIGIN, plan,
       tasks: [{ title: 'Count', stepNumber: 1, assignedTo: WORKER }, { title: 'Label in pages', stepNumber: 2, assignedTo: WORKER }] });
     const text = notice(taskIds[1], 'Label in pages', projectId);
-    expect(text).toContain('Instructions:\nDo the thing\nPlan step 2 of 2 — Label in pages: gmail_label with message_ids per batch (done when: the search returns 0)');
+    expect(text).toContain('Instructions:\nDo the thing\nPlan step 2 of 2, Label in pages: gmail_label with message_ids per batch (done when: the search returns 0)');
   });
 });

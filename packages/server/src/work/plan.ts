@@ -55,7 +55,7 @@ export function renderPlan(plan: Plan): string {
 
 export function planStepLine(plan: Plan, stepNumber: number): string {
   const s = plan.steps[stepNumber - 1];
-  return s ? `Plan step ${stepNumber} of ${plan.steps.length} — ${s.title}: ${s.how} (done when: ${s.done})` : '';
+  return s ? `Plan step ${stepNumber} of ${plan.steps.length}, ${s.title}: ${s.how} (done when: ${s.done})` : '';
 }
 
 /** The tasks a plan makes: one per step, its `how` as the instructions and its `done` as the goal. */

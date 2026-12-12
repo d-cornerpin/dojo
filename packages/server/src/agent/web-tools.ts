@@ -363,6 +363,6 @@ export async function webFetch(
     : outsideSpan(text);
   // The note rides the result, so the agent learns its prompt was not applied.
   return extractionSkipped
-    ? `Fetched from ${url} (NOTE: your extraction prompt was NOT applied — ${extractionSkipped}):\n\n${text}`
+    ? `Fetched from ${url} (NOTE: your extraction prompt was NOT applied: ${extractionSkipped}):\n\n${text}`
     : `Fetched from ${url}:\n\n${text}`;
 }

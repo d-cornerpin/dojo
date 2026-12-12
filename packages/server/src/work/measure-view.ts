@@ -34,7 +34,7 @@ const cut = (s: string, width: number): string => (s.length > width ? `${s.slice
 /** The one Progress line. `termWidth` bounds the query and the unit (the board's title width). */
 export function formatMeasureLine(f: MeasureFacts, termWidth = Infinity): string {
   if (!f.measure) {
-    return `Progress: ${n(f.touched)} items touched (no measure set — set one with work_update(action="edit", measure=…) if this task covers a set of mailbox messages)`;
+    return `Progress: ${n(f.touched)} items touched (no measure set: set one with work_update(action="edit", measure=…) if this task covers a set of mailbox messages)`;
   }
   const unit = cut(f.measure.unit, termWidth);
   const subject = f.measure.args.query !== undefined ? `"${cut(f.measure.args.query, termWidth)}"` : cut(measureSubject(f.measure), termWidth);

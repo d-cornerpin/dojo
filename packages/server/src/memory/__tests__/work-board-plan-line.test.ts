@@ -64,7 +64,7 @@ describe('the current step of the plan rides the task board', () => {
     const ids = planned(PLAN);
     updateTask(ids[1], { notes: 'page one is done' });
     const line = lineOf((await buildWorkBoardLane(AGENT)).activeTasks!, 'Label in pages');
-    expect(line).toContain('\n  Plan step 2 of 3 — Label in pages: gmail_search 500 per page; gmail_label with message_ids per batch (done when: the search returns 0)');
+    expect(line).toContain('\n  Plan step 2 of 3, Label in pages: gmail_search 500 per page; gmail_label with message_ids per batch (done when: the search returns 0)');
     expect(line.indexOf('State:')).toBeLessThan(line.indexOf('Plan step'));
     expect(line.indexOf('Plan step')).toBeLessThan(line.indexOf('Last note:'));
   });
@@ -74,8 +74,8 @@ describe('the current step of the plan rides the task board', () => {
     const first = (await buildWorkBoardLane(AGENT)).activeTasks!;
     const rebuilt = (await buildWorkBoardLane(AGENT)).activeTasks!;   // nothing is carried in memory: the lane reads the rows
     expect(rebuilt).toBe(first);
-    expect(lineOf(rebuilt, 'Count')).toContain('Plan step 1 of 3 — Count: gmail_search with max_results 1 (done when: the count is noted)');
-    expect(lineOf(rebuilt, 'Verify')).toContain('Plan step 3 of 3 — Verify: gmail_search again (done when: it still returns 0)');
+    expect(lineOf(rebuilt, 'Count')).toContain('Plan step 1 of 3, Count: gmail_search with max_results 1 (done when: the count is noted)');
+    expect(lineOf(rebuilt, 'Verify')).toContain('Plan step 3 of 3, Verify: gmail_search again (done when: it still returns 0)');
   });
 
   it('a task with no project plan prints nothing extra: a standalone task, and an owner\'s project', async () => {

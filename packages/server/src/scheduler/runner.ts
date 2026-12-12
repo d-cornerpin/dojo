@@ -275,7 +275,7 @@ export async function checkScheduledTasks(): Promise<void> {
     insertEngineEventIfAbsent({
       id: msgId,
       agentId: assignedAgent,
-      content: `[SOURCE: SCHEDULER — automated scheduled task trigger, not a message from the user] ${message}`,
+      content: `[SOURCE: SCHEDULER: automated scheduled task trigger, not a message from the user] ${message}`,
       sourceAgentId: null,
       originIntent: 'scheduler',
       // The trigger's referent as columns: the serve boundary retires this row when the run closes.
