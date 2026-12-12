@@ -2,6 +2,7 @@
 
 import { createLogger } from '../logger.js';
 import { openAgentCall, STOPPED_BY_USER } from './abortable-call.js';
+import { NO_RESULTS } from './tool-outcome.js';
 import { stripHtmlTags } from './html-text.js';
 import { outsideSpan } from '../tools/external-content.js';
 import { redactText } from '../inspect/redact.js';
@@ -141,7 +142,7 @@ export async function webSearch(
 
     const results = data.web?.results ?? [];
     if (results.length === 0) {
-      return `No results found for: "${query}"`;
+      return `${NO_RESULTS} for: "${query}"`;
     }
 
     // Brave's `description` is the snippet; capping it at 200 chars keeps a 20-result query small.

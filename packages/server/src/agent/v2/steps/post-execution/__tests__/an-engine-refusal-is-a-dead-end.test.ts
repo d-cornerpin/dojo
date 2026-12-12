@@ -14,7 +14,7 @@ const stateInStep = (overrides: Partial<AgentTurnState> = {}): AgentTurnState =>
   inboundChannel: 'dashboard', inboundContext: null,
 }), { phase: POST_EXECUTION_PHASE, loopCount: 1, ...overrides });
 
-const refused = (content: string): ToolResultRecord[] => [{ toolCallId: 'tc-1', name: 'file_write', content, isError: true }];
+const refused = (content: string): ToolResultRecord[] => [{ toolCallId: 'tc-1', name: 'file_write', content, isError: true, errorCode: 'PERMISSION_DENIED' }];
 const ctx = (turnToolResults: ToolResultRecord[]): PostExecutionContext =>
   ({ agentId: 'helper', turnNumber: 3, turnToolResults, broadcast: () => {} });
 

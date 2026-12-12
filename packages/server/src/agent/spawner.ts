@@ -5,6 +5,7 @@ import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
 import { getAgentRuntime, stopAgent } from './runtime.js';
 import { runIsLive } from './ended-mid-run.js';
+import { NO_RESULTS } from './tool-outcome.js';
 import { getAgentPermissions, checkPermission } from './permissions.js';
 import { resolveChildScope } from './scope.js';
 import { resolveSpawnGrants, GrantRefusedError } from './access/authorize.js';
@@ -197,7 +198,7 @@ export async function spawnAgent(params: SpawnParams): Promise<{ agentId: string
           scope: 'both',
           limit: 5,
         });
-        if (!grepResult.includes('No results found')) {
+        if (!grepResult.includes(NO_RESULTS)) {
           contextParts.push(`--- Context for "${hint}" ---\n${grepResult}`);
         }
       } catch (err) {

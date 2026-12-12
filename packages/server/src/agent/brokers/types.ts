@@ -16,7 +16,7 @@ export type Verdict =
       readonly rule: string;
       /** The agent-facing reason, worded as the guard it replaced worded it. */
       readonly reason: string;
-      /** null renders via permissionDeniedMessage; loop.ts keys retry off the [BLOCKED] prefix. */
+      /** null renders via permissionDeniedMessage; the turn reads the refusal's errorCode, never this prefix. */
       readonly blockedMessage: string | null;
     };
 

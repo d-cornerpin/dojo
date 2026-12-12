@@ -192,7 +192,7 @@ function buildPrimaryWakePayload(input: {
   );
 }
 
-// File the request, wake the primary, and return the refusal text the requester gets as its tool result.
+// File the request and wake the primary. `refusal` is the requester's tool result; `filed` is false only when the request could not be filed.
 export async function requestApproval(input: {
   agentId: string;
   agentName: string;
@@ -201,7 +201,7 @@ export async function requestApproval(input: {
   kind: string;
   callDescription: string;
   argsJson?: string | null;
-}): Promise<string> {
+}): Promise<{ refusal: string; filed: boolean }> {
   const token = uuidv4();
   try {
     const root = turnContext(input.agentId)?.root ?? null;
@@ -216,7 +216,7 @@ export async function requestApproval(input: {
     logger.error('destructive-gate: failed to file approval request', {
       error: err instanceof Error ? err.message : String(err),
     });
-    return `[BLOCKED by engine: destructive-action gate] This ${input.kind} requires the primary agent's approval, and the approval request could not be filed. Do not retry; mark the task blocked.`;
+    return { filed: false, refusal: `[BLOCKED by engine: destructive-action gate] This ${input.kind} requires the primary agent's approval, and the approval request could not be filed. Do not retry; mark the task blocked.` };
   }
 
   // Neither approval wait may count against the task-timeout: a reap would drop an action just approved.
@@ -252,24 +252,24 @@ export async function requestApproval(input: {
   });
 
   if (delivered) {
-    return (
+    return { filed: true, refusal: (
       `[HELD by engine: destructive-action gate] ${input.kind} requires approval from ${getPrimaryAgentName()} ` +
       `(non-primary agents do not execute destructive actions on their own). The engine has sent the approval ` +
       `request. Continue other work or end your turn; if approval is granted you will be woken to retry this ` +
       `exact call. Do not attempt workarounds.`
-    );
+    ) };
   }
 
   // If the wake did not land the primary was never told; say so and hand the worker the reference token.
   // Tell it to escalate in band with send_to_agent; the sweeper re-wakes shortly anyway.
-  return (
+  return { filed: true, refusal: (
     `[HELD by engine: destructive-action gate] ${input.kind} requires approval from ${getPrimaryAgentName()}, ` +
     `but the engine could NOT reach ${getPrimaryAgentName()} to request it automatically. Do not retry the call and do ` +
     `not attempt a workaround. Instead, message ${getPrimaryAgentName()} yourself with send_to_agent (intent="QUESTION") ` +
     `asking them to approve this action, and include this reference token: ${token} ` +
     `(they approve it with approve_destructive_action(token="${token}", decision="approve")). ` +
     `The engine will also retry the request on its own shortly.`
-  );
+  ) };
 }
 
 // Boot + periodic on the 30s reap interval; bounded and idempotent.

@@ -142,6 +142,7 @@ describe('transcribe_audio path source', () => {
     const out = await callTranscribe({ path: '~/.ssh/id_ed25519' }, 'main');
     expect(out.isError).toBe(true);
     expect(out.content).toMatch(/sensitive-files block list/);
+    expect(out.errorCode).toBe('PERMISSION_DENIED');
   });
 
   it('still refuses a path outside the uploads dir (an agent other than the main agent)', async () => {

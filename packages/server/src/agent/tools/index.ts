@@ -136,7 +136,7 @@ async function executeToolInner(agentId: string, toolCall: ToolCall): Promise<To
       toolCallId: id,
       name,
       content: `[BLOCKED by engine] You are the project manager (overseer), so "${name}" is not available to you. You do NOT execute work; you oversee it. Your overseer verbs are: work_validate (open a hand-in's proof with action="open_proof", approve it or send it back with action="decide", redirect open work with action="retask"), work_schedule (pause / resume), work_note (a note on a task or project), work_update (action="get", "list" or "activity" to inspect, "edit" for a task's fields, "hand_in" for a task you work yourself), plus read-only inspection (file_read/file_list, history_search, vault_search) and messaging (send_to_agent, broadcast_to_group). If a worker needs to do "${name}", direct the assigned agent to do it via send_to_agent or work_validate(action="retask").`,
-      isError: true,
+      isError: true, errorCode: 'PERMISSION_DENIED',
     };
   }
 

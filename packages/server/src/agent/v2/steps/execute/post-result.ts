@@ -157,7 +157,7 @@ export async function recordToolResultEffects(
   }
 
   // Permission denial suggestion appendix
-  if (toolResult.isError && toolResult.content.includes('[BLOCKED]')) {
+  if (toolResult.isError && toolResult.errorCode === 'PERMISSION_DENIED') {
     try {
       const { getAgentPermissions } = await import('../../../permissions.js');
       const manifest = getAgentPermissions(agentId);

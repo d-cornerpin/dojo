@@ -2,7 +2,7 @@
 // repeat rule, executor, recording), then the tracker accounting and the turn-ending checks.
 // The driver advances into this phase itself, so `validate()` runs on the transition.
 
-import type { ToolCall } from '@dojo/shared';
+import type { ToolCall, ToolErrorCode } from '@dojo/shared';
 import type { ModelCallResult } from '../../../model.js';
 import type { Database } from 'better-sqlite3';
 import { clearErrors } from '../../../errors.js';
@@ -35,6 +35,7 @@ export interface PendingToolResult {
   name: string;
   content: string;
   isError: boolean;
+  errorCode?: ToolErrorCode;
   missedFile?: true;
   contentBlocks?: Array<{ type: string; [key: string]: unknown }>;
   keptWhole?: string;   // the whole result when `content` is its pointer; the recorder keeps it

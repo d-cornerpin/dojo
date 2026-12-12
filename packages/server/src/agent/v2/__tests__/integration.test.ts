@@ -1074,7 +1074,7 @@ describe('runV2Turn integration', () => {
       };
     });
     executeToolSpy.mockImplementation(async (_agentId, toolCall) => (modelCallCount % 2 === 0
-      ? { toolCallId: toolCall.id, name: toolCall.name, content: '[BLOCKED] exec refused: not permitted.', isError: true }
+      ? { toolCallId: toolCall.id, name: toolCall.name, content: '[BLOCKED] exec refused: not permitted.', isError: true, errorCode: 'PERMISSION_DENIED' }
       : { toolCallId: toolCall.id, name: toolCall.name, content: `No results found for "${toolCall.arguments.pattern}".`, isError: false }));
 
     await runV2Turn('primary');

@@ -116,7 +116,7 @@ describe('postExecution step — inputs, output, and the recorded transition', (
 
 describe('postExecution step — the dead-end floor', () => {
   const empty = [toolResult({ content: 'No results found for "x".' })];
-  const refused = [toolResult({ content: '[BLOCKED] not permitted', isError: true })];
+  const refused = [toolResult({ content: '[BLOCKED] not permitted', isError: true, errorCode: 'PERMISSION_DENIED' })];
 
   it('asks to CONTINUE on the second dead-end pass, then to EXIT when it comes again', () => {
     const first = runPostExecution(stateInStep({ deadEndPasses: 1 }), makeCtx({ turnToolResults: empty }));

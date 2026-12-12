@@ -70,6 +70,7 @@ export async function recordDispatchAndHold(
         let refusal: string;
         // A held Healer consent is queued, not an error (only a filing failure is); other holds are errors.
         let heldIsError = true;
+        let notFiled = false;   // a hold that could not be filed is a refusal
         if (isHealerAgent(agentId)) {
           // The Healer answers to the owner: its hold files an owner-approval proposal, not a primary ask.
           const held = await fileHealerApprovalProposal({
@@ -84,8 +85,9 @@ export async function recordDispatchAndHold(
           });
           refusal = held.refusal;
           heldIsError = !held.queued;
+          notFiled = !held.queued;
         } else {
-          refusal = await requestApproval({
+          const asked = await requestApproval({
             agentId,
             agentName: gateAgentRow?.name ?? agentId,
             toolName: tc.name,
@@ -94,11 +96,13 @@ export async function recordDispatchAndHold(
             callDescription,
             argsJson,
           });
+          refusal = asked.refusal;
+          notFiled = !asked.filed;
         }
         try {
           broadcast({ type: 'chat:tool_result', agentId, tool: tc.name, result: refusal.slice(0, 500) });
         } catch { /* best effort */ }
-        return { state, refusal: { toolCallId: tc.id, name: tc.name, content: refusal, isError: heldIsError } };
+        return { state, refusal: { toolCallId: tc.id, name: tc.name, content: refusal, isError: heldIsError, ...(notFiled ? { errorCode: 'PERMISSION_DENIED' as const } : {}) } };
       } else {
         // Approval consumed: the call is cleared to run exactly once.
         logger.info('v2: destructive call approved, executing', {

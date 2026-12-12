@@ -492,7 +492,7 @@ const handlers = {
       if (isSensitivePath(resolvedPath)) {
         content = `[BLOCKED] transcribe_audio refused: ${resolvedPath} is on the sensitive-files block list (secrets.yaml, .env files, SSH keys, cloud credentials).`;
         isError = true;
-        return { content, isError };
+        return { content, isError, errorCode: 'PERMISSION_DENIED' };
       }
       if (!isPrimaryAgent(agentId) && !resolvedPath.startsWith(uploadsRoot + pathModule.sep)) {
         content = `Error: path must be inside ~/.dojo/uploads/ (got ${resolvedPath}).`;

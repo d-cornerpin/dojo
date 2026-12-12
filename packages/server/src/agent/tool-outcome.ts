@@ -45,6 +45,9 @@ export function toolWasBlocked(o: ToolOutcome): boolean {
   return o.kind === 'refused' && o.reason === 'blocked';
 }
 
+/** What an empty search result says. Its writers and its readers share this one constant. */
+export const NO_RESULTS = 'No results found';
+
 // no_change has no producer (its writers are prose in tracker/tools.ts); no structured reason reads crashed.
 export function classifyToolResult(result: ToolResult): ToolOutcome {
   if (result.isError !== true) return { kind: 'applied', value: result };

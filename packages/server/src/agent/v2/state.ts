@@ -1,6 +1,6 @@
 // One turn's state, replaced whole through advance() and validated on every transition.
 
-import type { ToolCall } from '@dojo/shared';
+import type { ToolCall, ToolErrorCode } from '@dojo/shared';
 import { emptySteerQueue, type SteerQueue } from './steer-queue.js';
 // Type-only, so this module stays a leaf and turn-record.ts's database handle never becomes an edge.
 import type { TurnExitReason } from './turn-record.js';
@@ -32,6 +32,7 @@ export interface ToolResultRecord {
   name: string;
   content: string;
   isError: boolean;
+  errorCode?: ToolErrorCode;
   missedFile?: true;
   contentBlocks?: Array<{ type: string; [key: string]: unknown }>;
   arguments?: Record<string, unknown>;   // the producing call's arguments, for the turn-ending floors

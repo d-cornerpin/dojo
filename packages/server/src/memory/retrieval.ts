@@ -14,6 +14,7 @@ import { CHARS_PER_TOKEN, estimateTokens } from './budget.js';
 import { getSummary, getDescendantMessages } from './dag.js';
 import { getLargeFile } from './large-files.js';
 import { clauseFor, requestForAnotherTurn } from './awaiting-own-turn.js';
+import { NO_RESULTS } from '../agent/tool-outcome.js';
 
 const logger = createLogger('memory-retrieval');
 
@@ -138,7 +139,7 @@ export async function memoryGrep(
 
   if (results.length === 0) {
     const firstWord = pattern.trim().split(/\s+/)[0] || 'keyword';
-    return `No results found for "${pattern}".\n\nSuggestions:\n- Try broader search terms (e.g., "${firstWord}" instead of the full phrase)\n- Try vault_search for semantic (meaning-based) search\n- The information may predate your memory window or may never have been discussed`;
+    return `${NO_RESULTS} for "${pattern}".\n\nSuggestions:\n- Try broader search terms (e.g., "${firstWord}" instead of the full phrase)\n- Try vault_search for semantic (meaning-based) search\n- The information may predate your memory window or may never have been discussed`;
   }
 
   return results.join('\n');
@@ -824,7 +825,7 @@ export async function memorySearch(
       const results = await hybridSearch(query, agentId, { limit });
 
       if (results.length === 0) {
-        return `No results found for "${query}".`;
+        return `${NO_RESULTS} for "${query}".`;
       }
 
       const formatted = results.map((r, i) => {
