@@ -8,8 +8,8 @@ const byLabel = (label: string): StarterRoutine => {
 };
 
 describe('a starter routine starts at its next time', () => {
-  it('lists exactly the three shipped starters, in order', () => {
-    expect(STARTER_ROUTINES.map((r) => r.label)).toEqual(['Morning brief', 'Weekly review', 'Bill heads-up']);
+  it('lists the shipped starters, in order', () => {
+    expect(STARTER_ROUTINES.map((r) => r.label)).toEqual(['Morning brief', 'Weekly review', 'Bill heads-up', 'Day journal']);
   });
 
   it('starts the morning brief at 07:30 on the next weekday', () => {

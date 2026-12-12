@@ -107,6 +107,18 @@ describe('a starter fills the Create Task form', () => {
     expect((document.querySelector('input[type="time"]') as HTMLInputElement).value).toBe('07:30');
   });
 
+  it('clicking Day journal fills a minutes schedule and the keep-it-on-this-Mac words', async () => {
+    await openCreateTask();
+    fireEvent.click(screen.getByRole('button', { name: 'Day journal' }));
+
+    expect((screen.getByPlaceholderText('Task title') as HTMLInputElement).value).toBe('Day journal');
+    expect(document.querySelectorAll('button.toggle-switch')[0].className).toContain('toggle-on');
+    expect(unitSelect().value).toBe('minutes');
+    expect((document.querySelector('input[type="number"]') as HTMLInputElement).value).toBe('30');
+    expect((screen.getByPlaceholderText('What needs to be done...') as HTMLTextAreaElement).value)
+      .toContain('assign this to an agent whose model runs on this Mac');
+  });
+
   it('pressing Create Task posts the starter once, and not before', async () => {
     await openCreateTask();
     fireEvent.click(screen.getByRole('button', { name: 'Morning brief' }));

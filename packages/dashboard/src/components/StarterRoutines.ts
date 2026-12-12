@@ -36,6 +36,13 @@ export const STARTER_ROUTINES: StarterRoutine[] = [
     schedule: { repeatUnit: 'months', repeatInterval: 1, time: '09:00', dayOfMonth: 25 },
     when: 'on the 25th of every month at 9 am',
   },
+  {
+    label: 'Day journal',
+    title: 'Day journal',
+    description: "Take a picture of my screen with screen_screenshot and add one short line on what I am working on to today's journal note in my files (one note per day). Only do this on weekdays between 9 am and 5 pm, and skip it if the screen is locked or nothing changed. The picture is read by this agent's picture model: assign this to an agent whose model runs on this Mac to keep it on this Mac.",
+    schedule: { repeatUnit: 'minutes', repeatInterval: 30, time: '09:00' },
+    when: 'every 30 minutes from 9 am',
+  },
 ];
 
 /** Whether a candidate day matches the starter's repeat rule (weekdays or a listed day). */
