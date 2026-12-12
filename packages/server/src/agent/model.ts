@@ -34,6 +34,8 @@ import { settleFailedCall, recordCutCallCost } from './failed-call.js';
 import { broadcast } from '../gateway/ws.js';
 // The abort registry's two doors. shared-state.ts imports nothing but the logger: leaf edge, no cycle.
 import { registerAbortable, releaseAbortable } from './shared-state.js';
+// The turn's bag: the door records which model the turn's own call really dialled.
+import { turnContext } from './turn-context.js';
 import { redirectToAFreeModel } from './budget-redirect.js';
 import { utilityBoundaryOutputTokens } from './utility-boundary.js';
 import { utilityDial, utilityNumCtx, utilityOutputCap, utilityNumCtxExceedsConfigured, imageTokenAllowance, NUM_CTX_BLOCK, NUM_CTX_MARGIN_TOKENS } from './utility-dial.js';
@@ -2246,6 +2248,9 @@ async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
       { code: 'SENTINEL_MODEL_DISPATCH', retryable: false },
     );
   }
+
+  // The turn records the model its own call really dialled; the budget redirect below re-enters and writes the free one.
+  if (purpose === 'agent_turn') { const t = turnContext(agentId); if (t) t.dialledModelId = modelId; }
 
   // The daily cap runs above the transport dispatch, so every paid transport is guarded identically.
   // Free local providers are exempt by type; budget_fallback recursion skips it, a re-run would loop.

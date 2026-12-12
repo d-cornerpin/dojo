@@ -99,6 +99,8 @@ export interface TurnContext {
 
   // The provider's reset the last model call met (cleared before each call), and a no-answer abort: finalize reads both.
   retryAt: number | null;
+  // The model this turn's own call really dialled (a budget redirect included); null before the first dial.
+  dialledModelId: string | null;
   abortHandBack: boolean;
   // Another agent's request this turn serves; finalize marks it served.
   servedRequest: AgentRequest | null;
@@ -152,6 +154,7 @@ export function openTurnContext(agentId: string): TurnContext {
     voiceFillerFired: false,
     goingIdleDetectorRanThisTurn: false,
     retryAt: null,
+    dialledModelId: null,
     abortHandBack: false,
     servedRequest: null,
     forcedReplySpent: false,
