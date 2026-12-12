@@ -1,8 +1,11 @@
-// The words of a delegated answer coming back: the order handed to the turn serving the request, and the one
-// line the Dojo puts in front of the pieces when it relays them itself.
+// The words of a delegated answer coming back, and how much of each piece the order shows.
+// The order handed to the turn serving the request, and the Dojo's one line in front of pieces it relays itself.
 
 import type { CompileAsker } from './compile-asker.js';
 import type { PutBackKind } from './ask-settlement.js';
+import { getDb } from '../db/connection.js';
+import { keptRowHandle, showPointer } from '../memory/kept-row-view.js';
+import { toolResultView } from '../memory/tool-result-view.js';
 
 /** The one line the engine composes for the relay; the helpers' delivered text follows whole, since summarising
  *  is the model's job. The wording varies only so the sentence stays true for the number of pieces. */
@@ -11,6 +14,18 @@ export function engineRelayPreface(total: number): string {
   const quantifier = total === 2 ? 'Both' : `All ${total}`;
   return `${quantifier} results are in as the helpers delivered them; they were `
     + `not combined, so here they are in full:`;
+}
+
+/** A piece as the order shows it: quoted whole when it fits, else the pointer view of its stored row, armed for `tool_result_read`. */
+export function pieceView(agentId: string, body: string, deliveryId: string | null, roomChars: number): string {
+  if (body.length <= roomChars) return `"${body}"`;
+  const row = getDb().prepare(
+    `SELECT m.id, m.content FROM deliveries d JOIN messages m ON m.id = d.message_id WHERE d.id = ? AND m.agent_id = ?`,
+  ).get(deliveryId, agentId) as { id: string; content: string } | undefined;
+  // No delivery, or a row of another agent: quoted whole, never cut silently.
+  if (!row) return `"${body}"`;
+  showPointer(agentId, row.id);
+  return toolResultView(row.content, keptRowHandle(row.id), roomChars, 'answer');
 }
 
 /** The order: an opening by kind counting only what came back, what the owner called off, the person's request

@@ -41,11 +41,13 @@ import { settleAskOnJoin, priorEngineJoinRelay, handBackAsk, newestPutBack, requ
 import { standing } from './v2/work-lineage.js';
 import { endPiece } from '../work/call-off.js';
 import { servedBy } from '../work/task-turns.js';
-import { compileSteerText, engineRelayPreface } from '../work/join-drive.js';
+import { compileSteerText, engineRelayPreface, pieceView } from '../work/join-drive.js';
 import { afterCommit, withUnit } from '../db/unit.js';
 import { serveLater } from './v2/serve-later.js';
 import { agentTurnWindow } from '../router/router-window.js';
-import { renderTokens } from '../memory/lanes.js';
+import { TOOL_RESULT_VIEW_CHARS } from '../memory/tool-result-view.js';
+import { CHARS_PER_TOKEN } from '../memory/budget.js';
+import { ownModel } from '../memory/writer.js';
 import { handInHeard } from '../work/done/effects.js';
 import { latestHandIn } from '../work/done/record.js';
 import { openPieces } from '../tracker/liveness.js';
@@ -919,11 +921,16 @@ function recordPieceDelivery(p: {
   }), 'a2a: piece delivery', { from: p.fromAgent, to: p.toAgent });
 }
 
-/** The order handed to the turn serving the request: what it asked, the files, every piece quoted whole. */
+/** The order handed to the turn serving the request: what it asked, the files, every piece whole or as its pointer view. */
 function orderText(join: JoinState, kind: PutBackKind, evidence: string | null): string {
   const ask = askRowForJoin(join);
   const asker = compileAskerFromMeta(ask?.inbound_meta ?? null, (ch, handle) => resolveRecipientDisplay(ch as ChannelKind, handle), (ch) => deliveryLabel(ch as ReplyDestination));
   const pieces = joinPieces(join.id);
+  // Each piece's share of 40% of the agent's window, never more than a tool result's view.
+  const model = ownModel(join.agentId);
+  const room = model === undefined
+    ? TOOL_RESULT_VIEW_CHARS
+    : Math.min(TOOL_RESULT_VIEW_CHARS, Math.floor(0.4 * agentTurnWindow(join.agentId, model) * CHARS_PER_TOKEN / Math.max(1, pieces.length)));
   const from = (p: JoinPiece): string => resolveAgentDisplayName(p.assigneeAgent) ?? 'a delegated agent';
   // His cancelled cards; a card that is a piece's job is stood for by its piece.
   const cards = (getDb().prepare(`SELECT 'step "' || c.title || '"' AS w FROM work a JOIN work c ON ${cardOfSql('c', 'a')} AND c.state = 'abandoned'
@@ -935,7 +942,7 @@ function orderText(join: JoinState, kind: PutBackKind, evidence: string | null):
     calledOff: [...pieces.flatMap((p, i) => (standing(p.childId) === 'called_off' ? [`piece ${i + 1} (from ${from(p)})`] : [])), ...cards],
     pieces: pieces.map((p, i) => {
       const body = (p.content ?? '').trim() || `(no content came back: this piece ${p.state === 'abandoned' ? 'was abandoned' : 'failed'})`;
-      return `Piece ${i + 1} (from ${from(p)}, thread ${p.threadId.slice(0, 8)}): "${body}"`;
+      return `Piece ${i + 1} (from ${from(p)}, thread ${p.threadId.slice(0, 8)}): ${pieceView(join.agentId, body, p.resultDeliveryId, room)}`;
     }),
   });
 }
@@ -1100,10 +1107,10 @@ export function resolveCompletedJoin(join: JoinState, senderNameHint?: string): 
 
 /** A helper's answer for a person's request goes back to the agent, once: the request back in their queue, due now,
  *  and a put-back record the steer reads. A request answered or failed before is re-opened on the helper's own
- *  delivery; one too old or too big to put back is relayed instead. */
+ *  delivery; one too old to put back is relayed instead. */
 function answerBackInView(join: JoinState, kind: PutBackKind, evidence: string | null): void {
   withUnit((): void => {
-    const instead = tooOldOrBigToPutBack(join, kind, evidence);
+    const instead = tooOldToPutBack(join);
     if (kind === 'compile') {
       // Only the pass that clears the flag goes on; a Dojo relay on its way, or one already sent, settles the request.
       const relayed = priorEngineJoinRelay(join.id) !== null;
@@ -1128,16 +1135,14 @@ function settledOnPriorRelay(joinId: string): boolean {
   return prior !== null;
 }
 
-/** Too old to hand back (a day, or from before its agent's New Session), or its order over 40% of the agent's window. */
-function tooOldOrBigToPutBack(join: JoinState, kind: PutBackKind, evidence: string | null): boolean {
+/** Too old to hand back: a day, or from before its agent's New Session. */
+function tooOldToPutBack(join: JoinState): boolean {
   const r = getDb().prepare(
-    `SELECT w.opened_at AS opened, unixepoch(a.session_started_at) * 1000 AS session, a.model_id AS model
+    `SELECT w.opened_at AS opened, unixepoch(a.session_started_at) * 1000 AS session
        FROM work w JOIN agents a ON a.id = w.agent_id WHERE w.id = ?`,
-  ).get(join.id) as { opened: number; session: number | null; model: string | null } | undefined;
+  ).get(join.id) as { opened: number; session: number | null } | undefined;
   if (!r) return false;
-  if (Date.now() - r.opened > 24 * 3_600_000 || (r.session !== null && r.opened < r.session)) return true;
-  return r.model !== null
-    && renderTokens([{ role: 'user', content: orderText(join, kind, evidence) }]) > 0.4 * agentTurnWindow(join.agentId, r.model);
+  return Date.now() - r.opened > 24 * 3_600_000 || (r.session !== null && r.opened < r.session);
 }
 
 /** THE ONE RELAY of a delegated answer: the Dojo sends every piece whole, labelled as its own, and tells the agent.

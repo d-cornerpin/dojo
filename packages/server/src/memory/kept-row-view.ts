@@ -129,10 +129,14 @@ export function keptRowText(blocks: StoredBlock[]): string | null {
 // belonged to (a reset starts a view that cannot show it): never stricter than the view, never wider.
 const pointeredRows = new Map<string, Map<string, string | null>>();
 
+export function showPointer(agentId: string, messageId: string): void {
+  const rows = pointeredRows.get(agentId) ?? new Map<string, string | null>();
+  rows.set(messageId, sessionBoundaryText(agentId));
+  pointeredRows.set(agentId, rows);
+}
+
 function pointered(msg: Message, content: string): Message {
-  const rows = pointeredRows.get(msg.agentId) ?? new Map<string, string | null>();
-  rows.set(msg.id, sessionBoundaryText(msg.agentId));
-  pointeredRows.set(msg.agentId, rows);
+  showPointer(msg.agentId, msg.id);
   return { ...msg, content, tokenCount: null };
 }
 
