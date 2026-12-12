@@ -442,7 +442,7 @@ ${returnNotes.filter(([tool]) => holds(tool)).map(([, text]) => text).join('')}`
   }
 
   // States that the inspect view exists and is safe; it never bans the shell.
-  if (holds('dojo_inspect')) lines.push('## Your Own Dojo\ndojo_inspect answers questions about your Dojo (a task, an agent, a turn, the log, the configuration, your own code). It is read-only and safe: it refuses the credential tables and blanks secrets. The shell can read the same database and log.', '');
+  if (holds('dojo_inspect')) lines.push('## Your Own Dojo\ndojo_inspect answers questions about your Dojo (a task, an agent, a turn, the log, the configuration, your own code). It is read-only and safe: it refuses the credential tables and blanks secrets. The shell can read the same database and log. To explain a Dojo feature to the owner, first read `docs/GUIDE.md` with dojo_inspect(what="code_read"); explain from code only what the guide does not cover.', '');
   const hasSendToAgent = holds('send_to_agent');
   if (hasSendToAgent) {
     lines.push(`## Talking to Other Agents`);
