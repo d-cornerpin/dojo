@@ -13,6 +13,7 @@ import { useProviderWire, callOn, wire } from './fixtures/provider-wire.js';
 import type { ProviderForm, StubReply } from './fixtures/provider-wire.js';
 import type { ProviderErrorClass } from '../provider-error.js';
 import { AgentError } from '../errors.js';
+import { isRateLimited, clearRateLimits } from '../../router/rate-limits.js';
 import { callWithRetryAndFallback, type ModelCallInputs } from '../v2/steps/call-llm/model-call.js';
 import type { AgentTurnState } from '../v2/state.js';
 
@@ -53,6 +54,13 @@ describe('every connection classifies a failure the same way', () => {
 
   it('a refused connection is a network failure and retryable on every connection', async () => {
     expectSameVerdict(await threwOnEveryForm({ refused: true }, 3), 'network', true);
+  });
+
+  it('a headerless 429 on the Anthropic connection is remembered as a rate limit', async () => {
+    clearRateLimits();
+    wire.anthropicReplies.push({ status: 429 });
+    await expect(callOn('anthropic', false)).rejects.toBeInstanceOf(AgentError);
+    expect(isRateLimited('m-anthropic')).toBe(true);
   });
 });
 

@@ -1959,29 +1959,6 @@ async function callOpenAIModel(
 
     // Classify by the provider's STATUS, never by this message's digits.
     const facts = classifyProviderError(err);
-    // Out-of-credit (402, quota 429) is not a rate limit: waiting won't fix it; propagate as `quota`.
-    const isRateLimited = facts.class === 'rate_limit';
-    const isOverloaded = facts.class === 'overloaded';
-
-    // Record the rate limit whatever the routing mode; selectModel skips this model on its next pick.
-    // These providers surface no usable headers: synthesize remaining=0, take reset from retry-after.
-    if (isRateLimited || isOverloaded) {
-      try {
-        const rlHeaders: Record<string, string> = { 'x-ratelimit-remaining': '0' };
-        let retryAfterSecs: number | null = null;
-        if (err instanceof OpenAI.APIError && err.headers) {
-          const retryAfter = err.headers['retry-after'];
-          if (retryAfter) {
-            const secs = parseInt(retryAfter, 10);
-            if (!isNaN(secs)) retryAfterSecs = secs;
-          }
-        }
-        rlHeaders['x-ratelimit-reset'] = new Date(
-          Date.now() + (retryAfterSecs !== null ? retryAfterSecs * 1000 : 60000),
-        ).toISOString();
-        updateRateLimits(modelId, rlHeaders);
-      } catch { /* best effort */ }
-    }
 
     throw new AgentError(`OpenAI call failed: ${message}`, agentId, {
       code: 'MODEL_CALL_FAILED',
@@ -2130,29 +2107,6 @@ async function callAnthropicSdkModel(
     // Classify by the provider's facts, the same reading as the other catches: status first,
     // transport code next, prose last. A 400 naming a usage limit is our bad request, not a rate limit.
     const facts = classifyProviderError(err);
-    const isRateLimited = facts.class === 'rate_limit';
-    const isOverloaded = facts.class === 'overloaded';
-
-    // The SDK usually throws headerless errors, so retry-after stays null and the reset falls back to 60s.
-    let retryAfterSeconds: number | null = null;
-    if (err instanceof Anthropic.APIError && err.headers) {
-      const retryAfter = err.headers['retry-after'];
-      if (retryAfter) {
-        const parsed = parseInt(retryAfter, 10);
-        if (!isNaN(parsed)) retryAfterSeconds = parsed;
-      }
-    }
-
-    // Feed the next-turn tracker as at the other sites: remaining=0, reset from retry-after else 60s.
-    if (isRateLimited || isOverloaded) {
-      try {
-        const rlHeaders: Record<string, string> = { 'x-ratelimit-remaining': '0' };
-        rlHeaders['x-ratelimit-reset'] = new Date(
-          Date.now() + (retryAfterSeconds !== null ? retryAfterSeconds * 1000 : 60000),
-        ).toISOString();
-        updateRateLimits(modelId, rlHeaders);
-      } catch { /* best effort */ }
-    }
 
     // Re-throw so control flow stays identical to the other transports.
     throw new AgentError(`Agent SDK call failed: ${message}`, agentId, {
@@ -2565,30 +2519,6 @@ async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
 
     // Determine if retryable: from `err.status` and the structured body, never the message's digits.
     const facts = classifyProviderError(err);
-    // Out-of-credit (402, quota 429) is not a rate limit: waiting won't fix it; propagate as `quota`.
-    const isRateLimited = facts.class === 'rate_limit';
-    const isOverloaded = facts.class === 'overloaded';
-
-    // Recorded in the tracker regardless of routing mode, so the next turn skips the model without a 429.
-    if (isRateLimited || isOverloaded) {
-      try {
-        if (err instanceof Anthropic.APIError && err.headers) {
-          const rlHeaders: Record<string, string> = {};
-          // Set remaining to 0 so isRateLimited() returns true
-          rlHeaders['x-ratelimit-remaining'] = '0';
-          const retryAfter = err.headers['retry-after'];
-          if (retryAfter) {
-            const secs = parseInt(retryAfter, 10);
-            if (!isNaN(secs)) {
-              rlHeaders['x-ratelimit-reset'] = new Date(Date.now() + secs * 1000).toISOString();
-            }
-          } else {
-            rlHeaders['x-ratelimit-reset'] = new Date(Date.now() + 60000).toISOString();
-          }
-          updateRateLimits(modelId, rlHeaders);
-        }
-      } catch { /* best effort */ }
-    }
 
     throw new AgentError(`Model call failed: ${message}`, agentId, {
       retryable: isRetryableProviderClass(facts.class),
