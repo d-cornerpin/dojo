@@ -17,6 +17,14 @@ interface AgentCardProps {
   index?: number;
 }
 
+// The six faces an agent's card may show; anything else stored as config.face falls back to the letter.
+const FACES = ['🙂', '😌', '😄', '😉', '🧐', '😴'] as const;
+
+function chosenFace(config: Record<string, unknown> | undefined | null): string | null {
+  const v = config?.face;
+  return typeof v === 'string' && (FACES as readonly string[]).includes(v) ? v : null;
+}
+
 // Cached sensei role lookup
 let _senseiRoles: Record<string, string> | null = null;
 async function getSenseiRoles(): Promise<Record<string, string>> {
@@ -45,17 +53,18 @@ const classificationBadge: Record<string, { cls: string; label: string }> = {
 };
 
 // The avatar tint (--h) now comes from the shared resolver (lib/agent-hue), so
-// the box and the orb always use the same hue. A small palette popover on the
-// avatar lets the user pick a colour for any non-primary agent.
+// the box and the orb always use the same hue. A small popover on the avatar
+// lets the owner pick a colour (non-primary agents) and a face (any agent).
 
-// Swatch palette popover anchored under an agent's avatar.
-const ColorPicker = ({ current, onPick, onClose }: {
-  current: number; onPick: (hue: number) => void; onClose: () => void;
+// Popover under an avatar: the ten hue swatches (non-primary only), a Letter swatch, then the six faces.
+const AvatarPicker = ({ current, face, letter, showHues, onPickHue, onPickFace, onClose }: {
+  current: number; face: string | null; letter: string; showHues: boolean;
+  onPickHue: (hue: number) => void; onPickFace: (face: string | null) => void; onClose: () => void;
 }) => (
   <>
     <div className="agent-color-backdrop" onClick={(e) => { e.stopPropagation(); onClose(); }} />
     <div className="agent-color-pop" onClick={(e) => e.stopPropagation()} role="menu" aria-label="Agent colour">
-      {ORB_PALETTE.map((c) => (
+      {showHues && ORB_PALETTE.map((c) => (
         <button
           key={c.hue}
           type="button"
@@ -63,8 +72,12 @@ const ColorPicker = ({ current, onPick, onClose }: {
           style={{ '--h': c.hue } as CSSProperties}
           title={c.name}
           aria-label={c.name}
-          onClick={() => onPick(c.hue)}
+          onClick={() => onPickHue(c.hue)}
         />
+      ))}
+      <button type="button" className={`agent-color-swatch${face === null ? ' is-active' : ''}`} title="Letter" aria-label="Letter" onClick={() => onPickFace(null)}>{letter}</button>
+      {FACES.map((f) => (
+        <button key={f} type="button" className={`agent-color-swatch${face === f ? ' is-active' : ''}`} title="Face" aria-label="Face" onClick={() => onPickFace(f)}>{f}</button>
       ))}
     </div>
   </>
@@ -99,6 +112,9 @@ export const AgentCard = ({ agent, models, providerNameById, onModelChanged, ind
   // Local override so a freshly-picked colour shows immediately (the agent prop
   // only refreshes on reload). null = use the agent's stored/derived hue.
   const [localHue, setLocalHue] = useState<number | null>(null);
+  // undefined = use the stored face; null = the letter.
+  const [localFace, setLocalFace] = useState<string | null | undefined>(undefined);
+  const face = localFace === undefined ? chosenFace(agent.config) : localFace;
 
   useEffect(() => {
     if (agent.classification === 'sensei') {
@@ -128,6 +144,18 @@ export const AgentCard = ({ agent, models, providerNameById, onModelChanged, ind
       setLocalHue(prev);
       if (activeAgentId === agent.id) selectAgent({ id: agent.id, name: agent.name, hue: prev });
       toast.error(res.error ?? 'The colour could not be saved.');
+    }
+  };
+  // A face is display-only: it never reaches the orb, so unlike pickColor it leaves the active agent alone.
+  const pickFace = async (next: string | null) => {
+    const prev = face;
+    setLocalFace(next);
+    setColorOpen(false);
+    // face: null is sent explicitly for Letter: the stored config merges keys, so a missing key would keep the old face.
+    const res = await api.updateAgentConfig(agent.id, { config: { face: next } });
+    if (!res.ok) {
+      setLocalFace(prev);
+      toast.error(res.error ?? 'The face could not be saved.');
     }
   };
   const isAuto = agent.modelId === 'auto';
@@ -199,27 +227,29 @@ export const AgentCard = ({ agent, models, providerNameById, onModelChanged, ind
       title={`Chat with ${agent.name}`}
     >
       <header className="agent-card__head">
-        {isThisPrimary ? (
-          <div className="agent-card__avatar" title="The dojo master keeps the signature champagne">
-            {agent.name.charAt(0).toUpperCase()}
-          </div>
-        ) : (
-          <div className="agent-card__avatar-wrap" onClick={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              className="agent-card__avatar agent-card__avatar--btn"
-              onClick={() => setColorOpen((o) => !o)}
-              title={`Set ${agent.name}'s colour`}
-              aria-haspopup="menu"
-              aria-expanded={colorOpen}
-            >
-              {agent.name.charAt(0).toUpperCase()}
-            </button>
-            {colorOpen && (
-              <ColorPicker current={hue} onPick={pickColor} onClose={() => setColorOpen(false)} />
-            )}
-          </div>
-        )}
+        <div className="agent-card__avatar-wrap" onClick={(e) => e.stopPropagation()}>
+          <button
+            type="button"
+            className="agent-card__avatar agent-card__avatar--btn"
+            onClick={() => setColorOpen((o) => !o)}
+            title={isThisPrimary ? `Set ${agent.name}'s face` : `Set ${agent.name}'s colour`}
+            aria-haspopup="menu"
+            aria-expanded={colorOpen}
+          >
+            {face ?? agent.name.charAt(0).toUpperCase()}
+          </button>
+          {colorOpen && (
+            <AvatarPicker
+              current={hue}
+              face={face}
+              letter={agent.name.charAt(0).toUpperCase()}
+              showHues={!isThisPrimary}
+              onPickHue={pickColor}
+              onPickFace={pickFace}
+              onClose={() => setColorOpen(false)}
+            />
+          )}
+        </div>
         <div className="agent-card__id min-w-0">
           <div className="agent-card__name min-w-0">
             <span className={`badge ${badge.cls} shrink-0`}>{badge.label}</span>
