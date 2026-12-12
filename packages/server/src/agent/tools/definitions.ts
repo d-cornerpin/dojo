@@ -850,7 +850,7 @@ export const toolDefinitions: ToolDefinition[] = [
         },
         requires_response: {
           type: 'boolean',
-          description: 'Optional override. By default the intent decides: QUESTION/ASSIGN/BLOCK/ANSWER/DELIVERABLE wake the receiver, FYI/STATUS/COMPLETE/FAIL do not. Only override when you have a specific reason, usually you should just pick the right intent.',
+          description: 'Optional override. By default the intent decides: only FYI and STATUS do not wake the receiver; every other intent wakes it. Only override when you have a specific reason, usually you should just pick the right intent.',
         },
         attach_paths: {
           type: 'array',
