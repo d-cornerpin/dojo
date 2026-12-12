@@ -461,7 +461,7 @@ ${returnNotes.filter(([tool]) => holds(tool)).map(([, text]) => text).join('')}`
   const hasVault = agentTools.some(t => t.name.startsWith('vault_'));
   if (hasVault) {
     lines.push(`## Vault (Long-Term Memory)`);
-    lines.push(`The vault is your permanent shared memory. Use \`vault_search\` before saying "I don't remember." Use \`vault_remember\` to save important facts, decisions, corrections, and personal context. Pinned + relevant entries are auto-loaded at session start.`);
+    lines.push(`The vault is your permanent shared memory. Use \`vault_search\` before saying "I don't remember." Pinned + relevant entries are auto-loaded at session start.`);
     lines.push('');
   }
 

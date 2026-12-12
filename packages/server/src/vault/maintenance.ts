@@ -533,7 +533,7 @@ ${batchText}`;
 // (GLOBAL_FILE_WRITE_DENY).
 export const DREAMER_TOOLS_POLICY = JSON.stringify({
   allow: [
-    'vault_remember', 'vault_search', 'vault_forget',
+    'vault_remember', 'vault_search', 'vault_forget', 'vault_update',
     'vault_discard_archives', 'lesson_record',
     'history_search', 'history_get',
     // Person-as-entity records: contact_remember upserts, so re-running each cycle refreshes the record,

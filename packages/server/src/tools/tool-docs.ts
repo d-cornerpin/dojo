@@ -93,10 +93,8 @@ export const DREAMER_AGENT_ALWAYS_LOADED = [
   'vault_update',
   'contact_remember',
   'contact_search',
-  'contacts_overview',
   'credential_list',
   'credential_add',
-  'send_to_agent',
 ];
 
 // Trainer agent: technique-focused; tracker tools are pre-loaded because it drives multi-step builds.
