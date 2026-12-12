@@ -292,7 +292,8 @@ const CredentialEditForm = ({ mode, initial, credentialId, onSaved, onCancel }: 
               className="glass-input text-sm font-mono w-1/3"
             />
             <input
-              type="text"
+              type="password"
+              autoComplete="new-password"
               value={row.value}
               onChange={(e) => updateField(i, 'value', e.target.value)}
               placeholder="value"

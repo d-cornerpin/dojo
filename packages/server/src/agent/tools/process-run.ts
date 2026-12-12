@@ -2,7 +2,10 @@
 // `auditLog` is injected rather than imported, which is what keeps this module a toolbox-free leaf.
 
 import { resolveHomePath, statOf } from '../path-resolve.js';
-import { sudoWouldHang } from '../brokers/sudo-probe.js';
+import os from 'node:os';
+import { execSimpleCommands } from '../exec-grammar.js';
+import { isSudoLine } from '../brokers/sudo-policy.js';
+import { SUDO_WANTS_PASSWORD, sudoPasswordPromptMessage } from '../brokers/sudo-copy.js';
 import { coerceNumberArg } from './pagination.js';
 import { silentWindowMs } from '../../tracker/silent-window.js';
 import { runWithIdleBound } from './process-idle-bound.js';
@@ -98,12 +101,6 @@ export async function runProcess(input: {
   personFirst?: PersonFirst;
 }): Promise<string> {
   const { auditTarget, file, argv, timeout, cwd, audit, personFirst } = input;
-  // Sudo with no NOPASSWD rule BLOCKS on a prompt nobody can type into; the probe checks HERE, both doors.
-  const hang = await sudoWouldHang(auditTarget);
-  if (hang) {
-    audit(auditTarget, 'error', 'sudo requires a password on this box; nothing was run');
-    return hang;
-  }
   // `timeout` bounds OUTPUT SILENCE here, not total duration; the run streams so each chunk re-arms it.
   let pid: number | undefined;
   const startedAt = Date.now();
@@ -162,6 +159,8 @@ async function settleProcess(
     const errStream = blank((error.stderr ?? '').trim());
     audit(auditTarget, 'error',
       `${reason} | stderr: ${errStream.slice(0, 250) || '(empty)'} | stdout: ${out.slice(0, 250) || '(empty)'}`);
-    return formatProcessResult({ stdout: out, stderr: errStream, reason, messageFallback: blank(messageFallback) }, note);
+    const sudoHelp = SUDO_WANTS_PASSWORD.test(errStream) && execSimpleCommands(auditTarget, false).some(isSudoLine)
+      ? `\n\n${sudoPasswordPromptMessage(os.userInfo().username)}` : '';
+    return formatProcessResult({ stdout: out, stderr: errStream, reason, messageFallback: blank(messageFallback) }, note) + sudoHelp;
   }
 }
