@@ -21,7 +21,6 @@ const ALL_TIER_D_KINDS: ErrorKind[] = [
   'quota_exhausted',
   'no_models_available',
   'all_providers_down',
-  'dns_failure',
   'db_write_fail',
   'disk_full',
   'oom_restart',

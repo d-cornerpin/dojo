@@ -167,7 +167,7 @@ export interface ChatErrorEvent {
     // Emitted by onAgentRecovered so the dashboard can auto-dismiss the lingering injury error toast.
     | 'AGENT_RECOVERED'
     // Platform-level lock codes: the engine cannot proceed and the user must act (plain English in `error`).
-    | 'AUTH_INVALID' | 'ACCESS_DENIED' | 'QUOTA_EXHAUSTED' | 'DNS_FAILURE'
+    | 'AUTH_INVALID' | 'ACCESS_DENIED' | 'QUOTA_EXHAUSTED'
     // Failures thrown before the recovery cascade's try/catch, so they bypass it entirely.
     | 'NO_MODEL' | 'AGENT_NOT_FOUND' | 'COMPACTION_FAILING'   // compaction is failing for a repairable reason
     // A turn-ending floor steered the agent twice and it stayed silent: the platform says so, as itself

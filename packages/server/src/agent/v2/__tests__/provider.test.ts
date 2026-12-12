@@ -185,8 +185,8 @@ describe('classifyPlatformError (Tier D)', () => {
     expect(classifyPlatformError('quota exceeded for the day')).toBeNull();
   });
 
-  it('classifies dns_failure for ENOTFOUND', () => {
-    expect(classifyPlatformError('getaddrinfo ENOTFOUND api.anthropic.com')!.kind).toBe('dns_failure');
+  it('returns null for a failed name lookup (the request waits on its provider)', () => {
+    expect(classifyPlatformError('getaddrinfo ENOTFOUND api.example.com')).toBeNull();
   });
 
   it('returns null for ordinary 4xx (those are Tier B recoverable errors)', () => {

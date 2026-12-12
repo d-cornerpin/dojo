@@ -41,6 +41,6 @@ describe('a rate-limited request is served once when the limit clears', () => {
   it('the owner sees the Dojo line saying when it will be answered', async () => {
     await vi.waitFor(() => expect(testDb().prepare("SELECT content FROM messages WHERE id = 'park-note:m-1'").get()).toBeTruthy());
     const { content } = testDb().prepare("SELECT content FROM messages WHERE id = 'park-note:m-1'").get() as { content: string };
-    expect(content).toMatch(new RegExp(`^Dojo: ${AGENT}'s AI provider is limiting requests right now, so this message waits\\. It is answered when the limit clears, about \\d{1,2}:\\d{2}`));
+    expect(content).toMatch(new RegExp(`^Dojo: ${AGENT}'s AI provider is not answering right now; the next try is about \\d{1,2}:\\d{2}`));
   });
 });

@@ -47,12 +47,21 @@ export function isRetryableProviderClass(c: ProviderErrorClass): boolean {
   return RETRYABLE_PROVIDER_CLASSES.has(c);
 }
 
+/** Did the call never reach its provider? Read by recovery's wait; `text` covers a string read back after a restart. */
+export function neverConnected(facts: ProviderErrorFacts, text = ''): boolean {
+  return (facts.transportCode !== null && NEVER_CONNECTED_CODES.has(facts.transportCode))
+    || /enotfound|eai_again|getaddrinfo|econnrefused|ehostunreach|enetunreach/i.test(text);
+}
+
 /** Transport-level codes that mean "the request never reached the provider". */
 const TRANSPORT_CODES = new Set([
   'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN', 'EPIPE',
   'EHOSTUNREACH', 'ENETUNREACH', 'ECONNABORTED', 'UND_ERR_CONNECT_TIMEOUT',
   'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_SOCKET', 'ERR_SOCKET_CONNECTION_TIMEOUT',
 ]);
+
+/** Codes that mean the call never reached a provider: nothing was sent and nothing was billed. */
+const NEVER_CONNECTED_CODES = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT', 'ERR_SOCKET_CONNECTION_TIMEOUT']);
 
 /** Statuses match as boundary-edged tokens, never digit runs: the reason prose is safe at all. */
 function hasStatusToken(text: string, status: number): boolean {
@@ -142,11 +151,9 @@ function readProviderType(err: Record<string, unknown>): string | null {
 }
 
 function readTransportCode(err: Record<string, unknown>): string | null {
-  const direct = err.code;
-  if (typeof direct === 'string' && TRANSPORT_CODES.has(direct)) return direct;
-  const cause = err.cause;
-  if (cause && typeof cause === 'object') {
-    const c = (cause as Record<string, unknown>).code;
+  // The SDKs wrap the socket error twice: APIConnectionError -> TypeError('fetch failed') -> { code }.
+  for (let e: unknown = err, depth = 0; e && typeof e === 'object' && depth < 4; e = (e as { cause?: unknown }).cause, depth++) {
+    const c = (e as Record<string, unknown>).code;
     if (typeof c === 'string' && TRANSPORT_CODES.has(c)) return c;
   }
   return null;

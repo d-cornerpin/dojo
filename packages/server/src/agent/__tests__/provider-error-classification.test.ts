@@ -192,10 +192,10 @@ describe('provider errors — the status decides when the provider answered', ()
     expect(classifyPlatformError('fetch failed', facts)).toBeNull();
   });
 
-  it('a name-resolution failure IS the owner\'s to fix', () => {
+  it('a name-resolution failure is class network, not a platform error', () => {
     const facts = classifyProviderError(transportError('ENOTFOUND'));
     expect(facts.class).toBe('network');
-    expect(classifyPlatformError('fetch failed', facts)).toEqual({ kind: 'dns_failure' });
+    expect(classifyPlatformError('fetch failed', facts)).toBeNull();
   });
 
   it('the basis is always visible, so a guess never reads like a fact', () => {

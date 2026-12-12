@@ -14,7 +14,7 @@ import { getMessagesByIds } from '../../memory/store.js';
 import { recordError, AgentError, pausedWords } from '../errors.js';
 import { turnContext } from '../turn-context.js';
 import { classifyRecoverableProviderError, classifyPlatformError, isEngineAssemblyFault } from './classifiers/provider.js';
-import { classifyProviderError, classifyProviderErrorText, type ProviderErrorFacts } from '../provider-error.js';
+import { classifyProviderError, classifyProviderErrorText, neverConnected, type ProviderErrorFacts } from '../provider-error.js';
 import { DECLARED_PATIENCE_EXCEEDED_CODE } from '../stream-patience.js';
 import { compactionBrakeMsLeft } from '../../memory/compaction-brakes.js';
 import { parkAfterForcedPass, parkUntilCompactionLands } from './full-context-wait.js';
@@ -101,12 +101,13 @@ export async function recoverFromError(
   // What the provider said, read ONCE for every step: the model layer attaches it at raise time.
   const facts = error instanceof AgentError && error.provider ? error.provider : classifyProviderError(error);
 
-  // 0. A rate limit or overload waits on its request's row until the provider's reset; nothing else handles it.
+  // 0. A rate limit, an overload, or a call that never reached its provider waits on its request's row; nothing else handles it.
   const rlKind = classifyError(new Error(fullErrText), facts).kind;
-  if (rlKind === 'rate_limit' || rlKind === 'overloaded') {
+  const offline = neverConnected(facts, fullErrText) && state.engineCutExit !== 'stream_idle';
+  if (rlKind === 'rate_limit' || rlKind === 'overloaded' || offline) {
     const turnCtx = turnContext(agentId);
-    if (turnCtx) turnCtx.retryAt = Date.now() + Math.max(60, facts.retryAfterSeconds ?? 60) * 1000;
-    logger.info('v2: rate limit or overload: the request waits for the reset', { agentId, kind: rlKind, retryAt: turnCtx?.retryAt }, agentId);
+    if (turnCtx) turnCtx.retryAt = Date.now() + (offline ? 60 : Math.max(60, facts.retryAfterSeconds ?? 60)) * 1000;
+    logger.info('v2: the request waits for its provider', { agentId, cause: offline ? 'never connected' : rlKind, retryAt: turnCtx?.retryAt }, agentId);
     return;
   }
 
@@ -387,7 +388,7 @@ async function tryProviderRecovery(
   return true;
 }
 
-/** Tier D: true platform conditions (auth, access, quota, DNS): the agent CAN'T proceed, the user
+/** Tier D: true platform conditions (auth, access, quota): the agent CAN'T proceed, the user
  *  must act. Returns true when handled, so the caller must NOT fall through to recordInjury. */
 async function tryPlatformErrorRecovery(
   state: AgentTurnState,
@@ -432,8 +433,8 @@ async function tryPlatformErrorRecovery(
   // Persist a chat-history system note: the agent won't run again until the platform issue is
   // fixed, but when it does, this note heads its next session context.
   const humanText = formatErrorForHuman(platform.kind as ErrorKind, { agentName, providerName });
-  // Only a turn that served a person names his message; a network-name failure is retried by itself, the others wait for his fix.
-  const shownText = !turnFacing.isUserFacingTurn ? humanText : `${humanText} ${messageKeptWords(platform.kind === 'dns_failure' ? 'retried' : 'after-fix')}`;
+  // Only a turn that served a person names his message; it waits for his fix.
+  const shownText = !turnFacing.isUserFacingTurn ? humanText : `${humanText} ${messageKeptWords('after-fix')}`;
   const systemNote = `[System (platform error): ${shownText}]`;
   persistAndBroadcastSystemNote(agentId, systemNote);
 
@@ -444,15 +445,14 @@ async function tryPlatformErrorRecovery(
   const code =
     platform.kind === 'auth_invalid' ? 'AUTH_INVALID' as const :
     platform.kind === 'access_denied' ? 'ACCESS_DENIED' as const :
-    platform.kind === 'quota_exhausted' ? 'QUOTA_EXHAUSTED' as const :
-    'DNS_FAILURE' as const;
+    'QUOTA_EXHAUSTED' as const;
   broadcast({
     type: 'chat:error',
     agentId,
     error: shownText,
     code,
     severity: 'error',
-    cardClass: 'action',   // a platform lock: the engine cannot proceed until he fixes the account, the quota or the network
+    cardClass: 'action',   // a platform lock: the engine cannot proceed until he fixes the account or the quota
     retryable: false,
   });
 

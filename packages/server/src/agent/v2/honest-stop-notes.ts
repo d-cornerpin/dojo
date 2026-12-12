@@ -6,6 +6,7 @@ import { broadcast } from '../../gateway/ws.js';
 import { insertMessageIfAbsent } from '../../memory/message-store.js';
 import { getMessagesByIds } from '../../memory/store.js';
 import { createLogger } from '../../logger.js';
+import { messageKeptWords } from './error-format.js';
 import { parkedCauseOf } from './honest-stop-lock.js';
 import { queueReply } from './deliveries.js';
 import { replyAddressFor } from './channel-sender.js';
@@ -48,11 +49,11 @@ export async function tellCannotRun(agentId: string, askRootId: string, ownerWor
   return true;
 }
 
-/** The owner's dashboard line for a request that waits on its provider's reset at `retryAt`. */
+/** The owner's dashboard line for a request that waits on its provider (a limit, or no connection) until `retryAt`. */
 export function providerWaitWords(agentId: string, retryAt: number): string {
   const name = (getDb().prepare('SELECT name FROM agents WHERE id = ?').get(agentId) as { name: string } | undefined)?.name ?? agentId;
   const at = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' }).format(retryAt);
-  return `${OWNER_ALERT_DOJO_PREFIX} ${name}'s AI provider is limiting requests right now, so this message waits. It is answered when the limit clears, about ${at}.`;
+  return `${OWNER_ALERT_DOJO_PREFIX} ${name}'s AI provider is not answering right now; the next try is about ${at}. ${messageKeptWords('retried')}`;
 }
 
 /** Every still-open ask waiting on a parked agent is told (`tellCannotRun`) the plain cause; the message stays

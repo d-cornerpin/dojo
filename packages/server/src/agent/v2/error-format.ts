@@ -26,7 +26,6 @@ export type ErrorKind =
   | 'quota_exhausted'
   | 'no_models_available'
   | 'all_providers_down'
-  | 'dns_failure'
   | 'db_write_fail'
   | 'disk_full'
   | 'oom_restart';
@@ -109,7 +108,6 @@ export function formatTierBNoteForAgent(kind: ErrorKind, ctx: ErrorContext = {})
     case 'quota_exhausted':
     case 'no_models_available':
     case 'all_providers_down':
-    case 'dns_failure':
     case 'db_write_fail':
     case 'disk_full':
     case 'oom_restart':
@@ -144,9 +142,6 @@ export function formatErrorForHuman(kind: ErrorKind, ctx: ErrorContext = {}): st
 
     case 'all_providers_down':
       return `None of your AI providers are responding. Looks like an internet issue. The Dojo will keep trying every 5 minutes.`;
-
-    case 'dns_failure':
-      return `Can't reach the internet right now. The Dojo will retry shortly.`;
 
     case 'db_write_fail':
       return `The platform's storage is having a problem. Open the dashboard for recovery options.`;

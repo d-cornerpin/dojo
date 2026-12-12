@@ -156,6 +156,12 @@ function lastSystemNote(agentId: string): string {
   return row.content;
 }
 
+/** True when the failed call left a platform error card for this agent: a toast, a history note, either. */
+function madePlatformCard(agentId: string): boolean {
+  return broadcasts.some((b) => b.type === 'chat:error' && b.agentId === agentId)
+    || db().prepare("SELECT 1 FROM messages WHERE agent_id = ? AND role = 'system' LIMIT 1").get(agentId) !== undefined;
+}
+
 const UNCLASSIFIED = 'something odd happened in the model call';
 const OUT_OF_CREDIT = 'API error 402: {"error":{"message":"Insufficient Balance"}}';
 const KEY_STOPPED = 'API error 401: {"error":{"message":"invalid x-api-key"}}';
@@ -184,11 +190,10 @@ describe('a person waiting: every failure line says his message was kept', () =>
     expect(lastSystemNote(id)).toContain(messageKeptWords('after-fix'));
   });
 
-  it('no network: the toast and the history note both say the kept message comes back by itself', async () => {
+  it('no network: the failed name lookup makes no platform error card at all; its request waits', async () => {
     const id = freshAgent();
     await failedCall(id, NETWORK_DOWN, true);
-    expect(lastToast(id)).toContain(messageKeptWords('retried'));
-    expect(lastSystemNote(id)).toContain(messageKeptWords('retried'));
+    expect(madePlatformCard(id)).toBe(false);
   });
 });
 
@@ -199,20 +204,25 @@ describe('a turn on a schedule, nobody watching: no line about a kept message, n
     ['an error nothing could classify', UNCLASSIFIED],
     ['out of credit (402)', OUT_OF_CREDIT],
     ['a key that stopped working (401)', KEY_STOPPED],
-    ['no network', NETWORK_DOWN],
   ] as const) {
     it(`${what}: the toast says nothing about a kept message and asks for nothing retyped`, async () => {
       const id = freshAgent();
       await failedCall(id, words, false);
       expect(lastToast(id)).not.toContain('Your message is kept');
       expect(lastToast(id)).not.toMatch(ASKS_FOR_A_RETYPE);
-      // The three platform errors also write a history note; a job turn's note stays as it was.
+      // The two platform errors also write a history note; a job turn's note stays as it was.
       if (words !== UNCLASSIFIED) {
         expect(lastSystemNote(id)).not.toContain('Your message is kept');
         expect(lastSystemNote(id)).not.toMatch(ASKS_FOR_A_RETYPE);
       }
     });
   }
+
+  it('no network: the failed name lookup makes no platform error card on a job turn either', async () => {
+    const id = freshAgent();
+    await failedCall(id, NETWORK_DOWN, false);
+    expect(madePlatformCard(id)).toBe(false);
+  });
 });
 
 // The give-up lines of the empty-response ladder, through the real `runEmptyResponse`.

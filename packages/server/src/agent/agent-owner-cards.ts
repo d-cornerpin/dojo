@@ -59,7 +59,7 @@ export function endNotice(agentId: string, col: NoticeColumn): void {
 }
 
 // The tag `recovery.ts` puts on a platform-kind injury: `[<kind>] ...`. It must match that.
-const BROKEN_TAG = /^\[(auth_invalid|access_denied|quota_exhausted|dns_failure)\]/;
+const BROKEN_TAG = /^\[(auth_invalid|access_denied|quota_exhausted)\]/;
 
 // Words for an owner-only injury, composed from the kind and the agent's names, never raw provider text.
 export function brokenWords(agentId: string, injury: string): string | null {

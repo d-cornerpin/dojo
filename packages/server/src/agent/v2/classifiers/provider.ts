@@ -230,8 +230,7 @@ export function classifyRecoverableProviderError(
 export type PlatformErrorKind =
   | 'auth_invalid'
   | 'access_denied'
-  | 'quota_exhausted'
-  | 'dns_failure';
+  | 'quota_exhausted';
   // db_write_fail, disk_full, oom_restart, no_models_available and
   // all_providers_down are detected elsewhere, not from an error string.
 
@@ -256,12 +255,6 @@ export function classifyPlatformError(
     case 'auth': return { kind: 'auth_invalid' };
     case 'access_denied': return { kind: 'access_denied' };
     case 'quota': return { kind: 'quota_exhausted' };
-    case 'network':
-      // Only name-resolution failure is owner-actionable; the test is a CODE, never a digit run.
-      return /enotfound|eai_again|getaddrinfo|\bdns\b/.test(lower)
-        || f.transportCode === 'ENOTFOUND' || f.transportCode === 'EAI_AGAIN'
-        ? { kind: 'dns_failure' }
-        : null;
     default:
       // A credential named in prose with no status behind it still means the owner must act.
       if (lower.includes('api key')

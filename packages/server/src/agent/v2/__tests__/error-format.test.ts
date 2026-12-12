@@ -57,7 +57,7 @@ describe('formatErrorForHuman (Tier D — user-facing)', () => {
   it('NEVER contains JSON or curly braces for any Tier D kind', () => {
     const kinds = [
       'auth_invalid', 'access_denied', 'quota_exhausted',
-      'no_models_available', 'all_providers_down', 'dns_failure',
+      'no_models_available', 'all_providers_down',
       'db_write_fail', 'disk_full', 'oom_restart',
     ] as const;
     for (const kind of kinds) {

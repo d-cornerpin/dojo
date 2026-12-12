@@ -9,7 +9,7 @@ const FIRST_PERSON = /\bI\b|\bI'll\b|\bI've\b|\bI'm\b|\bmy\b|\bme\b/i;
 
 describe('engine texts to people carry no first person', () => {
   it('formatErrorForHuman (owner cards)', () => {
-    for (const k of ['no_models_available', 'all_providers_down', 'dns_failure'] as const) {
+    for (const k of ['no_models_available', 'all_providers_down'] as const) {
       const t = formatErrorForHuman(k, { agentName: 'Quill' });
       expect(t, k).not.toMatch(FIRST_PERSON);
     }
