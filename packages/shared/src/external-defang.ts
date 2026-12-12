@@ -1,5 +1,5 @@
-// The fence's second line of defence: the opening bracket of anything marker-SHAPED in a body (forged
-// opening, look-alike end, any width, case, look-alike letters or invisible padding) becomes "(".
+// The fence's second line of defence: the opening bracket of anything shaped like a fence marker or an engine line
+// head ([System, [Engine, [SOURCE) in a body (any width, case, look-alike letters or invisible padding) becomes "(".
 // It runs synchronously on every outside text, in one bounded pass, so a hostile line cannot hold the event loop.
 
 /** Any opening bracket a reader could take for a marker's: ASCII, full-width, and the CJK/math kin. */
@@ -35,7 +35,7 @@ const SEP_CHAR = /[\s_-]/;
 const PUNCT_CHAR = /[/\\|*:.]/;
 // What follows the bracket in a marker-shaped line, in the folded stream. Its longest match plus one
 // look-ahead symbol is DEFANG_LOOKAHEAD, the only stretch a bracket's test reads.
-const MARKER_AT = new RegExp(`[${SEP}${PUNCT}]?(?:(?:end|close|closing|stop)${SEP}?(?:of${SEP}?)?(?:the${SEP}?)?)?external(?![a-z])`, 'y');
+const MARKER_AT = new RegExp(`[${SEP}${PUNCT}]?(?:(?:end|close|closing|stop)${SEP}?(?:of${SEP}?)?(?:the${SEP}?)?)?(?:external|system|engine|source)(?![a-z])`, 'y');
 
 /** The longest marker (24 symbols) plus one symbol for the `(?![a-z])` look-ahead. */
 const DEFANG_LOOKAHEAD = 1 + 7 + 1 + 2 + 1 + 3 + 1 + 8 + 1;
