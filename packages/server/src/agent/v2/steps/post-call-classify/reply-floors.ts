@@ -7,6 +7,7 @@ import { advance, type AgentTurnState } from '../../state.js';
 import { steerFired, steerPriority, type SteerFloorId } from '../../steer-queue.js';
 import { channelLabel, findRecentDeliveriesKeyed, relativeTimeAgo } from '../../outbound-ledger.js';
 import { isNearDuplicateText } from '../../classifiers/loop.js';
+import { classifyConcurrency } from '../../classifiers/concurrency.js';
 import { detectDeliveryDenial } from '../../classifiers/grounding.js';
 import { claimedSendSteer, decideClaimedSend } from '../../claimed-delivery.js';
 import { decideRefusedDelivery, refusedDeliverySteer } from '../../refused-delivery.js';
@@ -40,6 +41,18 @@ export interface TruthGuard {
     ctx: PostCallClassifyContext,
     reply: string,
   ) => TruthGuardVerdict | null;
+}
+
+const norm = (s: string): string => s.toLowerCase().replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim();
+
+/** Quoted spans of 8 words or more, normalised; code is never a quotation, and an elision splits a span. */
+function quotedSpans(text: string): string[] {
+  const prose = text.replace(/```[\s\S]*?```/g, ' ').replace(/`[^`\n]*`/g, ' ');
+  return [...prose.matchAll(/["“]([^"“”\n]+)["”]/g)].map((m) => m[1])
+    .concat(prose.split('\n').filter((l) => l.startsWith('> ')).map((l) => l.slice(2)))
+    .flatMap((s) => s.split(/\[\.\.\.\]|\.\.\.|…/))
+    .map((s) => norm(s).replace(/^[\s.,;:!?'"()-]+|[\s.,;:!?'"()-]+$/g, ''))
+    .filter((s) => s.split(' ').length >= 8);
 }
 
 const TRUTH_GUARD_SET: TruthGuard[] = [
@@ -163,6 +176,23 @@ const TRUTH_GUARD_SET: TruthGuard[] = [
         agentId: ctx.agentId, refused: refused.refused,
       }, ctx.agentId);
       return { content: refusedDeliverySteer(refused) };
+    },
+  },
+
+  // A quotation of 8 words or more that nothing read this turn contains; the person's own words may be quoted too.
+  {
+    floor: 'unsourced-quote',
+    gate: (state) => !steerFired(state.steerQueue, 'unsourced-quote')
+      && state.toolResults.some((r) => !r.isError && classifyConcurrency(r.name, r.arguments) === 'safe'),
+    decide: (state, ctx, reply) => {
+      const sources = [...state.toolResults.map((r) => r.keptWhole ?? r.content), ctx.lastUserMessageContent ?? ''].map(norm);
+      const span = quotedSpans(reply).find((s) => !sources.some((source) => source.includes(s)));
+      if (!span) return null;
+      logger.info('v2 unsourced-quote floor fired: the reply quotes words nothing read this turn contains, re-entering', { agentId: ctx.agentId }, ctx.agentId);
+      return {
+        content: `[System: your reply puts these words in quotation marks: "${span.slice(0, 120)}", but nothing you read this turn `
+          + 'contains them. Quote the source exactly, or say it in your own words without quotation marks.]',
+      };
     },
   },
 ];

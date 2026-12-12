@@ -39,6 +39,7 @@ describe('§2 the declared predicates, ordered by the declared table', () => {
       // rather than a ledger, because `dojo_report` writes no `deliveries` row and guard 10 is
       // therefore blind to it. Decision in `agent/v2/refused-delivery.ts`, like 10's and 13's.
       'false-delivery-claim',
+      'unsourced-quote',      // 15: a quotation nothing read this turn contains
     ]);
   });
 

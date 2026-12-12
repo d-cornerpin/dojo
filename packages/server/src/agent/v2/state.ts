@@ -36,6 +36,7 @@ export interface ToolResultRecord {
   missedFile?: true;
   contentBlocks?: Array<{ type: string; [key: string]: unknown }>;
   arguments?: Record<string, unknown>;   // the producing call's arguments, for the turn-ending floors
+  keptWhole?: string;   // the whole result when `content` is its pointer
 }
 
 export interface RecoveryStreak {
