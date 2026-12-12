@@ -44,6 +44,9 @@ export interface RecordCostParams {
   // treat as a miss.
   cacheReadTokens?: number;
   cacheCreationTokens?: number;
+  // The part of cacheCreationTokens that was written for an hour, charged at the row's own one-hour
+  // write price when it has one, else at the five-minute write price.
+  cacheCreation1hTokens?: number;
   /** What the estimator said this call's input would cost, beside what the provider charged. Undefined where
    *  no estimate is computed (ollama, agent-sdk), stored NULL and never 0, which would read as a perfect
    *  prediction. */
@@ -75,6 +78,7 @@ interface ModelPricing {
   // back to a multiple of the input price.
   cacheReadCostPerM: number | null;
   cacheWriteCostPerM: number | null;
+  cacheWrite1hCostPerM: number | null;
   // True when the applicable rate is NULL in the DB (not an explicit 0): a token row missing input/output $/M,
   // or a non-token row missing cost_per_unit. Billed as $0; drives the once-per-model warn.
   priceUnknown: boolean;
@@ -87,7 +91,7 @@ function getModelPricing(modelId: string): ModelPricing {
   // dropping the record; providerType then falls back to '' (treated as paid).
   const row = db.prepare(`
     SELECT m.input_cost_per_m, m.output_cost_per_m, m.pricing_unit, m.cost_per_unit, m.cost_per_megapixel,
-           m.cache_read_cost_per_m, m.cache_write_cost_per_m,
+           m.cache_read_cost_per_m, m.cache_write_cost_per_m, m.cache_write_1h_cost_per_m,
            p.type AS provider_type
     FROM models m
     LEFT JOIN providers p ON p.id = m.provider_id
@@ -100,6 +104,7 @@ function getModelPricing(modelId: string): ModelPricing {
     cost_per_megapixel: number | null;
     cache_read_cost_per_m: number | null;
     cache_write_cost_per_m: number | null;
+    cache_write_1h_cost_per_m: number | null;
     provider_type: string | null;
   } | undefined;
 
@@ -132,6 +137,7 @@ function getModelPricing(modelId: string): ModelPricing {
     costPerUnit,
     cacheReadCostPerM: row?.cache_read_cost_per_m ?? null,
     cacheWriteCostPerM: row?.cache_write_cost_per_m ?? null,
+    cacheWrite1hCostPerM: row?.cache_write_1h_cost_per_m ?? null,
     priceUnknown,
     providerType: row?.provider_type ?? '',
   };
@@ -142,12 +148,12 @@ function getModelPricing(modelId: string): ModelPricing {
 const warnedUnknownPriceModels = new Set<string>();
 
 export function recordCost(params: RecordCostParams): void {
-  const { agentId, modelId, providerId, inputTokens, outputTokens, latencyMs, requestType, units, characterRate, textOutputTokens, textOutputPerM, cacheReadTokens, cacheCreationTokens, estimatedInputTokens, inputTokensEstimated, callPurpose, estimatorCharsPerToken, costUsd: billedUsd } = params;
+  const { agentId, modelId, providerId, inputTokens, outputTokens, latencyMs, requestType, units, characterRate, textOutputTokens, textOutputPerM, cacheReadTokens, cacheCreationTokens, cacheCreation1hTokens, estimatedInputTokens, inputTokensEstimated, callPurpose, estimatorCharsPerToken, costUsd: billedUsd } = params;
 
   try {
     const pricing: ModelPricing = characterRate === undefined ? getModelPricing(modelId) : {
       unit: 'character', inputCostPerM: 0, outputCostPerM: 0, costPerUnit: characterRate,
-      cacheReadCostPerM: null, cacheWriteCostPerM: null, priceUnknown: false, providerType: '',
+      cacheReadCostPerM: null, cacheWriteCostPerM: null, cacheWrite1hCostPerM: null, priceUnknown: false, providerType: '',
     };
 
     // Resolve the unit count from the model's pricing_unit and `units`. A missing rate or count falls through
@@ -175,7 +181,11 @@ export function recordCost(params: RecordCostParams): void {
       const inRate = pricing.inputCostPerM / 1_000_000;
       const inputCost = inputTokens * inRate;
       const cacheReadCost = (cacheReadTokens ?? 0) * (pricing.cacheReadCostPerM ?? 0.1 * pricing.inputCostPerM) / 1_000_000;
-      const cacheCreationCost = (cacheCreationTokens ?? 0) * (pricing.cacheWriteCostPerM ?? 1.25 * pricing.inputCostPerM) / 1_000_000;
+      // Written tokens price in two parts: the part written for an hour at the row's one-hour write
+      // price (else the five-minute price), the rest at the five-minute write price.
+      const w5 = pricing.cacheWriteCostPerM ?? 1.25 * pricing.inputCostPerM;
+      const written1h = Math.min(cacheCreation1hTokens ?? 0, cacheCreationTokens ?? 0);
+      const cacheCreationCost = (written1h * (pricing.cacheWrite1hCostPerM ?? w5) + ((cacheCreationTokens ?? 0) - written1h) * w5) / 1_000_000;
       const textOut = textOutputPerM === undefined ? 0 : textOutputTokens ?? 0;
       const outputCost = ((outputTokens - textOut) * pricing.outputCostPerM + textOut * (textOutputPerM ?? 0)) / 1_000_000;
       costUsd = inputCost + cacheReadCost + cacheCreationCost + outputCost;
