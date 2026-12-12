@@ -704,7 +704,8 @@ async function main(): Promise<void> {
   scheduleUpdateHealthConfirm();
 
   const { removeAbandonedPartFiles } = await import('./gateway/routes/upload.js');
-  setInterval(removeAbandonedPartFiles, 24 * 60 * 60 * 1000);
+  const { pruneKeptVersions } = await import('./agent/effects/kept-versions.js');
+  setInterval(() => { removeAbandonedPartFiles(); pruneKeptVersions(); }, 24 * 60 * 60 * 1000);
   const { runDailyDatabaseUpkeep } = await import('./db/daily-upkeep.js');
   setInterval(() => { void runDailyDatabaseUpkeep(); }, 24 * 60 * 60 * 1000);
 
@@ -716,6 +717,7 @@ async function main(): Promise<void> {
   // no database; the repair runs on its own thread and search uses the bounded fallback until it finishes.
   scheduleFtsHealthCheck();
   removeAbandonedPartFiles(); // Run once on startup
+  pruneKeptVersions();
   void runDailyDatabaseUpkeep();
 
   setTimeout(async () => {

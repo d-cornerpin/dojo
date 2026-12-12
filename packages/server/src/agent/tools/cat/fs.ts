@@ -12,6 +12,7 @@
 //    and the pdf interceptor call the SAME copy as this module.
 
 import * as effectFs from '../../effects/fs.js';
+import { keptVersionLine } from '../../effects/kept-versions.js';
 import path from 'node:path';
 import { getDb } from '../../../db/connection.js';
 import { coerceNumberArg } from '../pagination.js';
@@ -341,7 +342,7 @@ async function executeFileWrite(agentId: string, args: Record<string, unknown>):
     const canvasNote = canvas.opened
       ? '\nThis document is now open in the canvas, the user can see it. No need to call canvas_render; just tell them what you did.'
       : '';
-    return `File written successfully: ${filePath} (${content.length} bytes)${canvasNote}`;
+    return `File written successfully: ${filePath} (${content.length} bytes)${canvasNote}${keptVersionLine(filePath)}`;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     auditLog(agentId, 'file_write', filePath, 'error', msg);
@@ -552,7 +553,7 @@ export async function executeFilePatch(
     ? '\nThis document is now open in the canvas, the user can see it. No need to call canvas_render; just tell them what you did.'
     : '';
   return (
-    `Patched ${filePath} (${beforeBytes} → ${afterBytes} bytes, ${totalReplacements} total replacements)${patchCanvasNote}\n${summary}`
+    `Patched ${filePath} (${beforeBytes} → ${afterBytes} bytes, ${totalReplacements} total replacements)${patchCanvasNote}\n${summary}${keptVersionLine(filePath)}`
   );
 }
 

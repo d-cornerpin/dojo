@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { canonicalizeAgentPath, resolveRealPathHardened } from '../path-resolve.js';
 import { requireAuthorized, type EffectRequest } from './capability.js';
+import { keepBeforeChange } from './kept-versions.js';
 
 /** Both spellings of one path, which is what every fs request carries. */
 function spellings(target: fs.PathLike): { path: string; real: string } {
@@ -20,9 +21,12 @@ function spellings(target: fs.PathLike): { path: string; real: string } {
   return { path: canonicalizeAgentPath(raw), real: resolveRealPathHardened(raw).path };
 }
 
-function check(op: Exclude<EffectRequest['op'], 'proc' | 'net'>, target: fs.PathLike): void {
-  const { path, real } = spellings(target);
-  requireAuthorized({ op, path, real } as EffectRequest);
+// Answers with the spellings it checked, so a writer can keep the earlier version
+// before it changes the file; callers that only ask stay as they were.
+function check(op: Exclude<EffectRequest['op'], 'proc' | 'net'>, target: fs.PathLike): { path: string; real: string } {
+  const s = spellings(target);
+  requireAuthorized({ op, path: s.path, real: s.real } as EffectRequest);
+  return s;
 }
 
 // ── Metadata: authorized by ANY grant naming the path ────────────────────────
@@ -69,7 +73,7 @@ export function writeFileSync(
   data: string | NodeJS.ArrayBufferView,
   options?: fs.WriteFileOptions,
 ): void {
-  check('fs_write', target);
+  keepBeforeChange(check('fs_write', target));
   fs.writeFileSync(target, data, options);
 }
 
@@ -82,14 +86,14 @@ export function mkdirSync(target: fs.PathLike, options?: fs.MakeDirectoryOptions
 /** A copy is a read of the source AND a write of the destination: both asked. A clone where the disk can. */
 export function copyFileSync(src: fs.PathLike, dest: fs.PathLike): void {
   check('fs_read', src);
-  check('fs_write', dest);
+  keepBeforeChange(check('fs_write', dest));
   fs.copyFileSync(src, dest, fs.constants.COPYFILE_FICLONE);
 }
 
 // ── Removals ────────────────────────────────────────────────────────────────
 
 export function unlinkSync(target: fs.PathLike): void {
-  check('fs_delete', target);
+  keepBeforeChange(check('fs_delete', target));
   fs.unlinkSync(target);
 }
 
@@ -101,7 +105,7 @@ export async function atomicWriteFile(
   data: string,
   encoding: BufferEncoding,
 ): Promise<void> {
-  check('fs_write', target);
+  keepBeforeChange(check('fs_write', target));
   const tmpName = `.${path.basename(target)}.patch-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.tmp`;
   const tmpPath = path.join(path.dirname(target), tmpName);
   try {
@@ -121,7 +125,7 @@ export function writeFileViaTmpSiblingSync(
   data: string,
   encoding: BufferEncoding,
 ): void {
-  check('fs_write', target);
+  keepBeforeChange(check('fs_write', target));
   fs.mkdirSync(path.dirname(target), { recursive: true });
   const tmp = `${target}.tmp`;
   fs.writeFileSync(tmp, data, encoding);
@@ -158,7 +162,9 @@ export const promises = {
   readdir: readdirAsync,
   /** Open a handle: the authorization is on the OPEN, a handle only touches that path. */
   async open(target: fs.PathLike, flags: string): Promise<fs.promises.FileHandle> {
-    check(flags.startsWith('r') && !flags.includes('+') ? 'fs_read' : 'fs_write', target);
+    const op = flags.startsWith('r') && !flags.includes('+') ? 'fs_read' : 'fs_write';
+    const spelled = check(op, target);
+    if (op !== 'fs_read') keepBeforeChange(spelled);
     return fs.promises.open(target, flags);
   },
   async writeFile(
@@ -166,7 +172,7 @@ export const promises = {
     data: string | Uint8Array,
     encoding?: BufferEncoding,
   ): Promise<void> {
-    check('fs_write', target);
+    keepBeforeChange(check('fs_write', target));
     return fs.promises.writeFile(target, data, encoding);
   },
   async appendFile(
@@ -183,11 +189,11 @@ export const promises = {
   },
   async rename(from: fs.PathLike, to: fs.PathLike): Promise<void> {
     check('fs_write', from);
-    check('fs_write', to);
+    keepBeforeChange(check('fs_write', to));
     return fs.promises.rename(from, to);
   },
   async unlink(target: fs.PathLike): Promise<void> {
-    check('fs_delete', target);
+    keepBeforeChange(check('fs_delete', target));
     return fs.promises.unlink(target);
   },
 };
