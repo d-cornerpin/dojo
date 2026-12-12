@@ -11,6 +11,8 @@ export interface ApiError {
   error: string;
   /** HTTP status of the answer, when the request got one (absent for a dead network). */
   status?: number;
+  /** A refused whole-document save: the text saved meanwhile. */
+  current?: string;
 }
 
 export type ApiResponse<T> = ApiSuccess<T> | ApiError;

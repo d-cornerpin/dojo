@@ -326,7 +326,7 @@ agentsRouter.put('/:id', async (c) => {
     try { storedPrompt = readAgentPromptSurface(id); }
     catch (err) { noteRouteFailure(c, logger, err); return c.json({ ok: false, error: 'The saved prompt could not be read, so nothing was changed. Try again.' }, 500); }
     const refusal = refuseStaleWholeDocument('prompt', body.systemPrompt, body.systemPromptBase, storedPrompt);
-    if (refusal) return c.json({ ok: false, error: refusal.error }, refusal.status);
+    if (refusal) return c.json({ ok: false, error: refusal.error, current: refusal.current }, refusal.status);
   }
 
   const updates: string[] = [];

@@ -18,6 +18,7 @@ export const ProfileTab = () => {
   const [savingProfile, setSavingProfile] = useState(false);
   const [savedProfile, setSavedProfile] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [savedMeanwhile, setSavedMeanwhile] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
   // Both reads go through the shared load guard (lib/load-guard.ts): a failed read is never an empty
   // name or an empty profile, and nothing is offered to save on top of one.
@@ -54,7 +55,14 @@ export const ProfileTab = () => {
     const result = await api.updateIdentity('USER.md', userProfile, loadedProfile);
     if (result.ok) {
       setSavedProfile(true); setTimeout(() => setSavedProfile(false), 2000);
+      setSavedMeanwhile(null);
       profileLoad.adopt({ ...(profileLoad.data ?? {}), content: userProfile });
+    } else if (typeof result.current === 'string') {
+      // The answer carries the text saved meanwhile: the owner's typing stays, the newer text is
+      // shown under it, and it becomes the base of the next save.
+      setSavedMeanwhile(result.current);
+      profileLoad.adopt({ ...(profileLoad.data ?? {}), content: result.current });
+      setSaveError('Your profile changed since you loaded it (your agent or another page saved it), so it was not saved. What is saved now is shown below; your text is kept. Save again to replace it with yours.');
     } else {
       setSaveError(result.error || 'Could not save.');   // what the owner typed stays; the saved text loads only on request
     }
@@ -142,7 +150,9 @@ export const ProfileTab = () => {
         {saveError && (
           <div className="text-xs text-cp-coral">
             {saveError}{' '}
-            <button type="button" className="btn btn--sm" onClick={() => { setSaveError(null); profileLoad.reload(); }}>Load the saved version</button>
+            {savedMeanwhile === null && (
+              <button type="button" className="btn btn--sm" onClick={() => { setSaveError(null); profileLoad.reload(); }}>Load the saved version</button>
+            )}
           </div>
         )}
         {loadingProfile ? (
@@ -156,6 +166,12 @@ export const ProfileTab = () => {
             rows={12}
             className="glass-textarea w-full font-mono resize-y"
           />
+        )}
+        {savedMeanwhile !== null && (
+          <>
+            <label className="flabel">Saved meanwhile</label>
+            <textarea readOnly rows={6} className="glass-textarea w-full font-mono resize-y" value={savedMeanwhile} />
+          </>
         )}
       </div>
     </div>

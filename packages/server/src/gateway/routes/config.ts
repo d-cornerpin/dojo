@@ -2188,7 +2188,7 @@ configRouter.put('/identity/:file', async (c) => {
       return c.json({ ok: false, error: 'The saved document could not be read, so nothing was changed. Try again.' }, 500);
     }
     const refusal = refuseStaleWholeDocument('document', body.content, body.base, current);
-    if (refusal) return c.json({ ok: false, error: refusal.error }, refusal.status);
+    if (refusal) return c.json({ ok: false, error: refusal.error, current: refusal.current }, refusal.status);
   }
 
   // The dashboard edit door for USER.md, the same door the OOBE writes through.
