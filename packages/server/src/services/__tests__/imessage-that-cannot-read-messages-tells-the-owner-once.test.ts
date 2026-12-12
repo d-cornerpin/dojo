@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
+import type { LogEntry } from '@dojo/shared';
 
 vi.mock('../imessage-run.js', async (orig) => ({
   ...(await orig<typeof import('../imessage-run.js')>()),
@@ -26,8 +27,10 @@ import { homeDir } from '../../home.js';
 import { getIMBridgeStatus, stopIMBridge } from '../imessage-bridge.js';
 import { messagesReadable } from '../imessage-health.js';
 import { setChannelEnabled } from '../agent-controls.js';
+import { setLogBroadcast } from '../../logger.js';
 
 const OWNER = '+14045550103';
+const lines: LogEntry[] = [];
 const chatPath = path.join(homeDir(), 'Library', 'Messages', 'chat.db');
 const setConfig = (key: string, value: string) =>
   getDb().prepare('INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)').run(key, value);
@@ -38,6 +41,7 @@ const toldRows = (): number =>
 const asRoot = typeof process.getuid === 'function' && process.getuid() === 0;
 
 beforeAll(() => {
+  setLogBroadcast((e) => { lines.push(e); });
   runMigrations();
   const db = getDb();
   db.prepare(`INSERT INTO providers (id, name, type, auth_type) VALUES ('p', 'P', 'anthropic', 'api_key')`).run();
@@ -75,6 +79,9 @@ describe('an iMessage bridge that cannot read Messages tells the owner once', ()
     const status = getIMBridgeStatus();
     expect(status.running).toBe(true);
     expect(status.connected).toBe(false);
+    // The card row stays one however often the notice is called; only the log shows a repeat across the four polls.
+    expect(lines.filter((l) => l.message === 'Messages database cannot be opened; incoming iMessages stop until it can').length).toBe(1);
+    expect(lines.some((l) => l.message === 'iMessage polling error')).toBe(false);
   });
 
   it.skipIf(asRoot)('the first poll that reads the database again ends the card and shows Connected', async () => {
