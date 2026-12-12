@@ -23,7 +23,7 @@ vi.mock('../../agent/model.js', async () => {
   return {
     callModel: async () => {
       const err = thrower();
-      settleFailedCall('Model call', err.message, {}, { providerId: 'prov-wrapped-402', agentId: 'agent-d4b', facts: err.provider ?? undefined });
+      settleFailedCall('Model call', err.message, {}, { providerId: 'prov-wrapped-402', agentId: 'agent-d4b', modelId: MODEL, facts: err.provider ?? undefined });
       throw err;
     },
   };

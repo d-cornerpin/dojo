@@ -1,10 +1,15 @@
 // The hold a failed model leaves behind: a server error holds its model for the rest of the
 // request that turn is serving (a new root clears it); a rate limit waits out the provider's
 // own retry-after; a call that never reached the provider and a declared-patience cut hold nothing.
+// The transports report a failure through the one door `settleFailedCall`, which makes the hold.
 
 import { describe, it, expect, afterEach, vi } from 'vitest';
 
+vi.mock('../../gateway/routes/services.js', () => ({ recordProviderError: () => undefined }));
+vi.mock('../../providers/billing-breaker.js', () => ({ noteProviderFailure: () => undefined }));
+
 import { holdModelAfterFailure, heldAfterFailure, isRateLimited, clearRateLimits } from '../rate-limits.js';
+import { settleFailedCall } from '../../agent/failed-call.js';
 import { openTurnContext, endTurnContext, openTurnContextAgents } from '../../agent/turn-context.js';
 import { DECLARED_PATIENCE_EXCEEDED_CODE } from '../../agent/stream-patience.js';
 import type { ProviderErrorFacts } from '../../agent/provider-error.js';
@@ -63,6 +68,24 @@ describe('a model that just failed is passed over for the rest of the request', 
     const agent = 'porter';
     openTurn(agent, 'msg-1');
     holdModelAfterFailure(agent, 'model-a', undefined, DECLARED_PATIENCE_EXCEEDED_CODE);
+    expect([...heldAfterFailure(agent)]).toEqual([]);
+  });
+
+  it('a 500 reported through the failure door holds its model', () => {
+    const agent = 'ledger';
+    openTurn(agent, 'msg-1');
+    settleFailedCall('Model call', '500 Internal Server Error', {},
+      { providerId: 'p-x', agentId: agent, modelId: 'model-a', facts: facts({ class: 'server', status: 500 }) });
+    expect([...heldAfterFailure(agent)]).toContain('model-a');
+  });
+
+  it('the same failure on a call its caller stopped holds nothing', () => {
+    const agent = 'sentry';
+    openTurn(agent, 'msg-1');
+    const ac = new AbortController();
+    ac.abort();
+    settleFailedCall('Model call', '500 Internal Server Error', {},
+      { providerId: 'p-x', agentId: agent, modelId: 'model-a', signal: ac.signal, facts: facts({ class: 'server', status: 500 }) });
     expect([...heldAfterFailure(agent)]).toEqual([]);
   });
 });

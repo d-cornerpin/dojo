@@ -4,6 +4,7 @@
 import { createLogger } from '../logger.js';
 import { recordProviderError } from '../gateway/routes/services.js';
 import { noteProviderFailure } from '../providers/billing-breaker.js';
+import { holdModelAfterFailure } from '../router/rate-limits.js';
 import type { ProviderErrorFacts } from './provider-error.js';
 import { callerStopped, stopReason } from './caller-stop.js';
 
@@ -14,12 +15,14 @@ const summarizeLog = createLogger('memory-summarize');   // the same tag the sum
  *  calls WARN, others ERROR. A call its caller stopped marks nothing: a stop is not a failure. */
 export function settleFailedCall(
   what: string, message: string, detail: Record<string, unknown>,
-  o: { providerId: string; agentId: string; signal?: AbortSignal; bestEffort?: boolean; facts?: ProviderErrorFacts },
+  o: { providerId: string; agentId: string; modelId: string; signal?: AbortSignal; bestEffort?: boolean; facts?: ProviderErrorFacts; code?: string },
 ): void {
   if (o.signal && callerStopped(o.signal)) {
     logger.info(`${what} stopped by its caller (${stopReason(o.signal)}): ${message}`, detail, o.agentId);
     return;
   }
+  // The router passes this model over for the rest of the request being served.
+  holdModelAfterFailure(o.agentId, o.modelId, o.facts, o.code);
   recordProviderError(o.providerId);
   noteProviderFailure(o.providerId, message, o.agentId, o.facts);   // permanent refusals open the breaker; passing ones are ignored
   logger[o.bestEffort ? 'warn' : 'error'](`${what} failed: ${message}`, { ...detail, bestEffort: o.bestEffort ?? false }, o.agentId);

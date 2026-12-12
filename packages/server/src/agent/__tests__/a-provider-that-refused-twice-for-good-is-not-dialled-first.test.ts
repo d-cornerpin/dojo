@@ -32,7 +32,7 @@ beforeEach(() => {
 });
 afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 
-const fail = (message: string) => settleFailedCall('Model call', message, {}, { providerId: 'p-paid', agentId: 'a-1' });
+const fail = (message: string) => settleFailedCall('Model call', message, {}, { providerId: 'p-paid', agentId: 'a-1', modelId: 'm-1' });
 
 describe('the breaker hears a failed model call', () => {
   it('two out-of-balance refusals open the breaker', () => {
@@ -61,8 +61,8 @@ describe('the breaker hears a failed model call', () => {
   it('a call its caller stopped notes nothing', () => {
     const ac = new AbortController();
     ac.abort();
-    settleFailedCall('Model call', '402 Payment Required: insufficient balance', {}, { providerId: 'p-paid', agentId: 'a-1', signal: ac.signal });
-    settleFailedCall('Model call', '402 Payment Required: insufficient balance', {}, { providerId: 'p-paid', agentId: 'a-1', signal: ac.signal });
+    settleFailedCall('Model call', '402 Payment Required: insufficient balance', {}, { providerId: 'p-paid', agentId: 'a-1', modelId: 'm-1', signal: ac.signal });
+    settleFailedCall('Model call', '402 Payment Required: insufficient balance', {}, { providerId: 'p-paid', agentId: 'a-1', modelId: 'm-1', signal: ac.signal });
     expect(providerBreaker('p-paid')).toBeNull();
     expect(providerErrors.ids).toEqual([]);
   });
