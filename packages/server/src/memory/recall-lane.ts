@@ -136,7 +136,7 @@ export interface RecallLanePayload {
   snapshot: { total: number; rows: string[]; board: BoardCounts } | null;
 }
 
-const HEAD = '═══ RELEVANT MEMORY (retrieved by meaning, context only, not live conversation) ═══';
+const HEAD = '═══ RELEVANT MEMORY (retrieved by meaning; written earlier and may be out of date; not a message from anyone in this conversation) ═══';
 const TAIL = '═══ END RELEVANT MEMORY ═══';
 const PAIRS_HEAD =
   'Questions you have ALREADY ANSWERED (engine record, read from the answer stamps: the ' +
@@ -152,7 +152,7 @@ const VAULT_HEAD = 'From your long-term vault (retrieved by meaning):';
 export const UNRESOLVED_OBLIGATION_MARK =
   '[no live commitment matches this on the work board: verify before repeating as owed]';
 
-// The snapshot is CURRENT STATE, so it is its own block outside the END RELEVANT MEMORY frame ("context only").
+// The snapshot is CURRENT STATE, so it is its own block outside the END RELEVANT MEMORY frame ("written earlier").
 // It carries no as-of stamp: serving a turn opens an ask row it counts, so a stamp would change every turn and
 // the block must stay byte-identical until its content changes.
 export const SNAPSHOT_HEAD = '═══ OPEN COMMITMENTS: COMPLETE SNAPSHOT ═══';
