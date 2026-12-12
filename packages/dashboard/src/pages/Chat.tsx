@@ -4,6 +4,8 @@ import type { ChatChunkEvent, ChatReasoningChunkEvent, ChatMessageEvent, ChatToo
 import { classifyMessageForDisplay, classifyTool, parseInboundChannel, stripInboundChannelMarker, parseOutboundRouting, channelOfSendTool, parseWorkingNote, isOwnerAlertSystemNote, stripSourceEnvelope, OWNER_ALERT_PROJECT_ATTENTION_PREFIX, WORKING_NOTE_PREFIX, INTERNAL_WORKING_NOTE_PREFIX, NO_REPLY_CLOSED_MARKER } from '@dojo/shared';
 import type { MessageOrigin } from '@dojo/shared';
 import { summarizeToolTurn, deriveChipLabel, type ToolTurnSummary } from '../lib/tool-display';
+import { parseMessageContent, isBackgroundTurnRow, type ContentBlock } from '../lib/message-content';
+import { turnEnds } from '../lib/turn-ends';
 import { inboundBadge, inboundSenderName, outboundBadge, withoutFence } from '../lib/channel-display';
 import { ToolBadgeGroup, type ToolChipData } from '../components/ToolBadge';
 import * as api from '../lib/api';
@@ -26,6 +28,7 @@ import { useTechniqueSession, stripBuilderContext } from '../components/Techniqu
 import { useToast } from '../hooks/useToast';
 import { AttachmentChips } from '../components/AttachmentChips';
 import { ThinkingBubble } from '../components/ThinkingBubble';
+import { AnswerFooter } from '../components/AnswerFooter';
 import { Dojo3Stage } from '../components/Dojo3Stage';
 import { PresenceProvider } from '../components/PresenceProvider';
 import { useAgentState } from '../hooks/useAgentScopedState';
@@ -52,17 +55,6 @@ function moodToEmotion(raw: string | null): OrbEmotionName | null {
   if (!raw) return null;
   if (VALID_EMOTIONS.has(raw as OrbEmotionName)) return raw as OrbEmotionName;
   return EMOTION_SYNONYMS[raw] ?? null;
-}
-
-interface ContentBlock {
-  type: string;
-  text?: string;
-  id?: string;
-  name?: string;
-  input?: Record<string, unknown>;
-  tool_use_id?: string;
-  content?: string;
-  is_error?: boolean;
 }
 
 interface ToolCallData {
@@ -94,21 +86,6 @@ interface ChatMessage {
   conversationId?: string | null;
   /** Stored display kind (`messages.display_kind`): `working-note` means drafting, not the answer. */
   displayKind?: string | null;
-}
-
-function parseMessageContent(raw: string): { text: string; blocks?: ContentBlock[] } {
-  try {
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) {
-      const textParts = parsed
-        .filter((b: ContentBlock) => b.type === 'text' && b.text)
-        .map((b: ContentBlock) => b.text)
-        .join('\n\n');
-      return { text: textParts, blocks: parsed };
-    }
-  } catch {
-  }
-  return { text: raw };
 }
 
 // Owner-facing text: drop the SOURCE envelope and internal tracker tag; plain notes pass through.
@@ -219,10 +196,10 @@ interface OutboundChannelInfo {
 }
 
 const AssistantBubble = ({
-  msg, wordyMode = true, modelNames = {}, outboundChannel,
+  msg, wordyMode = true, modelNames = {}, outboundChannel, under,
 }: {
   msg: ChatMessage; wordyMode?: boolean; modelNames?: Record<string, string>;
-  outboundChannel?: OutboundChannelInfo | null;
+  outboundChannel?: OutboundChannelInfo | null; under?: ReactNode;
 }) => {
   const { text: rawText, blocks } = parseMessageContent(msg.content);
   const text = rawText?.trim() || '';
@@ -341,6 +318,9 @@ const AssistantBubble = ({
         {/* No msg.toolCalls render path: tool_use blocks render via the hasToolUse path
             above, so live-streamed calls cannot attach to the next bubble (the duplicate). */}
 
+        {/* The one slot under an answer; the footer renders nothing until a later item fills it. */}
+        {under}
+
         {/* Image / PDF attachments (e.g. generated images). In the
             dojo3 chat these render as prototype .media cards (poster + meta);
             audio and non-previewable files stay as the existing chips. */}
@@ -409,14 +389,6 @@ const toolResultText = (raw: unknown): string => {
 
 // A tool call whose result errored: the engine self-recovers, so a failed chip is noise outside Wordy mode.
 const isErroredToolResult = (info?: ToolResultInfo): boolean => !!info?.isError;
-
-// A chip shows in regular mode only when its row served a HUMAN conversation; wordy shows all.
-const isBackgroundTurnRow = (m: ChatMessage): boolean => {
-  const cid = m.conversationId;
-  if (cid === undefined) return false;     // no signal → show (safety for live user turns)
-  if (cid === null || cid === '') return true;
-  return false;                            // a real conversation → show
-};
 
 const toolChips = (
   msgs: ChatMessage[],
@@ -1208,6 +1180,10 @@ export const Chat = ({ panel = null }: ChatProps) => {
     return m;
   }, [messages]);
 
+  // One walk names each turn's last texted answer and the tool calls that turn
+  // made (lib/turn-ends). The footer slot reads this map and never re-walks.
+  const ends = useMemo(() => turnEnds(messages, toolResultById), [messages, toolResultById]);
+
   // Group adjacent tool-only assistant messages so their pills share one horizontal
   // row. Invisible rows (role='tool' in non-wordy mode) don't break a run; anything
   // that renders visibly (user/response bubble, divider, routing marker) closes a group.
@@ -1303,6 +1279,24 @@ export const Chat = ({ panel = null }: ChatProps) => {
   // a bare legacy frame with no field (undefined !== false) behaves as before.
   const showWorkingUi = isWorking
     && (wordyMode || awaitingUserReply || (turnKind !== 'a2a' && turnUserFacing !== false));
+
+  // The last row of the conversation (user or assistant): its answer is the newest.
+  // underOf gives exactly the rows turnEnds keyed one footer slot; a streaming row
+  // waits until it is done.
+  const newestId = [...messages].reverse().find((m) => m.role === 'user' || m.role === 'assistant')?.id;
+  const underOf = (m: ChatMessage): ReactNode =>
+    !ends.has(m.id) || m.isStreaming ? undefined : (
+      <AnswerFooter
+        msg={m}
+        isNewest={m.id === newestId}
+        working={showWorkingUi}
+        wordyMode={wordyMode}
+        calls={ends.get(m.id)!}
+        threadIds={[]}
+        onPick={(s) => { void handleSend(s); }}
+      />
+    );
+
   // ── The stop control and the thinking dots come apart here ──
   // showWorkingUi drives the dots/orb and must stay false for a background render, but
   // there IS something to stop, so the stop control uses the wider question. The `||` can
@@ -1541,7 +1535,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
               return (
                 <div key={msg.id} className="flex flex-col gap-2">
                   {text && (
-                    <AssistantBubble msg={{ ...msg, content: text, attachments: msg.attachments?.filter((a) => !sent.includes(a)) }} wordyMode={wordyMode} modelNames={modelNames} outboundChannel={null} />
+                    <AssistantBubble msg={{ ...msg, content: text, attachments: msg.attachments?.filter((a) => !sent.includes(a)) }} wordyMode={wordyMode} modelNames={modelNames} outboundChannel={null} under={underOf(msg)} />
                   )}
                   {sends.map((b, i) => <ChannelSendBubble key={b.id ?? i} msg={msg} toolUse={b} serverBadge={i === 0 ? sendBadge : null} />)}
                 </div>
@@ -1570,7 +1564,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
               );
             }
           }
-          return <AssistantBubble key={msg.id} msg={msg} wordyMode={wordyMode} modelNames={modelNames} outboundChannel={outboundChannelByAssistantId.get(msg.id) ?? null} />;
+          return <AssistantBubble key={msg.id} msg={msg} wordyMode={wordyMode} modelNames={modelNames} outboundChannel={outboundChannelByAssistantId.get(msg.id) ?? null} under={underOf(msg)} />;
         })}
         </div>
         )}
