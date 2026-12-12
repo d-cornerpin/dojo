@@ -8,6 +8,7 @@ import { embeddingModelKey } from '../memory/embedding-model.js';
 import { generateEmbedding, isEmbeddingBackendUnavailable, warnEmbeddingBackendAbsentOnce } from '../memory/embeddings.js';
 import { capEntryContent } from './entry-limit.js';
 import { detectCredentialContent } from './credential-gate.js';
+import { estimateTokens } from '../memory/budget.js';
 export { capEntryContent, isOverEntryLimit, ownerEntryTooLongMessage, AGENT_ENTRY_CUT_NOTE } from './entry-limit.js';
 import { getHouseholdAgentIds, isSystemServiceAgent } from '../config/platform.js';
 import { getAccessGrants } from '../agent/access/read.js';
@@ -1009,6 +1010,56 @@ const EMPTY_ARCHIVE = "SET messages = '[]', message_count = 0, token_count = 0, 
 /** Discards a conversation archive without extracting entries (the Dreamer's vault_discard_archives tool). */
 export function discardConversation(id: string): boolean {
   return getDb().prepare(`UPDATE vault_conversations ${EMPTY_ARCHIVE} WHERE id = ?`).run(id).changes > 0;
+}
+
+// Forensic search over the copies in UNREAD archives: `messages` is JSON text, so the LIKE pre-filter uses
+// the longest piece of `q` without quotes, backslashes or control characters; the real match is case-insensitive.
+export function findUnreadArchiveMessages(
+  q: string,
+  limit: number,
+): Array<{ archiveId: string; agentId: string; messageId: string; content: string; createdAt: string }> {
+  const db = getDb();
+  const needle = q.split(/["\\\u0000-\u001f]/).reduce((best, piece) => (piece.length > best.length ? piece : best), '');
+  const rows = db.prepare('SELECT id, agent_id, messages FROM vault_conversations WHERE is_processed = 0 AND messages LIKE ? ORDER BY created_at DESC LIMIT ?')
+    .all(`%${needle}%`, limit) as Array<{ id: string; agent_id: string; messages: string }>;
+  const want = q.toLowerCase();
+  const out: Array<{ archiveId: string; agentId: string; messageId: string; content: string; createdAt: string }> = [];
+  for (const row of rows) {
+    let messages: Array<{ id?: string; content?: string; createdAt?: string }>;
+    try { messages = JSON.parse(row.messages); } catch { continue; } // A row whose JSON cannot be parsed is skipped.
+    if (!Array.isArray(messages)) continue;
+    for (const m of messages) {
+      if (!m || typeof m.content !== 'string' || !m.content.toLowerCase().includes(want)) continue;
+      out.push({ archiveId: row.id, agentId: row.agent_id, messageId: m.id ?? '', content: m.content, createdAt: m.createdAt ?? '' });
+    }
+  }
+  return out.slice(0, limit);
+}
+
+// Removes one message object from an UNREAD archive copy; the last one empties it exactly as a discard does,
+// keeping the `latest_rowid` high-water mark. The stored `messages` table is never touched.
+export function removeArchiveMessage(archiveId: string, messageId: string): boolean {
+  const db = getDb();
+  return db.transaction((): boolean => {
+    const row = db.prepare('SELECT messages, token_count FROM vault_conversations WHERE id = ? AND is_processed = 0').get(archiveId) as { messages: string; token_count: number } | undefined;
+    if (!row) return false;
+    let messages: Array<{ id?: string; content?: string; tokenCount?: number }>;
+    try { messages = JSON.parse(row.messages); } catch { return false; }
+    if (!Array.isArray(messages)) return false;
+    const idx = messages.findIndex((m) => m && m.id === messageId);
+    if (idx === -1) return false;
+    if (messages.length === 1) {
+      db.prepare(`UPDATE vault_conversations ${EMPTY_ARCHIVE} WHERE id = ?`).run(archiveId);
+      return true;
+    }
+    const kept = messages.filter((_, i) => i !== idx);
+    const removed = messages[idx];
+    const removedTokens = typeof removed.tokenCount === 'number' ? removed.tokenCount
+      : estimateTokens(typeof removed.content === 'string' ? removed.content : '');
+    db.prepare('UPDATE vault_conversations SET messages = ?, message_count = ?, token_count = MAX(token_count - ?, 0) WHERE id = ?')
+      .run(JSON.stringify(kept), kept.length, removedTokens, archiveId);
+    return true;
+  })();
 }
 
 /**

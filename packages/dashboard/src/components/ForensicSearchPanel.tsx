@@ -11,7 +11,7 @@ import { isEnterNotComposing } from '../lib/enter-key';
 // embeddings and is structurally blind to exact substrings, so the
 // operator needs a separate path.
 
-type Kind = 'vault' | 'summary' | 'project' | 'task' | 'scratchpad';
+type Kind = 'vault' | 'summary' | 'archive' | 'project' | 'task' | 'scratchpad';
 
 interface ForensicHit {
   kind: Kind;
@@ -32,12 +32,13 @@ interface PurgeResult {
 const KIND_LABELS: Record<Kind, string> = {
   vault: 'Vault',
   summary: 'Summary',
+  archive: 'Waiting for the Dreamer',
   project: 'Project',
   task: 'Task',
   scratchpad: 'Scratchpad',
 };
 
-const KIND_ORDER: Kind[] = ['vault', 'summary', 'scratchpad', 'project', 'task'];
+const KIND_ORDER: Kind[] = ['vault', 'summary', 'archive', 'scratchpad', 'project', 'task'];
 
 export const ForensicSearchPanel = () => {
   const [query, setQuery] = useState('');
@@ -96,7 +97,7 @@ export const ForensicSearchPanel = () => {
       .filter(h => selected.has(`${h.kind}:${h.id}`))
       .map(h => ({ kind: h.kind, id: h.id }));
     const confirmed = confirm(
-      `Permanently delete ${items.length} item${items.length === 1 ? '' : 's'}? This cannot be undone. Vault entries, summaries, and tracker rows will be deleted; scratchpads will be cleared.`,
+      `Permanently delete ${items.length} item${items.length === 1 ? '' : 's'}? This cannot be undone. Vault entries and tracker rows will be deleted; a summary's words are removed and its place is kept, so it is not written again; scratchpads will be cleared; matching messages are removed from conversations the Dreamer has not read yet (your chat history itself is kept).`,
     );
     if (!confirmed) return;
 
@@ -137,7 +138,7 @@ export const ForensicSearchPanel = () => {
         <div>
           <h3 className="text-sm font-medium text-ui">Forensic substring search</h3>
           <p className="text-xs text-ui/40 mt-0.5">
-            Exact substring match across vault entries, summaries, tracker projects/tasks, and per-agent scratchpads.
+            Exact substring match across vault entries, summaries, conversations the Dreamer has not read yet, tracker projects/tasks, and per-agent scratchpads.
             Use this to find and purge a wrong string that an agent has embedded across its own persistent memory
             (e.g. a typo it keeps reproducing because it keeps reading itself reminded "don't do X").
           </p>
@@ -176,7 +177,7 @@ export const ForensicSearchPanel = () => {
         )}
         {searched && hits.length === 0 && (
           <p className="text-center text-ui/40 text-sm py-12">
-            No matches for "{query}" in vault, summaries, tracker, or scratchpads.
+            No matches for "{query}" in vault, summaries, conversations the Dreamer has not read yet, tracker, or scratchpads.
           </p>
         )}
         {hits.length > 0 && (

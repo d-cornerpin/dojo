@@ -13,6 +13,7 @@ import { vectorSearch } from '../../memory/vector-search.js';
 import { taskScope, projectScope, msToText } from '../../work/tracker-view.js';
 import { detachChildren } from '../../work/tracker-store.js';
 import { deleteTrackerRow } from '../../work/call-off.js';
+import { findUnreadArchiveMessages, removeArchiveMessage } from '../../vault/store.js';
 import { routeFailure } from './route-failure.js';
 
 const logger = createLogger('memory-routes');
@@ -374,7 +375,7 @@ memoryRouter.get('/vector-search', async (c) => {
 // and let the operator bulk-delete the offending rows.
 
 interface ForensicHit {
-  kind: 'vault' | 'summary' | 'project' | 'task' | 'scratchpad';
+  kind: 'vault' | 'summary' | 'project' | 'task' | 'scratchpad' | 'archive';
   id: string;
   agentId: string | null;
   title: string | null;
@@ -383,9 +384,10 @@ interface ForensicHit {
 }
 
 // GET /memory/forensic-search?q=...&limit=...
-// Returns matches across vault_entries, summaries, projects, tasks, and per-agent scratchpads
-// (stored as JSON in agents.config). Always exact LIKE match, case-insensitive by default. Pass
-// distinctive strings; a query of "the" will return thousands.
+// Returns matches across vault_entries, summaries, projects, tasks, per-agent scratchpads
+// (stored as JSON in agents.config) and the copies inside unread conversation archives. Always
+// exact LIKE match, case-insensitive by default. Pass distinctive strings; a query of "the"
+// will return thousands.
 memoryRouter.get('/forensic-search', (c) => {
   const q = c.req.query('q')?.trim();
   if (!q) return c.json({ ok: false, error: 'q is required' }, 400);
@@ -484,13 +486,25 @@ memoryRouter.get('/forensic-search', (c) => {
     });
   }
 
+  // Copies the Dreamer has not distilled yet: deleting one keeps the fact from being learned again.
+  for (const m of findUnreadArchiveMessages(q, limit)) {
+    hits.push({
+      kind: 'archive',
+      id: `${m.archiveId}:${m.messageId}`,
+      agentId: m.agentId,
+      title: 'Not yet read by the Dreamer',
+      preview: snippetAround(m.content, q),
+      createdAt: m.createdAt,
+    });
+  }
+
   return c.json({ ok: true, data: { query: q, total: hits.length, hits } });
 });
 
 // POST /memory/forensic-purge
 // Body: { items: [{ kind, id }, ...] }
-// Deletes (or in the case of scratchpad, clears) each item. Returns per-item
-// success/failure so the UI can report partial deletes.
+// Deletes (or in the case of scratchpad, clears; an archive item removes its one message from the
+// unread copy) each item. Returns per-item success/failure so the UI can report partial deletes.
 memoryRouter.post('/forensic-purge', async (c) => {
   const body = await c.req.json().catch(() => null);
   if (!body || !Array.isArray(body.items)) {
@@ -524,6 +538,14 @@ memoryRouter.post('/forensic-purge', async (c) => {
           // SQLite's json_remove on a missing key is a no-op, so this is safe
           // even if the field is already gone.
           db.prepare("UPDATE agents SET config = json_remove(COALESCE(config, '{}'), '$.scratchpad') WHERE id = ?").run(item.id);
+          break;
+        }
+        case 'archive': {
+          // The hit id joins the archive id and the message id with one colon.
+          const sep = item.id.indexOf(':');
+          if (!removeArchiveMessage(item.id.slice(0, sep), item.id.slice(sep + 1))) {
+            throw new Error('already read or gone');
+          }
           break;
         }
         default:
