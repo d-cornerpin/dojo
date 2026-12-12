@@ -52,7 +52,7 @@ const CHAPTERS: Chapter[] = [
     title: 'Add an AI provider',
     body: [
       'Providers are the services that power your models. Open Settings → Providers and click Add Provider.',
-      'Pick your service (Anthropic, OpenAI, OpenRouter, DeepSeek, or a local Ollama), paste your API key, and the dojo validates it on the spot. Add as many as you like; "Sync Models & Pricing" pulls in each provider’s latest catalog.',
+      'Pick your service (Anthropic, OpenAI, OpenRouter, DeepSeek, or a local Ollama), paste your API key, and the dojo validates it on the spot. Add as many as you like; "Sync Models and Pricing" pulls in each provider’s latest catalog.',
     ],
   },
   {
@@ -87,7 +87,7 @@ const CHAPTERS: Chapter[] = [
     nav: 'Email & messaging',
     title: 'Connect accounts & channels',
     body: [
-      'Settings → Channels is where your agents reach the outside world. Under Agent’s Google Account, click Connect and sign in to grant Gmail, Calendar, Drive, Docs, and Sheets. The Microsoft Account section does the same for Outlook and OneDrive, toggle individual services on or off any time.',
+      'Settings → Channels is where your agents reach the outside world. Under Agent\'s Google Accounts, click Connect and sign in to grant Gmail, Calendar, Drive, Docs, and Sheets. The Microsoft Account section does the same for Outlook and OneDrive, toggle individual services on or off any time.',
       'The same page approves iMessage senders so you can text your dojo from your phone, or connects a Twilio number for SMS.',
     ],
   },
