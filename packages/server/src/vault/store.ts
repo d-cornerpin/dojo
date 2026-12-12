@@ -381,6 +381,7 @@ export function updateEntry(id: string, updates: {
   isPinned?: boolean;
   isPermanent?: boolean;
   confidence?: number;
+  source?: string;
 }): VaultEntry | null {
   const db = getDb();
   const sets: string[] = ['updated_at = datetime(\'now\')'];
@@ -407,6 +408,10 @@ export function updateEntry(id: string, updates: {
   if (updates.confidence !== undefined) {
     sets.push('confidence = ?');
     params.push(updates.confidence);
+  }
+  if (updates.source !== undefined) {
+    sets.push('source = ?');
+    params.push(updates.source);
   }
 
   params.push(id);

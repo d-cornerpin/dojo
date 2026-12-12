@@ -455,3 +455,33 @@ describe('§5 answeredness is read, never sniffed', () => {
     expect(limits?.chars?.answerPreview).toBeGreaterThan(0);
   });
 });
+
+// ════════════════════════════════════════════════════════════════════════════════════════
+// §6 — THE SOURCE WORDS. A memory the Dreamer saved says so in its vault line; an 'agent'
+// memory and any older value render exactly what they render today. The words live INSIDE
+// the text sliced to vaultChars(), so the lane's worst case does not move.
+// ════════════════════════════════════════════════════════════════════════════════════════
+
+describe('§6 the vault line says where a memory came from', () => {
+  const vaultLine = (source: string | undefined, content: string): string => {
+    const render = renderRecallLane(ctxWith({
+      includeVault: true,
+      vaultHits: [{ id: 'v1', type: 'fact', content, source }],
+    }))!;
+    return render.payload!.vaultLines[0];
+  };
+
+  it('a Dreamer memory says it came from the nightly review', () => {
+    expect(vaultLine('dreamer', 'the gate code is 4471')).toContain('[from the nightly review]');
+  });
+
+  it('an agent memory renders exactly the line it renders today', () => {
+    expect(vaultLine('agent', 'the gate code is 4471')).toBe('- [vault:fact] the gate code is 4471');
+  });
+
+  it('a content of vaultChars() renders no longer than today', () => {
+    const cap = laneLimit(RECALL_LANE_ID, 'chars', 'vaultPreview');
+    const today = `- [vault:fact] ${'x'.repeat(cap)}`;
+    expect(vaultLine('dreamer', 'x'.repeat(cap)).length).toBeLessThanOrEqual(today.length);
+  });
+});

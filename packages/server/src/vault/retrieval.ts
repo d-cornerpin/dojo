@@ -8,6 +8,7 @@ import {
   formatCitationSuffix,
   type VaultEntry,
 } from './store.js';
+import { formatSourceNote } from './entry-source.js';
 
 const logger = createLogger('vault-retrieval');
 
@@ -24,7 +25,9 @@ function formatEntryForPrompt(entry: VaultEntry): string {
   const dateStr = entry.createdAt ? entry.createdAt.split('T')[0]?.split(' ')[0] ?? '' : '';
   // Source suffix lets the agent cite the entry in-context; empty when there is no citation.
   const cite = formatCitationSuffix(entry.citation);
-  return dateStr ? `- [${label}, ${dateStr}] ${entry.content}${cite}` : `- [${label}] ${entry.content}${cite}`;
+  // The bracket carries the source words where the entry has any ('agent' adds none).
+  const note = formatSourceNote(entry.source);
+  return dateStr ? `- [${label}, ${dateStr}${note}] ${entry.content}${cite}` : `- [${label}${note}] ${entry.content}${cite}`;
 }
 
 // Significant tokens (5+ chars, lowercased, stopwords removed) for cheap Jaccard-style topic overlap.

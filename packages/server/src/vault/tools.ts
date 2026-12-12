@@ -7,6 +7,7 @@ import { isPrimaryAgent } from '../config/platform.js';
 import { createEntry, recordVaultUse, semanticSearch, findNearDuplicateEntry, markObsolete, getEntry, updateEntry, isOverEntryLimit, AGENT_ENTRY_CUT_NOTE, listEntriesBounded, lastSemanticSearchWindow, formatCitationSuffix, resolveRecallScope, OWNER_VAULT_AGENT_ID, refuseCredentialContent, CredentialContentError } from './store.js';
 import { searchUnfiledArchives, UNFILED_ARCHIVE_LABEL, type UnfiledArchiveSnippet } from './retrieval.js';
 import { isObligationNote, obligationTags } from '../work/obligation-memory.js';
+import { entrySourceFor, formatSourceNote } from './entry-source.js';
 
 /** The kinds a saved fact may have. The agent tool and the dashboard check against this one list. */
 export const VAULT_ENTRY_TYPES: readonly string[] = ['fact', 'preference', 'decision', 'procedure', 'relationship', 'event', 'note'];
@@ -245,7 +246,7 @@ export async function executeVaultRemember(
       tags,
       isPinned: pin,
       isPermanent: permanent,
-      source: 'agent',
+      source: entrySourceFor(agentId, content, { verbatim }),
       citation,
       distinct,
     });
@@ -318,7 +319,7 @@ export async function executeVaultSearch(
         const prefix = start > 0 ? '…' : '';
         const suffix = end < r.content.length ? '…' : '';
         const snippet = prefix + r.content.slice(start, end) + suffix;
-        return `${i + 1}. [${r.type}]${flagStr} ${snippet}${formatCitationSuffix(r.citation)}\n   ID: ${r.id} | Created: ${r.createdAt}`;
+        return `${i + 1}. [${r.type}${formatSourceNote(r.source)}]${flagStr} ${snippet}${formatCitationSuffix(r.citation)}\n   ID: ${r.id} | Created: ${r.createdAt}`;
       });
       const bridgeSection = bridge.length > 0 ? `\n\n${formatUnfiledBridgeForSearch(bridge)}` : '';
       recordVaultUse(rows.map((r) => r.id));
@@ -357,7 +358,7 @@ export async function executeVaultSearch(
         r.content.length > SNIPPET_CHARS
           ? r.content.slice(0, SNIPPET_CHARS) + '…'
           : r.content;
-      return `${i + 1}. [${r.type}]${flagStr}${conf} ${snippet}${formatCitationSuffix(r.citation)}\n   ID: ${r.id} | Similarity: ${r.similarity.toFixed(2)} | Created: ${r.createdAt}`;
+      return `${i + 1}. [${r.type}${formatSourceNote(r.source)}]${flagStr}${conf} ${snippet}${formatCitationSuffix(r.citation)}\n   ID: ${r.id} | Similarity: ${r.similarity.toFixed(2)} | Created: ${r.createdAt}`;
     });
 
     const truncatedCount = results.filter((r) => r.content.length > SNIPPET_CHARS).length;
@@ -420,7 +421,7 @@ export async function executeVaultUpdate(
   }
 
   const cutNote = isOverEntryLimit(newContent) ? `\n${AGENT_ENTRY_CUT_NOTE}` : '';
-  let updated; try { updated = updateEntry(entryId, { content: newContent }); } catch (err) { if (err instanceof CredentialContentError) return err.message; throw err; }
+  let updated; try { updated = updateEntry(entryId, { content: newContent, source: entrySourceFor(agentId, newContent, { verbatim: false }) }); } catch (err) { if (err instanceof CredentialContentError) return err.message; throw err; }
   if (!updated) return `Error: Failed to update vault entry "${entryId}".`;
 
   logger.info('Vault entry updated', { id: entryId, reason, agentId });

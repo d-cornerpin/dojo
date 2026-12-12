@@ -1,0 +1,3 @@
+// The one list of where a memory came from. Only the values are shared; the words live with each audience.
+export const VAULT_SOURCES = ['owner', 'agent', 'outside', 'dreamer', 'squad_share'] as const;
+export type VaultSource = typeof VAULT_SOURCES[number];

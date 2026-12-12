@@ -23,6 +23,7 @@ import {
 } from '../work/obligation-memory.js';
 import { UNFILED_ARCHIVE_LABEL, unfiledArchiveWorstCaseLines } from '../vault/retrieval.js';
 import { formatCitationSuffix } from '../vault/store.js';
+import { formatSourceNote } from '../vault/entry-source.js';
 import { parseDivider, NEW_SESSION_DIVIDER_LABEL } from '@dojo/shared';
 import { turnBoundary } from '../agent/turn-state.js';
 
@@ -90,7 +91,7 @@ function deriveRecallQuery(agentId: string): string {
 
 
 export interface RecallHit { sourceId: string }
-export interface RecallVaultHit { id: string; type: string; content: string; citation?: string | null }
+export interface RecallVaultHit { id: string; type: string; content: string; citation?: string | null; source?: string | null }
 
 export interface RecallLaneContext {
   agentId: string;
@@ -297,9 +298,10 @@ export function renderRecallLane(ctx: RecallLaneContext): LaneRender<RecallLaneP
       // While the snapshot renders, obligation-shaped hits are its material: a live one is already in it, and
       // "anything not listed is not owed" covers an unresolvable one. With no snapshot, each hit renders as itself.
       if (snapshot !== null && verdict.kind !== 'not-an-obligation') continue;
-      // The source leads and shares the preview's room, so the lane's worst case is unchanged.
+      // The citation and the source's words lead and share the preview's room, so the lane's worst case is unchanged.
       const source = formatCitationSuffix(e.citation).trim().replace(/^(\[source: .{80}).+\]$/, '$1…]');
-      const line = `- [vault:${e.type}] ${oneLine(`${source} ${e.content}`).slice(0, vaultChars())}`;
+      const note = formatSourceNote(e.source ?? '').replace(/^, /, '');
+      const line = `- [vault:${e.type}] ${oneLine(`${source} ${note ? `[${note}] ` : ''}${e.content}`).slice(0, vaultChars())}`;
       vault.push({ id: e.id, line: verdict.kind === 'unresolvable' ? `${line} ${UNRESOLVED_OBLIGATION_MARK}` : line });
     }
     // Sorted on the line: the same set renders in the same bytes whatever the ranking, with no implied chronology.
@@ -531,7 +533,7 @@ export async function buildRecallLaneMessage(
           });
       for (const e of hits) {
         // Skipped only when the pinned block rendered it: a pin past the block's cap is still recallable.
-        if (!pinnedIds.has(e.id)) vaultHits.push({ id: e.id, type: e.type, content: e.content, citation: e.citation });
+        if (!pinnedIds.has(e.id)) vaultHits.push({ id: e.id, type: e.type, content: e.content, citation: e.citation, source: e.source });
       }
     }
 
