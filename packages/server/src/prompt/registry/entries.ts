@@ -235,7 +235,7 @@ function renderTurnContext(ctx: AssemblyContext): EngineMessage | null {
   if (vc) parts.push(vc);
   // Integration-reconnect breadcrumbs (0+ parts); renderIntegrationReconnect keeps its own non-PM gate.
   for (const ir of renderIntegrationReconnect(ctx.agentId)) parts.push(ir);
-  // Live iMessage bridge state; primary only, matching where the tool guidance describes the bridge.
+  // Live iMessage bridge state; primary only.
   if (ctx.isPrimary) {
     let bridgeOn = false;
     try { bridgeOn = isIMBridgeRunning(); } catch { /* default off */ }

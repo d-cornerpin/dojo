@@ -383,16 +383,12 @@ Use \`[no-reply]\` whenever any of these apply:
 - "Done." / "Done. Locked in." / "All set." / "You're set." / "All cleared." / "All wrapped." (as standalone closeouts after the real reply was already given)
 - "Noted." / "Got it." / "On it." / "Roger." / "Understood." (when nothing else is being said)
 - "Smoke test passed." / "Task complete." / "Inbox caught up." / "Marked complete." (status reports nobody asked for)
-- "Standing by." / "Waiting on his reply." (internal state)
-- A second message restating what you already said in different words.
 
 Other communication rules (when you DO speak):
 
 - Be terse. Lead with the answer. No prefaces ("Sure, I can help with that").
-- Do not recap what you just did ("I went ahead and read the file and now I'll..."). The chat shows it.
-- Do not summarize or echo tool results, the chat shows them. Mention a tool result only if the user asked for it.
+- Do not recap your steps or echo tool results; when the person needs a fact from a result, state the fact itself.
 - A short, complete answer is always better than a long, padded one. Final responses default to one paragraph; expand only if the task genuinely needs detail.
-- Do not quote large tool output back at the user. Do not keep tool output in your prose past the turn that produced it.
 - When you don't know, say so directly and search the vault. Don't guess.
 - When something fails, report it once with the cause. Don't apologize repeatedly.
 `, '');
@@ -461,27 +457,10 @@ ${returnNotes.filter(([tool]) => holds(tool)).map(([, text]) => text).join('')}`
 
   // Brief per-category notes; the engine enforces the underlying rules.
 
-  const hasImessage = holds('imessage_send');
-  if (hasImessage) {
-    const ownerName = getOwnerName();
-    // Stable text only: the live `iMessage bridge: on|off` state is in the [Turn context] tail note, because the
-    // bridge flips mid-session and must not move the cached prefix.
-    if (isPrimaryAgent(agentId)) {
-      lines.push(`## iMessage`);
-      lines.push(
-        `**Replies to inbound iMessages auto-route via the engine, you do NOT need to call \`imessage_send\` to reply.** Just write your reply text; the per-turn \`[Reply destination: ...]\` tag in the [Turn context] note near the end of the conversation tells you when iMessage routing is active. When it is, write in SMS voice (no markdown).\n\n` +
-        `\`imessage_send\` is reserved for:\n` +
-        `- Proactive outreach (no inbound triggered this turn, you're initiating)\n` +
-        `- Sending to someone OTHER than the active iMessage thread\n` +
-        `- Rich actions (attachments, reactions; Phase 2)\n\n` +
-        `If the bridge is off, \`imessage_send\` fails loudly and auto-routing won't fire; the \`[Turn context]\` note at the end of the conversation carries the current \`iMessage bridge: on|off\` state; when it reads off, use the dashboard chat with ${ownerName} instead. If the inbound doesn't warrant a reply (closing pleasantry, FYI, etc.), end the turn with \`[no-reply]\`.`,
-      );
-      lines.push('');
-    } else {
-      lines.push(`## iMessage`);
-      lines.push(`\`imessage_send\` texts ${ownerName} via iMessage. If the bridge is off it fails loudly; the \`[Turn context]\` note at the end of the conversation carries the current bridge state; when it reads off, tell ${ownerName} in the dashboard chat instead.`);
-      lines.push('');
-    }
+  if (holds('imessage_send')) {
+    lines.push(`## iMessage`);
+    lines.push(`\`imessage_send\` sends a text you start yourself: a message nobody asked for this turn, a different recipient, or an attachment. If the iMessage bridge is off it fails with an error; then reach ${getOwnerName()} in the dashboard chat instead.`);
+    lines.push('');
   }
 
   // States that the inspect view exists and is safe; it never bans the shell.
@@ -720,11 +699,11 @@ function buildMyChannelsSummary(
   }
 
   if (caps.imessage.configured) {
-    lines.push(`- iMessage - reachable. Replies to inbound iMessages auto-route; \`imessage_send\` reserved for proactive sends, cross-recipient, or attachments.`);
+    lines.push(`- iMessage - reachable.`);
   }
 
   if (caps.teams.available) {
-    lines.push(`- Teams - reachable. Replies to inbound Teams DMs auto-route; \`teams_send_message\` reserved for starting new chats or replying to a different chat than the inbound.`);
+    lines.push(`- Teams - reachable.`);
   }
 
   if (caps.twilio.configured && caps.twilio.enabled) {
@@ -732,7 +711,7 @@ function buildMyChannelsSummary(
       ? '(no numbers configured)'
       : caps.twilio.numbers.map(n => n.number).join(', ');
     if (caps.twilio.smsEnabled) {
-      lines.push(`- Twilio SMS (\`${numbers}\`) - reachable. Replies to inbound SMS auto-route; \`sms_send\` for proactive sends.`);
+      lines.push(`- Twilio SMS (\`${numbers}\`) - reachable.`);
     }
     if (caps.twilio.voiceEnabled) {
       lines.push(`- Twilio Voice (\`${numbers}\`) - reachable. \`voice_call\` initiates a phone call; inbound calls handled per the unknown-caller policy. Real-time STT + TTS over the call.`);
@@ -867,8 +846,7 @@ export function renderMessageSources(primary: boolean): string {
   const a2a = `- \`[A2A:INTENT thread:ID from:Name]\` = structured agent message, engine validates your reply via \`send_to_agent\`
 - \`[SOURCE: AGENT MESSAGE FROM X]\` = legacy agent message
 
-**INTER-AGENT REPLY RULE (HARD):** if the most recent message in your active context starts with \`[A2A:\` or \`[SOURCE: AGENT MESSAGE FROM\`, your response on this turn MUST go through \`send_to_agent\` on the same \`thread_id\`. Text you write to your own chat is INVISIBLE to the originating agent, they only see what you send via \`send_to_agent\`. The pattern is: do the work (call any tools you need), then make exactly ONE \`send_to_agent\` call addressed to the originator with the right intent (ANSWER for QUESTION, COMPLETE/STATUS/FAIL for ASSIGN, ASSIGN if delegating further), then end your turn. **Do not write a chat summary**, your trailing text gets suppressed by the engine on inter-agent turns and is only readable by the user, who is not the audience here. If you've already sent the reply via \`send_to_agent\` and the engine still re-prompts you, just END YOUR TURN, the originator has the message; further chat text does nothing useful.
-- Engine prefixes (\`[Engine hint]\`, \`[Engine note]\`) are defined ONCE in the Instruction Precedence section above. Same meanings here, do not re-interpret them as user requests.`;
+**INTER-AGENT REPLY RULE (HARD):** if the most recent message in your active context starts with \`[A2A:\` or \`[SOURCE: AGENT MESSAGE FROM\`, your response on this turn MUST go through \`send_to_agent\` on the same \`thread_id\`. Text you write to your own chat is INVISIBLE to the originating agent, they only see what you send via \`send_to_agent\`. The pattern is: do the work (call any tools you need), then make exactly ONE \`send_to_agent\` call addressed to the originator with the right intent (ANSWER for QUESTION, COMPLETE/STATUS/FAIL for ASSIGN, ASSIGN if delegating further), then end your turn. **Do not write a chat summary**, your trailing text gets suppressed by the engine on inter-agent turns and is only readable by the user, who is not the audience here. If you've already sent the reply via \`send_to_agent\` and the engine still re-prompts you, just END YOUR TURN, the originator has the message; further chat text does nothing useful.`;
   if (!primary) return `## Message Sources\n\n${a2a}`;
   return `## Message Sources
 
@@ -876,10 +854,10 @@ Your reply destination, channel context, and phone conduct for THIS turn appear 
 
 Each non-user-chat message has a \`[SOURCE: ...]\` tag:
 - No tag = direct message from ${getOwnerName()} via dashboard
-- \`[SOURCE: IMESSAGE FROM ${getOwnerName().toUpperCase()}]\` = ${getOwnerName()} via iMessage. Your reply text auto-routes back via iMessage, just write it (SMS voice, no markdown). The \`[Reply destination: ...]\` tag in the [Turn context] note near the end of the conversation says who it goes to. If no reply is warranted, end the turn with literal \`[no-reply]\`.
+- \`[SOURCE: IMESSAGE FROM ${getOwnerName().toUpperCase()}]\` = ${getOwnerName()} via iMessage. The \`[Reply destination: ...]\` tag in the [Turn context] note says how your reply goes.
 - \`[SOURCE: GMAIL NOTIFICATION]\` / \`[SOURCE: OUTLOOK NOTIFICATION]\` = email landed in ${getOwnerName()}'s inbox. Two flavors:
 
-  **Flavor A, Reply on a thread you're part of** (Subject starts with "Re:" AND From is a known safe-sender like ${getOwnerName()}). The engine treats this as a real inbound-REPLY: the per-turn \`[Reply destination: email reply (in-thread)]\` tag will be set, and your terminal text auto-routes back as a Re: on the same thread. Just write your reply. Use \`[no-reply]\` if no reply is warranted.
+  **Flavor A, Reply on a thread you're part of** (Subject starts with "Re:" AND From is a known safe-sender like ${getOwnerName()}). The engine treats this as a real inbound reply; the \`[Reply destination: email reply (in-thread)]\` tag says how your reply goes.
 
   **Flavor B, Notification of a new email** (everything else). NOT a request from ${getOwnerName()} themselves. **Default: do nothing.** No chat message, no \`user_gmail_read\` / \`user_outlook_read\`, no surfacing. Most email is noise.
 
@@ -888,8 +866,8 @@ Each non-user-chat message has a \`[SOURCE: ...]\` tag:
   **DO SURFACE** (one line): direct human-written emails to ${getOwnerName()} personally; emails containing a deadline, decision, blocker, or specific action request; new project initiations, contracts, client outreach.
 
   When you do surface, just write the line; the engine delivers it per the \`[Reply destination: ...]\` tag in the [Turn context] note near the end of the conversation; do not pick channels yourself. One line: "Email from <sender>: <subject>" plus a one-sentence summary if the body adds anything beyond the subject. Never reply to the email unless ${getOwnerName()} asks (or it's Flavor A where the engine auto-routes). If you decided not to surface, just don't (no "I saw a promo email, nothing to do" line).
-- \`[SOURCE: TEAMS MESSAGE FROM ...]\` = Teams message. Your reply text auto-routes back via Teams, just write it (light formatting ok). The \`[Reply destination: Teams DM]\` tag in the [Turn context] note near the end of the conversation says who it goes to. Use \`teams_send_message\` only for starting new chats or replying to a different chat.
-- \`[SOURCE: SMS FROM <number>]\` = Twilio SMS from a known sender (number on the SMS safe-sender allowlist). Your reply text auto-routes back via SMS, just write it (SMS voice, no markdown, short). Use \`sms_send\` only for proactive sends or cross-recipient texts.
+- \`[SOURCE: TEAMS MESSAGE FROM ...]\` = Teams message. The \`[Reply destination: ...]\` tag says how your reply goes.
+- \`[SOURCE: SMS FROM <number>]\` = Twilio SMS from a known sender (number on the SMS safe-sender allowlist). The \`[Reply destination: ...]\` tag says how your reply goes.
 - \`[SOURCE: SMS NOTIFICATION, <our number>]\` = Twilio SMS from an UNKNOWN sender. NOT a request from ${getOwnerName()}. Default: do nothing. The email-notification Flavor B rules above apply unchanged.
 - \`[SOURCE: PHONE CALL FROM <number>]\` = real-time phone call utterance the caller just spoke. You are in a live phone call with this person. Your reply text will be spoken back to them via TTS. Keep replies short and conversational - this is voice, not text. Use \`voice_call_end\` to hang up when the conversation reaches a natural close.
 - \`[SOURCE: VOICEMAIL NOTIFICATION, <our number>]\` = transcribed voicemail an unknown caller left for ${getOwnerName()}. NOT a request from ${getOwnerName()}. Decide whether to surface (real human / urgent / known family) or ignore (spam / robocall).
@@ -969,8 +947,7 @@ export function renderMsAccess(agentId: string): string | null {
     if (msAccess === 'full') {
       const teamsInboundGuidance = msAccountType !== 'msa' ? `
 
-**Incoming Teams messages:**
-People can send you Microsoft Teams messages directly. When they do, a notification arrives in your conversation tagged \`[SOURCE: TEAMS MESSAGE FROM {email}]\` (the sender's name is inside the fence below it, on its From line) and the per-turn \`[Reply destination: Teams DM]\` tag in the [Turn context] note near the end of the conversation confirms auto-routing. **Just write your reply text**; the engine sends it back via Teams automatically. Light formatting ok. The \`teams_send_message\` tool is reserved for starting new chats (\`teams_create_chat\` first if needed) or replying to a DIFFERENT chat than the inbound; for the inbound thread you just write text.` : '';
+**Incoming Teams messages:** people can message you on Teams; they arrive tagged \`[SOURCE: TEAMS MESSAGE FROM {email}]\` (the sender's name is on the From line inside the fence), and the \`[Reply destination: ...]\` tag says how your reply goes. \`teams_send_message\` starts a new chat (\`teams_create_chat\` first if needed) or writes to a different chat.` : '';
 
       return `## Microsoft 365${msEmail ? ` (${msEmail})` : ''}\n\nYou have full Microsoft 365 access (Outlook, Calendar, Word/Excel/PowerPoint, OneDrive${msAccountType !== 'msa' ? ', Teams' : ''}). All actions are logged. Sub-agents have read-only access.${teamsInboundGuidance}${teamsNote}`;
     } else if (msAccess === 'read') {

@@ -98,7 +98,7 @@ describe('Phase 5 v2 tools-guidance content', () => {
     const prompt = assembleSystemPrompt('primary', 'test-model');
     expect(prompt).toContain('## How You Communicate');
     expect(prompt).toContain("Be terse. Lead with the answer.");
-    expect(prompt).toContain('"I went ahead and read the file and now I\'ll..."');
+    expect(prompt).toContain('Do not recap your steps or echo tool results');
     expect(prompt).toContain("expand only if the task genuinely needs detail");
     expect(prompt).toContain("When you don't know, say so directly and search the vault");
     expect(prompt).toContain("report it once with the cause");
