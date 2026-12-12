@@ -73,6 +73,7 @@ vi.mock('../../config/platform.js', () => ({
   isPMAgent: () => false,
   isHealerAgent: () => false,
   isDreamerAgent: () => false,
+  isSystemServiceAgent: () => false,
   getOwnerName: () => 'Owner',
   getPrimaryAgentId: () => 'primary',
 }));
@@ -104,7 +105,7 @@ function schema(db: Database.Database): void {
   db.exec(`
     CREATE TABLE agents (
       id TEXT PRIMARY KEY, name TEXT, status TEXT DEFAULT 'active',
-      created_at TEXT DEFAULT (datetime('now')));
+      parent_agent TEXT, created_at TEXT DEFAULT (datetime('now')));
     CREATE TABLE a2a_threads (
       thread_id TEXT PRIMARY KEY, hop_count INTEGER DEFAULT 0, last_sender TEXT,
       last_intent TEXT, created_at TEXT DEFAULT (datetime('now')),

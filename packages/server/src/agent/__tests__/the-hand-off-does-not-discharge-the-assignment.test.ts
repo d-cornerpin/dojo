@@ -47,7 +47,7 @@ vi.mock('../../memory/embeddings.js', () => ({
 }));
 vi.mock('../../config/platform.js', () => ({
   isPrimaryAgent: () => false, isPMAgent: () => false, isHealerAgent: () => false,
-  isDreamerAgent: () => false, getOwnerName: () => 'Owner', getPrimaryAgentId: () => 'primary',
+  isDreamerAgent: () => false, isSystemServiceAgent: () => false, getOwnerName: () => 'Owner', getPrimaryAgentId: () => 'primary',
 }));
 const handleMessage = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock('../runtime.js', () => ({ getAgentRuntime: () => ({ handleMessage }) }));
