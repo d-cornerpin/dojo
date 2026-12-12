@@ -43,6 +43,19 @@ export const STARTER_ROUTINES: StarterRoutine[] = [
     schedule: { repeatUnit: 'minutes', repeatInterval: 30, time: '09:00' },
     when: 'every 30 minutes from 9 am',
   },
+  {
+    label: 'Research helper',
+    title: 'Research helper',
+    description: 'Make me a research helper I can hand questions to.',
+    sentence: 'Make me a research helper I can hand questions to. It should search the web and give me a short answer with its sources.',
+  },
+  {
+    label: 'Inbox tidy',
+    title: 'Inbox tidy',
+    description: 'Every evening, archive newsletters and receipts in my inbox and tell me how many you filed.',
+    schedule: { repeatUnit: 'days', repeatInterval: 1, time: '18:00' },
+    when: 'every evening at 6 pm',
+  },
 ];
 
 /** Whether a candidate day matches the starter's repeat rule (weekdays or a listed day). */

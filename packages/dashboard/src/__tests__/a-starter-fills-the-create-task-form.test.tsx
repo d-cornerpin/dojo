@@ -119,6 +119,20 @@ describe('a starter fills the Create Task form', () => {
       .toContain('assign this to an agent whose model runs on this Mac');
   });
 
+  it('clicking Inbox tidy fills the description and the every-evening schedule', async () => {
+    await openCreateTask();
+    expect(screen.getByRole('button', { name: 'Inbox tidy' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Research helper' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Inbox tidy' }));
+    expect((screen.getByPlaceholderText('Task title') as HTMLInputElement).value).toBe('Inbox tidy');
+    expect((screen.getByPlaceholderText('What needs to be done...') as HTMLTextAreaElement).value)
+      .toBe('Every evening, archive newsletters and receipts in my inbox and tell me how many you filed.');
+    expect(document.querySelectorAll('button.toggle-switch')[0].className).toContain('toggle-on');
+    expect(unitSelect().value).toBe('days');
+    expect((document.querySelector('input[type="time"]') as HTMLInputElement).value).toBe('18:00');
+  });
+
   it('pressing Create Task posts the starter once, and not before', async () => {
     await openCreateTask();
     fireEvent.click(screen.getByRole('button', { name: 'Morning brief' }));

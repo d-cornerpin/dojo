@@ -31,6 +31,7 @@ import { AttachmentChips } from '../components/AttachmentChips';
 import { TakeBackPill } from '../components/TakeBackPill';
 import { ThinkingBubble } from '../components/ThinkingBubble';
 import { AnswerFooter } from '../components/AnswerFooter';
+import { PurposePicks } from '../components/PurposePicks';
 import { Dojo3Stage } from '../components/Dojo3Stage';
 import { PresenceProvider } from '../components/PresenceProvider';
 import { useAgentState } from '../hooks/useAgentScopedState';
@@ -532,7 +533,7 @@ interface ChatProps {
 
 export const Chat = ({ panel = null }: ChatProps) => {
   // The active agent drives the whole stage; selecting one swaps the chat, composer target, orb, labels.
-  const { agentId: activeAgentId, agentName: selectedAgentName } = useActiveAgent();
+  const { agentId: activeAgentId, agentName: selectedAgentName, isPrimary } = useActiveAgent();
   // During a technique session the chat becomes the trainer conversation (target, context, docked Mat).
   const techSession = useTechniqueSession();
   const AGENT_ID = techSession.active ? techSession.trainerAgentId : activeAgentId;
@@ -1432,6 +1433,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
               <div className="text-4xl mb-4">{'\u{1F4AC}'}</div>
               <h2 className="text-xl font-semibold text-ui/70 mb-2">Chat with {agentName || 'your agent'}</h2>
               <p className="text-sm text-secondary">Send a message to get started.</p>
+              {isPrimary && !techSession.active && <PurposePicks onPick={(s) => { void handleSend(s); }} />}
             </div>
           </div>
         )}
