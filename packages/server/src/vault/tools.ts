@@ -7,7 +7,7 @@ import { isPrimaryAgent } from '../config/platform.js';
 import { createEntry, recordVaultUse, semanticSearch, findNearDuplicateEntry, markObsolete, getEntry, updateEntry, isOverEntryLimit, AGENT_ENTRY_CUT_NOTE, listEntriesBounded, lastSemanticSearchWindow, formatCitationSuffix, resolveRecallScope, OWNER_VAULT_AGENT_ID, refuseCredentialContent, CredentialContentError } from './store.js';
 import { searchUnfiledArchives, UNFILED_ARCHIVE_LABEL, type UnfiledArchiveSnippet } from './retrieval.js';
 import { isObligationNote, obligationTags } from '../work/obligation-memory.js';
-import { entrySourceFor, formatSourceNote } from './entry-source.js';
+import { entrySourceFor, formatSourceNote, isStandingInstruction } from './entry-source.js';
 
 /** The kinds a saved fact may have. The agent tool and the dashboard check against this one list. */
 export const VAULT_ENTRY_TYPES: readonly string[] = ['fact', 'preference', 'decision', 'procedure', 'relationship', 'event', 'note'];
@@ -59,15 +59,6 @@ const VAULT_ENTRY_CHAR_CAPS: Record<string, number> = {
   procedure: 250,
 };
 const DEFAULT_ENTRY_CHAR_CAP = 150;
-
-// Exemption: user-explicit standing instructions ("remember that", "always", "never", "from now on")
-// are saved as-is. Matched conservatively; a borderline entry saving uncompressed is the safe direction.
-const STANDING_INSTRUCTION_RE =
-  /\b(?:remember (?:that|to|this)|i want you to remember|make sure you (?:remember|always|never)|always|never|from now on|going forward|from this point on|do not ever)\b/i;
-
-function isStandingInstruction(content: string): boolean {
-  return STANDING_INSTRUCTION_RE.test(content);
-}
 
 // Sentence terminators: a '.', '!' or '?' followed by whitespace or end of string.
 function countSentenceTerminators(content: string): number {

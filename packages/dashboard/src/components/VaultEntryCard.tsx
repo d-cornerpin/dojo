@@ -40,6 +40,16 @@ function formatCitation(citation: string | null): string | null {
   }
 }
 
+// The one person-facing label of a memory's origin. First match wins.
+function whoSaved(entry: VaultEntry): string {
+  const name = entry.agentName ?? 'an agent';
+  if (entry.source === 'owner') return 'From you';
+  if (entry.agentId === 'manual') return 'You wrote this';
+  if (entry.source === 'outside') return `${name} noted this after reading something from outside`;
+  if (entry.source === 'squad_share') return `Shared by ${name} with its group`;
+  return `Noted by ${name}`;
+}
+
 interface VaultEntryCardProps {
   entry: VaultEntry;
   // Stagger index for the entrance animation (--ci on .anim).
@@ -164,14 +174,13 @@ export const VaultEntryCard = ({ entry, index = 0, onUpdated, onDeleted }: Vault
         )}
 
         <div className="vrow__meta">
-          <span>{entry.agentName ?? 'system'}</span>
+          <span>{whoSaved(entry)}</span>
           <span>{ago}</span>
           <span>conf: {(entry.confidence * 100).toFixed(0)}%</span>
           {entry.retrievalCount > 0 && <span>used {entry.retrievalCount}x</span>}
           {entry.isObsolete && (
             <span>{entry.supersededBy ? 'replaced by a newer memory' : `hidden ${formatRelative(entry.updatedAt)}`}</span>
           )}
-          <span>{entry.source}</span>
           {citation && <span title={entry.citation ?? undefined}>source: {citation}</span>}
         </div>
 
