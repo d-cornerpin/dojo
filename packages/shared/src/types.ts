@@ -181,6 +181,8 @@ export interface Message {
   conversationId?: string | null;
   /** Who this message is from, derived by deriveOrigin() in the row mapper; the one attribution signal. */
   origin?: MessageOrigin;
+  /** True when the owner took this waiting message back before the agent started on it: a mark, never a delete. */
+  calledOff?: boolean;
 }
 
 export interface LogEntry {

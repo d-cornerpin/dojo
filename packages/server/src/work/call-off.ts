@@ -3,7 +3,7 @@
 import { getDb } from '../db/connection.js';
 import { withUnit } from '../db/unit.js';
 import { resolveCompletedJoin } from '../agent/a2a-transport.js';
-import { isTerminal, jobOfPieceSql, settlePieceWithoutResult, transition, type Actor, type PieceSettleResult } from './store.js';
+import { askIdForMessage, isTerminal, jobOfPieceSql, settlePieceWithoutResult, transition, type Actor, type PieceSettleResult } from './store.js';
 import { decide, endCardsOf, refused, type DecideResult } from './done/decide.js';
 import { cardOfSql, requestParts } from './ask-settlement.js';
 import { clearReferencesToWork } from './work-refs.js';
@@ -59,6 +59,22 @@ export function callOff(workId: string, by: CallOffBy, reason: string): DecideRe
       return d;
     }
     return { ...d, text: `${d.text} Its request [${w.request}] goes on with its other parts; to end all of it on his words, work_close_request(id="${w.request}", disposition="dropped", note=<his exact words>).` };
+  });
+}
+
+/** The owner ends his own waiting message while the agent is still busy: only the ask's state moves, exactly as
+ *  Stop's call-off does, and the message is never deleted ("taken back" is a mark). Once the agent has started on
+ *  it (`claimed` and past) the press says so and nothing changes. */
+export function takeBack(agentId: string, messageId: string): 'taken-back' | 'started' | 'not-found' {
+  return withUnit((): 'taken-back' | 'started' | 'not-found' => {
+    const m = getDb().prepare('SELECT role, lane FROM messages WHERE id = ? AND agent_id = ?')
+      .get(messageId, agentId) as { role: string; lane: string } | undefined;
+    if (!m || m.role !== 'user' || m.lane !== 'owner') return 'not-found';
+    const askId = askIdForMessage(messageId);
+    const w = getDb().prepare('SELECT state FROM work WHERE id = ?').get(askId) as { state: string } | undefined;
+    if (!w || w.state !== 'open') return 'started';
+    return callOff(askId, OWNER, 'taken back by the owner before the agent started on it').kind === 'decided'
+      ? 'taken-back' : 'started';
   });
 }
 

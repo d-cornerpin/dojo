@@ -7,6 +7,11 @@ import { createLogger } from '../../logger.js';
 import { getAgentRuntime } from '../../agent/runtime.js';
 import { queueEmbedding } from '../../memory/embeddings.js';
 import { insertInboundMessageIfAbsent } from '../../work/ask-title.js';
+import { takeBack } from '../../work/call-off.js';
+import { askIdForMessage } from '../../work/store.js';
+import { standing } from '../../agent/v2/work-lineage.js';
+import { nextOwed } from '../../agent/v2/owed.js';
+import { pendingWakeups } from '../../agent/shared-state.js';
 import { resetSession } from '../../agent/reset-session.js';
 import { broadcast } from '../ws.js';
 import type { Message } from '@dojo/shared';
@@ -175,6 +180,21 @@ chatRouter.post('/:agentId/messages', async (c) => {
   return c.json({ ok: true, data: { messageId: result.messageId } });
 });
 
+// The owner takes back a message that is still waiting: once nothing is owed, no empty turn starts (as Stop's own step).
+chatRouter.post('/:agentId/messages/:messageId/take-back', (c) => {
+  const agentId = c.req.param('agentId');
+  const messageId = c.req.param('messageId');
+  const result = takeBack(agentId, messageId);
+  if (result === 'taken-back') {
+    if (nextOwed(agentId).length === 0) pendingWakeups.delete(agentId);
+    return c.json({ ok: true, data: { messageId } });
+  }
+  if (result === 'started') {
+    return c.json({ ok: false, error: 'The agent has already started on this message, so it can no longer be taken back.' }, 409);
+  }
+  return c.json({ ok: false, error: 'Message not found' }, 404);
+});
+
 chatRouter.get('/:agentId/messages', (c) => {
   const agentId = c.req.param('agentId');
   const limit = parseInt(c.req.query('limit') ?? '50', 10);
@@ -265,6 +285,9 @@ function rowToMessage(row: Record<string, unknown>): Message {
       inboundMeta: (row.inbound_meta as string | null) ?? null,
       originIntent: (row.origin_intent as string | null) ?? null,
     }),
+    // The owner's taken-back mark, through the one reader; the message itself is never deleted.
+    ...((row.role === 'user' && row.lane === 'owner' && standing(askIdForMessage(row.id as string)) === 'called_off')
+      ? { calledOff: true } : {}),
   };
 }
 
