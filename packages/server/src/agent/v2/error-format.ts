@@ -20,6 +20,7 @@ export type ErrorKind =
   | 'unsupported_modality'
   | 'unsupported_input'
   | 'provider_garbage'
+  | 'repeated_text'
   // Tier D (platform lock)
   | 'auth_invalid'
   | 'access_denied'
@@ -101,6 +102,9 @@ export function formatTierBNoteForAgent(kind: ErrorKind, ctx: ErrorContext = {})
 
     case 'provider_garbage':
       return `The provider sent a malformed response. Apologize to the person you are talking to and ask them to try again.`;
+
+    case 'repeated_text':
+      return `Your last answer repeated the same words over and over and was cut off; none of it was sent. Answer again in your own words and keep it short; if the answer must be long, write it to a file and send the path.`;
 
     // Tier D kinds must not reach this: the caller routes them to formatErrorForHuman; defensive default.
     case 'auth_invalid':

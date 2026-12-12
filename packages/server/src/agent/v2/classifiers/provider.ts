@@ -4,6 +4,7 @@
 // error is not recoverable: those go through other recovery-cascade paths.
 
 import type { ErrorContext } from '../error-format.js';
+import { MODEL_TEXT_LOOP_ERROR } from '../text-loop.js';
 import { AssemblyValidationError } from '../../../memory/assembly-validation.js';
 import {
   classifyProviderErrorText,
@@ -23,7 +24,8 @@ export type RecoverableProviderErrorKind =
   | 'tool_args_invalid_json'
   | 'tool_args_schema_mismatch'
   | 'refusal'
-  | 'provider_garbage';
+  | 'provider_garbage'
+  | 'repeated_text';
 
 export interface RecoverableProviderError {
   kind: RecoverableProviderErrorKind;
@@ -131,6 +133,15 @@ export function classifyRecoverableProviderError(
       kind: 'refusal',
       userFacingReason: 'the model declined the request',
       guidance: 'Rephrase or tell the person you are talking to you cannot help with this.',
+    };
+  }
+
+  // The turn cut an answer that repeated itself; the words are the engine's own, not the provider's.
+  if (lower.includes(MODEL_TEXT_LOOP_ERROR)) {
+    return {
+      kind: 'repeated_text',
+      userFacingReason: 'the model kept repeating itself',
+      guidance: 'Answer again in your own words and keep it short; write a long answer to a file and send the path.',
     };
   }
 

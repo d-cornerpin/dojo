@@ -7,6 +7,7 @@ import type { ModelCallParams } from '../../../model.js';
 type ModelMessage = ModelCallParams['messages'][number];
 import { callModel, getContextWindow } from '../../../model.js';
 import { STREAM_IDLE_TIMEOUT_CODE, STREAM_NO_FINISH_CODE } from '../../../stream-patience.js';
+import { isLooped, MODEL_TEXT_LOOP_CODE, MODEL_TEXT_LOOP_ERROR } from '../../text-loop.js';
 import { advance, type AgentTurnState } from '../../state.js';
 import { abandonTurn, type StepOutcome } from '../step-outcome.js';
 import { latchEngineCut } from '../../engine-exit.js';
@@ -82,6 +83,8 @@ export async function callWithRetryAndFallback(
   const abandonForStop = (reason: 'stopped-before-call' | 'stopped-mid-call' | 'stopped-after-call'): { abandoned: StepOutcome } => {
     return { abandoned: abandonTurn(latchEngineCut(state, 'stop'), reason) };
   };
+  // A model repeating itself gets no answer, however the cut reaches the ladder: mid-stream or handed back whole.
+  const loopCutAnswer = () => new AgentError(`${MODEL_TEXT_LOOP_ERROR}: the answer was cut`, agentId, { code: MODEL_TEXT_LOOP_CODE, retryable: true });
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     // Read the stop fence right before the dial: a recorded stop never dials, and in flight `callModel`'s
@@ -91,6 +94,17 @@ export async function callWithRetryAndFallback(
 
     turnCtx.retryAt = null;   // a reset an earlier attempt met never labels this one
     const abortController = new AbortController();
+    let loopCut = false; let streamed = ''; let checkedAt = 0;
+    /** A stream that has looped is cut where it stands: the half-written bubble is retracted, the sentences
+     *  still waiting for a phone caller go with it, and the ladder's signal stops the model. */
+    const cutTheStream = (): void => {
+      loopCut = true;
+      broadcast({ type: 'chat:chunk', agentId, messageId, content: '', done: true });
+      broadcast({ type: 'chat:retract', agentId, messageId });
+      if (turnCtx.phoneStreamCallSid) void import('../../../../twilio/call-session.js')
+        .then(({ getCallSession }) => getCallSession(turnCtx.phoneStreamCallSid as string)?.dropQueuedSpeech());
+      abortController.abort();
+    };
     if (attempt > 0) forgetTurnArray(turnCtx);
 
     const forceReply = turnCtx.forceReplyPending;
@@ -116,6 +130,15 @@ export async function callWithRetryAndFallback(
         forceReply,
         onChunk: forceReply ? undefined : (chunk) => {
           if (abortController.signal.aborted) return;
+          // One rule, read every 60 new characters of this answer: a repeated sentence ends it here.
+          streamed += chunk;
+          if (streamed.length - checkedAt >= 60) {
+            checkedAt = streamed.length;
+            if (isLooped(streamed)) {
+              cutTheStream();
+              return;
+            }
+          }
           // Agent-to-agent reply text is never streamed into the owner's chat, wordy or not; the client hides their reasoning and tool frames (`turnKind`) outside wordy mode.
           if (!isA2ATurn && counterparty.kind !== 'agent') {
             broadcast({
@@ -160,6 +183,8 @@ export async function callWithRetryAndFallback(
         },
       });
       callSucceeded = true;
+      // Cut mid-stream, or a required reply handed back whole and looped: either way there is no answer.
+      if (loopCut || isLooped(result.content)) throw loopCutAnswer();
       break;
     } catch (err) {
 
@@ -170,13 +195,14 @@ export async function callWithRetryAndFallback(
         logger.info('v2 run preempted, queued wakeup will fire', {}, agentId);
         return { abandoned: abandonTurn(latchEngineCut(state, 'preempt'), 'preempted-mid-call') };
       }
+      if (loopCut) err = loopCutAnswer();   // a cut stream leaves its own error behind, whatever the abort surfaced
 
       // Fixed model: only the stream-idle abort earns the second attempt. A declared first-chunk timeout
       // deliberately does not match: a cold re-dial would rerun the whole prompt and hit the same bound.
       if (!isAutoRouted) {
         const code = err instanceof AgentError ? err.code : undefined;
         const sameModelAgain = code === STREAM_IDLE_TIMEOUT_CODE
-          || (code === STREAM_NO_FINISH_CODE && !turnCtx.phoneStreamFlushedAny);
+          || ((code === STREAM_NO_FINISH_CODE || code === MODEL_TEXT_LOOP_CODE) && !turnCtx.phoneStreamFlushedAny);
         if (attempt < maxAttempts - 1 && sameModelAgain) {
           logger.warn('v2: model stream idle timeout; retrying the same model once on a fresh connection', {
             attempt, modelId,

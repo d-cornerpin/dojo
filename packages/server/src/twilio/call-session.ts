@@ -267,8 +267,7 @@ export class CallSession {
           const carryBytes = this.ttsCarry.length;
           const droppedTexts = this.pendingSpeechTexts.length;
           this.dropUnplayed('the caller spoke over it');
-          for (const item of this.pendingSpeechTexts) item.heard(false);
-          this.pendingSpeechTexts = [];
+          this.dropQueuedSpeech();
           this.speechGeneration += 1;
           if (this.ttsTimer) {
             clearTimeout(this.ttsTimer);
@@ -474,6 +473,12 @@ export class CallSession {
   }
 
   // ── Outbound TTS ───────────────────────────────────────────────
+
+  /** Drop the sentences still waiting to be spoken; each of their promises settles as not queued. */
+  dropQueuedSpeech(): void {
+    for (const item of this.pendingSpeechTexts) item.heard(false);
+    this.pendingSpeechTexts = [];
+  }
 
   /**
    * Speak text to the caller, cleaned for speech: sentences are synthesized in order, stitched into 20 ms
