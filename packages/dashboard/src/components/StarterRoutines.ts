@@ -15,12 +15,26 @@ export interface StarterRoutine {
 
 /** The one list of shipped starters for the Create Task form and the chat picks. */
 export const STARTER_ROUTINES: StarterRoutine[] = [
+  // Chat-only "do it now" picks: no schedule, so they add no Create Task pill.
+  {
+    label: "Today's calendar",
+    title: "Today's calendar",
+    description: 'What is on my calendar today?',
+    needs: 'calendar',
+  },
+  {
+    label: 'Important email',
+    title: 'Important email',
+    description: 'Is there anything important in my email from the last day?',
+    needs: 'mail',
+  },
   {
     label: 'Morning brief',
     title: 'Morning brief',
     description: 'Write my morning brief and send it to me.',
     schedule: { repeatUnit: 'weekdays', repeatInterval: 1, time: '07:30' },
     when: 'every weekday at 7:30 am',
+    needs: 'mail',
   },
   {
     label: 'Weekly review',
@@ -35,6 +49,7 @@ export const STARTER_ROUTINES: StarterRoutine[] = [
     description: 'Check my mail for bills due in the next week and send me a list with amounts and due dates.',
     schedule: { repeatUnit: 'months', repeatInterval: 1, time: '09:00', dayOfMonth: 25 },
     when: 'on the 25th of every month at 9 am',
+    needs: 'mail',
   },
   {
     label: 'Day journal',
@@ -55,6 +70,7 @@ export const STARTER_ROUTINES: StarterRoutine[] = [
     description: 'Every evening, archive newsletters and receipts in my inbox and tell me how many you filed.',
     schedule: { repeatUnit: 'days', repeatInterval: 1, time: '18:00' },
     when: 'every evening at 6 pm',
+    needs: 'mail',
   },
 ];
 

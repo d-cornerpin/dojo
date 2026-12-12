@@ -584,6 +584,16 @@ export const restartServer = async (): Promise<ApiResponse<RestartServerResponse
   return request<RestartServerResponse>('/system/restart', { method: 'POST' });
 };
 
+// What is connected right now: one row per channel family and per integration,
+// served from the server's capability registry.
+export interface ReachResponse {
+  channels: Array<{ name: string; configured: boolean }>;
+  integrations: Array<{ name: string; connected: boolean }>;
+}
+export const getReach = async (): Promise<ApiResponse<ReachResponse>> => {
+  return request<ReachResponse>('/system/reach');
+};
+
 // ── Platform backup cleanup ──
 // The auto-update flow leaves a full platform.backup-<version> directory
 // on disk per update (~100-200MB each). Auto-prune keeps the last 2 after

@@ -84,6 +84,12 @@ const starterOf = (label: string) => STARTER_ROUTINES.find((s) => s.label === la
 beforeEach(() => {
   resetFrames();
   vi.clearAllMocks();
+  // The picks row hides a starter whose need is unmet, so every case here starts
+  // from a world where everything is connected.
+  vi.mocked(api.getReach).mockResolvedValue({
+    ok: true,
+    data: { channels: [{ name: 'email', configured: true }], integrations: [{ name: 'google', connected: true }] },
+  });
   localStorage.removeItem(ACTIVE_AGENT_STORAGE_KEY);
 });
 afterEach(() => { localStorage.removeItem(ACTIVE_AGENT_STORAGE_KEY); vi.resetAllMocks(); });
