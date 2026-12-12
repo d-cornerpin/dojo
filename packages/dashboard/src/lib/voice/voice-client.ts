@@ -36,6 +36,9 @@ export interface VoiceClientOptions {
 // enough to stay responsive, long enough to ignore micro-pauses.
 const VAD_REDEMPTION_MS = 250;
 
+// Below this RMS a frame is pure silence: a working mic in a quiet room reads 0.001+.
+const SILENCE_RMS = 0.0003;
+
 export interface VoiceClientEvents {
   'state-change': (state: VoiceState) => void;
   /** Live partial transcript fired ~1×/sec while user is still speaking. Replaces itself. */
@@ -123,6 +126,8 @@ export class VoiceClient {
 
   // User mute: mic tracks off (OS indicators clear) and VAD paused; TTS playback keeps running.
   private muted = false;
+  private silentSince: number | null = null;
+  private silenceTold = false;
 
   constructor(opts: VoiceClientOptions) {
     this.agentId = opts.agentId;
@@ -185,6 +190,19 @@ export class VoiceClient {
 
   isMuted(): boolean { return this.muted; }
 
+  // A mic that opens but delivers only zeros (muted at the OS, wrong input) earns one notice per session.
+  private watchSilence(rms: number): void {
+    if (this.state !== 'listening' || this.muted || rms >= SILENCE_RMS) {
+      this.silentSince = null;
+      return;
+    }
+    this.silentSince ??= performance.now();
+    if (!this.silenceTold && performance.now() - this.silentSince >= 5000) {
+      this.silenceTold = true;
+      this.emit('notice', "I can't hear anything. Check that the right microphone is selected and not muted.");
+    }
+  }
+
   // Toggles the VAD's input track; `_stream` is a private vad-web property, verified on the pinned dep.
   private setMicTrackEnabled(enabled: boolean): void {
     if (!this.vad) return;
@@ -216,6 +234,8 @@ export class VoiceClient {
       this.muted = false;
       this.emit('muted-change', false);
     }
+    this.silentSince = null;
+    this.silenceTold = false;
     this.setState('connecting');
 
     // Fail before getUserMedia's opaque NotAllowedError: the mic needs HTTPS.
@@ -289,6 +309,7 @@ export class VoiceClient {
           let rms = 0;
           for (let i = 0; i < frame.length; i++) rms += frame[i] * frame[i];
           rms = Math.sqrt(rms / frame.length);
+          this.watchSilence(rms);
           const rmsLevel = Math.min(1, rms / 0.3);
           const level = Math.max(isSpeech, rmsLevel * 0.8);
           this.emit('audio-level', level);
