@@ -331,10 +331,12 @@ function getClient(providerId: string, patience: StreamPatience): CachedClient {
     ? { fetchOptions: transport.fetchOptions, timeout: transport.timeout }
     : {};
 
+  // The library never retries a turn's call on its own: the Dojo's retry rule decides re-dials.
   let client: Anthropic;
   if (useOAuth) {
     client = new Anthropic({
       authToken: credential,
+      maxRetries: 0,
       defaultHeaders: {
         'anthropic-beta': OAUTH_BETAS.join(','),
         'User-Agent': 'dojo-platform',
@@ -342,7 +344,7 @@ function getClient(providerId: string, patience: StreamPatience): CachedClient {
       ...transportOpts,
     });
   } else {
-    client = new Anthropic({ apiKey: credential, ...transportOpts });
+    client = new Anthropic({ apiKey: credential, maxRetries: 0, ...transportOpts });
   }
 
   const entry: CachedClient = { client, isOAuth: useOAuth };
@@ -1192,6 +1194,7 @@ function getOpenAIClient(
 
   const client = new OpenAI({
     apiKey: credential ?? NO_AUTH_PLACEHOLDER_KEY,
+    maxRetries: 0,   // the Dojo's retry rule decides re-dials, not the library's default
     ...(resolvedBaseUrl ? { baseURL: resolvedBaseUrl } : {}),
     // Absent unless the provider declared patience the standing transport clock cannot honour.
     ...(transport ? { fetchOptions: transport.fetchOptions, timeout: transport.timeout } : {}),
