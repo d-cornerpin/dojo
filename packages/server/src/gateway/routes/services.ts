@@ -51,6 +51,7 @@ import { noteProviderSuccess } from '../../providers/billing-breaker.js';
 import { clearOn } from '../../memory/writer.js';
 import { routeFailure } from './route-failure.js';
 import { homeDir } from '../../home.js';
+import { listChannelStatuses, listIntegrationStatuses } from '../../services/capability-registry.js';
 
 const logger = createLogger('services-routes');
 const servicesRouter = new Hono();
@@ -281,6 +282,15 @@ servicesRouter.post('/presence', async (c) => {
   }
   setPresence(body.status as PresenceStatus);
   return c.json({ ok: true, data: { status: body.status } });
+});
+
+// GET /reach (what is connected right now; family statuses only, never addresses)
+servicesRouter.get('/reach', (c) => {
+  try {
+    return c.json({ ok: true, data: { channels: listChannelStatuses(), integrations: listIntegrationStatuses() } });
+  } catch (err) {
+    return routeFailure(c, logger, err, { status: 500 });
+  }
 });
 
 
