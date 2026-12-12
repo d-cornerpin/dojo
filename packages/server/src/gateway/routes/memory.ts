@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
 import { estimateTokens } from '../../memory/budget.js';
-import { getSummary, getSummariesByAgent, updateSummaryContent, deleteSummary } from '../../memory/dag.js';
+import { getSummary, getSummariesByAgent, updateSummaryContent, purgeSummary } from '../../memory/dag.js';
 import { checkAndCompact } from '../../memory/compaction.js';
 import { agentTurnWindow } from '../../router/router-window.js';
 import { generateBriefing, updateBriefing } from '../../memory/briefing.js';
@@ -114,7 +114,7 @@ memoryRouter.get('/:agentId/summary/:summaryId', (c) => {
   }
 });
 
-// DELETE /:agentId/summary/:summaryId: delete summary
+// DELETE /:agentId/summary/:summaryId: remove a summary's words for good; its place stays so it is not written again
 memoryRouter.delete('/:agentId/summary/:summaryId', (c) => {
   const agentId = c.req.param('agentId');
   const summaryId = c.req.param('summaryId');
@@ -129,7 +129,7 @@ memoryRouter.delete('/:agentId/summary/:summaryId', (c) => {
       return c.json({ ok: false, error: 'Summary does not belong to this agent' }, 403);
     }
 
-    deleteSummary(summaryId);
+    purgeSummary(summaryId);
     return c.json({ ok: true, data: { deleted: summaryId } });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -507,11 +507,7 @@ memoryRouter.post('/forensic-purge', async (c) => {
           db.prepare('DELETE FROM vault_entries WHERE id = ?').run(item.id);
           break;
         case 'summary':
-          // Drop summary + its leaf-message links + parent-of relationships
-          // so we don't leave dangling rows that fail FK joins later.
-          db.prepare('DELETE FROM summary_messages WHERE summary_id = ?').run(item.id);
-          db.prepare('DELETE FROM summary_parents WHERE summary_id = ? OR parent_id = ?').run(item.id, item.id);
-          db.prepare('DELETE FROM summaries WHERE id = ?').run(item.id);
+          purgeSummary(item.id);
           break;
         case 'project':
           // Tasks reference projects via FK; null out the task linkage rather

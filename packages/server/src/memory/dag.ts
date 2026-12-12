@@ -3,6 +3,7 @@ import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 import { getMessagesByIds } from './store.js';
 import { queueEmbedding } from './embeddings.js';
+import { estimateTokens } from './budget.js';
 import { subjectKeyOfIds, lineageOf, SEVERAL_SUBJECTS } from './summary-subject.js';
 import type { Message } from '@dojo/shared';
 
@@ -235,6 +236,15 @@ export function deleteSummary(id: string): void {
   txn();
 
   logger.info('Deleted summary', { summaryId: id });
+}
+
+export const PURGED_SUMMARY_TEXT = '[removed by the owner]';
+
+/** The owner removes a summary for good: its row and links stay, so its messages still count as summarised
+ *  and no pass writes the same summary again; only its words and its stored vector go. */
+export function purgeSummary(id: string): void {
+  updateSummaryContent(id, PURGED_SUMMARY_TEXT, estimateTokens(PURGED_SUMMARY_TEXT));
+  getDb().prepare("DELETE FROM embeddings WHERE source_type = 'summary' AND source_id = ?").run(id);
 }
 
 // ── The notes on top ──
