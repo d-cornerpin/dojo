@@ -34,6 +34,7 @@ import { ownerWords, ROW_COLS } from '../../../../tracker/owner-words.js';
 import type { TurnContext } from '../../../turn-context.js';
 import type { ToolCall } from '@dojo/shared';
 import type { ExecuteContext, PendingToolResult } from './index.js';
+import { stopCutOutcome } from './stop-race.js';
 
 const logger = createLogger('v2-loop');
 
@@ -98,6 +99,13 @@ const reminderLane: SendHold = (tc, { turnCtx }) => {
     + `or send to ${who}'s own address. Repeat it only if ${who} explicitly asked for this reminder to be delivered to "${recip}".` };
 };
 
+/** Loop protection, never a block: the exact send the owner's Stop cut is warned once, with what became of it, before it is sent again. */
+const stopCut: SendHold = (tc, ctx) => {
+  const outcome = stopCutOutcome(ctx.agentId, tc);
+  const what = outcome === 'finished' ? 'it went' : outcome === 'failed' ? 'the Dojo could not confirm it went out' : 'it has not reported back yet';
+  return outcome === null ? null : { key: `stop-cut|${identicalCallSignature(tc.name, tc.arguments)}`, why: `This exact message was being sent when the owner pressed Stop, and ${what}.` };
+};
+
 /** A helper's send to a person, or its hand-in, asked for in the same answer as reads before it: it reads their results first. */
 const readsFirst: SendHold = (tc, ctx) => {
   if (isPrimaryAgent(ctx.agentId) || (outboundChannelForTool(tc.name) === null && toolOpKey(tc.name, tc.arguments) !== 'work_update:hand_in')) return null;
@@ -148,7 +156,7 @@ const strangerMail: SendHold = (tc, ctx) => {
 };
 
 /** Every reason to hold a call that speaks to a person, in the order their sentences appear. */
-const SEND_HOLDS: readonly SendHold[] = [repeatSend, reminderLane, readsFirst, placeholderLeft, strangerMail];
+const SEND_HOLDS: readonly SendHold[] = [repeatSend, reminderLane, stopCut, readsFirst, placeholderLeft, strangerMail];
 
 /** One refusal naming every reason that holds this call and has not been shown this turn; the identical call then goes. */
 function holdSendOnce(tc: ToolCall, ctx: ExecuteContext): PendingToolResult | null {

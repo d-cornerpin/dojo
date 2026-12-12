@@ -1,7 +1,7 @@
 // The executor stops waiting when the owner presses Stop: each call in `run-one.ts` races the stop
 // (`stop-waiters.ts`); a cut call's slot reads CUT_BY_STOP; a call the stop kept from starting reads CANCELLED_BY_STOP.
 // Not a timeout: no tool run is bounded. The tool's own cancel handles the action. This file never applies an abandoned
-// call's late result; its slot says an action may already have happened, and the owner is told the real outcome when it settles.
+// call's late result; its slot says an action may already have happened, and the owner and the agent are told the real outcome when it settles.
 
 import { classifyTool, type ToolCall } from '@dojo/shared';
 import { untilUserStop } from '../../../stop-waiters.js';
@@ -11,6 +11,9 @@ import { toolResultOf, type ToolOutcome } from '../../../tool-outcome.js';
 import { outboundChannelForTool } from '../../outbound.js';
 import type { PendingToolResult } from './index.js';
 import { NOTHING_RAN } from '../../../engine-lines.js';
+import { postAgentNotice } from '../../../agent-notice.js';
+import { redactDeclaredSecretArgs } from '../../../../credentials/secret-fields.js';
+import { identicalCallSignature } from '../../repeat-rule.js';
 
 const logger = createLogger('v2-loop');
 
@@ -58,21 +61,40 @@ const CHANNEL_WORDS: Readonly<Record<string, readonly [string, string]>> = {
   imessage: ['iMessage', 'sent'], phone: ['call', 'placed'],
 };
 
-/** The abandoned call keeps its own life; its result is read here only. An action (send, write,
- *  command) is reported to the owner when it lands; a read is only logged. */
+const cutSends = new Map<string, 'finished' | 'failed' | 'unsettled'>();
+const cutKey = (agentId: string, tc: ToolCall): string => `${agentId}|${identicalCallSignature(tc.name, tc.arguments)}`;
+/** A send Stop cut, read once by the agent's next identical send; null when there is none. */
+export function stopCutOutcome(agentId: string, tc: ToolCall): 'finished' | 'failed' | 'unsettled' | null {
+  const key = cutKey(agentId, tc);
+  const outcome = cutSends.get(key) ?? null;
+  cutSends.delete(key);
+  return outcome;
+}
+
+/** The abandoned call keeps its own life; its result is read here only. An action (send, write, command) is
+ *  reported to the owner and to the agent, in the same words, when it lands; a read is only logged. */
 function followAbandoned(agentId: string, tc: ToolCall, work: Promise<ToolOutcome>): void {
   const isAction = classifyTool(tc.name, tc.arguments as Record<string, unknown> | undefined) === 'effectful-action';
+  const key = cutKey(agentId, tc);
+  if (outboundChannelForTool(tc.name) !== null) cutSends.set(key, 'unsettled');
+  const settle = (completed: boolean): void => {
+    if (cutSends.has(key)) cutSends.set(key, completed ? 'finished' : 'failed');   // a record already read is not made again
+    const words = ownerWords(tc.name, completed);
+    const args = JSON.stringify(redactDeclaredSecretArgs(tc.name, tc.arguments) ?? {}).slice(0, 200);
+    if (isAction) tellOwner(agentId, words);
+    if (isAction) postAgentNotice({ toAgentId: agentId, fromName: 'Stop', brief: `The owner pressed Stop while your ${tc.name} call ${args} was running. He was told: "${words}"`, selfIntro: false });
+  };
   work.then(
     (outcome) => {
       const r = toolResultOf(outcome);
       logger.info('v2: a call abandoned by the owner\'s stop settled', { tool: tc.name, isError: r.isError === true }, agentId);
-      if (isAction) tellOwner(agentId, ownerWords(tc.name, r.isError !== true));
+      settle(r.isError !== true);
     },
     (err: unknown) => {
       logger.info('v2: a call abandoned by the owner\'s stop threw', {
         tool: tc.name, error: err instanceof Error ? err.message : String(err),
       }, agentId);
-      if (isAction) tellOwner(agentId, ownerWords(tc.name, false));
+      settle(false);
     },
   );
 }
