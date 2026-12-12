@@ -51,7 +51,29 @@ interface VaultEntryCardProps {
 export const VaultEntryCard = ({ entry, index = 0, onUpdated, onDeleted }: VaultEntryCardProps) => {
   const [expanded, setExpanded] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const toast = useToast();
+
+  // The server owns the length and credential checks; its refusal is the only
+  // error text the owner reads.
+  const handleSave = async () => {
+    setSaving(true);
+    const res = await api.updateVaultEntry(entry.id, { content: draft });
+    setSaving(false);
+    if (!res.ok) {
+      setEditError(res.error || 'That change could not be saved.');
+      return;
+    }
+    setEditing(false);
+    setEditError(null);
+    onUpdated();
+  };
+
+  const openEditor = () => { setDraft(entry.content); setEditError(null); setEditing(true); };
+  const closeEditor = () => { setEditing(false); setEditError(null); };
 
   const handleTogglePin = async () => {
     const res = await api.updateVaultEntry(entry.id, { pin: !entry.isPinned });
@@ -109,12 +131,21 @@ export const VaultEntryCard = ({ entry, index = 0, onUpdated, onDeleted }: Vault
       <span className={`tbadge ${tbadge}`}>{entry.type}</span>
 
       <div className="vrow__body">
-        <div
-          className="vrow__text"
-          style={expanded ? { display: 'block', WebkitLineClamp: 'unset' } : undefined}
-        >
-          {entry.content}
-        </div>
+        {editing ? (
+          // Typing or clicking the editor must never collapse the card.
+          <div onClick={(e) => e.stopPropagation()}>
+            <textarea value={draft} onChange={(e) => { setDraft(e.target.value); setEditError(null); }} className="glass-textarea w-full h-40 resize-y" />
+            {editError && <p role="alert" className="text-xs mt-2" style={{ color: 'var(--dojo3-rust)' }}>{editError}</p>}
+            <div className="tagrow">
+              <button type="button" className="btn btn--sm" onClick={closeEditor}>Cancel</button>
+              <button type="button" className="btn btn--sm btn--primary" onClick={handleSave} disabled={saving || !draft.trim() || draft === entry.content}>Save</button>
+            </div>
+          </div>
+        ) : (
+          <div className="vrow__text" style={expanded ? { display: 'block', WebkitLineClamp: 'unset' } : undefined}>
+            {entry.content}
+          </div>
+        )}
 
         <div className="vrow__meta">
           <span>{entry.agentName ?? 'system'}</span>
@@ -139,6 +170,7 @@ export const VaultEntryCard = ({ entry, index = 0, onUpdated, onDeleted }: Vault
             style={{ marginTop: 12, gap: 8 }}
             onClick={(e) => e.stopPropagation()}
           >
+            <button type="button" className="btn btn--sm" onClick={openEditor}>Edit</button>
             <button type="button" className="btn btn--sm" onClick={handleTogglePin}>
               {entry.isPinned ? 'Unpin' : 'Pin'}
             </button>
