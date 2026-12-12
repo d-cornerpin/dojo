@@ -26,6 +26,7 @@ A long answer is kept whole: you see its start, its end and a note, and `tool_re
   - `dojo_inspect(what="code_search", pattern="taskMovedAtSql")`
 - `code_read`: read one file of the Dojo's source at the running commit, numbered, whole or by `from` / `to`.
   - `dojo_inspect(what="code_read", path="packages/server/src/inspect/timeline.ts", from=1, to=80)`
+- `docs/GUIDE.md` is the plain guide to every page and setting, written for the owner: read it first when he asks how something works.
 
 Every code result ends with the link to the source at the commit this box runs, which you can hand to the owner.
 
