@@ -8,6 +8,7 @@ import { useActiveAgent } from '../components/ActiveAgentProvider';
 import { QuietTimeCard } from '../components/QuietTimeCard';
 import { SoFarCard } from '../components/SoFarCard';
 import { useGuardedLoad } from '../lib/load-guard';
+import { saveBlobAs } from '../lib/save-file';
 import { AgentModelOption } from '../components/AgentModelOption';
 import { isListedAgentModel } from '../lib/role-models';
 
@@ -377,6 +378,7 @@ const AgentConfigFor = ({ id }: { id: string | undefined }) => {
   const [agent, setAgent] = useState<AgentDetailType | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
 
   const loadAgent = useCallback(async () => {
     if (!id) return;
@@ -398,11 +400,23 @@ const AgentConfigFor = ({ id }: { id: string | undefined }) => {
     ? `${CLASSIFICATION_LABELS[agent.classification] ?? 'Agent'} config`
     : 'Agent config';
 
+  const exportChat = async () => {
+    if (!agent) return;
+    const result = await api.exportConversation(agent.id);
+    if (result.ok) saveBlobAs(result.blob, result.filename);
+    else toast.error(result.error);
+  };
+
   return (
     <>
       <header className="phead">
         <h2 className="phead__title">{agent?.name ?? 'Agent'}</h2>
         <span className="phead__meta">{metaLabel}</span>
+        {agent && (
+          <button type="button" className="btn btn--sm" onClick={exportChat}>
+            Export conversation
+          </button>
+        )}
       </header>
 
       {loading && (

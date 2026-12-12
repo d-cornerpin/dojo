@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { formatRelative } from '../lib/dates';
 import { useToast } from '../hooks/useToast';
 import { requestRaw } from '../lib/api';
+import { saveBlobAs } from '../lib/save-file';
 
 interface TechniqueData {
   id: string;
@@ -88,14 +89,7 @@ async function exportTechniqueToBrowser(id: string): Promise<{ resolutions: Expo
   const filenameMatch = disposition.match(/filename="?([^";]+)"?/);
   const filename = filenameMatch ? filenameMatch[1] : `${id}.dojo.zip`;
 
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
+  saveBlobAs(blob, filename);
 
   return { resolutions, skippedLinks };
 }

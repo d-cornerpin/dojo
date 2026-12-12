@@ -15,7 +15,8 @@ import { pendingWakeups } from '../../agent/shared-state.js';
 import { resetSession } from '../../agent/reset-session.js';
 import { broadcast } from '../ws.js';
 import type { Message } from '@dojo/shared';
-import { deriveOrigin, legacyOriginInputs } from '@dojo/shared';
+import { deriveOrigin, legacyOriginInputs, stripMoodMarker, stripSourceEnvelope } from '@dojo/shared';
+import { redactText } from '../../inspect/redact.js';
 
 const logger = createLogger('chat-routes');
 
@@ -251,6 +252,42 @@ chatRouter.get('/:agentId/messages', (c) => {
 
   const messages: Message[] = rows.map(rowToMessage);
   return c.json({ ok: true, data: messages });
+});
+
+/** The owner's clock, to the minute: `YYYY-MM-DD HH:MM`. The export dates its lines with it. */
+function localStamp(d: Date): string {
+  const p = (n: number): string => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+// GET /:agentId/export.txt: the owner's conversation with one agent, as a plain text download. It holds
+// only his traffic, secrets blanked, and reads the rows one at a time (a long history is 20 MB).
+chatRouter.get('/:agentId/export.txt', (c) => {
+  const agentId = c.req.param('agentId');
+  const db = getDb();
+
+  const agent = db.prepare('SELECT id, name FROM agents WHERE id = ?').get(agentId) as { id: string; name: string } | undefined;
+  if (!agent) {
+    return c.json({ ok: false, error: 'Agent not found' }, 404);
+  }
+
+  const lines: string[] = [];
+  for (const row of db.prepare(`
+    SELECT role, content, created_at FROM messages
+    WHERE agent_id = ? AND lane = 'owner' AND retired_at IS NULL
+      AND display_kind IN ('user-text', 'agent-text')
+    ORDER BY rowid
+  `).iterate(agentId) as IterableIterator<{ role: string; content: string; created_at: number }>) {
+    const text = redactText(stripSourceEnvelope(stripMoodMarker(row.content)), [agentId]);
+    lines.push(`[${localStamp(new Date(row.created_at))}] ${row.role === 'user' ? 'You' : agent.name}: ${text}`);
+  }
+
+  // A header must stay plain ASCII, so anything but letters, digits, `-` and `_` in a name becomes `-`.
+  const name = agent.name.replace(/[^A-Za-z0-9_-]/g, '-');
+  return c.body(lines.join('\n'), 200, {
+    'Content-Type': 'text/plain; charset=utf-8',
+    'Content-Disposition': `attachment; filename="${name}-conversation-${localStamp(new Date()).slice(0, 10)}.txt"`,
+  });
 });
 
 function rowToMessage(row: Record<string, unknown>): Message {

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { requestRaw } from '../lib/api';
 import { localDateStamp } from '../lib/dates';
+import { saveBlobAs } from '../lib/save-file';
 import { ModalShell } from './ModalShell';
 
 export const MigrationExport = () => {
@@ -45,17 +46,8 @@ export const MigrationExport = () => {
         throw new Error(data.error || 'Export failed');
       }
 
-      // Download the file
       const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      const date = localDateStamp();
-      a.download = `dojo-export-${date}.zip`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      saveBlobAs(blob, `dojo-export-${localDateStamp()}.zip`);
 
       setShowModal(false);
       setPassword('');

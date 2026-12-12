@@ -513,6 +513,23 @@ export const getChatHistory = async (
   return request<ChatHistoryResponse>(`/chat/${agentId}/messages${query ? `?${query}` : ''}`);
 };
 
+// The owner's conversation with one agent as a plain-text download. `requestRaw`, not `request`:
+// the answer is a text file plus a Content-Disposition header, not a JSON envelope.
+export const exportConversation = async (
+  agentId: string,
+): Promise<{ ok: true; blob: Blob; filename: string } | { ok: false; error: string }> => {
+  const sent = await requestRaw(`/chat/${agentId}/export.txt`);
+  if (!sent.ok) return { ok: false, error: sent.error };
+  const res = sent.response;
+  if (!res.ok) {
+    const data = await res.json().catch(() => null) as { error?: string } | null;
+    return { ok: false, error: data?.error ?? `Export failed (${res.status})` };
+  }
+  const disposition = res.headers.get('Content-Disposition') ?? '';
+  const filenameMatch = disposition.match(/filename="?([^";]+)"?/);
+  return { ok: true, blob: await res.blob(), filename: filenameMatch ? filenameMatch[1] : 'conversation.txt' };
+};
+
 // ── Inter-agent lane ──
 
 // Load the inter-agent (A2A + engine-notice) messages the agent RECEIVED, in
