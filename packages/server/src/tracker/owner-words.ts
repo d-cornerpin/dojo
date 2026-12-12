@@ -81,3 +81,14 @@ export function ownerSaidSince(atMs: number, q: string, agentId: string, opts: S
   ).all(agentId, floor) as Row[];
   return saidIn(rows, q, floor, opts);
 }
+
+/** Did the owner write anything, to any agent on any channel, at or after `atMs`? Newest first; stops at the first older row. */
+export function ownerWroteSince(atMs: number): boolean {
+  const rows = getDb().prepare(
+    `SELECT ${ROW_COLS} FROM messages WHERE ${PERSON_INBOUND} AND created_at >= ? ORDER BY created_at DESC`,
+  ).iterate(atMs) as IterableIterator<Row>;
+  for (const row of rows) {
+    if (ownerWords(row, atMs) !== null) return true;
+  }
+  return false;
+}
