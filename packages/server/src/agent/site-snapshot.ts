@@ -74,7 +74,7 @@ let shared: Browser | null = null;
 // Single-flight: callers that all see `shared` null await THIS launch, not their own.
 let launching: Promise<Browser> | null = null;
 
-async function getBrowser(): Promise<Browser> {
+export async function getBrowser(): Promise<Browser> {
   if (shared?.isConnected()) return shared;
   if (launching) return launching;
   launching = (async () => {

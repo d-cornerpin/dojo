@@ -19,6 +19,7 @@ import { liveMakerOf } from '../spawner.js';
 import { broadcast } from '../../gateway/ws.js';
 import { queueCanvasDoc } from '../pending-attachments.js';
 import { setCurrentCanvas, getCurrentCanvas } from '../canvas-state.js';
+import { pageProblems } from '../canvas-view.js';
 
 /** Shared toolbox logger: log through this, so every line carries the `tools` label. */
 export const toolsLogger = createLogger('tools');
@@ -221,11 +222,16 @@ export function queueCanvasDocAttachment(agentId: string, filePath: string, down
   } catch { /* best effort, never let a UI chip break a tool */ }
 }
 
-// Keep the canvas in sync after a write: already showing this exact file, refresh; else if
-// renderable, AUTO-OPEN, so "write me a page" lands in the canvas without canvas_render.
-export function syncCanvasAfterWrite(agentId: string, filePath: string): { opened: boolean } {
+// Keep the canvas in sync after a write: a written page is checked first, and its problems go back
+// to the agent with no open; else already showing this exact file, refresh; else AUTO-OPEN.
+export async function syncCanvasAfterWrite(agentId: string, filePath: string): Promise<{ opened: boolean; problems?: string[] }> {
+  const ext = path.extname(filePath).toLowerCase();
+  if (ext === '.html' || ext === '.htm') {
+    const problems = await pageProblems(filePath);
+    if (problems.length) return { opened: false, problems };
+  }
   const cur = getCurrentCanvas(agentId);
-  if ((cur?.kind === 'canvas' && cur.path === filePath) || !CANVAS_VIEWABLE_EXTS.has(path.extname(filePath).toLowerCase())) {
+  if ((cur?.kind === 'canvas' && cur.path === filePath) || !CANVAS_VIEWABLE_EXTS.has(ext)) {
     broadcastCanvasUpdate(agentId, filePath);
     return { opened: false };
   }

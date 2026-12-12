@@ -334,6 +334,13 @@ function hhmm(at: Date): string {
   return `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
 }
 
+/** The canvas sentence on a write answer: opened, held back with its page problems, or nothing. */
+function canvasNote(canvas: { opened: boolean; problems?: string[] }): string {
+  if (canvas.opened) return '\nThis document is now open in the canvas, the user can see it. No need to call canvas_render; just tell them what you did.';
+  if (canvas.problems?.length) return `\nThe page was written but not shown: it has these errors: ${canvas.problems.join('; ')}. Fix them and write it again; it opens by itself once it loads cleanly.`;
+  return '';
+}
+
 async function executeFileWrite(agentId: string, args: Record<string, unknown>): Promise<string> {
   const filePath = resolvePath(args.path as string);
   const content = args.content as string;
@@ -370,13 +377,11 @@ async function executeFileWrite(agentId: string, args: Record<string, unknown>):
 
     // The finalize backstop links the file only if the reply leaves the dashboard.
     queueLinkArtifact(agentId, filePath, { size: Buffer.byteLength(content, 'utf-8') });
-    // Auto-open documents (html/markdown/text) in the canvas; refresh if already shown.
-    const canvas = syncCanvasAfterWrite(agentId, filePath);
-    const canvasNote = canvas.opened
-      ? '\nThis document is now open in the canvas, the user can see it. No need to call canvas_render; just tell them what you did.'
-      : '';
+    // Auto-open documents (html/markdown/text) in the canvas; refresh if already shown. A page
+    // with script errors or a blank body is not opened: its problems are the last thing the agent reads.
+    const canvas = await syncCanvasAfterWrite(agentId, filePath);
     const changedNote = changedAt ? `\nThis file had changed at ${hhmm(changedAt)} after you last read it.` : '';
-    return `File written successfully: ${filePath} (${content.length} bytes)${canvasNote}${changedNote}${keptVersionLine(filePath)}`;
+    return `File written successfully: ${filePath} (${content.length} bytes)${changedNote}${keptVersionLine(filePath)}${canvasNote(canvas)}`;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     auditLog(agentId, 'file_write', filePath, 'error', msg);
@@ -441,11 +446,8 @@ async function executeFileAppend(agentId: string, args: Record<string, unknown>)
     queueLinkArtifact(agentId, filePath, { size: stat.size });
     // The canvas refreshes or auto-opens after this write too, exactly as after `file_write`:
     // the outcome must not hinge on which write tool the model picked.
-    const canvas = syncCanvasAfterWrite(agentId, filePath);
-    const canvasNote = canvas.opened
-      ? '\nThis document is now open in the canvas, the user can see it. No need to call canvas_render; just tell them what you did.'
-      : '';
-    return `Appended ${payload.length} bytes to ${filePath}. Total size: ${stat.size} bytes.${canvasNote}`;
+    const canvas = await syncCanvasAfterWrite(agentId, filePath);
+    return `Appended ${payload.length} bytes to ${filePath}. Total size: ${stat.size} bytes.${canvasNote(canvas)}`;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     auditLog(agentId, 'file_write', filePath, 'error', msg);
@@ -584,12 +586,9 @@ export async function executeFilePatch(
   auditLog(agentId, 'file_patch', filePath, 'success', `${totalReplacements} replacements across ${patches.length} patches`);
   noteSeen(agentId, filePath);
   // The canvas refreshes or auto-opens after this write too, as after `file_append`.
-  const patchCanvas = syncCanvasAfterWrite(agentId, filePath);
-  const patchCanvasNote = patchCanvas.opened
-    ? '\nThis document is now open in the canvas, the user can see it. No need to call canvas_render; just tell them what you did.'
-    : '';
+  const patchCanvas = await syncCanvasAfterWrite(agentId, filePath);
   return (
-    `Patched ${filePath} (${beforeBytes} → ${afterBytes} bytes, ${totalReplacements} total replacements)${patchCanvasNote}\n${summary}${keptVersionLine(filePath)}`
+    `Patched ${filePath} (${beforeBytes} → ${afterBytes} bytes, ${totalReplacements} total replacements)\n${summary}${canvasNote(patchCanvas)}${keptVersionLine(filePath)}`
   );
 }
 

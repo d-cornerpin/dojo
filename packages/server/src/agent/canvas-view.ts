@@ -5,7 +5,7 @@
 
 import * as effectFs from './effects/fs.js';
 import path from 'node:path';
-import { chromium } from 'playwright';
+import type { BrowserContext } from 'playwright';
 import { createLogger } from '../logger.js';
 import { callModel } from './model.js';
 import { getEffectiveVisionModel } from '../services/vision-model.js';
@@ -13,7 +13,7 @@ import { inlineHtmlAssets, canvasMayRead } from '../services/canvas-html.js';
 import { renderOfficeToHtml, isOfficeRenderable } from '../services/office-render.js';
 import { getCurrentCanvas, type CanvasState } from './canvas-state.js';
 import { resolveHomePath } from './path-resolve.js';
-import { captureSiteScreenshot } from './site-snapshot.js';
+import { captureSiteScreenshot, getBrowser } from './site-snapshot.js';
 
 const logger = createLogger('canvas-view');
 
@@ -29,11 +29,12 @@ const TEXT_EXTS = new Set([
 ]);
 const TEXT_MAX_BYTES = 200 * 1024;
 
-// Render an HTML string or a URL to a PNG screenshot via headless Chromium.
+// Render an HTML string or a URL to a PNG screenshot in the shared headless Chromium.
 async function renderToPng(opts: { html?: string; url?: string }): Promise<Buffer> {
-  const browser = await chromium.launch({ headless: true, args: ['--disable-gpu', '--no-sandbox'] });
+  const browser = await getBrowser();
+  let context: BrowserContext | undefined;
   try {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const page = await context.newPage();
     if (opts.html != null) {
       await page.setContent(opts.html, { waitUntil: 'networkidle', timeout: 15000 }).catch(async () => {
@@ -48,8 +49,35 @@ async function renderToPng(opts: { html?: string; url?: string }): Promise<Buffe
     await page.waitForTimeout(350);
     return await page.screenshot({ type: 'png', fullPage: true });
   } finally {
-    await browser.close().catch(() => {});
+    // The shared browser outlives this render; only its context goes.
+    await context?.close().catch(() => {});
   }
+}
+
+// Does this page load cleanly, checked as the canvas shows it (assets inlined)? Script errors and a
+// blank page come back as problems; a page that could not be checked at all comes back clean.
+export async function pageProblems(filePath: string): Promise<string[]> {
+  const problems: string[] = [];
+  let context: BrowserContext | undefined;
+  try {
+    const browser = await getBrowser();
+    context = await browser.newContext();
+    const page = await context.newPage();
+    // Only script errors: a failed resource load or a page's own logging is not a broken page.
+    page.on('pageerror', (e) => problems.push(e.message));
+    // A load timeout (a CDN script without network) is not a problem to report either.
+    await page.setContent(inlineHtmlAssets(filePath), { waitUntil: 'load', timeout: 10_000 }).catch(() => {});
+    await page.waitForTimeout(500); // late scripts
+    const blank = await page.evaluate(
+      '!document.body || (document.body.innerText.trim() === "" && !document.querySelector("img, svg, canvas, video, iframe"))',
+    ) as boolean;
+    if (blank) problems.push('the page is blank');
+  } catch {
+    return [];
+  } finally {
+    await context?.close().catch(() => {});
+  }
+  return problems.slice(0, 5).map((p) => p.slice(0, 200));
 }
 
 // Send an image to the vision model and return its description.
