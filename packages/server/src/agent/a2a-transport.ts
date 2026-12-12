@@ -319,7 +319,8 @@ export interface A2ADeliveryResult {
 
 /** The sender's declared hand-off, beside the envelope: a platform fact, not a message fact. */
 export type A2ADeliveryOptions = A2AEnvelope & { handsOffThread?: string | null; work?: EngineEventWork | null;
-  taskId?: string | null };   // `work`: the serve-boundary columns of a wake; `taskId`: a spawn's transferred task, engine state only
+  taskId?: string | null;   // `work`: the serve-boundary columns of a wake; `taskId`: a spawn's transferred task, engine state only
+  engineWords?: boolean };   // the payload is the engine's own words sent on the sender's thread: not fenced; the row stays the sender's
 
 /** It must not hard-name a recipient or channel: the deliverable is owed to whoever asked, on their channel. */
 export function deliverableArrivedNote(senderName: string): string {
@@ -415,7 +416,7 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
     return { delivered: false, reason: 'HOP_LIMIT_EXCEEDED', threadId };
   }
 
-  const isEngineEnvelope = envelope.fromAgent === 'system' || envelope.origin === 'engine';
+  const isEngineEnvelope = envelope.fromAgent === 'system' || envelope.origin === 'engine' || envelope.engineWords === true;
 
   // Dedup silences ack loops, so only notes (FYI, STATUS) take it: a request or a final reply always lands
   // whatever the phrasing. System-origin skips too: every engine alert is a fresh condition.

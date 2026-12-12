@@ -17,6 +17,7 @@ import { decide } from './decide.js';
 import { inFlightOccurrence, runServedByOpenTurn } from '../occurrences.js';
 import { occurrenceOwesDeliverable } from '../deliverable-declaration.js';
 import { remeasureTask } from '../../agent/tools/cat/measure-door.js';
+import { defangExternalMarkers } from '../../tools/external-content.js';
 import { settleProject } from './project-state.js';
 import { FINAL_REPLY_SQL } from '@dojo/shared';
 
@@ -100,18 +101,19 @@ function sendBackHint(workId: string, title: string | null, deciderId: string, r
     { toAgentId: to, fromAgentId: deciderId === OWNER_ID ? null : deciderId, content: hint, taskId: workId }));
 }
 
-/** A hand-in's note goes back as the helper's last words; a note the engine filed is labelled as the Dojo's. */
+/** A hand-in's note goes back as the helper's last words; a note the engine filed is labelled as the Dojo's,
+ *  its text defanged first: an engine reason can quote an agent's words, which must not forge a marker. */
 export function handInHeard(workId: string, h: HandInRecord): Promise<void> {
-  const text = h.filedBy === 'engine' ? `[Engine note: ${h.note}]` : h.note;
+  const text = h.filedBy === 'engine' ? `[Engine note: ${defangExternalMarkers(h.note)}]` : h.note;
   const outcome = h.outcome === 'finished' ? 'COMPLETE' : 'FAIL';
-  return finalWordsBack({ workerId: workerOf(workId), taskId: workId, text, outcome, orNewThread: false });
+  return finalWordsBack({ workerId: workerOf(workId), taskId: workId, text, outcome, orNewThread: false, engineWords: h.filedBy === 'engine' });
 }
 
 /** A helper's last words reach the agent that gave it the job, once and at once: on the job's thread when it has
  *  one and the helper has not already given its final answer there by its own send; else, from `complete_task`, to
  *  its maker on a new thread. Nothing goes for a request that was called off, or from the Dreamer's nightly batches. */
 export async function finalWordsBack(p: {
-  workerId: string; taskId: string | null; text: string; outcome: 'COMPLETE' | 'FAIL'; orNewThread: boolean;
+  workerId: string; taskId: string | null; text: string; outcome: 'COMPLETE' | 'FAIL'; orNewThread: boolean; engineWords?: boolean;
 }): Promise<void> {
   const db = getDb();
   const task = p.taskId ? db.prepare('SELECT a2a_thread_id AS thread, opened_at FROM work WHERE id = ?').get(p.taskId) as
@@ -134,7 +136,7 @@ export async function finalWordsBack(p: {
   if (thread && (answered || resultForEndedRequest(maker, thread))) return;
   await import('../../agent/a2a-transport.js')
     .then(({ deliverA2AMessage }) => deliverA2AMessage({
-      intent: p.outcome, threadId: thread ?? '', requiresResponse: true, toAgent: maker, fromAgent: p.workerId, payload: p.text,
+      intent: p.outcome, threadId: thread ?? '', requiresResponse: true, toAgent: maker, fromAgent: p.workerId, payload: p.text, engineWords: p.engineWords,
     }))
     .then((sent) => { if (!sent.delivered) logger.warn('last words were not delivered', { workerId: p.workerId, reason: sent.reason }); })
     .catch((err: unknown) => logger.warn('last words failed', { workerId: p.workerId, error: String(err) }));
