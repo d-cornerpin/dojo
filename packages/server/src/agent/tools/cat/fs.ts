@@ -33,11 +33,17 @@ function processAuditFor(agentId: string): ProcessAudit {
   return (target, result, detail) => auditLog(agentId, 'exec', target, result, detail);
 }
 
+/** The watch line as the agent asked for it, trimmed; spaces alone are no watch. */
+function wakeOnFor(args: Record<string, unknown>): string | undefined {
+  const raw = args.wake_on;
+  return typeof raw === 'string' && raw.trim() !== '' ? raw.trim() : undefined;
+}
+
 /**
  * `exec({argv})`: ONE program, literal args, NO shell; authority was already
  * answered at the door (gates.ts, authorizeArgv), this just runs it.
  */
-async function executeArgv(agentId: string, args: Record<string, unknown>): Promise<string> {
+async function executeArgv(agentId: string, args: Record<string, unknown>, asWritten: Record<string, unknown>): Promise<string> {
   const resolved = resolveArgvArg(args.argv);
   if (!resolved.ok) {
     return `Error: ${resolved.reason}. exec takes an argv ARRAY: exec({argv:["ls","-la","/tmp"]}). For pipes, redirection, globbing or loops use the shell tool instead: shell({script:"..."}).`;
@@ -45,14 +51,18 @@ async function executeArgv(agentId: string, args: Record<string, unknown>): Prom
   const { cwd, note } = resolveProcessCwd(args.cwd);
   const timeout = processTimeout(args.timeout, agentId);
   logger.info('Executing program', { argv: resolved.value.argv, timeout, cwd }, agentId);
+  const written = resolveArgvArg(asWritten.argv);
   return runProcess({
     auditTarget: resolved.value.display,
     file: resolved.value.program,
     argv: [...resolved.value.argv.slice(1)],
     timeout, cwd, note,
     audit: processAuditFor(agentId),
-    personFirst: personFirstFor(agentId, resolved.value.display),   // "your messages come first" (tools/person-first.ts)
+    // "your messages come first" (tools/person-first.ts); the wake label names the call as the agent
+    // wrote it, so it never carries a saved login's value. The audit target above stays the filled one.
+    personFirst: personFirstFor(agentId, written.ok ? written.value.display : 'a command'),
     background: args.background === true,
+    wakeOn: wakeOnFor(args),
   });
 }
 
@@ -61,7 +71,7 @@ async function executeArgv(agentId: string, args: Record<string, unknown>): Prom
  * Semantics match `execFile('/bin/zsh', ['-c', script])` byte for byte; the
  * script arrives as one named argument and the audit row carries it all.
  */
-async function executeShellScript(agentId: string, args: Record<string, unknown>): Promise<string> {
+async function executeShellScript(agentId: string, args: Record<string, unknown>, asWritten: Record<string, unknown>): Promise<string> {
   const script = typeof args.script === 'string' ? args.script : '';
   if (script.trim().length === 0) {
     return 'Error: shell requires a non-empty `script` string, e.g. shell({script:"ls -la | wc -l"}).';
@@ -76,8 +86,11 @@ async function executeShellScript(agentId: string, args: Record<string, unknown>
     argv: ['-c', script],
     timeout, cwd, note,
     audit: processAuditFor(agentId),
-    personFirst: personFirstFor(agentId, `shell script "${script}"`),
+    // The wake label is the call as the agent wrote it, so a saved login shows by name only; the audit
+    // target and the script above stay the filled ones.
+    personFirst: personFirstFor(agentId, `shell script "${typeof asWritten.script === 'string' ? asWritten.script : ''}"`),
     background: args.background === true,
+    wakeOn: wakeOnFor(args),
   });
 }
 
@@ -632,18 +645,18 @@ function formatBytes(bytes: number): string {
 
 
 export const fsHandlers: ToolHandlerMap = {
-  async "exec"({ agentId, args }) {
+  async "exec"({ agentId, args, toolCall }) {
     let content = '';
     let isError = false;
-    content = await executeArgv(agentId, args);
+    content = await executeArgv(agentId, args, toolCall?.arguments ?? args);
     isError = content.startsWith('Error');
     return { content, isError };
   },
 
-  async "shell"({ agentId, args }) {
+  async "shell"({ agentId, args, toolCall }) {
     let content = '';
     let isError = false;
-    content = await executeShellScript(agentId, args);
+    content = await executeShellScript(agentId, args, toolCall?.arguments ?? args);
     isError = content.startsWith('Error');
     return { content, isError };
   },

@@ -76,7 +76,8 @@ describe('the agent can send a command to the background on purpose', () => {
       const def = getAllToolDefinitions().find((d) => d.name === name);
       expect(def, `${name} is not defined`).toBeDefined();
       const props = def!.input_schema.properties as Record<string, { type?: string }>;
-      expect(Object.keys(props).slice(-2)).toEqual(['timeout', 'background']);
+      const keys = Object.keys(props);
+      expect(keys[keys.indexOf('background') - 1]).toBe('timeout');
       expect(props.background.type).toBe('boolean');
     }
   });

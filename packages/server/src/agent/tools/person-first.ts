@@ -51,5 +51,12 @@ export function personFirstFor(agentId: string, command: string): PersonFirst {
         } finally { releaseHeld(); }
       })().catch(() => { /* the record stays, so a restart still tells the agent */ });
     },
+    lineSeen(pid, line, wakeOn) {
+      // The line wakes the agent once while the command runs on; the end wake still carries its result.
+      void tellAgentAndWake({
+        agentId, from: 'Dojo: background command', intent: 'background_command_done', inFailureTurn: false,
+        brief: `The command you started in the background${pid !== undefined ? ` (pid ${pid})` : ''}, ${what}, printed a line with "${wakeOn}": ${redactText(line, [agentId])}. It is still running; you are woken again with its result when it ends.`,
+      }).catch(() => { /* this wake is lost; the end wake still comes */ });
+    },
   };
 }

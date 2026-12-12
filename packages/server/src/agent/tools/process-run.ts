@@ -101,21 +101,34 @@ export async function runProcess(input: {
   personFirst?: PersonFirst;
   /** true: hand the command to the background as soon as it has started. */
   background?: boolean;
+  /** A line to watch for: the command goes to the background, and the first line containing it wakes the agent. */
+  wakeOn?: string;
 }): Promise<string> {
-  const { auditTarget, file, argv, timeout, cwd, audit, personFirst } = input;
+  const { auditTarget, file, argv, timeout, cwd, audit, personFirst, wakeOn } = input;
   // `timeout` bounds OUTPUT SILENCE here, not total duration; the run streams so each chunk re-arms it.
   let pid: number | undefined;
   const startedAt = Date.now();
+  // Both hands-off asks are the agent's own, the background flag and the watch line, so neither waits
+  // for a person and neither needs the person watch.
+  const handsOff = Boolean(input.background || wakeOn);
   // The watch starts BEFORE the child: only a message arriving after this instant hands the call back.
-  // The agent's own background ask needs no watch: it hands back without waiting for anyone.
-  const watch = input.background ? undefined : personFirst?.watchFrom(startedAt);
+  const watch = handsOff ? undefined : personFirst?.watchFrom(startedAt);
+  // One wake per command: once the watched line has woken, whatever the log prints after it stays quiet.
+  let lineWoke = false;
   const running = runWithIdleBound(file, argv, {
     idleMs: timeout,   // no total-life cap on the agent's own command
     ...(cwd ? { cwd } : {}),
     onSpawn: (p) => { pid = p; },
+    ...(wakeOn ? {
+      onLine: (line) => {
+        if (lineWoke || !line.toLowerCase().includes(wakeOn.toLowerCase())) return;
+        lineWoke = true;
+        personFirst?.lineSeen(pid, line, wakeOn);
+      },
+    } : {}),
   });
   const settle = (p: Promise<{ stdout: string; stderr: string }>): Promise<string> => settleProcess(p, input);
-  if (input.background && personFirst) {
+  if (handsOff && personFirst) {
     // `onSpawn` ran inside the call above, so the pid is known and the command is already going.
     personFirst.handedBack(pid, settle(running));
     return handBackText(pid, 'asked');
@@ -135,6 +148,8 @@ export interface PersonFirst {
   watchFrom(startedAt: number): { arrived: Promise<void>; cancel(): void };
   /** The call was handed back: own the still-running command, and hand its result over when it ends. */
   handedBack(pid: number | undefined, outcome: Promise<string>): void;
+  /** A watched background command printed the line it was started to watch for. */
+  lineSeen(pid: number | undefined, line: string, wakeOn: string): void;
 }
 
 /** How the handed-back command ends: by its own group kill, or by Stop when no pid is known. */

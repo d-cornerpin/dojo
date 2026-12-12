@@ -9,10 +9,24 @@ export type { ChildRunFailure };
 /** Capability-gated spawn; rejects with an `execFile`-shaped error, one failure shape for callers. */
 export async function runWithIdleBound(
   file: string, argv: readonly string[],
-  opts: { idleMs: number; ceilingMs?: number; cwd?: string; onSpawn?: (pid: number) => void },
+  opts: { idleMs: number; ceilingMs?: number; cwd?: string; onSpawn?: (pid: number) => void; onLine?: (line: string) => void },
 ): Promise<{ stdout: string; stderr: string }> {
   const child = spawnAuthorized(file, argv, opts.cwd ? { cwd: opts.cwd } : undefined);
   if (child.pid !== undefined) opts.onSpawn?.(child.pid);   // the handle the hand-off needs
+  // A line watcher: each complete line as it is written, without ending the command; the idle bound's listeners stay.
+  if (opts.onLine) {
+    const onLine = opts.onLine;   // narrowed once; a data callback cannot re-narrow a property
+    const report = (stream: typeof child.stdout): void => {
+      let tail = '';   // this stream's unfinished last line, kept between writes
+      stream.on('data', (chunk: Buffer | string) => {
+        tail += typeof chunk === 'string' ? chunk : chunk.toString('utf8');
+        const lines = tail.split('\n'); tail = lines.pop() ?? '';   // the last piece is unfinished, not a line
+        for (const line of lines) { try { onLine(line); } catch { /* a watcher never breaks the command */ } }
+      });
+    };
+    report(child.stdout);
+    report(child.stderr);
+  }
   // Kill the WHOLE tree: a background job left alive would hold the pipe and the run would never return.
   const tree: WatchableChild = {
     stdout: child.stdout,
