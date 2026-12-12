@@ -42,8 +42,8 @@
 // rows through `persistEngineSteer` instead, and the reason is a measured one rather than a
 // preference: an events-lane row written with the default `role='user'` IS LIFTED BACK INTO
 // THE MODEL'S CONTEXT on a later turn (`memory/assembler.ts:1357-1361` selects
-// `role === 'user' && origin.kind === 'engine'` into `lane.events`; the thrash-gate and
-// delegation-hint sites say so in their own comments). That would add model-visible prompt
+// `role === 'user' && origin.kind === 'engine'` into `lane.events`; the thrash-gate site
+// says so in its own comment). That would add model-visible prompt
 // bytes on the next turn — a prompt change, which this sitting forbids and which HL3's own
 // intent inventory rules out ("rows are receipts, not carriers … zero prompt-byte movement").
 // A `role='system'` row is stripped from model context by the assembler, classifies as

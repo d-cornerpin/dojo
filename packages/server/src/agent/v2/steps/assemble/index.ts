@@ -18,7 +18,7 @@ import { createLogger } from '../../../../logger.js';
 import { injectTechniqueAndGapHints } from './technique-hints.js';
 import { techniqueRoomTokens } from '../../../../memory/technique-room.js';
 import { recordWorkVerdict } from './work-verdict.js';
-import { injectDelegationHintAndAttachments } from './delegation-and-attachments.js';
+import { injectAttachments } from './attachments.js';
 import { runSteerCheckpoint } from './steer-checkpoint.js';
 import { withHandBackFacts } from './hand-back-steer.js';
 import { proceed, requestExit } from '../step-outcome.js';
@@ -155,9 +155,7 @@ export async function runAssemble(stateIn: AgentTurnState, ctxIn: AssembleContex
 
   await recordWorkVerdict({ agentId, loopCount: state.loopCount, turnCtx, lastUserMessageContent });
 
-  await injectDelegationHintAndAttachments(state, {
-    agentId, turnNumber, counterparty, lastUserMessageContent, mctx, messages, roomTokens: ctx.allocation?.budgetTokens,
-  });
+  await injectAttachments({ agentId, turnNumber, messages, roomTokens: ctx.allocation?.budgetTokens });
 
   const steer = runSteerCheckpoint(withHandBackFacts(state, turnCtx, agentId, turnNumber), {
     agentId, turnCtx, turnNumber, engineStartAckDeliveredThisTurn, startAckRepliedNow, mctx, messages,

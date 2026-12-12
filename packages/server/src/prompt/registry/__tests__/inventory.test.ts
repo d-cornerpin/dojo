@@ -50,9 +50,6 @@ const EXPECTED_MESSAGE = [
   // `d00f270` and the requirement is owned by `tracker/notify.ts`'s persisted, broadcast,
   // waking notice. Removed from the lock rather than left as a registered-never-injected
   // entry, which is the shape T1's golden caught.
-  // F9 (2026-07-08): explicit-delegation engine hint, slot 1550 (the retired
-  // TrackerNotif number was 1500).
-  'msg.delegation-hint',
   'msg.pending-nudge',
   'msg.tool-note',
   // ── W81: THE FOUR LANES THE OWNER'S DS4 FINDING 2 MOVED BELOW THE CONVERSATION ────────

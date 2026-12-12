@@ -63,7 +63,7 @@ import { recoverFromError } from '../recovery.js';
 import { initState, advance } from '../state.js';
 import { pendingWakeups } from '../../shared-state.js';
 import { withLock } from '../../../db/with-lock.js';
-import { injectDelegationHintAndAttachments } from '../steps/assemble/delegation-and-attachments.js';
+import { injectAttachments } from '../steps/assemble/attachments.js';
 import { buildOpenAIMessages, buildNativeOllamaMessages } from '../../model.js';
 import { contractForModel } from '../../model-contract.js';
 import { resultReadHandlers } from '../../tools/cat/result-read.js';
@@ -109,21 +109,12 @@ afterEach(async () => {
   mockDb.current = null;
 });
 
-const STATE = () => advance(initState({
-  agentId: AGENT, contextWindow: WINDOW, isAutoRouted: false, configuredModelId: MODEL, turnNumber: 130,
-  triggeredByIMessage: false, triggeredByA2AReplyIntent: null, lastUserMessageContent: 'check it',
-  lastUserMessageId: null, inboundChannel: null, inboundContext: null,
-}), { loopCount: 1 });
-
 /** One dial of one turn as the assemble step builds it: the assembly through its out-of-view fold door, then the
  *  turn's attachment step, then the boundary. */
 async function dial(): Promise<{ refusal: AssemblyValidationError | null; messages: ValidatedMessage[]; systemPrompt: string }> {
   const assembled = await assembleWithNothingOutOfViewUnsummarised(AGENT, WINDOW, () => assembleContext(AGENT, MODEL));
   const messages = [...assembled.messages] as ValidatedMessage[];
-  await injectDelegationHintAndAttachments(STATE(), {
-    agentId: AGENT, turnNumber: 130, counterparty: { kind: 'user' } as never, lastUserMessageContent: null,
-    mctx: {} as never, messages: messages as never, roomTokens: assembled.allocation?.budgetTokens,
-  } as never);
+  await injectAttachments({ agentId: AGENT, turnNumber: 130, messages: messages as never, roomTokens: assembled.allocation?.budgetTokens });
   try {
     await validateAtProviderBoundary({ agentId: AGENT, modelId: MODEL, messages, systemPrompt: assembled.systemPrompt, contextWindow: WINDOW, maxOutputTokens: 4096, laneIds: collectMessageLaneIds(messages) });
     return { refusal: null, messages, systemPrompt: assembled.systemPrompt };

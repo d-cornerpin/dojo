@@ -47,7 +47,6 @@ export enum MessageSlot {
   TechniqueStrong = 1200, // strong-match procedure (engine message)
   TechniqueWeak = 1300, // weak technique hint
   ContextGap = 1400, // "ask the user" hint
-  DelegationHint = 1550, // explicit-delegation routing hint
   Attachments = 1600, // image/PDF content blocks
   PendingNudge = 1700, // steering nudge
   ToolNote = 1800, // no-tools capability note
@@ -97,7 +96,6 @@ export interface AssemblyContext {
 
   techniqueStrong?: string | null;
   techniqueWeakHint?: string | null;
-  delegationHint?: string | null;
   /** Rendered deliveries lane; the loop computes it because its dedup needs the in-flight array. */
   deliveriesLane?: string | null;
   /** Rendered recall lane, appended by the loop past `volatileFrom`; retrieved per ask, so volatile. */
@@ -127,7 +125,6 @@ export const VOLATILE_TURN_FIELDS = [
   'pendingSteer',
   'techniqueStrong',
   'techniqueWeakHint',
-  'delegationHint',
   'deliveriesLane',
   'recallLane',
   'attemptLedgerLane',

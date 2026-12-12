@@ -1,6 +1,6 @@
 // Riders are events-lane rows that ride a turn and must never drive one; the SQL fragment below feeds
 // the exclusion. A new rider must join this list, and engine-rider-never-drives-a-turn enforces it.
-// hint and system have no live writer and STAY: removing a value from a live exclusion admits them.
+// delegation_hint, hint and system have no live writer and STAY: removing a value from a live exclusion admits them.
 
 export const ENGINE_RIDER_INTENTS = [
   'thrash_gate', 'thrash_drift', 'thrash_block', 'delegation_hint', 'owed_interrupt',

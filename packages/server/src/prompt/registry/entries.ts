@@ -292,13 +292,6 @@ const MESSAGE_ENTRIES: MessageInjection[] = [
   // msg.tracker-notif (slot 1500) is deliberately not registered: a task-assignment notice is a persisted
   // row written by tracker/notify.ts (injectTaskAssignmentNotification), never an in-flight injection.
   {
-    id: 'msg.delegation-hint',
-    target: 'messages',
-    slot: MessageSlot.DelegationHint,
-    reason: 'When the user explicitly asks for the work to go to the agent\'s own helpers, an advice-voice hint: delegate, or say briefly why not. The loop computes the text; the entry renders it.',
-    render: (ctx) => (ctx.delegationHint ? { role: 'user', content: ctx.delegationHint } : null),
-  },
-  {
     id: 'msg.technique-strong',
     target: 'messages',
     slot: MessageSlot.TechniqueStrong,
