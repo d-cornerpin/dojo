@@ -9,6 +9,7 @@ import { NOTHING_RAN } from '../../../engine-lines.js';
 import { identicalCallSignature } from '../../repeat-rule.js';
 import { isOwnerIMessageRecipient } from '../../../../services/safe-senders.js';
 import { LOADING_GATE_THRESHOLD, isStructuringTool } from '../../classifiers/hoarding.js';
+import { classifyConcurrency } from '../../classifiers/concurrency.js';
 import { persistEngineSteer } from '../../engine-steer.js';
 import type { AgentTurnState } from '../../state.js';
 import { steerFired } from '../../steer-queue.js';
@@ -18,7 +19,7 @@ import { createLogger } from '../../../../logger.js';
 import { getDb } from '../../../../db/connection.js';
 import { SENT_TEXT_MAX_CHARS } from '../../../../receipts/store.js';
 import { recipientIdsMatch } from '../../../recipient-identity.js';
-import { outboundRecipientForTool } from '../../outbound.js';
+import { outboundChannelForTool, outboundRecipientForTool } from '../../outbound.js';
 import { requestsTakenUpBy, servedBy, takenUp } from '../../../../work/task-turns.js';
 import { standing } from '../../work-lineage.js';
 import { renderInstant } from '../../../../memory/message-stamp.js';
@@ -92,8 +93,19 @@ const reminderLane: SendHold = (tc, { turnCtx }) => {
     + `or send to ${who}'s own address. Repeat it only if ${who} explicitly asked for this reminder to be delivered to "${recip}".` };
 };
 
+/** A helper's send to a person, or its hand-in, asked for in the same answer as reads before it: it reads their results first. */
+const readsFirst: SendHold = (tc, ctx) => {
+  if (isPrimaryAgent(ctx.agentId) || (outboundChannelForTool(tc.name) === null && toolOpKey(tc.name, tc.arguments) !== 'work_update:hand_in')) return null;
+  const calls = ctx.result.toolCalls;
+  const n = calls.slice(0, Math.max(0, calls.findIndex((c) => c.id === tc.id))).filter((c) => classifyConcurrency(c.name, c.arguments) === 'safe').length;
+  if (n === 0) return null;
+  return { key: `reads-first|${identicalCallSignature(tc.name, tc.arguments)}`,
+    why: n === 1 ? 'It was written in the same step as a read whose result you had not seen yet; read that result above first.'
+      : `It was written in the same step as ${n} reads whose results you had not seen yet; read those results above first.` };
+};
+
 /** Every reason to hold a call that speaks to a person, in the order their sentences appear. */
-const SEND_HOLDS: readonly SendHold[] = [repeatSend, reminderLane];
+const SEND_HOLDS: readonly SendHold[] = [repeatSend, reminderLane, readsFirst];
 
 /** One refusal naming every reason that holds this call and has not been shown this turn; the identical call then goes. */
 function holdSendOnce(tc: ToolCall, ctx: ExecuteContext): PendingToolResult | null {

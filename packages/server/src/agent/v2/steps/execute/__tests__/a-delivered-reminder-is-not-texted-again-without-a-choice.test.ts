@@ -30,7 +30,7 @@ function reminderRun(delivered: boolean): void {
 }
 const send = (seen: Set<string>): string | null => runRefusalGates(initState({ agentId: AGENT, turnNumber: 2, lastUserMessageContent: null } as never) as never,
   { id: randomUUID(), name: 'imessage_send', arguments: TEXT } as never,
-  { agentId: AGENT, turnNumber: 2, turnCtx: { root: { kind: 'occurrence', id: RUN, sourceMessageId: null }, turnNumber: 2 }, refusedOnceSigs: seen } as never).refusal?.content ?? null;
+  { agentId: AGENT, turnNumber: 2, turnCtx: { root: { kind: 'occurrence', id: RUN, sourceMessageId: null }, turnNumber: 2 }, refusedOnceSigs: seen, result: { toolCalls: [] } } as never).refusal?.content ?? null;
 
 beforeEach(() => { mockDb.current = new Database(':memory:'); runMigrations(); });
 
