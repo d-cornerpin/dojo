@@ -11,6 +11,7 @@ import { setPlatformConfig } from '../../config/platform.js';
 import { deleteAllForAgent } from '../../memory/message-store.js';
 import { noteRouteFailure, routeFailure } from './route-failure.js';
 import { homeDir } from '../../home.js';
+import { messagesReadable } from '../../services/imessage-health.js';
 import { pullOllamaModel, type PullProgress } from '../../services/ollama-pull.js';
 import { ensureLocalOllamaProvider, STANDARD_DECISION_MODEL, STANDARD_ROW_STAYS, STANDARD_WRITER_MODEL, isStandardTag } from '../../services/local-standard.js';
 import { standardProgressLines, standardState, upkeep } from '../../services/ollama-upkeep.js';
@@ -363,16 +364,8 @@ setupDepsRouter.get('/permissions/check', async (c) => {
             return 'denied';
           }
         }
-        case 'full-disk-access': {
-          // Try reading Messages database
-          const chatDb = path.join(homeDir(), 'Library', 'Messages', 'chat.db');
-          try {
-            fs.accessSync(chatDb, fs.constants.R_OK);
-            return 'granted';
-          } catch {
-            return 'denied';
-          }
-        }
+        case 'full-disk-access':
+          return messagesReadable() ? 'granted' : 'denied';
         default:
           return 'unknown';
       }

@@ -12,7 +12,7 @@ export function fullDiskAccessInstructions(execPath?: string | null): string {
   return (
     `Open ${FULL_DISK_ACCESS_PANE}, click "+", press Cmd+Shift+G, and paste this path: ` +
     `${execPath && execPath.trim() !== '' ? execPath : '<the path shown above>'}. ` +
-    `You are granting access to ${target} — not to Terminal, and not to an entry just called ` +
+    `You are granting access to ${target}, not to Terminal, and not to an entry just called ` +
     '"node", which may be a different install. Restart the Dojo server afterwards so it picks the ' +
     'grant up.'
   );
@@ -21,13 +21,13 @@ export function fullDiskAccessInstructions(execPath?: string | null): string {
 export function fullDiskAccessWhy(): string {
   return (
     'iMessage needs Full Disk Access because the bridge reads your Messages database. macOS grants '
-    + 'that to a specific executable, and for a Dojo install that is the Node binary launchd starts '
-    + '— not Terminal.'
+    + 'that to a specific executable, and for a Dojo install that is the Node binary launchd starts'
+    + ', not Terminal.'
   );
 }
 
 // Verified by reading ~/Library/Messages/chat.db (setup-deps.ts); a new grant applies only after a restart.
 export const FULL_DISK_ACCESS_VERIFY =
   'Dojo verifies this by actually reading your Messages database, so a green check is proof, not a '
-  + 'guess. If it still says denied right after you granted it, restart the Dojo server — macOS '
+  + 'guess. If it still says denied right after you granted it, restart the Dojo server: macOS '
   + 'only applies a new grant to a freshly started process.';

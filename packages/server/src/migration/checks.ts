@@ -12,8 +12,9 @@ import { readDependencyManifest, type DependencyManifest } from '../techniques/d
 import { classifyManualSteps } from './step-classify.js';
 import { getValidAccessTokenForAccount as getValidGoogleToken } from '../google/auth.js';
 import { getValidAccessTokenForAccount as getValidMsToken } from '../microsoft/auth.js';
+import { messagesReadable } from '../services/imessage-health.js';
 import { listOllamaModelNames } from '../services/ollama.js';
-import type { PostMigrationCheck } from '@dojo/shared';
+import { fullDiskAccessInstructions, type PostMigrationCheck } from '@dojo/shared';
 import { homeDir } from '../home.js';
 
 const logger = createLogger('migration-checks');
@@ -314,17 +315,15 @@ export async function runPostMigrationChecks(manifest: CheckedManifest): Promise
   if (manifest.contents.imessage_configured) {
     // Detect FDA by opening the Messages DB from this (server) process, the one that reads iMessage at
     // runtime: it opens when granted and throws EPERM under macOS TCC when not. Re-check re-runs the probe.
-    const chatDb = path.join(homeDir(), 'Library', 'Messages', 'chat.db');
-    let fdaGranted = false;
-    try { fs.closeSync(fs.openSync(chatDb, 'r')); fdaGranted = true; } catch { /* TCC-denied or missing */ }
+    const fdaGranted = messagesReadable();
     currentChecks.push({
       id: 'imessage-fda',
       label: fdaGranted ? 'Full Disk Access granted (iMessage)' : 'Grant Full Disk Access for iMessage',
       status: fdaGranted ? 'ok' : 'action_needed',
       category: fdaGranted ? 'automated' : 'action',
       detail: fdaGranted
-        ? 'The dojo can read Messages — iMessage is ready.'
-        : 'Open Settings, then enable Full Disk Access for "node" (DOJO runs as a Node process — that\'s the right entry, not Terminal or DOJO). If "node" isn\'t listed, click + and add the path from `which node`. Then hit Re-check.',
+        ? 'The Dojo can read Messages, so iMessage is ready.'
+        : fullDiskAccessInstructions(process.execPath) + ' Then hit Re-check.',
       cta: fdaGranted ? undefined : { type: 'open_system_settings', label: 'Open System Settings', target: 'full-disk-access' },
     });
   }

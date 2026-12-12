@@ -63,4 +63,10 @@ describe('the words name the right target', () => {
     expect(FULL_DISK_ACCESS_VERIFY).toMatch(/proof, not a\s*\n?\s*guess|proof/i);
     expect(FULL_DISK_ACCESS_VERIFY).toMatch(/restart/i);
   });
+
+  it('no long dash appears in any of the three FDA strings', () => {
+    for (const s of [fullDiskAccessInstructions('/x/node'), fullDiskAccessWhy(), FULL_DISK_ACCESS_VERIFY]) {
+      expect(s).not.toContain('—');
+    }
+  });
 });

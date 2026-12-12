@@ -25,7 +25,7 @@ import { sanitizeForIMessage } from './imessage-sanitize.js';
 import { recordAtDoor, withOutboundAsync, withOutboundAsyncIfAbsent, PLATFORM_SENDER, recordedId } from '../agent/v2/outbound.js';
 import { toldWords } from '../healer/owner-notices.js';
 import { runMessagesProgram, wasCutByTheStop, wasNeverStarted, getImsgPath, IMSG_CANDIDATE_PATHS } from './imessage-run.js';
-import { imsgMayControl, noteImsgSend } from './imessage-health.js';
+import { CHAT_DB_PATH, imsgMayControl, messagesReadNow, noteImsgSend, noteMessagesRead } from './imessage-health.js';
 import { convertHeicToJpeg, isHeic } from '../agent/image-prep.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { inboundIMessageText, strangerTextNotice } from '../tools/inbound-fences.js';
@@ -473,8 +473,6 @@ export function stripSystemTags(text: string): string {
     .trim();
 }
 
-const CHAT_DB_PATH = path.join(homeDir(), 'Library', 'Messages', 'chat.db');
-
 function loadLastSeenRowId(): number {
   try {
     const db = getDb();
@@ -831,6 +829,7 @@ async function pollMessages(): Promise<void> {
   try {
     // Open the Messages database read-only
     const chatDb = new Database(CHAT_DB_PATH, { readonly: true, fileMustExist: true });
+    noteMessagesRead(true);
 
     try {
       // Every text after the cursor is read, whoever sent it; a sender not approved at THIS moment is recorded as a
@@ -1057,11 +1056,9 @@ async function pollMessages(): Promise<void> {
       chatDb.close();
     }
   } catch (err) {
-    // Silently handle if Messages database is not accessible
+    // better-sqlite3 puts the error's class in `code`, not in the message.
     const msg = err instanceof Error ? err.message : String(err);
-    if (!msg.includes('SQLITE_CANTOPEN') && !msg.includes('no such file')) {
-      logger.error('iMessage polling error', { error: msg });
-    }
+    (err as { code?: string }).code === 'SQLITE_CANTOPEN' ? noteMessagesRead(false, msg) : logger.error('iMessage polling error', { error: msg });
   } finally {
     pollInFlight = false;
   }
@@ -1496,7 +1493,7 @@ export function getIMBridgeStatus(): {
   return {
     running,
     enabled: hasSenders || running,
-    connected: running,
+    connected: running && messagesReadNow() !== false,
     approvedSenders: records.map(s => s.address),
     safeSenders: records,
     lastSeenRowId,
