@@ -363,14 +363,16 @@ step "Cacheable-prefix determinism gate"
   || fail "Cacheable-prefix determinism gate: a cache-breaker is in the system prefix. NOT publishing."
 
 # ── Unit-suite gate: every suite on every cut, never skippable ──
-step "Unit-suite gate (server + dashboard vitest, the checker tests, full run)"
+step "Unit-suite gate (server + dashboard + watchdog vitest, the checker tests, full run)"
 ( cd "$SCRIPT_DIR/../packages/server" && npx vitest run --reporter=dot ) \
   || fail "Unit-suite gate: server unit tests are red. Root-cause and fix (owner rule: testing exists to find problems); NOT publishing."
 ( cd "$SCRIPT_DIR/../packages/dashboard" && npx vitest run --reporter=dot ) \
   || fail "Unit-suite gate: DASHBOARD tests are red. Root-cause and fix; NOT publishing."
+( cd "$SCRIPT_DIR/../watchdog" && npx vitest run --reporter=dot ) \
+  || fail "Unit-suite gate: WATCHDOG tests are red. Root-cause and fix; NOT publishing."
 node --test "$SCRIPT_DIR"/checks/__tests__/*.test.mjs \
   || fail "Unit-suite gate: the checker tests in deploy/checks/__tests__ are red. NOT publishing."
-echo "- unit suite: full server + dashboard vitest runs and the checker tests, green (never skippable)" >> "$RELEASE_RECORD"
+echo "- unit suite: full server + dashboard + watchdog vitest runs and the checker tests, green (never skippable)" >> "$RELEASE_RECORD"
 
 # ── Dev-instrument ship-gate ──
 # The dev harness injects send capture and /api/dev routes into source; a forgotten uninstall
