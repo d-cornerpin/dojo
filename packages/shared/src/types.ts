@@ -136,6 +136,8 @@ export interface AgentDetail extends Agent {
   /** Calls a stop would cut NOW, live off the abort registry. `background` outlives its turn, so an `idle` row
    *  can be stoppable; absent = no claim, not zero. See `stop-affordance.ts`. */
   inFlight?: { turn: number; background: number };
+  /** Lifetime totals read from real history (GET /agents/:id only); absent on the list route. */
+  lifetime?: { answered: number; tasks: number; runs: number };
 }
 
 export type MessageRole = 'user' | 'assistant' | 'system' | 'tool';

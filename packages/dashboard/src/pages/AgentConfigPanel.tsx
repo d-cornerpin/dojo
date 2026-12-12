@@ -6,6 +6,7 @@ import { useToast } from '../hooks/useToast';
 import { AccessPanel } from '../components/AccessPanel';
 import { useActiveAgent } from '../components/ActiveAgentProvider';
 import { QuietTimeCard } from '../components/QuietTimeCard';
+import { SoFarCard } from '../components/SoFarCard';
 import { useGuardedLoad } from '../lib/load-guard';
 import { AgentModelOption } from '../components/AgentModelOption';
 import { isListedAgentModel } from '../lib/role-models';
@@ -359,6 +360,7 @@ const ConfigBody = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: (
       {/* Memory. The main agent always dreams, so it has no Skip-in-Dreamer toggle. */}
       {!isThisPrimary && <MemoryCard agent={agent} onUpdated={onUpdated} />}
       <QuietTimeCard agent={agent} onUpdated={onUpdated} />
+      <SoFarCard agent={agent} />
     </div>
     </>
   );
