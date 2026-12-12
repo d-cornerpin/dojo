@@ -302,6 +302,9 @@ async function main(): Promise<void> {
 
   await (await import('./prompt/shipped-souls.js')).refreshShippedSoulsAtBoot();
 
+  // The three starter techniques, installed once from the shipped text (techniques/starters.ts).
+  await (await import('./techniques/starters.js')).installStarterTechniquesOnce();
+
   // 3a-c. One time: an upgraded box keeps its owner (services/owner-star-upgrade.ts).
   await (await import('./services/owner-star-upgrade.js')).starTheOwnersAtBoot();
 

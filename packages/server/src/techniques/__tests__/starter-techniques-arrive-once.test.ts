@@ -1,0 +1,84 @@
+// The three starter techniques arrive once on every Dojo: installed published under the name Dojo, never
+// reinstated after a deletion, and never overwriting one the owner already has under the same id.
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest';
+import Database from 'better-sqlite3';
+
+const env = vi.hoisted(() => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const fsx = require('node:fs'); const osx = require('node:os'); const px = require('node:path');
+  return { db: null as unknown, home: fsx.mkdtempSync(px.join(osx.tmpdir(), 'dojo-starters-')) as string };
+});
+vi.mock('../../db/connection.js', () => ({ getDb: () => env.db, getDbPath: () => ':memory:', closeDb: vi.fn() }));
+vi.mock('../../home.js', () => ({ homeDir: () => env.home }));
+vi.mock('../../gateway/ws.js', () => ({ broadcast: vi.fn() }));
+vi.mock('../../memory/embeddings.js', () => ({ refreshEmbedding: vi.fn() }));
+vi.mock('../../prompt/assembler.js', async (orig) => ({ ...(await orig<typeof import('../../prompt/assembler.js')>()), readPlatformTemplate: vi.fn() }));
+
+import { runMigrations } from '../../db/migrations.js';
+import { readPlatformTemplate } from '../../prompt/assembler.js';
+import { installStarterTechniquesOnce, STARTER_TECHNIQUES } from '../starters.js';
+import { createTechnique, deleteTechnique, getTechnique, getTechniqueDetail } from '../store.js';
+
+const db = (): Database.Database => env.db as Database.Database;
+const rows = (table: string) => db().prepare(`SELECT * FROM ${table}`).all();
+const starterKeys = () =>
+  db().prepare("SELECT key FROM config WHERE key LIKE 'starter_technique.%'").all() as Array<{ key: string }>;
+
+beforeEach(() => {
+  fs.rmSync(path.join(env.home, '.dojo'), { recursive: true, force: true });
+  env.db = new Database(':memory:');
+  runMigrations();
+  vi.mocked(readPlatformTemplate).mockImplementation(() => '# Steps\n1. Do the thing.\n');
+});
+afterEach(() => { db().close(); });
+afterAll(() => { fs.rmSync(env.home, { recursive: true, force: true }); });
+
+describe('the starter techniques', () => {
+  it('the first run makes the three listed techniques, each published, author Dojo', () => {
+    installStarterTechniquesOnce();
+    expect(STARTER_TECHNIQUES.map((s) => s.id)).toEqual(['daily-brief', 'fill-in-a-form', 'spending-tracker']);
+    for (const starter of STARTER_TECHNIQUES) {
+      const t = getTechnique(starter.id);
+      expect(t, starter.id).not.toBeNull();
+      expect(t!.state).toBe('published');
+      expect(t!.authorAgentName).toBe('Dojo');
+      expect(t!.name).toBe(starter.displayName);
+    }
+  });
+
+  it('a second run adds nothing and changes nothing', () => {
+    installStarterTechniquesOnce();
+    const before = { techniques: rows('techniques'), config: rows('config') };
+    installStarterTechniquesOnce();
+    expect({ techniques: rows('techniques'), config: rows('config') }).toEqual(before);
+  });
+
+  it('after deleting one and running again, it stays deleted', () => {
+    installStarterTechniquesOnce();
+    expect(deleteTechnique('daily-brief')).toBe(true);
+    installStarterTechniquesOnce();
+    expect(getTechnique('daily-brief')).toBeNull();
+    expect(getTechnique('fill-in-a-form')).not.toBeNull();
+  });
+
+  it('a technique the owner already has with id daily-brief is left untouched', () => {
+    createTechnique({
+      name: 'daily-brief', displayName: 'My brief', description: 'mine',
+      instructions: '# Mine\n1. My step.\n', publish: false, authorAgentName: 'Owner',
+    });
+    installStarterTechniquesOnce();
+    const t = getTechnique('daily-brief')!;
+    expect(t.name).toBe('My brief');
+    expect(t.state).toBe('draft');
+    expect(getTechniqueDetail('daily-brief')!.instructions).toBe('# Mine\n1. My step.\n');
+  });
+
+  it('when every file is missing, nothing is made and no starter_technique. key is set', () => {
+    vi.mocked(readPlatformTemplate).mockImplementation(() => null);
+    installStarterTechniquesOnce();
+    expect(rows('techniques')).toEqual([]);
+    expect(starterKeys()).toEqual([]);
+  });
+});
