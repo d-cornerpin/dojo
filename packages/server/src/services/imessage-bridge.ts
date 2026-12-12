@@ -540,11 +540,13 @@ export interface InboundIMessageInput {
   staleSentAtIso?: string | null;
   /** When the sender sent it (ms since 1970), if known: the command intercept does not run a command older than 15 minutes. */
   sentAtMs?: number | null;
+  /** The caller wakes the agent once itself (the poll, after its pass): this row is stored but not dispatched now. */
+  deferWake?: boolean;
 }
 
 export type InboundIMessageOutcome =
   | { outcome: 'command'; reply: string; messageId: null }
-  | { outcome: 'dispatched'; reply: null; messageId: string };
+  | { outcome: 'dispatched'; reply: null; messageId: string; wakes: boolean };
 
 export async function processInboundIMessage(
   input: InboundIMessageInput,
@@ -713,7 +715,7 @@ export async function processInboundIMessage(
   if (persisted === null) {
     // This guid is already stored: a broadcast for an unstored id would render a bubble that vanishes on reload.
     logger.info('Inbound iMessage already stored (same guid), not shown or woken again', { rowid: advanceRowId });
-    return { outcome: 'dispatched', reply: null, messageId: msgId };
+    return { outcome: 'dispatched', reply: null, messageId: msgId, wakes: false };
   }
 
   // Everything below is POST-COMMIT: the row is durable and (poll loop) the cursor advanced, so a failure here
@@ -723,6 +725,8 @@ export async function processInboundIMessage(
   // title over it, started here (fire-and-forget) since this bridge owns its outer transaction.
   void replaceAskTitleFromModel(inboundRow, msgId);
 
+  // Whether this row needs the agent woken; the poll reads it to wake once after its whole pass.
+  let wakes = false;
   try {
     broadcast({
       type: 'chat:message',
@@ -785,6 +789,7 @@ export async function processInboundIMessage(
         from: recipientKind(sender), name: senderRecord.name,
       });
     } else if (wakeAgent && senderRecord && !held) {
+      wakes = true;
       // Busy-ack: tell the sender once if this message queued behind a running turn older than 60 s. Never to another
       // Dojo's agent: the line would start a turn on that box.
       try {
@@ -794,13 +799,16 @@ export async function processInboundIMessage(
           error: ackErr instanceof Error ? ackErr.message : String(ackErr),
         });
       }
-      // Do NOT await the turn: the runtime serializes per agent and rows persist in ROWID order before dispatch.
-      const runtime = getAgentRuntime();
-      void runtime.handleMessage(primaryId, msgContent).catch(err => {
-        logger.error('Failed to process iMessage in runtime', {
-          error: err instanceof Error ? err.message : String(err),
+      // A deferred wake: the poll wakes the agent once after its pass, so a burst of rows lands as one turn.
+      if (!input.deferWake) {
+        // Do NOT await the turn: the runtime serializes per agent and rows persist in ROWID order before dispatch.
+        const runtime = getAgentRuntime();
+        void runtime.handleMessage(primaryId, msgContent).catch(err => {
+          logger.error('Failed to process iMessage in runtime', {
+            error: err instanceof Error ? err.message : String(err),
+          });
         });
-      });
+      }
     }
   } catch (postErr) {
     logger.error('Post-persist broadcast/dispatch failed for inbound iMessage (row is persisted; re-drain will serve it)', {
@@ -809,7 +817,7 @@ export async function processInboundIMessage(
     });
   }
 
-  return { outcome: 'dispatched', reply: null, messageId: msgId };
+  return { outcome: 'dispatched', reply: null, messageId: msgId, wakes };
 }
 
 async function pollMessages(): Promise<void> {
@@ -865,6 +873,7 @@ async function pollMessages(): Promise<void> {
         persistRetries.delete(rowId);
       };
 
+      let woke = false;
       for (const msg of messages) {
         if (!pollTimer) {
           logger.info('iMessage poll cut short: the bridge was stopped mid-batch; remaining texts stay for the next start');
@@ -1006,6 +1015,7 @@ async function pollMessages(): Promise<void> {
             advanceRowId: msg.ROWID,
             // A stale reconnect replay is ingested as a note, never a turn.
             wakeAgent: !isStaleReplay,
+            deferWake: true,
             externalMessageId: (msg as { guid?: string | null }).guid ?? null,
             staleSentAtIso: isStaleReplay && sentAtMs !== null ? new Date(sentAtMs).toISOString() : null,
             sentAtMs,
@@ -1045,6 +1055,16 @@ async function pollMessages(): Promise<void> {
         lastSeenRowId = msg.ROWID;
         deferredAttachmentRetries.delete(msg.ROWID);
         persistRetries.delete(msg.ROWID);
+        woke ||= inboundOutcome.wakes;
+      }
+      // One wake for the whole pass, after its rows are stored: a burst of texts becomes a single turn.
+      if (woke) {
+        // Do NOT await the turn: the runtime serializes per agent and every row of the pass is already persisted.
+        void getAgentRuntime().handleMessage(getPrimaryAgentId(), '').catch(err => {
+          logger.error('Failed to process iMessage in runtime', {
+            error: err instanceof Error ? err.message : String(err),
+          });
+        });
       }
     } finally {
       chatDb.close();
