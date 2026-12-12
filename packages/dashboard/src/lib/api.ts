@@ -483,6 +483,24 @@ export const uploadFiles = async (agentId: string, files: File[]): Promise<ApiRe
   return { ok: true as const, data: results };
 };
 
+// A picture of one window, taken server-side. The answer is the PNG itself,
+// or a non-2xx JSON refusal whose words the caller reads (requestRaw keeps
+// the status and body for exactly this).
+export const windowPicture = async (windowId: number): Promise<{ ok: true; blob: Blob } | { ok: false; error: string }> => {
+  const sent = await requestRaw('/upload/window-picture', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ windowId }),
+  });
+  if (!sent.ok) return { ok: false, error: sent.error };
+  const res = sent.response;
+  if (!res.ok) {
+    const data = await res.json().catch(() => null) as { error?: string } | null;
+    return { ok: false, error: data?.error ?? `Window picture failed (${res.status})` };
+  }
+  return { ok: true, blob: await res.blob() };
+};
+
 export const sendMessage = async (
   agentId: string,
   content: string,

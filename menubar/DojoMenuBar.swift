@@ -1,4 +1,11 @@
 import Cocoa
+import Carbon
+
+// Carbon passes a registered hot key to a C callback, which forwards it to the app.
+private func quickChatHandler(_ call: EventHandlerCallRef?, _ event: EventRef?, _ userData: UnsafeMutableRawPointer?) -> OSStatus {
+    (NSApp.delegate as? DojoMenuBarApp)?.quickChat()
+    return noErr
+}
 
 @main
 class DojoMenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
@@ -7,6 +14,7 @@ class DojoMenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var rollbackMenuItem: NSMenuItem!
     var healthTimer: Timer?
     var isRunning = false
+    var hotKeyRef: EventHotKeyRef?
 
     static func main() {
         let app = NSApplication.shared
@@ -58,6 +66,12 @@ class DojoMenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         enterItem.target = self
         menu.addItem(enterItem)
 
+        // Quick Chat: same shortcut as the global hot key, shown in the menu so it is discoverable.
+        let quickChatItem = NSMenuItem(title: "Quick Chat", action: #selector(quickChat), keyEquivalent: "d")
+        quickChatItem.keyEquivalentModifierMask = [.control, .option]
+        quickChatItem.target = self
+        menu.addItem(quickChatItem)
+
         menu.addItem(NSMenuItem.separator())
 
         let startItem = NSMenuItem(title: "Start Server", action: #selector(startServer), keyEquivalent: "")
@@ -83,6 +97,14 @@ class DojoMenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(quitItem)
 
         statusItem.menu = menu
+
+        // Control-Option-D works from anywhere on the Mac, and needs no macOS permission.
+        RegisterEventHotKey(UInt32(kVK_ANSI_D), UInt32(controlKey | optionKey),
+                            EventHotKeyID(signature: 0x444F4A4F, id: 1),
+                            GetApplicationEventTarget(), 0, &hotKeyRef)
+        InstallEventHandler(GetApplicationEventTarget(), quickChatHandler, 1,
+                            [EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))],
+                            nil, nil)
 
         // Check health immediately and then every 10 seconds
         checkHealth()
@@ -157,6 +179,29 @@ class DojoMenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let url = URL(string: "http://localhost:3001") {
             NSWorkspace.shared.open(url)
         }
+    }
+
+    // Open the chat with a picture of the window the owner was looking at, so the
+    // question can be about what is on screen. Falls back to the plain dashboard.
+    @objc func quickChat() {
+        var address = "http://localhost:3001"
+        if let number = frontWindowNumber() {
+            address += "/?window=\(number)"
+        }
+        if let url = URL(string: address) {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    // The front-most ordinary window (layer 0) owned by another app: our own
+    // windows and the desktop never count as what the owner was looking at.
+    func frontWindowNumber() -> Int? {
+        let mine = Int(ProcessInfo.processInfo.processIdentifier)
+        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        return windows.first {
+            ($0[kCGWindowLayer as String] as? Int ?? -1) == 0 &&
+            ($0[kCGWindowOwnerPID as String] as? Int ?? mine) != mine
+        }?[kCGWindowNumber as String] as? Int
     }
 
     @objc func startServer() {

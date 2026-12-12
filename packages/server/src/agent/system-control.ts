@@ -112,6 +112,11 @@ export async function keyboardType(
 
 // Vision-model resolution lives in services/vision-model.ts, one helper for every image route.
 
+// The one sentence macOS gives when Screen Recording is not granted; exported so callers
+// can recognise it without duplicating the text.
+export const SCREEN_PERMISSION_WORDS =
+  'Screenshot capture failed, file was not created. Ensure screen recording permission is granted in System Settings → Privacy & Security → Screen Recording.';
+
 export async function screenRead(
   agentId: string,
   args: { region?: { x: number; y: number; width: number; height: number }; query?: string },
@@ -132,7 +137,7 @@ export async function screenRead(
     await run('screencapture', screencaptureArgv(screenshotPath, region ?? null), { agentId, timeout: 10000 });
 
     if (!fs.existsSync(screenshotPath)) {
-      return 'Error: Screenshot capture failed, file was not created. Ensure screen recording permission is granted in System Settings → Privacy & Security → Screen Recording.';
+      return `Error: ${SCREEN_PERMISSION_WORDS}`;
     }
 
     // Read image as base64

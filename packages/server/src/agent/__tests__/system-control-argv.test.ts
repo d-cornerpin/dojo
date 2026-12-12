@@ -67,6 +67,7 @@ describe('§2 — the argument builders hand back VECTORS, and injections are in
     expect(screencaptureArgv('/tmp/a b/shot.png', null)).toEqual(['-x', '/tmp/a b/shot.png']);
     expect(screencaptureArgv('/tmp/shot.png', { x: 1, y: 2, width: 3, height: 4 }))
       .toEqual(['-x', '-R1,2,3,4', '/tmp/shot.png']);
+    expect(screencaptureArgv('/tmp/a b/w.png', null, 42)).toEqual(['-x', '-o', '-l42', '/tmp/a b/w.png']);
   });
 });
 

@@ -27,6 +27,7 @@ import type { RefusedDraft } from '../components/composer-restore';
 import { useActiveAgent } from '../components/ActiveAgentProvider';
 import { useTechniqueSession, stripBuilderContext } from '../components/TechniqueSessionProvider';
 import { useToast } from '../hooks/useToast';
+import { useSearchParams } from 'react-router-dom';
 import { AttachmentChips } from '../components/AttachmentChips';
 import { TakeBackPill } from '../components/TakeBackPill';
 import { ThinkingBubble } from '../components/ThinkingBubble';
@@ -562,6 +563,9 @@ export const Chat = ({ panel = null }: ChatProps) => {
   const [loadingMore, setLoadingMore] = useAgentState(AGENT_ID, false);
   const [hasMore, setHasMore] = useAgentState(AGENT_ID, true);
   const toast = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
+  // The picture the quick-chat key's `?window=<id>` brought in; handed to the composer once.
+  const [windowPictureFiles, setWindowPictureFiles] = useState<File[] | undefined>(undefined);
   const [wordyMode, setWordyMode] = useState(() => {
     const stored = localStorage.getItem('dojo_wordy_mode');
     return stored === 'true';
@@ -581,6 +585,20 @@ export const Chat = ({ panel = null }: ChatProps) => {
     api.getSetting('primary_agent_name').then(r => {
       if (r.ok && r.data.value) setAgentName(r.data.value);
     });
+  }, []);
+  // The quick-chat key opens this page with `?window=<id>`: read it once, fetch that
+  // window's picture into the composer, and the parameter is gone either way.
+  useEffect(() => {
+    const raw = searchParams.get('window');
+    if (raw === null) return;
+    const windowId = Number(raw);
+    setSearchParams({}, { replace: true });
+    if (!Number.isInteger(windowId)) return;
+    api.windowPicture(windowId).then(result => {
+      if (result.ok) setWindowPictureFiles([new File([result.blob], 'window.png', { type: 'image/png' })]);
+      else toast.warning(result.error);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read once, on mount
   }, []);
   const { subscribe, reconnectCount } = useWebSocket();
   const currentToolCallsRef = useRef<ToolCallData[]>([]);
@@ -1338,6 +1356,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
     <Dojo3Composer
       agentId={AGENT_ID}
       onSend={handleSend}
+      incomingFiles={windowPictureFiles}
       refused={refused}
       isWorking={showWorkingUi}
       canStop={canStop}

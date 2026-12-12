@@ -24,6 +24,7 @@ echo "   Compiling..."
 swiftc "$SCRIPT_DIR/DojoMenuBar.swift" \
     -o "$APP_DIR/Contents/MacOS/$APP_NAME" \
     -framework Cocoa \
+    -framework Carbon \
     -parse-as-library \
     -O \
     -target arm64-apple-macos13

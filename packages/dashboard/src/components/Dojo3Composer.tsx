@@ -47,6 +47,8 @@ interface Dojo3ComposerProps {
   placeholder?: string;
   /** A message the server refused, handed back so the owner can edit and resend. */
   refused?: RefusedDraft;
+  /** Files another part of the page hands in (the quick-chat window picture). Each array is added once. */
+  incomingFiles?: File[];
 }
 
 const WAVE_BARS = 18;
@@ -63,6 +65,7 @@ export function Dojo3Composer({
   onStop,
   placeholder,
   refused,
+  incomingFiles,
 }: Dojo3ComposerProps) {
   // Unsent work stays with the agent it was written for.
   const [input, setInput] = useAgentState(agentId, '', true);
@@ -293,6 +296,16 @@ export function Dojo3Composer({
     // The success smile is for a file that actually landed.
     if (accepted.length > 0) dojoOrb.setEmotion('success');
   }, [dojoOrb, setPendingFiles, setMode, toastWarning]);
+
+  /* Each handed-in array is added once: `addFiles` changes identity, so the
+     ref of the last array is what stops a second add. */
+  const handledIncomingRef = useRef<File[] | undefined>(undefined);
+  useEffect(() => {
+    if (!incomingFiles || incomingFiles.length === 0) return;
+    if (handledIncomingRef.current === incomingFiles) return;
+    handledIncomingRef.current = incomingFiles;
+    addFiles(incomingFiles);
+  }, [incomingFiles, addFiles]);
 
   const removeFile = useCallback((index: number) => {
     setPendingFiles((prev) => {

@@ -17,6 +17,7 @@ import { rollbackTargetPaths } from '../../update/rollback-target.js';
 import { installPlatformTree, newInstallWorkDir, runNpmInstall, acquireSwapLock } from '../../update/install-tree.js';
 import { updateWaiting, updateNow, waitForQuietMoment, waitingWords } from '../../update/quiet-moment.js';
 import { episodeSummary } from '../../update-episode.js';
+import { refreshMenuBarApp } from '../../update/menu-bar-app.js';
 // The updater's long subprocesses are bounded by silence, not a flat total. The bound takes an
 // already-spawned child, so this route keeps its own spawn (the toolbox's capability facade would refuse
 // it).
@@ -658,6 +659,7 @@ async function downloadAndInstall(o: {
     });
     if (!r.ok) return { ok: false, message: r.message, status: 500 };
     refreshMaintenanceScripts(path.join(work, 'dojo-platform', 'scripts'), path.join(DOJO_DIR, 'scripts'));
+    refreshMenuBarApp(path.join(work, 'dojo-platform', 'DOJO.app'));
     return r;
   } catch (err) {
     const msg = childFailureText(err);
