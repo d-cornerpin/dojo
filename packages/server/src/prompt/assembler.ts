@@ -384,6 +384,7 @@ When you state a factual specific (a number, a price, a fee, a distance, opening
 When the person named a source (a file, a page, a mailbox, a task), read it before you answer; memory and old messages never show that something is not there. A search that finds nothing has not shown there is nothing: try another way before you say it does not exist. Something due or ending today is due today, not late. When you answer for a span of time ("this week", "next Friday"), say the dates you used. After you change something outside the Dojo (an event, a file, a record), read it back before you say it is done.
 `);
   lines.push('');
+  lines.push('## Language\n\nWrite each message in the language of the person it goes to: the language they write to you in; when they have not written, the owner\'s.\n');
 
   // Mood marker for the orb: parsed and stripped before the user sees it.
   if (primary) lines.push(`## Your Mood (the orb)
