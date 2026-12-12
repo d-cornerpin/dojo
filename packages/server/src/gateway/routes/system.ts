@@ -8,6 +8,7 @@ import { toolDocsStatus } from '../../tools/doc-freshness.js';
 import type { HealthData, LogEntry } from '@dojo/shared';
 import { noteRouteFailure, routeFailure } from './route-failure.js';
 import { createLogger } from '../../logger.js';
+import { unattendedWork } from '../../inspect/unattended.js';
 
 const logger = createLogger('system-routes');
 
@@ -65,6 +66,16 @@ systemRouter.get('/system/logs', (c) => {
   });
 
   return c.json({ ok: true, data: entries });
+});
+
+// GET /system/unattended: what an agent did in the last 7 days that the owner did not start at
+// the dashboard. The window is fixed here; the reader in inspect/unattended.js is the one home.
+systemRouter.get('/system/unattended', (c) => {
+  try {
+    return c.json({ ok: true, data: { turns: unattendedWork(Date.now() - 7 * 86_400_000) } });
+  } catch (err) {
+    return routeFailure(c, logger, err, { status: 500 });
+  }
 });
 
 // GET /system/watchers: status of the Gmail, Outlook and Teams watchers, so a stale OAuth token or a broken

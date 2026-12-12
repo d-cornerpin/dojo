@@ -8,6 +8,7 @@ import { formatDate, formatTimeOnly, formatTimestamp } from '../lib/dates';
 import { ProviderHealth } from '../components/ProviderHealth';
 import { HealerVitals } from '../components/HealerVitals';
 import { WatcherCards } from '../components/WatcherCards';
+import { UnattendedWork } from '../components/UnattendedWork';
 import { copyTextToClipboard } from '../lib/clipboard';
 
 // There is no server-push health feed, so a mount-time snapshot would go stale; we poll on this cadence.
@@ -582,6 +583,8 @@ export const Health = () => {
           </article>
         </div>
       </section>
+
+      <UnattendedWork />
 
       {/* Logs */}
       <section className="group">

@@ -309,6 +309,18 @@ export interface Project {
   completedAt: string | null;
 }
 
+/** One turn of work an agent did that the owner did not start himself: when it ran, which agent ran
+ *  it, what started it, and how it ended. Facts only; never message text or tool arguments. */
+export interface UnattendedTurn {
+  agentId: string;
+  agentName: string;
+  turnNumber: number;
+  startedAt: string;
+  origin: string;
+  tools: string[];
+  ended: 'finished' | 'stopped' | 'cut short' | 'still running';
+}
+
 export interface ProjectDetail extends Project {
   tasks: Task[];
   /** `cancelled` is counted apart from `failed`; `blocked` counts Working tasks held blocked. */

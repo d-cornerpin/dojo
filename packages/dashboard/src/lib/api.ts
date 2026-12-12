@@ -18,6 +18,7 @@ import type {
   AgentDetailResponse,
   HealthResponse,
   LogsResponse,
+  UnattendedTurn,
   DagApiResponse,
   SummaryDetailResponse,
   SearchResultsResponse,
@@ -865,6 +866,9 @@ export const getLogs = async (
   const query = params.toString();
   return request<LogsResponse>(`/system/logs${query ? `?${query}` : ''}`);
 };
+
+export const getUnattendedWork = async (): Promise<ApiResponse<{ turns: UnattendedTurn[] }>> =>
+  request<{ turns: UnattendedTurn[] }>('/system/unattended');
 
 // ── Setup actions (password set during setup) ──
 
