@@ -5,7 +5,10 @@ import { createLogger } from '../logger.js';
 import { generateEmbedding } from './embeddings.js';
 import { embeddingSourceAliveSql } from './embedding-sources.js';
 import { ftsSafeQuery } from './fts-query.js';
-import { agentMessagesFloor } from './search-bounds.js';
+import {
+  agentMessagesFloor, boundedRecencyScan, embeddingScopeWindow, logBoundedFallback,
+  EMBEDDING_CANDIDATE_ROWS, CANDIDATE_CHUNK_ROWS, CANDIDATE_MAX_BYTES, yieldToLoop,
+} from './search-bounds.js';
 import { embeddingModelKey } from './embedding-model.js';
 import { bySearchRank } from '../vault/bounded-reads.js';
 
@@ -71,7 +74,8 @@ export async function vectorSearch(
   }
 
   if (sourceType !== 'all') {
-    conditions.push('e.source_type = ?');
+    // The plus sign keeps SQLite off the source-kind index, so an agent-scoped search seeks the agent's index.
+    conditions.push(agentId ? '+e.source_type = ?' : 'e.source_type = ?');
     params.push(sourceType);
   }
 
@@ -85,45 +89,70 @@ export async function vectorSearch(
 
   const where = conditions.join(' AND ');
 
-  const rows = db.prepare(`
+  // The window asked for once: rows above the floor are this scope's newest `EMBEDDING_CANDIDATE_ROWS` vectors.
+  // The constant is passed explicitly, not left to the default parameter, so the binding stays one source.
+  const { ceiling, floor } = embeddingScopeWindow(db, agentId, sourceType, EMBEDDING_CANDIDATE_ROWS);
+
+  const pageStmt = db.prepare(`
     SELECT e.id, e.source_type, e.source_id, e.agent_id, e.content_preview, e.embedding, e.dimensions, e.rowid AS rid
     FROM embeddings e
-    WHERE ${where}
-  `).all(...params) as Array<{
-    id: string;
-    source_type: string;
-    source_id: string;
-    agent_id: string | null;
-    content_preview: string;
-    embedding: Buffer;
-    dimensions: number;
-    rid: number;
-  }>;
+    WHERE ${where} AND e.rowid <= ? AND e.rowid > ?
+  `);
 
-  // Score each embedding
-  const scored: Array<VectorSearchResult & { rid: number }> = [];
+  const scan = await boundedRecencyScan<VectorSearchResult & { rid: number }>({
+    limit: EMBEDDING_CANDIDATE_ROWS,
+    maxRows: EMBEDDING_CANDIDATE_ROWS,
+    startRowidCeiling: ceiling,
+    floorRowid: floor,
+    chunkRows: CANDIDATE_CHUNK_ROWS,
+    // Always passed: the walk's 64 MB default would stop ordinary vector scans too early.
+    maxBytes: CANDIDATE_MAX_BYTES,
+    breathe: yieldToLoop,
+    fetchChunk: (chunkCeiling, chunkRows) => {
+      const page = pageStmt.all(...params, chunkCeiling, Math.max(floor, chunkCeiling - chunkRows)) as Array<{
+        id: string;
+        source_type: string;
+        source_id: string;
+        agent_id: string | null;
+        content_preview: string;
+        embedding: Buffer;
+        dimensions: number;
+        rid: number;
+      }>;
+      const kept: Array<VectorSearchResult & { rid: number }> = [];
+      let bytesRead = 0;
+      for (const row of page) {
+        const embedding = new Float32Array(
+          row.embedding.buffer,
+          row.embedding.byteOffset,
+          row.dimensions,
+        );
+        const similarity = cosineSimilarity(queryEmbedding, embedding);
+        if (similarity >= minSimilarity) {
+          bytesRead += row.embedding.length;
+          kept.push({
+            sourceType: row.source_type,
+            sourceId: row.source_id,
+            preview: row.content_preview,
+            similarity,
+            agentId: row.agent_id,
+            rid: row.rid,
+          });
+        }
+      }
+      return { rows: kept, rowsExamined: page.length, bytesRead };
+    },
+  });
 
-  for (const row of rows) {
-    const embedding = new Float32Array(
-      row.embedding.buffer,
-      row.embedding.byteOffset,
-      row.dimensions,
-    );
-    const similarity = cosineSimilarity(queryEmbedding, embedding);
-
-    if (similarity >= minSimilarity) {
-      scored.push({
-        sourceType: row.source_type,
-        sourceId: row.source_id,
-        preview: row.content_preview,
-        similarity,
-        agentId: row.agent_id,
-        rid: row.rid,
-      });
-    }
+  // A window that dropped older rows, or a budget that cut the walk short: said once, loudly.
+  if (floor > 0 || scan.report.truncated) {
+    logBoundedFallback('vector-search',
+      `the search by meaning scored only the newest ${EMBEDDING_CANDIDATE_ROWS} stored vectors of its scope; older ones were not scored`,
+      { ...scan.report, truncated: true }, agentId);
   }
 
   // Best first, two matches equal to two decimals broken toward the newer row.
+  const scored = scan.rows;
   scored.sort(bySearchRank);
 
   // One place per source: the list is best first, so the first hit of a source is its best window, and a long

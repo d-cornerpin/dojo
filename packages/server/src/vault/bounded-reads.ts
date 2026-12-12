@@ -4,13 +4,13 @@
 // the only monotonic key (the `id` is a TEXT uuid), so the recency window is a rowid floor. The cap bounds
 // pathological size, not relevance: a distilled entry ("the owner's timezone") stays relevant however old.
 
-import { setImmediate as setImmediateUnfaked } from 'node:timers';
 import { getDb } from '../db/connection.js';
 import { embeddingModelKey } from '../memory/embedding-model.js';
 import { createLogger } from '../logger.js';
 import { readerPoolAvailable, readerQuery } from '../memory/reader-pool.js';
 import {
   boundedRecencyScan, boundedRecencyScanSync, ftsCandidateRowidFloor, logBoundedFallback,
+  CANDIDATE_CHUNK_ROWS, CANDIDATE_MAX_BYTES, yieldToLoop,
   type BoundedScanReport,
 } from '../memory/search-bounds.js';
 
@@ -18,13 +18,6 @@ const logger = createLogger('vault-bounded-reads');
 
 // How many of the newest vault entries one semantic search may SCORE (~0.0065 ms per entry, measured); twice `FTS_CANDIDATE_ROWS`, far above a real vault.
 export const VAULT_CANDIDATE_ROWS = 100_000;
-
-// Rowids per candidate chunk: scoring runs on the main thread, so this bounds each loop stall.
-export const VAULT_CANDIDATE_CHUNK_ROWS = 5_000;
-
-// Byte ceiling on one candidate scan, guarding embedding WIDTH (the blob has no dimension column). 320 MB is just
-// above the row cap's cost at 768 floats, so today the row cap binds.
-export const VAULT_CANDIDATE_MAX_BYTES = 320 * 1024 * 1024;
 
 // Ids per body fetch `IN (…)`: the limit is model-supplied and must not exceed SQLite's variable limit.
 export const VAULT_BODY_CHUNK_IDS = 500;
@@ -79,11 +72,6 @@ export function bySearchRank(a: { similarity: number; rid: number }, b: { simila
 export function vaultCandidateFloor(maxRowid: number, candidateRows = VAULT_CANDIDATE_ROWS): number {
   return ftsCandidateRowidFloor(maxRowid, candidateRows);
 }
-
-// One turn of the event loop (with the pool down, chunks would run back to back). From `node:timers`, not the
-// global: `vi.useFakeTimers()` fakes the global `setImmediate` and would deadlock a caller owning the clock.
-const vaultBreathe = (): Promise<void> =>
-  new Promise<void>((resolve) => { setImmediateUnfaked(resolve); });
 
 // The one door every pooled vault read goes through. Pool up: the read runs on the worker's read-only connection.
 // Pool down or erroring: the caller's statement runs here, so a reader hiccup makes a search slow, never
@@ -189,11 +177,11 @@ export async function scanVaultCandidates(opts: {
     startRowidCeiling: maxRid,
     // The walk is told where to stop: a chunk examining zero rows says nothing about older rows of this scope.
     floorRowid: windowFloor,
-    chunkRows: opts.chunkRows ?? VAULT_CANDIDATE_CHUNK_ROWS,
+    chunkRows: opts.chunkRows ?? CANDIDATE_CHUNK_ROWS,
     // Agreeing belts: the floor holds the walk to `cap / chunkRows` chunks; bytes guard WIDTH.
     maxRows: cap,
-    maxBytes: VAULT_CANDIDATE_MAX_BYTES,
-    breathe: vaultBreathe,
+    maxBytes: CANDIDATE_MAX_BYTES,
+    breathe: yieldToLoop,
     fetchChunk: async (ceiling, chunkRows) => {
       // Clamped to the window, else the last chunk would score entries the cap excluded.
       const chunkFloor = Math.max(windowFloor, ceiling - chunkRows);
@@ -326,7 +314,7 @@ export async function vaultLikeScan<T>(q: VaultLikeScanQuery, signal?: AbortSign
     limit: q.limit,
     startRowidCeiling: maxRid,
     floorRowid: minRid,
-    breathe: vaultBreathe,
+    breathe: yieldToLoop,
     fetchChunk: async (ceiling, chunkRows) => {
       const floor = Math.max(minRid, ceiling - chunkRows);
       const c = (await vaultRead<CostRow>(

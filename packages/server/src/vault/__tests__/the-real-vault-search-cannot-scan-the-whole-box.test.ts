@@ -102,10 +102,10 @@ vi.mock('../../memory/embeddings.js', () => ({
 import {
   scanVaultCandidates, fetchVaultRowsByIds, vaultRead, vaultCandidateFloor, byBestSimilarity,
   cosineSimilarity, resetVaultReadWarnsForTest, vaultLikeScan, vaultLikeScanSync,
-  VAULT_CANDIDATE_ROWS, VAULT_CANDIDATE_CHUNK_ROWS, VAULT_CANDIDATE_MAX_BYTES, VAULT_BODY_CHUNK_IDS,
+  VAULT_CANDIDATE_ROWS, VAULT_BODY_CHUNK_IDS,
 } from '../bounded-reads.js';
 import { createEntry } from '../store.js';
-import { FTS_CANDIDATE_ROWS } from '../../memory/search-bounds.js';
+import { CANDIDATE_CHUNK_ROWS, CANDIDATE_MAX_BYTES, FTS_CANDIDATE_ROWS } from '../../memory/search-bounds.js';
 import {
   readerPoolAvailable, readerPendingCount, resetReaderPoolForTest, terminateReaderPool, warmReaderPool,
 } from '../../memory/reader-pool.js';
@@ -431,9 +431,9 @@ describe('the bounds are bounds, and every number is argued where it is set', ()
     // work by construction. So the chunk — not the cap — decides how long the loop goes unserviced.
     // Measured at 0.00175 ms per entry, this size is a worst burst of ~8.8 ms, i.e. one frame.
     const MEASURED_MS_PER_ENTRY_SCORING = 0.00175;
-    expect(VAULT_CANDIDATE_CHUNK_ROWS * MEASURED_MS_PER_ENTRY_SCORING).toBeLessThan(16);
+    expect(CANDIDATE_CHUNK_ROWS * MEASURED_MS_PER_ENTRY_SCORING).toBeLessThan(16);
     // …and not so small that the cap costs hundreds of round trips to the worker.
-    expect(VAULT_CANDIDATE_ROWS / VAULT_CANDIDATE_CHUNK_ROWS).toBeLessThanOrEqual(25);
+    expect(VAULT_CANDIDATE_ROWS / CANDIDATE_CHUNK_ROWS).toBeLessThanOrEqual(25);
   });
 
   it('the BYTE budget never bites at 768 floats and DOES bite at four times the width', () => {
@@ -442,8 +442,8 @@ describe('the bounds are bounds, and every number is argued where it is set', ()
     // day the platform embeds with a 3072-dimension model every row costs four times as much and a
     // ROW cap cannot see it. At today's width the row cap is the binding one; at four times the
     // width the byte budget is, which is the correct answer and the warn names it.
-    expect(VAULT_CANDIDATE_ROWS * DIM * 4).toBeLessThan(VAULT_CANDIDATE_MAX_BYTES);
-    expect(VAULT_CANDIDATE_ROWS * DIM * 4 * 4).toBeGreaterThan(VAULT_CANDIDATE_MAX_BYTES);
+    expect(VAULT_CANDIDATE_ROWS * DIM * 4).toBeLessThan(CANDIDATE_MAX_BYTES);
+    expect(VAULT_CANDIDATE_ROWS * DIM * 4 * 4).toBeGreaterThan(CANDIDATE_MAX_BYTES);
   });
 
   it('a body fetch cannot build a statement SQLite will refuse', () => {
@@ -531,7 +531,7 @@ describe('⚠ THE REPRODUCTION — the same search, on a grown fixture, before a
     expect(s.scored).toHaveLength(ROWS);
     expect(s.report.rowsScanned).toBe(ROWS);
     expect(s.report.bytesScanned).toBe(ROWS * DIM * 4);
-    expect(s.report.chunks).toBe(Math.ceil(ROWS / VAULT_CANDIDATE_CHUNK_ROWS));
+    expect(s.report.chunks).toBe(Math.ceil(ROWS / CANDIDATE_CHUNK_ROWS));
     // The fixture is smaller than the cap, so nothing was truncated and nothing is warned about.
     expect(s.truncated).toBe(false);
     expect(s.windowFloor).toBe(0);
@@ -545,7 +545,7 @@ describe('⚠ THE REPRODUCTION — the same search, on a grown fixture, before a
     const plan = readDb!.prepare(`EXPLAIN QUERY PLAN
       SELECT id, embedding, rowid AS rid FROM vault_entries
       WHERE is_obsolete = 0 AND embedding IS NOT NULL AND rowid <= ? AND rowid > ?
-      ORDER BY rid DESC`).all(ROWS, ROWS - VAULT_CANDIDATE_CHUNK_ROWS) as Array<{ detail: string }>;
+      ORDER BY rid DESC`).all(ROWS, ROWS - CANDIDATE_CHUNK_ROWS) as Array<{ detail: string }>;
     const detail = plan.map((p) => p.detail).join(' | ');
     // eslint-disable-next-line no-console
     console.log(`VAULT PLAN  capped candidate scan: ${detail}`);

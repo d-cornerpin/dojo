@@ -1,6 +1,7 @@
 // Hard bounds on text search: LIMIT bounds the ANSWER, not the WORK. A leading-wildcard LIKE and FTS ORDER BY rank
 // both touch every candidate, so the bound is on the candidate set and on ROWS READ. The fallback is LOUD.
 
+import { setImmediate as setImmediateUnfaked } from 'node:timers';
 import type Database from 'better-sqlite3';
 import { createLogger } from '../logger.js';
 
@@ -8,6 +9,9 @@ const logger = createLogger('search-bounds');
 
 /** Newest messages an FTS query may RANK over; rowid is append-only, so the floor is a cheap time window. */
 export const FTS_CANDIDATE_ROWS = 50_000;
+
+/** How many stored vectors one search by meaning may score. */
+export const EMBEDDING_CANDIDATE_ROWS = 100_000;
 
 /** Rowids per LIKE chunk, newest first: each call is bounded and the budget can stop the walk partway. */
 export const LIKE_CHUNK_ROWS = 20_000;
@@ -17,6 +21,18 @@ export const LIKE_MAX_ROWS_SCANNED = 200_000;
 
 /** Byte budget, because CONTENT is the cost, not rows: 64 MB read is a table scan with extra steps. */
 export const LIKE_MAX_BYTES_SCANNED = 64 * 1024 * 1024;
+
+/** Rows per candidate scan chunk: scoring runs on the main thread, so this bounds each loop stall. */
+export const CANDIDATE_CHUNK_ROWS = 5_000;
+
+/** Byte ceiling on one candidate scan, guarding embedding WIDTH (the blob has no dimension column). 320 MB is just
+ *  above the row cap's cost at 768 floats, so today the row cap binds. */
+export const CANDIDATE_MAX_BYTES = 320 * 1024 * 1024;
+
+/** One turn of the event loop (with the pool down, chunks would run back to back). From `node:timers`, not the
+ *  global: `vi.useFakeTimers()` fakes the global `setImmediate` and would deadlock a caller owning the clock. */
+export const yieldToLoop = (): Promise<void> =>
+  new Promise<void>((resolve) => { setImmediateUnfaked(resolve); });
 
 export type BoundedStopReason =
   | 'satisfied'
@@ -169,6 +185,25 @@ export function logBoundedFallback(
 export function agentMessagesFloor(db: Database.Database, agentId: string): number {
   return (db.prepare('SELECT seq FROM messages WHERE agent_id = ? ORDER BY seq DESC LIMIT 1 OFFSET ?')
     .get(agentId, FTS_CANDIDATE_ROWS) as { seq: number } | undefined)?.seq ?? 0;
+}
+
+/** The rowid window one meaning search reads: rows above `floor` are the scope's newest `candidateRows`
+ *  stored vectors. The scope is the agent's rows, else one kind's rows, else the whole table. */
+export function embeddingScopeWindow(
+  db: Database.Database,
+  agentId?: string,
+  sourceType?: string,
+  candidateRows = EMBEDDING_CANDIDATE_ROWS,
+): { ceiling: number; floor: number } {
+  const conditions: string[] = [];
+  const params: unknown[] = [];
+  if (agentId) { conditions.push('agent_id = ?'); params.push(agentId); }
+  else if (sourceType && sourceType !== 'all') { conditions.push('source_type = ?'); params.push(sourceType); }
+  const where = conditions.length > 0 ? ` WHERE ${conditions.join(' AND ')}` : '';
+  const ceiling = (db.prepare(`SELECT MAX(rowid) AS r FROM embeddings${where}`).get(...params) as { r: number | null } | undefined)?.r ?? 0;
+  const floor = (db.prepare(`SELECT rowid AS r FROM embeddings${where} ORDER BY rowid DESC LIMIT 1 OFFSET ?`)
+    .get(...params, candidateRows) as { r: number } | undefined)?.r ?? 0;
+  return { ceiling, floor };
 }
 
 /** The rowid floor for an FTS candidate window over the newest FTS_CANDIDATE_ROWS rows (0 when smaller). */
