@@ -27,6 +27,9 @@ import { resolveAgentRef } from '../../../tool-helpers.js';
 import { toolOpKey } from '../../../../tools/work-verbs.js';
 import { invitesGuests as googleInvitesGuests } from '../../../../google/tools-write.js';
 import { invitesGuests as microsoftInvitesGuests } from '../../../../microsoft/tools-write.js';
+import { mayReachOthersOn } from '../../../access/read.js';
+import { cleanEmailAddress } from '../../../../services/owner-mailboxes.js';
+import { isHouseholdAddress } from '../../channel-auth.js';
 import { ownerWords, ROW_COLS } from '../../../../tracker/owner-words.js';
 import type { TurnContext } from '../../../turn-context.js';
 import type { ToolCall } from '@dojo/shared';
@@ -131,8 +134,21 @@ const placeholderLeft: SendHold = (tc, ctx) => {
     + `${one ? 'a placeholder' : 'placeholders'} left from a template. Put the real ${one ? 'value' : 'values'} in and send it.` };
 };
 
+/** A helper's new mail or forward to someone who is not the owner and is on no approved list: it is read over once before it goes. */
+const strangerMail: SendHold = (tc, ctx) => {
+  const a = (tc.arguments ?? {}) as Record<string, unknown>;
+  if (!/^(user_)?(gmail|outlook)_(send|forward)$/.test(tc.name) || isPrimaryAgent(ctx.agentId) || !mayReachOthersOn(ctx.agentId, 'email')) return null;
+  const outside = [...new Set([a.to, a.cc, a.bcc].flatMap((v) => Array.isArray(v) ? v : [v]).filter((v): v is string => typeof v === 'string')
+    .flatMap((v) => v.split(/[,;]/)).map((p) => cleanEmailAddress(/<([^>]+)>/.exec(p)?.[1] ?? p)).filter((x): x is string => x !== null)
+    .filter((x) => !isHouseholdAddress(x)))].sort();
+  if (outside.length === 0) return null;
+  return { key: `review|${outside.join(',')}`, why: `This mail goes to ${outside.join(', ')}, who ${outside.length === 1 ? 'is' : 'are'} on none of the Dojo's approved lists, `
+    + 'so read it once as they will before it goes: every name, date, time, number and amount in it comes from a message or tool result you can point to; '
+    + 'it promises nothing the owner has not agreed to; every attachment it mentions is attached. Change what is wrong and send it.' };
+};
+
 /** Every reason to hold a call that speaks to a person, in the order their sentences appear. */
-const SEND_HOLDS: readonly SendHold[] = [repeatSend, reminderLane, readsFirst, placeholderLeft];
+const SEND_HOLDS: readonly SendHold[] = [repeatSend, reminderLane, readsFirst, placeholderLeft, strangerMail];
 
 /** One refusal naming every reason that holds this call and has not been shown this turn; the identical call then goes. */
 function holdSendOnce(tc: ToolCall, ctx: ExecuteContext): PendingToolResult | null {

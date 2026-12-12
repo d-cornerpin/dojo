@@ -1,10 +1,10 @@
-// The ONE place that decides whether an inbound message earns an auto-reply on its channel,
+// The ONE place that decides whether an inbound message earns an auto-reply on its channel and whether an address belongs to anyone on any list,
 // so every channel gates identically and a fix lands once. A message earns one iff (a) it
 // arrived on the agent's OWN account (accountKind === 'agent'); user-account mail is the
 // human's, never answered even from a safe sender; and (b) the sender is on that channel's
 // safe-sender allowlist. Phone is the exception: a live call is already connected (callers
 // pass channel !== 'phone'); iMessage is owned by the bridge, whose callers vet the sender.
-import { mailboxesSafeSenders, senderWakes } from '../../services/channel-safe-senders.js';
+import { getTeamsSafeSenders, mailboxesSafeSenders, senderWakes } from '../../services/channel-safe-senders.js';
 import { addressesMatch, findSafeSenderByAddress, getSafeSenders } from '../../services/imessage-bridge.js';
 import { isOwnerAddress } from '../../services/owner-mailboxes.js';
 
@@ -48,4 +48,10 @@ export function mayAnswer(
   if (channel === 'email' && accountKind === 'agent' && opts?.fromOwner
     && isOwnerAddress(sender)) return true;
   return isSenderAuthorized(channel, sender, accountKind, opts?.emailService ? { emailService: opts.emailService } : undefined);
+}
+
+/** Whether an address is the owner's own mailbox or on any approved list of any channel. */
+export function isHouseholdAddress(address: string): boolean {
+  const lists = [getSafeSenders(), mailboxesSafeSenders('gmail'), mailboxesSafeSenders('outlook'), getTeamsSafeSenders()];
+  return isOwnerAddress(address) || lists.some((list) => findSafeSenderByAddress(list, address) !== null);
 }
