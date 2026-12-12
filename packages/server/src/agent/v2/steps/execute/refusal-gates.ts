@@ -1,5 +1,5 @@
-// The gates that can refuse a call before it runs: the reminder-delivery lane, the main agent's warn-once
-// hurdle, the repeat-send stop, the never-mind hold and the start-line hold, plus the hoarding advisory, which refuses nothing.
+// The gates that can refuse a call before it runs: the start-line hold, the main agent's warn-once hurdle, the send holds (`holdSendOnce`:
+// each reason holds a call that speaks to a person once; the identical call goes) and the never-mind hold, plus the hoarding advisory, which refuses nothing.
 // A refusal comes back as `{ state, refusal }` and `run-one.ts` returns it as the call's result.
 
 import { broadcast } from '../../../../gateway/ws.js';
@@ -23,6 +23,7 @@ import { requestsTakenUpBy, servedBy, takenUp } from '../../../../work/task-turn
 import { standing } from '../../work-lineage.js';
 import { renderInstant } from '../../../../memory/message-stamp.js';
 import { resolveAgentRef } from '../../../tool-helpers.js';
+import { toolOpKey } from '../../../../tools/work-verbs.js';
 import { ownerWords, ROW_COLS } from '../../../../tracker/owner-words.js';
 import type { TurnContext } from '../../../turn-context.js';
 import type { ToolCall } from '@dojo/shared';
@@ -49,15 +50,17 @@ const sentTextOf = (tool: string, a: Record<string, unknown>): string =>
   tool === 'imessage_send' ? String(a.message ?? '') : tool === 'sms_send' ? String(a.body ?? '')
     : tool === 'gmail_send' || tool === 'outlook_send' ? `${String(a.subject ?? '')}: ${String(a.body ?? '').slice(0, 300)}` : '';
 
+/** One reason to hold a call that speaks to a person: its sentences and its once-key, or null when it does not apply. */
+type SendHold = (tc: ToolCall, ctx: ExecuteContext) => { why: string; key: string } | null;
+
 /** Loop protection, never a block: a send this request made before, or for a run already delivered, is refused once; the repeat goes. */
-function repeatSend(agentId: string, tc: ToolCall, turnCtx: TurnContext, refusedOnceSigs: Set<string>): PendingToolResult | null {
+const repeatSend: SendHold = (tc, { agentId, turnCtx }) => {
   const turn = turnCtx.turnNumber;
   const args = (tc.arguments ?? {}) as Record<string, unknown>;
   const tool = tc.name.replace(/^user_/, '');
   const text = sentTextOf(tool, args).slice(0, SENT_TEXT_MAX_CHARS);
   const recipient = outboundRecipientForTool(tc.name, args);
-  const sig = `repeat|${identicalCallSignature(tc.name, tc.arguments)}`;
-  if (turn === undefined || !text || !recipient || refusedOnceSigs.has(sig)) return null;
+  if (turn === undefined || !text || !recipient) return null;
   const served = servedBy(agentId, turn);
   const run = served.find((s) => s.kind === 'occurrence' && standing(s.id) === 'answered');
   const went = run ? getDb().prepare('SELECT d.channel, d.created_at AS at FROM work w JOIN deliveries d ON d.id = w.result_delivery_id WHERE w.id = ?')
@@ -69,10 +72,37 @@ function repeatSend(agentId: string, tc: ToolCall, turnCtx: TurnContext, refused
   ).all(agentId, tool, text, turn) as Array<{ n: number; recipient: string | null }>)
     .find((r) => recipientIdsMatch(recipient, r.recipient) && requestsTakenUpBy(agentId, r.n).some((a) => requests.includes(a)));
   if (!went && !prior) return null;
-  refusedOnceSigs.add(sig);
   const sent = went ? `This run was already delivered on ${went.channel} at ${renderInstant(went.at) ?? went.at}`
     : `Turn ${prior!.n} already sent this same message to ${recipient} for this request`;
-  return { toolCallId: tc.id, name: tc.name, isError: true, content: `${NOTHING_RAN} Not sent: ${sent}. If you mean to send it again, repeat the exact same call now and it will go.` };
+  return { why: `${sent}.`, key: `repeat|${identicalCallSignature(tc.name, tc.arguments)}` };
+};
+
+/** The recipient rule of a reminder: a turn delivering one reaches whoever asked for it (the owner when no one else did), so a
+ *  text to anyone else is held once. A send to the owner is never held: the channel choice is the agent's. */
+const reminderLane: SendHold = (tc, { turnCtx }) => {
+  const a = (tc.arguments ?? {}) as Record<string, unknown>;
+  const recip = String(a.recipient ?? a.to ?? '').trim();
+  const addr = turnCtx.address;
+  const asker = addr && !addr.isOwner && addr.senderId ? addr : null;
+  const who = asker?.name ?? 'the owner';
+  if ((tc.name !== 'imessage_send' && tc.name !== 'sms_send') || turnCtx.servedWork?.taskKind !== 'reminder' || !recip
+    || isOwnerIMessageRecipient(recip) || (asker !== null && recipientIdsMatch(recip, asker.senderId))) return null;
+  return { key: `${tc.name}|${recip}`, why: `This turn is delivering a reminder for ${who}, and "${recip}" is not ${who}. `
+    + `Reminders are delivered to whoever asked: write it as your reply (the engine delivers it to ${who} by ${replyChannelWords(addr)}), `
+    + `or send to ${who}'s own address. Repeat it only if ${who} explicitly asked for this reminder to be delivered to "${recip}".` };
+};
+
+/** Every reason to hold a call that speaks to a person, in the order their sentences appear. */
+const SEND_HOLDS: readonly SendHold[] = [repeatSend, reminderLane];
+
+/** One refusal naming every reason that holds this call and has not been shown this turn; the identical call then goes. */
+function holdSendOnce(tc: ToolCall, ctx: ExecuteContext): PendingToolResult | null {
+  const held = SEND_HOLDS.map((hold) => hold(tc, ctx)).filter((h): h is { why: string; key: string } => h !== null && !ctx.refusedOnceSigs.has(h.key));
+  if (held.length === 0) return null;
+  for (const h of held) ctx.refusedOnceSigs.add(h.key);
+  const handIn = toolOpKey(tc.name, tc.arguments) === 'work_update:hand_in';
+  return { toolCallId: tc.id, name: tc.name, isError: true,
+    content: `${NOTHING_RAN} Not ${handIn ? 'handed in' : 'sent'}. ${held.map((h) => h.why).join(' ')} If it should go as it is, repeat the exact same call now and it will ${handIn ? 'be handed in' : 'go'}.` };
 }
 
 /** "Never mind", with no model: in a turn on the owner's new message, the main agent's first message (not a new job)
@@ -108,37 +138,8 @@ export function runRefusalGates(
   }
   const warning = hurdle(agentId, tc, refusedOnceSigs);
   if (warning) return { state, refusal: warning };
-  const repeated = repeatSend(agentId, tc, turnCtx, refusedOnceSigs) ?? neverMindHold(agentId, tc, turnCtx, refusedOnceSigs);
-  if (repeated) return { state, refusal: repeated };
-
-  // Reminder lane: a turn serving a kind='reminder' task delivers to whoever asked for it (the owner when no one
-  // else did), so a send naming anyone else is refused once (an identical re-send goes through).
-  // A send to the owner is never refused: the channel choice is the agent's.
-  if ((tc.name === 'imessage_send' || tc.name === 'sms_send')) {
-    const served = turnCtx.servedWork;
-    const a = (tc.arguments ?? {}) as Record<string, unknown>;
-    const recip = String(a.recipient ?? a.to ?? '').trim();
-    const addr = turnCtx.address;
-    const asker = addr && !addr.isOwner && addr.senderId ? addr : null;
-    const who = asker?.name ?? 'the owner';
-    const recipIsAsked = recip ? isOwnerIMessageRecipient(recip) || (asker !== null && recipientIdsMatch(recip, asker.senderId)) : false;
-    if (served?.taskKind === 'reminder' && recip && !recipIsAsked) {
-      const laneSig = `${tc.name}|${recip}`;
-      if (!refusedOnceSigs.has(laneSig)) {
-        refusedOnceSigs.add(laneSig);
-        return { state, refusal: {
-          toolCallId: tc.id,
-          name: tc.name,
-          content:
-            `${NOTHING_RAN} Not sent: this turn is delivering a reminder for ${who}, and "${recip}" is not ${who}. ` +
-            `Reminders are delivered to whoever asked: write it as your reply (the engine delivers it to ${who} by ${replyChannelWords(addr)}), ` +
-            `or send to ${who}'s own address. If ${who} explicitly asked for this reminder to be delivered to "${recip}", ` +
-            `repeat the exact same send and it will go through.`,
-          isError: true,
-        } };
-      }
-    }
-  }
+  const held = holdSendOnce(tc, ctx) ?? neverMindHold(agentId, tc, turnCtx, refusedOnceSigs);
+  if (held) return { state, refusal: held };
 
   // Hoarding advisory, never a block: after many unscaffolded heavy loads with context near compaction,
   // nudge once to write sources down before compaction summarizes them. Skip the call that structures.

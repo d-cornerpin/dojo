@@ -82,7 +82,7 @@ describe('the reminder lane asks the same owner question', () => {
   });
 
   it('to someone else: refused once', async () => {
-    expect(await reminderSend(FIRST)).toMatch(/^\[Engine: nothing ran\] Not sent: this turn is delivering a reminder for the owner, and ".+" is not the owner\. /);
+    expect(await reminderSend(FIRST)).toMatch(/^\[Engine: nothing ran\] Not sent\. This turn is delivering a reminder for the owner, and ".+" is not the owner\. /);
   });
 });
 
