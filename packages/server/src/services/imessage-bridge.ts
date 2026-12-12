@@ -34,6 +34,7 @@ import {
   type SafeSender, parseSafeSenders, findSafeSenderByAddress, ownerIMessageRecord, recipientKind,
 } from './safe-senders.js';
 import type { UploadedFile } from '../gateway/upload-store.js';
+import { loopHold } from './channel-safe-senders.js';
 
 // Attachments: each file joined to a chat.db message is copied into `~/.dojo/uploads/<agentId>/` (HEIC to JPEG)
 // as an `UploadedFile[]` in the shape the /upload route writes, so `injectAttachmentBlocks` reads it. Files that
@@ -641,13 +642,15 @@ export async function processInboundIMessage(
   // No delivery header: the engine auto-routes the model's terminal text back via iMessage (reply-destination.ts).
   // The SOURCE tag below carries policy and sender identity.
   const theirText = inboundIMessageText(senderRecord?.is_primary === true, senderLabel, textForModel);
+  const held = senderRecord && !senderRecord.is_primary ? loopHold(sender, senderRecord.name ?? sender, theirText) : null;
   let msgContent = senderRecord
-    ? `[SOURCE: IMESSAGE FROM ${senderLabel} - this person texted YOUR OWN iMessage account (the DOJO bridge - YOUR phone, not the user's). The text arrived via iMessage, not the dashboard chat. ${policyLine} ${replyHint} ${updateDiscipline} Respond to THIS topic only; do not pull in unrelated dashboard conversation context.] ${theirText}`
+    ? `[SOURCE: IMESSAGE FROM ${senderLabel} - this person texted YOUR OWN iMessage account (the DOJO bridge - YOUR phone, not the user's). The text arrived via iMessage, not the dashboard chat. ${policyLine} ${held ? '' : replyHint} ${updateDiscipline} Respond to THIS topic only; do not pull in unrelated dashboard conversation context.] ${theirText}`
     : strangerTextNotice(`[SOURCE: IMESSAGE FROM ${sender}]`, primaryName, sender, textForModel);
   if (input.staleSentAtIso) {
     // The row keeps its real send time in-band (absolute, cache-safe) so the model reads it as history, not a fresh ask.
     msgContent = `[Delivered late: sent ${input.staleSentAtIso}, ingested when this Mac reconnected. Old context, not a fresh message; it was NOT answered at the time.] ${msgContent}`;
   }
+  if (held) msgContent = `${held} ${msgContent}`;
 
   // Structured inbound meta, so the origin projection can tell the owner from a friend (is_primary).
   const inboundMetaObj = {
@@ -655,7 +658,7 @@ export async function processInboundIMessage(
     accountKind: 'agent' as const,
     // Authorize ONLY when a safe-sender record exists, as email, SMS and Teams do: an unknown sender is downgraded
     // to a dashboard notice, never an auto-reply. Owner and known contacts both have a record.
-    authorized: !!senderRecord,
+    authorized: !!senderRecord && !held,
     sender,
     recipientAddress: sender,
     chatType: 'dm' as const,
@@ -781,7 +784,7 @@ export async function processInboundIMessage(
       logger.info('RC-8: damped content-free courtesy from agent sender (no turn taken)', {
         from: recipientKind(sender), name: senderRecord.name,
       });
-    } else if (wakeAgent && senderRecord) {
+    } else if (wakeAgent && senderRecord && !held) {
       // Busy-ack: tell the sender once if this message queued behind a running turn older than 60 s. Never to another
       // Dojo's agent: the line would start a turn on that box.
       try {

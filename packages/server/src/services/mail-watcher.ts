@@ -39,6 +39,8 @@ export interface MailItem {
   date: string;
   snippet: string;
   addressing: MailAddressingFacts;
+  /** Marked as sent by a machine, for example an out-of-office. */
+  automatic: boolean;
   /** When the mailbox received it, in ms: the cursor moves to it when a poll stops part-way. */
   receivedAt: number;
   owner: () => Promise<OwnerEmailOutcome>;

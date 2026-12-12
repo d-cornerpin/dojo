@@ -75,7 +75,7 @@ async function outlookPoll(fixture: Array<Record<string, unknown>>): Promise<voi
   pollEndpoints = [];
   msGraphMock.mockImplementation(async (endpoint: string) => {
     pollEndpoints.push(endpoint);
-    if (endpoint.includes('internetMessageHeaders')) {
+    if (endpoint.startsWith('me/messages/')) {
       const id = decodeURIComponent(endpoint.split('/messages/')[1].split('?')[0]);
       return details.has(id) ? { ok: true, data: details.get(id) } : { ok: false, error: 'headers unavailable' };
     }
@@ -151,7 +151,7 @@ describe('P44 Outlook — a known contact\'s email in the agent\'s own mailbox',
     expect(content).toMatch(/possibly/);
     expect(content).toMatch(/outlook_reply[^.]*reply_all/);
     expect(content).not.toMatch(/addressed to YOU/);
-    expect(pollEndpoints.some((e) => e.includes('internetMessageHeaders'))).toBe(false);
+    expect(pollEndpoints.some((e) => e.startsWith('me/messages/'))).toBe(false);
   });
 });
 
@@ -204,7 +204,7 @@ describe('P44 Outlook R2 — nothing but the confirmed owner address is the owne
     expect(readStored('f2').content).toMatch(/could not confirm/);
     pollEndpoints = [];
     await outlookPoll(arrives('f3', 'stranger@y.test', [PASS('y.test')]));
-    expect(pollEndpoints.some((e) => e.includes('internetMessageHeaders'))).toBe(false);
+    expect(pollEndpoints.some((e) => e.startsWith('me/messages/'))).toBe(false);
     NOT_OWNER('f3');
   });
 });
@@ -216,7 +216,7 @@ describe('P44 Outlook I1 — replay, blind copies, receive time', () => {
     rows[0].toRecipients = [{ emailAddress: { address: 'third@z.test' } }]; rows[0].ccRecipients = [];
     await outlookPoll(rows);
     NOT_OWNER('r1');
-    expect(pollEndpoints.some((e) => e.includes('internetMessageHeaders'))).toBe(false);
+    expect(pollEndpoints.some((e) => e.startsWith('me/messages/'))).toBe(false);
   });
   it('the same Message-ID delivered again counts once only', async () => {
     ownerAccount('owner@home.test');
@@ -260,6 +260,6 @@ describe('P44 Outlook R4 — the owner\'s own inbox is untouched', () => {
     expect(meta.relation).toBeUndefined();
     expect(meta.ownerWords).toBeUndefined();
     expect(content).toContain('[MAILBOX EVENT]');
-    expect(pollEndpoints.some((e) => e.includes('internetMessageHeaders'))).toBe(false);
+    expect(pollEndpoints.some((e) => e.startsWith('me/messages/'))).toBe(false);
   });
 });

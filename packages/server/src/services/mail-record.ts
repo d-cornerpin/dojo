@@ -10,7 +10,7 @@ import { insertInboundMessageIfAbsent } from '../work/ask-title.js';
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
 import { getOwnerName, getPrimaryAgentId } from '../config/platform.js';
-import { onMailList, senderWakes } from './channel-safe-senders.js';
+import { loopHold, onMailList, senderWakes } from './channel-safe-senders.js';
 import { ownerEmailCommandNote } from './mail-owner-intake.js';
 import { mailNoticeContent, mailToAGroup } from '../tools/inbound-fences.js';
 import { requesterReachSentence } from '../agent/wake-with-notice.js';
@@ -33,13 +33,25 @@ export async function recordMail(p: Pick<MailProvider<{ id: string }>, 'name' | 
   // Direct to the agent: its own mailbox, from a safe sender (a user mailbox is the human's mail, never answered
   // for them) or the owner's own email the provider confirmed (`mail-owner-intake.ts`).
   const ownerMail = await mail.owner();
-  const isDirectToAgent = ownerMail.state === 'confirmed' || (view.kind === 'agent' && onMailList(p.name, view.id, mail.fromAddr));
-  const content = mailNoticeContent({
+  let isDirectToAgent = ownerMail.state === 'confirmed' || (view.kind === 'agent' && onMailList(p.name, view.id, mail.fromAddr));
+  const notice: Parameters<typeof mailNoticeContent>[0] = {
     provider: p.name === 'gmail' ? 'GMAIL' : 'OUTLOOK', accountSuffix: `${view.kind === 'user' ? "user's" : "agent's"} ${p.company} account`, account: notifyAccount, ownerName,
     kind: view.kind, fromAddr: mail.fromAddr, from: mail.from, subject: mail.subject, date: mail.date, snippet: mail.snippet, messageId: mail.id,
     directToAgent: isDirectToAgent, toolHint: `${view.kind === 'agent' ? '' : 'user_'}${p.name}_read`, addressing: mail.addressing,
     ownerEmail: ownerMail.state === 'none' ? undefined : ownerMail, ownerReach: await ownerReachSentence(),
-  }) + await ownerEmailCommandNote(ownerMail);
+  };
+  const note = await ownerEmailCommandNote(ownerMail);
+  let content = mailNoticeContent(notice) + note;
+  // A mail a machine sent, and a sender repeating the same mail with no word from the owner, get no automatic
+  // answer: the row is stored not-direct and carries its own words saying why. The fenced words do not depend on the
+  // notice's platform lines, so this first build is the right text to compare.
+  const why = mail.automatic
+    ? 'It is marked as sent automatically (for example an out-of-office reply), so it gets no automatic answer. '
+    : loopHold(mail.fromAddr, mail.from, content) ?? '';
+  if (why !== '') {
+    isDirectToAgent = false;
+    content = mailNoticeContent({ ...notice, directToAgent: false, notDirectWhy: why }) + note;
+  }
 
   const msgId = uuidv4();
   // Conversation identity is provider + sender + thread, so two threads from one sender are two conversations.
@@ -93,5 +105,5 @@ export async function recordMail(p: Pick<MailProvider<{ id: string }>, 'name' | 
     },
   });
   logger.info('New email recorded for the main agent', { accountId: view.id, messageId: mail.id });
-  return senderWakes(p.name, view, mail.fromAddr) ? 'wakes' : 'waits';
+  return why === '' && senderWakes(p.name, view, mail.fromAddr) ? 'wakes' : 'waits';
 }

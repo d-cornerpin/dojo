@@ -4,14 +4,14 @@
 import { googleRead } from '../google/client.js';
 import { GMAIL_BASE } from '../google/gmail-search.js';
 import { listGoogleAccountViews } from '../google/auth.js';
-import { gmailAddressingFacts, gmailSnippetText } from './mail-inbound-facts.js';
+import { gmailAddressingFacts, gmailSnippetText, isAutomaticMail } from './mail-inbound-facts.js';
 import { judgeGmailOwnerEmail } from './mail-owner-intake.js';
 import { MailWatcher } from './mail-watcher.js';
 import type { WatcherStatus } from './watcher-status.js';
 
 // Ids only, so pages are large: every id is listed before the oldest mails are read.
 const PAGE_SIZE = 500;
-const HEADERS = ['From', 'Subject', 'Date', 'To', 'Cc', 'Authentication-Results', 'Message-ID', 'X-Platform-Send-Id', 'Auto-Submitted'];
+const HEADERS = ['From', 'Subject', 'Date', 'To', 'Cc', 'Authentication-Results', 'Message-ID', 'X-Platform-Send-Id', 'Auto-Submitted', 'X-Autoreply', 'X-Autorespond', 'Precedence'];
 
 const gmail = new MailWatcher<{ id: string; threadId?: string }>({
   name: 'gmail',
@@ -45,6 +45,7 @@ const gmail = new MailWatcher<{ id: string; threadId?: string }>({
       date: header('Date') ?? '',
       snippet: gmailSnippetText(msg?.snippet),
       addressing,
+      automatic: isAutomaticMail(headers),
       receivedAt: Number(msg?.internalDate),
       owner: () => judgeGmailOwnerEmail({ kind: view.kind, placement: addressing.placement, from, headers, messageId: ref.id, accountId: view.id }),
     };

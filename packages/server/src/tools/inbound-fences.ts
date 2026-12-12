@@ -100,7 +100,7 @@ const plainAddress = (a: MailAddress): string => a.address.replace(/[^\w.+%@'-]/
 /** The whole notice both mail watchers write. The direct-message sentence names the sender by address
  *  only (the From header, with its sender-chosen display name, is inside the fence). A known contact's
  *  mail is only possibly meant for the agent; the owner's provider-confirmed words go unfenced. */
-export function mailNoticeContent(m: { provider: 'GMAIL' | 'OUTLOOK'; accountSuffix: string; account: string; ownerName: string; kind: 'agent' | 'user'; fromAddr: string; from: string; subject: string; date: string; snippet: string; messageId: string; directToAgent: boolean; toolHint: string; addressing?: Pick<MailAddressingFacts, 'to' | 'cc' | 'placement'>; ownerEmail?: OwnerEmailNotice; ownerReach?: string }): string {
+export function mailNoticeContent(m: { provider: 'GMAIL' | 'OUTLOOK'; accountSuffix: string; account: string; ownerName: string; kind: 'agent' | 'user'; fromAddr: string; from: string; subject: string; date: string; snippet: string; messageId: string; directToAgent: boolean; toolHint: string; addressing?: Pick<MailAddressingFacts, 'to' | 'cc' | 'placement'>; ownerEmail?: OwnerEmailNotice; ownerReach?: string; notDirectWhy?: string }): string {
   const owner = m.ownerName;
   const head = `[SOURCE: ${m.provider} NOTIFICATION: ${m.account} (${m.accountSuffix})]\n\n`;
   const a = m.kind === 'agent' ? m.addressing : undefined;
@@ -133,7 +133,7 @@ export function mailNoticeContent(m: { provider: 'GMAIL' | 'OUTLOOK'; accountSuf
   const sentence = m.directToAgent
     ? `[EMAIL FROM A KNOWN CONTACT] ${m.fromAddr} is a known contact on this channel, and this email reached your mailbox ${m.account}. ${where}${unconfirmed}` + decide
     : m.kind === 'agent'
-      ? `[EMAIL TO YOUR MAILBOX] An email reached your own mailbox ${m.account}${m.ownerEmail ? '' : ` from ${m.fromAddr}, who is not a known contact on this channel`}. ${where}${unconfirmed}` +
+      ? `[EMAIL TO YOUR MAILBOX] An email reached your own mailbox ${m.account}${m.ownerEmail ? '' : ` from ${m.fromAddr}${m.notDirectWhy ? '' : ', who is not a known contact on this channel'}`}. ${m.notDirectWhy ?? ''}${where}${unconfirmed}` +
         `It may be meant for you, or it may be advertising or a mass mailing: read it and decide. ` +
         `Your written reply on this turn stays on the dashboard and is NOT sent to ${m.fromAddr}; if it needs an answer, send one with ${m.provider === 'GMAIL' ? 'gmail_reply' : 'outlook_reply'}. ` +
         `If it asks something only ${owner} can decide, tell ${owner}. ` +

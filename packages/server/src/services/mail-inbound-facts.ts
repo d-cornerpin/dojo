@@ -188,3 +188,13 @@ function outlookList(recipients: readonly OutlookRecipient[] | undefined): MailA
 export function gmailSnippetText(snippet: string | undefined): string {
   return decodeHtmlEntities(snippet ?? '');
 }
+
+/** True when a machine, not a person, sent this mail: an out-of-office or other auto reply, never a list post. */
+export function isAutomaticMail(headers: ReadonlyArray<{ name: string; value: string }>): boolean {
+  return headers.some((h) => {
+    const name = h.name.toLowerCase();
+    if (name === 'x-autoreply' || name === 'x-autorespond') return true;
+    const value = h.value.trim().toLowerCase();
+    return (name === 'auto-submitted' && value !== 'no') || (name === 'precedence' && value === 'auto_reply');
+  });
+}

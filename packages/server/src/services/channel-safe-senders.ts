@@ -11,6 +11,10 @@ import { listGoogleAccounts } from '../google/accounts.js';
 import { listMicrosoftAccounts } from '../microsoft/accounts.js';
 import { isOwnerAddress } from './owner-mailboxes.js';
 import { isOwnerIMessageRecipient } from './safe-senders.js';
+import { getPrimaryAgentId } from '../config/platform.js';
+import { PERSON_INBOUND, ROW_COLS, fencedWords, ownerWords } from '../tracker/owner-words.js';
+import { DISMISSED, ownerConditionCleared, ownerToldOf, tellOwner } from '../healer/owner-notices.js';
+import { renderInstant } from '../memory/message-stamp.js';
 
 export type MailService = 'gmail' | 'outlook';
 
@@ -62,6 +66,40 @@ export function senderWakes(channel: WakeChannel, account: { id: string; kind: '
   if (!a) return false;
   const list = channel === 'sms' ? getTwilioSmsSafeSenders() : channel === 'phone' ? getTwilioVoiceSafeCallers() : getTeamsSafeSenders();
   return isOwnerIMessageRecipient(a) || isOwnerAddress(a) || list.some((s) => addressesMatch(s.address, a));
+}
+
+/** The loop's sameness test: the sender's own words, where digits (a "Meeting 12" / "Meeting 13" pair) never tell two apart. */
+const loopWords = (text: string | null): string | null =>
+  text === null ? null : text.toLowerCase().replace(/\d/g, '').replace(/\s+/g, ' ').trim();
+
+/** Whether this sender is looping (the same words four times with no owner word in between, since his last
+ *  dismissal): their message is held for the agent's next turn, the owner gets one card, and the returned line
+ *  says so. Null lets the message through; the owner is never held. `content` is the row text about to be stored. */
+export function loopHold(address: string, name: string, content: string): string | null {
+  if (isOwnerAddress(address) || isOwnerIMessageRecipient(address)) return null;
+  const key = `loop:${address}`;
+  const dismissed = getDb().prepare('SELECT at_ms FROM healer_state WHERE scope = ? AND key = ?')
+    .get(DISMISSED, key) as { at_ms: number } | undefined;
+  const mine = loopWords(fencedWords(content));
+  let same = 0;
+  const rows = getDb().prepare(
+    `SELECT ${ROW_COLS} FROM messages WHERE ${PERSON_INBOUND} AND agent_id = ? AND created_at >= ? ORDER BY seq DESC LIMIT 200`,
+  ).iterate(getPrimaryAgentId(), dismissed?.at_ms ?? 0) as IterableIterator<Parameters<typeof ownerWords>[0]>;
+  for (const row of rows) {
+    if (ownerWords(row, 0) !== null) break;   // the owner spoke here; only what came after it can be the loop
+    if (!row.sender_id || !addressesMatch(row.sender_id, address)) continue;
+    const words = loopWords(fencedWords(row.content));
+    if (words !== null && words === mine) same++;
+  }
+  const count = same + 1;
+  if (count < 4) {
+    if (ownerToldOf(key)) ownerConditionCleared(key);
+    return null;
+  }
+  if (!ownerToldOf(key)) {
+    tellOwner(key, `${name} has sent your agent the same message ${count} times with no message from you in between, so since ${renderInstant(Date.now())} their messages wait for your agent's next turn and get no automatic answer. This usually means two automatic senders are answering each other. Dismiss this card to let them through, or send your agent any message.`);
+  }
+  return `[Held: ${name} has sent the same message ${count} times with no word from the owner in between, so this message did not wake you and gets no automatic answer. You can still answer it yourself.]`;
 }
 
 export function getTeamsSafeSenders(): SafeSender[] {

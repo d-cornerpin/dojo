@@ -59,10 +59,10 @@ const quotableUnits = (words: string, whole: boolean): string[] => {
 
 export const ROW_COLS = `content, lane, channel, source_agent_id, a2a_thread_id, a2a_intent, a2a_requires_response,
             inbound_meta, origin_intent, sender_id`;
-const PERSON_INBOUND = "role = 'user' AND channel IS NOT NULL AND source_agent_id IS NULL";
+export const PERSON_INBOUND = "role = 'user' AND channel IS NOT NULL AND source_agent_id IS NULL";
 
 /** A contact's own words in a row: the text inside its fences, never the platform's lines around them. */
-const fencedWords = (content: string): string | null =>
+export const fencedWords = (content: string): string | null =>
   fenceRanges(content).map((r) => content.slice(r.bodyStart, r.bodyEnd)).join('\n') || null;
 
 interface SaidOpts { whole?: boolean; sender?: string | null }

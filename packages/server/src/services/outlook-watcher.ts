@@ -4,7 +4,7 @@
 import { msGraphRead } from '../microsoft/client.js';
 import { listMicrosoftAccountViews } from '../microsoft/auth.js';
 import { judgeOutlookOwnerEmail } from './mail-owner-intake.js';
-import { outlookAddressingFacts } from './mail-inbound-facts.js';
+import { isAutomaticMail, outlookAddressingFacts } from './mail-inbound-facts.js';
 import { MailWatcher } from './mail-watcher.js';
 import type { WatcherStatus } from './watcher-status.js';
 
@@ -20,6 +20,7 @@ interface GraphMail {
   conversationId?: string;
   toRecipients?: GraphAddress[];
   ccRecipients?: GraphAddress[];
+  internetMessageHeaders?: Array<{ name: string; value: string }>;
 }
 
 const outlook = new MailWatcher<GraphMail>({
@@ -29,7 +30,7 @@ const outlook = new MailWatcher<GraphMail>({
   views: () => listMicrosoftAccountViews(),
   async list(view, since, next) {
     const filter = `receivedDateTime gt ${since.toISOString()}`;
-    const endpoint = next ?? `me/mailFolders/inbox/messages?$top=${PAGE_SIZE}&$filter=${encodeURIComponent(filter)}&$select=id,from,subject,receivedDateTime,bodyPreview,isRead,conversationId,toRecipients,ccRecipients&$orderby=receivedDateTime asc`;
+    const endpoint = next ?? `me/mailFolders/inbox/messages?$top=${PAGE_SIZE}&$filter=${encodeURIComponent(filter)}&$select=id,from,subject,receivedDateTime,bodyPreview,isRead,conversationId,toRecipients,ccRecipients,internetMessageHeaders&$orderby=receivedDateTime asc`;
     const r = await msGraphRead(endpoint, 'system', 'Outlook Watcher', 'outlook_inbox_poll', { filter, account: view.id }, view.id);
     if (!r.ok) return { ok: false, error: r.error ?? 'Unknown poll error' };
     const data = r.data as { value?: GraphMail[]; '@odata.nextLink'?: string } | null;
@@ -50,6 +51,7 @@ const outlook = new MailWatcher<GraphMail>({
       date,
       snippet: msg.bodyPreview ?? '',
       addressing,
+      automatic: isAutomaticMail(msg.internetMessageHeaders ?? []),
       receivedAt: Date.parse(date),
       owner: () => judgeOutlookOwnerEmail({ kind: view.kind, placement: addressing.placement, fromAddress, messageId: msg.id, accountId: view.id }),
     };
