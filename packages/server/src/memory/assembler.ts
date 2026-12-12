@@ -13,7 +13,7 @@ import {
 } from './row-label.js';
 import { LabelFacts } from './summary-subject.js';
 import { renderSummariesLane, truncateSummariesLane, type SummariesPayload } from './summaries-lane.js';
-import { freshTailHorizon, groupsToDropForBudget, maxTrimUnits, tailTrimBlockGroups } from './tail-horizon.js';
+import { freshTailHorizon, groupTail, groupsToDropForBudget, maxTrimUnits, tailTrimBlockGroups } from './tail-horizon.js';
 import {
   estimateTokens, contextWindowPolicy, assertSystemPromptFits, SystemPromptTooLargeError,
   SUMMARY_SHARE, storedRowCost,
@@ -1418,43 +1418,6 @@ function pruneOldImageBlocksInPlace(
   if (prunedCount > 0) {
     logger.debug('Pruned old image/document blocks from context', { prunedCount, imagesKept });
   }
-}
-
-/** The trim's atoms: a standalone message, or an [assistant(tool_use), tool(tool_result)] pair. A row
- *  that renders nothing (`role='system'`) rides with the group before it, so it never takes the
- *  newest-group safety. */
-export function groupTail(messages: Message[]): Array<{ messages: Message[]; tokens: number }> {
-  const groups: Array<{ messages: Message[]; tokens: number }> = [];
-  let i = 0;
-  while (i < messages.length) {
-    const msg = messages[i];
-    const tokens = storedRowCost(msg);
-    if (msg.role === 'system' && groups.length > 0) {
-      groups[groups.length - 1].messages.push(msg);
-      groups[groups.length - 1].tokens += tokens;
-      i++;
-      continue;
-    }
-
-    let hasToolUse = false;
-    try {
-      const parsed = JSON.parse(msg.content);
-      if (Array.isArray(parsed)) {
-        hasToolUse = parsed.some((b: { type?: string }) => b.type === 'tool_use');
-      }
-    } catch {}
-
-    if (hasToolUse && msg.role === 'assistant' && i + 1 < messages.length && messages[i + 1].role === 'tool') {
-      const nextMsg = messages[i + 1];
-      const nextTokens = storedRowCost(nextMsg);
-      groups.push({ messages: [msg, nextMsg], tokens: tokens + nextTokens });
-      i += 2;
-    } else {
-      groups.push({ messages: [msg], tokens });
-      i++;
-    }
-  }
-  return groups;
 }
 
 function budgetFreshTail(

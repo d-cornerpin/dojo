@@ -229,7 +229,10 @@ async function replaceUnderLock(agentId: string, opts: { abortSignal?: AbortSign
       const summary = await generateSummary({ content, depth: 0, targetTokens: summaryTargetTokens(content, modelCharsPerToken(writer)), agentId, modelId: writer, abortSignal: opts.abortSignal });
       if (!summary.ok) {
         if (summary.stopped) { stopped = true; break; }
-        if (summary.tooBig) { if (!summary.noRoom && !summary.forNow) markWaiting(agentId, writer, spanKeyOf(source), 'cannot-hold'); continue; }
+        // A span the writer will not take (too big, or an answer that wrote nothing) is marked against this span
+        // only; an empty answer says nothing about the writer itself.
+        if ((summary.tooBig && !summary.noRoom && !summary.forNow) || summary.emptyAnswer) { markWaiting(agentId, writer, spanKeyOf(source), 'cannot-hold'); continue; }
+        if (summary.tooBig) continue;   // 'no room' and 'for now' wait on the moment, not on these rows
         if (abortBlamesWriter(opts.abortSignal)) failedWriter = writer;
         continue;
       }

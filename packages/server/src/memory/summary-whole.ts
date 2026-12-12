@@ -45,7 +45,7 @@ async function finished(a: WholeArgs, extra: string, inputTokens: number): Promi
       return { refused: { ok: false, reason: 'the summary was cut off by the output limit before it finished', tooBig: true } };
     }
   }
-  if (!answer.content || answer.content.trim().length === 0) return { refused: { ok: false, reason: 'summarizer returned empty text' } };
+  if (!answer.content || answer.content.trim().length === 0) return { refused: { ok: false, reason: 'summarizer returned empty text', emptyAnswer: true } };
   return { text: answer.content };
 }
 

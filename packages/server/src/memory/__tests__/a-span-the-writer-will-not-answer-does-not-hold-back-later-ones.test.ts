@@ -24,12 +24,16 @@ vi.mock('../../vault/archive.js', () => ({
   getArchiveHighWaterMark: vi.fn(() => null),
 }));
 vi.mock('../../services/imessage-bridge.js', () => ({ sendAlert: vi.fn(), getIMBridgeStatus: vi.fn(), sendIMessage: vi.fn(), startIMBridge: vi.fn() }));
-const writer = vi.hoisted(() => ({ emptyFor: 'all' as 'all' | 'first', inputs: [] as string[] }));
+vi.mock('../../agent/local-model-fit.js', async (orig) => ({ ...(await orig<object>()), freeWriterWindowTokens: async () => Number.MAX_SAFE_INTEGER }));
+const writer = vi.hoisted(() => ({ emptyFor: 'all' as 'all' | 'first' | 'first-from-own', inputs: [] as string[] }));
 vi.mock('../../agent/model.js', () => ({
-  callModel: async (p: { purpose?: string; messages: Array<{ content: string }> }) => {
+  callModel: async (p: { purpose?: string; modelId?: string; messages: Array<{ content: string }> }) => {
     const content = p.messages[0].content;
     if (p.purpose === 'memory_summarize') writer.inputs.push(content);
-    const empty = writer.emptyFor === 'all' || (writer.emptyFor === 'first' && content.includes('SPAN-A'));
+    // `first-from-own`: only the agent's own model answers the first span empty; the next writer answers it normally.
+    const empty = writer.emptyFor === 'all'
+      || (writer.emptyFor === 'first' && content.includes('SPAN-A'))
+      || (writer.emptyFor === 'first-from-own' && p.modelId === MODEL && content.includes('SPAN-A'));
     return empty
       ? { content: '', toolCalls: [], usage: {} }
       : { content: 'Short summary.', toolCalls: [], usage: {} };
@@ -40,15 +44,18 @@ vi.mock('../../agent/model.js', () => ({
 
 import { runMigrations } from '../../db/migrations.js';
 import { checkAndCompact } from '../compaction.js';
+import { generateSummary } from '../summarize.js';
 import { insertMessage } from '../message-store.js';
-import { __resetSummaryWriterHealthForTests } from '../writer.js';
+import { __resetSummaryWriterHealthForTests, waiting } from '../writer.js';
 import { __resetBrakesForTests } from '../compaction-brakes.js';
 import { __resetCompactionFailuresForTests } from '../compaction-defect.js';
 import { __resetBreakersForTests } from '../../providers/billing-breaker.js';
 import { __resetEstimateCacheForTests } from '../assembled-estimate-cache.js';
+import { STANDARD_WRITER_MODEL } from '../../services/local-standard.js';
 
 const AGENT = 'agent-empty-span';
 const MODEL = 'model-own';
+const CHEAP = 'model-cheap';
 const WINDOW = 8_000;
 const db = (): Database.Database => mockDb.current!;
 
@@ -84,6 +91,13 @@ function seed(): void {
   db().prepare('UPDATE messages SET token_count = 1000 WHERE agent_id = ?').run(AGENT);
 }
 
+/** How many rows carrying `marker` a real summary covers; placeholder notes say nothing was summarised. */
+function coveredRows(marker: string): number {
+  return (db().prepare(`SELECT COUNT(*) AS n FROM summary_messages sm
+    JOIN messages m ON m.id = sm.message_id JOIN summaries s ON s.id = sm.summary_id
+    WHERE m.agent_id = ? AND m.content LIKE ? AND s.kind != 'uncondensed'`).get(AGENT, `%${marker}%`) as { n: number }).n;
+}
+
 describe('a writer that answers empty on every span is never dialled twice for one span and the pass ends', () => {
   it('one forced pass: no input text is sent twice, at least one summary call is made, and the call returns', async () => {
     await checkAndCompact(AGENT, MODEL, WINDOW, { force: true });   // the await returning is the read that the pass ended
@@ -91,4 +105,43 @@ describe('a writer that answers empty on every span is never dialled twice for o
     expect(Math.max(0, ...counts), 'no input text was sent more than once').toBeLessThanOrEqual(1);
     expect(writer.inputs.length, 'the pass dialled the writer at least once').toBeGreaterThan(0);
   });
+
+  it('a writer that answers empty on every span dials each span at most once per writer, and the next pass dials none of them', async () => {
+    await checkAndCompact(AGENT, MODEL, WINDOW, { force: true });
+    const first = [...writer.inputs];
+    expect(first.length, 'the pass dialled at least one span').toBeGreaterThan(0);
+    expect(Math.max(0, ...first.map((input) => first.filter((other) => other === input).length)), 'each span text was sent at most once').toBeLessThanOrEqual(1);
+    writer.inputs = [];
+    __resetBrakesForTests();   // the next pass is the next forced pass, not one held behind this pass's brake
+    await checkAndCompact(AGENT, MODEL, WINDOW, { force: true });
+    expect(writer.inputs, 'the next pass dials no span again').toEqual([]);
+  });
+});
+
+describe('one span the writer answers empty does not hold back the later spans', () => {
+  it('one empty span, later spans summarised', async () => {
+    writer.emptyFor = 'first';
+    await checkAndCompact(AGENT, MODEL, WINDOW, { force: true });
+    __resetBrakesForTests();
+    await checkAndCompact(AGENT, MODEL, WINDOW, { force: true });
+    expect(coveredRows('SPAN-B'), 'the span after the empty one has a summary').toBeGreaterThan(0);
+    expect(coveredRows('SPAN-C'), 'and so does the span after that').toBeGreaterThan(0);
+    expect(waiting('*', MODEL), 'an empty answer says nothing about the writer').toBeNull();
+  });
+
+  it('the next writer takes an empty-answered span at once', async () => {
+    db().prepare("INSERT INTO providers (id, name, type, auth_type, base_url) VALUES ('p-cheap', 'Cheap', 'ollama', 'none', 'http://127.0.0.1:11435')").run();
+    db().prepare(`INSERT INTO models (id, provider_id, api_model_id, name, context_window, max_output_tokens, capabilities, is_enabled, input_cost_per_m, output_cost_per_m)
+      VALUES (?, 'p-cheap', ?, 'Cheap', 32000, 4096, '["text","tools"]', 1, 0.1, 0.4)`).run(CHEAP, STANDARD_WRITER_MODEL.tag);
+    writer.emptyFor = 'first-from-own';
+    await checkAndCompact(AGENT, MODEL, WINDOW, { force: true });
+    expect(coveredRows('SPAN-A'), 'the span the own writer answered empty has a summary').toBeGreaterThan(0);
+    expect(waiting('*', MODEL), 'an empty answer is about the span, not the writer').toBeNull();
+  });
+});
+
+it('an empty answer is a refusal marked as an empty answer', async () => {
+  const r = await generateSummary({ content: 'The owner asked about the garden fence; the agent priced the wood at 40 dollars a panel.', depth: 0, targetTokens: 200, agentId: AGENT, modelId: MODEL });
+  expect(r.ok).toBe(false);
+  if (!r.ok) expect(r.emptyAnswer, 'the refusal says the answer was empty').toBe(true);
 });

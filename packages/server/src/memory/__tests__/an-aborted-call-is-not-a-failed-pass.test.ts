@@ -178,8 +178,8 @@ describe('t168 (i) an aborted summariser call leaves no brake, and the next forc
 // A real refusal is logged once with its numbers; with no other writer of the agent's order able to run, the span
 // WAITS (no brake) and nothing is dialled until one can.
 describe('t168 (iv) a real writer refusal is logged once; with no writer left, the span waits unbraked', () => {
-  it('an empty answer from a call nobody cancelled logs one defect line; no brake, and the next forced pass dials nothing', async () => {
-    script = () => ({ content: '' });   // the model answered with nothing usable; no abort anywhere
+  it('a failed call nobody cancelled logs one defect line; no brake, and the next forced pass dials nothing', async () => {
+    script = () => { throw new Error('OpenAI call failed: 503 Service Unavailable'); };   // the model call failed; no abort anywhere
 
     await checkAndCompact(AGENT, MODEL, WINDOW, { force: true, abortSignal: new AbortController().signal });
 
@@ -198,7 +198,7 @@ describe('t168 (iv) a real writer refusal is logged once; with no writer left, t
   });
 
   it('a pass with no signal at all (a manual or routine caller): the same, logged, not braked', async () => {
-    script = () => ({ content: '' });
+    script = () => { throw new Error('OpenAI call failed: 503 Service Unavailable'); };
     await checkAndCompact(AGENT, MODEL, WINDOW, { force: true });
     expect(compactionIsBraked(AGENT, true)).toBe(false);
     expect(compactionFailureReason(AGENT)).toBe('no_yield');

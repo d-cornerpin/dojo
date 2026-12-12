@@ -7,13 +7,14 @@ export { forcedCompactionOptions } from './compaction-brakes.js';   // the emerg
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
 import { getUnsummarisedRows } from './store.js';
-import { rowsLeavingView, rowsStrandedBelowBoundary, type LeavingView } from './tail-horizon.js';
+import { groupTail, rowsLeavingView, rowsStrandedBelowBoundary, type LeavingView } from './tail-horizon.js';
 import { estimateTokens, getFreshTailCount, SystemPromptTooLargeError } from './budget.js';
 import type { PromptTurnContext } from '../prompt/assembler.js';
 import { insertMessageIfAbsent, retireReplayedReasoningBeforeTurn } from './message-store.js';
 // The assembler declares and renders the stub distance, this module decides when it applies: one literal.
-import { V2_STUB_AFTER_TURNS, groupTail, type ContextView } from './assembler.js';
-import { summaryWriterCandidates, eligibleSummaryWriters, ownModel, pickWriter, summaryRoom, writerPassedOver, spanWaitsForAWriter, summaryCallStarts } from './writer.js';
+import { V2_STUB_AFTER_TURNS, type ContextView } from './assembler.js';
+import { summaryWriterCandidates, eligibleSummaryWriters, ownModel, pickWriter, summaryRoom, writerPassedOver, spanWaitsForAWriter, summaryCallStarts,
+  markWaiting, waiting, spanKeyOf } from './writer.js';
 import { ownerProgressFrame } from '../healer/owner-notices.js';
 import { supersedeUncondensedPlaceholders } from './uncondensed-head.js';
 import { createLeafSummary } from './dag.js';
@@ -444,21 +445,22 @@ async function foldOldestProtectedGroup(agentId: string, protectedFromSeq: numbe
   return result;
 }
 
-/** What a leaf pass left behind: a row more than its writer holds, and where the covering of stranded rows starts. */
-interface LeftBehind { tooBig: boolean; fromSeq?: number }
+/** What a leaf pass left behind: a span this writer would not take (more than it holds, or answered empty), and
+ *  where the covering of stranded rows starts. */
+interface LeftBehind { notTaken: boolean; fromSeq?: number }
 
 /** Run `pass` with `first`, then with each next eligible writer while the last one failed or left a row it could not
  *  hold; after the last, the rows no writer took are covered by placeholder notes. A Stop hands nothing on. */
 async function eachWriter(agentId: string, first: string, pass: (writer: string, left: LeftBehind) => Promise<number>, abortSignal?: AbortSignal): Promise<{ leafCreated: number; writer: string }> {
   const tried = new Set<string>();
-  const left: LeftBehind = { tooBig: false };
+  const left: LeftBehind = { notTaken: false };
   let writer = first;
   let leafCreated = 0;
   for (;;) {
     tried.add(writer);
-    left.tooBig = false;
+    left.notTaken = false;
     leafCreated += await pass(writer, left);
-    const next = abortSignal?.aborted || isStopFenced(agentId) || !(left.tooBig || writerPassedOver(writer, agentId)) ? undefined
+    const next = abortSignal?.aborted || isStopFenced(agentId) || !(left.notTaken || writerPassedOver(writer, agentId)) ? undefined
       : eligibleSummaryWriters(ownModel(agentId), agentId).find((w) => !tried.has(w));
     if (!next) { await coverRowsStrandedBelowBoundary(agentId, left.fromSeq ?? 0); return { leafCreated, writer }; }
     logger.info('The summary writer failed or could not hold a row; the next eligible writer takes the span at once', { from: writer, next }, agentId);
@@ -621,6 +623,7 @@ export async function runLeafCompaction(
   while (chunks.length > 0) {
     const chunk = chunks.shift()!;
     if (chunk.length === 0) continue;
+    if (waiting(agentId, modelId, spanKeyOf(chunk)) === 'cannot-hold') continue;   // this writer wrote nothing for these rows
     if (summaryWriterUnavailable(agentId, modelId)) break;   // do not build what cannot be sent
     if (writerWasAnswering && writerPassedOver(modelId, agentId)) break;   // it failed on the chunk before
 
@@ -673,8 +676,13 @@ export async function runLeafCompaction(
       if (!summary.ok) {
         if (summary.tooBig) {   // not dialled, more than it can hold: halved; a single row is left for a writer that can
           if (chunk.length > 1 && !summary.noRoom) chunks.unshift(chunk.slice(0, Math.ceil(chunk.length / 2)), chunk.slice(Math.ceil(chunk.length / 2)));
-          else if (opts?.left) opts.left.tooBig = true;
+          else if (opts?.left) opts.left.notTaken = true;
           if (summary.noRoom) break;   // this writer cannot run now; nothing is halved, the rest waits
+          continue;
+        }
+        if (summary.emptyAnswer) {   // this writer wrote nothing for this span: it is not asked for these rows again
+          markWaiting(agentId, modelId, spanKeyOf(chunk), 'cannot-hold');
+          if (opts?.left) opts.left.notTaken = true;
           continue;
         }
         logger.warn('SUMMARY_REFUSED leaf chunk left uncompacted', {
@@ -760,7 +768,8 @@ function chunkByTokens(messages: Message[], targetTokens: number): Message[][] {
   for (const msg of messages) {
     const msgTokens = msg.tokenCount ?? estimateTokens(msg.content);
 
-    if (currentTokens + msgTokens > targetTokens && currentChunk.length > 0) {
+    // A tool answer stays with the chunk holding its call, whatever that makes the chunk.
+    if (currentTokens + msgTokens > targetTokens && currentChunk.length > 0 && msg.role !== 'tool') {
       chunks.push(currentChunk);
       currentChunk = [];
       currentTokens = 0;

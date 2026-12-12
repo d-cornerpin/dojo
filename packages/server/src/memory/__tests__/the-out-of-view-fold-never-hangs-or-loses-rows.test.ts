@@ -7,9 +7,9 @@
 //
 //   · the door is bounded by the turn's patience (round 5: the dialed model's own declared
 //     first-chunk patience — no clock or chunk cap of the door's own) and honours Stop;
-//   · a writer that times out (its own transport's patience ran out), answers empty, or answers
-//     402 is passed over for the next eligible one, and no turn waits on it again until it has
-//     answered (the background keeps trying it);
+//   · a writer that times out (its own transport's patience ran out) or answers 402 is passed over for the
+//     next eligible one, and no turn waits on it again until it has answered (the background keeps trying it);
+//   · a span the writer answers empty goes to the next writer, and the writer itself is not passed over;
 //   · if every writer fails, each out-of-view row is still REPRESENTED: a deterministic,
 //     labelled placeholder note (no model, no outside text verbatim) covers exactly those rows,
 //     and a real summary replaces it once a writer answers;
@@ -58,12 +58,15 @@ const writers = vi.hoisted(() => ({
   /** Round 5: a 'hang' writer is ended the way its transport ends it — after its own provider's
    *  patience — not by any clock of the fold's. Short here so the clauses run quickly. */
   transportMs: 300,
+  /** Every writer answers 'empty' for a call whose input carries this text (a span's own row marker). */
+  emptyFor: '',
 }));
 vi.mock('../../agent/model.js', async () => {
   return {
-    callModel: async (p: { modelId: string; abortSignal?: AbortSignal }) => {
+    callModel: async (p: { modelId: string; abortSignal?: AbortSignal; messages?: Array<{ content: string }> }) => {
       writers.calls.push(p.modelId);
-      const mode = writers.mode[p.modelId] ?? 'ok';
+      const mode = (writers.emptyFor !== '' && (p.messages?.[0]?.content ?? '').includes(writers.emptyFor))
+        ? 'empty' : writers.mode[p.modelId] ?? 'ok';
       if (mode === 'hang') {
         return new Promise((_resolve, reject) => {
           const fail = () => { clearTimeout(watchdog); reject(new Error('The operation was aborted.')); };
@@ -208,6 +211,7 @@ const failingCards = (): number => owner.cards.filter((c) => c.code === 'COMPACT
 beforeEach(() => {
   turnNo = 0;
   writers.mode = {};
+  writers.emptyFor = '';
   writers.calls = [];
   writers.windowNow = 32_000;
   writers.written = 0;
@@ -243,20 +247,25 @@ describe('t140 round 3 — a failing writer is passed over for the next one, wit
       expect(writers.calls, 'the next eligible writer was tried').toContain(CHEAP);
       expect(placeholders(), 'a real summary, not a placeholder').toEqual([]);
       expect(failingCards()).toBe(0);
-      // …and a writer that FAILED (its own transport gave up, it answered empty, or 402) is not dialled
+      // …and a writer that FAILED (its own transport gave up, or 402) is not dialled
       // again — by a turn, or (round 6, R-V333-15) by the background — until something changes: a
       // person's new turn earns it another try. No clock decides it.
-      expect(coldImport2.pickWriter(AGENT, OWN), 'a turn does not wait on it again').not.toBe(OWN);
-      expect(coldImport2.pickWriter(AGENT, OWN), 'nor does the background').not.toBe(OWN);
-      clearOn({ kind: 'person-spoke', agentId: AGENT });
-      expect(coldImport2.pickWriter(AGENT, OWN), 'a person spoke: it is tried again').toBe(OWN);
+      if (mode !== 'empty') {
+        expect(coldImport2.pickWriter(AGENT, OWN), 'a turn does not wait on it again').not.toBe(OWN);
+        expect(coldImport2.pickWriter(AGENT, OWN), 'nor does the background').not.toBe(OWN);
+        clearOn({ kind: 'person-spoke', agentId: AGENT });
+        expect(coldImport2.pickWriter(AGENT, OWN), 'a person spoke: it is tried again').toBe(OWN);
+      } else {
+        expect(coldImport2.pickWriter(AGENT, OWN), 'an empty answer is about the span: the writer is not passed over').toBe(OWN);
+        expect(coldImport2.waiting('*', OWN)).toBeNull();
+      }
     }, 5_000);
   }
 });
 
 describe('t140 round 3 — every writer down: the rows are still represented, and the owner is told once', () => {
   it('placeholders cover exactly the cut rows, carry no outside text, and ONE card is raised across three failing turns', async () => {
-    writers.mode = { [OWN]: 'hang', [CHEAP]: 'empty', [NEXT]: 'hang' };
+    writers.mode = { [OWN]: 'hang', [CHEAP]: '402', [NEXT]: 'hang' };
     seedACut();
     for (let extra = 0; extra < 3; extra++) {
       const started = Date.now();
@@ -282,7 +291,7 @@ describe('t140 round 3 — every writer down: the rows are still represented, an
 
 describe('t140 round 3 — recovery: a real summary replaces the placeholder, and the brake does not stop it', () => {
   it('after every writer failed, a writer answers: the placeholders are replaced by real summaries, even with the 15-minute brake armed', async () => {
-    writers.mode = { [OWN]: 'empty', [CHEAP]: 'empty', [NEXT]: 'empty' };
+    writers.mode = { [OWN]: '402', [CHEAP]: '402', [NEXT]: '402' };
     seedACut();
     await door();
     expect(placeholders().length).toBeGreaterThan(0);
@@ -450,7 +459,7 @@ describe('t140 round 4 — F3: the six behaviours the round-3 witnesses missed',
   }, 5_000);
 
   it('R7 Stop after a writer already failed: no card', async () => {
-    writers.mode = { [OWN]: 'empty', [CHEAP]: 'hang', [NEXT]: 'hang' };
+    writers.mode = { [OWN]: '402', [CHEAP]: 'hang', [NEXT]: 'hang' };
     seedACut();
     const stop = new AbortController();
     setTimeout(() => stop.abort(), 80);
@@ -475,7 +484,7 @@ describe('t140 round 4 — F3: the six behaviours the round-3 witnesses missed',
   }, 20_000);
 
   it('R9 a placeholder whose rows a real summary already covers is dropped, not re-summarised', async () => {
-    writers.mode = { [OWN]: 'empty', [CHEAP]: 'empty', [NEXT]: 'empty' };
+    writers.mode = { [OWN]: '402', [CHEAP]: '402', [NEXT]: '402' };
     seedACut();
     await door();
     const ph = placeholders();
@@ -515,7 +524,7 @@ describe('t140 round 4 (re-aimed round 5) — F4: running past the turn\'s patie
 
 describe('t140 round 4 — card noise: one card per incident', () => {
   it('a flaky writer that fails, recovers and fails again within the hour raises ONE card', async () => {
-    writers.mode = { [OWN]: 'empty', [CHEAP]: 'empty', [NEXT]: 'empty' };
+    writers.mode = { [OWN]: '402', [CHEAP]: '402', [NEXT]: '402' };
     seedACut();
     await door();
     expect(failingCards()).toBe(1);
@@ -523,7 +532,7 @@ describe('t140 round 4 — card noise: one card per incident', () => {
     __resetSummaryWriterHealthForTests(); mockDb.current!.prepare("DELETE FROM healer_state WHERE scope LIKE 'writer_wait.%'").run();
     await replaceUncondensedPlaceholders(AGENT);   // a real recovery: no placeholder left
     expect(placeholders()).toEqual([]);
-    writers.mode = { [OWN]: 'empty', [CHEAP]: 'empty', [NEXT]: 'empty' };
+    writers.mode = { [OWN]: '402', [CHEAP]: '402', [NEXT]: '402' };
     for (let t = 0; t < 14; t++) appendTurn(false);
     appendTurn(true);
     await door();
@@ -596,4 +605,43 @@ describe('t140 round 4 — a note is identified structurally, never by its headi
     expect(writers.calls, 'nothing to replace').toEqual([]);
     expect((db().prepare('SELECT COUNT(*) AS n FROM summary_messages WHERE summary_id = ?').get(real.id) as { n: number }).n).toBe(rows.length);
   }, 5_000);
+});
+
+// One span the writers answer empty says nothing about the writers and nothing about the notes after it:
+// the queue passes it over (it is marked "cannot hold" for each writer) and keeps going.
+describe('an empty answer about one span does not stop the background fold', () => {
+  it('a placeholder the writers answer empty does not stop the placeholders after it', async () => {
+    writers.mode = { [OWN]: '402', [CHEAP]: '402', [NEXT]: '402' };
+    seedACut();
+    await door();
+    for (let t = 0; t < 14; t++) appendTurn(false);
+    appendTurn(true);
+    await door();
+    // Two stand-in notes, oldest first: the order the replacement pass takes them.
+    const notes = db().prepare(
+      "SELECT id FROM summaries WHERE agent_id = ? AND kind = 'uncondensed' ORDER BY earliest_at ASC, id ASC",
+    ).all(AGENT) as Array<{ id: string }>;
+    expect(notes.length, 'two out-of-view cuts left two notes').toBeGreaterThan(1);
+    const firstSpan = db().prepare(
+      'SELECT m.id, m.content FROM summary_messages sm JOIN messages m ON m.id = sm.message_id WHERE sm.summary_id = ? ORDER BY m.seq',
+    ).all(notes[0].id) as Array<{ id: string; content: string }>;
+    const marker = /\[(u|a)\d+\]/.exec(firstSpan[0].content)?.[0] ?? '';
+    expect(marker, 'the oldest row of the first note carries its marker').not.toBe('');
+    // The writers answer again, but every one goes silent (answers empty) for a span holding that row.
+    writers.mode = {};
+    writers.emptyFor = marker;
+    clearOn({ kind: 'person-spoke', agentId: AGENT });
+    await replaceUncondensedPlaceholders(AGENT);
+    const second = db().prepare('SELECT kind, content FROM summaries WHERE id = ?').get(notes[1].id) as { kind: string; content: string };
+    expect(second.kind, 'the note after the emptied one is still a note').not.toBe('uncondensed');
+    expect(second.content, 'the note after the emptied one got no real summary').toContain('Summary number');
+    expect(placeholders(), 'the emptied note and the note after it are both gone').toEqual([]);
+    for (const row of firstSpan) {
+      const cover = db().prepare(
+        "SELECT COUNT(*) AS n FROM summary_messages sm JOIN summaries s ON s.id = sm.summary_id WHERE sm.message_id = ? AND s.kind != 'uncondensed'",
+      ).get(row.id) as { n: number };
+      expect(cover.n, 'a row of the emptied note lost its note without gaining a summary').toBeGreaterThan(0);
+    }
+    expect(coverCounts(), 'one note per row throughout').toEqual([]);
+  }, 10_000);
 });

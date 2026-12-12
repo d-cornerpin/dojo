@@ -162,7 +162,7 @@ ABSOLUTE RULES:
  */
 export type SummaryResult =
   | { ok: true; text: string; tokenCount: number }
-  | { ok: false; reason: string; stopped?: true; tooBig?: true; noRoom?: true; forNow?: true };   // see writer.ts
+  | { ok: false; reason: string; stopped?: true; tooBig?: true; emptyAnswer?: true; noRoom?: true; forNow?: true };   // see writer.ts
 
 /**
  * An empty or aborted body is a refusal, not a summary: this path reclaims rows, so an empty string kept as a

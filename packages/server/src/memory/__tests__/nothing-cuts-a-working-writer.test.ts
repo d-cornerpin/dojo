@@ -310,7 +310,7 @@ describe('t140 round 5 — a writer that failed is used again the moment it answ
     // A Settings writer narrows the list to it and the agent's own provider (R-V333-12): here, one writer.
     db().prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('compaction_model_id', ?)").run(OWN);
     db().prepare('UPDATE models SET is_enabled = 0 WHERE id = ?').run(CHEAP);   // t268 round 5: no small writer either: one writer
-    writers.mode = { [OWN]: 'empty' };
+    writers.mode = { [OWN]: '402' };
     seedACut();
     await door();
     expect(placeholders(), 'precondition: placeholder notes').toBeGreaterThan(0);

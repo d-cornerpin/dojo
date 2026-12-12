@@ -5,7 +5,9 @@
 
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
-import { CHARS_PER_TOKEN, type ContextWindowPolicy } from './budget.js';
+import { CHARS_PER_TOKEN, storedRowCost, type ContextWindowPolicy } from './budget.js';
+import { getMessagesByIds } from './store.js';
+import type { Message } from '@dojo/shared';
 
 const logger = createLogger('memory-tail-horizon');
 
@@ -77,6 +79,35 @@ function rowAfterSkip(agentId: string, anchor: number, skip: number): { seq: num
   `).get({ agentId, anchor, skip }) as { seq: number; role: string } | undefined) ?? null;
 }
 
+/** The most rows the front reads to find its group, so the read stays bounded on every assembly. */
+const FRONT_WINDOW_ROWS = 200;
+
+/** Ids from the nearest `assistant` row at or before the candidate through the next `assistant` or `tool`
+ *  row after it (the candidate itself when there is none); null when the span holds no `assistant` row there. */
+function frontWindowIds(agentId: string, anchor: number, candidateSeq: number): string[] | null {
+  const rows = getDb().prepare(`
+    WITH lo AS (SELECT MAX(m.seq) AS seq
+                  FROM messages m LEFT JOIN agents a ON a.id = m.agent_id
+                 WHERE m.agent_id = @agentId AND m.seq > @anchor AND m.seq <= @candidateSeq AND m.role = 'assistant'
+                   AND (a.session_started_at IS NULL OR m.created_at >= unixepoch(a.session_started_at) * 1000)),
+         hi AS (SELECT COALESCE(MIN(m.seq), @candidateSeq) AS seq
+                  FROM messages m LEFT JOIN agents a ON a.id = m.agent_id
+                 WHERE m.agent_id = @agentId AND m.seq > @candidateSeq AND m.role IN ('assistant', 'tool')
+                   AND (a.session_started_at IS NULL OR m.created_at >= unixepoch(a.session_started_at) * 1000))
+    SELECT m.id AS id
+      FROM messages m
+      LEFT JOIN agents a ON a.id = m.agent_id
+      CROSS JOIN lo CROSS JOIN hi
+     WHERE m.agent_id = @agentId
+       AND m.seq > @anchor
+       AND (a.session_started_at IS NULL OR m.created_at >= unixepoch(a.session_started_at) * 1000)
+       AND m.seq >= lo.seq AND m.seq <= hi.seq
+     ORDER BY m.seq ASC
+     LIMIT @limit
+  `).all({ agentId, anchor, candidateSeq, limit: FRONT_WINDOW_ROWS }) as Array<{ id: string }>;
+  return rows.length > 0 ? rows.map((r) => r.id) : null;
+}
+
 /** Where the live conversation starts this turn, from the boundary and window policy only; a failure
  *  returns the floor answer (the row cap, no front filter). */
 export function freshTailHorizon(agentId: string, policy: ContextWindowPolicy, coverTokens?: number): TailHorizon {
@@ -113,8 +144,9 @@ export function freshTailHorizon(agentId: string, policy: ContextWindowPolicy, c
   };
   if (coverTokens === undefined || boundary.rows_since <= cap) return grow;
 
-  // The read is bounded by tokens: walk newest-first until the rows cover the budget; older rows are unread.
-  // The unread count rounds DOWN to whole trim blocks so the front moves once per block, not per row.
+  // The read is bounded by tokens: walk newest-first until the rows cover the budget; older rows are unread,
+  // rounded DOWN to whole trim blocks. The front rides the `groupTail` group edge that holds it, so a call,
+  // a message stored while it ran and its answer are read together.
   let read = boundary.rows_since;
   try {
     read = newestRowsCovering(agentId, boundary.anchor, coverTokens) ?? read;
@@ -126,20 +158,32 @@ export function freshTailHorizon(agentId: string, policy: ContextWindowPolicy, c
   const block = Math.max(1, tailTrimBlockGroups(cap));
   let unread = Math.floor((boundary.rows_since - read) / block) * block;
   let keepFromSeq = 0;
-  // The front must not land on a tool result: back up to the row that made the call.
-  while (unread > 0) {
+  if (unread > 0) {
     try {
       const at = rowAfterSkip(agentId, boundary.anchor, unread);
-      if (!at) { unread = 0; break; }
-      if (at.role !== 'tool') { keepFromSeq = at.seq; break; }
+      const ids = at ? frontWindowIds(agentId, boundary.anchor, at.seq) : null;
+      if (at && ids === null && at.role !== 'tool') {
+        keepFromSeq = at.seq;
+      } else if (at && ids) {
+        const rows = getMessagesByIds(ids);
+        const idx = rows.findIndex((r) => (r.rowid ?? 0) === at.seq);
+        // The group is known only once the row that ends it (the next `assistant` or `tool`) is inside the read.
+        const reached = rows.length < FRONT_WINDOW_ROWS
+          || rows.some((r, i) => i > idx && (r.role === 'assistant' || r.role === 'tool'));
+        const group = idx >= 0 && reached
+          ? groupTail(rows).find((g) => g.messages.some((m) => (m.rowid ?? 0) === at.seq))
+          : undefined;
+        if (group) {
+          keepFromSeq = group.messages[0].rowid ?? 0;
+          unread -= idx - rows.findIndex((r) => r.id === group.messages[0].id);
+        }
+      }
     } catch (err) {
       logger.warn('fresh-tail horizon: the front read failed, reading the whole span', {
         error: err instanceof Error ? err.message : String(err),
       }, agentId);
       unread = 0;
-      break;
     }
-    unread--;
   }
   if (unread <= 0 || keepFromSeq <= 0) return grow;
   logger.info('fresh-tail horizon: the newest rows already cover the budget; older rows past the boundary are not read', {
@@ -181,6 +225,47 @@ export function groupsToDropForBudget(
   let drop = maxDrop;
   while (drop < n - 1 && suffix[drop] > availableTokens) drop++;
   return drop;
+}
+
+/** The trim's atoms: a standalone message, or a call with every row up to and including its answer row
+ *  (a person's message stored while the tool ran rides inside it). A row that renders nothing
+ *  (`role='system'`) rides with the group before it, so it never takes the newest-group safety. */
+export function groupTail(messages: Message[]): Array<{ messages: Message[]; tokens: number }> {
+  const groups: Array<{ messages: Message[]; tokens: number }> = [];
+  let i = 0;
+  while (i < messages.length) {
+    const msg = messages[i];
+    const tokens = storedRowCost(msg);
+    if (msg.role === 'system' && groups.length > 0) {
+      groups[groups.length - 1].messages.push(msg);
+      groups[groups.length - 1].tokens += tokens;
+      i++;
+      continue;
+    }
+
+    let hasToolUse = false;
+    try {
+      const parsed = JSON.parse(msg.content);
+      if (Array.isArray(parsed)) {
+        hasToolUse = parsed.some((b: { type?: string }) => b.type === 'tool_use');
+      }
+    } catch {}
+
+    if (hasToolUse && msg.role === 'assistant') {
+      // A person's message or a `system` row stored while the tool ran sits between the call and its answer.
+      let j = i + 1;
+      while (j < messages.length && messages[j].role !== 'tool' && messages[j].role !== 'assistant') j++;
+      if (j < messages.length && messages[j].role === 'tool') {
+        const group = messages.slice(i, j + 1);
+        groups.push({ messages: group, tokens: group.reduce((t, m) => t + storedRowCost(m), 0) });
+        i = j + 1;
+        continue;
+      }
+    }
+    groups.push({ messages: [msg], tokens });
+    i++;
+  }
+  return groups;
 }
 
 // Which rows are about to leave the live view (the condense trigger's one question): 'full' (the gauge found
