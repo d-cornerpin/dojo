@@ -12,7 +12,7 @@ vi.mock('../../../config/platform.js', async (orig) => ({ ...(await orig<Record<
 vi.mock('../../access/engine-route.js', () => ({ engineMayRouteTo: () => true, engineRouteRefusalReason: () => 'no grant' }));
 vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
 const tunnel = vi.hoisted(() => ({ url: null as string | null }));
-vi.mock('../../../services/tunnel.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), getTunnelStatus: () => (tunnel.url ? { status: 'active', url: tunnel.url } : { status: 'stopped', url: null }) }));
+vi.mock('../../../services/tunnel.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), getTunnelStatus: () => (tunnel.url ? { status: 'active', url: tunnel.url } : { status: 'stopped', url: null }), outsideBase: () => tunnel.url }));
 
 import { runMigrations } from '../../../db/migrations.js';
 import { deliverDueReplies } from '../channel-sender.js';

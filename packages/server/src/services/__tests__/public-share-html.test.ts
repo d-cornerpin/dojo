@@ -18,6 +18,7 @@ vi.mock('../tunnel.js', () => ({
     startedAt: null,
     cloudflaredInstalled: false,
   }),
+  outsideBase: () => null,
 }));
 
 // Override OUT_DIR location so the test doesn't pollute ~/.dojo/out.

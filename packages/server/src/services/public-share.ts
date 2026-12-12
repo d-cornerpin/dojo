@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createLogger } from '../logger.js';
-import { getTunnelStatus } from './tunnel.js';
+import { outsideBase } from './tunnel.js';
 import { homeDir } from '../home.js';
 import { canvasMayRead } from './canvas-html.js';
 import { resolveRealPathHardened } from '../agent/path-resolve.js';
@@ -308,16 +308,9 @@ export function createPublicShare(input: CreatePublicShareInput): PublicShareRes
     throw new Error(`Unsupported source type (not a file or directory): ${src}`);
   }
 
-  const tunnelStatus = getTunnelStatus();
-  let base: string;
-  let baseSource: 'tunnel' | 'localhost';
-  if (tunnelStatus.status === 'active' && tunnelStatus.url) {
-    base = tunnelStatus.url.replace(/\/+$/, '');
-    baseSource = 'tunnel';
-  } else {
-    base = `http://localhost:${PORT}`;
-    baseSource = 'localhost';
-  }
+  const outside = outsideBase();
+  const base = outside ?? `http://localhost:${PORT}`;
+  const baseSource: 'tunnel' | 'localhost' = outside ? 'tunnel' : 'localhost';
 
   const url = entry
     ? `${base}/share/${slug}/${entry}`

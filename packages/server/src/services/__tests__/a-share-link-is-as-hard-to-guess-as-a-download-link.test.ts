@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { homeDir } from '../../home.js';
 
-vi.mock('../tunnel.js', () => ({ getTunnelStatus: () => ({ enabled: false, status: 'stopped', url: null }) }));
+vi.mock('../tunnel.js', () => ({ getTunnelStatus: () => ({ enabled: false, status: 'stopped', url: null }), outsideBase: () => null }));
 
 const { createPublicShare } = await import('../public-share.js');
 

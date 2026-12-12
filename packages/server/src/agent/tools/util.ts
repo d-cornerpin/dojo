@@ -9,7 +9,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
 import { isDreamerAgent, isHealerAgent, isPrimaryAgent, isSystemServiceAgent } from '../../config/platform.js';
-import { getTunnelStatus } from '../../services/tunnel.js';
+import { outsideBase } from '../../services/tunnel.js';
 import { getCurrentToolCallId } from '../turn-state.js';
 import { turnStamp } from '../turn-context.js';
 import { userWords, currentAddress } from '../v2/turn-address.js';
@@ -65,13 +65,8 @@ export function noteRepeatedRefusal(agentId: string, tool: string, reason: strin
 
 function getDownloadUrl(fileId: string): string {
   try {
-    const tunnel = getTunnelStatus();
-    if (tunnel.status === 'active' && tunnel.url) {
-      // Strip any trailing slash: copy-pasted tunnel URLs often carry one and the join
-      // would produce "host//api/...". The public-share.ts builder normalizes the same way.
-      const base = tunnel.url.replace(/\/+$/, '');
-      return `${base}/api/upload/download/${fileId}`;
-    }
+    const base = outsideBase();
+    if (base) return `${base}/api/upload/download/${fileId}`;
   } catch { /* tunnel module may not be loaded yet */ }
   const port = process.env.DOJO_PORT ?? '3001';
   return `http://localhost:${port}/api/upload/download/${fileId}`;

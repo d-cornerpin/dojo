@@ -44,7 +44,7 @@ vi.mock('../client.js', async (importOriginal) => ({
   placeCall: vi.fn(async () => ({ ok: true, data: { sid: 'CA-OUTBOUND' } })),
   endCall: vi.fn(async () => ({ ok: true })),
 }));
-vi.mock('../../services/tunnel.js', () => ({ getTunnelStatus: () => ({ status: 'active', url: 'https://box.example.test' }) }));
+vi.mock('../../services/tunnel.js', () => ({ outsideBase: () => 'https://box.example.test' }));
 vi.mock('../../services/channel-safe-senders.js', () => ({
   getTwilioVoiceSafeCallers: () => state.safeCallers,
   getTwilioSmsSafeSenders: () => [], appendTwilioSmsSafeSender: vi.fn(), appendTwilioVoiceSafeCaller: vi.fn(), removeTwilioSmsSafeSender: vi.fn(), removeTwilioVoiceSafeCaller: vi.fn(), senderWakes: () => false,

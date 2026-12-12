@@ -76,6 +76,7 @@ vi.mock('../../config/platform.js', async (orig) => ({
 
 vi.mock('../../services/tunnel.js', () => ({
   getTunnelStatus: () => ({ status: 'inactive', url: null }),
+  outsideBase: () => null,
   killTunnelSync: () => { /* no-op */ },
 }));
 

@@ -14,7 +14,7 @@ vi.mock('../auth.js', () => ({
   isVoiceEnabled: () => true,
   isSmsEnabled: () => false,
 }));
-vi.mock('../../services/tunnel.js', () => ({ getTunnelStatus: () => ({ status: 'active', url: 'https://box.example.test' }) }));
+vi.mock('../../services/tunnel.js', () => ({ outsideBase: () => 'https://box.example.test' }));
 vi.mock('../../voice/stt-service.js', () => ({ transcribeBuffer: vi.fn(async () => ({ text: 'I approve, close it' })), ensureSttReady: vi.fn(async () => {}) }));
 
 import '../../db/migrations.js';

@@ -38,6 +38,7 @@ vi.mock('../../../db/connection.js', () => ({
 }));
 vi.mock('../../../services/tunnel.js', () => ({
   getTunnelStatus: (): unknown => ({ status: 'inactive', url: null }),
+  outsideBase: (): string | null => null,
 }));
 vi.mock('../../pending-attachments.js', () => ({
   queueCanvasDoc: (_agentId: string, doc: { fileId: string; path: string }): void => { chips.push(doc); },

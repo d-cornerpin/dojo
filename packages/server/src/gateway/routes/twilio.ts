@@ -29,7 +29,7 @@ import {
 import { SHARING_LEVELS, type SharingLevel } from '../../services/safe-senders.js';
 import { getDb } from '../../db/connection.js';
 import { insertInboundMessageIfAbsent } from '../../work/ask-title.js';
-import { getTunnelStatus } from '../../services/tunnel.js';
+import { outsideBase } from '../../services/tunnel.js';
 import { voicemailNoticeContent } from '../../tools/inbound-fences.js';
 import { isOwnerIMessageRecipient } from '../../services/safe-senders.js';
 
@@ -40,11 +40,8 @@ export const twilioRouter = new Hono<AppEnv>();
 // ── Webhook URL helper (used by the dashboard) ──────────────────────
 
 function getWebhookBase(): { ok: true; base: string } | { ok: false; reason: string } {
-  const tunnel = getTunnelStatus();
-  if (tunnel.status === 'active' && tunnel.url) {
-    return { ok: true, base: tunnel.url.replace(/\/+$/, '') };
-  }
-  return { ok: false, reason: 'No active Cloudflare tunnel. Start the tunnel in Settings → Dojo → Remote Access before configuring Twilio webhooks.' };
+  const base = outsideBase();
+  return base ? { ok: true, base } : { ok: false, reason: 'No active Cloudflare tunnel. Start the tunnel in Settings → Dojo → Remote Access before configuring Twilio webhooks.' };
 }
 
 // ── Signature verification middleware for webhook subroutes ─────────

@@ -12,7 +12,7 @@ import {
   isVoiceEnabled,
 } from './auth.js';
 import { CallSession, getCallSession, registerCallSession, listActiveCallSessions } from './call-session.js';
-import { getTunnelStatus } from '../services/tunnel.js';
+import { outsideBase } from '../services/tunnel.js';
 import { getTwilioVoiceSafeCallers } from '../services/channel-safe-senders.js';
 import { resolveRecipient } from './approved-number.js';
 import { recipientKind } from '../services/safe-senders.js';
@@ -57,11 +57,10 @@ export async function executeVoiceCall(input: VoiceCallInput): Promise<VoiceCall
   }
   to = approved.address;
 
-  const tunnel = getTunnelStatus();
-  if (tunnel.status !== 'active' || !tunnel.url) {
+  const base = outsideBase();
+  if (!base) {
     return { ok: false, message: 'Voice NOT placed - the Cloudflare tunnel is not active. Voice calls require a public webhook URL for Twilio to hand the call to the dojo. Start the tunnel in Settings → Dojo → Remote Access first.' };
   }
-  const base = tunnel.url.replace(/\/+$/, '');
   const voiceWebhook = `${base}/api/twilio/webhook/voice`;
   const statusWebhook = `${base}/api/twilio/webhook/voice-status`;
 

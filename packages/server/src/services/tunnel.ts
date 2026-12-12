@@ -348,6 +348,12 @@ export function getTunnelStatus(): TunnelStatus {
   };
 }
 
+/** The Dojo's outside address (the active tunnel's URL without a trailing slash), or null when there is none. */
+export function outsideBase(): string | null {
+  const status = getTunnelStatus();
+  return status.status === 'active' && status.url ? status.url.replace(/\/+$/, '') : null;
+}
+
 export function startTunnel(mode?: TunnelMode, port?: number): { ok: boolean; error?: string } {
   intentionalStopGeneration++;
   if (tunnelProcess) {

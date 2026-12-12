@@ -10,7 +10,7 @@ vi.mock('../../../services/presence.js', () => ({ getPresence: () => 'in_dojo', 
 vi.mock('../../../config/platform.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), isPrimaryAgent: () => true }));
 vi.mock('../../access/engine-route.js', () => ({ engineMayRouteTo: () => true, engineRouteRefusalReason: () => 'no grant' }));
 vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
-vi.mock('../../../services/tunnel.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), getTunnelStatus: () => ({ status: 'active', url: 'https://dojo.example.com' }) }));
+vi.mock('../../../services/tunnel.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), getTunnelStatus: () => ({ status: 'active', url: 'https://dojo.example.com' }), outsideBase: () => 'https://dojo.example.com' }));
 
 import { runMigrations } from '../../../db/migrations.js';
 import { freshReplyDb, personTurn, testDb, AGENT } from './helpers/reply-sender.js';

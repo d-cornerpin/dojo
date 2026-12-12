@@ -14,7 +14,7 @@ vi.mock('../auth.js', () => ({
   getDefaultFromNumber: () => '+12025550119',
   getNumber: () => ({ number: '+12025550119', voiceEnabled: true }),
 }));
-vi.mock('../../services/tunnel.js', () => ({ getTunnelStatus: () => ({ status: 'active', url: 'https://example.invalid' }) }));
+vi.mock('../../services/tunnel.js', () => ({ outsideBase: () => 'https://example.invalid' }));
 vi.mock('../../agent/abortable-call.js', () => ({
   openAgentCall: () => ({ signal: new AbortController().signal, release: () => {} }),
 }));

@@ -45,6 +45,7 @@ vi.mock('../tunnel.js', () => ({
     startedAt: null,
     cloudflaredInstalled: false,
   }),
+  outsideBase: () => null,
 }));
 
 // The deny list answers `~`-rooted rules against `homeDir()`, and OUT_DIR is

@@ -60,6 +60,7 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: () => { /* no-op */ } }));
 
 vi.mock('../../services/tunnel.js', () => ({
   getTunnelStatus: () => ({ status: 'inactive', url: null }),
+  outsideBase: () => null,
   killTunnelSync: () => { /* no-op */ },
 }));
 
