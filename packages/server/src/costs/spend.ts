@@ -33,13 +33,16 @@ export function invalidateDailySpendCache(): void {
   dailySpendCache.cachedAt = 0;
 }
 
-// The budget table's per-agent spend for its period, over the period's one window.
-export function agentPeriodSpend(agentId: string, period: string): number {
+/** What one agent has spent since `datetime(since, modifier)`. */
+export function agentSpendSince(agentId: string, since: string | number, modifier: string): number {
   return (getDb().prepare(`
     SELECT COALESCE(SUM(cost_usd), 0) as total FROM cost_records
-    WHERE agent_id = ? AND created_at >= datetime('now', ?)
-  `).get(agentId, windowOf(period).sqlite) as { total: number }).total;
+    WHERE agent_id = ? AND created_at >= datetime(?, ?)
+  `).get(agentId, since, modifier) as { total: number }).total;
 }
+
+// The budget table's per-agent spend for its period, over the period's one window.
+export const agentPeriodSpend = (agentId: string, period: string): number => agentSpendSince(agentId, 'now', windowOf(period).sqlite);
 
 export interface ExceededBudget {
   budgetId: string;

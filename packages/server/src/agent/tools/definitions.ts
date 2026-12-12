@@ -2621,7 +2621,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'cost_summary',
-    description: 'Get a quick spend report: today\'s total cost across all agents and the top 3 spenders by agent and by model. Use this when the user asks "what has the DOJO cost today" or similar. Primary agent only.',
+    description: 'Get a quick spend report: today\'s total cost across all agents and the top 3 spenders by agent and by model. Use this when the user asks "what has the DOJO cost today" or similar. It also says how much of the daily budget is left and what the current request has cost so far. Primary agent only.',
     effects: [],
     input_schema: { type: 'object', properties: {}, required: [] },
     concurrency: 'safe',

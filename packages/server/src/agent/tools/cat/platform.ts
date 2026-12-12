@@ -15,6 +15,12 @@ import { runDreamingCycle } from '../../../vault/maintenance.js';
 import { buildChannelInspectReport } from '../../../services/channel-inspect.js';
 import { getUpdateCache, refreshUpdateCache, getUpdateChannel, getCurrentVersion, applyUpdate } from '../../../gateway/routes/update.js';
 import { getCostSummary, getDailySpend } from '../../../costs/tracker.js';
+import { getBudgets } from '../../../costs/budget.js';
+import { windowOf } from '../../../costs/budget-cards.js';
+import { agentSpendSince } from '../../../costs/spend.js';
+import { firstServedAt } from '../../../work/store.js';
+import { getDb } from '../../../db/connection.js';
+import { turnContext } from '../../turn-context.js';
 import { broadcast } from '../../../gateway/ws.js';
 import { numberArg } from '../pagination.js';
 import type { ToolHandlerMap } from '../handler.js';
@@ -146,7 +152,7 @@ export const platformHandlers: ToolHandlerMap = {
     return { content: chanResult.message, isError: !chanResult.ok };
   },
 
-  async cost_summary() {
+  async cost_summary({ agentId }) {
     const today = getDailySpend();
     const summary = getCostSummary('24h');
     const topAgents = (summary.byAgent ?? []).slice(0, 3);
@@ -167,6 +173,27 @@ export const platformHandlers: ToolHandlerMap = {
       for (const m of topModels) {
         lines.push(`  - ${m.modelId}: ${fmt(m.totalCost)}`);
       }
+    }
+    const budgets = getBudgets();
+    const extra: string[] = [];
+    const daily = budgets.global;
+    if (daily) {
+      const left = Math.max(0, daily.limitUsd - daily.spentUsd);
+      extra.push(`Daily budget: ${fmt(daily.spentUsd)} of ${fmt(daily.limitUsd)} used in ${windowOf(daily.period).words}, ${fmt(left)} left.`);
+    }
+    const mine = budgets.agents.find((b) => b.agentId === agentId);
+    if (mine) extra.push(`Your budget: ${fmt(mine.spentUsd)} of ${fmt(mine.limitUsd)} used in ${windowOf(mine.period).words}.`);
+    // Where this request began: when the work the turn serves was first served, else this turn's own row.
+    const ctx = turnContext(agentId);
+    const served = ctx?.root?.id ? firstServedAt(ctx.root.id) : null;
+    const turnStart = served === null && ctx?.turnNumber !== undefined
+      ? (getDb().prepare('SELECT started_at FROM turns WHERE agent_id = ? AND turn_number = ?').get(agentId, ctx.turnNumber) as { started_at: string } | undefined)?.started_at
+      : undefined;
+    if (served !== null) extra.push(`This request so far: ${fmt(agentSpendSince(agentId, served / 1000, 'unixepoch'))}.`);
+    else if (turnStart !== undefined) extra.push(`This request so far: ${fmt(agentSpendSince(agentId, turnStart, '+0 seconds'))}.`);
+    if (extra.length > 0) {
+      lines.push('');
+      lines.push(...extra);
     }
     return { content: lines.join('\n'), isError: false };
   },
