@@ -1386,7 +1386,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'get_agent_profile',
-    description: 'Read another agent\'s current identity: name, system prompt, model, tools policy, permissions, classification, group, status, and parent. Use this to audit what a sub-agent is currently set up as, or to read the existing system prompt before calling update_agent (which fully REPLACES the prompt, without reading first you can\'t append). Read-only, no side effects.',
+    description: 'Read another agent\'s, or your own, current identity: name, system prompt, model, tools policy, permissions, classification, group, status, and parent. Use this to audit what a sub-agent is currently set up as, or to read the existing system prompt before calling update_agent (which fully REPLACES the prompt, without reading first you can\'t append). Read-only, no side effects. It ends with how the agent is running (model, window, thinking, how full its memory is, recent failed turns): read that first when the owner says an agent seems worse.',
     effects: [],
     input_schema: {
       type: 'object',

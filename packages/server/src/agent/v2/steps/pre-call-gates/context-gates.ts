@@ -13,6 +13,8 @@ import type { PreCallGatesContext } from './index.js';
 import type { TurnCounterparty } from '../../counterparty.js';
 import { releaseBackgroundSlot, replacePlaceholdersInBackground } from '../../../../memory/out-of-view.js';
 import { clearOn } from '../../../../memory/writer.js';
+import { CONTEXT_THRESHOLD } from '../../../../memory/budget.js';
+import type { ContextView } from '../../../../memory/assembler.js';
 
 const logger = createLogger('v2-loop');
 
@@ -20,6 +22,18 @@ const logger = createLogger('v2-loop');
 const routineMeasuredAtGate = new Map<string, string>();
 export function routineCheckMeasuredAtGate(agentId: string, modelId: string): boolean {
   return routineMeasuredAtGate.get(agentId) === modelId;
+}
+
+/** How full the next call will be: what it takes (system prompt, reserves, lanes, the conversation) over the window. */
+export function windowPercent(m: { total: number; view: ContextView }, contextWindow: number): number {
+  if (contextWindow <= 0) return 0;
+  return Math.round(100 * (CONTEXT_THRESHOLD * contextWindow - Math.max(0, m.view.budgetTokens - m.total)) / contextWindow);
+}
+
+const windowShown = new Map<string, number>();
+/** The one answer to "how full is this agent's window", measured by the gate. Null: not measured since boot. */
+export function windowPercentShown(agentId: string): number | null {
+  return windowShown.get(agentId) ?? null;
 }
 
 export async function runContextGates(
@@ -60,6 +74,7 @@ export async function condenseForTheDialedModel(args: {
   try {
     const { view, total } = await estimateAssembledTokens(agentId, contextWindow, dialedModelId,
       { turnContext: args.counterparty ? { latestUserSource: null, counterparty: args.counterparty } : undefined });
+    windowShown.set(agentId, windowPercent({ total, view }, contextWindow));
     const leaving = leavingFromView(view);
     if (!args.measureOnly && leaving) condenseLeavingInBackground({ agentId, writerModelId, dialedModelId, contextWindow, leaving });
     return view.budgetTokens > 0 ? total / view.budgetTokens : null;

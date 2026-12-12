@@ -63,7 +63,10 @@ import { writeGrants } from '../../access/materialize.js';
 import { ACCESS_CHANNELS, FINAL_REPLY_INTENTS, MOST_RESTRICTIVE_GRANTS, techniqueGrantOf } from '@dojo/shared';
 import type { AccessChannel, AccessGrants } from '@dojo/shared';
 import type { ToolHandlerMap } from '../handler.js';
-import { refuseAgentModel } from '../../main-model-floor.js';
+import { refuseAgentModel, windowOf, MAIN_MODEL_MIN_WINDOW } from '../../main-model-floor.js';
+import { getModelThinking } from '../../model.js';
+import { windowPercentShown } from '../../v2/steps/pre-call-gates/context-gates.js';
+import { CONTEXT_THRESHOLD } from '../../../memory/budget.js';
 import { workingExpr } from '../../../work/terminal-states.js';
 
 // Mandatory squad resolution for agent spawns: every agent-spawned agent lands in
@@ -229,6 +232,46 @@ export function accessLine(agentId: string): string {
   const folders = (p: string[] | '*' | 'none') => p === '*' ? 'anywhere' : p === 'none' || p.length === 0 ? 'none' : p.join(', ');
   parts.push(`files: read ${folders(read)}; write ${folders(write)}`);
   return `\nAccess: ${parts.join(' | ')}`;
+}
+
+/** The four lines answering "why does my agent seem worse?", each read from what the Dojo already keeps:
+ *  the model's memory window, whether thinking is on, the context gate's last measure of the window, and
+ *  the turn failures of the last 24 hours. This function never measures anything itself. */
+function howItIsRunning(agentId: string, modelId: string | null): string[] {
+  const lines = ['── How it is running ──'];
+  const w = modelId ? windowOf(modelId) : null;
+  if (w) {
+    const tooSmall = w.window < MAIN_MODEL_MIN_WINDOW ? ', too small for a main agent' : '';
+    lines.push(`Model: ${w.name}, memory window about ${Math.round(w.window / 1000)}K tokens${tooSmall}`);
+  } else if (!modelId || modelId === 'auto' || modelId === '__auto__') {
+    lines.push('Model: auto-routed');
+  } else {
+    const row = getDb().prepare('SELECT name FROM models WHERE id = ?').get(modelId) as { name: string } | undefined;
+    lines.push(`Model: ${row?.name ?? modelId}, memory window not reported by the provider`);
+  }
+  const thinking = modelId && modelId !== 'auto' && modelId !== '__auto__' ? getModelThinking(modelId) : null;
+  lines.push(thinking === null ? 'Thinking: depends on the model picked'
+    : thinking.enabled ? `Thinking: on, level ${thinking.level}` : 'Thinking: off');
+  const pct = windowPercentShown(agentId);
+  lines.push(pct === null
+    ? 'Window in use: not measured since the Dojo started'
+    : `Window in use: about ${pct}% (older conversation is summarised from about ${Math.round(CONTEXT_THRESHOLD * 100)}%)`);
+  const counts = getDb().prepare(
+    `SELECT exit_reason, COUNT(*) AS n FROM turns
+      WHERE agent_id = ? AND ended_at >= datetime('now', '-1 day')
+        AND exit_reason IN ('provider_error', 'stream_idle', 'identical_call', 'iteration_cap')
+      GROUP BY exit_reason`,
+  ).all(agentId) as Array<{ exit_reason: string; n: number }>;
+  const of = (reason: string): number => counts.find((c) => c.exit_reason === reason)?.n ?? 0;
+  const provider = of('provider_error');
+  const idle = of('stream_idle');
+  const repeated = of('identical_call');
+  const capped = of('iteration_cap');
+  const failed = provider + idle + repeated + capped;
+  lines.push(failed === 0
+    ? 'Failed turns, last 24 hours: none'
+    : `Failed turns, last 24 hours: ${failed} (${provider} provider errors, ${idle} stopped mid-answer, ${repeated} repeated the same call, ${capped} hit the step limit)`);
+  return lines;
 }
 
 /** Which A2A drops are policy: this set files `suppressed`, everything else (including
@@ -1056,6 +1099,8 @@ export const agentsHandlers: ToolHandlerMap = {
         '── Access ──',
         `Capability: ${capabilityClause(target.id) || '(unavailable)'}`,
         accessLine(target.id).trim() || 'Access: (unavailable)',
+        '',
+        ...howItIsRunning(target.id, target.model_id),
       ].join('\n');
 
       logger.info('Agent profile read via tool', { callerAgentId: agentId, targetAgentId: target.id }, agentId);

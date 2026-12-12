@@ -2659,6 +2659,17 @@ export function getModelOutputCap(modelId: string): number | undefined {
   }
 }
 
+/** Whether this model runs with thinking, and at what level; the owner-facing reading of the
+ *  same two columns the request builders use. `null` = no such model. */
+export function getModelThinking(modelId: string): { enabled: boolean; level: string } | null {
+  try {
+    const info = getModelInfo(modelId);
+    return { enabled: info.thinkingEnabled, level: info.thinkingLevel };
+  } catch {
+    return null;
+  }
+}
+
 /** The owner's declared prefill speed when it, not the window, is what caps this model's budget; else null. */
 export function bindingDeclaredSpeed(modelId: string): number | null {
   const ceiling = getProviderCeilingTokens(modelId);
