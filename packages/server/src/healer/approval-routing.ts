@@ -16,6 +16,7 @@ import { tellAgentWhatDojoSent } from '../agent/dojo-voice.js';
 import { getPrimaryAgentId } from '../config/platform.js';
 import { refersToDojoDatabase } from '../agent/brokers/dojo-redirect.js';
 import { resolveProcessCwd } from '../agent/tools/process-run.js';
+import { tellOwnerHealerAsks } from './owner-notices.js';
 
 const logger = createLogger('healer-approval-routing');
 
@@ -222,6 +223,9 @@ export async function fileHealerApprovalProposal(
       },
     });
   } catch { /* best effort, the row is already filed pending */ }
+
+  // A filing stands the owner's card: it counts the pending queue itself.
+  tellOwnerHealerAsks(true);
 
   logger.warn('healer approval-routing: destructive call held for owner approval', {
     agentId: input.agentId,

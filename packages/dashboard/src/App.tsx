@@ -242,9 +242,6 @@ export const GlobalAlerts = () => {
   const toast = useToast();
   const { addActionToast, removeToastByKey } = toast;
 
-  // Healer consent asks are not toasted here: HealerVitals keeps its own
-  // healer:proposal subscription and queues them in the Vitals page.
-
   // Owner notices reach this tab as platform-spoken `chat:error` frames and stay
   // sticky until dismissed (the X tells the server). On every connect the server's
   // standing cards are re-fetched, so a card outlives a page reload; an `info`

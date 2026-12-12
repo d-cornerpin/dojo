@@ -40,6 +40,18 @@ export function ownerProgressFrame(phase: 'start' | 'end', progressKey: string, 
 
 /** The words of the Healer's cases; their texts and cards carry the same ones. */
 export const HEALER_BROKEN_WORDS = `The Healer agent is broken and can't auto-fix itself. Open the Healer's chat and press Reset in the orb menu.`;
+export const HEALER_ASK_KEY = 'healerask';
+/** The one card for the Healer's held changes: how many wait for the owner's OK; `filed` says a decision was just made, so a standing card may update and a closed one stays closed. */
+export function tellOwnerHealerAsks(filed: boolean): void {
+  try {
+    const { n } = getDb().prepare("SELECT COUNT(*) AS n FROM healer_proposals WHERE status = 'pending'").get() as { n: number };
+    if (n === 0) { ownerConditionCleared(HEALER_ASK_KEY); return; }
+    if (!filed && !ownerToldOf(HEALER_ASK_KEY)) return;
+    tellOwner(HEALER_ASK_KEY, n === 1
+      ? 'The Healer has a change waiting for your OK. Open Vitals to read it and approve or decline.'
+      : `The Healer has ${n} changes waiting for your OK. Open Vitals to read them and approve or decline.`);
+  } catch { /* best effort: the Vitals queue stands regardless */ }
+}
 export const stuckWords = (name: string): string =>
   `${name} has been stuck for a few tries and auto-recovery isn't unsticking it. The Dojo will keep trying in the background. You can also send it a message, or open its chat and press Reset in the orb menu.`;
 /** An agent parked because none of its models can hold it; ends when the agent is released. */

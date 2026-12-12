@@ -7,6 +7,7 @@ import { getHealerConfig, setHealerConfig, scheduleHealingCycle, runHealingCycle
 import { getPrimaryAgentId } from '../../config/platform.js';
 import { getAgentRuntime } from '../../agent/runtime.js';
 import { insertEngineEventIfAbsent } from '../../memory/message-store.js';
+import { tellOwnerHealerAsks } from '../../healer/owner-notices.js';
 import { toolResultOf } from '../../agent/tool-outcome.js';
 import { routeFailure } from './route-failure.js';
 import { refuseAgentModel } from '../../agent/main-model-floor.js';
@@ -185,6 +186,7 @@ export function resolveHealerProposal(input: {
     // Status-stamped broadcast so a pending decision toast drops even when the owner approved from
     // another surface (the Vitals card or an iMessage reply).
     try { broadcast({ type: 'healer:proposal', data: { id, status: 'approved' } }); } catch { /* best effort */ }
+    tellOwnerHealerAsks(false);   // a decision re-counts the queue; the last one ends the card
 
     const signature = proposal.approval_signature as string | null;
     const argsJson = proposal.approval_args_json as string | null;
@@ -212,6 +214,7 @@ export function resolveHealerProposal(input: {
     db.prepare("UPDATE healer_proposals SET status = 'denied', user_note = ?, resolved_at = datetime('now') WHERE id = ?").run(note ?? null, id);
     // Same status-stamped broadcast as the approve branch.
     try { broadcast({ type: 'healer:proposal', data: { id, status: 'denied' } }); } catch { /* best effort */ }
+    tellOwnerHealerAsks(false);   // a decision re-counts the queue; the last one ends the card
 
     // Send denial + user note to primary agent for discussion
     try {

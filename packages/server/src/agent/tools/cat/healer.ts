@@ -14,6 +14,7 @@ import { getDb } from '../../../db/connection.js';
 import { broadcast } from '../../../gateway/ws.js';
 import { friendlyDbError } from '../../tool-helpers.js';
 import { getFreshDiagnosticSnapshot } from '../../../healer/diagnostic.js';
+import { tellOwnerHealerAsks } from '../../../healer/owner-notices.js';
 import { isHealerAgent, isPrimaryAgent } from '../../../config/platform.js';
 import type { ToolHandlerMap } from '../handler.js';
 
@@ -101,6 +102,7 @@ export const healerHandlers: ToolHandlerMap = {
       // Typed via HealerProposalEvent (shared ws.ts): title and severity are validated strings
       // above, so the casts here are faithful.
       broadcast({ type: 'healer:proposal', data: { id: propId, title: args.title as string, severity: args.severity as string } });
+      tellOwnerHealerAsks(true);   // a filed proposal stands the owner's card
       return {
         content: `[OK] proposal_id=${propId}\n\nProposal created: "${args.title}". The user will see this in the dashboard vitals panel and can approve or deny it.`,
         isError: false,

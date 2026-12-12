@@ -64,6 +64,7 @@ const KINDS: Record<string, Kind> = {
   bootdropped: { cls: () => 'informational', stands: () => true },
   fitunchecked: informational,
   lessons: informational,
+  healerask: action(() => !!one("SELECT 1 FROM healer_proposals WHERE status = 'pending'")),
 };
 
 /** The kind of `key`; an unknown kind (one an earlier build told and this one retired) never stands. */
