@@ -143,7 +143,7 @@ export function formatErrorForHuman(kind: ErrorKind, ctx: ErrorContext = {}): st
       return `No working model was found for ${agent}'s task. Check provider status in Settings → Providers.`;
 
     case 'all_providers_down':
-      return `None of your AI providers are responding. Looks like an internet issue — The Dojo will keep trying every 5 minutes.`;
+      return `None of your AI providers are responding. Looks like an internet issue. The Dojo will keep trying every 5 minutes.`;
 
     case 'dns_failure':
       return `Can't reach the internet right now. The Dojo will retry shortly.`;

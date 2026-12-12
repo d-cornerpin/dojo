@@ -169,7 +169,7 @@ describe('T61(a): the cache tenet — static prefix, never per-turn', () => {
     surface.tools = [tool('web_search')];
     const g = renderDojoRules('bot');
     const t23 = 'If your proposal asked the user a question about a specific item, a generic approval '
-      + "('yes', 'go ahead') covers only the items you marked unambiguous — act on those, and "
+      + "('yes', 'go ahead') covers only the items you marked unambiguous: act on those, and "
       + 're-ask or leave the questioned item.';
     expect(g).toContain(t23);
     expect(g.split(t23).length - 1).toBe(1);

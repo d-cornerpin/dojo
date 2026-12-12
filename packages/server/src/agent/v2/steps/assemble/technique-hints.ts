@@ -40,7 +40,7 @@ export async function injectTechniqueAndGapHints(state: AgentTurnState, input: T
           description: t.description ?? undefined,
           tags: t.tags,
         }));
-      // Semantic matching against technique-intent embeddings; token overlap remains only as its fallback.
+      // Semantic matching against technique-intent embeddings; no keyword fallback.
 
       // Attachment-aware query: keep filename/kind as intent signal, strip pointer boilerplate.
       const matchQuery = buildTechniqueMatchQuery(lastUserMessageContent);

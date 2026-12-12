@@ -13,7 +13,7 @@ export const OOBE_STYLE_GUIDES: Readonly<Record<string, string>> = {
   casual:
     '- Be casual and relaxed. Use contractions, humor when appropriate.\n- Keep things light but stay helpful.',
   balanced:
-    '- Be direct and concise. Skip filler.\n- Match the user\'s energy — casual is fine, don\'t be overly formal.',
+    '- Be direct and concise. Skip filler.\n- Match the user\'s energy: casual is fine, don\'t be overly formal.',
   formal:
     '- Be professional and precise.\n- Use clear, structured language. Avoid slang.',
 };

@@ -70,7 +70,7 @@ export function ensureTrainerAgentRunning(): void {
   }
 
   if (trainer && trainer.status !== 'terminated') {
-    logger.info('Trainer agent already running, refreshing tools_policy + permissions', { status: trainer.status });
+    logger.info('Trainer agent already running; its row is kept as it is', { status: trainer.status });
     // A live row is never rewritten on boot, so an owner edit to this agent persists. A non-primary sensei has
     // no master channel grant, so SEND_TO_PEOPLE tools are refused at the door by `mayUseChannel`. The CREATE and
     // REACTIVATE paths below write the policy because they mint a row.

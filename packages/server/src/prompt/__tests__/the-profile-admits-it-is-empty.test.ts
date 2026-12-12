@@ -1,20 +1,6 @@
 // ════════════════════════════════════════════════════════════════════════════════════════
 // AN UNSET PROFILE SAYS SO, AND INVENTS NOBODY (fresh-box audit, finding 2).
-//
-// ── WHAT SHIPPED, and there were THREE answers to one question ──
-//   `templates/USER.md`            an invented first name and job title, as if real
-//   `prompt/templates.ts`          `- Name: {{owner_name}}` — a token NOTHING substitutes
-//   `config/platform.ts`           `getOwnerName()` defaulting to `'User'`
-// A fresh box's agent could therefore believe its owner was a fictional person, or was literally
-// named "{{owner_name}}", or was "User", depending on which prompt slot it read.
-//
-// ── TWO CORRECTIONS TO THE AUDIT, both measured here ──
-//   1. The shipped `templates/USER.md` is NOT what seeds a fresh box. `renderUserProfile()` calls
-//      `readPromptFile('USER.md', DEFAULT_USER_MD)`, which uses the IN-CODE default;
-//      `readPlatformTemplate()` exists but has ZERO callers. So the fictional person never reached
-//      a model through this path — it shipped as a file, which is its own problem and is why the
-//      template is fixed too.
-//   2. The real leak was the unsubstituted `{{owner_name}}`, which DID reach the model verbatim.
+// A fresh box's profile is the in-code default (`DEFAULT_USER_MD`): it says it is empty and names nobody; no shipped file seeds it.
 //
 // So: one fallback (`OWNER_NAME_FALLBACK`), one wording, the real name seeded when setup recorded
 // one, and no invented facts anywhere.

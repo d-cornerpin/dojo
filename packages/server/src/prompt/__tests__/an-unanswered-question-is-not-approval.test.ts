@@ -103,7 +103,7 @@ import { renderDojoRules } from '../assembler.js';
 /** The registered re-blessing, byte for byte. THIS STRING IS THE PREFIX DELTA. */
 const CONDUCT_SENTENCE =
   'If your proposal asked the user a question about a specific item, a generic approval '
-  + "('yes', 'go ahead') covers only the items you marked unambiguous — act on those, and "
+  + "('yes', 'go ahead') covers only the items you marked unambiguous: act on those, and "
   + 're-ask or leave the questioned item.';
 
 const SURFACES: Array<[string, ToolDefinition[]]> = [
