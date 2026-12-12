@@ -74,6 +74,9 @@ export interface TurnContext {
   pickupSeq: number | null;
   freshTailDropWarned: boolean;
 
+  // The seq of the oldest row this turn's latest assembly read into the view; undefined until an assembly sets it.
+  viewFromSeq: number | undefined;
+
   startAckSteerRequested: boolean;
   startAckSteersInjected: number;
   startAckSteerInjectedAtLoop: number;
@@ -142,6 +145,7 @@ export function openTurnContext(agentId: string): TurnContext {
     deferredNoteId: null,
     pickupSeq: null,
     freshTailDropWarned: false,
+    viewFromSeq: undefined,
     startAckSteerRequested: false,
     startAckSteersInjected: 0,
     startAckSteerInjectedAtLoop: 0,

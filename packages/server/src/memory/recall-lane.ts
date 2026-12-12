@@ -4,8 +4,7 @@
 
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
-import { getRecentMessages } from './store.js';
-import { type contextWindowPolicy } from './budget.js';
+import { getRecentMessages, idsInView } from './store.js';
 import {
   LANE_TRUNCATION_MARKER, laneLimit, renderTokens,
   type Lane, type LaneRender,
@@ -466,8 +465,8 @@ function ftsMessageHits(query: string, agentId: string, limit: number): RecallHi
 export async function buildRecallLaneMessage(
   agentId: string,
   includeVault: boolean,
-  policy: ReturnType<typeof contextWindowPolicy>,
   conversationId: string | null,
+  viewFromSeq?: number,
 ): Promise<RecallLaneBlocks> {
   const queryText = buildPerTurnRecallQuery(agentId);
   // With no usable query there is neither retrieval nor snapshot (the snapshot is built inside this lane), so
@@ -495,9 +494,8 @@ export async function buildRecallLaneMessage(
 
   let blocks: RecallLaneBlocks = EMPTY_BLOCKS;
   try {
-    // The fresh tail already includes these; this lane is only for what fell out. getRecentMessages is session-aware,
-    // so a fact taught just before a reset stays eligible. The window is policy.freshTailCount (memory/budget.ts).
-    const excludeIds = new Set(getRecentMessages(agentId, policy.freshTailCount).map((m) => m.id));
+    // The view already shows these rows; this lane is only for what is not in it.
+    const excludeIds = idsInView(agentId, viewFromSeq);
 
     let msgHits: RecallHit[];
     if (queryEmbedding) {

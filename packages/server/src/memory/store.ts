@@ -7,6 +7,7 @@ import { estimateTokensFromChars } from './budget.js';
 import type { Message } from '@dojo/shared';
 import { deriveOrigin, legacyOriginInputs } from '@dojo/shared';
 import { sessionBoundaryText } from './session-boundary.js';
+import { turnContext } from '../agent/turn-context.js';
 
 
 // Time columns are epoch-ms INTEGER and SQLite orders INTEGER before TEXT, so a comparison in the old
@@ -113,6 +114,14 @@ export function getRecentMessages(agentId: string, count: number, pickupSeq?: nu
     ) ORDER BY seq ASC
   `).all(params) as MessageRow[];
   return rows.map(rowToMessage);
+}
+
+// The one answer to "which rows are in view", for recall and for history search.
+export function idsInView(agentId: string, fromSeq = turnContext(agentId)?.viewFromSeq): Set<string> {
+  if (fromSeq === undefined) return new Set();
+  const rows = getDb().prepare('SELECT id FROM messages WHERE agent_id = ? AND seq >= ?')
+    .all(agentId, fromSeq) as { id: string }[];
+  return new Set(rows.map((row) => row.id));
 }
 
 /** The newest message row of `agentId`, or of every agent when none is named (null: no row yet). */
