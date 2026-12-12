@@ -246,7 +246,7 @@ export const HealerVitals = () => {
               <div className="max-h-64 overflow-y-auto pr-1 space-y-0.5">
                 {recentActions.map(a => (
                   <div key={a.id} className="flex items-center gap-2 text-xs py-1">
-                    <span className={a.result === 'success' ? 'text-cp-teal' : a.result === 'failed' ? 'text-cp-coral' : 'text-cp-amber'}>
+                    <span title={a.result ?? ''} className={a.result === 'success' ? 'text-cp-teal' : a.result === 'failed' ? 'text-cp-coral' : 'text-cp-amber'}>
                       {a.result === 'success' ? '✓' : a.result === 'failed' ? '✗' : '~'}
                     </span>
                     <span className="text-ui/55 flex-1 truncate" title={a.description}>{a.description}</span>
