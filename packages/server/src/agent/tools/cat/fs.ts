@@ -13,6 +13,10 @@
 
 import * as effectFs from '../../effects/fs.js';
 import { keptVersionLine } from '../../effects/kept-versions.js';
+import { noteSeen, changedSinceSeen } from '../../read-record.js';
+import { NOTHING_RAN } from '../../engine-lines.js';
+import { isPrimaryAgent } from '../../../config/platform.js';
+import type { Stats } from 'node:fs';
 import path from 'node:path';
 import { getDb } from '../../../db/connection.js';
 import { coerceNumberArg } from '../pagination.js';
@@ -202,6 +206,7 @@ async function executeFileRead(
       const mediaType = IMAGE_MEDIA_TYPES[ext] ?? 'image/png';
 
       auditLog(agentId, 'file_read', filePath, 'success', `image ${stat.size} bytes`);
+      noteSeen(agentId, filePath);
 
       return {
         text: `Image loaded: ${filePath} (${(stat.size / 1024).toFixed(0)}KB, ${mediaType})`,
@@ -222,6 +227,7 @@ async function executeFileRead(
       const base64 = data.toString('base64');
 
       auditLog(agentId, 'file_read', filePath, 'success', `pdf ${stat.size} bytes`);
+      noteSeen(agentId, filePath);
 
       return {
         text: `PDF loaded: ${filePath} (${(stat.size / 1024).toFixed(0)}KB)`,
@@ -289,6 +295,7 @@ async function executeFileRead(
       }
 
       auditLog(agentId, 'file_read', filePath, 'success', `${stat.size} bytes (lines ${startLine}-${actualEnd}/${totalLines})`);
+      noteSeen(agentId, filePath);
       return result;
     }
   } catch (err) {
@@ -310,6 +317,11 @@ function directoryTargetGuidance(dirPath: string): string {
   );
 }
 
+/** Local 24-hour wall time of a moment, as HH:MM. */
+function hhmm(at: Date): string {
+  return `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+}
+
 async function executeFileWrite(agentId: string, args: Record<string, unknown>): Promise<string> {
   const filePath = resolvePath(args.path as string);
   const content = args.content as string;
@@ -322,11 +334,19 @@ async function executeFileWrite(agentId: string, args: Record<string, unknown>):
   // Directory target: an existing directory, or trailing-separator intent
   // before the folder exists. Guidance, not is_error; never let EISDIR throw.
   const trailingSep = /[/\\]\s*$/.test(String(args.path ?? '')) || /[/\\]$/.test(filePath);
-  let existingDir = false;
-  try { existingDir = (await effectFs.promises.stat(filePath)).isDirectory(); } catch { /* not present yet */ }
-  if (existingDir || trailingSep) {
+  let existing: Stats | null = null;
+  try { existing = await effectFs.promises.stat(filePath); } catch { /* not present yet */ }
+  if (existing?.isDirectory() || trailingSep) {
     auditLog(agentId, 'file_write', filePath, 'error', 'target is a directory, not a file (no filename supplied)');
     return directoryTargetGuidance(filePath);
+  }
+
+  // The file moved after this agent last saw it: a helper is refused, the main agent
+  // writes as asked and is told after the write (RULE TWO: never a block on the main agent).
+  const changedAt = existing ? changedSinceSeen(agentId, filePath, existing.mtimeMs) : null;
+  if (changedAt && !isPrimaryAgent(agentId)) {
+    auditLog(agentId, 'file_write', filePath, 'error', 'changed since last read');
+    return `${NOTHING_RAN} ${filePath} changed at ${hhmm(changedAt)} after you last read it, so it was not overwritten. Read it again with file_read, then write.`;
   }
 
   try {
@@ -334,6 +354,7 @@ async function executeFileWrite(agentId: string, args: Record<string, unknown>):
     await effectFs.promises.mkdir(dir, { recursive: true });
     await effectFs.promises.writeFile(filePath, content, 'utf-8');
     auditLog(agentId, 'file_write', filePath, 'success', `${content.length} bytes written`);
+    noteSeen(agentId, filePath);
 
     // The finalize backstop links the file only if the reply leaves the dashboard.
     queueLinkArtifact(agentId, filePath, { size: Buffer.byteLength(content, 'utf-8') });
@@ -342,7 +363,8 @@ async function executeFileWrite(agentId: string, args: Record<string, unknown>):
     const canvasNote = canvas.opened
       ? '\nThis document is now open in the canvas, the user can see it. No need to call canvas_render; just tell them what you did.'
       : '';
-    return `File written successfully: ${filePath} (${content.length} bytes)${canvasNote}${keptVersionLine(filePath)}`;
+    const changedNote = changedAt ? `\nThis file had changed at ${hhmm(changedAt)} after you last read it.` : '';
+    return `File written successfully: ${filePath} (${content.length} bytes)${canvasNote}${changedNote}${keptVersionLine(filePath)}`;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     auditLog(agentId, 'file_write', filePath, 'error', msg);
@@ -402,6 +424,7 @@ async function executeFileAppend(agentId: string, args: Record<string, unknown>)
     await effectFs.promises.appendFile(filePath, payload, 'utf-8');
     const stat = await effectFs.promises.stat(filePath);
     auditLog(agentId, 'file_write', filePath, 'success', `${payload.length} bytes appended (total ${stat.size})`);
+    noteSeen(agentId, filePath);
 
     queueLinkArtifact(agentId, filePath, { size: stat.size });
     // The canvas refreshes or auto-opens after this write too, exactly as after `file_write`:
@@ -547,6 +570,7 @@ export async function executeFilePatch(
   const afterBytes = Buffer.byteLength(working, 'utf-8');
   const totalReplacements = counts.reduce((a, b) => a + b, 0);
   auditLog(agentId, 'file_patch', filePath, 'success', `${totalReplacements} replacements across ${patches.length} patches`);
+  noteSeen(agentId, filePath);
   // The canvas refreshes or auto-opens after this write too, as after `file_append`.
   const patchCanvas = syncCanvasAfterWrite(agentId, filePath);
   const patchCanvasNote = patchCanvas.opened
@@ -644,7 +668,7 @@ export const fsHandlers: ToolHandlerMap = {
     let content = '';
     let isError = false;
     content = await executeFileWrite(agentId, args);
-    isError = content.startsWith('Error');
+    isError = content.startsWith('Error') || content.startsWith(NOTHING_RAN);
     return { content, isError };
   },
 
