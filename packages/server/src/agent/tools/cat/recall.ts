@@ -6,6 +6,7 @@ import { numberArg } from '../pagination.js';
 import { turnConversationScope } from '../../turn-context.js';
 import { recallRecentThread } from '../../../memory/recall.js';
 import { memoryGrep, memoryDescribe, memoryExpand } from '../../../memory/retrieval.js';
+import { idsInView } from '../../../memory/store.js';
 import type { ToolHandlerMap } from '../handler.js';
 
 export const recallHandlers: ToolHandlerMap = {
@@ -59,6 +60,7 @@ export const recallHandlers: ToolHandlerMap = {
       since: args.since as string | undefined,
       before: args.before as string | undefined,
       limit: args.limit as number | undefined,
+      inView: idsInView(agentId),
     });
     return { content, isError: false };
   },

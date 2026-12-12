@@ -97,6 +97,7 @@ function noteBoundedFtsMiss(p: {
 }
 
 // ── history_search: FTS5 search on messages and summaries ──
+const IN_VIEW = 'already in view in your conversation; not repeated here.';
 
 export async function memoryGrep(
   agentId: string,
@@ -107,6 +108,7 @@ export async function memoryGrep(
     since?: string;
     before?: string;
     limit?: number;
+    inView?: ReadonlySet<string>;
   },
 ): Promise<string> {
   const db = getDb();
@@ -122,7 +124,7 @@ export async function memoryGrep(
   const results: string[] = [];
 
   if (scope === 'messages' || scope === 'both') {
-    const messageResults = await searchMessagesInner(db, agentId, pattern, mode, since, before, limit);
+    const messageResults = await searchMessagesInner(db, agentId, pattern, mode, since, before, limit, params.inView);
     if (messageResults.length > 0) {
       results.push(`=== RAW MESSAGES (${messageResults.length} results, exact conversation records) ===`);
       results.push(...messageResults);
@@ -153,6 +155,7 @@ async function searchMessagesInner(
   since?: string,
   before?: string,
   limit?: number,
+  inView?: ReadonlySet<string>,
 ): Promise<string[]> {
   const results: string[] = [];
 
@@ -225,7 +228,8 @@ async function searchMessagesInner(
         const expandHint = isTruncated
           ? ` [snippet only, call history_get(id="${row.id}") for full ${row.content.length}-char message]`
           : '';
-        results.push(`[id=${idShort} ${renderInstant(row.created_at) ?? row.created_at}] (${row.role}) ${clauseFor(elsewhere, row.id)}${snippet}${expandHint}`);
+        const body = inView?.has(row.id) ? IN_VIEW : `${clauseFor(elsewhere, row.id)}${snippet}${expandHint}`;
+        results.push(`[id=${idShort} ${renderInstant(row.created_at) ?? row.created_at}] (${row.role}) ${body}`);
       }
     } catch (err) {
       // FTS5 MATCH can fail with invalid syntax. Log no pattern (the user's own words; this log is pasted into bug
@@ -234,11 +238,11 @@ async function searchMessagesInner(
         patternChars: pattern.length,
         error: err instanceof Error ? err.message : String(err),
       });
-      return await searchMessagesLike(db, agentId, pattern, since, before, limit);
+      return await searchMessagesLike(db, agentId, pattern, since, before, limit, inView);
     }
   } else {
     // Regex mode: use LIKE as SQLite doesn't have native REGEXP without extension
-    return await searchMessagesLike(db, agentId, pattern, since, before, limit);
+    return await searchMessagesLike(db, agentId, pattern, since, before, limit, inView);
   }
 
   return results;
@@ -251,6 +255,7 @@ async function searchMessagesLike(
   since?: string,
   before?: string,
   limit?: number,
+  inView?: ReadonlySet<string>,
 ): Promise<string[]> {
   const conditions = ['agent_id = ?', 'content LIKE ?'];
   const params: unknown[] = [agentId, `%${pattern}%`];
@@ -331,7 +336,8 @@ async function searchMessagesLike(
     const expandHint = isTruncated
       ? ` [snippet only, call history_get(id="${row.id}") for full ${row.content.length}-char message]`
       : '';
-    return `[id=${idShort} ${renderInstant(row.created_at) ?? row.created_at}] (${row.role}) ${clauseFor(elsewhere, row.id)}${preview}${expandHint}`;
+    const body = inView?.has(row.id) ? IN_VIEW : `${clauseFor(elsewhere, row.id)}${preview}${expandHint}`;
+    return `[id=${idShort} ${renderInstant(row.created_at) ?? row.created_at}] (${row.role}) ${body}`;
   });
 }
 
