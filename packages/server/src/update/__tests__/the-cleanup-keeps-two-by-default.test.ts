@@ -16,6 +16,9 @@ let home = '';
 const makeBackups = (...versions: string[]): void => {
   for (const v of versions) fs.mkdirSync(path.join(home, '.dojo', `platform.backup-${v}`), { recursive: true });
 };
+// The backups in the home folder, sorted; other entries (data, logs, voice) are ignored.
+const backupNames = (): string[] =>
+  fs.readdirSync(path.join(home, '.dojo')).filter((n) => n.startsWith('platform.backup-')).sort();
 const post = async (body?: unknown) => {
   const { updateRouter } = await import('../../gateway/routes/update.js');
   const res = await updateRouter.request('/backups/cleanup', {
@@ -46,7 +49,7 @@ describe('a clean-up that does not say how many to keep keeps two', () => {
     const r = await post({});
     expect(r.data.status).toBe('noop');
     expect(r.data.kept).toBe(2);
-    expect(fs.readdirSync(path.join(home, '.dojo')).sort()).toEqual(['platform.backup-3.3.1', 'platform.backup-3.3.2']);
+    expect(backupNames()).toEqual(['platform.backup-3.3.1', 'platform.backup-3.3.2']);
   });
 
   it('three backups, no body at all: exactly the oldest one goes, the newest two stay', async () => {
@@ -55,7 +58,7 @@ describe('a clean-up that does not say how many to keep keeps two', () => {
     expect(r.data.status).toBe('started');
     expect(r.data.targetCount).toBe(1);
     await settle();
-    expect(fs.readdirSync(path.join(home, '.dojo')).sort()).toEqual(['platform.backup-3.3.1', 'platform.backup-3.3.2']);
+    expect(backupNames()).toEqual(['platform.backup-3.3.1', 'platform.backup-3.3.2']);
   });
 
   it('CONTROL: an explicit `keep` is still honoured', async () => {
@@ -63,7 +66,7 @@ describe('a clean-up that does not say how many to keep keeps two', () => {
     const r = await post({ keep: 1 });
     expect(r.data.status).toBe('started');
     await settle();
-    expect(fs.readdirSync(path.join(home, '.dojo'))).toEqual(['platform.backup-3.3.2']);
+    expect(backupNames()).toEqual(['platform.backup-3.3.2']);
   });
 });
 
@@ -79,7 +82,7 @@ describe('t286: a clean-up never deletes the copy a rollback would restore', () 
     const j = await res.json() as { ok: boolean; error: string };
     expect(j.ok).toBe(false);
     expect(j.error).toMatch(/newest rollback copy is always kept/);
-    expect(fs.readdirSync(path.join(home, '.dojo')).sort()).toEqual(['platform.backup-3.3.1', 'platform.backup-3.3.2']);
+    expect(backupNames()).toEqual(['platform.backup-3.3.1', 'platform.backup-3.3.2']);
   });
   it('the copy the update marker recorded (what rollback.sh restores first) survives even when older than keep allows', async () => {
     makeBackups('3.3.0', '3.3.1', '3.3.2');
