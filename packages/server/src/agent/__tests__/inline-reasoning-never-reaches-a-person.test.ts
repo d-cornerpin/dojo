@@ -1,0 +1,107 @@
+import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
+
+vi.mock('@anthropic-ai/sdk', async () => (await import('./fixtures/provider-wire.js')).fakeAnthropicModule());
+vi.mock('../../providers/anthropic-sdk.js', async () => (await import('./fixtures/provider-wire.js')).fakeSdkModule());
+vi.mock('../tools/surface.js', async () => (await import('./fixtures/provider-wire.js')).surfaceModule());
+vi.mock('../../db/connection.js', async () => (await import('./fixtures/provider-wire.js')).connectionModule());
+vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
+
+import { thinkTagSplitter } from '../think-tags.js';
+import { useProviderWire, wire, HISTORY } from './fixtures/provider-wire.js';
+
+useProviderWire({ beforeAll, afterAll, beforeEach, afterEach });
+
+async function callWith(form: 'compatible' | 'ollama', reply: string) {
+  wire.replies.push({ text: reply });
+  const onChunk = vi.fn();
+  const result = await (await import('../model.js')).callModel({
+    agentId: `a-${form}`, modelId: `m-${form}`, messages: structuredClone(HISTORY), systemPrompt: 'You are a helpful agent.', onChunk,
+  });
+  return { result, streamed: onChunk.mock.calls.map((c) => String(c[0])).join('') };
+}
+
+function run(chunks: string[]) {
+  const s = thinkTagSplitter();
+  const parts = chunks.map((c) => s.push(c));
+  const end = s.end();
+  const text = parts.map((p) => p.text).join('') + end.text;
+  const thinking = parts.map((p) => p.thinking).join('') + end.thinking;
+  return { text, thinking, answer: end.answer, released: [...parts.map((p) => p.text), end.text] };
+}
+
+describe('inline reasoning is split from the answer', () => {
+  it('splits at every position without leaking reasoning or a tag', () => {
+    const whole = '<think>plan</think>Hello';
+    for (let i = 0; i <= whole.length; i++) {
+      const r = run([whole.slice(0, i), whole.slice(i)]);
+      expect(r.text).toBe('Hello');
+      expect(r.thinking).toBe('plan');
+      expect(r.answer).toBe('Hello');
+      for (const t of r.released) { expect(t).not.toContain('<'); expect(t).not.toContain('plan'); }
+    }
+  });
+
+  it('drops white space after the closing tag, even in a later chunk', () => {
+    const r = run(['<thinking>some plan here</thinking>', '\n\n', 'Hi there']);
+    expect(r.text).toBe('Hi there');
+    expect(r.thinking).toBe('some plan here');
+  });
+
+  it('treats a think tag in the middle of an answer as answer text', () => {
+    const r = run(['The answer is <think>x fine']);
+    expect(r.text).toBe('The answer is <think>x fine');
+    expect(r.thinking).toBe('');
+    expect(r.answer).toBe('The answer is <think>x fine');
+  });
+
+  it('treats a reply still inside the tag as all thinking, and a short reply as text', () => {
+    const open = run(['<think>never ', 'closed at all']);
+    expect(open.text).toBe('');
+    expect(open.thinking).toBe('never closed at all');
+    expect(open.answer).toBe('');
+    const short = run(['abc', 'def']);
+    expect(short.text).toBe('abcdef');
+    expect(short.answer).toBe('abcdef');
+  });
+
+  it('keeps only what follows the last closing tag when no opening tag came', () => {
+    const r = run(['I plan this out first.</think>', 'Result']);
+    expect(r.answer).toBe('Result');
+    expect(r.thinking).toBe('I plan this out first.');
+  });
+});
+
+describe('the OpenAI-style connection', () => {
+  it('returns the answer alone, keeps the reasoning apart and never streams it', async () => {
+    const { result, streamed } = await callWith('compatible', '<think>plan</think>Hello');
+    expect(result.content).toBe('Hello');
+    expect(result.reasoningContent).toBe('plan');
+    expect(streamed).toBe('Hello');
+  });
+
+  it('a reply that never closes the tag has empty content and the text as reasoning', async () => {
+    const { result, streamed } = await callWith('compatible', '<think>still thinking here');
+    expect(result.content).toBe('');
+    expect(result.reasoningContent).toBe('still thinking here');
+    expect(streamed).toBe('');
+  });
+
+  it('a short reply with no tag reaches the stream whole', async () => {
+    const { result, streamed } = await callWith('compatible', 'Hi all');
+    expect(streamed).toBe('Hi all');
+    expect(result.content).toBe('Hi all');
+  });
+});
+
+describe('the Ollama connection', () => {
+  it('returns the answer alone and never streams the reasoning', async () => {
+    const { result, streamed } = await callWith('ollama', '<think>plan</think>Hello');
+    expect(result.content).toBe('Hello');
+    expect(streamed).toBe('Hello');
+  });
+
+  it('a reply with only a closing tag stores only the text after it', async () => {
+    const { result } = await callWith('ollama', 'I plan this out first.</think>Result');
+    expect(result.content).toBe('Result');
+  });
+});

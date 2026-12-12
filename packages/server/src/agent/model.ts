@@ -6,6 +6,7 @@ import { getDb } from '../db/connection.js';
 import { getProviderCredential } from '../config/loader.js';
 import { createLogger } from '../logger.js';
 import { extractTextToolCalls } from './text-tool-fallback.js';
+import { thinkTagSplitter, type Split } from './think-tags.js';
 import { isContextOverflowError } from './context-overflow.js';
 import { AgentError } from './errors.js';
 import { apiRootIsBareHost, contractForModel, contractForModelId, type ModelContract } from './model-contract.js';
@@ -942,6 +943,13 @@ async function callOllamaModel(
     let inputTokens = 0;
     let outputTokens = 0;
 
+    // Reasoning written inline between think tags goes where the server's own reasoning goes.
+    const splitter = thinkTagSplitter();
+    const route = ({ text, thinking }: Split) => {
+      fullThinking += thinking;
+      if (text) { fullContent += text; if (onChunk) onChunk(text); }
+    };
+
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
@@ -985,8 +993,7 @@ async function callOllamaModel(
           watchdog.contentStarted();
         }
         if (typeof message.content === 'string' && message.content.length > 0) {
-          fullContent += message.content;
-          if (onChunk) onChunk(message.content);
+          route(splitter.push(message.content));
         }
         if (typeof message.thinking === 'string' && message.thinking.length > 0) {
           fullThinking += message.thinking;
@@ -1048,6 +1055,9 @@ async function callOllamaModel(
       for (const line of lines) processLine(line);
     }
     if (buffer.trim()) processLine(buffer);
+    const tail = splitter.end();
+    route(tail);
+    fullContent = tail.answer;
 
     // No post-loop truth check is mirrored here on purpose: an aborted `fetch` body errors the stream,
     // `reader.read()` rejects into the catch: no silent exit to guard; only `done: true` finishes.
@@ -1717,6 +1727,13 @@ async function callOpenAIModel(
     // The provider's terminal reason, kept: it arrives on the last content chunk, before the usage chunk.
     let providerFinishReason: string | null = null;
 
+    // Reasoning written inline between think tags goes where the server's own reasoning goes.
+    const splitter = thinkTagSplitter();
+    const route = ({ text, thinking }: Split) => {
+      if (thinking) { fullReasoning += thinking; params.onReasoningChunk?.(thinking); }
+      if (text) { fullText += text; if (onChunk) onChunk(text); }
+    };
+
     for await (const chunk of stream) {
       watchdog.bump();
       // The usage chunk arrives last with an empty choices array; capture before the delta guard.
@@ -1746,10 +1763,7 @@ async function callOpenAIModel(
         if (params.onReasoningChunk) params.onReasoningChunk(reasoningChunk);
       }
 
-      if (delta.content) {
-        fullText += delta.content;
-        if (onChunk) onChunk(delta.content);
-      }
+      if (delta.content) route(splitter.push(delta.content));
 
       if (delta.tool_calls) {
         for (const tc of delta.tool_calls) {
@@ -1771,6 +1785,10 @@ async function callOpenAIModel(
     if (streamWasCutByWatchdog(watchdog, params.abortSignal)) {
       throw new Error(`${streamTimeoutPhrase(watchdog, patience)}: the stream ended on the watchdog's abort, which the SDK did not raise`);
     }
+
+    const tail = splitter.end();
+    route(tail);
+    fullText = tail.answer;
 
     // No finish_reason = the provider hung up mid-answer; only the user's own stop may ship a partial.
     if (providerFinishReason === null && !params.abortSignal?.aborted) {
