@@ -10,6 +10,12 @@ import { isImessageConfigured } from './presence.js';
 import { getTwilioConfig } from '../twilio/auth.js';
 import { getPlaudStatus } from '../plaud/auth.js';
 import { getTwilioSmsSafeSenders } from './channel-safe-senders.js';
+import { isThisMachineUrl } from '../agent/stream-patience.js';
+import { readEmbeddingConfig } from '../memory/embedding-model.js';
+import { getTunnelStatus } from './tunnel.js';
+import { getSearchApiKey } from '../config/loader.js';
+import { loadVoiceSettings } from '../voice/voice-settings.js';
+import { getDb } from '../db/connection.js';
 
 export interface MailboxCapability {
   provider: 'gmail' | 'outlook';
@@ -174,4 +180,54 @@ export function listIntegrationStatuses(): IntegrationStatus[] {
   } catch { /* module unavailable */ }
 
   return statuses;
+}
+
+// Where the owner's data can leave this Mac right now (Settings, Security), in a fixed order. Each source is read
+// on its own; a source that cannot be read adds nothing. Only names, addresses and the tunnel URL appear, never a key.
+
+export interface DataExit { what: string; where: string }
+
+export function whereDataLeaves(): DataExit[] {
+  const exits: DataExit[] = [];
+  const read = (add: () => DataExit[]): void => {
+    try { exits.push(...add()); } catch { /* this source cannot be read; it adds nothing */ }
+  };
+
+  read(() => {
+    const rows = getDb().prepare('SELECT p.name, p.type, p.base_url FROM providers p WHERE EXISTS (SELECT 1 FROM models m WHERE m.provider_id = p.id AND m.is_enabled = 1) ORDER BY p.name').all() as Array<{ name: string; type: string; base_url: string | null }>;
+    return rows.filter((p) => {
+      return !((p.base_url !== null && isThisMachineUrl(p.base_url)) || (p.type === 'ollama' && p.base_url === null));
+    }).map((p) => ({ what: 'Your conversations with agents on its models', where: p.name }));
+  });
+
+  read(() => {
+    const c = getChannelCapabilities();
+    const out: DataExit[] = c.mailboxes.map((m) => {
+      const brand = m.provider === 'gmail' ? 'Google' : 'Microsoft';
+      return { what: 'Mail read and sent', where: m.address ? `${m.address} (${brand})` : brand };
+    });
+    if (c.teams.available) out.push({ what: 'Teams messages read and sent', where: 'Microsoft Teams' });
+    if (c.imessage.configured) out.push({ what: 'Texts sent and received', where: 'Apple (iMessage)' });
+    if (c.twilio.enabled && (c.twilio.smsEnabled || c.twilio.voiceEnabled)) out.push({ what: 'Texts and calls', where: 'Twilio' });
+    return out;
+  });
+
+  read(() => (getPlaudStatus().connected ? [{ what: 'Your recordings, to read their transcripts', where: 'Plaud' }] : []));
+
+  read(() => {
+    const t = getTunnelStatus();
+    return t.enabled ? [{ what: 'Your dashboard, reachable from outside', where: t.url ?? 'Cloudflare' }] : [];
+  });
+
+  read(() => (getSearchApiKey() ? [{ what: 'Search words', where: 'Brave Search' }] : []));
+
+  read(() => (loadVoiceSettings().ttsEngine === 'cloud' ? [{ what: 'Spoken replies', where: 'Hume' }] : []));
+
+  read(() => {
+    const { baseUrl } = readEmbeddingConfig();
+    if (isThisMachineUrl(baseUrl)) return [];
+    return [{ what: 'Your memories, to index them for search', where: new URL(baseUrl).hostname }];
+  });
+
+  return exits;
 }

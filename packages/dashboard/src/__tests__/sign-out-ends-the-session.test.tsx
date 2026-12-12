@@ -12,8 +12,10 @@ afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); });
 describe('sign out ends the session', () => {
   it('clears the token and the server session', async () => {
     localStorage.setItem('dojo_token', 'a-token');
-    const fetch = vi.fn(async (_url: string, _init?: RequestInit) =>
-      new Response(JSON.stringify({ ok: true, data: { authenticated: true, userId: 'admin' } }), { status: 200 }));
+    const fetch = vi.fn(async (url: string, _init?: RequestInit) =>
+      new Response(JSON.stringify(url === '/api/config/data-exits'
+        ? { ok: true, data: [] }
+        : { ok: true, data: { authenticated: true, userId: 'admin' } }), { status: 200 }));
     vi.stubGlobal('fetch', fetch);
     render(<AuthProvider><Shows /><SecurityTab /></AuthProvider>);
     await screen.findByText('signed in');

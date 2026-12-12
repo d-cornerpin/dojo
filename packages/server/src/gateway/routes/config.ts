@@ -31,6 +31,7 @@ import { refuseBadClockTime, CLOCK_TIME_SETTING_KEYS } from '../../config/clock-
 import { refuseStaleWholeDocument } from './whole-document-guard.js';
 import { readUserProfile, readUserProfileForEditor, writeUserProfile, composeUserProfile, userProfileIsEngineSeeded } from '../../prompt/user-profile.js';
 import { ownerMailboxes } from '../../services/owner-mailboxes.js';
+import { whereDataLeaves } from '../../services/capability-registry.js';
 import { TERMINAL_JOB_STATUS_SQL } from '../../services/media-job-status.js';
 import { setConfigValue } from '../../config/config-value.js';
 
@@ -2232,6 +2233,9 @@ configRouter.post('/identity/generate', async (c) => {
   return c.json({ ok: true, data: { soul, user, soulHasNoRules: noRules } });
 });
 
+
+// Read-only: every place the owner's data can leave this Mac right now.
+configRouter.get('/data-exits', (c) => c.json({ ok: true, data: whereDataLeaves() }));
 
 // GET /search: returns current search provider config
 configRouter.get('/search', (c) => {

@@ -80,6 +80,12 @@ export const changePassword = async (
   });
 };
 
+export interface DataExit { what: string; where: string }
+
+export const getDataExits = async (): Promise<ApiResponse<DataExit[]>> => {
+  return request<DataExit[]>('/config/data-exits');
+};
+
 // ── Setup ──
 
 export const getSetupStatus = async (): Promise<ApiResponse<SetupStatusResponse>> => {

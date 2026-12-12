@@ -1,6 +1,6 @@
 // ── Settings → The Security tab.
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import * as api from '../../lib/api';
 import { useAuth } from '../../hooks/useAuth';
 
@@ -12,6 +12,15 @@ export const SecurityTab = () => {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const [saving, setSaving] = useState(false);
+  // The data-exit list is read once on mount: read-only, and changed where each exit is set up.
+  const [exits, setExits] = useState<{ failed: boolean; items: api.DataExit[] }>({ failed: false, items: [] });
+  useEffect(() => {
+    let live = true;
+    void api.getDataExits().then((r) => {
+      if (live) setExits(r.ok ? { failed: false, items: r.data } : { failed: true, items: [] });
+    });
+    return () => { live = false; };
+  }, []);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -41,6 +50,25 @@ export const SecurityTab = () => {
   };
 
   return (
+    <div className="scards">
+    <div className="tile space-y-3">
+      <div className="scard__title">Where your data can leave this Mac</div>
+      <div className="scard__desc">Read-only. Change each one where it is set up: Settings, Providers; Channels; Remote Access; Voice.</div>
+      {exits.failed ? (
+        <div className="scard__desc" style={{ marginBottom: 0 }}>The list could not be loaded.</div>
+      ) : exits.items.length === 0 ? (
+        <div className="scard__desc" style={{ marginBottom: 0 }}>Nothing leaves this Mac right now.</div>
+      ) : (
+        <ul className="space-y-1">
+          {exits.items.map((e, i) => (
+            <li key={i} className="srow">
+              <span className="font-mono text-sm">{e.where}</span>
+              <span className="text-xs">{e.what}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
     <form onSubmit={handleSubmit} className="tile space-y-4 max-w-4xl">
       <div className="scard__title">Change Password</div>
 
@@ -96,5 +124,6 @@ export const SecurityTab = () => {
       </button>
       <button type="button" className="btn" onClick={() => void logout()}>Sign out</button>
     </form>
+    </div>
   );
 };
