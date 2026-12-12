@@ -1,7 +1,7 @@
 // The single writer for `messages`: lane, channel, sender, trust and display kind are stamped here at ingest
 // from the caller's meta, never re-derived downstream. Keep every write to `messages` in this file.
 // Keep the DEFAULTs on NOT NULL columns: they stop `INSERT OR IGNORE` writers discarding rows in silence.
-// CACHE LAW: `content` is written once (except `rewriteSystemPromptRow`); token_count is estimated at write.
+// CACHE LAW: `content` is written once; token_count is estimated at write.
 
 import { randomUUID } from 'node:crypto';
 import {
@@ -628,13 +628,6 @@ export function markSpokenAloud(id: string): number {
     `UPDATE messages SET channel = 'voice'
        WHERE id = ? AND role = 'assistant' AND (channel IS NULL OR channel = '')`,
   ).run(id).changes;
-}
-
-/** CACHE LAW EXCEPTION: the system prompt IS the prefix, and editing instructions is meant to move it. Never
- *  generalise to history rows: one backfill invalidates every conversation prefix on every provider. */
-export function rewriteSystemPromptRow(id: string, content: string): number {
-  const db = getDb();
-  return db.prepare('UPDATE messages SET content = ? WHERE id = ?').run(content, id).changes;
 }
 
 export function deleteAllForAgent(agentId: string): number {

@@ -5,7 +5,6 @@ import { primaryReady } from '../agent/primary-ready.js';
 import fs from 'node:fs';
 import { estimateTokens } from '../memory/budget.js';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { getDb } from '../db/connection.js';
 import { setConfigValue } from '../config/config-value.js';
 import { createLogger } from '../logger.js';
@@ -22,7 +21,7 @@ import {
 } from '../config/platform.js';
 import type { Message } from '@dojo/shared';
 import { isPlatformNoise as isSharedPlatformNoise } from '../memory/platform-noise.js';
-import { insertMessageIfAbsent, rewriteSystemPromptRow } from '../memory/message-store.js';
+import { insertMessageIfAbsent } from '../memory/message-store.js';
 import { v4 as uuidv4 } from 'uuid';
 import {
   getConversation,
@@ -43,8 +42,6 @@ import { nextDailyRunDelayMs } from '../config/clock-time.js';
 import { isFiller, beginFillerPass } from './filler.js';
 import { serviceAgentModelId } from '../agent/main-model-floor.js';
 import { settleFiller } from '../memory/shape-judgment.js';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const logger = createLogger('vault-dreaming');
 
@@ -569,19 +566,6 @@ function getDreamerPermissions(): string {
   });
 }
 
-function loadDreamerSoulPrompt(): string {
-  const templatePaths = [
-    path.resolve(__dirname, '../../../../templates/DREAMER-SOUL.md'),
-    path.resolve(__dirname, '../../../templates/DREAMER-SOUL.md'),
-  ];
-  for (const p of templatePaths) {
-    try {
-      if (fs.existsSync(p)) return fs.readFileSync(p, 'utf-8');
-    } catch { /* try next */ }
-  }
-  return `You are the Dreamer, the dojo's memory keeper. Each night you process conversation archives into vault memories and, only for fundamental profile changes (new job, marital or family status, a move), keep USER.md up to date. You never edit SOUL.md. When done with each cycle, call complete_task.`;
-}
-
 export function ensureDreamerAgentRunning(): void {
   if (!isSetupCompleted()) {
     logger.info('Setup not completed, deferring Dreamer creation');
@@ -608,33 +592,10 @@ export function ensureDreamerAgentRunning(): void {
     // The Dreamer's `tools_policy` and `permissions` are not rewritten here: the channel invariant is held
     // at the doors by the grant, and only the create/reactivate paths below write the policy (they mint a
     // row rather than revert a live one).
-
-    // Refresh the system prompt from the current DREAMER-SOUL.md by updating the earliest system message on
-    // every check.
-    try {
-      const freshPrompt = loadDreamerSoulPrompt();
-      const earliestSystem = db.prepare(
-        "SELECT id, content FROM messages WHERE agent_id = ? AND role = 'system' ORDER BY created_at ASC, rowid ASC LIMIT 1"
-      ).get(dreamerId) as { id: string; content: string } | undefined;
-      if (earliestSystem) {
-        if (earliestSystem.content !== freshPrompt) {
-          rewriteSystemPromptRow(earliestSystem.id, freshPrompt);
-          logger.info('Dreamer SOUL.md refreshed in messages table', { dreamerId });
-        }
-      } else {
-        insertMessageIfAbsent({ id: uuidv4(), agentId: dreamerId, role: 'system', content: freshPrompt });
-        logger.info('Dreamer SOUL.md inserted (was missing)', { dreamerId });
-      }
-    } catch (err) {
-      logger.warn('Failed to refresh Dreamer SOUL.md', { error: err instanceof Error ? err.message : String(err) });
-    }
-
     return;
   }
 
   const modelId = serviceAgentModelId('dreaming_model_id', primaryId);   // never a model under the floor
-
-  const systemPrompt = loadDreamerSoulPrompt();
 
   if (existing) {
     db.prepare(`
@@ -663,8 +624,6 @@ export function ensureDreamerAgentRunning(): void {
               ?, 1, 'persistent', 'sensei', NULL, NULL,
               ?, ?, NULL, datetime('now'), datetime('now'))
     `).run(dreamerId, dreamerName, modelId, primaryId, primaryId, dreamerPermissions, DREAMER_TOOLS_POLICY);
-
-    insertMessageIfAbsent({ id: uuidv4(), agentId: dreamerId, role: 'system', content: systemPrompt });
 
     logger.info('Dreamer agent created', { dreamerId, dreamerName });
   }

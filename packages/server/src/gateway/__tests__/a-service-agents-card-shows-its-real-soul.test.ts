@@ -147,17 +147,6 @@ describe('controls — nothing else moves', () => {
     expect(getSoulContent(SUB)).toContain('You are Scout. Report only when asked.');
   });
 
-  it('a legacy sub-agent with NO charter never shows an engine marker as its identity', () => {
-    seedAgent('legacy-1', 'Legacy', null);
-    insertMessage({ id: 'L1', agentId: 'legacy-1', role: 'system', content: NO_REPLY_CLOSED_MARKER });
-    insertMessage({ id: 'L2', agentId: 'legacy-1', role: 'system', content: '[Mission] Watch the inbox.' });
-
-    expect(readAgentPromptSurface('legacy-1')).toBe('[Mission] Watch the inbox.');
-    // The runtime rejects the marker too: one rule serves both surfaces.
-    expect(getSoulContent('legacy-1')).toContain('[Mission] Watch the inbox.');
-    expect(getSoulContent('legacy-1')).not.toContain('ended turn without replying');
-  });
-
   it('a legacy sub-agent with ONLY markers falls through to the synthesized identity', () => {
     seedAgent('legacy-2', 'Ghost', null);
     insertMessage({ id: 'G1', agentId: 'legacy-2', role: 'system', content: NO_REPLY_CLOSED_MARKER });

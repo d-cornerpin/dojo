@@ -7,9 +7,9 @@ import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 import { getFilteredTools } from '../agent/tools/surface.js';
 import { getAgentPermissions } from '../agent/manifest.js';
-import { isPrimaryAgent, isPMAgent, isTrainerAgent, isHealerAgent, getPrimaryAgentName, getPrimaryAgentId, getPMAgentName, getPMAgentId, getOwnerName, getTrainerAgentId, getTrainerAgentName, getHealerAgentId, getHealerAgentName} from '../config/platform.js';
+import { isPrimaryAgent, isPMAgent, isTrainerAgent, isHealerAgent, isDreamerAgent, getPrimaryAgentName, getPrimaryAgentId, getPMAgentName, getPMAgentId, getOwnerName, getTrainerAgentId, getTrainerAgentName, getHealerAgentId, getHealerAgentName} from '../config/platform.js';
 import type { TurnCounterparty } from '../agent/v2/counterparty.js';
-import { NO_REPLY_CLOSED_MARKER, WORKING_NOTE_PREFIX, INTERNAL_WORKING_NOTE_PREFIX, settingsPath } from '@dojo/shared';
+import { settingsPath } from '@dojo/shared';
 import { isWorkVerb } from '../tools/work-verbs.js';
 import { getAgentGoogleAccessLevel } from '../google/auth.js';
 import { getAgentMicrosoftAccessLevel, getMsAccountType, getMicrosoftWorkspaceConfig } from '../microsoft/auth.js';
@@ -167,14 +167,13 @@ export interface AgentSoulFile {
   readonly reseedUnsubstituted?: boolean;
 }
 
-// The Dreamer is deliberately not file-backed: `vault/maintenance.ts` rewrites its earliest `role='system'` row
-// from the template on every boot check and `readStoredCharter` returns that row. The explicit role branches
-// win over the per-agent file name, so the file name does not depend on a configurable agent id.
+// Every Dojo service agent's identity is a file; the role branches win over the per-agent file name.
 export function soulFileForAgent(agentId: string): AgentSoulFile | null {
   if (isPrimaryAgent(agentId)) return { file: 'SOUL.md', fallback: DEFAULT_SOUL_MD };
   if (isPMAgent(agentId)) return { file: 'PM-SOUL.md', fallback: shippedSoulDefault('PM-SOUL.md'), reseedUnsubstituted: true };
   if (isTrainerAgent(agentId)) return { file: 'TRAINER-SOUL.md', fallback: shippedSoulDefault('TRAINER-SOUL.md'), reseedUnsubstituted: true };
   if (isHealerAgent(agentId)) return { file: 'HEALER-SOUL.md', fallback: shippedSoulDefault('HEALER-SOUL.md'), reseedUnsubstituted: true };
+  if (isDreamerAgent(agentId)) return { file: 'DREAMER-SOUL.md', fallback: shippedSoulDefault('DREAMER-SOUL.md'), reseedUnsubstituted: true };
   const perAgent = `${agentId.toUpperCase()}-SOUL.md`;
   if (fs.existsSync(path.join(PROMPTS_DIR, perAgent))) return { file: perAgent, fallback: '' };
   return null;
@@ -208,35 +207,12 @@ export function writeSoulFile(soul: AgentSoulFile, content: string): void {
   fs.writeFileSync(path.join(PROMPTS_DIR, soul.file), content, 'utf-8');
 }
 
-/**
- * A sub-agent's stored charter: the `agents.charter` column, else the earliest `role='system'` row that is not an
- * engine row. A row a turn wrote (a steer, a routing line) carries its turn number and a charter never does; the
- * other engine markers are refused by prefix, not substring, so a soul that mentions one still passes.
- */
+/** A sub-agent's stored charter: the `agents.charter` column, written when the agent is made or its instructions are edited. */
 export function readStoredCharter(agentId: string): string {
-  const db = getDb();
-  const row = db.prepare('SELECT charter FROM agents WHERE id = ?').get(agentId) as
+  const row = getDb().prepare('SELECT charter FROM agents WHERE id = ?').get(agentId) as
     | { charter: string | null }
     | undefined;
-  const declared = (row?.charter ?? '').trim();
-  if (declared) return declared;
-  try {
-    const charterRow = db.prepare(
-      "SELECT content FROM messages WHERE agent_id = ? AND role = 'system' AND turn_number IS NULL " +
-        "AND content NOT LIKE '[SOURCE:%' AND content NOT LIKE '[System:%' AND content NOT LIKE '──%' " +
-        'AND content NOT LIKE ? AND content NOT LIKE ? ' +
-        'AND TRIM(content) <> ? ' +
-        'ORDER BY rowid ASC LIMIT 1',
-    ).get(
-      agentId,
-      `${WORKING_NOTE_PREFIX}%`,
-      `${INTERNAL_WORKING_NOTE_PREFIX}%`,
-      NO_REPLY_CLOSED_MARKER,
-    ) as { content: string } | undefined;
-    return charterRow?.content?.trim() ?? '';
-  } catch {
-    return '';
-  }
+  return (row?.charter ?? '').trim();
 }
 
 /** The identity the model reads, with `{{agent_name}}` filled over every branch (file, fallback, charter). */
