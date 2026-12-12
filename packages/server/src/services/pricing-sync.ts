@@ -11,7 +11,7 @@ import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 import { getProviderCredential } from '../config/loader.js';
 import { resolveOpenAIBaseUrl } from '../agent/model.js';
-import { parsePrice } from './price-per-million.js';
+import { LIST_PRICE_SET, parsePrice } from './price-per-million.js';
 import { speaksGeminiApi } from '../agent/model-contract.js';
 
 const logger = createLogger('pricing-sync');
@@ -30,7 +30,7 @@ interface OpenAiCompatibleModelResponse {
     name?: string;
     context_length?: number;
     top_provider?: { max_completion_tokens?: number; context_length?: number };
-    pricing?: { prompt?: string; completion?: string };
+    pricing?: { prompt?: string; completion?: string; input_cache_read?: string; input_cache_write?: string; input_cache_write_1h?: string };
   }>;
 }
 
@@ -90,8 +90,10 @@ async function syncOpenAiCompatibleProvider(provider: ProviderRow): Promise<{ up
 
   const stmt = db.prepare(`
     UPDATE models SET
-      input_cost_per_m = COALESCE(?, input_cost_per_m),
-      output_cost_per_m = COALESCE(?, output_cost_per_m),
+      ${LIST_PRICE_SET},
+      cache_read_cost_per_m = CASE WHEN price_set_by_owner = 1 THEN cache_read_cost_per_m ELSE COALESCE(?, cache_read_cost_per_m) END,
+      cache_write_cost_per_m = CASE WHEN price_set_by_owner = 1 THEN cache_write_cost_per_m ELSE COALESCE(?, cache_write_cost_per_m) END,
+      cache_write_1h_cost_per_m = CASE WHEN price_set_by_owner = 1 THEN cache_write_1h_cost_per_m ELSE COALESCE(?, cache_write_1h_cost_per_m) END,
       updated_at = datetime('now')
     WHERE id = ?
   `);
@@ -103,7 +105,7 @@ async function syncOpenAiCompatibleProvider(provider: ProviderRow): Promise<{ up
     const input = parsePrice(api.pricing?.prompt);
     const output = parsePrice(api.pricing?.completion);
     if (input === null && output === null) continue;
-    stmt.run(input, output, row.id);
+    stmt.run(input, output, parsePrice(api.pricing?.input_cache_read), parsePrice(api.pricing?.input_cache_write), parsePrice(api.pricing?.input_cache_write_1h), row.id);
     updated++;
   }
 

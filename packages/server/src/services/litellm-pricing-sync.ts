@@ -7,6 +7,7 @@
 import { getDb } from '../db/connection.js';
 import { setConfigValue } from '../config/config-value.js';
 import { createLogger } from '../logger.js';
+import { LIST_PRICE_SET } from './price-per-million.js';
 
 const logger = createLogger('litellm-pricing-sync');
 
@@ -23,8 +24,16 @@ const KEY_PROVIDERS_TOUCHED = 'litellm_sync_providers_touched'; // string number
 interface LiteLlmEntry {
   input_cost_per_token?: number;
   output_cost_per_token?: number;
+  cache_read_input_token_cost?: number;
+  cache_creation_input_token_cost?: number;
+  cache_creation_input_token_cost_above_1hr?: number;
   litellm_provider?: string;
   mode?: string;
+}
+
+// A list price of exactly 0 is a real price (writes are free on that model); a missing field gives null.
+function perMillion(perToken: number | undefined): number | null {
+  return typeof perToken === 'number' && perToken >= 0 ? perToken * 1_000_000 : null;
 }
 
 // Which litellm_provider strings count as a match for a provider type; gating by provider keeps an
@@ -117,8 +126,10 @@ export async function syncLitellmPricing(): Promise<LitellmSyncStatus> {
 
     const update = db.prepare(`
       UPDATE models SET
-        input_cost_per_m = COALESCE(?, input_cost_per_m),
-        output_cost_per_m = COALESCE(?, output_cost_per_m),
+        ${LIST_PRICE_SET},
+        cache_read_cost_per_m = CASE WHEN price_set_by_owner = 1 THEN cache_read_cost_per_m ELSE COALESCE(?, cache_read_cost_per_m) END,
+        cache_write_cost_per_m = CASE WHEN price_set_by_owner = 1 THEN cache_write_cost_per_m ELSE COALESCE(?, cache_write_cost_per_m) END,
+        cache_write_1h_cost_per_m = CASE WHEN price_set_by_owner = 1 THEN cache_write_1h_cost_per_m ELSE COALESCE(?, cache_write_1h_cost_per_m) END,
         updated_at = datetime('now')
       WHERE id = ?
     `);
@@ -132,16 +143,17 @@ export async function syncLitellmPricing(): Promise<LitellmSyncStatus> {
       const entry = json[row.api_model_id];
       if (!entry) continue;
       if (entry.litellm_provider && !accepted.includes(entry.litellm_provider)) continue;
-      const input =
-        typeof entry.input_cost_per_token === 'number' && entry.input_cost_per_token >= 0
-          ? entry.input_cost_per_token * 1_000_000
-          : null;
-      const output =
-        typeof entry.output_cost_per_token === 'number' && entry.output_cost_per_token >= 0
-          ? entry.output_cost_per_token * 1_000_000
-          : null;
+      const input = perMillion(entry.input_cost_per_token);
+      const output = perMillion(entry.output_cost_per_token);
       if (input === null && output === null) continue;
-      update.run(input, output, row.model_id);
+      update.run(
+        input,
+        output,
+        perMillion(entry.cache_read_input_token_cost),
+        perMillion(entry.cache_creation_input_token_cost),
+        perMillion(entry.cache_creation_input_token_cost_above_1hr),
+        row.model_id,
+      );
       updatedCount++;
       providersWithMatches.add(row.provider_type);
     }

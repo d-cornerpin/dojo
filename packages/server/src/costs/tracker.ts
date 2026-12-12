@@ -38,9 +38,10 @@ export interface RecordCostParams {
   characterRate?: number;
   textOutputTokens?: number; textOutputPerM?: number;   // the part of outputTokens billed at this text rate (USD per 1M): a picture model's words and thinking
   costUsd?: number;   // the provider's own billed figure for the call; when set it is recorded instead of the computed cost
-  // Prompt-cache tokens (token-priced calls only), DISJOINT from inputTokens (the UNCACHED input): reads
-  // bill at 0.1x the input rate, creation at 1.25x. Undefined (provider reports none) persists as NULL,
-  // which a hit-ratio reader must not treat as a miss.
+  // Prompt-cache tokens (token-priced calls only), DISJOINT from inputTokens (the UNCACHED input): each is
+  // charged at the model row's own cache price when the row has one, else at 0.1x (read) or 1.25x (write)
+  // its input price. Undefined (provider reports none) persists as NULL, which a hit-ratio reader must not
+  // treat as a miss.
   cacheReadTokens?: number;
   cacheCreationTokens?: number;
   /** What the estimator said this call's input would cost, beside what the provider charged. Undefined where
@@ -70,6 +71,10 @@ interface ModelPricing {
   inputCostPerM: number;     // token mode; a NULL price bills as $0
   outputCostPerM: number;    // token mode; a NULL price bills as $0
   costPerUnit: number | null; // any non-token unit; null when unknown or token-priced
+  // The row's own cache prices per million, USD; null when the row has none, and the charge then falls
+  // back to a multiple of the input price.
+  cacheReadCostPerM: number | null;
+  cacheWriteCostPerM: number | null;
   // True when the applicable rate is NULL in the DB (not an explicit 0): a token row missing input/output $/M,
   // or a non-token row missing cost_per_unit. Billed as $0; drives the once-per-model warn.
   priceUnknown: boolean;
@@ -82,6 +87,7 @@ function getModelPricing(modelId: string): ModelPricing {
   // dropping the record; providerType then falls back to '' (treated as paid).
   const row = db.prepare(`
     SELECT m.input_cost_per_m, m.output_cost_per_m, m.pricing_unit, m.cost_per_unit, m.cost_per_megapixel,
+           m.cache_read_cost_per_m, m.cache_write_cost_per_m,
            p.type AS provider_type
     FROM models m
     LEFT JOIN providers p ON p.id = m.provider_id
@@ -92,6 +98,8 @@ function getModelPricing(modelId: string): ModelPricing {
     pricing_unit: string | null;
     cost_per_unit: number | null;
     cost_per_megapixel: number | null;
+    cache_read_cost_per_m: number | null;
+    cache_write_cost_per_m: number | null;
     provider_type: string | null;
   } | undefined;
 
@@ -122,6 +130,8 @@ function getModelPricing(modelId: string): ModelPricing {
     inputCostPerM: row?.input_cost_per_m ?? 0,
     outputCostPerM: row?.output_cost_per_m ?? 0,
     costPerUnit,
+    cacheReadCostPerM: row?.cache_read_cost_per_m ?? null,
+    cacheWriteCostPerM: row?.cache_write_cost_per_m ?? null,
     priceUnknown,
     providerType: row?.provider_type ?? '',
   };
@@ -136,7 +146,8 @@ export function recordCost(params: RecordCostParams): void {
 
   try {
     const pricing: ModelPricing = characterRate === undefined ? getModelPricing(modelId) : {
-      unit: 'character', inputCostPerM: 0, outputCostPerM: 0, costPerUnit: characterRate, priceUnknown: false, providerType: '',
+      unit: 'character', inputCostPerM: 0, outputCostPerM: 0, costPerUnit: characterRate,
+      cacheReadCostPerM: null, cacheWriteCostPerM: null, priceUnknown: false, providerType: '',
     };
 
     // Resolve the unit count from the model's pricing_unit and `units`. A missing rate or count falls through
@@ -159,11 +170,12 @@ export function recordCost(params: RecordCostParams): void {
       costUsd = unitCount * pricing.costPerUnit;
       costMode = pricing.unit;
     } else {
-      // Token math with prompt-cache tiers: reads bill at 0.1x the input rate, creation at 1.25x; absent fields cost zero.
+      // Token math with prompt-cache tiers: each cache cost uses the model's own cache price when the row has
+      // one, else 0.1x (read) or 1.25x (write) its input price; absent fields cost zero.
       const inRate = pricing.inputCostPerM / 1_000_000;
       const inputCost = inputTokens * inRate;
-      const cacheReadCost = (cacheReadTokens ?? 0) * 0.1 * inRate;
-      const cacheCreationCost = (cacheCreationTokens ?? 0) * 1.25 * inRate;
+      const cacheReadCost = (cacheReadTokens ?? 0) * (pricing.cacheReadCostPerM ?? 0.1 * pricing.inputCostPerM) / 1_000_000;
+      const cacheCreationCost = (cacheCreationTokens ?? 0) * (pricing.cacheWriteCostPerM ?? 1.25 * pricing.inputCostPerM) / 1_000_000;
       const textOut = textOutputPerM === undefined ? 0 : textOutputTokens ?? 0;
       const outputCost = ((outputTokens - textOut) * pricing.outputCostPerM + textOut * (textOutputPerM ?? 0)) / 1_000_000;
       costUsd = inputCost + cacheReadCost + cacheCreationCost + outputCost;

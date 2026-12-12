@@ -26,7 +26,7 @@ import { isPastFirstRun } from '../../config/setup-state.js';
 import { refuseUnfitLocalModel } from '../../agent/local-model-fit.js';
 import { refuseAgentModel, refuseSmallMainModel, notForAgentsReason, refuseNonChatModel, reassignAffectedAgents, cheapestAgentModel, windowOf, MAIN_MODEL_SETTING_KEYS, LOCAL_MODEL_SETTING_KEYS } from '../../agent/main-model-floor.js';
 import { setAgentModel, modelKeyAgentId } from '../../agent/model-switch.js';
-import { parsePrice } from '../../services/price-per-million.js';
+import { LIST_PRICE_SET, parsePrice } from '../../services/price-per-million.js';
 import { refuseBadClockTime, CLOCK_TIME_SETTING_KEYS } from '../../config/clock-time.js';
 import { refuseStaleWholeDocument } from './whole-document-guard.js';
 import { readUserProfile, readUserProfileForEditor, writeUserProfile, composeUserProfile, userProfileIsEngineSeeded } from '../../prompt/user-profile.js';
@@ -222,8 +222,8 @@ async function seedDeepSeekModels(
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, datetime('now'), datetime('now'))
   `);
 
-  // Heal zero-cost rows from earlier seeds: update pricing only when both costs are 0, so
-  // user-customized prices are kept.
+  // Heal zero-cost rows from earlier seeds: update pricing only when both costs are 0 and the owner
+  // has not marked the row as his, so a price he typed (even a free one) is kept.
   const healZeroCostStmt = db.prepare(`
     UPDATE models
     SET input_cost_per_m = ?, output_cost_per_m = ?, updated_at = datetime('now')
@@ -231,6 +231,7 @@ async function seedDeepSeekModels(
       AND api_model_id = ?
       AND COALESCE(input_cost_per_m, 0) = 0
       AND COALESCE(output_cost_per_m, 0) = 0
+      AND price_set_by_owner = 0
   `);
 
   let referenceInserted = 0;
@@ -763,8 +764,7 @@ configRouter.post('/providers/:id/validate', async (c) => {
           UPDATE models SET
             max_output_tokens = COALESCE(?, max_output_tokens),
             context_window = COALESCE(?, context_window),
-            input_cost_per_m = COALESCE(?, input_cost_per_m),
-            output_cost_per_m = COALESCE(?, output_cost_per_m),
+            ${LIST_PRICE_SET},
             updated_at = datetime('now')
           WHERE provider_id = ? AND api_model_id = ?
         `);
@@ -877,8 +877,7 @@ configRouter.post('/providers/:id/validate', async (c) => {
           UPDATE models SET
             context_window = COALESCE(?, context_window),
             max_output_tokens = COALESCE(?, max_output_tokens),
-            input_cost_per_m = COALESCE(?, input_cost_per_m),
-            output_cost_per_m = COALESCE(?, output_cost_per_m),
+            ${LIST_PRICE_SET},
             updated_at = datetime('now')
           WHERE id = ?
         `);
@@ -1882,11 +1881,12 @@ configRouter.put('/models/:id/pricing', async (c) => {
         ? body.costPerMegapixel
         : undefined;
 
+  // A price named here is the owner's: mark the row so no public list rewrites it later.
   if (inputCost !== undefined) {
-    db.prepare("UPDATE models SET input_cost_per_m = ?, updated_at = datetime('now') WHERE id = ?").run(inputCost, id);
+    db.prepare("UPDATE models SET input_cost_per_m = ?, price_set_by_owner = 1, updated_at = datetime('now') WHERE id = ?").run(inputCost, id);
   }
   if (outputCost !== undefined) {
-    db.prepare("UPDATE models SET output_cost_per_m = ?, updated_at = datetime('now') WHERE id = ?").run(outputCost, id);
+    db.prepare("UPDATE models SET output_cost_per_m = ?, price_set_by_owner = 1, updated_at = datetime('now') WHERE id = ?").run(outputCost, id);
   }
   if (pricingUnit !== undefined) {
     db.prepare("UPDATE models SET pricing_unit = ?, updated_at = datetime('now') WHERE id = ?").run(pricingUnit, id);
