@@ -9,6 +9,7 @@ import type { HealthData, LogEntry } from '@dojo/shared';
 import { noteRouteFailure, routeFailure } from './route-failure.js';
 import { createLogger } from '../../logger.js';
 import { unattendedWork } from '../../inspect/unattended.js';
+import { recapSince } from '../../work/recap.js';
 
 const logger = createLogger('system-routes');
 
@@ -76,6 +77,16 @@ systemRouter.get('/system/unattended', (c) => {
   } catch (err) {
     return routeFailure(c, logger, err, { status: 500 });
   }
+});
+
+// GET /system/recap: the quiet words for what ran without the owner since T. The words live in
+// work/recap.js, the one home for "what happened since".
+systemRouter.get('/system/recap', (c) => {
+  const since = Number(c.req.query('since'));
+  if (!Number.isFinite(since) || since <= 0) {
+    return c.json({ ok: false, error: 'since must be a time in milliseconds' }, 400);
+  }
+  return c.json({ ok: true, data: { words: recapSince(since) } });
 });
 
 // GET /system/watchers: status of the Gmail, Outlook and Teams watchers, so a stale OAuth token or a broken

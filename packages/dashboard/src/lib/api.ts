@@ -869,6 +869,9 @@ export const getLogs = async (
 export const getUnattendedWork = async (): Promise<ApiResponse<{ turns: UnattendedTurn[] }>> =>
   request<{ turns: UnattendedTurn[] }>('/system/unattended');
 
+export const getRecap = async (since: number): Promise<ApiResponse<{ words: string | null }>> =>
+  request<{ words: string | null }>(`/system/recap?since=${since}`);
+
 // ── Setup actions (password set during setup) ──
 
 

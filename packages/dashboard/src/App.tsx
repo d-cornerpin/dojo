@@ -22,6 +22,7 @@ import { Costs } from './pages/Costs';
 import * as api from './lib/api';
 import { PostMigrationBanner } from './components/PostMigrationBanner';
 import { ReportPreviewCard } from './components/ReportPreviewCard';
+import { ReturnRecap } from './components/ReturnRecap';
 import { OrbProvider } from './components/orb/OrbProvider';
 import { ActiveAgentProvider } from './components/ActiveAgentProvider';
 import { RightDockProvider } from './components/RightDockProvider';
@@ -176,6 +177,7 @@ const Dojo3Shell = () => {
             <PostMigrationBanner />
             <ReportPreviewCard />
             <GlobalAlerts />
+            <ReturnRecap />
             <NavigationHandler />
             <div className="h-dvh w-full overflow-hidden relative z-[1]">
               <Chat panel={showPanel ? { content: <Outlet /> } : null} />
