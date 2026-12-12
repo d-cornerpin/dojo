@@ -50,6 +50,8 @@ vi.mock('../../../../../memory/assembler.js', () => ({
 
 import { callWithRetryAndFallback, type ModelCallInputs } from '../model-call.js';
 import { runMigrations } from '../../../../../db/migrations.js';
+import { AgentError } from '../../../../errors.js';
+import { STREAM_IDLE_TIMEOUT_CODE } from '../../../../stream-patience.js';
 
 const AGENT = 'courier';
 const CLOUD_MODEL = 'cloud-a';
@@ -191,10 +193,10 @@ describe('T82a fix 2 — the fallback only picks a model the assembly fits', () 
 
   it('CONTROL: pinned-model retries are untouched — the fallback/selector path never runs', async () => {
     seedTwoModelTier(mockDb.current!, { slowDeclaresBoth: true });
-    // A stream-idle timeout on a FIXED model earns exactly one same-model retry — the
-    // pre-existing behaviour this fix must not disturb.
+    // A stream-idle timeout on a FIXED model earns exactly one same-model retry, the pre-existing
+    // behaviour this fix must not disturb. The fake throws the transport's shape: an AgentError with the idle code.
     callModelSpy
-      .mockRejectedValueOnce(new Error('model stream idle timeout'))
+      .mockRejectedValueOnce(new AgentError('model stream idle timeout', AGENT, { code: STREAM_IDLE_TIMEOUT_CODE, retryable: true }))
       .mockResolvedValue(OK_RESULT);
 
     const out = await callWithRetryAndFallback(freshState(), CLOUD_MODEL, ctxFor({

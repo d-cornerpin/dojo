@@ -5,7 +5,8 @@
 import type { ModelCallParams } from '../../../model.js';
 
 type ModelMessage = ModelCallParams['messages'][number];
-import { callModel, getContextWindow, STREAM_IDLE_TIMEOUT_ERROR, STREAM_NO_FINISH_ERROR } from '../../../model.js';
+import { callModel, getContextWindow } from '../../../model.js';
+import { STREAM_IDLE_TIMEOUT_CODE, STREAM_NO_FINISH_CODE } from '../../../stream-patience.js';
 import { advance, type AgentTurnState } from '../../state.js';
 import { abandonTurn, type StepOutcome } from '../step-outcome.js';
 import { latchEngineCut } from '../../engine-exit.js';
@@ -173,8 +174,10 @@ export async function callWithRetryAndFallback(
       // Fixed model: only the stream-idle abort earns the second attempt. A declared first-chunk timeout
       // deliberately does not match: a cold re-dial would rerun the whole prompt and hit the same bound.
       if (!isAutoRouted) {
-        const msg = err instanceof Error ? err.message : String(err);
-        if (attempt < maxAttempts - 1 && (msg.includes(STREAM_IDLE_TIMEOUT_ERROR) || (msg.includes(STREAM_NO_FINISH_ERROR) && !turnCtx.phoneStreamFlushedAny))) {   // a hung-up answer gets the same one retry, unless a caller already heard part of it (that audio cannot be recalled; a re-dial would say it twice)
+        const code = err instanceof AgentError ? err.code : undefined;
+        const sameModelAgain = code === STREAM_IDLE_TIMEOUT_CODE
+          || (code === STREAM_NO_FINISH_CODE && !turnCtx.phoneStreamFlushedAny);
+        if (attempt < maxAttempts - 1 && sameModelAgain) {
           logger.warn('v2: model stream idle timeout; retrying the same model once on a fresh connection', {
             attempt, modelId,
           }, agentId);

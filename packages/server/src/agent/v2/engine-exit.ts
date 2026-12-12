@@ -4,7 +4,6 @@ import { isStopFenced } from '../shared-state.js';
 import { turnContext } from '../turn-context.js';
 import { providerClassOf } from '../provider-error.js';
 import { DECLARED_PATIENCE_EXCEEDED_CODE, STREAM_IDLE_TIMEOUT_CODE } from '../stream-patience.js';
-import { STREAM_FIRST_CHUNK_TIMEOUT_ERROR, STREAM_IDLE_TIMEOUT_ERROR } from '../model.js';
 import { advance, type AgentTurnState } from './state.js';
 import type { EngineCutReason } from './turn-record.js';
 
@@ -21,12 +20,10 @@ export function turnParkedTheJob(agentId: string): boolean {
   return !isStopFenced(agentId) && !!turnContext(agentId)?.jobParked;
 }
 
-// Both the code and the phrase: transports differ; declared patience is a local stall, not a provider fault.
+// The code alone: every watchdog throw carries one; declared patience is a local stall, not a provider fault.
 function cutByStreamWatchdog(err: unknown): boolean {
   const code = (err as { code?: unknown } | null | undefined)?.code;
-  if (code === STREAM_IDLE_TIMEOUT_CODE || code === DECLARED_PATIENCE_EXCEEDED_CODE) return true;
-  const msg = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
-  return msg.includes(STREAM_IDLE_TIMEOUT_ERROR) || msg.includes(STREAM_FIRST_CHUNK_TIMEOUT_ERROR);
+  return code === STREAM_IDLE_TIMEOUT_CODE || code === DECLARED_PATIENCE_EXCEEDED_CODE;
 }
 
 // Shape-tested, not instanceof: DOMException, undici ABORT_ERR and the SDK each raise their own abort.

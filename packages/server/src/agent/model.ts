@@ -13,7 +13,7 @@ import { classifyProviderError, classifyProviderErrorText, isRetryableProviderCl
 import {
   resolveStreamPatience, resolveTransportTimeouts, resolveDoomCeiling, doomGuardApplies, LOCAL_PROVIDER_TYPES,
   STREAM_FIRST_CHUNK_TIMEOUT_MS, STREAM_IDLE_TIMEOUT_MS, TRANSPORT_DEFAULT_TIMEOUT_MS,
-  DECLARED_PATIENCE_EXCEEDED_CODE, STREAM_IDLE_TIMEOUT_CODE,
+  DECLARED_PATIENCE_EXCEEDED_CODE, STREAM_IDLE_TIMEOUT_CODE, STREAM_NO_FINISH_CODE,
   type StreamPatience,
 } from './stream-patience.js';
 import { getFilteredTools } from './tools/surface.js';
@@ -1053,7 +1053,8 @@ async function callOllamaModel(
     // `reader.read()` rejects into the catch: no silent exit to guard; only `done: true` finishes.
     if (streamError !== null || !sawDone) {
       const msg = `Ollama call failed: ${streamError ?? 'the reply stream ended before Ollama said it was finished'}`;
-      throw new AgentError(msg, agentId, { code: 'MODEL_CALL_FAILED', retryable: true, provider: classifyProviderErrorText(msg) });
+      // Ollama named a fault, so the same model would answer the same way; a stream that stopped without `done: true` was hung up, and only that is dialled again.
+      throw new AgentError(msg, agentId, { code: streamError === null ? STREAM_NO_FINISH_CODE : 'MODEL_CALL_FAILED', retryable: true, provider: classifyProviderErrorText(msg) });
     }
     watchdog.finish();
     const latencyMs = Date.now() - startTime;
@@ -1932,7 +1933,7 @@ async function callOpenAIModel(
       logger.warn(`OpenAI call ended without a finish signal: ${err.message}`, {
         model: modelInfo.apiModelId, providerId: modelInfo.providerId,
       }, agentId);
-      throw new AgentError(err.message, agentId, { code: 'MODEL_CALL_FAILED', retryable: true });
+      throw new AgentError(err.message, agentId, { code: STREAM_NO_FINISH_CODE, retryable: true });
     }
     if (streamWasCutByWatchdog(watchdog, params.abortSignal)) {
       // The WATCHDOG aborted (never the user's stop; that leaves timedOut() false or shows on the
@@ -2122,11 +2123,11 @@ async function callAnthropicSdkModel(
     settleFailedCall('Agent SDK call', message, { model: modelInfo.apiModelId, providerId: modelInfo.providerId, latencyMs },
       { providerId: modelInfo.providerId, agentId, modelId, signal: params.abortSignal, bestEffort: params.bestEffort, facts: classifyProviderError(err) });
 
-    // The one prose table decides rate limits here too, 'usage limit' wording included.
-    // Known drift: the direct/OpenAI catches keep their own substring sets.
-    const textClass = classifyProviderErrorText(message).class;
-    const isRateLimited = textClass === 'rate_limit';
-    const isOverloaded = textClass === 'overloaded';
+    // Classify by the provider's facts, the same reading as the other catches: status first,
+    // transport code next, prose last. A 400 naming a usage limit is our bad request, not a rate limit.
+    const facts = classifyProviderError(err);
+    const isRateLimited = facts.class === 'rate_limit';
+    const isOverloaded = facts.class === 'overloaded';
 
     // The SDK usually throws headerless errors, so retry-after stays null and the reset falls back to 60s.
     let retryAfterSeconds: number | null = null;
@@ -2152,7 +2153,8 @@ async function callAnthropicSdkModel(
     // Re-throw so control flow stays identical to the other transports.
     throw new AgentError(`Agent SDK call failed: ${message}`, agentId, {
       code: 'MODEL_CALL_FAILED',
-      retryable: isRateLimited || isOverloaded,
+      retryable: isRetryableProviderClass(facts.class),
+      provider: facts,
       cause: err instanceof Error ? err : undefined,
     });
   }

@@ -16,7 +16,8 @@ export const FIXED_TOOLS = ['file_read', 'load_tool_docs', 'web_fetch'].map((nam
 
 /** What the next HTTP request is answered with. */
 export type StubReply = { text: string } | { toolCall: { name: string; args: string } } | { toolCalls: Array<{ name: string; args: string }> }
-  | { status: number; message?: string } | { cut: string };
+  | { status: number; message?: string } | { cut: string } | { refused: true }
+  | { unfinished: string } | { errorLine: string };
 
 export const wire = {
   http: [] as Array<{ url: string; body: string }>,
@@ -24,6 +25,7 @@ export const wire = {
   anthropic: [] as unknown[],
   anthropicReplies: [] as StubReply[],
   sdk: [] as Array<Record<string, unknown>>,
+  sdkReplies: [] as StubReply[],
   url: '',
 };
 
@@ -31,7 +33,16 @@ const sse = (o: unknown): string => `data: ${JSON.stringify(o)}\n\n`;
 const chunk = (delta: Record<string, unknown>, finish: string | null = null): string =>
   sse({ id: 'c1', object: 'chat.completion.chunk', created: 0, model: 'm', choices: [{ index: 0, delta, finish_reason: finish }] });
 
+/** The shape the SDKs throw when the connection dies before any answer: fetch's error, with the socket error beneath it. */
+const refusedError = (): Error => new Error('Connection error.', {
+  cause: new TypeError('fetch failed', { cause: Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:1'), { code: 'ECONNREFUSED' }) }),
+});
+
 function answer(res: http.ServerResponse, url: string, reply: StubReply): void {
+  if ('refused' in reply) {   // the connection dies before any answer: the socket goes, nothing was written
+    res.socket?.destroy();
+    return;
+  }
   if ('status' in reply) {
     res.writeHead(reply.status, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ error: { message: reply.message ?? 'tool_choice is not supported', type: 'invalid_request_error' } }));
@@ -41,6 +52,17 @@ function answer(res: http.ServerResponse, url: string, reply: StubReply): void {
     const ndjson = url.startsWith('/api/chat');
     res.writeHead(200, { 'content-type': ndjson ? 'application/x-ndjson' : 'text/event-stream' });
     res.write(ndjson ? `${JSON.stringify({ message: { role: 'assistant', content: reply.cut } })}\n` : chunk({ content: reply.cut }), () => res.destroy());
+    return;
+  }
+  if ('unfinished' in reply) {   // the whole body arrives and the connection closes politely; Ollama never said it was done
+    res.writeHead(200, { 'content-type': 'application/x-ndjson' });
+    res.end(`${JSON.stringify({ message: { role: 'assistant', content: reply.unfinished } })}\n`);
+    return;
+  }
+  if ('errorLine' in reply) {   // an answer, then Ollama's own error line: the server said what went wrong
+    res.writeHead(200, { 'content-type': 'application/x-ndjson' });
+    res.write(`${JSON.stringify({ message: { role: 'assistant', content: 'Half an answer' } })}\n`);
+    res.end(`${JSON.stringify({ error: reply.errorLine })}\n`);
     return;
   }
   if (url.startsWith('/api/chat')) {
@@ -83,14 +105,15 @@ export async function startStub(): Promise<http.Server> {
 /** The `@anthropic-ai/sdk` module, faked: `messages.stream` records its request and plays a reply. */
 export function fakeAnthropicModule(): Record<string, unknown> {
   class APIError extends Error {
-    constructor(readonly status: number) { super(`${status} tool_choice is not supported`); }
+    constructor(readonly status: number, message?: string) { super(message ?? `${status} tool_choice is not supported`); }
   }
   class FakeStream {
     private handlers: Record<string, Array<(x: unknown) => void>> = {};
     constructor(private reply: StubReply) {}
     on(ev: string, fn: (x: unknown) => void): FakeStream { (this.handlers[ev] ??= []).push(fn); return this; }
     async finalMessage(): Promise<unknown> {
-      if ('status' in this.reply) throw new APIError(this.reply.status);
+      if ('refused' in this.reply) throw refusedError();
+      if ('status' in this.reply) throw new APIError(this.reply.status, this.reply.message);
       if ('cut' in this.reply) {
         for (const fn of this.handlers.text ?? []) fn(this.reply.cut);
         throw Object.assign(new TypeError('terminated'), { cause: Object.assign(new Error('other side closed'), { code: 'UND_ERR_SOCKET' }) });
@@ -122,6 +145,9 @@ export function fakeSdkModule(): Record<string, unknown> {
     AgentSdkPatienceExceededError: class extends Error {},
     callAnthropicViaSdk: async (p: Record<string, unknown>) => {
       wire.sdk.push({ apiModelId: p.apiModelId, systemPrompt: p.systemPrompt, messages: p.messages, tools: p.tools, timeoutMs: p.timeoutMs, idleTimeoutMs: p.idleTimeoutMs });
+      const reply = wire.sdkReplies.shift();
+      if (reply && 'status' in reply) throw Object.assign(new Error(reply.message ?? `${reply.status} error`), { status: reply.status });
+      if (reply && 'refused' in reply) throw refusedError();
       return { content: 'Plain answer.', toolCalls: [], inputTokens: 1, outputTokens: 1, stopReason: 'end_turn' };
     },
   };
@@ -200,7 +226,7 @@ export function sentBodies(form: ProviderForm): string[] {
 }
 
 export function resetWire(): void {
-  wire.http = []; wire.replies = []; wire.anthropic = []; wire.anthropicReplies = []; wire.sdk = [];
+  wire.http = []; wire.replies = []; wire.anthropic = []; wire.anthropicReplies = []; wire.sdk = []; wire.sdkReplies = [];
 }
 
 /** The stub server for the file, and a fresh seeded database and wire for each test. */

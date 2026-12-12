@@ -26,7 +26,7 @@ import { markTurnsTerminated } from '../turn-record.js';
 import { stoppedAgents } from '../../shared-state.js';
 import { AgentError } from '../../errors.js';
 import { DECLARED_PATIENCE_EXCEEDED_CODE, STREAM_IDLE_TIMEOUT_CODE } from '../../stream-patience.js';
-import { STREAM_FIRST_CHUNK_TIMEOUT_ERROR, STREAM_IDLE_TIMEOUT_ERROR } from '../../model.js';
+import { STREAM_IDLE_TIMEOUT_ERROR } from '../../model.js';
 import { UNRECOGNISED } from '../../../report/telemetry-whitelist.js';
 import { buildTelemetry, type TelemetrySources } from '../../../report/telemetry-build.js';
 
@@ -84,12 +84,8 @@ describe('first writer wins, and the throw is classified in a stated order', () 
     expect(classifyThrownCut(err, 'a')).toBe('stop');
   });
 
-  it('the watchdog is recognised by its CODE and by its PHRASE — the throw sites differ', () => {
+  it('the watchdog is recognised by its CODE', () => {
     expect(classifyThrownCut(new AgentError('x', 'a', { code: STREAM_IDLE_TIMEOUT_CODE }), 'a')).toBe('stream_idle');
-    expect(classifyThrownCut(new Error(`${STREAM_IDLE_TIMEOUT_ERROR}: the stream ended on the watchdog's abort`), 'a'))
-      .toBe('stream_idle');
-    expect(classifyThrownCut(new Error(`${STREAM_FIRST_CHUNK_TIMEOUT_ERROR}: 90s and no token`), 'a'))
-      .toBe('stream_idle');
     // A declared-patience exhaustion is the same watchdog one bound earlier — never the
     // provider's fault, which is what `provider_error` would say.
     expect(classifyThrownCut(new AgentError('declared bound exceeded', 'a', { code: DECLARED_PATIENCE_EXCEEDED_CODE }), 'a'))
