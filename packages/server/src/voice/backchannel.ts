@@ -1,5 +1,5 @@
-// The backchannel filter. Short acknowledgments ("yeah", "mhmm") are not prompts and would preempt the agent.
-// The match is exact: "ok do that" passes through, bare "ok" does not. Imports nothing: voice and phone both ask here.
+// Is this transcript something a person said to the agent? A bare acknowledgement, a phantom phrase of the
+// speech model, or the agent's own echo are not. Imports nothing: voice and phone both ask here.
 
 const BACKCHANNELS = new Set([
   'hm', 'hmm', 'hmmm', 'mhm', 'mhmm', 'mmhm', 'mmhmm', 'mm hmm', 'mm hm',
@@ -26,4 +26,31 @@ export function isBackchannel(transcript: string): boolean {
 /** Does this text end with a question? A short "yeah" right after one is an answer, not an acknowledgment. */
 export function endsWithQuestion(text: string): boolean {
   return text.trim().endsWith('?');
+}
+
+// Phrases the speech model invents in silence. A bare "thank you" and "bye" are real closings, not here.
+const PHANTOMS = new Set([
+  'thank you for watching', 'thanks for watching', 'thank you so much for watching',
+  'please subscribe', 'subscribe', 'like and subscribe', 'you',
+]);
+
+export function isPhantom(t: string): boolean {
+  const text = t.toLowerCase().trim();
+  if (!text) return false;
+  // Strip trailing punctuation, then collapse an exact repeat of one sentence into that sentence.
+  const stripped = text.replace(/[.!?,;:]+$/g, '');
+  const parts = stripped.split(/[.!?]/).map((part) => part.trim()).filter(Boolean);
+  const phrase = parts.length > 0 && parts.every((part) => part === parts[0]) ? parts[0] : stripped;
+  if (PHANTOMS.has(phrase)) return true;
+  if (/^[\[(][^\])]*[\])]$/.test(text)) return true; // one bracketed tag, such as [BLANK_AUDIO]
+  return /^[\s♪♫]+$/.test(text); // only music signs and spaces
+}
+
+export function isEchoOf(heard: string, spoken: readonly string[]): boolean {
+  const words = (text: string) => text.toLowerCase().match(/[a-z0-9']+/g) ?? [];
+  const heardWords = words(heard);
+  if (heardWords.length < 4) return false;
+  const spokenWords = new Set(spoken.flatMap(words));
+  const shared = heardWords.filter((word) => spokenWords.has(word)).length;
+  return shared / heardWords.length >= 0.9;
 }

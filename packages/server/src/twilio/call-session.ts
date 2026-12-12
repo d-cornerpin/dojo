@@ -33,7 +33,7 @@ import { insertInboundMessageIfAbsent } from '../work/ask-title.js';
 import { recordAtDoor, recordedId, recordHeld } from '../agent/v2/outbound.js';
 import { mayUseChannel } from '../agent/access/read.js';
 import { sanitizeForSpeech } from '../voice/text-sanitize.js';
-import { isBackchannel, endsWithQuestion } from '../voice/backchannel.js';
+import { isBackchannel, isPhantom, isEchoOf, endsWithQuestion } from '../voice/backchannel.js';
 
 const logger = createLogger('twilio-call-session');
 
@@ -337,6 +337,18 @@ export class CallSession {
     return out;
   }
 
+  // Agent lines queued since the caller last spoke: the words a speakerphone echo could repeat. Lines
+  // never played start with "(not heard" and cannot echo, so they are left out.
+  private agentLinesSinceCallerSpoke(): string[] {
+    const lines: string[] = [];
+    for (let i = this.transcript.length - 1; i >= 0; i--) {
+      const entry = this.transcript[i];
+      if (entry.speaker === 'caller') break;
+      if (!entry.text.startsWith('(not heard')) lines.push(entry.text);
+    }
+    return lines;
+  }
+
   private async handleUtterance(pcm16k: Float32Array, spokeOver = false): Promise<void> {
     let text = '';
     const t0 = Date.now();
@@ -362,6 +374,12 @@ export class CallSession {
     if (!text) return;
     // The call may have ended while this was being transcribed: those words wake nothing.
     if (this.ended) return;
+    // A phantom phrase of silence, or the agent's own voice echoed back through a speaker, starts nothing.
+    const dropWhy = isPhantom(text) ? 'phantom' : spokeOver && isEchoOf(text, this.agentLinesSinceCallerSpoke()) ? 'echo' : null;
+    if (dropWhy) {
+      logger.debug('Call utterance dropped', { callSid: this.callSid, reason: dropWhy });
+      return;
+    }
     this.transcript.push({ at: new Date().toISOString(), speaker: 'caller', text });
     logger.debug('Caller utterance', { callSid: this.callSid, text: text.slice(0, 200) });
     // A bare "ok" said while the agent was silent is not a request, unless the agent had just asked something.

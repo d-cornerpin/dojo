@@ -26,7 +26,7 @@ import { getDb } from '../db/connection.js';
 import { markSpokenAloud } from '../memory/message-store.js';
 import { KOKORO_MODEL_ID } from './model-manager.js';
 import { predictTurnComplete, TURN_COMPLETE_THRESHOLD, warmUpSmartTurn } from './smart-turn.js';
-import { isBackchannel, endsWithQuestion } from './backchannel.js';
+import { isBackchannel, isPhantom, endsWithQuestion } from './backchannel.js';
 import type { WsEvent } from '@dojo/shared';
 import { stripNoReplySentinel } from '@dojo/shared';
 
@@ -725,9 +725,10 @@ async function handleUtteranceEnd(session: VoiceSession): Promise<void> {
     }
   }
 
-  // Backchannel filter: short acknowledgments are not prompts, so go back to listening with no LLM call.
+  // Backchannel filter: short acknowledgments or a phantom phrase of the speech model are not prompts, so
+  // go back to listening with no LLM call.
   // Exception: right after the agent asked a question, a short answer IS the answer.
-  if (isBackchannel(transcript) && !lastAssistantWasQuestion(session.agentId)) {
+  if (isPhantom(transcript) || (isBackchannel(transcript) && !lastAssistantWasQuestion(session.agentId))) {
     logger.debug('Backchannel detected, not submitting as prompt', { agentId: session.agentId, transcript });
     sendJson(session.ws, { type: 'voice:state', agentId: session.agentId, state: 'listening' });
     return;
