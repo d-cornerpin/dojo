@@ -148,3 +148,15 @@ export function summarizeToolTurn(calls: ToolTurnCall[]): ToolTurnSummary | null
     : `${visible.length} tools`;
   return { primaryClass, label };
 }
+
+// The plain "Based on:" line under an answer: the lookups the turn made, first-seen order.
+// Only retrieval calls are named, and only through toolFriendlyLabel, so nothing else names a tool.
+export function basedOnLine(calls: ToolTurnCall[]): string | null {
+  const labels: string[] = [];
+  for (const c of calls) {
+    if (classifyTool(c.name, c.input) !== 'retrieval') continue;
+    const label = toolFriendlyLabel(c.name);
+    if (!labels.includes(label)) labels.push(label);
+  }
+  return labels.length > 0 ? `Based on: ${labels.join(', ')}` : null;
+}

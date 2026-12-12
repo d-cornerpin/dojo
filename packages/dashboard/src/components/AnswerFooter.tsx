@@ -1,4 +1,5 @@
 import type { ToolTurnCall } from '../lib/tool-display';
+import { basedOnLine } from '../lib/tool-display';
 
 export interface AnswerFooterProps {
   msg: { id: string; content: string };
@@ -10,9 +11,13 @@ export interface AnswerFooterProps {
   onPick: (sentence: string) => void;
 }
 
-// The one slot under an answer. It renders nothing yet: what fills it (a line, a
-// link, a choice) is a later item's job. The props are the contract those items
-// build on, so the Chat page already passes the real ones.
-export function AnswerFooter(_props: AnswerFooterProps) {
-  return null;
+// The one slot under an answer: a plain "Based on:" line naming the turn's lookups, drawn from
+// the engine's own tool records (never stored) and hidden in wordy mode, which shows everything raw.
+export function AnswerFooter({ wordyMode, calls }: AnswerFooterProps) {
+  const line = wordyMode ? null : basedOnLine(calls);
+  return (
+    <>
+      {line && <div className="text-tertiary text-[10px] font-mono mt-1 ml-1">{line}</div>}
+    </>
+  );
 }
