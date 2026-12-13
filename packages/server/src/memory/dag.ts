@@ -6,6 +6,7 @@ import { queueEmbedding } from './embeddings.js';
 import { estimateTokens } from './budget.js';
 import { subjectKeyOfIds, lineageOf, SEVERAL_SUBJECTS } from './summary-subject.js';
 import { KEPT_WHOLE_KIND } from './kept-row-view.js';
+import { UNCONDENSED_KIND } from './uncondensed-head.js';
 import type { Message } from '@dojo/shared';
 
 const logger = createLogger('memory-dag');
@@ -241,13 +242,14 @@ export function deleteSummary(id: string): void {
 
 export const PURGED_SUMMARY_TEXT = '[removed by the owner]';
 
-/** The owner removes a summary for good: its row and links stay, so its messages still count as summarised
- *  and no pass writes the same summary again; only its words and its stored vector go. */
+/** The owner removes a summary for good. A real summary keeps its row and links, so its messages still count as
+ *  summarised; a not-yet-condensed note held none of the words, so the row goes and its messages are owed again. */
 export function purgeSummary(id: string): void {
+  getDb().prepare("DELETE FROM embeddings WHERE source_type = 'summary' AND source_id = ?").run(id);
+  if (getSummary(id)?.kind === UNCONDENSED_KIND) { deleteSummary(id); return; }
   updateSummaryContent(id, PURGED_SUMMARY_TEXT, estimateTokens(PURGED_SUMMARY_TEXT));
   // A purged note is the owner's placeholder, never a row the background folder may release for re-summary.
   getDb().prepare('UPDATE summaries SET kind = ? WHERE id = ? AND kind = ?').run('leaf', id, KEPT_WHOLE_KIND);
-  getDb().prepare("DELETE FROM embeddings WHERE source_type = 'summary' AND source_id = ?").run(id);
 }
 
 // ── The notes on top ──

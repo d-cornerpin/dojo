@@ -1,5 +1,5 @@
 // The owner deletes a placeholder note while the background writer is summarising it: his delete stands. The row
-// keeps the purged text, is not a placeholder or kept whole, and the writer's summary is written nowhere.
+// goes entirely, and the writer's summary is written nowhere.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
@@ -25,7 +25,6 @@ vi.mock('../../agent/model.js', () => ({
 
 import { runMigrations } from '../../db/migrations.js';
 import { insertMessage } from '../message-store.js';
-import { PURGED_SUMMARY_TEXT } from '../dag.js';
 import { writeUncondensedPlaceholders, replaceUncondensedPlaceholders } from '../out-of-view.js';
 import { withLock } from '../../db/with-lock.js';
 import { __resetBrakesForTests } from '../compaction-brakes.js';
@@ -54,17 +53,14 @@ beforeEach(() => {
 afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 
 describe('a note the owner deletes while it is being replaced stays deleted', () => {
-  it('keeps the purged text and writes the summary nowhere', async () => {
+  it('the note goes entirely and the summary is written nowhere', async () => {
     const through = (db().prepare("SELECT seq FROM messages WHERE agent_id = ? AND content LIKE '[a3]%'").get(AGENT) as { seq: number }).seq;
     await withLock(`compact:${AGENT}`, async () => writeUncondensedPlaceholders(AGENT, through));
     const { id } = db().prepare("SELECT id FROM summaries WHERE agent_id = ? AND kind = 'uncondensed'").get(AGENT) as { id: string };
 
     await replaceUncondensedPlaceholders(AGENT);
 
-    const row = db().prepare('SELECT content, kind FROM summaries WHERE id = ?').get(id) as { content: string; kind: string };
-    expect(row.content).toBe(PURGED_SUMMARY_TEXT);
-    expect(row.kind).not.toBe('uncondensed');
-    expect(row.kind).not.toBe('kept_whole');
+    expect(db().prepare('SELECT id FROM summaries WHERE id = ?').get(id)).toBeUndefined();
     expect(db().prepare('SELECT COUNT(*) AS n FROM summaries WHERE content = ?').get(SUMMARY)).toEqual({ n: 0 });
   });
 });
