@@ -45,6 +45,11 @@ describe('sudo runs and says how to give it the password', () => {
     expect(lines.length).toBeGreaterThan(0);
     for (const where of [out, audit, ...lines]) expect(where).not.toContain('pw-12');
   });
+  it('a sudo line from exec is told to run the piped line with the shell tool', async () => {
+    const out = await text(MAIN, 'exec', { argv: ['sudo', 'ls', '/var/root'] });
+    expect(out).toContain('shell tool');
+    expect(out).toContain("printf '%s\\n' '{{cred:mac.password}}' | sudo -S <the command>");
+  });
   it('sudo -n and the admin dialog are no longer refused before running', async () => {
     expect(await text(MAIN, 'shell', { script: 'sudo -n true' })).not.toContain('Not run');
     await text(MAIN, 'shell', { script: `osascript -e 'do shell script "true" with administrator privileges'` });
