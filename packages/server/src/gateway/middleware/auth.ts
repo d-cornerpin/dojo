@@ -59,12 +59,24 @@ function parseCookies(cookieHeader: string | undefined): Record<string, string> 
   return cookies;
 }
 
-/** The session token a request carries: the Bearer header, else the `token` cookie; never the address. A sandboxed
- *  page the Dojo serves (a share, a displayed page) sends `Origin: null` and never rides the owner's session. */
+/** True when the page is the one the browser addressed: the forwarded host (dev proxy, tunnel), else the Host. A
+ *  socket through the dev proxy carries only the forwarded port, and a browser page cannot set these on a socket. */
+function isOwnPage(c: Context, origin: string): boolean {
+  const forwardedHost = c.req.header('X-Forwarded-Host')?.split(',')[0].trim();
+  const host = (forwardedHost ?? c.req.header('Host') ?? '').toLowerCase();
+  const forwardedPort = c.req.header('X-Forwarded-Port')?.split(',')[0].trim();
+  const page = URL.canParse(origin) ? new URL(origin) : null;
+  return !!page && (page.host === host || (!forwardedHost && page.port === forwardedPort));
+}
+
+/** The session token a request carries: the Bearer header, else the `token` cookie when no page or the Dojo's own
+ *  page sent it; never the address. A sandboxed page the Dojo serves sends `Origin: null` and carries none. */
 export function requestToken(c: Context): string | null {
-  if (c.req.header('Origin') === 'null') return null;
+  const origin = c.req.header('Origin');
+  if (origin === 'null') return null;
   const bearer = c.req.header('Authorization');
   if (bearer?.startsWith('Bearer ')) return bearer.slice(7);
+  if (origin && !isOwnPage(c, origin)) return null;
   return parseCookies(c.req.header('Cookie'))['token'] ?? null;
 }
 
