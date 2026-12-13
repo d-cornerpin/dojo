@@ -1269,7 +1269,7 @@ export function stubOldToolResults(messages: Message[], agentId: string): Messag
     if (!Array.isArray(blocks)) return msg;
 
     let messageChanged = false;
-    const newBlocks = blocks.map((b: { type?: string; content?: unknown; tool_use_id?: string }) => {
+    const newBlocks = blocks.map((b: { type?: string; content?: unknown; tool_use_id?: string; is_error?: boolean }) => {
       if (b.type !== 'tool_result') return b;
       const contentStr = typeof b.content === 'string' ? b.content : '';
       const len = contentStr.length;
@@ -1278,7 +1278,7 @@ export function stubOldToolResults(messages: Message[], agentId: string): Messag
       const readBack = b.tool_use_id ? `; ${readCall(b.tool_use_id)} reads it back` : '';
       return {
         ...b,
-        content: `[Tool result from ${turnLabel}, ${len} chars, cleared from context${readBack}.]`,
+        content: `[Tool result from ${turnLabel}, ${len} chars${b.is_error === true ? ', the call failed' : ''}, cleared from context${readBack}.]`,
       };
     });
 
