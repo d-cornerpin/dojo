@@ -41,6 +41,7 @@ describe('The Security tab lists where data can leave this Mac', () => {
     render(<SecurityTab />);
 
     await screen.findByText('Where your data can leave this Mac');
+    expect(screen.getByText('Read-only. Change each one where it is set up in Settings: Providers, Channels, Integrations, Voice, Models, and the Dojo tab (Remote Access, Search).')).toBeTruthy();
     expect(screen.getByText('https://model.example.test')).toBeTruthy();
     expect(screen.getByText('Chat text sent to your model provider')).toBeTruthy();
     expect(screen.getByText('https://relay.example.test')).toBeTruthy();

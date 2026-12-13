@@ -53,7 +53,7 @@ export const SecurityTab = () => {
     <div className="scards">
     <div className="tile space-y-3">
       <div className="scard__title">Where your data can leave this Mac</div>
-      <div className="scard__desc">Read-only. Change each one where it is set up: Settings, Providers; Channels; Remote Access; Voice.</div>
+      <div className="scard__desc">Read-only. Change each one where it is set up in Settings: Providers, Channels, Integrations, Voice, Models, and the Dojo tab (Remote Access, Search).</div>
       {exits.failed ? (
         <div className="scard__desc" style={{ marginBottom: 0 }}>The list could not be loaded.</div>
       ) : exits.items.length === 0 ? (
