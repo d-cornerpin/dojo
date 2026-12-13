@@ -8,16 +8,17 @@ vi.mock('../tools/surface.js', async () => (await import('./fixtures/provider-wi
 vi.mock('../../db/connection.js', async () => (await import('./fixtures/provider-wire.js')).connectionModule());
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
 
-import { useProviderWire, HISTORY } from './fixtures/provider-wire.js';
+import { useProviderWire, HISTORY, db } from './fixtures/provider-wire.js';
+import { invalidateDailySpendCache } from '../../costs/spend.js';
 import { callModel } from '../model.js';
 import { openTurnContext, turnContext, endTurnContext } from '../turn-context.js';
 
 useProviderWire({ beforeAll, afterAll, beforeEach, afterEach });
 
-afterEach(() => { endTurnContext('a-compatible'); });
+afterEach(() => { endTurnContext('a-compatible'); endTurnContext('a-openai'); });
 
-const dial = (purpose?: string) => callModel({
-  agentId: 'a-compatible', modelId: 'm-compatible',
+const dial = (purpose?: string, form = 'compatible') => callModel({
+  agentId: `a-${form}`, modelId: `m-${form}`,
   messages: structuredClone(HISTORY), systemPrompt: 'You are a helpful agent.',
   purpose,
 });
@@ -33,5 +34,15 @@ describe('the turn knows the model its call dialled', () => {
     openTurnContext('a-compatible');
     await dial(undefined);
     expect(turnContext('a-compatible')?.dialledModelId).toBeNull();
+  });
+
+  it('a call the daily budget moves to a free model leaves that model in the bag', async () => {
+    db.current!.prepare(`INSERT INTO cost_records (id, agent_id, model_id, provider_id, input_tokens, output_tokens, cost_usd, created_at)
+      VALUES ('cr-1', 'a-openai', 'm-openai', 'p-openai', 0, 0, 1000, datetime('now'))`).run();
+    db.current!.prepare(`UPDATE models SET input_cost_per_m = 0, output_cost_per_m = 0 WHERE id = 'm-ollama'`).run();
+    invalidateDailySpendCache();
+    openTurnContext('a-openai');
+    await dial('agent_turn', 'openai');
+    expect(turnContext('a-openai')?.dialledModelId).toBe('m-ollama');
   });
 });
