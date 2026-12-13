@@ -158,10 +158,15 @@ describe('an answer says what it is based on', () => {
   it('puts no line under an answer that is still streaming', async () => {
     const view = await openChat([
       userRow('u1'), toolRow('a1', [{ name: 'web_search', useId: 't1' }]), resultRow('r1', 't1'), textRow('a2', 'the answer'),
+      userRow('u2'), toolRow('a3', [{ name: 'web_search', useId: 't2' }]), resultRow('r2', 't2'),
     ], 'the answer');
     await act(async () => { emitFrame('chat:chunk', { agentId: 'primary', messageId: 's1', content: 'streaming words', done: false }); });
     const text = view.container.textContent ?? '';
     expect(text, 'the streaming text did not show').toContain('streaming words');
+    expect(basedOnLines(), 'a line for the finished answer, none for the streaming row').toHaveLength(1);
+    expect(text.indexOf('Based on:'), 'the line does not show in the page text at all').toBeGreaterThanOrEqual(0);
+    expect(text.indexOf('Based on:'), 'the line sits before the finished answer, not after it')
+      .toBeGreaterThan(text.indexOf('the answer'));
     expect(text.indexOf('Based on:'), 'the line moved under the streaming text').toBeLessThan(text.indexOf('streaming words'));
   });
 });
