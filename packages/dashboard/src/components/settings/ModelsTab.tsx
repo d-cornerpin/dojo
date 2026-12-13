@@ -191,7 +191,10 @@ const AddModelPricingModal = ({
       inputCostPerM: unit === 'token' ? parsePrice(inputPrice) : null,
       outputCostPerM: unit === 'token' ? parsePrice(outputPrice) : null,
       costPerUnit: unit === 'token' ? null : parsePrice(unitPrice),
-    });
+      // A token price that differs from the catalog pre-fill was typed by the owner.
+      priceSetByOwner: unit === 'token' && (parsePrice(inputPrice) !== (model.inputCostPerM ?? null)
+        || parsePrice(outputPrice) !== (model.outputCostPerM ?? null)),
+    } as api.BrowseModelResult & { priceSetByOwner?: boolean });
     setAdding(false);
     if (result.ok) onAdded();
     else setError(result.error ?? 'Failed to add model');
@@ -400,7 +403,9 @@ const ManualAddModel = ({ providerId, onModelAdded }: { providerId: string; onMo
       pricingUnit: effectiveUnit,
       costPerUnit: effectiveUnit === 'token' ? null : parsePrice(unitPrice),
       capabilities: Array.from(selectedCaps),
-    } as api.BrowseModelResult & { capabilities?: string[]; pricingUnit?: ManualAddPricingUnit; costPerUnit?: number | null });
+      // A typed token price (even "0" = free) is the owner's own.
+      priceSetByOwner: effectiveUnit === 'token' && (parsePrice(inputPrice) !== null || parsePrice(outputPrice) !== null),
+    } as api.BrowseModelResult & { capabilities?: string[]; pricingUnit?: ManualAddPricingUnit; costPerUnit?: number | null; priceSetByOwner?: boolean });
 
     setAdding(false);
     if (result.ok) {

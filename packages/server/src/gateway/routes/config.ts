@@ -1147,9 +1147,11 @@ configRouter.post('/providers/:id/add-model', async (c) => {
   const costPerMegapixel = pricingUnit === 'megapixel' ? rawUnitCost : null;
 
   const modelId = uuidv4();
+  // The add form flags a price the owner typed with priceSetByOwner; the mark guards the token columns,
+  // so only a token row takes it and the price syncs leave it alone from then on.
   db.prepare(`
-    INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, max_output_tokens, input_cost_per_m, output_cost_per_m, pricing_unit, cost_per_unit, cost_per_megapixel, is_enabled, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, datetime('now'), datetime('now'))
+    INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, max_output_tokens, input_cost_per_m, output_cost_per_m, pricing_unit, cost_per_unit, cost_per_megapixel, price_set_by_owner, is_enabled, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, datetime('now'), datetime('now'))
   `).run(
     modelId, providerId,
     body.name ?? body.apiModelId,
@@ -1162,6 +1164,7 @@ configRouter.post('/providers/:id/add-model', async (c) => {
     pricingUnit,
     costPerUnit,
     costPerMegapixel,
+    isTokenPriced && body.priceSetByOwner === true ? 1 : 0,
   );
 
   // Probe capabilities from the provider catalog only if the caller supplied none: for a manually-added
