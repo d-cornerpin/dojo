@@ -187,7 +187,8 @@ const TRUTH_GUARD_SET: TruthGuard[] = [
     gate: (state) => !steerFired(state.steerQueue, 'unsourced-quote')
       && state.toolResults.some((r) => !r.isError && classifyConcurrency(r.name, r.arguments) === 'safe'),
     decide: (state, ctx, reply) => {
-      const sources = [...state.toolResults.map((r) => r.keptWhole ?? r.content), ctx.lastUserMessageContent ?? ''].map(norm);
+      const sent = state.toolResults.flatMap((r) => Object.values(r.arguments ?? {}).filter((v): v is string => typeof v === 'string'));
+      const sources = [...state.toolResults.map((r) => r.keptWhole ?? r.content), ...sent, ctx.lastUserMessageContent ?? ''].map(norm);
       const span = quotedSpans(reply).find((s) => !sources.some((source) => source.includes(s)));
       if (!span) return null;
       logger.info('v2 unsourced-quote floor fired: the reply quotes words nothing read this turn contains, re-entering', { agentId: ctx.agentId }, ctx.agentId);

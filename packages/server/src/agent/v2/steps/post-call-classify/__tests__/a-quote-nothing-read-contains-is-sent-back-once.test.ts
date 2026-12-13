@@ -44,6 +44,11 @@ describe('a quote nothing read contains is sent back once', () => {
     expect(await steersOf(`You asked whether "${NOWHERE}".`, [READ], undefined, {}, own)).toEqual([]);
   });
 
+  it('words the agent itself sent this turn may be quoted: no steer', async () => {
+    const sent = { name: 'imessage_send', content: 'sent', arguments: { to: 'a', message: NOWHERE } };
+    expect(await steersOf(`I texted him: "${NOWHERE}".`, [READ, sent])).toEqual([]);
+  });
+
   it('a turn that read nothing is never checked', async () => {
     expect(await steersOf(`I recall "${NOWHERE}".`, [])).toEqual([]);
     expect(await steersOf(`I recall "${NOWHERE}".`, [{ name: 'file_write', arguments: { path: '/tmp/a.md' } }])).toEqual([]);
