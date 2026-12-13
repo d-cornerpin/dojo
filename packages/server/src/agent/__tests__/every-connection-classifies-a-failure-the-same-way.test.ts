@@ -21,13 +21,11 @@ useProviderWire({ beforeAll, afterAll, beforeEach, afterEach });
 
 const FORMS: ProviderForm[] = ['ollama', 'openai', 'anthropic', 'sdk'];
 
-/** The same failure pushed to every form, the thrown error per form. Until MODELS-10 turns them off,
- *  the OpenAI library retries a 429, a 500 and a lost connection twice by itself, so that form needs
- *  the reply `openaiTries` times. */
-const threwOnEveryForm = async (reply: StubReply, openaiTries = 1): Promise<AgentError[]> => {
+/** The same failure pushed to every form, the thrown error per form. */
+const threwOnEveryForm = async (reply: StubReply): Promise<AgentError[]> => {
   const thrown = await Promise.all(FORMS.map(async (form) => {
     const queue = form === 'anthropic' ? wire.anthropicReplies : form === 'sdk' ? wire.sdkReplies : wire.replies;
-    for (let i = 0; i < (form === 'openai' ? openaiTries : 1); i++) queue.push(reply);
+    queue.push(reply);
     return await callOn(form, false).catch((e) => e);
   }));
   for (const e of thrown) expect(e).toBeInstanceOf(AgentError);
@@ -41,11 +39,11 @@ const expectSameVerdict = (errors: AgentError[], cls: ProviderErrorClass, retrya
 
 describe('every connection classifies a failure the same way', () => {
   it('a 429 is a rate limit and retryable on every connection', async () => {
-    expectSameVerdict(await threwOnEveryForm({ status: 429 }, 3), 'rate_limit', true);
+    expectSameVerdict(await threwOnEveryForm({ status: 429 }), 'rate_limit', true);
   });
 
   it('a 500 is a server failure and retryable on every connection', async () => {
-    expectSameVerdict(await threwOnEveryForm({ status: 500 }, 3), 'server', true);
+    expectSameVerdict(await threwOnEveryForm({ status: 500 }), 'server', true);
   });
 
   it('a 400 naming a usage limit is our bad request, not retryable, on every connection', async () => {
@@ -53,7 +51,7 @@ describe('every connection classifies a failure the same way', () => {
   });
 
   it('a refused connection is a network failure and retryable on every connection', async () => {
-    expectSameVerdict(await threwOnEveryForm({ refused: true }, 3), 'network', true);
+    expectSameVerdict(await threwOnEveryForm({ refused: true }), 'network', true);
   });
 
   it('a headerless 429 on the Anthropic connection is remembered as a rate limit', async () => {

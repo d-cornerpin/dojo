@@ -207,8 +207,8 @@ export async function callWithRetryAndFallback(
           || ((code === STREAM_NO_FINISH_CODE || code === MODEL_TEXT_LOOP_CODE) && !turnCtx.phoneStreamFlushedAny)
           || ((cls === 'server' || cls === 'overloaded') && streamed.length === 0);
         if (attempt < maxAttempts - 1 && sameModelAgain) {
-          logger.warn('v2: model stream idle timeout; retrying the same model once on a fresh connection', {
-            attempt, modelId,
+          logger.warn('v2: no answer yet; retrying the same model once on a fresh connection', {
+            attempt, modelId, reason: cls ?? code,
           }, agentId);
           // Phone: the retry speaks from the first word, so the abandoned attempt's unspoken fragment goes.
           if (turnCtx.phoneStreamCallSid) { turnCtx.phoneStreamBuffer.takeRaw(); turnCtx.phoneStreamFlushedAny = false; }

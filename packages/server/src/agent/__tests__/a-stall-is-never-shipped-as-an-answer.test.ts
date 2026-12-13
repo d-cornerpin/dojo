@@ -14,7 +14,7 @@
 // everything downstream — the cost record, the audit row, the synthesised `end_turn`, the
 // returned content — described a call that had finished normally. Two consequences, both
 // owner-visible: a truncated bubble delivered with nothing saying it was truncated, and the
-// v2 loop's one same-model retry (which matches on the `STREAM_IDLE_TIMEOUT_ERROR` phrase)
+// v2 loop's one same-model retry (which reads the error's code)
 // unreachable for the entire class, because no error was ever raised to match.
 //
 // ── WHY THE STUB STALLS FOREVER ──

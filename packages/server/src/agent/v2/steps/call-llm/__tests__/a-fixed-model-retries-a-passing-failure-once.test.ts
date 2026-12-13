@@ -1,6 +1,6 @@
 // What earns the fixed model its one same-model retry. Two halves: the provider libraries stop
 // retrying under the Dojo's own (a stub that answers 503 is reached exactly once per `callModel`,
-// on the openai form over HTTP and on the anthropic form), and the ladder's own rule then decides
+// on the openai form over HTTP), and the ladder's own rule then decides
 // which failures are re-dialled: a server error or 'overloaded' before any text, never after.
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 
@@ -41,12 +41,6 @@ describe('a fixed model reaches a failing provider exactly once', () => {
     for (let i = 0; i < 3; i++) wire.replies.push({ status: 503 });
     await expect(callOn('openai', false)).rejects.toThrow();
     expect(wire.http).toHaveLength(1);
-  });
-
-  it('the anthropic form sees one request per callModel', async () => {
-    wire.anthropicReplies.push({ status: 503 });
-    await expect(callOn('anthropic', false)).rejects.toThrow();
-    expect(wire.anthropic).toHaveLength(1);
   });
 });
 

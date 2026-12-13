@@ -104,12 +104,12 @@ export function makeStreamWatchdog(
   };
 }
 
-/** The loop matches on this exact phrase to grant a single same-model retry. */
+/** The text of the error a stalled stream throws; the loop grants its one same-model retry on the code, not on these words. */
 export const STREAM_IDLE_TIMEOUT_ERROR = 'model stream idle timeout';
 
-// Deliberately does NOT contain `STREAM_IDLE_TIMEOUT_ERROR`: the loop's one same-model retry matches
-// on that substring, and re-dialing COLD restarts prompt processing and dies at the same bound.
-// Providers that declared nothing keep the same phrase and the same one retry.
+// Deliberately does NOT contain `STREAM_IDLE_TIMEOUT_ERROR`: it carries its own code
+// (`DECLARED_PATIENCE_EXCEEDED_CODE`, from `streamTimeoutCode`), which the loop's retry rule does not
+// list, and a cold re-dial would restart prompt processing and die at the same bound.
 export const STREAM_FIRST_CHUNK_TIMEOUT_ERROR = 'model first-chunk timeout';
 
 /** A stream that ends with no `finish_reason` was hung up mid-answer: this retryable cut lets
@@ -1976,7 +1976,7 @@ async function callOpenAIModel(
     }
     if (streamWasCutByWatchdog(watchdog, params.abortSignal)) {
       // The WATCHDOG aborted (never the user's stop; that leaves timedOut() false or shows on the
-      // external signal). Translate to the retryable phrase the v2 loop matches for its one retry.
+      // external signal). The throw carries the code the v2 loop reads for its one retry.
       recordProviderError(modelInfo.providerId);
       const code = streamTimeoutCode(watchdog, patience);
       holdModelAfterFailure(agentId, modelId, undefined, code);
@@ -1984,7 +1984,7 @@ async function callOpenAIModel(
       logger.warn(`OpenAI call aborted by stream watchdog: ${msg}`, {
         model: modelInfo.apiModelId, providerId: modelInfo.providerId,
       }, agentId);
-      // Declared-patience exhaustion is not retryable: the phrase withholds v2's retry, the flag says so.
+      // Declared-patience exhaustion is not retryable: its code withholds v2's retry, the flag says so.
       throw new AgentError(msg, agentId, { code, retryable: code === STREAM_IDLE_TIMEOUT_CODE });
     }
     const latencyMs = Date.now() - startTime;
