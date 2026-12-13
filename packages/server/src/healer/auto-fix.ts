@@ -111,12 +111,12 @@ function fixErrorAgent(item: DiagnosticItem): AutoFixResult {
   const agent = db.prepare('SELECT status, updated_at FROM agents WHERE id = ?').get(item.agentId) as { status: string; updated_at: string } | undefined;
   if (!agent || agent.status !== 'error') return { applied: false, description: '' };   // read in the step that writes idle
 
-  // In error again, so the last reset did not hold.
+  // In error again within the cooldown of the newest reset (only that one): it did not hold.
   db.prepare(`
     UPDATE healer_actions SET result = 'still there'
-    WHERE id = (SELECT id FROM healer_actions WHERE agent_id = ? AND action_taken IN ('auto_reset_status', 'AGENT_ERROR') AND result = 'success' ORDER BY created_at DESC LIMIT 1)
-      AND created_at < ?
-  `).run(item.agentId, agent.updated_at);
+    WHERE id = (SELECT id FROM healer_actions WHERE agent_id = ? AND action_taken IN ('auto_reset_status', 'AGENT_ERROR') ORDER BY created_at DESC LIMIT 1)
+      AND result = 'success' AND created_at < ? AND (julianday(?) - julianday(created_at)) * 86400000 <= ?
+  `).run(item.agentId, agent.updated_at, agent.updated_at, ERROR_COOLDOWN_MS);
 
   const errorMs = Date.now() - new Date(agent.updated_at.includes('Z') ? agent.updated_at : agent.updated_at + 'Z').getTime();
   if (errorMs < ERROR_COOLDOWN_MS) {

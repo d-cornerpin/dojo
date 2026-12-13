@@ -74,4 +74,35 @@ describe('a reset that did not hold says so', () => {
 
     expect(resultOf('act-daily')).toBe('still there');
   });
+
+  it('only the newest reset can turn to still there, however many sweeps run', () => {
+    const db = mockDb.current!;
+    db.prepare(`DELETE FROM healer_actions WHERE agent_id = 'fell-back'`).run();
+    db.prepare(`UPDATE agents SET updated_at = datetime('now', '-10 minutes'), last_error_at = datetime('now', '-10 minutes') WHERE id = 'fell-back'`).run();
+    const act = db.prepare(
+      `INSERT INTO healer_actions (id, category, description, action_taken, result, agent_id, created_at)
+       VALUES (?, 'frequent_autofix', 'earlier reset', 'auto_reset_status', 'success', 'fell-back', datetime('now', ?))`,
+    );
+    act.run('act-newest', '-15 minutes');
+    act.run('act-older', '-25 minutes');
+
+    runFrequentAutoFixes();
+    runFrequentAutoFixes();
+
+    expect(resultOf('act-newest')).toBe('still there');
+    expect(resultOf('act-older'), 'an older reset is never touched').toBe('success');
+  });
+
+  it('a reset that held for days is not marked when an unrelated error comes later', () => {
+    const db = mockDb.current!;
+    db.prepare(`DELETE FROM healer_actions WHERE agent_id = 'fell-back'`).run();
+    db.prepare(
+      `INSERT INTO healer_actions (id, category, description, action_taken, result, agent_id, created_at)
+       VALUES ('act-held', 'frequent_autofix', 'old reset', 'auto_reset_status', 'success', 'fell-back', datetime('now', '-3 days'))`,
+    ).run();
+
+    runFrequentAutoFixes();
+
+    expect(resultOf('act-held')).toBe('success');
+  });
 });
