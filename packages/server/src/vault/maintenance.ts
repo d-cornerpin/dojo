@@ -28,6 +28,7 @@ import {
   getUnprocessedConversations,
   getVaultStats,
   createDreamReport,
+  getLatestDreamReport,
   incrementArchiveAttempt,
   markArchivePoisoned,
   sqlUtcStamp,
@@ -42,6 +43,8 @@ import { nextDailyRunDelayMs } from '../config/clock-time.js';
 import { isFiller, beginFillerPass } from './filler.js';
 import { serviceAgentModelId } from '../agent/main-model-floor.js';
 import { settleFiller } from '../memory/shape-judgment.js';
+import { sqlTimeMs } from '../work/done/proof-kinds.js';
+import { recapSince } from '../work/recap.js';
 
 const logger = createLogger('vault-dreaming');
 
@@ -857,6 +860,12 @@ const MAX_DREAM_ATTEMPTS = 3;
 
 const pendingBatches = new Map<string, PendingBatchState>();
 
+// What happened since the previous report, read before the new one is written; null without one.
+function recapSentence(): string | null {
+  const previous = getLatestDreamReport();
+  return previous ? recapSince(sqlTimeMs(previous.createdAt)) : null;
+}
+
 // Writes the dream_reports row for the cycle, when the final batch completes or a cycle is force-finalized
 // on abort.
 function writeDreamReportForCycle(state: PendingBatchState, outcome: 'complete' | 'aborted'): void {
@@ -865,8 +874,10 @@ function writeDreamReportForCycle(state: PendingBatchState, outcome: 'complete' 
     const before = state.vaultStatsBefore;
     const memoriesExtracted = Math.max(0, after.totalEntries - before.totalEntries);
     const durationMs = Date.now() - state.cycleStartedAtMs;
+    const sentence = recapSentence();
 
     const reportText = [
+      ...(sentence ? [sentence] : []),
       `Dream cycle ${outcome}, ${state.archivesProcessedThisCycle}/${state.totalArchivesAtStart} archives processed by the Dreamer (${state.autoSkippedThisCycle} auto-skipped as trivial before the model was involved).`,
       `Vault entries: ${before.totalEntries} → ${after.totalEntries} (${memoriesExtracted >= 0 ? '+' : ''}${memoriesExtracted}).`,
       `Pinned: ${before.pinnedCount} → ${after.pinnedCount}. Permanent: ${before.permanentCount} → ${after.permanentCount}.`,
@@ -929,6 +940,7 @@ function writeResumedDreamReport(): void {
   try {
     const after = getVaultStats();
     const config = getDreamingConfig();
+    const sentence = recapSentence();
     createDreamReport({
       archivesProcessed: 0,
       memoriesExtracted: 0,
@@ -940,7 +952,7 @@ function writeResumedDreamReport(): void {
       totalEntries: after.totalEntries,
       pinnedCount: after.pinnedCount,
       permanentCount: after.permanentCount,
-      reportText:
+      reportText: (sentence ? `${sentence}\n` : '') +
         'Dream cycle finished after a mid-cycle restart. The in-memory cycle counters were lost, so per-archive totals are not available; the remaining archives were filed by the stateless DB-driven continuation.',
       modelId: config.modelId ?? undefined,
     });

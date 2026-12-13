@@ -64,6 +64,8 @@ const store = vi.hoisted(() => ({
   getUnprocessedConversationCount: vi.fn(),
   getVaultStats: vi.fn(() => ({ totalEntries: 0, pinnedCount: 0, permanentCount: 0 })),
   createDreamReport: vi.fn(),
+  // The report writer asks for the previous report to recap from; "none" keeps that path honest.
+  getLatestDreamReport: vi.fn(() => null),
   getConversation: vi.fn(() => null),
   incrementArchiveAttempt: vi.fn(() => 1),
   markArchivePoisoned: vi.fn(),
