@@ -74,6 +74,16 @@ async function openEmptyChat() {
 
 const pick = (label: string) => screen.queryByRole('button', { name: label });
 
+/** Let the mocked reach answer settle and React render after it, so an absent pick
+ *  proves the filter saw the answer, not that the filter had not run yet. */
+async function settleReachAnswer() {
+  await waitFor(() => expect(vi.mocked(api.getReach).mock.calls.length).toBeGreaterThan(0));
+  await act(async () => {
+    const results = vi.mocked(api.getReach).mock.results;
+    await Promise.resolve(results[results.length - 1]?.value).catch(() => undefined);
+  });
+}
+
 /** The reach answer the report gives for one world: mail configured, google connected. */
 const mailAndCalendar = (): ApiResponse<ReachData> => ({
   ok: true,
@@ -95,6 +105,7 @@ describe('a starter shows only when what it needs is connected', () => {
     } as ApiResponse<ReachData>);
     await openEmptyChat();
     await waitFor(() => expect(pick('Research helper')).not.toBeNull());
+    await settleReachAnswer();
     for (const label of ['Important email', "Today's calendar", 'Morning brief', 'Bill heads-up', 'Inbox tidy']) {
       expect(pick(label), `"${label}" shows without what it needs`).toBeNull();
     }
@@ -134,6 +145,7 @@ describe('a starter shows only when what it needs is connected', () => {
       const { unmount } = render(shell(<Chat />));
       await waitFor(() => expect(screen.queryAllByText('Send a message to get started.').length).toBeGreaterThan(0));
       await waitFor(() => expect(pick('Research helper')).not.toBeNull(), name);
+      await settleReachAnswer();
       for (const label of ['Important email', "Today's calendar", 'Morning brief', 'Bill heads-up', 'Inbox tidy']) {
         expect(pick(label), `${name}: "${label}" shows`).toBeNull();
       }
