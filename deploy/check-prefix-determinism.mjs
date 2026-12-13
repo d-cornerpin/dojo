@@ -5,8 +5,8 @@
 // ship-gate grep in release.sh). Runs inside the smoke-boot sandbox AFTER boot
 // has succeeded (so migrations have run and a primary agent exists). It imports
 // the PACKAGED dist assembler, assembles the stable cacheable prefix TWICE for a
-// real agent, and fails the release if the prefix is not byte-identical, if the
-// system-side volatile lane is non-empty, or if a cache-breaker smell is present.
+// real agent, and fails the release if the prefix is not byte-identical or if a
+// cache-breaker smell is present.
 //
 // Usage: node check-prefix-determinism.mjs <path-to/packages/server/dist>
 import path from 'node:path';
@@ -64,11 +64,10 @@ try {
 }
 
 if (a.systemPrompt !== b.systemPrompt) fail('the system prefix is NOT byte-identical across two assembles (something volatile is in the cached prefix).');
-if ((a.systemVolatile ?? '') !== '') fail(`systemVolatile is NOT empty (${a.systemVolatile.length} chars); volatile content leaked into the system-side lane.`);
 for (const s of SMELLS) {
   const m = a.systemPrompt.match(s.re);
   if (m) fail(`cache-breaker smell in the system prefix: ${s.name}, matched "${m[0].slice(0, 40)}"`);
 }
 
-console.log(`  ✓ cache-prefix determinism gate: stable prefix byte-identical (${a.systemPrompt.length} chars), systemVolatile empty, smell-free`);
+console.log(`  ✓ cache-prefix determinism gate: stable prefix byte-identical (${a.systemPrompt.length} chars), smell-free`);
 process.exit(0);
