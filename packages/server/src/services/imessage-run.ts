@@ -1,6 +1,6 @@
 // Runs `imsg` and `osascript` asynchronously, so a send never blocks the event loop.
 // An agent's send is cut by the owner's Stop (`agent/effects/proc-tree.ts`); a platform send binds to no Stop.
-// The spawn and timeout runner is `agent/stop-bound-run.ts`. Also holds the imsg probe and HEIC conversion.
+// The spawn and timeout runner is `agent/stop-bound-run.ts`. Also holds the imsg probe.
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
