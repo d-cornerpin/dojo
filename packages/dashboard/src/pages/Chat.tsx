@@ -329,7 +329,7 @@ const AssistantBubble = ({
         {/* No msg.toolCalls render path: tool_use blocks render via the hasToolUse path
             above, so live-streamed calls cannot attach to the next bubble (the duplicate). */}
 
-        {/* The one slot under an answer; the footer renders nothing until a later item fills it. */}
+        {/* The one slot under an answer, where AnswerFooter puts what belongs under it. */}
         {under}
 
         {/* Image / PDF attachments (e.g. generated images). In the

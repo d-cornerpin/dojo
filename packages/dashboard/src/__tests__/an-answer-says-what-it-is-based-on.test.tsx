@@ -13,10 +13,10 @@
 // drives what the owner actually sees.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { ReactElement } from 'react';
-import { resetFrames } from './helpers/frames';
+import { emitFrame, resetFrames } from './helpers/frames';
 
 vi.mock('../lib/api', async () => {
   const actual = await vi.importActual<Record<string, unknown>>('../lib/api');
@@ -153,5 +153,15 @@ describe('an answer says what it is based on', () => {
       textRow('a2', 'the answer'),
     ], 'the answer');
     expect(basedOnLines(), 'wordy mode shows no Based-on line').toHaveLength(0);
+  });
+
+  it('puts no line under an answer that is still streaming', async () => {
+    const view = await openChat([
+      userRow('u1'), toolRow('a1', [{ name: 'web_search', useId: 't1' }]), resultRow('r1', 't1'), textRow('a2', 'the answer'),
+    ], 'the answer');
+    await act(async () => { emitFrame('chat:chunk', { agentId: 'primary', messageId: 's1', content: 'streaming words', done: false }); });
+    const text = view.container.textContent ?? '';
+    expect(text, 'the streaming text did not show').toContain('streaming words');
+    expect(text.indexOf('Based on:'), 'the line moved under the streaming text').toBeLessThan(text.indexOf('streaming words'));
   });
 });
