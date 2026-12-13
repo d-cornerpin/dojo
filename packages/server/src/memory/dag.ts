@@ -5,6 +5,7 @@ import { getMessagesByIds } from './store.js';
 import { queueEmbedding } from './embeddings.js';
 import { estimateTokens } from './budget.js';
 import { subjectKeyOfIds, lineageOf, SEVERAL_SUBJECTS } from './summary-subject.js';
+import { KEPT_WHOLE_KIND } from './kept-row-view.js';
 import type { Message } from '@dojo/shared';
 
 const logger = createLogger('memory-dag');
@@ -244,6 +245,8 @@ export const PURGED_SUMMARY_TEXT = '[removed by the owner]';
  *  and no pass writes the same summary again; only its words and its stored vector go. */
 export function purgeSummary(id: string): void {
   updateSummaryContent(id, PURGED_SUMMARY_TEXT, estimateTokens(PURGED_SUMMARY_TEXT));
+  // A purged note is the owner's placeholder, never a row the background folder may release for re-summary.
+  getDb().prepare('UPDATE summaries SET kind = ? WHERE id = ? AND kind = ?').run('leaf', id, KEPT_WHOLE_KIND);
   getDb().prepare("DELETE FROM embeddings WHERE source_type = 'summary' AND source_id = ?").run(id);
 }
 

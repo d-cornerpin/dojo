@@ -9,7 +9,7 @@ import { withLock } from '../db/with-lock.js';
 import { createLogger } from '../logger.js';
 import { backgroundDrains, registerAbortable, releaseAbortable } from '../agent/shared-state.js';
 import { getUnsummarisedRows, unsummarisedCost } from './store.js';
-import { createLeafSummary, deleteSummary, getSummarySourceMessages, updateSummaryContent } from './dag.js';
+import { createLeafSummary, deleteSummary, getSummary, getSummarySourceMessages, updateSummaryContent } from './dag.js';
 import { UNCONDENSED_KIND, placeholderText, supersedeUncondensedPlaceholders } from './uncondensed-head.js';
 import { splitIndexAtGroupEdge } from './tail-horizon.js';
 import {
@@ -228,6 +228,7 @@ async function replaceUnderLock(agentId: string, opts: { abortSignal?: AbortSign
     for (const writer of done ? [] : eligibleSummaryWriters(own, agentId, source)) {
       if (opts.abortSignal?.aborted) break;
       const summary = await generateSummary({ content, depth: 0, targetTokens: summaryTargetTokens(content, modelCharsPerToken(writer)), agentId, modelId: writer, abortSignal: opts.abortSignal });
+      if (getSummary(id)?.kind !== UNCONDENSED_KIND) { done = true; break; }   // the owner deleted it meanwhile, or it is gone
       if (!summary.ok) {
         if (summary.stopped) { stopped = true; break; }
         // A span the writer will not take (too big, or an answer that wrote nothing) is marked against this span

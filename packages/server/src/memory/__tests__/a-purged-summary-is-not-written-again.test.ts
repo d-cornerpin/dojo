@@ -34,6 +34,7 @@ import { createLeafSummary } from '../dag.js';
 import { getUnsummarisedRows } from '../store.js';
 import { runLeafCompaction } from '../compaction.js';
 import { __resetSummaryWriterHealthForTests } from '../writer.js';
+import { replacePlaceholdersInBackground } from '../out-of-view.js';
 
 const AGENT = 'agent-purge-desk';
 const MODEL = 'model-purge-desk';
@@ -165,5 +166,15 @@ describe('a summary the owner purges is not written again', () => {
     const body = await res.json() as { ok: boolean; data?: { hits?: Array<{ kind: string }> } };
     expect(res.status).toBe(200);
     expect(body.data?.hits?.some((h) => h.kind === 'summary')).toBe(false);
+  });
+
+  it('the folder does not take back a purged kept-whole note', async () => {
+    const { summaryId } = seed();
+    db().prepare("UPDATE summaries SET kind = 'kept_whole' WHERE id = ?").run(summaryId);
+    await purge(summaryId);
+    replacePlaceholdersInBackground(AGENT);
+    const row = db().prepare('SELECT kind, content FROM summaries WHERE id = ?').get(summaryId) as { kind: string; content: string };
+    expect(row.kind).not.toBe('uncondensed');
+    expect(row.content).toBe(PURGED_TEXT);
   });
 });
