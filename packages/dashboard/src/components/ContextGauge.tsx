@@ -29,20 +29,22 @@ export function ContextGauge({ agentId }: { agentId: string }) {
   if (percent === null) return null;
   const sentence = `${percent}% of this model's window is in use. Older conversation is summarised when it reaches about ${SUMMARISE_AT}%.`;
   return (
-    <div
-      className="absolute z-[8] top-[46px] left-[var(--dojo3-wordmark-left)]"
+    <button
+      type="button"
+      className="absolute z-[8] top-[46px] left-[var(--dojo3-wordmark-left)] text-left"
       title={sentence}
       aria-label={sentence}
+      aria-expanded={revealed}
       onClick={() => setRevealed((v) => !v)}
     >
-      <div className="flex items-center gap-1.5">
-        <div className="relative h-1 w-16 bg-ui/[0.06] rounded-full overflow-hidden">
-          <div className="h-full bg-cp-teal transition-all" style={{ width: `${percent}%` }} />
-          <div className="absolute top-0 h-full w-px bg-ui/40" style={{ left: `${SUMMARISE_AT}%` }} />
-        </div>
+      <span className="flex items-center gap-1.5">
+        <span className="relative h-1 w-16 bg-ui/[0.06] rounded-full overflow-hidden">
+          <span className="block h-full bg-cp-teal transition-all" style={{ width: `${percent}%` }} />
+          <span className="absolute top-0 h-full w-px bg-ui/40" style={{ left: `${SUMMARISE_AT}%` }} />
+        </span>
         <span className="text-[10px] text-ui/40">{percent}%</span>
-      </div>
-      {revealed && <div className="mt-1 max-w-[240px] text-[10px] text-ui/40">{sentence}</div>}
-    </div>
+      </span>
+      {revealed && <span className="mt-1 block max-w-[240px] text-[10px] text-ui/40">{sentence}</span>}
+    </button>
   );
 }

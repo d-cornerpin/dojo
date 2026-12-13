@@ -7,7 +7,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, act } from '@testing-library/react';
+import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { resetFrames, emitFrame } from './helpers/frames';
 
@@ -100,5 +100,15 @@ describe('the chat shows how full the context window is', () => {
     const { container } = render(<ContextGauge agentId="a1" />);
     await waitFor(() => expect(mocked().getAgent).toHaveBeenCalledTimes(1));
     expect(container.innerHTML).toBe('');
+  });
+
+  it('opens its sentence to the keyboard', async () => {
+    render(<ContextGauge agentId="a1" />);
+    await screen.findByText('42%');
+    const gauge = screen.getByRole('button', { name: /42% of this model/ });
+    expect(screen.queryByText(/Older conversation is summarised/)).toBeNull();
+    fireEvent.click(gauge);
+    expect(await screen.findByText(/Older conversation is summarised/)).toBeTruthy();
+    expect(gauge.getAttribute('aria-expanded')).toBe('true');
   });
 });
