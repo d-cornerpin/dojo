@@ -13,7 +13,7 @@ import { ownerChanged, confirmRemoveOwner } from '../lib/owner-star';
 // Notifications still surface; the agent just doesn't send back without
 // the user being explicitly on the list.
 
-type SharingLevel = 'open_book' | 'dont_overshare' | 'cautious' | 'project_only';
+export type SharingLevel = 'open_book' | 'dont_overshare' | 'cautious' | 'project_only';
 
 interface SafeSender {
   address: string;
@@ -23,15 +23,15 @@ interface SafeSender {
   sharing_level: SharingLevel;
 }
 
-const SHARING_LEVEL_LABELS: Record<SharingLevel, string> = {
+export const SHARING_LEVEL_LABELS: Record<SharingLevel, string> = {
   open_book: 'Open Book',
   dont_overshare: "Don't Over-Share",
   cautious: 'Be Cautious',
   project_only: 'Project Only',
 };
 
-const SHARING_LEVEL_HINTS: Record<SharingLevel, string> = {
-  open_book: 'No restrictions; treat as owner.',
+export const SHARING_LEVEL_HINTS: Record<SharingLevel, string> = {
+  open_book: 'Shares freely, as with you, but only your own words change the Dojo.',
   dont_overshare: 'Share what is asked; do not volunteer extra details.',
   cautious: 'Answer only what is asked, briefly.',
   project_only: 'Discuss only the specific project this contact is on.',

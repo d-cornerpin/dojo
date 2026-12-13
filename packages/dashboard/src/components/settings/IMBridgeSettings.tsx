@@ -1,17 +1,16 @@
 // ── Settings → The iMessage bridge card: safe senders, sharing levels, auto-routing.
-// Its `SHARING_LEVEL_*` tables and `parseSenders` travel with it; every call site is here.
+// Its `parseSenders` travels with it; the sharing-level names and hints come from ChannelSafeSenders.
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { fullDiskAccessInstructions, fullDiskAccessWhy, FULL_DISK_ACCESS_VERIFY } from '@dojo/shared';
 import * as api from '../../lib/api';
 import { ownerChanged, confirmRemoveOwner } from '../../lib/owner-star';
 import { isEnterNotComposing } from '../../lib/enter-key';
+import { SHARING_LEVEL_LABELS, SHARING_LEVEL_HINTS, type SharingLevel } from '../ChannelSafeSenders';
 
 
 // Shape matches packages/server/src/services/imessage-bridge.ts SafeSender.
 // Duplicated rather than imported to keep the dashboard build standalone.
-type SharingLevel = 'open_book' | 'dont_overshare' | 'cautious' | 'project_only';
-
 interface SafeSender {
   address: string;
   name: string;
@@ -22,20 +21,6 @@ interface SafeSender {
    *  work-acks and damps content-free courtesy volleys toward it. */
   is_agent?: boolean;
 }
-
-const SHARING_LEVEL_LABELS: Record<SharingLevel, string> = {
-  open_book: 'Open Book',
-  dont_overshare: "Don't Over-Share",
-  cautious: 'Be Cautious',
-  project_only: 'Project Only',
-};
-
-const SHARING_LEVEL_HINTS: Record<SharingLevel, string> = {
-  open_book: 'No restrictions; treat as owner.',
-  dont_overshare: 'Share what is asked; do not volunteer extra details.',
-  cautious: 'Answer only what is asked, briefly. High-level only.',
-  project_only: 'Discuss only the specific project this contact is on.',
-};
 
 const isSharingLevel = (v: unknown): v is SharingLevel =>
   v === 'open_book' || v === 'dont_overshare' || v === 'cautious' || v === 'project_only';
