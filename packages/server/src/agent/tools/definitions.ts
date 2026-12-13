@@ -100,6 +100,18 @@ export function isBoundaryValidated(name: string): boolean {
   return boundaryValidatedNames.has(name);
 }
 
+// The background and wake_on properties shared by exec and shell.
+const BACKGROUND_PROPS = {
+  background: {
+    type: 'boolean',
+    description: 'true: return at once and be woken with the result when the command ends. Use it for a command that takes minutes (a build, a download, a conversion) so you can keep working or answer the person.',
+  },
+  wake_on: {
+    type: 'string',
+    description: 'Words to watch for in the command\'s output. The command goes to the background at once; the first line that contains these words (any case) wakes you with that line, and the end of the command wakes you again with its result. Use it to wait for a server, a build or a download without polling.',
+  },
+};
+
 // ── Tool Schemas for Anthropic API ──
 
 export const toolDefinitions: ToolDefinition[] = [
@@ -157,14 +169,7 @@ export const toolDefinitions: ToolDefinition[] = [
           type: 'number',
           description: 'Milliseconds of SILENCE to tolerate before the command is stopped. Optional: without it the command may stay quiet for as long as your silent window (two hours unless the owner set yours longer). This bounds the gap between writes to stdout/stderr, NOT total runtime; a command that keeps producing output is never killed for taking long. Pass a short value only when you know the command should answer fast.',
         },
-        background: {
-          type: 'boolean',
-          description: 'true: return at once and be woken with the result when the command ends. Use it for a command that takes minutes (a build, a download, a conversion) so you can keep working or answer the person.',
-        },
-        wake_on: {
-          type: 'string',
-          description: 'Words to watch for in the command\'s output. The command goes to the background at once; the first line that contains these words (any case) wakes you with that line, and the end of the command wakes you again with its result. Use it to wait for a server, a build or a download without polling.',
-        },
+        ...BACKGROUND_PROPS,
       },
       required: ['argv'],
     },
@@ -189,14 +194,7 @@ export const toolDefinitions: ToolDefinition[] = [
           type: 'number',
           description: 'Milliseconds of SILENCE to tolerate before the command is stopped. Optional: without it the command may stay quiet for as long as your silent window (two hours unless the owner set yours longer). This bounds the gap between writes to stdout/stderr, NOT total runtime; a command that keeps producing output is never killed for taking long. Pass a short value only when you know the command should answer fast.',
         },
-        background: {
-          type: 'boolean',
-          description: 'true: return at once and be woken with the result when the command ends. Use it for a command that takes minutes (a build, a download, a conversion) so you can keep working or answer the person.',
-        },
-        wake_on: {
-          type: 'string',
-          description: 'Words to watch for in the command\'s output. The command goes to the background at once; the first line that contains these words (any case) wakes you with that line, and the end of the command wakes you again with its result. Use it to wait for a server, a build or a download without polling.',
-        },
+        ...BACKGROUND_PROPS,
       },
       required: ['script'],
     },

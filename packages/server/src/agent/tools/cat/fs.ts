@@ -33,11 +33,7 @@ function processAuditFor(agentId: string): ProcessAudit {
   return (target, result, detail) => auditLog(agentId, 'exec', target, result, detail);
 }
 
-/** The watch line as the agent asked for it, trimmed; spaces alone are no watch. */
-function wakeOnFor(args: Record<string, unknown>): string | undefined {
-  const raw = args.wake_on;
-  return typeof raw === 'string' && raw.trim() !== '' ? raw.trim() : undefined;
-}
+const wakeOnFor = (args: Record<string, unknown>): string | undefined => (typeof args.wake_on === 'string' ? args.wake_on.trim() : '') || undefined;
 
 /**
  * `exec({argv})`: ONE program, literal args, NO shell; authority was already
@@ -58,8 +54,7 @@ async function executeArgv(agentId: string, args: Record<string, unknown>, asWri
     argv: [...resolved.value.argv.slice(1)],
     timeout, cwd, note,
     audit: processAuditFor(agentId),
-    // "your messages come first" (tools/person-first.ts); the wake label names the call as the agent
-    // wrote it, so it never carries a saved login's value. The audit target above stays the filled one.
+    // Person-first wake label: the call as written, never a saved login's value.
     personFirst: personFirstFor(agentId, written.ok ? written.value.display : 'a command'),
     background: args.background === true,
     wakeOn: wakeOnFor(args),
@@ -86,8 +81,7 @@ async function executeShellScript(agentId: string, args: Record<string, unknown>
     argv: ['-c', script],
     timeout, cwd, note,
     audit: processAuditFor(agentId),
-    // The wake label is the call as the agent wrote it, so a saved login shows by name only; the audit
-    // target and the script above stay the filled ones.
+    // Person-first wake label: the call as written, never a saved login's value.
     personFirst: personFirstFor(agentId, `shell script "${typeof asWritten.script === 'string' ? asWritten.script : ''}"`),
     background: args.background === true,
     wakeOn: wakeOnFor(args),

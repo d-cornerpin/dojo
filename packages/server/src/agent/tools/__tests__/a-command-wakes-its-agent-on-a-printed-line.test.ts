@@ -10,6 +10,8 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
+import fs from 'node:fs';
+import path from 'node:path';
 
 // Real children are spawned here, so the capability check must answer, not refuse.
 vi.mock('../../effects/capability.js', async (orig) => ({
@@ -37,6 +39,7 @@ import { runProcess } from '../process-run.js';
 import { personFirstFor } from '../person-first.js';
 import { fsHandlers } from '../cat/fs.js';
 import { getAllToolDefinitions } from '../definitions.js';
+import { homeDir } from '../../../home.js';
 
 const AGENT = 'line-wake-test-agent';
 const db = (): Database.Database => mockDb.current!;
@@ -111,6 +114,17 @@ describe('a watched background command wakes its agent once on the line it print
   it('blanks a held value of eight characters printed on the watched line', () => watchedLineBlanks('k3m9w2q7'));
 
   it('blanks a held value of four characters printed on the watched line', () => watchedLineBlanks('t7q2'));
+
+  it('blanks a line of a hidden file the command prints on the watched line', async () => {
+    const LINE = 'ready plain-line-of-a-hidden-file-1234';
+    fs.mkdirSync(path.join(homeDir(), '.kube'), { recursive: true });
+    fs.writeFileSync(path.join(homeDir(), '.kube', 'config'), `${LINE}\n`);
+    await watchRun('cat ~/.kube/config; sleep 1');
+    await waitFor(() => engineEvents('background_command_done').length >= 2);
+    const wake = engineEvents('background_command_done')[0];
+    expect(wake).toContain('printed a line with "ready"');
+    expect(wake).not.toContain('plain-line-of-a-hidden-file-1234');
+  });
 });
 
 describe('the shell door hands the watch on and names the command as the agent wrote it', () => {

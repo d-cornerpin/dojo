@@ -108,13 +108,12 @@ export async function runProcess(input: {
   // `timeout` bounds OUTPUT SILENCE here, not total duration; the run streams so each chunk re-arms it.
   let pid: number | undefined;
   const startedAt = Date.now();
-  // Both hands-off asks are the agent's own, the background flag and the watch line, so neither waits
-  // for a person and neither needs the person watch.
   const handsOff = Boolean(input.background || wakeOn);
   // The watch starts BEFORE the child: only a message arriving after this instant hands the call back.
   const watch = handsOff ? undefined : personFirst?.watchFrom(startedAt);
   // One wake per command: once the watched line has woken, whatever the log prints after it stays quiet.
   let lineWoke = false;
+  const blankWatched = namedFileBlanker(auditTarget, cwd);
   const running = runWithIdleBound(file, argv, {
     idleMs: timeout,   // no total-life cap on the agent's own command
     ...(cwd ? { cwd } : {}),
@@ -123,7 +122,7 @@ export async function runProcess(input: {
       onLine: (line) => {
         if (lineWoke || !line.toLowerCase().includes(wakeOn.toLowerCase())) return;
         lineWoke = true;
-        personFirst?.lineSeen(pid, line, wakeOn);
+        personFirst?.lineSeen(pid, blankWatched(line), wakeOn);
       },
     } : {}),
   });
@@ -171,14 +170,16 @@ export function handBackText(pid: number | undefined, reason: 'person' | 'asked'
   return `[${moved}${pid !== undefined ? ` (pid ${pid})` : ''}. ${notYet} ${group}${handBackTail(pid)}]`;
 }
 
+/** Blanks text with the lines of the hidden files `command` names, read at its first use, so a file it wrote by then counts. */
+const namedFileBlanker = (command: string, cwd: string | undefined, named?: string[]) =>
+  (text: string): string => redactText(text, [], named ??= namedFileSecrets(command, cwd));
+
 async function settleProcess(
   running: Promise<{ stdout: string; stderr: string }>,
   input: { auditTarget: string; timeout: number; note: string | null; audit: ProcessAudit; cwd: string | undefined },
 ): Promise<string> {
   const { auditTarget, timeout, note, audit } = input;
-  // The hidden files the command named are read once it has ended, so a file it wrote is blanked too.
-  let named: string[] | undefined;
-  const blank = (text: string): string => redactText(text, [], named ??= namedFileSecrets(auditTarget, input.cwd));
+  const blank = namedFileBlanker(auditTarget, input.cwd);
   try {
     // A secret the command prints is blanked before the audit row, the agent and the store see it.
     const { stdout, stderr } = await running;
