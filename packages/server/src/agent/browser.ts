@@ -309,7 +309,9 @@ export class BrowserSession {
     const page = await this.launchPage({ headless: false, storageState: state });
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
 
-    return `The page ${url} is now open as a window on this Mac, with what you did so far. Ask the owner to finish the sign-in there and to tell you when he is done. If he is away from the Mac, open screen_broadcast so he can take control. Then carry on with web_browse; the window stays until you close it.`;
+    // A helper does not talk to the owner: its word goes through the main agent.
+    const handOff = isPrimaryAgent(this.agentId) ? 'Ask the owner to finish the sign-in there and to tell you when he is done. If he is away from the Mac, open screen_broadcast so he can take control.' : 'Tell the main agent that the page is waiting for the owner\'s sign-in, and wait until it says he is done.';
+    return `The page ${url} is now open as a window on this Mac, with what you did so far. ${handOff} Then carry on with web_browse; the window stays until you close it.`;
   }
 
   async close(): Promise<string> {
