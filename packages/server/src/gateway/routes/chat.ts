@@ -15,7 +15,7 @@ import { pendingWakeups } from '../../agent/shared-state.js';
 import { resetSession } from '../../agent/reset-session.js';
 import { broadcast } from '../ws.js';
 import type { Message } from '@dojo/shared';
-import { deriveOrigin, legacyOriginInputs, stripMoodMarker, stripSourceEnvelope } from '@dojo/shared';
+import { deriveOrigin, legacyOriginInputs, parseInboundChannel, stripMoodMarker, stripSourceEnvelope } from '@dojo/shared';
 import { redactText } from '../../inspect/redact.js';
 
 const logger = createLogger('chat-routes');
@@ -279,7 +279,8 @@ chatRouter.get('/:agentId/export.txt', (c) => {
     ORDER BY rowid
   `).iterate(agentId) as IterableIterator<{ role: string; content: string; created_at: number }>) {
     const text = redactText(stripSourceEnvelope(stripMoodMarker(row.content)), [agentId]);
-    lines.push(`[${localStamp(new Date(row.created_at))}] ${row.role === 'user' ? 'You' : agent.name}: ${text}`);
+    const who = row.role === 'user' ? parseInboundChannel(row.content)?.sender ?? 'You' : agent.name;
+    lines.push(`[${localStamp(new Date(row.created_at))}] ${who}: ${text}`);
   }
 
   // A header must stay plain ASCII, so anything but letters, digits, `-` and `_` in a name becomes `-`.

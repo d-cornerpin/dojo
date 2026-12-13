@@ -9,3 +9,9 @@ export function saveBlobAs(blob: Blob, filename: string): void {
   a.remove();
   URL.revokeObjectURL(url);
 }
+
+/** The file name a download's Content-Disposition header gives, or `fallback`. */
+export function downloadFilename(res: Response, fallback: string): string {
+  const m = (res.headers.get('Content-Disposition') ?? '').match(/filename="?([^";]+)"?/);
+  return m ? m[1] : fallback;
+}

@@ -44,6 +44,7 @@ beforeEach(() => {
   row.run('m2', AGENT, 'assistant', 'Thanks, noted.', at + 1000, 'owner', 'agent-text', null, 1);
   row.run('m3', AGENT, 'assistant', 'a tool call', at + 2000, 'owner', 'tool-turn', null, 1);
   row.run('m4', AGENT, 'assistant', 'an engine note', at + 3000, 'owner', 'engine-note', null, 1);
+  row.run('m6', AGENT, 'user', '[SOURCE: IMESSAGE FROM Example Contact]\nsee you at noon', at + 5000, 'owner', 'user-text', null, 2);
   row.run('m5', AGENT, 'user', `other agent said ${KEY}`, at + 4000, 'a2a', 'user-text', 'ag-other', 1);
 });
 afterEach(() => { vi.restoreAllMocks(); mockDb.current?.close(); mockDb.current = null; });
@@ -56,14 +57,16 @@ it('exports the owner conversation as plain text with the key blanked', async ()
 
   const body = await res.text();
   const lines = body.split('\n');
-  expect(lines).toHaveLength(2);
+  expect(lines).toHaveLength(3);
   expect(lines[0]).toMatch(/^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}\] You: my key is /);
   expect(lines[1]).toMatch(/^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}\] Helper Bot: Thanks, noted\.$/);
   expect(body).not.toContain(KEY);
   expect(body).toContain('<redacted-credential>');
   expect(body).not.toContain('a tool call');
   expect(body).not.toContain('an engine note');
-  expect(body).not.toContain('ag-other');
+  expect(lines[2]).toMatch(/^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}\] Example Contact: see you at noon$/);
+  expect(body).not.toContain('You: see you');
+  expect(body).not.toContain('other agent said');
 });
 
 it('refuses to export a conversation the owner does not have', async () => {

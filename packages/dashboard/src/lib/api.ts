@@ -48,6 +48,7 @@ import type {
 // `vi.mock('../lib/api')` stays the one seam that mocks the network.
 import { setToken, request, requestRaw, requestForm } from './door';
 import { takeVoiceInstallFailure, clearVoiceInstallFailure, VOICE_INSTALL_RESTARTED } from './voice-install-failures';
+import { downloadFilename } from './save-file';
 
 export { request, requestRaw, requestForm, fetchUrl, getToken, clearToken } from './door';
 export type { RawResult } from './door';
@@ -545,9 +546,7 @@ export const exportConversation = async (
     const data = await res.json().catch(() => null) as { error?: string } | null;
     return { ok: false, error: data?.error ?? `Export failed (${res.status})` };
   }
-  const disposition = res.headers.get('Content-Disposition') ?? '';
-  const filenameMatch = disposition.match(/filename="?([^";]+)"?/);
-  return { ok: true, blob: await res.blob(), filename: filenameMatch ? filenameMatch[1] : 'conversation.txt' };
+  return { ok: true, blob: await res.blob(), filename: downloadFilename(res, 'conversation.txt') };
 };
 
 // ── Inter-agent lane ──
