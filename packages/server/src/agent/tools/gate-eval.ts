@@ -45,9 +45,11 @@ const keptForGood = (id: string): boolean => !!getDb().prepare("SELECT 1 FROM ag
 const isHealerModelSwitch = ({ agentId, name, args, resolveRef }: GateContext): boolean => isHealerAgent(agentId)
   && name === 'update_agent' && args.model_id !== undefined && ['name', 'system_prompt', 'permissions', 'tools', 'grants'].every((k) => args[k] === undefined)
   && healerMayRepair(resolveRef('agent', String(args.agent_id ?? '')));
-/** Does this call change the Dojo itself? `tunnel` status only looks; changing a helper is the main agent's own work. */
+/** The Dojo itself: the main agent and the service agents it runs on. */
+const isTheDojo = (id: string): boolean => isPrimaryAgent(id) || isSystemServiceAgent(id);
+/** Does this call change the Dojo itself? `tunnel` status only looks; changing a plain helper is the main agent's own work. */
 const controlsTheDojo = ({ name, args, resolveRef }: GateContext): boolean => name === 'tunnel' ? args.action !== 'status'
-  : name !== 'update_agent' || isPrimaryAgent(resolveRef('agent', String(args.agent_id ?? ''))?.id ?? '');
+  : name !== 'update_agent' || isTheDojo(resolveRef('agent', String(args.agent_id ?? ''))?.id ?? '');
 
 /** What a gate answered, plus enough to audit and render it. */
 export interface GateOutcome {

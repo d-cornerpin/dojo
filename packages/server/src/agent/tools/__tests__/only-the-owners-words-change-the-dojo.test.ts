@@ -115,6 +115,14 @@ describe("only the owner's words change the Dojo", () => {
     expect(await refusal(MAIN, 'update_agent', { agent_id: MAIN, model_id: 'm' })).toContain(REFUSED);
   });
 
+  it('in a turn that answers a contact or a helper, the main agent may not switch a service agent', async () => {
+    turn(MAIN, 'contact');
+    expect(await refusal(MAIN, 'update_agent', { agent_id: WORKER, model_id: 'm' })).toBeNull();
+    expect(await refusal(MAIN, 'update_agent', { agent_id: HEALER, model_id: 'm' })).toContain(REFUSED);
+    turn(MAIN, 'helper');
+    expect(await refusal(MAIN, 'update_agent', { agent_id: HEALER, model_id: 'm' })).toContain(REFUSED);
+  });
+
   it('a helper that calls set_channel gets the primary-only refusal, as before', async () => {
     turn(WORKER, 'helper');
     const r = await call(WORKER, 'set_channel', SWITCH);
