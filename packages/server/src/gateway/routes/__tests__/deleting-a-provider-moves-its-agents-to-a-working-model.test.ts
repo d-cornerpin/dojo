@@ -62,7 +62,7 @@ const model = (id: string, provider: string, window: number, cost: number, apiId
 const cfg = (k: string): string | undefined => (db().prepare('SELECT value FROM config WHERE key = ?').get(k) as { value: string } | undefined)?.value;
 
 describe('deleting a provider moves its agents to a working model', () => {
-  it('the agents on a deleted provider move to a working model with a note', async () => {
+  it('the agents on a deleted provider move to a working model', async () => {
     db().prepare("INSERT INTO providers (id, name, type, auth_type) VALUES ('p1', 'Provider One', 'openai-compatible', 'api_key')").run();
     db().prepare("INSERT INTO providers (id, name, type, auth_type) VALUES ('p2', 'Provider Two', 'openai-compatible', 'api_key')").run();
     model('m1', 'p1', 64000, 2);
@@ -79,7 +79,7 @@ describe('deleting a provider moves its agents to a working model', () => {
     const noted = db().prepare(
       "SELECT COUNT(*) AS n FROM messages WHERE agent_id = 'a1' AND role = 'system' AND content LIKE '[System: Model just changed.%'",
     ).get() as { n: number };
-    expect(noted.n).toBe(1);
+    expect(noted.n).toBe(0);
   });
 
   it('with no working model left, every setting that named it is cleared', async () => {

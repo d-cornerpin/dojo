@@ -1,4 +1,4 @@
-// Re-running setup on an existing agent with a new model writes the model through the one setter, which leaves the change note.
+// Re-running setup on an existing agent with a new model writes the model through the one setter.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
@@ -43,13 +43,13 @@ beforeEach(() => {
 afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 
 describe('re-running setup on an existing agent', () => {
-  it('moves it to the new model and leaves the model-change note', async () => {
+  it('moves it to the new model and writes no line to the chat', async () => {
     const res = await setupDepsRouter.request('/provision-agent', {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: 'first', name: 'First', modelId: 'two' }),
     });
     expect(res.status).toBe(200);
     expect(db().prepare("SELECT model_id FROM agents WHERE id = 'first'").get()).toEqual({ model_id: 'two' });
     const noted = db().prepare("SELECT COUNT(*) AS n FROM messages WHERE agent_id = 'first' AND role = 'system' AND content LIKE '[System: Model just changed.%'").get() as { n: number };
-    expect(noted.n).toBe(1);
+    expect(noted.n).toBe(0);
   });
 });

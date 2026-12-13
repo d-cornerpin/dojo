@@ -292,6 +292,7 @@ export const loopTailExtraTokens = (otherThreadsBlockTokens: number): number => 
 // registry.
 export const POST_BUDGET_ENTRY_LANE: Record<string, string> = {
   'msg.tool-note': 'lane.loop-tail',
+  'msg.model-change': 'lane.loop-tail',
   'msg.pending-nudge': 'lane.loop-tail',
   'msg.context-gap': 'lane.loop-tail',
   'msg.technique-strong': 'lane.loop-tail',

@@ -73,33 +73,33 @@ afterEach(() => {
   mockDb.current = null;
 });
 
-describe('one model setter writes the row, the note and the parked-turn look for every model door', () => {
-  it('the Settings door moves the Healer and writes the change note', async () => {
+describe('one model setter writes the row and the parked-turn look for every model door', () => {
+  it('the Settings door moves the Healer', async () => {
     const res = await configRouter.request('/settings/healer_model_id', json('PUT', { value: 'big2' }));
     expect(res.status).toBe(200);
     expect(modelOf('healer-agent')).toBe('big2');
-    expect(notes('healer-agent')).toBe(1);
+    expect(notes('healer-agent')).toBe(0);
   });
 
-  it('the Healer door writes the change note', async () => {
+  it('the Healer door moves the Healer', async () => {
     const res = await healerRouter.request('/config', json('POST', { modelId: 'big2' }));
     expect(res.status).toBe(200);
     expect(modelOf('healer-agent')).toBe('big2');
-    expect(notes('healer-agent')).toBe(1);
+    expect(notes('healer-agent')).toBe(0);
   });
 
-  it('the Dreamer door writes the change note', async () => {
+  it('the Dreamer door moves the Dreamer', async () => {
     const res = await vaultRouter.request('/dream/config', json('PUT', { modelId: 'big2' }));
     expect(res.status).toBe(200);
     expect(modelOf('dreamer-agent')).toBe('big2');
-    expect(notes('dreamer-agent')).toBe(1);
+    expect(notes('dreamer-agent')).toBe(0);
   });
 
   it('the project manager setting moves the project manager', async () => {
     const res = await configRouter.request('/settings/pm_agent_model', json('PUT', { value: 'big2' }));
     expect(res.status).toBe(200);
     expect(modelOf('pm-agent')).toBe('big2');
-    expect(notes('pm-agent')).toBe(1);
+    expect(notes('pm-agent')).toBe(0);
   });
 
   it('re-saving the same model writes no note', async () => {

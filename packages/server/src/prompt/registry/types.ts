@@ -50,6 +50,7 @@ export enum MessageSlot {
   Attachments = 1600, // image/PDF content blocks
   PendingNudge = 1700, // steering nudge
   ToolNote = 1800, // no-tools capability note
+  ModelChange = 1805, // the model behind the agent changed
   // Lanes moved out of the cached region, most stable first. Whatever a tool can mutate must render
   // below the conversation, or every token behind it is re-billed when it moves.
   AttemptLedgerTail = 1810,
@@ -93,6 +94,8 @@ export interface AssemblyContext {
   lastUserMessageContent: string;
   /** The one steer this iteration's drain chose from the ordered queue; null until chosen. */
   pendingSteer: string | null;
+  /** Set on a turn's first call when the last reply was written by another model; null otherwise. */
+  modelChange?: { from: string; to: string } | null;
 
   techniqueStrong?: string | null;
   /** The id of the technique `techniqueStrong` inlines, for counting the use; no system render reads it. */
@@ -125,6 +128,7 @@ export const VOLATILE_TURN_FIELDS = [
   'turnNumber',
   'lastUserMessageContent',
   'pendingSteer',
+  'modelChange',
   'techniqueStrong',
   'techniqueStrongId',
   'techniqueWeakHint',

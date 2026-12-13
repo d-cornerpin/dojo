@@ -1,5 +1,5 @@
 // An agent whose model row is gone is moved to auto-routing through the one model setter: the row says auto,
-// the model-change note is written, and a parked turn is looked at again. Through the real startup sweep.
+// and a parked turn is looked at again. Through the real startup sweep.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
@@ -36,10 +36,10 @@ beforeEach(() => {
 afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 
 describe('an agent whose model is gone is moved to auto through the one setter', () => {
-  it('the row says auto, the change note is written, and its parked turn is looked at again', async () => {
+  it('the row says auto, and its parked turn is looked at again', async () => {
     runStartupRecoverySweep();
     expect(mockDb.current!.prepare('SELECT model_id FROM agents WHERE id = ?').get(AGENT)).toEqual({ model_id: 'auto' });
-    expect(mockDb.current!.prepare("SELECT COUNT(*) AS n FROM messages WHERE agent_id = ? AND role = 'system' AND content LIKE '%Model just changed%'").get(AGENT)).toEqual({ n: 1 });
+    expect(mockDb.current!.prepare("SELECT COUNT(*) AS n FROM messages WHERE agent_id = ? AND role = 'system' AND content LIKE '%Model just changed%'").get(AGENT)).toEqual({ n: 0 });
     await vi.waitFor(() => expect(looked).toEqual([AGENT]));
   });
 });

@@ -32,6 +32,7 @@ import type { TurnCounterparty } from '../../counterparty.js';
 import type { SteerEntry } from '../../steer-queue.js';
 import type { TurnContext } from '../../../turn-context.js';
 import type { Database } from 'better-sqlite3';
+import { getDb } from '../../../../db/connection.js';
 import { createLogger } from '../../../../logger.js';
 
 const logger = createLogger('v2-loop');
@@ -51,6 +52,22 @@ export interface PreCallInjectionInputs {
   readonly db: Database;
 }
 
+// The model of the agent's last finished reply, from the ledger, when it is not this call's model.
+function modelChangeSinceLastReply(agentId: string, modelId: string): { from: string; to: string } | null {
+  try {
+    const db = getDb();
+    const last = db.prepare(
+      "SELECT model_id FROM cost_records WHERE agent_id = ? AND call_purpose = 'agent_turn' AND latency_ms IS NOT NULL ORDER BY created_at DESC, rowid DESC LIMIT 1",
+    ).get(agentId) as { model_id: string } | undefined;
+    if (!last || last.model_id === modelId) return null;
+    const nameOf = (id: string): string =>
+      (db.prepare('SELECT COALESCE((SELECT name FROM models WHERE id = ?), ?) AS name').get(id, id) as { name: string }).name;
+    return { from: nameOf(last.model_id), to: nameOf(modelId) };
+  } catch {
+    return null;
+  }
+}
+
 export async function injectAndRecord(
   stateIn: AgentTurnState,
   input: PreCallInjectionInputs,
@@ -65,6 +82,8 @@ export async function injectAndRecord(
   if (!useTools && state.loopCount === 1 && messages.length > 0 && messages[messages.length - 1].role === 'assistant') {
     injectRegistryMessage('msg.tool-note', messages, mctx);
   }
+  mctx.modelChange = state.loopCount === 1 ? modelChangeSinceLastReply(agentId, modelId) : null;
+  injectRegistryMessage('msg.model-change', messages, mctx);
 
   // The four state lanes lead the tail: they move less often than the channel does.
   const blocksFrom = messages.length; // the state blocks start here; above it, this call's one-shot steers

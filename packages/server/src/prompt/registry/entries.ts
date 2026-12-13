@@ -268,6 +268,21 @@ const MESSAGE_ENTRIES: MessageInjection[] = [
     render: () => ({ role: 'user', content: TOOL_NOTE_TEXT }),
   },
   {
+    id: 'msg.model-change',
+    target: 'messages',
+    slot: MessageSlot.ModelChange,
+    reason:
+      "The model that wrote the last reply is not the model answering now; told once, on the turn's first call.",
+    render: (ctx) => {
+      if (!ctx.modelChange) return null;
+      const { from, to } = ctx.modelChange;
+      return {
+        role: 'user',
+        content: `[Engine note: your model changed from ${from} to ${to}. Your last reply above was written by ${from}; check a fact or a claim in it before you repeat it, and call recall_recent_thread if the recent thread looks unclear.]`,
+      };
+    },
+  },
+  {
     id: 'msg.pending-nudge',
     target: 'messages',
     slot: MessageSlot.PendingNudge,
