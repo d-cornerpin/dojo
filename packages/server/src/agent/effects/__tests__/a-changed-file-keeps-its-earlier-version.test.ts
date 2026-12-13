@@ -35,8 +35,7 @@ function inCall<T>(grants: ResourceGrant[], tool: string, body: () => T): Promis
   });
 }
 
-// Ahead of the direct-drive cases on purpose: plan.md changes once, and here that first
-// change of the day must be the tool's own write, not a direct call below.
+// The two file_write cases on plan.md run in order on purpose: the second checks the copy the first kept.
 describe('the file tools keep the version they change', () => {
   it('file_write keeps the version the write replaces', async () => {
     const p = path.join(home, 'notes', 'plan.md');
@@ -47,6 +46,23 @@ describe('the file tools keep the version they change', () => {
     const answer = toolResultOf(result).content;
     expect(answer).toContain(`is kept at ${keptRoot}${path.sep}${dayName(0)}${path.sep}`);
     expect(answer).toContain('To put it back');
+  });
+
+  it('a second file_write the same day leaves the first kept copy unchanged', async () => {
+    const p = path.join(home, 'notes', 'plan.md');
+    const result = await run(MAIN, 'file_write', { path: p, content: 'third text\n' });
+    expect(blocked(result)).toBe(false);
+    expect(fs.readFileSync(p, 'utf8')).toBe('third text\n');
+    expect(fs.readFileSync(copyOf(p), 'utf8')).toBe('first text\n');
+  });
+
+  it('the main agent writing over the keys file lands and keeps no copy', async () => {
+    const p = path.join(home, '.dojo', 'secrets.yaml');
+    const result = await run(MAIN, 'file_write', { path: p, content: 'KEY: y\n' });
+    expect(blocked(result)).toBe(false);
+    expect(fs.readFileSync(p, 'utf8')).toBe('KEY: y\n');
+    expect(fs.existsSync(copyOf(p))).toBe(false);
+    expect(toolResultOf(result).content).not.toContain('is kept at');
   });
 
   it('file_patch keeps the version the patch replaces', async () => {
@@ -80,24 +96,7 @@ describe('the file tools keep the version they change', () => {
 });
 
 describe('a changed file keeps its earlier version', () => {
-  it('keeps the version from before the first change today and names it', () => {
-    const p = path.join(home, 'notes', 'plan.md');
-    keepBeforeChange({ path: p, real: p });
-    expect(fs.readFileSync(copyOf(p), 'utf8')).toBe('first text\n');
-    expect(keptVersionLine(p)).toContain(copyOf(p));
-  });
-
-  it('leaves the first copy unchanged for the rest of the day', () => {
-    const p = path.join(home, 'notes', 'plan.md');
-    fs.writeFileSync(p, 'second text\n');
-    keepBeforeChange({ path: p, real: p });
-    expect(fs.readFileSync(copyOf(p), 'utf8')).toBe('first text\n');
-  });
-
-  it('keeps nothing for the secrets file or a missing file', () => {
-    const secret = path.join(home, '.dojo', 'secrets.yaml');
-    keepBeforeChange({ path: secret, real: secret });
-    expect(fs.existsSync(copyOf(secret))).toBe(false);
+  it('keeps nothing for a missing file', () => {
     const missing = path.join(home, 'notes', 'absent.md');
     keepBeforeChange({ path: missing, real: missing });
     expect(fs.existsSync(copyOf(missing))).toBe(false);
