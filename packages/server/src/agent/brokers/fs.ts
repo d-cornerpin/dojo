@@ -33,14 +33,14 @@ function globalDenyReason(kind: FsKind, tier: DenyTier, rawPath: string, ruleId:
 
 /** Stage 1, isolated so the tool surface and the SHARE surface ask the same question;
  *  null when nothing denies. Both the lexical and resolved spellings are asked. */
-export function globalDeny(kind: FsKind, resource: ResolvedPath, viewer?: DenyViewerArg): Verdict | null {
+export function globalDeny(kind: FsKind, resource: ResolvedPath, viewer?: DenyViewerArg, listing = false): Verdict | null {
   for (const tier of tiersForKind(kind)) {
-    const lexicalRule = denyRuleFor(resource.lexical, tier, viewer, kind === 'fs_read');
+    const lexicalRule = denyRuleFor(resource.lexical, tier, viewer, kind === 'fs_read', listing);
     if (lexicalRule) {
       return deny(lexicalRule.id, globalDenyReason(kind, tier, resource.raw, lexicalRule.id));
     }
     if (resource.real !== resource.lexical) {
-      const realRule = denyRuleFor(resource.real, tier, viewer, kind === 'fs_read');
+      const realRule = denyRuleFor(resource.real, tier, viewer, kind === 'fs_read', listing);
       if (realRule) {
         return deny(
           realRule.id,
@@ -74,12 +74,13 @@ export function shareDeny(resource: ResolvedPath, toolName: string): Verdict | n
 }
 
 /** The fs authorizer. `surface: 'share'` additionally asks the
- *  sensitive tier, what the share/pdf call sites do on top of the read permission. */
+ *  sensitive tier, what the share/pdf call sites do on top of the read permission.
+ *  `surface: 'list'` tells the global deny the call returns names only. */
 export function authorizeFs(
   grant: Grant,
   kind: FsKind,
   resource: ResolvedPath,
-  surface: 'tool' | 'share' = 'tool',
+  surface: 'tool' | 'share' | 'list' = 'tool',
   toolName = 'this tool',
 ): Verdict {
   if (surface === 'share') {
@@ -88,7 +89,7 @@ export function authorizeFs(
   }
 
   // A scoped row binds every agent except the one it names, so the viewer is derived from the grant's agent.
-  const globallyDenied = globalDeny(kind, resource, () => viewerFor(grant.agentId));
+  const globallyDenied = globalDeny(kind, resource, () => viewerFor(grant.agentId), surface === 'list');
   if (globallyDenied) return globallyDenied;
   // A path the disk opens but will not name can be matched against no row: only the main agent uses it.
   if (!resource.realResolved && !isPrimaryAgent(grant.agentId)) return deny('unresolved-path', `${resource.raw} does not resolve to a file the disk can name`);

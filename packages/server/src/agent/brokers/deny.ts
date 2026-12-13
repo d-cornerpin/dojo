@@ -27,6 +27,8 @@ export interface DenyRule {
   readonly reason: string;
   /** A discipline row: it binds every agent EXCEPT the one named, who reads the path like any file. */
   readonly exceptFor?: 'main';
+  /** A listing by the main agent passes this row: it returns names, sizes and types, never bytes. */
+  readonly namesOpen?: true;
   readonly test: (ctx: DenyMatchContext) => boolean;
 }
 
@@ -193,7 +195,8 @@ export const DENY_RULES: readonly DenyRule[] = [
   {
     id: 'dojo-database-backups',
     tiers: ['global_read'],
-    reason: 'the backup folders hold whole copies of the platform database, credential tables included.',
+    namesOpen: true,
+    reason: 'the backup folders hold whole copies of the platform database, credential tables included; the main agent may list the names inside.',
     test: ({ folded, home }) => DOJO_BACKUP_DIRS.some((dir) => folded.startsWith(path.join(home, '.dojo', dir) + path.sep)),
   },
   {
@@ -224,19 +227,25 @@ function contextFor(absPath: string): DenyMatchContext {
   };
 }
 
+/** The viewer argument as its value; the one place a function viewer is asked. */
+const resolveViewer = (viewer?: DenyViewerArg): DenyViewer | undefined =>
+  typeof viewer === 'function' ? viewer() : viewer;
+
 /** Does this rule bind this viewer? Unscoped rows bind all; an unknown viewer stays bound. */
 const bindsViewer = (rule: DenyRule, viewer?: DenyViewerArg): boolean =>
-  !rule.exceptFor || viewer === undefined || (typeof viewer === 'function' ? viewer() : viewer) !== rule.exceptFor;
+  !rule.exceptFor || viewer === undefined || resolveViewer(viewer) !== rule.exceptFor;
 
 /** Sensitive by name, but they list public keys only: a read returns them, every other door keeps them shut. */
 const SSH_PUBLIC_LISTS: ReadonlySet<string> = new Set(['known_hosts', 'known_hosts.old', 'authorized_keys']);
 
-/** The first rule that shuts `tier` on `absPath`, or null. */
-export function denyRuleFor(absPath: string, tier: DenyTier, viewer?: DenyViewerArg, reading = false): DenyRule | null {
+/** The first rule that shuts `tier` on `absPath`, or null. `listing`: the call returns names only. */
+export function denyRuleFor(absPath: string, tier: DenyTier, viewer?: DenyViewerArg, reading = false, listing = false): DenyRule | null {
   const ctx = contextFor(absPath);
   if (reading && tier === 'sensitive' && SSH_PUBLIC_LISTS.has(ctx.base)) return null;
+  // A listing by the main agent passes a namesOpen row; a listing by anyone else does not.
+  const mainListed = listing && resolveViewer(viewer) === 'main';
   for (const rule of DENY_RULES) {
-    if (rule.tiers.includes(tier) && rule.test(ctx) && bindsViewer(rule, viewer)) return rule;
+    if (rule.tiers.includes(tier) && rule.test(ctx) && (!mainListed || !rule.namesOpen) && bindsViewer(rule, viewer)) return rule;
   }
   return null;
 }

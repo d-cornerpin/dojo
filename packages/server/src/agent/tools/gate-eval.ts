@@ -96,7 +96,7 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
       for (const [resolved, effect] of gate.effects.flatMap((e) => callerPaths(e, args).map((r) => [r, e] as const))) {
         // Present but not a string: refused, never coerced.
         if (!resolved.ok) return { gate, verdict: deny('arg-not-a-string', resolved.reason), resource: null, errorCode: 'PERMISSION_DENIED', auditAs: name };
-        const verdict = authorizeFs(grantFor(agentId), gate.effect, resolved.value, effect.leaves ? 'share' : 'tool', name);
+        const verdict = authorizeFs(grantFor(agentId), gate.effect, resolved.value, effect.leaves ? 'share' : effect.names ? 'list' : 'tool', name);
         if (!verdict.allowed) return { gate, verdict, resource: resolved.value.lexical, errorCode: 'PERMISSION_DENIED', auditAs: name };
       }
       return skip(gate);

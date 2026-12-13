@@ -30,6 +30,8 @@ export interface ToolEffect {
   via?: EffectIndirection;
   /** On a file read: the call hands the file's bytes off the Mac (mail, text, upload, another agent), so it is asked as a share. */
   leaves?: true;
+  /** The call returns names, sizes and types only, never bytes, so it is asked as a listing. */
+  names?: true;
 }
 
 export type EffectIndirection = 'attachment_row' | 'technique_dir' | 'agent_canvas_file' | 'office_local_path';

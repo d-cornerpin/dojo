@@ -376,7 +376,7 @@ export const toolDefinitions: ToolDefinition[] = [
     description: 'List the contents of a directory at the given absolute path. Returns file names, sizes, and types. Example: file_list({ path: "~/projects" }).',
     // Stats every entry IN the directory, so the tree is the effect; without it per-entry refusals
     // show as `-`. `file_read`'s identical `from` deliberately carries no tree.
-    effects: [{ kind: 'fs_read', from: 'args.path', scope: { at: 'argTree' } }],
+    effects: [{ kind: 'fs_read', from: 'args.path', scope: { at: 'argTree' }, names: true }],
     input_schema: {
       type: 'object',
       properties: {

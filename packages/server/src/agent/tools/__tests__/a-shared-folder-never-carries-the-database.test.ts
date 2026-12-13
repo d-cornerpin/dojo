@@ -10,6 +10,7 @@ vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRo
 
 const { home, text } = await scratchDojo('share-db', {
   '.dojo/data/backups/dojo-pre.db': 'BACKUP', '.dojo/logs/dojo.log': 'some log text', 'pictures/a.txt': 'some text',
+  '.dojo/backups/20261201-101500/dojo.db': 'BACKUP', '.dojo/backups/20261201-101500/prompts/backup-note.md': 'a note',
 });
 
 const published = (dir = path.join(home, '.dojo', 'out')): string[] =>
@@ -67,5 +68,9 @@ describe('a shared folder never carries the database', () => {
     const out = path.join(home, '.dojo', 'out');
     expect(await share(MAIN, '.DOJO')).toContain('/share/');
     expect(fs.readdirSync(out).filter((slug) => fs.existsSync(path.join(out, slug, 'out')))).toEqual([]);
+  });
+  it('a dated backup folder publishes neither of its files', async () => {
+    await share(MAIN, '.dojo/backups/20261201-101500');
+    expect(published().filter((n) => n === 'dojo.db' || n === 'backup-note.md')).toEqual([]);
   });
 });
