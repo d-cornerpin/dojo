@@ -736,7 +736,6 @@ export const Tracker = () => {
       {/* Self-headered panel: the page owns its prototype .phead. */}
       <header className="phead">
         <h2 className="phead__title">Tracker</h2>
-        <span className="phead__meta">{tasks.length} task{tasks.length !== 1 ? 's' : ''}</span>
         <div className="phead__actions">
           <button type="button" className="btn" onClick={() => setShowCreateTask(true)}>+ Create Task</button>
           <button type="button" className="btn btn--primary" onClick={() => setShowCreateProject(true)}>+ Create Project</button>
