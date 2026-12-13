@@ -172,14 +172,15 @@ async function tryOnce(row: QueuedRow, now: number): Promise<boolean> {
         ? (await import('../../services/imessage-bridge.js')).getDefaultSender()
         : payload.address.to;
       const tool = payload.address.channel === 'imessage' ? 'imessage_send' : payload.address.channel === 'sms' ? 'sms_send' : null;
-      // A words-only row a crash left mid-try is checked against the receipts first: words on record are never sent twice. With files it goes again whole: the receipt proves the words only.
-      const went = row.attempts > 0 && tool && to && row.root_kind && row.root_id && !payload.files?.length ? (await import('../../receipts/store.js')).receiptOfSend(row.agent_id, {
+      // A row a crash left mid-try is checked against the receipts first: words on record are never sent twice, and a row with files then goes on for its files alone.
+      const went = row.attempts > 0 && tool && to && row.root_kind && row.root_id ? (await import('../../receipts/store.js')).receiptOfSend(row.agent_id, {
         tool, recipient: to, rootKind: row.root_kind, rootId: row.root_id, since: row.created_at,
         sentText: tool === 'imessage_send' ? (await import('../../services/imessage-bridge.js')).stripSystemTags(payload.text) : payload.text,
       }) : null;
-      verdict = went ? { delivered: true, final: true, detail: 'sent before the restart; receipt on record', receiptId: went } : row.tool === 'engine-ack' && now - row.next_attempt_at > START_LINE_FRESH_MS
-        ? { delivered: false, final: true, detail: 'a start line goes within a minute or not at all', receiptId: null }
-        : await sendAsItsTurn(row, payload, to);
+      verdict = went && !payload.files?.length ? { delivered: true, final: true, detail: 'sent before the restart; receipt on record', receiptId: went }
+        : row.tool === 'engine-ack' && now - row.next_attempt_at > START_LINE_FRESH_MS
+          ? { delivered: false, final: true, detail: 'a start line goes within a minute or not at all', receiptId: null }
+          : await sendAsItsTurn(row, payload, to, went);
     } catch (err) {
       verdict = { delivered: false, final: false, detail: err instanceof Error ? err.message : String(err), receiptId: null };
     }
@@ -196,8 +197,8 @@ function parsedPayload(row: QueuedRow): Payload | null {
   try { return JSON.parse(row.payload_json) as Payload; } catch { return null; }
 }
 
-/** The check and the send, stamped with the row's own turn and request. The words go first, then the files. */
-function sendAsItsTurn(row: QueuedRow, payload: Payload, to: string | null): Promise<Verdict> {
+/** The check and the send, stamped with the row's own turn and request. The words go first, then the files; `wordsWent` is the receipt that proved them, so they go no more. */
+function sendAsItsTurn(row: QueuedRow, payload: Payload, to: string | null, wordsWent: string | null = null): Promise<Verdict> {
   const root: TurnRoot | null = row.root_kind && row.root_id
     ? { kind: row.root_kind as TurnRoot['kind'], id: row.root_id, sourceMessageId: null, conversationId: row.conversation_id }
     : null;
@@ -206,7 +207,7 @@ function sendAsItsTurn(row: QueuedRow, payload: Payload, to: string | null): Pro
     if (refused !== null || to === null) return { delivered: false, final: true, detail: refused?.detail ?? null, receiptId: null, refusal: refused?.kind };
     const files = payload.files ?? [];
     const sent = await sendWordsThenFiles({ id: row.id, agentId: row.agent_id, channel: payload.address.channel }, to, files,
-      payload.text || files.length === 0 ? () => sendBy(row.agent_id, payload.text, payload.address, to) : null);
+      wordsWent === null && (payload.text || files.length === 0) ? () => sendBy(row.agent_id, payload.text, payload.address, to) : null);
     const { words } = sent;
     if (words && (!words.delivered || files.length === 0)) return words;
     const missed = sent.missed.map((m) => `${path.basename(m.file)} (${m.why})`);
@@ -214,7 +215,7 @@ function sendAsItsTurn(row: QueuedRow, payload: Payload, to: string | null): Pro
     // The agent hears of a missed file once: here when something went or the reply is not an answer (it gets no
     // undelivered notice), else by the undelivered notice, which names the files and why.
     if (detail && (sent.delivered || row.tool === 'download-links')) await tellOfFilesNotSent(row.agent_id, to, missed);
-    return { delivered: sent.delivered, final: true, detail: [words?.detail, detail].filter(Boolean).join('; ') || null, receiptId: words?.receiptId ?? null, why: sent.delivered ? undefined : `its file(s) were ${detail}` };
+    return { delivered: sent.delivered, final: true, detail: [words?.detail, detail].filter(Boolean).join('; ') || null, receiptId: words?.receiptId ?? wordsWent, why: sent.delivered ? undefined : `its file(s) were ${detail}` };
   });
 }
 
