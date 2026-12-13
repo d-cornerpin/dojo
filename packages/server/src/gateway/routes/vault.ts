@@ -62,8 +62,7 @@ vaultRouter.put('/entries/:id', async (c) => {
   if (typeof body.content === 'string' && isOverEntryLimit(body.content)) {
     return c.json({ ok: false, error: ownerEntryTooLongMessage(body.content) }, 400);
   }
-  // The owner standing behind a memory, by rewriting it or by keeping it, is the one place that says 'owner'.
-  // Keeping also lifts the confidence to full; it never touches the pin or the permanent mark.
+  // Rewriting or keeping a memory makes it the owner's; keeping also sets confidence to full, pin and permanent untouched.
   const kept = body.keep === true;
   const source = typeof body.content === 'string' || kept ? 'owner' : undefined;
   let updated; try { updated = updateEntry(c.req.param('id'), { content: body.content, tags: body.tags, isPinned: body.pin, isPermanent: body.permanent, confidence: kept ? 1 : body.confidence, source }); }

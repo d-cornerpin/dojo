@@ -40,11 +40,13 @@ function formatCitation(citation: string | null): string | null {
   }
 }
 
+// The owner already stands behind a memory they kept, rewrote or wrote by hand.
+const isOwners = (entry: VaultEntry) => entry.source === 'owner' || entry.agentId === 'manual';
+
 // The one person-facing label of a memory's origin. First match wins.
 function whoSaved(entry: VaultEntry): string {
   const name = entry.agentName ?? 'an agent';
-  if (entry.source === 'owner') return 'From you';
-  if (entry.agentId === 'manual') return 'You wrote this';
+  if (isOwners(entry)) return entry.source === 'owner' ? 'From you' : 'You wrote this';
   if (entry.source === 'outside') return `${name} noted this after reading something from outside`;
   if (entry.source === 'squad_share') return `Shared by ${name} with its group`;
   return `Noted by ${name}`;
@@ -85,53 +87,26 @@ export const VaultEntryCard = ({ entry, index = 0, onUpdated, onDeleted }: Vault
   const openEditor = () => { setDraft(entry.content); setEditError(null); setEditing(true); };
   const closeEditor = () => { setEditing(false); setEditError(null); };
 
-  const handleTogglePin = async () => {
-    const res = await api.updateVaultEntry(entry.id, { pin: !entry.isPinned });
-    if (!res.ok) {
-      toast.error(res.error || 'That change could not be saved.');
-      return;
-    }
-    onUpdated();
+  // Runs one change; a refusal shows its reason, a success refreshes the list.
+  const save = async (pending: Promise<{ ok: boolean; error?: string }>) => {
+    const res = await pending;
+    if (!res.ok) toast.error(res.error || 'That change could not be saved.');
+    else onUpdated();
   };
 
-  const handleTogglePermanent = async () => {
-    const res = await api.updateVaultEntry(entry.id, { permanent: !entry.isPermanent });
-    if (!res.ok) {
-      toast.error(res.error || 'That change could not be saved.');
-      return;
-    }
-    onUpdated();
-  };
+  const handleTogglePin = () => save(api.updateVaultEntry(entry.id, { pin: !entry.isPinned }));
+  const handleTogglePermanent = () => save(api.updateVaultEntry(entry.id, { permanent: !entry.isPermanent }));
 
-  const handleMarkObsolete = async () => {
+  const handleMarkObsolete = () => {
     if (!confirm('Mark this entry as obsolete?')) return;
-    const res = await api.markVaultEntryObsolete(entry.id, 'Marked obsolete from dashboard');
-    if (!res.ok) {
-      toast.error(res.error || 'That change could not be saved.');
-      return;
-    }
-    onUpdated();
+    return save(api.markVaultEntryObsolete(entry.id, 'Marked obsolete from dashboard'));
   };
 
   // Keeping a memory makes it the owner's own, so the card's origin label changes.
-  const handleKeep = async () => {
-    const res = await api.updateVaultEntry(entry.id, { keep: true });
-    if (!res.ok) {
-      toast.error(res.error || 'That change could not be saved.');
-      return;
-    }
-    onUpdated();
-  };
+  const handleKeep = () => save(api.updateVaultEntry(entry.id, { keep: true }));
 
   // A hidden memory comes back as a live memory, counted used once by the server.
-  const handleRestore = async () => {
-    const res = await api.restoreVaultEntry(entry.id);
-    if (!res.ok) {
-      toast.error(res.error || 'That change could not be saved.');
-      return;
-    }
-    onUpdated();
-  };
+  const handleRestore = () => save(api.restoreVaultEntry(entry.id));
 
   const handleDelete = async () => {
     if (!confirm('Permanently delete this entry?')) return;
@@ -158,7 +133,7 @@ export const VaultEntryCard = ({ entry, index = 0, onUpdated, onDeleted }: Vault
     </button>
   );
   // A memory the owner has not stood behind yet can be kept.
-  const keepButton = entry.source !== 'owner' && entry.agentId !== 'manual' ? (
+  const keepButton = !isOwners(entry) ? (
     <button type="button" className="btn btn--sm" onClick={handleKeep}>Keep</button>
   ) : null;
 

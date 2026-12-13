@@ -130,8 +130,7 @@ export const Memory = () => {
     setVaultLoading(true);
     const [entriesResult, statsResult] = await Promise.all([
       api.getVaultEntries({
-        // The "not yet kept by you" filter is not a type: it asks for memories
-        // the owner has not confirmed, across every type.
+        // "Not yet kept by you" is not a type: it asks for unconfirmed memories of every type.
         ...(vaultTypeFilter === '__not_owner'
           ? { notFromOwner: true }
           : { type: vaultTypeFilter || undefined }),
