@@ -17,6 +17,25 @@ export function isOfferedTool(offered: ReadonlySet<string>, name: string): boole
   return false;
 }
 
+/** The one reader of the `<tool_call>` form; unreadable arguments carry `__malformed_args`, which the tool door refuses. */
+export function parseToolCallsFromText(text: string, offered: ReadonlySet<string>, idPrefix: string): { cleanText: string; toolCalls: ToolCall[] } {
+  const toolCalls: ToolCall[] = [];
+  let cleanText = text;
+  for (const m of text.matchAll(/<tool_call>\s*<name>([\s\S]*?)<\/name>\s*<arguments>([\s\S]*?)<\/arguments>\s*<\/tool_call>/g)) {
+    const name = m[1].trim();
+    if (!isOfferedTool(offered, name)) continue;
+    const raw = m[2].trim();
+    let args: Record<string, unknown>;
+    try { args = JSON.parse(raw); } catch {
+      logger.warn('Failed to parse tool call arguments', { name, rawLength: raw.length });
+      args = { __malformed_args: raw.slice(0, 500) };
+    }
+    toolCalls.push({ id: `${idPrefix}${toolCalls.length}`, name, arguments: args });
+    cleanText = cleanText.replace(m[0], '').trim();
+  }
+  return { cleanText, toolCalls };
+}
+
 export function extractTextToolCalls(
   fullText: string,
   offeredNames: Iterable<string>,
@@ -46,15 +65,7 @@ export function extractTextToolCalls(
     pushIfOffered(match[1], args);
   }
   // Pattern 2: <tool_call><name>tool</name><arguments>{...}</arguments></tool_call>
-  if (toolCalls.length === 0) {
-    const tcRegex = /<tool_call>\s*<name>([^<]+)<\/name>\s*<arguments>([\s\S]*?)<\/arguments>\s*<\/tool_call>/g;
-    let tcMatch;
-    while ((tcMatch = tcRegex.exec(fullText)) !== null) {
-      let tcArgs: Record<string, unknown> = {};
-      try { tcArgs = JSON.parse(tcMatch[2].trim()); } catch { /* skip unparseable */ }
-      pushIfOffered(tcMatch[1].trim(), tcArgs);
-    }
-  }
+  if (toolCalls.length === 0) toolCalls.push(...parseToolCallsFromText(fullText, offered, 'text_tool_').toolCalls);
   // Pattern 3: ```json\n{"name": "tool", "arguments": {...}}\n```
   let fencedAccepted = false;
   if (toolCalls.length === 0) {

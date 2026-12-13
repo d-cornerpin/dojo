@@ -1,8 +1,9 @@
 // Agent SDK transport: query() only sends a system prompt plus messages and returns text.
 // No SDK tools, agent loop or context management.
 
-import { isOfferedTool } from '../agent/text-tool-fallback.js';
+import { parseToolCallsFromText } from '../agent/text-tool-fallback.js';
 import { createLogger } from '../logger.js';
+import type { ToolCall } from '@dojo/shared';
 import type { ToolDefinition } from '../agent/tools/types.js';
 import { createSdkStopReasonTracker } from './sdk-stop-reason.js';
 
@@ -17,12 +18,6 @@ function mapModelName(apiModelId: string): string {
   return apiModelId;
 }
 
-
-interface ParsedToolCall {
-  id: string;
-  name: string;
-  arguments: Record<string, unknown>;
-}
 
 /** Formats tool definitions into the prompt as text; the model answers with <tool_call> XML blocks. */
 export function formatToolsForPrompt(tools: ToolDefinition[]): string {
@@ -52,35 +47,6 @@ You have access to the following tools. To call a tool, respond with an XML bloc
 You may call multiple tools in one response. After tool results are returned, continue with your response.
 
 ${toolDescriptions}`;
-}
-
-/** Parses <tool_call> blocks from the reply; with `offeredNames`, only calls to those tools are taken. */
-export function parseToolCallsFromText(text: string, offeredNames?: string[]): { cleanText: string; toolCalls: ParsedToolCall[] } {
-  const toolCalls: ParsedToolCall[] = [];
-  let cleanText = text;
-  const offered = offeredNames ? new Set(offeredNames) : null;
-  const toolCallRegex = /<tool_call>\s*<name>([\s\S]*?)<\/name>\s*<arguments>([\s\S]*?)<\/arguments>\s*<\/tool_call>/g;
-  let match;
-  while ((match = toolCallRegex.exec(text)) !== null) {
-    const name = match[1].trim();
-    if (offered && !isOfferedTool(offered, name)) continue;
-    let args: Record<string, unknown> = {};
-    try {
-      args = JSON.parse(match[2].trim());
-    } catch {
-      logger.warn('Failed to parse tool call arguments', { name, rawLength: match[2].trim().length });
-      args = { __malformed_args: match[2].trim().slice(0, 500) }; // the tool door answers this with a tool error; the tool never runs
-    }
-    toolCalls.push({
-      id: `sdk_tool_${toolCalls.length}`,
-      name,
-      arguments: args,
-    });
-
-    cleanText = cleanText.replace(match[0], '').trim();
-  }
-
-  return { cleanText, toolCalls };
 }
 
 // Stand-ins for attachment blocks in HISTORY: history is packed into a text system prompt, so real
@@ -220,7 +186,7 @@ export function formatHistoryForSystemPrompt(
 
 export interface AgentSdkCallResult {
   content: string;
-  toolCalls: ParsedToolCall[];
+  toolCalls: ToolCall[];
   inputTokens: number;
   outputTokens: number;
   // Prompt-cache tokens when the SDK reports them; undefined when absent, so the recorder stores NULL.
@@ -407,7 +373,7 @@ export async function callAnthropicViaSdk(params: {
     outputTokens = Math.ceil(fullResponse.length / 4);
   }
 
-  const { cleanText, toolCalls } = parseToolCallsFromText(fullResponse, (tools ?? []).map(t => t.name));
+  const { cleanText, toolCalls } = parseToolCallsFromText(fullResponse, new Set((tools ?? []).map(t => t.name)), 'sdk_tool_');
 
   logger.info('Agent SDK call complete', {
     model: sdkModel,
