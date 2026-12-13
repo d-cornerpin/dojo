@@ -1,0 +1,177 @@
+# The Dojo guide
+
+A plain guide to every page and setting of your Dojo, in the names the menus show. Click the orb on the home screen to open the menu.
+
+## Home
+
+The home screen is your chat with an agent, under an animated orb. The orb shows whether the agent is idle, listening, thinking or speaking. The chat stays behind every page you open.
+- Type, speak or drop a file into the message box to talk to the agent.
+- Click the orb to open the menu: Agents, Vault, Techniques, Tracker, Files, Ledger, Vitals, Settings.
+- Use Reset to start a new session with the agent (tap it twice), and Wordy to see the full detail of the agent's work.
+
+## Agents
+
+The page where you make, change, stop and remove agents.
+- "+ Recruit Agent" makes a new agent. "+ Form Squad" makes a group of agents.
+- Click an agent to open its page: its personality, its model, and its Access panel, which sets what it can do, reach, speak with, know and manage.
+- "Agent Threads" shows the messages the agent received from other agents and from the Dojo itself.
+
+To make your agent's personality shorter and plainer, send it: "Read your personality file and rewrite it shorter and plainer. Keep my Rules section word for word. Show me the new text before you save it."
+
+## Agent Threads
+
+The messages that pass between agents, and from the Dojo to an agent, for the agent you are viewing. Open it from the Agents page. It shows the newest 200 messages and adds new ones as they arrive.
+
+## Vault
+
+What the Dojo remembers, in tabs: Entries (the memories, which you can read and change), DAG (how conversations are summarized), Dreams, Forensic (search through everything said), Contacts and Credentials.
+- Read, edit or delete a memory under Entries.
+- Look up an old conversation under Forensic.
+- Keep saved logins under Credentials.
+
+## Techniques
+
+Reusable know-how you teach an agent.
+- Start a new technique and a trainer talks you through it.
+- Open a technique to read, edit or publish it.
+
+## Tracker
+
+The task board: projects, tasks and schedules.
+- "+ Create Project" and "+ Create Task" add work for the agents.
+- Open a task to see its progress, change who owns it, or edit its schedule.
+- Move a card between columns to change its state.
+
+## Files
+
+The files the agent made or showed you.
+- Open a file in the canvas beside the chat.
+- Download it.
+
+## Ledger
+
+What the agents cost.
+- See the cost of each agent and each model.
+- Set a budget for an agent.
+- See your balance at a provider and refresh the price list.
+
+## Vitals
+
+The condition of the Dojo.
+- See whether everything is running, and read the log.
+- Approve a repair when the Dojo asks.
+- Send a test iMessage to check the connection.
+
+## Settings
+
+House rules. The tabs are Dojo, Providers, Models, Router, Profile, Security, Sensei, Channels, Integrations, Voice and Update. Each is described below.
+
+### Settings → Dojo
+
+The Dojo's own machinery.
+- Server: a Restart server button, for when the Dojo looks stuck or asks for a restart.
+- Migration: move your Dojo to another Mac, or bring one in.
+- Ollama (Local Models): the free models that run on this Mac.
+- Dojo Capacity: how many models run at once.
+- Web Search Provider: which search service the agents use.
+
+### Settings → Providers
+
+The companies whose models the Dojo can use.
+- "Add Provider" connects one with its key or address.
+- Edit a provider to change its key. Remove one you no longer use.
+
+### Settings → Models
+
+The models you allow the agents to use.
+- Browse and switch on the models you want.
+- Add a model that is not on the list.
+- Choose the model for each agent. The Fallback Vision Model card picks the model that reads pictures when the agent's own model cannot.
+
+### Settings → Router
+
+How the Dojo picks a model for each message when an agent is set to choose automatically.
+- Set which model fits an easy, a middle and a hard message.
+- Test the router with a sample message.
+- Set the context window used for the automatic choice.
+
+### Settings → Profile
+
+Who you are, so the agents know.
+- Your Name.
+- Your Mailboxes.
+- About You: a few lines the agents read to know you better.
+
+### Settings → Security
+
+- Where your data can leave this Mac: a list of what is sent out and to whom.
+- Change Password: needs at least 8 characters.
+- Sign out clears your sign-in in this browser. A sign-in lasts 30 days.
+
+### Settings → Sensei
+
+The Dreamer, the service agent that tidies memory while you are away.
+- Choose the Dreamer's model and the time it dreams.
+- Wake it now to process what has not been processed yet.
+
+### Settings → Channels
+
+How people reach your agent, and how the agent reaches your accounts.
+- iMessage Bridge: talk to the agent by iMessage.
+- Twilio: phone calls and texts.
+- Agent's Google Accounts and User's Google Accounts, and the Microsoft accounts: connect mail, calendar and files.
+- Connect a Google or Microsoft account from the dashboard on the Mac that runs the Dojo. Once connected, it works from anywhere.
+- Each channel has a list of who may use it. The agent replies by itself only to people on the list. A message from anyone else still reaches the agent, without attachments and without an automatic reply, and the agent decides whether to tell you.
+
+### Settings → Integrations
+
+Other services the agent can use.
+- Screen Sharing: let the agent see your screen when you ask.
+- Plaud: bring in your recorded notes.
+- GitHub: let the agent file a problem report on GitHub for you.
+
+### Settings → Voice
+
+How the agent sounds and listens.
+- Pick the voice, the speed and the speech models.
+- Set how long the Dojo waits before it thinks you have finished speaking.
+- Turn on sound effects and the hands-free wake word.
+- Import a custom voice.
+- A change of voice, speed, patience or speech model shows in the dashboard after you reload the page.
+
+### Settings → Update
+
+- Software Update: check for a new version and read what changed before you update. Choose the Stable or the Preflight (early test) channel.
+- Previous Releases: go back to an older version if an update does not suit you.
+
+## How do I
+
+### Connect a channel
+Settings → Channels. Open the card for the channel (iMessage Bridge, Twilio, Google or Microsoft), follow its steps, then add the people allowed to use it.
+
+### Add a second email account
+Settings → Channels → User's Google Accounts (your own mail) or Agent's Google Accounts (the agent's mail). Use the add button on the card and sign in. A Microsoft account has its own card on the same tab. Do it on the Mac that runs the Dojo.
+
+### Add a provider
+Settings → Providers → Add Provider. Enter the key or address, save, then switch on its models under Settings → Models.
+
+### Set a model
+Settings → Models to allow models. Then open the agent from Agents and pick its model. To let the Dojo choose per message, set the agent to automatic and tune it under Settings → Router.
+
+### Make a helper
+Agents → "+ Recruit Agent". Name it, say what it is for, pick its model, then set what it may do in its Access panel. Or ask your main agent to make one for you.
+
+### Set up a routine
+Tracker → "+ Create Task", then set its schedule (once, or repeating). A starter routine can fill in the schedule for you. You can also ask your agent to set one up.
+
+### Read costs
+Ledger shows what each agent and model cost. Set a budget there to stop spending past a limit.
+
+### Update or roll back
+Settings → Update. Check for updates, read the notes, then update. To go back, choose a version under Previous Releases.
+
+### Change the agent's personality
+Open the agent from Agents and edit its personality, or send the sentence in the Agents section above to have it tighten its own.
+
+### Something looks wrong
+Open Vitals. It shows what is running and offers repairs for you to approve.

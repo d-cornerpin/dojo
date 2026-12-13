@@ -50,6 +50,8 @@ are written for the user, not for developers:
 - Say what changed for the user ("Stop now ends a turn even when a tool is
   stuck"), not how it was built.
 - Leave out work a user never sees (tests, build tooling).
+- Before the release, `docs/GUIDE.md` matches this release's pages and Settings tabs (the agent explains the
+  Dojo from it).
 
 There is no default: `release.sh` refuses a release without `--notes-file` (and a dry run says it would). Write the file and pass it:
 
