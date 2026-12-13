@@ -11,6 +11,8 @@ vi.mock('../../v2/honest-stop-lock.js', async (orig) => ({ ...(await orig<Record
 const { scratchDojo, MAIN, HELPER } = await import('./scratch-dojo.js');
 const { getDb } = await import('../../../db/connection.js');
 const { toolResultOf } = await import('../../tool-outcome.js');
+const { openTurnContext, endTurnContext } = await import('../../turn-context.js');
+const { computeTurnAddress } = await import('../../v2/turn-address.js');
 
 const { run, text } = await scratchDojo('daily-limit-sentence');
 
@@ -54,6 +56,19 @@ describe('the owner sets the daily limit by a sentence', () => {
     const refused = toolResultOf(await run(HELPER, 'set_daily_limit', { limit_usd: 5 }));
     expect(refused.isError).toBe(true);
     expect(refused.content).toContain('set_daily_limit is an owner-facing control reserved for the primary agent');
+    expect(limitRow()).toBe(20);
+  });
+
+  it('a turn that answers an approved contact is refused and leaves the limit alone', async () => {
+    await setLimit(20);
+    const ctx = openTurnContext(MAIN);
+    ctx.address = computeTurnAddress({
+      counterparty: { kind: 'user', name: 'the neighbour', relation: 'known_contact', channel: 'imessage', senderId: null, threadId: null, senderIsAgent: false },
+      isEngineTurn: false, isNotificationTurn: false, inboundChannel: 'imessage', inboundContext: null, autoRoutes: true,
+    });
+    const refused = toolResultOf(await run(MAIN, 'set_daily_limit', { limit_usd: 5 }));
+    endTurnContext(MAIN);
+    expect(refused.content).toContain("Only the owner's own words change the Dojo itself");
     expect(limitRow()).toBe(20);
   });
 });

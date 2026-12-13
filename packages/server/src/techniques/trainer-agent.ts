@@ -33,15 +33,12 @@ export function ensureTrainerAgentRunning(): void {
 
   // Deny-list like the primary: an empty allow list keeps everything the manifest permits, so a new tool never
   // under-grants, and only the dangerous set below is blocked (comms derives from SEND_TO_PEOPLE, so a future
-  // comms tool is denied by construction).
+  // comms tool is denied by construction). The owner-only controls are stripped for every helper by PRIMARY_ONLY_TOOLS.
   const trainerToolsPolicy = JSON.stringify({
     allow: [],
     deny: [
       ...SEND_TO_PEOPLE,
-      'apply_update', 'check_for_update',
-      'set_capability_model', 'set_channel', 'set_daily_limit', 'set_voice', 'set_user_presence',
-      'open_settings', 'dashboard_navigate',
-      'update_agent', 'kill_agent', 'reset_session',
+      'kill_agent', 'reset_session',
       'spawn_agent',
       // Owner personal-data reads (mail, calendar, drive, docs, teams), derived from the read-tool definitions so a
       // future read tool is denied by construction. web_search/web_fetch stay granted.

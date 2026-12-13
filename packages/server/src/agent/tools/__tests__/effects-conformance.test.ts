@@ -43,16 +43,17 @@ function format(problems: ConformanceProblem[]): string {
 
 describe('effects-declaration conformance walk (PHASE-5 T1)', () => {
   // Pins the static, twin and runtime definition counts, so a tool added or dropped moves them.
-  it('the census is T0\'s 320 static definitions + T3\'s `shell` + T77b\'s two drafts + DOJO-REPORT\'s `dojo_report` + t200\'s `tool_result_read` + K34\'s `lesson_record` + `dojo_inspect` + `continue_repeating`, less `technique_acknowledge`, 119 user_ twins, 446 at runtime', () => {
-    expect(BASE.length).toBe(327);
+  it('the census is T0\'s 320 static definitions + T3\'s `shell` + T77b\'s two drafts + DOJO-REPORT\'s `dojo_report` + t200\'s `tool_result_read` + K34\'s `lesson_record` + `dojo_inspect` + `continue_repeating` + `set_daily_limit`, less `technique_acknowledge`, 119 user_ twins, 447 at runtime', () => {
+    expect(BASE.length).toBe(328);
     expect(BASE.filter((d) => d.name === 'dojo_inspect')).toHaveLength(1);
+    expect(BASE.filter((d) => d.name === 'set_daily_limit')).toHaveLength(1);
     expect(BASE.filter((d) => d.name === 'tool_result_read')).toHaveLength(1);
     expect(BASE.filter((d) => d.name === 'shell')).toHaveLength(1);
     expect(BASE.filter((d) => d.name === 'gmail_draft' || d.name === 'outlook_draft')).toHaveLength(2);
     expect(BASE.filter((d) => d.name === 'dojo_report')).toHaveLength(1);
     expect(TWINS.length).toBe(119);
-    expect(ALL.length).toBe(446);
-    expect(new Set(ALL.map((d) => d.name)).size).toBe(446);
+    expect(ALL.length).toBe(447);
+    expect(new Set(ALL.map((d) => d.name)).size).toBe(447);
   });
 
   it('EVERY definition declares its effects, and every declaration is well formed', () => {
@@ -148,8 +149,8 @@ describe('effects-declaration conformance walk (PHASE-5 T1)', () => {
   });
 
   it('THE UNKNOWN-ARGUMENT WARNING IS BUILT FROM ALL 438, NOT THE CORE 112', () => {
-    expect(toolDefinitions.length).toBe(116);
-    expect(ALL.length).toBe(446);
+    expect(toolDefinitions.length).toBe(117);
+    expect(ALL.length).toBe(447);
 
     const core = new Set(toolDefinitions.map((d) => d.name));
     const outsideCore = ALL.filter((d) => !core.has(d.name));

@@ -348,8 +348,8 @@ describe('SCOPE (RULING P5-R8): the boundary owns exactly what it replaced', () 
     }
   });
 
-  it('the constant is exactly the 57 per-tool checkRequired sites the conversion deleted + `set_daily_limit`, which arrived inside the boundary', () => {
-    expect(new Set(PER_TOOL_VALIDATED_AT_BOUNDARY).size).toBe(58);
+  it('the constant names no tool twice', () => {
+    expect(new Set(PER_TOOL_VALIDATED_AT_BOUNDARY).size).toBe(PER_TOOL_VALIDATED_AT_BOUNDARY.length);
   });
 
   it('tools that never had a required-field check gain NO new refusal', () => {

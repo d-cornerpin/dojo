@@ -5,8 +5,7 @@
 import { Hono } from 'hono';
 import { createLogger } from '../../logger.js';
 import { getCostSummary } from '../../costs/tracker.js';
-import { getBudgets, setAgentBudget, removeBudget, budgetLimitOf, setDailyLimit } from '../../costs/budget.js';
-import { releaseClearedBudgetStops } from '../../agent/v2/honest-stop-lock.js';
+import { getBudgets, budgetLimitOf, setDailyLimit, setAgentLimit } from '../../costs/budget.js';
 
 const logger = createLogger('costs-routes');
 const costsRouter = new Hono();
@@ -81,9 +80,7 @@ costsRouter.put('/budget/agent/:agentId', async (c) => {
   }
 
   try {
-    if (limitUsd === null) removeBudget(`agent_${agentId}`);
-    else setAgentBudget(agentId, limitUsd, period);
-    await releaseClearedBudgetStops();   // A changed limit lifts the honest stop it was holding
+    await setAgentLimit(agentId, limitUsd, period);
     return c.json({ ok: true, data: { agentId, limitUsd, period } });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);

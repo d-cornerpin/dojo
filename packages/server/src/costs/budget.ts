@@ -309,10 +309,13 @@ export function removeBudget(budgetId: string): void {
   logger.info('Budget removed', { budgetId });
 }
 
-/** Set or remove the daily limit; the release lifts the honest stop the old limit was holding. */
-export async function setDailyLimit(limitUsd: number | null): Promise<void> {
-  if (limitUsd === null) removeBudget('global_daily');
-  else setGlobalBudget(limitUsd);
+/** Set or remove one limit (null removes it); the release lifts the honest stop the old limit was holding. */
+async function changeLimit(budgetId: string, limitUsd: number | null, set: (limit: number) => void): Promise<void> {
+  if (limitUsd === null) removeBudget(budgetId); else set(limitUsd);
   // Lazy so the budgets module never pulls the turn engine in at load.
   await (await import('../agent/v2/honest-stop-lock.js')).releaseClearedBudgetStops();
 }
+
+export const setDailyLimit = (limitUsd: number | null) => changeLimit('global_daily', limitUsd, setGlobalBudget);
+export const setAgentLimit = (agentId: string, limitUsd: number | null, period: string) =>
+  changeLimit(`agent_${agentId}`, limitUsd, (limit) => setAgentBudget(agentId, limit, period));

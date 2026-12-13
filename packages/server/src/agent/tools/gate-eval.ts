@@ -202,7 +202,7 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
       const whom = addr.kind === 'engine' ? 'runs work someone else asked for' : `answers ${describeAddressee(addr)}`;
       return {
         gate, verdict: deny('owner-turn', `${name} changes the Dojo itself and this turn does not answer the owner`,
-          `${NOTHING_RAN} Only the owner's own words change the Dojo itself (updates, channels, models, voices, his In/Out, the tunnel), and this turn ${whom}, not him. Nothing was changed. If the owner wants it, he asks you himself; you may tell him it was asked for.`),
+          `${NOTHING_RAN} Only the owner's own words change the Dojo itself (updates, channels, models, voices, his In/Out, the tunnel, the spending limit), and this turn ${whom}, not him. Nothing was changed. If the owner wants it, he asks you himself; you may tell him it was asked for.`),
         resource: null, errorCode: 'PERMISSION_DENIED', auditAs: name,
       };
     }

@@ -17,6 +17,10 @@ vi.mock('../../../services/imessage-bridge.js', async (orig) => ({
   sendAlert: vi.fn(async () => undefined),
 }));
 
+// The release a limit change asks for: watched here, and it must not go looking for parked agents.
+const released = vi.hoisted(() => vi.fn(async () => [] as string[]));
+vi.mock('../../../agent/v2/honest-stop-lock.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), releaseClearedBudgetStops: released }));
+
 import { runMigrations } from '../../../db/migrations.js';
 import { costsRouter } from '../costs.js';
 import { exceededBudget } from '../../../costs/spend.js';
@@ -58,6 +62,12 @@ describe('PUT /budget routes, a blank limit removes the limit', () => {
     const r = await put('/budget/agent/a1', { limitUsd: null, period: 'weekly' });
     expect(await r.json()).toEqual({ ok: true, data: { agentId: 'a1', limitUsd: null, period: 'weekly' } });
     expect(budgetRows('agent_a1')).toBe(0);
+  });
+
+  it('setting an agent limit lifts the honest stop the old limit held', async () => {
+    released.mockClear();
+    await put('/budget/agent/a1', { limitUsd: 5, period: 'weekly' });
+    expect(released).toHaveBeenCalledTimes(1);
   });
 
   it('a negative limit is refused', async () => {

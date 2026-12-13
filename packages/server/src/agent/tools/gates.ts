@@ -24,7 +24,7 @@ export const PRIMARY_ONLY_TOOLS = new Set<string>([
 ]);
 
 /** The calls that change the Dojo itself: they run only for the owner's own words (the `owner_turn` gate). */
-export const DOJO_CONTROL_TOOLS = new Set<string>(['apply_update', 'set_channel', 'set_capability_model', 'set_voice', 'set_user_presence', 'update_agent', 'tunnel']);
+export const DOJO_CONTROL_TOOLS = new Set<string>(['apply_update', 'set_channel', 'set_capability_model', 'set_voice', 'set_user_presence', 'update_agent', 'tunnel', 'set_daily_limit']);
 
 /** Every gate kind; `row` names the old ladder row it carries. */
 export type ToolGate =
