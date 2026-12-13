@@ -203,7 +203,8 @@ export function honestStopWords(kind: HonestStopKind, ctx: HonestStopContext = {
     + 'Your message is kept. It will be answered when the limit resets, or as soon as you raise the limit in Settings.';
 }
 
-/** What becomes of the message a failed turn was answering: the one sentence every failure line reuses. */
+/** What becomes of the message a failed turn was answering: retried by itself, answered after a fix, or on the next message.
+ *  The honest-stop and router-window lines still write their own "message is kept" wording. */
 export function messageKeptWords(next: 'retried' | 'after-fix' | 'next-message'): string {
   if (next === 'retried') return 'Your message is kept and will be tried again by itself; there is no need to send it again.';
   if (next === 'after-fix') return 'Your message is kept: once that is fixed, send this agent any message and it answers the waiting one too.';

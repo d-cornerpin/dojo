@@ -276,9 +276,9 @@ function classifyError(error: string | null, code?: string): string {
 /**
  * Called when an agent enters 'error' or 'paused'. Starts the grace-period timer; if the agent is still injured
  * when it fires, the Healer is notified. `code` is the AgentError.code when the caller has one; rehydrateInjuredAgents
- * has only the persisted string, which classifyError still recognises.
+ * has only the persisted string, which classifyError still recognises. Returns true when the engine auto-wake was set.
  */
-export function onAgentInjured(agentId: string, errorMessage: string, code?: string): void {
+export function onAgentInjured(agentId: string, errorMessage: string, code?: string): boolean {
   // The Healer cannot heal itself (infinite loop): alert the owner directly by iMessage and on the dashboard.
   try {
     const db = getDb();
@@ -289,7 +289,7 @@ export function onAgentInjured(agentId: string, errorMessage: string, code?: str
       const userMsg = told.HEALER_BROKEN_WORDS;
       if (told.tellOwner('healer-broken', userMsg)) void sendAlert(userMsg, 'critical', { kind: 'broken-agent', agentId }); // until it recovers
       broadcastInjuryEvent(agentId, 'error', userMsg, 'HEALER_SELF_INJURED');
-      return;
+      return false;
     }
   } catch { /* config not available */ }
   const broken = brokenWords(agentId, errorMessage); // only the owner can fix it: told at once, once per incident
@@ -310,7 +310,7 @@ export function onAgentInjured(agentId: string, errorMessage: string, code?: str
         suppressedUntilIso: new Date(suppressedUntil).toISOString(),
         remainingMs: suppressedUntil - now,
       });
-      return;
+      return false;
     }
 
     // Backoff has elapsed (or this is the first entry): schedule the next window now so a re-injury during this
@@ -421,7 +421,7 @@ export function onAgentInjured(agentId: string, errorMessage: string, code?: str
     });
     // Still bump attempts so the per-agent backoff ladder progresses on repeat injuries.
     setAttempts(agentId, attempts + 1);
-    return;
+    return !isKnownPermanent;
   }
 
   // Record an emerging pattern (enough peers on the same provider errored in the last hour) BEFORE scheduling,
@@ -435,6 +435,7 @@ export function onAgentInjured(agentId: string, errorMessage: string, code?: str
   }, gracePeriodMs);
 
   pendingTimers.set(agentId, timer);
+  return !isKnownPermanent;
 }
 
 /**

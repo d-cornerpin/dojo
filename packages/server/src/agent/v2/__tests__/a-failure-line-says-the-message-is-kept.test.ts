@@ -176,6 +176,13 @@ describe('a person waiting: every failure line says his message was kept', () =>
     );
   });
 
+  it('an error the Healer reads as permanent: no retry is set, so the toast points at the next message', async () => {
+    const id = freshAgent();
+    await failedCall(id, 'No model configured for this agent', true);
+    expect(lastToast(id)).toContain(messageKeptWords('next-message'));
+    expect(lastToast(id)).not.toContain('tried again by itself');
+  });
+
   it('out of credit (402): the toast and the history note both say the message waits for his fix', async () => {
     const id = freshAgent();
     await failedCall(id, OUT_OF_CREDIT, true);

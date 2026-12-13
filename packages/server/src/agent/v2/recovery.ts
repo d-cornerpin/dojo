@@ -454,9 +454,7 @@ async function recordInjury(
   }
 
   // ALWAYS persist a chat-history system note FIRST so the agent has context on its next turn;
-  // plain language, never raw provider JSON. The provider's own verdict, not this message's digits.
-  // A rate limit or overload never reaches here (step 0), and out of credit is taken by the platform step.
-
+  // plain language, never raw provider JSON. A rate limit, overload or out of credit never reaches here.
   // The patience honest fail has no later turn coming on its own, so on a human-facing turn
   // the generic apology note is REPLACED by one honest in-channel line naming the ask and cause.
   const isDeclaredPatienceHonestFail = code === DECLARED_PATIENCE_EXCEEDED_CODE;
@@ -493,9 +491,10 @@ async function recordInjury(
 
   // `code` rides along with `message` to the healer: the live path gets the code; only the
   // restart path holding `agents.last_error` carries the identical phrase instead.
+  let willRetry = false;
   try {
     const { onAgentInjured } = await import('../../healer/injury-recovery.js');
-    onAgentInjured(agentId, message, code);
+    willRetry = onAgentInjured(agentId, message, code);
   } catch {
     /* module may not be available */
   }
@@ -504,7 +503,7 @@ async function recordInjury(
   // record and this toast the ephemeral signal.
   const userMsg = paused
     ? pausedWords(agentId) // the owner card's words: on this chat the two fold into one
-    : `Agent hit an error and the Healer is looking into it.${turnFacing.isUserFacingTurn ? ` ${messageKeptWords('retried')}` : ''}`;
+    : `Agent hit an error and the Healer is looking into it.${turnFacing.isUserFacingTurn ? ` ${messageKeptWords(willRetry ? 'retried' : 'next-message')}` : ''}`;
   broadcast({
     type: 'chat:error',
     agentId,

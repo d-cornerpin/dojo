@@ -69,8 +69,8 @@ export async function runTurnRecovery(
   abortInFlight(agentId, 'turn-teardown', { scope: 'turn' });
   endAgentCommands(agentId); // and a command it left running (children wait on the stop, not in that registry)
 
-  // Re-serve a trigger stamped served at pickup only on a clean retry (no reply, no send, no
-  // non-idempotent call): re-serving after a side effect would duplicate it.
+  // Puts a claimed engine event back on a clean retry (no reply, no send, no non-idempotent call);
+  // a person's message is not served again by itself.
   reArmIfStrandedNoAnswer();
 
   try {

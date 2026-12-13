@@ -41,9 +41,8 @@ export function runTurnClosures(
 ): TurnClosuresOutputs {
   const { agentId } = ctx;
   const { counterparty, turnNumber, revertTriggerStampOnAbort } = input;
-  // Re-arms a stranded human ask only on a clean retry: no user-facing text, no surfaced reply, no channel
-  // send, and no non-idempotent call (re-serving after a side effect would duplicate it). On an engine
-  // turn the same revert marks the engine event for its hand-back at finalize.
+  // On a clean retry (no text, no surfaced reply, no send, no non-idempotent call) puts a claimed engine
+  // event back to be served again at finalize. A person's message is not served again by itself.
   const reArmIfStrandedNoAnswer = () => {
     if (
       !turnCtx.state!.lastAssistantTextForIM &&

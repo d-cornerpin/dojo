@@ -58,8 +58,8 @@ export function runEmptyResponse(state: AgentTurnState, ctx: PostCallClassifyCon
       }, { broadcast });
       return continueLoop(state);
     }
-    // A second grind after the steer: the person is told, the ask is re-armed so the drain re-serves it,
-    // and the turn exits with the reason.
+    // A second grind after the steer: the person is told to send any message to try again, a claimed
+    // engine event is put back, and the turn exits with the reason.
     logger.warn('v2: the output budget was spent grinding a SECOND time after the steer: giving up on this turn', {
       loopCount: state.loopCount, stopReason: result.stopReason,
     }, agentId);
@@ -151,7 +151,7 @@ export function runEmptyResponse(state: AgentTurnState, ctx: PostCallClassifyCon
       severity: 'warning',
       retryable: true,
     });
-    // Re-arm the human ask so the drain re-serves it; guarded so a turn with any answer or side effect is not.
+    // Puts a claimed engine event back on a clean retry; a person's message is not served again by itself.
     reArmIfStrandedNoAnswer();
     return requestExit(state, 'empty-response-gave-up');
   }
