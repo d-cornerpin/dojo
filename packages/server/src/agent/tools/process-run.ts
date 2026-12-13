@@ -127,8 +127,8 @@ export async function runProcess(input: {
     } : {}),
   });
   const settle = (p: Promise<{ stdout: string; stderr: string }>): Promise<string> => settleProcess(p, input);
-  if (handsOff && personFirst) {
-    // `onSpawn` ran inside the call above, so the pid is known and the command is already going.
+  if (handsOff && personFirst && pid !== undefined) {
+    // `onSpawn` ran inside the call above: a pid means the command is already going.
     personFirst.handedBack(pid, settle(running));
     return handBackText(pid, 'asked');
   }

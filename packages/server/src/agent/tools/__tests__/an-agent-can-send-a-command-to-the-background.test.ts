@@ -71,6 +71,15 @@ describe('the agent can send a command to the background on purpose', () => {
     expect(engineEvents('background_command_done')).toHaveLength(0);
   });
 
+  it('a command that never started answers with its failure at once, not as moved to the background', async () => {
+    const text = (await fsHandlers.exec({ agentId: AGENT, args: { timeout: 60_000, argv: ['no-such-program-xyz'], background: true } } as never)).content;
+    expect(text).toContain('command not found');
+    expect(text).not.toContain('as you asked');
+    expect(handOffRows()).toBe(0);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(engineEvents('background_command_done')).toHaveLength(0);
+  });
+
   it('the exec and shell schemas offer background as a boolean right after timeout', () => {
     for (const name of ['exec', 'shell']) {
       const def = getAllToolDefinitions().find((d) => d.name === name);
