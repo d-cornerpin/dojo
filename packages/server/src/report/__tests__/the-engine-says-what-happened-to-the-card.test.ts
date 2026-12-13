@@ -123,8 +123,8 @@ describe('§1 the three round-4 shapes get the contradiction their reply needed'
     expect(block()).toContain('PREVIEW CARD UP');
     expect(cancelReport(row.id)?.status).toBe('cancelled');
     const after = block();
-    expect(after).toContain(': WITHDRAWN');
-    expect(after).not.toContain(': PREVIEW CARD UP');
+    expect(after).toContain(`${row.id}: WITHDRAWN `);
+    expect(after).not.toContain(`${row.id}: PREVIEW CARD UP`);
   });
 
   it('another agent\'s report is never in this agent\'s lane', () => {
