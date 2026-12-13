@@ -12,3 +12,4 @@ export * from './full-disk-access.js';
 export * from './external-content.js';
 export * from './settings-map.js';
 export * from './vault-source.js';
+export * from './context-threshold.js';

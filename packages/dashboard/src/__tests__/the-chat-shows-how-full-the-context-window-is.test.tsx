@@ -64,6 +64,16 @@ describe('the chat shows how full the context window is', () => {
     expect(screen.queryByText('42%')).toBeNull();
   });
 
+  it('shows nothing for the new agent until its read answers', async () => {
+    const view = render(<ContextGauge agentId="a1" />);
+    await screen.findByText('42%');
+
+    mocked().getAgent.mockResolvedValue({ ok: false, error: 'x' } as never);
+    view.rerender(<ContextGauge agentId="a2" />);
+    await waitFor(() => expect(mocked().getAgent).toHaveBeenCalledWith('a2'));
+    expect(screen.queryByText('42%'), 'the old agent percent is cleared').toBeNull();
+  });
+
   it('reads again when the agent changes', async () => {
     const view = render(<ContextGauge agentId="a1" />);
     await screen.findByText('42%');

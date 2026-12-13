@@ -2,8 +2,9 @@
 // It is a leaf: callers pass the window, not a model (a model lookup would make it cyclic with its consumers).
 // `CHARS_PER_TOKEN` is 4, measured against provider-reported input tokens; re-derive before changing it.
 
-// The one import: stream-patience.ts is a leaf too (no cycle); its ceiling cap is reused, never re-derived.
+// Both imports are leaves (no cycle): stream-patience.ts's ceiling cap and the shared threshold are reused, never re-derived.
 import { providerAwareBudgetTokens } from '../agent/stream-patience.js';
+import { CONTEXT_THRESHOLD } from '@dojo/shared';
 
 
 export const CHARS_PER_TOKEN = 4;
@@ -173,8 +174,7 @@ export function imagePixelDimensions(bytes: Buffer): { width: number; height: nu
 }
 
 
-/** Compaction threshold and assembler fill, chosen for fuller context and rarer compaction; not a tunable. */
-export const CONTEXT_THRESHOLD = 0.96;
+export { CONTEXT_THRESHOLD };
 
 /** The output half of the reserve: covers over 99.9% of measured generations (p99.9 3,121 in 8,244 calls).
  *  It bounds history admitted, not the answer: max_tokens uses what the window has left. Never tune it. */
