@@ -124,6 +124,13 @@ export const DENY_RULES: readonly DenyRule[] = [
     test: (ctx) => inSshFolder(ctx) && isSshSettingsFile(ctx),
   },
   {
+    id: 'ssh-folder-writes',
+    tiers: ['global_write'],
+    exceptFor: 'main',
+    reason: 'a file in ~/.ssh lets someone sign in to this Mac or decides whom it trusts; only the main agent changes it.',
+    test: ({ folded, home }) => underDir(folded, path.join(home, '.ssh')),
+  },
+  {
     id: 'aws-credentials',
     tiers: ['sensitive'],
     reason: '~/.aws/credentials is a cloud credential file.',
