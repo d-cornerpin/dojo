@@ -14,8 +14,8 @@ export const UPLOAD_DIR = path.join(homeDir(), '.dojo', 'uploads');
 
 export const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 export const PDF_TYPES = new Set(['application/pdf']);
-const AUDIO_EXTENSIONS = new Set(['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.opus', '.flac', '.webm']);
-const VIDEO_EXTENSIONS = new Set(['.mp4', '.mov', '.webm', '.mkv', '.avi']);
+const AUDIO_EXTENSIONS = new Set(['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.opus', '.flac', '.webm', '.caf', '.amr']);
+const VIDEO_EXTENSIONS = new Set(['.mp4', '.mov', '.webm', '.mkv', '.avi', '.3gp']);
 const TEXT_EXTENSIONS = new Set(['.txt', '.md', '.csv', '.json', '.xml', '.js', '.ts', '.py', '.html', '.css', '.sh', '.yaml', '.yml', '.toml', '.env', '.tsx', '.jsx', '.sql', '.rs', '.go', '.java', '.rb', '.php', '.swift', '.kt', '.c', '.cpp', '.h']);
 
 export interface UploadedFile {
@@ -38,7 +38,7 @@ export function ensureUploadDir(agentId: string): string | null {
   return dir;
 }
 
-function getFileCategory(mimeType: string, filename: string): UploadedFile['category'] {
+export function getFileCategory(mimeType: string, filename: string): UploadedFile['category'] {
   if (IMAGE_TYPES.has(mimeType)) return 'image';
   if (PDF_TYPES.has(mimeType)) return 'pdf';
   if (mimeType.startsWith('audio/')) return 'audio';
@@ -50,6 +50,13 @@ function getFileCategory(mimeType: string, filename: string): UploadedFile['cate
   if (['.doc', '.docx', '.xls', '.xlsx', '.pptx'].includes(ext)) return 'office';
   if (mimeType.startsWith('text/')) return 'text';
   return 'unknown';
+}
+
+/** The type a file that arrived with none gets, from its category and its name. */
+export function missingMimeType(category: 'audio' | 'video', filename: string): string {
+  const ext = path.extname(filename).toLowerCase();
+  if (category === 'audio') return ext === '.wav' ? 'audio/wav' : ext === '.m4a' ? 'audio/mp4' : 'audio/mpeg';
+  return ext === '.mov' ? 'video/quicktime' : 'video/mp4';
 }
 
 /** A file as stored for the chat: an iPhone photo becomes a JPEG beside it; anything else is kept as it came. */

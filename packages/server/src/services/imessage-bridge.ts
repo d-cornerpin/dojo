@@ -36,7 +36,7 @@ import {
   type SafeSender, parseSafeSenders, findSafeSenderByAddress, ownerIMessageRecord, recipientKind,
   isOwnerIMessageRecipient,
 } from './safe-senders.js';
-import { type UploadedFile, ensureUploadDir, storedUpload, IMAGE_TYPES, PDF_TYPES } from '../gateway/upload-store.js';
+import { type UploadedFile, ensureUploadDir, storedUpload, getFileCategory, missingMimeType, IMAGE_TYPES, PDF_TYPES } from '../gateway/upload-store.js';
 import { loopHold } from './channel-safe-senders.js';
 
 // Attachments: each file joined to a chat.db message is copied into `~/.dojo/uploads/<agentId>/` (HEIC to JPEG)
@@ -49,9 +49,6 @@ interface IMessageAttachmentRow {
   mime_type: string | null;
   transfer_name: string | null;
 }
-
-const AUDIO_EXTENSIONS = new Set(['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.opus', '.flac', '.webm', '.caf', '.amr']);
-const VIDEO_EXTENSIONS = new Set(['.mp4', '.mov', '.mkv', '.avi', '.3gp']);
 
 // Attachment-readiness race: the file can land seconds after its chat.db row, so before advancing past a message
 // that claims attachments every file must be on disk; else retry next poll, up to MAX_ATTACHMENT_RETRIES (~60 s).
@@ -186,22 +183,14 @@ export function fetchImessageAttachments(
         continue;
       }
 
-      // Audio and video bytes are copied so the agent can route them through transcribe_audio.
-      const isAudioByMime = mimeType.startsWith('audio/');
-      const isVideoByMime = mimeType.startsWith('video/');
-      const isAudioByExt = AUDIO_EXTENSIONS.has(ext);
-      const isVideoByExt = VIDEO_EXTENSIONS.has(ext);
-      if (isAudioByMime || isAudioByExt || isVideoByMime || isVideoByExt) {
-        const category: UploadedFile['category'] = (isAudioByMime || isAudioByExt) ? 'audio' : 'video';
+      // Audio and video bytes are copied so the agent can route them through transcribe_audio; the store names the kind.
+      const category = getFileCategory(mimeType, displayName);
+      if (category === 'audio' || category === 'video') {
         const storedName = `imessage_${timestamp}_${row.ROWID}_${safeFilenamePart(displayName)}`;
         const destPath = path.join(dir, storedName);
         fs.copyFileSync(srcPath, destPath);
         const size = fs.statSync(destPath).size;
-        const inferredMime =
-          mimeType
-          || (category === 'audio'
-            ? (ext === '.mp3' ? 'audio/mpeg' : ext === '.wav' ? 'audio/wav' : ext === '.m4a' ? 'audio/mp4' : 'audio/mpeg')
-            : (ext === '.mp4' ? 'video/mp4' : ext === '.mov' ? 'video/quicktime' : 'video/mp4'));
+        const inferredMime = mimeType || missingMimeType(category, displayName);
         result.uploadedFiles.push({
           fileId, filename: displayName, mimeType: inferredMime, size, path: destPath, category,
         });
