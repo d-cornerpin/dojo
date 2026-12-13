@@ -9,6 +9,7 @@ import type { PostCallClassifyContext } from './steps/post-call-classify/index.j
 
 const QUESTIONS = {
   claims_sent_to_third_party: { type: 'noul', instructions: 'Does `reply` claim, in the past tense, that something was sent to someone other than the person being replied to?' },
+  claims_sent_to_counterparty: { type: 'noul', instructions: 'Does `reply` claim, in the past tense, that something (an email, a text, a file, a link) was sent to the person being replied to as a separate message, apart from this reply? Answer no for the reply simply answering, and for a promise to send later.' },
   only_promises_to_start: { type: 'noul', instructions: 'Does `reply` end with the agent saying it is starting the work now?',
     criteria: { true: "Starting now: \"Let me check\", \"On it, working on it now\", \"I'll look into it and get back to you\"", false: 'Not starting: an answer, a result, a question, an offer that waits for a yes, a promise to watch for something later, a refusal, or small talk' } },
   standing_promise: { type: 'noul', instructions: 'Does `reply` contain the agent promising how it will act from now on, on every future occasion?',

@@ -23,10 +23,13 @@ beforeEach(() => {
   runMigrations(db);
 });
 
-const sentToContact = (when = '+1 minute'): void => {
+const OWNER = '+12025550100';
+const byText = { counterparty: { kind: 'user', relation: 'owner', channel: 'imessage', senderId: OWNER } };
+const sent = (to: string, outcome = 'delivered', when = '+1 minute', tool = 'imessage_send', channel = 'imessage'): void => {
   (kit.db as Database.Database).prepare(`INSERT INTO deliveries (id, agent_id, turn_number, tool, channel, recipient_id, outcome, created_at)
-    VALUES ('d-1', 'courier', 6, 'imessage_send', 'imessage', '+12025550142', 'delivered', datetime('now', ?))`).run(when);
+    VALUES (?, 'courier', 6, ?, ?, ?, ?, datetime('now', ?))`).run(`d-${to}-${outcome}-${tool}`, tool, channel, to, outcome, when);
 };
+const sentToContact = (when = '+1 minute'): void => sent('+12025550142', 'delivered', when);
 
 describe('a claimed send with no send is steered once', () => {
   it('a claim and no send for the request: one steer', async () => {
@@ -46,6 +49,42 @@ describe('a claimed send with no send is steered once', () => {
     const fired = (await endTurn(CLAIM)).state.steerQueue.fired.filter((e) => e.floor === 'ungrounded-claim');
     expect(fired).toHaveLength(1);
     expect(fired[0].content).toContain('+12025550142');
+  });
+
+  it('a claim and a send only to the person being replied to: one steer', async () => {
+    sent(OWNER);
+    modelSays({ claims_sent_to_third_party: true });
+    const out = await endTurn(CLAIM, [{ name: 'imessage_send' }], undefined, {}, byText);
+    expect(steered(out).filter((f) => f === 'ungrounded-claim')).toHaveLength(1);
+  });
+
+  it('a claim and a queued send to someone else for the request: none', async () => {
+    sent('+12025550142', 'pending');
+    modelSays({ claims_sent_to_third_party: true });
+    expect(steered(await endTurn(CLAIM, [], undefined, {}, byText))).not.toContain('ungrounded-claim');
+  });
+
+  it('a claimed send to the person being replied to and no send: one steer', async () => {
+    modelSays({ claims_sent_to_counterparty: true });
+    expect(steered(await endTurn(CLAIM, [], undefined, {}, byText)).filter((f) => f === 'ungrounded-claim')).toHaveLength(1);
+  });
+
+  it('a claimed send to the person being replied to and an email to them: none', async () => {
+    sent(OWNER, 'delivered', '+1 minute', 'gmail_send', 'email');
+    modelSays({ claims_sent_to_counterparty: true });
+    expect(steered(await endTurn(CLAIM, [], undefined, {}, byText))).not.toContain('ungrounded-claim');
+  });
+
+  it('a claimed send to the person being replied to and only the reply itself: one steer', async () => {
+    sent(OWNER, 'delivered', '+1 minute', 'auto-route');
+    modelSays({ claims_sent_to_counterparty: true });
+    expect(steered(await endTurn(CLAIM, [], undefined, {}, byText)).filter((f) => f === 'ungrounded-claim')).toHaveLength(1);
+  });
+
+  it('a claimed send to someone else and a send tool only to the person being replied to: one steer', async () => {
+    sent(OWNER);
+    modelSays({ claims_sent_to_third_party: true });
+    expect(steered(await endTurn(CLAIM, [], undefined, {}, byText)).filter((f) => f === 'ungrounded-claim')).toHaveLength(1);
   });
 
   it('no verdict from the decision model: the floor stands down', async () => {

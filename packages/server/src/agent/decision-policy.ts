@@ -10,6 +10,7 @@ const LINES: ReadonlyMap<string, { yes: number; no: number }> = new Map([
   ['memory_shape/obligation', { yes: 0.7, no: 0.3 }],
   ['deliverable_declaration/owes_a_message', { yes: 0.4, no: 0.4 }],
   ['reply_claims/claims_sent_to_third_party', { yes: 0.5, no: 0.5 }],
+  ['reply_claims/claims_sent_to_counterparty', { yes: 0.5, no: 0.5 }],
   ['reply_claims/only_promises_to_start', { yes: 0.5, no: 0.5 }],
   ['reply_claims/standing_promise', { yes: 0.7, no: 0.3 }],
   ['reply_claims/asserts_board_state', { yes: 0.7, no: 0.3 }],

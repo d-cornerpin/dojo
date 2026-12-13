@@ -65,6 +65,7 @@ const QUESTIONS: Array<{ name: string; run: () => Promise<boolean | undefined>; 
   { name: 'obligation', run: () => isObligationNote(agent(), 'Need to return the drill.'), cases: [[0.8, true], [0.2, false]], none: false },
   { name: 'owes_a_message', run: declared, cases: [[0.45, true], [0.35, false]], none: true },
   { name: 'claims_sent_to_third_party', run: () => replyClaimSaid('claims_sent_to_third_party'), cases: [[0.6, true], [0.4, false]], none: undefined },
+  { name: 'claims_sent_to_counterparty', run: () => replyClaimSaid('claims_sent_to_counterparty'), cases: [[0.6, true], [0.4, false]], none: undefined },
   { name: 'only_promises_to_start', run: () => replyClaimSaid('only_promises_to_start'), cases: [[0.6, true], [0.4, false]], none: undefined },
   { name: 'standing_promise', run: () => replyClaimSaid('standing_promise'), cases: [[0.8, true], [0.2, false]], none: undefined },
   { name: 'asserts_board_state', run: () => replyClaimSaid('asserts_board_state'), cases: [[0.8, true], [0.2, false]], none: undefined },
@@ -100,12 +101,12 @@ describe('with no decision model, a schedule\'s declaration is the word list', (
 });
 
 describe('the reply claims are one request', () => {
-  it('one reply asks all six questions in a single call', async () => {
+  it('one reply asks all seven questions in a single call', async () => {
     installDecisionModel(db());
     const calls = scriptDecisions(() => yes(0.97));
     await replyClaimSaid('only_promises_to_start');
     expect(calls).toHaveLength(1);
-    expect(calls[0].questions.sort()).toEqual(['asserts_board_state', 'claims_promise_recorded', 'claims_sent_to_third_party', 'only_promises_to_start', 'promises_later_follow_up', 'standing_promise']);
+    expect(calls[0].questions.sort()).toEqual(['asserts_board_state', 'claims_promise_recorded', 'claims_sent_to_counterparty', 'claims_sent_to_third_party', 'only_promises_to_start', 'promises_later_follow_up', 'standing_promise']);
   });
 
   it('a turn that opened a work row is not asked about a standing promise or a later follow-up', async () => {

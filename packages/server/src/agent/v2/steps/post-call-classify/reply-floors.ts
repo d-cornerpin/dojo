@@ -66,9 +66,7 @@ const TRUTH_GUARD_SET: TruthGuard[] = [
       const { agentId, counterparty, turnNumber, turnCtx } = ctx;
       const claim = decideClaimedSend({
         agentId, turnNumber,
-        claimsSend: replyClaim(ctx, 'claims_sent_to_third_party'),
-        // Cumulative tool activity (state.toolCalls is empty here); a send the tool refused is not a delivery.
-        toolCallsThisTurn: state.toolResults.filter((r) => !r.isError),
+        claimsSend: { thirdParty: replyClaim(ctx, 'claims_sent_to_third_party'), counterparty: replyClaim(ctx, 'claims_sent_to_counterparty') },
         counterpartyId: counterparty.kind === 'user' ? counterparty.senderId : null,
         request: turnCtx.root?.kind === 'ask' ? turnCtx.root.id : null,
         turnStartedMs: tsToMs(ctx.turnStartedAt) ?? Date.now(),
