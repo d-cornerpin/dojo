@@ -120,8 +120,8 @@ const CUT_CODES = new Set([STREAM_IDLE_TIMEOUT_CODE, STREAM_NO_FINISH_CODE]);
 const failedOn = new Map<string, { rootKey: string; models: Set<string> }>();
 const rootKeyOf = (agentId: string): string | null => { const r = turnContext(agentId)?.root; return r ? `${r.kind}:${r.id}` : null; };
 
-/** The one answer to "does the router pass this model over after a failure": a rate limit or overload waits out the
- *  provider's own reset; a server error or a cut stream holds it for the rest of the request it was serving. */
+/** Has the router pass a failed model over: a rate limit or overload waits out the provider's reset; a server error or
+ *  cut stream holds it for the rest of the request. One call's retry loop also skips the model it just tried. */
 export function holdModelAfterFailure(agentId: string, modelId: string, facts?: ProviderErrorFacts, code?: string): void {
   if (facts?.class === 'rate_limit' || facts?.class === 'overloaded') {
     const secs = facts.retryAfterSeconds ?? 60;
