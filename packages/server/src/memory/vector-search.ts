@@ -10,27 +10,9 @@ import {
   EMBEDDING_CANDIDATE_ROWS, CANDIDATE_CHUNK_ROWS, CANDIDATE_MAX_BYTES, yieldToLoop,
 } from './search-bounds.js';
 import { embeddingModelKey } from './embedding-model.js';
-import { bySearchRank } from '../vault/bounded-reads.js';
+import { bySearchRank, cosineSimilarity } from '../vault/bounded-reads.js';
 
 const logger = createLogger('vector-search');
-
-function cosineSimilarity(a: Float32Array, b: Float32Array): number {
-  if (a.length !== b.length) return 0;
-
-  let dotProduct = 0;
-  let normA = 0;
-  let normB = 0;
-
-  for (let i = 0; i < a.length; i++) {
-    dotProduct += a[i] * b[i];
-    normA += a[i] * a[i];
-    normB += b[i] * b[i];
-  }
-
-  const denom = Math.sqrt(normA) * Math.sqrt(normB);
-  if (denom === 0) return 0;
-  return dotProduct / denom;
-}
 
 export interface VectorSearchResult {
   sourceType: string;

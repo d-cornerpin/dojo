@@ -58,6 +58,7 @@ import { compileAskerFromMeta } from '../work/compile-asker.js';
 import { deliveryLabel } from './v2/turn-address.js';
 import type { ReplyDestination } from './v2/reply-destination.js';
 import { homeDir } from '../home.js';
+import { cosineSimilarity } from '../vault/bounded-reads.js';
 import { servedRequestThreadFrom } from './a2a-own-turn.js';
 import type { UploadedFile } from '../gateway/upload-store.js';
 
@@ -180,20 +181,6 @@ async function checkSemanticDedup(payload: string, threadId: string, fromAgent: 
     });
     return false;
   }
-}
-
-function cosineSimilarity(a: Float32Array, b: Float32Array): number {
-  if (a.length !== b.length) return 0;
-  let dotProduct = 0;
-  let normA = 0;
-  let normB = 0;
-  for (let i = 0; i < a.length; i++) {
-    dotProduct += a[i] * b[i];
-    normA += a[i] * a[i];
-    normB += b[i] * b[i];
-  }
-  const denom = Math.sqrt(normA) * Math.sqrt(normB);
-  return denom === 0 ? 0 : dotProduct / denom;
 }
 
 // Deliverable-shape detection: a URL alone says someone shipped a thing; without one, require a
