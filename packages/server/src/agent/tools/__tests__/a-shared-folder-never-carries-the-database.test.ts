@@ -33,6 +33,14 @@ describe('a shared folder never carries the database', () => {
     await share(MAIN, '.dojo/data/backups');
     noDatabase();
   });
+  it('a folder holding only a database file says nothing could be shared and leaves no share folder', async () => {
+    const out = path.join(home, '.dojo', 'out');
+    const before = fs.existsSync(out) ? fs.readdirSync(out).length : 0;
+    const reply = await share(MAIN, '.dojo/data/backups');
+    expect(reply).toMatch(/^Error sharing file/);
+    expect(reply).not.toContain('Public URL');
+    expect(fs.existsSync(out) ? fs.readdirSync(out).length : 0).toBe(before);
+  });
   it('an ordinary folder still publishes its files', async () => {
     await share(MAIN, 'pictures');
     expect(published()).toContain('a.txt');

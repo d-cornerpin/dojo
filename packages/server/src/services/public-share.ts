@@ -304,6 +304,11 @@ export function createPublicShare(input: CreatePublicShareInput): PublicShareRes
       // No obvious entry: point at the directory; user / agent can append a path.
       entry = '';
     }
+    // A share whose every file was held back, or whose named entry was not copied, has no true URL to give.
+    const empty = !fs.readdirSync(shareDir, { recursive: true, withFileTypes: true }).some((e) => e.isFile());
+    const problem = empty ? `nothing in ${src} could be shared: every file in it is held back`
+      : entry && !fs.existsSync(path.join(shareDir, entry)) ? `${entry} was not shared from ${src}` : '';
+    if (problem) { fs.rmSync(shareDir, { recursive: true, force: true }); throw new Error(problem); }
   } else {
     throw new Error(`Unsupported source type (not a file or directory): ${src}`);
   }
