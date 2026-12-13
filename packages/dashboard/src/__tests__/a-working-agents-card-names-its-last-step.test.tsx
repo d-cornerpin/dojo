@@ -69,6 +69,13 @@ describe('a working agent card names its last step', () => {
     act(() => emitFrame('agent:status', { agentId: 'a1', status: 'idle' }));
     expect(screen.queryByText(/Latest step/)).toBeNull();
   });
+  it('a stopping status frame removes the line at once', () => {
+    show(agent({ status: 'working' }));
+    act(() => emitFrame('chat:tool_call', { agentId: 'a1', tool: 'web_search', args: {} }));
+    expect(screen.getByText('Latest step: searched the web')).toBeTruthy();
+    act(() => emitFrame('agent:status', { agentId: 'a1', status: 'working', stopping: true }));
+    expect(screen.queryByText(/Latest step/)).toBeNull();
+  });
   it('an idle agent shows no line even after a tool frame for it', () => {
     show(agent({ status: 'idle' }));
     act(() => emitFrame('chat:tool_call', { agentId: 'a1', tool: 'web_search', args: {} }));
