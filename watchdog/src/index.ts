@@ -25,7 +25,6 @@ import {
   readState,
   persistState,
   integrityFailureFromError,
-  markAlertResolved as markAlertResolvedIn,
   sendAlert,
   sendRecovery,
   readLevel,
@@ -202,12 +201,6 @@ function saveState(): void {
   if (!persistState(state, STATE_PATH)) {
     log('error', 'Failed to persist watchdog state', { path: STATE_PATH });
   }
-}
-
-function markAlertResolved(alertKey: string): boolean {
-  const resolved = markAlertResolvedIn(state, alertKey);
-  if (resolved) saveState();
-  return resolved;
 }
 
 // Checks in a row on each side of a level's line (memory, disk); see readLevel.
@@ -421,7 +414,7 @@ function checkDatabaseIntegrity(): void {
     if (status !== 'ok') {
       alertDbIntegrity(status);
     } else {
-      markAlertResolved('db_integrity');
+      resolveAndTell('db_integrity', 'Watchdog: Database integrity check passed again.');
       log('debug', 'Database integrity OK');
     }
   } catch (err) {

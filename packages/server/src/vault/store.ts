@@ -794,8 +794,8 @@ async function findSemanticDuplicate(
 
 // Pre-save near-duplicate band check for the vault_remember TOOL path: reports the best hit in the
 // low..high band (same topic, different words) so executeVaultRemember can bounce before saving and
-// steer the model to vault_update. Self-scoped because the entry must be one the caller can update
-// (cross-agent edits are author-gated). Returns null on an upper-band hit (the supersede path in
+// steer the model to vault_update. Self-scoped and personal-only, like the save it guards (a squad share is another
+// memory space; cross-agent edits are author-gated). Returns null on an upper-band hit (the supersede path in
 // createEntry handles that) and on an embed outage (fail open, never block a save).
 export async function findNearDuplicateEntry(
   content: string,
@@ -813,7 +813,7 @@ export async function findNearDuplicateEntry(
   const scan = await scanVaultCandidates({
     label: 'vault_nearband',
     queryEmbedding: newEmb,
-    conditions: ['is_obsolete = 0', 'embedding IS NOT NULL', 'agent_id = ?'],
+    conditions: ['is_obsolete = 0', 'embedding IS NOT NULL', 'agent_id = ?', 'namespace IS NULL'],
     params: [agentId],
     agentId,
     scopeAgentIds: [agentId],
@@ -1005,15 +1005,15 @@ export function getPoisonedArchiveStats(): { count: number; latestReason: string
 }
 
 // Backs the unfiled-archive recall bridge (`vault/retrieval.ts`): the newest archives the Dreamer has not
-// filed yet, as only the columns the bridge needs. Only the caller's own archives (agent_id = ?), not the
-// household recall scope; is_processed = 0 ends the bridge once the Dreamer files the archive.
+// filed yet, as only the columns the bridge needs. Only the caller's own archives, not the household recall scope;
+// filing ends the bridge, and a poisoned archive (never filed) is left out as in every other unread reader.
 export function getUnfiledArchivesForAgent(
   agentId: string,
   limit = 3,
 ): Array<{ id: string; messages: string; latestAt: string }> {
   const db = getDb();
   const rows = db.prepare(
-    'SELECT id, messages, latest_at FROM vault_conversations WHERE agent_id = ? AND is_processed = 0 ORDER BY created_at DESC LIMIT ?',
+    'SELECT id, messages, latest_at FROM vault_conversations WHERE agent_id = ? AND is_processed = 0 AND poisoned = 0 ORDER BY created_at DESC LIMIT ?',
   ).all(agentId, limit) as Array<{ id: string; messages: string; latest_at: string }>;
   return rows.map(r => ({ id: r.id, messages: r.messages, latestAt: r.latest_at }));
 }

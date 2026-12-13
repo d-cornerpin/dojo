@@ -9,9 +9,8 @@
 //
 // That last clause was a sentence, not a check. UX-REPAIR ROUND 3 T18 adds a NEW terminal
 // word to the tracker's vocabulary (`cancelled`, plus `dropped`/`wontfix`/`abandoned` routing
-// to it), and the set's header says it is "kept in sync with STATUS_SYNONYMS in
-// tracker/tools.ts" — a hand-maintained mirror, which is precisely the shape that goes wrong
-// quietly. So the promise is executable now: no word that closes a task may ever be read as
+// to it), and the check now reads the tracker's one status vocabulary (`normalizeTaskStatus`).
+// So the promise is executable now: no word that closes a task may ever be read as
 // one that advances it.
 //
 // It lives in the step package's own `__tests__` rather than beside the T18 suite because a

@@ -32,7 +32,11 @@ export function windowOf(modelId: string, numCtxOverride?: number | null): { nam
       'SELECT name, context_window, num_ctx_override, num_ctx_recommended FROM models WHERE id = ?',
     ).get(modelId) as WindowRow | undefined;
   } catch { return null; }
-  if (!row) return null;
+  return row ? windowOfRow(row, numCtxOverride) : null;
+}
+
+/** The same answer from a row that carries these columns already. */
+function windowOfRow(row: WindowRow, numCtxOverride?: number | null): { name: string; window: number; now: number } | null {
   const declared = row.context_window;
   if (typeof declared !== 'number' || !Number.isFinite(declared) || declared <= 0) return null;
   const under = (o: number | null): number => effectiveContextWindow(declared, resolveNumCtx({ numCtxOverride: o, numCtxRecommended: row.num_ctx_recommended }).effective);
@@ -57,7 +61,11 @@ export function refuseSmallMainModel(
   numCtxOverride?: number | null,
 ): string | null {
   if (!modelId || modelId === currentModelId) return null;
-  const w = windowOf(modelId, numCtxOverride);
+  return smallMainRefusal(windowOf(modelId, numCtxOverride));
+}
+
+/** The verdict on a window read: null when the window is unknown or reaches the floor. */
+function smallMainRefusal(w: { name: string; window: number } | null): string | null {
   if (!w || w.window >= MAIN_MODEL_MIN_WINDOW) return null;
   return smallMainModelMessage(w.name, w.window);
 }
@@ -79,14 +87,44 @@ export function refuseNonChatModel(modelId: string | null | undefined, currentMo
   try {
     row = getDb().prepare('SELECT name, capabilities FROM models WHERE id = ?').get(modelId) as typeof row;
   } catch { return null; }
-  if (!row || !isNonChatModel(row.capabilities)) return null;
-  return `${row.name} is not a chat model: it makes pictures, video, music or speech, only turns speech into text, embeds text, or is the Dojo's own decision model. An agent needs a chat model; choose another one.`;
+  return row ? nonChatRefusal(row.name, row.capabilities) : null;
+}
+
+/** The refusal a non-chat model earns, naming it; null for a chat model. */
+function nonChatRefusal(name: string, capabilities: string | null | undefined): string | null {
+  if (!isNonChatModel(capabilities)) return null;
+  return `${name} is not a chat model: it makes pictures, video, music or speech, only turns speech into text, embeds text, or is the Dojo's own decision model. An agent needs a chat model; choose another one.`;
 }
 
 /** Why a picker cannot offer this model as an agent's model, in the few words the picker shows; null when it can. */
 export function notForAgentsReason(modelId: string): string | null {
   if (refuseNonChatModel(modelId) !== null) return 'not a chat model';
   if (!passesMainModelFloor(modelId)) return 'too small for an agent';
+  return null;
+}
+
+/** `refuseNonChatModel`'s answer for a model row already read; 'auto' is never refused, as by id. */
+export function refuseNonChatModelOf(row: Record<string, unknown>): string | null {
+  if (row.id === 'auto') return null;
+  return nonChatRefusal(row.name as string, (row.capabilities ?? null) as string | null);
+}
+
+/** `refuseSmallMainModel`'s answer for a model row already read; the sentinels pass, as by id. */
+export function refuseSmallMainModelOf(row: Record<string, unknown>): string | null {
+  const id = row.id;
+  if (typeof id !== 'string' || id === 'auto' || id === '__auto__') return null;
+  return smallMainRefusal(windowOfRow({
+    name: row.name as string,
+    context_window: typeof row.context_window === 'number' ? row.context_window : null,
+    num_ctx_override: typeof row.num_ctx_override === 'number' ? row.num_ctx_override : null,
+    num_ctx_recommended: typeof row.num_ctx_recommended === 'number' ? row.num_ctx_recommended : null,
+  }));
+}
+
+/** `notForAgentsReason`'s answer for a model row already read. */
+export function notForAgentsReasonOf(row: Record<string, unknown>): string | null {
+  if (refuseNonChatModelOf(row) !== null) return 'not a chat model';
+  if (refuseSmallMainModelOf(row) !== null) return 'too small for an agent';
   return null;
 }
 

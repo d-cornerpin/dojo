@@ -2626,10 +2626,26 @@ export function getContextWindow(modelId: string): number {
   if (isAutoRouteSentinel(modelId)) return routedOpeningWindow();
   try {
     const info = getModelInfo(modelId);
-    return effectiveContextWindow(info.contextWindow, resolveNumCtx(info).effective);
+    return engineWindow(info.contextWindow, info.numCtxOverride, info.numCtxRecommended);
   } catch {
     return DEFAULT_CONTEXT_WINDOW;
   }
+}
+
+/** The window `getContextWindow` would answer for a model row already read, without reading it again. */
+export function contextWindowFromRow(row: {
+  id: string;
+  context_window: number | null;
+  num_ctx_override: number | null;
+  num_ctx_recommended: number | null;
+}): number {
+  if (isAutoRouteSentinel(row.id)) return routedOpeningWindow();
+  return engineWindow(declaredContextWindow(row.context_window), row.num_ctx_override, row.num_ctx_recommended);
+}
+
+/** The advertised window capped by whichever num_ctx knob answers. */
+function engineWindow(advertised: number, numCtxOverride: number | null, numCtxRecommended: number | null): number {
+  return effectiveContextWindow(advertised, resolveNumCtx({ numCtxOverride, numCtxRecommended }).effective);
 }
 
 // No window of zero: DEFAULT_CONTEXT_WINDOW covers "declared no usable window": NULL, ZERO,

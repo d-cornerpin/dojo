@@ -60,24 +60,6 @@ interface IMBridgeStatus {
   ownerAddress?: string | null;
 }
 
-interface OllamaLockData {
-  maxConcurrentModels: number;
-  slots: Array<{ modelName: string; activeRequests: number }>;
-  queuedRequests: number;
-  queuedModels: string[];
-  // Same-model pileup: two+ requests for the IDENTICAL model serialized behind
-  // each other; distinct from queuedRequests/queuedModels (different models, one slot).
-  sameModelWaiters: number;
-  sameModelWaitingModels: Array<{ providerId: string; modelName: string; count: number }>;
-}
-
-interface ResourceData {
-  memory: { used: number; total: number; free?: number; percentage: number };
-  cpu: { usage?: number; loadAvg?: number[] };
-  ollama: { running: boolean; models: string[] } | null;
-  ollamaLock?: OllamaLockData;
-}
-
 type TunnelCardStatus = { enabled: boolean; mode: string; status: string; url: string | null; startedAt: number | null };
 
 const RemoteAccessCard = () => {
@@ -203,7 +185,7 @@ export const Health = () => {
   const [providerStatuses, setProviderStatuses] = useState<ProviderStatus[]>([]);
   const [watchdog, setWatchdog] = useState<WatchdogStatus | null>(null);
   const [imBridge, setImBridge] = useState<IMBridgeStatus | null>(null);
-  const [resources, setResources] = useState<ResourceData | null>(null);
+  const [resources, setResources] = useState<api.ResourceData | null>(null);
   const [testTo, setTestTo] = useState('');
   const [testMsg, setTestMsg] = useState('');
   const [sendingTest, setSendingTest] = useState(false);
@@ -257,7 +239,7 @@ export const Health = () => {
         const ownerAddress = imResult.data.ownerAddress ?? '';
         setTestTo((cur) => cur || ownerAddress);
       }
-      if (resourceResult?.ok) setResources(resourceResult.data as ResourceData);
+      if (resourceResult?.ok) setResources(resourceResult.data);
       } catch {
         // Initial load failed; the page renders with whatever data arrived
         // plus live websocket updates. Individual sections degrade gracefully.

@@ -33,6 +33,7 @@ import { auditLog } from '../../agent/tools/util.js';
 import { parkedCauseOf } from '../../agent/v2/honest-stop-lock.js';
 import { SilentWindowMinutesSchema } from '../../config/schema.js';
 import { refuseAgentModel } from '../../agent/main-model-floor.js';
+import { rowToModel } from './config.js';
 
 const logger = createLogger('agents-routes');
 
@@ -552,68 +553,8 @@ function rowToAgentDetail(row: Record<string, unknown>, facts: RosterFacts = ros
 
   const msgCount = facts.counts.get(agentId) ?? 0;
 
-  // Get model if set
-  let model: Model | null = null;
-  if (modelId) {
-    const modelRow = facts.models.get(modelId);
-    if (modelRow) {
-      model = {
-        id: modelRow.id as string,
-        providerId: modelRow.provider_id as string,
-        name: modelRow.name as string,
-        apiModelId: modelRow.api_model_id as string,
-        capabilities: JSON.parse(modelRow.capabilities as string),
-        contextWindow: modelRow.context_window as number | null,
-        maxOutputTokens: modelRow.max_output_tokens as number | null,
-        inputCostPerM: modelRow.input_cost_per_m as number | null,
-        outputCostPerM: modelRow.output_cost_per_m as number | null,
-        isEnabled: Boolean(modelRow.is_enabled),
-        thinkingEnabled: modelRow.thinking_enabled === null || modelRow.thinking_enabled === undefined
-          ? true
-          : Boolean(modelRow.thinking_enabled),
-        numCtxOverride: typeof modelRow.num_ctx_override === 'number'
-          ? modelRow.num_ctx_override
-          : null,
-        numCtxRecommended: typeof modelRow.num_ctx_recommended === 'number'
-          ? modelRow.num_ctx_recommended
-          : null,
-        pricingUnit: (modelRow.pricing_unit === 'megapixel' || modelRow.pricing_unit === 'second' ||
-                      modelRow.pricing_unit === 'character' || modelRow.pricing_unit === 'minute')
-          ? modelRow.pricing_unit as 'megapixel' | 'second' | 'character' | 'minute'
-          : 'token',
-        costPerUnit: typeof modelRow.cost_per_unit === 'number'
-          ? modelRow.cost_per_unit
-          : (modelRow.pricing_unit === 'megapixel' && typeof modelRow.cost_per_megapixel === 'number'
-            ? modelRow.cost_per_megapixel
-            : null),
-        costPerMegapixel: modelRow.pricing_unit === 'megapixel' && typeof modelRow.cost_per_megapixel === 'number'
-          ? modelRow.cost_per_megapixel
-          : null,
-        // priceUnknown (derived, no column): the applicable rate is NULL rather than an explicit 0 (an
-        // unknown rate bills as $0), so the unknown-price state stays visible.
-        priceUnknown: (modelRow.pricing_unit === 'megapixel' || modelRow.pricing_unit === 'second' ||
-                       modelRow.pricing_unit === 'character' || modelRow.pricing_unit === 'minute')
-          ? !(typeof modelRow.cost_per_unit === 'number' ||
-              (modelRow.pricing_unit === 'megapixel' && typeof modelRow.cost_per_megapixel === 'number'))
-          : (modelRow.input_cost_per_m === null || modelRow.input_cost_per_m === undefined ||
-             modelRow.output_cost_per_m === null || modelRow.output_cost_per_m === undefined),
-        generationParams: (() => {
-          if (typeof modelRow.generation_params !== 'string' || !modelRow.generation_params) return null;
-          try { return JSON.parse(modelRow.generation_params) as Model['generationParams']; }
-          catch { return null; }
-        })(),
-        voiceCatalog: (() => {
-          if (typeof modelRow.voice_catalog !== 'string' || !modelRow.voice_catalog) return null;
-          try {
-            const parsed = JSON.parse(modelRow.voice_catalog);
-            return Array.isArray(parsed) ? (parsed as Model['voiceCatalog']) : null;
-          } catch { return null; }
-        })(),
-        createdAt: modelRow.created_at as string,
-        updatedAt: modelRow.updated_at as string,
-      };
-    }
-  }
+  const modelRow = modelId ? facts.models.get(modelId) : undefined;
+  const model: Model | null = modelRow ? rowToModel(modelRow) : null;
 
   // Get uptime from runtime
   const runtime = getAgentRuntime();

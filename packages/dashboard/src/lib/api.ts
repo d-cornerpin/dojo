@@ -1646,13 +1646,24 @@ export const getProviderHealth = async (): Promise<ApiResponse<{
   return request('/system/providers/health');
 };
 
-export const getResources = async (): Promise<ApiResponse<{
-  memory: { used: number; total: number; percentage: number };
-  cpu: { usage: number };
+export interface OllamaLockData {
+  maxConcurrentModels: number;
+  slots: Array<{ providerId: string; modelName: string; activeRequests: number }>;
+  queuedRequests: number;
+  queuedModels: Array<{ providerId: string; modelName: string }>;
+  // Requests for the identical model serialized behind each other; distinct from queuedRequests (one slot, other models).
+  sameModelWaiters: number;
+  sameModelWaitingModels: Array<{ providerId: string; modelName: string; count: number }>;
+}
+
+export interface ResourceData {
+  memory: { used: number; total: number; free: number; percentage: number };
+  cpu: { usage: number; loadAvg: number[] };
   ollama: { running: boolean; models: string[] } | null;
-}>> => {
-  return request('/system/resources');
-};
+  ollamaLock: OllamaLockData;
+}
+
+export const getResources = async (): Promise<ApiResponse<ResourceData>> => request('/system/resources');
 
 // ── Search Config ──
 

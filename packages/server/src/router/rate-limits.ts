@@ -51,7 +51,8 @@ export function updateRateLimits(modelId: string, headers: Record<string, string
 
   let resetAt = 0;
   if (resetStr) {
-    const parsed = Date.parse(resetStr);
+    // A bare number of at least 1e12 is epoch milliseconds (OpenRouter); anything else is a date string.
+    const parsed = /^\d+$/.test(resetStr) && Number(resetStr) >= 1e12 ? Number(resetStr) : Date.parse(resetStr);
     if (!isNaN(parsed)) {
       resetAt = parsed;
     }

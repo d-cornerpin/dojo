@@ -133,20 +133,15 @@ export const WebSocketProvider = ({ children }: { children: ReactNode }) => {
             return;
           }
 
-          // Dispatch to subscribers
+          // Each subscriber runs on its own: one that throws is logged and the rest still get the event.
           const wsEvent = data as WsEvent;
-          const callbacks = subscribersRef.current.get(wsEvent.type);
-          if (callbacks) {
-            callbacks.forEach((cb) => cb(wsEvent));
-          }
-          const wildcardCallbacks = subscribersRef.current.get('*');
-          if (wildcardCallbacks) {
-            wildcardCallbacks.forEach((cb) => cb(wsEvent));
-          }
+          const deliver = (cb: EventCallback) => {
+            try { cb(wsEvent); } catch (err) { console.error('[useWebSocket] a subscriber threw during dispatch', err); }
+          };
+          subscribersRef.current.get(wsEvent.type)?.forEach(deliver);
+          subscribersRef.current.get('*')?.forEach(deliver);
         } catch (err) {
-          // A non-JSON frame or a throwing subscriber lands here. The dispatch
-          // stays isolated (a bad message must not kill the socket) and logs to the
-          // console so payload drift or a broken subscriber is visible.
+          // A non-JSON frame or a failed ping reply lands here; it is logged and must not kill the socket.
           console.error('[useWebSocket] dropped a WS message during dispatch', err);
         }
       };

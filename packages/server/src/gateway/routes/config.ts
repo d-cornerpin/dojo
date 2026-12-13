@@ -5,7 +5,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { getDb } from '../../db/connection.js';
 import { getProviderCredential, setProviderCredential, clearSecretsCache, getSearchApiKey, getSearchProvider, setSearchConfig } from '../../config/loader.js';
-import { clearClientCache, resolveOpenAIBaseUrl, THINKING_OUTPUT_FLOOR_TOKENS, getContextWindow } from '../../agent/model.js';
+import { clearClientCache, resolveOpenAIBaseUrl, THINKING_OUTPUT_FLOOR_TOKENS, contextWindowFromRow } from '../../agent/model.js';
 import { clearOn } from '../../memory/writer.js';
 import { CreateProviderSchema, EditProviderSchema, EnableModelsSchema, ProviderPatienceSchema, ProviderPrefillThroughputSchema } from '../../config/schema.js';
 import { createLogger } from '../../logger.js';
@@ -24,7 +24,7 @@ import { servedOwnerNotices } from '../../healer/owner-notice-kinds.js';
 import { writeOobeSoul } from '../../prompt/soul-rerun.js';
 import { isPastFirstRun } from '../../config/setup-state.js';
 import { refuseUnfitLocalModel } from '../../agent/local-model-fit.js';
-import { refuseAgentModel, refuseSmallMainModel, notForAgentsReason, refuseNonChatModel, reassignAffectedAgents, cheapestAgentModel, windowOf, MAIN_MODEL_SETTING_KEYS, LOCAL_MODEL_SETTING_KEYS } from '../../agent/main-model-floor.js';
+import { refuseAgentModel, refuseSmallMainModel, notForAgentsReasonOf, refuseNonChatModelOf, reassignAffectedAgents, cheapestAgentModel, windowOf, MAIN_MODEL_SETTING_KEYS, LOCAL_MODEL_SETTING_KEYS } from '../../agent/main-model-floor.js';
 import { setAgentModel, modelKeyAgentId } from '../../agent/model-switch.js';
 import { LIST_PRICE_SET } from '../../services/price-per-million.js';
 import { writeListPrices, type ProviderModelEntry } from '../../services/pricing-sync.js';
@@ -35,6 +35,7 @@ import { ownerMailboxes } from '../../services/owner-mailboxes.js';
 import { whereDataLeaves } from '../../services/capability-registry.js';
 import { TERMINAL_JOB_STATUS_SQL } from '../../services/media-job-status.js';
 import { setConfigValue } from '../../config/config-value.js';
+import { bumpToolConfigGeneration } from '../../agent/tool-config-generation.js';
 
 
 interface ModelUsage {
@@ -573,6 +574,7 @@ function forgetModelReferences(modelId: string): void {
   for (const key of LOCAL_MODEL_SETTING_KEYS) {
     db.prepare('DELETE FROM config WHERE key = ? AND value = ?').run(key, modelId);
   }
+  bumpToolConfigGeneration();
 }
 
 // DELETE /providers/:id
@@ -1642,6 +1644,7 @@ configRouter.put('/models/:id/voice-catalog', async (c) => {
   const raw = body?.voiceCatalog;
   if (raw === null) {
     db.prepare("UPDATE models SET voice_catalog = NULL, updated_at = datetime('now') WHERE id = ?").run(id);
+    bumpToolConfigGeneration();
     const cleared = db.prepare('SELECT * FROM models WHERE id = ?').get(id) as Record<string, unknown>;
     logger.info('Model voice catalog cleared', { modelId: id });
     return c.json({ ok: true, data: rowToModel(cleared) });
@@ -1677,6 +1680,7 @@ configRouter.put('/models/:id/voice-catalog', async (c) => {
 
   db.prepare("UPDATE models SET voice_catalog = ?, updated_at = datetime('now') WHERE id = ?")
     .run(JSON.stringify(catalog), id);
+  bumpToolConfigGeneration();
   const row = db.prepare('SELECT * FROM models WHERE id = ?').get(id) as Record<string, unknown>;
   logger.info('Model voice catalog set', { modelId: id, voices: catalog.length });
   return c.json({ ok: true, data: rowToModel(row) });
@@ -2328,12 +2332,21 @@ function thinkingLevelsForRow(row: Record<string, unknown>): ThinkingLevel[] {
   }
 }
 
-/** The window the engine budgets a model with when none is stored (`getContextWindow`'s own answer). */
-function engineWindowFor(modelId: unknown): number | null {
-  try { return typeof modelId === 'string' ? getContextWindow(modelId) : null; } catch { return null; }
+/** The window the engine budgets a model with when none is stored, read from the row already in hand. */
+function engineWindowFor(row: Record<string, unknown>): number | null {
+  if (typeof row.id !== 'string') return null;
+  const numberOrNull = (v: unknown): number | null => (typeof v === 'number' ? v : null);
+  try {
+    return contextWindowFromRow({
+      id: row.id,
+      context_window: numberOrNull(row.context_window),
+      num_ctx_override: numberOrNull(row.num_ctx_override),
+      num_ctx_recommended: numberOrNull(row.num_ctx_recommended),
+    });
+  } catch { return null; }
 }
 
-function rowToModel(row: Record<string, unknown>): Model {
+export function rowToModel(row: Record<string, unknown>): Model {
   // thinking_enabled may be missing on pre-migration reads in rare paths;
   // default to true so the behavior matches the migration default.
   const thinkingEnabledRaw = row.thinking_enabled;
@@ -2410,7 +2423,7 @@ function rowToModel(row: Record<string, unknown>): Model {
     capabilities: JSON.parse(row.capabilities as string),
     contextWindow: row.context_window as number | null,
     // A window that is not set is not a silent gap. The row names the figure the engine budgets with.
-    assumedContextWindow: typeof row.context_window === 'number' && row.context_window > 0 ? null : engineWindowFor(row.id),
+    assumedContextWindow: typeof row.context_window === 'number' && row.context_window > 0 ? null : engineWindowFor(row),
     maxOutputTokens: row.max_output_tokens as number | null,
     inputCostPerM: row.input_cost_per_m as number | null,
     outputCostPerM: row.output_cost_per_m as number | null,
@@ -2419,8 +2432,8 @@ function rowToModel(row: Record<string, unknown>): Model {
     costPerMegapixel,
     priceUnknown,
     isEnabled: Boolean(row.is_enabled),
-    notForAgents: notForAgentsReason(row.id as string),
-    notAChatModel: refuseNonChatModel(row.id as string) !== null,
+    notForAgents: notForAgentsReasonOf(row),
+    notAChatModel: refuseNonChatModelOf(row) !== null,
     thinkingEnabled,
     thinkingLevel: row.thinking_level === 'low' || row.thinking_level === 'max' ? row.thinking_level : 'high',
     thinkingLevels: thinkingLevelsForRow(row),

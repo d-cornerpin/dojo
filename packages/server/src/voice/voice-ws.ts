@@ -905,12 +905,12 @@ function startTtsForAgent(
         }), 'voice: local TTS failed', { agentId: session.agentId, messageId });
         sendJson(session.ws, { type: 'voice:state', agentId: session.agentId, state: 'error', detail: 'tts_failed' });
       } finally {
-        cancelQuietTimer();
-        if (session.splitter === splitter) session.splitter = null;
-        retireBurst(session, abort);
+        endBurst();
       }
     })();
   };
+  // Frees this burst once it is over, spoken or not: its timer, its splitter slot and its session slots.
+  const endBurst = (): void => { cancelQuietTimer(); if (session.splitter === splitter) session.splitter = null; retireBurst(session, abort); };
 
   // Send the terminal tts_end + listening that the completion block would, only when synthesis never
   // started (empty, marker-only or tool-only reply). The !started guard is load-bearing: once synthesis
@@ -931,6 +931,7 @@ function startTtsForAgent(
         try { sendJson(session.ws, { type: 'voice:tts_end', agentId: session.agentId, messageId }); } catch { /* ignore */ }
       }, i * 120);
     }
+    endBurst();
   };
 
   // chat:chunk fires done:true after EVERY model call, so done must not close the splitter:

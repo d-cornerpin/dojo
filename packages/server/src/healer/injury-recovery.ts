@@ -591,7 +591,7 @@ async function notifyHealerOfInjury(agentId: string, errorMessage: string): Prom
       parts.push('Please investigate and attempt recovery:');
       parts.push(`1. If the error is transient (network, rate limit): send_to_agent(agent="${agentId}", intent="QUESTION", payload="...") to poke them.`);
       parts.push(`2. If the error is context corruption: reset_session(agent_id="${agentId}") to clear their context.`);
-      parts.push('3. If the error is a config issue: send an iMessage alert to the user via imessage_send.');
+      parts.push('3. If the error is a config issue: bring the fix to the owner with healer_propose, citing the evidence you saw.');
     }
 
     const content = parts.join('\n');
