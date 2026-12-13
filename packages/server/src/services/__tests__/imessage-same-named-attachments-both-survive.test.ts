@@ -1,6 +1,7 @@
 // 707 — two pictures of one text that share a file name (many senders call every picture
 // `image.jpg`) must both survive: neither copy may overwrite the other.
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -29,6 +30,12 @@ beforeAll(() => {
   ins.run(1, path.join(SCRATCH, 'a.jpg'), 'image/jpeg', 'image.jpg');
   ins.run(2, path.join(SCRATCH, 'b.jpg'), 'image/jpeg', 'image.jpg');
   chatDb.prepare('INSERT INTO message_attachment_join VALUES (1, 1), (1, 2)').run();
+  fs.writeFileSync(path.join(SCRATCH, 'bad.heic'), 'not a picture');
+  ins.run(3, path.join(SCRATCH, 'bad.heic'), 'image/heic', 'photo.heic');
+  chatDb.prepare('INSERT INTO message_attachment_join VALUES (2, 3)').run();
+  fs.writeFileSync(path.join(SCRATCH, 'doc.pdf'), '%PDF-1.4');
+  ins.run(5, path.join(SCRATCH, 'doc.pdf'), 'application/pdf', 'doc.pdf');
+  chatDb.prepare('INSERT INTO message_attachment_join VALUES (4, 5)').run();
 });
 afterAll(() => { chatDb.close(); fs.rmSync(SCRATCH, { recursive: true, force: true }); });
 
@@ -51,5 +58,38 @@ describe('707 an agent id that would leave the uploads folder', () => {
     expect(inlinedTextBlocks).toHaveLength(0);
     expect(mentionedAttachments.map((m) => m.name)).toEqual(['image.jpg', 'image.jpg']);
     expect(fs.existsSync(path.join(homeDir(), '.dojo', 'escape'))).toBe(false);
+  });
+});
+
+describe('an iPhone photo texted to the agent', () => {
+  it('whose conversion fails is told as not processed', () => {
+    const { uploadedFiles, mentionedAttachments } = fetchImessageAttachments(chatDb, 2, 'agent-x');
+    expect(uploadedFiles).toHaveLength(0);
+    expect(mentionedAttachments).toEqual([expect.objectContaining({ name: 'photo.heic', reason: 'not processed' })]);
+    fs.rmSync(path.join(homeDir(), '.dojo', 'uploads', 'agent-x'), { recursive: true, force: true });
+  });
+
+  it.runIf(process.platform === 'darwin')('is stored as a JPEG picture', () => {
+    const png = path.join(SCRATCH, 'tiny.png');
+    fs.writeFileSync(png, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64'));
+    execFileSync('/usr/bin/sips', ['-s', 'format', 'heic', png, '--out', path.join(SCRATCH, 'real.heic')], { stdio: 'pipe' });
+    chatDb.prepare('INSERT INTO attachment(ROWID, filename, mime_type, transfer_name) VALUES (4, ?, ?, ?)').run(path.join(SCRATCH, 'real.heic'), 'image/heic', 'photo.heic');
+    chatDb.prepare('INSERT INTO message_attachment_join VALUES (3, 4)').run();
+    const { uploadedFiles } = fetchImessageAttachments(chatDb, 3, 'agent-x');
+    expect(uploadedFiles).toHaveLength(1);
+    expect(uploadedFiles[0]).toMatchObject({ mimeType: 'image/jpeg', category: 'image' });
+    expect(uploadedFiles[0].path.endsWith('.jpg')).toBe(true);
+    expect(uploadedFiles[0].filename.endsWith('.jpg')).toBe(true);
+    fs.rmSync(path.join(homeDir(), '.dojo', 'uploads', 'agent-x'), { recursive: true, force: true });
+  });
+});
+
+describe('a PDF texted to the agent', () => {
+  it('is stored as a PDF with its own bytes and name', () => {
+    const { uploadedFiles } = fetchImessageAttachments(chatDb, 4, 'agent-x');
+    expect(uploadedFiles).toHaveLength(1);
+    expect(uploadedFiles[0]).toMatchObject({ category: 'pdf', filename: 'doc.pdf' });
+    expect(fs.readFileSync(uploadedFiles[0].path, 'utf8')).toBe('%PDF-1.4');
+    fs.rmSync(path.join(homeDir(), '.dojo', 'uploads', 'agent-x'), { recursive: true, force: true });
   });
 });

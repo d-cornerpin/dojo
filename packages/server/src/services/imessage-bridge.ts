@@ -28,7 +28,7 @@ import { BUSY_ACK_TEXT, holdingLine, jobFor } from '../agent/v2/holding-line.js'
 import { toldWords } from '../healer/owner-notices.js';
 import { runMessagesProgram, wasCutByTheStop, wasNeverStarted, getImsgPath, IMSG_CANDIDATE_PATHS } from './imessage-run.js';
 import { CHAT_DB_PATH, imsgMayControl, messagesReadNow, noteImsgSend, noteMessagesRead } from './imessage-health.js';
-import { convertHeicToJpeg, isHeic } from '../agent/image-prep.js';
+import { isHeic } from '../agent/image-prep.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { inboundIMessageText, strangerTextNotice } from '../tools/inbound-fences.js';
 import { homeDir } from '../home.js';
@@ -36,7 +36,7 @@ import {
   type SafeSender, parseSafeSenders, findSafeSenderByAddress, ownerIMessageRecord, recipientKind,
   isOwnerIMessageRecipient,
 } from './safe-senders.js';
-import { type UploadedFile, ensureUploadDir } from '../gateway/upload-store.js';
+import { type UploadedFile, ensureUploadDir, storedUpload, IMAGE_TYPES, PDF_TYPES } from '../gateway/upload-store.js';
 import { loopHold } from './channel-safe-senders.js';
 
 // Attachments: each file joined to a chat.db message is copied into `~/.dojo/uploads/<agentId>/` (HEIC to JPEG)
@@ -50,8 +50,6 @@ interface IMessageAttachmentRow {
   transfer_name: string | null;
 }
 
-const IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
-const PDF_MIMES = new Set(['application/pdf']);
 const AUDIO_EXTENSIONS = new Set(['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.opus', '.flac', '.webm', '.caf', '.amr']);
 const VIDEO_EXTENSIONS = new Set(['.mp4', '.mov', '.mkv', '.avi', '.3gp']);
 
@@ -175,58 +173,16 @@ export function fetchImessageAttachments(
     try { srcSize = fs.statSync(srcPath).size; } catch { /* leave 0 */ }
 
     try {
-      if (IMAGE_MIMES.has(mimeType)) {
-        const storedName = `imessage_${timestamp}_${row.ROWID}_${safeFilenamePart(displayName)}`;
-        const destPath = path.join(dir, storedName);
+      if (isHeic(mimeType, displayName) || IMAGE_TYPES.has(mimeType) || PDF_TYPES.has(mimeType)) {
+        const destPath = path.join(dir, `imessage_${timestamp}_${row.ROWID}_${safeFilenamePart(displayName)}`);
         fs.copyFileSync(srcPath, destPath);
-        const size = fs.statSync(destPath).size;
-        result.uploadedFiles.push({
-          fileId, filename: displayName, mimeType, size, path: destPath, category: 'image',
-        });
-        logger.info('iMessage image attached', { fileId, displayName, size });
-        continue;
-      }
-
-      if (isHeic(mimeType, displayName)) {
-        // Vision models reject HEIC: convert to JPEG via macOS's `sips`.
-        const jpegBase = safeFilenamePart(displayName).replace(/\.(heic|heif)$/i, '.jpg');
-        const jpegName = `imessage_${timestamp}_${row.ROWID}_${jpegBase}`;
-        const destPath = path.join(dir, jpegName);
-        convertHeicToJpeg(srcPath, destPath);
-        if (!fs.existsSync(destPath)) {
-          logger.warn('HEIC conversion produced no output, mentioning instead', {
-            srcPath, destPath,
-          });
-          result.mentionedAttachments.push({
-            name: displayName,
-            mimeType,
-            size: srcSize,
-            reason: 'HEIC conversion failed',
-          });
-          continue;
+        const stored = storedUpload(destPath, displayName, mimeType);
+        if (stored.category === 'image' || stored.category === 'pdf') {
+          result.uploadedFiles.push({ fileId, ...stored });
+          logger.info(`iMessage ${stored.category} attached`, { fileId, displayName, size: stored.size });
+        } else {
+          result.mentionedAttachments.push({ name: displayName, mimeType, size: srcSize, reason: 'not processed' });
         }
-        const size = fs.statSync(destPath).size;
-        result.uploadedFiles.push({
-          fileId,
-          filename: displayName.replace(/\.(heic|heif)$/i, '.jpg'),
-          mimeType: 'image/jpeg',
-          size,
-          path: destPath,
-          category: 'image',
-        });
-        logger.info('iMessage HEIC converted and attached', { fileId, displayName, size });
-        continue;
-      }
-
-      if (PDF_MIMES.has(mimeType)) {
-        const storedName = `imessage_${timestamp}_${row.ROWID}_${safeFilenamePart(displayName)}`;
-        const destPath = path.join(dir, storedName);
-        fs.copyFileSync(srcPath, destPath);
-        const size = fs.statSync(destPath).size;
-        result.uploadedFiles.push({
-          fileId, filename: displayName, mimeType, size, path: destPath, category: 'pdf',
-        });
-        logger.info('iMessage PDF attached', { fileId, displayName, size });
         continue;
       }
 
