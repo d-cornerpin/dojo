@@ -2360,13 +2360,12 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'vault_search',
-    description: 'Search the dojo\'s long-term memory vault. Two modes: `semantic` (default) uses embedding similarity, great for conceptual recall like "what does the user prefer about commit messages?". `exact` does substring matching on entry content, use when you need to find a literal string, e.g. debugging memory poisoning, finding entries that mention a specific name/phrase/typo verbatim, or auditing what got saved. Semantic search is blind to exact spelling (a query for "corp erp" returns concepts about email domains, not the literal string), so reach for `exact` whenever the question is "is this specific text anywhere in my memory?". Use vault_get(entry_id) for full content of a match, vault_update to fix incorrect entries in place, vault_forget to mark obsolete.',
+    description: 'Search the dojo\'s long-term memory vault. Every search matches both the meaning of the query and its exact letters (a phone number, order code or name is found by its characters), exact matches first. Use vault_get(entry_id) for the full content of a match, vault_update to fix an entry in place, vault_forget to mark it obsolete.',
     effects: [],
     input_schema: {
       type: 'object',
       properties: {
         query: { type: 'string', description: 'What to search for' },
-        mode: { type: 'string', enum: ['semantic', 'exact'], description: 'semantic (default): embedding similarity. exact: substring LIKE match on content.' },
         type: { type: 'string', enum: ['fact', 'preference', 'decision', 'procedure', 'relationship', 'event', 'note'], description: 'Filter by memory type (optional)' },
         limit: { type: 'number', description: 'Max results (default 5)' },
       },

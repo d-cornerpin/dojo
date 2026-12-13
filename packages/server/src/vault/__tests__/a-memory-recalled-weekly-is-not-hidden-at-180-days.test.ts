@@ -15,7 +15,7 @@ describe('a memory recalled weekly is not hidden at 180 days', () => {
     freshVault('2026-11-20T09:00:00Z');
     seedEntry('weekly-1', MAIN, { content: 'The boiler service is booked with the northside plumber' });
     for (let week = 0; week < 29; week++) {
-      const found = await call(MAIN, 'vault_search', { query: 'northside plumber', mode: 'exact' });
+      const found = await call(MAIN, 'vault_search', { query: 'northside plumber' });
       expect(found.content).toContain('weekly-1');
       nightsPass(7);
     }

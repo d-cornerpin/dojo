@@ -4,7 +4,7 @@ import { getDb } from '../db/connection.js';
 import { TECHNIQUE_FRESH_SENTINEL } from '@dojo/shared';
 import { createLogger } from '../logger.js';
 import { isPrimaryAgent } from '../config/platform.js';
-import { createEntry, recordVaultUse, semanticSearch, findNearDuplicateEntry, markObsolete, getEntry, updateEntry, isOverEntryLimit, AGENT_ENTRY_CUT_NOTE, listEntriesBounded, lastSemanticSearchWindow, formatCitationSuffix, resolveRecallScope, OWNER_VAULT_AGENT_ID, refuseCredentialContent, CredentialContentError } from './store.js';
+import { createEntry, recordVaultUse, semanticSearch, findNearDuplicateEntry, markObsolete, getEntry, updateEntry, isOverEntryLimit, AGENT_ENTRY_CUT_NOTE, listEntriesBounded, lastSemanticSearchWindow, formatCitationSuffix, resolveRecallScope, OWNER_VAULT_AGENT_ID, refuseCredentialContent, CredentialContentError, type VaultEntry } from './store.js';
 import { searchUnfiledArchives, UNFILED_ARCHIVE_LABEL, type UnfiledArchiveSnippet } from './retrieval.js';
 import { isObligationNote, obligationTags } from '../work/obligation-memory.js';
 import { entrySourceFor, formatSourceNote, isStandingInstruction } from './entry-source.js';
@@ -278,90 +278,71 @@ export async function executeVaultSearch(
   const query = args.query as string;
   const type = args.type as string | undefined;
   const limit = (args.limit as number) ?? 5;
-  // 'semantic' (default) is blind to exact strings; 'exact' is SQL LIKE on content, for a literal phrase.
-  const mode = (args.mode as 'semantic' | 'exact' | undefined) ?? 'semantic';
 
   if (!query) return 'Error: query is required.';
 
   try {
     const SNIPPET_CHARS = 200;
-
-    if (mode === 'exact') {
-      // Scoped to the caller's recall scope (resolveRecallScope). Runs on the reader pool: a leading-wildcard
-      // LIKE cannot use an index, so it must not scan on the thread that serves HTTP.
-      const rows = await listEntriesBounded({ search: query, type, limit, agentId, includeOwnerScope: true });
-      // Exact mode also searches still-unfiled archives, by substring.
-      const bridge = searchUnfiledArchives(agentId, query, { mode: 'substring' });
-      if (rows.length === 0) {
-        // Nothing distilled yet, but the fact may sit in a just-archived session: surface it.
-        if (bridge.length > 0) {
-          return `No distilled vault entries contain "${query}" yet, but the just-archived previous session does:\n\n${formatUnfiledBridgeForSearch(bridge)}`;
-        }
-        return `No vault entries contain the exact substring "${query}".`;
-      }
-      const lines = rows.map((r, i) => {
-        const flags: string[] = [];
-        if (r.isPinned) flags.push('pinned');
-        if (r.isPermanent) flags.push('permanent');
-        const flagStr = flags.length > 0 ? ` {${flags.join(',')}}` : '';
-        const idx = r.content.toLowerCase().indexOf(query.toLowerCase());
-        const start = idx === -1 ? 0 : Math.max(0, idx - 60);
-        const end = idx === -1 ? SNIPPET_CHARS : Math.min(r.content.length, idx + query.length + 140);
-        const prefix = start > 0 ? '…' : '';
-        const suffix = end < r.content.length ? '…' : '';
-        const snippet = prefix + r.content.slice(start, end) + suffix;
-        return `${i + 1}. [${r.type}${formatSourceNote(r.source)}]${flagStr} ${snippet}${formatCitationSuffix(r.citation)}\n   ID: ${r.id} | Created: ${r.createdAt}`;
-      });
-      const bridgeSection = bridge.length > 0 ? `\n\n${formatUnfiledBridgeForSearch(bridge)}` : '';
-      recordVaultUse(rows.map((r) => r.id));
-      return `Found ${rows.length} vault entr${rows.length === 1 ? 'y' : 'ies'} containing "${query}" (exact match):\n\n${lines.join('\n\n')}${bridgeSection}\n\nUse vault_get(entry_id="…") for full content, vault_update to correct, vault_forget to mark obsolete.`;
-    }
-
-    // personalOnly matches exact mode (namespace IS NULL): squad entries flow via squad_recall.
-    // Author scope is resolveRecallScope, a separate axis from namespaces.
-    const results = await semanticSearch(query, { limit, type, agentId, personalOnly: true });
-    // Tell the agent when the recency cap cut the search short (as `memory/retrieval.ts` does for messages):
-    // otherwise "I have no record of that" cannot be told from "I did not read that far".
+    // One search, both legs at once: the pooled LIKE walk finds entries by their exact letters (a code,
+    // a number, a name) and the embedding scan finds them by meaning. A query for either is answered by
+    // both, so the model never has to guess which leg its words need.
+    const [letterRows, meaningRows] = await Promise.all([
+      // The letters arrive newest-first, not best-first, so they take half the budget, not all of it.
+      listEntriesBounded({ search: query, type, limit: Math.ceil(limit / 2), agentId, includeOwnerScope: true }),
+      // personalOnly keeps squad entries out (they flow via squad_recall); author scope is resolveRecallScope.
+      semanticSearch(query, { limit, type, agentId, personalOnly: true }),
+    ]);
+    // Tell the agent when the recency cap cut the meaning leg short (as `memory/retrieval.ts` does for
+    // messages): otherwise "I have no record of that" cannot be told from "I did not read that far".
     const window = lastSemanticSearchWindow();
     const windowNotice = window.truncated
-      ? `\n\n[searched the newest ${window.cap.toLocaleString('en-US')} vault entries only, `
-        + ` nothing older than entry #${window.oldestRidConsidered} was scored. Retry with`
-        + ` mode: "exact" for a literal string, or narrow the query.]`
+      ? `\n\n[searched the newest ${window.cap.toLocaleString('en-US')} vault entries only, nothing older`
+        + ` than entry #${window.oldestRidConsidered} was scored by meaning. Narrow the query to reach older entries.]`
       : '';
-    const bridge = searchUnfiledArchives(agentId, query, { mode: 'token' });
+    // A just-archived, still-unfiled session is searched by the letters the query asks for.
+    const bridge = searchUnfiledArchives(agentId, query, { mode: 'substring' });
 
-    if (results.length === 0) {
+    // Exact letters first (newest-first, the order the walk returned them), then the meaning hits that
+    // leg did not already return, in scan order: `bySearchRank` already put the newer of near-equal ties up.
+    const letterIds = new Set(letterRows.map((r) => r.id));
+    const hits: Array<{ entry: VaultEntry; similarity?: number }> = [
+      ...letterRows.map((entry) => ({ entry })),
+      ...meaningRows.filter((r) => !letterIds.has(r.id)).map((r) => ({ entry: r, similarity: r.similarity })),
+    ].slice(0, limit);
+
+    if (hits.length === 0) {
+      // Nothing distilled, but the fact may sit in the just-archived session: surface it.
       if (bridge.length > 0) {
-        return `No distilled vault entries matched yet, but the just-archived previous session does:\n\n${formatUnfiledBridgeForSearch(bridge)}${windowNotice}`;
+        return `No distilled vault entries matched "${query}" yet, but the just-archived previous session does:\n\n${formatUnfiledBridgeForSearch(bridge)}${windowNotice}`;
       }
-      return 'No matching memories found in the vault. If you are looking for a specific literal string (e.g. an exact name or typo), retry with mode: "exact".'
-        + windowNotice;
+      return `No vault entry matched "${query}" by meaning or by its exact letters.${windowNotice}`;
     }
 
-    // Per-entry snippet cap keeps results bounded; full content is available through vault_get.
-    const lines = results.map((r, i) => {
+    // One renderer. A letter hit centres its snippet on the match; a meaning hit opens with the head.
+    const lines = hits.map((h, i) => {
+      const r = h.entry;
       const flags: string[] = [];
       if (r.isPinned) flags.push('pinned');
       if (r.isPermanent) flags.push('permanent');
       const flagStr = flags.length > 0 ? ` {${flags.join(',')}}` : '';
       const conf = r.confidence < 1.0 ? ` (confidence: ${r.confidence.toFixed(1)})` : '';
-      const snippet =
-        r.content.length > SNIPPET_CHARS
-          ? r.content.slice(0, SNIPPET_CHARS) + '…'
-          : r.content;
-      return `${i + 1}. [${r.type}${formatSourceNote(r.source)}]${flagStr}${conf} ${snippet}${formatCitationSuffix(r.citation)}\n   ID: ${r.id} | Similarity: ${r.similarity.toFixed(2)} | Created: ${r.createdAt}`;
+      let snippet: string;
+      if (h.similarity === undefined) {
+        const idx = r.content.toLowerCase().indexOf(query.toLowerCase());
+        const start = idx === -1 ? 0 : Math.max(0, idx - 60);
+        const end = idx === -1 ? SNIPPET_CHARS : Math.min(r.content.length, idx + query.length + 140);
+        snippet = (start > 0 ? '…' : '') + r.content.slice(start, end) + (end < r.content.length ? '…' : '');
+      } else {
+        snippet = r.content.length > SNIPPET_CHARS ? `${r.content.slice(0, SNIPPET_CHARS)}…` : r.content;
+      }
+      const simStr = h.similarity === undefined ? '' : ` | Similarity: ${h.similarity.toFixed(2)}`;
+      return `${i + 1}. [${r.type}${formatSourceNote(r.source)}]${flagStr}${conf} ${snippet}${formatCitationSuffix(r.citation)}\n   ID: ${r.id}${simStr} | Created: ${r.createdAt}`;
     });
 
-    const truncatedCount = results.filter((r) => r.content.length > SNIPPET_CHARS).length;
-    const expandHint =
-      truncatedCount > 0
-        ? `\n\n${truncatedCount} entry${truncatedCount === 1 ? '' : 'ies'} truncated. Use vault_get(entry_id="…") for the full content.`
-        : '';
-
     const bridgeSection = bridge.length > 0 ? `\n\n${formatUnfiledBridgeForSearch(bridge)}` : '';
-    recordVaultUse(results.map((r) => r.id));
+    recordVaultUse(hits.map((h) => h.entry.id));
 
-    return `Found ${results.length} vault memor${results.length === 1 ? 'y' : 'ies'}:\n\n${lines.join('\n\n')}${expandHint}${bridgeSection}${windowNotice}`;
+    return `Found ${hits.length} vault entr${hits.length === 1 ? 'y' : 'ies'} for "${query}" (exact letters first, then by meaning):\n\n${lines.join('\n\n')}${bridgeSection}\n\nUse vault_get(entry_id="…") for the full content, vault_update to correct, vault_forget to mark obsolete.${windowNotice}`;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     logger.error('vault_search failed', { error: msg }, agentId);

@@ -18,7 +18,7 @@ describe('an unused memory still fades', () => {
     nightsPass(65);
     expect(entry('unused-1').confidence).toBeCloseTo(0.8);
     for (let week = 0; week < 20; week++) {
-      await call(MAIN, 'vault_search', { query: 'garden hose', mode: 'exact' });
+      await call(MAIN, 'vault_search', { query: 'garden hose' });
       nightsPass(7);
     }
     expect(entry('unused-1').is_obsolete).toBe(1);

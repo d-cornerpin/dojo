@@ -1,8 +1,8 @@
 // ⚠ THE TOOL DOOR, END TO END — `vault_search` as the model actually calls it.
 //
 // The lane's other clause file proves the four reads are bounded and pooled at the STORE. This one
-// proves the thing a user would notice: that `executeVaultSearch` — the handler behind the
-// `vault_search` tool — hands the model ROWS, and that in `mode: 'exact'` it does so through the
+// proves the thing a user would notice: that `executeVaultSearch`, the handler behind the
+// `vault_search` tool, hands the model ROWS, and that its exact-letter walk goes through the
 // reader pool rather than on the thread that serves HTTP.
 //
 // ⚠ AND IT RECORDS WHAT THE PRE-FIX DOOR RETURNED, because the orchestrator asked whether this lane
@@ -73,8 +73,8 @@ vi.mock('../../db/connection.js', () => ({
     return recordingDb(db);
   },
 }));
-// The tool layer embeds on the semantic path; exact mode never touches it, and the one clause below
-// that drives semantic mode wants a deterministic vector rather than a network call.
+// Every search embeds its query on the meaning leg; a deterministic vector keeps the clauses off
+// the network.
 vi.mock('../../memory/embeddings.js', () => ({
   generateEmbedding: async () => new Float32Array([1, 0, 0, 0, 0, 0, 0, 0]),
   queueEmbedding: () => { /* not exercised */ },
@@ -103,7 +103,7 @@ beforeAll(() => {
     source TEXT DEFAULT 'extraction', embedding BLOB, namespace TEXT, citation TEXT,
     created_at TEXT DEFAULT (datetime('now')), updated_at TEXT DEFAULT (datetime('now'))
   )`);
-  // The unfiled-archive bridge reads this on both modes; empty is the ordinary case.
+  // The unfiled-archive bridge reads this on every search; empty is the ordinary case.
   d.exec(`CREATE TABLE vault_conversations (
     id TEXT PRIMARY KEY, agent_id TEXT NOT NULL, agent_name TEXT, messages TEXT NOT NULL,
     message_count INTEGER NOT NULL, token_count INTEGER NOT NULL, earliest_at TEXT NOT NULL,
@@ -111,16 +111,19 @@ beforeAll(() => {
     attempts INTEGER DEFAULT 0, poisoned INTEGER DEFAULT 0,
     created_at TEXT DEFAULT (datetime('now'))
   )`);
-  const emb = Buffer.from(new Float32Array([1, 0, 0, 0, 0, 0, 0, 0]).buffer);
+  // Against the mocked query vector: the hits read close (meaning hits), the filler reads far
+  // (below the similarity floor), so both legs of a merged search return exactly the hits.
+  const near = Buffer.from(new Float32Array([0.9, 0.1, 0, 0, 0, 0, 0, 0]).buffer);
+  const far = Buffer.from(new Float32Array([0, 1, 0, 0, 0, 0, 0, 0]).buffer);
   const ins = d.prepare(`INSERT INTO vault_entries (id, agent_id, type, content, embedding)
     VALUES (?, ?, 'fact', ?, ?)`);
   d.transaction(() => {
     // Three entries the search must find, and filler it must not.
     for (let i = 0; i < 3; i += 1) {
-      ins.run(`hit-${i}`, AGENT, `the ${NEEDLE} runs hourly from the fictional north quay (${i})`, emb);
+      ins.run(`hit-${i}`, AGENT, `the ${NEEDLE} runs hourly from the fictional north quay (${i})`, near);
     }
     for (let i = 0; i < 40; i += 1) {
-      ins.run(`miss-${i}`, AGENT, `an unrelated fictional note about made-up paperwork ${i}`, emb);
+      ins.run(`miss-${i}`, AGENT, `an unrelated fictional note about made-up paperwork ${i}`, far);
     }
   })();
   d.close();
@@ -140,8 +143,8 @@ beforeEach(() => {
 });
 
 describe('⚠ THE DOOR RETURNS ROWS — the regression guard, true before and after the fix', () => {
-  it('exact mode renders the matching entries, not a Promise and not an empty object', async () => {
-    const out = await executeVaultSearch(AGENT, { query: NEEDLE, mode: 'exact', limit: 5 });
+  it('a search for the needle renders the matching entries, not a Promise and not an empty object', async () => {
+    const out = await executeVaultSearch(AGENT, { query: NEEDLE, limit: 5 });
 
     // ⚠ THE THREE SHAPES A BROKEN AWAIT PRODUCES, each refused by name, because "it contains the
     // needle" would also be true of the not-found message (which quotes the query back) and
@@ -149,41 +152,39 @@ describe('⚠ THE DOOR RETURNS ROWS — the regression guard, true before and af
     expect(typeof out).toBe('string');
     expect(out, 'the handler rendered a Promise instead of its rows').not.toContain('[object Promise]');
     expect(out, 'the handler rendered a Promise instead of its rows').not.toContain('{}');
-    expect(out, 'exact mode reported a miss on a query that matches three entries')
-      .not.toContain('No vault entries contain');
+    expect(out, 'the search reported a miss on a query that matches three entries')
+      .not.toContain('No vault entry matched');
 
-    // The rows themselves, by id and by count — the answer the model is handed.
-    expect(out).toContain('Found 3 vault entries');
+    // The rows themselves, by id: the answer the model is handed.
     for (const id of ['hit-0', 'hit-1', 'hit-2']) expect(out).toContain(id);
     expect(out, 'the filler leaked into an exact-substring answer').not.toContain('miss-');
   }, 60_000);
 
   it('a query that matches nothing still renders the miss SENTENCE, not a thrown handler', async () => {
-    const out = await executeVaultSearch(AGENT, { query: 'no-such-fictional-string', mode: 'exact' });
-    expect(out).toContain('No vault entries contain');
+    // A type the fixture never files, so neither leg can return a row.
+    const out = await executeVaultSearch(AGENT, { query: 'no-such-fictional-string', type: 'note' });
+    expect(out).toContain('No vault entry matched');
   }, 60_000);
 
-  it('semantic mode is unchanged by this fix and still renders rows', async () => {
-    // The other three reads were already async and already awaited at this call site, so this is a
-    // control arm: if the fix had broken the shared door, this is where it would show.
-    const out = await executeVaultSearch(AGENT, { query: NEEDLE, mode: 'semantic', limit: 5 });
+  it('the same door on the same fixture still renders rows', async () => {
+    // Control arm: if the merged search had broken the shared door, this is where it would show.
+    const out = await executeVaultSearch(AGENT, { query: NEEDLE, limit: 5 });
     expect(typeof out).toBe('string');
     expect(out).not.toContain('[object Promise]');
-    // The handler's own words, read off the handler rather than guessed: exact mode says "vault
-    // entries", semantic mode says "vault memories". My first cut asserted the former for both and
-    // reded on the difference, which is the useful kind of wrong — the clause now pins the real
-    // string, so a reworded tool result has to come through here.
-    expect(out).toMatch(/Found \d+ vault memories|No vault entries found/);
+    // The handler's own words, read off the handler rather than guessed: one merged search says
+    // "vault entries" on a hit and "No vault entry matched" on a miss, so a reworded tool result
+    // has to come through here.
+    expect(out).toMatch(/Found \d+ vault entr|No vault entry matched/);
   }, 60_000);
 });
 
 describe('⚠ THE DOOR\'S READS LEAVE THE SERVING THREAD — the change itself, COUNTED', () => {
-  it('exact mode runs no LIKE walk on the serving connection', async () => {
+  it('the search runs no LIKE walk on the serving connection', async () => {
     expect(readerPoolAvailable(), 'worker threads are unavailable in this environment').toBe(true);
     await warmReaderPool();
     onThreadReads = [];
 
-    const out = await executeVaultSearch(AGENT, { query: NEEDLE, mode: 'exact', limit: 5 });
+    const out = await executeVaultSearch(AGENT, { query: NEEDLE, limit: 5 });
     expect(out).toContain('Found 3 vault entries');
 
     // ⚠ ZERO, NOT "FEWER". This is the clause that FAILED before the fix and passes after it: the
@@ -192,16 +193,17 @@ describe('⚠ THE DOOR\'S READS LEAVE THE SERVING THREAD — the change itself, 
     const walked = onThreadReads.filter((q) => /content LIKE|COUNT\(\*\) AS n, COALESCE/.test(q));
     expect(walked, 'the exact search walked the vault on the serving connection').toEqual([]);
 
-    // What legitimately stays here is the window's two O(log n) seeks against the integer primary
-    // key, and the archive bridge's own read — which is bounded by construction and is not this
-    // lane's to move.
-    expect(onThreadReads.filter((q) => q.includes('MAX(rowid)'))).toHaveLength(1);
-    expect(onThreadReads.filter((q) => q.includes('MIN(rowid)'))).toHaveLength(1);
+    // What legitimately stays here are the window's O(log n) seeks against the integer primary key
+    // (one span for the letter leg's global walk, one per recall-scope id for the meaning leg's
+    // scoped walk), and the archive bridge's own read, bounded by construction and not this lane's
+    // to move.
+    expect(onThreadReads.filter((q) => q.includes('MAX(rowid)'))).toHaveLength(3);
+    expect(onThreadReads.filter((q) => q.includes('MIN(rowid)'))).toHaveLength(3);
   }, 60_000);
 });
 
 describe('⚠ FIX ROUND 1, I2 — A TRUNCATED WINDOW IS TOLD TO THE AGENT, NOT ONLY TO THE LOG', () => {
-  it('semantic mode appends the window notice when the cap actually cut something', async () => {
+  it('the search appends the window notice when the cap actually cut something', async () => {
     // ⚠ WHY THE LOG IS NOT ENOUGH. A recency cap on a VAULT can cost an old permanent fact, and an
     // agent handed a short answer has no other way to know the search did not look all the way
     // back — the difference between "I have no record of that" and "I did not read that far".
@@ -239,13 +241,13 @@ describe('⚠ FIX ROUND 1, I2 — A TRUNCATED WINDOW IS TOLD TO THE AGENT, NOT O
     pathOverride = p;
     resetReaderPoolForTest();
     try {
-      const out = await executeVaultSearch(AGENT, { query: NEEDLE, mode: 'semantic', limit: 5 });
+      const out = await executeVaultSearch(AGENT, { query: NEEDLE, limit: 5 });
       // The newest entry is inside the window; the one at rowid 1 is below it.
       expect(out).toContain('recent');
       expect(out, 'the window notice is missing — the agent cannot tell a miss from a short look')
         .toContain('searched the newest 100,000 vault entries only');
       expect(out).toMatch(/nothing older than entry #\d+ was scored/);
-      expect(out, 'the notice must point at the way to search further back').toContain('mode: "exact"');
+      expect(out, 'the notice must say how to reach further back').toContain('Narrow the query');
     } finally {
       await terminateReaderPool();
       db?.close();
@@ -259,7 +261,7 @@ describe('⚠ FIX ROUND 1, I2 — A TRUNCATED WINDOW IS TOLD TO THE AGENT, NOT O
   it('and says NOTHING on an ordinary vault — the noise half of the same claim', async () => {
     // The grown fixture starts at rowid 1 and is far smaller than the cap, so nothing was cut and
     // nothing should be said. This is the direction I1 was about.
-    const out = await executeVaultSearch(AGENT, { query: NEEDLE, mode: 'semantic', limit: 5 });
+    const out = await executeVaultSearch(AGENT, { query: NEEDLE, limit: 5 });
     expect(out).not.toContain('searched the newest');
     expect(out).not.toContain('was scored');
   }, 60_000);
