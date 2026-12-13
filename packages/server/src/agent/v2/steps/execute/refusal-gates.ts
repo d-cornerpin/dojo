@@ -95,7 +95,7 @@ const reminderLane: SendHold = (tc, { turnCtx }) => {
     || isOwnerIMessageRecipient(recip) || (asker !== null && recipientIdsMatch(recip, asker.senderId))) return null;
   return { key: `${tc.name}|${recip}`, why: `This turn is delivering a reminder for ${who}, and "${recip}" is not ${who}. `
     + `Reminders are delivered to whoever asked: write it as your reply (the engine delivers it to ${who} by ${replyChannelWords(addr)}), `
-    + `or send to ${who}'s own address. Repeat it only if ${who} explicitly asked for this reminder to be delivered to "${recip}".` };
+    + `or send to ${who}'s own address. It should go to "${recip}" only if ${who} explicitly asked for this reminder to be delivered there.` };
 };
 
 /** Loop protection, never a block: the exact send the owner's Stop cut is warned once, with what became of it, before it is sent again. */

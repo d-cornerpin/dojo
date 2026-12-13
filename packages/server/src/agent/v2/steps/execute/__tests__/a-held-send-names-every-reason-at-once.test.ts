@@ -45,10 +45,12 @@ beforeEach(() => {
 describe('a held send names every reason at once', () => {
   it('a repeat of a sent text to someone who did not ask, on a reminder turn: one refusal naming both; the identical call goes', () => {
     const seen = new Set<string>();
-    expect(textOnTurnTwo(OTHER, seen)).toBe(`[Engine: nothing ran] Not sent. Turn 1 already sent this same message to ${OTHER} for this request. `
+    const refusal = textOnTurnTwo(OTHER, seen);
+    expect(refusal?.match(/repeat/gi)).toHaveLength(1);
+    expect(refusal).toBe(`[Engine: nothing ran] Not sent. Turn 1 already sent this same message to ${OTHER} for this request. `
       + `This turn is delivering a reminder for the owner, and "${OTHER}" is not the owner. Reminders are delivered to whoever asked: `
       + `write it as your reply (the engine delivers it to the owner by the dashboard chat), or send to the owner's own address. `
-      + `Repeat it only if the owner explicitly asked for this reminder to be delivered to "${OTHER}". `
+      + `It should go to "${OTHER}" only if the owner explicitly asked for this reminder to be delivered there. `
       + 'If it should go as it is, repeat the exact same call now and it will go.');
     expect(textOnTurnTwo(OTHER, seen)).toBeNull();
   });
