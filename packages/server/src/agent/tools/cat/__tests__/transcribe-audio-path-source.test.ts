@@ -62,6 +62,7 @@ vi.mock('../../../effects/fs.js', () => ({
 
 import { mediaHandlers } from '../media.js';
 import { auditLog } from '../../util.js';
+import { toolDefinitionsByName } from '../../definitions.js';
 import { resolveAttachmentPath, transcribeAudio } from '../../../../services/transcription.js';
 
 const auditSpy = vi.mocked(auditLog);
@@ -149,6 +150,11 @@ describe('transcribe_audio path source', () => {
     const out = await callTranscribe({ path: '/etc/hosts' });
     expect(out.isError).toBe(true);
     expect(out.content).toContain('must be inside ~/.dojo/uploads/');
+  });
+
+  it('the tool description tells the main agent it may name any file on the Mac', () => {
+    const description = toolDefinitionsByName().get('transcribe_audio')!.description;
+    expect(description).toMatch(/main agent may name any/);
   });
 
   it('audits an attachment source unchanged', async () => {

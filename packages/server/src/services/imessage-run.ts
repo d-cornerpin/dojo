@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { homeDir } from '../home.js';
 import { runBoundToTheStop } from '../agent/stop-bound-run.js';
 
-export { wasCutByTheStop, wasNeverStarted, type CutByTheStop } from '../agent/stop-bound-run.js';
+export { wasCutByTheStop, wasNeverStarted, timedOut, type CutByTheStop } from '../agent/stop-bound-run.js';
 
 export function runMessagesProgram(program: string, argv: readonly string[], opts: { timeout: number; agentId?: string }): Promise<string> {
   return runBoundToTheStop(program, argv, opts);

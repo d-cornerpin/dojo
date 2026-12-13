@@ -14,6 +14,7 @@ import { viewCanvas } from '../../canvas-view.js';
 import { isEmbeddable, captureSiteScreenshot, guardPageAddress } from '../../site-snapshot.js';
 import { queueScreenChip } from '../../pending-attachments.js';
 import { resolvePath, sharePathGuard } from '../../path-guards.js';
+import { statOf } from '../../path-resolve.js';
 import { auditLog, permissionDeniedMessage, registerSharedFile, toDashboardPath, queueCanvasDocAttachment } from '../util.js';
 import { isScreenShareEnabled } from '../../../screen-share/manager.js';
 import type { ToolHandlerMap } from '../handler.js';
@@ -39,6 +40,7 @@ export const canvasHandlers: ToolHandlerMap = {
         return { content, isError, errorCode: 'PERMISSION_DENIED' };
       }
       canvasPath = resolvePath(rawPath);
+      if (statOf(canvasPath)?.isDirectory()) return { content: `Error: canvas_render shows one file, and ${canvasPath} is a folder. Pass a file inside it as \`path\`.`, isError: true };
       const registered = registerSharedFile(agentId, canvasPath);
       if (!registered) {
         content = `Error: canvas_render could not read the file at ${canvasPath}. Make sure it exists (write it with file_write first).`;

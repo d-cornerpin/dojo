@@ -29,6 +29,7 @@ import { stopWaiterCount } from '../../agent/stop-waiters.js';
 import { stoppedAgents } from '../../agent/shared-state.js';
 import { runMessagesProgram } from '../imessage-run.js';
 import { sendIMessage } from '../imessage-bridge.js';
+import { imsgRebuilt } from '../imessage-health.js';
 
 const AGENT = 'agent-e19b-r1';
 const OWNER = '+12025550198';
@@ -42,8 +43,10 @@ beforeAll(() => {
   runMigrations();
   getDb().prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('imessage_approved_senders', ?)")
     .run(JSON.stringify([{ address: OWNER, name: 'Owner', is_primary: true, sharing_level: 'full' }]));
-  // The stand-in: a text containing "slow" takes half a second.
-  plantImsg('case "$*" in *slow*) sleep 0.5;; esac\necho "$5" >> "$E19B_LOG"');
+  // The stand-in: a text containing "slow" takes half a second, "hang" never ends, "crash" dies at start.
+  plantImsg('case "$*" in *slow*) sleep 0.5;; *hang*) echo $$ >> "$E19B_PIDS"; while :; do sleep 1; done;; *crash*) echo imsg >> "$E19B_LOG"; exit 133;; esac\necho "$5" >> "$E19B_LOG"');
+  fs.mkdirSync(path.join(SCRATCH, 'bin'));
+  fs.writeFileSync(path.join(SCRATCH, 'bin', 'osascript'), '#!/bin/sh\necho applescript >> "$E19B_LOG"\n', { mode: 0o755 });
   fs.writeFileSync(path.join(SCRATCH, 'deaf'), '#!/bin/sh\ntrap "" TERM\necho $$ >> "$E19B_PIDS"\nwhile :; do sleep 1; done\n', { mode: 0o755 });
   process.env.E19B_LOG = LOG;
   process.env.E19B_PIDS = PIDS;
@@ -101,5 +104,32 @@ describe('E19b fix round 1 — an iMessage send ends, keeps its place, and says 
     expect(lastRow()?.outcome).toBe('failed');
     expect(lastRow()?.detail ?? '').toMatch(/not sent/);
     expect(lastRow()?.detail ?? '').not.toMatch(/may already have gone out/);
+  });
+
+  it('a text whose imsg send timed out is not sent again by AppleScript', async () => {
+    vi.stubEnv('PATH', `${path.join(SCRATCH, 'bin')}:${process.env.PATH}`);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const sent = sendIMessage(OWNER, 'hang here');
+      for (let i = 0; i < 1_000 && !fs.existsSync(PIDS); i++) await new Promise<void>((r) => realSetTimeout(r, 10));
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(await sent).toBe(false);
+      expect(fs.existsSync(LOG), 'AppleScript never ran').toBe(false);
+    } finally {
+      vi.clearAllTimers();
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('a text whose imsg crashed at start is sent once by AppleScript', async () => {
+    imsgRebuilt();   // the timeout case above marked imsg as not in control
+    vi.stubEnv('PATH', `${path.join(SCRATCH, 'bin')}:${process.env.PATH}`);
+    try {
+      expect(await sendIMessage(OWNER, 'crash here')).toBe(true);
+      expect(fs.readFileSync(LOG, 'utf8').trim().split('\n')).toEqual(['imsg', 'applescript']);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

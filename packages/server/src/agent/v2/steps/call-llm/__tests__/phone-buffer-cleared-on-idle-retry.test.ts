@@ -288,6 +288,15 @@ describe('T65b — the phone buffer is cleared on the idle retry', () => {
     expect(requests.openai, 'no second request: the spoken part cannot be recalled').toBe(1);
   });
 
+  it('a stalled answer is NOT re-dialled from the first word when the caller has already heard part of it', async () => {
+    script.openai = ['half-then-stall', 'complete'];
+    seedOpenAI(6_000, 300);
+    const i = inputs();
+    (i.turnCtx as unknown as { phoneStreamFlushedAny: boolean }).phoneStreamFlushedAny = true;   // a sentence was already spoken
+    await expect(callWithRetryAndFallback({ modelId: 'm-local' } as unknown as AgentTurnState, 'm-local', i)).rejects.toThrow();
+    expect(requests.openai, 'no second request: the spoken part cannot be recalled').toBe(1);
+  });
+
   it('an echoed time stamp at the start of the reply is never queued to be spoken', async () => {
     script.openai = ['echoes-a-stamp'];
     seedOpenAI(6_000, 5_000);

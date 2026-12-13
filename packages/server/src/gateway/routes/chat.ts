@@ -31,7 +31,7 @@ function buildContentWithAttachments(text: string, attachments: Array<{ fileId: 
       parts.push(`\n[Office file attached: ${att.filename} (${att.size} bytes), fileId: ${att.fileId}]\nPath: ${att.path}\nConvert to PDF or text for better analysis.`);
     } else if (att.category === 'audio') {
       // No provider takes audio in chat completions, so surface the fileId for transcribe_audio.
-      parts.push(`\n[Audio attached: ${att.filename} (${att.size} bytes), fileId: ${att.fileId}]\nPath: ${att.path}\nTo hear what the user said, call transcribe_audio with attachment_id="${att.fileId}". Do NOT pass `+'`path`'+` to transcribe_audio; that tool only accepts attachment_id or an https URL. The Path above is for forwarding the file (e.g. imessage_send).`);
+      parts.push(`\n[Audio attached: ${att.filename} (${att.size} bytes), fileId: ${att.fileId}]\nPath: ${att.path}\nTo hear what the user said, call transcribe_audio with attachment_id="${att.fileId}". The Path above is for forwarding the file (e.g. imessage_send).`);
     } else if (att.category === 'video') {
       // Same as audio: surface the fileId so the soundtrack can be transcribed; the path lets it forward the file.
       parts.push(`\n[Video attached: ${att.filename} (${att.size} bytes), fileId: ${att.fileId}]\nPath: ${att.path}\nTo transcribe the audio track, call transcribe_audio with attachment_id="${att.fileId}". To forward the file (e.g. imessage_send), use the Path above. If you have image_create, it can take this file in inputs (the Path above) for a picture or poster from it when its image model takes videos: just call it; if the model cannot, the call says so at once and for free.`);

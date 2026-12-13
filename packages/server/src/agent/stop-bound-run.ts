@@ -21,6 +21,7 @@ export function wasCutByTheStop(err: unknown): err is CutByTheStop {
 export function wasNeverStarted(err: unknown): boolean {
   return err instanceof Error && (err as { neverStarted?: boolean }).neverStarted === true;
 }
+export const timedOut = (err: unknown): boolean => err instanceof Error && (err as { timedOut?: boolean }).timedOut === true;
 
 export interface BoundRunOptions {
   readonly timeout: number;
@@ -56,7 +57,8 @@ export function runBoundToTheStop(program: string, argv: readonly string[], opts
       signalProcessTree(child, 'SIGTERM');
       armKill();
     };
-    const bound = setTimeout(() => end(`timed out after ${opts.timeout} ms`), opts.timeout);
+    const timeoutWhy = `timed out after ${opts.timeout} ms`;
+    const bound = setTimeout(() => end(timeoutWhy), opts.timeout);
     const done = (): void => { closed = true; clearTimeout(bound); if (kill) clearTimeout(kill); stop?.dispose(); };
     child.stdout?.setEncoding('utf-8').on('data', (d: string) => { stdout += d; if (stdout.length > maxBuffer) end('stdout maxBuffer exceeded'); });
     child.stderr?.setEncoding('utf-8').on('data', (d: string) => { stderr += d; if (stderr.length > maxBuffer) end('stderr maxBuffer exceeded'); });
@@ -66,7 +68,7 @@ export function runBoundToTheStop(program: string, argv: readonly string[], opts
       // An exit 0 succeeded, even if the Stop landed at that instant: the caller then says it happened.
       if (code === 0 && fault === null) { resolve(stdout); return; }
       const why = cut ? 'ended by the owner\'s Stop' : fault ?? (signal ? `ended by ${signal}` : `exited with code ${code}`);
-      reject(Object.assign(new Error(`${program} failed (${why})${stderr ? `\n${stderr}` : ''}`), { stderr, status: code, ...(cut ? { cutByTheStop: true as const } : {}) }));
+      reject(Object.assign(new Error(`${program} failed (${why})${stderr ? `\n${stderr}` : ''}`), { stderr, status: code, ...(cut ? { cutByTheStop: true as const } : fault === timeoutWhy ? { timedOut: true } : {}) }));
     });
     if (child.stdin) {
       child.stdin.on('error', () => undefined);   // a child cut by the Stop closes its stdin: EPIPE is that, not a fault

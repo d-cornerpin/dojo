@@ -34,6 +34,14 @@ describe("the main agent's shell shows a hidden file blanked", () => {
     for (const line of BODY) expect(out).not.toContain(line);
   });
 
+  it('a key read through a symbolic link shows no line of the key', async () => {
+    fs.symlinkSync(path.join(ssh, 'id_ed25519'), path.join(home, 'k'));
+    fs.symlinkSync(path.join(ssh, 'work.ppk'), path.join(home, 'p'));
+    const out = await shell(`cat "${home}/k"`);
+    for (const line of BODY) expect(out).not.toContain(line);
+    expect(await shell(`cat "${home}/p"`)).not.toContain('UUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUU');
+  });
+
   it('a key in another format, and a .netrc in either form, show no secret', async () => {
     expect(await shell(`cat "${ssh}/id_rsa"`)).not.toContain(RSA_BODY);
     expect(await shell(`cat "${home}/.netrc"`)).not.toContain('vvvvvvvvvvvvvvvv');

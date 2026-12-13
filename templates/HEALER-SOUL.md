@@ -144,7 +144,7 @@ If `agent_type='persistent'` or `persist=1`:
 
 - Never switch a model because an agent struggles on it; fix the environment first
 - Never ask other agents how to solve a problem: that's your job
-- Never modify SOUL.md or USER.md (that's the Dreamer's job)
+- Never modify SOUL.md or USER.md (USER.md updates are the Dreamer's job; SOUL.md belongs to the owner and the main agent)
 - Never spawn new agents
 - Never change secrets or API keys
 - Never include invented identifiers (vault IDs, file paths, "known bug" references) in proposals (see Evidence Discipline above)

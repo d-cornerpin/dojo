@@ -4,7 +4,7 @@
 import path from 'node:path';
 import { foldPath } from '../fs-case.js';
 import { homeDir } from '../../home.js';
-import { resolveHomePath, statOf } from '../path-resolve.js';
+import { resolveHomePath, resolveRealPathHardened, statOf } from '../path-resolve.js';
 import { lexShellLine, shellUnquoted } from './shell-words.js';
 
 /** The doors a rule can shut. One row may shut several. */
@@ -266,9 +266,12 @@ function pathsNamed(line: string, cwd?: string): Array<{ piece: string; abs: str
   });
 }
 
-/** The files a command line names that are hidden even from the main agent, so their contents are blanked in what it prints. */
+/** The hidden files a command line names, directly or through a link, so their real contents are blanked in what it prints. */
 export const secretFilesNamed = (line: string, cwd?: string): string[] =>
-  pathsNamed(line, cwd).filter(({ abs }) => denyRuleFor(abs, 'sensitive', 'main', true)).map(({ abs }) => abs);
+  pathsNamed(line, cwd).flatMap(({ abs }) => {
+    const real = resolveRealPathHardened(abs).path;
+    return [abs, real].some((p) => denyRuleFor(p, 'sensitive', 'main', true)) ? [real] : [];
+  });
 
 /** Why a shell line is refused for naming a hidden file, or null. The main agent: only a word that is the Dojo's
  *  keys file by `~`, `$HOME` or an absolute path. Any other agent: the keys file anywhere in the line, or a word

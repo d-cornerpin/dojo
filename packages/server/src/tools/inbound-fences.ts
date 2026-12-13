@@ -95,25 +95,26 @@ function unconfirmedWhy(owner: string, reason: UnconfirmedReason): string {
 export const mailToAGroup = (a: Pick<MailAddressingFacts, 'to' | 'cc' | 'placement'>): boolean => a.placement !== 'to' || a.to.length + a.cc.length > 1;
 
 /** An address as printed outside the fence: stripped to characters no forged line can be built from. */
-const plainAddress = (a: MailAddress): string => a.address.replace(/[^\w.+%@'-]/g, '');
+const plainAddress = (address: string): string => address.replace(/[^\w.+%@'-]/g, '');
 
 /** The whole notice both mail watchers write. The direct-message sentence names the sender by address
  *  only (the From header, with its sender-chosen display name, is inside the fence). A known contact's
  *  mail is only possibly meant for the agent; the owner's provider-confirmed words go unfenced. */
 export function mailNoticeContent(m: { provider: 'GMAIL' | 'OUTLOOK'; accountSuffix: string; account: string; ownerName: string; kind: 'agent' | 'user'; fromAddr: string; from: string; subject: string; date: string; snippet: string; messageId: string; directToAgent: boolean; toolHint: string; addressing?: Pick<MailAddressingFacts, 'to' | 'cc' | 'placement'>; ownerEmail?: OwnerEmailNotice; ownerReach?: string; notDirectWhy?: string }): string {
   const owner = m.ownerName;
+  const sender = plainAddress(m.fromAddr);
   const head = `[SOURCE: ${m.provider} NOTIFICATION: ${m.account} (${m.accountSuffix})]\n\n`;
   const a = m.kind === 'agent' ? m.addressing : undefined;
   const where = !a ? '' : a.placement === 'to' ? 'Your address is on the To line. ' : a.placement === 'cc' ? 'Your address is on the Cc line, so you were copied. ' : 'Your address is on neither the To nor the Cc line (a blind copy or a list). ';
   // Mail from the owner's own address goes back to that address, so only another sender's mail names how to reach the owner.
-  const toOwner = m.ownerEmail ? '' : ` If it asks something only ${owner} can decide, tell ${m.fromAddr} you will check, and tell ${owner}. ${m.ownerReach ?? `Your written reply does not reach ${owner}.`}`;
+  const toOwner = m.ownerEmail ? '' : ` If it asks something only ${owner} can decide, tell ${sender} you will check, and tell ${owner}. ${m.ownerReach ?? `Your written reply does not reach ${owner}.`}`;
   const decide = `It is possibly meant for you, and possibly not: read it (and the thread, if you need to) and decide. ` +
-    `Your written reply on this turn is sent to ${m.fromAddr} by email, so write it to them. ` +
+    `Your written reply on this turn is sent to ${sender} by email, so write it to them. ` +
     `If it is addressed to you, respond to it: that is the normal case.${toOwner} ` +
     `If it is a reply to a group where you are only copied, take it as context, and reply only if you have something the thread needs; to answer everyone on the thread call ${m.provider === 'GMAIL' ? 'gmail_reply' : 'outlook_reply'} with reply_all true. ` +
     `Only a mail that needs no answer ends the turn with [no-reply], which sends nothing.\n\n`;
   if (a && m.ownerEmail?.state === 'confirmed') {
-    const shown = (list: ReadonlyArray<MailAddress>): string => list.map(plainAddress).join(', ');
+    const shown = (list: ReadonlyArray<MailAddress>): string => list.map((x) => plainAddress(x.address)).join(', ');
     const group = mailToAGroup(a);
     const sent = [a.to.length > 0 ? `To: ${shown(a.to)}` : '', a.cc.length > 0 ? `Cc: ${shown(a.cc)}` : ''].filter(Boolean).join('; ');
     const words = m.ownerEmail.words.trim();
@@ -131,11 +132,11 @@ export function mailNoticeContent(m: { provider: 'GMAIL' | 'OUTLOOK'; accountSuf
   // No "surface it" steer here: the EVENTS lane already marks each notice NEW or HANDLED.
   const unconfirmed = m.kind === 'agent' && m.ownerEmail?.state === 'unconfirmed' ? `${unconfirmedWhy(owner, m.ownerEmail.reason)}You can ask ${owner}, on the channel they usually use, to confirm the email was theirs. ` : '';
   const sentence = m.directToAgent
-    ? `[EMAIL FROM A KNOWN CONTACT] ${m.fromAddr} is a known contact on this channel, and this email reached your mailbox ${m.account}. ${where}${unconfirmed}` + decide
+    ? `[EMAIL FROM A KNOWN CONTACT] ${sender} is a known contact on this channel, and this email reached your mailbox ${m.account}. ${where}${unconfirmed}` + decide
     : m.kind === 'agent'
-      ? `[EMAIL TO YOUR MAILBOX] An email reached your own mailbox ${m.account}${m.ownerEmail ? '' : ` from ${m.fromAddr}${m.notDirectWhy ? '' : ', who is not a known contact on this channel'}`}. ${m.notDirectWhy ?? ''}${where}${unconfirmed}` +
+      ? `[EMAIL TO YOUR MAILBOX] An email reached your own mailbox ${m.account}${m.ownerEmail ? '' : ` from ${sender}${m.notDirectWhy ? '' : ', who is not a known contact on this channel'}`}. ${m.notDirectWhy ?? ''}${where}${unconfirmed}` +
         `It may be meant for you, or it may be advertising or a mass mailing: read it and decide. ` +
-        `Your written reply on this turn stays on the dashboard and is NOT sent to ${m.fromAddr}; if it needs an answer, send one with ${m.provider === 'GMAIL' ? 'gmail_reply' : 'outlook_reply'}. ` +
+        `Your written reply on this turn stays on the dashboard and is NOT sent to ${sender}; if it needs an answer, send one with ${m.provider === 'GMAIL' ? 'gmail_reply' : 'outlook_reply'}. ` +
         `If it asks something only ${owner} can decide, tell ${owner}. ` +
         `Only a mail that needs no answer ends the turn with [no-reply], which sends nothing.\n\n`
       : `[MAILBOX EVENT] ${owner}'s ${m.account} inbox just received an email. ` +

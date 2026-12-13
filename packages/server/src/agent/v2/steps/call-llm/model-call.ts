@@ -194,14 +194,13 @@ export async function callWithRetryAndFallback(
       }
       if (loopCut) err = loopCutAnswer();   // a cut stream leaves its own error behind, whatever the abort surfaced
 
-      // Fixed model: the stream-idle abort, a cut answer nothing spoke, and a provider server error or
+      // Fixed model: a stalled or cut answer nothing spoke, and a provider server error or
       // overload that arrived before any text. A declared first-chunk timeout deliberately does not
       // match: a cold re-dial would rerun the whole prompt and hit the same bound.
       if (!isAutoRouted) {
         const code = err instanceof AgentError ? err.code : undefined;
         const cls = err instanceof AgentError ? err.provider?.class : undefined;
-        const sameModelAgain = code === STREAM_IDLE_TIMEOUT_CODE
-          || ((code === STREAM_NO_FINISH_CODE || code === MODEL_TEXT_LOOP_CODE) && !turnCtx.phoneStreamFlushedAny)
+        const sameModelAgain = ((code === STREAM_IDLE_TIMEOUT_CODE || code === STREAM_NO_FINISH_CODE || code === MODEL_TEXT_LOOP_CODE) && !turnCtx.phoneStreamFlushedAny)
           || ((cls === 'server' || cls === 'overloaded') && streamed.length === 0);
         if (attempt < maxAttempts - 1 && sameModelAgain) {
           logger.warn('v2: no answer yet; retrying the same model once on a fresh connection', {

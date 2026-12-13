@@ -396,7 +396,8 @@ export function updateEntry(id: string, updates: {
   if (updates.content !== undefined) updates = { ...updates, content: capEntryContent(updates.content) };
 
   if (updates.content !== undefined) {
-    sets.push('content = ?');
+    // New words drop the old words' vector; a failed re-embed leaves the row for the embedding refresh.
+    sets.push('content = ?', 'embedding = NULL', 'embedding_model = NULL');
     params.push(updates.content);
   }
   if (updates.tags !== undefined) {

@@ -26,7 +26,7 @@ import { sanitizeForIMessage } from './imessage-sanitize.js';
 import { recordAtDoor, withOutboundAsync, withOutboundAsyncIfAbsent, PLATFORM_SENDER, recordedId } from '../agent/v2/outbound.js';
 import { BUSY_ACK_TEXT, holdingLine, jobFor } from '../agent/v2/holding-line.js';
 import { toldWords } from '../healer/owner-notices.js';
-import { runMessagesProgram, wasCutByTheStop, wasNeverStarted, getImsgPath, IMSG_CANDIDATE_PATHS } from './imessage-run.js';
+import { runMessagesProgram, wasCutByTheStop, wasNeverStarted, timedOut, getImsgPath, IMSG_CANDIDATE_PATHS } from './imessage-run.js';
 import { CHAT_DB_PATH, imsgMayControl, messagesReadNow, noteImsgSend, noteMessagesRead } from './imessage-health.js';
 import { isHeic } from '../agent/image-prep.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -1288,6 +1288,8 @@ async function sendIMessageInner(recipient: string, rawText: string, opts: SendO
         // A Stop is not a broken imsg: nothing is retried another way.
         if (byTheStop(imsgErr)) throw imsgErr;
         noteImsgSend(imsgErr);
+        // A timed-out imsg may already have handed the text to Messages: a second send could deliver it twice.
+        if (timedOut(imsgErr)) throw imsgErr;
         // imsg is present but FAILED (e.g. a raw binary crashes with SIGTRAP when its PhoneNumberKit bundle did not
         // ship alongside): text does not need imsg, so fall back to AppleScript instead of dropping the message.
         logger.warn('imsg send failed, falling back to AppleScript', {

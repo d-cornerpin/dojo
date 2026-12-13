@@ -6,7 +6,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
+const sent = vi.hoisted(() => [] as Array<{ type: string }>);
+vi.mock('../../../gateway/ws.js', () => ({ broadcast: (e: { type: string }) => { sent.push(e); }, stampPersistedRow: (e: unknown) => e }));
 
 const MAIN = 'agent-main';
 const home = fs.mkdtempSync(path.join(process.env.DOJO_TEST_HOME_ROOT || os.tmpdir(), 'canvas-url-'));
@@ -50,5 +51,14 @@ describe('canvas_render url', () => {
     const r = await render('/api/upload/download/0b6c3f7e-1111-4222-8333-944455556666');
     expect(r.isError).toBe(false);
     expect(r.content).toContain('Canvas opened');
+  });
+
+  it('given a folder as path, says a folder cannot be shown and opens nothing', async () => {
+    const folder = fs.mkdtempSync(path.join(home, 'shown-'));
+    sent.length = 0;
+    const r = toolResultOf(await executeTool(MAIN, { id: 'call-folder', name: 'canvas_render', arguments: { path: folder } }));
+    expect(r.isError).toBe(true);
+    expect(r.content).not.toContain('Canvas opened');
+    expect(sent.some((e) => e.type === 'dock:open')).toBe(false);
   });
 });
