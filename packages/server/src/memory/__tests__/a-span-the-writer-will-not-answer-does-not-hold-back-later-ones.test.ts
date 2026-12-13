@@ -100,13 +100,6 @@ function coveredRows(marker: string): number {
 }
 
 describe('a writer that answers empty on every span is never dialled twice for one span and the pass ends', () => {
-  it('one forced pass: no input text is sent twice, at least one summary call is made, and the call returns', async () => {
-    await checkAndCompact(AGENT, MODEL, WINDOW, { force: true });   // the await returning is the read that the pass ended
-    const counts = writer.inputs.map((input) => writer.inputs.filter((other) => other === input).length);
-    expect(Math.max(0, ...counts), 'no input text was sent more than once').toBeLessThanOrEqual(1);
-    expect(writer.inputs.length, 'the pass dialled the writer at least once').toBeGreaterThan(0);
-  });
-
   it('a writer that answers empty on every span dials each span at most once per writer, and the next pass dials none of them', async () => {
     await checkAndCompact(AGENT, MODEL, WINDOW, { force: true });
     const first = [...writer.inputs];
