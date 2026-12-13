@@ -42,6 +42,24 @@ describe('the Access panel previews a helper\'s action', () => {
     expect((await tryIt(HELPER, { action: 'read', target: FILE })).json).toEqual({ ok: true, data: { outcome: 'runs', reason: null } });
   });
 
+  it('a write inside its folders would run', async () => {
+    expect((await tryIt(HELPER, { action: 'write', target: FILE })).json).toEqual({ ok: true, data: { outcome: 'runs', reason: null } });
+  });
+
+  it('a write outside its folders would be refused', async () => {
+    const { json } = await tryIt(HELPER, { action: 'write', target: '/etc/dojo-access-preview.txt' });
+    expect(json.data?.outcome).toBe('refused');
+    expect(json.data?.reason).toContain('file_write');
+    expect(json.data?.reason).toContain('/etc/dojo-access-preview.txt');
+  });
+
+  it('a web address typed without https:// is completed and checked as a network address', async () => {
+    const { json } = await tryIt(HELPER, { action: 'web', target: '127.0.0.1:3001' });
+    expect(json.data?.outcome).toBe('refused');
+    expect(json.data?.reason).toContain('https://127.0.0.1:3001');
+    expect(json.data?.reason).toContain('public internet addresses');
+  });
+
   it('a destructive command it is allowed to run would wait for approval', async () => {
     expect((await tryIt(HELPER, { action: 'run', target: 'git reset --hard' })).json)
       .toEqual({ ok: true, data: { outcome: 'held', reason: 'would wait for approval before it runs' } });
