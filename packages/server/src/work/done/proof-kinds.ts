@@ -190,11 +190,13 @@ function exitOf(result: string, detail: string | null): number | string {
   return code ? Number(code[1]) : result === 'denied' ? 'refused before it ran' : (detail ?? 'failed').split(' | ')[0];
 }
 
-/** The newest file the worker changed after audit row `rid`, or null: a check run before a change does not show the change works. */
-const changedAfter = (workerId: string, rid: number): string | null => (getDb().prepare(
-  `SELECT target FROM audit_log WHERE agent_id = ? AND action_type = 'file_write' AND result = 'success' AND rowid > ?
-    ORDER BY rowid DESC LIMIT 1`,
-).get(workerId, rid) as { target: string | null } | undefined)?.target ?? null;
+/** The newest file the worker changed after audit row `rid` in a turn that served this task, or null: a check run
+ *  before a change to this task's work does not show the change works. A write with no turn on record keeps the older rule. */
+const changedAfter = (ctx: ProofContext, rid: number): string | null => (getDb().prepare(
+  `SELECT target, turn_number FROM audit_log WHERE agent_id = ? AND action_type = 'file_write' AND result = 'success' AND rowid > ?
+    ORDER BY rowid DESC`,
+).all(ctx.workerId, rid) as Array<{ target: string | null; turn_number: number | null }>)
+  .find((w) => w.turn_number === null || turnServedTask(ctx, ctx.workerId, w.turn_number))?.target ?? null;
 
 /** The worker's newest run of the command as it ran it: the shell script, or the exec argv joined by spaces. */
 function command(ctx: ProofContext, ref: string): Facts | string {
@@ -207,8 +209,8 @@ function command(ctx: ProofContext, ref: string): Facts | string {
   if (!(sqlTimeMs(a.created_at) >= openedFloor(ctx.task.openedAt))) return 'was run before the task was opened';
   const exit = exitOf(a.result, a.detail);
   if (ctx.outcome === 'finished' && exit !== 0) return `did not succeed (exit ${exit}), so it cannot prove a finished task`;
-  const changed = ctx.outcome === 'finished' ? changedAfter(ctx.workerId, a.rid) : null;
-  if (changed) return `was run before the worker's later change to ${changed}; run it again after the last change and cite that run`;
+  const changed = ctx.outcome === 'finished' ? changedAfter(ctx, a.rid) : null;
+  if (changed) return `was run before the worker's later change to ${changed}; run it again after the last change and cite that run, or if running it again would repeat an outside effect, leave this command out and cite what it produced instead`;
   return { command: a.target ?? '', exit, output: excerpt(a.detail), at: a.created_at, tied: tieOf(ctx, ctx.workerId, a.turn_number) };
 }
 

@@ -1,5 +1,6 @@
-// A command the worker ran before its last change to a file does not prove a finished task: the check is run again
-// after the change. Order is the order the engine recorded the rows in, so a change in the same second still counts.
+// A command the worker ran before its last change to a file, in a turn that served this task, does not prove a
+// finished task: the check is run again after the change. Order is the order the engine recorded the rows in, so a
+// change in the same second still counts.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 vi.mock('../../../db/connection.js', async () => (await import('./helpers/done-db.js')).connectionMock());
@@ -8,6 +9,7 @@ vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => {} }));
 import { runMigrations } from '../../../db/migrations.js';
 import { freshDoneDb, doneDb, seedTask } from './helpers/done-db.js';
 import { auditLog } from '../../../agent/tools/util.js';
+import { turnRow } from '../../../agent/v2/__tests__/helpers/live-turn.js';
 import { checkProof } from '../proof.js';
 
 const WORKER = 'porter';
@@ -27,13 +29,22 @@ const ran = (at?: number): void => audit({ action: 'exec', target: RUN, detail: 
 const finished = () => checkProof(TASK, WORKER, 'finished', [{ kind: 'command', ref: RUN }]);
 const why = (r: ReturnType<typeof checkProof>): string => (r.ok ? '' : r.refusals.map((x) => x.why).join('\n'));
 
+let turns = 0;
+/** A change to FILE the engine recorded inside one of the worker's turns, as it records it: the turn's row, then the write. */
+function wroteInATurn(root: { kind: string; id: string } | null): void {
+  const turn = turnRow(WORKER, ++turns, root);
+  doneDb().prepare(`INSERT INTO audit_log (id, agent_id, action_type, target, result, created_at, turn_number, root_kind, root_id)
+    VALUES (?, ?, 'file_write', ?, 'success', ?, ?, ?, ?)`).run(`a-${++n}`, WORKER, FILE, sqlTime(Date.now()), turn, root?.kind ?? null, root?.id ?? null);
+}
+
 beforeEach(() => {
   freshDoneDb();
   runMigrations();
   doneDb().prepare(`INSERT OR IGNORE INTO agents (id, name, permissions) VALUES (?, ?, '{"file_read":"*"}')`).run(WORKER, WORKER);
   doneDb().prepare(`INSERT OR IGNORE INTO agents (id, name, permissions) VALUES (?, ?, '{"file_read":"*"}')`).run(OTHER, OTHER);
   seedTask(TASK, WORKER);
-  doneDb().prepare('UPDATE work SET opened_at = ?').run(Date.now() - 60_000);
+  // The task's own request, so a turn rooted on it served this task.
+  doneDb().prepare('UPDATE work SET opened_at = ?, source_message_id = ?').run(Date.now() - 60_000, `msg-${TASK}`);
 });
 
 describe('a check run before the last change is not proof', () => {
@@ -73,5 +84,17 @@ describe('a check run before the last change is not proof', () => {
     ran(at);
     audit({ action: 'file_write', target: FILE, at });
     expect(finished().ok).toBe(false);
+  });
+
+  it('a write after the run, made in a turn that served another request only, does not refuse the command', () => {
+    ran();
+    wroteInATurn({ kind: 'ask', id: 'msg-some-other-request' });
+    expect(finished().ok).toBe(true);
+  });
+
+  it('a write after the run, made in a turn that served this request, refuses and names the way on', () => {
+    ran();
+    wroteInATurn({ kind: 'ask', id: `msg-${TASK}` });
+    expect(why(finished())).toContain('cite what it produced instead');
   });
 });
