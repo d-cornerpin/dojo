@@ -9,6 +9,8 @@ import { getDb } from '../db/connection.js';
 import { getProviderCredential } from '../config/loader.js';
 import { speaksGeminiApi } from '../agent/model-contract.js';
 import { isImageModelId } from './image-abilities.js';
+import { getPrimaryAgentId } from '../config/platform.js';
+import { isStopFenced } from '../agent/shared-state.js';
 
 const logger = createLogger('capabilities');
 
@@ -464,6 +466,32 @@ export async function probeAndStoreCapabilities(modelId: string): Promise<Capabi
   }
 
   return caps;
+}
+
+/** One short test call to a newly added model on a plain OpenAI-compatible server. `null` means "not asked" (or no
+ *  verdict) and the stored abilities stay as they are. */
+export async function probeByCall(modelId: string): Promise<'tools' | 'text' | 'none' | null> {
+  const p = getDb().prepare(`
+    SELECT p.type, p.base_url, p.behaves_like FROM models m JOIN providers p ON p.id = m.provider_id WHERE m.id = ?
+  `).get(modelId) as { type: string; base_url: string | null; behaves_like: string | null } | undefined;
+  if (!p || p.type !== 'openai-compatible' || isOpenRouter(p.base_url)
+    || speaksGeminiApi({ type: p.type, behavesLike: p.behaves_like })) return null;
+  const main = getPrimaryAgentId();
+  // Never spend past the day's limit, and never measure the free stand-in the wall would redirect to.
+  const { checkBudget, WALL_ESTIMATE_USD } = await import('../costs/budget.js');
+  if (!checkBudget(main, WALL_ESTIMATE_USD).allowed) return null;
+  try {
+    const { callModel } = await import('../agent/model.js');
+    const r = await callModel({
+      agentId: main, modelId, purpose: 'model_probe', tools: false, forceReply: true, bestEffort: true,
+      abortScope: 'background', systemPrompt: 'You are being tested.',
+      messages: [{ role: 'user', content: 'Reply with the single word READY.' }],
+    });
+    if (!r.content.toUpperCase().includes('READY')) return 'none';
+    return r.replyCall === undefined ? null : r.replyCall ? 'tools' : 'text';
+  } catch {
+    return isStopFenced(main) ? null : 'none';
+  }
 }
 
 // Boot backfill: probe every model whose capabilities look stale, i.e. (1) the normalized set is empty (`[]`,

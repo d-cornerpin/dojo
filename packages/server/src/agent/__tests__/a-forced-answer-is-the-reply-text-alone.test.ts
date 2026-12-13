@@ -18,6 +18,7 @@ describe('a forced answer is the reply text alone', () => {
     const r = await callOn('compatible', true);
     expect(r.content).toBe('It means hello.');
     expect(r.toolCalls).toEqual([]);
+    expect(r.replyCall).toBe(true);
   });
 
   it('a reply call the model wrote as text is read as the reply, never sent raw', async () => {
@@ -31,5 +32,6 @@ describe('a forced answer is the reply text alone', () => {
     wire.replies.push({ toolCall: { name: 'file_read', args: '{"arg":"/y"}' } });
     const r = await callOn('compatible', true);
     expect(r.toolCalls.map((t) => t.name)).toEqual(['file_read']);
+    expect(r.replyCall).toBe(false);
   });
 });

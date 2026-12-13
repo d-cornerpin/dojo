@@ -1167,8 +1167,8 @@ configRouter.post('/providers/:id/add-model', async (c) => {
   // Probe capabilities from the provider catalog only if the caller supplied none: for a manually-added
   // model the probe would return empty and overwrite the user's selection.
   if (!explicitCapabilities) {
+    const { probeAndStoreCapabilities, probeByCall } = await import('../../services/capabilities.js');
     try {
-      const { probeAndStoreCapabilities } = await import('../../services/capabilities.js');
       await probeAndStoreCapabilities(modelId);
     } catch (err) {
       logger.warn('Capability probe failed on add-model', {
@@ -1176,6 +1176,17 @@ configRouter.post('/providers/:id/add-model', async (c) => {
         apiModelId: body.apiModelId,
         error: err instanceof Error ? err.message : String(err),
       });
+    }
+    // A plain server's model gets one test call: what it showed is stored, and a model that did not answer is not added.
+    const verdict = await probeByCall(modelId);
+    if (verdict === 'none') {
+      db.prepare('DELETE FROM models WHERE id = ?').run(modelId);
+      const name = body.name ?? body.apiModelId;
+      return c.json({ ok: false, error: `${name} did not answer a test call. Check that the server is running and the model name is right, then add it again.` }, 422);
+    }
+    if (verdict) {
+      db.prepare("UPDATE models SET capabilities = ?, updated_at = datetime('now') WHERE id = ?")
+        .run(JSON.stringify(verdict === 'tools' ? ['text', 'tools'] : ['text']), modelId);
     }
   }
 

@@ -21,6 +21,7 @@ describe('a provider that refuses the forced form gets one plain try', () => {
     expect(bodyOf(1).tool_choice).toEqual({ type: 'function', function: { name: 'reply' } });
     expect(wire.http[2].body).toBe(wire.http[0].body);
     expect(r.content).toBe('It means hello.');
+    expect(r.replyCall).toBeUndefined();
   });
 
   it.each([

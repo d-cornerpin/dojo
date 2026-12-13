@@ -34,7 +34,7 @@ import { recordProviderSuccess, recordProviderError } from '../gateway/routes/se
 import { settleFailedCall, recordCutCallCost } from './failed-call.js';
 import { broadcast } from '../gateway/ws.js';
 // The abort registry's two doors. shared-state.ts imports nothing but the logger: leaf edge, no cycle.
-import { registerAbortable, releaseAbortable } from './shared-state.js';
+import { registerAbortable, releaseAbortable, type AbortScope } from './shared-state.js';
 // The turn's bag: the door records which model the turn's own call really dialled.
 import { turnContext } from './turn-context.js';
 import { redirectToAFreeModel } from './budget-redirect.js';
@@ -223,6 +223,8 @@ export interface ModelCallParams {
   bestEffort?: boolean;
   /** The reply is required: where the transport can name a tool choice, the model must call `reply`. */
   forceReply?: boolean;
+  /** `'background'` when the call must outlive the agent's turn (only the owner's Stop cuts it); absent = the turn's scope. */
+  abortScope?: AbortScope;
 }
 
 /** The one tool a required reply is given; its `text` becomes the call's answer. */
@@ -243,6 +245,9 @@ export interface ModelCallResult {
   reasoningContent?: string;
   /** The output room this call was sent with and the most a retry could be given. Absent = none to offer. */
   outputRoom?: { sent: number; ceiling: number };
+  /** On a required reply: true when the `reply` call came back, false when the forced form was accepted and the model
+   *  answered in words; absent when the form was refused and the call was made again unforced. */
+  replyCall?: boolean;
 }
 
 // These beta headers are required for OAuth tokens to access Sonnet/Opus models.
@@ -2188,7 +2193,7 @@ function nameToolCalls(r: ModelCallResult): ModelCallResult {
 export async function callModel(params: ModelCallParams): Promise<ModelCallResult> {
   const stopCtl = new AbortController();
   // The refusal is READ: pre-aborted signal doesn't stop all transports; stop early => no dial.
-  if (!registerAbortable(params.agentId, stopCtl)) {
+  if (!registerAbortable(params.agentId, stopCtl, params.abortScope)) {
     throw new AgentError(
       'The user stopped this agent before this call could be dialled.',
       params.agentId,
@@ -2217,9 +2222,9 @@ async function dialRequiringReply(params: ModelCallParams): Promise<ModelCallRes
     throw err;
   }
   const call = r.toolCalls.find((t) => t.name === REPLY_TOOL.name);
-  if (!call) return r;
+  if (!call) return { ...r, replyCall: false };
   const text = typeof call.arguments?.text === 'string' ? call.arguments.text.trim() : '';
-  return { ...r, content: text || r.content, toolCalls: text ? [] : r.toolCalls.filter((t) => t !== call) };
+  return { ...r, content: text || r.content, toolCalls: text ? [] : r.toolCalls.filter((t) => t !== call), replyCall: true };
 }
 
 const refusedTheForm = (err: AgentError): boolean => err.provider?.class === 'bad_request'

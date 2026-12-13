@@ -45,10 +45,15 @@ vi.mock('../../../db/connection.js', async () => {
   };
 });
 vi.mock('../../ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
+// Every export stays real; the add-model test call answers READY with no verdict, so a browsed row stays as listed.
+vi.mock('../../../agent/model.js', { spy: true });
 
 import { runMigrations } from '../../../db/migrations.js';
 import { clearSecretsCache } from '../../../config/loader.js';
 import { configRouter } from '../config.js';
+import { callModel } from '../../../agent/model.js';
+
+vi.mocked(callModel).mockResolvedValue({ content: 'READY', toolCalls: [], inputTokens: 0, outputTokens: 0, stopReason: null });
 
 const FAKE_DOJO = path.join((process.env.DOJO_TEST_HOME_ROOT || realOs.tmpdir()), 'dojo-m41-sync-window', '.dojo');
 
