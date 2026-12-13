@@ -477,12 +477,12 @@ export class CallSession {
   /**
    * Speak text to the caller, cleaned for speech: sentences are synthesized in order, stitched into 20 ms
    * μ-law frames and paced out over the Media Streams WebSocket. Resolves once the audio is queued to the
-   * caller, or dropped; only queued words are recorded as said.
+   * caller, or dropped; only queued words are recorded as said. True only when the words were queued.
    */
-  async queueAgentSay(text: string): Promise<void> {
-    if (this.ended) return;
+  async queueAgentSay(text: string): Promise<boolean> {
+    if (this.ended) return false;
     const trimmed = sanitizeForSpeech(text).trim();
-    if (!trimmed) return;
+    if (!trimmed) return false;
     // The voice channel grant is checked here, the one door all speech into a live call passes
     // (auto-route arms, engine ack, streaming sentences, pre-tool filler). A null agent is the
     // platform speaking, not an agent reaching a human, so a grant has no opinion on it.
@@ -494,7 +494,7 @@ export class CallSession {
       logger.warn('Phone speech-out withheld: the speaking agent holds no voice channel grant', {
         callSid: this.callSid, agentId: this.agentId,
       });
-      return;
+      return false;
     }
     logger.debug('Agent says', { callSid: this.callSid, text: trimmed.slice(0, 200) });
     // Enqueue with the current generation and kick the single-flight drain worker, which synthesizes
@@ -503,7 +503,7 @@ export class CallSession {
       this.pendingSpeechTexts.push({ text: trimmed, generation: this.speechGeneration, heard });
       void this.drainSpeechTexts();
     });
-    if (!queued) return;
+    if (!queued) return false;
     this.transcript.push({ at: new Date().toISOString(), speaker: 'agent', text: trimmed });
     // Speech-out record: inside an outbound scope the sentences of one reply fold into one row (one thing
     // the caller heard); outside a scope (the call's own opener) each stands as its own row.
@@ -512,6 +512,7 @@ export class CallSession {
       agentId: this.agentId ?? undefined, recipientId: this.fromNumber,
       detail: `call ${this.callSid}`,
     }), 'twilio: call speech-out', { callSid: this.callSid });
+    return true;
   }
 
   /**

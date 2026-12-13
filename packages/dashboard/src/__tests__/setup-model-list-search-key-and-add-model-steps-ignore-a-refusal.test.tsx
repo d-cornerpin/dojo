@@ -40,6 +40,15 @@ describe('setup steps tell the owner about a refusal', () => {
     expect(screen.queryByText(/Saved/)).toBeNull();
   });
 
+  it('web search: skipping with no key says Skipped and saves nothing', async () => {
+    vi.mocked(api.setSearchConfig).mockClear();
+    render(<WebSearchStep />);
+    fireEvent.click(await screen.findByRole('button', { name: /skip for now/i }));
+    await screen.findByRole('button', { name: '\u2713 Skipped' });
+    expect(screen.queryByText(/Saved/)).toBeNull();
+    expect(api.setSearchConfig).not.toHaveBeenCalled();
+  });
+
   it('models: a refused enable is shown and the button does not say Enabled', async () => {
     vi.mocked(api.enableModels).mockResolvedValue({ ok: false, error: 'nope' } as never);
     vi.mocked(api.disableModels).mockResolvedValue({ ok: true, data: {} } as never);

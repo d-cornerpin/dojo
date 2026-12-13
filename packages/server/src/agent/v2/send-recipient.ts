@@ -100,7 +100,7 @@ export function recipientNoteFor(
   let shown = raw;
   try { shown = resolveRecipientDisplay(channel as ChannelKind, raw); } catch { /* the raw handle is the honest fallback */ }
   const who = shown === raw ? raw : `${shown} (${raw})`;
-  const sent = `Sent to ${who} by ${deliveryLabel(channel as never)}.`;
+  const sent = channel === 'phone' ? `Call placed to ${who}.` : `Sent to ${who} by ${deliveryLabel(channel as never)}.`;
   // Routed channels only: a turn whose reply stays in the dashboard needs no contrast.
   if (!addr || !addr.routed) return ` ${sent}`;
   if (sameAsAddressee(addr, channel, raw)) return ` ${sent} This is the person this turn is talking to.`;

@@ -121,6 +121,13 @@ describe('a send says who it went to', () => {
     expect(n).not.toMatch(/not the person/i);
   });
 
+  it('a placed phone call says the call was placed, never that something was sent', () => {
+    turnWith(owner, 'dashboard');
+    const n = recipientNoteFor(AGENT, 'voice_call', { to: '+12025550100' });
+    expect(n).toContain('placed');
+    expect(n).not.toContain('Sent');
+  });
+
   it('a reply tool (no recipient argument) adds nothing; its own result names the thread', () => {
     turnWith(contact, 'imessage');
     expect(recipientNoteFor(AGENT, 'gmail_reply', { message_id: 'm1' })).toBe('');

@@ -2,7 +2,7 @@
 // setter, the per-turn registers and the engine ack. Functions, not values, because they read the bag live.
 
 import { v4 as uuidv4 } from 'uuid';
-import type { DisplayKind } from '@dojo/shared';
+import { withRoutingState, type DisplayKind } from '@dojo/shared';
 import { broadcast } from '../../../../gateway/ws.js';
 import { createLogger } from '../../../../logger.js';
 import { insertMessageIfAbsent, START_ACK_ORIGIN_INTENT } from '../../../../memory/message-store.js';
@@ -110,7 +110,7 @@ export function runTurnClosures(
         const { getCallSession } = await import('../../../../twilio/call-session.js');
         const session = getCallSession(inbound.phoneCallSid);
         if (session && !session.isEnded()) {
-          await withOutboundAsync(
+          const heard = await withOutboundAsync(
             {
               agentId, tool: 'engine-ack', channel: 'phone',
               recipientId: inbound.phoneFromNumber ?? counterparty.senderId ?? null,
@@ -118,7 +118,8 @@ export function runTurnClosures(
             },
             () => session.queueAgentSay(text),
           );
-          persistRoutingMarker(`phone call to ${resolveRecipientDisplay('phone', inbound.phoneFromNumber ?? counterparty.senderId ?? '(unknown)')}`);
+          const label = `phone call to ${resolveRecipientDisplay('phone', inbound.phoneFromNumber ?? counterparty.senderId ?? '(unknown)')}`;
+          persistRoutingMarker(heard ? label : withRoutingState(label, 'not delivered', 'the caller did not hear it'));
         }
         return;
       }

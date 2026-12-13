@@ -5,6 +5,7 @@
 import { createLogger } from '../../../../logger.js';
 import { isPrimaryAgent } from '../../../../config/platform.js';
 import { redactHandedCredentials } from '../../../../credentials/secret-fields.js';
+import { withRoutingState } from '@dojo/shared';
 import { resolveRecipientDisplay } from '../../../../contacts/resolve-recipient.js';
 import { outboundRoot, describeOutboundRoot } from '../../outbound-root.js';
 import { resolveDeliveryChannel } from '../../turn-address.js';
@@ -163,6 +164,8 @@ async function speakOnCall(state: AgentTurnState & { lastAssistantTextForIM: str
   const inbound = state.inboundContext!;
   const replyOut = redactHandedCredentials(agentId, state.lastAssistantTextForIM);
   try {
+    const label = `phone call to ${resolveRecipientDisplay('phone', inbound.phoneFromNumber ?? '(unknown)')}`;
+    const pill = (heard: boolean): string => (heard ? label : withRoutingState(label, 'not delivered', 'the caller did not hear it'));
     const { getCallSession } = await import('../../../../twilio/call-session.js');
     const session = getCallSession(inbound.phoneCallSid!);
     if (!session || session.isEnded()) {
@@ -172,18 +175,16 @@ async function speakOnCall(state: AgentTurnState & { lastAssistantTextForIM: str
       tellAgentReplyHeld(agentId, 'phone', 'the call has ended');
     } else if (turnCtx.phoneStreamFlushedAny) {
       const tail = redactHandedCredentials(agentId, turnCtx.phoneStreamBuffer.takeRaw()).trim();
-      if (tail) {
-        // One reply is one outbound row, however many sentences it is spoken in.
-        await withOutboundAsync(
-          {
-            agentId, tool: 'auto-route', channel: 'phone',
-            recipientId: inbound.phoneFromNumber ?? null,
-            conversationId: turnCtx.root?.conversationId ?? null,
-          },
-          () => session.queueAgentSay(tail),
-        );
-      }
-      persistRoutingMarker(`phone call to ${resolveRecipientDisplay('phone', inbound.phoneFromNumber ?? '(unknown)')}`);
+      // One reply is one outbound row, however many sentences it is spoken in.
+      const heard = !tail || await withOutboundAsync(
+        {
+          agentId, tool: 'auto-route', channel: 'phone',
+          recipientId: inbound.phoneFromNumber ?? null,
+          conversationId: turnCtx.root?.conversationId ?? null,
+        },
+        () => session.queueAgentSay(tail),
+      );
+      persistRoutingMarker(pill(heard));
       logger.info('v2.9.23: routed reply via phone TTS (streamed)', {
         agentId,
         callSid: inbound.phoneCallSid,
@@ -191,7 +192,7 @@ async function speakOnCall(state: AgentTurnState & { lastAssistantTextForIM: str
         totalTextLength: replyOut.length,
       }, agentId);
     } else {
-      await withOutboundAsync(
+      const heard = await withOutboundAsync(
         {
           agentId, tool: 'auto-route', channel: 'phone',
           recipientId: inbound.phoneFromNumber ?? null,
@@ -199,7 +200,7 @@ async function speakOnCall(state: AgentTurnState & { lastAssistantTextForIM: str
         },
         () => session.queueAgentSay(replyOut),
       );
-      persistRoutingMarker(`phone call to ${resolveRecipientDisplay('phone', inbound.phoneFromNumber ?? '(unknown)')}`);
+      persistRoutingMarker(pill(heard));
       logger.info('v2.9.18: routed reply via phone TTS', {
         agentId,
         callSid: inbound.phoneCallSid,

@@ -6,6 +6,7 @@ import { personArrivedSince } from '../v2/counterparty.js';
 import { handToBackground } from '../effects/proc-tree.js';
 import { recordHandOff, settleHandOff, endHandOff } from '../background-commands.js';
 import { getTurnScopedImRecipient } from '../../services/imessage-bridge.js';
+import { untilUserStop } from '../stop-waiters.js';
 import { tellAgentAndWake, requesterReachSentence } from '../wake-with-notice.js';
 import type { PersonFirst } from './process-run.js';
 import { getCurrentToolCallId } from '../turn-state.js';
@@ -37,18 +38,21 @@ export function personFirstFor(agentId: string, command: string): PersonFirst {
         ? recordHandOff({ agentId, pid: pid ?? 0, what, startedAt: Date.now(), callId })
         : null;
       const releaseHeld = retainFilledValues(agentId);
+      const stop = untilUserStop(agentId);
+      let stoppedByOwner = false;
+      void stop.stopped.then(() => { stoppedByOwner = true; });
       void (async () => {
         try {
           const text = redactText(await outcome.catch(() => NO_RESULT_FAILURE), [agentId]);
           if (recordId) settleHandOff(recordId, exitStatusOf(text));
           const reach = askedOnIMessage ? await requesterReachSentence(askedOnIMessage) : 'If the person who asked is on the dashboard, your written reply reaches them.';
           await tellAgentAndWake({
-            agentId, from: 'Dojo: background command', intent: 'background_command_done', inFailureTurn: false,
-            brief: `The command you moved to the background${pid !== undefined ? ` (pid ${pid})` : ''}, ${what}, has ended. ${reach} Its result:\n${text}`,
+            agentId, from: 'Dojo: background command', intent: 'background_command_done', inFailureTurn: stoppedByOwner,
+            brief: `${stoppedByOwner ? 'The owner pressed Stop, which ended this command; do not run it again unless the owner asks. ' : ''}The command you moved to the background${pid !== undefined ? ` (pid ${pid})` : ''}, ${what}, has ended. ${reach} Its result:\n${text}`,
           });
           // Off the record only once the result is saved for the agent.
           if (recordId) endHandOff(recordId);
-        } finally { releaseHeld(); }
+        } finally { stop.dispose(); releaseHeld(); }
       })().catch(() => { /* the record stays, so a restart still tells the agent */ });
     },
     lineSeen(pid, line, wakeOn) {

@@ -48,10 +48,17 @@ describe('an interrupted sentence is recorded as not heard', () => {
   it('a sentence no voice could speak is neither delivered nor in the transcript', async () => {
     delivered.length = 0; runs.length = 0;
     const s = call();
-    await s.queueAgentSay('Unspeakable words.');
+    expect(await s.queueAgentSay('Unspeakable words.')).toBe(false);
     s.end('completed');
     expect(delivered).toEqual([]);
     expect(transcriptOf()).not.toContain('Unspeakable');
+  });
+
+  it('a sentence that is spoken resolves true', async () => {
+    delivered.length = 0; runs.length = 0;
+    const s = call();
+    expect(await s.queueAgentSay('Hello there.')).toBe(true);
+    s.end('completed');
   });
 
   it('the caller speaking over queued audio adds one line naming what was not heard', async () => {

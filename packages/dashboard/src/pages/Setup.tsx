@@ -1356,7 +1356,7 @@ export const WebSearchStep = ({ onReady }: { onReady?: (ready: boolean) => void 
         className={`px-4 py-2 text-ui text-sm font-medium rounded-lg transition-colors ${
           saved ? 'bg-cp-teal text-[var(--btn-success-text)] font-semibold' : 'glass-btn glass-btn-primary'
         }`}>
-        {validating ? 'Validating...' : saved ? '\u2713 Saved' : apiKey.trim() ? 'Validate & Save' : 'Skip for Now'}
+        {validating ? 'Validating...' : saved ? (!hasExistingKey && !apiKey.trim() ? '\u2713 Skipped' : '\u2713 Saved') : apiKey.trim() ? 'Validate & Save' : 'Skip for Now'}
       </button>
     </div>
   );
