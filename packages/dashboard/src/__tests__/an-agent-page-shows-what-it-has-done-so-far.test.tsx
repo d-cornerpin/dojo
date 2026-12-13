@@ -50,6 +50,11 @@ describe('what it has done so far', () => {
     expect(screen.getByText('412 requests answered, 37 tasks finished, 90 scheduled runs done')).toBeTruthy();
   });
 
+  it('a count of one uses the singular word', async () => {
+    await renderWithLifetime({ answered: 1, tasks: 1, runs: 0 });
+    expect(screen.getByText('1 request answered, 1 task finished, 0 scheduled runs done')).toBeTruthy();
+  });
+
   it('no card renders when all three counts are zero', async () => {
     await renderWithLifetime({ answered: 0, tasks: 0, runs: 0 });
     expect(screen.queryByText('So far')).toBeNull();
