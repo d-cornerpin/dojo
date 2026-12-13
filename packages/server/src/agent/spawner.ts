@@ -986,7 +986,7 @@ export function checkTimeouts(): void {
  *  A group's task is paused and stays the group's. */
 function handBackToMaker(agentId: string, door: string): void {
   const to = workerOfRecord(agentId);
-  getDb().prepare("UPDATE vault_entries SET agent_id = ?, updated_at = datetime('now') WHERE agent_id = ?").run(to, agentId);
+  getDb().prepare("UPDATE vault_entries SET agent_id = ? WHERE agent_id = ?").run(to, agentId);
   const tasks = getDb().prepare(`SELECT w.id AS id, w.hold_kind AS hold, w.assigned_to_group AS grp FROM work w
     WHERE ${taskScope('w')} AND COALESCE(w.assignee_agent, w.agent_id) = ? AND ${workingExpr('w', true)}`).all(agentId) as Array<{ id: string; hold: string | null; grp: string | null }>;
   for (const { id, hold, grp } of tasks) {

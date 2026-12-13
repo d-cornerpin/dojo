@@ -34,4 +34,12 @@ describe("a helper's saved notes reach its maker when it ends", () => {
     terminateAgent(HELPER, 'no longer needed');
     expect(owner()).toBe(MAKER);
   });
+
+  it('a hidden note keeps its old last-changed time when it changes hands', () => {
+    seed();
+    doneDb().prepare("UPDATE vault_entries SET is_obsolete = 1, updated_at = '2026-01-01 00:00:00' WHERE id = 'note-1'").run();
+    terminateAgent(HELPER, 'no longer needed');
+    const row = doneDb().prepare("SELECT agent_id, updated_at FROM vault_entries WHERE id = 'note-1'").get() as { agent_id: string; updated_at: string };
+    expect(row).toEqual({ agent_id: MAKER, updated_at: '2026-01-01 00:00:00' });
+  });
 });
