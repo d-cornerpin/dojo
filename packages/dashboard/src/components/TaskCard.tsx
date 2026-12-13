@@ -102,6 +102,7 @@ export const TaskCard = ({ task, agentIsWorking, onClick, onDeleted }: TaskCardP
 
       {/* Repeat cadence / run count. */}
       {repeatLine && <div className="kcard__sub">{repeatLine}</div>}
+      {isScheduled && <div className="kcard__sub">{task.madeBy}</div>}
 
       {/* A held Working task: its hold and reason, with the resume time if set. */}
       {task.hold && (

@@ -351,6 +351,7 @@ export interface Task {
   assignedToName: string | null;
   assigneeGone: boolean;
   createdBy: string;
+  madeBy: string;
   priority: 'high' | 'normal' | 'low';
   stepNumber: number | null;
   totalSteps: number | null;

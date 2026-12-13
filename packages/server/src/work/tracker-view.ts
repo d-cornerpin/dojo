@@ -175,7 +175,9 @@ export const taskRowColumns = (): string => `SELECT
   ${msToText('work.closed_at')} AS completed_at,
   work.goal AS goal,
   work.result AS result,
-  work.evidence_json AS evidence_json
+  work.evidence_json AS evidence_json,
+  work.origin_kind AS origin_kind,
+  work.source_message_id AS source_message_id
   FROM work`;
 
 /** The `ScheduledTask` projection for the recurrence maths. `next_run_at` comes out twice: `msToText` drops

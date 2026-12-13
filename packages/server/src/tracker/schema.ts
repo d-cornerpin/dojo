@@ -32,6 +32,7 @@ import { heldExpr } from '../work/done/hold.js';
 import { workingExpr } from '../work/terminal-states.js';
 import { latestHandIn } from '../work/done/record.js';
 import { proofLines } from '../work/done/proof.js';
+import { ownerWords, ROW_COLS } from './owner-words.js';
 
 const logger = createLogger('tracker-schema');
 
@@ -89,6 +90,8 @@ interface TaskRow {
   goal: string | null;
   result: string | null;
   evidence_json: string | null;
+  origin_kind: string | null;
+  source_message_id: string | null;
 }
 
 /** The two projections, built once: the one place the row shape is spelled. */
@@ -114,16 +117,26 @@ function mapProjectRow(row: ProjectRow): Project {
   };
 }
 
-/** The assignee's name, and whether the worker the ladder drives is gone (missing or terminated), from one lookup. */
-function assigneeOf(agentId: string | null, workerId: string | null): { name: string | null; gone: boolean } {
+/** The assignee's and creator's names, and whether the worker the ladder drives is gone (missing or terminated), from one lookup. */
+function namesOf(agentId: string | null, workerId: string | null, creatorId: string): { name: string | null; gone: boolean; creatorName: string } {
   try {
-    const rows = getDb().prepare('SELECT id, name, status FROM agents WHERE id IN (?, ?)')
-      .all(agentId, workerId) as Array<{ id: string; name: string; status: string }>;
+    const rows = getDb().prepare('SELECT id, name, status FROM agents WHERE id IN (?, ?, ?)')
+      .all(agentId, workerId, creatorId) as Array<{ id: string; name: string; status: string }>;
     const worker = rows.find((r) => r.id === workerId);
-    return { name: agentId && (rows.find((r) => r.id === agentId)?.name ?? agentId), gone: !!workerId && (!worker || worker.status === 'terminated') };
+    const nameOf = (id: string): string => rows.find((r) => r.id === id)?.name ?? id;
+    return { name: agentId && nameOf(agentId), gone: !!workerId && (!worker || worker.status === 'terminated'), creatorName: nameOf(creatorId) };
   } catch {
-    return { name: agentId, gone: false };
+    return { name: agentId, gone: false, creatorName: creatorId };
   }
+}
+
+/** Whether the user message a task served is the owner's words (only "whose", so no time floor). */
+function askedByOwner(messageId: string | null): boolean {
+  try {
+    const row = messageId ? getDb().prepare(`SELECT ${ROW_COLS} FROM messages WHERE id = ? AND role = 'user'`)
+      .get(messageId) as Parameters<typeof ownerWords>[0] | undefined : undefined;
+    return !!row && ownerWords(row, 0) !== null;
+  } catch { return false; }
 }
 
 function mapTaskRow(row: TaskRow): Task {
@@ -134,7 +147,7 @@ function mapTaskRow(row: TaskRow): Task {
     dependsOn = [];
   }
 
-  const assignee = assigneeOf(row.assigned_to, row.worker_id);
+  const assignee = namesOf(row.assigned_to, row.worker_id, row.created_by);
   const handIn = row.status === 'handed_in' ? latestHandIn(row.id) : null;
   return {
     id: row.id,
@@ -148,6 +161,8 @@ function mapTaskRow(row: TaskRow): Task {
     assignedToName: assignee.name,
     assigneeGone: assignee.gone,
     createdBy: row.created_by,
+    madeBy: row.origin_kind === 'user_direct' ? 'Made by you'
+      : `Made by ${assignee.creatorName}${askedByOwner(row.source_message_id) ? ' when you asked' : ''}`,
     priority: row.priority as Task['priority'],
     stepNumber: row.step_number,
     totalSteps: row.total_steps,
