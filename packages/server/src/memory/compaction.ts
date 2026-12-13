@@ -526,7 +526,10 @@ export function buildLeafSummaryInput(messages: Message[], budgetTokens: number 
       .map(m => {
         const party = summaryPartyTag(m);
         const at = renderInstant(m.createdAt);
-        const parts = [m.role.toUpperCase(), party, at, one ? null : `in ${labelOf.get(m.id) ?? 'conversation unknown'}`];
+        // The owner's own row gets a cite (`said:#<its seq>`) in its tag: the model leaves it in a summary and
+        // `pasteOwnerWords` grounds it back to the stored words. It holds no `]` (the role-tag stripper).
+        const ownerCite = m.origin?.kind === 'user' && m.origin.relation === 'owner' && m.rowid !== undefined ? `said:#${m.rowid}` : null;
+        const parts = [m.role.toUpperCase(), party, at, one ? null : `in ${labelOf.get(m.id) ?? 'conversation unknown'}`, ownerCite];
         const base = parts.filter((p): p is string => !!p).join(' · ');
         const servedBy = answered.get(m.id);
         const tag = servedBy == null ? base : `${base} · ${ANSWERED_TAG} in turn ${servedBy}`;

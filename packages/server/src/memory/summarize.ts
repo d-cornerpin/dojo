@@ -4,6 +4,7 @@ import { createLogger } from '../logger.js';
 import { estimateTokens } from './budget.js';
 import { isContextOverflowError } from '../agent/context-overflow.js';
 import { annotateSummaryObligations } from './summary-obligations.js';
+import { OWNER_WORDS_MARK, pasteOwnerWords } from './summary-owner-words.js';
 import { settleSummaryCall, refuseWhatTheWriterCannotHold, refuseFallbackOverFreeMemory, summaryCallStarts } from './writer.js';
 import { noteSummaryCallFailed } from '../agent/failed-call.js';
 import { summaryConversationLabel, LabelFacts } from './summary-subject.js';
@@ -58,7 +59,7 @@ CONVERSATION ATTRIBUTION (CRITICAL):
 
 TEMPORAL ANCHORING (CRITICAL):
 - Begin the summary with the time period it covers, from the first and last RECORDED TIME: [YYYY-MM-DD HH:MM – HH:MM]. Every message carries its time, so never write "date unknown".
-- Preserve ALL dates, times, and temporal references from the original messages.
+- Preserve ALL dates and times. Write a relative date or time ("tomorrow", "next Friday", "in two weeks") with the real date it meant, worked out from that message's RECORDED TIME: "next Friday (2026-10-09)".
 - When events happened at specific times, include those times in the summary.
 - This temporal context is essential: downstream systems use it to judge the age and relevance of information.
 
@@ -67,7 +68,7 @@ ABSOLUTE RULES (NEVER VIOLATE THESE):
 - Preserve ALL specific details: numbers, dates, prices, URLs, file paths, version numbers
 - Preserve ALL stated preferences: "favorite tea is jasmine green" not "discussed drink preferences"
 - Preserve ALL business/project details: "runs Acme Corp (advertising/video production)" not "discussed their businesses"
-- Preserve exact quotes when the user states a preference, makes a decision, or gives an instruction
+- When the owner states a preference, makes a decision or gives an instruction, say it in your own words and end that line with the said:#N cite from his message's tag, exactly as written there. Do not quote him yourself: the engine adds his exact words beside each cite.
 - Preserve ALL technical specifics: error messages, config values, commands run, API responses
 - A tool result shown only in part says so and names the id its whole is kept under: record what the shown part found and keep that id beside it, so the agent can read the rest again
 - When the user says "X is Y", write "X is Y": do not generalize to "discussed X"
@@ -79,6 +80,7 @@ ABSOLUTE RULES (NEVER VIOLATE THESE):
   DECIDED: [what was decided and why]
   CLOSED: [task/project name], completed
   DEFERRED: [item], [reason it was deprioritized]
+  UNVERIFIED: [claim], said by [party], not confirmed in these messages
   This prevents the agent from re-raising issues that are already handled.
 - Never record "I could not see / read / receive a message" as an outstanding item. That is a transient context state, not an unanswered question, and writing it down turns a moment's confusion into a durable belief.
 - Target approximately ${targetTokens} tokens, sized to this input: use the space to keep details, not to pad, and never write more than the input itself
@@ -104,7 +106,8 @@ CONVERSATIONS (CRITICAL):
 - When they name several (rare: memory had to shrink further), keep each conversation's facts under its own heading with its name and range. Never merge two conversations' facts.
 
 RESOLUTION STATE (CRITICAL):
-- Carry every RESOLVED / DECIDED / CLOSED / DEFERRED line forward, merged into one such section at the end, so settled issues are never re-raised.
+- Carry every RESOLVED / DECIDED / CLOSED / DEFERRED / UNVERIFIED line forward, merged into one such section at the end, so settled issues are never re-raised, dropping an UNVERIFIED line only when a later summary confirms or disproves it.
+- Copy every ${OWNER_WORDS_MARK}...") quote exactly as written, on its line; never shorten, merge or reword it.
 - Never state what is currently pending or owed: the OPEN WORK block (the task list) is the only record of what is current.
 
 TEMPORAL ANCHORING (CRITICAL):
@@ -143,7 +146,8 @@ ABSOLUTE RULES:
 - This is a REFERENCE DOCUMENT, not a narrative: optimize for fact density
 - Preserve ALL proper nouns, specific names, numbers, and concrete details: every id, code and amount copied exactly as written
 - Preserve ALL stated preferences and decisions, and every instruction WITH its outcome as the sources record it (done, answered, declined, superseded): an instruction is history, not a standing order
-- Carry every RESOLVED / DECIDED / CLOSED / DEFERRED line forward into one section at the end; never state what is currently pending or owed (the OPEN WORK block, the task list, is the only record of what is current)
+- Copy every ${OWNER_WORDS_MARK}...") quote exactly as written, on its line; never shorten, merge or reword it.
+- Carry every RESOLVED / DECIDED / CLOSED / DEFERRED / UNVERIFIED line forward into one section at the end; never state what is currently pending or owed (the OPEN WORK block, the task list, is the only record of what is current)
 - Preserve ALL business/project details with their specific descriptions
 - Organize by topic (e.g., "User Profile", "Projects", "Preferences", "Technical Decisions") with date ranges
 - Drop only: routine tool calls, small talk, resolved errors with no lasting impact
@@ -179,7 +183,7 @@ function unusableOutput(text: string, abortSignal?: AbortSignal): string | null 
 export async function generateSummary(params: Parameters<typeof writeSummary>[0]): Promise<SummaryResult> {
   const r = settleSummaryCall(await writeSummary(params), params.agentId, params.modelId, params.abortSignal);
   if (!r.ok) return r;
-  const text = annotateSummaryObligations(r.text, params.agentId);
+  const text = pasteOwnerWords(annotateSummaryObligations(r.text, params.agentId), params.content, params.agentId);
   return text === r.text ? r : { ok: true, text, tokenCount: estimateTokens(text) };
 }
 
