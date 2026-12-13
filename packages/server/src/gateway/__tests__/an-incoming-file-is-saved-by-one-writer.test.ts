@@ -40,6 +40,20 @@ describe('an incoming file is saved by one writer', () => {
     expect(file.fileId).toMatch(UUID);
   });
 
+  it('two files with the same name saved in the same millisecond are both kept', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1700000000000);
+    try {
+      const a = await saveUpload('agent-same', 'image.png', 'image/png', Buffer.from('first'));
+      const b = await saveUpload('agent-same', 'image.png', 'image/png', Buffer.from('second'));
+      expect(a!.path).not.toBe(b!.path);
+      expect(fs.readFileSync(a!.path, 'utf8')).toBe('first');
+      expect(fs.readFileSync(b!.path, 'utf8')).toBe('second');
+    } finally {
+      vi.restoreAllMocks();
+      fs.rmSync(path.join(UPLOAD_DIR, 'agent-same'), { recursive: true, force: true });
+    }
+  });
+
   it('saveUpload refuses an agent id that escapes the upload root and writes nothing', async () => {
     const saved = await saveUpload('../outside', 'pic.png', 'image/png', TINY_PNG);
     expect(saved).toBeNull();

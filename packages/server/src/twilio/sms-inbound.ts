@@ -38,7 +38,7 @@ export interface InboundSmsPayload {
 // it up. Any failure degrades to the text-only behavior (URL listed in the body) with a WARN log.
 
 const MAX_MMS_MEDIA = 5;                       // per message
-export const MAX_MMS_MEDIA_BYTES = 10 * 1024 * 1024;  // per media item
+const MAX_MMS_MEDIA_BYTES = 10 * 1024 * 1024;  // per media item
 const MMS_DOWNLOAD_TIMEOUT_MS = 30_000;        // per media item: a host that never answers is listed as a link
 
 export interface MmsMediaResult {

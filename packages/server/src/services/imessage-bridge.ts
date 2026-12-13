@@ -36,7 +36,7 @@ import {
   type SafeSender, parseSafeSenders, findSafeSenderByAddress, ownerIMessageRecord, recipientKind,
   isOwnerIMessageRecipient,
 } from './safe-senders.js';
-import type { UploadedFile } from '../gateway/upload-store.js';
+import { type UploadedFile, ensureUploadDir } from '../gateway/upload-store.js';
 import { loopHold } from './channel-safe-senders.js';
 
 // Attachments: each file joined to a chat.db message is copied into `~/.dojo/uploads/<agentId>/` (HEIC to JPEG)
@@ -50,7 +50,6 @@ interface IMessageAttachmentRow {
   transfer_name: string | null;
 }
 
-const DOJO_UPLOAD_DIR = path.join(homeDir(), '.dojo', 'uploads');
 const IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 const PDF_MIMES = new Set(['application/pdf']);
 const AUDIO_EXTENSIONS = new Set(['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.opus', '.flac', '.webm', '.caf', '.amr']);
@@ -87,12 +86,6 @@ interface ImessageAttachmentResult {
   uploadedFiles: UploadedFile[];   // image/PDF copied to disk, runtime injects as content blocks
   inlinedTextBlocks: string[];     // small text files read + framed for the message body
   mentionedAttachments: MentionedAttachment[]; // everything else, metadata only
-}
-
-function ensureImessageUploadDir(agentId: string): string {
-  const dir = path.join(DOJO_UPLOAD_DIR, agentId);
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-  return dir;
 }
 
 function expandHomedir(p: string): string {
@@ -157,7 +150,8 @@ export function fetchImessageAttachments(
 
   if (rows.length === 0) return result;
 
-  const dir = ensureImessageUploadDir(agentId);
+  const dir = ensureUploadDir(agentId);
+  if (!dir) return { ...result, mentionedAttachments: rows.map((row) => ({ name: row.transfer_name || (row.filename ? path.basename(row.filename) : `attachment ${row.ROWID}`), mimeType: (row.mime_type ?? '').toLowerCase() || 'application/octet-stream', size: 0, reason: 'agent id points outside the uploads folder' })) };
 
   for (const row of rows) {
     if (!row.filename) continue;

@@ -43,3 +43,13 @@ describe('707 same-named attachments both survive', () => {
     for (const f of uploadedFiles) fs.rmSync(f.path, { force: true });
   });
 });
+
+describe('707 an agent id that would leave the uploads folder', () => {
+  it('stores no file and lists every attachment as mentioned', () => {
+    const { uploadedFiles, inlinedTextBlocks, mentionedAttachments } = fetchImessageAttachments(chatDb, 1, '../escape');
+    expect(uploadedFiles).toHaveLength(0);
+    expect(inlinedTextBlocks).toHaveLength(0);
+    expect(mentionedAttachments.map((m) => m.name)).toEqual(['image.jpg', 'image.jpg']);
+    expect(fs.existsSync(path.join(homeDir(), '.dojo', 'escape'))).toBe(false);
+  });
+});

@@ -68,12 +68,18 @@ export function storedUpload(filePath: string, filename: string, mimeType: strin
   return { path: filePath, filename, mimeType, category: getFileCategory(mimeType, filename), size: fs.statSync(filePath).size };
 }
 
-/** Save one incoming file under the agent's folder; null when `agentId` would escape the upload root. */
+/** Save one incoming file under the agent's folder (never over a stored one: a taken name takes the next number); null when `agentId` would escape the upload root. */
 export async function saveUpload(agentId: string, filename: string, mimeType: string, bytes: Buffer): Promise<UploadedFile | null> {
   const dir = ensureUploadDir(agentId);
   if (!dir) return null;
   const safeFilename = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
-  const filePath = path.join(dir, `${Date.now()}_${safeFilename}`);
-  await fs.promises.writeFile(filePath, bytes);
-  return { fileId: uuidv4(), ...storedUpload(filePath, filename, mimeType) };
+  for (let n = Date.now(); ; n++) {
+    const filePath = path.join(dir, `${n}_${safeFilename}`);
+    try {
+      await fs.promises.writeFile(filePath, bytes, { flag: 'wx' });
+      return { fileId: uuidv4(), ...storedUpload(filePath, filename, mimeType) };
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+    }
+  }
 }
