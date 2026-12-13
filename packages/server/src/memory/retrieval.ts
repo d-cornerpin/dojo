@@ -99,6 +99,8 @@ function noteBoundedFtsMiss(p: {
 
 // ── history_search: FTS5 search on messages and summaries ──
 const IN_VIEW = 'already in view in your conversation; not repeated here.';
+// A tool row is never called in view: the view may show it only as a stub or cut short.
+const shownInView = (row: { id: string; role: string }, inView?: ReadonlySet<string>) => row.role !== 'tool' && inView?.has(row.id);
 
 export async function memoryGrep(
   agentId: string,
@@ -239,7 +241,7 @@ async function searchMessagesInner(
         const expandHint = isTruncated
           ? ` [snippet only, call history_get(id="${row.id}") for full ${row.content.length}-char message]`
           : '';
-        const body = inView?.has(row.id) ? IN_VIEW : `${clauseFor(elsewhere, row.id)}${snippet}${expandHint}`;
+        const body = shownInView(row, inView) ? IN_VIEW : `${clauseFor(elsewhere, row.id)}${snippet}${expandHint}`;
         results.push(`[id=${idShort} ${renderInstant(row.created_at) ?? row.created_at}] (${row.role}) ${body}`);
       }
     } catch (err) {
@@ -347,7 +349,7 @@ async function searchMessagesLike(
     const expandHint = isTruncated
       ? ` [snippet only, call history_get(id="${row.id}") for full ${row.content.length}-char message]`
       : '';
-    const body = inView?.has(row.id) ? IN_VIEW : `${clauseFor(elsewhere, row.id)}${preview}${expandHint}`;
+    const body = shownInView(row, inView) ? IN_VIEW : `${clauseFor(elsewhere, row.id)}${preview}${expandHint}`;
     return `[id=${idShort} ${renderInstant(row.created_at) ?? row.created_at}] (${row.role}) ${body}`;
   });
 }

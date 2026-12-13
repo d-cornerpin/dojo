@@ -77,6 +77,22 @@ describe('a search hit that is already in view', () => {
     }
   });
 
+  it('still prints a tool result, which the view may show only as a stub', async () => {
+    const block = [{ type: 'tool_result', tool_use_id: 'call-t', content: 'The thermostat reads nineteen degrees.' }];
+    connection.getDb().prepare("INSERT INTO messages (seq, id, agent_id, role, lane, content) VALUES (3, 'm-tool-thermo', ?, 'tool', 'owner', ?)")
+      .run(AGENT, JSON.stringify(block));
+    const ctx = openTurnContext(AGENT);
+    ctx.viewFromSeq = newSeq;
+    try {
+      const outcome = await executeTool(AGENT, { id: 'c6', name: 'history_search', arguments: { pattern: 'thermostat', scope: 'messages' } });
+      const line = lineFor(toolResultOf(outcome).content, 'm-tool-thermo');
+      expect(line).toContain('thermostat');
+      expect(line).not.toContain('already in view');
+    } finally {
+      endTurnContext(AGENT);
+    }
+  });
+
   it('still counts in the header', async () => {
     const ctx = openTurnContext(AGENT);
     ctx.viewFromSeq = newSeq;
