@@ -7,7 +7,7 @@ import { retireEngineEventsForRun, retireEngineEventsForTask } from '../agent/v2
 import { getDb } from '../db/connection.js';
 import { HARD_STUCK_THRESHOLD_MINUTES } from '../agent/stuck-thresholds.js';
 import {
-  taskScope, dueScope, msToText, tsToMs, scheduleRowColumns,
+  taskScope, dueScope, heldByOwnerSql, msToText, tsToMs, scheduleRowColumns,
 } from '../work/tracker-view.js';
 import { patchWork, setTrackerStatus, bumpWorkAttempts } from '../work/tracker-store.js';
 import { engineHandIn } from '../work/done/hand-in.js';
@@ -138,7 +138,7 @@ export async function checkScheduledTasks(): Promise<void> {
   const overdueOpen = db.prepare(`
     SELECT t.id AS id, t.agent_id AS holder FROM work t
     WHERE ${taskScope('t')} AND t.repeat_interval IS NOT NULL AND t.schedule_status = 'running'
-      AND t.next_run_at IS NOT NULL AND t.next_run_at <= ? AND t.is_paused = 0 AND NOT ${heldExpr('t', 'paused')}
+      AND t.next_run_at IS NOT NULL AND t.next_run_at <= ? AND t.is_paused = 0 AND NOT ${heldByOwnerSql('t')}
   `).all(nowMs) as Array<{ id: string; holder: string | null }>;
   const ready = new Map(runsReadyToCloseOnDelivery().map((r) => [r.taskId, r]));
   for (const row of overdueOpen) {
