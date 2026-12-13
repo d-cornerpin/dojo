@@ -181,7 +181,7 @@ function neverMindHold(agentId: string, tc: ToolCall, turnCtx: TurnContext, refu
     .all(`ask:${turnCtx.root.id}`, agentId, helper.id) as Array<Parameters<typeof ownerWords>[0] & { id: string; title: string | null }>).find((r) => ownerWords(r, 0) !== null) : undefined;
   if (!other) return null;
   refusedOnceSigs.add('never-mind');
-  return { toolCallId: tc.id, name: tc.name, isError: true, content: `${NOTHING_RAN} Not sent: ${String(a.agent)} is still working on his earlier request ${other.title ? `"${other.title}" ` : ''}[${other.id}]. `
+  return { toolCallId: tc.id, name: tc.name, isError: true, content: `${NOTHING_RAN} Not sent: ${String(a.agent)} is still working on the owner's earlier request ${other.title ? `"${other.title}" ` : ''}[${other.id}]. `
     + `To pass your message on, send it again and it will go; only if he called that request off, end it with work_close_request(id="${other.id}", disposition="dropped", note=<his exact words>).` };
 }
 
