@@ -187,7 +187,9 @@ describe('the exact message Stop cut is warned once before it goes again', () =>
     await land({ content: 'Email sent (id abc).', isError: false });
     nextTurn();
     expect(await send('gmail_send', { ...MAIL, body: 'another' })).toMatch(/^ran /);
-    expect(await send('gmail_send', MAIL)).toBe(warned('it went'));
+    const held = await send('gmail_send', MAIL);
+    expect(held).toBe(warned('it went, so this same call would send it a second time'));
+    expect(held).toContain('second time');
     expect(await send('gmail_send', MAIL)).toMatch(/^ran /);
   });
 

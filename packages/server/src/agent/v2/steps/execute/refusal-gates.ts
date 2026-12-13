@@ -101,7 +101,7 @@ const reminderLane: SendHold = (tc, { turnCtx }) => {
 /** Loop protection, never a block: the exact send the owner's Stop cut is warned once, with what became of it, before it is sent again. */
 const stopCut: SendHold = (tc, ctx) => {
   const outcome = stopCutOutcome(ctx.agentId, tc);
-  const what = outcome === 'finished' ? 'it went' : outcome === 'failed' ? 'the Dojo could not confirm it went out' : 'it has not reported back yet';
+  const what = outcome === 'finished' ? 'it went, so this same call would send it a second time' : outcome === 'failed' ? 'the Dojo could not confirm it went out' : 'it has not reported back yet';
   return outcome === null ? null : { key: `stop-cut|${identicalCallSignature(tc.name, tc.arguments)}`, why: `This exact message was being sent when the owner pressed Stop, and ${what}.` };
 };
 
