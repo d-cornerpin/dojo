@@ -48,6 +48,9 @@ describe('a send still holding a placeholder is turned back once', () => {
   it('a helper: an event is checked only when it emails its guests', () => {
     const event = { title: 'Call with [Client Name]', start: '2026-03-25T10:00:00-07:00', end: '2026-03-25T11:00:00-07:00' };
     expect(gate(HELPER, 'calendar_create', { ...event, attendees: ['guest@example.com'] })).toContain('It still holds "[Client Name]", which looks like');
+    expect(gate(HELPER, 'calendar_create', { ...event, attendees: ['guest@example.com'] }))
+      .toBe('[Engine: nothing ran] Not created. It still holds "[Client Name]", which looks like a placeholder left from a template. '
+        + 'Put the real value in and send it. If it should go as it is, repeat the exact same call now and it will be created.');
     expect(gate(HELPER, 'calendar_create', event)).toBeNull();
     expect(gate(HELPER, 'calendar_create', { ...event, attendees: ['guest@example.com'], notify_guests: false })).toBeNull();
     expect(gate(HELPER, 'calendar_create_ms', { ...event, title: 'Call', description: 'Agenda for [Date]', attendees: ['guest@example.com'] }))

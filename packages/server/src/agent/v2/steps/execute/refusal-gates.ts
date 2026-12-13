@@ -162,9 +162,10 @@ function holdSendOnce(tc: ToolCall, ctx: ExecuteContext): PendingToolResult | nu
   const held = SEND_HOLDS.map((hold) => hold(tc, ctx)).filter((h): h is { why: string; key: string } => h !== null && !ctx.refusedOnceSigs.has(h.key));
   if (held.length === 0) return null;
   for (const h of held) ctx.refusedOnceSigs.add(h.key);
-  const handIn = toolOpKey(tc.name, tc.arguments) === 'work_update:hand_in';
+  const verb = toolOpKey(tc.name, tc.arguments) === 'work_update:hand_in' ? ['handed in', 'be handed in']
+    : /^(user_)?calendar_create(_ms)?$/.test(tc.name) ? ['created', 'be created'] : ['sent', 'go'];
   return { toolCallId: tc.id, name: tc.name, isError: true,
-    content: `${NOTHING_RAN} Not ${handIn ? 'handed in' : 'sent'}. ${held.map((h) => h.why).join(' ')} If it should go as it is, repeat the exact same call now and it will ${handIn ? 'be handed in' : 'go'}.` };
+    content: `${NOTHING_RAN} Not ${verb[0]}. ${held.map((h) => h.why).join(' ')} If it should go as it is, repeat the exact same call now and it will ${verb[1]}.` };
 }
 
 /** "Never mind", with no model: in a turn on the owner's new message, the main agent's first message (not a new job)
