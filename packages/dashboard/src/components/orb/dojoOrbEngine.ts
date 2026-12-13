@@ -27,7 +27,8 @@ export type OrbTaskName =
   | 'video'
   | 'compaction'
   | 'dreamer'
-  | 'healer';
+  | 'healer'
+  | 'project';
 
 export interface OrbTaskOpts {
   progress?: number;
@@ -757,7 +758,7 @@ void main(){
 
   /* Task glyph atlas: the shader reads one grid cell as the "inside the glass"
      spinner. Order fixes each task's index, so TASK_ORDER never reorders. */
-  const TASK_ORDER = ['image', 'audio', 'song', 'video', 'compaction', 'dreamer', 'healer'];
+  const TASK_ORDER = ['image', 'audio', 'song', 'video', 'compaction', 'dreamer', 'healer', 'project'];
   /* Notification glyphs ride the same atlas but are driven statically
      (no spin) by setNoteGlyph(). */
   const GLYPH_ORDER = [...TASK_ORDER, 'alert', 'check'];
@@ -903,6 +904,18 @@ void main(){
         x.lineTo(S * 0.5, 0);
         x.lineTo(S, 0);
         x.stroke();
+      } else if (name === 'project') {
+        for (const y of [-S * 0.6, 0, S * 0.6]) {
+          x.beginPath();
+          x.moveTo(-S * 0.85, y);
+          x.lineTo(-S * 0.65, y + S * 0.2);
+          x.lineTo(-S * 0.4, y - S * 0.2);
+          x.stroke();
+          x.beginPath();
+          x.moveTo(-S * 0.1, y);
+          x.lineTo(S * 0.85, y);
+          x.stroke();
+        }
       } else if (name === 'alert') {
         x.beginPath();
         x.moveTo(0, -S * 0.92);

@@ -15,6 +15,8 @@ vi.mock('../lib/api', () => ({
   listActiveGenerationJobs: vi.fn(async () => ({ ok: true, data: [] })),
   getAgents: vi.fn(async () => ({ ok: true, data: [] })),
   getSetting: vi.fn(async (key: string) => ({ ok: true, data: { key, value: null } })),
+  getProjects: vi.fn(async () => ({ ok: true, data: [] })),
+  getProject: vi.fn(),
 }));
 
 import { useOrbActivity } from '../components/orb/useOrbActivity';

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useWebSocket } from '../../hooks/useWebSocket';
-import { listActiveGenerationJobs, type GenJobDto } from '../../lib/api';
+import { getProject, getProjects, listActiveGenerationJobs, type GenJobDto } from '../../lib/api';
+import { doneOfTotal } from '../../lib/project-progress';
 import { engineRoleOf, loadEngineRoleIds } from '../../lib/engine-role-ids';
 import { useOrbReconnectRecovery } from './useOrbReconnectRecovery';
 import { useDojoOrb } from './OrbProvider';
@@ -8,7 +9,7 @@ import type { OrbTaskName } from './dojoOrbEngine';
 
 // Drives the orb's task indicator from real engine work: one task at a time,
 // a spinning glyph plus a progress line for measured jobs. Media jobs outrank
-// engine sequences; chat:error nudges the orb to a "confused" demeanor.
+// engine sequences, which outrank the viewed agent's active project; chat:error nudges the orb to a "confused" demeanor.
 // Jobs: refetch on generation_job:update / video_job:update (events are rare,
 // the list is authoritative). Sequences: engine:activity + agent:status.
 
@@ -32,25 +33,49 @@ export function useOrbActivity(viewedAgentId?: string): void {
   const { subscribe, reconnectCount } = useWebSocket();
   const jobsRef = useRef<GenJobDto[]>([]);
   const engineRef = useRef<EngineItem[]>([]);
-  const currentRef = useRef<OrbTaskName | null>(null);
+  const projectRef = useRef<{ progress: number } | null>(null);
+  const currentRef = useRef<{ name: OrbTaskName; progress: number } | null>(null);
 
   const sync = useCallback(() => {
     const job = jobsRef.current[0];
     const eng = engineRef.current.find((it) => shownFor(it, viewedRef.current));
-    const next: OrbTaskName | null = job ? jobToTask(job.kind) : eng ? eng.kind : null;
-    if (next === currentRef.current) return;
+    const proj = projectRef.current;
+    // GenJobDto carries no percentage, so jobs run as an indeterminate sweep;
+    // dreamer/healer ignore the progress line by design (ambient demeanor).
+    const next = job ? { name: jobToTask(job.kind), progress: -1 }
+      : eng ? { name: eng.kind, progress: -1 }
+      : proj ? { name: 'project' as const, progress: proj.progress } : null;
+    const cur = currentRef.current;
+    if (next?.name === cur?.name && next?.progress === cur?.progress) return;
     if (next) {
-      // GenJobDto carries no percentage, so jobs run as an indeterminate sweep;
-      // dreamer/healer ignore the progress line by design (ambient demeanor).
-      dojoOrb.startTask(next, { progress: -1 });
+      dojoOrb.startTask(next.name, { progress: next.progress });
     } else {
       dojoOrb.endTask();
     }
     currentRef.current = next;
   }, [dojoOrb]);
 
-  // Another agent on screen: its own memory work, not the last one's.
-  useEffect(() => { sync(); }, [viewedAgentId, sync]);
+  // The viewed agent's newest active project with a step in progress, filled to its done share.
+  const latestProject = useRef(0);
+  const loadProject = useCallback(async () => {
+    const mine = ++latestProject.current;
+    const list = await getProjects();
+    if (mine !== latestProject.current || !list.ok) return;
+    const p = list.data.filter((it) => it.status === 'active' && it.workerId === viewedRef.current)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+    let next: { progress: number } | null = null;
+    if (p) {
+      const d = await getProject(p.id);
+      if (mine !== latestProject.current || !d.ok) return;
+      const { done, total } = doneOfTotal(d.data.taskCounts);
+      if (d.data.taskCounts.inProgress > 0 && total > 0) next = { progress: done / total };
+    }
+    projectRef.current = next;
+    sync();
+  }, [sync]);
+
+  // Another agent on screen: its own memory work and project, not the last one's.
+  useEffect(() => { sync(); void loadProject(); }, [viewedAgentId, sync, loadProject]);
 
   // A new orb engine (or a remount) has no task running: forget what the old one was told.
   useEffect(() => () => { currentRef.current = null; }, [dojoOrb]);
@@ -59,11 +84,12 @@ export function useOrbActivity(viewedAgentId?: string): void {
   const latestRefetch = useRef(0);
   const refetch = useCallback(async () => {
     const mine = ++latestRefetch.current;
+    void loadProject();
     const r = await listActiveGenerationJobs();
     if (mine !== latestRefetch.current) return;
     if (r.ok) jobsRef.current = r.data;
     sync();
-  }, [sync]);
+  }, [sync, loadProject]);
 
   useOrbReconnectRecovery(reconnectCount, engineRef, sync, refetch);
 
@@ -75,6 +101,8 @@ export function useOrbActivity(viewedAgentId?: string): void {
 
     const unsubGen = subscribe('generation_job:update', () => { void refetch(); });
     const unsubVideo = subscribe('video_job:update', () => { void refetch(); });
+    const unsubTask = subscribe('tracker:task_updated', () => { void loadProject(); });
+    const unsubProject = subscribe('tracker:project_updated', () => { void loadProject(); });
 
     const unsubEngine = subscribe('engine:activity', (event) => {
       if (event.type !== 'engine:activity') return;
@@ -106,6 +134,6 @@ export function useOrbActivity(viewedAgentId?: string): void {
 
     const unsubErr = subscribe('chat:error', () => { dojoOrb.setEmotion('confused'); });
 
-    return () => { unsubGen(); unsubVideo(); unsubEngine(); unsubStatus(); unsubErr(); };
-  }, [subscribe, refetch, sync, dojoOrb]);
+    return () => { unsubGen(); unsubVideo(); unsubTask(); unsubProject(); unsubEngine(); unsubStatus(); unsubErr(); };
+  }, [subscribe, refetch, loadProject, sync, dojoOrb]);
 }

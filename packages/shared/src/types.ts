@@ -306,6 +306,7 @@ export interface Project {
   level: number;
   status: 'active' | 'complete' | 'cancelled';
   createdBy: string;
+  workerId: string;
   phaseCount: number;
   currentPhase: number;
   createdAt: string;

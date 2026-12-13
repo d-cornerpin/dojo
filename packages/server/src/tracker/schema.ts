@@ -44,6 +44,7 @@ interface ProjectRow {
   level: number;
   status: string;
   created_by: string;
+  worker_id: string;
   phase_count: number;
   current_phase: number;
   created_at: string;
@@ -109,6 +110,7 @@ function mapProjectRow(row: ProjectRow): Project {
     level: row.level,
     status: row.status as Project['status'],
     createdBy: row.created_by,
+    workerId: row.worker_id,
     phaseCount: row.phase_count,
     currentPhase: row.current_phase,
     createdAt: row.created_at,

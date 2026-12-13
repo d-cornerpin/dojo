@@ -14,6 +14,8 @@ vi.mock('../lib/api', () => ({
   listActiveGenerationJobs: vi.fn(),
   getAgents: vi.fn(),
   getSetting: vi.fn(),
+  getProjects: vi.fn(async () => ({ ok: true, data: [] })),
+  getProject: vi.fn(),
 }));
 
 import * as api from '../lib/api';

@@ -220,6 +220,7 @@ export const projectRowColumns = (): string => `SELECT
   COALESCE(work.level, 1) AS level,
   CASE WHEN work.state = 'open' THEN 'active' ELSE ${STATE_TO_STATUS_SQL('work.state')} END AS status,
   work.requester_id AS created_by,
+  COALESCE(work.assignee_agent, work.agent_id) AS worker_id,
   COALESCE(work.phase_count, 1) AS phase_count,
   COALESCE(work.current_phase, 1) AS current_phase,
   ${msToText('work.opened_at')} AS created_at,
