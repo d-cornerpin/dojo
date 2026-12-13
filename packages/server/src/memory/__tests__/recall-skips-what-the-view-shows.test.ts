@@ -48,6 +48,7 @@ import { idsInView } from '../store.js';
 import { openTurnContext, endTurnContext, turnContext } from '../../agent/turn-context.js';
 import { assembleContext } from '../assembler.js';
 import { createLeafSummary } from '../dag.js';
+import { turnBoundary } from '../../agent/turn-state.js';
 
 const AGENT = 'agent-in-view';
 const OTHER = 'agent-other-view';
@@ -149,6 +150,21 @@ describe('the assembly sets the front of the view, and the recall lane skips it'
   it('the recall block does not hold a row the view already shows', async () => {
     const { recallLane } = await assembleSeedA();
     expect(recallLane).not.toContain('The boiler quote was 900.');
+  });
+
+  it('the recall block does not hold a user row written after the turn picked up', async () => {
+    seedModel();
+    const rows = boilerRows(150);
+    const late = insertMessage({ id: `${AGENT}-late`, agentId: AGENT, role: 'user', content: 'The boiler quote is nine hundred.' });
+    searchHits.messageIds = [rows[9].id, late.id];
+    turnBoundary.set(AGENT, late.seq - 1);
+    openTurnContext(AGENT);
+    try {
+      const result = await assembleContext(AGENT, MODEL);
+      expect(result.recallLane ?? '').not.toContain('nine hundred');
+    } finally {
+      turnBoundary.delete(AGENT);
+    }
   });
 
   it('the recall block may hold a row the view does not show', async () => {

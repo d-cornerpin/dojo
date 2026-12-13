@@ -4,7 +4,7 @@
 
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
-import { getMessagesByIds, getRecentMessages, idsInView } from './store.js';
+import { getMessagesByIds, getRecentMessages, idsAwaitingPickup, idsInView } from './store.js';
 import {
   LANE_TRUNCATION_MARKER, laneLimit, renderTokens,
   type Lane, type LaneRender,
@@ -592,8 +592,8 @@ export async function buildRecallLaneMessage(
 
   let blocks: RecallLaneBlocks = EMPTY_BLOCKS;
   try {
-    // The view already shows these rows; this lane is only for what is not in it.
-    const excludeIds = idsInView(agentId, viewFromSeq);
+    // The view already shows these rows, and the next message is not for recall to show early.
+    const excludeIds = new Set([...idsInView(agentId, viewFromSeq), ...idsAwaitingPickup(agentId)]);
 
     const alreadyAnsweredAskIds = new Set(
       conversationId
