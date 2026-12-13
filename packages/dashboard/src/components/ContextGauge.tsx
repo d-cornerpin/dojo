@@ -30,7 +30,7 @@ export function ContextGauge({ agentId }: { agentId: string }) {
   const sentence = `${percent}% of this model's window is in use. Older conversation is summarised when it reaches about ${SUMMARISE_AT}%.`;
   return (
     <div
-      className="absolute z-[8] top-[46px] left-[max(calc(4%+8px),calc(50%-372px))] max-md:left-[18px]"
+      className="absolute z-[8] top-[46px] left-[var(--dojo3-wordmark-left)]"
       title={sentence}
       aria-label={sentence}
       onClick={() => setRevealed((v) => !v)}

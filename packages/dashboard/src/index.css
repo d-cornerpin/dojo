@@ -680,6 +680,8 @@
   color-scheme: light;
   --dojo3-orb-size: clamp(96px, 10vw, 140px);
   --dojo3-orb-top: clamp(26px, 4vh, 48px);
+  /* the single answer to "where the wordmark's left edge sits"; the gauge reads it too */
+  --dojo3-wordmark-left: max(calc(4% + 8px), calc(50% - 372px));
   --dojo3-ink: #3d3226;
   --dojo3-ink-2: rgba(77, 63, 46, 0.80);
   --dojo3-ink-3: rgba(98, 82, 60, 0.58);
@@ -1182,7 +1184,7 @@
   top: 22px;
   /* align the wordmark text with the chat content's left edge (the chat
      column edge + the scroller's 8px padding), so it does not dangle left */
-  left: max(calc(4% + 8px), calc(50% - 372px));
+  left: var(--dojo3-wordmark-left);
   z-index: 8;
   appearance: none;
   border: 0;
@@ -2872,8 +2874,7 @@
 }
 
 @media (max-width: 768px) {
-  .dojo3-stage { --dojo3-orb-size: 92px; }
-  .dojo3-wordmark { left: 18px; }
+  .dojo3-stage { --dojo3-orb-size: 92px; --dojo3-wordmark-left: 18px; }
   .dojo3-chat {
     width: min(96vw, 760px);
   }
