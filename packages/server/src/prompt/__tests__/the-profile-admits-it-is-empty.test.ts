@@ -29,22 +29,13 @@ vi.mock('../../logger.js', () => {
 
 /** Owner identity, driven per clause. */
 const owner = { name: 'User', set: false };
-vi.mock('../../config/platform.js', () => ({
+vi.mock('../../config/platform.js', async (orig) => ({
+  ...(await orig<typeof import('../../config/platform.js')>()),
   getOwnerName: () => owner.name,
   ownerNameIsSet: () => owner.set,
-  OWNER_NAME_FALLBACK: 'User',
   isPrimaryAgent: () => true,
-  isPMAgent: () => false,
-  isTrainerAgent: () => false,
-  isHealerAgent: () => false,
   getPrimaryAgentName: () => 'Primary',
   getPrimaryAgentId: () => 'primary-1',
-  getPMAgentName: () => 'PM',
-  getPMAgentId: () => 'pm-1',
-  getTrainerAgentId: () => 't-1',
-  getTrainerAgentName: () => 'Trainer',
-  getHealerAgentId: () => 'h-1',
-  getHealerAgentName: () => 'Healer',
 }));
 vi.mock('../../db/connection.js', () => ({
   getDb: () => { throw new Error('no DB in this suite'); },

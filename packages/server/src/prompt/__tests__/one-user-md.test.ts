@@ -42,10 +42,10 @@ vi.mock('../../logger.js', () => {
 });
 
 const owner = { name: 'User', set: false };
-vi.mock('../../config/platform.js', () => ({
+vi.mock('../../config/platform.js', async (orig) => ({
+  ...(await orig<typeof import('../../config/platform.js')>()),
   getOwnerName: () => owner.name,
   ownerNameIsSet: () => owner.set,
-  OWNER_NAME_FALLBACK: 'User',
 }));
 
 import { DEFAULT_USER_MD } from '../templates.js';

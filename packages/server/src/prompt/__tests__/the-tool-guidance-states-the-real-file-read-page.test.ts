@@ -13,19 +13,10 @@ vi.mock('../../db/connection.js', () => ({
   },
 }));
 
-vi.mock('../../config/platform.js', () => ({
-  isPrimaryAgent: (id: string) => id === 'primary',
-  isPMAgent: () => false,
-  isTrainerAgent: () => false,
+vi.mock('../../config/platform.js', async (orig) => ({
+  ...(await orig<typeof import('../../config/platform.js')>()),
   getOwnerName: () => 'TestUser',
-  getPrimaryAgentId: () => 'primary',
   getPrimaryAgentName: () => 'Primary',
-  getPMAgentId: () => 'pm',
-  getPMAgentName: () => 'PM',
-  getTrainerAgentId: () => 'trainer',
-  getTrainerAgentName: () => 'Trainer',
-  getHealerAgentId: () => 'healer',
-  getHealerAgentName: () => 'Healer',
 }));
 
 vi.mock('../../google/auth.js', () => ({

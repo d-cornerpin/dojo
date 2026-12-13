@@ -9,7 +9,7 @@ const { HOME } = vi.hoisted(() => ({
 vi.mock('../../home.js', () => ({ homeDir: (): string => HOME, dojoDir: (...s: string[]): string => `${HOME}/.dojo/${s.join('/')}` }));
 
 const owner = { name: 'User', set: false };
-vi.mock('../../config/platform.js', () => ({ getOwnerName: () => owner.name, ownerNameIsSet: () => owner.set, OWNER_NAME_FALLBACK: 'User' }));
+vi.mock('../../config/platform.js', async (orig) => ({ ...(await orig<typeof import('../../config/platform.js')>()), getOwnerName: () => owner.name, ownerNameIsSet: () => owner.set }));
 
 import { readUserProfile, readUserProfileForEditor, writeUserProfile, userProfileIsEngineSeeded, composeUserProfile } from '../user-profile.js';
 

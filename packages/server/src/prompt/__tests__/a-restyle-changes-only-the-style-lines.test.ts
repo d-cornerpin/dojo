@@ -12,7 +12,7 @@ vi.mock('../assembler.js', () => ({
   readSoulFile: (s: { file: string; fallback: string }) => { try { return fs.readFileSync(path.join(home.dir, '.dojo', 'prompts', s.file), 'utf-8'); } catch { return s.fallback; } },
   soulFileForAgent: () => ({ file: 'SOUL.md', fallback: DEFAULT_SOUL_MD }),
 }));
-vi.mock('../../config/platform.js', () => ({ getPrimaryAgentId: () => 'x' }));
+vi.mock('../../config/platform.js', async (orig) => ({ ...(await orig<typeof import('../../config/platform.js')>()), getPrimaryAgentId: () => 'x' }));
 import { writeOobeSoul } from '../soul-rerun.js';
 import { OOBE_STYLE_GUIDES, PAST_STYLE_GUIDES } from '../oobe-soul.js';
 import { DEFAULT_SOUL_MD } from '../templates.js';

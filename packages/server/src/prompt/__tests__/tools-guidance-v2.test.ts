@@ -16,14 +16,10 @@ vi.mock('../../db/connection.js', () => ({
 
 // (config/runtime.js mock removed in Phase 9 Stage 2 — module deleted)
 
-vi.mock('../../config/platform.js', () => ({
-  isPrimaryAgent: (id: string) => id === 'primary',
-  isPMAgent: () => false,
+vi.mock('../../config/platform.js', async (orig) => ({
+  ...(await orig<typeof import('../../config/platform.js')>()),
   getOwnerName: () => 'TestUser',
-  getPrimaryAgentId: () => 'primary',
   getPrimaryAgentName: () => 'Primary',
-  getPMAgentId: () => 'pm',
-  getPMAgentName: () => 'PM',
 }));
 
 vi.mock('../../google/auth.js', () => ({
