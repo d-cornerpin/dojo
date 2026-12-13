@@ -1040,11 +1040,12 @@ export function findUnreadArchiveMessages(
 ): Array<{ archiveId: string; agentId: string; messageId: string; content: string; createdAt: string }> {
   const db = getDb();
   const needle = q.split(/["\\\u0000-\u001f]/).reduce((best, piece) => (piece.length > best.length ? piece : best), '');
-  const rows = db.prepare('SELECT id, agent_id, messages FROM vault_conversations WHERE is_processed = 0 AND messages LIKE ? ORDER BY created_at DESC LIMIT ?')
-    .all(`%${needle}%`, limit) as Array<{ id: string; agent_id: string; messages: string }>;
+  const rows = db.prepare('SELECT id, agent_id, messages FROM vault_conversations WHERE is_processed = 0 AND messages LIKE ? ORDER BY created_at DESC')
+    .iterate(`%${needle}%`) as IterableIterator<{ id: string; agent_id: string; messages: string }>;
   const want = q.toLowerCase();
   const out: Array<{ archiveId: string; agentId: string; messageId: string; content: string; createdAt: string }> = [];
   for (const row of rows) {
+    if (out.length >= limit) break;
     let messages: Array<{ id?: string; content?: string; createdAt?: string }>;
     try { messages = JSON.parse(row.messages); } catch { continue; } // A row whose JSON cannot be parsed is skipped.
     if (!Array.isArray(messages)) continue;

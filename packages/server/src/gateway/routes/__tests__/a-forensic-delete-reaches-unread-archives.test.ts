@@ -99,6 +99,20 @@ describe('the owner\'s forensic delete reaches the copies in unread archives', (
     expect(found[0].content).toBe(QUOTED);
   });
 
+  it('newer archives that only look like a match do not use up the limit', () => {
+    db().prepare('UPDATE vault_conversations SET messages = ? WHERE id = ?')
+      .run(JSON.stringify([{ id: 'a-m1', role: 'user', content: 'The code "4471" opens it.', tokenCount: 10 }]), A);
+    for (const n of [1, 2, 3]) {
+      db().prepare(`INSERT INTO vault_conversations (id, agent_id, messages, message_count, token_count, earliest_at, latest_at, is_processed, latest_rowid, created_at)
+                    VALUES (?, ?, ?, 1, 10, '2026-12-02 00:00:00', '2026-12-02 01:00:00', 0, ?, ?)`)
+        .run(`archive-n${n}`, AGENT, JSON.stringify([{ id: `n${n}-m1`, role: 'user', content: 'He said code twice.', tokenCount: 10 }]), 20 + n, `2099-01-0${n} 00:00:00`);
+    }
+    const found = findUnreadArchiveMessages('code "4471"', 2);
+    expect(found).toHaveLength(1);
+    expect(found[0].archiveId).toBe(A);
+    expect(found[0].messageId).toBe('a-m1');
+  });
+
   it('removing one message leaves the rest of the archive readable by the Dreamer', () => {
     expect(removeArchiveMessage(A, 'a-m2')).toBe(true);
     const row = archiveRow(A);
