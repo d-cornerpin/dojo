@@ -398,7 +398,7 @@ export async function executeVaultUpdate(
 
   // The same compression contract as vault_remember; the owner's entries, pinned entries and standing
   // instructions keep their length. A leading date stamp is not counted, as on vault_remember.
-  if (agentId !== OWNER_VAULT_AGENT_ID && !existing.isPinned && !isStandingInstruction(newContent)) {
+  if (existing.agentId !== OWNER_VAULT_AGENT_ID && !existing.isPinned && !isStandingInstruction(newContent)) {
     const refusal = compressionRefusal(existing.type, newContent.replace(/^\[\d{4}-\d{2}-\d{2}\]\s*/, ''), 'vault_update');
     if (refusal) return refusal;
   }

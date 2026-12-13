@@ -67,6 +67,14 @@ describe('a memory edit meets the same length cap', () => {
     expect(out.startsWith('Updated [fact] entry')).toBe(true);
   });
 
+  it('a memory the owner wrote keeps its length when an agent corrects it', async () => {
+    const e = await createEntry({ agentId: 'manual', agentName: 'Owner', type: 'fact', content: 'the spare key is in the blue binder', tags: [], isPinned: false, isPermanent: false, source: 'manual' });
+    const text = 'w'.repeat(400);
+    const out = await executeVaultUpdate('main-agent', { entry_id: e.id, new_content: text, reason: 'test' });
+    expect(out.startsWith('Updated [fact] entry')).toBe(true);
+    expect(getEntry(e.id)!.content).toBe(text);
+  });
+
   it('vault_remember still refuses a long fact with the same words', async () => {
     const out = await executeVaultRemember('main-agent', { content: 'z'.repeat(400), type: 'fact' });
     expect(out.startsWith('Too long for a [fact] vault entry: 400 chars, cap is 150.')).toBe(true);
