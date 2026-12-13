@@ -8,6 +8,11 @@ const QUIET_RECHECK_MS = 5_000;
 export interface UpdateWait { target: string; since: string; waitingFor: string[] }
 
 let waiting: { info: UpdateWait; go: () => void } | null = null;
+let failed: { target: string; message: string } | null = null;
+
+/** The last update that waited and then failed to install (cleared when a new wait starts); null when none. */
+export const waitFailed = (): { target: string; message: string } | null => failed;
+export function setWaitFailed(target: string, message: string): void { failed = { target, message }; }
 
 /** The one waiting update's info, with `waitingFor` read fresh from `busyWith()`; null when nothing waits. */
 export function updateWaiting(): UpdateWait | null {
@@ -28,25 +33,22 @@ export async function waitForQuietMoment(target: string, onWaiting: (busy: strin
   if (busy.length === 0) return;
   let end!: () => void;
   const gone = new Promise<void>((resolve) => { end = resolve; });
+  failed = null;
   waiting = { info: { target, since: new Date().toISOString(), waitingFor: busy }, go: end };
+  // No time limit: the owner's "Update now" is the way out.
+  const recheck = setInterval(() => { if (busyWith().length === 0) end(); }, QUIET_RECHECK_MS);
   try {
     onWaiting(busy);
-    // A stale `working` row is reset by the recovery sweep; the owner's "Update now" is the way out, so no time limit.
-    const recheck = setInterval(() => {
-      if (busyWith().length === 0) end();
-    }, QUIET_RECHECK_MS);
-    try {
-      await gone;
-    } finally {
-      clearInterval(recheck);
-    }
+    await gone;
   } finally {
+    clearInterval(recheck);
     waiting = null;
   }
 }
 
 /** The one sentence both the first answer and a repeated press give about a waiting update. */
 export function waitingWords(target: string, busy: string[]): string {
+  if (busy.length === 0) return `${target} is downloaded and checked. It installs now, and Dojo restarts in a moment.`;
   const names = new Intl.ListFormat('en', { type: 'conjunction' }).format(busy);
   return `${target} is downloaded and checked. It installs and Dojo restarts as soon as ${names} ${busy.length === 1 ? 'finishes' : 'finish'} what they are doing. "Update now" on the Update tab installs it at once.`;
 }

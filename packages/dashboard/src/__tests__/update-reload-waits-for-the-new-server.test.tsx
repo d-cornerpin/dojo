@@ -90,6 +90,23 @@ describe('waitForRestart', () => {
     expect(r.state).toBe('failed');
   });
 
+  it('says so when an update that waited failed to install, and ignores a failure for another target', async () => {
+    const stuck = (target: string) => ({ ok: true, data: { version: '1.0.0', episode: null, waitFailed: { target, message: 'disk is full' } } }) as never;
+    mocked().getVersion.mockResolvedValue(stuck('9.9.9'));
+    const other = run();
+    let settled = false; void other.p.then(() => { settled = true; });
+    await tick(10_000);
+    expect(settled).toBe(false);
+    other.ac.abort();
+    await other.p;
+    mocked().getVersion.mockResolvedValue(stuck('2.0.0'));
+    const { p } = run();
+    await tick(10_000);
+    const r = await p;
+    expect(r.state).toBe('failed');
+    expect(r.state === 'failed' && r.message).toMatch(/disk is full.*still running 1\.0\.0/);
+  });
+
   it('ignores an old episode that belongs to a different target version', async () => {
     mocked().getVersion.mockResolvedValueOnce(up('1.0.0', ep('rolled-back', '0.9.0'))).mockResolvedValue(up('2.0.0'));
     const { p } = run();

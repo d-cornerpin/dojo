@@ -15,7 +15,8 @@ import { migrationAheadOfBuild } from '../../db/migrations.js';
 import { markBootingNew, readMarker } from '../../update-state.js';
 import { rollbackTargetPaths } from '../../update/rollback-target.js';
 import { installPlatformTree, newInstallWorkDir, runNpmInstall, acquireSwapLock } from '../../update/install-tree.js';
-import { updateWaiting, updateNow, waitForQuietMoment, waitingWords } from '../../update/quiet-moment.js';
+import { tellOwner } from '../../healer/owner-notices.js';
+import { updateWaiting, updateNow, waitForQuietMoment, waitingWords, waitFailed, setWaitFailed } from '../../update/quiet-moment.js';
 import { episodeSummary } from '../../update-episode.js';
 import { refreshMenuBarApp } from '../../update/menu-bar-app.js';
 // The updater's long subprocesses are bounded by silence, not a flat total. The bound takes an
@@ -799,9 +800,13 @@ export async function applyUpdate(channel?: UpdateChannel): Promise<ApplyUpdateR
     });
     const winner = await Promise.race([run, started]);
     if (Array.isArray(winner)) {
-      // Whatever the install does after the wait is only a log line now: the answer above is already given.
-      run.then((r) => { if (!r.ok) logger.error('Update failed after waiting for a quiet moment', { message: r.message }); })
-        .catch((err: unknown) => logger.error('Update failed after waiting for a quiet moment', { error: childFailureText(err) }));
+      // The answer above is already given: a failure after the wait is kept for the version route and told to the owner.
+      const fail = (message: string): void => {
+        logger.error('Update failed after waiting for a quiet moment', { message });
+        setWaitFailed(latestVersion, message);
+        tellOwner(`update-failed:${latestVersion}`, `The update to ${latestVersion} did not install (${message}). Dojo stays on ${currentVersion}.`);
+      };
+      run.then((r) => { if (!r.ok) fail(r.message); }).catch((err: unknown) => fail(childFailureText(err)));
       return { ok: true, message: waitingWords(latestVersion, winner), waiting: winner, newVersion: latestVersion, previousVersion: currentVersion };
     }
     return winner;
@@ -843,7 +848,7 @@ updateRouter.post('/channel', async (c) => {
 });
 
 
-updateRouter.get('/version', (c) => c.json({ ok: true, data: { version: getCurrentVersion(), episode: episodeSummary(), waiting: updateWaiting() } }));
+updateRouter.get('/version', (c) => c.json({ ok: true, data: { version: getCurrentVersion(), episode: episodeSummary(), waiting: updateWaiting(), waitFailed: waitFailed() } }));
 
 // The DATA backup: did the last update leave a way back? Unlike `/backups` (copies of the APP, which restore
 // old code and leave the database alone), the pre-migration snapshot is what undoes the migrations' changes

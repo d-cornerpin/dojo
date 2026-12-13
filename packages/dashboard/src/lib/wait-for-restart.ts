@@ -79,6 +79,10 @@ export async function waitForRestart(o: WaitForRestartOptions): Promise<RestartO
         return { state: 'failed', message: `The install was cut off before it changed anything. Dojo is still running ${running}.` };
       }
     }
+    const stuck = r.data.waitFailed;
+    if (expected && stuck && bare(stuck.target) === expected) {
+      return { state: 'failed', message: `The update did not install (${stuck.message}). Dojo is still running ${running}.` };
+    }
     // While the server answers, it can name who it is waiting for before restarting.
     const names = r.data.waiting
       ? new Intl.ListFormat('en', { type: 'conjunction' }).format(r.data.waiting.waitingFor)

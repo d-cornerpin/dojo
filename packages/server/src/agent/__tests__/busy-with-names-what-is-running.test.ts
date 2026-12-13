@@ -1,5 +1,5 @@
-// `busyWith()` is the one answer to "is anything running now": the names of the agents with a live run or a
-// `working` row, sorted, each once, plus the words `a reply being sent` when a send is in flight.
+// `busyWith()` is the one answer to "is anything running now": the names of the agents with a live run, sorted,
+// each once, plus the words `a reply being sent` when a send is in flight. A `working` row with no live run is stale.
 
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import fs from 'node:fs';
@@ -46,12 +46,12 @@ describe('busyWith names what is running', () => {
     expect(busyWith()).toEqual(['Main']);
   });
 
-  it('names a working row and an in-process run, once each', () => {
+  it('names a live run once whatever its row says, and not a working row without a live run', () => {
     connection.getDb().prepare("UPDATE agents SET status = 'working' WHERE id = ?").run(HELPER);
     activeRuns.add(MAIN);
-    expect(busyWith()).toEqual(['Helper', 'Main']);
+    expect(busyWith()).toEqual(['Main']);
     connection.getDb().prepare("UPDATE agents SET status = 'working' WHERE id = ?").run(MAIN);
-    expect(busyWith()).toEqual(['Helper', 'Main']);
+    expect(busyWith()).toEqual(['Main']);
   });
 
   it('ends the list with the words a reply being sent when a send is in flight', () => {

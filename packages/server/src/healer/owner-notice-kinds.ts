@@ -60,6 +60,7 @@ const KINDS: Record<string, Kind> = {
   smallmodel: { cls: (key) => (key === 'smallmodel:stuck' ? 'action' : 'informational'), stands: () => true },
   projectend: { cls: () => 'informational', stands: () => true },
   missedruns: { cls: () => 'informational', stands: () => true },
+  'update-failed': { cls: () => 'informational', stands: () => true },
   slept: { cls: () => 'informational', stands: () => true },
   bootdropped: { cls: () => 'informational', stands: () => true },
   fitunchecked: informational,

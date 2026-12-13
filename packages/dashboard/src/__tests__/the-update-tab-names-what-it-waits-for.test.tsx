@@ -54,6 +54,33 @@ describe('Settings > Update waiting for a quiet moment', () => {
     expect(mocked().updateNow).toHaveBeenCalledTimes(1);
   });
 
+  it('a refused press shows the refusal', async () => {
+    mocked().applyUpdate.mockResolvedValue({ ok: true, data: { message: 'It installs as soon as Main finishes.', newVersion: '3.4.0', previousVersion: '3.3.3', waiting: ['Main'] } } as never);
+    mocked().updateNow.mockResolvedValue({ ok: false, error: 'The server could not end the wait.' } as never);
+    await pressUpdate();
+    fireEvent.click(screen.getByText('Update now'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+    expect(screen.getByText('The server could not end the wait.')).toBeTruthy();
+  });
+
+  it('a press when nothing waits any more says so and takes the button away', async () => {
+    mocked().applyUpdate.mockResolvedValue({ ok: true, data: { message: 'It installs as soon as Main finishes.', newVersion: '3.4.0', previousVersion: '3.3.3', waiting: ['Main'] } } as never);
+    mocked().updateNow.mockResolvedValue({ ok: true, data: { started: false } } as never);
+    await pressUpdate();
+    fireEvent.click(screen.getByText('Update now'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+    expect(screen.getByText(/nothing was waiting/i)).toBeTruthy();
+    expect(screen.queryByText('Update now')).toBeNull();
+  });
+
+  it('a wait that ends in a failure takes the wait-ending button away', async () => {
+    mocked().applyUpdate.mockResolvedValue({ ok: true, data: { message: 'It installs as soon as Main finishes.', newVersion: '3.4.0', previousVersion: '3.3.3', waiting: ['Main'] } } as never);
+    mocked().getVersion.mockResolvedValue({ ok: true, data: { version: '3.3.3', episode: { phase: 'interrupted', targetVersion: '3.4.0' } } } as never);
+    await pressUpdate();
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(screen.queryByText('Update now')).toBeNull();
+  });
+
   it('an apply that installs at once offers no wait-ending button', async () => {
     mocked().applyUpdate.mockResolvedValue({ ok: true, data: { message: 'Updated to 3.4.0.', newVersion: '3.4.0', previousVersion: '3.3.3' } } as never);
     await pressUpdate();

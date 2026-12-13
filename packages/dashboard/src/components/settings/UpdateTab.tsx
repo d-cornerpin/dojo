@@ -76,16 +76,23 @@ export const UpdateTab = () => {
     setUpdating(true);
     setError(null);
     setUpdateResult(null);
+    setApplyWaits(false);
     const result = await api.applyUpdate();
     if (result.ok) {
       setApplyWaits(!!result.data.waiting);
       setUpdateResult(result.data.message);
       const failure = await restart.follow(result.data.newVersion ?? null, result.data.previousVersion ?? updateInfo?.currentVersion ?? null);
-      if (failure) { setError(failure); setUpdateResult(null); setUpdating(false); }
+      if (failure) { setError(failure); setUpdateResult(null); setApplyWaits(false); setUpdating(false); }
     } else {
       setError(result.error);
       setUpdating(false);
     }
+  };
+
+  const handleUpdateNow = async () => {
+    const r = await api.updateNow();
+    if (!r.ok) setError(r.error);
+    else if (!r.data.started) { setError('Nothing was waiting to install any more.'); setApplyWaits(false); }
   };
 
   return (
@@ -210,7 +217,7 @@ export const UpdateTab = () => {
           {applyWaits && (
             <button
               type="button"
-              onClick={() => api.updateNow()}
+              onClick={handleUpdateNow}
               className="btn btn--sm"
             >
               Update now

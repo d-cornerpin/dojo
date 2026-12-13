@@ -43,15 +43,14 @@ export function writeAgentStatus(
   if (status === 'terminated') void import('./a2a-transport.js').then((m) => m.judgeKeptRequests(agentId));   // its kept requests are judged now
 }
 
-// THE ONE ANSWER to "is anything running now": the names of the agents with a live run or a `working` row,
-// each name once and sorted; the words `a reply being sent` come last when a send is in flight. Never throws.
+// THE ONE ANSWER to "is anything running now": the names of the agents with a live run, each once and sorted
+// (a `working` row without one is stale, `isStaleWorkingRow`); `a reply being sent` comes last. Never throws.
 export function busyWith(): string[] {
   const runningIds = [...activeRuns];
   const rowNames = new Map<string, string>();
   try {
-    const rows = (runningIds.length > 0
-      ? getDb().prepare(`SELECT id, name FROM agents WHERE status = 'working' OR id IN (${runningIds.map(() => '?').join(',')})`).all(...runningIds)
-      : getDb().prepare("SELECT id, name FROM agents WHERE status = 'working'").all()) as Array<{ id: string; name: string }>;
+    const rows = getDb().prepare('SELECT id, name FROM agents WHERE id IN (SELECT value FROM json_each(?))')
+      .all(JSON.stringify(runningIds)) as Array<{ id: string; name: string }>;
     for (const row of rows) rowNames.set(row.id, row.name);
   } catch { /* a failed read counts only what it could read */ }
   // An in-process run with no row is still running: it is named by its id.

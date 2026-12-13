@@ -40,6 +40,8 @@ const { busyWith } = await import('../../agent/agent-status.js');
 const { waitForQuietMoment, updateWaiting, updateNow, waitingWords } = await import('../quiet-moment.js');
 const { applyUpdate, updateRouter } = await import('../../gateway/routes/update.js');
 const { ARTIFACT_MANIFEST_ASSET } = await import('../artifact-integrity.js');
+const { standingOwnerNotices } = await import('../../healer/owner-notice-kinds.js');
+const { ownerToldOf, toldWords } = await import('../../healer/owner-notices.js');
 
 beforeAll(() => {
   migrations.runMigrations();
@@ -106,6 +108,15 @@ describe('an update waits for a quiet moment', () => {
     expect(waitingWords('9.9.9', ['Main', 'a reply being sent'])).toBe(
       '9.9.9 is downloaded and checked. It installs and Dojo restarts as soon as Main and a reply being sent finish what they are doing. "Update now" on the Update tab installs it at once.',
     );
+  });
+});
+
+describe('a waiting update with nobody left to wait for', () => {
+  it('says it installs now, with no gap and no "as soon as"', () => {
+    const words = waitingWords('9.9.9', []);
+    expect(words).toContain('9.9.9');
+    expect(words).not.toContain('  ');
+    expect(words).not.toContain('as soon as');
   });
 });
 
@@ -235,6 +246,22 @@ describe('the update waits for a quiet moment before it installs', () => {
     activeRuns.delete(MAIN);
     await vi.waitFor(async () => expect(await versionWaiting()).toBeNull(), { timeout: 10_000 });
     await pressing;
+  }, 30_000);
+
+  it('the version route carries the failure of an update that waited', async () => {
+    const failure = async (): Promise<unknown> =>
+      ((await updateRouter.request('/version')).json() as Promise<{ data: { waitFailed?: unknown } }>).then(r => r.data.waitFailed ?? null);
+    installPlatformTreeSpy.mockImplementation(async () => ({ ok: false, message: 'disk is full', status: 500 }));
+    activeRuns.add(MAIN);
+    const pressing = applyUpdate('stable');
+    await vi.waitFor(() => expect(updateWaiting()).not.toBeNull(), { timeout: 10_000 });
+    await pressing;
+    expect(await failure()).toBeNull();
+    activeRuns.delete(MAIN);
+    await vi.waitFor(async () => expect(await failure()).toEqual({ target: '3.4.0', message: 'disk is full' }), { timeout: 10_000 });
+    expect(ownerToldOf('update-failed:3.4.0')).toBe(true);
+    expect(toldWords('update-failed:3.4.0')).toContain('3.4.0');
+    expect(standingOwnerNotices().map((n) => n.cardKey)).toContain('update-failed:3.4.0');
   }, 30_000);
 
   it('"Update now" ends the wait, and says false when nothing waits', async () => {
