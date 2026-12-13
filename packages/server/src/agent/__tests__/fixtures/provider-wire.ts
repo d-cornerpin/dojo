@@ -115,6 +115,7 @@ export function fakeAnthropicModule(): Record<string, unknown> {
       if ('refused' in this.reply) throw refusedError();
       if ('status' in this.reply) throw new APIError(this.reply.status, this.reply.message);
       if ('cut' in this.reply) {
+        for (const fn of this.handlers.streamEvent ?? []) fn({ type: 'message_start', message: { usage: { input_tokens: 10, output_tokens: 1 } } });
         for (const fn of this.handlers.text ?? []) fn(this.reply.cut);
         throw Object.assign(new TypeError('terminated'), { cause: Object.assign(new Error('other side closed'), { code: 'UND_ERR_SOCKET' }) });
       }

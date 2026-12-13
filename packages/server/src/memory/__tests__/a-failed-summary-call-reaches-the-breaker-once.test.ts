@@ -18,10 +18,10 @@ vi.mock('../../gateway/routes/services.js', () => ({ recordProviderError: () => 
 
 /** The model call as model.ts makes it: the failure is settled in the transport's catch, then thrown wrapped. */
 let thrower: () => AgentError = () => { throw new Error('not configured'); };
-vi.mock('../../agent/model.js', async () => {
-  const { settleFailedCall } = await import('../../agent/failed-call.js');
+vi.mock('../../agent/model.js', () => {
   return {
     callModel: async () => {
+      const { settleFailedCall } = await import('../../agent/failed-call.js');
       const err = thrower();
       settleFailedCall('Model call', err.message, {}, { providerId: 'prov-wrapped-402', agentId: 'agent-d4b', modelId: MODEL, facts: err.provider ?? undefined });
       throw err;

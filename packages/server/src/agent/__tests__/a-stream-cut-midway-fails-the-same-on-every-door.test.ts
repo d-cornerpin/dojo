@@ -8,7 +8,7 @@ vi.mock('../tools/surface.js', async () => (await import('./fixtures/provider-wi
 vi.mock('../../db/connection.js', async () => (await import('./fixtures/provider-wire.js')).connectionModule());
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
 
-import { useProviderWire, callOn, wire } from './fixtures/provider-wire.js';
+import { useProviderWire, callOn, wire, db } from './fixtures/provider-wire.js';
 import { AgentError } from '../errors.js';
 
 useProviderWire({ beforeAll, afterAll, beforeEach, afterEach });
@@ -21,5 +21,7 @@ describe('a stream cut midway fails the same on every door', () => {
       expect(err).toBeInstanceOf(AgentError);
       expect((err as AgentError).provider?.class).toBe('network');
       expect((err as AgentError).retryable).toBe(true);
+      const billed = db.current!.prepare('SELECT COUNT(*) AS n FROM cost_records').get() as { n: number };
+      expect(billed.n).toBe(form === 'ollama' ? 0 : 1);
     });
 });
