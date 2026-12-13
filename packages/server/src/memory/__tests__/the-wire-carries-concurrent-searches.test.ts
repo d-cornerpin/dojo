@@ -36,6 +36,7 @@ vi.mock('../../logger.js', () => ({
 }));
 
 import { memoryGrep } from '../retrieval.js';
+import { readMigrationFile } from '../../db/migrations.js';
 import { warmReaderPool, readerPoolAvailable, terminateReaderPool } from '../reader-pool.js';
 
 const AGENT = 'fixture-wire-agent';
@@ -46,7 +47,7 @@ beforeAll(async () => {
   db.exec(`
     CREATE TABLE messages (
       seq INTEGER PRIMARY KEY AUTOINCREMENT,
-      id TEXT NOT NULL,
+      id TEXT NOT NULL UNIQUE,
       agent_id TEXT NOT NULL,
       role TEXT NOT NULL,
       content TEXT NOT NULL,
@@ -57,6 +58,8 @@ beforeAll(async () => {
       INSERT INTO messages_fts(rowid, content) VALUES (new.seq, new.content);
     END;
   `);
+  // The kept-results lookup reads this table; the product's own migration file creates it.
+  db.exec(readMigrationFile('199_kept_tool_results.sql'));
   const ins = db.prepare('INSERT INTO messages (id, agent_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)');
   const t0 = 1700000000000;
   db.transaction(() => {
