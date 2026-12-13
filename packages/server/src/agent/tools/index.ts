@@ -24,6 +24,7 @@ import { resolveToolAlias } from '../../tools/aliases.js';
 import { workOperation } from '../../tools/work-verbs.js';
 import { withOutboundAsyncIfAbsent, outboundIntentForTool } from '../v2/outbound.js';
 import { firstRefusal } from './call-checks.js';
+import { isPrimaryAgent } from '../../config/platform.js';
 import { fillCredentialNames, redactDeclaredSecretArgs } from '../../credentials/secret-fields.js';
 import { redactText } from '../../inspect/redact.js';
 import { validateToolArgs, repairArgTypes } from './validate-args.js';
@@ -134,10 +135,17 @@ async function executeToolInner(agentId: string, toolCall: ToolCall): Promise<To
       // A saved login named in the args is filled in only now, after the log line and every gate.
       const filled = fillCredentialNames(agentId, name, args);
       release = filled.release;
+      // A helper's filled text is what runs, so the same checks answer it again; the audit row keeps the names.
+      const recheck = filled.args !== args && !isPrimaryAgent(agentId) ? (await firstRefusal(agentId, name, filled.args)).refusal : null;
       if (filled.missing) {
         content = `No saved login "${filled.missing.service}" has a field "${filled.missing.field}". credential_list shows the saved logins, and credential_get gives their names. Nothing was run.`;
         isError = true;
         errorCode = 'INVALID_ARGS';
+      } else if (recheck) {
+        if (recheck.audit) auditLog(agentId, recheck.audit.as, JSON.stringify(args), 'denied', recheck.audit.reason);
+        content = recheck.content;
+        isError = true;
+        errorCode = recheck.errorCode;
       } else {
         const outcome = await handler({ agentId, name, args: filled.args, callId: id, toolCall });
         content = outcome.content;
