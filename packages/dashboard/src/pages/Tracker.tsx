@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import type { Project, Task, AgentDetail } from '@dojo/shared';
+import type { Project, ProjectDetail, Task, AgentDetail } from '@dojo/shared';
 import type { WsEvent, TrackerTaskUpdatedEvent, TrackerProjectUpdatedEvent } from '@dojo/shared';
 import * as api from '../lib/api';
 import { formatDate } from '../lib/dates';
@@ -9,6 +9,7 @@ import { useWebSocket } from '../hooks/useWebSocket';
 import { useToast } from '../hooks/useToast';
 import { cardMover } from './tracker-card-move';
 import { KanbanBoard } from '../components/KanbanBoard';
+import { doneOfTotal } from '../lib/project-progress';
 import { HOLD_WORDS, STATUS_WORDS, entryWords, statusWords, whoWords } from '../lib/task-status';
 import { TaskRunHistory } from '../components/TaskRunHistory';
 import { TaskScheduleForm, DEFAULT_SCHEDULE, type ScheduleConfig } from '../components/TaskScheduleForm';
@@ -593,6 +594,16 @@ export const Tracker = () => {
   // run stamps itself and bails once a newer run has started.
   const latestLoad = useRef(0);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [projectCounts, setProjectCounts] = useState<ProjectDetail['taskCounts'] | null>(null);
+
+  // The selected project's counts over all its tasks, not only the page the board holds.
+  const refreshCounts = useCallback(async () => {
+    if (selectedProjectId === 'all') { setProjectCounts(null); return; }
+    const mine = latestLoad.current;
+    const r = await api.getProject(selectedProjectId);
+    if (mine !== latestLoad.current) return;
+    setProjectCounts(r.ok ? r.data.taskCounts ?? null : null);
+  }, [selectedProjectId]);
 
   const loadData = useCallback(async () => {
     const mine = ++latestLoad.current;
@@ -611,9 +622,10 @@ export const Tracker = () => {
     if (mine !== latestLoad.current) return;
     if (tasksResult.ok) { setTasks(tasksResult.data); setLoadError(null); setClosedHasOlder(tasksResult.closedHasOlder === true); }
     else { setTasks([]); setLoadError(tasksResult.error); setClosedHasOlder(false); }
+    refreshCounts();
 
     setLoading(false);
-  }, [selectedProjectId]);
+  }, [selectedProjectId, refreshCounts]);
 
   // Finished tasks come a page at a time; the older page is asked for with the
   // oldest finished task the board holds, so nothing older is fetched unasked.
@@ -643,6 +655,8 @@ export const Tracker = () => {
   // handler below reads the current filter through this ref.
   const selectedProjectIdRef = useRef(selectedProjectId);
   selectedProjectIdRef.current = selectedProjectId;
+  const refreshCountsRef = useRef(refreshCounts);
+  refreshCountsRef.current = refreshCounts;
   useEffect(() => {
     const unsubTask = subscribe('tracker:task_updated', (event: WsEvent) => {
       const e = event as TrackerTaskUpdatedEvent;
@@ -659,6 +673,7 @@ export const Tracker = () => {
       // away, it leaves. One not yet held is not this board's news at all.
       const sel = selectedProjectIdRef.current;
       const belongs = sel === 'all' || e.data.projectId === sel;
+      if (belongs && sel !== 'all') refreshCountsRef.current();
       setTasks((prev) => {
         const idx = prev.findIndex((t) => t.id === e.data.id);
         if (idx >= 0) {
@@ -714,6 +729,7 @@ export const Tracker = () => {
   if (loading) return <div className="loading-state">Loading...</div>;
 
   const selectedProjectTitle = projects.find(p => p.id === selectedProjectId)?.title;
+  const progress = projectCounts && doneOfTotal(projectCounts);
 
   return (
     <>
@@ -750,7 +766,10 @@ export const Tracker = () => {
         <div className="tile" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', padding: '11px 16px', margin: '0 2px 16px' }}>
           <div style={{ font: '400 12px/1.4 var(--dojo3-font-body)', color: 'var(--dojo3-ink-2)' }}>
             Project: <b style={{ color: 'var(--dojo3-ink)' }}>{selectedProjectTitle}</b>
-            <span style={{ marginLeft: 12, color: 'var(--dojo3-ink-4)' }}>{tasks.length} task{tasks.length !== 1 ? 's' : ''}</span>
+            {progress && <span style={{ marginLeft: 12, color: 'var(--dojo3-ink-4)' }}>{progress.done} of {progress.total} done</span>}
+            {progress && progress.total > 0 && (
+              <div className="bar" style={{ margin: '8px 0 0' }}><i className="is-green" style={{ width: `${(progress.done / progress.total) * 100}%` }} /></div>
+            )}
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>

@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { createProject, listProjects, createTask, getTask, listTasksPage, updateTask, closeProjectAndOpenTasks, resolveTaskId, formatResolveError, setTaskStatusResult, broadcastTaskSettled } from '../../tracker/schema.js';
+import { createProject, listProjects, getProject, createTask, getTask, listTasksPage, updateTask, closeProjectAndOpenTasks, resolveTaskId, formatResolveError, setTaskStatusResult, broadcastTaskSettled } from '../../tracker/schema.js';
 import { getDb } from '../../db/connection.js';
 import { taskScope, projectScope, type TrackerStatus } from '../../work/tracker-view.js';
 // The schedule's fire time has one writing module.
@@ -46,6 +46,12 @@ trackerRouter.get('/projects', (c) => {
   const hidden = hiddenAgentIdSet();
   const projects = all.filter(p => !hidden.has(p.createdBy));
   return c.json({ ok: true, data: projects });
+});
+
+// GET /projects/:id: one project with its tasks and their counts by state
+trackerRouter.get('/projects/:id', (c) => {
+  const project = getProject(c.req.param('id'));
+  return project ? c.json({ ok: true, data: project }) : c.json({ ok: false, error: 'Project not found' }, 404);
 });
 
 // POST /projects: create project

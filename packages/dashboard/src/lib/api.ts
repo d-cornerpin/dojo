@@ -25,6 +25,7 @@ import type {
   BriefingResponse,
   CompactionResponse,
   ProjectsListResponse,
+  ProjectDetail,
   CreateProjectRequest,
   CreateProjectResponse,
   TasksListResponse,
@@ -1236,6 +1237,10 @@ export const triggerCompaction = async (
 
 export const getProjects = async (): Promise<ApiResponse<ProjectsListResponse>> => {
   return request<ProjectsListResponse>('/tracker/projects');
+};
+
+export const getProject = async (id: string): Promise<ApiResponse<ProjectDetail>> => {
+  return request<ProjectDetail>(`/tracker/projects/${encodeURIComponent(id)}`);
 };
 
 
