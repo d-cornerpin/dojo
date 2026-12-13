@@ -618,8 +618,7 @@ export class CallSession {
       clearTimeout(this.ttsTimer);
       this.ttsTimer = null;
     }
-    for (const item of this.pendingSpeechTexts) item.heard(false);
-    this.pendingSpeechTexts = [];
+    this.dropQueuedSpeech();
     this.dropUnplayed(reason === 'max_duration_reached' ? 'the call reached its time limit' : 'the caller hung up');
     const durationSeconds = Math.round((Date.now() - this.startedAt) / 1000);
     const transcriptText = this.transcript.length === 0

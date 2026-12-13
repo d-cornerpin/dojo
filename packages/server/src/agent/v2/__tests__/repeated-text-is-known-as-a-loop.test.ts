@@ -55,3 +55,17 @@ describe('text shorter than 300 characters never is a loop', () => {
     expect(isLooped(filler(1, 299))).toBe(false);
   });
 });
+describe('lines that share a long beginning are not a loop', () => {
+  it('lines that share a long beginning are not a loop at any point of the stream', () => {
+    const names = ['hero-banner-large.png', 'team-photo-2026.jpg', 'logo-dark.svg', 'logo-light.svg', 'pricing-table-bg.png',
+      'footer-wave.svg', 'icon-set-outline.svg', 'testimonial-anna.jpg', 'testimonial-raj.jpg', 'map-pin.svg',
+      'blog-cover-december.png', 'og-default.png'];
+    const dir = '/Users/example/Documents/Projects/website-redesign/assets/images/';
+    const text = `Here are the image files in that folder:\n\n${names.map((n) => `- ${dir}${n}`).join('\n')}`;
+    for (let n = 300; n <= text.length; n++) expect(isLooped(text.slice(0, n))).toBe(false);
+  });
+
+  it('a repeated sentence after an opening is still a loop', () => {
+    expect(isLooped(filler(2, 30) + filler(1, 60).repeat(5))).toBe(true);
+  });
+});

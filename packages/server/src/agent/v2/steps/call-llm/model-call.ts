@@ -181,6 +181,7 @@ export async function callWithRetryAndFallback(
       });
       callSucceeded = true;
       // Cut mid-stream, or a required reply handed back whole and looped: either way there is no answer.
+      if (!loopCut && streamed && isLooped(result.content)) cutTheStream();
       if (loopCut || isLooped(result.content)) throw loopCutAnswer();
       break;
     } catch (err) {

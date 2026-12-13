@@ -217,6 +217,17 @@ describe('a model stuck repeating itself is cut early and tried again', () => {
     expect(retracts(), 'nothing was streamed, so there is no bubble to retract').toBe(0);
   });
 
+  it('a streamed answer that only the check after the call finds looped is retracted too', async () => {
+    const late = `Here is what I found for you: ${SENTENCE.repeat(5)}`;
+    expect(late).toHaveLength(330);
+    answers.push({ text: late, endsOnAbort: 'handback' }, { text: PLAIN, endsOnAbort: 'handback' });
+    const out = await callWithRetryAndFallback(stateFor(false), FIRST_MODEL, inputs());
+    expect(dials).toHaveLength(2);
+    expect(dials[0]?.delivered).toBe(330);
+    expect(out.abandoned === undefined && out.result.content).toBe(PLAIN);
+    expect(retracts()).toBe(1);
+  });
+
   it('a list of different lines and a code block are never cut', async () => {
     answers.push({ text: LIST, endsOnAbort: 'handback' }, { text: CODE, endsOnAbort: 'handback' });
     const list = await callWithRetryAndFallback(stateFor(false), FIRST_MODEL, inputs());
