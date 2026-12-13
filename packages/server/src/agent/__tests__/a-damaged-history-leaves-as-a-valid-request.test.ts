@@ -69,10 +69,9 @@ const emptyParts = (form: ProviderForm, messages: SentMessage[]): string[] => {
   messages.forEach((m, i) => {
     const where = `${m.role} at ${i}`;
     if (form === 'ollama' && Array.isArray(m.images) && (m.images as unknown[]).length > 0) return;
-    if (m.content === null) return;
-    if (typeof m.content === 'string') {
-      const calls = m.role === 'assistant' && Array.isArray(m.tool_calls) && m.tool_calls.length > 0;
-      if (blank(m.content) && !calls) bad.push(where);
+    const calls = m.role === 'assistant' && Array.isArray(m.tool_calls) && m.tool_calls.length > 0;
+    if (m.content === null || typeof m.content === 'string') {
+      if ((m.content === null || blank(m.content)) && !calls) bad.push(where);
     } else {
       const parts = partsOf(m) ?? [];
       if (parts.length === 0) bad.push(where);
