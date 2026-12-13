@@ -83,8 +83,8 @@ const intentOf = (text: string | null): string | null => /^\s*\[?A2A[:\s]([A-Z]+
 export function sqlTimeMs(text: string): number {
   return /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(text) ? Date.parse(`${text.replace(' ', 'T')}Z`) : Date.parse(text);
 }
-/** The second the task was opened in: second-resolution rows written in that second count as after it. */
-export const openedFloor = (task: ProofTask): number => Math.floor(task.openedAt / 1000) * 1000;
+/** The second an opened instant falls in: second-resolution rows written in that second count as after it. */
+export const openedFloor = (openedAt: number): number => Math.floor(openedAt / 1000) * 1000;
 /** `datetime('now')` text for an instant, floored to its second: how the rows below stamp their time. */
 export const sqlFloor = (ms: number): string => new Date(Math.floor(ms / 1000) * 1000).toISOString().replace('T', ' ').slice(0, 19);
 
@@ -122,7 +122,7 @@ const claim = (ctx: ProofContext, text: string): boolean => isStatusClaimOnly(te
 
 function ownRow(ctx: ProofContext, agentId: string, atMs: number): string | null {
   if (agentId !== ctx.workerId) return 'was not made by the worker';
-  if (!(atMs >= openedFloor(ctx.task))) return 'was made before the task was opened';
+  if (!(atMs >= openedFloor(ctx.task.openedAt))) return 'was made before the task was opened';
   return null;
 }
 
@@ -204,7 +204,7 @@ function command(ctx: ProofContext, ref: string): Facts | string {
   ).get(ctx.workerId, ref) as
     { rid: number; target: string | null; result: string; detail: string | null; created_at: string; turn_number: number | null } | undefined;
   if (!a) return 'is not a command the worker ran';
-  if (!(sqlTimeMs(a.created_at) >= openedFloor(ctx.task))) return 'was run before the task was opened';
+  if (!(sqlTimeMs(a.created_at) >= openedFloor(ctx.task.openedAt))) return 'was run before the task was opened';
   const exit = exitOf(a.result, a.detail);
   if (ctx.outcome === 'finished' && exit !== 0) return `did not succeed (exit ${exit}), so it cannot prove a finished task`;
   const changed = ctx.outcome === 'finished' ? changedAfter(ctx.workerId, a.rid) : null;
@@ -282,7 +282,7 @@ function file(ctx: ProofContext, ref: string): Facts | string {
       ORDER BY created_at DESC`,
   ).all(ctx.workerId, ref) as Array<{ at: string; turn_number: number | null }>;
   if (writes.length === 0) return 'is a file the worker never wrote';
-  if (!(sqlTimeMs(writes[0]!.at) >= openedFloor(ctx.task))) return 'was written before the task was opened';
+  if (!(sqlTimeMs(writes[0]!.at) >= openedFloor(ctx.task.openedAt))) return 'was written before the task was opened';
   const f = fileFacts(ctx.workerId, ref);
   const tied = writes.some((w) => w.at >= sqlFloor(ctx.task.openedAt) && tieOf(ctx, ctx.workerId, w.turn_number) === 'yes') ? 'yes' : 'no';
   return f.ok ? { ...f.facts, tied } : f.why;

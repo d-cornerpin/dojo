@@ -14,6 +14,7 @@ import { workerOfRecord, rehome } from '../row-authority.js';
 import { isTerminal, noteUnsettled, ownerHoldStands, type WorkState } from '../store.js';
 import { latestHandIn, workerOf, OWNER_ID, ENGINE_ID, type HandInRecord } from './record.js';
 import { decide } from './decide.js';
+import { openedFloor } from './proof-kinds.js';
 import { inFlightOccurrence, runServedByOpenTurn } from '../occurrences.js';
 import { occurrenceOwesDeliverable } from '../deliverable-declaration.js';
 import { remeasureTask } from '../../agent/tools/cat/measure-door.js';
@@ -125,7 +126,9 @@ export async function finalWordsBack(p: {
        AND a2a_intent = 'ASSIGN' AND source_agent_id IS NOT NULL AND (@thread IS NULL OR a2a_thread_id = @thread) ORDER BY seq ASC LIMIT 1`,
   ).get({ worker: p.workerId, thread: task?.thread ?? null }) as { thread: string; at: number; giver: string } | undefined;
   const thread = task ? task.thread : assign?.thread ?? null;
-  const since = task?.opened_at ?? assign?.at ?? 0;
+  // Message rows are stamped to the second (`NOW_MS`), so the instant is floored to that resolution: a reply
+  // written in the second the task opened is a reply to it, not a row from before it.
+  const since = openedFloor(task?.opened_at ?? assign?.at ?? 0);
   const maker = assign?.giver ?? (db.prepare('SELECT parent_agent FROM agents WHERE id = ?').get(p.workerId) as
     { parent_agent: string | null } | undefined)?.parent_agent;
   if (!maker || maker === p.workerId || !p.text.trim() || isDreamerAgent(p.workerId) || (!thread && !p.orNewThread)) return;
