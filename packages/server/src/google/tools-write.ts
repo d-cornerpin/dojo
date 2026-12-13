@@ -823,13 +823,14 @@ async function getOrCreateDriveFolder(
   agentId: string,
   agentName: string,
   slot: string,
+  action: 'gmail_attachment_folder' | 'drive_folder',
 ): Promise<FolderResult> {
   const escapedName = name.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
   const parentClause = parentId ? ` and '${parentId}' in parents` : " and 'root' in parents";
   const q = `name='${escapedName}' and mimeType='application/vnd.google-apps.folder' and trashed=false${parentClause}`;
   const searchUrl = `${DRIVE_BASE}/files?q=${encodeURIComponent(q)}&fields=files(id,name)&pageSize=1`;
   const lookup = await googleRead(
-    searchUrl, agentId, agentName, 'gmail_attachment_folder_lookup',
+    searchUrl, agentId, agentName, `${action}_lookup`,
     { name, parentId }, slot,
   );
   if (lookup.ok) {
@@ -846,7 +847,7 @@ async function getOrCreateDriveFolder(
   const create = await googleWrite(
     'POST', `${DRIVE_BASE}/files?fields=id,name`,
     metadata,
-    agentId, agentName, 'gmail_attachment_folder_create',
+    agentId, agentName, `${action}_create`,
     { name, parentId },
     undefined, slot,
   );
@@ -862,9 +863,9 @@ async function uploadAttachmentToDrive(
   agentName: string,
   slot: string,
 ): Promise<{ ok: true; url: string; name: string } | { ok: false; error: string }> {
-  const rootFolder = await getOrCreateDriveFolder(ATTACHMENTS_ROOT_FOLDER, undefined, agentId, agentName, slot);
+  const rootFolder = await getOrCreateDriveFolder(ATTACHMENTS_ROOT_FOLDER, undefined, agentId, agentName, slot, 'gmail_attachment_folder');
   if (!rootFolder.ok) return { ok: false, error: `couldn't prepare Drive folder: ${rootFolder.error}` };
-  const monthFolder = await getOrCreateDriveFolder(currentMonthFolderName(), rootFolder.id, agentId, agentName, slot);
+  const monthFolder = await getOrCreateDriveFolder(currentMonthFolderName(), rootFolder.id, agentId, agentName, slot, 'gmail_attachment_folder');
   if (!monthFolder.ok) return { ok: false, error: `couldn't prepare Drive month folder: ${monthFolder.error}` };
 
   // Multipart upload: metadata JSON + raw bytes, mirrors drive_upload's pattern.
@@ -1633,7 +1634,7 @@ export async function executeGoogleWriteTool(
       // requirement that repeat calls don't litter Drive with duplicate folders.
       const folderName = args.name as string;
       const parentId = args.parent_id as string | undefined;
-      const folder = await getOrCreateDriveFolder(folderName, parentId, agentId, agentName, slot);
+      const folder = await getOrCreateDriveFolder(folderName, parentId, agentId, agentName, slot, 'drive_folder');
       if (!folder.ok) return `Error creating folder: ${folder.error}`;
       const folderUrl = `https://drive.google.com/drive/folders/${folder.id}`;
       const folderOwnerNote = await shareCreatedFileWithOwner(folder.id, kind, slot, resolved.account.email, agentId, agentName);

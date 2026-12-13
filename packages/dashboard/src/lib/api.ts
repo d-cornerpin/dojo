@@ -1498,6 +1498,7 @@ export interface ScreenShareStatus {
   enabled: boolean;
   managedByDojo: boolean;
   running: boolean;
+  restartStrands: boolean | null;
 }
 
 export interface ScreenShareActionResult {

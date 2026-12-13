@@ -27,6 +27,7 @@ export interface ScreenShareStatus {
   enabled: boolean;          // the dojo feature flag
   managedByDojo: boolean;    // did WE enable Screen Sharing
   running: boolean;          // is Screen Sharing actually listening now
+  restartStrands: boolean | null; // would a restart stop at the login window (null: cannot be told)
 }
 
 export interface ActionResult {
@@ -81,11 +82,26 @@ async function waitForRunning(maxMs: number): Promise<boolean> {
 
 // ── Status ──
 
+// FileVault on, or no automatic-login user, stops a restart at the login window: the Dojo and Screen Sharing
+// stay down until someone types a password at the Mac. Both reads need no admin rights.
+async function restartWouldStrand(): Promise<boolean | null> {
+  const run = (cmd: string, args: string[]) => new Promise<{ err: Error | null; out: string }>((resolve) => {
+    execFile(cmd, args, { timeout: 5000, encoding: 'utf-8' }, (err, stdout, stderr) => resolve({ err, out: `${stdout ?? ''}${stderr ?? ''}`.trim() }));
+  });
+  const vault = await run('/usr/bin/fdesetup', ['isactive']);
+  if (vault.out === 'true') return true;
+  if (vault.out !== 'false') return null;
+  const auto = await run('/usr/bin/defaults', ['read', '/Library/Preferences/com.apple.loginwindow', 'autoLoginUser']);
+  if (!auto.err) return auto.out === '';
+  return /does not exist/.test(auto.out) ? true : null;
+}
+
 export async function getStatus(): Promise<ScreenShareStatus> {
   return {
     enabled: getFlag('screen_share_enabled'),
     managedByDojo: getFlag('screen_share_managed_by_dojo'),
     running: await isScreenSharingRunning(),
+    restartStrands: await restartWouldStrand(),
   };
 }
 

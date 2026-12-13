@@ -1201,6 +1201,8 @@ export function renderEventsBlock(lines: string[]): string | null {
   return `${EVENTS_HEAD}\n${lines.join('\n')}`;
 }
 
+const EVENT_CUT_MARK = ' [cut short]';
+
 function renderEventsLane(agentId: string, awarenessEvents: Message[]): string | null {
   if (awarenessEvents.length === 0) return null;
   const gistCap = laneLimit('lane.events', 'chars', 'gist');
@@ -1211,7 +1213,9 @@ function renderEventsLane(agentId: string, awarenessEvents: Message[]): string |
     const body = rawContent.replace(/^\s*\[[^\]]*\]\s*/, '').replace(/\s+/g, ' ').trim();
     const structured = o?.kind === 'user' ? buildAwarenessGist(m.inboundMeta, rawContent) : null;
     const status = seenThrough !== null && m.rowid != null && m.rowid <= seenThrough ? 'HANDLED' : 'NEW';
-    return renderEventsBullet(m, status, structured ?? body.slice(0, gistCap));
+    // A cut body says so, and the cut text with its mark stays inside `gistCap` (the lane's reserve counts on it).
+    const gist = body.length > gistCap ? `${body.slice(0, gistCap - EVENT_CUT_MARK.length)}${EVENT_CUT_MARK}` : body;
+    return renderEventsBullet(m, status, structured ?? gist);
   });
   return renderEventsBlock(lines);
 }

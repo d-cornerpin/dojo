@@ -66,6 +66,13 @@ export const ScreenShareSettings = () => {
         <div className="note--warn" style={{ textTransform: 'none', letterSpacing: 'normal' }}>{error}</div>
       )}
 
+      {status?.restartStrands && (
+        <div className="note--warn" style={{ textTransform: 'none', letterSpacing: 'normal' }}>
+          If this Mac restarts while you are away, it stops at the login window (FileVault is on or automatic login
+          is off). The dojo and Screen Sharing stay off until someone logs in at the Mac.
+        </div>
+      )}
+
       {enabled ? (
         <div className="glass-nested rounded-xl p-3 space-y-2">
           <div className="tech__head">

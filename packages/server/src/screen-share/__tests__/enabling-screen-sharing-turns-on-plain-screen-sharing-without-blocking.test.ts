@@ -12,7 +12,8 @@ const mac = vi.hoisted(() => ({ listening: false, scripts: [] as string[], answe
 vi.mock('node:child_process', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   execFileSync: () => { throw new Error('a blocking call was made'); },
-  execFile: (_cmd: string, args: string[], _opts: unknown, cb: (err: Error | null) => void) => {
+  execFile: (cmd: string, args: string[], _opts: unknown, cb: (err: Error | null) => void) => {
+    if (cmd !== 'osascript') return cb(new Error('not faked'));
     mac.scripts.push(args[1]);
     mac.answer = (err) => { if (!err) mac.listening = true; cb(err); };
   },
