@@ -531,7 +531,7 @@ function rememberProcessedGuid(guid: string | null): void {
 }
 
 /**
- * The single per-message inbound processor, shared by the poll loop AND the dev probe (gateway/routes/dev.ts).
+ * The single per-message inbound processor the poll loop calls for one incoming text.
  * Order: command intercept, else persist and dispatch to the primary agent. handleIMCommand owns the owner gate:
  * a non-owner's command text returns null and flows as chat; a real command is answered and the agent NOT woken.
  * `advanceRowId` (poll loop only) commits atomically with the INSERT; `wakeAgent` gates ONLY the runtime dispatch.
@@ -999,8 +999,8 @@ async function pollMessages(): Promise<void> {
         });
 
 
-        // Command intercept and dispatch run through the ONE shared inbound processor the dev probe also drives. The
-        // poll loop owns the chat.db cursor: it hands over the ROWID and retries persist failures here.
+        // Command intercept and dispatch run through the ONE inbound processor. The poll loop owns the
+        // chat.db cursor: it hands over the ROWID and retries persist failures here.
         let inboundOutcome;
         try {
           inboundOutcome = await processInboundIMessage({
