@@ -23,7 +23,6 @@ export function persistXmlFallbackCollapse(ctx: ExecuteContext, turnToolResults:
   // dashboard, while the model's context keeps the text-only row.
   if (hasXmlFallbackTools) {
     const collapsedParts: string[] = [];
-    if (persistedContent) collapsedParts.push(persistedContent);
     for (let i = 0; i < result.toolCalls.length; i++) {
       const tc = result.toolCalls[i];
       const tr = turnToolResults[i];
@@ -39,11 +38,12 @@ export function persistXmlFallbackCollapse(ctx: ExecuteContext, turnToolResults:
     const collapsedText = hasHandedCredentialValues(agentId)
       ? redactHandedCredentials(agentId, collapsedTextRaw)
       : collapsedTextRaw;
-    // Same messageId as the text-only first persist; INSERT OR IGNORE keeps that row intact.
+    // Words already stored under the reply's own id; the call and its result follow them in a row of their own.
+    const collapseId = persistedContent ? `${messageId}-calls` : messageId;
     if (interAgentTurn) {
       // Inter-agent output goes to the a2a lane, so it never shows in the owner's chat.
       insertMessageIfAbsent({
-        id: messageId,
+        id: collapseId,
         agentId,
         role: 'assistant',
         lane: 'a2a',
@@ -52,7 +52,7 @@ export function persistXmlFallbackCollapse(ctx: ExecuteContext, turnToolResults:
       });
     } else {
       insertMessageIfAbsent({
-        id: messageId, agentId, role: 'assistant', content: collapsedText,
+        id: collapseId, agentId, role: 'assistant', content: collapsedText,
         modelId: effectiveModelIdForPersist, turnNumber,
       });
     }
@@ -60,7 +60,7 @@ export function persistXmlFallbackCollapse(ctx: ExecuteContext, turnToolResults:
       interAgentTurn,
       agentId,
       agentName: (agent.name as string | null) ?? null,
-      id: messageId,
+      id: collapseId,
       role: 'assistant',
       content: collapsedText,
       createdAt: new Date().toISOString(),

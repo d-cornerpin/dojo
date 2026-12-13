@@ -1,7 +1,7 @@
 // Agent SDK transport: query() only sends a system prompt plus messages and returns text.
 // No SDK tools, agent loop or context management.
 
-import { parseToolCallsFromText } from '../agent/text-tool-fallback.js';
+import { formatToolsForPrompt, parseToolCallsFromText } from '../agent/text-tool-fallback.js';
 import { createLogger } from '../logger.js';
 import type { ToolCall } from '@dojo/shared';
 import type { ToolDefinition } from '../agent/tools/types.js';
@@ -18,36 +18,6 @@ function mapModelName(apiModelId: string): string {
   return apiModelId;
 }
 
-
-/** Formats tool definitions into the prompt as text; the model answers with <tool_call> XML blocks. */
-export function formatToolsForPrompt(tools: ToolDefinition[]): string {
-  if (tools.length === 0) return '';
-
-  const toolDescriptions = tools.map(t => {
-    const params = t.input_schema.properties
-      ? Object.entries(t.input_schema.properties as Record<string, { type: string; description?: string }>)
-          .map(([name, prop]) => `  - ${name} (${prop.type}): ${prop.description ?? ''}`)
-          .join('\n')
-      : '  (no parameters)';
-    const required = (t.input_schema.required as string[])?.join(', ') || 'none';
-    return `### ${t.name}\n${t.description}\nParameters:\n${params}\nRequired: ${required}`;
-  }).join('\n\n');
-
-  return `\n\n## Available Tools
-
-You have access to the following tools. To call a tool, respond with an XML block like this:
-
-<tool_call>
-<name>tool_name</name>
-<arguments>
-{"param1": "value1", "param2": "value2"}
-</arguments>
-</tool_call>
-
-You may call multiple tools in one response. After tool results are returned, continue with your response.
-
-${toolDescriptions}`;
-}
 
 // Stand-ins for attachment blocks in HISTORY: history is packed into a text system prompt, so real
 // attachments cannot be re-sent. A marker keeps the turn count and context alignment intact.

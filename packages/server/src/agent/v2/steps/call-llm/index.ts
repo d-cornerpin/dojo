@@ -98,7 +98,7 @@ export async function runCallLLM(stateIn: AgentTurnState, ctxIn: CallLLMContext)
 
   const called = await callWithRetryAndFallback(state, pick, {
     agentId, turnCtx, turnNumber, messageId, messages, systemPrompt,
-    useTools: injected.useTools, isAutoRouted, isA2ATurn, excludedModels,
+    isAutoRouted, isA2ATurn, excludedModels,
     revertTriggerStampOnAbort, assembled: ctx, routerTier, counterparty,
     volatileFrom, assemblyTurnContext, firstSend: injected.messages,
   });

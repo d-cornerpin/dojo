@@ -37,7 +37,6 @@ export interface ModelCallInputs {
   readonly messageId: string;
   readonly messages: ModelMessage[];
   readonly systemPrompt: string;
-  readonly useTools: boolean;
   readonly isAutoRouted: boolean;
   readonly isA2ATurn: boolean;
   readonly excludedModels: string[];
@@ -62,7 +61,7 @@ export async function callWithRetryAndFallback(
   input: ModelCallInputs,
 ): Promise<ModelCallResultOrAbandon> {
   const {
-    agentId, turnCtx, messageId, useTools, isAutoRouted, isA2ATurn, excludedModels,
+    agentId, turnCtx, messageId, isAutoRouted, isA2ATurn, excludedModels,
     revertTriggerStampOnAbort, routerTier, counterparty, assemblyTurnContext,
   } = input;
   let state = stateIn;
@@ -121,8 +120,6 @@ export async function callWithRetryAndFallback(
           return r ? { messages: r.messages, systemPrompt: r.systemPrompt } : null;
         },
         outputRoomAsk: state.outputTokensEscalated,
-        tools: useTools,
-        // Declared, never inferred from `tools`: the capability gate in `runtime.ts` can turn tools off.
         purpose: 'agent_turn',
         routerTier: routerTier ?? undefined,
         abortSignal: abortController.signal,

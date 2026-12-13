@@ -5,7 +5,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
 import { getProviderCredential } from '../config/loader.js';
 import { createLogger } from '../logger.js';
-import { extractTextToolCalls } from './text-tool-fallback.js';
+import { extractTextToolCalls, formatToolsForPrompt } from './text-tool-fallback.js';
 import { thinkTagSplitter, type Split } from './think-tags.js';
 import { isContextOverflowError } from './context-overflow.js';
 import { AgentError } from './errors.js';
@@ -209,7 +209,7 @@ export interface ModelCallParams {
   outputRoomAsk?: number;
   // routerTier is the auto-router's tier. purpose is what this call is, for the cost ledger's
   // request_type: the served turn declares 'agent_turn', every engine utility leaves it unset and
-  // records 'completion'. Never inferred from `tools`: the tools gate can make a real turn toolless.
+  // records 'completion'.
   routerTier?: string; purpose?: string;
   /** A utility caller that knows its artifact's size (the summariser knows its `targetTokens`) may ask
    *  for LESS than that purpose's ceiling; nobody may ask for more. Ignored unless `purpose` names a
@@ -752,29 +752,31 @@ async function callOllamaModel(
   const baseUrl = (modelInfo.providerBaseUrl ?? 'http://localhost:11434').replace(/\/+$/, '');
   const ollamaModelName = modelInfo.apiModelId;
 
-  const nativeMessages = await buildNativeOllamaMessages(systemPrompt, messages, agentId);
-
   // Ollama-shape tools; two-phase loading: only always-loaded + session-loaded tools reach the model.
   let nativeTools: Array<{
     type: 'function';
     function: { name: string; description: string; parameters: Record<string, unknown> };
   }> | undefined = undefined;
+  let filtered: ToolDefinition[] = [];
   if (tools) {
     const allPermitted = getFilteredTools(agentId);
     const { filterToolsForApiCall, getAgentAlwaysLoadedTools } = await import('../tools/tool-docs.js');
     const alwaysLoaded = getAgentAlwaysLoadedTools(agentId);
-    const filtered = filterToolsForApiCall(agentId, allPermitted, alwaysLoaded);
-    if (filtered.length > 0) {
-      nativeTools = filtered.map(t => ({
-        type: 'function' as const,
-        function: {
-          name: t.name,
-          description: t.description,
-          parameters: t.input_schema as Record<string, unknown>,
-        },
-      }));
-    }
+    filtered = filterToolsForApiCall(agentId, allPermitted, alwaysLoaded);
   }
+  // A model whose known abilities lack tools gets the tool list in its instructions and answers with text calls.
+  const toolsByText = !!tools && modelInfo.capabilities.length > 0 && !modelInfo.capabilities.includes('tools');
+  if (!toolsByText && filtered.length > 0) {
+    nativeTools = filtered.map(t => ({
+      type: 'function' as const,
+      function: {
+        name: t.name,
+        description: t.description,
+        parameters: t.input_schema as Record<string, unknown>,
+      },
+    }));
+  }
+  const nativeMessages = await buildNativeOllamaMessages(toolsByText ? systemPrompt + formatToolsForPrompt(filtered) : systemPrompt, messages, agentId);
 
   // One resolver, `resolveNumCtx`, shared by the wire and the engine's context budget; see its doc.
   const { effective: effectiveNumCtx, source: numCtxSource } = resolveNumCtx(modelInfo);
@@ -1100,6 +1102,12 @@ async function callOllamaModel(
     });
 
     recordProviderSuccess(modelInfo.providerId, { modelId, purpose });
+
+    if (toolsByText && accumulatedToolCalls.length === 0) {
+      const extracted = extractTextToolCalls(fullContent, filtered.map(t => t.name));
+      accumulatedToolCalls.push(...extracted.toolCalls);
+      fullContent = extracted.cleanText;
+    }
 
     logger.info('Ollama native call completed', {
       model: ollamaModelName,
@@ -1532,14 +1540,18 @@ async function callOpenAIModel(
 
   // Which knobs a provider needs is the contract's business, not a name check.
   const contract = contractForModel(modelInfo);
-  const openaiMessages = await buildOpenAIMessages(systemPrompt, messages, agentId, contract);
 
   let openaiTools: OpenAI.ChatCompletionTool[] | undefined = undefined;
+  let filtered: ToolDefinition[] = [];
   if (tools) {
     const allPermitted = getFilteredTools(agentId);
     const { filterToolsForApiCall, getAgentAlwaysLoadedTools } = await import('../tools/tool-docs.js');
     const alwaysLoaded = getAgentAlwaysLoadedTools(agentId);
-    const filtered = filterToolsForApiCall(agentId, allPermitted, alwaysLoaded);
+    filtered = filterToolsForApiCall(agentId, allPermitted, alwaysLoaded);
+  }
+  // A model whose known abilities lack tools gets the tool list in its instructions and answers with text calls.
+  const toolsByText = !!tools && modelInfo.capabilities.length > 0 && !modelInfo.capabilities.includes('tools');
+  if (tools && !toolsByText) {
     openaiTools = filtered.map(t => ({
       type: 'function' as const,
       function: {
@@ -1549,6 +1561,7 @@ async function callOpenAIModel(
       },
     }));
   }
+  const openaiMessages = await buildOpenAIMessages(toolsByText ? systemPrompt + formatToolsForPrompt(filtered) : systemPrompt, messages, agentId, contract);
 
   // o-series models take `max_completion_tokens`, the rest take `max_tokens`.
   const isReasoningModel = modelInfo.apiModelId.match(/^o[1-4]/);
@@ -1671,7 +1684,7 @@ async function callOpenAIModel(
       : { max_tokens: effectiveMaxTokens }),
     ...(openaiTools && openaiTools.length > 0 ? { tools: openaiTools } : {}),
   };
-  if (params.forceReply) {
+  if (params.forceReply && !toolsByText) {
     const { name, description, input_schema } = REPLY_TOOL;
     requestParams.tools = [...(openaiTools ?? []), { type: 'function', function: { name, description, parameters: input_schema } }];
     requestParams.tool_choice = { type: 'function', function: { name } };
@@ -1913,8 +1926,9 @@ async function callOpenAIModel(
     recordProviderSuccess(modelInfo.providerId, { modelId, purpose });
 
     // Text tool-call fallback: only a tool this call actually offered is taken; see text-tool-fallback.ts.
-    if (toolCalls.length === 0 && requestParams.tools) {
-      const extracted = extractTextToolCalls(fullText, requestParams.tools.flatMap(t => (t.type === 'function' ? [t.function.name] : [])));
+    if (toolCalls.length === 0 && (requestParams.tools || toolsByText)) {
+      const offered = toolsByText ? filtered.map(t => t.name) : (requestParams.tools ?? []).flatMap(t => (t.type === 'function' ? [t.function.name] : []));
+      const extracted = extractTextToolCalls(fullText, offered);
       if (extracted.toolCalls.length > 0) {
         toolCalls.push(...extracted.toolCalls);
         fullText = extracted.cleanText;

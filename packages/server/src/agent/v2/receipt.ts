@@ -37,7 +37,6 @@ export interface ReceiptInput {
   /** Index of the first near-tail volatile message: below it the region is cacheable and
    *  append-only; at or above it messages are volatile by design, re-emitted each turn. */
   volatileFrom?: number;
-  useTools: boolean;
   /** The entry id behind each system-prompt part, aligned to the PART_JOINER split;
    *  attached only when the counts match, so a loop-side misalignment is dropped, not mislabeled. */
   systemEntryIds?: (string | null)[];
@@ -295,8 +294,7 @@ export function writeContextReceipt(input: ReceiptInput): void {
       modelId: input.modelId,
       turnNumber: input.turnNumber,
       loopCount: input.loopCount,
-      useTools: input.useTools,
-      tools: input.useTools ? toolNameLists(input.agentId) : null,
+      tools: toolNameLists(input.agentId),
       systemPrompt: {
         chars: input.systemPrompt.length,
         estTokens: estTokens(input.systemPrompt.length),

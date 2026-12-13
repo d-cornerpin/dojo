@@ -203,11 +203,6 @@ const SYSTEM_ENTRIES: SystemInjection[] = [
 ];
 
 // Message-side entries
-const TOOL_NOTE_TEXT =
-  `[System note: Your current model does not support tool calling. You can only respond with text. ` +
-  `If the person you are talking to asks you to do something that requires tools (file access, web search, tracker, etc.), ` +
-  `explain that your model doesn't support it and suggest they switch to a tool-capable model in Settings.]`;
-
 // The per-turn volatile routing/presence context as ONE near-tail engine message: counterparty header,
 // reply-destination tag (from the turn's address), channel landscape, phone and voice conduct,
 // integration-reconnect lines, iMessage bridge state and the waiting/conversational hints. It changes
@@ -256,17 +251,6 @@ function renderTurnContext(ctx: AssemblyContext): EngineMessage | null {
 }
 
 const MESSAGE_ENTRIES: MessageInjection[] = [
-  {
-    id: 'msg.tool-note',
-    target: 'messages',
-    slot: MessageSlot.ToolNote,
-    reason:
-      'A model without tool support must be told it can only respond with text ' +
-      '(so it does not promise tool actions it cannot perform). The loop owns the ' +
-      'useTools + alternation gate; the entry owns the text + loopCount-1 gate.',
-    when: (ctx) => ctx.loopCount === 1,
-    render: () => ({ role: 'user', content: TOOL_NOTE_TEXT }),
-  },
   {
     id: 'msg.model-change',
     target: 'messages',

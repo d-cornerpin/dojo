@@ -49,7 +49,6 @@ export enum MessageSlot {
   ContextGap = 1400, // "ask the user" hint
   Attachments = 1600, // image/PDF content blocks
   PendingNudge = 1700, // steering nudge
-  ToolNote = 1800, // no-tools capability note
   ModelChange = 1805, // the model behind the agent changed
   // Lanes moved out of the cached region, most stable first. Whatever a tool can mutate must render
   // below the conversation, or every token behind it is re-billed when it moves.

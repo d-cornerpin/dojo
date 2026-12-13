@@ -171,23 +171,3 @@ describe('enforceModelCapabilities, vision gate (#PDF-fix)', () => {
     expect(tr.content?.find((b) => b.type === 'text')).toBeDefined();
   });
 });
-
-describe('enforceModelCapabilities, tools gate', () => {
-  it('returns useTools=true for tools-capable model', async () => {
-    capabilitiesMock.mockReturnValue(['tools', 'vision']);
-    const r = await enforceModelCapabilities('primary', 'm1', []);
-    expect(r.useTools).toBe(true);
-  });
-
-  it('returns useTools=false for tools-incapable model', async () => {
-    capabilitiesMock.mockReturnValue(['vision']); // no tools
-    const r = await enforceModelCapabilities('primary', 'm-no-tools', []);
-    expect(r.useTools).toBe(false);
-  });
-
-  it('returns useTools=true on unknown capabilities (optimistic)', async () => {
-    capabilitiesMock.mockReturnValue([]); // probe returned nothing
-    const r = await enforceModelCapabilities('primary', 'm-unknown', []);
-    expect(r.useTools).toBe(true);
-  });
-});

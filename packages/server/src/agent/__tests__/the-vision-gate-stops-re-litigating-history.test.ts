@@ -190,10 +190,4 @@ describe('ARM 2 — the arrival turn is untouched', () => {
     await enforceModelCapabilities(AGENT, MODEL, msgs as never);
     expect(captionCalls.length).toBe(2);
   });
-
-  it('the tools gate is untouched', async () => {
-    capabilitiesMock.mockReturnValue(['vision']);   // no tools
-    const r = await enforceModelCapabilities(AGENT, MODEL, [{ role: 'user', content: 'hi' }] as never);
-    expect(r.useTools).toBe(false);
-  });
 });

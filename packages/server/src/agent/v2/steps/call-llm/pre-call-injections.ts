@@ -71,17 +71,13 @@ function modelChangeSinceLastReply(agentId: string, modelId: string): { from: st
 export async function injectAndRecord(
   stateIn: AgentTurnState,
   input: PreCallInjectionInputs,
-): Promise<{ state: AgentTurnState; useTools: boolean; messages: ModelMessage[] }> {
+): Promise<{ state: AgentTurnState; messages: ModelMessage[] }> {
   const { agentId, turnNumber, modelId, messages, systemPrompt, ctx, mctx, volatileFrom, counterparty, steerAwaitingConfirm, turnCtx } = input;
   let state = stateIn;
-  // Captions or strips images the model cannot see, and turns tools off when it cannot use them.
+  // Captions or strips images the model cannot see.
   const { enforceModelCapabilities } = await import('../../../runtime.js');
-  const { useTools } = await enforceModelCapabilities(agentId, modelId, messages);
+  await enforceModelCapabilities(agentId, modelId, messages);
 
-  // Tools off: a one-shot text-only note, first iteration only, after an assistant row (alternation).
-  if (!useTools && state.loopCount === 1 && messages.length > 0 && messages[messages.length - 1].role === 'assistant') {
-    injectRegistryMessage('msg.tool-note', messages, mctx);
-  }
   mctx.modelChange = state.loopCount === 1 ? modelChangeSinceLastReply(agentId, modelId) : null;
   injectRegistryMessage('msg.model-change', messages, mctx);
 
@@ -233,7 +229,6 @@ export async function injectAndRecord(
     loopCount: state.loopCount,
     systemPrompt,
     messages: sent.messages,
-    useTools,
     systemEntryIds: ctx.systemEntryIds,
     // Off the sent array: `ctx.messageEntryIds` describes the assembled array and misses the tail.
     messageEntryIds: collectMessageLaneIds(sent.messages),
@@ -243,5 +238,5 @@ export async function injectAndRecord(
     reserveTokens: ctx.reserveTokens,
   });
 
-  return { state, useTools, messages: sent.messages };
+  return { state, messages: sent.messages };
 }

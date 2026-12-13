@@ -51,7 +51,6 @@ const EXPECTED_MESSAGE = [
   // waking notice. Removed from the lock rather than left as a registered-never-injected
   // entry, which is the shape T1's golden caught.
   'msg.pending-nudge',
-  'msg.tool-note',
   'msg.model-change',
   // ── W81: THE FOUR LANES THE OWNER'S DS4 FINDING 2 MOVED BELOW THE CONVERSATION ────────
   // Slots 1810 -> 1840, ahead of `msg.turn-context` at 1850, most-stable-first. Each was a

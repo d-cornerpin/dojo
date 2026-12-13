@@ -25,21 +25,18 @@ import { withUnit, afterCommit } from '../db/unit.js';
 import { suppressQueuedReplies } from './v2/deliveries.js';
 import { setAgentModel } from './model-switch.js';
 
-// Dedup: the "model does not support tools" banner fires once per (agent, model) pair per process.
-const toolsUnavailableNotified = new Set<string>();
-
 // Recoverable provider 4xx classification lives in agent/v2/recovery.ts: telling beats injuring.
 
 export async function enforceModelCapabilities(
   agentId: string,
   modelId: string,
   messages: Array<{ role: 'user' | 'assistant'; content: string | Anthropic.ContentBlockParam[] }>,
-): Promise<{ useTools: boolean }> {
+): Promise<void> {
   const caps = getModelCapabilities(modelId);
 
   // Unknown capability set must not gate: better a provider error than locking out a working model.
   if (caps.length === 0) {
-    return { useTools: true };
+    return;
   }
 
   // No vision: describe each image via the configured fallback model; with none, strip and keep text.
@@ -260,22 +257,6 @@ export async function enforceModelCapabilities(
       }
     }
   }
-
-  // Tools gate: no tools capability, so skip the definitions: wasted tokens or a provider 400.
-  let useTools = true;
-  if (!caps.includes('tools')) {
-    useTools = false;
-    const dedupKey = `${agentId}:${modelId}`;
-    if (!toolsUnavailableNotified.has(dedupKey)) {
-      toolsUnavailableNotified.add(dedupKey);
-      const userMsg =
-        `This model can't use tools, the agent will reply with text only. Switch to a tool-capable model in Settings → Models for file access, browser, scheduling, etc.`;
-      logger.warn('Tools gate: disabling tools for this turn', { modelId }, agentId);
-      broadcast({ type: 'chat:error', cardClass: 'informational', agentId, error: userMsg, severity: 'warning', retryable: false });
-    }
-  }
-
-  return { useTools };
 }
 
 const logger = createLogger('runtime');

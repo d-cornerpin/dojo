@@ -4,6 +4,7 @@
 // `<tool_call>` tag) is the answer, and stays in the reply untouched.
 import type { ToolCall } from '@dojo/shared';
 import { createLogger } from '../logger.js';
+import type { ToolDefinition } from './tools/types.js';
 
 const logger = createLogger('text-tool-fallback');
 
@@ -34,6 +35,36 @@ export function parseToolCallsFromText(text: string, offered: ReadonlySet<string
     cleanText = cleanText.replace(m[0], '').trim();
   }
   return { cleanText, toolCalls };
+}
+
+/** Formats tool definitions into the prompt as text; the model answers with <tool_call> XML blocks. */
+export function formatToolsForPrompt(tools: ToolDefinition[]): string {
+  if (tools.length === 0) return '';
+
+  const toolDescriptions = tools.map(t => {
+    const params = t.input_schema.properties
+      ? Object.entries(t.input_schema.properties as Record<string, { type: string; description?: string }>)
+          .map(([name, prop]) => `  - ${name} (${prop.type}): ${prop.description ?? ''}`)
+          .join('\n')
+      : '  (no parameters)';
+    const required = (t.input_schema.required as string[])?.join(', ') || 'none';
+    return `### ${t.name}\n${t.description}\nParameters:\n${params}\nRequired: ${required}`;
+  }).join('\n\n');
+
+  return `\n\n## Available Tools
+
+You have access to the following tools. To call a tool, respond with an XML block like this:
+
+<tool_call>
+<name>tool_name</name>
+<arguments>
+{"param1": "value1", "param2": "value2"}
+</arguments>
+</tool_call>
+
+You may call multiple tools in one response. After tool results are returned, continue with your response.
+
+${toolDescriptions}`;
 }
 
 export function extractTextToolCalls(

@@ -291,7 +291,6 @@ export const loopTailExtraTokens = (otherThreadsBlockTokens: number): number => 
 // undeclared lanes, and `assembly-repair-lane-census.test.ts` holds it both ways against the prompt
 // registry.
 export const POST_BUDGET_ENTRY_LANE: Record<string, string> = {
-  'msg.tool-note': 'lane.loop-tail',
   'msg.model-change': 'lane.loop-tail',
   'msg.pending-nudge': 'lane.loop-tail',
   'msg.context-gap': 'lane.loop-tail',
