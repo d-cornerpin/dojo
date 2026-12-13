@@ -111,6 +111,7 @@ export async function closeRunsThatDelivered(): Promise<number> {
   for (const row of runsReadyToCloseOnDelivery()) {
     try { await (await import('../agent/tools/cat/measure-door.js')).remeasureTask('scheduler', row.taskId); }   // judge the run on a fresh reading
     catch (err) { logger.warn('Scheduler: re-reading a delivered run\'s measure failed; left for the next tick', { taskId: row.taskId, runId: row.occurrenceId, error: String(err) }); continue; }   // one row never stops the sweep
+    if (inFlightOccurrence(row.taskId)?.id !== row.occurrenceId) { logger.info('Scheduler: a delivered run was closed elsewhere while its measure was read; left alone', { taskId: row.taskId, runId: row.occurrenceId }); continue; }
     logger.info('Scheduler: a run delivered, closing it on the message', { taskId: row.taskId, runId: row.occurrenceId, deliveryId: row.deliveryId });
     if (row.handedIn) { (await import('../work/done/effects.js')).onHandedIn(row.taskId, undefined, true); closed += 1; continue; }
     const advanced = await onTaskRunComplete(row.taskId, 'complete', 'the run delivered its message without being handed in; closed on that delivery').catch((err: unknown) => {
@@ -142,8 +143,8 @@ export async function checkScheduledTasks(): Promise<void> {
     if (!(await onTaskRunComplete(row.id, 'failed', 'the next run came due before this one was handed in', true))) forceResetStuckRecurringTask(row.id);
   }
 
-  // The tick keeps only scheduling. The other periodic sweeps are kinds on work/work-reaper.ts's own 30 s
-  // timer, so a row it repairs reaches this scan a tick later: `orphaned-and-stale-runs` (cleanupOrphanedRuns +
+  // The tick keeps scheduling, including the close of a repeating run whose next run came due. The other
+  // periodic sweeps are kinds on work/work-reaper.ts's own 30 s timer, so a row it repairs reaches this scan a tick later: `orphaned-and-stale-runs` (cleanupOrphanedRuns +
   // cleanupStaleRuns), `expired-pauses` (resumeExpiredPauses), `ladder` (runLadder) and
   // `steered-run-delivery-close` (closeRunsThatDelivered). Nothing the reaper runs is a precondition of the scan:
   // the occurrence claim is a UNIQUE constraint.
