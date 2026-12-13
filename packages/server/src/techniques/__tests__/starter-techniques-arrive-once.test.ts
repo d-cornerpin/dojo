@@ -118,4 +118,22 @@ describe('the starter techniques', () => {
     expect(shipped).not.toContain('~');
     expect(shipped).not.toContain('/Users/');
   });
+
+  it('the shipped spending-tracker file installs, published', async () => {
+    const real = await vi.importActual<typeof import('../../prompt/assembler.js')>('../../prompt/assembler.js');
+    vi.mocked(readPlatformTemplate).mockImplementation(real.readPlatformTemplate);
+    installStarterTechniquesOnce();
+    const t = getTechnique('spending-tracker');
+    expect(t).not.toBeNull();
+    expect(t!.state).toBe('published');
+    expect(t!.authorAgentName).toBe('Dojo');
+    expect(t!.name).toBe('Spending tracker from a bank export');
+    expect(t!.tags).toEqual(['money', 'spreadsheet']);
+    const shipped = fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../../templates/TECHNIQUE-spending-tracker.md'), 'utf-8');
+    expect(fs.readFileSync(path.join(t!.directoryPath, 'TECHNIQUE.md'), 'utf-8')).toBe(shipped);
+    for (const s of ['Spending tracker from a bank export', 'office_append_spreadsheet_rows', 'One tracker']) expect(shipped).toContain(s);
+    expect(shipped).not.toContain('\u2014');
+    expect(shipped).not.toContain('~');
+    expect(shipped).not.toContain('/Users/');
+  });
 });
