@@ -198,6 +198,7 @@ export interface InboundMeta {
   emailService?: 'gmail' | 'outlook';
   emailAccount?: string;
   emailSubject?: string;
+  emailSnippet?: string;
   chatId?: string;
   chatType?: 'dm' | 'group';
   /** The Teams work account the message came to; the reply goes from the same one. */

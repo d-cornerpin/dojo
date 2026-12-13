@@ -35,6 +35,7 @@ vi.mock('../../agent/model.js', () => ({
 }));
 
 vi.mock('../vector-search.js', () => ({
+  vectorSearchMany: async () => [{}],
   vectorSearch: async () => [],
 }));
 

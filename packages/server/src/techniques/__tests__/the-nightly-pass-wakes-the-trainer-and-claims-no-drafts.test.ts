@@ -8,7 +8,7 @@ const wake = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock('../../agent/runtime.js', () => ({ getAgentRuntime: () => ({ handleMessage: wake }) }));
 const notice = vi.hoisted(() => vi.fn());
 vi.mock('../../agent/agent-notice.js', () => ({ postAgentNotice: notice }));
-vi.mock('../../memory/vector-search.js', () => ({ vectorSearch: async () => [] }));
+vi.mock('../../memory/vector-search.js', () => ({ vectorSearchMany: async () => [{}], vectorSearch: async () => [] }));
 
 const { scratchDojo, MAIN } = await import('../../agent/tools/__tests__/scratch-dojo.js');
 await scratchDojo('nightly-pass');

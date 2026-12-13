@@ -20,6 +20,7 @@ vi.mock('../../../../../db/connection.js', () => ({
 vi.mock('../../../../../gateway/ws.js', () => ({ broadcast: vi.fn() }));
 const search = vi.hoisted(() => ({ down: false, hits: [] as Array<{ sourceId: string; similarity: number }> }));
 vi.mock('../../../../../memory/vector-search.js', () => ({
+  vectorSearchMany: async () => [{}],
   vectorSearch: async () => { if (search.down) throw new Error('embedding service unavailable'); return search.hits; },
 }));
 const usable = vi.hoisted(() => ({ families: new Set<string>(['google']) }));

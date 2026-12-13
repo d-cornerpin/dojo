@@ -83,6 +83,7 @@ vi.mock('../../agent/model.js', () => ({
 // live ask at HEAD. The stubs below rank by a token the query carries, so "the ask moved"
 // produces a genuinely different selection — exactly as it does on the owner's box.
 vi.mock('../vector-search.js', () => ({
+  vectorSearchMany: async () => [{}],
   vectorSearch: async (query: string, _agentId: string, opts: { sourceType?: string }) => {
     if (opts.sourceType !== 'summary') return [];
     return query.includes('ZEBRA') ? [{ sourceId: 'sum-zebra', similarity: 0.9 }] : [];

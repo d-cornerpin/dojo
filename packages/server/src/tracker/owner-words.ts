@@ -65,6 +65,20 @@ export const PERSON_INBOUND = "role = 'user' AND channel IS NOT NULL AND source_
 export const fencedWords = (content: string): string | null =>
   fenceRanges(content).map((r) => content.slice(r.bodyStart, r.bodyEnd)).join('\n') || null;
 
+/** The one answer to "what did this person write": a mail row as From/Subject/snippet, else the words alone. */
+export function personWords(row: { content: string; channel: string | null; inbound_meta: string | null }): string {
+  if (row.channel === 'email') {
+    let meta: Partial<InboundMeta> | null = null;
+    try { meta = row.inbound_meta ? JSON.parse(row.inbound_meta) as Partial<InboundMeta> : null; } catch { meta = null; }
+    if (meta && meta.sender) return [`From: ${meta.sender}`, `Subject: ${meta.emailSubject ?? ''}`, meta.emailSnippet ?? ''].join('\n').trim();
+  }
+  let base = fencedWords(row.content) ?? stripInboundChannelMarker(row.content);
+  // An outbound call keeps why the agent called: the stripper drops the trailer, so the purpose is read from the raw content.
+  const purpose = row.content.match(/^Purpose:[ \t]*(\S.*)$/m);
+  if (purpose && /^Direction: outbound$/m.test(row.content)) base += `\nPurpose: ${purpose[1].trim()}`;
+  return base;
+}
+
 interface SaidOpts { whole?: boolean; sender?: string | null }
 const saidIn = (rows: Row[], q: string, floorMs: number, { whole = false, sender = null }: SaidOpts): boolean =>
   rows.some((m) => {

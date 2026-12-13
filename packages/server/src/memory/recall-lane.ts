@@ -108,6 +108,7 @@ export interface RecallLaneContext {
   /** Message ids the assembled array already carries - never quoted a second time. */
   excludeIds: Set<string>;
   msgHits: RecallHit[];
+  summaryHits?: RecallHit[];
   vaultHits: RecallVaultHit[];
   /** Asks engine.recently-answered already names this turn: that block owns them, so this lane skips them. */
   alreadyAnsweredAskIds: Set<string>;
@@ -275,6 +276,13 @@ export function renderRecallLane(ctx: RecallLaneContext): LaneRender<RecallLaneP
       at: row.created_at,
       line: `- ${recordedInstant(row.created_at)}${party ? ` (${party})` : ''} ${row.role}: ${oneLine(row.content).slice(0, askChars())}`,
     });
+  }
+  // Recalled summaries share the message lines' cap, so the lane's worst case is unchanged.
+  for (const h of ctx.summaryHits ?? []) {
+    if (msgCandidates.length >= msgRowCap()) break;
+    const s = db.prepare('SELECT content, created_at FROM summaries WHERE id = ? AND agent_id = ?')
+      .get(h.sourceId, ctx.agentId) as { content: string; created_at: string } | undefined;
+    if (s) msgCandidates.push({ at: s.created_at, line: `- ${recordedInstant(s.created_at)} summary: ${oneLine(s.content).slice(0, askChars())}` });
   }
   msgCandidates.sort((a, b) => a.at.localeCompare(b.at));
 
@@ -450,8 +458,8 @@ export interface RecallLaneBlocks {
 
 const EMPTY_BLOCKS: RecallLaneBlocks = { commitments: null, recall: null, vaultIds: [] };
 
-// Derived-data cache only (loss = recompute), keyed by (agent, includeVault) and validated by query text, so N
-// tool iterations of one turn run the vector search (and one query embed) at most once.
+// Derived-data cache only (loss = recompute), keyed by agent, vault flag, conversation and sharing scope and
+// validated by query text, so N tool iterations of one turn run the vector search (and one query embed) at most once.
 const recallCache = new Map<string, { at: number; queryText: string; blocks: RecallLaneBlocks }>();
 
 // Warn at most once per outage window when the query embed is unavailable and we degrade to FTS.
@@ -472,6 +480,83 @@ function ftsMessageHits(query: string, agentId: string, limit: number): RecallHi
   }
 }
 
+/** Each query's older messages, summaries, vault entries and unfiled-archive lines, from ONE walk of the stored
+ *  vectors. A query with no embedding falls back to the word search for messages and the listing for the vault.
+ *  On a turn serving a Project Only person only what also relates to their project is kept, with no fallbacks. */
+export async function retrieveByMeaning(
+  agentId: string,
+  queries: Array<{ text: string; embedding: Float32Array | null }>,
+  opts: {
+    kinds: Array<'message' | 'summary'>; includeVault: boolean; includeArchives: boolean; excludeIds: Set<string>;
+    perQuery: { message: number; summary: number; vault: number }; candidateRows?: number;
+  },
+): Promise<Array<{ msgHits: RecallHit[]; summaryHits: RecallHit[]; vaultHits: RecallVaultHit[]; bridgeLines: string[] }>> {
+  const line = laneLimit(RECALL_LANE_ID, 'retrieval', 'messageMinSimilarity');
+  const sharing = (await import('../services/channel-safe-senders.js')).turnSharing(agentId);
+  const scoped = sharing?.sharing_level === 'project_only';
+  let mustRelateTo: { vector: Float32Array; line: number } | undefined;
+  if (scoped && sharing.description) {
+    try {
+      const { generateEmbedding } = await import('./embeddings.js');
+      mustRelateTo = { vector: await generateEmbedding(sharing.description, { agentId }), line };
+    } catch { /* nothing can be shown to relate to the project, so nothing is put forward */ }
+  }
+  const empty = { msgHits: [], summaryHits: [], vaultHits: [], bridgeLines: [] };
+  if (scoped && !mustRelateTo) return queries.map(() => empty);
+  const { vectorSearchMany } = await import('./vector-search.js');
+  const embedded = queries.flatMap((q) => (q.embedding ? [q.embedding] : []));
+  const answers = embedded.length > 0
+    ? await vectorSearchMany(embedded, agentId, {
+        kinds: opts.kinds,
+        limit: { message: opts.perQuery.message, summary: opts.perQuery.summary },
+        minSimilarity: line,
+        candidateRows: opts.candidateRows,
+        mustRelateTo,
+      })
+    : [];
+  // All vault lookups are scoped to THIS agent's vault; personalOnly keeps squad-namespaced entries out of recall.
+  const vault = opts.includeVault ? await import('../vault/store.js') : null;
+  const pinnedIds = opts.includeVault
+    ? new Set((await import('../vault/retrieval.js')).pinnedContextSection(agentId).entryIds)
+    : new Set<string>();
+  let next = 0;
+  const results = [];
+  for (const q of queries) {
+    if (scoped && !q.embedding) { results.push(empty); continue; }
+    const answer = q.embedding ? answers[next++] ?? {} : null;
+    const msgHits: RecallHit[] = answer
+      ? (answer.message ?? []).filter((h) => !opts.excludeIds.has(h.sourceId))
+      : ftsMessageHits(q.text, agentId, laneLimit(RECALL_LANE_ID, 'retrieval', 'ftsLimit'));
+    const vaultHits: RecallVaultHit[] = [];
+    if (vault) {
+      const hits = q.embedding
+        ? await vault.semanticSearch(q.text, {
+            limit: opts.perQuery.vault,
+            minSimilarity: laneLimit(RECALL_LANE_ID, 'retrieval', 'vaultMinSimilarity'),
+            queryEmbedding: q.embedding, agentId, personalOnly: true, mustRelateTo,
+          })
+        // Embed-outage fallback, run every turn of an outage: listEntriesBounded is listEntries off-thread.
+        : await vault.listEntriesBounded({
+            search: q.text, limit: laneLimit(RECALL_LANE_ID, 'retrieval', 'vaultEntryLimit'), agentId, includeOwnerScope: true,
+          });
+      for (const e of hits) {
+        // Skipped only when the pinned block rendered it: a pin past the block's cap is still recallable.
+        if (!pinnedIds.has(e.id)) vaultHits.push({ id: e.id, type: e.type, content: e.content, citation: e.citation, source: e.source });
+      }
+    }
+    // The unfiled-archive bridge searches by the query, so it lives in this per-ask lane, not the cacheable vault prefix.
+    let bridgeLines: string[] = [];
+    if (opts.includeArchives && !scoped) {
+      try {
+        const { unfiledArchiveBridgeLines } = await import('../vault/retrieval.js');
+        bridgeLines = unfiledArchiveBridgeLines(agentId, q.text);
+      } catch { /* best effort: a failed bridge costs the bridge, never the lane */ }
+    }
+    results.push({ msgHits, summaryHits: answer?.summary ?? [], vaultHits, bridgeLines });
+  }
+  return results;
+}
+
 export async function buildRecallLaneMessage(
   agentId: string,
   includeVault: boolean,
@@ -483,7 +568,10 @@ export async function buildRecallLaneMessage(
   // the blocks are empty when the newest row is ten characters or fewer.
   if (queryText.trim().length <= 10) return EMPTY_BLOCKS;
 
-  const cacheKey = `${agentId}::${includeVault ? 'v' : 'm'}::${conversationId ?? '-'}`;
+  const { turnSharing } = await import('../services/channel-safe-senders.js');
+  const sharing = turnSharing(agentId);
+  const scope = sharing?.sharing_level === 'project_only' ? `po:${sharing.description ?? ''}` : '-';
+  const cacheKey = `${agentId}::${includeVault ? 'v' : 'm'}::${conversationId ?? '-'}::${scope}`;
   const cached = recallCache.get(cacheKey);
   if (cached && cached.queryText === queryText && Date.now() - cached.at < RELEVANT_MEMORY_CACHE_MS) {
     return cached.blocks;
@@ -507,61 +595,24 @@ export async function buildRecallLaneMessage(
     // The view already shows these rows; this lane is only for what is not in it.
     const excludeIds = idsInView(agentId, viewFromSeq);
 
-    let msgHits: RecallHit[];
-    if (queryEmbedding) {
-      const { vectorSearch } = await import('./vector-search.js');
-      msgHits = await vectorSearch(queryText, agentId, {
-        sourceType: 'message',
-        limit: laneLimit(RECALL_LANE_ID, 'retrieval', 'messageLimit'),
-        minSimilarity: laneLimit(RECALL_LANE_ID, 'retrieval', 'messageMinSimilarity'),
-        queryEmbedding,
-      });
-    } else {
-      msgHits = ftsMessageHits(queryText, agentId, laneLimit(RECALL_LANE_ID, 'retrieval', 'ftsLimit'));
-    }
-
-    const vaultHits: RecallVaultHit[] = [];
-    if (includeVault) {
-      // All lookups are scoped to THIS agent's vault (unscoped, every agent's context could recall other agents'
-      // private entries); personalOnly keeps squad-namespaced entries out of personal recall.
-      const { semanticSearch, listEntriesBounded } = await import('../vault/store.js');
-      const { pinnedContextSection } = await import('../vault/retrieval.js');
-      const pinnedIds = new Set(pinnedContextSection(agentId).entryIds);
-      const hits = queryEmbedding
-        ? await semanticSearch(queryText, {
-            limit: laneLimit(RECALL_LANE_ID, 'retrieval', 'vaultLimit'),
-            minSimilarity: laneLimit(RECALL_LANE_ID, 'retrieval', 'vaultMinSimilarity'),
-            queryEmbedding, agentId, personalOnly: true,
-          })
-        // Embed-outage fallback, run every turn of an outage: listEntriesBounded is listEntries off-thread.
-        : await listEntriesBounded({
-            search: queryText,
-            limit: laneLimit(RECALL_LANE_ID, 'retrieval', 'vaultEntryLimit'),
-            agentId, includeOwnerScope: true,
-          });
-      for (const e of hits) {
-        // Skipped only when the pinned block rendered it: a pin past the block's cap is still recallable.
-        if (!pinnedIds.has(e.id)) vaultHits.push({ id: e.id, type: e.type, content: e.content, citation: e.citation, source: e.source });
-      }
-    }
-
     const alreadyAnsweredAskIds = new Set(
       conversationId
         ? recentlyAnsweredAsks(agentId, conversationId, RECENTLY_ANSWERED_LIMIT).map((a) => a.askId)
         : [],
     );
 
-    // The unfiled-archive bridge searches by the query, so it lives in this per-ask lane, not the cacheable vault prefix.
-    let bridgeLines: string[] = [];
-    if (includeVault) {
-      try {
-        const { unfiledArchiveBridgeLines } = await import('../vault/retrieval.js');
-        bridgeLines = unfiledArchiveBridgeLines(agentId, queryText);
-      } catch { /* best effort: a failed bridge costs the bridge, never the lane */ }
-    }
+    const [{ msgHits, summaryHits, vaultHits, bridgeLines }] = await retrieveByMeaning(
+      agentId, [{ text: queryText, embedding: queryEmbedding }], {
+        kinds: ['message', 'summary'], includeVault, includeArchives: includeVault, excludeIds,
+        perQuery: {
+          message: laneLimit(RECALL_LANE_ID, 'retrieval', 'messageLimit'),
+          summary: laneLimit(RECALL_LANE_ID, 'retrieval', 'summaryLimit'),
+          vault: laneLimit(RECALL_LANE_ID, 'retrieval', 'vaultLimit'),
+        },
+      });
 
     const render = renderRecallLane({
-      agentId, includeVault, excludeIds, msgHits, vaultHits, alreadyAnsweredAskIds, bridgeLines, conversationId,
+      agentId, includeVault, excludeIds, msgHits, summaryHits, vaultHits, alreadyAnsweredAskIds, bridgeLines, conversationId,
     });
     // Read off the payload the fitted render carries, not off messages[0]: after truncate the array may hold one
     // message or two, depending on which half survived.

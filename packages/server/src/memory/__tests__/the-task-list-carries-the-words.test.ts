@@ -50,7 +50,7 @@ vi.mock('../../agent/model.js', () => ({
   getModelOutputCap: () => 4096,
   getProviderCeilingTokens: () => null,
 }));
-vi.mock('../vector-search.js', () => ({ vectorSearch: async () => [] }));
+vi.mock('../vector-search.js', () => ({ vectorSearchMany: async () => [{}], vectorSearch: async () => [] }));
 
 import { runMigrations } from '../../db/migrations.js';
 import { insertMessage } from '../message-store.js';

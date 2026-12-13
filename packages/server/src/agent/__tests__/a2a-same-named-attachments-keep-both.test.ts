@@ -54,7 +54,7 @@ vi.mock('../../memory/embeddings.js', () => ({
   queueEmbedding: vi.fn(), generateEmbedding: async () => new Float32Array([1, 0, 0, 0]),
   storeEmbedding: async () => { /* not exercised */ }, refreshEmbedding: () => { /* not exercised */ },
 }));
-vi.mock('../../memory/vector-search.js', () => ({ vectorSearch: async () => [], hybridSearch: async () => [] }));
+vi.mock('../../memory/vector-search.js', () => ({ vectorSearchMany: async () => [{}], vectorSearch: async () => [], hybridSearch: async () => [] }));
 vi.mock('../../services/imessage-bridge.js', () => ({
   isAwaitingIMResponse: () => false, clearIMResponseFlag: vi.fn(),
   getPendingIMSenderRaw: () => null, stripSystemTags: (s: string) => s,

@@ -69,6 +69,7 @@ export async function recordMail(p: Pick<MailProvider<{ id: string }>, 'name' | 
     emailService: p.name,
     emailAccount: notifyAccount,
     emailSubject: mail.subject,
+    emailSnippet: mail.snippet,
     mailAddressing: mail.addressing, chatType: mail.addressing && mailToAGroup(mail.addressing) ? 'group' as const : undefined,
     ...(ownerMail.state === 'confirmed' ? { relation: 'owner' as const, ownerWords: ownerMail.words, ownerWordsAt: mail.receivedAt } : {}),
   };

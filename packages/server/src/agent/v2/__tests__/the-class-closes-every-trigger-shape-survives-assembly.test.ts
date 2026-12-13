@@ -62,6 +62,7 @@ vi.mock('../../../memory/embeddings.js', () => ({
 }));
 
 vi.mock('../../../memory/vector-search.js', () => ({
+  vectorSearchMany: async () => [{}],
   vectorSearch: async () => [],
 }));
 

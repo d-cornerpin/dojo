@@ -122,14 +122,14 @@ describe('a meaning search reads a bounded window of stored vectors', () => {
   it('with no agent, the rows of one kind are the scope', () => {
     insertEmbedding('technique', null, 12);
     insertEmbedding('message', null, 5);
-    expect(embeddingScopeWindow(db(), undefined, 'technique', 10)).toEqual({ ceiling: 12, floor: 2 });
+    expect(embeddingScopeWindow(db(), undefined, ['technique'], 10)).toEqual({ ceiling: 12, floor: 2 });
   });
 
   it('with no agent and no kind, the whole table is the scope', () => {
     insertEmbedding('technique', null, 12);
     insertEmbedding('message', null, 5);
     expect(embeddingScopeWindow(db(), undefined, undefined, 10)).toEqual({ ceiling: 17, floor: 7 });
-    expect(embeddingScopeWindow(db(), undefined, 'all', 10)).toEqual({ ceiling: 17, floor: 7 });
+    expect(embeddingScopeWindow(db(), undefined, undefined, 10)).toEqual({ ceiling: 17, floor: 7 });
   });
 
   it('an empty scope has no ceiling and no floor', () => {

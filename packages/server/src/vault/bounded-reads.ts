@@ -150,6 +150,8 @@ export async function scanVaultCandidates(opts: {
   readonly chunkRows?: number;
   /** The agent ids `conditions` scope to, so the window is THIS SCOPE's span; omit only for an unscoped scan. */
   readonly scopeAgentIds?: readonly string[];
+  /** Keeps only rows that also relate to this vector at least as closely as `line`. */
+  readonly mustRelateTo?: { vector: Float32Array; line: number };
 }): Promise<VaultCandidateScan> {
   opts = { ...opts, conditions: [...opts.conditions, 'embedding_model = ?'], params: [...opts.params, embeddingModelKey()] };
   const db = getDb();
@@ -200,6 +202,8 @@ export async function scanVaultCandidates(opts: {
         const emb = new Float32Array(
           row.embedding.buffer, row.embedding.byteOffset, row.embedding.length / 4,
         );
+        if (opts.mustRelateTo
+          && cosineSimilarity(opts.mustRelateTo.vector, emb) < opts.mustRelateTo.line) continue;
         rows.push({ id: row.id, rid: row.rid, similarity: cosineSimilarity(opts.queryEmbedding, emb) });
       }
       // `rowsExamined` is the scored count: this page has no LIMIT, so the page IS the cost.

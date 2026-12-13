@@ -5,14 +5,15 @@
 
 import { getDb } from '../db/connection.js';
 import { setConfigValue } from '../config/config-value.js';
-import { addressesMatch, parseSafeSenders, type SafeSender } from './imessage-bridge.js';
+import { addressesMatch, parseSafeSenders, type SafeSender, findSafeSenderByAddress, getSafeSenders } from './imessage-bridge.js';
+import { currentAddress } from '../agent/v2/turn-address.js';
 import { configKeyToChannel, syncSafeSenderToContacts, syncSafeSendersToContacts } from '../contacts/from-safe-senders.js';
 import { listGoogleAccounts } from '../google/accounts.js';
 import { listMicrosoftAccounts } from '../microsoft/accounts.js';
 import { isOwnerAddress } from './owner-mailboxes.js';
 import { isOwnerIMessageRecipient } from './safe-senders.js';
 import { getPrimaryAgentId } from '../config/platform.js';
-import { PERSON_INBOUND, ROW_COLS, fencedWords, ownerWords } from '../tracker/owner-words.js';
+import { PERSON_INBOUND, ROW_COLS, fencedWords, ownerWords, personWords } from '../tracker/owner-words.js';
 import { DISMISSED, ownerConditionCleared, ownerToldOf, tellOwner } from '../healer/owner-notices.js';
 import { renderInstant } from '../memory/message-stamp.js';
 
@@ -55,6 +56,18 @@ export function onMailList(service: MailService, accountId: string, address: str
 /** The channels whose new messages may wake the main agent through `senderWakes`. */
 export type WakeChannel = MailService | 'sms' | 'phone' | 'teams';
 
+/** Which approved list a channel reads; null for a channel with no list (dashboard, unknown). */
+function channelList(channel: string): SafeSender[] | null {
+  switch (channel) {
+    case 'imessage': return getSafeSenders();
+    case 'sms': return getTwilioSmsSafeSenders();
+    case 'phone': return getTwilioVoiceSafeCallers();
+    case 'teams': return getTeamsSafeSenders();
+    case 'email': return [...mailboxesSafeSenders('gmail'), ...mailboxesSafeSenders('outlook')];
+    default: return null;
+  }
+}
+
 /** Whether a new message wakes the main agent. Mail: to its own mailbox, from the owner, or from a sender on that
  *  mailbox's approved list. SMS, calls and Teams: the owner (his own number or mailbox) or a sender on that
  *  channel's approved list. Anything else waits for the agent's next turn. */
@@ -64,8 +77,41 @@ export function senderWakes(channel: WakeChannel, account: { id: string; kind: '
   }
   const a = address.trim();
   if (!a) return false;
-  const list = channel === 'sms' ? getTwilioSmsSafeSenders() : channel === 'phone' ? getTwilioVoiceSafeCallers() : getTeamsSafeSenders();
+  const list = channelList(channel) ?? [];
   return isOwnerIMessageRecipient(a) || isOwnerAddress(a) || list.some((s) => addressesMatch(s.address, a));
+}
+
+/** What one lookup answers about a sender: their name, description and saved sharing level. */
+export type Sharing = Pick<SafeSender, 'name' | 'description' | 'sharing_level'>;
+
+// The one answer to "who is this sender on that channel's list": their record, or null (not listed, or the owner).
+export function sharingFor(channel: string, address: string): Sharing | null {
+  try {
+    if (!address || isOwnerAddress(address) || isOwnerIMessageRecipient(address)) return null;
+    const list = channelList(channel);
+    if (!list) return null;
+    const record = findSafeSenderByAddress(list, address);
+    if (!record || record.is_primary) return null;
+    return { name: record.name, description: record.description, sharing_level: record.sharing_level };
+  } catch {
+    return null;
+  }
+}
+
+// The level of the person this turn serves, null on the owner's turns and on engine, notice and look turns.
+export function turnSharing(agentId: string): Sharing | null {
+  const address = currentAddress(agentId);
+  if (!address || address.kind !== 'person' || address.isOwner) return null;
+  return sharingFor(address.inboundChannel, address.senderId ?? '')
+    ?? { name: address.name, description: undefined, sharing_level: 'dont_overshare' };
+}
+
+/** What a person's words are anchored on: their saved name and description in front of what they wrote, so the
+ *  description of a listed contact is part of what is searched for and of what is embedded. */
+export function anchoredWords(row: { content: string; channel: string | null; inbound_meta: string | null; sender_id: string | null }): string {
+  const words = personWords(row);
+  const who = sharingFor(row.channel ?? '', row.sender_id ?? '');
+  return who ? `${who.name}${who.description ? `, ${who.description}` : ''}\n${words}` : words;
 }
 
 /** The loop's sameness test: the sender's own words, where digits (a "Meeting 12" / "Meeting 13" pair) never tell two apart. */

@@ -651,6 +651,8 @@ export async function semanticSearch(query: string, options?: {
   agentId?: string;
   // Aborting discards the in-flight candidate scan, which runs on the reader pool.
   signal?: AbortSignal;
+  // Keeps only entries that also relate to this vector at least as closely as `line`.
+  mustRelateTo?: { vector: Float32Array; line: number };
 }): Promise<Array<VaultEntry & { similarity: number }>> {
   const limit = options?.limit ?? 10;
   const minSim = options?.minSimilarity ?? 0.3;
@@ -665,14 +667,16 @@ export async function semanticSearch(query: string, options?: {
       const m = err instanceof Error ? err.message : String(err);
       if (isEmbeddingBackendUnavailable(err)) warnEmbeddingBackendAbsentOnce({ error: m, site: 'vault.semanticSearch' });
       else logger.warn('Failed to generate query embedding, falling back to text search', { error: m });
+      // No candidate window ran here, so do not leave the previous search's one standing.
+      lastSemanticWindow = { truncated: false, oldestRidConsidered: 0, cap: 0 };
+      // Without the question's vector no relatedness can be shown, so nothing is put forward.
+      if (options?.mustRelateTo) return [];
       // Fallback to text search (same recall scope as the semantic path), through the pooled door: this runs
       // on every vault_search while the embedding backend is down, so it must not scan on the serving thread.
       const entries = await listEntriesBounded(
         { search: query, limit, agentId: options?.agentId, includeOwnerScope: true },
         options?.signal,
       );
-      // No candidate window ran here, so do not leave the previous search's one standing.
-      lastSemanticWindow = { truncated: false, oldestRidConsidered: 0, cap: 0 };
       return entries.map(e => ({ ...e, similarity: 0.5 }));
     }
   }
@@ -698,7 +702,7 @@ export async function semanticSearch(query: string, options?: {
   const scan = await scanVaultCandidates({
     label: 'vault_semantic',
     queryEmbedding, conditions, params,
-    agentId: options?.agentId, signal: options?.signal,
+    agentId: options?.agentId, signal: options?.signal, mustRelateTo: options?.mustRelateTo,
     // The window is this scope's, not the table's: otherwise a table whose newest rowids belong to other
     // agents pushes the recency window above this caller's rows and the search finds nothing.
     scopeAgentIds: options?.agentId ? resolveRecallScope(options.agentId) : undefined,

@@ -3,7 +3,7 @@
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 import { generateEmbedding } from './embeddings.js';
-import { embeddingSourceAliveSql } from './embedding-sources.js';
+import { embeddingSourceAliveSql, type EmbeddingSourceType } from './embedding-sources.js';
 import { ftsSafeQuery } from './fts-query.js';
 import {
   agentMessagesFloor, boundedRecencyScan, embeddingScopeWindow, logBoundedFallback,
@@ -42,6 +42,155 @@ export interface VectorSearchResult {
 
 // ── Vector Search ──
 
+/**
+ * Every question of a turn scored against ONE bounded walk of the stored vectors: one window, one pass, and each
+ * question answered from a list of its own per kind of source. `kinds` empty means every kind, answered as one
+ * list under the key `'all'`; a listed kind gets its own list under its own name.
+ */
+export async function vectorSearchMany(
+  queries: Float32Array[],
+  agentId: string | undefined,
+  opts: {
+    kinds: EmbeddingSourceType[];
+    limit: Record<string, number>;
+    minSimilarity: number;
+    candidateRows?: number;
+    /** Rows whose vector does not relate to this one at least `line` are left out of every list. */
+    mustRelateTo?: { vector: Float32Array; line: number };
+  },
+): Promise<Array<Record<string, VectorSearchResult[]>>> {
+  // A scored row carries the two keys the walk needs before the answer is cut: its rowid and its question.
+  type Scored = VectorSearchResult & { rid: number; query: number };
+
+  const candidateRows = opts.candidateRows ?? EMBEDDING_CANDIDATE_ROWS;
+  const lists: readonly string[] = opts.kinds.length > 0 ? opts.kinds : ['all'];
+
+  const db = getDb();
+  const conditions: string[] = ['1=1'];
+  const params: unknown[] = [];
+
+  if (agentId) {
+    conditions.push('e.agent_id = ?');
+    params.push(agentId);
+  }
+
+  if (opts.kinds.length > 0) {
+    // The plus sign keeps SQLite off the source-kind index, so an agent-scoped search seeks the agent's index.
+    const placeholders = opts.kinds.map(() => '?').join(', ');
+    conditions.push(agentId ? `+e.source_type IN (${placeholders})` : `e.source_type IN (${placeholders})`);
+    params.push(...opts.kinds);
+  }
+
+  // An embedding may not serve once its source is gone: previews are served straight to the caller. The
+  // cascades (triggers) clean up, but cannot fire for rows lost to a `DROP TABLE`, so this serve-side check
+  // is deliberately not redundant. The predicate is built from `EMBEDDING_SOURCE_TABLES`, the one declared
+  // map, so a new source kind cannot be half-wired.
+  conditions.push(embeddingSourceAliveSql('e'));
+
+  conditions.push('e.embedding_model = ?'); params.push(embeddingModelKey());   // one model's vectors only: embedding-model.ts
+
+  const where = conditions.join(' AND ');
+
+  // The window asked for once: rows above the floor are this scope's newest `candidateRows` vectors.
+  const { ceiling, floor } = embeddingScopeWindow(db, agentId, opts.kinds.length > 0 ? opts.kinds : undefined, candidateRows);
+
+  const pageStmt = db.prepare(`
+    SELECT e.id, e.source_type, e.source_id, e.agent_id, e.content_preview, e.embedding, e.dimensions, e.rowid AS rid
+    FROM embeddings e
+    WHERE ${where} AND e.rowid <= ? AND e.rowid > ?
+  `);
+
+  const scan = await boundedRecencyScan<Scored>({
+    // One question per window row: the walk ends on the window, never on a budget the extra questions would trip.
+    limit: candidateRows * queries.length,
+    maxRows: candidateRows,
+    startRowidCeiling: ceiling,
+    floorRowid: floor,
+    chunkRows: CANDIDATE_CHUNK_ROWS,
+    // Always passed: the walk's 64 MB default would stop ordinary vector scans too early.
+    maxBytes: CANDIDATE_MAX_BYTES,
+    breathe: yieldToLoop,
+    fetchChunk: (chunkCeiling, chunkRows) => {
+      const page = pageStmt.all(...params, chunkCeiling, Math.max(floor, chunkCeiling - chunkRows)) as Array<{
+        id: string;
+        source_type: string;
+        source_id: string;
+        agent_id: string | null;
+        content_preview: string;
+        embedding: Buffer;
+        dimensions: number;
+        rid: number;
+      }>;
+      const kept: Scored[] = [];
+      let bytesRead = 0;
+      for (const row of page) {
+        const embedding = new Float32Array(
+          row.embedding.buffer,
+          row.embedding.byteOffset,
+          row.dimensions,
+        );
+        // A row too far from the required vector is dropped before it is scored against any question.
+        if (opts.mustRelateTo
+          && cosineSimilarity(opts.mustRelateTo.vector, embedding) < opts.mustRelateTo.line) continue;
+        // One read of the row scores it against every question; its bytes are counted once.
+        const matched = queries
+          .map((query, index) => ({ index, similarity: cosineSimilarity(query, embedding) }))
+          .filter((score) => score.similarity >= opts.minSimilarity);
+        if (matched.length === 0) continue;
+        bytesRead += row.embedding.length;
+        for (const { index, similarity } of matched) {
+          kept.push({
+            sourceType: row.source_type,
+            sourceId: row.source_id,
+            preview: row.content_preview,
+            similarity,
+            agentId: row.agent_id,
+            rid: row.rid,
+            query: index,
+          });
+        }
+      }
+      return { rows: kept, rowsExamined: page.length, bytesRead };
+    },
+  });
+
+  // A window that dropped older rows, or a budget that cut the walk short: said once, loudly.
+  if (floor > 0 || scan.report.truncated) {
+    logBoundedFallback('vector-search',
+      `the search by meaning scored only the newest ${candidateRows} stored vectors of its scope; older ones were not scored`,
+      { ...scan.report, truncated: true }, agentId);
+  }
+
+  const answer: Array<Record<string, Scored[]>> = queries.map(() =>
+    Object.fromEntries(lists.map((list) => [list, [] as Scored[]])));
+  // A hit lands in the list of its kind, or in the one list an unlisted search answers everything under.
+  for (const hit of scan.rows) answer[hit.query][lists.includes(hit.sourceType) ? hit.sourceType : 'all'].push(hit);
+
+  for (const perQuery of answer) {
+    for (const list of lists) {
+      const scored = perQuery[list];
+      // Best first, two matches equal to two decimals broken toward the newer row.
+      scored.sort(bySearchRank);
+
+      // One place per source: the list is best first, so the first hit of a source is its best window, and a long
+      // message stored as several windows takes a single place in the result.
+      const seen = new Set<string>();
+      const kept = scored.filter((hit) => {
+        const key = `${hit.sourceType}:${hit.sourceId}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+
+      perQuery[list] = kept.slice(0, opts.limit[list] ?? 10);
+    }
+  }
+
+  return answer.map((perQuery) =>
+    Object.fromEntries(lists.map((list) =>
+      [list, perQuery[list].map(({ rid: _rid, query: _query, ...hit }) => hit)])));
+}
+
 export async function vectorSearch(
   query: string,
   agentId?: string,
@@ -63,109 +212,12 @@ export async function vectorSearch(
   // Reuse the caller's embedding when provided; otherwise embed the query.
   const queryEmbedding = options?.queryEmbedding ?? await generateEmbedding(query, { agentId });
 
-  // Load embeddings from DB
-  const db = getDb();
-  const conditions: string[] = ['1=1'];
-  const params: unknown[] = [];
-
-  if (agentId) {
-    conditions.push('e.agent_id = ?');
-    params.push(agentId);
-  }
-
-  if (sourceType !== 'all') {
-    // The plus sign keeps SQLite off the source-kind index, so an agent-scoped search seeks the agent's index.
-    conditions.push(agentId ? '+e.source_type = ?' : 'e.source_type = ?');
-    params.push(sourceType);
-  }
-
-  // An embedding may not serve once its source is gone: previews are served straight to the caller. The
-  // cascades (triggers) clean up, but cannot fire for rows lost to a `DROP TABLE`, so this serve-side check
-  // is deliberately not redundant. The predicate is built from `EMBEDDING_SOURCE_TABLES`, the one declared
-  // map, so a new source kind cannot be half-wired.
-  conditions.push(embeddingSourceAliveSql('e'));
-
-  conditions.push('e.embedding_model = ?'); params.push(embeddingModelKey());   // one model's vectors only: embedding-model.ts
-
-  const where = conditions.join(' AND ');
-
-  // The window asked for once: rows above the floor are this scope's newest `EMBEDDING_CANDIDATE_ROWS` vectors.
-  // The constant is passed explicitly, not left to the default parameter, so the binding stays one source.
-  const { ceiling, floor } = embeddingScopeWindow(db, agentId, sourceType, EMBEDDING_CANDIDATE_ROWS);
-
-  const pageStmt = db.prepare(`
-    SELECT e.id, e.source_type, e.source_id, e.agent_id, e.content_preview, e.embedding, e.dimensions, e.rowid AS rid
-    FROM embeddings e
-    WHERE ${where} AND e.rowid <= ? AND e.rowid > ?
-  `);
-
-  const scan = await boundedRecencyScan<VectorSearchResult & { rid: number }>({
-    limit: EMBEDDING_CANDIDATE_ROWS,
-    maxRows: EMBEDDING_CANDIDATE_ROWS,
-    startRowidCeiling: ceiling,
-    floorRowid: floor,
-    chunkRows: CANDIDATE_CHUNK_ROWS,
-    // Always passed: the walk's 64 MB default would stop ordinary vector scans too early.
-    maxBytes: CANDIDATE_MAX_BYTES,
-    breathe: yieldToLoop,
-    fetchChunk: (chunkCeiling, chunkRows) => {
-      const page = pageStmt.all(...params, chunkCeiling, Math.max(floor, chunkCeiling - chunkRows)) as Array<{
-        id: string;
-        source_type: string;
-        source_id: string;
-        agent_id: string | null;
-        content_preview: string;
-        embedding: Buffer;
-        dimensions: number;
-        rid: number;
-      }>;
-      const kept: Array<VectorSearchResult & { rid: number }> = [];
-      let bytesRead = 0;
-      for (const row of page) {
-        const embedding = new Float32Array(
-          row.embedding.buffer,
-          row.embedding.byteOffset,
-          row.dimensions,
-        );
-        const similarity = cosineSimilarity(queryEmbedding, embedding);
-        if (similarity >= minSimilarity) {
-          bytesRead += row.embedding.length;
-          kept.push({
-            sourceType: row.source_type,
-            sourceId: row.source_id,
-            preview: row.content_preview,
-            similarity,
-            agentId: row.agent_id,
-            rid: row.rid,
-          });
-        }
-      }
-      return { rows: kept, rowsExamined: page.length, bytesRead };
-    },
+  const answer = await vectorSearchMany([queryEmbedding], agentId, {
+    kinds: sourceType === 'all' ? [] : [sourceType],
+    limit: { [sourceType]: limit },
+    minSimilarity,
   });
-
-  // A window that dropped older rows, or a budget that cut the walk short: said once, loudly.
-  if (floor > 0 || scan.report.truncated) {
-    logBoundedFallback('vector-search',
-      `the search by meaning scored only the newest ${EMBEDDING_CANDIDATE_ROWS} stored vectors of its scope; older ones were not scored`,
-      { ...scan.report, truncated: true }, agentId);
-  }
-
-  // Best first, two matches equal to two decimals broken toward the newer row.
-  const scored = scan.rows;
-  scored.sort(bySearchRank);
-
-  // One place per source: the list is best first, so the first hit of a source is its best window, and a long
-  // message stored as several windows takes a single place in the result.
-  const seen = new Set<string>();
-  const deduped = scored.filter((hit) => {
-    const key = `${hit.sourceType}:${hit.sourceId}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-
-  return deduped.slice(0, limit).map(({ rid: _rid, ...hit }) => hit);
+  return answer[0]?.[sourceType] ?? [];
 }
 
 // ── Hybrid Search (FTS5 + Vector) ──

@@ -39,13 +39,13 @@ export async function runBackfill(): Promise<{ completed: number; failed: number
   try {
     // Un-embedded messages with sufficient content, capped to the per-run budget.
     const messages = db.prepare(`
-      SELECT m.id, m.agent_id, m.content
+      SELECT m.id, m.agent_id, m.content, m.channel, m.inbound_meta, m.sender_id
       FROM messages m
       LEFT JOIN embeddings e ON e.source_type = 'message' AND e.source_id = m.id AND e.embedding_model = ?
       WHERE e.id IS NULL AND ${LONG_ENOUGH('m')}
       ORDER BY m.created_at
       LIMIT ?
-    `).all(model, BACKFILL_PER_RUN_CAP) as Array<{ id: string; agent_id: string; content: string }>;
+    `).all(model, BACKFILL_PER_RUN_CAP) as Array<{ id: string; agent_id: string; content: string; channel: string | null; inbound_meta: string | null; sender_id: string | null }>;
 
     // Collect un-embedded summaries (also capped, oldest first).
     const summaries = db.prepare(`
@@ -68,8 +68,14 @@ export async function runBackfill(): Promise<{ completed: number; failed: number
       LIMIT ?
     `).all(model, BACKFILL_PER_RUN_CAP) as Array<{ id: string; name: string; description: string | null; tags: string | null }>;
 
+    // A message is embedded as what the person wrote, anchored on the name the owner saved for them, when that
+    // text clears the 20-character floor (a shorter text would be skipped by storeEmbedding for ever).
+    const { anchoredWords } = await import('../services/channel-safe-senders.js');
     // One combined per-run budget; messages first so a deep message backlog drains before the tails.
-    const messageItems = messages.map(m => ({ type: 'message' as const, id: m.id, agentId: m.agent_id, content: m.content }));
+    const messageItems = messages.map(m => {
+      const anchored = anchoredWords(m).trim();
+      return { type: 'message' as const, id: m.id, agentId: m.agent_id, content: anchored.length >= 20 ? anchored : m.content };
+    });
     const summaryItems = summaries.map(s => ({ type: 'summary' as const, id: s.id, agentId: s.agent_id, content: s.content }));
     const items: Array<{ type: 'message' | 'summary' | 'technique'; id: string; agentId: string | null; content: string }> = [
       ...messageItems, ...summaryItems,

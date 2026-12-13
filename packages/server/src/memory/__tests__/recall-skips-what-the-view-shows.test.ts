@@ -25,6 +25,8 @@ vi.mock('../embeddings.js', () => ({
   refreshEmbedding: () => { /* not exercised */ },
 }));
 vi.mock('../vector-search.js', () => ({
+  vectorSearchMany: async (queries: unknown[], _agentId: string, opts: { kinds: string[] }) =>
+    queries.map(() => (opts.kinds.includes('message') ? { message: searchHits.messageIds.map((sourceId) => ({ sourceId, similarity: 1 })) } : {})),
   vectorSearch: async (_query: string, _agentId: string, opts: { sourceType?: string }) => {
     if (opts.sourceType !== 'message') return [];
     return searchHits.messageIds.map((sourceId) => ({ sourceId, similarity: 1 }));

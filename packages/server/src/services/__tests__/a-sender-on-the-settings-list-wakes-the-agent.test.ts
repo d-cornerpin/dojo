@@ -28,6 +28,8 @@ describe('a sender on the Settings list wakes the agent', () => {
     expect(row.authorized).toBe(1);
     expect(row.content).toContain('[EMAIL FROM A KNOWN CONTACT]');
     expect(w.wake).toHaveBeenCalledTimes(1);
+    const [metaRow] = w.rows('SELECT inbound_meta FROM messages WHERE channel = ?', 'email');
+    expect(JSON.parse(metaRow.inbound_meta as string).emailSnippet).toBe(FRIEND.snippet);
   });
 
   it.each(['gmail', 'outlook'] as const)('%s: the owner inbox wakes the agent for an approved sender', async (p) => {

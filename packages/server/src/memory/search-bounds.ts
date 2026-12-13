@@ -188,17 +188,20 @@ export function agentMessagesFloor(db: Database.Database, agentId: string): numb
 }
 
 /** The rowid window one meaning search reads: rows above `floor` are the scope's newest `candidateRows`
- *  stored vectors. The scope is the agent's rows, else one kind's rows, else the whole table. */
+ *  stored vectors. The scope is the agent's rows, else the listed kinds' rows, else the whole table. */
 export function embeddingScopeWindow(
   db: Database.Database,
   agentId?: string,
-  sourceType?: string,
+  sourceTypes?: readonly string[],
   candidateRows = EMBEDDING_CANDIDATE_ROWS,
 ): { ceiling: number; floor: number } {
   const conditions: string[] = [];
   const params: unknown[] = [];
   if (agentId) { conditions.push('agent_id = ?'); params.push(agentId); }
-  else if (sourceType && sourceType !== 'all') { conditions.push('source_type = ?'); params.push(sourceType); }
+  else if (sourceTypes && sourceTypes.length > 0) {
+    conditions.push(`source_type IN (${sourceTypes.map(() => '?').join(', ')})`);
+    params.push(...sourceTypes);
+  }
   const where = conditions.length > 0 ? ` WHERE ${conditions.join(' AND ')}` : '';
   const ceiling = (db.prepare(`SELECT MAX(rowid) AS r FROM embeddings${where}`).get(...params) as { r: number | null } | undefined)?.r ?? 0;
   const floor = (db.prepare(`SELECT rowid AS r FROM embeddings${where} ORDER BY rowid DESC LIMIT 1 OFFSET ?`)

@@ -17,7 +17,7 @@ let delivered = true;
 const deliver = vi.fn(async () => ({ delivered, threadId: 't' }));
 vi.mock('../../agent/a2a-notice.js', () => ({ deliverA2ANotice: () => deliver() }));
 vi.mock('../../agent/agent-notice.js', () => ({ postAgentNotice: vi.fn() }));
-vi.mock('../../memory/vector-search.js', () => ({ vectorSearch: async () => [] }));
+vi.mock('../../memory/vector-search.js', () => ({ vectorSearchMany: async () => [{}], vectorSearch: async () => [] }));
 
 import { runMigrations } from '../../db/migrations.js';
 import { runDistillationCycle } from '../distillation.js';

@@ -20,7 +20,7 @@ vi.mock('../../agent/a2a-notice.js', () => ({ deliverA2ANotice: (n: unknown, l: 
 const notice = vi.fn();
 vi.mock('../../agent/agent-notice.js', () => ({ postAgentNotice: (a: unknown) => notice(a) }));
 // Candidates are never "covered" by an existing technique here.
-vi.mock('../../memory/vector-search.js', () => ({ vectorSearch: async () => [] }));
+vi.mock('../../memory/vector-search.js', () => ({ vectorSearchMany: async () => [{}], vectorSearch: async () => [] }));
 
 import { runMigrations } from '../../db/migrations.js';
 import { runDistillationCycle } from '../distillation.js';
