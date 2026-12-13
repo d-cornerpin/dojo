@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { v4 as uuidv4 } from 'uuid';
+import { UPLOAD_FILE_CAP_BYTES, UPLOAD_MESSAGE_CAP_BYTES } from '@dojo/shared';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createLogger } from '../../logger.js';
@@ -12,12 +13,8 @@ import { UPLOAD_DIR, agentUploadDir, ensureUploadDir, saveUpload, storedUpload, 
 
 const logger = createLogger('upload');
 
-// 1 GB per file / 2 GB per message. Single-user local install: the caps catch obviously-wrong inputs, not
-// abuse. Hono's formData() buffers the whole body in memory before our handler runs (a 1 GB upload stages 1
-// GB of RAM); tunnel uploads use the chunked endpoints below to stay under Cloudflare's 100 MB per-request
-// body limit.
-const MAX_FILE_SIZE = 1024 * 1024 * 1024;       // 1 GB
-const MAX_TOTAL_SIZE = 2 * 1024 * 1024 * 1024;  // 2 GB
+// Hono's formData() buffers the whole body in memory before our handler runs (a 1 GB upload stages 1 GB of
+// RAM); tunnel uploads use the chunked endpoints below to stay under Cloudflare's 100 MB per-request body limit.
 const CHUNK_SESSION_IDLE_MS = 60 * 60 * 1000;   // sessions auto-expire after 1h idle
 
 const uploadRouter = new Hono();
@@ -61,13 +58,13 @@ uploadRouter.post('/:agentId', async (c) => {
 
     let totalSize = 0;
     for (const file of files) {
-      if (file.size > MAX_FILE_SIZE) {
-        return c.json({ ok: false, error: `File "${file.name}" exceeds the ${MAX_FILE_SIZE / (1024 * 1024 * 1024)}GB single-file limit. For uploads through the tunnel, use the chunked upload path instead.` }, 400);
+      if (file.size > UPLOAD_FILE_CAP_BYTES) {
+        return c.json({ ok: false, error: `File "${file.name}" exceeds the ${UPLOAD_FILE_CAP_BYTES / (1024 * 1024 * 1024)}GB single-file limit. For uploads through the tunnel, use the chunked upload path instead.` }, 400);
       }
       totalSize += file.size;
     }
-    if (totalSize > MAX_TOTAL_SIZE) {
-      return c.json({ ok: false, error: `Total upload size exceeds ${MAX_TOTAL_SIZE / (1024 * 1024 * 1024)}GB per message.` }, 400);
+    if (totalSize > UPLOAD_MESSAGE_CAP_BYTES) {
+      return c.json({ ok: false, error: `Total upload size exceeds ${UPLOAD_MESSAGE_CAP_BYTES / (1024 * 1024 * 1024)}GB per message.` }, 400);
     }
 
     const uploaded: UploadedFile[] = [];
@@ -129,8 +126,8 @@ uploadRouter.post('/start/:agentId', async (c) => {
   if (!body?.filename || typeof body.size !== 'number') {
     return c.json({ ok: false, error: 'filename and size are required' }, 400);
   }
-  if (body.size > MAX_FILE_SIZE) {
-    return c.json({ ok: false, error: `File exceeds ${MAX_FILE_SIZE / (1024 * 1024 * 1024)}GB limit.` }, 400);
+  if (body.size > UPLOAD_FILE_CAP_BYTES) {
+    return c.json({ ok: false, error: `File exceeds ${UPLOAD_FILE_CAP_BYTES / (1024 * 1024 * 1024)}GB limit.` }, 400);
   }
 
   reapStaleChunkSessions();
