@@ -116,4 +116,28 @@ describe('a corrected memory keeps its earlier words', () => {
     expect(getEntry(id)!.content).toBe(OLD_WORDS);
     expect(hiddenRows()).toHaveLength(0);
   });
+
+  it('deleting the memory also deletes its earlier words, and only those', async () => {
+    const id = await seed();
+    const other = await seed('the red box holds the old letters');
+    await call('PUT', `/entries/${id}`, { content: NEW_WORDS });
+    const res = await call('DELETE', `/entries/${id}`);
+    expect(res.status).toBe(200);
+    const left = db().prepare('SELECT COUNT(*) AS n FROM vault_entries WHERE content IN (?, ?)').get(OLD_WORDS, NEW_WORDS) as { n: number };
+    expect(left.n).toBe(0);
+    expect(getEntry(other)?.content).toBe('the red box holds the old letters');
+  });
+
+  it('earlier words brought back from Recently hidden get a vector in the background', async () => {
+    const id = await seed();
+    await executeVaultUpdate('manual', { entry_id: id, new_content: NEW_WORDS, reason: 'corrected' });
+    const copyId = hiddenRows()[0].id as string;
+    const res = await call('POST', `/entries/${copyId}/restore`);
+    expect(res.status).toBe(200);
+    await vi.waitFor(() => {
+      const row = db().prepare('SELECT embedding, embedding_model FROM vault_entries WHERE id = ?').get(copyId) as { embedding: Buffer | null; embedding_model: string | null };
+      expect(row.embedding).not.toBeNull();
+      expect(row.embedding_model).not.toBeNull();
+    });
+  });
 });

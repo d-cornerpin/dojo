@@ -426,14 +426,17 @@ export function updateEntry(id: string, updates: {
     db.prepare(`UPDATE vault_entries SET ${sets.join(', ')} WHERE id = ?`).run(...params);
   })();
 
-  if (updates.content !== undefined) {
-    const model = embeddingModelKey();
-    generateEmbedding(updates.content).then(emb => {
-      db.prepare('UPDATE vault_entries SET embedding = ?, embedding_model = ? WHERE id = ?').run(Buffer.from(emb.buffer), model, id);
-    }).catch(() => { /* best effort */ });
-  }
+  if (updates.content !== undefined) embedInBackground(id, updates.content);
 
   return getEntry(id);
+}
+
+/** Gives a memory its vector without making the caller wait; a failure leaves it for the next refresh. */
+function embedInBackground(id: string, content: string): void {
+  const model = embeddingModelKey();
+  generateEmbedding(content).then(emb => {
+    getDb().prepare('UPDATE vault_entries SET embedding = ?, embedding_model = ? WHERE id = ?').run(Buffer.from(emb.buffer), model, id);
+  }).catch(() => { /* best effort */ });
 }
 
 const MARKED_OBSOLETE_LOG = 'Vault entry marked obsolete';
@@ -460,7 +463,9 @@ export function restoreEntry(id: string): VaultEntry | null {
   ).run(id);
   if (changed.changes === 0) return null;
   recordVaultUse([id]);
-  return getEntry(id);
+  const entry = getEntry(id);
+  if (entry && !db.prepare('SELECT 1 FROM vault_entries WHERE id = ? AND embedding IS NOT NULL').get(id)) embedInBackground(id, entry.content);
+  return entry;
 }
 
 // The clean-up's hides since 2026-08-31 were blind to use: they come back once, counted as used once today.
@@ -487,7 +492,8 @@ export function restoreCleanupHidesOnce(isClosedCommitment: (content: string) =>
 
 export function deleteEntry(id: string): void {
   const db = getDb();
-  db.prepare('DELETE FROM vault_entries WHERE id = ?').run(id);
+  // Its hidden earlier versions go with it, so deleted words never linger.
+  db.prepare('DELETE FROM vault_entries WHERE id = ? OR superseded_by = ?').run(id, id);
 }
 
 /** How far back the Vault's recently-hidden listing reaches. */
