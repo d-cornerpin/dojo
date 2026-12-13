@@ -93,6 +93,15 @@ describe('searchKeptResults: the word search reaches inside a very long kept too
 
     expect(searchKeptResults(AGENT, 'ERRNO', 20)).toHaveLength(0);
   });
+
+  it('scans the text of only the newest 200 kept results, however many are kept', () => {
+    let calls = 0;
+    mockDb.current!.function('lower', { deterministic: true }, (text: unknown) => { calls++; return String(text).toLowerCase(); });
+    for (let i = 0; i < 300; i++) storeKept(AGENT, `m-${i}`, `call-${i}`, 'Bash', 'ERRNO sits here');
+
+    searchKeptResults(AGENT, 'ERRNO', 20);
+    expect(calls).toBeLessThanOrEqual(200);
+  });
 });
 
 describe('history_search: the tool lists a word search\'s kept-result hits under their own header', () => {
@@ -104,6 +113,17 @@ describe('history_search: the tool lists a word search\'s kept-result hits under
     expect(text).toContain('=== INSIDE LONG TOOL RESULTS (1) ===');
     expect(text).toContain(`id=${BIG_TOOL_USE_ID}`);
     expect(text).toContain(`tool_result_read(id="${BIG_TOOL_USE_ID}"`);
+  });
+
+  it('a search limited by since lists only kept results from inside the dates', async () => {
+    storeKept(AGENT, 'm-old', BIG_TOOL_USE_ID, BIG_TOOL_NAME, middleWordContent());
+    mockDb.current!.prepare("UPDATE messages SET created_at = ? WHERE id = 'm-old'").run(Date.parse('2020-01-01T00:00:00Z'));
+    const search = async (extra: object) => toolResultOf(await executeTool(AGENT, {
+      id: 'call-1', name: 'history_search', arguments: { pattern: 'ERRNO-4471', ...extra },
+    })).content;
+
+    expect(await search({})).toContain('INSIDE LONG TOOL RESULTS');
+    expect(await search({ since: '2024-01-01' })).not.toContain('INSIDE LONG TOOL RESULTS');
   });
 
   it('a word only in another agent\'s kept result is not found', async () => {

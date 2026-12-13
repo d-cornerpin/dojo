@@ -132,7 +132,7 @@ export async function memoryGrep(
     }
     // The word search also reads inside the wholes kept beside the view; an exact phrase does not.
     if (mode === 'full_text') {
-      const keptLines = searchKeptResults(agentId, pattern, limit);
+      const keptLines = searchKeptResults(agentId, pattern, limit, since, before);
       if (keptLines.length > 0) results.push(`=== INSIDE LONG TOOL RESULTS (${keptLines.length}) ===`, ...keptLines);
     }
   }
