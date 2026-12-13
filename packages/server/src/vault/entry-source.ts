@@ -15,12 +15,12 @@ export function isStandingInstruction(content: string): boolean {
   return STANDING_INSTRUCTION_RE.test(content);
 }
 
-export function entrySourceFor(agentId: string, content: string, opts: { verbatim: boolean }): VaultSource {
-  // First match wins. The outside arm asks the open turn what it read; `content` and `opts.verbatim` feed later arms.
+export function entrySourceFor(agentId: string, opts: { verbatim: boolean }): VaultSource {
+  // First match wins: outside, dreamer, owner, agent. The outside arm asks the open turn what it read.
   if (turnReadOutsideText(agentId)) return 'outside';
-  // The owner's own word-for-word request or standing instruction, in a turn that serves him.
-  if ((opts.verbatim || isStandingInstruction(content)) && turnContext(agentId)?.address?.isOwner === true) return 'owner';
   if (isDreamerAgent(agentId)) return 'dreamer';
+  // The owner's own word-for-word request, in a turn that serves him.
+  if (opts.verbatim && turnContext(agentId)?.address?.isOwner === true) return 'owner';
   return 'agent';
 }
 

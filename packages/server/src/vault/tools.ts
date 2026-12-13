@@ -237,7 +237,7 @@ export async function executeVaultRemember(
       tags,
       isPinned: pin,
       isPermanent: permanent,
-      source: entrySourceFor(agentId, content, { verbatim }),
+      source: entrySourceFor(agentId, { verbatim }),
       citation,
       distinct,
     });
@@ -385,7 +385,7 @@ export async function executeVaultUpdate(
   }
 
   const cutNote = isOverEntryLimit(newContent) ? `\n${AGENT_ENTRY_CUT_NOTE}` : '';
-  let updated; try { updated = updateEntry(entryId, { content: newContent, source: entrySourceFor(agentId, newContent, { verbatim: false }) }); } catch (err) { if (err instanceof CredentialContentError) return err.message; throw err; }
+  let updated; try { updated = updateEntry(entryId, { content: newContent, source: entrySourceFor(agentId, { verbatim: false }) }); } catch (err) { if (err instanceof CredentialContentError) return err.message; throw err; }
   if (!updated) return `Error: Failed to update vault entry "${entryId}".`;
 
   logger.info('Vault entry updated', { id: entryId, reason, agentId });

@@ -67,6 +67,12 @@ describe('the turn address: who the written reply really goes to', () => {
     expect(e.deliveryChannel).toBe('dashboard');
   });
 
+  it('engine and notification turns are never the owner\'s, a person turn from him is', () => {
+    expect(addr({ counterparty: owner, isEngineTurn: true }).isOwner).toBe(false);
+    expect(addr({ counterparty: owner, isNotificationTurn: true }).isOwner).toBe(false);
+    expect(addr({ counterparty: owner }).isOwner).toBe(true);
+  });
+
   it('a routed inbound is answered on its own channel, a reminder asked by text included', () => {
     for (const ch of ['imessage', 'teams', 'email', 'sms', 'voice'] as const) {
       expect(resolveDeliveryChannel(addr({ counterparty: contact, inboundChannel: ch }))).toBe(ch);

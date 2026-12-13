@@ -54,11 +54,11 @@ const ROUTED: ReadonlySet<ReplyDestination> = new Set(['imessage', 'sms', 'email
 
 export function computeTurnAddress(input: ComputeTurnAddressInput): TurnAddress {
   const { counterparty: cp } = input;
-  const isOwner = cp.kind === 'user' && cp.relation === 'owner';
   const kind: TurnAddress['kind'] = input.isNotificationTurn ? 'notification'
     : input.isEngineTurn ? 'engine'
     : cp.kind === 'agent' ? 'agent'
     : 'person';
+  const isOwner = kind === 'person' && cp.kind === 'user' && cp.relation === 'owner';
 
   const boundChannel: InboundChannel = input.inboundChannel ?? null;
   const inboundContext = input.inboundContext ?? null;
