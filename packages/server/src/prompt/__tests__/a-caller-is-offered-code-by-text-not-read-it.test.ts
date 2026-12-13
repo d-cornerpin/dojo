@@ -1,5 +1,5 @@
-// On a phone call the agent is told to say what a piece of code, a web address, a file path or a long list is and to
-// offer it by text or on the dashboard, never to read it aloud. A turn that is not a call gets no such line.
+// On a phone call the agent never reads code, a web address, a file path or a long list aloud, and offers it by text
+// or on the dashboard only to the owner, on inbound and outbound calls alike. A turn that is not a call has no such line.
 import { describe, it, expect, vi } from 'vitest';
 vi.mock('../../db/connection.js', () => ({ getDb: () => { throw new Error('no database in this test'); }, closeDb: () => undefined, getDbPath: () => ':memory:' }));
 vi.mock('../../config/platform.js', async (orig) => ({
@@ -9,18 +9,19 @@ vi.mock('../../config/platform.js', async (orig) => ({
 }));
 import { renderPhoneConduct } from '../assembler.js';
 
-const SENTENCE = 'Never read code, a web address, a file path or a long list aloud: say in a few words what it is and offer to text it or put it on the dashboard.';
+const NEVER_ALOUD = 'Never read code, a web address, a file path or a long list aloud';
+const OFFER_TO_OWNER = /[^.]*the owner[^.]*text it[^.]*dashboard[^.]*\./;
 
 describe('a caller is offered code by text, not read it', () => {
-  it('an inbound call is told to offer it by text or on the dashboard', () => {
-    expect(renderPhoneConduct('phone', 'Hello\nDirection: inbound\nCallback: +12025550100', undefined)).toContain(SENTENCE);
-  });
-
-  it('an outbound call is told the same', () => {
-    expect(renderPhoneConduct('phone', 'Hello\nDirection: outbound\nCallback: +12025550100', undefined)).toContain(SENTENCE);
-  });
+  for (const direction of ['inbound', 'outbound']) {
+    it(`an ${direction} call never reads it aloud and offers it by text or on the dashboard only to the owner`, () => {
+      const text = renderPhoneConduct('phone', `Hello\nDirection: ${direction}\nCallback: +12025550100`, undefined) ?? '';
+      expect(text).toContain(NEVER_ALOUD);
+      expect(text).toMatch(OFFER_TO_OWNER);
+    });
+  }
 
   it('a turn that is not a call has no such line', () => {
-    expect(renderPhoneConduct('dashboard', 'Hello', undefined) ?? '').not.toContain(SENTENCE);
+    expect(renderPhoneConduct('dashboard', 'Hello', undefined) ?? '').not.toContain(NEVER_ALOUD);
   });
 });
