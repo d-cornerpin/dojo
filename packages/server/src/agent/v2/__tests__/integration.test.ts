@@ -1334,8 +1334,9 @@ describe('runV2Turn integration', () => {
     expect(sysMsgs).toHaveLength(1);
     expect(sysMsgs[0].content).toMatch(/can't see images|cannot see images/i);
 
-    // Vision-mismatch self-healing: capability cache invalidated.
-    expect(removeCapabilitySpy).toHaveBeenCalledWith('test-model', 'vision');
+    // The refused ability comes off the model this turn really dialled; this file's transport is a
+    // spy, so no dial is on the turn's bag and there is no model to take it off.
+    expect(removeCapabilitySpy).not.toHaveBeenCalled();
 
     // Streak counter incremented; now keyed by (kind, fingerprint) per v2.3.19.
     expect(recoveryRunStreak.get('primary')?.count).toBe(1);

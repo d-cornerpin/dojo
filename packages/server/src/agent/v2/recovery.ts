@@ -13,7 +13,8 @@ import { insertMessageIfAbsent } from '../../memory/message-store.js';
 import { getMessagesByIds } from '../../memory/store.js';
 import { recordError, AgentError, pausedWords } from '../errors.js';
 import { turnContext } from '../turn-context.js';
-import { classifyRecoverableProviderError, classifyPlatformError, isEngineAssemblyFault } from './classifiers/provider.js';
+import { classifyRecoverableProviderError, classifyPlatformError, isEngineAssemblyFault, type RecoverableProviderErrorKind } from './classifiers/provider.js';
+import type { Capability } from '../../services/capabilities.js';
 import { classifyProviderError, neverConnected, type ProviderErrorFacts } from '../provider-error.js';
 import { DECLARED_PATIENCE_EXCEEDED_CODE } from '../stream-patience.js';
 import { compactionBrakeMsLeft } from '../../memory/compaction-brakes.js';
@@ -271,6 +272,9 @@ async function tryOutputTruncationRecovery(
   return true;
 }
 
+// Which ability each refusal proves the dialled model lacks.
+const LEARNED_REFUSAL: Partial<Record<RecoverableProviderErrorKind, Capability>> = { vision_mismatch: 'vision', tools_unsupported: 'tools' };
+
 async function tryProviderRecovery(
   state: AgentTurnState,
   fullErrText: string,
@@ -328,19 +332,14 @@ async function tryProviderRecovery(
     message: message.slice(0, 200),
   }, agentId);
 
-  // Vision mismatch: also correct the model's capability cache so later turns strip images. Self-healing.
-  if (recovery.kind === 'vision_mismatch') {
+  // The refused ability comes off the model the turn really dialled, so later turns do not send it again.
+  const learned = LEARNED_REFUSAL[recovery.kind];
+  const dialled = turnContext(agentId)?.dialledModelId;
+  if (learned && dialled) {
     try {
-      const lastModelRow = getDb()
-        .prepare('SELECT model_id FROM agents WHERE id = ?')
-        .get(agentId) as { model_id: string | null } | undefined;
-      if (lastModelRow?.model_id && lastModelRow.model_id !== 'auto') {
-        const { removeCapability } = await import('../../services/capabilities.js');
-        removeCapability(lastModelRow.model_id, 'vision');
-      }
-    } catch {
-      /* best effort; recovery still proceeds */
-    }
+      const { removeCapability } = await import('../../services/capabilities.js');
+      removeCapability(dialled, learned);
+    } catch { /* best effort; recovery still proceeds */ }
   }
 
   // The agent note comes from the spec table via formatTierBNoteForAgent, one source of wording.

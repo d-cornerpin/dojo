@@ -3,7 +3,7 @@
 // instead of injuring it and waiting for a human. Returns null when the
 // error is not recoverable: those go through other recovery-cascade paths.
 
-import type { ErrorContext } from '../error-format.js';
+import { TOOLS_UNSUPPORTED_NOTE, type ErrorContext } from '../error-format.js';
 import { MODEL_TEXT_LOOP_ERROR } from '../text-loop.js';
 import { AssemblyValidationError } from '../../../memory/assembly-validation.js';
 import {
@@ -14,6 +14,7 @@ import {
 // Richer kind set; legacy values are still produced, so old call sites work.
 export type RecoverableProviderErrorKind =
   | 'vision_mismatch'
+  | 'tools_unsupported'
   | 'unsupported_modality'
   | 'unsupported_input'
   | 'tool_format_rejected'
@@ -197,6 +198,11 @@ export function classifyRecoverableProviderError(
       guidance:
         'Re-issue the tool call with the correct argument types and required fields. Call load_tool_docs for the tool first if you need to recheck its schema.',
     };
+  }
+
+  // A refusal that names tool_choice is about the required reply, which the model door answers with one plain try.
+  if (lower.includes('tool') && (lower.includes('not support') || lower.includes('unsupported')) && !lower.includes('tool_choice')) {
+    return { kind: 'tools_unsupported', userFacingReason: "the model's server does not accept tool definitions", guidance: TOOLS_UNSUPPORTED_NOTE };
   }
 
   // Generic malformed/unsupported 400 with enough specificity to be safe.

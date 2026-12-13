@@ -8,6 +8,7 @@ export type ErrorKind =
   | 'image_too_large_post_sips'
   | 'image_too_many'
   | 'vision_mismatch'
+  | 'tools_unsupported'
   | 'tool_name_unknown'
   | 'tool_args_invalid_json'
   | 'tool_args_schema_mismatch'
@@ -45,6 +46,8 @@ export interface ErrorContext {
   attemptedAlternatives?: number;
 }
 
+export const TOOLS_UNSUPPORTED_NOTE = "The model's server does not accept tool definitions; the Dojo has noted it. Try the same step again: your tools will reach you in a form this model takes, or another model will take the step.";
+
 /** Tier B, agent-facing: the `[System: ...]` note content; the caller wraps it in the shell.
  *  The agent reads this on its next turn and answers the user or adapts its tool approach. */
 export function formatTierBNoteForAgent(kind: ErrorKind, ctx: ErrorContext = {}): string {
@@ -59,6 +62,9 @@ export function formatTierBNoteForAgent(kind: ErrorKind, ctx: ErrorContext = {})
 
     case 'vision_mismatch':
       return `This model can't see images. Describe what you can from the filename and surrounding context, or suggest the owner switch to a vision-capable model in Settings.`;
+
+    case 'tools_unsupported':
+      return TOOLS_UNSUPPORTED_NOTE;
 
     case 'tool_name_unknown':
       return ctx.toolName
