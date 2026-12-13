@@ -32,7 +32,7 @@ export interface ProviderErrorFacts {
   status: number | null;
   /** The provider's own machine-readable type, e.g. `rate_limit_error`, `insufficient_quota`. */
   providerType: string | null;
-  /** The transport error code for a call that never reached the provider, e.g. `ECONNREFUSED`. */
+  /** The socket or connection code of a call that got no HTTP answer, e.g. `ECONNREFUSED` or `ECONNRESET`. */
   transportCode: string | null;
   /** Seconds from a `retry-after` header, when the provider sent one. */
   retryAfterSeconds: number | null;
@@ -53,7 +53,7 @@ export function neverConnected(facts: ProviderErrorFacts, text = ''): boolean {
     || /enotfound|eai_again|getaddrinfo|econnrefused|ehostunreach|enetunreach/i.test(text);
 }
 
-/** Transport-level codes that mean "the request never reached the provider". */
+/** Socket and connection codes that make a failure class `network` (no HTTP answer), before or after the stream started; only NEVER_CONNECTED_CODES means the call never reached the provider. */
 const TRANSPORT_CODES = new Set([
   'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN', 'EPIPE',
   'EHOSTUNREACH', 'ENETUNREACH', 'ECONNABORTED', 'UND_ERR_CONNECT_TIMEOUT',
