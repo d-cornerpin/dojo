@@ -73,7 +73,7 @@ export async function vectorSearchMany(
 
   const where = conditions.join(' AND ');
 
-  // The window asked for once: rows above the floor are this scope's newest `candidateRows` vectors.
+  // Rows above the floor are the scope's newest vectors; the constant is passed so the binding has one source.
   const { ceiling, floor } = embeddingScopeWindow(db, agentId, opts.kinds.length > 0 ? opts.kinds : undefined, candidateRows);
 
   const pageStmt = db.prepare(`
@@ -106,6 +106,8 @@ export async function vectorSearchMany(
       const kept: Scored[] = [];
       let bytesRead = 0;
       for (const row of page) {
+        // Every row read costs its bytes, matched or dropped: the ceiling guards the scan, not the answer.
+        bytesRead += row.embedding.length;
         const embedding = new Float32Array(
           row.embedding.buffer,
           row.embedding.byteOffset,
@@ -114,12 +116,11 @@ export async function vectorSearchMany(
         // A row too far from the required vector is dropped before it is scored against any question.
         if (opts.mustRelateTo
           && cosineSimilarity(opts.mustRelateTo.vector, embedding) < opts.mustRelateTo.line) continue;
-        // One read of the row scores it against every question; its bytes are counted once.
+        // One read of the row scores it against every question.
         const matched = queries
           .map((query, index) => ({ index, similarity: cosineSimilarity(query, embedding) }))
           .filter((score) => score.similarity >= opts.minSimilarity);
         if (matched.length === 0) continue;
-        bytesRead += row.embedding.length;
         for (const { index, similarity } of matched) {
           kept.push({
             sourceType: row.source_type,
@@ -138,8 +139,7 @@ export async function vectorSearchMany(
 
   // A window that dropped older rows, or a budget that cut the walk short: said once, loudly.
   if (floor > 0 || scan.report.truncated) {
-    logBoundedFallback('vector-search',
-      `the search by meaning scored only the newest ${candidateRows} stored vectors of its scope; older ones were not scored`,
+    logBoundedFallback('vector-search', `the search by meaning scored only the newest ${candidateRows} stored vectors of its scope; older ones were not scored`,
       { ...scan.report, truncated: true }, agentId);
   }
 

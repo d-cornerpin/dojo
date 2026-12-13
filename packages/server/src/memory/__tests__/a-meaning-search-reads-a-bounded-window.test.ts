@@ -8,6 +8,8 @@ import Database from 'better-sqlite3';
 
 const state = vi.hoisted(() => ({
   candidateRows: 100_000,
+  maxBytes: 320 * 1024 * 1024,
+  realMaxBytes: 320 * 1024 * 1024,
   warns: [] as Array<{ msg: string; meta: Record<string, unknown> }>,
 }));
 
@@ -32,12 +34,15 @@ vi.mock('../../logger.js', async (importOriginal) => {
     }),
   };
 });
-// One case shrinks the window; the getter keeps every other case on the real constant.
+// One case shrinks the window and one shrinks the byte ceiling; the getters keep every other case on the real
+// constants.
 vi.mock('../search-bounds.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../search-bounds.js')>();
+  state.realMaxBytes = actual.CANDIDATE_MAX_BYTES;
   return {
     ...actual,
     get EMBEDDING_CANDIDATE_ROWS(): number { return state.candidateRows; },
+    get CANDIDATE_MAX_BYTES(): number { return state.maxBytes; },
   };
 });
 
@@ -53,6 +58,7 @@ const MODEL = 'ollama:nomic-embed-text';
 
 beforeEach(() => {
   state.candidateRows = 100_000;
+  state.maxBytes = state.realMaxBytes;
   state.warns.length = 0;
   mockDb.current = new Database(':memory:');
   runMigrations();
@@ -178,6 +184,20 @@ describe('a meaning search reads a bounded window of stored vectors', () => {
     expect(line).toBeDefined();
     expect(line?.meta.truncated).toBe(true);
     expect(String(line?.meta.reason)).toContain('the newest 50 stored vectors of its scope');
+  });
+
+  it('the byte ceiling counts every row the walk reads, not only the ones that matched', async () => {
+    state.maxBytes = 5_000 * 16; // one chunk of 4-float vectors
+    seedVectors('wbytes', AGENT, 'message', 12_000, (i) => (i <= 1_000
+      ? new Float32Array([1, 0, 0, 0])
+      : new Float32Array([0, 1, 0, 0])));
+    const found = await vectorSearch('anything', AGENT, {
+      queryEmbedding: new Float32Array([1, 0, 0, 0]), minSimilarity: 0.3,
+    });
+    expect(found).toHaveLength(0);
+    const line = state.warns.find((warn) => warn.meta.subsystem === 'vector-search');
+    expect(line).toBeDefined();
+    expect(line?.meta.stoppedBecause).toBe('byte_budget');
   });
 
   it('a vector whose source is gone and one of another model are never served', async () => {

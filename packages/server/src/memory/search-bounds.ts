@@ -195,14 +195,8 @@ export function embeddingScopeWindow(
   sourceTypes?: readonly string[],
   candidateRows = EMBEDDING_CANDIDATE_ROWS,
 ): { ceiling: number; floor: number } {
-  const conditions: string[] = [];
-  const params: unknown[] = [];
-  if (agentId) { conditions.push('agent_id = ?'); params.push(agentId); }
-  else if (sourceTypes && sourceTypes.length > 0) {
-    conditions.push(`source_type IN (${sourceTypes.map(() => '?').join(', ')})`);
-    params.push(...sourceTypes);
-  }
-  const where = conditions.length > 0 ? ` WHERE ${conditions.join(' AND ')}` : '';
+  const where = agentId ? ' WHERE agent_id = ?' : sourceTypes && sourceTypes.length > 0 ? ` WHERE source_type IN (${sourceTypes.map(() => '?').join(', ')})` : '';
+  const params: readonly unknown[] = agentId ? [agentId] : (sourceTypes ?? []);
   const ceiling = (db.prepare(`SELECT MAX(rowid) AS r FROM embeddings${where}`).get(...params) as { r: number | null } | undefined)?.r ?? 0;
   const floor = (db.prepare(`SELECT rowid AS r FROM embeddings${where} ORDER BY rowid DESC LIMIT 1 OFFSET ?`)
     .get(...params, candidateRows) as { r: number } | undefined)?.r ?? 0;
