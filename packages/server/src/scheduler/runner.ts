@@ -36,7 +36,7 @@ import { insertEngineEventIfAbsent } from '../memory/message-store.js';
 import { getPrimaryAgentId } from '../config/platform.js';
 import { rehome, workerOfRecord } from '../work/row-authority.js';
 import { OWNER_ALERT_HEADS_UP_PREFIX } from '@dojo/shared';
-import { tellOwner, ownerToldOf, ownerConditionCleared, TOLD } from '../healer/owner-notices.js';
+import { tellOwner, ownerToldOf, ownerConditionCleared, TOLD, tipOnce } from '../healer/owner-notices.js';
 import { renderInstant } from '../memory/message-stamp.js';
 import { PROCESS_STARTED_AT } from '../work/inherited-backlog.js';
 // The liveness fact every reaper guards on: a run that is still executing must never be force-failed.
@@ -438,6 +438,7 @@ export async function onTaskRunComplete(taskId: string, status: string, summary:
     }
   }
 
+  if (status === 'complete') try { tipOnce('schedule', String(task.title ?? 'untitled task')); } catch { /* a tip never fails the run */ }
   broadcast({ type: 'task:run_complete', data: { taskId, runId, status, nextRun } });
 
   try {

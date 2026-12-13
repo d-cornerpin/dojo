@@ -64,6 +64,7 @@ const KINDS: Record<string, Kind> = {
   bootdropped: { cls: () => 'informational', stands: () => true },
   fitunchecked: informational,
   healerask: action(() => !!one("SELECT 1 FROM healer_proposals WHERE status = 'pending'")),
+  tip: { cls: () => 'informational', stands: () => true },
   loop: { cls: () => 'action', stands: () => true },
 };
 

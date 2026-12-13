@@ -32,6 +32,7 @@ import {
 import { VERSIONS_SUBDIR } from './versioning.js';
 import { getTrainerAgentId, getTrainerAgentName, isTrainerAgent, isPrimaryAgent } from '../config/platform.js';
 import { mayUseTechnique } from '../agent/access/read.js';
+import { tipOnce } from '../healer/owner-notices.js';
 
 const logger = createLogger('technique-tools');
 
@@ -135,6 +136,7 @@ export function executeSaveTechnique(agentId: string, agentName: string, classif
       authorAgentId: agentId,
       authorAgentName: agentName,
     });
+    try { tipOnce('technique', displayName); } catch { /* a tip never fails the work */ }
 
     const fileCount = files?.length ?? 0;
     const depCount = dependencies.system_packages.length + dependencies.language_packages.length + dependencies.repos.length + dependencies.models_or_assets.length + dependencies.manual_steps.length;

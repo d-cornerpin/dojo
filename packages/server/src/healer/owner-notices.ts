@@ -133,6 +133,18 @@ export function tellOwner(key: string, sentence: string, family?: string): boole
   }
 }
 
+const TIPS = {
+  helper: (name: string) => `A helper agent, ${name}, is now working for you. You can see it on the Agents page and its tasks on the Tracker page.`,
+  technique: (name: string) => `The first technique, "${name}", was saved. Techniques are on the Techniques page, where you can read, change or publish them.`,
+  schedule: (name: string) => `A scheduled task, "${name}", has run for the first time. Open it on the Tracker page to see each run, or to pause it.`,
+};
+
+/** A tip is told once ever: a told row under its key ends it, whatever its words. */
+export function tipOnce(tip: keyof typeof TIPS, name: string): void {
+  if (toldAtMs(`tip:${tip}`) !== null) return;
+  tellOwner(`tip:${tip}`, TIPS[tip](name));
+}
+
 /** One card per ongoing problem: a standing card takes new words in place; a card he dismissed is raised again only after he has written to any agent since he dismissed it. True on a fresh telling. */
 export function tellOwnerUntilHeWrites(key: string, words: string): boolean {
   const dismissedAt = (getDb().prepare('SELECT at_ms FROM healer_state WHERE scope = ? AND key = ?').get(DISMISSED, key) as { at_ms: number } | undefined)?.at_ms;
