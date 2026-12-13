@@ -326,11 +326,11 @@ function buildAwarenessGist(inboundMetaRaw: string | null | undefined, rawConten
   const subject = labelText(meta?.emailSubject ?? '', 140);
   if (!sender && !subject) return null;
   const previewMatch = /(?:^|\n)\s*Preview:\s*([^\n]+)/i.exec(rawContent);
-  const preview = previewMatch ? previewMatch[1].replace(/\s+/g, ' ').trim() : '';
+  const preview = labelText(previewMatch?.[1] ?? '', 160);
   const parts: string[] = [];
   if (sender) parts.push(`from ${sender}`);
   if (subject) parts.push(`subject: "${subject}"`);
-  if (preview) parts.push(preview.slice(0, 160));
+  if (preview) parts.push(preview);
   return parts.join(' | ');
 }
 
