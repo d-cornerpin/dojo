@@ -23,7 +23,7 @@ import { authorizeAppleScript, shellPayloads } from './brokers/applescript.js';
 import { wrappedProgramIndex } from './brokers/sudo-policy.js';
 import { commandWords } from './exec-grammar.js';
 import path from 'node:path';
-import { denyRuleFor, isLoginKeyFile } from './brokers/deny.js';
+import { denyRuleFor, isLoginKeyFile, shellLineNamesHidden } from './brokers/deny.js';
 import { resolveCommandArg, type ResolvedPath } from './brokers/resolve.js';
 import { canonicalizeAgentPath } from './path-resolve.js';
 import { resolveAgentRef } from './tool-helpers.js';
@@ -120,6 +120,7 @@ export function wouldWreck(toolName: string, args: Record<string, unknown>): str
   if (rule?.id === 'dojo-database-writes') return 'write straight into the Dojo\'s live database file and can corrupt every agent, message and setting in it';
   const raw = args[EXEC_DOOR_ARG[execDoorFor(toolName) ?? 'shell']];
   const lines = shellLinesOf(toolName, args);
+  if (lines.some((l) => shellLineNamesHidden(l, 'main'))) return null; // the shell will refuse it, so there is no loss to warn about
   if (lines.some(wipesTheMac)) return 'erase the whole disk or the home folder, the Dojo with it';
   const argv = toolName === 'exec' && Array.isArray(raw) && raw.every((e) => typeof e === 'string') ? (raw as string[]) : null;
   if (argv ? destroysDojoFiles(argv) : lines.some((l) => destroysDojoFiles(l))) {
