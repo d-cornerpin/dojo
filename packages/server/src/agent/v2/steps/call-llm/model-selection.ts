@@ -59,7 +59,10 @@ export async function selectModel(stateIn: AgentTurnState, input: SelectModelInp
     const view = routingView(agentId, { conversationId: input.conversationId, query: input.lastUserMessageContent });
     const decision = await decideTier(view, agentId, input.lastUserMessageContent);
     routerTier = decision.tier;
-    const selected = selector.selectModel(decision.tier, agentId, undefined, ['tools']);
+    // After an empty answer the retry goes to another model of the tier when one can take it.
+    const emptyOn = state.retriedEmptyResponse ? turnCtxOf(agentId)?.dialledModelId ?? undefined : undefined;
+    const selected = (emptyOn && selector.selectModel(decision.tier, agentId, [emptyOn], ['tools'], undefined, undefined, emptyOn))
+      || selector.selectModel(decision.tier, agentId, undefined, ['tools']);
     if (!selected) {
       const { tellOwnerNoPickHolds } = await import('./no-pick-holds.js');
       const said = await tellOwnerNoPickHolds({ agentId, turnNumber: input.turnNumber, tier: routerTier, excluded: [], turnContext, revertTrigger: input.revertTriggerStampOnAbort });
