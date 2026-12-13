@@ -238,7 +238,7 @@ function inheritedParkedAt(workId: string): string | null {
   ).get(workId, INHERITED_BACKLOG_MARKER) as { at: number } | undefined;
   return r ? sqlTime(r.at) : null;
 }
-const sqlTime = (ms: number): string => new Date(ms).toISOString().replace('T', ' ').slice(0, 19);
+export const sqlTime = (ms: number): string => new Date(ms).toISOString().replace('T', ' ').slice(0, 19);
 const JOB_HOLD_REASON = 'held: its job is still running';
 /** When the request was held on its job and the task it names, if that hold is its latest transition. */
 export function jobHeldAt(workId: string): { at: string; task: string | null } | null {

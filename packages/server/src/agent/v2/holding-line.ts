@@ -53,14 +53,12 @@ export function jobFor(agentId: string): string {
 }
 
 /** What the writer is given: the job, and their message fenced as every inbound text is. */
-function factsFor(agentId: string, sender: string, texts: readonly string[]): string {
-  const body = texts.join(' / ').slice(0, TEXTS_FENCE_CHARS);
+function factsFor(job: string, sender: string, body: string): string {
   const fenced = fenceExternal('text message', recipientKind(sender), body, { addressedToAgent: true });
-  return `Job: ${jobFor(agentId)}\nTheir new message: ${fenced}`;
+  return `Job: ${job}\nTheir new message: ${fenced}`;
 }
 
-/** The answer as a holding line, or null. One non-empty line, trimmed, outer quotes gone; anything that
- *  breaks the instruction's own rules, carries a number nobody gave it, or touches a secret is refused whole. */
+/** The answer as one trimmed holding line, or null when it breaks the rules, adds a number, or holds a secret. */
 export function acceptHoldingLine(agentId: string, raw: string, facts: string): string | null {
   let line = raw.split('\n').map((l) => l.trim()).find((l) => l.length > 0) ?? '';
   line = line.replace(/^["'`“”‘’]+/, '').replace(/["'`“”‘’]+$/, '').trim();
@@ -75,28 +73,26 @@ export function acceptHoldingLine(agentId: string, raw: string, facts: string): 
   return refused ? null : line;
 }
 
-/** One holding line for the arrived text: the writer's own words, or the fixed line. Never throws.
- *  The import is dynamic so this module stays out of the model layer's cycle. */
+/** The writer's line for the arrived text, or the fixed line; never throws (the model import is dynamic to avoid a cycle). */
 export async function holdingLine(agentId: string, sender: string, texts: string[]): Promise<{ text: string; inAgentVoice: boolean }> {
   try {
     const modelId = standardModelRowId('writer');
     if (!modelId) return { text: BUSY_ACK_TEXT, inAgentVoice: false };
-    const facts = factsFor(agentId, sender, texts);
+    const job = jobFor(agentId);
+    const body = texts.join(' / ').slice(0, TEXTS_FENCE_CHARS);
     const { callModel } = await import('../model.js');
     // One attempt only: a person already waiting is better served by the fixed line than by a second try.
     const r = await callModel({
       agentId,
       modelId,
       systemPrompt: HOLDING_LINE_INSTRUCTION,
-      messages: [{ role: 'user', content: facts }],
+      messages: [{ role: 'user', content: factsFor(job, sender, body) }],
       tools: false,
-      // `utility-dial.ts` keys its thinking-off and output cap off this word alone.
       purpose: 'holding_line',
-      // Past the deadline the fixed line goes; the wait decides nothing about the agent's work.
       abortSignal: AbortSignal.timeout(utilityDial('holding_line')!.latencyBudgetMs!),
       bestEffort: true,
     });
-    const line = acceptHoldingLine(agentId, r.content, facts);
+    const line = acceptHoldingLine(agentId, r.content, `${job} ${body}`);
     if (line !== null) return { text: line, inAgentVoice: true };
     logger.warn('holding line: the writer did not answer with a usable line, so the fixed line goes', {
       agentId, to: recipientKind(sender),

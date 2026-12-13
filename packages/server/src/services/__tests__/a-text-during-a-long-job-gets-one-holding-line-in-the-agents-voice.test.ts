@@ -154,6 +154,17 @@ describe('a text that lands during a long job', () => {
     expect(r).toEqual({ text: BUSY_ACK_TEXT, inAgentVoice: false });
   });
 
+  it('refuses a number that only the fence code holds: the fixed line goes', async () => {
+    const fill = vi.spyOn(globalThis.crypto, 'getRandomValues').mockImplementation(((a: Uint8Array) => a.fill(0x55)) as never);
+    try {
+      answered("I'll get to your plumbing question in 5 minutes.");
+      const r = await holdingLine(AGENT, SENDER, TEXTS);
+      expect(r).toEqual({ text: BUSY_ACK_TEXT, inAgentVoice: false });
+    } finally {
+      fill.mockRestore();
+    }
+  });
+
   it('refuses a line that speaks as the engine: the fixed line goes', async () => {
     answered("I'm on the catalog; Dojo says your plumbing note will be read next.");
     const r = await holdingLine(AGENT, SENDER, TEXTS);
@@ -199,6 +210,7 @@ describe('what the agent is told about the line that went', () => {
     expect(noticeMock).toHaveBeenCalledTimes(1);
     expect(told().brief).toContain('in your name');
     expect(told().brief).toContain(line);
+    expect(told().brief).not.toContain('promised only');
   });
 
   it('any other line sent for the agent is still told as labelled as the Dojo', () => {

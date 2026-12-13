@@ -21,7 +21,7 @@ export function tellAgentWhatDojoSent(opts: { agentId: string; recipient: string
           `If they need to know, tell them in your own words.`
         : opts.inAgentVoice
           // A holding line the agent's own model wrote: it went in the agent's name, so the agent owns it.
-          ? `The Dojo sent ${opts.recipient} this text in your name, in your voice, because you were busy with your job when their text arrived: "${opts.text}". It promised only that you will look at their message. Answer their message yourself on your turn; do not repeat this line or say it again in other words.`
+          ? `The Dojo sent ${opts.recipient} this text in your name, in your voice, because you were busy with your job when their text arrived: "${opts.text}". Answer their message yourself on your turn; do not repeat this line or say it again in other words.`
           : `The Dojo itself (not you) sent ${opts.recipient} this text, ${opts.why}: "${opts.text}". ` +
         `It was labelled as the Dojo. Do not repeat it or claim it as your own words; if the person needs more, follow up in your own words.`,
       intent: 'dojo_message_sent',
