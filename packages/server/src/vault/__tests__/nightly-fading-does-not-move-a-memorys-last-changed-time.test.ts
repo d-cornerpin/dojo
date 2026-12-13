@@ -9,12 +9,14 @@ import { freshVault, seedEntry, entry } from './helpers/fading-world.js';
 import { runEngineMaintenance } from '../maintenance.js';
 import { updateEntry } from '../store.js';
 import { MAIN } from '../../work/done/__tests__/helpers/decision-world.js';
+import { doneDb } from '../../work/done/__tests__/helpers/done-db.js';
 
 afterEach(() => vi.useRealTimers());
 
 // SQLite's datetime('now') is the real clock, not the faked Date, so a stamped-now check compares
 // against the seeded value rather than against a time.
 const OLD = '2026-01-01 00:00:00';
+const EDITED_AT = '2026-02-09 08:00:00';
 
 describe('the nightly fading does not move a memory last changed time', () => {
   it('a memory that only decays keeps its last changed time', () => {
@@ -46,8 +48,10 @@ describe('the nightly fading does not move a memory last changed time', () => {
     freshVault('2026-02-10T00:00:00Z');
     seedEntry('edited', MAIN, { created_at: OLD, updated_at: OLD });
     updateEntry('edited', { confidence: 0.8 });
-    const afterEdit = entry('edited').updated_at;
+    expect(entry('edited').updated_at).not.toBe(OLD);
+    doneDb().prepare('UPDATE vault_entries SET updated_at = ? WHERE id = ?').run(EDITED_AT, 'edited');
     runEngineMaintenance();
-    expect(entry('edited').updated_at).toBe(afterEdit);
+    expect(entry('edited').last_decayed_at).not.toBeNull();
+    expect(entry('edited').updated_at).toBe(EDITED_AT);
   });
 });
