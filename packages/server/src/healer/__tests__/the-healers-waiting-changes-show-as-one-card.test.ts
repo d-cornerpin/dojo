@@ -27,6 +27,7 @@ const { tellOwnerHealerAsks, dismissOwnerNotice } = await import('../owner-notic
 const { servedOwnerNotices } = await import('../owner-notice-kinds.js');
 const { fileHealerApprovalProposal } = await import('../approval-routing.js');
 const { resolveHealerProposal } = await import('../../gateway/routes/healer.js');
+const { sweepStaleApprovals } = await import('../../agent/destructive-gate.js');
 
 beforeEach(() => {
   freshDoneDb();
@@ -117,6 +118,19 @@ describe('the Healer\'s waiting changes show as one card', () => {
     expect(servedOwnerNotices()).toHaveLength(1);
     decide('p-1', 'auto_resolved');
     expect(servedOwnerNotices()).toEqual([]);
+  });
+
+  it('a texted change that expires unanswered is counted off the card', async () => {
+    fileProposal('p-1');
+    fileProposal('p-2');
+    doneDb().prepare("UPDATE healer_proposals SET surface = 'imessage', created_at = datetime('now', '-2 hours') WHERE id = 'p-2'").run();
+    tellOwnerHealerAsks(true);
+    expect(servedOwnerNotices()[0].words).toContain('2 changes');
+    await sweepStaleApprovals();
+    const cards = servedOwnerNotices();
+    expect(cards).toHaveLength(1);
+    expect(cards[0].cardKey).toBe('healerask');
+    expect(cards[0].words).toContain('a change');
   });
 
   it('a decision with no standing card creates none', () => {

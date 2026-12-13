@@ -36,7 +36,7 @@ import {
 import { homeDir } from '../home.js';
 import { serviceAgentModelId } from '../agent/main-model-floor.js';
 import { nextDailyRunDelayMs } from '../config/clock-time.js';
-import { ownerConditionsOnHealerSeen } from './owner-notices.js';
+import { ownerConditionsOnHealerSeen, tellOwnerHealerAsks } from './owner-notices.js';
 import { healerRepairs } from './healer-mode.js';
 import { ownerMailboxes } from '../services/owner-mailboxes.js';
 
@@ -427,6 +427,7 @@ export async function runHealingCycle(): Promise<{ diagnosticId: string; autoFix
         logger.info('Healer sweep closed stale proposals', {
           autoResolvedCount, expiredCount, pendingChecked: pending.length,
         });
+        tellOwnerHealerAsks(false);
       }
     }
   } catch (err) {

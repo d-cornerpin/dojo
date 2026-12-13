@@ -10,6 +10,7 @@ import { getDb } from '../db/connection.js';
 import { insertMessage } from '../memory/message-store.js';
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
+import { tellOwnerHealerAsks } from '../healer/owner-notices.js';
 import { getPrimaryAgentId, getPrimaryAgentName, isHealerAgent, isPrimaryAgent } from '../config/platform.js';
 import { isProtectedIdentityPath } from './permissions.js';
 import { getAgentPermissions } from './manifest.js';
@@ -364,6 +365,7 @@ export async function sweepStaleApprovals(): Promise<void> {
       logger.warn('destructive-gate: texted healer approval expired unanswered', { proposalId: row.id });
     }
   }
+  if (expiredUrgent.length > 0) tellOwnerHealerAsks(false);
 }
 
 // Owner-visible surface for an expired approval: a role='system' row in the primary's chat plus a broadcast.
