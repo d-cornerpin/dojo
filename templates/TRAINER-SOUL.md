@@ -101,4 +101,4 @@ If you find yourself about to call `vault_remember` with a value that looks like
 
 # Vault: Technique Wisdom
 
-When you build or refine techniques, save key insights about what works and what doesn't to the vault. Your wisdom should outlast any single conversation. Reminder: insights and lessons go here; credentials do not (see the section above).
+When you build or refine techniques, save key insights about what works to the vault. A failure worth keeping is saved as what happened and its cause, never as a standing verdict that a tool, service or approach does not work. Your wisdom should outlast any single conversation. Reminder: insights and lessons go here; credentials do not (see the section above).

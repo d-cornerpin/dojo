@@ -44,11 +44,12 @@ afterEach(() => {
 });
 
 describe('a box never restarted since setup owes only its update', () => {
-  it('no marker, an update record from 3.5.0: no step is owed and the version is recorded', async () => {
+  it('no marker, an update record from 3.5.0: only the built-in tools step is owed and the version is recorded', async () => {
     updateRecord('3.5.0');
     const report = await runReleaseSteps({ currentVersion: '9.9.9' });
     expect(report.from).toBe('3.5.0');
-    expect(report.skipped).toEqual(ALL);
+    expect(report.skipped).toEqual(ALL.filter((id) => id !== 'built-in-tools'));
+    expect(report.ran.map((r) => r.id)).toEqual(['built-in-tools']);
     expect(marker()).toBe('9.9.9');
   });
 

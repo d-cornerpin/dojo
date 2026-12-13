@@ -3,7 +3,7 @@
 import { getDb } from '../db/connection.js';
 import { TECHNIQUE_FRESH_SENTINEL } from '@dojo/shared';
 import { createLogger } from '../logger.js';
-import { isPrimaryAgent } from '../config/platform.js';
+import { isPrimaryAgent, isDreamerAgent } from '../config/platform.js';
 import { createEntry, recordVaultUse, semanticSearch, findNearDuplicateEntry, markObsolete, getEntry, updateEntry, isOverEntryLimit, AGENT_ENTRY_CUT_NOTE, listEntriesBounded, lastSemanticSearchWindow, formatCitationSuffix, resolveRecallScope, OWNER_VAULT_AGENT_ID, refuseCredentialContent, CredentialContentError, type VaultEntry } from './store.js';
 import { searchUnfiledArchives, UNFILED_ARCHIVE_LABEL, type UnfiledArchiveSnippet } from './retrieval.js';
 import { isObligationNote, obligationTags } from '../work/obligation-memory.js';
@@ -357,6 +357,17 @@ function hiddenFrom(entry: { agentId: string; namespace: string | null }, caller
   return intent === 'change' || !resolveRecallScope(callerAgentId).includes(entry.agentId);
 }
 
+// The refusal line for vault_update and vault_forget, or null when the caller may change the entry. The Dreamer also
+// reaches the main agent's entries, except any entry holding the owner's own words.
+function changeRefusal(entry: { id: string; agentId: string; namespace: string | null; source: string }, callerAgentId: string): string | null {
+  const dreamer = isDreamerAgent(callerAgentId);
+  if (dreamer && (entry.source === 'owner' || entry.agentId === OWNER_VAULT_AGENT_ID)) {
+    return `Entry "${entry.id}" holds the owner's own words and stays as it is.`;
+  }
+  if (dreamer && isPrimaryAgent(entry.agentId)) return null;
+  return hiddenFrom(entry, callerAgentId, 'change') ? `Error: Vault entry "${entry.id}" not found.` : null;
+}
+
 // ── vault_update ──
 // Atomic content replacement that keeps the entry ID, with a required reason for auditability.
 export async function executeVaultUpdate(
@@ -372,7 +383,9 @@ export async function executeVaultUpdate(
   if (!reason) return 'Error: reason is required (explain what changed and why).';
 
   const existing = getEntry(entryId);
-  if (!existing || hiddenFrom(existing, agentId, 'change')) return `Error: Vault entry "${entryId}" not found.`;
+  if (!existing) return `Error: Vault entry "${entryId}" not found.`;
+  const blocked = changeRefusal(existing, agentId);
+  if (blocked) return blocked;
   if (existing.isObsolete) {
     return `Error: Entry "${entryId}" is already marked obsolete. Use vault_remember to create a fresh entry instead.`;
   }
@@ -451,7 +464,9 @@ export function executeVaultForget(
   }
 
   const entry = getEntry(entryId);
-  if (!entry || hiddenFrom(entry, agentId, 'change')) return `Error: Vault entry "${entryId}" not found.`;
+  if (!entry) return `Error: Vault entry "${entryId}" not found.`;
+  const blocked = changeRefusal(entry, agentId);
+  if (blocked) return blocked;
   if (entry.isObsolete) return `Entry "${entryId}" is already marked as obsolete.`;
 
   markObsolete(entryId, reason);

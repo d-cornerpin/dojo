@@ -56,7 +56,8 @@ export const RELEASE_STEPS: readonly ReleaseStep[] = [
   },
   {
     id: 'built-in-tools',
-    sinceVersion: '3.5.0-preflight.4',
+    // Sorts below every 4.0.0 build and above every 3.5 build: a box last run on any 3.5 build owes this step on 4.0.
+    sinceVersion: '4.0.0-0',
     run: async () => (await import('./built-in-tools.js')).deliverBuiltInTools(),
   },
 ];
