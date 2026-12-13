@@ -109,6 +109,17 @@ describe('a message sent while the agent works', () => {
     await waitFor(() => expect(takeBack()).toBeNull());
   });
 
+  it('a terminated frame takes the control away: the agent will not act on it', async () => {
+    render(shell(<Chat />));
+    await screen.findByPlaceholderText('Message the Dojo');
+    await act(async () => { emitFrame('agent:status', { agentId: AGENT, status: 'working' }); });
+    await typeAndSend('one more thing');
+    await echo('one more thing');
+    await waitFor(() => expect(takeBack()).not.toBeNull());
+    await act(async () => { emitFrame('agent:terminated', { agentId: AGENT, reason: 'ended' }); });
+    await waitFor(() => expect(takeBack()).toBeNull());
+  });
+
   it('a refusal says so through the toast and takes the control away', async () => {
     vi.mocked(api).takeBackMessage.mockResolvedValue({
       ok: false, error: 'The agent has already started on this message.',

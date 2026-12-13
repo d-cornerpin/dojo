@@ -550,7 +550,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
   const [modelNames, setModelNames] = useState<Record<string, string>>({});
   const [messages, setMessages] = useAgentState<ChatMessage[]>(AGENT_ID, []);
   const [isWorking, setIsWorking] = useAgentState(AGENT_ID, false);
-  const { waitingIds, noteSent, takenBack } = useWaitingSends(AGENT_ID);
+  const { waitingIds, noteSent, takenBack } = useWaitingSends(AGENT_ID, isWorking);
   // Turn kind from agent:status; 'a2a' turns stay composer-quiet (no dots/stop) unless wordy is on.
   const [turnKind, setTurnKind] = useAgentState<'user' | 'a2a'>(AGENT_ID, 'user');
   // What the LAST working frame said about serving a human; a background turn is 'user' kind AND false.
