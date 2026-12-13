@@ -128,7 +128,7 @@ export function runPromiseFloor(
         ) : laterPromise ? (
           `[System] Your reply to ${userWords(ctx.turnCtx.address)} promised to follow up later ('${quoted}'), but nothing this turn scheduled it, ` +
           `so nothing will do it. Set it up now with work_open (a scheduled reminder) and end the turn with [no-reply], or tell ` +
-          `${userWords(ctx.turnCtx.address)} in one line that you will not be able to follow up by yourself. ` +
+          `${userWords(ctx.turnCtx.address)} in one line that no reminder is set, so the follow-up will not happen by itself. ` +
           `If a reminder for this is already on your board, end the turn with [no-reply].`
         ) : (
           `[System] Your reply to ${userWords(ctx.turnCtx.address)} read as a promise to start ('${quoted}') but the turn ` +

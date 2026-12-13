@@ -27,6 +27,8 @@ describe('a later promise with nothing scheduled is sent back once', () => {
     expect(steers).toHaveLength(1);
     expect(steers[0]).toContain("promised to follow up later ('I'll remind you Friday at 9.')");
     expect(steers[0]).toContain('work_open (a scheduled reminder)');
+    expect(steers[0]).not.toContain('will not be able to');
+    expect(steers[0]).toContain('no reminder is set, so the follow-up will not happen by itself');
   });
 
   it('other work this turn is no receipt for a later promise: a mail was sent, and it is still steered', async () => {
