@@ -62,7 +62,8 @@ describe('a reply route rule is stated once', () => {
 
   it('a helper holding imessage_send is told what the tool is for, not that its turn note carries the bridge state', () => {
     const prompt = promptOf('helper');
-    expect(prompt).toContain('`imessage_send` sends a text you start yourself');
+    expect(prompt).toContain('`imessage_send` sends a text that is not your reply to an iMessage');
+    expect(prompt).toContain('one the person asks for from another channel');
     expect(prompt).not.toMatch(/Turn context[^\n]*bridge state/);
   });
 

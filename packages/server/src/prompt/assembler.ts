@@ -446,7 +446,7 @@ ${returnNotes.filter(([tool]) => holds(tool)).map(([, text]) => text).join('')}`
 
   if (holds('imessage_send')) {
     lines.push(`## iMessage`);
-    lines.push(`\`imessage_send\` sends a text you start yourself: a message nobody asked for this turn, a different recipient, or an attachment. If the iMessage bridge is off it fails with an error; then reach ${getOwnerName()} in the dashboard chat instead.`);
+    lines.push(`\`imessage_send\` sends a text that is not your reply to an iMessage: one you start, one the person asks for from another channel, one to a different recipient, or one with an attachment. If the iMessage bridge is off it fails with an error; then reach ${getOwnerName()} in the dashboard chat instead.`);
     lines.push('');
   }
 
