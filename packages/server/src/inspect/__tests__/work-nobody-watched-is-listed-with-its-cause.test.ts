@@ -86,6 +86,18 @@ describe('unattendedWork, the work nobody watched', () => {
     }]);
   });
 
+  it('words an occurrence turn with no schedule of its own as just a schedule', () => {
+    db.prepare(`INSERT INTO work (id, kind, parent_id, agent_id, assignee_agent, requester, root_kind,
+        root_id, state, intent, wakes, closes_thread, title, opened_at, updated_at)
+      VALUES ('run-2', 'occurrence', NULL, ?, ?, 'schedule', 'schedule', 'run-2', 'open', 'occurrence',
+              0, 0, NULL, ?, ?)`).run(WORKER, WORKER, at(1), at(1));
+    turn({ turnNumber: 1, rootKind: 'occurrence', rootId: 'run-2' });
+    expect(unattendedWork(at(0))).toEqual([{
+      agentId: WORKER, agentName: 'worker', turnNumber: 1, startedAt: sqlTime(at(1)),
+      origin: 'a schedule', tools: [], ended: 'finished',
+    }]);
+  });
+
   it('names the channel a message turn arrived by', () => {
     message('msg-im', 'imessage');
     turn({ turnNumber: 1, rootKind: 'ask', rootId: 'msg-im', sourceMessageId: 'msg-im' });
@@ -94,6 +106,13 @@ describe('unattendedWork, the work nobody watched', () => {
       origin: 'a message by iMessage', tools: [], ended: 'finished',
     }]);
   });
+
+  it.each([['phone', 'a message by phone'], ['email', 'a message by email']])(
+    'words a %s message turn as "%s"', (channel, origin) => {
+      message('msg-ch', channel);
+      turn({ turnNumber: 1, rootKind: 'ask', rootId: 'msg-ch', sourceMessageId: 'msg-ch' });
+      expect(unattendedWork(at(0))[0].origin).toBe(origin);
+    });
 
   it('reads a turn with no root and no kind as unknown', () => {
     turn({ turnNumber: 1, effectful: 0 });

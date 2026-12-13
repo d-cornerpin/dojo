@@ -36,7 +36,7 @@ const oneTurn = {
   agentId: 'a1',
   agentName: 'Helper',
   turnNumber: 1,
-  startedAt: '2026-12-10T09:00:00.000Z',
+  startedAt: '2026-12-10 09:00:00',
   origin: 'a schedule: "Morning digest"',
   tools: ['web_search'],
   ended: 'finished',
@@ -78,6 +78,9 @@ describe('the Vitals page shows what ran while you were away', () => {
 
     expect(screen.getByText(/While you were away/), 'the section names itself').toBeTruthy();
     expect(await screen.findByText(/Morning digest/), 'what started the turn is shown').toBeTruthy();
+    expect(screen.getByText('Helper'), 'the agent that ran is named').toBeTruthy();
+    expect(screen.getByText('Did: searched the web'), 'the tool shows as a friendly phrase').toBeTruthy();
+    expect(screen.getByText(/2026/), 'the row shows some time text for that instant').toBeTruthy();
     expect(await screen.findByText('finished'), 'how it ended is shown').toBeTruthy();
   });
 
