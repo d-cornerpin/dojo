@@ -793,7 +793,7 @@ export const agentsHandlers: ToolHandlerMap = {
         // Fresh thread per member (empty, auto-generated in transport): a SHARED
         // thread_id collided the per-thread dedupe, hop counter and ASSIGN lookup.
         threadId: '',
-        requiresResponse: ['QUESTION', 'ASSIGN', 'BLOCK'].includes(bcIntent),
+        requiresResponse: !isNoWakeIntent(bcIntent as A2AIntent),
         payload: broadcastPayload,
         toAgent: member.id,
         fromAgent: agentId,

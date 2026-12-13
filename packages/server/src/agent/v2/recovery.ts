@@ -396,8 +396,8 @@ async function tryPlatformErrorRecovery(
     agentId, kind: platform.kind, message: message.slice(0, 200),
   }, agentId);
 
-  // Persist a chat-history system note: the agent won't run again until the platform issue is
-  // fixed, but when it does, this note heads its next session context.
+  // Save an owner-facing chat-history note as a system row (which the model never sees), naming
+  // the platform fault; on a turn that served a person, it says his message waits for the fix.
   const humanText = formatErrorForHuman(platform.kind as ErrorKind, { agentName, providerName });
   // Only a turn that served a person names his message; it waits for his fix.
   const shownText = !turnFacing.isUserFacingTurn ? humanText : `${humanText} ${messageKeptWords('after-fix')}`;

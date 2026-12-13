@@ -23,8 +23,7 @@ import { formatFileSize, truncateName, useRestoredDraft, type RefusedDraft } fro
 import { isPlainEnter } from '../lib/enter-key';
 
 const ACCEPTED_EXTENSIONS = '.png,.jpg,.jpeg,.gif,.webp,.heic,.heif,.pdf,.txt,.md,.csv,.json,.xml,.doc,.docx,.xls,.xlsx,.pptx,.js,.ts,.tsx,.jsx,.py,.html,.css,.sh,.yaml,.yml,.toml,.env,.sql,.rs,.go,.java,.rb,.php,.swift,.kt,.c,.cpp,.h,.mp3,.wav,.m4a,.aac,.ogg,.opus,.flac,.webm,.mp4,.mov,.mkv,.avi';
-// 1 GB per file, 2 GB per message. Mirrors ChatInput's caps for early UI
-// feedback before we start streaming the upload.
+// 1 GB per file, 2 GB per message: the server upload route's caps, checked here so the user hears it before the upload starts.
 const MAX_FILE_SIZE = 1024 * 1024 * 1024;
 const MAX_TOTAL_SIZE = 2 * 1024 * 1024 * 1024;
 
