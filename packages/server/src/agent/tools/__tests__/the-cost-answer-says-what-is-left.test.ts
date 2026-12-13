@@ -107,6 +107,17 @@ describe('the cost answer tells the main agent what budget is left', () => {
     expect(await answer()).toContain('This request so far: $8.0000.');
   });
 
+  it('the turn serves no work: the request line sums the cost from the turn row start', async () => {
+    const startMs = Date.now() - 5 * 60_000;
+    db.prepare(`INSERT INTO turns (agent_id, turn_number, kind, started_at, answered) VALUES (?, 7, 'conv', ?, 0)`).run(AGENT, sqlTime(startMs));
+    spend(4);
+    db.prepare('UPDATE cost_records SET created_at = ?').run(sqlTime(startMs - 60 * 60_000));   // a cost from before the turn
+    spend(4);
+    spend(2);
+    openTurnContext(AGENT).turnNumber = 7;
+    expect(await answer()).toContain('This request so far: $6.0000.');
+  });
+
   it('no turn open: nothing about a request', async () => {
     spend(1);
     expect(await answer()).not.toMatch(/^This request/m);

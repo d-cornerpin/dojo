@@ -187,26 +187,19 @@ export const platformHandlers: ToolHandlerMap = {
       }
     }
     const budgets = getBudgets();
-    const extra: string[] = [];
     const daily = budgets.global;
-    if (daily) {
-      const left = Math.max(0, daily.limitUsd - daily.spentUsd);
-      extra.push(`Daily budget: ${fmt(daily.spentUsd)} of ${fmt(daily.limitUsd)} used in ${windowOf(daily.period).words}, ${fmt(left)} left.`);
-    }
     const mine = budgets.agents.find((b) => b.agentId === agentId);
-    if (mine) extra.push(`Your budget: ${fmt(mine.spentUsd)} of ${fmt(mine.limitUsd)} used in ${windowOf(mine.period).words}.`);
     // Where this request began: when the work the turn serves was first served, else this turn's own row.
     const ctx = turnContext(agentId);
     const served = ctx?.root?.id ? firstServedAt(ctx.root.id) : null;
     const turnStart = served === null && ctx?.turnNumber !== undefined
       ? (getDb().prepare('SELECT started_at FROM turns WHERE agent_id = ? AND turn_number = ?').get(agentId, ctx.turnNumber) as { started_at: string } | undefined)?.started_at
       : undefined;
-    if (served !== null) extra.push(`This request so far: ${fmt(agentSpendSince(agentId, served / 1000, 'unixepoch'))}.`);
-    else if (turnStart !== undefined) extra.push(`This request so far: ${fmt(agentSpendSince(agentId, turnStart, '+0 seconds'))}.`);
-    if (extra.length > 0) {
-      lines.push('');
-      lines.push(...extra);
-    }
+    const since: [string | number, string] | null = served !== null ? [served / 1000, 'unixepoch'] : turnStart !== undefined ? [turnStart, '+0 seconds'] : null;
+    if (daily || mine || since) lines.push('');
+    if (daily) lines.push(`Daily budget: ${fmt(daily.spentUsd)} of ${fmt(daily.limitUsd)} used in ${windowOf(daily.period).words}, ${fmt(Math.max(0, daily.limitUsd - daily.spentUsd))} left.`);
+    if (mine) lines.push(`Your budget: ${fmt(mine.spentUsd)} of ${fmt(mine.limitUsd)} used in ${windowOf(mine.period).words}.`);
+    if (since) lines.push(`This request so far: ${fmt(agentSpendSince(agentId, ...since))}.`);
     return { content: lines.join('\n'), isError: false };
   },
 };
