@@ -79,11 +79,9 @@ export const STARTER_ROUTINES: StarterRoutine[] = [
   },
 ];
 
-/** Whether a candidate day matches the starter's repeat rule (weekdays or a listed day). */
 function fitsRule(sch: NonNullable<StarterRoutine['schedule']>, d: Date): boolean {
-  if (sch.repeatUnit === 'weekdays') return d.getDay() >= 1 && d.getDay() <= 5;
-  if (sch.repeatUnit === 'specific_days') return parseDaysCSV(sch.repeatDaysOfWeek ?? null).has(d.getDay());
-  return true;
+  const days = sch.repeatUnit === 'specific_days' ? parseDaysCSV(sch.repeatDaysOfWeek ?? null) : null;
+  return sch.repeatUnit === 'weekdays' ? d.getDay() >= 1 && d.getDay() <= 5 : !days || days.size === 0 || days.has(d.getDay());
 }
 
 /** The words a chat pick sends: the description plus the plain-words time when there is one. */

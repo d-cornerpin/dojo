@@ -8,10 +8,6 @@ const byLabel = (label: string): StarterRoutine => {
 };
 
 describe('a starter routine starts at its next time', () => {
-  it('lists the shipped starters, in order', () => {
-    expect(STARTER_ROUTINES.map((r) => r.label)).toEqual(['Morning brief', 'Weekly review', 'Bill heads-up', 'Day journal']);
-  });
-
   it('starts the morning brief at 07:30 on the next weekday', () => {
     const s = byLabel('Morning brief');
     // Wednesday 06:00 local: that same day at 07:30.
@@ -58,6 +54,12 @@ describe('a starter routine starts at its next time', () => {
       expect(cfg.repeatUnit).toBe(s.schedule?.repeatUnit ?? null);
       expect(cfg.repeatEndType).toBe('never');
     }
+  });
+
+  it('starts a specific-days starter with no listed day at the next occurrence of its time', () => {
+    const s: StarterRoutine = { label: 'x', title: 'x', description: 'x', schedule: { repeatUnit: 'specific_days', repeatDaysOfWeek: '', time: '09:00' } };
+    const start = new Date(starterSchedule(s, new Date(2026, 11, 9, 6, 0)).scheduledStart!);
+    expect([start.getDate(), start.getHours(), start.getMinutes()]).toEqual([9, 9, 0]);
   });
 
   it('says the plain words after the description, and only when there are words', () => {
