@@ -21,6 +21,7 @@ function cleanContent(content: string): string {
   return stripped.length > 0 ? stripped : content.trim();
 }
 
+const LOADED_MESSAGES = 200;
 const ENGINE_GROUP_KEY = '__engine__';
 
 interface ThreadGroup {
@@ -94,7 +95,7 @@ export function InterAgentLane() {
     const mine = ++loadTicket.current;
     const forAgent = agentId;
     setLoading(true); setLoadError(null);
-    const result = await api.getInterAgentMessages(forAgent, 200);
+    const result = await api.getInterAgentMessages(forAgent, LOADED_MESSAGES);
     if (mine !== loadTicket.current) return;
     if (result.ok) {
       // Merge: a live frame that arrived while this was in flight may not be in the answer yet.
@@ -122,7 +123,7 @@ export function InterAgentLane() {
     const mine = ++latestCatchUp.current;
     const forAgent = agentId;
     void (async () => {
-      const result = await api.getInterAgentMessages(forAgent, 200);
+      const result = await api.getInterAgentMessages(forAgent, LOADED_MESSAGES);
       if (mine !== latestCatchUp.current || forAgent !== agentIdRef.current || !result.ok) return;
       setMessages((prev) => {
         const known = new Set(prev.map((m) => m.id));
@@ -185,7 +186,7 @@ export function InterAgentLane() {
   }, [messages]);
 
   // Deep link from chat (?thread=…): ring that thread's tile; if it is older than
-  // the newest 200 messages, say so above the list.
+  // the newest messages loaded, say so above the list.
   const linkedMissing = linkedThread !== null && !groups.some((g) => g.key === linkedThread);
 
   return (
@@ -207,7 +208,7 @@ export function InterAgentLane() {
       ) : (
         <>
           {linkedMissing && (
-            <p className="text-tertiary" style={{ fontSize: 12 }}>That thread is older than the newest 200 messages shown here.</p>
+            <p className="text-tertiary" style={{ fontSize: 12 }}>That thread is older than the newest {LOADED_MESSAGES} messages shown here.</p>
           )}
           <div className="space-y-3">
           {groups.map((group, i) => (

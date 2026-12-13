@@ -156,12 +156,9 @@ interAgentRouter.get('/:agentId/answer-threads', (c) => {
     const byMessage = new Map<string, string[]>();
     for (const row of rows) {
       if (!row.messageId) continue;
-      const ids = byMessage.get(row.messageId);
-      if (ids) {
-        if (!ids.includes(row.threadId)) ids.push(row.threadId);
-      } else {
-        byMessage.set(row.messageId, [row.threadId]);
-      }
+      const ids = byMessage.get(row.messageId) ?? [];
+      if (!ids.includes(row.threadId)) ids.push(row.threadId);
+      byMessage.set(row.messageId, ids);
     }
     const data = [...byMessage].map(([messageId, threadIds]) => ({ messageId, threadIds }));
     return c.json({ ok: true, data });
