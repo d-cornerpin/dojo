@@ -8,14 +8,12 @@ import * as effectFs from '../effects/fs.js';
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
-import { isDreamerAgent, isHealerAgent, isPrimaryAgent, isSystemServiceAgent } from '../../config/platform.js';
+import { isDreamerAgent, isHealerAgent } from '../../config/platform.js';
 import { outsideBase } from '../../services/tunnel.js';
 import { getCurrentToolCallId } from '../turn-state.js';
 import { turnStamp } from '../turn-context.js';
 import { userWords, currentAddress } from '../v2/turn-address.js';
 import { redactText } from '../../inspect/redact.js';
-import { postAgentNotice } from '../agent-notice.js';
-import { liveMakerOf } from '../spawner.js';
 import { broadcast } from '../../gateway/ws.js';
 import { queueCanvasDoc } from '../pending-attachments.js';
 import { setCurrentCanvas, getCurrentCanvas } from '../canvas-state.js';
@@ -51,16 +49,6 @@ export function auditLog(agentId: string, actionType: string, target: string | n
       error: err instanceof Error ? err.message : String(err),
     }, agentId);
   }
-}
-
-/** A helper refused twice for the same stored reason: its maker hears once, on its next turn. */
-export function noteRepeatedRefusal(agentId: string, tool: string, reason: string): void {
-  if (isPrimaryAgent(agentId) || isSystemServiceAgent(agentId)) return;
-  const detail = redactText(reason, [agentId]);
-  const seen = getDb().prepare("SELECT COUNT(*) AS n, (SELECT name FROM agents WHERE id = ?) AS helper FROM audit_log WHERE agent_id = ? AND result = 'denied' AND detail = ?")
-    .get(agentId, agentId, detail) as { n: number; helper: string | null };
-  if (seen.n === 2) postAgentNotice({ toAgentId: liveMakerOf(agentId), fromName: 'Dojo', selfIntro: false,
-    brief: `Helper "${seen.helper ?? agentId}" (id ${agentId.slice(0, 8)}) was refused ${tool} twice for the same reason: ${detail.replace(/\.$/, '')}. If it needs this, widen its scope with update_agent, or change its plan.` });
 }
 
 function getDownloadUrl(fileId: string): string {

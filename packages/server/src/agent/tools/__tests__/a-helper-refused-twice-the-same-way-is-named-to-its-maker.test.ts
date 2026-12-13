@@ -40,7 +40,9 @@ describe('a helper refused twice the same way is named to its maker', () => {
     expect(told).toHaveLength(before + 1);
     const notice = told[told.length - 1];
     expect(notice.content).toContain('Helper "helper"');
-    expect(notice.content).toContain('was refused file_read twice for the same reason:');
+    expect(notice.content).toContain('was refused file_read twice for the same reason.');
+    expect(notice.content).toContain("about the helper's own limits, not yours");
+    expect(notice.content).toContain("the main agent can widen the helper's scope with update_agent");
     expect(notice.content).toContain('/etc/hosts');
     expect(notice.origin_intent).toBe('agent_notice');
     expect(ENGINE_RIDER_INTENTS as readonly string[]).toContain('agent_notice');

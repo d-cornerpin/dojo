@@ -37,7 +37,8 @@ import { getRegisteredMaxResultTokens } from '../v2/classifiers/concurrency.js';
 import { TOOL_RESULT_VIEW_CHARS, toolResultView } from '../../memory/tool-result-view.js';
 import { CHARS_PER_TOKEN } from '../../memory/budget.js';
 import { fenceOutsideSpan } from '../../tools/inbound-fences.js';
-import { auditLog, noteRepeatedRefusal } from './util.js';
+import { auditLog } from './util.js';
+import { noteRepeatedRefusal } from './repeated-refusal.js';
 import { openCallCapability } from '../effects/scopes.js';
 import type { ToolCall, ToolResult, ToolErrorCode } from '@dojo/shared';
 
