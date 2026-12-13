@@ -25,8 +25,9 @@ const GWS_DIR = path.join(homeDir(), '.config', 'gws');
 // machine. Travels as cloudflared/.
 const CLOUDFLARED_DIR = path.join(homeDir(), '.cloudflared');
 
-// Logs, set-aside builds (update backups, failed, partial and staged trees) and the rollback lock travel nowhere.
-const SET_ASIDE = /^(logs$|platform\.|watchdog\.|rollback\.lock)/;
+// Logs, kept file versions, set-aside builds (update backups, failed, partial and staged trees) and the rollback
+// lock travel nowhere.
+const SET_ASIDE = /^(logs$|kept$|platform\.|watchdog\.|rollback\.lock)/;
 // voice/ is mostly re-downloadable model weights; only the custom subdir migrates.
 const VOICE_KEEP_SUBDIR = 'custom';
 // Skipped in data/: the DB is snapshotted via the backup API (a raw copy of an open WAL database is

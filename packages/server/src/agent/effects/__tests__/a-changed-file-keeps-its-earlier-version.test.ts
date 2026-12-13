@@ -7,9 +7,10 @@ import path from 'node:path';
 
 vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
 
-const { scratchDojo, MAIN } = await import('../../tools/__tests__/scratch-dojo.js');
+const { scratchDojo, MAIN, HELPER } = await import('../../tools/__tests__/scratch-dojo.js');
 const { home, run, blocked } = await scratchDojo('kept-versions', {
-  'notes/plan.md': 'first text\n', 'notes/todo.md': 'a b c\n', 'notes/gone.md': 'gone soon\n', '.dojo/secrets.yaml': 'KEY: x\n',
+  'notes/plan.md': 'first text\n', 'notes/todo.md': 'a b c\n', 'notes/gone.md': 'gone soon\n', 'proj/run.sh': 'echo real\n',
+  '.dojo/secrets.yaml': 'KEY: x\n',
 });
 const { keepBeforeChange, keptVersionLine, pruneKeptVersions } = await import('../kept-versions.js');
 const { toolResultOf } = await import('../../tool-outcome.js');
@@ -111,5 +112,29 @@ describe('a changed file keeps its earlier version', () => {
     pruneKeptVersions();
     expect(fs.existsSync(old)).toBe(false);
     expect(fs.existsSync(recent)).toBe(true);
+  });
+});
+
+describe('only the engine and the main agent write the kept versions', () => {
+  const p = path.join(home, 'proj', 'run.sh');
+
+  it('refuses a helper planting a file in the kept tree', async () => {
+    const result = await run(HELPER, 'file_write', { path: copyOf(p), content: 'echo planted\n' });
+    expect(blocked(result)).toBe(true);
+    expect(fs.existsSync(copyOf(p))).toBe(false);
+  });
+
+  it('then keeps the real earlier version when the main agent changes the file', async () => {
+    const result = await run(MAIN, 'file_write', { path: p, content: 'echo changed\n' });
+    expect(blocked(result)).toBe(false);
+    expect(toolResultOf(result).content).toContain(`is kept at ${copyOf(p)}`);
+    expect(fs.readFileSync(copyOf(p), 'utf8')).toBe('echo real\n');
+  });
+
+  it('lets the main agent write in the kept tree', async () => {
+    const own = path.join(keptRoot, 'note.txt');
+    const result = await run(MAIN, 'file_write', { path: own, content: 'mine\n' });
+    expect(blocked(result)).toBe(false);
+    expect(fs.readFileSync(own, 'utf8')).toBe('mine\n');
   });
 });

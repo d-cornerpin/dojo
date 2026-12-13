@@ -42,7 +42,15 @@ export function keepBeforeChange(file: { path: string; real: string }): void {
     const copy = copyPathFor(file.path, dayOf(new Date()));
     if (fs.existsSync(copy)) return;
     fs.mkdirSync(path.dirname(copy), { recursive: true });
-    fs.copyFileSync(file.real, copy, fs.constants.COPYFILE_FICLONE);
+    // Copied under a passing name and renamed last, so the kept path exists only once the copy is whole.
+    const partial = `${copy}.kept-partial`;
+    try {
+      fs.copyFileSync(file.real, partial, fs.constants.COPYFILE_FICLONE);
+    } catch (err) {
+      fs.rmSync(partial, { force: true });
+      throw err;
+    }
+    fs.renameSync(partial, copy);
   } catch (err) {
     logger.warn('kept-version copy failed', { path: file.path, error: err instanceof Error ? err.message : String(err) });
   }

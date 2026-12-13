@@ -214,6 +214,13 @@ export const DENY_RULES: readonly DenyRule[] = [
       folded.startsWith(path.join(home, '.dojo', 'prompts') + path.sep)
       && (base === foldPath('SOUL.md') || base.endsWith(foldPath('-SOUL.md'))),
   },
+  {
+    id: 'kept-versions',
+    tiers: ['global_write'],
+    exceptFor: 'main',
+    reason: 'the kept earlier versions of files are the engine\'s own copies; only the engine and the main agent change them.',
+    test: ({ folded, home }) => folded.startsWith(path.join(home, '.dojo', 'kept') + path.sep),
+  },
 ];
 
 /** Whether a command line names the secrets file, whatever its shape: a file_write deny cannot see a shell redirect. */

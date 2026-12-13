@@ -28,6 +28,7 @@ describe('the export skips pre-update copies', () => {
     for (const rel of [
       'data/backups/dojo-pre-1-of-2.db', 'data/notes.json', 'uploads/a.txt',
       'platform.backup-3.4.1/x', 'platform.failed-1/x', 'platform.staging/x', 'watchdog.old-1/x', 'rollback.lock',
+      'kept/2026-01-02/Users/x/notes.md',
     ]) put(src, rel);
 
     copyDojoTree(src, dest);
