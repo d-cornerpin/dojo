@@ -33,7 +33,7 @@ export function onHandedIn(workId: string, handInEventId?: number, wordsFollow?:
   const run = h.scope ? inFlightOccurrence(workId) : null;
   const atTurnEnd = !!run && occurrenceOwesDeliverable(run.id).owes && runServedByOpenTurn(run.id);
   if (h.scope) getDb().prepare("UPDATE work_events SET payload = json_set(payload, '$.waits', ?) WHERE id = ?").run(atTurnEnd ? 1 : 0, h.eventId);
-  const advanced = !h.scope || atTurnEnd ? Promise.resolve() : import('../../scheduler/runner.js')
+  const advanced = !run || atTurnEnd ? Promise.resolve() : import('../../scheduler/runner.js')
     .then(({ onTaskRunComplete }) => onTaskRunComplete(workId, h.outcome === 'finished' ? 'complete' : 'failed', h.note))
     .catch((err: unknown) => logger.warn('run hand-in: the schedule did not advance', { workId, error: String(err) }));
   if (!wordsFollow) void handInHeard(workId, h).catch((err: unknown) => logger.warn('hand-in: last words failed', { workId, error: String(err) }));

@@ -11,6 +11,7 @@ import {
 } from '../work/tracker-view.js';
 import { patchWork, setTrackerStatus, bumpWorkAttempts } from '../work/tracker-store.js';
 import { engineHandIn } from '../work/done/hand-in.js';
+import { latestHandIn } from '../work/done/record.js';
 import { clearHold, heldExpr } from '../work/done/hold.js';
 import { setNextRun, clearLiveSchedule } from '../work/next-run.js';
 import { noteUnsettled } from '../work/store.js';
@@ -104,6 +105,7 @@ function tellMissedRuns(row: Record<string, unknown>, nowMs: number, m: Missed, 
 }
 
 
+const DELIVERED_CLOSE = 'the run delivered its message without being handed in; closed on that delivery';
 // A run whose task owes a person a message, that delivered it and never handed the run in, is closed on
 // that delivery once its own turn has ended (`runsReadyToCloseOnDelivery`), through the ordinary flow.
 export async function closeRunsThatDelivered(): Promise<number> {
@@ -114,7 +116,7 @@ export async function closeRunsThatDelivered(): Promise<number> {
     if (inFlightOccurrence(row.taskId)?.id !== row.occurrenceId) { logger.info('Scheduler: a delivered run was closed elsewhere while its measure was read; left alone', { taskId: row.taskId, runId: row.occurrenceId }); continue; }
     logger.info('Scheduler: a run delivered, closing it on the message', { taskId: row.taskId, runId: row.occurrenceId, deliveryId: row.deliveryId });
     if (row.handedIn) { (await import('../work/done/effects.js')).onHandedIn(row.taskId, undefined, true); closed += 1; continue; }
-    const advanced = await onTaskRunComplete(row.taskId, 'complete', 'the run delivered its message without being handed in; closed on that delivery').catch((err: unknown) => {
+    const advanced = await onTaskRunComplete(row.taskId, 'complete', DELIVERED_CLOSE).catch((err: unknown) => {
       logger.warn('Scheduler: closing a delivered run failed (non-fatal)', {
         taskId: row.taskId, runId: row.occurrenceId,
         error: err instanceof Error ? err.message : String(err),
@@ -132,15 +134,21 @@ export async function checkScheduledTasks(): Promise<void> {
   // One instant in both forms (ISO for recurrence maths, epoch-ms for the spine), so a tick has one "now".
   const nowMs = Date.parse(now);
 
-  // A repeating run still open when its next run comes due is closed, and that slot fires on this tick.
+  // A repeating run still open when its next run comes due is closed (on its delivery or hand-in when ready), and that slot fires.
   const overdueOpen = db.prepare(`
     SELECT t.id AS id, t.agent_id AS holder FROM work t
     WHERE ${taskScope('t')} AND t.repeat_interval IS NOT NULL AND t.schedule_status = 'running'
       AND t.next_run_at IS NOT NULL AND t.next_run_at <= ? AND t.is_paused = 0 AND NOT ${heldExpr('t', 'paused')}
   `).all(nowMs) as Array<{ id: string; holder: string | null }>;
+  const ready = new Map(runsReadyToCloseOnDelivery().map((r) => [r.taskId, r]));
   for (const row of overdueOpen) {
     if (row.holder && activeRuns.has(row.holder)) continue;
-    if (!(await onTaskRunComplete(row.id, 'failed', 'the next run came due before this one was handed in', true))) forceResetStuckRecurringTask(row.id);
+    const r = ready.get(row.id);
+    const h = r?.handedIn ? latestHandIn(row.id) : null;
+    const [status, summary] = h ? [h.outcome === 'finished' ? 'complete' : 'failed', h.note]
+      : r ? ['complete', DELIVERED_CLOSE] : ['failed', 'the next run came due before this one was handed in'];
+    if (!(await onTaskRunComplete(row.id, status, summary, true))) forceResetStuckRecurringTask(row.id);
+    if (h) (await import('../work/done/effects.js')).onHandedIn(row.id, undefined, true);
   }
 
   // The tick keeps scheduling, including the close of a repeating run whose next run came due. The other
@@ -585,18 +593,8 @@ export function cleanupStaleRuns(): void {
   // Silent by design (no owner heads-up), with a short age guard so it does not race an in-flight advance.
   sweepOrphanedOccurrences();
 
-  // 1. Running tasks with no assigned agent at all.
-  const unassigned = db.prepare(`
-    SELECT t.id AS id, t.title AS title
-    FROM work t
-    WHERE ${taskScope('t')} AND t.schedule_status = 'running'
-      AND NOT ${heldExpr('t', 'paused')}
-      AND t.agent_id IS NULL
-      AND t.last_run_at < ?
-  `).all(Date.now() - 5 * 60_000) as Array<{ id: string; title: string }>;
-
-  // 2. Recurring tasks in state 'claimed' whose schedule_status is NOT 'running' (an out-of-sync row): the filter
-  // above misses them and onTaskRunComplete bails with no active run, so they are force-reset directly.
+  // 1. Recurring tasks in state 'claimed' whose schedule_status is NOT 'running' (an out-of-sync row):
+  // onTaskRunComplete bails with no active run, so they are force-reset directly.
   const stuckOutOfSyncRaw = db.prepare(`
     SELECT t.id AS id, t.title AS title, t.agent_id AS assigned_to
     FROM work t
@@ -617,7 +615,7 @@ export function cleanupStaleRuns(): void {
     return false;
   });
 
-  // 3. Recurring tasks with full repeat config but no next_run_at (partial schedules): the due scan's
+  // 2. Recurring tasks with full repeat config but no next_run_at (partial schedules): the due scan's
   // `next_run_at <= now` filter excludes NULL, so they never fire. They are recomputed and restored, or finished.
   const missingNextRun = db.prepare(`
     SELECT t.id AS id, t.title AS title
@@ -632,7 +630,6 @@ export function cleanupStaleRuns(): void {
   `).all() as Array<{ id: string; title: string }>;
 
   const allStale = [
-    ...unassigned.map(t => ({ id: t.id, title: t.title, reason: 'no agent assigned', kind: 'unassigned' as const })),
     ...stuckOutOfSync.map(t => ({ id: t.id, title: t.title, reason: `recurring task stuck in_progress with out-of-sync schedule_status for ${HARD_STUCK_THRESHOLD_MINUTES}+ minutes`, kind: 'stuck_out_of_sync' as const })),
     ...missingNextRun.map(t => ({ id: t.id, title: t.title, reason: 'recurring task has repeat_interval+repeat_unit but next_run_at is NULL: scheduler can\'t see it', kind: 'missing_next_run' as const })),
   ];
@@ -640,7 +637,6 @@ export function cleanupStaleRuns(): void {
   if (allStale.length === 0) return;
 
   logger.warn(`Scheduler: ${allStale.length} stale/stuck task(s) detected`, {
-    unassigned: unassigned.length,
     stuckOutOfSync: stuckOutOfSync.length,
     missingNextRun: missingNextRun.length,
   });
@@ -648,20 +644,7 @@ export function cleanupStaleRuns(): void {
   for (const task of allStale) {
     logger.warn('Scheduler: auto-recovering task', { taskId: task.id, title: task.title, reason: task.reason, kind: task.kind });
 
-    if (task.kind === 'unassigned') {
-      // onTaskRunComplete fails the active run, advances run_count and computes nextRun; when the run record is
-      // already terminal it bails, and the forceResetStuckRecurringTask call after it handles the row directly.
-      onTaskRunComplete(task.id, 'failed', `Auto-failed: ${task.reason}`)
-        .then(() => forceResetStuckRecurringTask(task.id))
-        .catch(err => {
-          logger.error('Scheduler: stale cleanup failed', {
-            taskId: task.id,
-            error: err instanceof Error ? err.message : String(err),
-          });
-          // Still try the direct force-reset as a fallback.
-          try { forceResetStuckRecurringTask(task.id); } catch { /* swallow */ }
-        });
-    } else if (task.kind === 'missing_next_run') {
+    if (task.kind === 'missing_next_run') {
       // Recompute inline with calculateNextRun: forceResetStuckRecurringTask bails on non-in_progress rows.
       try {
         recoverMissingNextRun(task.id);
