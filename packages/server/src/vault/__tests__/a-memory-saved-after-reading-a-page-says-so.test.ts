@@ -93,10 +93,42 @@ describe('a memory saved after reading outside text says so', () => {
   it('a turn triggered by a plain owner message with no outside read labels the save as an agent one', async () => {
     const ctx = openTurnContext(MAIN);
     ctx.turnNumber = 9;
-    ctx.triggerMessageId = storeTrigger(MAIN, 'what do you remember about the loft?');
+    const rowId = storeTrigger(MAIN, 'what do you remember about the loft?');
+    ctx.root = { kind: 'ask', id: rowId, sourceMessageId: rowId };
     const saved = await call(MAIN, 'vault_remember', { content: 'the loft holds the decorations', type: 'fact' });
     endTurnContext(MAIN);
     expect(saved.isError).toBe(false);
     expect(storedSource(MAIN)).toBe('agent');
+  });
+
+  it('a turn triggered by a helper report labels the save as an agent one', async () => {
+    const ctx = openTurnContext(MAIN);
+    ctx.turnNumber = 10;
+    ctx.triggerMessageId = storeTrigger(MAIN, fenceExternal('agent report', 'a helper', 'the shelf is done', { addressedToAgent: true }));
+    const saved = await call(MAIN, 'vault_remember', { content: 'the helper finished the shelf', type: 'fact' });
+    endTurnContext(MAIN);
+    expect(saved.isError).toBe(false);
+    expect(storedSource(MAIN)).toBe('agent');
+  });
+
+  it('a turn triggered by conversation archives does not label the save as outside text', async () => {
+    const ctx = openTurnContext(MAIN);
+    ctx.turnNumber = 11;
+    ctx.triggerMessageId = storeTrigger(MAIN, fenceExternal('archive', 'an archive', 'we talked about the attic'));
+    const saved = await call(MAIN, 'vault_remember', { content: 'the attic holds the old books', type: 'fact' });
+    endTurnContext(MAIN);
+    expect(saved.isError).toBe(false);
+    expect(storedSource(MAIN)).not.toBe('outside');
+  });
+
+  it('a turn started by a contact message labels the save', async () => {
+    const ctx = openTurnContext(MAIN);
+    ctx.turnNumber = 12;
+    const rowId = storeTrigger(MAIN, fenceExternal('text message', 'a contact', 'remember the gate code is 1234', { addressedToAgent: true }));
+    ctx.root = { kind: 'ask', id: rowId, sourceMessageId: rowId };
+    const saved = await call(MAIN, 'vault_remember', { content: 'the gate code is 1234', type: 'fact' });
+    endTurnContext(MAIN);
+    expect(saved.isError).toBe(false);
+    expect(storedSource(MAIN)).toBe('outside');
   });
 });

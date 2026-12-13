@@ -274,10 +274,11 @@ export function readsOutsideText(name: string, args: Record<string, unknown>): b
 export function turnReadOutsideText(agentId: string): boolean {
   const ctx = turnContext(agentId);
   if (!ctx) return false;
-  const trigger = ctx.triggerMessageId
-    ? getDb().prepare('SELECT content FROM messages WHERE id = ?').get(ctx.triggerMessageId) as { content: string } | undefined
+  const triggerId = ctx.triggerMessageId ?? ctx.root?.sourceMessageId;
+  const trigger = triggerId
+    ? getDb().prepare('SELECT content FROM messages WHERE id = ?').get(triggerId) as { content: string } | undefined
     : undefined;
-  if (trigger && fenceRanges(trigger.content).length > 0) return true;
+  if (trigger && fenceRanges(trigger.content).some((f) => f.kind !== 'agent report' && f.kind !== 'archive')) return true;
   if (ctx.turnNumber === undefined) return false;
   const steps = getDb().prepare(
     `SELECT content FROM messages WHERE agent_id = ? AND turn_number = ? AND role = 'assistant'`,
