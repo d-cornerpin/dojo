@@ -850,7 +850,7 @@ export const toolDefinitions: ToolDefinition[] = [
         intent: {
           type: 'string',
           enum: ['QUESTION', 'ASSIGN', 'ANSWER', 'DELIVERABLE', 'FYI', 'STATUS', 'COMPLETE', 'FAIL', 'BLOCK'],
-          description: 'REQUIRED. Choose by asking: does the receiver need to act on this message? If yes → QUESTION (you need an answer), ASSIGN (you are handing off work), BLOCK (you are stuck), ANSWER (replying to a prior question with the content they need to continue), or DELIVERABLE (here is the thing they asked for). If no → FYI (informational), STATUS (progress update), COMPLETE (you finished your part), FAIL (you could not). When in doubt and the receiver is waiting on you for something, use a wake intent.',
+          description: 'REQUIRED. Choose by asking: should this message wake the receiver? Wake → QUESTION (you need an answer), ASSIGN (you are handing off work), BLOCK (you are stuck), ANSWER (replying to a prior question with the content they need to continue), DELIVERABLE (here is the thing they asked for), COMPLETE (your assigned work is done), or FAIL (your assigned work failed). No wake → only FYI (informational) and STATUS (progress update). When in doubt and the receiver is waiting on you for something, use a wake intent.',
         },
         payload: {
           type: 'string',
