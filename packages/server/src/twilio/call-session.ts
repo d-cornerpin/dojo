@@ -336,16 +336,10 @@ export class CallSession {
     return out;
   }
 
-  // Agent lines queued since the caller last spoke: the words a speakerphone echo could repeat. Lines
-  // never played start with "(not heard" and cannot echo, so they are left out.
+  // Words a speakerphone echo could repeat: agent lines queued since the caller last spoke; "(not heard" lines were never played.
   private agentLinesSinceCallerSpoke(): string[] {
-    const lines: string[] = [];
-    for (let i = this.transcript.length - 1; i >= 0; i--) {
-      const entry = this.transcript[i];
-      if (entry.speaker === 'caller') break;
-      if (!entry.text.startsWith('(not heard')) lines.push(entry.text);
-    }
-    return lines;
+    const since = this.transcript.map((e) => e.speaker).lastIndexOf('caller') + 1;
+    return this.transcript.slice(since).filter((e) => !e.text.startsWith('(not heard')).map((e) => e.text);
   }
 
   private async handleUtterance(pcm16k: Float32Array, spokeOver = false): Promise<void> {
@@ -373,7 +367,7 @@ export class CallSession {
     if (!text) return;
     // The call may have ended while this was being transcribed: those words wake nothing.
     if (this.ended) return;
-    // A phantom phrase of silence, or the agent's own voice echoed back through a speaker, starts nothing.
+    // Only words said over the agent's own speech can be its voice back from the speaker: hence spokeOver.
     const dropWhy = isPhantom(text) ? 'phantom' : spokeOver && isEchoOf(text, this.agentLinesSinceCallerSpoke()) ? 'echo' : null;
     if (dropWhy) {
       logger.debug('Call utterance dropped', { callSid: this.callSid, reason: dropWhy });

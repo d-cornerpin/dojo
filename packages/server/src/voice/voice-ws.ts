@@ -725,8 +725,7 @@ async function handleUtteranceEnd(session: VoiceSession): Promise<void> {
     }
   }
 
-  // Backchannel filter: short acknowledgments or a phantom phrase of the speech model are not prompts, so
-  // go back to listening with no LLM call.
+  // Backchannel filter: short acknowledgments or a phantom phrase are not prompts, go back to listening with no LLM call.
   // Exception: right after the agent asked a question, a short answer IS the answer.
   if (isPhantom(transcript) || (isBackchannel(transcript) && !lastAssistantWasQuestion(session.agentId))) {
     logger.debug('Backchannel detected, not submitting as prompt', { agentId: session.agentId, transcript });

@@ -81,6 +81,7 @@ describe("a call drops the agent's own echo", () => {
 
   it('the same words with no agent speech playing are submitted', async () => {
     const s = build();
+    agentSaid(s, line);
     await callerSays(s, 'shall I book the three pm slot for Tuesday');
     expect(handleMessageMock).toHaveBeenCalledTimes(1);
   });
@@ -89,6 +90,13 @@ describe("a call drops the agent's own echo", () => {
     const s = build();
     agentSaid(s, line);
     await callerSays(s, 'book the three pm slot please', true);
+    expect(handleMessageMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('a cut-in adding a spoken "don\'t" to the agent line is submitted', async () => {
+    const s = build();
+    agentSaid(s, 'I will send the email to the whole team now and copy your manager');
+    await callerSays(s, "don't send the email to the whole team now and copy your manager", true);
     expect(handleMessageMock).toHaveBeenCalledTimes(1);
   });
 

@@ -46,11 +46,16 @@ export function isPhantom(t: string): boolean {
   return /^[\s♪♫]+$/.test(text); // only music signs and spaces
 }
 
+// A negation the agent never said is the caller's own word, so these words can never be an echo.
+const NEGATIONS = new Set(['no', 'nope', 'nah', 'not', "don't", 'dont', 'never', 'stop', 'cancel', 'wait']);
+
 export function isEchoOf(heard: string, spoken: readonly string[]): boolean {
   const words = (text: string) => text.toLowerCase().match(/[a-z0-9']+/g) ?? [];
   const heardWords = words(heard);
   if (heardWords.length < 4) return false;
   const spokenWords = new Set(spoken.flatMap(words));
+  // A spoken "don't" the agent did not say is a real instruction, never a dropped echo.
+  if (heardWords.some((word) => NEGATIONS.has(word) && !spokenWords.has(word))) return false;
   const shared = heardWords.filter((word) => spokenWords.has(word)).length;
   return shared / heardWords.length >= 0.9;
 }
