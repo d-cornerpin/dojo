@@ -19,7 +19,7 @@ import { runMigrations } from '../../db/migrations.js';
 import { executeTool, toolResultOf } from '../tools/index.js';
 
 const db = (): Database.Database => mockDb.current!;
-const SHORT = 'Keep that reply short: the result, what you checked, and anything left undone, never a story of how you worked.';
+const SHORT = 'Keep the send_to_agent reply short: the result, what you checked, and anything left undone, never a story of how you worked.';
 const FILE = 'write it to a file and attach it with attach_paths=["<its path>"]; the reply then gives the file\'s full path and says in a few lines what it holds.';
 
 /** The job a helper spawned with these arguments is given: the content of its one ASSIGN. */
@@ -59,18 +59,19 @@ describe("a helper's brief asks for a short reply and a file for long work", () 
     expect(job).toContain(`carrying your result (that hands your task in), then call complete_task with status="complete" and a summary. ${SHORT}`);
     expect(job).toContain(`${FILE} Do NOT just stop responding.`);
     expect(job).not.toContain('full result');
+    expect(job).not.toContain('Keep that reply short');
   });
 
   it('a first message that already names complete_task is left as written', async () => {
     const own = 'Compare the three quotes. When done, call complete_task with the cheapest one.';
     const job = await jobOf({ initial_message: own });
     expect(job).toContain(own);
-    expect(job).not.toContain('Keep that reply short');
+    expect(job).not.toContain('Keep the send_to_agent reply short');
   });
 
   it('a system prompt that already says how to finish gets no default steps', async () => {
     const job = await jobOf({ system_prompt: 'Write the report, then call complete_task.' });
     expect(job).toContain('Begin working immediately.');
-    expect(job).not.toContain('Keep that reply short');
+    expect(job).not.toContain('Keep the send_to_agent reply short');
   });
 });

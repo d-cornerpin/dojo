@@ -354,7 +354,7 @@ export async function spawnAgent(params: SpawnParams): Promise<{ agentId: string
 }
 
 
-const REPORT_RULE = 'Keep that reply short: the result, what you checked, and anything left undone, never a story of how you worked. '
+const REPORT_RULE = 'Keep the send_to_agent reply short: the result, what you checked, and anything left undone, never a story of how you worked. '
   + 'When the result is long (a report, a document, a long list), write it to a file and attach it with attach_paths=["<its path>"]; the reply then gives the file\'s full path and says in a few lines what it holds.';
 
 /** The working rules a new helper's job carries in its ASSIGN: the caller's own first message, else the default. */
