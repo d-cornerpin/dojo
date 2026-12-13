@@ -1,15 +1,16 @@
+import type { ImportedFact } from '@dojo/shared';
 import { callModel } from '../agent/model.js';
 import { getPrimaryAgentId } from '../config/platform.js';
+import { getDb } from '../db/connection.js';
 import { pickWriter, refuseWhatTheWriterCannotHold } from '../memory/writer.js';
 import { CredentialContentError, OWNER_VAULT_AGENT_ID, createEntry } from './store.js';
 import { VAULT_ENTRY_TYPES } from './tools.js';
 
-export const IMPORT_INSTRUCTION = 'You read notes that another assistant kept about its user, who is the owner of this Dojo. Write each lasting fact the notes state about the owner, the people in the owner\'s life, their work and their preferences, one per line, as kind: text. kind is one of fact, preference, decision, procedure, relationship, event, note. Keep each line short and in plain words. Write only what the notes state; never guess. Leave out passwords, keys and codes, and anything about the assistant itself. Write nothing else.';
+export const IMPORT_INSTRUCTION = 'You read notes that another assistant kept about its user, who is the owner of this Dojo. Write each lasting fact the notes state about the owner, the people in the owner\'s life, their work and their preferences, one per line, as kind: text. kind is one of ' + VAULT_ENTRY_TYPES.join(', ') + '. Keep each line short and in plain words. Write only what the notes state; never guess. Leave out passwords, keys and codes, and anything about the assistant itself. Write nothing else.';
 
 const FACT_LINE = /^\s*(?:[-*]\s*)?([A-Za-z][A-Za-z-]*)\s*:\s*(\S[\s\S]*)$/;
 const MOST_FACTS = 200;
 
-export interface ImportedFact { type: string; content: string }
 
 export async function readImportedFacts(text: string): Promise<{ ok: true; facts: ImportedFact[] } | { ok: false; error: string }> {
   const primary = getPrimaryAgentId();
@@ -38,17 +39,20 @@ export async function readImportedFacts(text: string): Promise<{ ok: true; facts
   return { ok: true, facts };
 }
 
-export async function saveImportedFacts(facts: ImportedFact[]): Promise<{ saved: number; skipped: number }> {
+export async function saveImportedFacts(facts: ImportedFact[]): Promise<{ saved: number; skipped: number; known: number }> {
+  // The clock createEntry stamps created_at with; a returned row older than this was already in the vault.
+  const startedAt = (getDb().prepare("SELECT datetime('now') AS now").get() as { now: string }).now;
   let saved = 0;
   let skipped = 0;
+  let known = 0;
   for (const fact of facts) {
     try {
-      await createEntry({ agentId: OWNER_VAULT_AGENT_ID, type: fact.type, content: fact.content, source: 'owner' });
-      saved += 1;
+      const entry = await createEntry({ agentId: OWNER_VAULT_AGENT_ID, type: fact.type, content: fact.content, source: 'owner' });
+      if (entry.createdAt < startedAt) { known += 1; } else { saved += 1; }
     } catch (err) {
       if (!(err instanceof CredentialContentError)) throw err;
       skipped += 1;
     }
   }
-  return { saved, skipped };
+  return { saved, skipped, known };
 }

@@ -16,7 +16,7 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: vi.fn(), stampPersistedRow: (
 vi.mock('../../memory/embeddings.js', () => {
   let n = 0;
   return {
-    generateEmbedding: async () => { const v = new Float32Array(8); v[n++ % 8] = 1; return v; },
+    generateEmbedding: vi.fn(async () => { const v = new Float32Array(8); v[n++ % 8] = 1; return v; }),
     isEmbeddingBackendUnavailable: () => false,
     warnEmbeddingBackendAbsentOnce: () => undefined,
     queueEmbedding: () => undefined, storeEmbedding: async () => undefined, refreshEmbedding: () => undefined,
@@ -37,9 +37,12 @@ vi.mock('../../agent/model.js', async (orig) => ({
 
 import { runMigrations } from '../../db/migrations.js';
 import { callModel, type ModelCallResult } from '../../agent/model.js';
+import { generateEmbedding } from '../../memory/embeddings.js';
+import { VAULT_ENTRY_TYPES } from '../tools.js';
 import { vaultRouter } from '../../gateway/routes/vault.js';
 
 const PRIMARY = 'main';
+const KEY = `The deploy token is ghp_${'a1'.repeat(12)}`;
 const db = (): Database.Database => mockDb.current!;
 const model = vi.mocked(callModel);
 const count = (): number => (db().prepare('SELECT COUNT(*) AS c FROM vault_entries').get() as { c: number }).c;
@@ -89,6 +92,14 @@ describe('memories brought in from another assistant', () => {
     expect(count()).toBe(0);
   });
 
+  it('the model that reads the paste is told every kind of memory', async () => {
+    seedAgent();
+    model.mockResolvedValue({ content: 'fact: The owner works from a standing desk' } as ModelCallResult);
+    await post('/import/read', { text: 'The owner works from a standing desk.' });
+    const told = (model.mock.calls[0]![0] as { systemPrompt: string }).systemPrompt;
+    for (const kind of VAULT_ENTRY_TYPES) expect(told).toContain(kind);
+  });
+
   it('saving keeps the facts the owner left ticked as his own memories', async () => {
     seedAgent();
     const res = await post('/import/save', { facts: [
@@ -96,11 +107,50 @@ describe('memories brought in from another assistant', () => {
       { type: 'preference', content: 'The owner prefers meetings before noon' },
     ] });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, data: { saved: 2, skipped: 0 } });
+    expect(await res.json()).toEqual({ ok: true, data: { saved: 2, skipped: 0, known: 0 } });
     expect(stored()).toEqual([
       { agent_id: 'manual', source: 'owner' },
       { agent_id: 'manual', source: 'owner' },
     ]);
+  });
+
+  it('a fact the vault already holds is reported as known, not saved', async () => {
+    seedAgent();
+    // Both saves give the same vector, so the re-save's words match the stored ones exactly.
+    const same = new Float32Array(8); same[7] = 1;
+    const embed = vi.mocked(generateEmbedding);
+    embed.mockImplementationOnce(async () => same).mockImplementationOnce(async () => same);
+
+    const first = await post('/import/save', { facts: [{ type: 'fact', content: 'The owner works from a standing desk' }] });
+    expect(await first.json()).toEqual({ ok: true, data: { saved: 1, skipped: 0, known: 0 } });
+    db().prepare("UPDATE vault_entries SET created_at = datetime('now', '-1 minute')").run();
+
+    const res = await post('/import/save', { facts: [
+      { type: 'fact', content: 'The owner works from a standing desk' },
+      { type: 'fact', content: 'The owner prefers tea over coffee' },
+    ] });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, data: { saved: 1, skipped: 0, known: 1 } });
+    expect(count()).toBe(2); // the re-save wrote nothing; only the new fact joined the vault
+  });
+
+  it('a fact holding a key is skipped and counted, and the rest still save', async () => {
+    seedAgent();
+    const res = await post('/import/save', { facts: [
+      { type: 'fact', content: KEY },
+      { type: 'note', content: 'The owner walks at dawn' },
+    ] });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, data: { saved: 1, skipped: 1, known: 0 } });
+    expect(db().prepare('SELECT content FROM vault_entries').all()).toEqual([{ content: 'The owner walks at dawn' }]);
+  });
+
+  it('a paste too long for the writer is refused with 400 and no model is called', async () => {
+    seedAgent(8192);
+    const res = await post('/import/read', { text: 'note: the owner drinks tea in the morning\n'.repeat(4000) });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ ok: false, error: 'This is too long to read at once. Paste it in parts.' });
+    expect(model).not.toHaveBeenCalled();
   });
 
   it('a fact of a type that is not a vault type is refused with 400 and nothing is saved', async () => {

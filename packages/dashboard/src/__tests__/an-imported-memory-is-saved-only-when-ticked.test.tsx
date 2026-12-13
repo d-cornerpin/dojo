@@ -80,7 +80,7 @@ describe('an imported memory is saved only when ticked', () => {
 
   it('saves exactly the ticked facts and tells the page they arrived', async () => {
     const { onSaved } = mount();
-    mocked().saveImportedFacts.mockResolvedValue({ ok: true, data: { saved: 2, skipped: 0 } } as never);
+    mocked().saveImportedFacts.mockResolvedValue({ ok: true, data: { saved: 2, skipped: 0, known: 0 } } as never);
     await readIt({ ok: true, data: { facts: FACTS } });
 
     fireEvent.click(screen.getByRole('checkbox', { name: FACTS[1]!.content }));
@@ -88,6 +88,26 @@ describe('an imported memory is saved only when ticked', () => {
 
     await waitFor(() => expect(mocked().saveImportedFacts).toHaveBeenCalledWith([FACTS[0], FACTS[2]]));
     expect(onSaved).toHaveBeenCalled();
+  });
+
+  it('says how many were already known', async () => {
+    mount();
+    mocked().saveImportedFacts.mockResolvedValue({ ok: true, data: { saved: 1, skipped: 0, known: 1 } } as never);
+    await readIt({ ok: true, data: { facts: FACTS } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save 3 memories' }));
+    expect(await screen.findByText(/1 were already in your memories/)).toBeTruthy();
+  });
+
+  it('presses Save twice and saves once', async () => {
+    mount();
+    let release: (v: unknown) => void = () => undefined;
+    mocked().saveImportedFacts.mockReturnValue(new Promise((r) => { release = r; }) as never);
+    await readIt({ ok: true, data: { facts: FACTS } });
+    const save = screen.getByRole('button', { name: 'Save 3 memories' });
+    fireEvent.click(save);
+    fireEvent.click(save);
+    release({ ok: true, data: { saved: 3, skipped: 0, known: 0 } });
+    await waitFor(() => expect(mocked().saveImportedFacts).toHaveBeenCalledTimes(1));
   });
 
   it('says so when the text held no facts', async () => {

@@ -37,6 +37,7 @@ import type {
   VoiceOption,
   InterAgentMessage,
   AccessGrants,
+  ImportedFact,
 } from '@dojo/shared';
 
 // ── THE TRANSPORT LIVES NEXT DOOR ──
@@ -1936,11 +1937,6 @@ export const getVaultStats = async (): Promise<ApiResponse<VaultStats>> => {
 
 // Memories brought in from another assistant. The engine reads the pasted notes
 // into fact lines; the dashboard only shows them and sends back the ticked ones.
-export interface ImportedFact {
-  type: string;
-  content: string;
-}
-
 export const readImportedFacts = async (text: string): Promise<ApiResponse<{ facts: ImportedFact[] }>> => {
   return request<{ facts: ImportedFact[] }>('/vault/import/read', {
     method: 'POST',
@@ -1948,8 +1944,8 @@ export const readImportedFacts = async (text: string): Promise<ApiResponse<{ fac
   });
 };
 
-export const saveImportedFacts = async (facts: ImportedFact[]): Promise<ApiResponse<{ saved: number; skipped: number }>> => {
-  return request<{ saved: number; skipped: number }>('/vault/import/save', {
+export const saveImportedFacts = async (facts: ImportedFact[]): Promise<ApiResponse<{ saved: number; skipped: number; known: number }>> => {
+  return request<{ saved: number; skipped: number; known: number }>('/vault/import/save', {
     method: 'POST',
     body: JSON.stringify({ facts }),
   });

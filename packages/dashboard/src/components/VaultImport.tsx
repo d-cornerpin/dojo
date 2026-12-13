@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import * as api from '../lib/api';
-import type { ImportedFact } from '../lib/api';
+import type { ImportedFact } from '@dojo/shared';
 import { useToast } from '../hooks/useToast';
 import { ModalShell } from './ModalShell';
 import { TBADGE_BY_TYPE } from './VaultEntryCard';
@@ -9,6 +9,7 @@ export const VaultImport = ({ onClose, onSaved }: { onClose: () => void; onSaved
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [facts, setFacts] = useState<ImportedFact[] | null>(null);
   const [ticked, setTicked] = useState<boolean[]>([]);
   const toast = useToast();
@@ -29,15 +30,17 @@ export const VaultImport = ({ onClose, onSaved }: { onClose: () => void; onSaved
 
   const handleSave = async () => {
     setError(null);
+    setSaving(true);
     const res = await api.saveImportedFacts(facts?.filter((_, i) => ticked[i]) ?? []);
+    setSaving(false);
     if (!res.ok) {
       setError(res.error || 'Those memories could not be saved.');
       return;
     }
-    const { saved, skipped } = res.data;
-    toast.success(skipped > 0
-      ? `Saved ${saved} memories. ${skipped} were not saved: they looked like a password or key.`
-      : `Saved ${saved} memories.`);
+    const { saved, skipped, known } = res.data;
+    toast.success(`Saved ${saved} memories.`
+      + (skipped > 0 ? ` ${skipped} were not saved: they looked like a password or key.` : '')
+      + (known > 0 ? ` ${known} were already in your memories.` : ''));
     onSaved();
     onClose();
   };
@@ -105,7 +108,7 @@ export const VaultImport = ({ onClose, onSaved }: { onClose: () => void; onSaved
             type="button"
             className="btn btn--sm btn--primary"
             onClick={facts === null ? handleRead : handleSave}
-            disabled={facts === null ? reading || !text.trim() : chosen === 0}
+            disabled={facts === null ? reading || !text.trim() : chosen === 0 || saving}
           >
             {facts === null ? (reading ? 'Reading...' : 'Read it') : `Save ${chosen} memories`}
           </button>
