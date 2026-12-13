@@ -60,30 +60,29 @@ trackerRouter.post('/projects', async (c) => {
     return c.json({ ok: false, error: 'level (number 1-3) is required' }, 400);
   }
 
+  if (Array.isArray(body.tasks) && body.tasks.some((t: Record<string, unknown>) => endedAssignee(t.assignedTo))) {
+    return c.json({ ok: false, error: ENDED_ASSIGNEE }, 400);
+  }
+
   try {
     const tasksInput = Array.isArray(body.tasks)
       ? body.tasks.map((t: Record<string, unknown>) => ({
           title: t.title as string,
           description: t.description as string | undefined,
-          assignedTo: t.assignedTo as string | undefined,
+          assignedTo: (t.assignedTo as string | undefined) ?? getPrimaryAgentId(),
           priority: t.priority as 'high' | 'normal' | 'low' | undefined,
           stepNumber: t.stepNumber as number | undefined,
           dependsOn: t.dependsOn as string[] | undefined,
           phase: t.phase as number | undefined,
         }))
       : undefined;
-    if (tasksInput?.some((t: { assignedTo?: string }) => endedAssignee(t.assignedTo))) {
-      return c.json({ ok: false, error: ENDED_ASSIGNEE }, 400);
-    }
 
-    // createdBy must be a real agent id (tasks.assigned_to has a FK to agents(id) and createProject defaults
-    // the task assignee to it), so the primary agent stands in for the dashboard user.
     const result = createProject({
       origin: { kind: 'user_direct', sourceMessageId: null, turn: null, convKey: null },
       title: body.title,
       description: body.description ?? undefined,
       level: body.level,
-      createdBy: getPrimaryAgentId(),
+      createdBy: 'user',
       tasks: tasksInput,
     });
 
@@ -226,9 +225,8 @@ trackerRouter.post('/tasks', async (c) => {
       projectId: body.projectId ?? undefined,
       title: body.title,
       description: body.description ?? undefined,
-      assignedTo: body.assignedTo ?? undefined,
-      // Same FK reason as POST /projects above: 'dashboard' isn't an agent.
-      createdBy: getPrimaryAgentId(),
+      assignedTo: body.assignedTo ?? getPrimaryAgentId(),
+      createdBy: 'user',
       priority: body.priority ?? undefined,
       stepNumber: body.stepNumber ?? undefined,
       dependsOn: body.dependsOn ?? undefined,

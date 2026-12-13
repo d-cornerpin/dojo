@@ -16,7 +16,7 @@ import { statusToState, TRACKER_ROOT_KIND, SERVICE_ROOT_KIND, WORK_EVENT, type T
 import { takeoverRefusal, rowFacts, rehome, workerOfRecord } from './row-authority.js';
 import { planJson, type Plan } from './plan-json.js';
 import { requestsTakenUpBy } from './task-turns.js';
-import { isSystemServiceAgent, isPrimaryAgent } from '../config/platform.js';
+import { isSystemServiceAgent, isPrimaryAgent, getPrimaryAgentId } from '../config/platform.js';
 
 const logger = createLogger('tracker-store');
 
@@ -146,7 +146,8 @@ export function openTrackerProject(p: OpenTrackerProjectInput): string {
       ) VALUES (?, 'project', NULL, ?, ?, ?, ?, ?, 'open', 'tracker', 0, 0, ?, ?, ?, 1, 1,
                 ?, ?, ?, ?, ?, ?, ?)
     `).run(
-      id, p.createdBy, requesterOf(p.createdBy), p.createdBy, TRACKER_ROOT_KIND, id,
+      // A 'user' project belongs to the main agent until claimed; `requester_id` still records the owner.
+      id, p.createdBy === 'user' ? getPrimaryAgentId() : p.createdBy, requesterOf(p.createdBy), p.createdBy, TRACKER_ROOT_KIND, id,
       scrubText([p.createdBy], p.title), scrubMaybe([p.createdBy], p.description) ?? null,
       p.level ?? 1, p.groupId ?? null,
       p.origin.sourceMessageId, p.origin.turn, p.origin.convKey, p.origin.kind, at, at,

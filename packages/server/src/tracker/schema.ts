@@ -647,14 +647,13 @@ function resolveIdIn(kind: 'task' | 'project', idOrPrefix: string, agentId?: str
   return { ok: false, reason: 'not_found', triedTitle: false };
 }
 
-/** Resolve an id argument that is really a TITLE, scoped to the caller's own rows (tasks: assigned_to OR
- *  created_by; projects: created_by): exact case-insensitive match first, then prefix. Returns ok on one hit,
- *  ambiguous on several, null on none. */
+/** Resolve an id argument that is really a TITLE, scoped to the caller's own rows (agent_id OR requester_id):
+ *  exact case-insensitive match first, then prefix. Returns ok on one hit, ambiguous on several, null on none. */
 function resolveByTitleScoped(kind: 'task' | 'project', title: string, agentId: string): IdResolution | null {
   const db = getDb();
   const scope = kind === 'task' ? TASK_WHERE : PROJECT_WHERE;
-  const scopeSql = kind === 'task' ? '(work.agent_id = ? OR work.requester_id = ?)' : 'work.requester_id = ?';
-  const scopeParams = kind === 'task' ? [agentId, agentId] : [agentId];
+  const scopeSql = '(work.agent_id = ? OR work.requester_id = ?)';
+  const scopeParams = [agentId, agentId];
 
   let rows = db.prepare(
     `SELECT work.id AS id FROM work WHERE ${scope} AND lower(work.title) = lower(?) AND ${scopeSql} LIMIT 5`,
