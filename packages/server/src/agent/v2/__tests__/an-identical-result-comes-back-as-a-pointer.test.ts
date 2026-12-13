@@ -157,6 +157,15 @@ describe('an identical result comes back as a pointer', () => {
     expect(seen.every((r) => r.startsWith('Error: the file could not be read.') && !r.includes(POINTER))).toBe(true);
   });
 
+  it('a long empty-search answer that repeats comes back whole, never as a pointer', async () => {
+    const EMPTY = `No results found for "garden club". Suggestions: ${'try a broader word; '.repeat(20)}`;
+    expect(EMPTY.length).toBeGreaterThan(300);
+    toolSpy.mockImplementation(() => ({ content: EMPTY, isError: false }));
+    const seen = await turn([read, read]);
+    expect(seen[1]).toContain('No results found');
+    expect(seen[1]).not.toContain(POINTER);
+  });
+
   it('a result shorter than the pointer comes back as it is', async () => {
     toolSpy.mockImplementation(() => ({ content: 'The file is empty.', isError: false }));
     expect(await turn([read, read, read])).toEqual(['The file is empty.', 'The file is empty.', 'The file is empty.']);

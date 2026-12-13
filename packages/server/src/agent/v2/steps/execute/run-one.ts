@@ -6,7 +6,7 @@ import { refusalForTerminated } from '../../../ended-mid-run.js';
 import { NOTHING_RAN } from '../../../engine-lines.js';
 import { broadcast } from '../../../../gateway/ws.js';
 import { isPrimaryAgent } from '../../../../config/platform.js';
-import { classifyToolResult } from '../../../tool-outcome.js';
+import { NO_RESULTS, classifyToolResult } from '../../../tool-outcome.js';
 import { executeTool, toolResultOf } from '../../../tools/index.js';
 import { LIFT_TOOL, fingerprint, identicalCallSignature, identicalResultPointer, isSignatureTerminal, noteRepeatResult, repeatStopRefusal } from '../../repeat-rule.js';
 import { markToolsLoaded } from '../../../../tools/tool-session-set.js';
@@ -136,8 +136,10 @@ export async function runOneToolCall(tc: ToolCall, ctx: ExecuteContext, sc: Exec
         toolResult = { ...toolResult, content: toolResult.content + repeatNotice };
         markToolsLoaded(agentId, [LIFT_TOOL]);
       }
-      const pointer = !repeatNotice && work && !blocks
-        ? identicalResultPointer(agentId, turnCtx, tc.name, tc.arguments, tc.id, (toolResult as PendingToolResult).keptWhole ?? toolResult.content) : null;
+      const shown = (toolResult as PendingToolResult).keptWhole ?? toolResult.content;
+      // An empty answer stays whole: the dead-end check reads its words.
+      const pointer = !repeatNotice && work && !blocks && !shown.includes(NO_RESULTS)
+        ? identicalResultPointer(agentId, turnCtx, tc.name, tc.arguments, tc.id, shown) : null;
       if (pointer) toolResult = { ...toolResult, content: pointer, keptWhole: undefined };
     }
     // Transfer content blocks from the tool call (set by file_read for images/PDFs)
