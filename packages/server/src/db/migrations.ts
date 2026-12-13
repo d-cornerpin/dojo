@@ -250,12 +250,13 @@ function runSqlMigrations(db: ReturnType<typeof getDb>): void {
 
   db.pragma('foreign_keys = ON');
 
-  // A released file never changes under a box (the release gate holds that). One that did is said
-  // once per boot and is never re-run: its effect is what this database already holds.
+  // A released file that changed under a box is said once and never re-run (its effect is already
+  // here); the database then records the bytes it was told about.
   const changed = (db.prepare('SELECT name, checksum FROM _migrations WHERE checksum IS NOT NULL').all() as { name: string; checksum: string }[])
     .filter((r) => { try { return migrationChecksum(readMigrationFile(r.name)) !== r.checksum; } catch { return false; } })
     .map((r) => r.name);
   if (changed.length > 0) logger.warn('Migration files differ from the ones this database applied; they are not re-run', { files: changed });
+  for (const name of changed) db.prepare('UPDATE _migrations SET checksum = ? WHERE name = ?').run(migrationChecksum(readMigrationFile(name)), name);
 
   // When 075 just ran, log how many owner-lane user rows still start with '[': an unrecognised legacy
   // engine prefix would otherwise render silently as the user speaking.

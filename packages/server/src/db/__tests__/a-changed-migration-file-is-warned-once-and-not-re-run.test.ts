@@ -27,5 +27,11 @@ describe('a changed migration file is warned once and not re-run', () => {
     const said = h.warns.filter((w) => /differ from the ones this database applied/.test(w.msg));
     expect(said).toEqual([{ msg: expect.any(String), data: { files: [first] } }]);
     expect(h.db.prepare('SELECT COUNT(*) AS n FROM _migrations').get()).toEqual(applied);
+
+    h.warns.length = 0;
+    runMigrations();
+
+    expect(h.warns.filter((w) => /differ from the ones this database applied/.test(w.msg))).toEqual([]);
+    expect(h.db.prepare('SELECT COUNT(*) AS n FROM _migrations').get()).toEqual(applied);
   });
 });
