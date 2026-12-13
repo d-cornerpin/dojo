@@ -71,7 +71,7 @@ afterEach(() => {
 
 describe('technique_read search beside version snapshots', () => {
   it('skips the top-level versions/ folder but still searches an author-owned one deeper in', () => {
-    const text = executeTechniqueRead('agent-1', 'Agent', null, { name: 't1', action: 'search', query: 'needle' });
+    const text = executeTechniqueRead('agent-1', null, { name: 't1', action: 'search', query: 'needle' });
     expect(text).toContain('[docs/notes.txt:L1]');
     expect(text).toContain('[docs/versions/old.txt:L1]');
     expect(text).not.toContain('versions/TECHNIQUE_v1.md');

@@ -137,6 +137,20 @@ describe('a technique counts once a turn when its steps reach the agent', () => 
     expect(usageCount()).toBe(1);
   });
 
+  it('a strong match whose technique was deleted before the call counts nothing and does not throw', async () => {
+    matchScore.value = 0.9;
+    openTurnContext(AGENT).turnNumber = 1;
+    const ask = 'Write me the weekly summary.';
+    const messages: TestMessage[] = [{ role: 'user', content: ask }];
+    const mctx = {} as AssemblyContext;
+    const state = advance(initState({ agentId: AGENT } as Parameters<typeof initState>[0]), { loopCount: 1 });
+    await injectTechniqueAndGapHints(state, { agentId: AGENT, lastUserMessageContent: ask, mctx, messages: messages as never });
+    expect(mctx.techniqueStrong).toContain('--- TECHNIQUE: Weekly summary ---');
+    mockDb.current!.prepare("DELETE FROM techniques WHERE id = 't-summary'").run();
+    await expect(injectAndRecord(state, callInputs(messages, mctx))).resolves.toBeDefined();
+    expect(usageRows()).toBe(0);
+  });
+
   it('three model calls in that turn still count one use', async () => {
     matchScore.value = 0.9;
     openTurnContext(AGENT).turnNumber = 1;

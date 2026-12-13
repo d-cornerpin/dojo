@@ -659,7 +659,6 @@ function formatReadFile(technique: { name: string; directoryPath: string }, args
 
 export function executeTechniqueRead(
   agentId: string,
-  agentName: string,
   agentGroupId: string | null,
   args: Record<string, unknown>,
 ): string {

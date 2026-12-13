@@ -44,7 +44,7 @@ const mk = (name: string) => {
   (mockDb.current as Database.Database).prepare("UPDATE techniques SET state = 'published' WHERE id = ?").run(t.id);
   return t;
 };
-const read = (id: string, file: string) => executeTechniqueRead('agent-1', 'A', 'sensei', { name: id, action: 'read_file', file });
+const read = (id: string, file: string) => executeTechniqueRead('agent-1', 'sensei', { name: id, action: 'read_file', file });
 
 describe('read_file is not limited to the technique folder', () => {
   it('reads a link, a climbing name and an absolute name', () => {

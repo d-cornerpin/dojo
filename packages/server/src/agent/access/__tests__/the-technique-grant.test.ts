@@ -186,7 +186,7 @@ describe('seam 1 — the published index', () => {
 describe('seam 3 — the use_technique door', () => {
   it('⚠ AN UNGRANTED TECHNIQUE IS REFUSED, AND THE SENTENCE SAYS WHY', () => {
     agent('narrow', (g) => { g.techniques = ['alpha']; });
-    const out = executeTechniqueRead('narrow', 'Narrow', null, { name: 'beta', action: 'read_file' });
+    const out = executeTechniqueRead('narrow', null, { name: 'beta', action: 'read_file' });
     expect(out).toContain('not in this agent\'s technique grants');
     expect(out).toContain('The request was not performed');
     // It does NOT leak the body.
@@ -195,7 +195,7 @@ describe('seam 3 — the use_technique door', () => {
 
   it('POSITIVE CONTROL: the granted one opens', () => {
     agent('narrow', (g) => { g.techniques = ['alpha']; });
-    const out = executeTechniqueRead('narrow', 'Narrow', null, { name: 'alpha', action: 'outline' });
+    const out = executeTechniqueRead('narrow', null, { name: 'alpha', action: 'outline' });
     expect(out).not.toContain('not in this agent\'s technique grants');
     expect(out).toContain('Alpha Procedure');
   });
@@ -206,7 +206,7 @@ describe('seam 3 — the use_technique door', () => {
     // it" sends it to the Trainer to publish something it still could not use.
     db().prepare("UPDATE techniques SET state = 'draft' WHERE id = 'beta'").run();
     agent('narrow', (g) => { g.techniques = ['alpha']; });
-    const out = executeTechniqueRead('narrow', 'Narrow', null, { name: 'beta', action: 'outline' });
+    const out = executeTechniqueRead('narrow', null, { name: 'beta', action: 'outline' });
     expect(out).toContain('not in this agent\'s technique grants');
     expect(out).not.toContain('state: draft');
   });
@@ -218,7 +218,7 @@ describe('seam 3 — the use_technique door', () => {
     db().prepare("INSERT INTO agent_groups (id, name, description, created_by) VALUES ('squad-x', 'Squad X', '', 'primary')").run();
     db().prepare("UPDATE techniques SET state = 'draft', build_squad_id = 'squad-x' WHERE id = 'beta'").run();
     agent('wide', (g) => { g.techniques = '*'; });
-    const out = executeTechniqueRead('wide', 'Wide', null, { name: 'beta', action: 'outline' });
+    const out = executeTechniqueRead('wide', null, { name: 'beta', action: 'outline' });
     expect(out).toContain('is not available (state: draft)');
   });
 

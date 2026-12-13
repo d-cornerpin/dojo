@@ -484,17 +484,23 @@ export function recordTechniqueUse(techniqueIds: readonly string[], agentId: str
   const agentName = (db.prepare('SELECT name FROM agents WHERE id = ?').get(agentId) as { name: string } | undefined)?.name ?? null;
   // The usage rows and the usage_count that summarises them are one unit, or the counter can disagree with the rows.
   // A second use of the same technique in the same turn is ignored, so the counter moves once per turn.
+  // Counting is best effort: a failed write counts nothing and never breaks the read or the model call.
   const counted: string[] = [];
-  withUnit(() => {
-    for (const id of techniqueIds) {
-      const result = db.prepare("INSERT OR IGNORE INTO technique_usage (id, technique_id, agent_id, agent_name, turn_number, used_at) VALUES (?, ?, ?, ?, ?, datetime('now'))").run(uuidv4(), id, agentId, agentName, turnNumber);
-      if (result.changes === 1) {
-        // A use is not a change: updated_at stays untouched.
-        db.prepare("UPDATE techniques SET usage_count = usage_count + 1, last_used_at = datetime('now') WHERE id = ?").run(id);
-        counted.push(id);
+  try {
+    withUnit(() => {
+      for (const id of techniqueIds) {
+        const result = db.prepare("INSERT OR IGNORE INTO technique_usage (id, technique_id, agent_id, agent_name, turn_number, used_at) VALUES (?, ?, ?, ?, ?, datetime('now'))").run(uuidv4(), id, agentId, agentName, turnNumber);
+        if (result.changes === 1) {
+          // A use is not a change: updated_at stays untouched.
+          db.prepare("UPDATE techniques SET usage_count = usage_count + 1, last_used_at = datetime('now') WHERE id = ?").run(id);
+          counted.push(id);
+        }
       }
-    }
-  });
+    });
+  } catch (err) {
+    logger.warn('Counting a technique use failed', { agentId, techniqueIds, error: err instanceof Error ? err.message : String(err) });
+    return;
+  }
 
   // Emitted after the commit by `broadcast` itself (see gateway/ws.ts).
   for (const id of counted) {

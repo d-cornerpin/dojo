@@ -27,10 +27,9 @@ export const techniqueHandlers: ToolHandlerMap = {
     // Returns the outline plus a hint to technique_read for specific parts,
     // not the whole document: huge dumps made agents flounder or memorize.
     const { executeTechniqueRead } = await import('../../../techniques/tools.js');
-    const agentRow2 = getDb().prepare('SELECT name, group_id FROM agents WHERE id = ?').get(agentId) as { name: string; group_id: string | null } | undefined;
+    const agentRow2 = getDb().prepare('SELECT group_id FROM agents WHERE id = ?').get(agentId) as { group_id: string | null } | undefined;
     const content = executeTechniqueRead(
       agentId,
-      agentRow2?.name ?? agentId,
       agentRow2?.group_id ?? null,
       { name: args.name, action: 'outline' },
     );
@@ -39,10 +38,9 @@ export const techniqueHandlers: ToolHandlerMap = {
 
   async technique_read({ agentId, args }) {
     const { executeTechniqueRead } = await import('../../../techniques/tools.js');
-    const trRow = getDb().prepare('SELECT name, group_id FROM agents WHERE id = ?').get(agentId) as { name: string; group_id: string | null } | undefined;
+    const trRow = getDb().prepare('SELECT group_id FROM agents WHERE id = ?').get(agentId) as { group_id: string | null } | undefined;
     const content = executeTechniqueRead(
       agentId,
-      trRow?.name ?? agentId,
       trRow?.group_id ?? null,
       args,
     );
