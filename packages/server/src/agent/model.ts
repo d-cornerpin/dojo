@@ -2667,12 +2667,11 @@ export function getModelOutputCap(modelId: string): number | undefined {
   }
 }
 
-/** Whether this model runs with thinking, and at what level; the owner-facing reading of the
- *  same two columns the request builders use. `null` = no such model. */
+/** Whether this model runs with thinking (declared by the model and left on by the owner), and at what level. `null` = no such model. */
 export function getModelThinking(modelId: string): { enabled: boolean; level: string } | null {
   try {
     const info = getModelInfo(modelId);
-    return { enabled: info.thinkingEnabled, level: info.thinkingLevel };
+    return { enabled: info.thinkingEnabled && info.capabilities.includes('thinking'), level: info.thinkingLevel };
   } catch {
     return null;
   }

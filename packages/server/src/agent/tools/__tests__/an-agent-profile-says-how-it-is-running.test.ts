@@ -21,7 +21,9 @@ beforeAll(() => {
   const db = connection.getDb();
   db.prepare("INSERT INTO providers (id, name, type, auth_type) VALUES ('p1', 'P', 'anthropic', 'api_key')").run();
   db.prepare(`INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, is_enabled, thinking_level)
-              VALUES (?, 'p1', 'M', ?, '["tools"]', ?, 1, 'low')`).run(MODEL, MODEL, WINDOW);
+              VALUES (?, 'p1', 'M', ?, '["tools","thinking"]', ?, 1, 'low')`).run(MODEL, MODEL, WINDOW);
+  db.prepare(`INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, is_enabled, thinking_level)
+              VALUES ('m-nocap', 'p1', 'NoCap', 'm-nocap', '["tools"]', ?, 1, 'low')`).run(WINDOW);
   db.prepare(`INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, is_enabled, thinking_enabled, thinking_level)
               VALUES ('m-off', 'p1', 'Off', 'm-off', '["tools"]', ?, 1, 0, 'low')`).run(WINDOW);
   db.prepare('UPDATE agents SET model_id = ? WHERE id = ?').run(MODEL, MAIN);
@@ -54,6 +56,7 @@ describe('the agent profile says how it is running: whether thinking is on', () 
   it('names the model\'s thinking on/off and level, null for an unknown id', () => {
     expect(getModelThinking(MODEL)).toEqual({ enabled: true, level: 'low' });
     expect(getModelThinking('m-off')).toEqual({ enabled: false, level: 'low' });
+    expect(getModelThinking('m-nocap')).toEqual({ enabled: false, level: 'low' });
     expect(getModelThinking('no-such-model')).toBeNull();
   });
 });

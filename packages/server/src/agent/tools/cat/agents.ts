@@ -48,6 +48,7 @@ import { onAgentRecovered } from '../../../healer/injury-recovery.js';
 import { resolveTaskId, getTask, formatResolveError } from '../../../tracker/schema.js';
 import { moveAssignee, ownerAskedInThisTurn, planSpawnTask, type SpawnTaskPlan } from '../../../work/row-authority.js';
 import { setAgentModel } from '../../model-switch.js';
+import { isAutoRouted } from '../../../router/router-window.js';
 import { updateGroup as doUpdateGroup, SYSTEM_GROUP_ID as SYS_GROUP_U, getGroupDetail, getGroups as listAllGroups, deleteGroup as doDeleteGroup, SYSTEM_GROUP_ID as SYS_GROUP } from '../../groups.js';
 import { writeTaskLog } from '../../../tracker/task-log.js';
 // The capability clause derives from these two EXISTING authorities: the advertised
@@ -239,17 +240,18 @@ export function accessLine(agentId: string): string {
  *  the turn failures of the last 24 hours. This function never measures anything itself. */
 function howItIsRunning(agentId: string, modelId: string | null): string[] {
   const lines = ['── How it is running ──'];
+  const auto = !modelId || isAutoRouted(agentId);
   const w = modelId ? windowOf(modelId) : null;
   if (w) {
     const tooSmall = w.window < MAIN_MODEL_MIN_WINDOW ? ', too small for a main agent' : '';
     lines.push(`Model: ${w.name}, memory window about ${Math.round(w.window / 1000)}K tokens${tooSmall}`);
-  } else if (!modelId || modelId === 'auto' || modelId === '__auto__') {
+  } else if (auto) {
     lines.push('Model: auto-routed');
   } else {
     const row = getDb().prepare('SELECT name FROM models WHERE id = ?').get(modelId) as { name: string } | undefined;
     lines.push(`Model: ${row?.name ?? modelId}, memory window not reported by the provider`);
   }
-  const thinking = modelId && modelId !== 'auto' && modelId !== '__auto__' ? getModelThinking(modelId) : null;
+  const thinking = auto ? null : getModelThinking(modelId);
   lines.push(thinking === null ? 'Thinking: depends on the model picked'
     : thinking.enabled ? `Thinking: on, level ${thinking.level}` : 'Thinking: off');
   const pct = windowPercentShown(agentId);
@@ -263,14 +265,10 @@ function howItIsRunning(agentId: string, modelId: string | null): string[] {
       GROUP BY exit_reason`,
   ).all(agentId) as Array<{ exit_reason: string; n: number }>;
   const of = (reason: string): number => counts.find((c) => c.exit_reason === reason)?.n ?? 0;
-  const provider = of('provider_error');
-  const idle = of('stream_idle');
-  const repeated = of('identical_call');
-  const capped = of('iteration_cap');
-  const failed = provider + idle + repeated + capped;
+  const failed = counts.reduce((sum, c) => sum + c.n, 0);
   lines.push(failed === 0
     ? 'Failed turns, last 24 hours: none'
-    : `Failed turns, last 24 hours: ${failed} (${provider} provider errors, ${idle} stopped mid-answer, ${repeated} repeated the same call, ${capped} hit the step limit)`);
+    : `Failed turns, last 24 hours: ${failed} (${of('provider_error')} provider errors, ${of('stream_idle')} stopped mid-answer, ${of('identical_call')} repeated the same call, ${of('iteration_cap')} hit the step limit)`);
   return lines;
 }
 
