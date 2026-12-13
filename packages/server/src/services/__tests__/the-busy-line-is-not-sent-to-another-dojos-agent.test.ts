@@ -68,7 +68,7 @@ describe('the busy line', () => {
     const result = await processInboundIMessage({ sender: '+13035550102', cleanedText: 'Here are the three dates for the dinner: May 4, May 11 and May 18', advanceRowId: null, wakeAgent: true, externalMessageId: 'GUID-agent-1' });
     // The processor owes no line for an agent sender: the poll gets nothing to send for that box.
     expect(owedLine(result)).toBeNull();
-    await vi.waitFor(() => expect(mocks.handleMessage).toHaveBeenCalled());
+    expect(result.outcome === 'dispatched' && result.wakes).toBe(true);
     await new Promise((r) => setTimeout(r, 50));
     expect(busyTexts()).toBe(0);
   });

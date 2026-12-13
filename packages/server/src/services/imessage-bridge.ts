@@ -598,8 +598,6 @@ export interface InboundIMessageInput {
   staleSentAtIso?: string | null;
   /** When the sender sent it (ms since 1970), if known: the command intercept does not run a command older than 15 minutes. */
   sentAtMs?: number | null;
-  /** The caller wakes the agent once itself (the poll, after its pass): this row is stored but not dispatched now. */
-  deferWake?: boolean;
 }
 
 export type InboundIMessageOutcome =
@@ -853,16 +851,6 @@ export async function processInboundIMessage(
       // The busy line is owed only to a person, never to another Dojo's agent: a line to that box would start a
       // turn there. The poll decides whether to send it, once the pass is read and before it wakes a new turn.
       if (!senderRecord.is_agent) busyText = cleanedText;
-      // A deferred wake: the poll wakes the agent once after its pass, so a burst of rows lands as one turn.
-      if (!input.deferWake) {
-        // Do NOT await the turn: the runtime serializes per agent and rows persist in ROWID order before dispatch.
-        const runtime = getAgentRuntime();
-        void runtime.handleMessage(primaryId, msgContent).catch(err => {
-          logger.error('Failed to process iMessage in runtime', {
-            error: err instanceof Error ? err.message : String(err),
-          });
-        });
-      }
     }
   } catch (postErr) {
     logger.error('Post-persist broadcast/dispatch failed for inbound iMessage (row is persisted; re-drain will serve it)', {
@@ -1072,7 +1060,6 @@ async function pollMessages(): Promise<void> {
             advanceRowId: msg.ROWID,
             // A stale reconnect replay is ingested as a note, never a turn.
             wakeAgent: !isStaleReplay,
-            deferWake: true,
             externalMessageId: (msg as { guid?: string | null }).guid ?? null,
             staleSentAtIso: isStaleReplay && sentAtMs !== null ? new Date(sentAtMs).toISOString() : null,
             sentAtMs,

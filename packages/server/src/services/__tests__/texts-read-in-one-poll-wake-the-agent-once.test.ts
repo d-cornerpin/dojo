@@ -101,20 +101,14 @@ afterEach(() => { stopIMBridge(); vi.useRealTimers(); });
 
 describe('texts read in one poll', () => {
   it('defers the wake: the row is stored, the agent is not woken, and the caller is told this row wakes', async () => {
-    const result = await processInboundIMessage({ sender: FRIEND, cleanedText: 'Hey', advanceRowId: null, wakeAgent: true, externalMessageId: 'GUID-burst-defer', deferWake: true });
+    const result = await processInboundIMessage({ sender: FRIEND, cleanedText: 'Hey', advanceRowId: null, wakeAgent: true, externalMessageId: 'GUID-burst-defer' });
     expect(storedCount('GUID-burst-defer')).toBe(1);
     expect(mocks.handleMessage).not.toHaveBeenCalled();
     expect(wakesFlag(result)).toBe(true);
   });
 
-  it('without the deferral the same text wakes the agent once, as today', async () => {
-    const result = await processInboundIMessage({ sender: FRIEND, cleanedText: 'can you', advanceRowId: null, wakeAgent: true, externalMessageId: 'GUID-burst-now' });
-    expect(mocks.handleMessage).toHaveBeenCalledTimes(1);
-    expect(wakesFlag(result)).toBe(true);
-  });
-
   it("a stranger's text is stored but never wakes the agent", async () => {
-    const result = await processInboundIMessage({ sender: STRANGER, cleanedText: 'Hey there', advanceRowId: null, wakeAgent: true, externalMessageId: 'GUID-stranger-defer', deferWake: true });
+    const result = await processInboundIMessage({ sender: STRANGER, cleanedText: 'Hey there', advanceRowId: null, wakeAgent: true, externalMessageId: 'GUID-stranger-defer' });
     expect(mocks.handleMessage).not.toHaveBeenCalled();
     expect(wakesFlag(result)).toBe(false);
   });

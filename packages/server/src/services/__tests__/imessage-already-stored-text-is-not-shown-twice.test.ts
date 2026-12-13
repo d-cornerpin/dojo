@@ -54,17 +54,16 @@ describe('an inbound iMessage whose guid is already stored', () => {
     expect(res.outcome).toBe('dispatched');
     expect(storedRows('GUID-1')).toBe(1);
     expect(mocks.broadcast).toHaveBeenCalledTimes(1);
-    expect(mocks.handleMessage).toHaveBeenCalledTimes(1);
+    expect(res.outcome === 'dispatched' && res.wakes).toBe(true);
   });
   it('the same guid again: one row, no second bubble, no second wake, dispatched outcome', async () => {
     mocks.broadcast.mockClear();
-    mocks.handleMessage.mockClear();
     const res = await receive(205);
     expect(res.outcome).toBe('dispatched');
     expect(res.reply).toBeNull();
     expect(storedRows('GUID-1')).toBe(1);
     expect(mocks.broadcast).not.toHaveBeenCalled();
-    expect(mocks.handleMessage).not.toHaveBeenCalled();
+    expect(res.outcome === 'dispatched' && res.wakes).toBe(false);
   });
   it('the cursor still moves past the already-stored row', () => {
     expect(cursor()).toBe('205');

@@ -96,9 +96,12 @@ describe('a looping sender', () => {
   });
 });
 
-/** One inbound text through the full wake path: stored, dispatched to the runtime, answered. */
-const wake = (sender: string, text: string, guid: string): Promise<unknown> =>
-  processInboundIMessage({ sender, cleanedText: text, advanceRowId: null, wakeAgent: true, externalMessageId: guid });
+let woke = 0;
+/** One inbound text as the poll reads it: stored, and counted when the outcome says it wakes the agent. */
+const wake = async (sender: string, text: string, guid: string): Promise<void> => {
+  const res = await processInboundIMessage({ sender, cleanedText: text, advanceRowId: null, wakeAgent: true, externalMessageId: guid });
+  if (res.outcome === 'dispatched' && res.wakes) woke++;
+};
 
 const storedRow = (guid: string): { content: string; authorized: number } =>
   getDb().prepare('SELECT content, authorized FROM messages WHERE external_message_id = ?').get(guid) as
@@ -117,12 +120,12 @@ const ownerWritesOnDashboard = (words: string): void => {
 
 describe('the hold in the inbound wake path', () => {
   it('wakes three identical texts, then holds the fourth and tells the owner once', async () => {
-    handleMessageMock.mockClear();
+    woke = 0;
     const text = 'The side gate latch sticks again in the rain';
     for (let i = 1; i <= 3; i++) await wake(FRIEND, text, `GUID-path-1-${i}`);
-    expect(handleMessageMock).toHaveBeenCalledTimes(3);
+    expect(woke).toBe(3);
     await wake(FRIEND, text, 'GUID-path-1-4');
-    expect(handleMessageMock).toHaveBeenCalledTimes(3);
+    expect(woke).toBe(3);
     const row = storedRow('GUID-path-1-4');
     expect(row.authorized).toBe(0);
     expect(row.content.startsWith('[Held:')).toBe(true);
@@ -131,10 +134,10 @@ describe('the hold in the inbound wake path', () => {
   });
 
   it('holds none of eight texts that differ', async () => {
-    handleMessageMock.mockClear();
+    woke = 0;
     const errands = ['milk', 'flour', 'salt', 'cooking oil', 'dish soap', 'tape', 'printer ink', 'rope'];
     for (let i = 0; i < 8; i++) await wake(FRIEND, `Remember to pick up ${errands[i]}`, `GUID-path-2-${i}`);
-    expect(handleMessageMock).toHaveBeenCalledTimes(8);
+    expect(woke).toBe(8);
     const held = getDb().prepare(
       `SELECT COUNT(*) AS n FROM messages WHERE external_message_id LIKE 'GUID-path-2-%'
        AND (content LIKE '[Held:%' OR authorized = 0)`,
@@ -144,36 +147,36 @@ describe('the hold in the inbound wake path', () => {
   });
 
   it('the owner writing on the dashboard lets the next text through, and the card goes', async () => {
-    handleMessageMock.mockClear();
+    woke = 0;
     const text = 'The porch light keeps flickering after dark';
     for (let i = 1; i <= 4; i++) await wake(FRIEND, text, `GUID-path-3-${i}`);
-    expect(handleMessageMock).toHaveBeenCalledTimes(3);
+    expect(woke).toBe(3);
     expect(toldCards()).toBe(1);
     ownerWritesOnDashboard('Answer them yourself tonight');
     await wake(FRIEND, text, 'GUID-path-3-5');
-    expect(handleMessageMock).toHaveBeenCalledTimes(4);
+    expect(woke).toBe(4);
     expect(toldCards()).toBe(0);
     expect(storedRow('GUID-path-3-5').content.startsWith('[Held:')).toBe(false);
   });
 
   it('dismissing the card lets the same text through', async () => {
-    handleMessageMock.mockClear();
+    woke = 0;
     const text = 'The garage door refuses to close after midnight';
     for (let i = 1; i <= 4; i++) await wake(FRIEND, text, `GUID-path-4-${i}`);
-    expect(handleMessageMock).toHaveBeenCalledTimes(3);
+    expect(woke).toBe(3);
     dismissOwnerNotice(CARD);
     await wake(FRIEND, text, 'GUID-path-4-5');
-    expect(handleMessageMock).toHaveBeenCalledTimes(4);
+    expect(woke).toBe(4);
     expect(storedRow('GUID-path-4-5').authorized).toBe(1);
     expect(ownerToldOf(CARD)).toBe(false);
   });
 
   it('never holds the owner sending the same text four times', async () => {
-    handleMessageMock.mockClear();
+    woke = 0;
     const cardsBefore = toldCards();
     const text = 'Order more coffee pods this week';
     for (let i = 1; i <= 4; i++) await wake(OWNER, text, `GUID-path-5-${i}`);
-    expect(handleMessageMock).toHaveBeenCalledTimes(4);
+    expect(woke).toBe(4);
     const authorized = getDb().prepare(
       `SELECT COUNT(*) AS n FROM messages WHERE external_message_id LIKE 'GUID-path-5-%' AND authorized = 1`,
     ).get() as { n: number };
