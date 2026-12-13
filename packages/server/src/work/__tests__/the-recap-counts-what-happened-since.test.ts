@@ -13,12 +13,9 @@ import { runMigrations } from '../../db/migrations.js';
 import { recapSince } from '../recap.js';
 import { tellOwner } from '../../healer/owner-notices.js';
 import { servicesRouter } from '../../gateway/routes/services.js';
+import { T0, at, sqlTime } from '../../inspect/__tests__/seed.js';
 
 const WORKER = 'agent-worker';
-const T0 = Date.UTC(2026, 9, 19, 9, 0, 0);
-const at = (min: number): number => T0 + min * 60_000;
-/** SQLite's zoneless UTC datetime text, the form `datetime('now')` writes. */
-const sqlTime = (ms: number): string => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
 
 let db: Database.Database;
 
@@ -71,9 +68,13 @@ describe('recapSince, the quiet recap of what happened since', () => {
     expect(recapSince(at(0))).toBeNull();
   });
 
-  it('counts the action cards waiting for the owner', () => {
+  it('stays silent for a standing card alone and names it beside work', () => {
     tellOwner(`stuck:${WORKER}`, 'an agent is stuck');
-    expect(recapSince(at(0))).toContain('1 card is waiting for you.');
+    expect(recapSince(at(0))).toBeNull();
+    turn({ turnNumber: 1, startedAt: at(1) });
+    const recap = recapSince(at(0));
+    expect(recap).toContain('1 piece of work ran without you (Vitals, While you were away)');
+    expect(recap).toContain('1 card is waiting for you.');
   });
 
   it('says nothing when nothing happened', () => {
@@ -98,7 +99,8 @@ describe('the recap route answers with the words or a plain refusal', () => {
   });
 
   it('refuses a since that is not a positive time in milliseconds', async () => {
-    for (const query of ['?since=abc', '?since=-5', '']) {
+    tellOwner(`stuck:${WORKER}`, 'an agent is stuck');
+    for (const query of ['?since=abc', '?since=-5', '', '?since=1700000000', '?since=1e20']) {
       const res = await servicesRouter.request(`/recap${query}`);
       expect(res.status).toBe(400);
       expect(await res.json()).toEqual({ ok: false, error: 'since must be a time in milliseconds' });

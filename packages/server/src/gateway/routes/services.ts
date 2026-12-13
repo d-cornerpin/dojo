@@ -15,6 +15,7 @@ import { getTunnelStatus, enableTunnel, disableTunnel, isCloudflaredInstalled, i
 import { restartDojo } from './system.js';
 import { unattendedWork } from '../../inspect/unattended.js';
 import { recapSince } from '../../work/recap.js';
+import { renderInstant } from '../../memory/message-stamp.js';
 import type { LogEntry } from '@dojo/shared';
 
 // In-memory provider health tracking, updated by model.ts after successful calls
@@ -380,11 +381,12 @@ servicesRouter.get('/unattended', (c) => {
   }
 });
 
-// GET /recap: the quiet words for what ran without the owner since T. The words live in
-// work/recap.js, the one home for "what happened since".
+// GET /recap: the quiet words for what ran without the owner since T.
 servicesRouter.get('/recap', (c) => {
   const since = Number(c.req.query('since'));
-  if (!Number.isFinite(since) || since <= 0) {
+  // Refuse what the words cannot carry: not finite or not positive, an invalid date (renderInstant throws on
+  // those), or below renderInstant's own floor. The invalid-date check must precede renderInstant.
+  if (!Number.isFinite(since) || since <= 0 || Number.isNaN(new Date(since).getTime()) || renderInstant(since) === null) {
     return c.json({ ok: false, error: 'since must be a time in milliseconds' }, 400);
   }
   return c.json({ ok: true, data: { words: recapSince(since) } });
