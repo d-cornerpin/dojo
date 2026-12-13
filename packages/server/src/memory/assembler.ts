@@ -768,7 +768,7 @@ async function assembleMessageContext(
   // still drops them first under pressure.
 
   let tailCache: { freshTail: Message[]; awarenessEvents: Message[] } | null = null;
-  // The front of the view: the seq of the oldest row the tail shows. The recall lane skips what the view shows.
+  // The front of the view: the seq of the oldest row the tail shows; recall and history search skip the rows from it on.
   let viewFromSeq: number | undefined;
   let horizonSkippedRows = 0;
   let horizonSkippedThroughSeq = 0;
@@ -811,7 +811,6 @@ async function assembleMessageContext(
       const freshTailRaw = withSubjectKinds(agentId, horizon.keepFromSeq > 0
         ? freshTailRows.filter((m) => (m.rowid ?? 0) >= horizon.keepFromSeq)
         : freshTailRows);
-      // The oldest kept row is the front of the view: getRecentMessages returns rows oldest first.
       viewFromSeq = freshTailRaw[0]?.rowid;
       // One tail for every turn kind: every conversation's rows are in view, each labelled with the one it belongs to.
       // EVENTS lane: engine notices and unauthorized human inbound, gisted at 400. This turn's own trigger row stays whole.
@@ -1023,7 +1022,6 @@ async function assembleMessageContext(
   let openCommitmentsLane: string | null = null;
   let recalledVaultIds: string[] = [];
   try {
-    // Make sure the front of the view is set: the tail reader records the seq of its oldest row.
     laneCtx.tail();
     const live = liveTurnContext(agentId);
     if (live) live.viewFromSeq = viewFromSeq;
@@ -1031,7 +1029,7 @@ async function assembleMessageContext(
     const blocks = await buildRecallLaneMessage(
       agentId,
       true,
-      liveTurnContext(agentId)?.conversationId ?? null,
+      live?.conversationId ?? null,
       viewFromSeq,
     );
     recallLane = blocks.recall;

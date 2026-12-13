@@ -73,7 +73,6 @@ export interface TurnContext {
   // The newest message row at pick-up: the turn's view and its answer cover rows at or below it, never later ones.
   pickupSeq: number | null;
   freshTailDropWarned: boolean;
-
   // The seq of the oldest row this turn's latest assembly read into the view; undefined until an assembly sets it.
   viewFromSeq: number | undefined;
 

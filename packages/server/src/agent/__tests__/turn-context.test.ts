@@ -21,6 +21,7 @@ import {
 const THE_TURN_OWNS = [
   'agentId',
   'kind', 'convKey', 'conversationId', 'modelRequestId',
+  'dialledModelId',   // the model this turn's own call really dialled; the reply's writer is named from it
   'address',   // who this turn talks to and where the reply lands
   'turnNumber', 'root', 'servedWork', 'triggerMessageId',
   'pickupSeq',   // the sequence high-water at pickup, read by the delegate-reply link
@@ -40,6 +41,7 @@ const THE_DRIVER_CARRIES = [
   'deferredUserReplyWithTools',
   'deferredNoteId',
   'freshTailDropWarned',
+  'viewFromSeq',   // the seq of the oldest row the view shows; recall and history search read it
   'startAckSteerRequested',
   'startAckSteersInjected',
   'startAckSteerInjectedAtLoop',

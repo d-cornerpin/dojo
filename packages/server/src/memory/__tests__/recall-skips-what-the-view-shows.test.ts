@@ -165,6 +165,8 @@ describe('the assembly sets the front of the view, and the recall lane skips it'
     try {
       await assembleContext(AGENT, MODEL);
       expect(idsInView(AGENT).has(rows[0].id)).toBe(false);
+      expect(turnContext(AGENT)?.viewFromSeq).toBeGreaterThan(rows[0].seq);
+      expect(idsInView(AGENT).has(`${AGENT}-question`)).toBe(true);
     } finally {
       endTurnContext(AGENT);
     }
