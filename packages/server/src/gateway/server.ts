@@ -1,5 +1,4 @@
 import { Hono } from 'hono';
-import { cors } from 'hono/cors';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { createNodeWebSocket } from '@hono/node-ws';
 import { ZodError } from 'zod';
@@ -66,14 +65,6 @@ export type AppEnv = {
 export function createServer() {
   const app = new Hono<AppEnv>();
   const { wss, injectWebSocket, upgradeWebSocket } = createNodeWebSocket({ app });
-
-  // CORS for development
-  app.use('*', cors({
-    origin: ['http://localhost:5173', 'http://localhost:3000', 'http://localhost:3001'],
-    credentials: true,
-    allowHeaders: ['Content-Type', 'Authorization'],
-    allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  }));
 
   // Public file shares, served unauthenticated so anyone with the slug
   // URL can view (this is the whole point of share_publicly). The slug

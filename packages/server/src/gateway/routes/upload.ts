@@ -293,7 +293,7 @@ uploadRouter.get('/file/:agentId/:filename', async (c) => {
   return new Response(content, {
     headers: {
       'Content-Type': mimeMap[ext] ?? 'application/octet-stream',
-      'Cache-Control': 'public, max-age=86400',
+      'Cache-Control': 'private, max-age=86400',
     },
   });
 });
