@@ -64,7 +64,7 @@ beforeEach(() => {
   surface.tools = [];
 });
 
-import { generateToolsGuidance_v2, renderVisibility } from '../assembler.js';
+import { generateToolsGuidance_v2, renderDojoRules, renderVisibility } from '../assembler.js';
 
 // How each note starts, in the order the section lists them.
 const NOTE_STARTS = [
@@ -106,6 +106,36 @@ describe('a helper reads only about tools it holds', () => {
     const guidance = generateToolsGuidance_v2('bot');
     expect(guidance).toContain('You cannot create new agents.');
     expect(guidance).not.toContain('`spawn_agent`');
+  });
+
+  it('a helper that cannot create agents is told about list_agents only when it holds list_agents', () => {
+    hold('send_to_agent');
+    const few = generateToolsGuidance_v2('bot');
+    expect(few.slice(few.indexOf('## Sub-Agents'))).toContain('`send_to_agent`');
+    expect(few).not.toContain('list_agents');
+    hold('send_to_agent', 'list_agents');
+    expect(generateToolsGuidance_v2('bot')).toContain('`list_agents` shows who they are');
+  });
+
+  it('the Tracker, Vault and Techniques lines name only the tools the agent holds', () => {
+    hold('work_update', 'vault_get', 'use_technique');
+    const few = generateToolsGuidance_v2('bot');
+    for (const heading of ['## Tracker', '## Vault (Long-Term Memory)', '## Techniques']) expect(few).toContain(heading);
+    for (const name of ['`work_open', '`vault_search`', '`list_techniques`']) expect(few, name).not.toContain(name);
+    hold('work_open', 'vault_search', 'list_techniques', 'use_technique');
+    const all = generateToolsGuidance_v2('bot');
+    for (const name of ['`work_open(kind="task")`', '`vault_search`', '`list_techniques` and `use_technique`']) expect(all, name).toContain(name);
+  });
+
+  it('the Credentials section names credential_get only to an agent that holds it', () => {
+    hold('credential_add', 'credential_list');
+    const keeper = renderDojoRules('bot');
+    expect(keeper).toContain('`credential_add`');
+    expect(keeper).not.toContain('credential_get');
+    hold('credential_add', 'credential_get');
+    expect(renderDojoRules('bot')).toContain('`credential_get` reads one back');
+    hold('web_search');
+    expect(renderDojoRules('bot')).not.toContain('## Credentials');
   });
 
   it('the visibility law names no delivery tool', () => {

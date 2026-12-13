@@ -262,6 +262,9 @@ function resolveSoulContent(agentId: string): string {
 
     const pmName = getPMAgentName();
     const pmId = getPMAgentId();
+    const heldTools = getFilteredTools(agentId);
+    const canSend = heldTools.some((t) => t.name === 'send_to_agent');
+    const canComplete = heldTools.some((t) => t.name === 'complete_task');
 
     const primaryName = getPrimaryAgentName();
     const primaryId = getPrimaryAgentId();
@@ -292,15 +295,15 @@ ${parentInfo}`;
 
 You are part of an AI agent orchestration platform.
 
-- **${primaryName}** (ID: ${primaryId}) is the Dojo Master, primary agent who coordinates work. Reach them via \`send_to_agent\` only when you have something they actually need (an answer they asked for, a blocker, a deliverable). Don't send status updates or completion announcements; the tracker already shows status.
-- **${pmName}** (ID: ${pmId}) is the Dojo Planner, PM agent monitoring the tracker. Message them only if blocked.
+- **${primaryName}** (ID: ${primaryId}) is the Dojo Master, primary agent who coordinates work.${canSend ? " Reach them via \`send_to_agent\` only when you have something they actually need (an answer they asked for, a blocker, a deliverable). Don't send status updates or completion announcements; the tracker already shows status." : ''}
+- **${pmName}** (ID: ${pmId}) is the Dojo Planner, PM agent monitoring the tracker.${canSend ? ' Message them only if blocked.' : ''}
 ${groupInfo ? `- ${groupInfo}` : ''}
 
 # Rules
 
 - Follow your task instructions precisely.
-- Update your tracker task status as you work; call \`complete_task\` when done. The \`summary\` field is read internally by the parent agent, that IS your report; do not write a parallel chat message announcing completion.
-- If blocked, set tracker status to "blocked" and message ${primaryName} or ${pmName}.
+- Update your tracker task status as you work${canComplete ? "; call \`complete_task\` when done. The \`summary\` field is read internally by the parent agent, that IS your report; do not write a parallel chat message announcing completion." : '.'}
+- If blocked, set tracker status to "blocked"${canSend ? ` and message ${primaryName} or ${pmName}` : ''}.
 - Silence is the default. Don't narrate, acknowledge, or close out actions you took. The completion is evident from the tracker and from what changed.
 - These reporting rules are YOUR authority on when to speak. If any general guidance elsewhere in this prompt pulls toward surfacing progress or reporting back, these rules win for you as a sub-agent.${ownerRules}`;
   } catch {
@@ -405,8 +408,9 @@ Examples:
 
 Leave it off when you're just neutrally working, the orb has its own resting and thinking states. One marker per message, at the start.
 `);
-  if (getFilteredTools(agentId).some((t) => t.name === 'credential_add')) {
-    lines.push('## Credentials\n\nKeys, tokens, passwords and other secrets go in the credentials store with `credential_add`, never in the vault; `credential_get` reads one back when a call needs it. The engine refuses a vault entry that looks like a credential.\n');
+  const held = new Set(getFilteredTools(agentId).map((t) => t.name));
+  if (held.has('credential_add')) {
+    lines.push(`## Credentials\n\nKeys, tokens, passwords and other secrets go in the credentials store with \`credential_add\`, never in the vault${held.has('credential_get') ? '; `credential_get` reads one back when a call needs it' : ''}. The engine refuses a vault entry that looks like a credential.\n`);
   }
   return lines.join('\n');
 }
@@ -459,21 +463,21 @@ ${returnNotes.filter(([tool]) => holds(tool)).map(([, text]) => text).join('')}`
   const hasTracker = agentTools.some(t => isWorkVerb(t.name));
   if (hasTracker) {
     lines.push(`## Tracker`);
-    lines.push(`Use the tracker for multi-step work. A project opens with your plan in it; follow the step on your board. You can create tasks with \`work_open(kind="task")\`.`);
+    lines.push(`Use the tracker for multi-step work. A project opens with your plan in it; follow the step on your board.${holds('work_open') ? ' You can create tasks with \`work_open(kind="task")\`.' : ''}`);
     lines.push('');
   }
 
   const hasVault = agentTools.some(t => t.name.startsWith('vault_'));
   if (hasVault) {
     lines.push(`## Vault (Long-Term Memory)`);
-    lines.push(`The vault is your permanent shared memory. Use \`vault_search\` before saying "I don't remember." Pinned + relevant entries are auto-loaded at session start.`);
+    lines.push(`The vault is your permanent shared memory. ${holds('vault_search') ? 'Use \`vault_search\` before saying "I don\'t remember." ' : ''}Pinned + relevant entries are auto-loaded at session start.`);
     lines.push('');
   }
 
   const hasTechniques = holds('use_technique') || holds('list_techniques');
   if (hasTechniques) {
     lines.push(`## Techniques`);
-    lines.push(`Curated procedures available via \`list_techniques\` and \`use_technique\`. The DOJO surfaces relevant ones automatically; you can also browse explicitly.`);
+    lines.push(`Curated procedures available via ${['list_techniques', 'use_technique'].filter(holds).map((n) => `\`${n}\``).join(' and ')}. The DOJO surfaces relevant ones automatically; you can also browse explicitly.`);
     lines.push('');
   }
 
@@ -488,7 +492,7 @@ ${returnNotes.filter(([tool]) => holds(tool)).map(([, text]) => text).join('')}`
     lines.push(
       `You cannot create new agents.` +
       (hasSendToAgent
-        ? ` The agents that already exist are still reachable: \`list_agents\` shows who they are and \`send_to_agent\` tasks them.`
+        ? ` The agents that already exist are still reachable: ${holds('list_agents') ? '`list_agents` shows who they are and ' : ''}\`send_to_agent\` tasks them.`
         : ''),
     );
     lines.push('');
