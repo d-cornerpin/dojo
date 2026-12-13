@@ -268,6 +268,20 @@ export function groupTail(messages: Message[]): Array<{ messages: Message[]; tok
   return groups;
 }
 
+/** Where to split rows in two: the `groupTail` edge nearest the middle, or the plain middle when the rows
+ *  are one group. Both halves are non-empty for two or more rows. */
+export function splitIndexAtGroupEdge(messages: Message[]): number {
+  const middle = Math.ceil(messages.length / 2);
+  const groups = groupTail(messages);
+  let best = middle;
+  let edge = 0;
+  for (const [k, group] of groups.slice(0, -1).entries()) {
+    edge += group.messages.length;
+    if (k === 0 || Math.abs(edge - middle) < Math.abs(best - middle)) best = edge;
+  }
+  return best;
+}
+
 // Which rows are about to leave the live view (the condense trigger's one question): 'full' (the gauge found
 // the trim cutting within one block of growth) or 'out-of-view' (rows already taken out of view, owed their
 // fold). Compaction folds every unsummarised row with `seq <= throughSeq`, stranded ones too.

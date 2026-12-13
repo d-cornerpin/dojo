@@ -230,7 +230,9 @@ let callNo = 0;
 /** `reads` file reads (a still window of 75 steps parks a turn that makes them all), then a closing line. */
 function script(opts: { reads: number; first?: Step }): void {
   let i = 0;
-  callModelSpy.mockImplementation(async () => {
+  callModelSpy.mockImplementation(async (params: { purpose?: string }) => {
+    // Summary-writer calls are answered apart; they are not the turn's steps.
+    if (params?.purpose === 'memory_summarize') return { content: '', toolCalls: [], inputTokens: 100, outputTokens: 5, stopReason: 'end_turn' };
     i++;
     callNo++;
     const step: Step = i === 1 && opts.first ? opts.first
@@ -254,7 +256,8 @@ const occurrences = (hay: string, needle: string): number => hay.split(needle).l
 const zeroMessagesLogged = (): boolean => loggerErrorSpy.mock.calls.some((c) => String(c[0]).startsWith(ZERO_MESSAGES));
 /** What the model was shown on the first call of the turn that just ran (calls from `from` on). */
 const firstView = (from: number): { text: string; messages: Array<{ role: string; content: unknown }> } => {
-  const params = callModelSpy.mock.calls[from]?.[0] as { messages?: Array<{ role: string; content: unknown }> } | undefined;
+  const params = callModelSpy.mock.calls.slice(from).map((c) => c[0] as { purpose?: string; messages?: Array<{ role: string; content: unknown }> })
+    .find((p) => p?.purpose !== 'memory_summarize');
   const messages = params?.messages ?? [];
   return { text: JSON.stringify(messages), messages };
 };

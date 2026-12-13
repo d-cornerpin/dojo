@@ -7,7 +7,7 @@ export { forcedCompactionOptions } from './compaction-brakes.js';   // the emerg
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
 import { getUnsummarisedRows } from './store.js';
-import { groupTail, rowsLeavingView, rowsStrandedBelowBoundary, type LeavingView } from './tail-horizon.js';
+import { groupTail, splitIndexAtGroupEdge, rowsLeavingView, rowsStrandedBelowBoundary, type LeavingView } from './tail-horizon.js';
 import { estimateTokens, getFreshTailCount, SystemPromptTooLargeError } from './budget.js';
 import type { PromptTurnContext } from '../prompt/assembler.js';
 import { insertMessageIfAbsent, retireReplayedReasoningBeforeTurn } from './message-store.js';
@@ -623,7 +623,7 @@ export async function runLeafCompaction(
   while (chunks.length > 0) {
     const chunk = chunks.shift()!;
     if (chunk.length === 0) continue;
-    if (waiting(agentId, modelId, spanKeyOf(chunk)) === 'cannot-hold') continue;   // this writer wrote nothing for these rows
+    if (waiting(agentId, modelId, spanKeyOf(chunk)) === 'cannot-hold') { if (opts?.left) opts.left.notTaken = true; continue; }   // this writer wrote nothing for these rows; the next one is asked
     if (summaryWriterUnavailable(agentId, modelId)) break;   // do not build what cannot be sent
     if (writerWasAnswering && writerPassedOver(modelId, agentId)) break;   // it failed on the chunk before
 
@@ -675,7 +675,7 @@ export async function runLeafCompaction(
       // drain retries it; a placeholder here would be a lie about a span the summariser never read.
       if (!summary.ok) {
         if (summary.tooBig) {   // not dialled, more than it can hold: halved; a single row is left for a writer that can
-          if (chunk.length > 1 && !summary.noRoom) chunks.unshift(chunk.slice(0, Math.ceil(chunk.length / 2)), chunk.slice(Math.ceil(chunk.length / 2)));
+          if (chunk.length > 1 && !summary.noRoom) { const at = splitIndexAtGroupEdge(chunk); chunks.unshift(chunk.slice(0, at), chunk.slice(at)); }
           else if (opts?.left) opts.left.notTaken = true;
           if (summary.noRoom) break;   // this writer cannot run now; nothing is halved, the rest waits
           continue;
@@ -765,18 +765,16 @@ function chunkByTokens(messages: Message[], targetTokens: number): Message[][] {
   let currentChunk: Message[] = [];
   let currentTokens = 0;
 
-  for (const msg of messages) {
-    const msgTokens = msg.tokenCount ?? estimateTokens(msg.content);
-
-    // A tool answer stays with the chunk holding its call, whatever that makes the chunk.
-    if (currentTokens + msgTokens > targetTokens && currentChunk.length > 0 && msg.role !== 'tool') {
+  // A cut falls only between groups: a call, the rows stored while it ran and its answer stay in one chunk.
+  for (const group of groupTail(messages)) {
+    if (currentTokens + group.tokens > targetTokens && currentChunk.length > 0) {
       chunks.push(currentChunk);
       currentChunk = [];
       currentTokens = 0;
     }
 
-    currentChunk.push(msg);
-    currentTokens += msgTokens;
+    currentChunk.push(...group.messages);
+    currentTokens += group.tokens;
   }
 
   if (currentChunk.length > 0) {

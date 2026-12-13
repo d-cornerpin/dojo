@@ -100,7 +100,8 @@ import { getContextWindow } from '../../model.js';
 import { activeRuns, backgroundDrains } from '../../shared-state.js';
 import { releaseBackgroundSlot, replacePlaceholdersInBackground } from '../../../memory/out-of-view.js';
 import { __resetCompactionFailuresForTests, compactionFailureReason } from '../../../memory/compaction-defect.js';
-import { clearOn, markWaiting, clearOn } from '../../../memory/writer.js';
+import { clearOn, markWaiting } from '../../../memory/writer.js';
+import { KEPT_WHOLE_KIND } from '../../../memory/kept-row-view.js';
 import { scheduleLegacyRebuildAtBoot, BOOT_SETTLE_MS } from '../../../memory/legacy-rebuild-boot.js';
 import { __resetSummaryWriterHealthForTests } from '../../../memory/writer.js';
 import * as coldImport1 from '../../../router/rate-limits.js';
@@ -337,15 +338,18 @@ describe('field fix Y: a grown auto-routed agent whose window shrinks catches up
     expect(showing()).toBe(false);
   });
 
-  it('round 3 (F2, review R4): one span every writer answers empty — the same: the failure notice, not the promise', async () => {
+  it('round 3 (F2, review R4): one span every writer answers empty is kept whole, the rest fold, no failure notice', async () => {
     seed('auto');
     await oneTurn('auto');
     askAgain();
     await oneTurn('auto');
     calls.refuse = '[reply 3]';
     for (let i = 0; i < 3; i++) { replacePlaceholdersInBackground(AGENT); await folderDone(); }
-    expect(placeholders(), 'the refused span waits as a note').toBeGreaterThan(0);
-    expect(compactionFailureReason(AGENT)).not.toBeNull();
+    const keptWhole = (db().prepare('SELECT COUNT(*) AS n FROM summaries WHERE agent_id = ? AND kind = ?').get(AGENT, KEPT_WHOLE_KIND) as { n: number }).n;
+    expect(placeholders()).toBe(0);
+    expect(keptWhole, 'the refused span is kept whole').toBe(1);
+    expect(realSummaries(), 'the other spans were summarised').toBeGreaterThan(keptWhole);
+    expect(compactionFailureReason(AGENT)).toBeNull();
     expect(showing()).toBe(false);
     expect(progress('end'), 'the catch-up glyph was withdrawn').toHaveLength(1);
   });

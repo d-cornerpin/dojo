@@ -25,7 +25,7 @@ vi.mock('../../vault/archive.js', () => ({
 }));
 vi.mock('../../services/imessage-bridge.js', () => ({ sendAlert: vi.fn(), getIMBridgeStatus: vi.fn(), sendIMessage: vi.fn(), startIMBridge: vi.fn() }));
 vi.mock('../../agent/local-model-fit.js', async (orig) => ({ ...(await orig<object>()), freeWriterWindowTokens: async () => Number.MAX_SAFE_INTEGER }));
-const writer = vi.hoisted(() => ({ emptyFor: 'all' as 'all' | 'first' | 'first-from-own', inputs: [] as string[] }));
+const writer = vi.hoisted(() => ({ emptyFor: 'all' as 'all' | 'first' | 'first-from-own' | 'all-from-own', inputs: [] as string[] }));
 vi.mock('../../agent/model.js', () => ({
   callModel: async (p: { purpose?: string; modelId?: string; messages: Array<{ content: string }> }) => {
     const content = p.messages[0].content;
@@ -33,7 +33,8 @@ vi.mock('../../agent/model.js', () => ({
     // `first-from-own`: only the agent's own model answers the first span empty; the next writer answers it normally.
     const empty = writer.emptyFor === 'all'
       || (writer.emptyFor === 'first' && content.includes('SPAN-A'))
-      || (writer.emptyFor === 'first-from-own' && p.modelId === MODEL && content.includes('SPAN-A'));
+      || (writer.emptyFor === 'first-from-own' && p.modelId === MODEL && content.includes('SPAN-A'))
+      || (writer.emptyFor === 'all-from-own' && p.modelId === MODEL);
     return empty
       ? { content: '', toolCalls: [], usage: {} }
       : { content: 'Short summary.', toolCalls: [], usage: {} };
@@ -46,7 +47,7 @@ import { runMigrations } from '../../db/migrations.js';
 import { checkAndCompact } from '../compaction.js';
 import { generateSummary } from '../summarize.js';
 import { insertMessage } from '../message-store.js';
-import { __resetSummaryWriterHealthForTests, waiting } from '../writer.js';
+import { __resetSummaryWriterHealthForTests, waiting, markWaiting, clearOn } from '../writer.js';
 import { __resetBrakesForTests } from '../compaction-brakes.js';
 import { __resetCompactionFailuresForTests } from '../compaction-defect.js';
 import { __resetBreakersForTests } from '../../providers/billing-breaker.js';
@@ -137,6 +138,20 @@ describe('one span the writer answers empty does not hold back the later spans',
     await checkAndCompact(AGENT, MODEL, WINDOW, { force: true });
     expect(coveredRows('SPAN-A'), 'the span the own writer answered empty has a summary').toBeGreaterThan(0);
     expect(waiting('*', MODEL), 'an empty answer is about the span, not the writer').toBeNull();
+  });
+
+  it('a span the own writer marked is offered to the next writer on a later pass', async () => {
+    db().prepare("INSERT INTO providers (id, name, type, auth_type, base_url) VALUES ('p-cheap', 'Cheap', 'ollama', 'none', 'http://127.0.0.1:11435')").run();
+    db().prepare(`INSERT INTO models (id, provider_id, api_model_id, name, context_window, max_output_tokens, capabilities, is_enabled, input_cost_per_m, output_cost_per_m)
+      VALUES (?, 'p-cheap', ?, 'Cheap', 32000, 4096, '["text","tools"]', 1, 0.1, 0.4)`).run(CHEAP, STANDARD_WRITER_MODEL.tag);
+    writer.emptyFor = 'all-from-own';
+    markWaiting(AGENT, CHEAP, '', 'not-answering');
+    await checkAndCompact(AGENT, MODEL, WINDOW, { force: true });
+    expect(coveredRows('SPAN-A'), 'no writer was eligible for the span').toBe(0);
+    clearOn({ kind: 'boot' });
+    __resetBrakesForTests();
+    await checkAndCompact(AGENT, MODEL, WINDOW, { force: true });
+    expect(coveredRows('SPAN-A'), 'the next writer took the span the own writer had marked').toBeGreaterThan(0);
   });
 });
 

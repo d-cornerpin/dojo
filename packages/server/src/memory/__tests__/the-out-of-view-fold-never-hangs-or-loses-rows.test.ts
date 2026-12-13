@@ -106,7 +106,7 @@ vi.mock('../../agent/model.js', async () => {
 
 import * as compaction from '../compaction.js';
 import * as door_ from '../out-of-view.js';
-import { __resetSummaryWriterHealthForTests, clearOn } from '../writer.js';
+import { __resetSummaryWriterHealthForTests, clearOn, markWaiting, spanKeyOf } from '../writer.js';
 import { assembleContext } from '../assembler.js';
 import { insertMessage } from '../message-store.js';
 import { __resetBrakesForTests, notePassOutcome } from '../compaction-brakes.js';
@@ -117,7 +117,7 @@ import { STANDARD_WRITER_MODEL } from '../../services/local-standard.js';
 import { classifyProviderError } from '../../agent/provider-error.js';
 import { replaceUncondensedPlaceholders } from '../out-of-view.js';
 import * as coldImport1 from '../out-of-view.js';
-import { createLeafSummary } from '../dag.js';
+import { createLeafSummary, getSummarySourceMessages } from '../dag.js';
 import { getArchiveHighWaterMark } from '../../vault/archive.js';
 import { recordPermanentFailure } from '../../providers/billing-breaker.js';
 import * as coldImport2 from '../writer.js';
@@ -605,6 +605,27 @@ describe('t140 round 4 — a note is identified structurally, never by its headi
     expect(writers.calls, 'nothing to replace').toEqual([]);
     expect((db().prepare('SELECT COUNT(*) AS n FROM summary_messages WHERE summary_id = ?').get(real.id) as { n: number }).n).toBe(rows.length);
   }, 5_000);
+});
+
+describe('a span no writer will take is split between two row groups', () => {
+  it('the call and its answer end under the same real summary, though the middle by count falls between them', async () => {
+    const say = (role: 'user' | 'assistant' | 'tool', content: string) => insertMessage({ agentId: AGENT, role, lane: 'owner', content });
+    const rows = [
+      say('user', 'How much is the boiler quote?'),
+      say('assistant', JSON.stringify([{ type: 'tool_use', id: 'toolu_1', name: 'supplier_quote', input: { item: 'boiler' } }])),
+      say('tool', JSON.stringify([{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'The boiler quote is 900.' }])),
+      say('assistant', 'The quote came in at 900.'),
+    ];
+    const note = createLeafSummary(AGENT, 'placeholder', 10, rows.map((m) => m.id), rows[0].createdAt, rows[3].createdAt);
+    db().prepare("UPDATE summaries SET kind = 'uncondensed' WHERE id = ?").run(note.id);
+    for (const writer of [OWN, CHEAP]) markWaiting(AGENT, writer, spanKeyOf(getSummarySourceMessages(note.id)), 'cannot-hold');
+    await replaceUncondensedPlaceholders(AGENT);
+    const summaryOf = (id: string): string | undefined =>
+      (db().prepare('SELECT summary_id FROM summary_messages WHERE message_id = ?').get(id) as { summary_id: string } | undefined)?.summary_id;
+    expect(summaryOf(rows[1].id), 'the call is covered').toBeTruthy();
+    expect(summaryOf(rows[2].id)).toBe(summaryOf(rows[1].id));
+    expect(placeholders()).toEqual([]);
+  });
 });
 
 // One span the writers answer empty says nothing about the writers and nothing about the notes after it:

@@ -40,7 +40,7 @@ import { insertMessage } from '../message-store.js';
 import { runMigrations } from '../../db/migrations.js';
 import { chunkMessages, runLeafCompaction } from '../compaction.js';
 import { measureView } from '../assembler.js';
-import { freshTailHorizon, groupTail, tailTrimBlockGroups } from '../tail-horizon.js';
+import { freshTailHorizon, groupTail, splitIndexAtGroupEdge, tailTrimBlockGroups } from '../tail-horizon.js';
 import { contextWindowPolicy } from '../budget.js';
 import type { Message } from '@dojo/shared';
 
@@ -104,6 +104,27 @@ describe('a summary span keeps a call with its answer', () => {
       held('m3', 'tool', result('The boiler quote is 900.')),
     ], 100);
     expect(chunks.map((c) => c.map((m) => m.role))).toEqual([['user'], ['assistant', 'tool']]);
+  });
+
+  it("a chunk is never cut before a person's message stored while the tool ran", () => {
+    const chunks = chunkMessages([
+      held('p1', 'assistant', use('supplier_quote', { item: 'boiler' })),
+      held('p2', 'user', 'And the roof, while you are at it.'),
+      held('p3', 'tool', result('The boiler quote is 900.')),
+    ], 100);
+    expect(chunks.map((c) => c.map((m) => m.role))).toEqual([['assistant', 'user', 'tool']]);
+  });
+
+  it('a span too big for its writer is split between two row groups, never between a call and its answer', () => {
+    const rows = [
+      held('s1', 'user', 'How much is the boiler quote?'),
+      held('s2', 'assistant', use('supplier_quote', { item: 'boiler' })),
+      held('s3', 'tool', result('The boiler quote is 900.')),
+      held('s4', 'assistant', 'The quote came in at 900.'),
+    ];
+    const at = splitIndexAtGroupEdge(rows);
+    expect([rows.slice(0, at).map((m) => m.id), rows.slice(at).map((m) => m.id)]).toEqual([['s1'], ['s2', 's3', 's4']]);
+    expect(splitIndexAtGroupEdge(rows.slice(1, 3)), 'one group is split in the plain middle').toBe(1);
   });
 
   it('after a summary pass a call and its answer are under the same summary', async () => {

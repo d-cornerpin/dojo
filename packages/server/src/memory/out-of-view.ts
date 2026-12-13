@@ -11,6 +11,7 @@ import { backgroundDrains, registerAbortable, releaseAbortable } from '../agent/
 import { getUnsummarisedRows, unsummarisedCost } from './store.js';
 import { createLeafSummary, deleteSummary, getSummarySourceMessages, updateSummaryContent } from './dag.js';
 import { UNCONDENSED_KIND, placeholderText, supersedeUncondensedPlaceholders } from './uncondensed-head.js';
+import { splitIndexAtGroupEdge } from './tail-horizon.js';
 import {
   archiveBeforeCovering, buildLeafSummaryInput, chunkMessages, getLeafChunkTokens, leavingViewPass,
   NO_CONVERSATION_PLACEHOLDER,
@@ -261,7 +262,7 @@ async function replaceUnderLock(agentId: string, opts: { abortSignal?: AbortSign
 function whenNoWriterHoldsIt(agentId: string, own: string | undefined, id: string, source: Message[], queue: string[]): 'next' | 'kept' | 'stop' {
   const answeringRefused = eligibleSummaryWriters(own, agentId).length > 0 && eligibleSummaryWriters(own, agentId, source).length === 0;
   if (source.length > 1 && answeringRefused) {
-    const later = source.slice(Math.ceil(source.length / 2));
+    const later = source.slice(splitIndexAtGroupEdge(source));
     supersedeUncondensedPlaceholders(agentId, later.map((m) => m.id));
     queue.unshift(id, placeholderFor(agentId, later));
     return 'next';

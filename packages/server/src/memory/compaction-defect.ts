@@ -61,8 +61,8 @@ export function compactionFailingCardText(stage: string, agentId?: string): stri
 }
 
 /**
- * The defect line and the card decision. Logs once per failing pass (the repair audience's record, never gated
- * on the brake). Records the note and cards at most once per outage, never while the provider breaker already
+ * The defect line and the card decision. Logs once per failing pass (error for the first of an outage, debug
+ * after; never gated on the brake). Records the note and cards at most once per outage, never while the provider breaker already
  * cards the same outage. Returns the note when THIS call created it, so the caller can tell a new failure
  * from a continuing one. */
 export function reportCompactionDefect(
@@ -70,8 +70,8 @@ export function reportCompactionDefect(
   result: { leafCreated: number; tokensReclaimed: number },
 ): CompactionFailure | null {
   const breaker = writerBreaker(facts?.modelId);
-  // A pass waiting for a writer is one outage however many passes meet it: error once, then debug.
-  (facts?.waiting && failures.has(agentId) ? logger.debug : logger.error)('COMPACTION_DEFECT a pass ended over budget having reclaimed nothing', {
+  // One outage is one error line however many passes meet it; the passes after it log at debug.
+  (failures.has(agentId) ? logger.debug : logger.error)('COMPACTION_DEFECT a pass ended over budget having reclaimed nothing', {
     stage, detail: facts?.detail ?? null,
     assembledTokens: facts?.assembledTokens ?? null, budgetTokens: facts?.budgetTokens ?? null,
     tokensBefore: facts?.tokensBefore ?? null, tokensReclaimed: result.tokensReclaimed,

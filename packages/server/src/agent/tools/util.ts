@@ -19,7 +19,6 @@ import { liveMakerOf } from '../spawner.js';
 import { broadcast } from '../../gateway/ws.js';
 import { queueCanvasDoc } from '../pending-attachments.js';
 import { setCurrentCanvas, getCurrentCanvas } from '../canvas-state.js';
-import { pageProblems } from '../canvas-view.js';
 
 /** Shared toolbox logger: log through this, so every line carries the `tools` label. */
 export const toolsLogger = createLogger('tools');
@@ -227,6 +226,7 @@ export function queueCanvasDocAttachment(agentId: string, filePath: string, down
 export async function syncCanvasAfterWrite(agentId: string, filePath: string): Promise<{ opened: boolean; problems?: string[] }> {
   const ext = path.extname(filePath).toLowerCase();
   if (ext === '.html' || ext === '.htm') {
+    const { pageProblems } = await import('../canvas-view.js');
     const problems = await pageProblems(filePath);
     if (problems.length) return { opened: false, problems };
   }
