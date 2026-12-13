@@ -950,7 +950,6 @@ async function callOllamaModel(
     }
 
     // NDJSON: each line is a complete object; the final line carries `done: true` and the usage counts.
-    let fullContent = '';
     let fullThinking = '';
     let accumulatedToolCalls: ToolCall[] = [];
     let doneReason: string | null = null;
@@ -963,7 +962,7 @@ async function callOllamaModel(
     const splitter = thinkTagSplitter();
     const route = ({ text, thinking }: Split) => {
       fullThinking += thinking;
-      if (text) { fullContent += text; if (onChunk) onChunk(text); }
+      if (text && onChunk) onChunk(text);
     };
 
     const reader = response.body.getReader();
@@ -1073,7 +1072,6 @@ async function callOllamaModel(
     if (buffer.trim()) processLine(buffer);
     const tail = splitter.end();
     route(tail);
-    fullContent = tail.answer;
 
     // No post-loop truth check is mirrored here on purpose: an aborted `fetch` body errors the stream,
     // `reader.read()` rejects into the catch: no silent exit to guard; only `done: true` finishes.
@@ -1108,11 +1106,11 @@ async function callOllamaModel(
 
     recordProviderSuccess(modelInfo.providerId, { modelId, purpose });
 
-    if (toolsByText && accumulatedToolCalls.length === 0) {
-      const extracted = extractTextToolCalls(fullContent, filtered.map(t => t.name));
-      accumulatedToolCalls.push(...extracted.toolCalls);
-      fullContent = extracted.cleanText;
-    }
+    const extracted = toolsByText && accumulatedToolCalls.length === 0
+      ? extractTextToolCalls(tail.answer, filtered.map(t => t.name))
+      : null;
+    if (extracted) accumulatedToolCalls.push(...extracted.toolCalls);
+    const fullContent = extracted ? extracted.cleanText : tail.answer;
 
     logger.info('Ollama native call completed', {
       model: ollamaModelName,
@@ -1751,7 +1749,6 @@ async function callOpenAIModel(
       await client.chat.completions.create(requestParams, requestOptions).withResponse();
     accepted = true;   // the provider took the call: from here a cut call is a call it bills
 
-    let fullText = '';
     let fullReasoning = '';
     const toolCalls: ToolCall[] = [];
     const toolCallAccumulator = new Map<number, { id: string; name: string; args: string }>();
@@ -1764,7 +1761,7 @@ async function callOpenAIModel(
     const splitter = thinkTagSplitter();
     const route = ({ text, thinking }: Split) => {
       if (thinking) { fullReasoning += thinking; params.onReasoningChunk?.(thinking); }
-      if (text) { fullText += text; if (onChunk) onChunk(text); }
+      if (text && onChunk) onChunk(text);
     };
 
     for await (const chunk of stream) {
@@ -1822,7 +1819,7 @@ async function callOpenAIModel(
 
     const tail = splitter.end();
     route(tail);
-    fullText = tail.answer;
+    let fullText = tail.answer;
 
     // No finish_reason = the provider hung up mid-answer; only the user's own stop may ship a partial.
     if (providerFinishReason === null && !params.abortSignal?.aborted) {

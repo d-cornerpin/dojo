@@ -59,6 +59,9 @@ describe('inline reasoning is split from the answer', () => {
     expect(open.text).toBe('');
     expect(open.thinking).toBe('never closed at all');
     expect(open.answer).toBe('');
+    const tiny = run(['<think>', 'ok']);
+    expect(tiny).toMatchObject({ text: '', thinking: 'ok', answer: '' });
+    expect(run(['<think>'])).toMatchObject({ text: '', thinking: '', answer: '' });
     const short = run(['abc', 'def']);
     expect(short.text).toBe('abcdef');
     expect(short.answer).toBe('abcdef');
@@ -68,6 +71,14 @@ describe('inline reasoning is split from the answer', () => {
     const r = run(['I plan this out first.</think>', 'Result']);
     expect(r.answer).toBe('Result');
     expect(r.thinking).toBe('I plan this out first.');
+  });
+});
+
+describe('one reply never changes how the next is split', () => {
+  it('splits a closing-only reply the same after another reply ran', () => {
+    const alone = run(['Plan it.</think>', 'Result']);
+    run(['<think>a much longer plan than the next reply has</think>Hello']);
+    expect(run(['Plan it.</think>', 'Result'])).toEqual(alone);
   });
 });
 
