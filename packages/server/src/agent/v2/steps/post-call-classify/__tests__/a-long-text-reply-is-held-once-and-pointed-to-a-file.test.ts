@@ -23,7 +23,7 @@ const toChannel = (channel: 'imessage' | 'sms' | 'email' | 'dashboard'): { over:
     isHumanContinuation: true, chosenConvKey: `${channel}:owner`,
     counterparty: { kind: 'user', relation: 'owner', channel, senderId: 'owner-handle', senderIsAgent: false },
   },
-  turnCtx: { address: { kind: 'person', routed: channel !== 'dashboard', deliveryChannel: channel } },
+  turnCtx: { address: { kind: 'person', routed: channel !== 'dashboard', deliveryChannel: channel, senderId: 'owner-handle' } },
 });
 
 /** The long-text-reply steers fired by the end of an ending on `channel`: their contents. */
@@ -36,7 +36,7 @@ const longTextSteers = async (reply: string, channel: Parameters<typeof toChanne
 beforeEach(() => { kit.db = fakeDb; modelSays(null); });
 
 describe('a long text reply is held once and pointed to a file', () => {
-  it('a 2,000-character reply to a routed iMessage is held, and the steer names show_to_user', async () => {
+  it('a 2,000-character reply to a routed iMessage is held, and the steer sends the file in one imessage_send to the person', async () => {
     const { over, turnCtx } = toChannel('imessage');
     const out = await endTurn(LONG, [], undefined, turnCtx, over);
     expect(out.directive).toBe('continue');
@@ -45,8 +45,11 @@ describe('a long text reply is held once and pointed to a file', () => {
     expect(steers).toHaveLength(1);
     expect(steers[0]).toContain('2000 characters');
     expect(steers[0]).toContain('file_write');
-    expect(steers[0]).toContain('attach the file with show_to_user');
-    expect(steers[0]).toContain('Written again as it is, this reply is sent as it is.');
+    expect(steers[0]).toContain('imessage_send to owner-handle');
+    expect(steers[0]).toContain('attachments');
+    expect(steers[0]).not.toContain('show_to_user');
+    expect(steers[0]).toContain('It has not been sent: write the same reply again and it is sent as it is.');
+    expect(steers[0].split('[').length).toBe(steers[0].split(']').length);
   });
 
   it('the same reply on SMS is held, and the steer names share_file', async () => {
