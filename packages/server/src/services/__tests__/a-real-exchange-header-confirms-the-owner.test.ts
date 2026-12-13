@@ -22,9 +22,10 @@ beforeEach(() => {
 afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 
 const REAL = 'mx.microsoft.com 1; spf=pass smtp.mailfrom=home.test; dkim=pass header.d=home.test; dmarc=pass action=none header.from=home.test;compauth=pass reason=100';
+// The listing carries the headers; the Graph mock answers only the uniqueBody read.
 const arrives = (auth: string[]) => {
-  graph.mockResolvedValue({ ok: true, data: { internetMessageHeaders: [{ name: 'From', value: 'owner@home.test' }, ...auth.map((value) => ({ name: 'Authentication-Results', value })), { name: 'Message-ID', value: '<abc@home.test>' }], uniqueBody: { contentType: 'text', content: 'close it' } } });
-  return judgeOutlookOwnerEmail({ kind: 'agent', placement: 'to', fromAddress: 'owner@home.test', messageId: 'm1', accountId: 'agent' });
+  graph.mockResolvedValue({ ok: true, data: { uniqueBody: { contentType: 'text', content: 'close it' } } });
+  return judgeOutlookOwnerEmail({ kind: 'agent', placement: 'to', fromAddress: 'owner@home.test', messageId: 'm1', accountId: 'agent', headers: [{ name: 'From', value: 'owner@home.test' }, ...auth.map((value) => ({ name: 'Authentication-Results', value })), { name: 'Message-ID', value: '<abc@home.test>' }] });
 };
 
 describe('an Outlook email is confirmed as the owner by the real Exchange header (C3, 2026-10-31)', () => {
@@ -48,7 +49,12 @@ describe('an Outlook email is confirmed as the owner by the real Exchange header
     expect(await arrives([REAL.replace('dmarc=pass', 'dmarc=fail')])).toEqual({ state: 'unconfirmed', reason: 'check_failed' });
   });
 
+  it('a mail whose headers fail the verdict costs no Graph read', async () => {
+    expect(await arrives([REAL.replace('dmarc=pass', 'dmarc=fail')])).toEqual({ state: 'unconfirmed', reason: 'check_failed' });
+    expect(graph).not.toHaveBeenCalled();
+  });
+
   it('a stranger is still just "none"', async () => {
-    expect(await judgeOutlookOwnerEmail({ kind: 'agent', placement: 'to', fromAddress: 'stranger@y.test', messageId: 'm2', accountId: 'agent' })).toEqual({ state: 'none' });
+    expect(await judgeOutlookOwnerEmail({ kind: 'agent', placement: 'to', fromAddress: 'stranger@y.test', messageId: 'm2', accountId: 'agent', headers: null })).toEqual({ state: 'none' });
   });
 });

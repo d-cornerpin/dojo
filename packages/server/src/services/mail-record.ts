@@ -42,12 +42,13 @@ export async function recordMail(p: Pick<MailProvider<{ id: string }>, 'name' | 
   };
   const note = await ownerEmailCommandNote(ownerMail);
   let content = mailNoticeContent(notice) + note;
-  // A mail a machine sent, and a sender repeating the same mail with no word from the owner, get no automatic
-  // answer: the row is stored not-direct and carries its own words saying why. The fenced words do not depend on the
-  // notice's platform lines, so this first build is the right text to compare.
+  // A mail a machine sent, and a mail that would have woken the agent from one sender repeating the same words with
+  // no word from the owner in between, get no automatic answer: the row is stored not-direct and carries its own
+  // words saying why. The fenced words do not depend on the notice's platform lines, so this first build is right.
+  const wakes = senderWakes(p.name, view, mail.fromAddr);
   const why = mail.automatic
     ? 'It is marked as sent automatically (for example an out-of-office reply), so it gets no automatic answer. '
-    : loopHold(mail.fromAddr, mail.from, content) ?? '';
+    : wakes ? loopHold(mail.fromAddr, mail.fromAddr, content)?.concat(' ') ?? '' : '';
   if (why !== '') {
     isDirectToAgent = false;
     content = mailNoticeContent({ ...notice, directToAgent: false, notDirectWhy: why }) + note;
@@ -106,5 +107,5 @@ export async function recordMail(p: Pick<MailProvider<{ id: string }>, 'name' | 
     },
   });
   logger.info('New email recorded for the main agent', { accountId: view.id, messageId: mail.id });
-  return why === '' && senderWakes(p.name, view, mail.fromAddr) ? 'wakes' : 'waits';
+  return why === '' && wakes ? 'wakes' : 'waits';
 }

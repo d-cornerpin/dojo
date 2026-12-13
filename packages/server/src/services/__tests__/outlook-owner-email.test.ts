@@ -102,17 +102,16 @@ function readStored(id: string): { meta: Record<string, unknown>; content: strin
 
 const MS = 'BN1PR01CA0001.namprd01.prod.outlook.com';
 const PASS = (domain: string): string => `${MS}; spf=pass smtp.mailfrom=${domain}; dkim=pass header.d=${domain}; dmarc=pass action=none header.from=${domain}`;
-/** One poll row from `address`, and what the single detail read returns for it. */
+/** One poll row from `address`, carrying the listing headers, and what the single detail read returns for it. */
 function arrives(id: string, address: string, auth: string[] | null | 'unavailable', html = '<div>Yes, close it.</div>'): Array<Record<string, unknown>> {
-  if (auth !== 'unavailable') {
-    details.set(id, {
-      internetMessageHeaders: [{ name: 'Received', value: 'from x' }, { name: 'From', value: address }, { name: 'Message-ID', value: `<${id}@mail.home.test>` }, ...(auth ?? []).map((value) => ({ name: 'Authentication-Results', value }))],
-      uniqueBody: { contentType: 'html', content: html },
-    });
-  }
+  const headers = auth === 'unavailable' ? null : [
+    { name: 'Received', value: 'from x' }, { name: 'From', value: address }, { name: 'Message-ID', value: `<${id}@mail.home.test>` }, ...(auth ?? []).map((value) => ({ name: 'Authentication-Results', value })),
+  ];
+  if (headers) details.set(id, { uniqueBody: { contentType: 'html', content: html } });
   return [{
     id, from: { emailAddress: { name: 'The Owner', address } }, subject: 'Re: verdict', receivedDateTime: '2026-10-31T09:00:00Z', bodyPreview: 'Yes, close it. On Mon, Agent wrote: I will close the task now.',
     toRecipients: [{ emailAddress: { name: 'Agent', address: 'agent@example.com' } }], ccRecipients: [{ emailAddress: { address: 'third@z.test' } }],
+    ...(headers ? { internetMessageHeaders: headers } : {}),
   }];
 }
 
@@ -223,7 +222,7 @@ describe('P44 Outlook I1 — replay, blind copies, receive time', () => {
     await outlookPoll(arrives('r2', 'owner@home.test', [PASS('home.test')]));
     expect(readStored('r2').meta.relation).toBe('owner');
     const again = arrives('r2b', 'owner@home.test', [PASS('home.test')]);
-    (details.get('r2b') as { internetMessageHeaders: Array<{ name: string; value: string }> }).internetMessageHeaders.find((x) => x.name === 'Message-ID')!.value = '<r2@mail.home.test>';
+    (again[0] as { internetMessageHeaders: Array<{ name: string; value: string }> }).internetMessageHeaders.find((x) => x.name === 'Message-ID')!.value = '<r2@mail.home.test>';
     await outlookPoll(again);
     NOT_OWNER('r2b');
   });
@@ -238,14 +237,14 @@ describe('P44 Outlook I2 — the raw From header is checked, not only Graph\'s p
   it('Graph says the owner but the raw headers carry a second From: not the owner', async () => {
     ownerAccount('owner@home.test');
     const rows = arrives('t1', 'owner@home.test', [PASS('home.test')]);
-    (details.get('t1') as { internetMessageHeaders: Array<{ name: string; value: string }> }).internetMessageHeaders.push({ name: 'from', value: 'someone@else.test' });
+    (rows[0] as { internetMessageHeaders: Array<{ name: string; value: string }> }).internetMessageHeaders.push({ name: 'from', value: 'someone@else.test' });
     await outlookPoll(rows);
     NOT_OWNER('t1');
   });
   it('the raw From names a different address than Graph\'s parsed field: not the owner', async () => {
     ownerAccount('owner@home.test');
     const rows = arrives('t2', 'owner@home.test', [PASS('home.test')]);
-    (details.get('t2') as { internetMessageHeaders: Array<{ name: string; value: string }> }).internetMessageHeaders.find((x) => x.name === 'From')!.value = 'someone@else.test';
+    (rows[0] as { internetMessageHeaders: Array<{ name: string; value: string }> }).internetMessageHeaders.find((x) => x.name === 'From')!.value = 'someone@else.test';
     await outlookPoll(rows);
     NOT_OWNER('t2');
   });

@@ -53,7 +53,7 @@ const outlook = new MailWatcher<GraphMail>({
       addressing,
       automatic: isAutomaticMail(msg.internetMessageHeaders ?? []),
       receivedAt: Date.parse(date),
-      owner: () => judgeOutlookOwnerEmail({ kind: view.kind, placement: addressing.placement, fromAddress, messageId: msg.id, accountId: view.id }),
+      owner: () => judgeOutlookOwnerEmail({ kind: view.kind, placement: addressing.placement, fromAddress, messageId: msg.id, accountId: view.id, headers: msg.internetMessageHeaders ?? null }),
     };
   },
 });

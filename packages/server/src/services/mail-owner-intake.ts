@@ -90,20 +90,19 @@ export function judgeGmailOwnerEmail(a: { kind: 'agent' | 'user'; placement: Own
   });
 }
 
-/** Outlook: one extra Graph read, only for an owner From, fetches the headers, class and `uniqueBody`. */
-export function judgeOutlookOwnerEmail(a: { kind: 'agent' | 'user'; placement: OwnerEmailInput['placement']; fromAddress: string; messageId: string; accountId: string }): Promise<OwnerEmailOutcome> {
-  type Got = { headers: MailHeader[] | null; body: string | null; meeting: boolean };
+/** Outlook: the headers ride the listing; one extra Graph read, only for a confirmed owner mail, fetches the class and `uniqueBody`. */
+export function judgeOutlookOwnerEmail(a: { kind: 'agent' | 'user'; placement: OwnerEmailInput['placement']; fromAddress: string; messageId: string; accountId: string; headers: MailHeader[] | null }): Promise<OwnerEmailOutcome> {
+  type Got = { body: string | null; meeting: boolean };
   let read: Promise<Got> | null = null;
   const once = (): Promise<Got> => read ??= (async () => {
-    const r = await msGraphRead(`me/messages/${encodeURIComponent(a.messageId)}?$select=internetMessageHeaders,uniqueBody`, 'system', 'Outlook Watcher', 'outlook_owner_check', { messageId: a.messageId, account: a.accountId }, a.accountId);
-    if (!r.ok) return { headers: null, body: null, meeting: true };
-    const d = r.data as { '@odata.type'?: string; internetMessageHeaders?: MailHeader[]; uniqueBody?: { contentType?: string; content?: string } };
+    const r = await msGraphRead(`me/messages/${encodeURIComponent(a.messageId)}?$select=uniqueBody`, 'system', 'Outlook Watcher', 'outlook_owner_check', { messageId: a.messageId, account: a.accountId }, a.accountId);
+    if (!r.ok) return { body: null, meeting: true };
+    const d = r.data as { '@odata.type'?: string; uniqueBody?: { contentType?: string; content?: string } };
     const content = d.uniqueBody?.content;
-    const headers = Array.isArray(d.internetMessageHeaders) ? d.internetMessageHeaders : null;
-    const meeting = /eventmessage/i.test(d['@odata.type'] ?? '') || (headers ?? []).some((h) => ['content-class', 'content-type'].includes(h.name.toLowerCase()) && /calendar/i.test(h.value));
-    return { headers, meeting, body: typeof content !== 'string' ? null : d.uniqueBody?.contentType?.toLowerCase() === 'html' ? stripHtmlTags(content) : content };
+    const meeting = /eventmessage/i.test(d['@odata.type'] ?? '') || (a.headers ?? []).some((h) => ['content-class', 'content-type'].includes(h.name.toLowerCase()) && /calendar/i.test(h.value));
+    return { meeting, body: typeof content !== 'string' ? null : d.uniqueBody?.contentType?.toLowerCase() === 'html' ? stripHtmlTags(content) : content };
   })();
-  return judgeOwnerEmail({ provider: 'outlook', kind: a.kind, placement: a.placement, from: a.fromAddress, deliveryRef: `outlook:${a.accountId}:${a.messageId}`, headers: async () => (await once()).headers, newBody: async () => (await once()).body, isMeeting: async () => (await once()).meeting });
+  return judgeOwnerEmail({ provider: 'outlook', kind: a.kind, placement: a.placement, from: a.fromAddress, deliveryRef: `outlook:${a.accountId}:${a.messageId}`, headers: async () => a.headers, newBody: async () => (await once()).body, isMeeting: async () => (await once()).meeting });
 }
 
 /** Runs a confirmed owner email's command or approval through the text handler; returns the agent's note. */
