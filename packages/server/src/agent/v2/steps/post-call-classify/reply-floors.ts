@@ -17,6 +17,7 @@ import { tsToMs } from '../../../../work/tracker-view.js';
 import { SMS_PART_CHARS } from '../../../../twilio/client.js';
 import { callerFileEffects } from '../../../tools/gates.js';
 import { isBareNoReplySentinel } from '@dojo/shared';
+import { fileHandoverWords } from '../../turn-address.js';
 import { proceed, type StepOutcome } from '../step-outcome.js';
 import { holdAndSteer } from './closeout-floors.js';
 import type { PostCallClassifyContext, PostCallScratch } from './index.js';
@@ -267,8 +268,7 @@ export async function runReplyFloors(
       floor: 'long-text-reply', text: persistedContent,
       steer: `[Engine: not sent yet] This reply is ${persistedContent.length} characters, long for a text message. `
         + 'A long answer belongs in a file: write the full answer with file_write, then reply in a few lines and '
-        + (addr.deliveryChannel !== 'imessage' ? 'give its link from share_file. '
-          : `send them with the file in one imessage_send to ${addr.senderId ?? 'the person you are answering'}, the file's path in attachments. `)
+        + fileHandoverWords(addr)
         + 'It has not been sent: write the same reply again and it is sent as it is.',
     });
     if (held) {

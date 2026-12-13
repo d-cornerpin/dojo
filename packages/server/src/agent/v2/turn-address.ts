@@ -137,6 +137,15 @@ export function replyChannelWords(addr: TurnAddress | undefined): string {
   return deliveryLabel(addr?.deliveryChannel ?? 'dashboard');
 }
 
+/** How to hand the person the file itself on this address's channel; the dashboard shows a path as a file. */
+export function fileHandoverWords(addr: TurnAddress | undefined): string {
+  if (addr?.deliveryChannel === 'imessage') {
+    return `send them with the file in one imessage_send to ${addr.senderId ?? 'the person you are answering'}, the file's path in attachments. `;
+  }
+  if (addr?.deliveryChannel === 'sms') return 'give its link from share_file. ';
+  return 'send the path. ';
+}
+
 /** The addressee's name on a person turn, else "the user"; `cap` starts a sentence. */
 export function userWords(addr: TurnAddress | undefined, cap = false): string {
   if (addr?.kind === 'person') return addr.name;

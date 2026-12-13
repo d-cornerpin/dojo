@@ -11,6 +11,7 @@ vi.mock('../../../../../services/presence.js', () => ({ getPresence: () => 'away
 vi.mock('../../../../../db/connection.js', () => ({ getDb: () => kit.db }));
 
 import { endTurn, fakeDb, modelSays, steered } from './post-call-kit.js';
+import { fileHandoverWords, type TurnAddress } from '../../../turn-address.js';
 
 /** Reply text of exactly `n` characters. */
 const filler = 'Notes on the garden beds follow, with the plan for each row. ';
@@ -57,6 +58,12 @@ describe('a long text reply is held once and pointed to a file', () => {
     expect(steers).toHaveLength(1);
     expect(steers[0]).toContain('2000 characters');
     expect(steers[0]).toContain('give its link from share_file');
+  });
+
+  it('the handover words for a dashboard address, or no address, send the path', () => {
+    const dashboard = toChannel('dashboard').turnCtx.address as TurnAddress;
+    expect(fileHandoverWords(dashboard)).toBe('send the path. ');
+    expect(fileHandoverWords(undefined)).toBe('send the path. ');
   });
 
   it('the same reply on the next pass of the same turn goes: the floor steered once', async () => {
