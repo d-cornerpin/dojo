@@ -3,7 +3,7 @@
 // passive sync the dashboard prices drift from upstream, while the router and cost tracker use the stale values.
 //
 // COALESCE-preserve: a price the API returns updates the row; a row the API omits keeps what it had, so a
-// transient gap never wipes known data. Same shape as the validate endpoint in gateway/routes/config.ts.
+// transient gap never wipes known data. The validate endpoint in gateway/routes/config.ts writes through this writer too.
 //
 // Not synced: Anthropic (static name-to-cost map), OpenAI and DeepSeek (/models returns no pricing), Ollama (local).
 
@@ -11,7 +11,7 @@ import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 import { getProviderCredential } from '../config/loader.js';
 import { resolveOpenAIBaseUrl } from '../agent/model.js';
-import { LIST_PRICE_SET, parsePrice } from './price-per-million.js';
+import { LIST_PRICE_SET, LIST_CACHE_PRICE_SET, parsePrice } from './price-per-million.js';
 import { speaksGeminiApi } from '../agent/model-contract.js';
 
 const logger = createLogger('pricing-sync');
@@ -24,14 +24,16 @@ interface ProviderRow {
   is_validated: number;
 }
 
+export interface ProviderModelEntry {
+  id: string;
+  name?: string;
+  context_length?: number;
+  top_provider?: { max_completion_tokens?: number; context_length?: number };
+  pricing?: { prompt?: string; completion?: string; input_cache_read?: string; input_cache_write?: string; input_cache_write_1h?: string };
+}
+
 interface OpenAiCompatibleModelResponse {
-  data?: Array<{
-    id: string;
-    name?: string;
-    context_length?: number;
-    top_provider?: { max_completion_tokens?: number; context_length?: number };
-    pricing?: { prompt?: string; completion?: string; input_cache_read?: string; input_cache_write?: string; input_cache_write_1h?: string };
-  }>;
+  data?: ProviderModelEntry[];
 }
 
 // DeepSeek's /models returns no pricing, so it is skipped; same detection as gateway/routes/config.ts.
@@ -80,20 +82,21 @@ async function syncOpenAiCompatibleProvider(provider: ProviderRow): Promise<{ up
   }
 
   const json = (await response.json()) as OpenAiCompatibleModelResponse;
-  const apiModels = json.data ?? [];
-  const apiMap = new Map(apiModels.map((m) => [m.id, m]));
+  return { updated: writeListPrices(provider.id, json.data ?? []), skipped: false };
+}
 
+// Write the prices of a provider's /models list onto the rows it names; returns how many rows changed.
+export function writeListPrices(providerId: string, apiModels: ProviderModelEntry[]): number {
+  const apiMap = new Map(apiModels.map((m) => [m.id, m]));
   const db = getDb();
   const existing = db
     .prepare('SELECT id, api_model_id FROM models WHERE provider_id = ?')
-    .all(provider.id) as Array<{ id: string; api_model_id: string }>;
+    .all(providerId) as Array<{ id: string; api_model_id: string }>;
 
   const stmt = db.prepare(`
     UPDATE models SET
       ${LIST_PRICE_SET},
-      cache_read_cost_per_m = CASE WHEN price_set_by_owner = 1 THEN cache_read_cost_per_m ELSE COALESCE(?, cache_read_cost_per_m) END,
-      cache_write_cost_per_m = CASE WHEN price_set_by_owner = 1 THEN cache_write_cost_per_m ELSE COALESCE(?, cache_write_cost_per_m) END,
-      cache_write_1h_cost_per_m = CASE WHEN price_set_by_owner = 1 THEN cache_write_1h_cost_per_m ELSE COALESCE(?, cache_write_1h_cost_per_m) END,
+      ${LIST_CACHE_PRICE_SET},
       updated_at = datetime('now')
     WHERE id = ?
   `);
@@ -108,8 +111,7 @@ async function syncOpenAiCompatibleProvider(provider: ProviderRow): Promise<{ up
     stmt.run(input, output, parsePrice(api.pricing?.input_cache_read), parsePrice(api.pricing?.input_cache_write), parsePrice(api.pricing?.input_cache_write_1h), row.id);
     updated++;
   }
-
-  return { updated, skipped: false };
+  return updated;
 }
 
 // Refresh prices across every validated provider whose type we can sync. A provider's error is logged and

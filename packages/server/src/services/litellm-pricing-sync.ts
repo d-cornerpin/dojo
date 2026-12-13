@@ -7,7 +7,7 @@
 import { getDb } from '../db/connection.js';
 import { setConfigValue } from '../config/config-value.js';
 import { createLogger } from '../logger.js';
-import { LIST_PRICE_SET } from './price-per-million.js';
+import { LIST_PRICE_SET, LIST_CACHE_PRICE_SET } from './price-per-million.js';
 
 const logger = createLogger('litellm-pricing-sync');
 
@@ -127,9 +127,7 @@ export async function syncLitellmPricing(): Promise<LitellmSyncStatus> {
     const update = db.prepare(`
       UPDATE models SET
         ${LIST_PRICE_SET},
-        cache_read_cost_per_m = CASE WHEN price_set_by_owner = 1 THEN cache_read_cost_per_m ELSE COALESCE(?, cache_read_cost_per_m) END,
-        cache_write_cost_per_m = CASE WHEN price_set_by_owner = 1 THEN cache_write_cost_per_m ELSE COALESCE(?, cache_write_cost_per_m) END,
-        cache_write_1h_cost_per_m = CASE WHEN price_set_by_owner = 1 THEN cache_write_1h_cost_per_m ELSE COALESCE(?, cache_write_1h_cost_per_m) END,
+        ${LIST_CACHE_PRICE_SET},
         updated_at = datetime('now')
       WHERE id = ?
     `);

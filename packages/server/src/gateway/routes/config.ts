@@ -26,7 +26,8 @@ import { isPastFirstRun } from '../../config/setup-state.js';
 import { refuseUnfitLocalModel } from '../../agent/local-model-fit.js';
 import { refuseAgentModel, refuseSmallMainModel, notForAgentsReason, refuseNonChatModel, reassignAffectedAgents, cheapestAgentModel, windowOf, MAIN_MODEL_SETTING_KEYS, LOCAL_MODEL_SETTING_KEYS } from '../../agent/main-model-floor.js';
 import { setAgentModel, modelKeyAgentId } from '../../agent/model-switch.js';
-import { LIST_PRICE_SET, parsePrice } from '../../services/price-per-million.js';
+import { LIST_PRICE_SET } from '../../services/price-per-million.js';
+import { writeListPrices, type ProviderModelEntry } from '../../services/pricing-sync.js';
 import { refuseBadClockTime, CLOCK_TIME_SETTING_KEYS } from '../../config/clock-time.js';
 import { refuseStaleWholeDocument } from './whole-document-guard.js';
 import { readUserProfile, readUserProfileForEditor, writeUserProfile, composeUserProfile, userProfileIsEngineSeeded } from '../../prompt/user-profile.js';
@@ -854,22 +855,12 @@ configRouter.post('/providers/:id/validate', async (c) => {
 
       // Only update metadata for models the user has already added
       try {
-        const modelsData = await modelsResponse.json() as {
-          data?: Array<{
-            id: string;
-            name?: string;
-            context_length?: number;
-            top_provider?: { max_completion_tokens?: number; context_length?: number };
-            pricing?: { prompt?: string; completion?: string };
-          }>;
-        };
+        const modelsData = await modelsResponse.json() as { data?: ProviderModelEntry[] };
 
         const apiModels = modelsData.data ?? [];
         const apiMap = new Map(apiModels.map(m => [m.id, m]));
 
-        // Update existing models (ones the user previously added). Pricing is COALESCE(?, current):
-        // written only when the API gave a number, `"0"` stores 0 (truly free), missing/empty stores
-        // null (unknown).
+        // Update existing models (ones the user previously added); their prices go through the one list writer.
         const existingModels = db.prepare('SELECT id, api_model_id, max_output_tokens FROM models WHERE provider_id = ?').all(id) as Array<{ id: string; api_model_id: string; max_output_tokens: number | null }>;
         // The window and the cap follow the same rule: written only when the provider reported one, so a
         // /models list that says nothing about a model changes nothing.
@@ -877,7 +868,6 @@ configRouter.post('/providers/:id/validate', async (c) => {
           UPDATE models SET
             context_window = COALESCE(?, context_window),
             max_output_tokens = COALESCE(?, max_output_tokens),
-            ${LIST_PRICE_SET},
             updated_at = datetime('now')
           WHERE id = ?
         `);
@@ -897,12 +887,11 @@ configRouter.post('/providers/:id/validate', async (c) => {
               ?? (reportedWindow !== null && existing.max_output_tokens === null
                 ? Math.max(THINKING_OUTPUT_FLOOR_TOKENS, Math.min(Math.floor(reportedWindow / 4), 16384))
                 : null);
-            const inputCostPerM = parsePrice(apiModel.pricing?.prompt);
-            const outputCostPerM = parsePrice(apiModel.pricing?.completion);
-            updateModel.run(reportedWindow, maxOutputTokens, inputCostPerM, outputCostPerM, existing.id);
+            updateModel.run(reportedWindow, maxOutputTokens, existing.id);
             updated++;
           }
         }
+        writeListPrices(id, apiModels);
         if (updated > 0) logger.info('Updated metadata for existing OpenRouter models', { providerId: id, count: updated });
       } catch (syncErr) {
         logger.warn('Failed to update OpenRouter model metadata', { error: syncErr instanceof Error ? syncErr.message : String(syncErr) });
@@ -1881,12 +1870,12 @@ configRouter.put('/models/:id/pricing', async (c) => {
         ? body.costPerMegapixel
         : undefined;
 
-  // A price named here is the owner's: mark the row so no public list rewrites it later.
+  // A price named here is the owner's: mark the row so no public list rewrites it later; the list's cache prices go too.
   if (inputCost !== undefined) {
-    db.prepare("UPDATE models SET input_cost_per_m = ?, price_set_by_owner = 1, updated_at = datetime('now') WHERE id = ?").run(inputCost, id);
+    db.prepare("UPDATE models SET input_cost_per_m = ?, cache_read_cost_per_m = NULL, cache_write_cost_per_m = NULL, cache_write_1h_cost_per_m = NULL, price_set_by_owner = 1, updated_at = datetime('now') WHERE id = ?").run(inputCost, id);
   }
   if (outputCost !== undefined) {
-    db.prepare("UPDATE models SET output_cost_per_m = ?, price_set_by_owner = 1, updated_at = datetime('now') WHERE id = ?").run(outputCost, id);
+    db.prepare("UPDATE models SET output_cost_per_m = ?, cache_read_cost_per_m = NULL, cache_write_cost_per_m = NULL, cache_write_1h_cost_per_m = NULL, price_set_by_owner = 1, updated_at = datetime('now') WHERE id = ?").run(outputCost, id);
   }
   if (pricingUnit !== undefined) {
     db.prepare("UPDATE models SET pricing_unit = ?, updated_at = datetime('now') WHERE id = ?").run(pricingUnit, id);

@@ -137,10 +137,41 @@ describe('a price the owner typed stays', () => {
   });
 
   it('a save that names no price leaves the mark off', async () => {
-    seedModel('unit-only');
+    seedAnthropicModel('unit-only');
+    answerList({ 'claude-test': { input_cost_per_token: 0.000003, output_cost_per_token: 0.000015,
+      cache_read_input_token_cost: 0.0000003, litellm_provider: 'anthropic' } });
+    await syncLitellmPricing();
+
     await put('/models/unit-only/pricing', { pricingUnit: 'token' });
 
     expect(priceRow('unit-only').price_set_by_owner).toBe(0);
+    const cacheRead = mockDb.current!.prepare(
+      'SELECT cache_read_cost_per_m FROM models WHERE id = ?',
+    ).get('unit-only') as { cache_read_cost_per_m: number | null };
+    expect(cacheRead.cache_read_cost_per_m).toBeCloseTo(0.3, 9);
+  });
+
+  it('a typed price after a list sync replaces the list\'s cache prices with the owner\'s', async () => {
+    seedAnthropicModel('typed-after-sync');
+    answerList({ 'claude-test': { input_cost_per_token: 0.000003, output_cost_per_token: 0.000015,
+      cache_read_input_token_cost: 0.0000003, cache_creation_input_token_cost: 0.00000375,
+      cache_creation_input_token_cost_above_1hr: 0.000006, litellm_provider: 'anthropic' } });
+    await syncLitellmPricing();
+
+    const before = mockDb.current!.prepare(
+      'SELECT cache_read_cost_per_m, cache_write_cost_per_m, cache_write_1h_cost_per_m FROM models WHERE id = ?',
+    ).get('typed-after-sync') as { cache_read_cost_per_m: number | null; cache_write_cost_per_m: number | null; cache_write_1h_cost_per_m: number | null };
+    expect(before.cache_read_cost_per_m).toBeCloseTo(0.3, 9);
+    expect(before.cache_write_cost_per_m).toBeCloseTo(3.75, 9);
+    expect(before.cache_write_1h_cost_per_m).toBeCloseTo(6, 9);
+
+    await put('/models/typed-after-sync/pricing', { inputCostPerM: 7, outputCostPerM: 9 });
+
+    expect(priceRow('typed-after-sync')).toEqual({ input_cost_per_m: 7, output_cost_per_m: 9, price_set_by_owner: 1 });
+    const caches = mockDb.current!.prepare(
+      'SELECT cache_read_cost_per_m, cache_write_cost_per_m, cache_write_1h_cost_per_m FROM models WHERE id = ?',
+    ).get('typed-after-sync') as { cache_read_cost_per_m: number | null; cache_write_cost_per_m: number | null; cache_write_1h_cost_per_m: number | null };
+    expect(caches).toEqual({ cache_read_cost_per_m: null, cache_write_cost_per_m: null, cache_write_1h_cost_per_m: null });
   });
 
   it('a list sync leaves a row whose price the owner saved alone', async () => {
@@ -202,6 +233,19 @@ describe('a price the owner typed stays', () => {
     const caches = mockDb.current!.prepare(
       'SELECT cache_read_cost_per_m, cache_write_cost_per_m FROM models WHERE id = ?',
     ).get('cache-untyped') as { cache_read_cost_per_m: number | null; cache_write_cost_per_m: number | null };
+    expect(caches.cache_read_cost_per_m).toBeCloseTo(0.1, 9);
+    expect(caches.cache_write_cost_per_m).toBeCloseTo(2.5, 9);
+  });
+
+  it('a validate against the same list fills the untouched row\'s cache columns too', async () => {
+    seedModel('validate-cache', 'deepseek-v4');
+
+    const res = await configRouter.request('/providers/validate-cache/validate', { method: 'POST' });
+
+    expect(res.status).toBe(200);
+    const caches = mockDb.current!.prepare(
+      'SELECT cache_read_cost_per_m, cache_write_cost_per_m FROM models WHERE id = ?',
+    ).get('validate-cache') as { cache_read_cost_per_m: number | null; cache_write_cost_per_m: number | null };
     expect(caches.cache_read_cost_per_m).toBeCloseTo(0.1, 9);
     expect(caches.cache_write_cost_per_m).toBeCloseTo(2.5, 9);
   });
