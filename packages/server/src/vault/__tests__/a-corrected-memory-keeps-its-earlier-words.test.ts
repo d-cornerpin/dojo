@@ -135,7 +135,7 @@ describe('a corrected memory keeps its earlier words', () => {
     const res = await call('POST', `/entries/${copyId}/restore`);
     expect(res.status).toBe(200);
     await vi.waitFor(() => {
-      const row = db().prepare('SELECT embedding, embedding_model FROM vault_entries WHERE id = ?').get(copyId) as { embedding: Buffer | null; embedding_model: string | null };
+      const row = db().prepare('SELECT embedding, embedding_model FROM vault_entries WHERE id = ?').get(id) as { embedding: Buffer | null; embedding_model: string | null };
       expect(row.embedding).not.toBeNull();
       expect(row.embedding_model).not.toBeNull();
     });

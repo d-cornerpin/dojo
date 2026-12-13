@@ -13,7 +13,7 @@ import { vectorSearch } from '../../memory/vector-search.js';
 import { taskScope, projectScope, msToText } from '../../work/tracker-view.js';
 import { detachChildren } from '../../work/tracker-store.js';
 import { deleteTrackerRow } from '../../work/call-off.js';
-import { findUnreadArchiveMessages, removeArchiveMessage } from '../../vault/store.js';
+import { deleteEntry, findUnreadArchiveMessages, removeArchiveMessage } from '../../vault/store.js';
 import { routeFailure } from './route-failure.js';
 
 const logger = createLogger('memory-routes');
@@ -518,7 +518,7 @@ memoryRouter.post('/forensic-purge', async (c) => {
     try {
       switch (item.kind) {
         case 'vault':
-          db.prepare('DELETE FROM vault_entries WHERE id = ?').run(item.id);
+          deleteEntry(item.id);
           break;
         case 'summary':
           purgeSummary(item.id);

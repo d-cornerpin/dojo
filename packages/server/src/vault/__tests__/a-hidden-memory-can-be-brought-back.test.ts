@@ -119,16 +119,15 @@ describe('recently hidden', () => {
     expect((await listing('/entries?hidden=1')).map((e) => e.id)).toEqual([yesterday, weekAgo]);
   });
 
-  it('a replaced memory is listed with its replacement, and bringing it back clears the link', async () => {
+  it('a replaced memory is listed with its replacement, and bringing it back swaps their words', async () => {
     const old = seedEntry('hidden-old-one', 0, { obsolete: true, supersededBy: 'hidden-new-one' });
     seedEntry('hidden-new-one');
     const rows = await listing('/entries?hidden=1');
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ id: old, supersededBy: 'hidden-new-one' });
     expect((await call('POST', `/entries/${old}/restore`)).status).toBe(200);
-    expect(getEntry(old)!.isObsolete).toBe(false);
-    expect(getEntry(old)!.supersededBy).toBeNull();
-    expect(getEntry('hidden-new-one')!.isObsolete).toBe(false);
+    expect(getEntry(old)).toMatchObject({ isObsolete: true, supersededBy: 'hidden-new-one', content: 'the fact of hidden-new-one' });
+    expect(getEntry('hidden-new-one')).toMatchObject({ isObsolete: false, content: 'the fact of hidden-old-one' });
   });
 
   it('bringing back a memory that is not hidden is refused', async () => {

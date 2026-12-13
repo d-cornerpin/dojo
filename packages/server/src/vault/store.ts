@@ -455,13 +455,22 @@ export function recordVaultUse(ids: readonly string[]): void {
   ).run(sqlUtcStamp(new Date()), ...ids);
 }
 
-/** A hidden memory made live again and counted as used once; null when it was not hidden. */
+/**
+ * A hidden memory made live again and counted as used once; null when it was not hidden. Earlier words of a live
+ * memory swap places with its words, so the memory keeps its id and its newer words become the hidden copy.
+ */
 export function restoreEntry(id: string): VaultEntry | null {
   const db = getDb();
-  const changed = db.prepare(
+  const pair = db.prepare(
+    `SELECT h.content AS hc, h.source AS hs, l.id AS lid, l.content AS lc, l.source AS ls FROM vault_entries h JOIN vault_entries l ON l.id = h.superseded_by AND l.is_obsolete = 0 WHERE h.id = ? AND h.is_obsolete = 1`,
+  ).get(id) as { hc: string; hs: string; lid: string; lc: string; ls: string } | undefined;
+  if (pair) {
+    const swap = db.prepare(`UPDATE vault_entries SET content = ?, source = ?, embedding = NULL, embedding_model = NULL, updated_at = datetime('now') WHERE id = ?`);
+    db.transaction(() => { swap.run(pair.lc, pair.ls, id); swap.run(pair.hc, pair.hs, pair.lid); })();
+    id = pair.lid;
+  } else if (db.prepare(
     `UPDATE vault_entries SET is_obsolete = 0, superseded_by = NULL, confidence = MAX(confidence, 0.5), updated_at = datetime('now') WHERE id = ? AND is_obsolete = 1`,
-  ).run(id);
-  if (changed.changes === 0) return null;
+  ).run(id).changes === 0) return null;
   recordVaultUse([id]);
   const entry = getEntry(id);
   if (entry && !db.prepare('SELECT 1 FROM vault_entries WHERE id = ? AND embedding IS NOT NULL').get(id)) embedInBackground(id, entry.content);
@@ -492,8 +501,8 @@ export function restoreCleanupHidesOnce(isClosedCommitment: (content: string) =>
 
 export function deleteEntry(id: string): void {
   const db = getDb();
-  // Its hidden earlier versions go with it, so deleted words never linger.
-  db.prepare('DELETE FROM vault_entries WHERE id = ? OR superseded_by = ?').run(id, id);
+  // Its hidden earlier versions, at any depth, go with it, so deleted words never linger.
+  db.prepare(`DELETE FROM vault_entries WHERE id IN (WITH RECURSIVE chain(id) AS (SELECT ? UNION SELECT v.id FROM vault_entries v JOIN chain ON v.superseded_by = chain.id) SELECT id FROM chain)`).run(id);
 }
 
 /** How far back the Vault's recently-hidden listing reaches. */
