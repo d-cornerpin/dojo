@@ -20,17 +20,24 @@ vi.mock('../model.js', () => ({}));
 vi.mock('../../services/vision-model.js', () => ({}));
 vi.mock('../../db/connection.js', () => ({}));
 
-import { chromium, type LaunchOptions } from 'playwright';
+import { chromium, type BrowserContextOptions, type LaunchOptions } from 'playwright';
 import { executeWebBrowse, closeSession } from '../browser.js';
 import { getAllToolDefinitions } from '../tools/definitions.js';
 
-// Every launch's options, in order: the hand-over is the second one and asks for a visible window.
+// Every launch's and every context's options, in order: the hand-over is the second launch and asks for a visible window.
 const launches: LaunchOptions[] = [];
+const contexts: BrowserContextOptions[] = [];
 const realLaunch = chromium.launch.bind(chromium);
-vi.spyOn(chromium, 'launch').mockImplementation((options) => {
+vi.spyOn(chromium, 'launch').mockImplementation(async (options) => {
   launches.push(options ?? {});
   // A test box may have no screen: every launch runs headless unless DOJO_HEADED_TESTS says otherwise.
-  return realLaunch(process.env.DOJO_HEADED_TESTS ? options : { ...options, headless: true });
+  const browser = await realLaunch(process.env.DOJO_HEADED_TESTS ? options : { ...options, headless: true });
+  const realNewContext = browser.newContext.bind(browser);
+  browser.newContext = (ctxOptions) => {
+    contexts.push(ctxOptions ?? {});
+    return realNewContext(ctxOptions);
+  };
+  return browser;
 });
 
 // A page that hands out a sign-in cookie on the first visit and reads it back on every visit after.
@@ -69,9 +76,32 @@ describe('the hidden browser can be handed to the owner', () => {
     expect(launches[1]?.headless).toBe(false);
   });
 
+  it('neither browser tells the site it is a headless or Dojo browser', () => {
+    expect(contexts.length).toBe(2);
+    for (const c of contexts) {
+      expect(c.userAgent).toBeTruthy();
+      expect(c.userAgent).not.toMatch(/Headless|DOJO/);
+    }
+  });
+
   it('the next action continues in the carried-over signed-in page', async () => {
     const out = await executeWebBrowse(AGENT, { action: 'extract', goal: 'the page text' });
     expect(out).toContain('cookie: signed-in');
+  });
+
+  it('no 10-minute idle clock runs on the handed-over window, but one runs on a hidden browser', async () => {
+    const spy = vi.spyOn(globalThis, 'setTimeout');
+    const tenMinutes = () => spy.mock.calls.filter((c) => c[1] === 600000).length;
+    try {
+      await executeWebBrowse(AGENT, { action: 'extract', goal: 'the page text' });
+      expect(tenMinutes()).toBe(0);
+
+      await executeWebBrowse('agent-hidden', { action: 'navigate', url: baseUrl });
+      expect(tenMinutes()).toBe(1);
+    } finally {
+      spy.mockRestore();
+      await closeSession('agent-hidden');
+    }
   });
 
   it('hand_over with no browser session asks for navigate first', async () => {

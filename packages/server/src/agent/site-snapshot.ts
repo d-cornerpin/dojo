@@ -6,15 +6,12 @@ import { createLogger } from '../logger.js';
 import { openAgentCall, STOPPED_BY_USER } from './abortable-call.js';
 import { assertPublicHttpTarget, NetGuardError } from './net-guard.js';
 import { isPrimaryAgent } from '../config/platform.js';
+import { BROWSER_UA } from './browser.js';
 
 /** A private address is refused for every agent but the main one, which may show local and home-network pages. */
 export const guardPageAddress = async (url: string, agentId?: string): Promise<void> => { if (!isPrimaryAgent(agentId)) await assertPublicHttpTarget(url); };
 
 const logger = createLogger('site-snapshot');
-
-const BROWSER_UA =
-  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 ' +
-  '(KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 
 /** Whether a plain iframe can show this URL; false only when a header clearly blocks it. */
 export async function isEmbeddable(url: string, agentId?: string): Promise<boolean> {

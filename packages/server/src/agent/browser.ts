@@ -14,6 +14,9 @@ import { redactText } from '../inspect/redact.js';
 
 const logger = createLogger('browser');
 
+export const BROWSER_UA =
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
+
 // ── Per-Agent Session Map ──
 
 const sessions = new Map<string, BrowserSession>();
@@ -77,6 +80,7 @@ type StorageState = Awaited<ReturnType<BrowserContext['storageState']>>;
 export class BrowserSession {
   private browser: Browser | null = null;
   private page: Page | null = null;
+  private visible = false;
   private launching: Promise<Page> | null = null;
   private agentId: string;
 
@@ -117,18 +121,20 @@ export class BrowserSession {
       if (this.browser === browser) {
         this.browser = null;
         this.page = null;
+        this.visible = false;
       }
     });
 
     try {
       const context = await browser.newContext({
         viewport: { width: 1280, height: 800 },
-        userAgent: 'DOJO/1.0 (Headless Browser)',
+        userAgent: BROWSER_UA,
         storageState: opts.storageState,
       });
       const page = await context.newPage();
       this.browser = browser;
       this.page = page;
+      this.visible = !headless;
       return page;
     } catch (err) {
       // A context/page failure must not leave a Chromium that close() can never reach.
@@ -324,6 +330,7 @@ export class BrowserSession {
       }
       this.browser = null;
       this.page = null;
+      this.visible = false;
     }
     return 'Browser session closed.';
   }
@@ -331,6 +338,7 @@ export class BrowserSession {
   isOpen(): boolean {
     return this.browser !== null && this.browser.isConnected();
   }
+  isVisible(): boolean { return this.visible; }
 }
 
 // ── Public API ──
@@ -479,7 +487,7 @@ export async function executeWebBrowse(
     logger.error('web_browse action failed', { action, error: msg }, agentId);
     return `Error: Browser action "${action}" failed: ${msg}`;
   } finally {
-    // Every action but close and hand_over restarts the clock; neither leaves one running.
-    if (action !== 'close' && action !== 'hand_over') startIdleClock(agentId);
+    // The idle clock restarts after every action except close and while the owner's window is open.
+    if (action !== 'close' && !session.isVisible()) startIdleClock(agentId);
   }
 }
