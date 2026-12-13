@@ -129,7 +129,13 @@ export async function syncLitellmPricing(): Promise<LitellmSyncStatus> {
         ${LIST_PRICE_SET},
         ${LIST_CACHE_PRICE_SET},
         updated_at = datetime('now')
-      WHERE id = ?
+      -- Skips rows the list would not change, so the reported count is the count of changed models.
+      WHERE id = ? AND price_set_by_owner = 0
+        AND (input_cost_per_m IS NOT COALESCE(?, input_cost_per_m)
+          OR output_cost_per_m IS NOT COALESCE(?, output_cost_per_m)
+          OR cache_read_cost_per_m IS NOT COALESCE(?, cache_read_cost_per_m)
+          OR cache_write_cost_per_m IS NOT COALESCE(?, cache_write_cost_per_m)
+          OR cache_write_1h_cost_per_m IS NOT COALESCE(?, cache_write_1h_cost_per_m))
     `);
 
     let updatedCount = 0;
@@ -144,14 +150,13 @@ export async function syncLitellmPricing(): Promise<LitellmSyncStatus> {
       const input = perMillion(entry.input_cost_per_token);
       const output = perMillion(entry.output_cost_per_token);
       if (input === null && output === null) continue;
-      update.run(
-        input,
-        output,
+      const listPrices = [
+        input, output,
         perMillion(entry.cache_read_input_token_cost),
         perMillion(entry.cache_creation_input_token_cost),
         perMillion(entry.cache_creation_input_token_cost_above_1hr),
-        row.model_id,
-      );
+      ];
+      if (update.run(...listPrices, row.model_id, ...listPrices).changes === 0) continue;
       updatedCount++;
       providersWithMatches.add(row.provider_type);
     }
