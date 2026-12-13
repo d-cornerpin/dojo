@@ -220,7 +220,7 @@ describe('a long helper answer reaches the agent as a view and a pointer', () =>
     await helperAnswers(0, ANSWER);
     const order = joinOrderFor(ASK_A);
     expect(order).not.toBeNull();
-    expect(order!.text).toContain(`Piece 1 (from Helper, thread thread-h): "${ANSWER}"`);
+    expect(order!.text).toMatch(/Piece 1 \(from Helper, thread thread-h\): "\[EXTERNAL agent report [0-9a-f]{8} from Helper: /);
     expect(findToolResult(AGENT, `msg:${a2aRow(0).id}`)).toBeNull();
   });
 

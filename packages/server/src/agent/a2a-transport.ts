@@ -919,6 +919,7 @@ function orderText(join: JoinState, kind: PutBackKind, evidence: string | null):
     ? TOOL_RESULT_VIEW_CHARS
     : Math.min(TOOL_RESULT_VIEW_CHARS, Math.floor(0.4 * agentTurnWindow(join.agentId, model) * CHARS_PER_TOKEN / Math.max(1, pieces.length)));
   const from = (p: JoinPiece): string => resolveAgentDisplayName(p.assigneeAgent) ?? 'a delegated agent';
+  const receiverMaker = (getDb().prepare('SELECT parent_agent FROM agents WHERE id = ?').get(join.agentId) as { parent_agent: string | null } | undefined)?.parent_agent ?? null;
   // His cancelled cards; a card that is a piece's job is stood for by its piece.
   const cards = (getDb().prepare(`SELECT 'step "' || c.title || '"' AS w FROM work a JOIN work c ON ${cardOfSql('c', 'a')} AND c.state = 'abandoned'
       AND ${abandonedBySql('c', 'owner')} AND NOT EXISTS (SELECT 1 FROM work p WHERE p.parent_id = a.id AND p.root_kind = 'a2a_thread' AND ${jobOfPieceSql('c', 'p')})
@@ -928,7 +929,10 @@ function orderText(join: JoinState, kind: PutBackKind, evidence: string | null):
     helper: helperOf(pieces, evidence), back: pieces.filter((p) => p.state === 'done').length,
     calledOff: [...pieces.flatMap((p, i) => (standing(p.childId) === 'called_off' ? [`piece ${i + 1} (from ${from(p)})`] : [])), ...cards],
     pieces: pieces.map((p, i) => {
-      const body = (p.content ?? '').trim() || `(no content came back: this piece ${p.state === 'abandoned' ? 'was abandoned' : 'failed'})`;
+      const content = (p.content ?? '').trim();
+      const body = content
+        ? a2aPayloadForModel(p.assigneeAgent ?? '', receiverMaker, false, from(p), content)
+        : `(no content came back: this piece ${p.state === 'abandoned' ? 'was abandoned' : 'failed'})`;
       return `Piece ${i + 1} (from ${from(p)}, thread ${p.threadId.slice(0, 8)}): ${pieceView(join.agentId, body, p.resultDeliveryId, room)}`;
     }),
   });
