@@ -2,6 +2,7 @@
 // reinstated after a deletion, and never overwriting one the owner already has under the same id.
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
@@ -80,5 +81,23 @@ describe('the starter techniques', () => {
     installStarterTechniquesOnce();
     expect(rows('techniques')).toEqual([]);
     expect(starterKeys()).toEqual([]);
+  });
+
+  it('the shipped daily-brief file installs, published', async () => {
+    const real = await vi.importActual<typeof import('../../prompt/assembler.js')>('../../prompt/assembler.js');
+    vi.mocked(readPlatformTemplate).mockImplementation(real.readPlatformTemplate);
+    installStarterTechniquesOnce();
+    const t = getTechnique('daily-brief');
+    expect(t).not.toBeNull();
+    expect(t!.state).toBe('published');
+    expect(t!.authorAgentName).toBe('Dojo');
+    expect(t!.name).toBe('Daily brief');
+    expect(t!.tags).toEqual(['brief', 'routine']);
+    const shipped = fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../../templates/TECHNIQUE-daily-brief.md'), 'utf-8');
+    expect(fs.readFileSync(path.join(t!.directoryPath, 'TECHNIQUE.md'), 'utf-8')).toBe(shipped);
+    for (const s of ['Daily brief', 'calendar_agenda_ms', 'voice_call']) expect(shipped).toContain(s);
+    expect(shipped).not.toContain('—');
+    expect(shipped).not.toContain('~');
+    expect(shipped).not.toContain('/Users/');
   });
 });
