@@ -46,6 +46,14 @@ describe('POST /upload/window-picture', () => {
     expect(fs.existsSync(argv[argv.length - 1]!)).toBe(false);
   });
 
+  it('gives two requests started together each their own picture', async () => {
+    const [a, b] = await Promise.all([post({ windowId: 1 }), post({ windowId: 2 })]);
+    expect(a.status).toBe(200);
+    expect(b.status).toBe(200);
+    const paths = m.calls.map(argv => argv[argv.length - 1]);
+    expect(new Set(paths).size).toBe(2);
+  });
+
   it('answers 409 with the Screen Recording sentence when no picture appears', async () => {
     m.state.writesPng = false;
     const res = await post({ windowId: 42 });

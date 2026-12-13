@@ -1,12 +1,9 @@
 import { Hono } from 'hono';
 import { v4 as uuidv4 } from 'uuid';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { createLogger } from '../../logger.js';
-import { runBoundToTheStop } from '../../agent/stop-bound-run.js';
-import { screencaptureArgv } from '../../agent/system-control-argv.js';
-import { SCREEN_PERMISSION_WORDS } from '../../agent/system-control.js';
+import { SCREEN_PERMISSION_WORDS, takeScreenPicture } from '../../agent/system-control.js';
 import { inlineHtmlAssets, canvasMayRead, DISPLAY_CSP } from '../../services/canvas-html.js';
 import { renderOfficeToHtml, isOfficeRenderable } from '../../services/office-render.js';
 import { routeFailure } from './route-failure.js';
@@ -34,12 +31,10 @@ uploadRouter.post('/window-picture', async (c) => {
     return c.json({ ok: false, error: 'windowId must be a whole number' }, 400);
   }
 
-  const tmpDir = path.join(os.tmpdir(), 'dojo-screenshots');
-  fs.mkdirSync(tmpDir, { recursive: true });
-  const out = path.join(tmpDir, `window_${Date.now()}.png`);
+  let out: string | null = null;
   try {
-    await runBoundToTheStop('screencapture', screencaptureArgv(out, null, windowId), { timeout: 10000 });
-    if (!fs.existsSync(out)) return c.json({ ok: false, error: SCREEN_PERMISSION_WORDS }, 409);
+    out = await takeScreenPicture({ windowId });
+    if (!out) return c.json({ ok: false, error: SCREEN_PERMISSION_WORDS }, 409);
     return new Response(await fs.promises.readFile(out), {
       headers: { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' },
     });
@@ -48,7 +43,7 @@ uploadRouter.post('/window-picture', async (c) => {
     logger.warn('Window picture failed', { windowId, error: err instanceof Error ? err.message : String(err) });
     return c.json({ ok: false, error: SCREEN_PERMISSION_WORDS }, 409);
   } finally {
-    fs.rmSync(out, { force: true });
+    if (out) fs.rmSync(out, { force: true });
   }
 });
 

@@ -7,6 +7,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import { createLogger } from '../logger.js';
 import { callModel } from './model.js';
@@ -117,28 +118,28 @@ export async function keyboardType(
 export const SCREEN_PERMISSION_WORDS =
   'Screenshot capture failed, file was not created. Ensure screen recording permission is granted in System Settings → Privacy & Security → Screen Recording.';
 
+/** Takes a screen picture (a region, or one window) into a new temp file; null when no file appeared. */
+export async function takeScreenPicture(
+  opts: { region?: { x: number; y: number; width: number; height: number }; windowId?: number; agentId?: string },
+): Promise<string | null> {
+  const tmpDir = path.join(os.tmpdir(), 'dojo-screenshots');
+  fs.mkdirSync(tmpDir, { recursive: true });
+  const out = path.join(tmpDir, `screen_${randomUUID()}.png`);
+  // The output path is ONE argv element: directories with spaces work by construction.
+  await run('screencapture', screencaptureArgv(out, opts.region ?? null, opts.windowId), { agentId: opts.agentId, timeout: 10000 });
+  return fs.existsSync(out) ? out : null;
+}
+
 export async function screenRead(
   agentId: string,
   args: { region?: { x: number; y: number; width: number; height: number }; query?: string },
 ): Promise<string> {
   const { region, query } = args;
-  const tmpDir = path.join(os.tmpdir(), 'dojo-screenshots');
-
-  if (!fs.existsSync(tmpDir)) {
-    fs.mkdirSync(tmpDir, { recursive: true });
-  }
-
-  const screenshotPath = path.join(tmpDir, `screen_${Date.now()}.png`);
-
+  let screenshotPath: string | null = null;
   logger.info('Taking screenshot', { region, query }, agentId);
-
   try {
-    // The output path is ONE argv element: directories with spaces work by construction.
-    await run('screencapture', screencaptureArgv(screenshotPath, region ?? null), { agentId, timeout: 10000 });
-
-    if (!fs.existsSync(screenshotPath)) {
-      return `Error: ${SCREEN_PERMISSION_WORDS}`;
-    }
+    screenshotPath = await takeScreenPicture({ region, agentId });
+    if (!screenshotPath) return `Error: ${SCREEN_PERMISSION_WORDS}`;
 
     // Read image as base64
     const imageData = fs.readFileSync(screenshotPath);
@@ -218,8 +219,7 @@ export async function screenRead(
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     logger.error('Screen read failed', { error: msg }, agentId);
-    // Clean up on error
-    try { fs.unlinkSync(screenshotPath); } catch { /* ignore */ }
+    if (screenshotPath) fs.rmSync(screenshotPath, { force: true });
     return `Error: Screen read failed: ${msg}`;
   }
 }

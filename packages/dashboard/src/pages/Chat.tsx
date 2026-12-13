@@ -535,7 +535,7 @@ interface ChatProps {
 
 export const Chat = ({ panel = null }: ChatProps) => {
   // The active agent drives the whole stage; selecting one swaps the chat, composer target, orb, labels.
-  const { agentId: activeAgentId, agentName: selectedAgentName, isPrimary } = useActiveAgent();
+  const { agentId: activeAgentId, agentName: selectedAgentName, isPrimary, selectAgent } = useActiveAgent();
   // During a technique session the chat becomes the trainer conversation (target, context, docked Mat).
   const techSession = useTechniqueSession();
   const AGENT_ID = techSession.active ? techSession.trainerAgentId : activeAgentId;
@@ -587,13 +587,15 @@ export const Chat = ({ panel = null }: ChatProps) => {
     });
   }, []);
   // The quick-chat key opens this page with `?window=<id>`: read it once, fetch that
-  // window's picture into the composer, and the parameter is gone either way.
+  // window's picture into the main agent's composer, and the parameter is gone either way.
   useEffect(() => {
     const raw = searchParams.get('window');
     if (raw === null) return;
+    selectAgent(null);
     const windowId = Number(raw);
-    setSearchParams({}, { replace: true });
-    if (!Number.isInteger(windowId)) return;
+    searchParams.delete('window');
+    setSearchParams(searchParams, { replace: true });
+    if (!Number.isInteger(windowId) || windowId <= 0) return;
     api.windowPicture(windowId).then(result => {
       if (result.ok) setWindowPictureFiles([new File([result.blob], 'window.png', { type: 'image/png' })]);
       else toast.warning(result.error);

@@ -1,6 +1,3 @@
-// An update never replaces the menu bar app, so a menu bar change since the owner's install cannot reach him.
-// This puts the release's app where the installed one is and starts it again.
-
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,8 +10,9 @@ function isWritable(p: string): boolean {
 }
 
 /**
- * Swap `<appsDir>/DOJO.app` for the release's copy, then restart it. Best effort: an update that installed
- * the platform succeeded, so nothing here may fail it or throw. An old install owned by root is skipped.
+ * An update never replaces the menu bar app, so this swaps `<appsDir>/DOJO.app` for the release's copy and
+ * restarts it. Best effort: an update that installed the platform succeeded, so nothing here may fail it or
+ * throw. An old install owned by root is skipped.
  */
 export function refreshMenuBarApp(newApp: string, appsDir = '/Applications'): void {
   try {
@@ -29,12 +27,10 @@ export function refreshMenuBarApp(newApp: string, appsDir = '/Applications'): vo
     try {
       // A rename onto a non-empty folder fails, so the old app moves aside before the new one takes its place.
       fs.renameSync(installed, stale);
-      try {
-        fs.renameSync(fresh, installed);
-      } catch (err) {
-        fs.renameSync(stale, installed); // put the old app back before giving up on the swap
-        throw err;
-      }
+      fs.renameSync(fresh, installed);
+    } catch (err) {
+      if (!fs.existsSync(installed)) fs.renameSync(stale, installed); // put the old app back before giving up
+      throw err;
     } finally {
       fs.rmSync(fresh, { recursive: true, force: true });
     }
