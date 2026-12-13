@@ -39,6 +39,10 @@ const DIALS: Readonly<Record<UtilityPurpose, UtilityDial>> = {
   holding_line: { purpose: 'holding_line', maxOutputTokens: 80, latencyBudgetMs: 10_000 },
 };
 
+// Read off the table's keys: the telemetry whitelist builds its `call.request_type` members from
+// these, so a new purpose needs one edit here, never a second hand-written list.
+export const UTILITY_PURPOSES = Object.keys(DIALS) as readonly UtilityPurpose[];
+
 // Unknown purpose returns null: the call stays EXACTLY as today, never silently capped, because
 // tools===false is also true of a real agent turn on a toolless model (runtime.ts gate).
 export function utilityDial(purpose: string | null | undefined): UtilityDial | null {

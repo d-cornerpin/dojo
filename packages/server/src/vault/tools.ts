@@ -369,19 +369,11 @@ export async function executeVaultSearch(
   }
 }
 
-// By-id guards for vault_update, vault_forget and vault_get: a leaked entry id must not let a helper or service
-// agent reach another agent's private entry. The main agent reaches every entry. Reads as "not found" so it does
-// not leak existence.
-function ownedByOtherAgent(entry: { agentId: string; namespace: string | null }, callerAgentId: string): boolean {
-  return !(isPrimaryAgent(callerAgentId) || entry.agentId === callerAgentId || entry.namespace !== null || entry.agentId === OWNER_VAULT_AGENT_ID);
-}
-
-function ownedByNonHouseholdAgent(entry: { agentId: string; namespace: string | null }, callerAgentId: string): boolean {
-  if (isPrimaryAgent(callerAgentId)) return false;
-  if (entry.namespace !== null) return false;                 // squad-shared: readable
-  if (entry.agentId === OWNER_VAULT_AGENT_ID) return false;   // owner-authored: readable
-  if (entry.agentId === callerAgentId) return false;          // own entry
-  return !resolveRecallScope(callerAgentId).includes(entry.agentId);
+// By-id guard for vault_get (read), vault_update and vault_forget (change): the main agent reaches every entry; a
+// helper reaches its own, squad-shared and owner entries, and only reading follows the recall scope. Denials read as "not found".
+function hiddenFrom(entry: { agentId: string; namespace: string | null }, callerAgentId: string, intent: 'read' | 'change'): boolean {
+  if (isPrimaryAgent(callerAgentId) || entry.agentId === callerAgentId || entry.namespace !== null || entry.agentId === OWNER_VAULT_AGENT_ID) return false;
+  return intent === 'change' || !resolveRecallScope(callerAgentId).includes(entry.agentId);
 }
 
 // ── vault_update ──
@@ -399,7 +391,7 @@ export async function executeVaultUpdate(
   if (!reason) return 'Error: reason is required (explain what changed and why).';
 
   const existing = getEntry(entryId);
-  if (!existing || ownedByOtherAgent(existing, agentId)) return `Error: Vault entry "${entryId}" not found.`;
+  if (!existing || hiddenFrom(existing, agentId, 'change')) return `Error: Vault entry "${entryId}" not found.`;
   if (existing.isObsolete) {
     return `Error: Entry "${entryId}" is already marked obsolete. Use vault_remember to create a fresh entry instead.`;
   }
@@ -427,7 +419,7 @@ export function executeVaultExpand(
   const entryId = args.entry_id as string | undefined;
   if (!entryId) return 'Error: entry_id is required.';
   const entry = getEntry(entryId);
-  if (!entry || ownedByNonHouseholdAgent(entry, agentId)) return `Error: Vault entry "${entryId}" not found.`;
+  if (!entry || hiddenFrom(entry, agentId, 'read')) return `Error: Vault entry "${entryId}" not found.`;
 
   const flags: string[] = [];
   if (entry.isPinned) flags.push('pinned');
@@ -478,7 +470,7 @@ export function executeVaultForget(
   }
 
   const entry = getEntry(entryId);
-  if (!entry || ownedByOtherAgent(entry, agentId)) return `Error: Vault entry "${entryId}" not found.`;
+  if (!entry || hiddenFrom(entry, agentId, 'change')) return `Error: Vault entry "${entryId}" not found.`;
   if (entry.isObsolete) return `Entry "${entryId}" is already marked as obsolete.`;
 
   markObsolete(entryId, reason);

@@ -8,6 +8,7 @@
 
 import { registryToolDefinitions } from '../agent/tools/registry.js';
 import { BEHAVES_LIKE_PROFILES } from '../agent/model-contract.js';
+import { UTILITY_PURPOSES } from '../agent/utility-dial.js';
 
 /** Every shape a value may take. There is no 'text' member and there must never be one. */
 export type TelemetryFieldKind =
@@ -71,9 +72,8 @@ export const TELEMETRY_WHITELIST: readonly TelemetryField[] = [
   { path: 'call.request_type',        kind: 'enum',      source: 'cost_records.request_type (no CHECK; this list is its only domain)',
     members: ['light', 'standard', 'heavy', 'budget_fallback', 'ollama', 'agent_turn',
       'agent-sdk', 'completion', 'image_generation', 'transcription', 'music_generation',
-      'audio_generation', 'video_generation',
-      'ask_title', 'multistep_classify', 'memory_summarize', 'memory_import', 'continuity_brief',
-      'vision_caption', 'page_summary', 'holding_line', 'speech'] },
+      'audio_generation', 'video_generation', 'multistep_classify',
+      ...UTILITY_PURPOSES, 'speech'] },
   { path: 'call.input_tokens',        kind: 'count',     source: 'cost_records.input_tokens' },
   { path: 'call.output_tokens',       kind: 'count',     source: 'cost_records.output_tokens' },
   { path: 'call.cache_read_tokens',   kind: 'count',     source: 'cost_records.cache_read_tokens' },
