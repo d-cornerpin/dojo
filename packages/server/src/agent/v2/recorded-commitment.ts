@@ -40,7 +40,7 @@ export interface UncommittedPromiseInput {
 
 export function decideUncommittedPromise(input: UncommittedPromiseInput): UncommittedPromiseDecision {
   if (input.claimed !== true) return { fires: false, reason: 'no-claim-in-text' };
-  const head = (input.responseText ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  const reply = (input.responseText ?? '').replace(/\s+/g, ' ').trim();
 
   const succeeded = (name: string): boolean => input.toolResultsThisTurn.some((r) => r.name === name && r.isError !== true);
 
@@ -49,9 +49,9 @@ export function decideUncommittedPromise(input: UncommittedPromiseInput): Uncomm
 
   const rows = input.openedWorkThisTurn();
   if (rows.length > 0) return { fires: false, reason: 'ledger-holds-work' };
-  if (namesOpenWork(head, input.openBoardTitles?.() ?? [])) return { fires: false, reason: 'claim-names-open-work' };
+  if (namesOpenWork(reply, input.openBoardTitles?.() ?? [])) return { fires: false, reason: 'claim-names-open-work' };
 
-  return { fires: true, claim: head, wentToMemory: succeeded('vault_remember') };
+  return { fires: true, claim: reply.slice(0, 200),wentToMemory: succeeded('vault_remember') };
 }
 
 export function openedBoardWorkSince(agentId: string, sinceMs: number): readonly string[] {

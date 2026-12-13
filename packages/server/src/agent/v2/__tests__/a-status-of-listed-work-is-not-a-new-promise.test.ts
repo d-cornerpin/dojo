@@ -16,6 +16,13 @@ describe('t179: a status of listed work is not a new promise', () => {
       openBoardTitles: () => ['Check the handover note RWNWC0KXA10DEL', 'Garage receipt ledger'] });
     expect(d).toEqual({ fires: false, reason: 'claim-names-open-work' });
   });
+  it('open work named after the first 200 characters of a long reply still stands down', () => {
+    const long = `${'Yes, I am still here and happy to help with anything you need today. '.repeat(4)}And the garage receipt ledger is still on my list.`;
+    expect(long.indexOf('garage')).toBeGreaterThan(200);
+    const d = decideUncommittedPromise({ ...base, responseText: long,
+      openBoardTitles: () => ['Garage receipt ledger'] });
+    expect(d).toEqual({ fires: false, reason: 'claim-names-open-work' });
+  });
   it('a claim naming nothing open still fires (a NEW promise said to be recorded, with no row)', () => {
     const d = decideUncommittedPromise({ ...base, responseText: 'Done, the dentist reminder is on my list.',
       openBoardTitles: () => ['Check the handover note RWNWC0KXA10DEL'] });
