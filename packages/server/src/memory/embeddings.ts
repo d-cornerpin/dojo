@@ -63,14 +63,11 @@ const DEFAULT_EMBED_TIMEOUT_MS = 30000;
 // The char cap embeds most summaries whole; a dense input that overflows the model's token context is rescued by
 // the halving retry in generateEmbedding.
 const EMBED_CHAR_CAP = 7000;
-// A long message is embedded as overlapping stretches so its middle and end stay findable by meaning; ten
-// stretches are the most one message gets, the rest is still found by word search.
 const EMBED_WINDOW_OVERLAP = 500;
 const EMBED_MAX_WINDOWS = 10;
 
-/** The stretches of content that get a vector: a long MESSAGE becomes overlapping windows (each next one starts
- *  EMBED_WINDOW_OVERLAP characters after the one before, at most EMBED_MAX_WINDOWS); every other source, and any
- *  message at or under the cap, is one window, the whole content. */
+/** A message longer than EMBED_CHAR_CAP is cut into stretches of that length, each overlapping the one before by
+ *  EMBED_WINDOW_OVERLAP, at most EMBED_MAX_WINDOWS; every other content is one stretch, the whole of it. */
 function embeddingWindows(sourceType: EmbeddingSourceType, content: string): string[] {
   if (sourceType !== 'message' || content.length <= EMBED_CHAR_CAP) return [content];
   const windows: string[] = [];
