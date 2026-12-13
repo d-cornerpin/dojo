@@ -7,7 +7,8 @@
 //   3. A hand-in the PM did not decide after two reviews, or a hand-in after three send-backs: the main agent
 //      is woken to decide another agent's task.
 //   4. The owner's card, never a text: the main agent's own task, a decision it let sit, or a stall a finished PM
-//      review listed and left (a retask: its directive turn is the last round). Not within 15 minutes or the upgrade hour; once a day.
+//      review listed and left (a retask: its directive turn is the last round). Not within 15 minutes or the upgrade hour;
+//      recorded at most once a day; a card he dismissed returns only after he has written since.
 // Bounds on the wakes: none to an agent a person is waiting on (`selfWakeStandDown`), one per
 // agent per sweep naming all its due rows, and at most 3 box-wide per 10 minutes; the rest wait for a later sweep.
 // Each wake marks one of its entries; the PM is not armed again until a PM turn finishes after its last arm.
@@ -29,7 +30,7 @@ import { latestHandIn, workerOf } from './record.js';
 import { whoDecides, sendBacks, questionsHoldUntil, REVIEW_MISS_ENTRY, SEND_BACKS_BEFORE_ESCALATION } from './who-decides.js';
 import { workerBusy } from '../../tracker/liveness.js';
 import { patienceBoundMs } from '../../tracker/assignee-patience.js';
-import { stallKey, tellOwnerOncePerWindow, wordsOf } from '../../healer/owner-notices.js';
+import { stallKey, tellOwnerUntilHeWrites, wordsOf } from '../../healer/owner-notices.js';
 import { selfWakeStandDown } from '../work-reaper.js';
 
 const logger = createLogger('ladder');
@@ -83,8 +84,8 @@ function ladderStep(workId: string, now: number): LadderStep {
       FROM work w WHERE w.id = ?`).get(workId) as { state: string; updated_at: number; thread: string | null; since: number; carded: number; paused: number; anchor: number; retask: number | null } | undefined;
   if (!row || !(LIVE.includes(row.state) || (row.state === 'open' && row.thread))) return { reached: 0, due: null };
   const evs = eventsOf(workId);
-  // `asked` ends the owner step for the hand-in his card was raised for (`carded`, for a stall); the day window in
-  // `owner` serves a task that moved or was handed in again after its card, so a new stall that day is not carded twice.
+  // `asked` ends the owner step where the main agent decides (it was asked to, once); the owner's own card is paced by
+  // the day window in `owner` and by whether he has written since he dismissed it, never by the ladder asking itself.
   const asked = (since: number): boolean => !!newest(evs, isKind(OWNER_ASK), since);
   const owner = (due: boolean): 'owner' | null =>
     (due && now - row.anchor >= UPGRADE_QUIET_MS && !newest(evs, isKind(OWNER_ASK), now - DAY_MS) ? 'owner' : null);
@@ -92,7 +93,7 @@ function ladderStep(workId: string, now: number): LadderStep {
   if (row.state === 'handed_in') {
     const handAt = newest(evs, isKind('handed_in'))?.at ?? row.updated_at;
     const old = now - handAt >= OWNER_FLOOR_MS;
-    if (decider?.kind === 'owner') return asked(handAt) ? { reached: 4, due: null } : { reached: 3, due: owner(old) };
+    if (decider?.kind === 'owner') return { reached: 3, due: owner(old) };
     if (decider?.agentId === getPMAgentId()) {
       const lastMark = newest(evs, (e) => e.entry === REVIEW_MISS_ENTRY || e.entry === LADDER_ENTRY.pm, handAt)?.at ?? 0;
       const last = Math.max(handAt, lastMark, questionsHoldUntil(workId));
@@ -175,10 +176,10 @@ export async function hintOnce(agentId: string, rows: Array<{ workId: string; te
   return sent;
 }
 
-/** Step 4: the owner's card (once a day per task), the ask his words decide by; a stall's card tells whoever waits on it. */
+/** Step 4: the owner's card (one per task until he writes), the ask his words decide by; a stall's card tells whoever waits on it. */
 function tellOwner(workId: string, thread?: string | null): void {
   const key = stallKey(workId);
-  if (!tellOwnerOncePerWindow(key, wordsOf(key), DAY_MS)) return;
+  tellOwnerUntilHeWrites(key, wordsOf(key));
   recordValidationEscalation(workId, 'engine', null);
   if (thread !== undefined) void import('../../agent/a2a-transport.js').then((m) => m.judgeKeptRequests(workerOf(workId), thread));
 }

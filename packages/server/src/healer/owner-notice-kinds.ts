@@ -35,7 +35,7 @@ const KINDS: Record<string, Kind> = {
   'healer-broken': action(() => true, { critical: true }),
   nofit: action((id) => !!one(`SELECT 1 FROM agents WHERE id = ? AND status = 'paused' AND instr(COALESCE(last_error, ''), '[no_model_fits]') = 1`, id)),
   budgetstop: action(() => !!one(`SELECT 1 FROM agents WHERE status = 'paused' AND instr(COALESCE(last_error, ''), '[budget_stop]') = 1`), { perWindow: true }),
-  stall: action((id) => !!one(`SELECT 1 FROM work w WHERE w.id = ? AND (${workingExpr('w')} OR w.state = 'handed_in')`, id), { perWindow: true }),
+  stall: action((id) => !!one(`SELECT 1 FROM work w WHERE w.id = ? AND (${workingExpr('w')} OR w.state = 'handed_in')`, id)),
   budget: action((id) => {
     const r = one<{ period: string; alert_50_sent: number | null; alert_75_sent: number | null; alert_90_sent: number | null }>('SELECT period, alert_50_sent, alert_75_sent, alert_90_sent FROM budgets WHERE id = ?', id);
     return !!r && latestToldAt(r) > 0 && Math.floor(Date.now() / 1000) - latestToldAt(r) < windowOf(r.period).seconds;

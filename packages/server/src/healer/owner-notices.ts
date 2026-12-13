@@ -11,6 +11,7 @@ import { taskMovedAtSql } from '../work/task-freshness.js';
 import { holdWordsSql, holdWords } from '../work/tracker-view.js';
 import { renderInstant } from '../memory/message-stamp.js';
 import { workingExpr } from '../work/terminal-states.js';
+import { ownerWroteSince } from '../tracker/owner-words.js';
 import { STANDARD_MODELS_MISSING_WORDS, uncheckedFitWords, OLLAMA_LIMIT_FAILED_WORDS, OLLAMA_TOO_OLD_WORDS, OLLAMA_DOWN_WORDS } from './local-model-notice-words.js';
 import { kindOf } from './owner-notice-kinds.js';
 export { STANDARD_MODELS_MISSING_WORDS, uncheckedFitWords, OLLAMA_LIMIT_FAILED_WORDS, OLLAMA_TOO_OLD_WORDS, OLLAMA_DOWN_WORDS };
@@ -58,7 +59,7 @@ export const stuckWords = (name: string): string =>
 export const noFitWords = (name: string): string =>
   `${name} can't run: none of its models can hold its instructions and tools. On the Agents page, open ${name} and pick a bigger model for it, or give it fewer tools, and it will answer your message.`;
 export const NO_BIG_ROUTER_MODEL = 'the router has no model with a memory window of 32K or more, the least an agent needs. Add one to the router in Settings and it will answer';
-/** A task the stall ladder brought to the owner (`work/done/ladder.ts`): one card per task per day. */
+/** A task the stall ladder brought to the owner (`work/done/ladder.ts`): one card per task until he writes. */
 export const stallKey = (workId: string): string => `stall:${workId}`;
 const STALL_TRIED: Record<string, string> = {
   ladder_hint: 'a hint to its worker', ladder_pm: 'the project manager was told', review_miss: 'a project manager review with no verdict', ladder_decider: 'the main agent was asked to decide',
@@ -132,6 +133,16 @@ export function tellOwner(key: string, sentence: string, family?: string): boole
   }
 }
 
+/** One card per ongoing problem: a standing card takes new words in place; a card he dismissed is raised again only after he has written to any agent since he dismissed it. True on a fresh telling. */
+export function tellOwnerUntilHeWrites(key: string, words: string): boolean {
+  const dismissedAt = (getDb().prepare('SELECT at_ms FROM healer_state WHERE scope = ? AND key = ?').get(DISMISSED, key) as { at_ms: number } | undefined)?.at_ms;
+  if (dismissedAt !== undefined) {
+    if (!ownerWroteSince(dismissedAt)) return false;
+    ownerConditionCleared(key);   // he wrote: the next telling is a fresh one
+  }
+  return tellOwner(key, words);
+}
+
 /** A condition that belongs to a WINDOW: a record older than `windowMs` is over (its card ends, he is told afresh). */
 export function tellOwnerOncePerWindow(key: string, words: string, windowMs: number): boolean {
   ageOut(key, windowMs);
@@ -149,11 +160,16 @@ export function tellLimitReachedWithoutCard(key: string, windowMs: number): void
   } catch { /* best-effort: the worst case is one more true telling */ }
 }
 
-function ageOut(key: string, windowMs: number): void {
+/** When the owner was first told under `key` (epoch ms), or null. */
+export function toldAtMs(key: string): number | null {
   try {
-    const row = getDb().prepare('SELECT at_ms FROM healer_state WHERE scope = ? AND key = ?').get(TOLD, key) as { at_ms: number } | undefined;
-    if (row && Date.now() - row.at_ms >= windowMs) ownerConditionCleared(key);
-  } catch { /* the record could not be read: leave it */ }
+    return (getDb().prepare('SELECT at_ms FROM healer_state WHERE scope = ? AND key = ?').get(TOLD, key) as { at_ms: number } | undefined)?.at_ms ?? null;
+  } catch { return null; }
+}
+
+function ageOut(key: string, windowMs: number): void {
+  const t = toldAtMs(key);
+  if (t !== null && Date.now() - t >= windowMs) ownerConditionCleared(key);
 }
 
 /** He dismissed the card under `key`: it stays dismissed across reloads, and leaves every other open tab now. */
