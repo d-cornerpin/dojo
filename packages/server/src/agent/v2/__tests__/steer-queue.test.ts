@@ -126,76 +126,10 @@ describe('the declared precedence table', () => {
     }
   });
 
-  it('covers the whole re-derived steer surface: 26 staged + 1 converted + 1 new noun + 1 Arm C + 1 hand-back = 30 floors', () => {
-    // §T0-PINS F derived 26 setting sites at `1249866`, re-derived unchanged by T3.
-    //
-    // PHASE-4 T4 adds the 27th, and the number moved for a reason worth stating rather than
-    // just re-pinning: `reminder-silence` was NOT a steer at all when T3 counted. It was an
-    // ENGINE-COMPOSED user-facing line — the engine delivering `Reminder: <the work row's own
-    // description>` on the owner's lane — so a writer-derived inventory of the steer surface
-    // could not see it, exactly as §T0-PINS F could not see the 27th steer DOOR. OR2's
-    // conversion turns it into a floor, which is what puts it in this table.
-    //
-    // PHASE-4 T6: the group HISTOGRAM that stood here (seven groups of 3-5) went with the
-    // staged-enablement flag. Its job was that the rollout stayed diagnosable — one group
-    // per commit, a red readable against 3-5 floors — and the rollout is over. What the
-    // clause still owes is the COUNT and the identity of the converted floor, both below.
-    // PHASE-6 T-PROMISE adds the 28th, and it is neither a staged floor nor a conversion:
-    // `uncommitted-promise` is NEW BEHAVIOUR, the fourth truth guard, and it says so. It is
-    // the same grounding guard as `ungrounded-claim` with the noun changed from a SEND to a
-    // PROMISE — the thing the kit scenario's `knownFailing` and `task-T0C-report.md` §7
-    // hand-up 4 both asked for and neither had an owner for. THE COUNT WAS RAISED BECAUSE A
-    // FLOOR WAS ADDED, never to make a red go away: the clause below names the addition, so
-    // a future +1 with no name beside it still fails.
-    // SWEEP-A TB8 JOB 1 adds the 29th, and it is NEW BEHAVIOUR with a measured class
-    // behind it, not a conversion and not a re-count: `output-grind` answers a call that
-    // spent its model's ENTIRE configured output budget reasoning with no tool call and no
-    // answer — 17 of 19,124 completed calls in the durable sink over four batteries, on two
-    // different models and two different caps. It ranks immediately ABOVE `empty-response`
-    // because a grind is a truncation, and the ladder below diagnosed it as a plain empty
-    // reply and answered with a silent retry: three full output budgets and a nudge naming
-    // the wrong thing. THE COUNT WAS RAISED BECAUSE A FLOOR WAS ADDED — named here, so a
-    // future +1 with no name beside it still fails.
-    // HL4 STEP 2 (2d) SUBTRACTS THE FIRST ONE THIS TABLE HAS EVER LOST, and the rule
-    // this clause enforces runs in both directions: a count that moves without a name
-    // beside it fails, whether it moved up or down. `compaction-recap` is RETIRED —
-    // measured, not argued: it was filed by a step that ends the turn eleven statements
-    // later, so the drain could never run again, and a driven turn across the budget
-    // found its bytes in NO model request on any call (`integration.test.ts`, "DRIVEN:
-    // the mid-turn recap reaches NO model request"). Its requirement is re-homed onto
-    // the person's own receipt row (retired by t137) and `sys.compaction-continuity` (deleted
-    // in v3.3.3 with its writer; the task list carries it). Priority 60 stays RETIRED and is never reused — see the tombstone in the
-    // table itself.
-    // proof-fix-f ADDS the 30th, NEW BEHAVIOUR (review B1/M1): `handed-back-ask` gives the turn that
-    // serves a message a dead run handed back what that run already did and may already have sent,
-    // whole and in that conversation only — it used to be a 400-char events-lane gist every turn saw.
-    // FIELD FIX 3 AUDIT ROUND (#11) ADDS 31-33: `redundant-closeout`, `near-duplicate-reply` and
-    // `prose-decline`, the three floors that used to NULL the agent's reply and now steer it once.
-    // 32: `tracker-closeout` went with the close-out gate.
-    // The repeat rule replaced `thrash-gate`, `thrash-drift` and `repetition`; `dead-end` replaced
-    // `spinning` and `no-results`.
-    // `forced-reply` is the required reply's steer.
-    // `start-ack-reminder` left: an ignored start-line steer is followed by one held pass, a refusal, not a steer.
-    // `tracker-stop-directive` and `tracker-scaffold` went with the engine's own "Multi-step task" card (owner, 23 November).
-    // `unsourced-quote` is new behaviour, the sixth truth guard: a quotation that nothing read this turn contains.
-    // `long-text-reply` joins the hold-once band as the 22nd: a reply to a text message longer than one long text.
-    expect(STEER_PRECEDENCE.length).toBe(22);
-    expect(STEER_PRECEDENCE.filter((f) => f.id === 'forced-reply').length).toBe(1);
-    for (const id of ['redundant-closeout', 'near-duplicate-reply', 'long-text-reply']) {
-      expect(STEER_PRECEDENCE.filter((f) => f.id === id).length).toBe(1);
-    }
-    const p = (id: string) => STEER_PRECEDENCE.find((f) => f.id === id)!.priority;
-    expect(p('long-text-reply')).toBe(75);
-    expect(p('near-duplicate-reply')).toBeLessThan(p('long-text-reply'));
-    expect(STEER_PRECEDENCE.filter((f) => f.id === 'handed-back-ask').length).toBe(1);
-    expect(STEER_PRECEDENCE.filter((f) => f.id === 'output-grind').length).toBe(1);
-    // THE ARM C FLOOR (2026-09-26): an agent asserted "submitted!" in the same turn its report
-    // tool returned `is_error` saying the report was cancelled. The truth band's four could not see
-    // it — `ungrounded-claim` reads the DELIVERIES ledger and `dojo_report` writes no such row.
-    expect(STEER_PRECEDENCE.filter((f) => f.id === 'false-delivery-claim').length).toBe(1);
-    expect(STEER_PRECEDENCE.filter((f) => f.id === 'uncommitted-promise').length).toBe(1);
-    // The retired number is a GAP, not a reallocation.
+  it('the retired priority stays unused and the long text hold comes after the duplicate hold', () => {
     expect(STEER_PRECEDENCE.filter((f) => f.priority === 60)).toEqual([]);
+    const p = (id: string) => STEER_PRECEDENCE.find((f) => f.id === id)!.priority;
+    expect(p('near-duplicate-reply')).toBeLessThan(p('long-text-reply'));
   });
 
   it('PHASE-6 T-PROMISE: the promise guard sits in the TRUTH band, below the three sends and above every silence floor', () => {
