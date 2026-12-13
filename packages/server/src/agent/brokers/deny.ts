@@ -54,6 +54,9 @@ const SENSITIVE_BASENAMES: ReadonlySet<string> = new Set<string>([
 /** A project's own settings files: the main agent works with them, every other agent and every share does not. */
 const PROJECT_KEY_FILES: ReadonlySet<string> = new Set(['.env', '.env.local', '.env.production', '.env.development', '.npmrc']);
 const inSshFolder = ({ folded, base, home }: DenyMatchContext): boolean => folded.startsWith(path.join(home, '.ssh') + path.sep) && !base.endsWith('.pub');
+/** The ssh files that hold no key: the settings file, the files it includes from config.d, and two public-key lists. */
+const isSshSettingsFile = ({ folded, home }: DenyMatchContext): boolean => folded.startsWith(path.join(home, '.ssh', 'config.d') + path.sep)
+  || ['config', 'known_hosts2', 'allowed_signers'].some((name) => folded === path.join(home, '.ssh', name));
 
 /** No glob matcher lives here: importing permissions.ts's would close a cycle, so the
  *  rows below express containment with plain string ops that match each legacy glob. */
@@ -110,15 +113,15 @@ export const DENY_RULES: readonly DenyRule[] = [
   {
     id: 'ssh-directory-except-public-keys',
     tiers: ['sensitive'],
-    reason: 'everything under ~/.ssh except the settings file and the .pub half of a key pair is private key material.',
-    test: (ctx) => inSshFolder(ctx) && ctx.folded !== path.join(ctx.home, '.ssh', 'config'),
+    reason: 'everything under ~/.ssh except the settings files, the public-key lists and the .pub half of a key pair may be private key material: hidden from every agent.',
+    test: (ctx) => inSshFolder(ctx) && !isSshSettingsFile(ctx),
   },
   {
     id: 'ssh-settings',
     tiers: ['sensitive'],
     exceptFor: 'main',
-    reason: '~/.ssh/config names hosts, users and key files but holds no key: the main agent reads it; no other agent reads it and no door sends it off the Mac.',
-    test: ({ folded, home }) => folded === path.join(home, '.ssh', 'config'),
+    reason: '~/.ssh/config, the files under ~/.ssh/config.d, known_hosts2 and allowed_signers name hosts, users and public keys but hold no private key: the main agent reads them; no other agent reads them and no door sends them off the Mac.',
+    test: (ctx) => inSshFolder(ctx) && isSshSettingsFile(ctx),
   },
   {
     id: 'aws-credentials',
