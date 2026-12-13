@@ -13,6 +13,12 @@ import { CHARS_PER_TOKEN } from '../memory/budget.js';
 const logger = createLogger('model');
 const summarizeLog = createLogger('memory-summarize');   // the same tag the summary call's own lines carry
 
+/** What a genuine failure records about the call itself: the router passes this model over for the rest of the request being served, and the provider's error tally hears of it. */
+export function recordFailedCall(o: { providerId: string; agentId: string; modelId: string; facts?: ProviderErrorFacts; code?: string }): void {
+  holdModelAfterFailure(o.agentId, o.modelId, o.facts, o.code);
+  recordProviderError(o.providerId);
+}
+
 /** A genuine failure marks the provider unhealthy and logs `<what> failed`; best-effort utility
  *  calls WARN, others ERROR. A call its caller stopped marks nothing: a stop is not a failure. */
 export function settleFailedCall(
@@ -23,9 +29,7 @@ export function settleFailedCall(
     logger.info(`${what} stopped by its caller (${stopReason(o.signal)}): ${message}`, detail, o.agentId);
     return;
   }
-  // The router passes this model over for the rest of the request being served.
-  holdModelAfterFailure(o.agentId, o.modelId, o.facts, o.code);
-  recordProviderError(o.providerId);
+  recordFailedCall(o);
   noteProviderFailure(o.providerId, message, o.agentId, o.facts);   // permanent refusals open the breaker; passing ones are ignored
   logger[o.bestEffort ? 'warn' : 'error'](`${what} failed: ${message}`, { ...detail, bestEffort: o.bestEffort ?? false }, o.agentId);
 }
