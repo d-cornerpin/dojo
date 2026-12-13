@@ -1381,7 +1381,7 @@ const CompleteStep = () => {
       </div>
       <p className="text-sm text-ui/40">
         Click <strong className="text-green-700">Enter</strong>, then tap one of the suggestions in your first
-        chat to see your agent work with what you just connected. Each one is a normal reply, at the cost of one message.
+        chat to see your agent work with what you just connected. A tap sends one normal message; a suggestion that sets up a routine then runs on its own schedule, and each run costs a message.
       </p>
       {showTutorial && <DojoTutorial onClose={() => setShowTutorial(false)} />}
     </div>
