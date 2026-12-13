@@ -38,7 +38,7 @@ export function Files() {
         <p className="text-tertiary" style={{ fontSize: 12 }}>Loading…</p>
       ) : loadError !== null && files.length === 0 ? (
         <div className="text-tertiary" style={{ fontSize: 12 }}>
-          <p>Could not load files: {loadError}</p><button type="button" className="btn btn-secondary mt-2" onClick={() => void load()}>Retry</button></div>
+          <p>Could not load files: {loadError}</p><button type="button" className="btn btn--sm mt-2" onClick={() => void load()}>Retry</button></div>
       ) : files.length === 0 ? (
         <p className="text-tertiary" style={{ fontSize: 12 }}>
           Nothing yet. Files {agentName} makes or shows you appear here.
