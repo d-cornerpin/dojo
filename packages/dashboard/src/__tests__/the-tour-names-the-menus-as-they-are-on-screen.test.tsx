@@ -14,4 +14,18 @@ describe('the tour names the menus as they are on screen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Email & messaging' }));
     expect(screen.getByText(/Agent's Google Accounts/)).toBeTruthy();
   });
+
+  it('names the orb pages in the order the orb shows them', () => {
+    render(<DojoTutorial onClose={() => undefined} />);
+
+    expect(screen.getByText(/Tracker, Files, Ledger/)).toBeTruthy();
+  });
+
+  it('calls the Microsoft card by its real name', () => {
+    render(<DojoTutorial onClose={() => undefined} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Email & messaging' }));
+    expect(screen.getByText(/Agent's Microsoft Accounts/)).toBeTruthy();
+    expect(screen.queryByText(/Microsoft Account section/)).toBeNull();
+  });
 });

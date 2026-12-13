@@ -25,7 +25,7 @@ const CHAPTERS: Chapter[] = [
     title: 'The orb is your dojo',
     body: [
       'Everything centers on the orb. Type or talk to your primary agent right here, it is the one you will work with most.',
-      'Click the orb any time to open the ring of controls: Agents, Vault, Techniques, Tracker, Ledger, Vitals, and Settings.',
+      'Click the orb any time to open the ring of controls: Agents, Vault, Techniques, Tracker, Files, Ledger, Vitals, and Settings.',
     ],
   },
   {
@@ -87,7 +87,7 @@ const CHAPTERS: Chapter[] = [
     nav: 'Email & messaging',
     title: 'Connect accounts & channels',
     body: [
-      'Settings → Channels is where your agents reach the outside world. Under Agent\'s Google Accounts, click Connect and sign in to grant Gmail, Calendar, Drive, Docs, and Sheets. The Microsoft Account section does the same for Outlook and OneDrive, toggle individual services on or off any time.',
+      'Settings → Channels is where your agents reach the outside world. Under Agent\'s Google Accounts, click Connect and sign in to grant Gmail, Calendar, Drive, Docs, and Sheets. The Agent\'s Microsoft Accounts card does the same for Outlook and OneDrive, toggle individual services on or off any time.',
       'The same page approves iMessage senders so you can text your dojo from your phone, or connects a Twilio number for SMS.',
     ],
   },

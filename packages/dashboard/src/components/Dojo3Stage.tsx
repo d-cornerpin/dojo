@@ -183,6 +183,8 @@ export function Dojo3Stage({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      // An open modal dialog owns its own Escape; the panel stays put behind it.
+      if (document.querySelector('[aria-modal="true"]')) return;
       if (panel) { setFanOpen(false); navigate('/'); }
       else if (fanOpen) { setFanOpen(false); }
     };
@@ -201,12 +203,12 @@ export function Dojo3Stage({
       // A modal / overlay (Recruit Agent, New Contact, confirms, image lightbox)
       // is the front layer and owns its own dismissal, and it renders inside the
       // panel DOM, so it must never read as a click outside the panel:
-      //   - any glass-modal* present anywhere -> suppress entirely (covers the
-      //     modal box AND a tap on its backdrop), and
+      //   - any glass-modal* or aria-modal dialog present anywhere -> suppress
+      //     entirely (covers the dialog AND a tap on its backdrop), and
       //   - a tap landing inside ANY full-screen fixed overlay (`.fixed.inset-0`,
       //     e.g. the attachment lightbox / popovers) -> suppress for that tap.
       if (
-        document.querySelector('.glass-modal-backdrop, .glass-modal, .glass-modal-bg') ||
+        document.querySelector('.glass-modal-backdrop, .glass-modal, .glass-modal-bg, [aria-modal="true"]') ||
         t.closest('.fixed.inset-0')
       ) return;
       if (fanOpen) {
