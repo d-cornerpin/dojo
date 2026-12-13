@@ -100,4 +100,22 @@ describe('the starter techniques', () => {
     expect(shipped).not.toContain('~');
     expect(shipped).not.toContain('/Users/');
   });
+
+  it('the shipped fill-in-a-form file installs, published', async () => {
+    const real = await vi.importActual<typeof import('../../prompt/assembler.js')>('../../prompt/assembler.js');
+    vi.mocked(readPlatformTemplate).mockImplementation(real.readPlatformTemplate);
+    installStarterTechniquesOnce();
+    const t = getTechnique('fill-in-a-form');
+    expect(t).not.toBeNull();
+    expect(t!.state).toBe('published');
+    expect(t!.authorAgentName).toBe('Dojo');
+    expect(t!.name).toBe('Fill in a form from an email');
+    expect(t!.tags).toEqual(['forms', 'pdf', 'email']);
+    const shipped = fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../../templates/TECHNIQUE-fill-in-a-form.md'), 'utf-8');
+    expect(fs.readFileSync(path.join(t!.directoryPath, 'TECHNIQUE.md'), 'utf-8')).toBe(shipped);
+    for (const s of ['Fill in a form from an email', 'pdf_fill_form', 'outlook_reply']) expect(shipped).toContain(s);
+    expect(shipped).not.toContain('\u2014');
+    expect(shipped).not.toContain('~');
+    expect(shipped).not.toContain('/Users/');
+  });
 });
