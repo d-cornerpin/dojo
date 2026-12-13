@@ -139,32 +139,33 @@ describe('§1 the three round-4 shapes get the contradiction their reply needed'
 const TABLE: Array<{ status: string; word: string; must: string[]; mustNot: string[] }> = [
   { status: 'cancelled', word: 'WITHDRAWN',
     must: ['the user can see NOTHING', 'file a FRESH report', 'cannot be revived'],
-    mustNot: ['— PREVIEW CARD UP', '— FILED'] },
+    mustNot: ['PREVIEW CARD UP', 'FILED'] },
   { status: 'awaiting_approval', word: 'PREVIEW CARD UP',
-    must: ['decision is theirs', 'Nothing has been sent yet'], mustNot: ['— WITHDRAWN'] },
+    must: ['decision is theirs', 'Nothing has been sent yet'], mustNot: ['WITHDRAWN'] },
   { status: 'drafting', word: 'UNFINISHED',
     must: ['the user can see NOTHING yet', 'phase="submit"', 'CAN still be finished'],
-    mustNot: ['— PREVIEW CARD UP', '— WITHDRAWN'] },
+    mustNot: ['PREVIEW CARD UP', 'WITHDRAWN'] },
   { status: 'approved', word: 'APPROVED, SENDING',
-    must: ['do not promise a link'], mustNot: ['— WITHDRAWN'] },
+    must: ['do not promise a link'], mustNot: ['WITHDRAWN'] },
   { status: 'posted', word: 'FILED',
-    must: ['reached the builders'], mustNot: ['— WITHDRAWN', '— PREVIEW CARD UP'] },
+    must: ['reached the builders'], mustNot: ['WITHDRAWN', 'PREVIEW CARD UP'] },
   { status: 'exported-by-a-future-writer', word: 'UNRECOGNISED STATE',
-    must: ['NOT on their dashboard'], mustNot: ['— FILED', '— PREVIEW CARD UP'] },
+    must: ['NOT on their dashboard'], mustNot: ['FILED', 'PREVIEW CARD UP'] },
 ];
 
 describe('§2 every state renders the truth that decides what the user can see', () => {
   for (const row of TABLE) {
     it(`${row.status} → ${row.word}`, () => {
+      const id = `r-${row.status}-0000-0000-000000000001`;
       seedReport({
-        id: `r-${row.status}-0000-0000-000000000001`, status: row.status, updatedAt: daysAgo(0),
+        id, status: row.status, updatedAt: daysAgo(0),
         issueUrl: row.status === 'posted' ? 'https://example.invalid/issues/7' : undefined,
       });
       const b = block();
       expect(b).toContain(row.word);
       for (const m of row.must) expect(b.toLowerCase()).toContain(m.toLowerCase());
-      // mustNot keeps the row's leading dash: the preamble may name the phrases, the rows may not.
-      for (const n of row.mustNot) expect(b).not.toContain(n);
+      // The row itself never carries another state's word; the id keeps the legend out of the check.
+      for (const n of row.mustNot) expect(b).not.toContain(`${id}: ${n}`);
     });
   }
 
