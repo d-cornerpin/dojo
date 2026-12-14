@@ -68,7 +68,11 @@ describe('bringing back earlier words', () => {
     expect(((await res.json()) as { data: { id: string } }).data.id).toBe(id);
     expect(getEntry(id)).toMatchObject({ content: OLD_WORDS, isObsolete: false, retrievalCount: 1 });
     expect(db().prepare('SELECT COUNT(*) AS n FROM vault_entries WHERE is_obsolete = 0').get()).toEqual({ n: 1 });
-    expect(rowsWith(0, NEW_WORDS)).toEqual([{ id: copyId, superseded_by: id }]);
+    const copies = rowsWith(0, NEW_WORDS);
+    expect(copies.length).toBe(1);
+    expect(copies[0].id).not.toBe(copyId);
+    expect(copies[0].superseded_by).toBe(id);
+    expect(getEntry(copyId)).toBeNull();
     expect(rowsWith(0, OLD_WORDS)).toEqual([]);
   });
 

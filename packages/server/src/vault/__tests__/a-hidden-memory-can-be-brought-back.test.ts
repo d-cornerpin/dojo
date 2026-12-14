@@ -126,7 +126,11 @@ describe('recently hidden', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ id: old, supersededBy: 'hidden-new-one' });
     expect((await call('POST', `/entries/${old}/restore`)).status).toBe(200);
-    expect(getEntry(old)).toMatchObject({ isObsolete: true, supersededBy: 'hidden-new-one', content: 'the fact of hidden-new-one' });
+    expect(getEntry(old)).toBeNull();
+    const copies = await listing('/entries?hidden=1');
+    expect(copies).toHaveLength(1);
+    expect(copies[0].supersededBy).toBe('hidden-new-one');
+    expect(getEntry(copies[0].id)!.content).toBe('the fact of hidden-new-one');
     expect(getEntry('hidden-new-one')).toMatchObject({ isObsolete: false, content: 'the fact of hidden-old-one' });
   });
 

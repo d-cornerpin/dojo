@@ -463,18 +463,19 @@ export function recordVaultUse(ids: readonly string[]): void {
 export function restoreEntry(id: string): VaultEntry | null {
   const db = getDb();
   const pair = db.prepare(
-    `SELECT h.content AS hc, h.source AS hs, l.id AS lid, l.content AS lc, l.source AS ls FROM vault_entries h JOIN vault_entries l ON l.id = h.superseded_by AND l.is_obsolete = 0 WHERE h.id = ? AND h.is_obsolete = 1`,
-  ).get(id) as { hc: string; hs: string; lid: string; lc: string; ls: string } | undefined;
+    `SELECT h.content AS hc, h.source AS hs, l.id AS lid FROM vault_entries h JOIN vault_entries l ON l.id = h.superseded_by AND l.is_obsolete = 0 WHERE h.id = ? AND h.is_obsolete = 1`,
+  ).get(id) as { hc: string; hs: string; lid: string } | undefined;
   if (pair) {
-    const swap = db.prepare(`UPDATE vault_entries SET content = ?, source = ?, embedding = NULL, embedding_model = NULL, updated_at = datetime('now') WHERE id = ?`);
-    db.transaction(() => { swap.run(pair.lc, pair.ls, id); swap.run(pair.hc, pair.hs, pair.lid); })();
+    // updateEntry keeps the memory's newer words as its one hidden copy, so the row that carried the earlier words is deleted.
+    db.transaction(() => { updateEntry(pair.lid, { content: pair.hc, source: pair.hs }); db.prepare('DELETE FROM vault_entries WHERE id = ?').run(id); })();
     id = pair.lid;
   } else if (db.prepare(
     `UPDATE vault_entries SET is_obsolete = 0, superseded_by = NULL, confidence = MAX(confidence, 0.5), updated_at = datetime('now') WHERE id = ? AND is_obsolete = 1`,
   ).run(id).changes === 0) return null;
   recordVaultUse([id]);
   const entry = getEntry(id);
-  if (entry && !db.prepare('SELECT 1 FROM vault_entries WHERE id = ? AND embedding IS NOT NULL').get(id)) embedInBackground(id, entry.content);
+  // The swap path re-embeds inside updateEntry; only the plain path can still be without a vector here.
+  if (entry && !pair && !db.prepare('SELECT 1 FROM vault_entries WHERE id = ? AND embedding IS NOT NULL').get(id)) embedInBackground(id, entry.content);
   return entry;
 }
 
