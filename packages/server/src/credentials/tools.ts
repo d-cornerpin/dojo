@@ -58,7 +58,7 @@ export const credentialsToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'credential_update',
-    description: 'Replace the value of an existing credential. Pass the same service_name and the new credentials object. Optionally pass a new description; omit to leave the existing description unchanged. Use when the user rotates a token or replaces an API key. REQUIRES overwrite=true: replacing a credential destroys the stored value permanently (there is no prior version and no undo), so the engine refuses until you say you mean it, and the refusal tells you when the existing value was created and by whom. Never pass overwrite=true to make an error go away: if you are storing a different service\'s key, use credential_add with a service_name that is not taken.',
+    description: 'Replace the value of an existing credential, or move a saved login to another site. Pass the same service_name and the new credentials object; to move only the site, pass `site` alone with no `credentials` and every stored field is kept. Optionally pass a new description; omit to leave the existing description unchanged. Use when the user rotates a token or replaces an API key. REQUIRES overwrite=true: replacing a value destroys the stored value permanently (there is no prior version and no undo), and the engine refuses until you say you mean it, with a refusal that tells you when the existing value was created and by whom. Never pass overwrite=true to make an error go away: if you are storing a different service\'s key, use credential_add with a service_name that is not taken.',
     effects: [{ kind: 'secrets', from: 'derived:the encrypted credential store' }],
     fields: {
       'credentials': { secret: true },
@@ -70,7 +70,7 @@ export const credentialsToolDefinitions: ToolDefinition[] = [
         credentials: { type: 'object', description: 'New credential payload (replaces the existing one entirely). Leave it out and pass `site` on its own when the login only needs its site.' },
         site: { type: 'string', description: 'The site this login is saved for: on its own it sets only the login\'s `site` and keeps every stored field, so the value never passes through you.' },
         description: { type: 'string', description: 'Optional new description.' },
-        overwrite: { type: 'boolean', description: 'Required, and must be true: you are ending the value currently stored under this service_name and it cannot be recovered.' },
+        overwrite: { type: 'boolean', description: 'Required, and must be true: it is needed to replace the stored value or to move a site already saved. The value is lost only when you pass `credentials`; a `site`-only call keeps every stored field.' },
       },
       required: ['service_name'],
     },
