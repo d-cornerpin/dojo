@@ -108,7 +108,7 @@ export async function runAssemble(stateIn: AgentTurnState, ctxIn: AssembleContex
     } catch { /* best effort, fall back to the truncated awareness gist */ }
   }
   // ONE shared turn context, threaded into BOTH `assembleContext` (system) AND the injection mctx.
-  const sharedTurnContext = { latestUserSource, ttsEngine: latestTtsEngine, isA2ATurn, isEngineTurn, isNotificationTurn, counterparty, othersWaiting: Math.max(0, waitingConvs.length - 1), conversationalTurn, engineEventKeepFullId, address: turnCtx.address };
+  const sharedTurnContext = { latestUserSource, ttsEngine: latestTtsEngine, isA2ATurn, isEngineTurn, isNotificationTurn, counterparty, othersWaiting: Math.max(0, waitingConvs.length - 1), conversationalTurn, engineEventKeepFullId, engineIntent: isEngineTurn ? (pendingEngineEvent?.originIntent ?? null) : null, address: turnCtx.address };
   // Pre-model terms only, stamped now because suppression needs the kind early; the post-call re-stamp adds
   // the rest. In both places a human-counterparty turn stays 'user' its whole life, never flipped to 'a2a'.
   const preModelInterAgent = counterparty.kind !== 'user' && (isA2ATurn || counterparty.kind === 'agent' || (mostRecentIsA2A && !hasUnansweredUser));

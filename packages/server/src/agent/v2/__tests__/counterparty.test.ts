@@ -82,6 +82,20 @@ describe('RC-5.2 renderCounterpartyHeader notification variant', () => {
   });
 });
 
+describe('renderCounterpartyHeader the promise_due arm', () => {
+  it('an engine turn started by a due promise says the promise is still open and must be decided now', () => {
+    const header = renderCounterpartyHeader(ownerCp, { isEngineTurn: true, engineIntent: 'promise_due' });
+    expect(header).toContain('This turn was started because a promise you recorded came due');
+    expect(header).toContain('It is still open.');
+    expect(header).not.toContain('ENGINE EVENT');
+  });
+
+  it('a scheduler engine turn keeps the general engine framing', () => {
+    const header = renderCounterpartyHeader(ownerCp, { isEngineTurn: true, engineIntent: 'scheduler' });
+    expect(header).toContain('ENGINE EVENT');
+  });
+});
+
 describe('RC-10 renderCounterpartyHeader renders the resolved reply destination', () => {
   it('an owner dashboard turn promoted to iMessage tells the model iMessage, not dashboard', () => {
     const address = { kind: 'person', deliveryChannel: 'imessage' } as never;

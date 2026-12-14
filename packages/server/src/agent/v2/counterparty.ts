@@ -558,7 +558,7 @@ export function resolveTurnCounterparty(args: ResolveCounterpartyArgs): TurnCoun
 /** The explicit turn header: appended AFTER the cached system prefix so cache churn stays out of it. */
 export function renderCounterpartyHeader(
   cp: TurnCounterparty,
-  opts?: { isEngineTurn?: boolean; isNotificationTurn?: boolean; address?: TurnAddress },
+  opts?: { isEngineTurn?: boolean; isNotificationTurn?: boolean; address?: TurnAddress; engineIntent?: string | null },
 ): string {
   // Reply channel = the turn ADDRESS's delivery channel: the same value drives real delivery.
   const replyChannelKey: string = opts?.address?.kind === 'person' ? opts.address.deliveryChannel : cp.channel;
@@ -572,6 +572,15 @@ export function renderCounterpartyHeader(
       `This turn was triggered by a mailbox/channel notification, NOT a person messaging ` +
       `you. Do NOT greet or message the user unless the item genuinely matters to them ` +
       `right now; if there is nothing to surface, end with [no-reply].`
+    );
+  }
+  // The agent's OWN commitment coming back: the general engine wording does not say it is still open.
+  if (opts?.isEngineTurn && opts.engineIntent === 'promise_due') {
+    return (
+      `## What triggered this turn\n` +
+      `This turn was started because a promise you recorded came due: the [SOURCE: PROMISE DUE] line ` +
+      `names it, when you made it and the time it named. It is still open. Decide what to do now; to come ` +
+      `back to it later, record the promise again with a time; when it is kept, close it.`
     );
   }
   // An engine turn synthesizes a user-shaped counterparty; without this it claimed a person was

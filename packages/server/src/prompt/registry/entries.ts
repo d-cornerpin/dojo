@@ -215,6 +215,7 @@ function renderTurnContext(ctx: AssemblyContext): EngineMessage | null {
     parts.push(renderCounterpartyHeader(tc.counterparty, {
       isEngineTurn: tc.isEngineTurn,
       isNotificationTurn: tc.isNotificationTurn,
+      engineIntent: tc.engineIntent,
       address: tc.address,
     }));
   }

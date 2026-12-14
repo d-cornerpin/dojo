@@ -9,6 +9,9 @@ import type { PostCallClassifyContext, PostCallScratch } from './index.js';
 
 const logger = createLogger('v2-loop');
 
+/** Engine-event intents whose wake is meant for the owner to see, whatever the counterparty says. */
+const SURFACED_INTENTS = new Set(['scheduler', 'completion_report', 'promise_due']);
+
 /** Classify the turn; writes `interAgentTurn` and `deliberateSurfaceTurn` onto the scratch. */
 export function runTurnClassification(
   state: AgentTurnState,
@@ -24,8 +27,8 @@ export function runTurnClassification(
 
   // Read the pending engine event too: in a race mostRecentInbound is the human who out-raced it.
   const deliberateSurfaceTurn =
-    mostRecentInbound?.origin_intent === 'scheduler' || mostRecentInbound?.origin_intent === 'completion_report' ||
-    (isEngineTurn && (pendingEngineEvent?.originIntent === 'scheduler' || pendingEngineEvent?.originIntent === 'completion_report'));
+    SURFACED_INTENTS.has(mostRecentInbound?.origin_intent ?? '') ||
+    (isEngineTurn && SURFACED_INTENTS.has(pendingEngineEvent?.originIntent ?? ''));
 
   // A user-less turn that messages an agent is coordination, never text for the owner.
   const spontaneousA2ATurn =

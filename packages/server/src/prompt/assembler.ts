@@ -526,6 +526,8 @@ export interface PromptTurnContext {
   isA2ATurn?: boolean;
   /** Triggered by an engine event (scheduler, reminder). */
   isEngineTurn?: boolean;
+  /** The intent of the engine event that started this turn, null on any other turn. */
+  engineIntent?: string | null;
   /** A notification wake: not A2A, not an engine event, newest inbound is an unauthorized notice. */
   isNotificationTurn?: boolean;
   /** Who the turn talks to and where the reply goes, computed once in `agent/v2/turn-address.ts`. */
