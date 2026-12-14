@@ -4,6 +4,7 @@ import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 import { storeEmbedding } from './embeddings.js';
 import { embeddingModelKey } from './embedding-model.js';
+import { EMBEDDING_SOURCE_TABLES, type EmbeddingSourceType } from './embedding-sources.js';
 
 const logger = createLogger('backfill');
 
@@ -25,6 +26,14 @@ export function getBackfillProgress(): typeof backfillProgress {
 // The same floor `storeEmbedding` applies, so a row it would skip is never picked (and never counted failed).
 const LONG_ENOUGH = (t: string): string => `length(trim(${t}.content, char(9, 10, 13, 32))) >= 20`;
 
+// Per kind: the columns to read and the extra WHERE condition (empty for kinds that add none).
+const BACKFILL_READS: Record<EmbeddingSourceType, { columns: string; extra: string }> = {
+  message: { columns: 'm.id, m.agent_id, m.content, m.channel, m.inbound_meta, m.sender_id', extra: LONG_ENOUGH('m') },
+  summary: { columns: 's.id, s.agent_id, s.content', extra: `s.kind != 'uncondensed' AND ${LONG_ENOUGH('s')}` },
+  // Techniques read the intent surface only, since recall matches the ask against what a technique is for.
+  technique: { columns: 't.id, t.name, t.description, t.tags', extra: '' },
+};
+
 export async function runBackfill(): Promise<{ completed: number; failed: number; total: number }> {
   if (backfillRunning) {
     throw new Error('Backfill is already running');
@@ -36,37 +45,24 @@ export async function runBackfill(): Promise<{ completed: number; failed: number
   const db = getDb();
   const model = embeddingModelKey();   // another model's vector is re-made (the local embedder costs nothing)
 
+  // The read every kind shares: this kind's un-embedded rows, oldest first, capped to the per-run budget.
+  const readUnembedded = <T>(kind: EmbeddingSourceType): T[] => {
+    const alias = kind[0];
+    const { columns, extra } = BACKFILL_READS[kind];
+    return db.prepare(`
+      SELECT ${columns}
+      FROM ${EMBEDDING_SOURCE_TABLES[kind]} ${alias}
+      LEFT JOIN embeddings e ON e.source_type = '${kind}' AND e.source_id = ${alias}.id AND e.embedding_model = ?
+      WHERE e.id IS NULL${extra ? ` AND ${extra}` : ''}
+      ORDER BY ${alias}.created_at
+      LIMIT ?
+    `).all(model, BACKFILL_PER_RUN_CAP) as T[];
+  };
+
   try {
-    // Un-embedded messages with sufficient content, capped to the per-run budget.
-    const messages = db.prepare(`
-      SELECT m.id, m.agent_id, m.content, m.channel, m.inbound_meta, m.sender_id
-      FROM messages m
-      LEFT JOIN embeddings e ON e.source_type = 'message' AND e.source_id = m.id AND e.embedding_model = ?
-      WHERE e.id IS NULL AND ${LONG_ENOUGH('m')}
-      ORDER BY m.created_at
-      LIMIT ?
-    `).all(model, BACKFILL_PER_RUN_CAP) as Array<{ id: string; agent_id: string; content: string; channel: string | null; inbound_meta: string | null; sender_id: string | null }>;
-
-    // Collect un-embedded summaries (also capped, oldest first).
-    const summaries = db.prepare(`
-      SELECT s.id, s.agent_id, s.content
-      FROM summaries s
-      LEFT JOIN embeddings e ON e.source_type = 'summary' AND e.source_id = s.id AND e.embedding_model = ?
-      WHERE e.id IS NULL AND s.kind != 'uncondensed' AND ${LONG_ENOUGH('s')}
-      ORDER BY s.created_at
-      LIMIT ?
-    `).all(model, BACKFILL_PER_RUN_CAP) as Array<{ id: string; agent_id: string; content: string }>;
-
-    // Un-embedded techniques: intent surface only (name, description, tags), since recall matches
-    // the ask against what a technique is for.
-    const techniques = db.prepare(`
-      SELECT t.id, t.name, t.description, t.tags
-      FROM techniques t
-      LEFT JOIN embeddings e ON e.source_type = 'technique' AND e.source_id = t.id AND e.embedding_model = ?
-      WHERE e.id IS NULL
-      ORDER BY t.created_at
-      LIMIT ?
-    `).all(model, BACKFILL_PER_RUN_CAP) as Array<{ id: string; name: string; description: string | null; tags: string | null }>;
+    const messages = readUnembedded<{ id: string; agent_id: string; content: string; channel: string | null; inbound_meta: string | null; sender_id: string | null }>('message');
+    const summaries = readUnembedded<{ id: string; agent_id: string; content: string }>('summary');
+    const techniques = readUnembedded<{ id: string; name: string; description: string | null; tags: string | null }>('technique');
 
     // A message is embedded as what the person wrote, anchored on the name the owner saved for them, when that
     // text clears the 20-character floor (a shorter text would be skipped by storeEmbedding for ever).
