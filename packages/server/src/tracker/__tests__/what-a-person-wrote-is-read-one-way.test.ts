@@ -53,6 +53,22 @@ describe('what a person wrote is read one way', () => {
     })).toBe('From: office@example.com\nSubject: Film permit\nThe permit is for 20 March.');
   });
 
+  it('a mail row stored before the snippet was kept reads its body from the notice', () => {
+    expect(personWords({
+      channel: 'email',
+      content: 'From: office@example.com\nSubject: Re: update\nDate: Sat, 12 Dec 2026\nPreview: The permit is for 20 March.\nMessage ID: <1@mail.example.com>\n',
+      inbound_meta: JSON.stringify({ channel: 'email', sender: 'office@example.com', emailSubject: 'Re: update' }),
+    })).toBe('From: office@example.com\nSubject: Re: update\nThe permit is for 20 March.');
+  });
+
+  it('a mail row with no snippet and no notice preview reads as From and Subject alone', () => {
+    expect(personWords({
+      channel: 'email',
+      content: 'From: office@example.com\nSubject: Re: update\nDate: Sat, 12 Dec 2026\nMessage ID: <2@mail.example.com>\n',
+      inbound_meta: JSON.stringify({ channel: 'email', sender: 'office@example.com', emailSubject: 'Re: update' }),
+    })).toBe('From: office@example.com\nSubject: Re: update');
+  });
+
   it("a contact's text reads as the words inside its fence", () => {
     expect(personWords({
       channel: 'imessage',

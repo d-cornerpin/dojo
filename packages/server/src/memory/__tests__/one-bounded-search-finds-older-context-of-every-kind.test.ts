@@ -8,6 +8,7 @@
 //  3. Many questions at once are scored against ONE walk of the stored vectors, and each question
 //     gets a list of its own per kind of source.
 //  4. One retrieval finds an old message, a summary and a vault memory that relate to a text.
+//  5. A message backlog drains backwards, so new inbound is never stuck behind thousands of old rows.
 //
 // The embedding backend is a word stub over a stubbed `fetch`; nothing leaves the process.
 // ════════════════════════════════════════════════════════════════════════════════════════
@@ -104,6 +105,23 @@ describe('the scheduled drain embeds what a person wrote', () => {
     });
     await runBackfill();
     expect(db().prepare('SELECT 1 AS one FROM embeddings WHERE source_id = ?').get(msg.id)).toBeDefined();
+  });
+});
+
+describe('the drain embeds the newest message first', () => {
+  it('a message past the per-run cap still gets a vector on the next run', async () => {
+    const ids: string[] = [];
+    for (let i = 1; i <= 501; i++) {
+      ids.push(insertMessage({
+        agentId: AGENT, role: 'user', lane: 'owner', senderId: 'owner',
+        content: `Backlog row ${i}: the permit for the spring shoot is for the twentieth of March.`,
+      }).id);
+      db().prepare('UPDATE messages SET created_at = ? WHERE id = ?').run(Date.now() - (501 - i) * 1000, ids[i - 1]);
+    }
+
+    await runBackfill();
+
+    expect(db().prepare('SELECT 1 AS one FROM embeddings WHERE source_id = ?').get(ids[ids.length - 1])).toBeDefined();
   });
 });
 

@@ -70,7 +70,11 @@ export function personWords(row: { content: string; channel: string | null; inbo
   if (row.channel === 'email') {
     let meta: Partial<InboundMeta> | null = null;
     try { meta = row.inbound_meta ? JSON.parse(row.inbound_meta) as Partial<InboundMeta> : null; } catch { meta = null; }
-    if (meta && meta.sender) return [`From: ${meta.sender}`, `Subject: ${meta.emailSubject ?? ''}`, meta.emailSnippet ?? ''].join('\n').trim();
+    if (meta && meta.sender) {
+      // An older mail row has no snippet in its meta, but its notice still carries the body as a `Preview:` line.
+      const preview = row.content.split('\n').map((l) => l.trim()).find((l) => l.startsWith('Preview: '))?.slice('Preview: '.length).trim() ?? '';
+      return [`From: ${meta.sender}`, `Subject: ${meta.emailSubject ?? ''}`, meta.emailSnippet ?? preview].join('\n').trim();
+    }
   }
   let base = fencedWords(row.content) ?? stripInboundChannelMarker(row.content);
   // An outbound call keeps why the agent called: the stripper drops the trailer, so the purpose is read from the raw content.
