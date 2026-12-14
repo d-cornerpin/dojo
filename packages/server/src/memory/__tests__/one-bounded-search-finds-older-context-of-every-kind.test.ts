@@ -348,6 +348,11 @@ describe('one retrieval finds older context of every kind', () => {
     });
     await runBackfill();
   };
+  /** One unfiled archive the Dreamer has not filed yet, holding one user line. */
+  const seedArchive = (): void =>
+    db().prepare(`INSERT INTO vault_conversations (id, agent_id, messages, message_count, token_count, earliest_at, latest_at, is_processed, poisoned)
+                  VALUES ('arch-fence', ?, ?, 1, 5, datetime('now'), datetime('now'), 0, 0)`)
+      .run(AGENT, JSON.stringify([{ role: 'user', content: 'We settled the fence quote with the lawyer on Tuesday.' }]));
   const ask = async (text: string, opts: { excludeIds?: Set<string>; embed?: boolean } = {}) =>
     (await retrieveByMeaning(AGENT, [{ text, embedding: opts.embed === false ? null : await generateEmbedding(text) }], {
       kinds: ['message', 'summary'], includeVault: true, includeArchives: true,
@@ -389,6 +394,17 @@ describe('one retrieval finds older context of every kind', () => {
     const found = await ask('permit shoot', { embed: false });
     expect(found.msgHits.map((h) => h.sourceId)).toEqual([OLD_MSG]);
     expect(found.summaryHits).toEqual([]);
+  });
+
+  it('an unfiled archive line that relates is bridged in', async () => {
+    seedArchive();
+    const found = await ask('fence lawyer quote');
+    expect(found.bridgeLines).toEqual([expect.stringContaining('fence quote with the lawyer')]);
+  });
+
+  it('a text about something else bridges no archive line', async () => {
+    seedArchive();
+    expect((await ask('dentist')).bridgeLines).toEqual([]);
   });
 });
 
