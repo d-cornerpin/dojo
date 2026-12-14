@@ -56,7 +56,7 @@ import { todaysBriefing } from './briefing.js';
 import { joinOrderFor } from '../agent/a2a-transport.js';
 import { askIdForMessage } from '../work/store.js';
 import { pinnedContextSection } from '../vault/retrieval.js';
-import { chosenView, type BoardViewParts, pmViewParts } from './pm-view.js';
+import { chosenView, type BoardViewParts, lookViewParts, pmViewParts } from './pm-view.js';
 import { buildAssemblyContext, assembleSystemFromRegistry } from '../prompt/registry/assembler.js';
 import { MessageSlot, type AssemblyTurnState } from '../prompt/registry/types.js';
 import { turnBoundary } from '../agent/turn-state.js';
@@ -647,8 +647,9 @@ function tailRender(payload: TailPayload): LaneRender<TailPayload> {
   return { messages, tokens: rowTokens(payload.rows) + rowTokens(payload.served ?? []), payload };
 }
 
-/** The PM's view (`memory/pm-view.ts`), fitted in trim priority: the present turn, the task's file, the pinned
- *  memories, then the conversation tail. Nothing leaves it unsummarised: what is not shown stays stored. */
+/** The PM's view and the look's view (`memory/pm-view.ts`), fitted in trim priority: the present turn, the task's
+ *  file, the pinned memories, then the conversation tail; a view's own rules are never left out. Nothing leaves it
+ *  unsummarised: what is not shown stays stored. */
 function assembleBoardView(a: {
   agentId: string; modelId: string; systemPrompt: string; systemTokens: number; turnContext?: PromptTurnContext;
   policy: ReturnType<typeof contextWindowPolicy>; contentBudget: number; offTheTop: number; dryRun: boolean;
@@ -657,6 +658,9 @@ function assembleBoardView(a: {
   const block = tailTrimBlockGroups(policy.freshTailCount);
   const present = budgetFreshTail(v.present, v.room, block);
   let left = v.room - rowTokens(present);
+  // The look's rules are never left out: their room is taken first, before the pinned part's.
+  const rules = v.rules ?? '';
+  left -= estimateTokens(rules);
   const file = estimateTokens(v.file) <= left ? v.file : '';
   left -= estimateTokens(file);
   const pinned = estimateTokens(v.pinned) <= left ? v.pinned : '';
@@ -685,7 +689,7 @@ function assembleBoardView(a: {
   const text = (t: string, lane: string): LaneMessage[] =>
     (t ? [tagMessageLane({ role: 'user' as const, content: t }, lane)] : []);
   const messages = applyIntegrityPass(
-    [...text(pinned, 'lane.vault'), ...past.messages, ...text(file, 'lane.pm-tail'), ...text(omitted, 'lane.pm-tail'), ...now.messages], agentId,
+    [...text(pinned, 'lane.vault'), ...text(rules, 'lane.pm-tail'), ...past.messages, ...text(file, 'lane.pm-tail'), ...text(omitted, 'lane.pm-tail'), ...now.messages], agentId,
   );
   const spent = renderTokens(messages);
   const report: AllocationReport = {
@@ -759,11 +763,15 @@ async function assembleMessageContext(
     + joinOrderTokens(agentId);
   const ladder = reserveLadderFor(maxTokens - systemTokens, loopTailExtra);
   const offTheTop = ladder.offTheTop;
-  // The PM's view is fitted to this too: the loop's appends need room.
+  // The board views (the PM's and a look's) are fitted to this too: the loop's appends need room.
   const contentBudget = Math.max(0, maxTokens - systemTokens - offTheTop);
-  if (chosenView(agentId, turnContext) === 'board') {
+  const view = chosenView(agentId, turnContext);
+  if (view !== 'conversation') {
     const block = tailTrimBlockGroups(policy.freshTailCount);
-    return assembleBoardView({ agentId, modelId, systemPrompt, systemTokens, turnContext, policy, contentBudget, offTheTop, dryRun: !!dryRun }, pmViewParts(agentId, turnContext, contentBudget, block));
+    const parts = view === 'look'
+      ? lookViewParts(agentId, turnContext, contentBudget, block)
+      : pmViewParts(agentId, turnContext, contentBudget, block);
+    return assembleBoardView({ agentId, modelId, systemPrompt, systemTokens, turnContext, policy, contentBudget, offTheTop, dryRun: !!dryRun }, parts);
   }
 
   // The scaffolding lanes render unconditionally: a gate firing at session start and for five turns past the

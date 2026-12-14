@@ -1,7 +1,8 @@
 // A look's page and working rows are not part of the conversation: the main view's readers
-// (the tail, the unsummarised walk, the in-view id set) never hold a row whose `origin_intent`
-// is 'look' or 'look_work'. A look's own view reads its page by id, through a reader this
-// filter does not touch.
+// (the tail, the unsummarised walk, the in-view id set and the recall lane) never hold a row
+// whose `origin_intent` is 'look' or 'look_work'. A look's own view reads its page by id,
+// through a reader this filter does not touch, and holds its rules, its page and its pinned
+// memories beside it, and nothing of the conversation.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -44,11 +45,20 @@ vi.mock('../vector-search.js', () => ({
 
 import { runMigrations } from '../../db/migrations.js';
 import { getRecentMessages, getUnsummarisedRows, idsInView } from '../store.js';
+import { renderRecallLane, renderRecalledBlock } from '../recall-lane.js';
 import { insertEngineEventIfAbsent } from '../message-store.js';
+import { assembleContext } from '../assembler.js';
+import { openTurnContext, endTurnContext } from '../../agent/turn-context.js';
 
 const AGENT = 'agent-look-view';
 const MODEL = 'model-look-view';
 const DAY_ONE = Date.parse('2026-08-30T18:00:00Z');
+const PINNED_WORDS = 'PINNED-WORDS: text the owner before calling.';
+const LOOK_RULES_TAIL = 'If nothing is worth doing, end with [no-reply].';
+
+type Assembled = Awaited<ReturnType<typeof assembleContext>>;
+type View = Assembled['messages'];
+const textOf = (v: View): string => v.map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content))).join('\n');
 
 let seq = 0;
 
@@ -80,6 +90,43 @@ function row(role: string, content: string, turn: number): string {
   return id;
 }
 
+/** A pinned memory of this agent's, as the board view reads it. */
+function seedVault(): void {
+  mockDb.current!.prepare(
+    `INSERT INTO vault_entries (id, agent_id, type, content, confidence, is_permanent, is_pinned, is_obsolete, created_at, updated_at)
+     VALUES ('pin-look-view', ?, 'note', ?, 1.0, 1, 1, 0, datetime('now'), datetime('now'))`,
+  ).run(AGENT, PINNED_WORDS);
+}
+
+/** A conversation the owner is partway through and a pinned memory: what a look must not pick up. */
+function seedLookWorld(): void {
+  row('user', 'book the dentist', 1);
+  seedVault();
+}
+
+/** A look page, as the reaper writes it; its row id. */
+function seedLookPage(what = 'what changed'): string {
+  const page = insertEngineEventIfAbsent({
+    agentId: AGENT, content: `[SOURCE: LOOK] PAGE-WORDS ${what}`, originIntent: 'look', work: null,
+  });
+  if (!page) throw new Error('the look page was not written');
+  return page.id;
+}
+
+/** The look's own turn: the page is its trigger, the way the look's turn runs. */
+function openLookTurn(pageId: string): void {
+  const ctx = openTurnContext(AGENT);
+  ctx.turnNumber = 9;
+  ctx.triggerMessageId = pageId;
+}
+
+function assembled(pageId: string): Promise<Assembled> {
+  openLookTurn(pageId);
+  return assembleContext(AGENT, MODEL, {
+    latestUserSource: null, isEngineTurn: true, engineIntent: 'look', engineEventKeepFullId: pageId,
+  });
+}
+
 beforeEach(() => {
   seq = 0;
   vi.useFakeTimers();
@@ -91,10 +138,24 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  endTurnContext(AGENT);
   vi.useRealTimers();
   mockDb.current?.close();
   mockDb.current = null;
 });
+
+/** The recall block for two hits: a look's working row and an ordinary row beside it. */
+function recallBlockOfALookWorkingHit(): string | null {
+  const lookWorking = row('assistant', 'He is at the dentist until three, LOOKWORDS.', 1);
+  mockDb.current!.prepare("UPDATE messages SET origin_intent = 'look_work' WHERE id = ?").run(lookWorking);
+  const ordinary = row('assistant', 'The dentist moved to Friday, PLAINWORDS.', 1);
+  const render = renderRecallLane({
+    agentId: AGENT, includeVault: false, excludeIds: new Set(),
+    msgHits: [{ sourceId: lookWorking }, { sourceId: ordinary }],
+    vaultHits: [], alreadyAnsweredAskIds: new Set(),
+  });
+  return render === null ? null : renderRecalledBlock(render.payload!);
+}
 
 /** Four ordinary rows, the second one marked as a look's working row. */
 function seedRowsWithOneLookWorking(): string[] {
@@ -133,5 +194,59 @@ describe('a look has its own view and stays out of the main one', () => {
     expect(page).not.toBeNull();
     expect(getRecentMessages(AGENT, 10).map((m) => m.id)).toEqual([ordinary]);
     expect(idsInView(AGENT, 0).has(page!.id)).toBe(false);
+  });
+
+  it('recall does not hold the look working row it was given as a hit', () => {
+    expect(recallBlockOfALookWorkingHit()!).not.toContain('LOOKWORDS');
+  });
+
+  it('recall still holds the ordinary row it was given beside it', () => {
+    expect(recallBlockOfALookWorkingHit()!).toContain('PLAINWORDS');
+  });
+
+  it("the look's view holds its rules, its page and its pinned memory", async () => {
+    seedLookWorld();
+    const seen = textOf((await assembled(seedLookPage())).messages);
+    expect(seen).toContain('[LOOKS:');
+    expect(seen).toContain('PAGE-WORDS');
+    expect(seen, 'the pinned memory').toContain(PINNED_WORDS);
+  });
+
+  it("the look's rules say nobody on the page is waiting, and name the draft to prepare", async () => {
+    seedLookWorld();
+    expect(textOf((await assembled(seedLookPage())).messages))
+      .toContain('Nobody on this page is waiting on you: prepare a draft for anyone who should hear back');
+  });
+
+  it("the look's view holds none of the conversation and no recall lane", async () => {
+    seedLookWorld();
+    const ctx = await assembled(seedLookPage());
+    expect(textOf(ctx.messages)).not.toContain('book the dentist');
+    expect(ctx.recallLane ?? '', 'no recall lane').toBe('');
+  });
+
+  it("the look's rules come before its page", async () => {
+    seedLookWorld();
+    const seen = textOf((await assembled(seedLookPage())).messages);
+    expect(seen.indexOf('[LOOKS:')).toBeGreaterThanOrEqual(0);
+    expect(seen.indexOf('[LOOKS:')).toBeLessThan(seen.indexOf('PAGE-WORDS'));
+  });
+
+  it('the same agent with no look intent is still assembled as a conversation', async () => {
+    seedLookWorld();
+    seedLookPage();
+    const seen = textOf((await assembleContext(AGENT, MODEL)).messages);
+    expect(seen, 'the conversation').toContain('book the dentist');
+    expect(seen).not.toContain('[LOOKS:');
+  });
+
+  it('two looks of different pages send the same text up to their rules', async () => {
+    seedLookWorld();
+    const before = textOf((await assembled(seedLookPage('what the mail brought'))).messages);
+    endTurnContext(AGENT);
+    const after = textOf((await assembled(seedLookPage('what the calendar holds'))).messages);
+    expect(after, 'the rules are in the later look too').toContain(LOOK_RULES_TAIL);
+    const through = (t: string): string => t.slice(0, t.indexOf(LOOK_RULES_TAIL) + LOOK_RULES_TAIL.length);
+    expect(through(after), "a later look's cached part").toBe(through(before));
   });
 });

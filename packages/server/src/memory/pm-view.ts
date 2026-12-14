@@ -1,8 +1,9 @@
 // The project manager's view, chosen by what the turn is about: its pinned memories, a short tail of its
 // conversation, the file of the task an agent's message is about, and the present turn (its trigger and its own
 // rows). Review reports and proof reads of other turns never come back: the board records what they decided.
+// A look's view is here too: its rules, its page and its pinned memories, and nothing of the conversation.
 import type { Message } from '@dojo/shared';
-import { isPMAgent } from '../config/platform.js';
+import { getOwnerName, isPMAgent } from '../config/platform.js';
 import { pinnedContextSection } from '../vault/retrieval.js';
 import { turnContext as liveTurnContext } from '../agent/turn-context.js';
 import { patienceBoundMs } from '../tracker/assignee-patience.js';
@@ -12,9 +13,11 @@ import type { PromptTurnContext } from '../prompt/assembler.js';
 import { boardAgentRows } from './store.js';
 import { contextOverflowSince } from './compaction.js';
 
-/** Which view the agent's context is built as: the PM's memory is its board; the rest are conversations. */
+/** Which view the agent's context is built as: the PM's memory is its board, a look's turn is its own page,
+ *  the rest are conversations. */
 export function chosenView(agentId: string, turnContext?: PromptTurnContext): 'conversation' | 'board' | 'look' {
-  return isPMAgent(agentId) ? 'board' : 'conversation';
+  if (isPMAgent(agentId)) return 'board';
+  return turnContext?.engineIntent === 'look' ? 'look' : 'conversation';
 }
 
 export interface BoardViewParts { pinned: string; tail: Message[]; file: string; present: Message[]; room: number; rules?: string }
@@ -33,4 +36,26 @@ export function pmViewParts(
   const task = turnContext?.counterparty?.kind === 'agent' ? tiedTask(agentId, thread) : null;
   const file = task ? `The task this message is about, [${task}]:${workFile(task, Math.floor(room / 4))}` : '';
   return { pinned: pinnedContextSection(agentId).section, tail, file, present, room };
+}
+
+/** The rules a look sends with its page; a function because they name the owner. */
+export const lookRules = (): string => {
+  const owner = getOwnerName();
+  return `[LOOKS: ${owner}'s switch lets you act on your own.] A look is your own time to think about ${owner}'s world. `
+    + `It is not a message from ${owner}, and nothing you write here reaches them unless you raise it. `
+    + `Below: what changed since your last look, and beside each change the older things it brings back, then a few older memories to look at again. `
+    + `Judge them the way you judge anything that reaches you. `
+    + `Nobody on this page is waiting on you: prepare a draft for anyone who should hear back, and tell ${owner}. `
+    + `If nothing is worth doing, end with [no-reply].`;
+};
+
+/** A look's view: its rules, its pinned memories, and the rows of its own turn. The conversation's tail and the
+ *  task's file are not part of a look; its room is the whole content budget. */
+export function lookViewParts(
+  agentId: string, turnContext: PromptTurnContext | undefined, contentBudget: number, block: number,
+): BoardViewParts {
+  const live = liveTurnContext(agentId);
+  const trigger = turnContext?.engineEventKeepFullId ?? live?.triggerMessageId ?? null;
+  const { present } = boardAgentRows(agentId, block, live?.turnNumber ?? null, trigger);
+  return { pinned: pinnedContextSection(agentId).section, tail: [], file: '', present, room: contentBudget, rules: lookRules() };
 }

@@ -11,7 +11,7 @@ import { turnContext } from '../agent/turn-context.js';
 import { turnBoundary } from '../agent/turn-state.js';
 
 // A look's page and working rows are not part of the conversation.
-const IN_MAIN_VIEW = "(origin_intent IS NULL OR origin_intent NOT IN ('look', 'look_work'))";
+export const IN_MAIN_VIEW = "(origin_intent IS NULL OR origin_intent NOT IN ('look', 'look_work'))";
 
 // Time columns are epoch-ms INTEGER and SQLite orders INTEGER before TEXT, so a comparison in the old
 // TEXT shape silently returns the wrong rows. WRITE with `NOW_MS`, never `datetime('now')`. READ into a

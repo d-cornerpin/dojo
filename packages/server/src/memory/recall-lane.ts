@@ -4,7 +4,7 @@
 
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
-import { getMessagesByIds, getRecentMessages, idsAwaitingPickup, idsInView } from './store.js';
+import { getMessagesByIds, getRecentMessages, idsAwaitingPickup, idsInView, IN_MAIN_VIEW } from './store.js';
 import {
   LANE_TRUNCATION_MARKER, laneLimit, renderTokens,
   type Lane, type LaneRender,
@@ -294,7 +294,7 @@ export function renderRecallLane(ctx: RecallLaneContext): LaneRender<RecallLaneP
   const recallRow = db.prepare(
     `SELECT id, agent_id, role, conversation_id, ${ROW_COLS},
             datetime(created_at/1000,'unixepoch') AS created_at
-       FROM messages WHERE id = ?`,
+       FROM messages WHERE id = ? AND ${IN_MAIN_VIEW}`,
   );
 
   const seenPairs = new Set<string>();
