@@ -582,7 +582,7 @@ export async function executeFilePatch(
   // The canvas refreshes or auto-opens after this write too, as after `file_append`.
   const patchCanvas = await syncCanvasAfterWrite(agentId, filePath);
   return (
-    `Patched ${filePath} (${beforeBytes} → ${afterBytes} bytes, ${totalReplacements} total replacements)\n${summary}${canvasNote(patchCanvas)}${keptVersionLine(filePath)}`
+    `Patched ${filePath} (${beforeBytes} → ${afterBytes} bytes, ${totalReplacements} total replacements)\n${summary}${keptVersionLine(filePath)}${canvasNote(patchCanvas)}`
   );
 }
 

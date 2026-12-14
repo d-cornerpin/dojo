@@ -7,6 +7,7 @@ import { openAgentCall, STOPPED_BY_USER } from './abortable-call.js';
 import { assertPublicHttpTarget, NetGuardError } from './net-guard.js';
 import { isPrimaryAgent } from '../config/platform.js';
 import { BROWSER_UA } from './browser.js';
+import { startIdleClock } from './idle-close.js';
 
 /** A private address is refused for every agent but the main one, which may show local and home-network pages. */
 export const guardPageAddress = async (url: string, agentId?: string): Promise<void> => { if (!isPrimaryAgent(agentId)) await assertPublicHttpTarget(url); };
@@ -72,6 +73,11 @@ let shared: Browser | null = null;
 let launching: Promise<Browser> | null = null;
 
 export async function getBrowser(): Promise<Browser> {
+  const b = await openBrowser();
+  startIdleClock('shared-page-browser', async () => { if (shared === b) shared = null; await b.close(); });
+  return b;
+}
+async function openBrowser(): Promise<Browser> {
   if (shared?.isConnected()) return shared;
   if (launching) return launching;
   launching = (async () => {

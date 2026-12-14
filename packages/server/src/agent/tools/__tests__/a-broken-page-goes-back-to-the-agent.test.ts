@@ -80,6 +80,16 @@ describe('a written page is checked before it opens, and the problems go back to
     expect(fs.existsSync(file)).toBe(true);
   });
 
+  it('file_patch that breaks a page ends its answer with what to fix, after the kept-version line', async () => {
+    const file = path.join(home, 'patched.html');
+    await text(MAIN, 'file_write', { path: file, content: '<script>var a = 1;</script><p>hi</p>' });
+    vi.mocked(broadcast).mockClear();
+    const answer = await text(MAIN, 'file_patch', { path: file, patches: [{ search: 'var a = 1;', replace: 'throw new Error(\'boom\');' }] });
+    expect(answer).toContain('is kept at');
+    expect(answer).toMatch(/it opens by itself once it loads cleanly\.$/);
+    expect(openedEvents()).toHaveLength(0);
+  });
+
   it('a page that is only an empty body is reported as blank', async () => {
     const answer = await text(MAIN, 'file_write', { path: path.join(home, 'blank-page.html'), content: '<html><body></body></html>' });
     expect(answer).toContain('the page is blank');

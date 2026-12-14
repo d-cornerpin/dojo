@@ -11,6 +11,7 @@ import { assertPublicHttpTarget } from './net-guard.js';
 import { isPrimaryAgent } from '../config/platform.js';
 import { outsideSpan, stripOutsideMarks } from '../tools/external-content.js';
 import { redactText } from '../inspect/redact.js';
+import { startIdleClock, stopIdleClock } from './idle-close.js';
 
 const logger = createLogger('browser');
 
@@ -20,27 +21,6 @@ export const BROWSER_UA =
 // ── Per-Agent Session Map ──
 
 const sessions = new Map<string, BrowserSession>();
-
-// ── Idle close: a browser with no action for 10 minutes is closed (the next action opens a new one) ──
-
-const IDLE_CLOSE_MS = 10 * 60_000;
-const idleTimers = new Map<string, ReturnType<typeof setTimeout>>();
-
-function stopIdleClock(agentId: string): void {
-  const t = idleTimers.get(agentId);
-  if (t) clearTimeout(t);
-  idleTimers.delete(agentId);
-}
-
-function startIdleClock(agentId: string): void {
-  stopIdleClock(agentId);
-  const t = setTimeout(() => {
-    idleTimers.delete(agentId);
-    closeSession(agentId).catch(() => {});
-  }, IDLE_CLOSE_MS);
-  if (typeof t.unref === 'function') t.unref();
-  idleTimers.set(agentId, t);
-}
 
 // ── Rate Limiting ──
 
@@ -488,6 +468,6 @@ export async function executeWebBrowse(
     return `Error: Browser action "${action}" failed: ${msg}`;
   } finally {
     // The idle clock restarts after every action except close and while the owner's window is open.
-    if (action !== 'close' && !session.isVisible()) startIdleClock(agentId);
+    if (action !== 'close' && !session.isVisible()) startIdleClock(agentId, () => closeSession(agentId));
   }
 }
