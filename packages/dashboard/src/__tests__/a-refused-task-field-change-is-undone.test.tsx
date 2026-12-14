@@ -16,16 +16,8 @@ import type { Task } from '@dojo/shared';
 // mounts on its own terms (its task_log feed included) and the door this file is
 // about is the only override.
 vi.mock('../lib/api', async () => {
-  const actual = await vi.importActual<Record<string, unknown>>('../lib/api');
-  const stub: Record<string, unknown> = {};
-  for (const key of Object.keys(actual)) {
-    stub[key] = typeof actual[key] === 'function'
-      ? vi.fn(async () => ({ ok: true, data: [] }))
-      : actual[key];
-  }
-  stub.getToken = vi.fn(() => null);
-  stub.clearToken = vi.fn(() => undefined);
-  return stub;
+  const { apiStub } = await import('./helpers/api-stub');
+  return apiStub(await vi.importActual<Record<string, unknown>>('../lib/api'));
 });
 
 import * as api from '../lib/api';
