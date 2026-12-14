@@ -1,86 +1,17 @@
-// ════════════════════════════════════════════════════════════════════════════════════════
-// t143 (v3.3.3, OR-LONG-JOBS, OR-V333-SET (3)) — BROKEN: THE OWNER IS TOLD AT ONCE, ONCE.
-//
-// A provider that refuses an agent in a way only the owner can fix — out of credit (402), a key
-// that stopped working (401), access denied, no network — is the platform's "Tier D" condition
-// (`agent/v2/recovery.ts`, `tryPlatformErrorRecovery`). It locks the agent to `error`, writes a
-// chat card, and hands the agent to the Healer. Its own comment says it "sends iMessage"; it never
-// did, and the Healer texts only after three failed recoveries. So at 4cb9ed61 a sub-agent that
-// ran out of credit was never reported to the owner's phone (v3.3.3 kit scenario 5, leg (c), row-
-// verified on the dev box: five "Tier D (locking agent, alerting user)" log lines, no alert).
-//
-// Driven through the real recovery door (`recoverFromError`, what the turn's teardown calls with
-// the thrown model error), the real Healer injury door it calls, and the real owner-notice door
-// down to the `deliveries` ledger. Only the phone (`child_process`), the socket and the engine
-// downstream of the Healer are replaced; the Healer's timers are fake and never fire.
-// ════════════════════════════════════════════════════════════════════════════════════════
+// A provider that refuses the agent in a way only the owner can fix (out of credit, a dead key,
+// access denied, no network) is told to the owner at once, and once per incident.
 
-// RED-FIRST at 4cb9ed61: clauses marked `it.fails` are the witness; the fix commit flips them.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import Database from 'better-sqlite3';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 
-const HOME = path.join(process.env.DOJO_TEST_HOME_ROOT || os.tmpdir(), 'dojo-t143-broken');
+vi.mock('../../home.js', async () => (await import('./helpers/recovery-door.js')).homeMock('dojo-t143-broken'));
+vi.mock('../../db/connection.js', async () => (await import('./helpers/recovery-door.js')).connectionMock('dojo-t143-broken'));
+vi.mock('../../gateway/ws.js', async () => (await import('./helpers/recovery-door.js')).wsMock());
+vi.mock('../../agent/runtime.js', async () => (await import('./helpers/recovery-door.js')).runtimeMock());
+vi.mock('../../agent/a2a-transport.js', async () => (await import('./helpers/recovery-door.js')).a2aTransportMock());
+vi.mock('node:child_process', async (orig) => (await import('./helpers/recovery-door.js')).childProcessMock(await orig()));
+vi.mock('../../services/imessage-run.js', async (orig) => (await import('./helpers/recovery-door.js')).imessageRunMock(await orig()));
 
-vi.mock('../../home.js', async () => {
-  const p = await import('node:path');
-  const o = await import('node:os');
-  const dir = p.join((process.env.DOJO_TEST_HOME_ROOT || o.tmpdir()), 'dojo-t143-broken');
-  return {
-    homeDir: (): string => dir,
-    dojoDir: (...segs: string[]): string => p.join(dir, '.dojo', ...segs),
-  };
-});
-
-const mockDb: { current: Database.Database | null } = { current: null };
-vi.mock('../../db/connection.js', async () => {
-  const p = await import('node:path');
-  const o = await import('node:os');
-  return {
-    getDb: () => {
-      if (!mockDb.current) throw new Error('test DB not initialized');
-      return mockDb.current;
-    },
-    closeDb: vi.fn(),
-    getDbPath: () => p.join((process.env.DOJO_TEST_HOME_ROOT || o.tmpdir()), 'dojo-t143-broken', 'dojo.db'),
-  };
-});
-
-const { broadcasts, transport } = vi.hoisted(() => ({
-  broadcasts: [] as Array<Record<string, unknown>>,
-  transport: [] as string[],
-}));
-vi.mock('../../gateway/ws.js', () => ({
-  broadcast: (e: Record<string, unknown>) => { broadcasts.push(e); },
-  stampPersistedRow: (e: unknown) => e,
-}));
-vi.mock('../../agent/runtime.js', () => ({
-  getAgentRuntime: () => ({
-    notifyPrimaryOfInjury: vi.fn(async () => undefined),
-    handleMessage: vi.fn(async () => undefined),
-  }),
-}));
-vi.mock('../../agent/a2a-transport.js', () => ({ deliverA2AMessage: vi.fn(async () => ({ delivered: true })) }));
-vi.mock('node:child_process', async (importOriginal) => {
-  const orig = await importOriginal<typeof import('node:child_process')>();
-  const record = (...a: unknown[]): string => { transport.push(JSON.stringify(a)); return ''; };
-  return { ...orig, default: { ...orig, execSync: record, execFileSync: record }, execSync: record, execFileSync: record };
-});
-// v3.5 E19b: the bridge runs imsg/osascript through its async runner now; it hands each run to
-// the recorder above, so the same lines are recorded and the same failures thrown (the real
-// programs are refused suite-wide by the iMessage net). Its probe and HEIC conversion stay real.
-vi.mock('../../services/imessage-run.js', async (importOriginal) => {
-  const cp = await import('node:child_process');
-  return {
-    ...(await importOriginal<Record<string, unknown>>()),
-    runMessagesProgram: async (program: string, argv: readonly string[], opts: object) => String(cp.execFileSync(program, [...argv], opts)),
-    wasCutByTheStop: () => false,
-  };
-});
-
-import { runMigrations } from '../../db/migrations.js';
+import { broadcasts, db, openRecoveryDb, closeRecoveryDb, transport } from './helpers/recovery-door.js';
 
 // Each clause boots the real module graph and runs the full migration chain; an import cost, not
 // a timing assertion. Nothing here measures time.
@@ -93,32 +24,13 @@ import { configRouter } from '../../gateway/routes/config.js';
 import { classifyProviderErrorText } from '../provider-error.js';
 
 const OWNER = 'owner@example.test';
-const db = (): Database.Database => mockDb.current!;
 
-beforeEach(() => {
-  fs.rmSync(HOME, { recursive: true, force: true });
-  fs.mkdirSync(path.join(HOME, '.dojo', 'logs'), { recursive: true });
-  const d = new Database(':memory:');
-  d.pragma('foreign_keys = ON');
-  mockDb.current = d;
-  runMigrations();
-  transport.length = 0;
-  broadcasts.length = 0;
-  d.prepare(`INSERT INTO config (key, value) VALUES ('imessage_approved_senders', ?)`)
-    .run(JSON.stringify([{ address: OWNER, name: 'Owner', is_primary: true }]));
-  d.prepare(`INSERT INTO providers (id, name, type, auth_type) VALUES ('prov-a', 'Cloud Provider', 'openai-compatible', 'api_key')`).run();
-  d.prepare(`INSERT INTO models (id, provider_id, name, api_model_id) VALUES ('m-a', 'prov-a', 'Model A', 'model-a')`).run();
-  d.prepare("INSERT INTO agents (id, name, status, model_id) VALUES ('helper', 'Helper', 'working', 'm-a'), ('hl', 'Healer', 'idle', 'm-a')").run();
-  d.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('healer_agent_id', 'hl')").run();
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+beforeEach(async () => {
+  await openRecoveryDb('dojo-t143-broken');
+  db().prepare("INSERT INTO agents (id, name, status, model_id) VALUES ('helper', 'Helper', 'working', 'm-a')").run();
 });
 
-afterEach(() => {
-  vi.clearAllTimers();
-  vi.useRealTimers();
-  mockDb.current?.close();
-  mockDb.current = null;
-});
+afterEach(() => { closeRecoveryDb(); });
 
 /** The owner's texts on the ledger, once every send in flight has ended (a send is recorded when it ends). */
 const ownerTexts = async (): Promise<number> => {

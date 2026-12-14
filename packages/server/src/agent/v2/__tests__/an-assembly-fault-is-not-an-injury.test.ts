@@ -1,23 +1,5 @@
-// ════════════════════════════════════════════════════════════════════════════════════════
-// v3.5 D18 — AN OVER-BUDGET ASSEMBLY CONDENSES OR STOPS WITH THE CARD; IT IS NEVER AN INJURY.
-//
-// The witness (the dev log, 2026-10-19 16:41): the boundary refused 99,462 tokens against 98,703 with
-// no droppable lane. Recovery matched none of its steps and fell to `recordInjury` (class `unknown`,
-// status `error`); the Healer's auto-wake re-ran the IDENTICAL assembly 5 s later, three times, then
-// texted the owner the agent was "stuck for a few tries", and a session reset followed.
-//
-// Driven through the real doors: the refusal is the real boundary's (`validateAtProviderBoundary`),
-// recovery is `recoverFromError`, and the Healer is the real `onAgentInjured` with its real timers.
-// Only the condense (`checkAndCompact`, which dials a summary writer) is scripted.
-//   · a refusal whose instructions and tools FIT (measured as the no-fit release measures it): wait for
-//     the condense, then ONE wake for the re-assembly (the full-context-wait park) — again on a repeat,
-//     and when the condense failed. Never the card, never an injury, never an owner text.
-//   · a refusal whose instructions and tools truly overflow: the WINDOW_TOO_SMALL card, status paused
-//     (never error), no re-run of any kind, no "stuck" text, the Healer's counter untouched — and a
-//     config edit that does not make it fit does not release it.
-// (Fix round 1, orchestrator ruling: the plan's "still over after one condense ⇒ instructions and tools
-//  overflow" is not true; the card is shown only when the measurement says so.)
-// ════════════════════════════════════════════════════════════════════════════════════════
+// An over-budget assembly condenses or stops with the card; it is never an injury, and the Healer
+// never re-runs the identical assembly behind the owner's back.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -33,7 +15,6 @@ vi.mock('../../../db/connection.js', () => ({
 }));
 
 const seen = vi.hoisted(() => ({
-  cards: [] as Array<Record<string, unknown>>,
   texts: [] as string[],
   reruns: 0,
   condenses: 0,
@@ -42,10 +23,7 @@ const seen = vi.hoisted(() => ({
   progress: true,
   toolPayload: 0,
 }));
-vi.mock('../../../gateway/ws.js', () => ({
-  broadcast: (e: Record<string, unknown>) => { seen.cards.push(e); },
-  stampPersistedRow: (e: unknown) => e,
-}));
+vi.mock('../../../gateway/ws.js', async () => (await import('../../__tests__/helpers/recovery-door.js')).wsMock());
 vi.mock('../../runtime.js', () => ({
   getAgentRuntime: () => ({
     notifyPrimaryOfInjury: vi.fn(async () => undefined),
@@ -77,6 +55,7 @@ vi.mock('../../../tools/tool-docs.js', async (importOriginal) => ({
   measureAgentToolPayloadTokens: async () => seen.toolPayload,
 }));
 
+import { broadcasts } from '../../__tests__/helpers/recovery-door.js';
 import { runMigrations } from '../../../db/migrations.js';
 import { recoverFromError } from '../recovery.js';
 import { initState, advance } from '../state.js';
@@ -113,7 +92,7 @@ beforeEach(async () => {
   d.prepare(`INSERT INTO models (id, provider_id, name, api_model_id, context_window, max_output_tokens) VALUES (?, 'prov-d18', 'Dock Model', 'dock-model', ?, ?)`).run(MODEL, WINDOW, OUTPUT);
   d.prepare("INSERT INTO agents (id, name, status, model_id) VALUES (?, 'Dock Counter', 'working', ?), ('hl', 'Healer', 'idle', ?)").run(AGENT, MODEL, MODEL);
   d.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('healer_agent_id', 'hl')").run();
-  seen.cards.length = 0;
+  broadcasts.length = 0;
   seen.texts.length = 0;
   seen.reruns = 0;
   seen.condenses = 0;
@@ -175,7 +154,7 @@ async function recoverOnce(error: unknown, turnNumber: number, loopCount: number
 
 const agent = (): { status: string; last_error: string | null; recovery_attempts: number | null } =>
   db().prepare('SELECT status, last_error, recovery_attempts FROM agents WHERE id = ?').get(AGENT) as never;
-const windowCards = (): unknown[] => seen.cards.filter((c) => c.code === 'WINDOW_TOO_SMALL');
+const windowCards = (): unknown[] => broadcasts.filter((c) => c.code === 'WINDOW_TOO_SMALL');
 const stuckTexts = (): string[] => seen.texts.filter((t) => /stuck/i.test(t));
 
 describe('D18: the first over-budget refusal condenses and re-assembles once; it is no injury', () => {

@@ -5,69 +5,16 @@
 // engine downstream of the Healer are replaced.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import Database from 'better-sqlite3';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import type { ToolCall } from '@dojo/shared';
 import type { ModelContract } from '../../model-contract.js';
 
-const HOME = path.join(process.env.DOJO_TEST_HOME_ROOT || os.tmpdir(), 'dojo-failure-line-kept');
-
-vi.mock('../../../home.js', async () => {
-  const p = await import('node:path');
-  const o = await import('node:os');
-  const dir = p.join((process.env.DOJO_TEST_HOME_ROOT || o.tmpdir()), 'dojo-failure-line-kept');
-  return {
-    homeDir: (): string => dir,
-    dojoDir: (...segs: string[]): string => p.join(dir, '.dojo', ...segs),
-  };
-});
-
-const mockDb: { current: Database.Database | null } = { current: null };
-vi.mock('../../../db/connection.js', async () => {
-  const p = await import('node:path');
-  const o = await import('node:os');
-  return {
-    getDb: () => {
-      if (!mockDb.current) throw new Error('test DB not initialized');
-      return mockDb.current;
-    },
-    closeDb: vi.fn(),
-    getDbPath: () => p.join((process.env.DOJO_TEST_HOME_ROOT || o.tmpdir()), 'dojo-failure-line-kept', 'dojo.db'),
-  };
-});
-
-const { broadcasts, transport } = vi.hoisted(() => ({
-  broadcasts: [] as Array<Record<string, unknown>>,
-  transport: [] as string[],
-}));
-vi.mock('../../../gateway/ws.js', () => ({
-  broadcast: (e: Record<string, unknown>) => { broadcasts.push(e); },
-  stampPersistedRow: (e: unknown) => e,
-}));
-vi.mock('../../runtime.js', () => ({
-  getAgentRuntime: () => ({
-    notifyPrimaryOfInjury: vi.fn(async () => undefined),
-    handleMessage: vi.fn(async () => undefined),
-  }),
-}));
-vi.mock('../../a2a-transport.js', () => ({ deliverA2AMessage: vi.fn(async () => ({ delivered: true })) }));
-vi.mock('node:child_process', async (importOriginal) => {
-  const orig = await importOriginal<typeof import('node:child_process')>();
-  const record = (...a: unknown[]): string => { transport.push(JSON.stringify(a)); return ''; };
-  return { ...orig, default: { ...orig, execSync: record, execFileSync: record }, execSync: record, execFileSync: record };
-});
-// The bridge runs imsg/osascript through its async runner; the recorder above takes each run, so
-// the real programs are never started.
-vi.mock('../../services/imessage-run.js', async (importOriginal) => {
-  const cp = await import('node:child_process');
-  return {
-    ...(await importOriginal<Record<string, unknown>>()),
-    runMessagesProgram: async (program: string, argv: readonly string[], opts: object) => String(cp.execFileSync(program, [...argv], opts)),
-    wasCutByTheStop: () => false,
-  };
-});
+vi.mock('../../../home.js', async () => (await import('../../__tests__/helpers/recovery-door.js')).homeMock('dojo-failure-line-kept'));
+vi.mock('../../../db/connection.js', async () => (await import('../../__tests__/helpers/recovery-door.js')).connectionMock('dojo-failure-line-kept'));
+vi.mock('../../../gateway/ws.js', async () => (await import('../../__tests__/helpers/recovery-door.js')).wsMock());
+vi.mock('../../runtime.js', async () => (await import('../../__tests__/helpers/recovery-door.js')).runtimeMock());
+vi.mock('../../a2a-transport.js', async () => (await import('../../__tests__/helpers/recovery-door.js')).a2aTransportMock());
+vi.mock('node:child_process', async (orig) => (await import('../../__tests__/helpers/recovery-door.js')).childProcessMock(await orig()));
+vi.mock('../../services/imessage-run.js', async (orig) => (await import('../../__tests__/helpers/recovery-door.js')).imessageRunMock(await orig()));
 
 // The empty-response ladder asks its model contract for the silent-retry budget; this suite says 0.
 let CONTRACT: ModelContract;
@@ -76,7 +23,7 @@ vi.mock('../../model.js', async (importOriginal) => ({
   contractForConfiguredModel: () => CONTRACT,
 }));
 
-import { runMigrations } from '../../../db/migrations.js';
+import { broadcasts, db, openRecoveryDb, closeRecoveryDb } from '../../__tests__/helpers/recovery-door.js';
 
 // Each clause boots the real module graph and runs the full migration chain; an import cost, not
 // a timing assertion. Nothing here measures time.
@@ -90,33 +37,12 @@ import { classifyProviderErrorText } from '../../provider-error.js';
 import { runEmptyResponse } from '../steps/post-call-classify/empty-response.js';
 import type { PostCallClassifyContext } from '../steps/post-call-classify/index.js';
 
-const db = (): Database.Database => mockDb.current!;
-
-beforeEach(() => {
-  fs.rmSync(HOME, { recursive: true, force: true });
-  fs.mkdirSync(path.join(HOME, '.dojo', 'logs'), { recursive: true });
-  const d = new Database(':memory:');
-  d.pragma('foreign_keys = ON');
-  mockDb.current = d;
-  runMigrations();
-  transport.length = 0;
-  broadcasts.length = 0;
+beforeEach(async () => {
+  await openRecoveryDb('dojo-failure-line-kept');
   CONTRACT = { ...PLAIN };
-  d.prepare(`INSERT INTO config (key, value) VALUES ('imessage_approved_senders', ?)`)
-    .run(JSON.stringify([{ address: 'owner@example.test', name: 'Owner', is_primary: true }]));
-  d.prepare(`INSERT INTO providers (id, name, type, auth_type) VALUES ('prov-a', 'Cloud Provider', 'openai-compatible', 'api_key')`).run();
-  d.prepare(`INSERT INTO models (id, provider_id, name, api_model_id) VALUES ('m-a', 'prov-a', 'Model A', 'model-a')`).run();
-  d.prepare("INSERT INTO agents (id, name, status, model_id) VALUES ('hl', 'Healer', 'idle', 'm-a')").run();
-  d.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('healer_agent_id', 'hl')").run();
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
 });
 
-afterEach(() => {
-  vi.clearAllTimers();
-  vi.useRealTimers();
-  mockDb.current?.close();
-  mockDb.current = null;
-});
+afterEach(() => { closeRecoveryDb(); });
 
 /** Each case runs on its own agent, so the error loop pause (5 errors in 2 minutes) can never
  *  gather five errors across cases and change the line under test. */

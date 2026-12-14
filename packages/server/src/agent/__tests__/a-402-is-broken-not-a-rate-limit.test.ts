@@ -1,20 +1,6 @@
-// ════════════════════════════════════════════════════════════════════════════════════════
-// t151 (C) — A REAL HTTP 402 ON A PINNED MODEL IS "OUT OF CREDIT", NOT A RATE LIMIT.
-//
-// The t143 live walk (item 4) pointed a scratch agent at a provider answering 402 and saw no
-// card, no text, and the chat line "[System: The model provider returned a rate limit error ...
-// retrying automatically]" on every wake. The classifier (`provider-error.ts`) was RIGHT: it says
-// `quota`. Out of credit is not a rate limit: recovery's step 0 makes a rate limit wait for the
-// reset, while out of credit takes the platform's honest Tier-D path (one text, the card). Waiting
-// never fixes an empty balance.
-//
-// Driven through the real model door against a real HTTP server (the idiom of
-// `an-edited-provider-is-the-one-that-gets-called.test.ts`), then through the real recovery door
-// with the error `callModel` actually threw. Two 402 bodies: the one the walk's fake served and the
-// short one a real box logged. CONTROL: a genuine 429 waits on the turn for the provider's reset.
-// ════════════════════════════════════════════════════════════════════════════════════════
+// A real HTTP 402 on a pinned model is out of credit, not a rate limit: the agent takes the
+// platform's honest Tier-D path (one text, the card), never a silent wait for a reset.
 
-// RED-FIRST: committed `it.fails` (f9a0de9d; round 2 at its RED commit), flipped with the fixes.
 import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import http from 'node:http';
@@ -25,16 +11,15 @@ import type { AddressInfo } from 'node:net';
 
 const HOME = path.join(process.env.DOJO_TEST_HOME_ROOT || os.tmpdir(), 'dojo-t151-402');
 
-vi.mock('../../home.js', async () => {
-  const p = await import('node:path');
-  const o = await import('node:os');
-  const dir = p.join((process.env.DOJO_TEST_HOME_ROOT || o.tmpdir()), 'dojo-t151-402');
-  return {
-    homeDir: (): string => dir,
-    dojoDir: (...segs: string[]): string => p.join(dir, '.dojo', ...segs),
-  };
-});
+vi.mock('../../home.js', async () => (await import('./helpers/recovery-door.js')).homeMock('dojo-t151-402'));
+vi.mock('../../gateway/ws.js', async () => (await import('./helpers/recovery-door.js')).wsMock());
+vi.mock('../../agent/runtime.js', async () => (await import('./helpers/recovery-door.js')).runtimeMock());
+vi.mock('../../agent/a2a-transport.js', async () => (await import('./helpers/recovery-door.js')).a2aTransportMock());
+vi.mock('node:child_process', async (orig) => (await import('./helpers/recovery-door.js')).childProcessMock(await orig()));
 
+import { broadcasts, transport } from './helpers/recovery-door.js';
+
+// This file's own database: its provider and model rows carry more columns than the shared seed's, so it seeds them itself.
 const mockDb: { current: Database.Database | null } = { current: null };
 vi.mock('../../db/connection.js', async () => {
   const p = await import('node:path');
@@ -47,27 +32,6 @@ vi.mock('../../db/connection.js', async () => {
     closeDb: vi.fn(),
     getDbPath: () => p.join((process.env.DOJO_TEST_HOME_ROOT || o.tmpdir()), 'dojo-t151-402', 'dojo.db'),
   };
-});
-
-const { broadcasts, transport } = vi.hoisted(() => ({
-  broadcasts: [] as Array<Record<string, unknown>>,
-  transport: [] as string[],
-}));
-vi.mock('../../gateway/ws.js', () => ({
-  broadcast: (e: Record<string, unknown>) => { broadcasts.push(e); },
-  stampPersistedRow: (e: unknown) => e,
-}));
-vi.mock('../../agent/runtime.js', () => ({
-  getAgentRuntime: () => ({
-    notifyPrimaryOfInjury: vi.fn(async () => undefined),
-    handleMessage: vi.fn(async () => undefined),
-  }),
-}));
-vi.mock('../../agent/a2a-transport.js', () => ({ deliverA2AMessage: vi.fn(async () => ({ delivered: true })) }));
-vi.mock('node:child_process', async (importOriginal) => {
-  const orig = await importOriginal<typeof import('node:child_process')>();
-  const record = (...a: unknown[]): string => { transport.push(JSON.stringify(a)); return ''; };
-  return { ...orig, default: { ...orig, execSync: record, execFileSync: record }, execSync: record, execFileSync: record };
 });
 
 import { runMigrations } from '../../db/migrations.js';
