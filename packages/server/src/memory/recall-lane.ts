@@ -22,6 +22,7 @@ import {
 } from '../work/obligation-memory.js';
 import { UNFILED_ARCHIVE_LABEL, unfiledArchiveWorstCaseLines } from '../vault/retrieval.js';
 import { formatCitationSuffix } from '../vault/store.js';
+import { cosineSimilarity } from '../vault/bounded-reads.js';
 import { formatSourceNote } from '../vault/entry-source.js';
 import { parseDivider, NEW_SESSION_DIVIDER_LABEL } from '@dojo/shared';
 import { turnBoundary } from '../agent/turn-state.js';
@@ -40,6 +41,8 @@ const snapshotTitleChars = () => laneLimit(RECALL_LANE_ID, 'chars', 'snapshotTit
 const askChars = () => laneLimit(RECALL_LANE_ID, 'chars', 'hitPreview');
 const answerChars = () => laneLimit(RECALL_LANE_ID, 'chars', 'answerPreview');
 const vaultChars = () => laneLimit(RECALL_LANE_ID, 'chars', 'vaultPreview');
+const siblingRowCap = () => laneLimit(RECALL_LANE_ID, 'rows', 'matterSiblings');
+const siblingChars = () => laneLimit(RECALL_LANE_ID, 'chars', 'siblingPreview');
 const quotedFloor = () => laneLimit(RECALL_LANE_ID, 'chars', 'quotedFloor');
 
 
@@ -100,7 +103,7 @@ function deriveRecallQuery(agentId: string): string {
 
 
 export interface RecallHit { sourceId: string }
-export interface RecallVaultHit { id: string; type: string; content: string; citation?: string | null; source?: string | null }
+export interface RecallVaultHit { id: string; type: string; content: string; citation?: string | null; source?: string | null; /** Set only on a sibling: the matter's name, without `matter:`. */ matter?: string }
 
 export interface RecallLaneContext {
   agentId: string;
@@ -306,9 +309,11 @@ export function renderRecallLane(ctx: RecallLaneContext): LaneRender<RecallLaneP
     : null;
 
   const vault: Array<{ id: string; line: string }> = [];
+  const siblings: string[] = [];
   if (ctx.includeVault) {
     for (const e of ctx.vaultHits) {
-      if (vault.length >= vaultRowCap()) break;
+      // A sibling has its own cap and never counts against the ordinary lines'.
+      if (e.matter === undefined ? vault.length >= vaultRowCap() : siblings.length >= siblingRowCap()) continue;
       // A recalled promise is resolved against the work board before it is served as owed; a dead one would be wrong.
       const verdict = obligationVerdict(e.content);
       if (verdict.kind === 'closed') continue;  // the spine says it is not owed: it is not memory, it is noise
@@ -318,11 +323,16 @@ export function renderRecallLane(ctx: RecallLaneContext): LaneRender<RecallLaneP
       // The citation and the source's words lead and share the preview's room, so the lane's worst case is unchanged.
       const source = formatCitationSuffix(e.citation).trim().replace(/^(\[source: .{80}).+\]$/, '$1…]');
       const note = formatSourceNote(e.source ?? '').replace(/^, /, '');
-      const line = `- [vault:${e.type}] ${oneLine(`${source} ${note ? `[${note}] ` : ''}${e.content}`).slice(0, vaultChars())}`;
-      vault.push({ id: e.id, line: verdict.kind === 'unresolvable' ? `${line} ${UNRESOLVED_OBLIGATION_MARK}` : line });
+      const line = e.matter === undefined
+        ? `- [vault:${e.type}] ${oneLine(`${source} ${note ? `[${note}] ` : ''}${e.content}`).slice(0, vaultChars())}`
+        : `- (same matter: ${e.matter}) ${oneLine(e.content)}`.slice(0, siblingChars());
+      const full = verdict.kind === 'unresolvable' ? `${line} ${UNRESOLVED_OBLIGATION_MARK}` : line;
+      if (e.matter === undefined) vault.push({ id: e.id, line: full });
+      else siblings.push(full);
     }
     // Sorted on the line: the same set renders in the same bytes whatever the ranking, with no implied chronology.
     vault.sort((a, b) => (a.line < b.line ? -1 : a.line > b.line ? 1 : 0));
+    siblings.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   }
 
   // Oldest first by answer time, ties on the answer text: a pure function of the set, not of the ranking.
@@ -330,7 +340,8 @@ export function renderRecallLane(ctx: RecallLaneContext): LaneRender<RecallLaneP
   const render = toLaneRender({
     pairs: pairRows,
     msgLines: msgCandidates.map((c) => c.line),
-    vaultLines: vault.map((v) => v.line),
+    // Siblings go last: truncation drops from the end, so a squeeze drops them before an ordinary line.
+    vaultLines: [...vault.map((v) => v.line), ...siblings],
     vaultIds: vault.map((v) => v.id),
     bridgeLines: ctx.bridgeLines ?? [],
     cut: false,
@@ -425,8 +436,13 @@ export function recallLaneWorstCaseTokens(): number {
     })),
     msgLines: Array.from({ length: msgRowCap() }, () =>
       `- ${longest} assistant: ${'x'.repeat(askChars())}`),
-    vaultLines: Array.from({ length: vaultRowCap() }, () =>
-      `- [vault:preference] ${'x'.repeat(vaultChars())}`),
+    vaultLines: [
+      ...Array.from({ length: vaultRowCap() }, () =>
+        `- [vault:preference] ${'x'.repeat(vaultChars())}`),
+      // A sibling line is cut to its own preview width, so its widest form is exactly that many characters.
+      ...Array.from({ length: siblingRowCap() }, () =>
+        `- (same matter: ${'x'.repeat(vaultChars())}) ${'x'.repeat(vaultChars())}`.slice(0, siblingChars())),
+    ],
     vaultIds: [],
     bridgeLines: unfiledArchiveWorstCaseLines(),
     // The truncation marker is inside the worst case, so a truncated render never exceeds the reserve.
@@ -542,6 +558,23 @@ export async function retrieveByMeaning(
       for (const e of hits) {
         // Skipped only when the pinned block rendered it: a pin past the block's cap is still recallable.
         if (!pinnedIds.has(e.id)) vaultHits.push({ id: e.id, type: e.type, content: e.content, citation: e.citation, source: e.source });
+      }
+      // What else belongs with a hit is its matter: the other memories carrying the same tag, at most three
+      // matters and four memories per matter. On a scoped turn a sibling must relate to the project too.
+      const matters = [...new Set(hits.flatMap((e) => e.tags.filter((t) => t.startsWith('matter:'))))].slice(0, 3);
+      for (const tag of matters) {
+        const kin = await vault.listEntriesBounded({
+          tag, agentId, includeOwnerScope: true, limit: 4 + hits.filter((e) => e.tags.includes(tag)).length,
+        });
+        const kept = kin.filter((e) => !pinnedIds.has(e.id) && !vaultHits.some((h) => h.id === e.id))
+          .filter((e) => !mustRelateTo || (e.embedding !== null && cosineSimilarity(
+            mustRelateTo.vector,
+            new Float32Array(e.embedding.buffer, e.embedding.byteOffset, e.embedding.length / 4),
+          ) >= mustRelateTo.line))
+          .slice(0, 4);
+        for (const e of kept) {
+          vaultHits.push({ id: e.id, type: e.type, content: e.content, citation: e.citation, source: e.source, matter: tag.slice('matter:'.length) });
+        }
       }
     }
     // The unfiled-archive bridge searches by the query, so it lives in this per-ask lane, not the cacheable vault prefix.

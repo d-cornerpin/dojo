@@ -272,6 +272,28 @@ describe('a contact turn recalls only what their level allows', () => {
       expect((await turnFor(null, 'conv-cache-2', row)).text).toContain('Dentist');
     });
 
+    it('a contact is shown the siblings of a memory that passed their scope, and no others', async () => {
+      const LOCATION = 'Location booking for the campaign shoot: the pier is held all day.';
+      const TALENT = 'Talent contract: two actors, one day only.';
+      const LETTER = 'Certified letter sent to the board.';
+      await createEntry({ agentId: AGENT, type: 'fact', content: P, tags: ['matter:spring campaign shoot'] });
+      await createEntry({ agentId: AGENT, type: 'fact', content: LOCATION, tags: ['matter:spring campaign shoot'] });
+      await createEntry({ agentId: AGENT, type: 'fact', content: TALENT, tags: ['matter:spring campaign shoot'] });
+      await createEntry({ agentId: AGENT, type: 'fact', content: D });
+      await createEntry({ agentId: AGENT, type: 'fact', content: H, tags: ['matter:hoa dispute'] });
+      await createEntry({ agentId: AGENT, type: 'fact', content: LETTER, tags: ['matter:hoa dispute'] });
+      const row = contactRow(CONTACT);
+
+      const contact = (await turnFor(CONTACT, 'conv-7', row)).text;
+      expect(contact).toContain('(same matter: spring campaign shoot) Location booking');
+      expect(contact).not.toContain('Talent contract');
+      expect(contact).not.toContain('(same matter: hoa dispute)');
+      expect(contact).not.toContain('Certified letter');
+
+      const owner = (await turnFor(null, 'conv-7')).text;
+      expect(owner).toContain('(same matter: spring campaign shoot) Talent contract');
+    });
+
     it('a Project Only contact is shown the summaries that relate to their project, and no other', async () => {
       const row = await plantAll();
       const sum = mockDb.current!.prepare(`INSERT INTO summaries (id, agent_id, depth, kind, content, token_count, earliest_at, latest_at)

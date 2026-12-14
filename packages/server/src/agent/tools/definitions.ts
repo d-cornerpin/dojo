@@ -2346,6 +2346,7 @@ export const toolDefinitions: ToolDefinition[] = [
         source_ref: { type: 'string', description: 'Optional. Where this fact came from: a URL (https://...) or a file / document path (e.g. "doctor-report-2026.pdf"). Pass it whenever the fact was read from a specific source, so it can be cited and reopened later. Does not count against entry length.' },
         source_page: { type: 'number', description: 'Optional. Page number within source_ref, when the fact came from a specific page of a document (e.g. 3).' },
         source_section: { type: 'string', description: 'Optional. Section or heading within source_ref, when known (e.g. "Assessment").' },
+        matter: { type: 'string', description: 'The live matter this belongs to (a project, a trip, an event, a case), in a few words, the same words each time; memories of one matter are recalled together. Stored as a tag; do not put matter: in tags yourself.' },
       },
       required: ['content', 'type'],
     },

@@ -130,11 +130,11 @@ export const LANE_LIMITS: Record<string, LaneLimits> = {
     // seen, with room.
     rows: {
       recallWindow: 10, minTailForRecall: 5, minTailForVault: 5, recallPairs: 3,
-      snapshotCommitments: 6,
+      snapshotCommitments: 6, matterSiblings: 6,
     },
     chars: {
       recallHead: 500, recallTail: 500, queryWords: 8, hitPreview: 300, vaultPreview: 300,
-      answerPreview: 220, quotedFloor: 40, snapshotTitle: 120,
+      answerPreview: 220, quotedFloor: 40, snapshotTitle: 120, siblingPreview: 200,
     },
     retrieval: {
       messageLimit: 8, messageMinSimilarity: 0.35, ftsLimit: 8,
@@ -264,7 +264,7 @@ export const POST_BUDGET_LANES: PostBudgetLane[] = [
     // Derived by calling `recallLaneWorstCaseTokens()` (snapshot and recall halves), which
     // `recall-lane.test.ts` pins this literal to. The snapshot is its own message, emitted first, so an ask
     // does not re-bill the board state.
-    reserveTokens: 2260,
+    reserveTokens: 2562,
   },
 ];
 

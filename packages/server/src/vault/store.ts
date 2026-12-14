@@ -319,8 +319,8 @@ export async function createEntry(params: {
     else logger.warn('Failed to generate embedding for vault entry', { error: m });
   }
 
-  // Near-duplicates (>= 0.92 similarity) are either a re-save or a correction; a correction keeps the pin and
-  // the permanent mark of the entry it replaces.
+  // Near-duplicates (>= 0.92 similarity) are either a re-save or a correction; a correction keeps the pin
+  // and the permanent mark of the entry it replaces, and its matter.
   let corrected: VaultEntry | null = null;
   if (embeddingBuf) {
     const duplicate = await findSemanticDuplicate(content, embeddingBuf, 0.92, params.agentId, params.namespace ?? null);
@@ -344,6 +344,12 @@ export async function createEntry(params: {
     }
   }
 
+  // A correction carries the matter of the entry it replaces, when the new tags name none of their own.
+  const tags = [...(params.tags ?? [])];
+  if (!tags.some((t) => /^matter:/i.test(t))) {
+    tags.push(...(corrected?.tags ?? []).filter((t) => /^matter:/i.test(t)));
+  }
+
   db.prepare(`
     INSERT INTO vault_entries (id, agent_id, agent_name, type, content, context, confidence, is_permanent, tags, is_pinned, source_conversation_id, source, citation, embedding, embedding_model, namespace, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
@@ -356,7 +362,7 @@ export async function createEntry(params: {
     params.context ?? null,
     params.confidence ?? 1.0,
     params.isPermanent || corrected?.isPermanent ? 1 : 0,
-    JSON.stringify(params.tags ?? []),
+    JSON.stringify(tags),
     params.isPinned || corrected?.isPinned ? 1 : 0,
     params.sourceConversationId ?? null,
     params.source ?? 'agent',

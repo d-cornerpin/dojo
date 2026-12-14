@@ -120,13 +120,44 @@ function buildCitationJson(args: Record<string, unknown>): string | null {
   return JSON.stringify(citation);
 }
 
+// The matter names to show back on a save under a new name: at most three sharing a whole word with it, most
+// shared first. A read that throws answers none, so a failed look never loses the memory.
+function nearMatterNames(agentId: string, matter: string): string[] {
+  const words = new Set(matter.split(' '));
+  const db = getDb();
+  try {
+    const held = db.prepare(
+      'SELECT 1 FROM vault_entries WHERE agent_id = ? AND is_obsolete = 0 AND tags LIKE ? LIMIT 1',
+    ).get(agentId, `%"matter:${matter}"%`);
+    if (held) return [];
+    const rows = db.prepare(
+      `SELECT DISTINCT j.value AS tag FROM vault_entries v, json_each(v.tags) j
+       WHERE v.agent_id = ? AND v.is_obsolete = 0 AND json_valid(v.tags) AND j.value LIKE 'matter:%' LIMIT 200`,
+    ).all(agentId) as Array<{ tag: string }>;
+    return rows
+      .map((r) => r.tag.slice('matter:'.length))
+      .map((name) => ({ name, shared: name.split(' ').filter((w) => words.has(w)).length }))
+      .filter((r) => r.shared > 0)
+      .sort((a, b) => b.shared - a.shared || a.name.localeCompare(b.name))
+      .slice(0, 3)
+      .map((r) => r.name);
+  } catch {
+    return [];
+  }
+}
+
 export async function executeVaultRemember(
   agentId: string,
   args: Record<string, unknown>,
 ): Promise<string> {
   let content = args.content as string;
   const type = args.type as string;
-  const tags = (args.tags as string[]) ?? [];
+  const matter = typeof args.matter === 'string'
+    ? args.matter.toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 60)
+    : '';
+  // The matter is written one way only: a `matter:` tag handed in by hand gives way to this one.
+  const tags = ((args.tags as string[]) ?? []).filter((t) => !/^matter:/i.test(t));
+  if (matter) tags.push(`matter:${matter}`);
   const pin = (args.pin as boolean) ?? false;
   const permanent = (args.permanent as boolean | undefined) ?? (pin && args.verbatim === true);
   const verbatim = (args.verbatim as boolean) ?? false;
@@ -225,6 +256,8 @@ export async function executeVaultRemember(
 
   const db = getDb();
   const agent = db.prepare('SELECT name FROM agents WHERE id = ?').get(agentId) as { name: string } | undefined;
+  // Read before the save: the new entry's own tag is then not among the names shown back.
+  const nearNames = matter ? nearMatterNames(agentId, matter) : [];
 
   try {
     const cutNote = isOverEntryLimit(content) ? `\n${AGENT_ENTRY_CUT_NOTE}` : '';
@@ -254,7 +287,12 @@ export async function executeVaultRemember(
     // Echo the captured source so the agent can confirm it stuck.
     const citationSuffix = formatCitationSuffix(entry.citation);
 
-    return `Remembered [${type}]${flagStr}: "${entry.content.slice(0, 120)}${entry.content.length > 120 ? '…' : ''}"${citationSuffix}\nEntry ID: ${entry.id}${compressionNote}${cutNote}`;
+    // A new matter name shows the names that already exist, so the next save keeps one spelling.
+    const matterNote = nearNames.length > 0
+      ? `\nSaved under the matter "${matter}". These matter names exist already: ${nearNames.join(', ')}. If it belongs to one of them, use that name next time.`
+      : '';
+
+    return `Remembered [${type}]${flagStr}: "${entry.content.slice(0, 120)}${entry.content.length > 120 ? '…' : ''}"${citationSuffix}\nEntry ID: ${entry.id}${compressionNote}${cutNote}${matterNote}`;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     logger.error('vault_remember failed', { error: msg }, agentId);
