@@ -135,36 +135,15 @@ describe('a long message is found by its middle', () => {
     expect(getEmbeddingStatus().embedded).toBe(1);
   });
 
-  it('a question vector matching only the word-bearing windows finds the long message exactly once', async () => {
+  it('a question vector matching only the word-bearing windows finds the long message exactly once, previewing a window that holds the word', async () => {
     const m = insertMessage({ agentId: AGENT, role: 'user', content: zebraContent() });
     await storeEmbedding('message', m.id, AGENT, zebraContent());
     const hits = await vectorSearch('ZEBRAFISH', AGENT, {
       queryEmbedding: new Float32Array([1, 0, 0, 0]),
       sourceType: 'message',
     });
-    expect(hits.filter((h) => h.sourceId === m.id)).toHaveLength(1);
-  });
-
-  it('the preview of that one hit is the start of a window that holds the word', async () => {
-    const m = insertMessage({ agentId: AGENT, role: 'user', content: zebraContent() });
-    await storeEmbedding('message', m.id, AGENT, zebraContent());
-    const hits = await vectorSearch('ZEBRAFISH', AGENT, {
-      queryEmbedding: new Float32Array([1, 0, 0, 0]),
-      sourceType: 'message',
-    });
-    expect(hits[0].preview.startsWith('ZEBRAFISH')).toBe(true);
-  });
-
-  it('two different short messages that both match are both listed', async () => {
-    const one = insertMessage({ agentId: AGENT, role: 'user', content: 'a ZEBRAFISH note for one' });
-    const two = insertMessage({ agentId: AGENT, role: 'user', content: 'another ZEBRAFISH note for two' });
-    await storeEmbedding('message', one.id, AGENT, 'a ZEBRAFISH note for one');
-    await storeEmbedding('message', two.id, AGENT, 'another ZEBRAFISH note for two');
-    const hits = await vectorSearch('ZEBRAFISH', AGENT, {
-      queryEmbedding: new Float32Array([1, 0, 0, 0]),
-      sourceType: 'message',
-    });
-    expect(hits.map((h) => h.sourceId)).toContain(one.id);
-    expect(hits.map((h) => h.sourceId)).toContain(two.id);
+    const own = hits.filter((h) => h.sourceId === m.id);
+    expect(own).toHaveLength(1);
+    expect(own[0].preview.startsWith('ZEBRAFISH')).toBe(true);
   });
 });

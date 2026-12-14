@@ -4,17 +4,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 vi.mock('../../db/connection.js', async () => (await import('../../work/done/__tests__/helpers/done-db.js')).connectionMock());
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
-// A different vector per call, so the duplicate check never merges two test facts.
-vi.mock('../../memory/embeddings.js', () => {
-  let n = 0;
-  return {
-    generateEmbedding: async () => { const v = new Float32Array(8); v[n++ % 8] = 1; return v; },
-    queueEmbedding: () => undefined,
-    storeEmbedding: async () => undefined,
-    refreshEmbedding: () => undefined,
-    getEmbeddingStatus: () => ({}),
-  };
-});
+vi.mock('../../memory/embeddings.js', async () => (await import('../../work/done/__tests__/helpers/done-db.js')).distinctEmbeddingsMock());
 
 import { freshBoard, call, MAIN } from '../../work/done/__tests__/helpers/decision-world.js';
 import { doneDb } from '../../work/done/__tests__/helpers/done-db.js';
@@ -22,6 +12,9 @@ import { resetReaderPoolForTest } from '../../memory/reader-pool.js';
 import { openTurnContext, endTurnContext } from '../../agent/turn-context.js';
 import { fenceExternal } from '../../tools/external-content.js';
 import { pinnedContextSection } from '../retrieval.js';
+import type { TurnAddress } from '../../agent/v2/turn-address.js';
+
+const OWNER_ADDRESS = { kind: 'person', name: 'the owner', relation: 'owner', isOwner: true } as TurnAddress;
 
 const storedSource = (agentId: string): string =>
   (doneDb().prepare('SELECT source FROM vault_entries WHERE agent_id = ?').get(agentId) as { source: string }).source;
@@ -67,6 +60,18 @@ describe('a memory saved after reading outside text says so', () => {
     expect(found.content).toContain('saved after reading outside text');
     const { section } = pinnedContextSection(MAIN);
     expect(section).toContain('saved after reading outside text');
+  });
+
+  it('a verbatim save in an owner turn that read a web page is stored as outside', async () => {
+    const ctx = openTurnContext(MAIN);
+    ctx.turnNumber = 7;
+    ctx.triggerMessageId = storeTrigger(MAIN, 'please check the coat price');
+    storeAssistantBlocks(MAIN, 7, [{ type: 'tool_use', name: 'web_fetch', input: { url: 'https://example.test/coats' } }]);
+    ctx.address = OWNER_ADDRESS;
+    const saved = await call(MAIN, 'vault_remember', { content: 'the winter coat is on sale for 40', type: 'fact', verbatim: true });
+    endTurnContext(MAIN);
+    expect(saved.isError).toBe(false);
+    expect(storedSource(MAIN)).toBe('outside');
   });
 
   it('a stored file_read of a path outside the uploads folder does not label the save', async () => {

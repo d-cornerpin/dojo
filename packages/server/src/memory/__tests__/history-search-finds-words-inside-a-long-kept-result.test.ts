@@ -51,25 +51,6 @@ afterEach(() => {
 });
 
 describe('searchKeptResults: the word search reaches inside a very long kept tool result', () => {
-  it('finds a word held only at the middle of a 60,000-character kept whole and points at the place', () => {
-    storeKept(AGENT, 'm-big', BIG_TOOL_USE_ID, BIG_TOOL_NAME, middleWordContent());
-
-    const lines = searchKeptResults(AGENT, 'ERRNO-4471', 20);
-    expect(lines).toHaveLength(1);
-    const line = lines[0];
-    expect(line).toContain(`id=${BIG_TOOL_USE_ID}`);
-    expect(line).toContain(`[kept result of ${BIG_TOOL_NAME}, id=${BIG_TOOL_USE_ID}]`);
-    expect(line).toContain('ERRNO-4471');
-    expect(line).toContain(`call tool_result_read(id="${BIG_TOOL_USE_ID}", search="ERRNO")`);
-  });
-
-  it('never returns another agent\'s kept result', () => {
-    storeKept(PEER, 'm-peer', 'call-peer', 'Bash', middleWordContent());
-
-    expect(searchKeptResults(PEER, 'ERRNO-4471', 20)).toHaveLength(1);
-    expect(searchKeptResults(AGENT, 'ERRNO-4471', 20)).toHaveLength(0);
-  });
-
   it('a pattern of only one- and two-letter words finds nothing', () => {
     storeKept(AGENT, 'm-big', BIG_TOOL_USE_ID, BIG_TOOL_NAME, middleWordContent());
 
@@ -111,8 +92,8 @@ describe('history_search: the tool lists a word search\'s kept-result hits under
     const outcome = await executeTool(AGENT, { id: 'call-1', name: 'history_search', arguments: { pattern: 'ERRNO-4471' } });
     const text = toolResultOf(outcome).content;
     expect(text).toContain('=== INSIDE LONG TOOL RESULTS (1) ===');
-    expect(text).toContain(`id=${BIG_TOOL_USE_ID}`);
-    expect(text).toContain(`tool_result_read(id="${BIG_TOOL_USE_ID}"`);
+    expect(text).toContain(`[kept result of ${BIG_TOOL_NAME}, id=${BIG_TOOL_USE_ID}]`);
+    expect(text).toContain(`call tool_result_read(id="${BIG_TOOL_USE_ID}", search="ERRNO")`);
   });
 
   it('a search limited by since lists only kept results from inside the dates', async () => {

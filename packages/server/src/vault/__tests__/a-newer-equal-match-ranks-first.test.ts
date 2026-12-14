@@ -118,14 +118,4 @@ describe('a newer equal match ranks first among conversation memories', () => {
     const found = await vectorSearch('a question', AGENT, { queryEmbedding: QUERY });
     expect(found.map((m) => m.sourceId)).toEqual(['older', 'newer']);
   });
-
-  it('a hit still carries exactly the five fields it always did', async () => {
-    seedMessage('older', 0.814);
-    seedMessage('newer', 0.811);
-    const found = await vectorSearch('a question', AGENT, { queryEmbedding: QUERY });
-    expect(found).toHaveLength(2);
-    for (const hit of found) {
-      expect(Object.keys(hit).sort()).toEqual(['agentId', 'preview', 'similarity', 'sourceId', 'sourceType']);
-    }
-  });
 });

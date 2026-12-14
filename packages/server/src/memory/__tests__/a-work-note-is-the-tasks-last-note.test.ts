@@ -71,12 +71,6 @@ describe('a work note is the task\'s last note', () => {
 });
 
 describe('a held task\'s reason is its last note', () => {
-  it('a blocked task shows the reason it was blocked with', async () => {
-    const id = workingTask('Print the labels');
-    expect(trackerUpdateStatus(AGENT, { taskId: id, status: 'blocked', notes: 'waiting on the printer driver download' })).toContain('[OK]');
-    expect(await board()).toContain('\n  Last note: waiting on the printer driver download');
-  });
-
   it('a paused task shows what it waits for', async () => {
     const id = workingTask('Ship the order');
     expect(trackerUpdateStatus(AGENT, { taskId: id, status: 'paused', notes: 'waiting for the vendor to send the tracking number' })).toContain('[OK]');

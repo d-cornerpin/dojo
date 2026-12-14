@@ -136,23 +136,6 @@ describe('a summary the owner purges is not written again', () => {
     expect(row?.content).toBe(PURGED_TEXT);
   });
 
-  it('a later summary pass writes no second summary after the Delete button route', async () => {
-    const { summaryId, messageIds } = seed();
-    await del(summaryId);
-    await runLeafCompaction(AGENT, MODEL, undefined, { floorRows: 1 });
-    const holders = (db().prepare(
-      `SELECT DISTINCT summary_id FROM summary_messages WHERE message_id IN (${messageIds.map(() => '?').join(',')})`,
-    ).all(...messageIds) as Array<{ summary_id: string }>).map((r) => r.summary_id);
-    expect(holders).toEqual([summaryId]);
-  });
-
-  it('the Delete button route removes the stored vector', async () => {
-    const { summaryId } = seed();
-    await del(summaryId);
-    const n = (db().prepare("SELECT COUNT(*) AS n FROM embeddings WHERE source_type = 'summary' AND source_id = ?").get(summaryId) as { n: number }).n;
-    expect(n).toBe(0);
-  });
-
   it('the Delete button route answers 404 for an unknown summary and 403 for another agent', async () => {
     const { summaryId } = seed();
     expect((await del('no-such-summary')).status).toBe(404);

@@ -25,6 +25,18 @@ export function connectionMock(): { getDb: () => Database.Database; closeDb: () 
   };
 }
 
+/** A fake embeddings module whose every call gets a new vector, so the duplicate check never merges two test facts. */
+export function distinctEmbeddingsMock(): Record<string, unknown> {
+  let n = 0;
+  return {
+    generateEmbedding: async () => { const v = new Float32Array(8); v[n++ % 8] = 1; return v; },
+    queueEmbedding: () => undefined,
+    storeEmbedding: async () => undefined,
+    refreshEmbedding: () => undefined,
+    getEmbeddingStatus: () => ({}),
+  };
+}
+
 function open(file: string): Database.Database {
   const db = new Database(file);
   db.pragma('journal_mode = WAL');

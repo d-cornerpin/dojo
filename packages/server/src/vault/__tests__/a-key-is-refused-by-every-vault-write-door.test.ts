@@ -5,13 +5,7 @@ import Database from 'better-sqlite3';
 const mockDb = { current: null as Database.Database | null };
 vi.mock('../../db/connection.js', () => ({ getDb: () => mockDb.current!, getDbPath: () => ':memory:' }));
 vi.mock('../../gateway/ws.js', () => ({ broadcast: vi.fn(), stampPersistedRow: (e: unknown) => e }));
-vi.mock('../../memory/embeddings.js', () => {
-  let n = 0;
-  return {
-    generateEmbedding: async () => { const v = new Float32Array(8); v[n++ % 8] = 1; return v; },
-    queueEmbedding: () => undefined, storeEmbedding: async () => undefined, refreshEmbedding: () => undefined,
-  };
-});
+vi.mock('../../memory/embeddings.js', async () => (await import('../../work/done/__tests__/helpers/done-db.js')).distinctEmbeddingsMock());
 vi.mock('../../config/platform.js', async (orig) => ({
   ...(await orig<typeof import('../../config/platform.js')>()), isPrimaryAgent: (id: string) => id === 'main', getPrimaryAgentId: () => 'main',
 }));
