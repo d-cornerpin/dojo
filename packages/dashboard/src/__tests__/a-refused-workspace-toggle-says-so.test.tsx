@@ -11,19 +11,14 @@ const answers: Record<string, { ok: boolean; error?: string; data?: unknown }> =
 const calls: string[] = [];
 
 vi.mock('../lib/api', async () => {
-  const actual = await vi.importActual<Record<string, unknown>>('../lib/api');
-  const stub: Record<string, unknown> = {};
-  for (const key of Object.keys(actual)) {
-    stub[key] = typeof actual[key] === 'function'
-      ? vi.fn(async () => ({ ok: true, data: [] }))
-      : actual[key];
-  }
-  stub.request = vi.fn(async (path: string) => {
-    const bare = path.split('?')[0];
-    calls.push(bare);
-    return answers[bare] ?? { ok: false, error: 'offline' };
+  const { apiStub } = await import('./helpers/api-stub');
+  return apiStub(await vi.importActual<Record<string, unknown>>('../lib/api'), {
+    request: vi.fn(async (path: string) => {
+      const bare = path.split('?')[0];
+      calls.push(bare);
+      return answers[bare] ?? { ok: false, error: 'offline' };
+    }),
   });
-  return stub;
 });
 
 import { GoogleWorkspaceSettings } from '../components/GoogleWorkspaceSettings';

@@ -8,14 +8,11 @@ import { render, screen, waitFor } from '@testing-library/react';
 
 const asked = vi.hoisted(() => ({ paths: [] as string[] }));
 vi.mock('../lib/api', async () => {
-  const actual = await vi.importActual<Record<string, unknown>>('../lib/api');
-  const stub: Record<string, unknown> = {};
-  for (const key of Object.keys(actual)) {
-    stub[key] = typeof actual[key] === 'function' ? vi.fn(async () => ({ ok: true, data: [] })) : actual[key];
-  }
-  stub.getSetting = vi.fn(async () => ({ ok: true, data: { value: '' } }));
-  stub.request = vi.fn(async (path: string) => { asked.paths.push(path); return { ok: true, data: [] }; });
-  return stub;
+  const { apiStub } = await import('./helpers/api-stub');
+  return apiStub(await vi.importActual<Record<string, unknown>>('../lib/api'), {
+    getSetting: vi.fn(async () => ({ ok: true, data: { value: '' } })),
+    request: vi.fn(async (path: string) => { asked.paths.push(path); return { ok: true, data: [] }; }),
+  });
 });
 
 vi.mock('../hooks/useToast', async () => {

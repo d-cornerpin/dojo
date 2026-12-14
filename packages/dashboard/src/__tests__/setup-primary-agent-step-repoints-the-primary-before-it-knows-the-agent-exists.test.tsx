@@ -9,15 +9,14 @@ const state = vi.hoisted(() => ({
   settingWrites: [] as Array<[string, string]>,
 }));
 vi.mock('../lib/api', async () => {
-  const actual = await vi.importActual<Record<string, unknown>>('../lib/api');
-  const stub: Record<string, unknown> = {};
-  for (const key of Object.keys(actual)) stub[key] = typeof actual[key] === 'function' ? vi.fn(async () => ({ ok: true, data: [] })) : actual[key];
-  stub.getModels = vi.fn(async () => ({ ok: true, data: [{ id: 'm1', name: 'M1', apiModelId: 'm1', providerId: 'p', capabilities: ['chat'], isEnabled: true }] }));
-  stub.getSetting = vi.fn(async () => ({ ok: true, data: { value: null } }));
-  stub.request = vi.fn(async () => state.provision);
-  stub.setSetting = vi.fn(async (k: string, v: string) => { state.settingWrites.push([k, v]); return { ok: true, data: { key: k, value: v } }; });
-  stub.generateIdentity = vi.fn(async () => state.identity);
-  return stub;
+  const { apiStub } = await import('./helpers/api-stub');
+  return apiStub(await vi.importActual<Record<string, unknown>>('../lib/api'), {
+    getModels: vi.fn(async () => ({ ok: true, data: [{ id: 'm1', name: 'M1', apiModelId: 'm1', providerId: 'p', capabilities: ['chat'], isEnabled: true }] })),
+    getSetting: vi.fn(async () => ({ ok: true, data: { value: null } })),
+    request: vi.fn(async () => state.provision),
+    setSetting: vi.fn(async (k: string, v: string) => { state.settingWrites.push([k, v]); return { ok: true, data: { key: k, value: v } }; }),
+    generateIdentity: vi.fn(async () => state.identity),
+  });
 });
 
 import { PrimaryAgentStep } from '../pages/Setup';

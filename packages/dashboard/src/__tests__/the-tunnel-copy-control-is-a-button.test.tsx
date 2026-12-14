@@ -11,30 +11,23 @@ import { render, screen } from '@testing-library/react';
 import type { ReactElement } from 'react';
 
 vi.mock('../lib/api', async () => {
-  const actual = await vi.importActual<Record<string, unknown>>('../lib/api');
-  const stub: Record<string, unknown> = {};
-  for (const key of Object.keys(actual)) {
-    stub[key] = typeof actual[key] === 'function'
-      ? vi.fn(async () => ({ ok: true, data: [] }))
-      : actual[key];
-  }
-  stub.getToken = vi.fn(() => null);
-  stub.clearToken = vi.fn(() => undefined);
-  // The tunnel door answers ACTIVE with a URL; every other door answers failure, exactly as in
-  // the failed-load smoke, so the only thing this tab is showing that matters is the Copy control.
-  stub.request = vi.fn(async (path: string) =>
-    path === '/system/tunnel'
-      ? {
-          ok: true,
-          data: {
-            enabled: true, mode: 'quick', status: 'active',
-            url: 'https://dojo-a.trycloudflare.com', error: null,
-            startedAt: 1, cloudflaredInstalled: true,
-          },
-        }
-      : { ok: false, error: 'offline' },
-  );
-  return stub;
+  const { apiStub } = await import('./helpers/api-stub');
+  return apiStub(await vi.importActual<Record<string, unknown>>('../lib/api'), {
+    // The tunnel door answers ACTIVE with a URL; every other door answers failure, exactly as in
+    // the failed-load smoke, so the only thing this tab is showing that matters is the Copy control.
+    request: vi.fn(async (path: string) =>
+      path === '/system/tunnel'
+        ? {
+            ok: true,
+            data: {
+              enabled: true, mode: 'quick', status: 'active',
+              url: 'https://dojo-a.trycloudflare.com', error: null,
+              startedAt: 1, cloudflaredInstalled: true,
+            },
+          }
+        : { ok: false, error: 'offline' },
+    ),
+  });
 });
 vi.mock('../hooks/useWebSocket', async () => {
   const { fakeUseWebSocket } = await import('./helpers/frames');
