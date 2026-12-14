@@ -239,6 +239,7 @@ export interface ReaperTickReport {
 
 let tickCount = 0;
 let reaperTimer: ReturnType<typeof setInterval> | null = null;
+let tickRunning = false;   // a timer pass still running: its slots are skipped until it ends, so passes never overlap
 const kickedBusy = new Set<string>();   // kicked kinds still running: skipped until they end
 
 /**
@@ -271,13 +272,15 @@ export async function runReaperTick(): Promise<ReaperTickReport> {
   return report;
 }
 
-/** Install the ONE timer. Idempotent; a second call is a no-op rather than a second clock. */
+/** Install the ONE timer. Idempotent; a second call is a no-op rather than a second clock. It never starts a pass while the last one runs. */
 export function startReaper(): void {
   if (reaperTimer) return;
   reaperTimer = setInterval(() => {
+    if (tickRunning) return;   // the last pass still runs: this slot is skipped, silently
+    tickRunning = true;
     void runReaperTick().catch((err) => {
       logger.error('reaper tick failed', { error: err instanceof Error ? err.message : String(err) });
-    });
+    }).finally(() => { tickRunning = false; });
   }, REAPER_BASE_TICK_MS);
   reaperTimer.unref?.();
   logger.info('work reaper started', {
