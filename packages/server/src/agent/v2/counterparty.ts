@@ -1,7 +1,7 @@
 // Every turn has exactly ONE counterparty: resolving it and rendering the "who you are talking
 // to" header keeps the model from conflating the user, another agent and an engine event.
 import type { TurnAddress } from './turn-address.js';
-import { relationWords } from './turn-address.js';
+import { relationWords, deliveryLabel } from './turn-address.js';
 import { deriveOrigin, legacyOriginInputs, FINAL_REPLY_SQL, type Channel, type Relation, type InboundMeta } from '@dojo/shared';
 import { getOwnerName } from '../../config/platform.js';
 import { getDb } from '../../db/connection.js';
@@ -555,19 +555,6 @@ export function resolveTurnCounterparty(args: ResolveCounterpartyArgs): TurnCoun
   };
 }
 
-const CHANNEL_LABEL: Record<string, string> = {
-  dashboard: 'the dashboard chat',
-  imessage: 'iMessage',
-  teams: 'Microsoft Teams',
-  sms: 'SMS',
-  email: 'email',
-  phone: 'a live phone call',
-  voice: 'voice (speaking out loud)',
-  a2a: 'agent-to-agent (A2A)',
-  engine: 'the engine',
-};
-
-
 /** The explicit turn header: appended AFTER the cached system prefix so cache churn stays out of it. */
 export function renderCounterpartyHeader(
   cp: TurnCounterparty,
@@ -575,8 +562,8 @@ export function renderCounterpartyHeader(
 ): string {
   // Reply channel = the turn ADDRESS's delivery channel: the same value drives real delivery.
   const replyChannelKey: string = opts?.address?.kind === 'person' ? opts.address.deliveryChannel : cp.channel;
-  const channel = CHANNEL_LABEL[cp.channel] ?? cp.channel;
-  const replyChannel = CHANNEL_LABEL[replyChannelKey] ?? replyChannelKey;
+  const channel = deliveryLabel(cp.channel);
+  const replyChannel = deliveryLabel(replyChannelKey);
   // A notification-only wake has NO person on the other end: without this variant it fell through
   // to the owner-on-dashboard header, which the awareness lane contradicts. It REPLACES that framing.
   if (opts?.isNotificationTurn) {

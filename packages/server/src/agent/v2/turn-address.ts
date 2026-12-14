@@ -83,7 +83,8 @@ export function computeTurnAddress(input: ComputeTurnAddressInput): TurnAddress 
   };
 }
 
-const DELIVERY_LABEL: Record<ReplyDestination, string> = {
+// One place names a channel in the agent's turn text: the header and every other reply line read this.
+const DELIVERY_LABEL: Record<string, string> = {
   dashboard: 'the dashboard chat',
   imessage: 'iMessage',
   teams: 'Microsoft Teams',
@@ -91,9 +92,11 @@ const DELIVERY_LABEL: Record<ReplyDestination, string> = {
   email: 'email',
   phone: 'a live phone call',
   voice: 'voice (spoken aloud)',
+  a2a: 'agent-to-agent (A2A)',
+  engine: 'the engine',
 };
 
-export function deliveryLabel(channel: ReplyDestination): string {
+export function deliveryLabel(channel: string): string {
   return DELIVERY_LABEL[channel] ?? channel;
 }
 
