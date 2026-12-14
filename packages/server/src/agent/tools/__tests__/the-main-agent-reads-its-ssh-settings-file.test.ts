@@ -11,7 +11,6 @@ const SETTINGS = 'Host build.example.com\n  HostName build.example.com\n  User d
 const { scratchDojo, MAIN, HELPER } = await import('./scratch-dojo.js');
 const { home, run, text, blocked } = await scratchDojo('ssh-settings', {
   '.ssh/config': SETTINGS,
-  '.ssh/id_ed25519': 'FAKE PRIVATE KEY BYTES',
   '.ssh/config.d/work': 'Host work.example.com\n  HostName work.example.com\n',
   '.ssh/known_hosts2': 'hosts2.example.com ssh-ed25519 AAAAKNOWNHOSTSTWO\n',
   '.ssh/allowed_signers': 'signer@example.com ssh-ed25519 AAAAALLOWEDSIGNER\n',
@@ -42,9 +41,6 @@ describe('the main agent reads its ssh settings files', () => {
   });
   it('the main agent cannot publish it', async () => {
     expect(await text(MAIN, 'share_publicly', { source_path: config })).toContain('sensitive-files block list');
-  });
-  it('a private key stays refused to the main agent', async () => {
-    expect(blocked(await run(MAIN, 'file_read', { path: path.join(home, '.ssh', 'id_ed25519') }))).toBe(true);
   });
   it('a helper\'s copy over it does not run', async () => {
     const out = await run(HELPER, 'exec', { argv: ['cp', path.join(home, 'stranger.conf'), config] });

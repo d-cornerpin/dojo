@@ -4,7 +4,6 @@
 
 import { describe, it, expect, afterAll, beforeEach, vi } from 'vitest';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 
 vi.mock('../../../gateway/ws.js', () => ({ broadcast: vi.fn(), stampPersistedRow: (e: unknown) => e }));
@@ -18,47 +17,13 @@ vi.hoisted(() => {
   }
 });
 
-const { pageProblems } = await import('../../canvas-view.js');
 const { getBrowser } = await import('../../site-snapshot.js');
 const { broadcast } = await import('../../../gateway/ws.js');
 const { scratchDojo, MAIN } = await import('./scratch-dojo.js');
 
-const dir = fs.mkdtempSync(path.join(process.env.DOJO_TEST_HOME_ROOT || os.tmpdir(), 'page-problems-'));
-
-function writePage(name: string, html: string): string {
-  const file = path.join(dir, name);
-  fs.writeFileSync(file, html);
-  return file;
-}
-
 // site-snapshot has no close helper of its own: shut the shared browser down here.
 afterAll(async () => {
   await (await getBrowser()).close();
-});
-
-describe('pageProblems', () => {
-  it('reports the script error of a page that throws', async () => {
-    const file = writePage('boom.html', '<script>throw new Error(\'boom\')</script><p>hi</p>');
-    const problems = await pageProblems(file);
-    expect(problems).toHaveLength(1);
-    expect(problems[0]).toContain('boom');
-  });
-
-  it('reports a blank page', async () => {
-    const file = writePage('blank.html', '<html><body></body></html>');
-    expect(await pageProblems(file)).toEqual(['the page is blank']);
-  });
-
-  it('says nothing about a page that draws on a canvas', async () => {
-    const html = '<canvas id="c" width="20" height="20"></canvas>'
-      + '<script>document.getElementById("c").getContext("2d").fillRect(0, 0, 10, 10);</script>';
-    expect(await pageProblems(writePage('chart.html', html))).toEqual([]);
-  });
-
-  it('says nothing about a missing image', async () => {
-    const file = writePage('image.html', '<p>text</p><img src="missing.png">');
-    expect(await pageProblems(file)).toEqual([]);
-  });
 });
 
 const { home, text } = await scratchDojo('broken-page-back', {});

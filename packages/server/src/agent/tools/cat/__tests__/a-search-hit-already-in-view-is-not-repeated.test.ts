@@ -14,7 +14,6 @@ const connection = await import('../../../../db/connection.js');
 const migrations = await import('../../../../db/migrations.js');
 const { executeTool, toolResultOf } = await import('../../index.js');
 const { openTurnContext, endTurnContext } = await import('../../../turn-context.js');
-const { memoryGrep } = await import('../../../../memory/retrieval.js');
 
 let oldRowId = '';
 let newRowId = '';
@@ -62,6 +61,7 @@ describe('a search hit that is already in view', () => {
       expect(lineFor(content, newRowId)).toContain('already in view in your conversation; not repeated here.');
       expect(content).not.toContain('nine hundred');
       expect(content).toContain('installed in 2019');
+      expect(content).toContain('=== RAW MESSAGES (2 results');
     } finally {
       endTurnContext(AGENT);
     }
@@ -95,24 +95,6 @@ describe('a search hit that is already in view', () => {
     } finally {
       endTurnContext(AGENT);
     }
-  });
-
-  it('still counts in the header', async () => {
-    const ctx = openTurnContext(AGENT);
-    ctx.viewFromSeq = newSeq;
-    try {
-      const outcome = await executeTool(AGENT, { id: 'c3', name: 'history_search', arguments: { pattern: 'boiler', scope: 'messages' } });
-      expect(toolResultOf(outcome).content).toContain('=== RAW MESSAGES (2 results');
-    } finally {
-      endTurnContext(AGENT);
-    }
-  });
-
-  it('prints both texts when the search has no view of its own', async () => {
-    const content = await memoryGrep(AGENT, { pattern: 'boiler', scope: 'messages' });
-    expect(content).toContain('nine hundred');
-    expect(content).toContain('installed in 2019');
-    expect(content).not.toContain('already in view');
   });
 
   it('prints both texts with no turn context open', async () => {

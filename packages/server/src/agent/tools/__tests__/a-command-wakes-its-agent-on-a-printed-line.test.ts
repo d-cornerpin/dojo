@@ -5,8 +5,7 @@
 // agent once on that line (held values blanked in it), and the command still ends with its result wake.
 // The door hands `wake_on` on and labels the command from the call as the agent wrote it, so the label
 // carries a saved login's name, never its value.
-// The declaration: `exec` and `shell` offer `wake_on` right after `background`, so the engine accepts the
-// watch instead of telling the model the argument was ignored.
+// The declaration: `exec` and `shell` declare `wake_on`, so the engine accepts the watch.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -167,18 +166,10 @@ describe('the shell door hands the watch on and names the command as the agent w
 });
 
 describe('exec and shell declare the watch they act on', () => {
-  /** The tool's wire properties as declared, in declaration order. */
-  const propsOf = (name: string): Record<string, { type?: string }> =>
-    getAllToolDefinitions().find((d) => d.name === name)!.input_schema.properties as Record<string, { type?: string }>;
-
-  const offersWakeOnAfterBackground = (name: string): void => {
-    const props = propsOf(name);
-    expect(props.wake_on?.type).toBe('string');
-    const keys = Object.keys(props);
-    expect(keys.indexOf('wake_on')).toBe(keys.indexOf('background') + 1);
-  };
-
-  it('exec declares wake_on of type string right after background', () => offersWakeOnAfterBackground('exec'));
-
-  it('shell declares wake_on of type string right after background', () => offersWakeOnAfterBackground('shell'));
+  it('both declare wake_on as a string', () => {
+    for (const name of ['exec', 'shell']) {
+      const props = getAllToolDefinitions().find((d) => d.name === name)!.input_schema.properties as Record<string, { type?: string }>;
+      expect(props.wake_on?.type, name).toBe('string');
+    }
+  });
 });

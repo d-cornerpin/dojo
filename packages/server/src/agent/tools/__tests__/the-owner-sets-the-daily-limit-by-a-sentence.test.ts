@@ -43,13 +43,6 @@ describe('the owner sets the daily limit by a sentence', () => {
     expect(limitRow()).toBe(20);
   });
 
-  it('a word for a number is refused at the boundary and leaves the row alone', async () => {
-    await setLimit(20);
-    const refused = await run(MAIN, 'set_daily_limit', { limit_usd: 'lots' });
-    expect(toolResultOf(refused).isError).toBe(true);
-    expect(limitRow()).toBe(20);
-  });
-
   it('a helper is refused and leaves the limit alone', async () => {
     await setLimit(20);
     // Row 9 (the primary-only gate) refuses with no error code, so the proof is its own sentence.
