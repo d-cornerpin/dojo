@@ -1,5 +1,5 @@
 // ════════════════════════════════════════════════════════════════════════════════════════
-// AN UNSET PROFILE SAYS SO, AND INVENTS NOBODY (fresh-box audit, finding 2).
+// AN UNSET PROFILE SAYS SO, AND INVENTS NOBODY.
 // A fresh box's profile is the in-code default (`DEFAULT_USER_MD`): it says it is empty and names nobody; no shipped file seeds it.
 //
 // So: one fallback (`OWNER_NAME_FALLBACK`), one wording, the real name seeded when setup recorded
