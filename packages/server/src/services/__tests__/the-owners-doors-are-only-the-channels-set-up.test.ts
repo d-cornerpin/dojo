@@ -1,5 +1,6 @@
 // The owner's doors name only channels that are set up AND working right now: iMessage is live when the
-// bridge runs and the phone is readable, voice is live when a number exists and the outside address is up.
+// bridge runs and the phone is readable, voice is live when a number exists and the outside address is up;
+// with the initiative switch off the list names the dashboard only.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
@@ -21,6 +22,9 @@ vi.mock('../../twilio/auth.js', async (orig) => ({ ...(await orig<Record<string,
 
 import { runMigrations } from '../../db/migrations.js';
 import { getChannelCapabilities } from '../capability-registry.js';
+import { ownerDoors, replyGoesElsewhere } from '../owner-now.js';
+import { openTurnContext, endTurnContext } from '../../agent/turn-context.js';
+import { clearPlatformConfigCache } from '../../config/platform.js';
 
 const resetLive = (): void => {
   live.bridge = false;
@@ -33,8 +37,22 @@ beforeEach(() => {
   resetLive();
   mockDb.current = new Database(':memory:');
   runMigrations(mockDb.current);
+  // The main agent the doors are read for.
+  mockDb.current.prepare(`INSERT INTO agents (id, name) VALUES ('primary', 'Agent')`).run();
+  mockDb.current.prepare(`INSERT OR REPLACE INTO config (key, value) VALUES ('primary_agent_id', 'primary')`).run();
+  clearPlatformConfigCache();
 });
 afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
+
+const setConfig = (key: string, value: string): void => {
+  mockDb.current!.prepare('INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)').run(key, value);
+};
+const switchOn = (): void => { setConfig('initiative', 'on'); };
+
+// Turn addresses: a contact, another agent, the owner himself.
+const CONTACT = { kind: 'person', isOwner: false, senderId: '+15550001111', inboundChannel: 'imessage', name: 'Coordinator' };
+const PEER = { kind: 'agent', isOwner: false, senderId: 'helper', inboundChannel: null, name: 'Helper' };
+const OWNER_SELF = { kind: 'person', isOwner: true, senderId: '+15550009999', inboundChannel: 'imessage', name: 'Owner' };
 
 // The box: the owner saved on iMessage, and the phone service switched on.
 const ownerOnIMessage = (): void => {
@@ -69,5 +87,100 @@ describe("the owner's doors are only the channels set up", () => {
     expect(getChannelCapabilities().twilio.voiceLive).toBe(true);
     live.twilio = { ...live.twilio, numbers: [] };
     expect(getChannelCapabilities().twilio.voiceLive).toBe(false);
+  });
+});
+
+describe("the owner's doors", () => {
+  it('a box with only the dashboard and the switch on shows the dashboard door with its reply words', () => {
+    switchOn();
+    expect(ownerDoors()).toEqual([{
+      door: 'dashboard', label: 'Dashboard', how: 'write it as your reply',
+      carries: 'anything', reachesNow: true, history: '',
+    }]);
+  });
+
+  it('the phone box opens the dashboard, iMessage, text and call doors, in that order', () => {
+    ownerOnIMessage(); phoneServiceOn(); switchOn();
+    const doors = ownerDoors();
+    expect(doors.map((d) => d.door)).toEqual(['dashboard', 'imessage', 'sms', 'call']);
+    expect(doors.find((d) => d.door === 'sms')?.carries).toBe('up to 1,600 characters, no files');
+    expect(doors.find((d) => d.door === 'call')?.how).toBe('voice_call to +15550009999');
+  });
+
+  it('a down tunnel closes the call door; a stopped bridge closes the iMessage door', () => {
+    ownerOnIMessage(); phoneServiceOn(); switchOn();
+    live.tunnel = { status: 'inactive', url: null };
+    expect(ownerDoors().map((d) => d.door)).not.toContain('call');
+    live.tunnel = { status: 'active', url: 'https://tunnel.example.com' };
+    live.bridge = false;
+    expect(ownerDoors().map((d) => d.door)).not.toContain('imessage');
+  });
+
+  it('a number known only from the voice list gets a call door and no text door', () => {
+    phoneServiceOn(); switchOn();
+    setConfig('imessage_approved_senders', JSON.stringify([{ address: 'owner@example.com', name: 'Owner', is_primary: true, sharing_level: 'open_book' }]));
+    setConfig('twilio_voice_approved_callers', JSON.stringify([{ address: '+15550009999', name: 'Owner', is_primary: true, sharing_level: 'open_book' }]));
+    const doors = ownerDoors();
+    expect(doors.find((d) => d.door === 'call')?.how).toBe('voice_call to +15550009999');
+    expect(doors.map((d) => d.door)).not.toContain('sms');
+  });
+
+  it('the switch off names the dashboard only', () => {
+    ownerOnIMessage(); phoneServiceOn();
+    expect(ownerDoors().map((d) => d.door)).toEqual(['dashboard']);
+  });
+
+  it('an Out owner is not reachable at the dashboard right now', () => {
+    switchOn();
+    setConfig('user_presence', 'away');
+    expect(ownerDoors().find((d) => d.door === 'dashboard')?.reachesNow).toBe(false);
+  });
+
+  it("a contact's turn makes the dashboard door say raise", () => {
+    switchOn();
+    const ctx = openTurnContext('primary');
+    ctx.address = CONTACT as never;
+    expect(ownerDoors().find((d) => d.door === 'dashboard')?.how).toBe('record it with raise, channel dashboard, and put the words in message');
+    endTurnContext('primary');
+  });
+
+  it("an agent's turn makes the dashboard door say raise too", () => {
+    switchOn();
+    const ctx = openTurnContext('primary');
+    ctx.address = PEER as never;
+    expect(ownerDoors().find((d) => d.door === 'dashboard')?.how).toBe('record it with raise, channel dashboard, and put the words in message');
+    endTurnContext('primary');
+  });
+
+  it("the owner's own turn keeps the reply words", () => {
+    switchOn();
+    const ctx = openTurnContext('primary');
+    ctx.address = OWNER_SELF as never;
+    expect(ownerDoors().find((d) => d.door === 'dashboard')?.how).toBe('write it as your reply');
+    endTurnContext('primary');
+  });
+});
+
+describe('replyGoesElsewhere for the main agent', () => {
+  const answer = (address: unknown): boolean => {
+    const ctx = openTurnContext('primary');
+    ctx.address = address as never;
+    try {
+      return replyGoesElsewhere('primary');
+    } finally {
+      endTurnContext('primary');
+    }
+  };
+
+  it('true when the turn answers a contact or another agent, false when it answers the owner, a notice or the engine', () => {
+    expect(answer(CONTACT)).toBe(true);
+    expect(answer(PEER)).toBe(true);
+    expect(answer(OWNER_SELF)).toBe(false);
+    expect(answer({ kind: 'notification', isOwner: false, senderId: null, inboundChannel: 'email', name: '' })).toBe(false);
+    expect(answer({ kind: 'engine', isOwner: false, senderId: null, inboundChannel: null, name: '' })).toBe(false);
+  });
+
+  it('false outside a turn', () => {
+    expect(replyGoesElsewhere('primary')).toBe(false);
   });
 });

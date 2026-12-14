@@ -1,0 +1,82 @@
+// What the main agent knows about the owner right now and how it can reach him: every door is read from stored
+// facts (config and the database), never from the network.
+import { getDb } from '../db/connection.js';
+import { getChannelCapabilities } from './capability-registry.js';
+import { getPresence } from './presence.js';
+import { ownerIMessageRecord, ownerIMessageRecords } from './safe-senders.js';
+import { normalisePhone, resolveRecipient } from '../twilio/approved-number.js';
+import { getTwilioVoiceSafeCallers, getTwilioSmsSafeSenders } from './channel-safe-senders.js';
+import { getPrimaryAgentId } from '../config/platform.js';
+import { currentAddress } from '../agent/v2/turn-address.js';
+
+/** The one answer to "may the main agent act on its own"; written only by the switch on the Channels tab. */
+export function initiativeOn(): boolean {
+  try {
+    const row = getDb().prepare(`SELECT value FROM config WHERE key = 'initiative'`).get() as { value: string } | undefined;
+    return row?.value === 'on';
+  } catch {
+    return false;
+  }
+}
+
+/** The one answer to "does this turn's reply go somewhere other than the owner"; the raise check calls it too. */
+export function replyGoesElsewhere(agentId: string): boolean {
+  const addr = currentAddress(agentId);
+  if (!addr) return false;
+  return (addr.kind === 'person' && !addr.isOwner) || addr.kind === 'agent';
+}
+
+export interface Door {
+  door: 'dashboard' | 'imessage' | 'sms' | 'call' | 'email' | 'teams';
+  label: string;
+  how: string;
+  carries: string;
+  reachesNow: boolean;
+  history: string;
+}
+
+/** Every door that reaches the owner, in a fixed order; each is a stored fact, and it refuses no tool. */
+export function ownerDoors(): Door[] {
+  const doors: Door[] = [{
+    door: 'dashboard',
+    label: 'Dashboard',
+    how: replyGoesElsewhere(getPrimaryAgentId())
+      ? 'record it with raise, channel dashboard, and put the words in message'
+      : 'write it as your reply',
+    carries: 'anything',
+    reachesNow: getPresence() === 'in_dojo',
+    history: '',
+  }];
+  if (!initiativeOn()) return doors;
+
+  const caps = getChannelCapabilities();
+  const owner = ownerIMessageRecord();
+  if (caps.imessage.live && owner) {
+    doors.push({
+      door: 'imessage', label: 'iMessage text', how: `imessage_send to ${owner.address}`,
+      carries: 'text and files', reachesNow: true, history: '',
+    });
+  }
+
+  // His number: the first iMessage address that is a phone, else the starred caller of the voice list.
+  const phone = ownerIMessageRecords().find((r) => normalisePhone(r.address) !== null);
+  const caller = getTwilioVoiceSafeCallers().find((s) => s.is_primary);
+  const hisNumber = phone?.address ?? caller?.address ?? null;
+  if (hisNumber === null) return doors;
+
+  // The same check twilio/sms-outbound.ts makes before it sends: the number must be on the sms list or be the owner's.
+  if (caps.twilio.configured && caps.twilio.enabled && caps.twilio.smsEnabled
+    && resolveRecipient(getTwilioSmsSafeSenders(), hisNumber)) {
+    doors.push({
+      door: 'sms', label: 'Text through the phone service', how: `sms_send to ${hisNumber}`,
+      carries: 'up to 1,600 characters, no files', reachesNow: true, history: '',
+    });
+  }
+  if (caps.twilio.voiceLive) {
+    doors.push({
+      door: 'call', label: 'Phone call', how: `voice_call to ${hisNumber}`,
+      carries: 'a live conversation, no files', reachesNow: true, history: '',
+    });
+  }
+  return doors;
+}
