@@ -1,6 +1,7 @@
 // Teardown, the turn record: write how the turn ended, then everything that reads it in the same span.
 
 import { createLogger } from '../../../../logger.js';
+import { getDb } from '../../../../db/connection.js';
 import { markServedByRowid, releaseEngineEventByRowid, setAnswerMessageId, sweepByRowid } from '../../../../memory/message-store.js';
 import { taskScope } from '../../../../work/tracker-view.js';
 import { heldExpr } from '../../../../work/done/hold.js';
@@ -8,7 +9,7 @@ import { appendWorkEvent, joinState } from '../../../../work/store.js';
 import { settleAsksAtTurnFinalize, type TurnEnd } from '../../../../work/ask-settlement.js';
 import { assembledContextAsks, recordEngineEventDeliveryFailure } from '../../counterparty.js';
 import { serveLater } from '../../serve-later.js';
-import { handBackCauseOf } from '../../../../work/exit-attribution.js';
+import { handBackCauseOf, turnExitReason } from '../../../../work/exit-attribution.js';
 import { inboundAsksNothing } from '../../classifiers/inbound-routing.js';
 import { silenceIsAnAnswer } from '../../forced-reply.js';
 import {
@@ -117,14 +118,21 @@ export async function finalizeTurnRecord(
     // The engine event this turn claimed: swept on Stop; released after an abort or a counted cut that made no
     // side effect, to wait for the provider's reset when the limit met the first call; otherwise it stays served.
     if (claimedEngineEvent) {
+      let released = false;
       try {
         const { rowid } = claimedEngineEvent;
         if (exitReason === 'stop') {
           sweepByRowid({ rowid, agentId });
         } else if ((turnCtx.abortHandBack || cause === 'cut' || cause === 'wait') && state.nonIdempotentCallsThisTurn === 0
             && releaseEngineEventByRowid({ rowid, agentId, turnNumber: claimedEngineEvent.turnNumber }) > 0) {
+          released = true;
           if (cause === 'wait') serveLater({ kind: 'row', agentId, rowid }, turnCtx.retryAt, 'the provider asked to wait; the event is served at its reset');
           else recordEngineEventDeliveryFailure(agentId, rowid, turnCtx.retryAt);
+        }
+        // A promise's time ends with its due turn served on its own record or having acted, or with the owner's Stop.
+        if (!released && (state.nonIdempotentCallsThisTurn > 0
+            || (exitReason !== 'preempt' && turnExitReason(agentId, turnNumber) === exitReason))) {
+          promiseTurnFinished(agentId, rowid);
         }
       } catch (err) {
         logger.warn('v2: the engine event hand-back at finalize failed; the event stays served', {
@@ -195,4 +203,12 @@ export async function finalizeTurnRecord(
       setAnswerMessageId({ agentId, servedByTurn: turnNumber, answerMessageId: answerRow.id });
     }
   } catch { /* best effort, turn teardown must not throw */ }
+}
+
+/** The claimed event was a promise's due event: the promise's time ends here, its row stays open. */
+function promiseTurnFinished(agentId: string, rowid: number): void {
+  const row = getDb().prepare(
+    `SELECT task_id FROM messages WHERE rowid = ? AND agent_id = ? AND origin_intent = 'promise_due'`,
+  ).get(rowid, agentId) as { task_id: string | null } | undefined;
+  if (row?.task_id) serveLater({ kind: 'task', id: row.task_id }, null, 'its due turn finished');
 }
