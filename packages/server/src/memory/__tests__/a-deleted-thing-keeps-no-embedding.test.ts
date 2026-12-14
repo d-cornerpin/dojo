@@ -205,6 +205,22 @@ describe('§3 the technique lane — the one with no cascade at all', () => {
 });
 
 // ════════════════════════════════════════════════════════════════════════════════════════
+describe('§3b the raise lane: a raise the owner was told about leaves no vector behind', () => {
+  it('a raw raises delete cleans its embedding', async () => {
+    const id = 'raise-one';
+    db().prepare('INSERT INTO raises (id, agent_id, topic, state) VALUES (?, ?, ?, ?)')
+      .run(id, AGENT, 'A raise topic of thirty chars.', 'told');
+    await storeEmbedding('raise', id, AGENT, 'A raise topic of thirty chars.');
+    expect(embCount('raise', id)).toBe(1);
+
+    // Through no application door on purpose: a raise is read and removed by the proactive lane, and
+    // any OTHER route to the same row must be covered by the cascade too.
+    db().prepare('DELETE FROM raises WHERE id = ?').run(id);
+    expect(embCount('raise', id), 'the cascade covers the lane, not just the one door').toBe(0);
+  });
+});
+
+// ════════════════════════════════════════════════════════════════════════════════════════
 describe('§4 an orphan that no trigger could have seen still cannot SERVE', () => {
   it('a planted orphan is never returned, while a live sibling is', async () => {
     // Live row, through the real path.
@@ -326,7 +342,7 @@ describe('§5 the declared map is complete, and every table it names is real', (
   it('every source kind the type admits has a liveness table', () => {
     // The `Record<EmbeddingSourceType, string>` type makes this a compile error too; this is the
     // runtime half, and it is what fails when a kind is added with an empty or wrong table.
-    const kinds: EmbeddingSourceType[] = ['message', 'summary', 'technique'];
+    const kinds: EmbeddingSourceType[] = ['message', 'raise', 'summary', 'technique'];
     for (const k of kinds) {
       expect(EMBEDDING_SOURCE_TABLES[k], `${k} declares no liveness table`).toBeTruthy();
     }

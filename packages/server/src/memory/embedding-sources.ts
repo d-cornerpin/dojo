@@ -1,14 +1,19 @@
 // WHAT KEEPS AN EMBEDDING ALIVE: `embeddings` is polymorphic (`source_type`, `source_id`), so no foreign key.
 // A LEAF with NO imports: tests replace `embeddings.js` with a partial `vi.mock` that an import would break.
 
-export type EmbeddingSourceType = 'message' | 'summary' | 'technique';
+export type EmbeddingSourceType = 'message' | 'raise' | 'summary' | 'technique';
 
 /** The table whose surviving row keeps an embedding of this kind true; a kind without one is a compile error. */
 export const EMBEDDING_SOURCE_TABLES: Record<EmbeddingSourceType, string> = {
   message: 'messages',
+  raise: 'raises',
   summary: 'summaries',
   technique: 'techniques',
 };
+
+/** A raise topic is the agent's record of what it told the owner; only a search that names the kind `raise` reads it. */
+export const SEARCHED_KINDS: readonly EmbeddingSourceType[] =
+  (Object.keys(EMBEDDING_SOURCE_TABLES) as EmbeddingSourceType[]).filter((kind) => kind !== 'raise');
 
 /** A source row that exists but is NOT knowledge: a not-yet-condensed note is never embedded or served. */
 const NOT_EMBEDDABLE: Partial<Record<EmbeddingSourceType, string>> = { summary: "src.kind = 'uncondensed'" };

@@ -35,10 +35,10 @@ vi.mock('../search-bounds.js', async (orig) => {
   return { ...m, boundedRecencyScan: vi.fn(m.boundedRecencyScan) };
 });
 
-import { runMigrations } from '../../db/migrations.js';
+import { runMigrations, migrationFileNames } from '../../db/migrations.js';
 import { runBackfill } from '../backfill.js';
 import { insertMessage } from '../message-store.js';
-import { inboundIMessageText } from '../../tools/inbound-fences.js';
+import { inboundIMessageText, mailNoticeContent } from '../../tools/inbound-fences.js';
 import { boundedRecencyScan, embeddingScopeWindow } from '../search-bounds.js';
 import { vectorSearch, vectorSearchMany } from '../vector-search.js';
 import { generateEmbedding } from '../embeddings.js';
@@ -108,6 +108,75 @@ describe('the scheduled drain embeds what a person wrote', () => {
   });
 });
 
+describe('the upgrade of a box that predates the raise record', () => {
+  const FILE = '924_proactive_agent.sql';
+
+  /** A lived-in box as the chain left it just before this file, with this file's own set-up. */
+  const boxBefore = (): void => {
+    mockDb.current?.close();
+    mockDb.current = new Database(path.join(tmpDir, 'dojo-before-924.db'));
+    mockDb.current.pragma('foreign_keys = ON');
+    mockDb.current.exec("CREATE TABLE _migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT (datetime('now')))");
+    const owed = migrationFileNames().filter((f) => f >= FILE);
+    for (const f of owed) mockDb.current.prepare('INSERT INTO _migrations (name) VALUES (?)').run(f);
+    runMigrations();
+    for (const f of owed) mockDb.current.prepare('DELETE FROM _migrations WHERE name = ?').run(f);
+    db().prepare("INSERT INTO agents (id, name, status) VALUES (?, 'Desk', 'idle')").run(AGENT);
+    db().prepare("INSERT INTO config (key, value) VALUES ('embedding_config', ?)")
+      .run(JSON.stringify({ provider: 'ollama', model: 'word-stub' }));
+  };
+
+  /** A vector stored by hand: what an older version left beside a mail row. */
+  const plantOld = (sourceId: string): void => {
+    db().prepare(`INSERT INTO embeddings (id, source_type, source_id, agent_id, content_preview, embedding, dimensions, embedding_model, created_at)
+                  VALUES (?, 'message', ?, ?, 'OLD FRAMING', ?, ?, ?, datetime('now'))`)
+      .run(`emb-old-${sourceId}`, sourceId, AGENT, Buffer.from(new Float32Array(WORDS.length + 1).buffer), WORDS.length + 1, MODEL);
+  };
+
+  const previewsOf = (sourceId: string): string[] =>
+    (db().prepare('SELECT content_preview AS p FROM embeddings WHERE source_type = ? AND source_id = ?')
+      .all('message', sourceId) as Array<{ p: string }>).map((r) => r.p);
+
+  it('a mail is re-embedded by its words, and the box gains the raise record', async () => {
+    boxBefore();
+
+    const now = insertMessage({
+      agentId: AGENT, role: 'user', channel: 'email', senderId: 'office@example.com',
+      content: '[SOURCE: GMAIL NOTIFICATION] ' + 'A notice sentence about a dentist. '.repeat(5),
+      inboundMeta: JSON.stringify({ channel: 'email', sender: 'office@example.com', emailSubject: 'Film permit', emailSnippet: 'The permit for the shoot is for 20 March.' }),
+    });
+    plantOld(now.id);
+
+    // A mail as an older version stored it: the notice with its own `Preview:` line, and a routing
+    // record carrying no snippet, so the words to embed are the ones that line holds.
+    const before = insertMessage({
+      agentId: AGENT, role: 'user', channel: 'email', senderId: 'office@example.com',
+      content: mailNoticeContent({
+        provider: 'GMAIL', accountSuffix: 'work', account: 'desk@example.com', ownerName: 'Owner',
+        kind: 'agent', fromAddr: 'office@example.com', from: 'office@example.com', subject: 'Film permit',
+        date: '2026-03-01', snippet: 'The permit for the shoot is for 20 March.',
+        messageId: '<old-one@example.com>', directToAgent: true, toolHint: 'gmail_read',
+      }),
+      inboundMeta: JSON.stringify({ channel: 'email', sender: 'office@example.com', emailSubject: 'Film permit' }),
+    });
+    plantOld(before.id);
+
+    runMigrations();
+    await runBackfill();
+
+    expect(previewsOf(now.id)).toHaveLength(1);
+    expect(previewsOf(now.id)[0].startsWith('From:')).toBe(true);
+    expect(previewsOf(before.id)).toHaveLength(1);
+    expect(previewsOf(before.id)[0]).toContain('20 March');
+
+    expect(db().prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'raises'").get()).toBeTruthy();
+    const vaultCols = (db().prepare('PRAGMA table_info(vault_entries)').all() as Array<{ name: string }>).map((c) => c.name);
+    expect(vaultCols).toContain('looked_at');
+    const vaultIdx = (db().prepare('PRAGMA index_list(vault_entries)').all() as Array<{ name: string }>).map((i) => i.name);
+    expect(vaultIdx).toContain('idx_vault_agent_created');
+  });
+});
+
 describe('the drain embeds the newest message first', () => {
   it('a message past the per-run cap still gets a vector on the next run', async () => {
     const ids: string[] = [];
@@ -122,6 +191,28 @@ describe('the drain embeds the newest message first', () => {
     await runBackfill();
 
     expect(db().prepare('SELECT 1 AS one FROM embeddings WHERE source_id = ?').get(ids[ids.length - 1])).toBeDefined();
+  });
+});
+
+describe('the drain re-embeds a raise topic under the model in use', () => {
+  const addRaise = (id: string, topic: string): void =>
+    db().prepare("INSERT INTO raises (id, agent_id, topic, state) VALUES (?, ?, ?, 'told')").run(id, AGENT, topic);
+
+  it('a raise with no vector of the current model gets one', async () => {
+    addRaise('raise-permit', 'The film permit for the campaign shoot');
+    await runBackfill();
+    const rows = db().prepare('SELECT embedding_model AS m FROM embeddings WHERE source_type = ? AND source_id = ?')
+      .all('raise', 'raise-permit') as Array<{ m: string }>;
+    expect(rows).toHaveLength(1);
+    expect(rows[0].m).toBe(MODEL);
+  });
+
+  it('a topic under the floor is never picked, and the run does not count it', async () => {
+    addRaise('raise-short', 'short');
+    const result = await runBackfill();
+    expect(db().prepare('SELECT 1 AS one FROM embeddings WHERE source_type = ? AND source_id = ?')
+      .get('raise', 'raise-short')).toBeUndefined();
+    expect(result.total).toBe(0);
   });
 });
 
@@ -298,5 +389,53 @@ describe('one retrieval finds older context of every kind', () => {
     const found = await ask('permit shoot', { embed: false });
     expect(found.msgHits.map((h) => h.sourceId)).toEqual([OLD_MSG]);
     expect(found.summaryHits).toEqual([]);
+  });
+});
+
+describe('a search over every kind leaves the raise record out', () => {
+  /** The word stub's rule, for a vector handed straight to the search. */
+  const vec = (text: string): Float32Array =>
+    Float32Array.from([...WORDS.map((w) => (text.toLowerCase().includes(w) ? 1 : 0)), 0.01]);
+
+  /** A live source row and the vector of its words, stamped with the model in use, so the search may serve it. */
+  const storeVector = (id: string, kind: 'message' | 'raise', text: string): void => {
+    const vector = vec(text);
+    const d = db();
+    if (kind === 'message') {
+      d.prepare('INSERT INTO messages (id, agent_id, role, lane, content) VALUES (?, ?, ?, ?, ?)')
+        .run(id, AGENT, 'user', 'owner', text);
+    } else {
+      d.prepare("INSERT INTO raises (id, agent_id, topic, state) VALUES (?, ?, ?, 'told')")
+        .run(id, AGENT, text);
+    }
+    d.prepare(`INSERT INTO embeddings (id, source_type, source_id, agent_id, content_preview, embedding, dimensions, embedding_model, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`)
+      .run(`emb-${id}`, kind, id, AGENT, text, Buffer.from(vector.buffer), vector.length, MODEL);
+  };
+
+  it('a search of kind all serves the message and no raise hit', async () => {
+    storeVector('permit-msg', 'message', 'permit shoot');
+    storeVector('permit-raise', 'raise', 'permit shoot');
+
+    const found = await vectorSearch('x', AGENT, { sourceType: 'all', queryEmbedding: vec('permit shoot') });
+
+    expect(found.map((hit) => hit.sourceId)).toEqual(['permit-msg']);
+  });
+
+  it('a search that names the raise kind still finds it (passes before and after)', async () => {
+    storeVector('permit-raise', 'raise', 'permit shoot');
+
+    const found = await vectorSearch('x', AGENT, { sourceType: 'raise', queryEmbedding: vec('permit shoot') });
+
+    expect(found.map((hit) => hit.sourceId)).toEqual(['permit-raise']);
+  });
+
+  it('one walk with no kinds named holds no raise hit under the single list', async () => {
+    storeVector('permit-msg', 'message', 'permit shoot');
+    storeVector('permit-raise', 'raise', 'permit shoot');
+
+    const answer = await vectorSearchMany([vec('permit shoot')], AGENT, { kinds: [], limit: {}, minSimilarity: 0 });
+
+    expect(answer[0].all.map((hit) => hit.sourceId)).toEqual(['permit-msg']);
   });
 });

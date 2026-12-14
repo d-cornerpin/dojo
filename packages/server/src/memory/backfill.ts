@@ -24,7 +24,7 @@ export function getBackfillProgress(): typeof backfillProgress {
 }
 
 // The same floor `storeEmbedding` applies, so a row it would skip is never picked (and never counted failed).
-const LONG_ENOUGH = (t: string): string => `length(trim(${t}.content, char(9, 10, 13, 32))) >= 20`;
+const LONG_ENOUGH = (t: string, column = 'content'): string => `length(trim(${t}.${column}, char(9, 10, 13, 32))) >= 20`;
 
 // Per kind: the columns to read, the extra WHERE condition (empty for kinds that add none) and the order.
 const BACKFILL_READS: Record<EmbeddingSourceType, { columns: string; extra: string; newestFirst: boolean }> = {
@@ -32,6 +32,8 @@ const BACKFILL_READS: Record<EmbeddingSourceType, { columns: string; extra: stri
   summary: { columns: 's.id, s.agent_id, s.content', extra: `s.kind != 'uncondensed' AND ${LONG_ENOUGH('s')}`, newestFirst: false },
   // Techniques read the intent surface only, since recall matches the ask against what a technique is for.
   technique: { columns: 't.id, t.name, t.description, t.tags', extra: '', newestFirst: false },
+  // A raise is matched by its topic alone, and read last: a raise written now is embedded where it is written.
+  raise: { columns: 'r.id, r.agent_id, r.topic', extra: LONG_ENOUGH('r', 'topic'), newestFirst: false },
 };
 
 export async function runBackfill(): Promise<{ completed: number; failed: number; total: number }> {
@@ -64,6 +66,7 @@ export async function runBackfill(): Promise<{ completed: number; failed: number
     const messages = readUnembedded<{ id: string; agent_id: string; content: string; channel: string | null; inbound_meta: string | null; sender_id: string | null }>('message');
     const summaries = readUnembedded<{ id: string; agent_id: string; content: string }>('summary');
     const techniques = readUnembedded<{ id: string; name: string; description: string | null; tags: string | null }>('technique');
+    const raises = readUnembedded<{ id: string; agent_id: string; topic: string }>('raise');
 
     // A message is embedded as what the person wrote, anchored on the name the owner saved for them, when that
     // text clears the 20-character floor (a shorter text would be skipped by storeEmbedding for ever).
@@ -74,13 +77,14 @@ export async function runBackfill(): Promise<{ completed: number; failed: number
       return { type: 'message' as const, id: m.id, agentId: m.agent_id, content: anchored.length >= 20 ? anchored : m.content };
     });
     const summaryItems = summaries.map(s => ({ type: 'summary' as const, id: s.id, agentId: s.agent_id, content: s.content }));
-    const items: Array<{ type: 'message' | 'summary' | 'technique'; id: string; agentId: string | null; content: string }> = [
+    const items: Array<{ type: EmbeddingSourceType; id: string; agentId: string | null; content: string }> = [
       ...messageItems, ...summaryItems,
       ...techniques.map(t => {
         let tags: string[] = [];
         try { tags = JSON.parse(t.tags ?? '[]'); } catch { /* malformed tags column */ }
         return { type: 'technique' as const, id: t.id, agentId: null, content: `${t.name}\n${t.description ?? ''}\n${tags.join(' ')}` };
       }),
+      ...raises.map(r => ({ type: 'raise' as const, id: r.id, agentId: r.agent_id, content: r.topic })),
     ].slice(0, BACKFILL_PER_RUN_CAP);
 
     backfillProgress.total = items.length;

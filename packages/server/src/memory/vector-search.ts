@@ -3,7 +3,7 @@
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 import { generateEmbedding } from './embeddings.js';
-import { embeddingSourceAliveSql, type EmbeddingSourceType } from './embedding-sources.js';
+import { embeddingSourceAliveSql, SEARCHED_KINDS, type EmbeddingSourceType } from './embedding-sources.js';
 import { ftsSafeQuery } from './fts-query.js';
 import {
   agentMessagesFloor, boundedRecencyScan, embeddingScopeWindow, logBoundedFallback,
@@ -56,12 +56,12 @@ export async function vectorSearchMany(
     params.push(agentId);
   }
 
-  if (opts.kinds.length > 0) {
-    // The plus sign keeps SQLite off the source-kind index, so an agent-scoped search seeks the agent's index.
-    const placeholders = opts.kinds.map(() => '?').join(', ');
-    conditions.push(agentId ? `+e.source_type IN (${placeholders})` : `e.source_type IN (${placeholders})`);
-    params.push(...opts.kinds);
-  }
+  // The listed kinds as asked, or every kind but the raise record, which only a named search reads.
+  const searched = opts.kinds.length > 0 ? opts.kinds : SEARCHED_KINDS;
+  // The plus sign keeps SQLite off the source-kind index, so an agent-scoped search seeks the agent's index.
+  const placeholders = searched.map(() => '?').join(', ');
+  conditions.push(agentId ? `+e.source_type IN (${placeholders})` : `e.source_type IN (${placeholders})`);
+  params.push(...searched);
 
   // An embedding may not serve once its source is gone: previews are served straight to the caller. The
   // cascades (triggers) clean up, but cannot fire for rows lost to a `DROP TABLE`, so this serve-side check
@@ -178,7 +178,7 @@ export async function vectorSearch(
   agentId?: string,
   options?: {
     limit?: number;
-    sourceType?: 'all' | 'message' | 'summary' | 'technique';
+    sourceType?: 'all' | EmbeddingSourceType;
     minSimilarity?: number;
     // A pre-computed query embedding: when the caller already embedded the per-turn recall query, pass it
     // so the same query is not re-embedded once per search lane (messages, summaries, vault).

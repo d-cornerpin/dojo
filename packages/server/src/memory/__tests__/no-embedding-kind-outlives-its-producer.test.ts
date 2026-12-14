@@ -38,9 +38,9 @@ const RETIRED = ['briefing'] as const;
 
 describe('§1 every declared kind has a producer, and every producer is declared', () => {
 
-  it('the declared set is exactly the three kinds that have producers today', () => {
+  it('the declared set is exactly the four kinds that have producers today', () => {
     expect(Object.keys(EMBEDDING_SOURCE_TABLES).sort())
-      .toEqual(['message', 'summary', 'technique']);
+      .toEqual(['message', 'raise', 'summary', 'technique']);
   });
 });
 
@@ -76,6 +76,7 @@ describe('§3 a stored row of a retired kind is excluded by the read, and nothin
       -- embeddable); every real schema has the column since migration 002.
       CREATE TABLE summaries (id TEXT PRIMARY KEY, kind TEXT NOT NULL DEFAULT 'leaf');
       CREATE TABLE techniques (id TEXT PRIMARY KEY);
+      CREATE TABLE raises (id TEXT PRIMARY KEY);
       CREATE TABLE briefings (id TEXT PRIMARY KEY, agent_id TEXT, content TEXT);
       CREATE TABLE embeddings (
         id TEXT PRIMARY KEY, source_type TEXT, source_id TEXT, agent_id TEXT,
