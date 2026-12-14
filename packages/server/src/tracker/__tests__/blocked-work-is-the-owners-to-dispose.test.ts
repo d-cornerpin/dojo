@@ -1,7 +1,7 @@
 // Blocked work is the owner's to dispose of: a non-assignee agent is refused any
 // terminal status on a blocked row, at every door an agent can reach.
 
-import { unknownArgsAgainstSchema } from '../../agent/tools/index.js';
+import { unknownArgsAgainstSchema } from '../../agent/tools/call-checks.js';
 import { unreadArgsRefusal } from '../../agent/tools/unknown-args-refusal.js';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';

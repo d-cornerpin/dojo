@@ -44,10 +44,6 @@ import type { ToolCall, ToolResult, ToolErrorCode } from '@dojo/shared';
 
 const logger = createLogger('tools');
 
-
-export { unknownArgsAgainstSchema } from './call-checks.js';
-
-
 // One execution context per call, at the single door (not a shared slot the batch overwrites).
 export async function executeTool(agentId: string, toolCall: ToolCall): Promise<ToolOutcome> {
   // Classifies the five-way outcome ONCE from `isError` + `errorCode`, never prose; must be consumed.

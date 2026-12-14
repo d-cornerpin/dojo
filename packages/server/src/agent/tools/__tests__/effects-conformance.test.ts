@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { join } from 'node:path';
 import { getAllToolDefinitions, toolDefinitions } from '../definitions.js';
-import { unknownArgsAgainstSchema } from '../index.js';
+import { unknownArgsAgainstSchema } from '../call-checks.js';
 import { checkAdvertisedParameters, checkEffectDeclarations, walkSchemaFields, type AdvertisementContext, type ConformanceProblem } from './effect-conformance.js';
 import { declaredSecretFields } from '../registry.js';
 

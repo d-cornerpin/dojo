@@ -28,7 +28,8 @@ vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRo
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
 import { runMigrations } from '../../../db/migrations.js';
-import { executeTool, unknownArgsAgainstSchema } from '../index.js';
+import { executeTool } from '../index.js';
+import { unknownArgsAgainstSchema } from '../call-checks.js';
 import { toolResultOf } from '../../tool-outcome.js';
 import { WORK_OP_READS, WORK_OPS } from '../../../tools/work-verbs.js';
 import { getAllToolDefinitions } from '../definitions.js';

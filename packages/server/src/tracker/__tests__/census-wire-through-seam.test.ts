@@ -61,7 +61,7 @@ vi.mock('../../config/platform.js', () => ({
 import { trackerHandlers } from '../../agent/tools/cat/tracker.js';
 import { createWorkTable, seedTrackerTask } from '../../work/__tests__/work-fixture.js';
 import { getAllToolDefinitions } from '../../agent/tools/definitions.js';
-import { unknownArgsAgainstSchema } from '../../agent/tools/index.js';
+import { unknownArgsAgainstSchema } from '../../agent/tools/call-checks.js';
 import { wallToInstant } from '../../scheduler/engine.js';
 
 const AGENT = 'a1';

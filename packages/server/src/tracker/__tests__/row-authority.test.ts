@@ -8,7 +8,7 @@
 //
 // Roles are structural (the primary flag and the PM role), never names.
 
-import { unknownArgsAgainstSchema } from '../../agent/tools/index.js';
+import { unknownArgsAgainstSchema } from '../../agent/tools/call-checks.js';
 import { unreadArgsRefusal } from '../../agent/tools/unknown-args-refusal.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
