@@ -6,7 +6,7 @@ import { taskScope, projectScope, msToText, sqlTime, tsToMs, STATE_TO_STATUS_SQL
 import { workSettled, noteUnsettled, ownerHoldStands, OWNER_HOLD_REFUSAL } from '../work/store.js';
 import { patchWork, setTrackerStatus } from '../work/tracker-store.js';
 import { setNextRun } from '../work/next-run.js';
-import { parseWatch, describeWatch, DORMANT } from '../scheduler/watch.js';
+import { parseWatch, describeWatch, firstRead, DORMANT } from '../scheduler/watch.js';
 import { activityScope, PEER_WORK_NOTE } from '../work/peer-origin.js';
 import { commitmentPositionLine } from '../work/obligation-memory.js';
 import { findTaskOriginChain, renderTaskOriginChain } from './origin-chain.js';
@@ -317,6 +317,8 @@ export async function trackerCreateTask(agentId: string, args: Record<string, un
     const parsedWatch = args.watch ? parseWatch(args.watch) : null;
     if (parsedWatch && !parsedWatch.ok) return `Error: ${parsedWatch.error} Nothing was saved.`;
     const watch = parsedWatch?.ok ? parsedWatch.watch : null;
+    const reads = watch?.kind === 'page' || watch?.kind === 'command';
+    if (reads && !(args.repeat_interval && args.repeat_unit)) return 'Error: A page or command watch needs how often to check: repeat_interval with repeat_unit. Nothing was saved.';
     // The zone the person named is kept with the row, so its repeats keep that clock too.
     const resolvedScheduleZone = zoneArg(args) ?? null;
     for (const k of ['scheduled_start', 'anchor_time'] as const) if (isSet(args[k])) args[k] = modelTimeIso(String(args[k]), resolvedScheduleZone);
@@ -505,6 +507,7 @@ export async function trackerCreateTask(agentId: string, args: Record<string, un
       }
     }
     if (watch) parts.push(`Watch: ${describeWatch(watch)}`);
+    if (reads) parts.push(await firstRead(taskId));
 
     // Notify assigned agent about the new task (unless they created it themselves,
     // or it's a scheduled task, the scheduler handles those).

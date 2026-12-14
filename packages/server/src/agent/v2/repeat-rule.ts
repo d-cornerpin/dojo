@@ -19,6 +19,8 @@ const TERMINAL_AT = 3;
 const SENDS = new Set(['send_to_agent', 'broadcast_to_group']);
 // Clock-shaped text: ISO dates and times, clock times, the time formatter's day and month words, epochs, durations.
 const CLOCK = /\d{4}-\d\d-\d\d(T[\d:.]+Z?)?|\b\d{1,2}:\d\d(:\d\d)?(\s?[AP]M)?|\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\b|\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}\b|\b\d{10}(\d{3})?\b|\b\d+(\.\d+)?\s?(ms|s|sec|seconds|min|minutes)\b/g;
+/** The text with every clock-shaped run (dates, times, "3 minutes") replaced by '#': "the same apart from the clock". */
+export function maskClock(text: string): string { return text.replace(CLOCK, '#'); }
 
 /** Per call, how many times each result came back. */
 type Counts = Map<string, Map<string, number>>;
@@ -61,7 +63,7 @@ export function identicalCallSignature(tool: string, args: unknown): string {
 
 /** The result with clock-shaped text masked, so a time stamp never makes an answer new; counts and ids stay. */
 export function fingerprint(text: string, blocks?: unknown): string {
-  const masked = text.replace(CLOCK, '#').replace(/\s+/g, ' ');
+  const masked = maskClock(text).replace(/\s+/g, ' ');
   return createHash('sha1').update(masked + (blocks ? JSON.stringify(blocks) : '')).digest('hex').slice(0, 16);
 }
 

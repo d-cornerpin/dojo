@@ -48,15 +48,19 @@ export function tellRoutineFailing(taskId: string): void {
       WHERE w.kind = 'occurrence' AND w.parent_id = ? AND e.kind = 'occurrence_settled' AND e.id > ?
         AND json_extract(e.payload, '$.run_status') IN ('failed', 'undelivered')`,
   ).get(taskId, good) as { n: number; u: number; since: number } | undefined;
-  if (!counted || counted.n === 0) return;
+  const error = watchError(taskId);
+  if (!counted || (counted.n === 0 && !error)) return;
   const task = getDb().prepare('SELECT title, schedule_status FROM work WHERE id = ?')
     .get(taskId) as { title: string | null; schedule_status: string } | undefined;
   const title = task?.title ?? 'A routine';
   const parts: string[] = [];
   if (counted.u > 0) parts.push(`${counted.u} ended without the message it owes`);
   if (counted.n - counted.u > 0) parts.push(`${counted.n - counted.u} failed`);
+  // A watch that cannot check has no failed run to count: its card is the check's error alone.
+  const head = counted.n === 0 ? `"${title}" could not check: ${error}`
+    : `"${title}" has not finished its last ${counted.n} scheduled run${counted.n === 1 ? '' : 's'}, since ${renderInstant(counted.since)}: ${parts.join(', ')}${error ? ` and could not check: ${error}` : ''}`;
   tellOwnerUntilHeWrites(`routine:${taskId}`,
-    `"${title}" has not finished its last ${counted.n} scheduled run${counted.n === 1 ? '' : 's'}, since ${renderInstant(counted.since)}: ${parts.join(', ')}. ${task?.schedule_status === 'completed' ? 'It will not run again' : 'The schedule goes on'}. Open it on the Tracker page to fix it, pause it or stop it.`);
+    `${head}. ${task?.schedule_status === 'completed' ? 'It will not run again' : 'The schedule goes on'}. Open it on the Tracker page to fix it, pause it or stop it.`);
 }
 
 /** Is the routine still failing: not abandoned, and its newest settled run ended failed or undelivered? The
@@ -64,10 +68,17 @@ export function tellRoutineFailing(taskId: string): void {
 export function routineStillFailing(taskId: string): boolean {
   const state = (getDb().prepare('SELECT state FROM work WHERE id = ?').get(taskId) as { state: string } | undefined)?.state;
   if (state === 'abandoned') return false;
+  if (watchError(taskId)) return true;
   const row = getDb().prepare(
     `SELECT json_extract(e.payload, '$.run_status') AS run_status FROM work_events e JOIN work w ON w.id = e.work_id
       WHERE w.kind = 'occurrence' AND w.parent_id = ? AND e.kind = 'occurrence_settled'
       ORDER BY e.id DESC LIMIT 1`,
   ).get(taskId) as { run_status: string } | undefined;
   return row ? row.run_status === 'failed' || row.run_status === 'undelivered' : false;
+}
+
+/** Why the routine's watch last failed to check, null when its last check worked. */
+function watchError(taskId: string): string | null {
+  const raw = (getDb().prepare('SELECT watch_seen FROM work WHERE id = ?').get(taskId) as { watch_seen: string | null } | undefined)?.watch_seen;
+  try { return (JSON.parse(raw ?? 'null') as { error?: string } | null)?.error ?? null; } catch { return null; }
 }

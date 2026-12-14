@@ -14,7 +14,7 @@ import { engineHandIn } from '../work/done/hand-in.js';
 import { latestHandIn } from '../work/done/record.js';
 import { clearHold, heldExpr } from '../work/done/hold.js';
 import { setNextRun, clearLiveSchedule } from '../work/next-run.js';
-import { checkWatch, parseWatch, DORMANT } from './watch.js';
+import { checkWatch, parseWatch, scheduleRow, DORMANT } from './watch.js';
 import { noteUnsettled } from '../work/store.js';
 import { RUN_STATUS_INCOMPLETE } from '../work/measure-close-gate.js';
 import {
@@ -207,9 +207,6 @@ export async function checkScheduledTasks(): Promise<void> {
   }
 }
 
-const scheduleRow = (taskId: string): Record<string, unknown> | undefined =>
-  getDb().prepare(`SELECT ${scheduleRowColumns('w')} FROM work w WHERE w.id = ?`).get(taskId) as Record<string, unknown> | undefined;
-
 /** Check one watch row: fire a run with what it saw, or set its next check without a run. */
 async function runWatch(taskId: string): Promise<void> {
   const row = scheduleRow(taskId);
@@ -218,6 +215,7 @@ async function runWatch(taskId: string): Promise<void> {
   if ('rearmAt' in r) {
     noteUnsettled(setNextRun(taskId, { at: r.rearmAt, alongside: { watch_seen: JSON.stringify(r.seen) }, reason: 'watch: nothing to act on' }),
       'scheduler: watch re-armed', { taskId });
+    if (r.seen.error) tellRoutineFailing(taskId);
     return;
   }
   noteUnsettled(patchWork(taskId, { watch_seen: JSON.stringify(r.seen) }), 'scheduler: watch saw its cue', { taskId });

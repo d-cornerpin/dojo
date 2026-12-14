@@ -1,7 +1,16 @@
 // A watch is a column on a schedule that starts its runs instead of only the clock.
 // Every reader of a watch is called from the scheduler tick's chain only.
 
+import { v4 as uuidv4 } from 'uuid';
+import { outsideSpan, stripOutsideMarks } from '@dojo/shared';
+import { getDb } from '../db/connection.js';
 import { armDormant } from '../work/next-run.js';
+import { patchWork } from '../work/tracker-store.js';
+import { noteUnsettled } from '../work/store.js';
+import { exitStatusOf } from '../work/command-status.js';
+import { tsToMs, scheduleRowColumns } from '../work/tracker-view.js';
+import { calculateNextRun, scheduledTaskFromRow } from './engine.js';
+import { maskClock } from '../agent/v2/repeat-rule.js';
 
 export type Watch =
   | { kind: 'page'; url: string }
@@ -66,5 +75,67 @@ export async function checkWatch(row: Record<string, unknown>): Promise<{ fire: 
   const seen = seenOf(row.watch_seen);
   const { kind } = parsed.watch;
   if (DORMANT.has(kind)) return { fire: seen.pending ?? '', seen: { ...seen, pending: undefined, at: Date.now() } };
+  const w = parsed.watch;
+  const holder = String(row.assigned_to);
+  // A page is outside text and is fenced; a command's output is the agent's own.
+  if (w.kind === 'page') return compareRead(row, seen, await readPage(holder, w.url), outsideSpan);
+  if (w.kind === 'command') return compareRead(row, seen, await readCommand(holder, w.script), (d) => d);
   throw new Error(`no reader for a ${kind} watch yet`);
+}
+
+export const scheduleRow = (taskId: string): Record<string, unknown> | undefined =>
+  getDb().prepare(`SELECT ${scheduleRowColumns('w')} FROM work w WHERE w.id = ?`).get(taskId) as Record<string, unknown> | undefined;
+
+/** Read a new page or command watch at once: its baseline, or why it cannot check, said in the turn that set it up. */
+export async function firstRead(taskId: string): Promise<string> {
+  const failed = (error: string): string => `Watching: the first check failed (${error}); it is checked again on the schedule.`;
+  try {
+    const { seen } = await checkWatch(scheduleRow(taskId) ?? {});
+    noteUnsettled(patchWork(taskId, { watch_seen: JSON.stringify(seen) }), 'watch: first read', { taskId });
+    if (seen.error) return failed(seen.error);
+    return `Watching: first read ${(seen.text ?? '').split('\n').filter((l) => l.trim()).length} lines; you are woken only when it changes.`;
+  } catch (err) {
+    return failed(err instanceof Error ? err.message : String(err));
+  }
+}
+
+/** The first read is the baseline; later reads fire with the changed lines or re-arm; a failed read is never stored. */
+function compareRead(row: Record<string, unknown>, seen: Seen, read: { text: string } | { error: string }, wrap: (diff: string) => string): { fire: string; seen: Seen } | { rearmAt: number | null; seen: Seen } {
+  const at = Date.now();
+  if ('error' in read) return { rearmAt: nextCheckAt(row), seen: { ...seen, error: read.error, at } };
+  const text = read.text.slice(0, 32_000);
+  const diff = seen.text === undefined ? '' : changedLines(seen.text, text);
+  if (!diff) return { rearmAt: nextCheckAt(row), seen: { ...seen, text: seen.text ?? text, error: undefined, at } };
+  return { fire: 'What changed since the last check:\n' + wrap(diff), seen: { text, at } };
+}
+
+/** The command's output through the one tool door, with the holder's ordinary permissions. */
+async function readCommand(holder: string, script: string): Promise<{ text: string } | { error: string }> {
+  const { executeTool, toolResultOf } = await import('../agent/tools/index.js');
+  const o = toolResultOf(await executeTool(holder, { id: uuidv4(), name: 'shell', arguments: { script } }));
+  if (o.isError) return { error: o.content.split('\n')[0] ?? o.content };
+  const status = exitStatusOf(o.content);
+  return status === 'exit 0' ? { text: o.content } : { error: status };
+}
+
+/** The next check on the schedule the agent set. */
+function nextCheckAt(row: Record<string, unknown>): number | null {
+  return tsToMs(calculateNextRun(scheduledTaskFromRow(row, { last_run_at: new Date().toISOString(), next_run_at: null })));
+}
+
+/** The page's text with no model call; any answer that is not a page is an error and is never stored. */
+async function readPage(holder: string, url: string): Promise<{ text: string } | { error: string }> {
+  const { webFetch } = await import('../agent/web-tools.js');
+  const raw = await webFetch(holder, { url, maxTokens: 8000 });
+  if (!raw.startsWith('Fetched from ')) return { error: raw.split('\n')[0] ?? raw };
+  return { text: stripOutsideMarks(raw.split('\n').slice(2).join('\n')) };
+}
+
+/** The lines removed ("- ") then added ("+ ") between two reads, compared with the clock masked; '' when none. */
+export function changedLines(before: string, after: string): string {
+  const lines = (t: string): string[] => t.split('\n').map((l) => l.trim()).filter(Boolean);
+  const [b, a] = [lines(before), lines(after)];
+  const [bm, am] = [new Set(b.map(maskClock)), new Set(a.map(maskClock))];
+  const changed = [...b.filter((l) => !am.has(maskClock(l))).map((l) => `- ${l}`), ...a.filter((l) => !bm.has(maskClock(l))).map((l) => `+ ${l}`)];
+  return changed.length > 40 ? [...changed.slice(0, 40), `... and ${changed.length - 40} more changed lines`].join('\n') : changed.join('\n');
 }
