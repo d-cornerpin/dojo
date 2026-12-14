@@ -84,6 +84,11 @@ export async function callWithRetryAndFallback(
   };
   // A model repeating itself gets no answer, however the cut reaches the ladder: mid-stream or handed back whole.
   const loopCutAnswer = () => new AgentError(`${MODEL_TEXT_LOOP_ERROR}: the answer was cut`, agentId, { code: MODEL_TEXT_LOOP_CODE, retryable: true });
+  /** The chat pair that discards the half-written bubble: close the open chunk, then retract it. */
+  const retractTheText = (): void => {
+    broadcast({ type: 'chat:chunk', agentId, messageId, content: '', done: true });
+    broadcast({ type: 'chat:retract', agentId, messageId });
+  };
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     // Read the stop fence right before the dial: a recorded stop never dials, and in flight `callModel`'s
@@ -98,8 +103,7 @@ export async function callWithRetryAndFallback(
      *  still waiting for a phone caller go with it, and the ladder's signal stops the model. */
     const cutTheStream = (): void => {
       loopCut = true;
-      broadcast({ type: 'chat:chunk', agentId, messageId, content: '', done: true });
-      broadcast({ type: 'chat:retract', agentId, messageId });
+      retractTheText();
       if (turnCtx.phoneStreamCallSid) void import('../../../../twilio/call-session.js')
         .then(({ getCallSession }) => getCallSession(turnCtx.phoneStreamCallSid as string)?.dropQueuedSpeech());
       abortController.abort();
@@ -194,6 +198,9 @@ export async function callWithRetryAndFallback(
         return { abandoned: abandonTurn(latchEngineCut(state, 'preempt'), 'preempted-mid-call') };
       }
       if (loopCut) err = loopCutAnswer();   // a cut stream leaves its own error behind, whatever the abort surfaced
+      // Words this attempt showed in the chat have no answer behind them now: retract them once, so no
+      // retry, fallback or give-up below leaves the half answer standing in the bubble.
+      if (streamed && !loopCut) retractTheText();
 
       // Fixed model: a stalled or cut answer nothing spoke, and a provider server error,
       // overload or dropped connection that arrived before any text. A declared first-chunk timeout deliberately does not
