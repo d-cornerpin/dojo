@@ -79,7 +79,8 @@ describe('E19b fix round 1 — an iMessage send ends, keeps its place, and says 
     try {
       const run = runMessagesProgram(path.join(SCRATCH, 'deaf'), [], { timeout: 200 });
       const rejection = run.then(() => null, (e: unknown) => e);
-      for (let i = 0; i < 1_000 && !fs.existsSync(PIDS); i++) await new Promise<void>((r) => realSetTimeout(r, 10));
+      const pidWritten = (): boolean => { try { return /^\d+\n/.test(fs.readFileSync(PIDS, 'utf8')); } catch { return false; } }; // an empty file would read as 0, the test's own process group
+      for (let i = 0; i < 1_000 && !pidWritten(); i++) await new Promise<void>((r) => realSetTimeout(r, 10));
       const pid = Number(fs.readFileSync(PIDS, 'utf8').trim());
       await vi.advanceTimersByTimeAsync(200);                     // the bound fires: SIGTERM, ignored
       expect(alive(pid), 'the deaf program outlives its SIGTERM').toBe(true);
