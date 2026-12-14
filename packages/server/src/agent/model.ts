@@ -2089,10 +2089,6 @@ async function callAnthropicSdkModel(
   }
 }
 
-// Provider types whose inference is genuinely free + local: exempt from the daily paid-spend
-// wall BY TYPE, not by dispatch position. The set lives beside the doom guard that reads it.
-const FREE_LOCAL_PROVIDER_TYPES = LOCAL_PROVIDER_TYPES;
-
 /** Every call gets a fresh engine id; a call read from text keeps its `text_tool_` mark, which persist reads. */
 function nameToolCalls(r: ModelCallResult): ModelCallResult {
   for (const tc of r.toolCalls) {
@@ -2193,7 +2189,7 @@ async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
 
   // The daily cap runs above the transport dispatch, so every paid transport is guarded identically.
   // Free local providers are exempt by type; budget_fallback recursion skips it, a re-run would loop.
-  if (!FREE_LOCAL_PROVIDER_TYPES.has(modelInfo.providerType) && routerTier !== 'budget_fallback') {
+  if (!LOCAL_PROVIDER_TYPES.has(modelInfo.providerType) && routerTier !== 'budget_fallback') {
     const budgetCheck = checkBudget(agentId, WALL_ESTIMATE_USD);
     if (!budgetCheck.allowed) {
       if (budgetCheck.freeModelFallback) {
