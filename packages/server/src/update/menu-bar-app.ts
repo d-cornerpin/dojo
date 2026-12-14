@@ -10,9 +10,8 @@ function isWritable(p: string): boolean {
 }
 
 /**
- * An update never replaces the menu bar app, so this swaps `<appsDir>/DOJO.app` for the release's copy and
- * restarts it. Best effort: an update that installed the platform succeeded, so nothing here may fail it or
- * throw. An old install owned by root is skipped.
+ * Replaces the installed `<appsDir>/DOJO.app` with the release's copy and restarts it. Best effort: an update that
+ * installed the platform succeeded, so nothing here may fail it or throw. An install owned by root is skipped.
  */
 export function refreshMenuBarApp(newApp: string, appsDir = '/Applications'): void {
   try {
