@@ -104,17 +104,15 @@ export function makeStreamWatchdog(
   };
 }
 
-/** The text of the error a stalled stream throws; the loop grants its one same-model retry on the code, not on these words. */
+/** The words of an idle-stream timeout; the retry is decided by `STREAM_IDLE_TIMEOUT_CODE`. */
 export const STREAM_IDLE_TIMEOUT_ERROR = 'model stream idle timeout';
 
-// Deliberately does NOT contain `STREAM_IDLE_TIMEOUT_ERROR`: it carries its own code
-// (`DECLARED_PATIENCE_EXCEEDED_CODE`, from `streamTimeoutCode`), which the loop's retry rule does not
-// list, and a cold re-dial would restart prompt processing and die at the same bound.
+// The words of a declared first-chunk timeout; its code is `DECLARED_PATIENCE_EXCEEDED_CODE`, which gets no
+// same-model retry: a cold re-dial would restart prompt processing and die at the same bound.
 export const STREAM_FIRST_CHUNK_TIMEOUT_ERROR = 'model first-chunk timeout';
 
-/** A stream that ends with no `finish_reason` was hung up mid-answer: this retryable cut lets
- *  the loop's single same-model retry deliver the whole answer. */
-export const STREAM_NO_FINISH_ERROR = 'model stream ended without a finish signal';
+/** The words of a stream hung up mid-answer; the retry and exit reason follow `STREAM_NO_FINISH_CODE`. */
+const STREAM_NO_FINISH_ERROR = 'model stream ended without a finish signal';
 class StreamEndedUnfinished extends Error {}
 
 /** The one decision point for which timeout phrase an abort deserves, so the four throw sites
