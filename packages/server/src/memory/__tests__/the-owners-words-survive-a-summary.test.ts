@@ -1,6 +1,7 @@
 // The engine, never the model, pastes the owner's own words into a summary: the model leaves a cite
-// (`said:#N`, the owner's message seq), and the engine replaces it with the stored, redacted words. A cite
-// the engine cannot ground (not the owner's row, or not in the input) is removed; the line stays.
+// (`said:#N`, the owner's message seq), and the engine replaces it with the stored words; the summary's door
+// (`summarize.ts`) redacts the finished text. A cite the engine cannot ground (not the owner's row, or not in
+// the input) is removed; the line stays.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
@@ -102,13 +103,6 @@ describe('the owner’s own words survive a summary', () => {
     expect(out).toBe(`Preference: ${OWNER_WORDS_MARK}${long.slice(0, 300)}..." history_get id=owner-long)`);
   });
 
-  it('a secret the owner typed is blanked before it is pasted', () => {
-    const seq = storeOwner(`My token is ${GH}. Keep it out of the summary.`, 'owner-secret');
-    const out = pasteOwnerWords(`Preference: said:#${seq}`, inputLine(seq, `My token is ${GH}. Keep it out of the summary.`), AGENT);
-    expect(out).not.toContain(GH);
-    expect(out).toBe(`Preference: ${OWNER_WORDS_MARK}My token is ${REDACTED_CREDENTIAL}. Keep it out of the summary.")`);
-  });
-
   it('a row stored as a block array is pasted from its text blocks only', () => {
     const blocks = JSON.stringify([
       { type: 'text', text: 'From now on, send invoices as PDF.' },
@@ -173,6 +167,18 @@ describe('generateSummary pastes the owner’s words into the summary it keeps',
     expect(res.text).toContain(`${OWNER_WORDS_MARK}From now on, send invoices as PDF.")`);
     expect(res.text).not.toContain('said:#');
     expect(res.tokenCount).toBe(estimateTokens(res.text));
+  });
+
+  it('a secret the owner typed is blanked out of the pasted words before the summary is kept', async () => {
+    const seq = storeOwner(`My token is ${GH}. Keep it out of the summary.`, 'owner-secret');
+    insertMessage({ id: 'assistant-1', agentId: AGENT, role: 'assistant', content: 'Acknowledged.', lane: 'owner', channel: 'dashboard' });
+    const input = buildLeafSummaryInput(getMessagesByIds(['owner-secret', 'assistant-1']));
+    script.push({ content: `Preference: said:#${seq}`, stopReason: 'end_turn' });
+    const res = await generateSummary({ content: input, depth: 0, targetTokens: 500, agentId: AGENT, modelId: MODEL });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.text).not.toContain(GH);
+    expect(res.text).toBe(`Preference: ${OWNER_WORDS_MARK}My token is ${REDACTED_CREDENTIAL}. Keep it out of the summary.")`);
   });
 
   it('depth 0: a cite of no row in the input is removed and its line stays', async () => {

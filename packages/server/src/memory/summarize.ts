@@ -5,6 +5,7 @@ import { estimateTokens } from './budget.js';
 import { isContextOverflowError } from '../agent/context-overflow.js';
 import { annotateSummaryObligations } from './summary-obligations.js';
 import { OWNER_WORDS_MARK, pasteOwnerWords } from './summary-owner-words.js';
+import { redactText } from '../inspect/redact.js';
 import { settleSummaryCall, refuseWhatTheWriterCannotHold, refuseFallbackOverFreeMemory, summaryCallStarts } from './writer.js';
 import { noteSummaryCallFailed } from '../agent/failed-call.js';
 import { summaryConversationLabel, LabelFacts } from './summary-subject.js';
@@ -179,11 +180,13 @@ function unusableOutput(text: string, abortSignal?: AbortSignal): string | null 
 }
 
 /** The one door: every summary call's outcome is settled against its writer (`writer.ts`); each owed line of a
- *  written summary then carries its work state from the spine (`summary-obligations.ts`). */
+ *  written summary then carries its work state from the spine (`summary-obligations.ts`); and the finished text is
+ *  redacted here, so no secret, in the model's words or the owner's pasted ones, ever reaches a stored summary. */
 export async function generateSummary(params: Parameters<typeof writeSummary>[0]): Promise<SummaryResult> {
   const r = settleSummaryCall(await writeSummary(params), params.agentId, params.modelId, params.abortSignal);
   if (!r.ok) return r;
-  const text = pasteOwnerWords(annotateSummaryObligations(r.text, params.agentId), params.content, params.agentId);
+  const pasted = pasteOwnerWords(annotateSummaryObligations(r.text, params.agentId), params.content, params.agentId);
+  const text = redactText(pasted, [params.agentId]);
   return text === r.text ? r : { ok: true, text, tokenCount: estimateTokens(text) };
 }
 
