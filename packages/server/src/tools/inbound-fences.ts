@@ -12,6 +12,7 @@ import { isOwnerIMessageRecipient } from '../services/safe-senders.js';
 import { isPrimaryAgent, isSystemServiceAgent } from '../config/platform.js';
 import type { MailAddress, MailAddressingFacts } from '../services/mail-inbound-facts.js';
 import { estimateTokens } from '../memory/budget.js';
+import { isUnpublishedImport } from '../techniques/technique-dir.js';
 import { homeDir } from '../home.js';
 
 /** An inbound iMessage (`services/imessage-bridge.ts`): a contact's text is addressed to the agent. */
@@ -236,6 +237,12 @@ function receivedFile(args: Record<string, unknown>): string | null {
   return `the received file ${path.basename(p)}`;
 }
 
+// A technique read fences only when the technique it names is an imported one the owner has not published.
+const importedTechnique = (args: Record<string, unknown>): string | null => {
+  const ref = typeof args.name === 'string' ? args.name : '';
+  return isUnpublishedImport(ref) ? `an imported technique (${ref})` : null;
+};
+
 const doc = (what: string): OutsideRead => ({ kind: 'document', from: named(what) });
 const cal = (what: string): OutsideRead => ({ kind: 'calendar event', from: named(what) });
 
@@ -268,6 +275,9 @@ const OUTSIDE_READS: Readonly<Record<string, OutsideRead>> = {
   plaud_get_summary: { kind: 'transcript', from: named('the summary of a Plaud recording') },
   plaud_get_recording: { kind: 'transcript', from: named('a Plaud recording') },
   transcribe_audio: { kind: 'transcript', from: named('an audio recording') },
+  // Only an imported, unpublished technique marks its text; every other technique result is left unfenced.
+  technique_read: { kind: 'document', from: importedTechnique },
+  use_technique: { kind: 'document', from: importedTechnique },
 };
 
 export function outsideReadOf(toolName: string): OutsideRead | undefined {

@@ -23,6 +23,7 @@ export interface TechniqueMetadata {
   createdAt: string;
   updatedAt: string;
   publishedAt: string | null;
+  importedFrom: string | null;
 }
 
 export function rowToTechnique(row: Record<string, unknown>): TechniqueMetadata {
@@ -44,6 +45,7 @@ export function rowToTechnique(row: Record<string, unknown>): TechniqueMetadata 
     createdAt: row.created_at as string,
     updatedAt: row.updated_at as string,
     publishedAt: row.published_at as string | null,
+    importedFrom: row.imported_from as string | null,
   };
 }
 
@@ -79,6 +81,13 @@ export function resolveTechniqueRef(value: string): { ok: true; id: string } | {
     ok: false,
     error: `Technique "${value}" not found. Use list_techniques to see what's available, or save_technique to create one.`,
   };
+}
+
+/** Whether a technique reference names someone else's text: an imported technique the owner has not published. */
+export function isUnpublishedImport(ref: string): boolean {
+  const resolved = resolveTechniqueRef(ref);
+  const technique = resolved.ok ? getTechnique(resolved.id) : null;
+  return technique !== null && technique.importedFrom !== null && technique.state !== 'published';
 }
 
 // The one reference-to-directory mapping the gate loop and the handler share (resolve to a row id, then

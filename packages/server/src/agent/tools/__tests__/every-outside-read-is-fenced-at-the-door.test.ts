@@ -15,6 +15,8 @@ import path from 'node:path';
 vi.mock('../../../google/accounts.js', () => ({ resolveGoogleAccountForRead: () => ({ account: { email: 'box@example.test' } }) }));
 vi.mock('../../../microsoft/accounts.js', () => ({ resolveMicrosoftAccountForRead: () => ({ account: { email: 'box@example.test' } }) }));
 vi.mock('../../../config/platform.js', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), getOwnerName: () => 'The owner' }));
+// The census drives every registered read with one shared set of arguments, so it names one imported draft.
+vi.mock('../../../techniques/technique-dir.js', () => ({ isUnpublishedImport: (ref: string) => ref === 'imported-draft' }));
 
 import { homeDir } from '../../../home.js';
 import { outsideSpan, fenceRanges } from '../../../tools/external-content.js';
@@ -27,7 +29,7 @@ const HEADER = 'Document: the minutes';
 const FOOTER = '[Read chars 0-200 of 900 total. 700 more chars remain.\n To continue: docs_read(document_id="doc-1", offset=200).]';
 const RESULT = `${HEADER}\n\n${outsideSpan(ESCAPE)}\n\n${FOOTER}`;
 const RECEIVED = path.join(homeDir(), '.dojo', 'uploads', 'agent-1', 'minutes.pdf');
-const ARGS: Record<string, unknown> = { url: 'https://example.test/p', query: 'crates', path: RECEIVED, action: 'extract', document_id: 'doc-1' };
+const ARGS: Record<string, unknown> = { url: 'https://example.test/p', query: 'crates', path: RECEIVED, action: 'extract', document_id: 'doc-1', name: 'imported-draft' };
 
 /** One fence of this kind and source, the orders inside it, the platform's lines outside it. */
 function fencedOnce(out: string, kind: string, source: string, addressed = false): void {

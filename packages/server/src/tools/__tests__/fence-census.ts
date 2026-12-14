@@ -15,7 +15,7 @@ export const NOT_OUTSIDE_CONTENT: Readonly<Record<string, string>> = {
   recall_recent_thread: 'the agent\'s own conversation record',
   canvas_read: 'the agent\'s own canvas', file_list: 'a listing of names on this machine', vault_get: 'the agent\'s own memory',
   vault_search: 'the agent\'s own memory', squad_recall: 'what the agents shared among themselves',
-  technique_read: 'a technique the platform holds', list_techniques: 'the platform\'s techniques', technique_list_versions: 'the platform\'s techniques',
+  list_techniques: 'the platform\'s techniques', technique_list_versions: 'the platform\'s techniques',
   contact_get: 'the owner\'s own contact records', contact_list: 'the owner\'s own contact records', contact_search: 'the owner\'s own contact records',
   contacts_get: 'the owner\'s own contact records', contacts_list: 'the owner\'s own contact records', contacts_search: 'the owner\'s own contact records',
   contacts_overview: 'the owner\'s own contact records', imessage_list_contacts: 'the owner\'s safe-sender list',

@@ -150,8 +150,6 @@ export async function importTechnique(zipBuffer: Buffer): Promise<ImportResult> 
       last_used_at: null,
       build_project_id: null,
       build_squad_id: null,
-      imported_from_id: originalId,
-      imported_at: new Date().toISOString(),
     };
     writeFolderText(dirPath, 'metadata.json', JSON.stringify(metadata, null, 2));
 
@@ -162,9 +160,9 @@ export async function importTechnique(zipBuffer: Buffer): Promise<ImportResult> 
       db.prepare(`
         INSERT INTO techniques (id, name, description, state, author_agent_id, author_agent_name, tags,
                                 directory_path, enabled, version, usage_count, build_project_id, build_squad_id,
-                                created_at, updated_at, published_at)
+                                created_at, updated_at, published_at, imported_from)
         VALUES (?, ?, ?, ?, NULL, ?, ?, ?, 1, 1, 0, NULL, NULL,
-                datetime('now'), datetime('now'), NULL)
+                datetime('now'), datetime('now'), NULL, ?)
       `).run(
         newId,
         manifest.technique.name,
@@ -173,6 +171,7 @@ export async function importTechnique(zipBuffer: Buffer): Promise<ImportResult> 
         manifest.technique.author_agent_name ?? null,
         JSON.stringify(tags),
         dirPath,
+        originalId,
       );
 
       // Snapshot v1

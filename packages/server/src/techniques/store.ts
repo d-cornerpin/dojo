@@ -24,7 +24,7 @@ import { getTechnique, rowToTechnique, type TechniqueMetadata } from './techniqu
 import type { ImportedManifest } from './share-import.js';
 import { homeDir } from '../home.js';
 
-export { getTechnique, resolveTechniqueRef, techniqueDirectory } from './technique-dir.js';
+export { getTechnique, resolveTechniqueRef, techniqueDirectory, isUnpublishedImport } from './technique-dir.js';
 import { supportingFileTargets } from './technique-folder.js';
 export type { TechniqueMetadata } from './technique-dir.js';
 

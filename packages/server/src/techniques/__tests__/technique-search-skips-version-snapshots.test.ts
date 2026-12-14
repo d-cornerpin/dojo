@@ -34,6 +34,7 @@ vi.mock('../store.js', () => ({
   TechniqueValidationError: class TechniqueValidationError extends Error {},
   readImportManifest: vi.fn(),
   findRemainingPlaceholders: vi.fn(),
+  isUnpublishedImport: vi.fn(() => false),
 }));
 
 vi.mock('../../agent/access/read.js', () => ({

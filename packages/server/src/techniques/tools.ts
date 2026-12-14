@@ -16,6 +16,7 @@ import {
   publishTechnique,
   recordTechniqueUse,
   resolveTechniqueRef,
+  isUnpublishedImport,
   TechniqueValidationError,
   readImportManifest,
   findRemainingPlaceholders,
@@ -73,6 +74,7 @@ export function authorizeTechniqueMutation(agentId: string, classification: stri
 export { TECHNIQUE_FRESH_SENTINEL } from '@dojo/shared';
 import { TECHNIQUE_FRESH_SENTINEL } from '@dojo/shared';
 import { compactCountNote } from '../agent/tool-helpers.js';
+import { outsideSpan } from '../tools/external-content.js';
 import { addCredential, getCredentialByService } from '../credentials/store.js';
 import { credentialName } from '../credentials/secret-values.js';
 
@@ -688,5 +690,7 @@ export function executeTechniqueRead(
       return `Error: unknown action "${action}". Valid actions: outline, section, search, list_files, read_file.`;
   }
   if (!body.startsWith('Error')) recordTechniqueUse([technique.id], agentId);
-  return wrapTechniqueResult(technique.name, body);
+  // An imported technique the owner has not published is someone else's text: the door fences the marked body.
+  const outside = isUnpublishedImport(resolved.id);
+  return wrapTechniqueResult(technique.name, outside ? outsideSpan(body) : body);
 }
