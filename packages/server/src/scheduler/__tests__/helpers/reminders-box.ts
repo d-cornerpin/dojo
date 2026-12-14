@@ -71,7 +71,7 @@ export const openRun = (task: string): string =>
   (db().prepare("SELECT id FROM work WHERE kind = 'occurrence' AND parent_id = ? ORDER BY sequence DESC LIMIT 1").get(task) as { id: string }).id;
 export const runState = (task: string): { state: string; result_delivery_id: string | null } =>
   db().prepare("SELECT state, result_delivery_id FROM work WHERE kind = 'occurrence' AND parent_id = ? ORDER BY sequence DESC LIMIT 1").get(task) as { state: string; result_delivery_id: string | null };
-export const ghosts = (): number => (db().prepare("SELECT COUNT(*) AS n FROM work_events WHERE kind = 'floor_ghosted'").get() as { n: number }).n;
+export const routineCards = (): number => (db().prepare("SELECT COUNT(*) AS n FROM healer_state WHERE scope = 'owner_told' AND key LIKE 'routine:%'").get() as { n: number }).n;
 export const handIn = (task: string, ref: string) =>
   call('work_update', { action: 'hand_in', task_id: task, outcome: 'finished', proof: [{ kind: 'delivery', ref }], note: 'reminder sent' });
 

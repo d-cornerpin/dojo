@@ -236,7 +236,8 @@ describe('minor (b): a stuck schedule with no runs left and items left is handed
 // UNDELIVERED with the owner's one alert, whatever the measure says. Only a run the gate would record
 // COMPLETE becomes INCOMPLETE while items are left.
 // ══════════════════════════════════════════════════════════════════════════════
-const ghostRows = (): number => (db().prepare("SELECT COUNT(*) AS n FROM work_events WHERE kind = 'floor_ghosted'").get() as { n: number }).n;
+/** The owner's one card for this routine: one row per task, keyed `routine:<taskId>`. */
+const routineCards = (): number => (db().prepare("SELECT COUNT(*) AS n FROM healer_state WHERE scope = 'owner_told' AND key = ?").get(`routine:${W}`) as { n: number }).n;
 
 describe('fix round 4: the deliverable gate decides before the measure', () => {
   beforeEach(() => {
@@ -251,7 +252,7 @@ describe('fix round 4: the deliverable gate decides before the measure', () => {
     expect(await onTaskRunComplete(W, 'complete', 'the deliver ladder stood down')).toBe(true);
     expect(stateOf(run)).toBe('abandoned');
     expect(settledRunStatus(run)).toBe(RUN_STATUS_UNDELIVERED);
-    expect(ghostRows()).toBe(1);
+    expect(routineCards()).toBe(1);
     expect(nextRunOf().status).toBe('waiting');
   });
 
@@ -260,7 +261,7 @@ describe('fix round 4: the deliverable gate decides before the measure', () => {
     const run = claim();
     expect(await onTaskRunComplete(W, 'complete', 'the deliver ladder stood down')).toBe(true);
     expect(settledRunStatus(run)).toBe(RUN_STATUS_UNDELIVERED);
-    expect(ghostRows()).toBe(1);
+    expect(routineCards()).toBe(1);
   });
 });
 

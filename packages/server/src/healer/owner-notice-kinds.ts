@@ -9,6 +9,7 @@ import { latestToldAt, windowOf } from '../costs/budget-cards.js';
 import { watcherCardStands } from '../services/watcher-owner-cards.js';
 import { importCardDismissed, importCardStands } from '../migration/import-recovery.js';
 import { DISMISSED, TOLD, dismissOwnerNotice, ownerConditionCleared, wordsOf, type OwnerCardClass } from './owner-notices.js';
+import { routineStillFailing } from '../scheduler/routine-notices.js';
 import { workingExpr } from '../work/terminal-states.js';
 
 interface Kind {
@@ -61,6 +62,7 @@ const KINDS: Record<string, Kind> = {
   projectend: { cls: () => 'informational', stands: () => true },
   missedruns: { cls: () => 'informational', stands: () => true },
   'update-failed': { cls: () => 'informational', stands: () => true },
+  routine: action((id) => routineStillFailing(id)),
   slept: { cls: () => 'informational', stands: () => true },
   bootdropped: { cls: () => 'informational', stands: () => true },
   fitunchecked: informational,

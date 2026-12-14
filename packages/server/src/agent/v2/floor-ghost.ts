@@ -19,8 +19,6 @@ export const MAX_FLOOR_STEER_ATTEMPTS = 2;
 // the steer-queue floor table, but the ghost subject must come from a closed set, not a free string.
 export const OUT_OF_BAND_GHOST_SUBJECTS = [
   'owner-verdict-unasked',
-  // A scheduled run owed the owner a message and closed unheard; one alert per run.
-  'run-undelivered',
   // A request the agent could not answer after its bound of tries; told once on the request's record.
   'request-stood-down',
 ] as const;

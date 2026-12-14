@@ -23,7 +23,6 @@ import {
 } from '../work/occurrences.js';
 import { proofDelivery } from '../work/done/proof.js';
 import { hintOnce, LADDER_HINT } from '../work/done/ladder.js';
-import { recordFloorGhost } from '../agent/v2/floor-ghost.js';
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
 import { getTask } from '../tracker/schema.js';
@@ -37,8 +36,9 @@ import { insertEngineEventIfAbsent } from '../memory/message-store.js';
 import { getPrimaryAgentId } from '../config/platform.js';
 import { rehome, workerOfRecord } from '../work/row-authority.js';
 import { OWNER_ALERT_HEADS_UP_PREFIX } from '@dojo/shared';
-import { tellOwner, ownerToldOf, ownerConditionCleared, TOLD, tipOnce } from '../healer/owner-notices.js';
+import { tipOnce } from '../healer/owner-notices.js';
 import { renderInstant } from '../memory/message-stamp.js';
+import { tellMissedRuns, tellRoutineFailing, MISSED_COUNT_CAP, type Missed } from './routine-notices.js';
 import { PROCESS_STARTED_AT } from '../work/inherited-backlog.js';
 // The liveness fact every reaper guards on: a run that is still executing must never be force-failed.
 import { activeRuns } from '../agent/shared-state.js';
@@ -69,8 +69,6 @@ function intervalApproxMs(row: Record<string, unknown>): number | null {
 
 /** A run firing this long after its time was missed (the Dojo was off, the Mac asleep, the task on hold). */
 const LATE_MS = 5 * 60_000;
-const MISSED_COUNT_CAP = 100;
-interface Missed { count: number; recentMs: number | null; cause: string }
 
 /** A late repeating task's missed runs: how many (counted up to the cap), the one younger than one interval, and why. */
 function missedRuns(row: Record<string, unknown>, nowMs: number, intervalMs: number): Missed {
@@ -87,23 +85,6 @@ function missedRuns(row: Record<string, unknown>, nowMs: number, intervalMs: num
     : firstMs < (tsToMs(PROCESS_STARTED_AT) ?? 0) ? 'the Dojo was not running' : 'the Mac was asleep or the Dojo was busy';
   return { count, recentMs: recent !== null && recent <= nowMs ? recent : null, cause };
 }
-
-/** Records the decision on the task's history and the log, then tells the owner on one card per task. Its count is
- *  the runs recorded since the card was told; once he has seen or dismissed it, the next miss starts a new count. */
-function tellMissedRuns(row: Record<string, unknown>, nowMs: number, m: Missed, done: string): void {
-  const taskId = row.id as string;
-  const title = (row.title as string | null) ?? 'A scheduled task';
-  writeTaskLog({ taskId, fromEntity: 'scheduler', entryKind: 'auto_sweep', reason: m.cause, evidenceJson: JSON.stringify({ missed: m.count }),
-    actionTaken: m.recentMs === null ? `skipped ${m.count} missed runs` : `caught up the run due ${renderInstant(m.recentMs)}, skipped any older ones` });
-  logger.warn('Scheduler: missed runs', { taskId, title, missed: m.count, cause: m.cause, decision: m.recentMs === null ? 'skipped' : 'caught_up', catchUpDue: m.recentMs });
-  const key = `missedruns:${taskId}`;
-  if (!ownerToldOf(key)) ownerConditionCleared(key);
-  const since = (getDb().prepare('SELECT at_ms FROM healer_state WHERE scope = ? AND key = ?').get(TOLD, key) as { at_ms: number } | undefined)?.at_ms ?? nowMs;
-  const { n } = getDb().prepare(`SELECT COALESCE(SUM(json_extract(json_extract(payload, '$.evidence_json'), '$.missed')), 0) AS n FROM work_events
-    WHERE work_id = ? AND kind = 'audit' AND json_extract(payload, '$.entry_kind') = 'auto_sweep' AND created_at >= ?`).get(taskId, since) as { n: number };
-  tellOwner(key, `"${title}" missed ${n}${m.count >= MISSED_COUNT_CAP ? ' or more' : ''} scheduled run${n === 1 ? '' : 's'} because ${m.cause}. ${done}`);
-}
-
 
 const DELIVERED_CLOSE = 'the run delivered its message without being handed in; closed on that delivery';
 // A run whose task owes a person a message, that delivered it and never handed the run in, is closed on
@@ -337,33 +318,12 @@ export async function onTaskRunComplete(taskId: string, status: string, summary:
     return false;
   }
 
-  // An undelivered run is surfaced to the owner in the platform's own voice, never the agent's: `recordFloorGhost`
-  // writes the durable row, owner-alert system note and health frame. ONE alert per run: a run already ghosted
-  // stays quiet.
   if (settled.runStatusRecorded === RUN_STATUS_UNDELIVERED) {
     try {
-      const alreadyGhosted = db.prepare(
-        `SELECT 1 AS ok FROM work_events
-          WHERE kind = 'floor_ghosted' AND work_id IN (?, ?) LIMIT 1`,
-      ).get(runId, taskId) as { ok: number } | undefined;
       const title = String(
         (db.prepare('SELECT title FROM work WHERE id = ?').get(taskId) as { title?: string } | undefined)?.title
         ?? 'a scheduled task',
       );
-      if (!alreadyGhosted && occRow?.agent_id) {
-        recordFloorGhost({
-          agentId: occRow.agent_id,
-          turnNumber: null,
-          floor: 'run-undelivered',
-          workId: runId,
-          attempts: 0,
-          ownerLine:
-            `a scheduled run of "${title}" finished without delivering anything to you. It owed you `
-            + 'a message, the engine could find no record of one reaching you, and the run is '
-            + 'recorded as undelivered rather than complete. Ask your agent what it was.',
-          detail: { task_id: taskId, run_status: settled.runStatusRecorded },
-        }, { broadcast });
-      }
       if (occRow?.agent_id) await hintOnce(occRow.agent_id, [{ workId: taskId, text: LADDER_HINT.undelivered(title) }], `undelivered:${runId}`);
     } catch (err) {
       logger.warn('Scheduler: could not surface an undelivered run to the owner (non-fatal)', {
@@ -421,6 +381,7 @@ export async function onTaskRunComplete(taskId: string, status: string, summary:
   } else {
     noteUnsettled(patchWork(taskId, { schedule_status: 'completed', last_run_at: tsToMs(now) }), 'scheduler: no more runs, schedule completed', { taskId });
   }
+  if (settled.runStatusRecorded === RUN_STATUS_UNDELIVERED || (status === 'failed' && nextRun)) tellRoutineFailing(taskId);
   if (failedFinalRun) {
     retireEngineEventsForTask(taskId, 'task_fallen');
     try {

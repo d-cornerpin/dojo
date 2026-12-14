@@ -16,7 +16,7 @@ const { runLadder } = await import('../../work/done/ladder.js');
 const T0 = Math.floor(Date.now() / 60_000) * 60_000;
 const at = (minutes: number): string => new Date(T0 + minutes * 60_000).toISOString();
 const cards = (): number => (box.db().prepare(
-  "SELECT COUNT(*) AS n FROM work_events WHERE kind = 'floor_ghosted' AND json_extract(payload, '$.floor') = 'run-undelivered'",
+  "SELECT COUNT(*) AS n FROM healer_state WHERE scope = 'owner_told' AND key LIKE 'routine:%'",
 ).get() as { n: number }).n;
 
 beforeAll(() => {

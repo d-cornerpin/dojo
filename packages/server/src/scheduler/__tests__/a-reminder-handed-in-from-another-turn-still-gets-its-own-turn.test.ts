@@ -8,7 +8,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
 vi.mock('../../agent/v2/loop.js', () => ({ runV2Turn: async () => {} }));
 const box = await import('./helpers/reminders-box.js');
-const { at, call, db, turn, line, reminder, openRun, runState, handIn, checkScheduledTasks, closeRunsThatDelivered, ghosts, decidedBy, MAIN } = box;
+const { at, call, db, turn, line, reminder, openRun, runState, handIn, checkScheduledTasks, closeRunsThatDelivered, routineCards, decidedBy, MAIN } = box;
 const { getPendingEngineEvent } = await import('../../agent/v2/counterparty.js');
 const { engineEventRoot } = await import('../../agent/v2/work-lineage.js');
 
@@ -48,7 +48,7 @@ describe('a reminder handed in from another turn still gets its own turn', () =>
     await closeRunsThatDelivered();
     expect(runState(shop)).toEqual({ state: 'done', result_delivery_id: text });
     await new Promise((r) => setTimeout(r, 50));
-    expect([sent('imessage') - texts, sent('dashboard') - lines, ghosts(), decidedBy(shop)]).toEqual([1, 1, 0, 'engine']);
+    expect([sent('imessage') - texts, sent('dashboard') - lines, routineCards(), decidedBy(shop)]).toEqual([1, 1, 0, 'engine']);
   });
 
   it('a paused schedule still retires the run\'s prompt', async () => {

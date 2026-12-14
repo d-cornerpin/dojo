@@ -8,7 +8,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
 vi.mock('../../agent/v2/loop.js', () => ({ runV2Turn: async () => {} }));
 const box = await import('./helpers/reminders-box.js');
-const { at, db, turn, line, reminder, runState, handIn, ghosts, checkScheduledTasks, closeRunsThatDelivered, otherTasksHint, MAIN } = box;
+const { at, db, turn, line, reminder, runState, handIn, routineCards, checkScheduledTasks, closeRunsThatDelivered, otherTasksHint, MAIN } = box;
 const { resetWorkingAgentsToIdleAtBoot } = await import('../../agent/agent-status.js');
 
 beforeAll(() => box.openBox());
@@ -36,7 +36,7 @@ describe('a run closes while its worker keeps busy', () => {
       await closeRunsThatDelivered();
     });
     expect(runState(shop)).toEqual({ state: 'done', result_delivery_id: shopLine });
-    expect(ghosts()).toBe(0);
+    expect(routineCards()).toBe(0);
   });
 
   it('the turn that handed the run in stopped running with its row still open: the run closes on its line', async () => {

@@ -25,7 +25,7 @@ beforeAll(() => box.openBox());
 afterAll(() => box.closeBox());
 
 const runs = (id: string) => box.db().prepare("SELECT id, state FROM work WHERE kind = 'occurrence' AND parent_id = ? ORDER BY sequence").all(id) as Array<{ id: string; state: string }>;
-const ghosts = (): number => (box.db().prepare("SELECT COUNT(*) AS n FROM work_events WHERE kind = 'floor_ghosted'").get() as { n: number }).n;
+const cards = (task: string): number => (box.db().prepare("SELECT COUNT(*) AS n FROM healer_state WHERE scope = 'owner_told' AND key = ?").get(`routine:${task}`) as { n: number }).n;
 let turn = 0;
 const sqlNow = (): string => new Date().toISOString().replace('T', ' ').slice(0, 19);
 
@@ -65,13 +65,13 @@ describe('a run handed in before its line is closed on that line', () => {
       await runTurn(task, true);
     }
     expect(runs(task).map((r) => r.state)).toEqual(['done', 'done', 'done']);
-    expect(ghosts()).toBe(0);
+    expect(cards(task)).toBe(0);
 
     box.at('2026-03-02T12:35:30Z');
     await box.checkScheduledTasks();
     await runTurn(task, false);
     expect(runs(task).at(-1)!.state, 'recorded undelivered').toBe('abandoned');
-    expect(ghosts()).toBe(1);
+    expect(cards(task)).toBe(1);
   });
 
   it('a one-time task handed in during its run is not taken up again by each later tick', async () => {

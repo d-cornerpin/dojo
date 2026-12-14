@@ -8,7 +8,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
 vi.mock('../../agent/v2/loop.js', () => ({ runV2Turn: async () => {} }));
 const box = await import('./helpers/reminders-box.js');
-const { at, db, turn, line, reminder, openRun, runState, handIn, ghosts, checkScheduledTasks, closeRunsThatDelivered, otherTasksHint, decidedBy, lastHandIn } = box;
+const { at, db, turn, line, reminder, openRun, runState, handIn, routineCards, checkScheduledTasks, closeRunsThatDelivered, otherTasksHint, decidedBy, lastHandIn } = box;
 const { proofFor } = await import('../../work/done/proof.js');
 const { onTaskRunComplete } = await import('../runner.js');
 const realNow = Date.now();
@@ -55,7 +55,7 @@ describe('a reminder closes on its own line when several fire together', () => {
     await turn({ kind: 'occurrence', id: openRun(stretch) }, () => { stretchLine = line('Stand up and stretch.', 'imessage'); });
     await closeRunsThatDelivered();
     expect(runState(stretch)).toEqual({ state: 'done', result_delivery_id: stretchLine });
-    expect(ghosts()).toBe(0);
+    expect(routineCards()).toBe(0);
   });
 
   it('a turn rooted on the shop run sends one line the stretch hand-in cites: both runs are delivered on it and decided by the engine, and no card', async () => {
@@ -76,7 +76,7 @@ describe('a reminder closes on its own line when several fire together', () => {
     expect([decidedBy(shop), decidedBy(stretch)]).toEqual(['engine', 'engine']);
     expect(lastHandIn(shop), "the engine's own hand-in of the run it closed").toBe('finished');
     expect([taskState(shop), taskState(stretch)]).toEqual(['done', 'done']);
-    expect(ghosts()).toBe(0);
+    expect(routineCards()).toBe(0);
   });
 
   it('both fire in one second and one turn sends both texts: both lines serve both, and neither run makes a card', async () => {
@@ -95,7 +95,7 @@ describe('a reminder closes on its own line when several fire together', () => {
     expect([tieOf(cat, catLine), tieOf(cat, stretchLine)]).toEqual(['ambiguous', 'ambiguous']);
     expect(runState(cat), 'the newest line it shares closes it, for the free check to judge').toEqual({ state: 'done', result_delivery_id: stretchLine });
     expect(runState(stretch).state).toBe('done');
-    expect(ghosts()).toBe(0);
+    expect(routineCards()).toBe(0);
   });
 
   it('five schedules within five minutes, worked in turns rooted on other things as lived: dashboard lines prove nothing he texted for, and no card', async () => {
@@ -126,7 +126,7 @@ describe('a reminder closes on its own line when several fire together', () => {
     await turn({ kind: 'occurrence', id: openRun(shop) }, async () => { expect((await handIn(stretch, line('Stand up and stretch.', 'imessage'))).isError).toBe(false); });
     await closeRunsThatDelivered();
     await own(shop, 'Shop o\'clock: time to call them.');
-    expect(ghosts()).toBe(0);
+    expect(routineCards()).toBe(0);
     expect([cat, water, shop].map((t) => runState(t).state)).toEqual(['done', 'done', 'done']);
   });
 
@@ -136,12 +136,11 @@ describe('a reminder closes on its own line when several fire together', () => {
     at(min(0));
     const shop = await reminder('Shop call', min(5));
     await tick(min(5.5));
-    const run = openRun(shop);
     await turn(null, () => { line('Time to call the shop.', 'dashboard'); });
     await closeRunsThatDelivered();
     expect(runState(shop).state, 'no turn tied the line to the run').toBe('open');
     await onTaskRunComplete(shop, 'failed', 'closed for the test');
-    const cards = (): unknown => db().prepare("SELECT COUNT(*) AS n FROM work_events WHERE kind = 'floor_ghosted' AND work_id IN (?, ?)").get(run, shop);
+    const cards = (): unknown => db().prepare("SELECT COUNT(*) AS n FROM healer_state WHERE scope = 'owner_told' AND key = ?").get(`routine:${shop}`);
     await vi.waitFor(() => expect(cards()).toEqual({ n: 1 }));
     expect(runState(shop).result_delivery_id).toBeNull();
     expect(lastHandIn(shop)).not.toBe('finished');

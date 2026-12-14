@@ -138,7 +138,7 @@ describe('the PLATFORM’S OWN VOICE — never the agent’s', () => {
 
   it('THE OR2 CLAUSE: not one assistant row is written, on any path', () => {
     ghost();
-    ghost({ floor: 'run-undelivered', workId: null });
+    ghost({ floor: 'request-stood-down', workId: null });
     expect(messages().filter((m) => m.role === 'assistant')).toEqual([]);
   });
 
@@ -208,7 +208,7 @@ describe('THE ANNOUNCEMENT — the platform’s own voice reaches the socket, no
 
   it('a sweep\'s call shape (no turn): no silent insert', () => {
     workRow(WORK);
-    ghost({ floor: 'run-undelivered', turnNumber: null, ownerLine: 'a scheduled run finished without delivering anything to you.' });
+    ghost({ floor: 'request-stood-down', turnNumber: null, ownerLine: 'a scheduled run finished without delivering anything to you.' });
     const rows = userVisibleRows();
     expect(rows.length).toBe(1);
     const silent = rows.filter((r) => !announced().includes(r.id));
@@ -232,7 +232,7 @@ describe('THE ANNOUNCEMENT — the platform’s own voice reaches the socket, no
   it('NEGATIVE CONTROL: no ORPHAN BROADCAST — every announced id resolves to a real row', () => {
     workRow(WORK);
     ghost();
-    ghost({ floor: 'run-undelivered', workId: null });
+    ghost({ floor: 'request-stood-down', workId: null });
     for (const id of announced()) {
       const row = mockDb.current!.prepare('SELECT id FROM messages WHERE id = ?').get(id);
       expect(row, `announced id ${id} has no row (live-only; vanishes on refresh)`).toBeDefined();
@@ -252,7 +252,7 @@ describe('THE ANNOUNCEMENT — the platform’s own voice reaches the socket, no
   it('NEGATIVE CONTROL: a broadcast that throws still leaves both durable halves written', () => {
     workRow(WORK);
     const rec = recordFloorGhost({
-      agentId: AGENT, turnNumber: null, floor: 'run-undelivered', workId: WORK,
+      agentId: AGENT, turnNumber: null, floor: 'request-stood-down', workId: WORK,
       attempts: 5, ownerLine: 'your agent went quiet.',
     }, { broadcast: () => { throw new Error('ws is down'); } });
     expect(rec.eventId).not.toBeNull();

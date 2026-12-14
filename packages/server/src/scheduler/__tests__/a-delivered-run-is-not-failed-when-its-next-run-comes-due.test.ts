@@ -5,7 +5,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
 vi.mock('../../agent/v2/loop.js', () => ({ runV2Turn: async () => {} }));
 const box = await import('./helpers/reminders-box.js');
-const { at, db, turn, line, reminder, openRun, handIn, ghosts, decidedBy, checkScheduledTasks } = box;
+const { at, db, turn, line, reminder, openRun, handIn, routineCards, decidedBy, checkScheduledTasks } = box;
 
 beforeAll(() => box.openBox());
 afterAll(() => box.closeBox());
@@ -28,7 +28,7 @@ describe('a delivered run is not failed when its next run comes due', () => {
     await checkScheduledTasks();
     expect(runs(task)[0]).toEqual({ id: first, state: 'done', result_delivery_id: sent });
     expect(runs(task)[1]?.state).toBe('open');
-    expect(ghosts()).toBe(0);
+    expect(routineCards()).toBe(0);
   });
 
   it('a run handed in during its turn is closed done, and its hand-in reaches its decision', async () => {

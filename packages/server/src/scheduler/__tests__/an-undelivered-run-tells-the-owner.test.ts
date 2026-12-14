@@ -1,24 +1,5 @@
-// ════════════════════════════════════════════════════════════════════════════════
-// UX-REPAIR ROUND 4 T19 (D4) — A RUN THAT REACHED NOBODY IS NOT A NEUTRAL BADGE.
-//
-// 2026-08-10, the owner's box. A reminder occurrence went quiet and was closed without delivering,
-// as `'failed'`, with the note *"Auto-failed: assigned agent idle
-// for 30+ minutes"*. That path walked straight past `settleOccurrence`'s deliverable gate
-// (which only ever looked at `complete`), the one-shot owner notice was skipped because the
-// claim had pre-advanced `next_run_at`, and the only place the failure was visible to the
-// owner was a neutral badge inside an expanded task detail on a row the board does not show.
-// `DESIGN.md:46` names that shape: *"it NEVER errs toward silence, a parked ticket, or a quiet
-// close."*
-//
-// Two halves, both here:
-//   * the authority RENAMES the run's word (UNDELIVERED, never `failed`), asserted in
-//     `work/__tests__/a-fired-reminder-reaches-the-user.test.ts`;
-//   * the close SURFACES it in the PLATFORM's own voice — OR2's last rung, the same
-//     `recordFloorGhost` three-part record the in-turn floors use, never the agent's face.
-//
-// The safety net itself is untouched: a run closed without delivering still tells the owner, and the
-// schedule keeps its retry-next-cycle promise. Only the word and the surface changed.
-// ════════════════════════════════════════════════════════════════════════════════
+// A scheduled run closed without delivering what it owes is told to the owner on the routine's one card
+// (`routine:<taskId>`), never as a chat note per run, and never when the task owes nobody a message.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -53,7 +34,6 @@ import { seedTrackerTask } from '../../work/__tests__/work-fixture.js';
 import { declareDeliverableOnSchedule } from '../../work/deliverable-declaration.js';
 import { RUN_STATUS_UNDELIVERED } from '../../work/occurrences.js';
 import { OCCURRENCE_EVENT } from '../../work/event-kinds.js';
-import { OWNER_ALERT_HEADS_UP_PREFIX } from '@dojo/shared';
 import { turnRow } from '../../agent/v2/__tests__/helpers/live-turn.js';
 
 const AGENT = 'primary';
@@ -90,13 +70,9 @@ const settledRunStatus = (id: string): string | null => {
   return r?.s ?? null;
 };
 
-const ghostRows = (): number => (mockDb.current!.prepare(
-  `SELECT COUNT(*) AS n FROM work_events WHERE kind = 'floor_ghosted'`,
-).get() as { n: number }).n;
-
-const ownerNotes = (): string[] => (mockDb.current!.prepare(
-  `SELECT content FROM messages WHERE role = 'system'`,
-).all() as Array<{ content: string }>).map((r) => r.content);
+const routineCards = (): string[] => (mockDb.current!.prepare(
+  "SELECT value FROM healer_state WHERE scope = 'owner_told' AND key LIKE 'routine:%'",
+).all() as Array<{ value: string }>).map((r) => r.value);
 
 beforeEach(() => {
   frames.length = 0;
@@ -106,36 +82,30 @@ beforeEach(() => {
 });
 
 describe('an undelivered reminder closed without delivering is never closed in silence', () => {
-  it('the owner is told, in the platform\'s own voice, that nothing was delivered', async () => {
+  it('the owner is told on the routine\'s one card that nothing was delivered', async () => {
     const taskId = seedReminder('reminder');
     const runId = seedRun(taskId);
 
     await onTaskRunComplete(taskId, 'failed', 'Auto-failed: assigned agent idle for 30+ minutes');
 
     expect(settledRunStatus(runId)).toBe(RUN_STATUS_UNDELIVERED);
-    expect(ghostRows()).toBe(1);
-    const notes = ownerNotes();
-    expect(notes.length).toBe(1);
-    expect(notes[0]).toContain(OWNER_ALERT_HEADS_UP_PREFIX);
-    expect(notes[0]).toContain('without delivering anything to you');
-    // and it is the PLATFORM speaking, never the agent: no assistant row, no reminder text
-    // re-read out of the work row and spoken as if the agent had said it.
-    expect(notes[0]).not.toContain('routine.');
-    expect(frames.some((f) => f.type === 'chat:error' && f.code === 'FLOOR_GHOSTED')).toBe(true);
+    const cards = routineCards();
+    expect(cards).toHaveLength(1);
+    expect(cards[0]).toContain('ended without the message it owes');
+    expect(frames.some((f) => f.type === 'chat:error' && f.code === 'FLOOR_GHOSTED')).toBe(false);
   });
 
-  it('CONTROL: a task that owes NOBODY a message closes failed, silently, exactly as before', async () => {
+  it('CONTROL: a task that owes NOBODY a message closes failed with no routine card', async () => {
     const taskId = seedReminder(null);
     const runId = seedRun(taskId);
 
     await onTaskRunComplete(taskId, 'failed', 'Auto-failed: assigned agent idle for 30+ minutes');
 
     expect(settledRunStatus(runId)).toBe('failed');
-    expect(ghostRows()).toBe(0);
-    expect(ownerNotes()).toEqual([]);
+    expect(routineCards()).toEqual([]);
   });
 
-  it('CONTROL: a reminder run that DID deliver is closed complete and says nothing alarming', async () => {
+  it('CONTROL: a reminder run that DID deliver is closed complete with no routine card', async () => {
     const taskId = seedReminder('reminder');
     const runId = seedRun(taskId);
     mockDb.current!.prepare(
@@ -150,22 +120,21 @@ describe('an undelivered reminder closed without delivering is never closed in s
     await onTaskRunComplete(taskId, 'complete', 'delivered');
 
     expect(settledRunStatus(runId)).toBe('complete');
-    expect(ghostRows()).toBe(0);
-    expect(ownerNotes()).toEqual([]);
+    expect(routineCards()).toEqual([]);
   });
 
-  it('ONE alert per run: an in-turn floor ghost already recorded means this arm stays quiet', async () => {
+  it('one card per routine: two undelivered runs of the same task leave one card counting 2', async () => {
     const taskId = seedReminder('reminder');
-    const runId = seedRun(taskId);
+    seedRun(taskId);
+    await onTaskRunComplete(taskId, 'failed', 'Auto-failed: assigned agent idle for 30+ minutes');
     mockDb.current!.prepare(
-      `INSERT INTO work_events (work_id, kind, payload, actor, created_at)
-       VALUES (?, 'floor_ghosted', '{"floor":"reminder-silence"}', 'engine', ?)`,
-    ).run(taskId, Date.now());
-
+      `INSERT INTO work (id, kind, parent_id, agent_id, assignee_agent, requester, requester_id, root_kind, root_id, state, intent, wakes, closes_thread, title, sequence, opened_at, updated_at)
+       VALUES ('run-2', 'occurrence', ?, ?, ?, 'schedule', ?, 'schedule', ?, 'open', 'occurrence', 0, 0, 'occurrence #2', 2, ?, ?)`,
+    ).run(taskId, AGENT, AGENT, taskId, taskId, Date.now(), Date.now());
     await onTaskRunComplete(taskId, 'failed', 'Auto-failed: assigned agent idle for 30+ minutes');
 
-    expect(settledRunStatus(runId)).toBe(RUN_STATUS_UNDELIVERED);
-    expect(ghostRows()).toBe(1); // the one that was already there
-    expect(ownerNotes()).toEqual([]);
+    const cards = routineCards();
+    expect(cards).toHaveLength(1);
+    expect(cards[0]).toContain('last 2 scheduled runs');
   });
 });

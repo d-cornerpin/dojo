@@ -156,7 +156,7 @@ describe('a run hand-in advances the schedule', () => {
     expect(await onTaskRunComplete(TASK, 'complete', 'ran')).toBe(true);
     await vi.dynamicImportSettled();
     const settled = doneDb().prepare("SELECT json_extract(payload, '$.run_status') AS s FROM work_events WHERE work_id = 'run-1' AND kind = 'occurrence_settled'").get() as { s: string };
-    const cards = doneDb().prepare("SELECT COUNT(*) AS n FROM work_events WHERE kind = 'floor_ghosted' AND work_id IN ('run-1', ?)").get(TASK);
+    const cards = doneDb().prepare("SELECT COUNT(*) AS n FROM healer_state WHERE scope = 'owner_told' AND key = ?").get(`routine:${TASK}`);
     expect([settled.s, cards]).toEqual(['undelivered', { n: 1 }]);
   });
 });
