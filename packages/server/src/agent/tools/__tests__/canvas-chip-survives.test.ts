@@ -95,14 +95,14 @@ describe('the util probes keep answering for a path the call declared', () => {
       syncCanvasAfterWrite(AGENT, doc, 'http://localhost:3001/api/upload/download/abc-123'));
     expect(result.opened, 'the doc lands in the canvas without the model asking').toBe(true);
     expect(broadcasts.map((b) => b.type)).toEqual(['dock:open']);
-    expect(chips).toHaveLength(1);
+    expect(chips).toEqual([]);
   });
 
   it('openFileInCanvas opens an arbitrary on-disk file', async () => {
     const result = await inCall([readGrant(doc)], 'pdf_create', () => openFileInCanvas(AGENT, doc));
     expect(result.opened).toBe(true);
     expect(broadcasts.map((b) => b.type)).toEqual(['dock:open']);
-    expect(chips).toHaveLength(1);
+    expect(chips).toEqual([]);
   });
 });
 

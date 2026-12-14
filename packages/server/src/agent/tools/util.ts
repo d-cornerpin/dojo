@@ -246,7 +246,6 @@ export function openFileInCanvas(agentId: string, filePath: string): { opened: b
     const title = path.basename(filePath);
     broadcast({ type: 'dock:open', agentId, data: { kind: 'canvas', url, title, path: filePath } });
     setCurrentCanvas(agentId, { kind: 'canvas', url, path: filePath, title });
-    queueCanvasDocAttachment(agentId, filePath, registered);
     return { opened: true };
   } catch {
     return { opened: false };
