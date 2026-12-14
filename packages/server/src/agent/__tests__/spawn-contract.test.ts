@@ -59,9 +59,13 @@ vi.mock('../spawner.js', () => ({
 
 beforeEach(() => {
   const db = new Database(':memory:');
-  // Full agents column set the executor prelude reads (fingerprint + resolvers).
+  // The column set the executor prelude reads: agents for its fingerprint and resolvers, work for
+  // the notice a helper refused twice earns its maker.
   db.exec(`
-    CREATE TABLE work (id TEXT, agent_id TEXT, kind TEXT, a2a_thread_id TEXT);
+    CREATE TABLE work (
+      id TEXT, agent_id TEXT, kind TEXT, a2a_thread_id TEXT,
+      assignee_agent TEXT, root_kind TEXT, state TEXT, opened_at INTEGER
+    );
     CREATE TABLE agents (
       id TEXT PRIMARY KEY,
       name TEXT,

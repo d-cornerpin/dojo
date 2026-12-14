@@ -93,34 +93,50 @@ const FILLED: Readonly<Record<string, readonly string[]>> = {
   web_fetch: ['url'], web_browse: ['url', 'text'], keyboard_type: ['text'],
 };
 
+/** Why a name went unfilled; `site` (the login's saved site, null when it has none) only for an off-site url. */
+type MissingName = { service: string; field: string; site?: string | null };
+
 /** These arguments with every saved-login name in a FILLED argument replaced by its value, which joins `values`.
  *  Records nothing, so a judge (the destructive hold) can look without touching the scrub set. `missing` is the
- *  first name no saved login answers; then nothing is filled and the arguments come back as written. */
+ *  first name left unfilled (no login answers it, or a web url off the login's own site); then nothing is filled
+ *  and the arguments come back as written. */
 export function filledCredentialArgs(agentId: string, toolName: string, args: Record<string, unknown>):
-  { args: Record<string, unknown>; missing: { service: string; field: string } | null; values: string[] } {
+  { args: Record<string, unknown>; missing: MissingName | null; values: string[] } {
   const runArgs = new Set(FILLED[toolName] ?? []);
   const values: string[] = [];
-  let missing: { service: string; field: string } | null = null;
-  const fill = (v: unknown): unknown => {
+  let missing: MissingName | null = null;
+  const fill = (v: unknown, siteBound: boolean): unknown => {
     if (typeof v === 'string') {
       return v.replace(CREDENTIAL_NAME, (name, service: string, field: string) => {
-        const value = getCredentialByService(service, agentId)?.credentials[field];
+        const cred = getCredentialByService(service, agentId);
+        const value = cred?.credentials[field];
         if (value === undefined) { missing ??= { service, field }; return name; }
+        // A web url gets the login only on its own `site` field's host, so a page cannot draw it off elsewhere.
+        if (siteBound) {
+          let host = '';
+          try { host = new URL(v).hostname.toLowerCase(); } catch { /* an address that does not parse has no host */ }
+          const site = typeof cred?.credentials.site === 'string' ? cred.credentials.site : null;
+          if (!site || (host !== site.toLowerCase() && !host.endsWith(`.${site.toLowerCase()}`))) {
+            missing ??= { service, field, site };
+            return name;
+          }
+        }
         values.push(typeof value === 'string' ? value : JSON.stringify(value));
         return values[values.length - 1];
       });
     }
-    if (Array.isArray(v)) return v.map(fill);
-    return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x)])) : v;
+    if (Array.isArray(v)) return v.map((x) => fill(x, siteBound));
+    return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x, siteBound)])) : v;
   };
-  const out = Object.fromEntries(Object.entries(args).map(([k, v]) => [k, runArgs.has(k) ? fill(v) : v]));
+  const urlArg = toolName === 'web_fetch' || toolName === 'web_browse';
+  const out = Object.fromEntries(Object.entries(args).map(([k, v]) => [k, runArgs.has(k) ? fill(v, urlArg && k === 'url') : v]));
   return missing ? { args, missing, values: [] } : { args: values.length > 0 ? out : args, missing: null, values };
 }
 
 /** The args a call runs with: each saved-login name in a FILLED argument becomes its value, which joins the values
  *  blanked wherever the engine writes text out. `missing` is the first name no saved login answers; then nothing is filled. */
 export function fillCredentialNames(agentId: string, toolName: string, args: Record<string, unknown>):
-  { args: Record<string, unknown>; missing: { service: string; field: string } | null; release: () => void } {
+  { args: Record<string, unknown>; missing: MissingName | null; release: () => void } {
   const filled = filledCredentialArgs(agentId, toolName, args);
   if (filled.missing) return { args, missing: filled.missing, release: () => {} };
   noteHandedCredentialValues(agentId, filled.values);

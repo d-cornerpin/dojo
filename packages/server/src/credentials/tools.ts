@@ -20,8 +20,12 @@ export const credentialsToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'credential_get',
-    description: 'Look up a saved credential by service name. Returns a name for each field, {{cred:<service>.<field>}}, never the value: put the name where the value goes in a shell, exec, applescript_run, web_fetch or typing call and the Dojo fills it in as it runs. Every read is audit-logged.',
+    description: 'Look up a saved credential by service name. Returns a name for each field, {{cred:<service>.<field>}}, never the value: put the name where the value goes in a shell, exec, applescript_run, web_fetch or typing call and the Dojo fills it in as it runs. A web address takes a name only when it is on the login\'s saved `site`.',
     effects: [{ kind: 'secrets', from: 'derived:the encrypted credential store' }],
+    // `site` is a field of the saved login's payload, named to say where a name fills.
+    advertisedNotDeclared: {
+      site: "a field inside the saved login's `credentials` payload, not a parameter of this tool",
+    },
     input_schema: {
       type: 'object',
       properties: {
@@ -37,11 +41,15 @@ export const credentialsToolDefinitions: ToolDefinition[] = [
     fields: {
       'credentials': { secret: true },
     },
+    // `site` is a field the caller builds inside the payload, not a parameter of this tool.
+    advertisedNotDeclared: {
+      site: "a field the caller puts inside the `credentials` payload, not a parameter of this tool",
+    },
     input_schema: {
       type: 'object',
       properties: {
         service_name: { type: 'string', description: 'Short identifier (lowercase, no spaces; e.g. "openweather", "github_pat", "shopify_admin"). Used as the key for credential_get / credential_update / credential_delete later.' },
-        credentials: { type: 'object', description: 'The credential payload as an object. Single-key APIs: {api_key: "..."}. Multi-key: include each field the API requires.' },
+        credentials: { type: 'object', description: 'The credential payload as an object. Single-key APIs: {api_key: "..."}. Multi-key: include each field the API requires. For a login used in a web address, add the field `site` with the site\'s host (e.g. "example.com"): the Dojo fills the login only into addresses on that site.' },
         description: { type: 'string', description: 'Short note about what the credential is for and where the user got it (e.g., "OpenWeatherMap free-tier API key, provided by user on 2026-05-25 for the weather-dashboard technique").' },
         overwrite: { type: 'boolean', description: 'Authorise DESTROYING the value already stored under this service_name. Omit it (or pass false) unless the user has explicitly handed you a replacement for that exact credential: the previous value is unrecoverable and the overwrite is recorded against you.' },
       },
@@ -125,7 +133,7 @@ export async function executeCredentialTool(
       const names = Object.keys(record.credentials).map((field) => `  ${field}: ${credentialName(serviceName, field)}`).join('\n');
       return (
         `Credential "${serviceName}":\n${names}\n\n` +
-        'Write a name where its value goes in a shell, exec, applescript_run, web_fetch or typing call: the Dojo puts the value in as the call runs and blanks it in the result. The value itself is never shown.'
+        'Write a name where its value goes in a shell, exec, applescript_run, web_fetch or typing call: the Dojo puts the value in as the call runs and blanks it in the result. The value itself is never shown. A web address takes a name only when it is on the login\'s saved `site`.'
       );
     }
 

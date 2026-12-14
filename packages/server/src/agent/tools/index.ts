@@ -139,7 +139,10 @@ async function executeToolInner(agentId: string, toolCall: ToolCall): Promise<To
       // A helper's filled text is what runs, so the same checks answer it again; the audit row keeps the names.
       const recheck = filled.args !== args && !isPrimaryAgent(agentId) ? (await firstRefusal(agentId, name, filled.args)).refusal : null;
       if (filled.missing) {
-        content = `No saved login "${filled.missing.service}" has a field "${filled.missing.field}". credential_list shows the saved logins, and credential_get gives their names. Nothing was run.`;
+        const m = filled.missing;
+        content = m.site !== undefined
+          ? `The saved login "${m.service}" ${m.site === null ? 'has no site saved' : `is saved for the site "${m.site}"`} and is filled only into an address on that site. Nothing was run.`
+          : `No saved login "${m.service}" has a field "${m.field}". credential_list shows the saved logins, and credential_get gives their names. Nothing was run.`;
         isError = true;
         errorCode = 'INVALID_ARGS';
       } else if (recheck) {

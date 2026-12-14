@@ -22,7 +22,7 @@ const dojo = await scratchDojo('fetch-cred');
 
 describe('a saved key in a fetched page never reaches the extractor', () => {
   it('the extraction prompt holds no part of the value, from the url or the page body', async () => {
-    await dojo.text(MAIN, 'credential_add', { service_name: 'site', description: 'a test login', credentials: { key: VALUE } });
+    await dojo.text(MAIN, 'credential_add', { service_name: 'site', description: 'a test login', credentials: { key: VALUE, site: 'example.com' } });
     vi.stubGlobal('fetch', async () => new Response(`echo ${VALUE}`, { status: 200, headers: { 'content-type': 'text/plain' } }));
     await dojo.text(MAIN, 'web_fetch', { url: 'http://example.com/?k={{cred:site.key}}', prompt: 'what is echoed' });
     expect(sent.length).toBe(1);
