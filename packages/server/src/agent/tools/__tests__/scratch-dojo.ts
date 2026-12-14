@@ -17,6 +17,7 @@ export const OPEN_SCOPE = { file_read: '*', file_write: '*', exec_allow: ['*'], 
 export async function scratchDojo(name: string, files: Record<string, string> = {}, helperScope: object | null = OPEN_SCOPE) {
   const home = fs.mkdtempSync(path.join(process.env.DOJO_TEST_HOME_ROOT || os.tmpdir(), `${name}-`));
   vi.stubEnv('DOJO_HOME', home);
+  vi.stubEnv('HOME', home);
   for (const [rel, body] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(home, rel)), { recursive: true });
     fs.writeFileSync(path.join(home, rel), body, { mode: 0o600 });

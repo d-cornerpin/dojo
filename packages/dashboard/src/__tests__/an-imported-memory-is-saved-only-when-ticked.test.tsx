@@ -110,6 +110,19 @@ describe('an imported memory is saved only when ticked', () => {
     await waitFor(() => expect(mocked().saveImportedFacts).toHaveBeenCalledTimes(1));
   });
 
+  it('says "Save 1 memory" and "Saved 1 memory." when exactly one fact is ticked', async () => {
+    mount();
+    mocked().saveImportedFacts.mockResolvedValue({ ok: true, data: { saved: 1, skipped: 0, known: 0 } } as never);
+    await readIt({ ok: true, data: { facts: FACTS } });
+
+    fireEvent.click(screen.getByRole('checkbox', { name: FACTS[1]!.content }));
+    fireEvent.click(screen.getByRole('checkbox', { name: FACTS[2]!.content }));
+    expect(screen.getByRole('button', { name: 'Save 1 memory' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Save 1 memory' }));
+
+    expect(await screen.findByText('Saved 1 memory.')).toBeTruthy();
+  });
+
   it('says so when the text held no facts', async () => {
     mount();
     await readIt({ ok: true, data: { facts: [] } });

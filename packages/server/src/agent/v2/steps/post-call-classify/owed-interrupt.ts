@@ -6,6 +6,7 @@ import { advance, type AgentTurnState } from '../../state.js';
 import { persistEngineSteer } from '../../engine-steer.js';
 import { steerFired } from '../../steer-queue.js';
 import { getOwedMidTurnArrivals, ownWords } from '../../counterparty.js';
+import { fenceExternal, fenceRanges, unfenceExternal } from '../../../../tools/external-content.js';
 import { continueLoop, proceed, type StepOutcome } from '../step-outcome.js';
 import type { PostCallClassifyContext, PostCallScratch } from './index.js';
 import { turnWindow } from './job-turn-end.js';
@@ -42,10 +43,15 @@ export async function runOwedInterrupt(
   ) {
     const owed = getOwedMidTurnArrivals(agentId, chosenConvKey, turnCtx.pickupSeq ?? 0);
     if (owed.length > 0) {
-      const quoted = owed
-        .slice(0, 3)
-        .map((m) => `"${ownWords(m.content).replace(/\s+/g, ' ').trim().slice(0, 200)}"`)
-        .join('; ');
+      // A contact's stored row is a fence: a cut through it leaves the head open, so the engine's own
+      // sentences after the quote would read to the model as outside text. Cut the words, re-fence whole.
+      const quote = (m: { content: string }): string => {
+        const words = ownWords(m.content);
+        const cut = unfenceExternal(words).replace(/\s+/g, ' ').trim().slice(0, 200);
+        const [fence] = fenceRanges(words);
+        return fence ? fenceExternal(fence.kind, fence.from, cut, { addressedToAgent: fence.addressedToAgent }) : `"${cut}"`;
+      };
+      const quoted = owed.slice(0, 3).map(quote).join('; ');
       const itThem = owed.length === 1 ? 'it' : 'them';
       // The arrival is not this turn's to answer: its own turn serves it, and closeout-floors.ts holds
       // whatever this round writes as a working note, so it cannot reach the person as a duplicate.

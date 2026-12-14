@@ -13,6 +13,7 @@ import { receiptOfSend } from '../receipts/store.js';
 import { isOwnerOn } from '../services/owner-on.js';
 import { recipientIdsMatch } from '../agent/recipient-identity.js';
 import { ownerWords, ROW_COLS } from '../tracker/owner-words.js';
+import { fenceExternal, unfenceExternal, fenceRanges } from '../tools/external-content.js';
 
 /** The `audit` marker one hand-back writes on the ask it hands back. */
 export const HAND_BACK_MARKER = 'orphan_hand_back';
@@ -137,11 +138,16 @@ export function handBackFactsFor(workId: string): string | null {
   if (unnamed > 0) {
     parts.push(`${unnamed} action${unnamed === 1 ? ' was' : 's were'} taken that could not be identified, so check what was done before acting.`);
   }
-  const snippet = (msg?.content ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  // A contact's stored row is a fence: a flat cut through it leaves the head open, so the engine's own
+  // sentences after the quote would read to the model as outside text. Cut the words, re-fence whole.
+  const words = msg?.content ?? '';
+  const cut = unfenceExternal(words).replace(/\s+/g, ' ').trim().slice(0, 300);
+  const [fence] = fenceRanges(words);
+  const quoted = fence ? fenceExternal(fence.kind, fence.from, cut, { addressedToAgent: fence.addressedToAgent }) : `"${cut}"`;
   const when = msg?.received_at != null
     ? `received ${formatTimeForAgent(msg.received_at)} (${ageInWords(Date.now() - msg.received_at)} ago)`
     : 'received at a time that was not recorded';
-  parts.push(`The message: "${snippet}", ${when}.`);
+  parts.push(`The message: ${quoted}, ${when}.`);
   parts.push('Answer it now. If it is old, judge whether it still matters and say what has changed rather than acting on it blindly.');
   return parts.join('\n');
 }

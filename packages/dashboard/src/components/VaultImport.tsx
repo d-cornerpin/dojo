@@ -38,8 +38,8 @@ export const VaultImport = ({ onClose, onSaved }: { onClose: () => void; onSaved
       return;
     }
     const { saved, skipped, known } = res.data;
-    toast.success(`Saved ${saved} memories.`
-      + (skipped > 0 ? ` ${skipped} were not saved: they looked like a password or key.` : '')
+    toast.success(`Saved ${saved} ${saved === 1 ? 'memory' : 'memories'}.`
+      + (skipped > 0 ? ` ${skipped} ${skipped === 1 ? 'was' : 'were'} not saved: they looked like a password or key.` : '')
       + (known > 0 ? ` ${known} were already in your memories.` : ''));
     onSaved();
     onClose();
@@ -110,7 +110,7 @@ export const VaultImport = ({ onClose, onSaved }: { onClose: () => void; onSaved
             onClick={facts === null ? handleRead : handleSave}
             disabled={facts === null ? reading || !text.trim() : chosen === 0 || saving}
           >
-            {facts === null ? (reading ? 'Reading...' : 'Read it') : `Save ${chosen} memories`}
+            {facts === null ? (reading ? 'Reading...' : 'Read it') : `Save ${chosen} ${chosen === 1 ? 'memory' : 'memories'}`}
           </button>
         )}
       </div>
