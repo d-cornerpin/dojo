@@ -30,6 +30,7 @@ function cal(title: string, sortKey: number, source: UnifiedSource, extra: Parti
   return {
     title,
     startISO: extra.startISO ?? new Date(sortKey).toISOString(),
+    endISO: extra.endISO,
     sortKey,
     allDay: extra.allDay ?? false,
     location: extra.location,
@@ -89,6 +90,16 @@ describe('dedupCalendarItems', () => {
       cal('Standup', 200, ownerGoogle, { startISO: 'B' }),
     ]);
     expect(merged).toHaveLength(2);
+  });
+
+  it('carries the endISO of the first source carrying the event', () => {
+    const start = '2026-12-10T16:00:00.000Z';
+    const merged = dedupCalendarItems([
+      cal('Standup', 100, agentGoogle, { startISO: start, endISO: '2026-12-10T17:00:00.000Z' }),
+      cal('Standup', 100, ownerGoogle, { startISO: start }),
+    ]);
+    expect(merged).toHaveLength(1);
+    expect(merged[0].endISO).toBe('2026-12-10T17:00:00.000Z');
   });
 
   it('deduplicates the same source appearing twice', () => {

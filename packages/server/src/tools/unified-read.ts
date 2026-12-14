@@ -26,6 +26,8 @@ export interface UnifiedCalendarItem {
   title: string;
   /** Instant ISO for a timed event, or the all-day date. Half of the dedup key. */
   startISO: string;
+  /** The provider's end, absent when it could not be read. */
+  endISO?: string;
   /** Epoch ms for chronological sort (unparseable times sink to the end). */
   sortKey: number;
   allDay: boolean;
@@ -38,6 +40,7 @@ export interface UnifiedCalendarItem {
 export interface MergedCalendarItem {
   title: string;
   startISO: string;
+  endISO?: string;
   allDay: boolean;
   location?: string;
   when: string;
@@ -94,6 +97,7 @@ export function dedupCalendarItems(items: UnifiedCalendarItem[]): MergedCalendar
       map.set(key, {
         title: it.title,
         startISO: it.startISO,
+        endISO: it.endISO,
         allDay: it.allDay,
         location: it.location,
         when: it.when,
@@ -456,6 +460,7 @@ export async function calendarItems(
       collected.push({
         title: it.title,
         startISO,
+        endISO: it.end ? it.end.toISOString() : undefined,
         sortKey,
         allDay: it.allDay,
         location: it.location,
