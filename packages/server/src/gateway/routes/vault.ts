@@ -4,6 +4,7 @@
 
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { RECENTLY_HIDDEN_DAYS } from '@dojo/shared';
 import type { AppEnv } from '../server.js';
 import { createLogger } from '../../logger.js';
 import {
@@ -14,7 +15,6 @@ import {
   CredentialContentError,
   markObsolete,
   restoreEntry,
-  RECENTLY_HIDDEN_DAYS,
   deleteEntry,
   getVaultStats,
   getDreamReports,

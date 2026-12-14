@@ -55,6 +55,13 @@ describe('a hidden memory shows bring back', () => {
     ));
   });
 
+  it('the Recently hidden tab ignores the Entries type filter', async () => {
+    render(<Memory />);
+    fireEvent.change(await screen.findByLabelText('Type filter'), { target: { value: 'event' } });
+    fireEvent.click(screen.getByRole('tab', { name: 'Recently hidden' }));
+    await waitFor(() => expect(mocked().getVaultEntries).toHaveBeenLastCalledWith({ hidden: true, limit: 100 }));
+  });
+
   it('says nothing was hidden when the hidden answer is empty', async () => {
     mocked().getVaultEntries.mockResolvedValue({ ok: true, data: [] } as never);
     render(<Memory />);

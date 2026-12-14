@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import type { Summary } from '@dojo/shared';
+import { RECENTLY_HIDDEN_DAYS, type Summary } from '@dojo/shared';
 import * as api from '../lib/api';
 import type { VaultEntry, VaultStats as VaultStatsType } from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
@@ -128,13 +128,16 @@ export const Memory = () => {
   const loadVault = useCallback(async () => {
     const mine = ++vaultSeq.current;
     setVaultLoading(true);
+    // The type filter and search belong to the Entries tab only.
+    const typeFilter = mainTab === 'vault' ? vaultTypeFilter : '';
+    const search = mainTab === 'vault' ? vaultSearch : '';
     const [entriesResult, statsResult] = await Promise.all([
       api.getVaultEntries({
         // "Not yet kept by you" is not a type: it asks for unconfirmed memories of every type.
-        ...(vaultTypeFilter === '__not_owner'
+        ...(typeFilter === '__not_owner'
           ? { notFromOwner: true }
-          : { type: vaultTypeFilter || undefined }),
-        search: vaultSearch || undefined,
+          : { type: typeFilter || undefined }),
+        search: search || undefined,
         hidden: mainTab === 'hidden',
         limit: vaultLimit,
       }),
@@ -314,7 +317,7 @@ export const Memory = () => {
             <div className="stub">
               <p className="stub__line">
                 {mainTab === 'hidden'
-                  ? 'Nothing was hidden in the last 14 days.'
+                  ? `Nothing was hidden in the last ${RECENTLY_HIDDEN_DAYS} days.`
                   : 'No vault entries yet. Agents will populate the vault as they learn, or the dreaming cycle will extract knowledge from conversations.'}
               </p>
             </div>

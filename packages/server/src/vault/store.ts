@@ -506,9 +506,6 @@ export function deleteEntry(id: string): void {
   db.prepare(`DELETE FROM vault_entries WHERE id IN (WITH RECURSIVE chain(id) AS (SELECT ? UNION SELECT v.id FROM vault_entries v JOIN chain ON v.superseded_by = chain.id) SELECT id FROM chain)`).run(id);
 }
 
-/** How far back the Vault's recently-hidden listing reaches. */
-export const RECENTLY_HIDDEN_DAYS = 14;
-
 export interface ListEntriesOptions {
   type?: string;
   agentId?: string;
