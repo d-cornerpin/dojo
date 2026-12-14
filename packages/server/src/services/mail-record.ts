@@ -1,7 +1,7 @@
 // Stores one new inbound mail for the main agent, whichever provider read it: its notice row, inbound meta and
 // live card. One from the owner, from a sender on that mailbox's approved list, or to the agent's own mailbox wakes
-// the agent; any other is an unauthorized row that owes no reply, drives no turn, and shows in the agent's EVENTS
-// lane at its next turn.
+// the agent; an automatic reply and a held repeat wake nobody, a generated mail wakes like the rest. Any other is
+// an unauthorized row that owes no reply, drives no turn, and shows in the agent's EVENTS lane at its next turn.
 
 import { v4 as uuidv4 } from 'uuid';
 import { resolveOrCreateConversation } from '../memory/conversations.js';
@@ -44,7 +44,8 @@ export async function recordMail(p: Pick<MailProvider<{ id: string }>, 'name' | 
   let content = mailNoticeContent(notice) + note;
   // A mail a machine sent, and a mail that would have woken the agent from one sender repeating the same words with
   // no word from the owner in between, get no automatic answer: the row is stored not-direct and carries its own
-  // words saying why. The fenced words do not depend on the notice's platform lines, so this first build is right.
+  // words saying why; a mail a machine generated carries the same words and wakes all the same. The fenced words do
+  // not depend on the notice's platform lines, so this first build is right.
   const wakes = senderWakes(p.name, view, mail.fromAddr);
   const why = mail.automatic
     ? 'It is marked as sent automatically (for example an out-of-office reply), so it gets no automatic answer. '
@@ -107,5 +108,5 @@ export async function recordMail(p: Pick<MailProvider<{ id: string }>, 'name' | 
     },
   });
   logger.info('New email recorded for the main agent', { accountId: view.id, messageId: mail.id });
-  return why === '' && wakes ? 'wakes' : 'waits';
+  return wakes && (why === '' || mail.automatic === 'generated') ? 'wakes' : 'waits';
 }

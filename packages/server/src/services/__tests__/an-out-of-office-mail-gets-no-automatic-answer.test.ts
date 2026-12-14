@@ -1,7 +1,7 @@
-// A mail a machine sent (an out-of-office, or any of the automatic-reply headers) and a sender repeating the same
-// mail with no word from the owner both get no automatic answer: the row is stored not-direct, its own words say why,
-// and no agent is woken for it. One header reading tells whether a machine wrote the mail, and the one Outlook poll
-// learns it straight off its inbox listing.
+// An automatic reply (an out-of-office) wakes nobody and a mail a machine generated (a sign-in code) wakes as any
+// other, and neither gets an automatic answer: its row is stored not-direct and its own words say why. A sender
+// repeating the same mail with no word from the owner also gets no automatic answer. One header reading tells whether
+// a machine wrote the mail and which kind, and the one Outlook poll learns it straight off its inbox listing.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import * as w from './mail-world.js';
@@ -59,32 +59,43 @@ async function friendMailsTheAgentMailbox(mail: w.Mail[]): Promise<void> {
 
 describe('isAutomaticMail', () => {
   it('Auto-Submitted: auto-replied is automatic', () => {
-    expect(isAutomaticMail([{ name: 'Auto-Submitted', value: 'auto-replied' }])).toBe(true);
+    expect(isAutomaticMail([{ name: 'Auto-Submitted', value: 'auto-replied' }])).toBe('reply');
+  });
+
+  it('an Auto-Submitted comment after auto-replied is still a reply', () => {
+    expect(isAutomaticMail([{ name: 'Auto-Submitted', value: 'auto-replied (vacation)' }])).toBe('reply');
   });
 
   it('the mark counts whatever case its header name uses', () => {
-    expect(isAutomaticMail([{ name: 'auto-submitted', value: 'Auto-Generated' }])).toBe(true);
+    expect(isAutomaticMail([{ name: 'auto-submitted', value: 'Auto-Generated' }])).toBe('generated');
   });
 
   it('Auto-Submitted: no is a human mail', () => {
-    expect(isAutomaticMail([{ name: 'Auto-Submitted', value: 'no' }])).toBe(false);
+    expect(isAutomaticMail([{ name: 'Auto-Submitted', value: 'no' }])).toBeNull();
   });
 
   it('an X-Autoreply header is automatic', () => {
-    expect(isAutomaticMail([{ name: 'X-Autoreply', value: 'yes' }])).toBe(true);
+    expect(isAutomaticMail([{ name: 'X-Autoreply', value: 'yes' }])).toBe('reply');
   });
 
   it('Precedence: auto_reply is automatic', () => {
-    expect(isAutomaticMail([{ name: 'Precedence', value: 'auto_reply' }])).toBe(true);
+    expect(isAutomaticMail([{ name: 'Precedence', value: 'auto_reply' }])).toBe('reply');
+  });
+
+  it('a mail carrying both a reply mark and a generated mark is a reply', () => {
+    expect(isAutomaticMail([
+      { name: 'Auto-Submitted', value: 'auto-generated' },
+      { name: 'X-Autoreply', value: 'yes' },
+    ])).toBe('reply');
   });
 
   it('a human post to a list (Precedence: list or bulk) is not automatic', () => {
-    expect(isAutomaticMail([{ name: 'Precedence', value: 'list' }])).toBe(false);
-    expect(isAutomaticMail([{ name: 'Precedence', value: 'bulk' }])).toBe(false);
+    expect(isAutomaticMail([{ name: 'Precedence', value: 'list' }])).toBeNull();
+    expect(isAutomaticMail([{ name: 'Precedence', value: 'bulk' }])).toBeNull();
   });
 
   it('a mail with no headers is not automatic', () => {
-    expect(isAutomaticMail([])).toBe(false);
+    expect(isAutomaticMail([])).toBeNull();
   });
 });
 
@@ -119,6 +130,16 @@ describe('a mail that gets no automatic answer says why, in the words the agent 
     expect(row.content).toContain('marked as sent automatically');
     expect(row.content).not.toContain('who is not a known contact');
     expect(w.wake).not.toHaveBeenCalled();
+  });
+
+  it('a machine-generated mail from a sender on no list is stored unauthorized, says it was sent automatically, and wakes the agent', async () => {
+    await w.addMailbox('gmail', 'agent', 'box@example.com', 'acct-7f3a');
+    w.inboxHolds('gmail', [{ id: 'gen-1', ...FRIEND, from: 'Codes <codes@example.com>', headers: [{ name: 'Auto-Submitted', value: 'auto-generated' }] }]);
+    await w.poll('gmail');
+    const [row] = w.rows('SELECT authorized, content FROM messages WHERE external_message_id = ?', 'gen-1');
+    expect(row.authorized).toBe(0);
+    expect(row.content).toContain('marked as sent automatically');
+    expect(w.wake).toHaveBeenCalledTimes(1);
   });
 
   it('a human mail that carries the mark at "no" wakes as today', async () => {

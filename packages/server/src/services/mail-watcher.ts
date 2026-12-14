@@ -13,7 +13,7 @@ import { recordMail } from './mail-record.js';
 import { addressesMatch } from './imessage-bridge.js';
 import { listAgentSelfIdentities, matchSelfIdentity } from './self-identities.js';
 import { MAX_MAILS_PER_POLL, persistNotifiedIds } from './notified-ids.js';
-import type { MailAddressingFacts } from './mail-inbound-facts.js';
+import type { MailAddressingFacts, isAutomaticMail } from './mail-inbound-facts.js';
 import { type WatcherStatus, type RecentNotification, pushRecent, maybeAlertOnFailure, maybeAlertOnRecovery, normalizeError, watcherFailingOnRecord, watchedForMail } from './watcher-status.js';
 
 const POLL_INTERVAL_MS = 300_000;
@@ -39,8 +39,8 @@ export interface MailItem {
   date: string;
   snippet: string;
   addressing: MailAddressingFacts;
-  /** Marked as sent by a machine, for example an out-of-office. */
-  automatic: boolean;
+  /** Marked as sent by a machine: an auto reply (an out-of-office) or a machine-generated notice, per `isAutomaticMail`. */
+  automatic: ReturnType<typeof isAutomaticMail>;
   /** When the mailbox received it, in ms: the cursor moves to it when a poll stops part-way. */
   receivedAt: number;
   owner: () => Promise<OwnerEmailOutcome>;

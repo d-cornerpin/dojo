@@ -189,12 +189,17 @@ export function gmailSnippetText(snippet: string | undefined): string {
   return decodeHtmlEntities(snippet ?? '');
 }
 
-/** True when a machine, not a person, sent this mail: an out-of-office or other auto reply, never a list post. */
-export function isAutomaticMail(headers: ReadonlyArray<{ name: string; value: string }>): boolean {
-  return headers.some((h) => {
+/** Which kind of machine sent this mail: an auto reply (an out-of-office) or a machine-generated notice, or null for a person.
+ *  A mail carrying both marks is a reply. Never a list post. */
+export function isAutomaticMail(headers: ReadonlyArray<{ name: string; value: string }>): 'reply' | 'generated' | null {
+  let generated = false;
+  for (const h of headers) {
     const name = h.name.toLowerCase();
-    if (name === 'x-autoreply' || name === 'x-autorespond') return true;
     const value = h.value.trim().toLowerCase();
-    return (name === 'auto-submitted' && value !== 'no') || (name === 'precedence' && value === 'auto_reply');
-  });
+    // An Auto-Submitted keyword may carry a comment or ";" parameters after it, so only the leading word decides.
+    const keyword = value.split(/[\s;[(]/)[0];
+    if (name === 'x-autoreply' || name === 'x-autorespond' || (name === 'auto-submitted' && keyword === 'auto-replied') || (name === 'precedence' && value === 'auto_reply')) return 'reply';
+    if (name === 'auto-submitted' && keyword !== 'no') generated = true;
+  }
+  return generated ? 'generated' : null;
 }
