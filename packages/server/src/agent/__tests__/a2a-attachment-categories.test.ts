@@ -190,7 +190,7 @@ describe('an A2A attach_paths delivery files each extension under the category t
     expect(byName['b.jpg']).toMatchObject({ category: 'image', mimeType: 'image/jpeg' });
     expect(byName['c.png']).toMatchObject({ category: 'image', mimeType: 'image/png' });
     expect(byName['d.mp3']).toMatchObject({ category: 'audio', mimeType: 'audio/mpeg' });
-    expect(byName['e.txt']).toMatchObject({ category: 'unknown', mimeType: 'application/octet-stream' });
+    expect(byName['e.txt']).toMatchObject({ category: 'text', mimeType: 'text/plain' });
 
     // Every stored entry points at a real file under the receiver's uploads folder.
     const uploadsDir = path.join(homeDir(), '.dojo', 'uploads', AGENT);

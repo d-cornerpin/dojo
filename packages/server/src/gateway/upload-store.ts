@@ -75,6 +75,34 @@ export function storedUpload(filePath: string, filename: string, mimeType: strin
   return { path: filePath, filename, mimeType, category: getFileCategory(mimeType, filename), size: fs.statSync(filePath).size };
 }
 
+/** What a model is told when a file came with its message: the path it came from and how to read it. */
+export function buildContentWithAttachments(text: string, attachments: Array<Pick<UploadedFile, 'fileId' | 'filename' | 'size' | 'path' | 'category'>>): string {
+  const parts: string[] = [text];
+
+  for (const att of attachments) {
+    if (att.category === 'text' || att.category === 'unknown') {
+      // Point the agent at the file path; it reads the full contents with file_read (no size cap).
+      parts.push(`\n[File attached: ${att.filename} (${att.size} bytes)]\nPath: ${att.path}\nUse file_read with this path to read the file contents.`);
+    } else if (att.category === 'office') {
+      parts.push(`\n[Office file attached: ${att.filename} (${att.size} bytes), fileId: ${att.fileId}]\nPath: ${att.path}\nConvert to PDF or text for better analysis.`);
+    } else if (att.category === 'audio') {
+      // No provider takes audio in chat completions, so surface the fileId for transcribe_audio.
+      parts.push(`\n[Audio attached: ${att.filename} (${att.size} bytes), fileId: ${att.fileId}]\nPath: ${att.path}\nTo hear what the user said, call transcribe_audio with attachment_id="${att.fileId}". The Path above is for forwarding the file (e.g. imessage_send).`);
+    } else if (att.category === 'video') {
+      // Same as audio: surface the fileId so the soundtrack can be transcribed; the path lets it forward the file.
+      parts.push(`\n[Video attached: ${att.filename} (${att.size} bytes), fileId: ${att.fileId}]\nPath: ${att.path}\nTo transcribe the audio track, call transcribe_audio with attachment_id="${att.fileId}". To forward the file (e.g. imessage_send), use the Path above. If you have image_create, it can take this file in inputs (the Path above) for a picture or poster from it when its image model takes videos: just call it; if the model cannot, the call says so at once and for free.`);
+    } else if (att.category === 'image') {
+      // Persisted into the row before the model is known (it may change), so this text must not assert what
+      // the model can perceive; visibility is decided at assemble time. It carries only what is true on every model.
+      parts.push(`\n[Image attached: ${att.filename} (${att.size} bytes), fileId: ${att.fileId}]\nPath: ${att.path}\nIf your model supports vision, this image is shown to you in this message; otherwise a text description or notice appears instead. Do not open image files with file_read. To send or forward the file (e.g. imessage_send), use the Path above. If you have image_create, it can take this file in inputs (the Path above) for an SVG of it or a new picture when its image model takes pictures: just call it; if the model cannot, the call says so at once and for free. To use it as a reference image for video_create, pass attachment_id="${att.fileId}".`);
+    } else if (att.category === 'pdf') {
+      parts.push(`\n[PDF attached: ${att.filename} (${att.size} bytes), fileId: ${att.fileId}]\nPath: ${att.path}\nIf your model supports PDF input, the contents are shown to you in this message. To read the text yourself (or if no contents appear inline), call pdf_read with this Path (do NOT shell out to pdftotext/python). To forward the file (e.g. imessage_send), use the Path above. Other pdf_* tools (pdf_get_info, pdf_extract_pages, ...) also operate on the Path.`);
+    }
+  }
+
+  return parts.join('\n');
+}
+
 /** Places one incoming file under the agent's folder under a free name (a taken name takes the next number); null when `agentId` would escape the upload root. */
 function storeUnder(agentId: string, filename: string, write: (dest: string) => void): string | null {
   const dir = ensureUploadDir(agentId);

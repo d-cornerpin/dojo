@@ -61,7 +61,8 @@ import type { ReplyDestination } from './v2/reply-destination.js';
 import { homeDir } from '../home.js';
 import { cosineSimilarity } from '../vault/bounded-reads.js';
 import { servedRequestThreadFrom } from './a2a-own-turn.js';
-import type { UploadedFile } from '../gateway/upload-store.js';
+import { storedUpload, buildContentWithAttachments, type UploadedFile } from '../gateway/upload-store.js';
+import { guessMimeType } from '../services/email-attachments.js';
 
 
 // Only FYI and STATUS are ambient no-wake. COMPLETE and FAIL must wake: the assigner has a next
@@ -534,19 +535,6 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
         fs.mkdirSync(recipientDir, { recursive: true });
       }
 
-      const IMAGE_EXTS = ['.png', '.jpg', '.jpeg', '.gif', '.webp'];
-      const AUDIO_EXTS = ['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.opus', '.flac', '.webm'];
-      const VIDEO_EXTS = ['.mp4', '.mov', '.mkv', '.avi'];
-      const AUDIO_MIME: Record<string, string> = {
-        '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4',
-        '.aac': 'audio/aac', '.ogg': 'audio/ogg', '.opus': 'audio/ogg',
-        '.flac': 'audio/flac', '.webm': 'audio/webm',
-      };
-      const VIDEO_MIME: Record<string, string> = {
-        '.mp4': 'video/mp4', '.mov': 'video/quicktime',
-        '.mkv': 'video/x-matroska', '.avi': 'video/x-msvideo',
-      };
-
       for (const srcPath of envelope.attachPaths) {
         if (!fs.existsSync(srcPath)) {
           logger.warn('A2A attachment source missing, skipping', { srcPath });
@@ -558,8 +546,6 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
           logger.warn('A2A attachment too large, skipping', { srcPath, size: stat.size });
           continue;
         }
-
-        const ext = path.extname(srcPath).toLowerCase();
 
         // A file the caller already placed in the recipient's dir is used as-is, never re-copied.
         const srcDir = path.dirname(srcPath);
@@ -575,32 +561,8 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
           fs.copyFileSync(srcPath, destPath);
         }
 
-        const isImage = IMAGE_EXTS.includes(ext);
-        const isAudio = AUDIO_EXTS.includes(ext);
-        const isVideo = VIDEO_EXTS.includes(ext);
-        // Only category 'pdf' becomes a document block for the model, so a PDF must be tagged pdf.
-        const isPdf = ext === '.pdf';
-        const category: UploadedFile['category'] = isImage
-          ? 'image'
-          : isAudio ? 'audio'
-          : isVideo ? 'video'
-          : isPdf ? 'pdf'
-          : 'unknown';
-        const mimeType = isImage
-          ? (ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : `image/${ext.slice(1)}`)
-          : isAudio ? AUDIO_MIME[ext]
-          : isVideo ? VIDEO_MIME[ext]
-          : isPdf ? 'application/pdf'
-          : 'application/octet-stream';
-
-        attachmentsList.push({
-          fileId: uuidv4(),
-          filename: path.basename(srcPath),
-          mimeType,
-          size: stat.size,
-          path: destPath,
-          category,
-        });
+        // What kind of file this is is answered in one place, for every door that stores a file.
+        attachmentsList.push({ fileId: uuidv4(), ...storedUpload(destPath, path.basename(srcPath), guessMimeType(path.basename(srcPath))) });
       }
     } catch (err) {
       logger.warn('A2A attachment processing failed', {
@@ -610,6 +572,8 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
     }
   }
   const attachmentsJson = attachmentsList.length > 0 ? JSON.stringify(attachmentsList) : null;
+  // The receiver's model is told about each file the same way it is told about one in chat.
+  if (attachmentsList.length > 0) contextMessage = buildContentWithAttachments(contextMessage, attachmentsList);
 
   // The pipe is DUMB: the sender's message passes whole, no transform, no length cap; firehose
   // prevention is the sender's job, human-chat separation the assembler's and the dashboard's.
