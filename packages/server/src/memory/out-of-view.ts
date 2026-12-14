@@ -19,6 +19,7 @@ import {
 import { generateSummary } from './summarize.js';
 import { LEAF_CHUNK_TOKENS, summaryTargetTokens } from './summary-target.js';
 import { modelCharsPerToken } from '../services/token-density.js';
+import { redactText } from '../inspect/redact.js';
 import { KEPT_WHOLE_KIND, keptRowHandle } from './kept-row-view.js';
 import { toolResultView, POINTER_VIEW_CHARS } from './tool-result-view.js';
 import { refreshEmbedding } from './embeddings.js';
@@ -174,9 +175,9 @@ export function releaseBackgroundSlot(agentId: string): void {
   if (catchUpStands(agentId)) replacePlaceholdersInBackground(agentId);
 }
 
-/** A row no writer could summarise is shown as the summary input shows it, behind its kept-row pointer when long. */
+/** A row no writer could summarise is shown as the summary input shows it, its secrets blanked, behind its pointer. */
 function keepRowWhole(agentId: string, noteId: string, row: Message): void {
-  const shown = buildLeafSummaryInput([row], Number.MAX_SAFE_INTEGER);
+  const shown = redactText(buildLeafSummaryInput([row], Number.MAX_SAFE_INTEGER), [agentId]);
   const text = shown.length > POINTER_VIEW_CHARS ? toolResultView(shown, keptRowHandle(row.id), POINTER_VIEW_CHARS) : shown;
   getDb().prepare('UPDATE summaries SET kind = ?, content = ?, token_count = ? WHERE id = ?').run(KEPT_WHOLE_KIND, text, estimateTokens(text), noteId);
   logger.warn('No summary writer could summarise this row whole; it is kept whole behind its pointer until it changes', { messageId: row.id, chars: row.content.length }, agentId);

@@ -516,7 +516,7 @@ export function stubOldToolResultsAtBoundary(agentId: string): number {
 
 /** The summarizer's one leaf input builder; `memory/summary-rebuild.ts` replays it, so a second copy would let the
  *  rebuild measure a summariser that does not exist. It filters platform noise, tags each party, and scrubs
- *  technique bodies (`scrubStubFor`); secrets are blanked when the summary is written (`summarize.ts`). */
+ *  technique bodies (`scrubStubFor`); it blanks no secrets itself: whatever stores its output as a summary does. */
 export function buildLeafSummaryInput(messages: Message[], budgetTokens: number = getLeafChunkTokens()): string {
   const answered = answeredAskTurns(messages);
   const { one, labelOf } = conversationLabels(messages);
