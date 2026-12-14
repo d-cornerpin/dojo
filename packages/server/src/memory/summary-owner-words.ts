@@ -1,7 +1,7 @@
 // The owner's own words, pasted by the engine and never retyped by the model: a summary carries the model's
 // cites (`said:#N`, the owner's message seq), and the engine replaces each grounded cite with the stored words
-// and removes each ungrounded one; the summary's door (`summarize.ts`) redacts them with the whole finished
-// text. The model cannot invent the owner's voice here.
+// and removes each ungrounded one. The words are blanked (`redactText`) as they are read, before they are cut;
+// the summary's door (`summarize.ts`) blanks the whole finished text, the model's own words among them.
 
 import { getDb } from '../db/connection.js';
 import { messageIdAtSeq } from './served-ask.js';
@@ -9,6 +9,7 @@ import { getMessagesByIds } from './store.js';
 import { scrubTechniqueContentForSummary } from './compaction.js';
 import { contentBlocksOf, keptRowText } from './kept-row-view.js';
 import { charBoundary } from './tool-result-view.js';
+import { redactText } from '../inspect/redact.js';
 import { isStandingInstruction } from '../vault/entry-source.js';
 
 export const OWNER_WORDS_MARK = '(word for word: "';
@@ -40,7 +41,7 @@ function ownerWordsQuote(agentId: string, seq: number): string | null {
     if (!row || row.origin?.kind !== 'user' || row.origin.relation !== 'owner') return null;
     const scrubbed = scrubTechniqueContentForSummary(row.content);
     const blocks = contentBlocksOf(scrubbed);
-    const words = (blocks ? keptRowText(blocks) ?? '' : scrubbed).replace(/\s+/g, ' ').trim();
+    const words = redactText(blocks ? keptRowText(blocks) ?? '' : scrubbed, [agentId]).replace(/\s+/g, ' ').trim();
     if (!words) return null;
     return words.length <= 300
       ? `${OWNER_WORDS_MARK}${words}")`

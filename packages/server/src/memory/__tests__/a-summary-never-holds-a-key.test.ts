@@ -23,7 +23,7 @@ vi.mock('../../agent/model.js', () => ({
 
 import { runMigrations } from '../../db/migrations.js';
 import { insertMessage } from '../message-store.js';
-import { REDACTED_CREDENTIAL } from '../../credentials/secret-values.js';
+import { REDACTED_CREDENTIAL, forgetHandedCredentialValues, noteHandedCredentialValues } from '../../credentials/secret-values.js';
 import { buildLeafSummaryInput } from '../compaction.js';
 import { getMessagesByIds } from '../store.js';
 import { generateSummary } from '../summarize.js';
@@ -41,11 +41,10 @@ beforeEach(() => {
   mockDb.current.prepare("INSERT INTO agents (id, name, status) VALUES (?, 'Summary Redact', 'idle')").run(AGENT);
   script.length = 0;
 });
-afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
+afterEach(() => { forgetHandedCredentialValues(); mockDb.current?.close(); mockDb.current = null; });
 
-const storeOwner = (content: string, id: string): void => {
-  insertMessage({ id, agentId: AGENT, role: 'user', lane: 'owner', content, senderId: 'owner', channel: 'dashboard' });
-};
+const storeOwner = (content: string, id: string): number =>
+  insertMessage({ id, agentId: AGENT, role: 'user', lane: 'owner', content, senderId: 'owner', channel: 'dashboard' }).seq;
 
 describe('a summary never holds a key', () => {
   it('depth 0: a key the model repeats in its own words comes back blanked', async () => {
@@ -70,6 +69,30 @@ describe('a summary never holds a key', () => {
     if (!res.ok) return;
     expect(res.text).not.toContain(GH);
     expect(res.text).toContain(REDACTED_CREDENTIAL);
+  });
+
+  it('depth 0: a github token the 300-character cut would slice comes back with no ghp_ piece', async () => {
+    const lead = 'alpha '.repeat(48) + 'beta ';   // 293 characters: the token starts here and runs past the 300 limit
+    const seq = storeOwner(`${lead}${GH} and a few plain words after it`, 'owner-gh-cut');
+    const input = buildLeafSummaryInput(getMessagesByIds(['owner-gh-cut']));
+    script.push({ content: `Preference: said:#${seq}`, stopReason: 'end_turn' });
+    const res = await generateSummary({ content: input, depth: 0, targetTokens: 500, agentId: AGENT, modelId: MODEL });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.text).not.toContain('ghp_');
+  });
+
+  it('depth 0: a handed value the 300-character cut would slice comes back with no piece of it', async () => {
+    const value = 'kvrdqwnzxhtfmplygsboceaj';   // 24 letters, no known shape
+    noteHandedCredentialValues(AGENT, [value]);
+    const lead = 'word '.repeat(58);   // 290 characters: the value starts ten characters before the 300 limit
+    const seq = storeOwner(`${lead}${value} and a few plain words after it`, 'owner-held-cut');
+    const input = buildLeafSummaryInput(getMessagesByIds(['owner-held-cut']));
+    script.push({ content: `Preference: said:#${seq}`, stopReason: 'end_turn' });
+    const res = await generateSummary({ content: input, depth: 0, targetTokens: 500, agentId: AGENT, modelId: MODEL });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.text).not.toContain(value.slice(0, 6));
   });
 
   it('a summary that holds no secret comes back byte for byte as the model wrote it', async () => {
