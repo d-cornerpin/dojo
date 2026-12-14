@@ -486,22 +486,25 @@ export const uploadFiles = async (agentId: string, files: File[]): Promise<ApiRe
   return { ok: true as const, data: results };
 };
 
+// A raw call's 2xx response, or the server's refusal words (its JSON `error`, else "<what> (<status>)").
+const rawOrRefusal = async (path: string, init: RequestInit | undefined, what: string): Promise<{ ok: true; res: Response } | { ok: false; error: string }> => {
+  const sent = await requestRaw(path, init);
+  if (!sent.ok) return { ok: false, error: sent.error };
+  if (sent.response.ok) return { ok: true, res: sent.response };
+  const data = await sent.response.json().catch(() => null) as { error?: string } | null;
+  return { ok: false, error: data?.error ?? `${what} (${sent.response.status})` };
+};
+
 // A picture of one window, taken server-side. The answer is the PNG itself,
 // or a non-2xx JSON refusal whose words the caller reads (requestRaw keeps
 // the status and body for exactly this).
 export const windowPicture = async (windowId: number): Promise<{ ok: true; blob: Blob } | { ok: false; error: string }> => {
-  const sent = await requestRaw('/upload/window-picture', {
+  const got = await rawOrRefusal('/upload/window-picture', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ windowId }),
-  });
-  if (!sent.ok) return { ok: false, error: sent.error };
-  const res = sent.response;
-  if (!res.ok) {
-    const data = await res.json().catch(() => null) as { error?: string } | null;
-    return { ok: false, error: data?.error ?? `Window picture failed (${res.status})` };
-  }
-  return { ok: true, blob: await res.blob() };
+  }, 'Window picture failed');
+  return got.ok ? { ok: true, blob: await got.res.blob() } : got;
 };
 
 export const sendMessage = async (
@@ -539,14 +542,9 @@ export const getChatHistory = async (
 export const exportConversation = async (
   agentId: string,
 ): Promise<{ ok: true; blob: Blob; filename: string } | { ok: false; error: string }> => {
-  const sent = await requestRaw(`/chat/${agentId}/export.txt`);
-  if (!sent.ok) return { ok: false, error: sent.error };
-  const res = sent.response;
-  if (!res.ok) {
-    const data = await res.json().catch(() => null) as { error?: string } | null;
-    return { ok: false, error: data?.error ?? `Export failed (${res.status})` };
-  }
-  return { ok: true, blob: await res.blob(), filename: downloadFilename(res, 'conversation.txt') };
+  const got = await rawOrRefusal(`/chat/${agentId}/export.txt`, undefined, 'Export failed');
+  if (!got.ok) return got;
+  return { ok: true, blob: await got.res.blob(), filename: downloadFilename(got.res, 'conversation.txt') };
 };
 
 // ── Inter-agent lane ──

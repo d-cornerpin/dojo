@@ -3,7 +3,7 @@
 // instead of injuring it and waiting for a human. Returns null when the
 // error is not recoverable: those go through other recovery-cascade paths.
 
-import { TOOLS_UNSUPPORTED_NOTE, type ErrorContext } from '../error-format.js';
+import type { ErrorContext } from '../error-format.js';
 import { MODEL_TEXT_LOOP_ERROR } from '../text-loop.js';
 import { AssemblyValidationError } from '../../../memory/assembly-validation.js';
 import {
@@ -30,9 +30,6 @@ export type RecoverableProviderErrorKind =
 
 export interface RecoverableProviderError {
   kind: RecoverableProviderErrorKind;
-  // Older note-assembly callers still read these; new code prefers formatTierBNoteForAgent.
-  userFacingReason: string;
-  guidance: string;
   context?: ErrorContext;
 }
 
@@ -73,9 +70,6 @@ export function classifyRecoverableProviderError(
   ) {
     return {
       kind: 'image_too_large_post_sips',
-      userFacingReason: 'an attached image was too large for the model even after compression',
-      guidance:
-        'Tell the person you are talking to the image exceeded the model size limit and ask for a smaller one.',
       context: { /* filename plumbed in by recovery.ts if available */ },
     };
   }
@@ -86,8 +80,6 @@ export function classifyRecoverableProviderError(
   ) {
     return {
       kind: 'image_too_many',
-      userFacingReason: 'the request had too many images for the model',
-      guidance: 'Mention to the person you are talking to that not all images were processed.',
     };
   }
 
@@ -97,8 +89,6 @@ export function classifyRecoverableProviderError(
   ) {
     return {
       kind: 'tool_name_unknown',
-      userFacingReason: 'a tool call referenced a name that does not exist',
-      guidance: 'Pick a name from your tool index (load_tool_docs shows a tool\'s full instructions), then re-issue with a valid tool name.',
     };
   }
 
@@ -108,8 +98,6 @@ export function classifyRecoverableProviderError(
   ) {
     return {
       kind: 'tool_args_invalid_json',
-      userFacingReason: 'a tool call had invalid JSON arguments',
-      guidance: 'Re-issue with valid JSON.',
     };
   }
 
@@ -121,8 +109,6 @@ export function classifyRecoverableProviderError(
   ) {
     return {
       kind: 'tool_args_schema_mismatch',
-      userFacingReason: 'a tool call did not match the tool schema',
-      guidance: 'Re-call with correct argument types and required fields. Call load_tool_docs first if you need to recheck the schema.',
     };
   }
 
@@ -132,8 +118,6 @@ export function classifyRecoverableProviderError(
   ) {
     return {
       kind: 'refusal',
-      userFacingReason: 'the model declined the request',
-      guidance: 'Rephrase or tell the person you are talking to you cannot help with this.',
     };
   }
 
@@ -141,8 +125,6 @@ export function classifyRecoverableProviderError(
   if (lower.includes(MODEL_TEXT_LOOP_ERROR)) {
     return {
       kind: 'repeated_text',
-      userFacingReason: 'the model kept repeating itself',
-      guidance: 'Answer again in your own words and keep it short; write a long answer to a file and send the path.',
     };
   }
 
@@ -152,8 +134,6 @@ export function classifyRecoverableProviderError(
   ) {
     return {
       kind: 'provider_garbage',
-      userFacingReason: 'the provider sent a malformed response',
-      guidance: 'Apologize to the person you are talking to and ask them to try again.',
     };
   }
 
@@ -171,17 +151,12 @@ export function classifyRecoverableProviderError(
   ) {
     return {
       kind: 'vision_mismatch',
-      userFacingReason: 'the configured model does not support image input',
-      guidance:
-        "Continue without trying to look at images. If the person you are talking to asked you to analyze an image and you have a path to it, describe what you can infer from the filename, surrounding text, or metadata, or tell the person you are talking to this model can't see images and they may want to switch.",
     };
   }
 
   if (lower.includes('modality') && (lower.includes('not support') || lower.includes('unsupported'))) {
     return {
       kind: 'unsupported_modality',
-      userFacingReason: 'the model does not support the type of input that was sent',
-      guidance: 'Try the same request without the unsupported attachment, or use a different tool.',
     };
   }
 
@@ -194,15 +169,12 @@ export function classifyRecoverableProviderError(
   ) {
     return {
       kind: 'tool_format_rejected',
-      userFacingReason: 'the tool call format was rejected by the provider',
-      guidance:
-        'Re-issue the tool call with the correct argument types and required fields. Call load_tool_docs for the tool first if you need to recheck its schema.',
     };
   }
 
   // A refusal that names tool_choice is about the required reply, which the model door answers with one plain try.
   if (lower.includes('tool') && (lower.includes('not support') || lower.includes('unsupported')) && !lower.includes('tool_choice')) {
-    return { kind: 'tools_unsupported', userFacingReason: "the model's server does not accept tool definitions", guidance: TOOLS_UNSUPPORTED_NOTE };
+    return { kind: 'tools_unsupported' };
   }
 
   // Generic malformed/unsupported 400 with enough specificity to be safe.
@@ -216,8 +188,6 @@ export function classifyRecoverableProviderError(
   ) {
     return {
       kind: 'malformed_request',
-      userFacingReason: 'the provider rejected the request as malformed or unsupported',
-      guidance: 'Adjust your approach: try a different tool, simpler input, or skip the step that triggered this.',
     };
   }
 
@@ -231,9 +201,6 @@ export function classifyRecoverableProviderError(
   ) {
     return {
       kind: 'unsupported_input',
-      userFacingReason: 'the model does not support what was sent',
-      guidance:
-        'Try the same request without the unsupported attachment or tool, or take a different approach.',
     };
   }
 

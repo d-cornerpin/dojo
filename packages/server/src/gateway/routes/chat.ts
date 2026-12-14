@@ -14,9 +14,11 @@ import { nextOwed } from '../../agent/v2/owed.js';
 import { pendingWakeups } from '../../agent/shared-state.js';
 import { resetSession } from '../../agent/reset-session.js';
 import { broadcast } from '../ws.js';
+import type { UploadedFile } from '../upload-store.js';
 import type { Message } from '@dojo/shared';
 import { deriveOrigin, legacyOriginInputs, parseInboundChannel, stripMoodMarker, stripSourceEnvelope } from '@dojo/shared';
 import { redactText } from '../../inspect/redact.js';
+import { invalidBody } from './route-failure.js';
 
 const logger = createLogger('chat-routes');
 
@@ -57,13 +59,10 @@ export interface SubmitUserMessageResult {
 }
 
 /** Core path for posting a user message to an agent (chat HTTP route and voice session). */
-type AttachmentCategory = 'unknown' | 'text' | 'image' | 'pdf' | 'office' | 'audio' | 'video';
-type ChatAttachment = { fileId: string; filename: string; mimeType: string; size: number; path: string; category: AttachmentCategory };
-
 export async function submitUserMessage(
   agentId: string,
   content: string,
-  attachments?: ChatAttachment[],
+  attachments?: UploadedFile[],
   source?: 'voice' | null,
 ): Promise<SubmitUserMessageResult> {
   if (!content || typeof content !== 'string' || content.trim().length === 0) {
@@ -170,8 +169,7 @@ chatRouter.post('/:agentId/messages', async (c) => {
   // Untrusted body (attachment pointers are persisted and handed to file_read): validate, 400 before any write.
   const parsed = SendMessageSchema.safeParse(body);
   if (!parsed.success) {
-    const detail = parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ');
-    return c.json({ ok: false, error: `Invalid request: ${detail}` }, 400);
+    return c.json(invalidBody(parsed.error), 400);
   }
 
   const result = await submitUserMessage(agentId, parsed.data.content, parsed.data.attachments);

@@ -9,6 +9,7 @@ import { setConfigValue } from '../config/config-value.js';
 import { createLogger } from '../logger.js';
 import { appendWorkEvent, transition } from './store.js';
 import { callOff } from './call-off.js';
+import { sqlTime } from './tracker-view.js';
 import { insertEngineEventIfAbsent } from '../memory/message-store.js';
 import { ageInWords } from './hand-back-facts.js';
 import { INHERITED_BACKLOG_MARKER, REPLY_IN_FLIGHT, settleAsk } from './ask-settlement.js';
@@ -18,7 +19,7 @@ const logger = createLogger('inherited-backlog');
 
 /** When THIS process started, in the form `turns.ended_at` is written in (`datetime('now')`, UTC). A dead turn
  *  closed at or after it was closed by this process's own boot sweep or reaper: the process that just died. */
-export const PROCESS_STARTED_AT = new Date(PROCESS_STARTED_MS).toISOString().replace('T', ' ').slice(0, 19);
+export const PROCESS_STARTED_AT = sqlTime(PROCESS_STARTED_MS);
 
 
 /** Where THIS boot's pass records itself: the release step reads it, and only a completed pass of this very

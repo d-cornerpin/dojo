@@ -83,7 +83,7 @@ interface ModelPricing {
   // True when the applicable rate is NULL in the DB (not an explicit 0): a token row missing input/output $/M,
   // or a non-token row missing cost_per_unit. Billed as $0; drives the once-per-model warn.
   priceUnknown: boolean;
-  providerType: string;      // parent provider type; 'ollama'/'local' are unpaid
+  providerType: string;      // parent provider type; one in LOCAL_PROVIDER_TYPES is unpaid
 }
 
 function getModelPricing(modelId: string): ModelPricing {

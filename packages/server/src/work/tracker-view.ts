@@ -102,6 +102,9 @@ export const holdWordsSql = (a: string): string => `CASE WHEN ${a}.hold_kind IS 
   || ', waiting on: ' || rtrim(COALESCE(${a}.hold_reason, ''), '.') END`;
 export const holdWords = (r: { hold: string; until: number | null }): string => (r.hold && r.until ? `${r.hold}, until ${renderInstant(r.until)}` : r.hold);
 
+/** epoch-ms -> the text `datetime('now')` writes: the inverse of `tsToMs`. */
+export const sqlTime = (ms: number): string => new Date(ms).toISOString().replace('T', ' ').slice(0, 19);
+
 export function tsToMs(text: string | null | undefined): number | null {
   if (text == null || text === '') return null;
   const ms = Date.parse(/[TZ]|[+-]\d\d:?\d\d$/.test(text) ? text : `${text}Z`);

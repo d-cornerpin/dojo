@@ -7,6 +7,7 @@ import { channelOfSendTool } from '@dojo/shared';
 import { getDb } from '../../db/connection.js';
 import { recipientIdsMatch } from '../recipient-identity.js';
 import { askIdForMessage } from '../../work/store.js';
+import { sqlTime } from '../../work/tracker-view.js';
 import { channelLabel, relativeTimeAgo } from './outbound-ledger.js';
 import { resolveRecipientDisplay } from '../../contacts/resolve-recipient.js';
 import type { ChannelKind } from '@dojo/shared';
@@ -32,7 +33,6 @@ const isSendTool = (name: string): boolean => channelOfSendTool(name) !== null |
 export function decideClaimedSend(i: ClaimedSendInput): ClaimedSend | null {
   if (i.claimsSend.thirdParty !== true && i.claimsSend.counterparty !== true) return null;
   const opened = i.request ? (getDb().prepare('SELECT opened_at FROM work WHERE id = ?').get(askIdForMessage(i.request)) as { opened_at: number } | undefined)?.opened_at : undefined;
-  const sqlTime = (ms: number): string => new Date(ms).toISOString().replace('T', ' ').slice(0, 19);
   const since = sqlTime(opened ?? i.turnStartedMs);
   const all = getDb().prepare(
     `SELECT id, tool, outcome, channel, recipient_id, turn_number, created_at FROM deliveries

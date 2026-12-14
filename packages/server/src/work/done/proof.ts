@@ -5,8 +5,9 @@
 // Neither judges whether the proof meets the goal: a decider does that after opening it.
 import { getDb } from '../../db/connection.js';
 import { measureReadsZero } from '../measure-close-gate.js';
-import { PROOF_LABELS, resolveItem, sqlFloor, turnServedTask, type HandInOutcome, type ProofContext, type ProofItemInput, type ProofKind, type ProofTask, type ResolvedItem } from './proof-kinds.js';
+import { PROOF_LABELS, resolveItem, turnServedTask, type HandInOutcome, type ProofContext, type ProofItemInput, type ProofKind, type ProofTask, type ResolvedItem } from './proof-kinds.js';
 import { askerOf } from './asker.js';
+import { sqlTime } from '../tracker-view.js';
 
 export type { HandInOutcome, ProofItemInput, ProofKind, ResolvedItem } from './proof-kinds.js';
 export type ProofRefusal = { index: number; why: string };
@@ -97,7 +98,7 @@ function found(workId: string, kinds: readonly Found[], byEngine = false, tiedOn
   const ctx: ProofContext = { task, asker: askerOf(workId), workerId: task.worker, outcome: 'finished', byEngine };
   const counts = (i: ResolvedItem): boolean =>
     !(byEngine && NO_PERSON_CHANNELS.has(String(i.facts.channel))) && !(tiedOnly && i.facts.tied === 'no');
-  return kinds.flatMap((k) => FINDERS[k](workId, task.worker, sqlFloor(task.openedAt), ctx))
+  return kinds.flatMap((k) => FINDERS[k](workId, task.worker, sqlTime(task.openedAt), ctx))
     .flatMap((c) => { const r = resolveItem(ctx, c); return r.ok && counts(r.item) ? [r.item] : []; });
 }
 

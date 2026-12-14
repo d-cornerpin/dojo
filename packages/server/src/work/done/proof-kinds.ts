@@ -11,6 +11,7 @@ import { askerOf, deliveredToAsker, type Asker } from './asker.js';
 import { actedFor, servedBy, takenUp, type Served } from '../task-turns.js';
 import { occurrenceOwesDeliverable } from '../deliverable-declaration.js';
 import { fileFacts } from './file-facts.js';
+import { sqlTime } from '../tracker-view.js';
 
 export type HandInOutcome = 'finished' | 'cant_be_done';
 export type ProofKind = 'file' | 'delivery' | 'command' | 'receipt' | 'measure' | 'remainder' | 'failure';
@@ -85,8 +86,6 @@ export function sqlTimeMs(text: string): number {
 }
 /** The second an opened instant falls in: second-resolution rows written in that second count as after it. */
 export const openedFloor = (openedAt: number): number => Math.floor(openedAt / 1000) * 1000;
-/** `datetime('now')` text for an instant, floored to its second: how the rows below stamp their time. */
-export const sqlFloor = (ms: number): string => new Date(Math.floor(ms / 1000) * 1000).toISOString().replace('T', ' ').slice(0, 19);
 
 /** What `agentId`'s turn served, once per turn and check: about this task and its request alone, or all of it. */
 function servedOf(ctx: ProofContext, agentId: string, turn: number, aboutTask: boolean): Served[] {
@@ -286,7 +285,7 @@ function file(ctx: ProofContext, ref: string): Facts | string {
   if (writes.length === 0) return 'is a file the worker never wrote';
   if (!(sqlTimeMs(writes[0]!.at) >= openedFloor(ctx.task.openedAt))) return 'was written before the task was opened';
   const f = fileFacts(ctx.workerId, ref);
-  const tied = writes.some((w) => w.at >= sqlFloor(ctx.task.openedAt) && tieOf(ctx, ctx.workerId, w.turn_number) === 'yes') ? 'yes' : 'no';
+  const tied = writes.some((w) => w.at >= sqlTime(ctx.task.openedAt) && tieOf(ctx, ctx.workerId, w.turn_number) === 'yes') ? 'yes' : 'no';
   return f.ok ? { ...f.facts, tied } : f.why;
 }
 

@@ -41,6 +41,7 @@ import { contactsRouter } from './routes/contacts.js';
 import { twilioRouter } from './routes/twilio.js';
 import { migrationRouter } from './routes/migration.js';
 import { healerRouter } from './routes/healer.js';
+import { invalidBody } from './routes/route-failure.js';
 import { verifyAndTrackClient, removeClient, handleClientMessage } from './ws.js';
 import { verifyAndOpenVoiceSession, closeVoiceSession, handleVoiceMessage } from '../voice/voice-ws.js';
 import {
@@ -322,8 +323,7 @@ export function createServer() {
     // from an internal failure. Return 400 with the {ok:false} convention so
     // callers can tell the difference. Handles every route centrally.
     if (err instanceof ZodError) {
-      const detail = err.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ');
-      return c.json({ ok: false, error: `Invalid request: ${detail}` }, 400);
+      return c.json(invalidBody(err), 400);
     }
     if (err instanceof SyntaxError) {
       return c.json({ ok: false, error: 'Invalid request: malformed JSON body' }, 400);

@@ -2,6 +2,7 @@
 // one call, taking method and path from the request so the log cannot drift from the endpoint.
 
 import type { Context } from 'hono';
+import type { ZodError } from 'zod';
 import type { createLogger } from '../../logger.js';
 
 type Logger = ReturnType<typeof createLogger>;
@@ -51,6 +52,11 @@ export function noteRouteFailure(
     error: errorMessageOf(err),
     stack: err instanceof Error ? err.stack?.split('\n').slice(0, 4).join(' | ') : undefined,
   });
+}
+
+/** What a client is told when its body fails its schema. */
+export function invalidBody(error: ZodError): { ok: false; error: string } {
+  return { ok: false, error: `Invalid request: ${error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ')}` };
 }
 
 /** A logger must never be the thing that throws inside a catch. */

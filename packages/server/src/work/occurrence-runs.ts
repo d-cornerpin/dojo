@@ -4,6 +4,7 @@
 
 import { getDb } from '../db/connection.js';
 import { OCCURRENCE_KIND, OCCURRENCE_EVENT } from './event-kinds.js';
+import { sqlTime } from './tracker-view.js';
 import { RUN_STATUS_INCOMPLETE, countOf } from './measure-close-gate.js';
 
 export type RunStatus = 'running' | 'complete' | 'failed' | 'skipped' | 'incomplete';
@@ -30,9 +31,7 @@ export interface OccurrenceRun {
 const iso = (ms: number | null | undefined): string | null =>
   typeof ms === 'number' ? new Date(ms).toISOString() : null;
 
-/** UTC `'%Y-%m-%d %H:%M:%S'`, the shape `tracker-view.ts:msToText` produces. */
-const secondsText = (ms: number | null | undefined): string | null =>
-  typeof ms === 'number' ? new Date(ms).toISOString().slice(0, 19).replace('T', ' ') : null;
+const secondsText = (ms: number | null | undefined): string | null => (typeof ms === 'number' ? sqlTime(ms) : null);
 
 interface OccurrenceRunRow {
   id: string; parent_id: string; sequence: number; state: string;

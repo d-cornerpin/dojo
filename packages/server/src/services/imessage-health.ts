@@ -8,7 +8,7 @@ import { createLogger } from '../logger.js';
 import { homeDir } from '../home.js';
 const logger = createLogger('imessage');
 export const CHAT_DB_PATH = path.join(homeDir(), 'Library', 'Messages', 'chat.db');
-export const IMSG_CONTROL_KEY = 'dep:imsg-permission'; // the key the old card used, so a row on an upgraded box is not orphaned
+export const IMSG_CONTROL_KEY = 'dep:imsg-permission'; // the owner card about imsg's leave to control Messages
 const IMSG_STUCK = 'The iMessage helper (imsg) waited for macOS and was stopped, so files sent by iMessage are not going out (texts still go). macOS is most likely waiting for your leave for it to control Messages: at the Mac, look for a request on the screen, or open System Settings, Privacy & Security, Automation, and allow it to control Messages. This notice ends by itself when the next file goes out.';
 let imsgControls: boolean | null = null;
 export const imsgMayControl = (): boolean => imsgControls !== false;

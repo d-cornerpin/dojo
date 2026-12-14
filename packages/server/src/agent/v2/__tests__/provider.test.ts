@@ -79,22 +79,6 @@ describe('classifyRecoverableProviderError', () => {
     expect(classifyRecoverableProviderError('Some completely unknown error message')).toBeNull();
   });
 
-  it('every classification returns userFacingReason and guidance', () => {
-    const errors = [
-      '404 No endpoints found that support image input',
-      '400 unsupported modality: audio',
-      '400 tool_use invalid',
-      '400 invalid_request_error: unrecognized',
-      '404 does not support',
-    ];
-    for (const err of errors) {
-      const r = classifyRecoverableProviderError(err);
-      expect(r).not.toBeNull();
-      expect(r!.userFacingReason.length).toBeGreaterThan(0);
-      expect(r!.guidance.length).toBeGreaterThan(0);
-    }
-  });
-
   // ── v2.3.19 (error-handling-spec Phase 1) — new Tier B branches ──
 
   it('classifies image_too_large_post_sips (the real Anthropic error string)', () => {

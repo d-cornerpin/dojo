@@ -9,16 +9,11 @@ import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 import { turnContext, turnStamp } from './turn-context.js';
+import type { UploadedFile } from '../gateway/upload-store.js';
 
 const logger = createLogger('pending-attachments');
 
-export interface PendingAttachment {
-  fileId: string;
-  filename: string;
-  mimeType: string;
-  size: number;
-  path: string;
-  category: 'image' | 'pdf' | 'text' | 'office' | 'audio' | 'video' | 'unknown';
+export interface PendingAttachment extends UploadedFile {
   /** A canvas-viewable document the agent opened in the right dock this turn.
    * The dashboard renders an "Open in canvas" affordance for these (so the
    * user can re-open it from the chat after closing the canvas). */

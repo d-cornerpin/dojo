@@ -106,7 +106,7 @@ export const ChangePasswordSchema = z.object({
 });
 
 // Attachments are fully validated: they persist into the immutable store and reach the model's file_read.
-// `category` is the closed upload set (AttachmentCategory in gateway/routes/chat.ts).
+// `category` is the closed upload set (UploadedFile['category'] in gateway/upload-store.ts).
 export const SendMessageSchema = z.object({
   content: z.string().min(1),
   attachments: z.array(z.object({

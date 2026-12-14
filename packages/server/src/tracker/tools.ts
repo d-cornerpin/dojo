@@ -2,7 +2,7 @@
 // never a bare role='system' row, which the model-context builder strips. Bare system rows here may carry
 // only dashboard/owner-only notes, never an imperative the model is expected to act on.
 import { getDb } from '../db/connection.js';
-import { taskScope, projectScope, msToText, tsToMs, STATE_TO_STATUS_SQL, scheduleRowColumns, type TrackerStatus, stampColumns } from '../work/tracker-view.js';
+import { taskScope, projectScope, msToText, sqlTime, tsToMs, STATE_TO_STATUS_SQL, scheduleRowColumns, type TrackerStatus, stampColumns } from '../work/tracker-view.js';
 import { workSettled, noteUnsettled, ownerHoldStands, OWNER_HOLD_REFUSAL } from '../work/store.js';
 import { patchWork, setTrackerStatus } from '../work/tracker-store.js';
 import { setNextRun } from '../work/next-run.js';
@@ -1497,9 +1497,8 @@ export function trackerActivity(
     //    • `outcome = 'delivered'`: the ledger also carries failed, suppressed, held and owner_closed rows,
     //      and counting those would report attempts and the owner's own close receipt as reaching him
     //      (agent/v2/__tests__/owner-close-receipt.test.ts walks every production reader for this filter).
-    //    • `channel <> 'a2a'`: a peer agent is not a person.
-    //    • `created_at` is a UTC datetime string here, not epoch ms, so the bound is rendered that way. ──
-    const sinceText = new Date(since).toISOString().replace('T', ' ').slice(0, 19);
+    //    • `channel <> 'a2a'`: a peer agent is not a person. ──
+    const sinceText = sqlTime(since);
     const deliveries = db.prepare(
       `SELECT channel, COUNT(*) AS n FROM deliveries
         WHERE agent_id = ? AND outcome = 'delivered' AND channel <> 'a2a' AND created_at >= ?

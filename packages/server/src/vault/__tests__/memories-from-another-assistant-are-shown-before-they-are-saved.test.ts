@@ -164,6 +164,7 @@ describe('memories brought in from another assistant', () => {
     seedAgent();
     const res = await post('/import/read', { text: '' });
     expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toMatch(/^Invalid request: text:/);
     expect(model).not.toHaveBeenCalled();
     expect(count()).toBe(0);
   });

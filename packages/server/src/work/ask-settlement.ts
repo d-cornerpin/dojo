@@ -13,7 +13,7 @@ import { TERMINAL_JOB_STATUS_SQL } from '../services/media-job-status.js';
 import { turnContext } from '../agent/turn-context.js';
 import { onTaskEnded } from './task-ended.js';
 import { requestsTakenUpBy, servedBy } from './task-turns.js';
-import { handedInExpr, heldByOwnerSql } from './tracker-view.js';
+import { handedInExpr, heldByOwnerSql, sqlTime } from './tracker-view.js';
 import { delegatedRelayEvidence, turnEndedInModelSilence } from './delegated-relay-evidence.js';
 import { recordServingTurnByRowid } from '../memory/message-store.js';
 // Imported from the leaf: `NOT_A_START_ACK` reads it at module scope, and `message-store` reaches this
@@ -238,7 +238,6 @@ function inheritedParkedAt(workId: string): string | null {
   ).get(workId, INHERITED_BACKLOG_MARKER) as { at: number } | undefined;
   return r ? sqlTime(r.at) : null;
 }
-export const sqlTime = (ms: number): string => new Date(ms).toISOString().replace('T', ' ').slice(0, 19);
 const JOB_HOLD_REASON = 'held: its job is still running';
 /** When the request was held on its job and the task it names, if that hold is its latest transition. */
 export function jobHeldAt(workId: string): { at: string; task: string | null } | null {
