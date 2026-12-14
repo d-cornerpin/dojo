@@ -193,27 +193,6 @@ async function delegate(...helpers: number[]): Promise<void> {
 }
 
 describe('a long helper answer reaches the agent as a view and a pointer', () => {
-  it('one long answer is put back as the stored row view with its pointer, and the Dojo relays nothing', async () => {
-    await delegate(0);
-    await helperAnswers(0, longAnswer('answer one'));
-    const row = a2aRow(0);
-    const order = joinOrderFor(ASK_A);
-    expect(order, 'the Dojo relayed the answer instead of putting the order back').not.toBeNull();
-    expect(order!.text).toContain('KEPT WHOLE, NOT ALL SHOWN');
-    expect(order!.text).toContain(`tool_result_read({"id":"msg:${row.id}"`);
-    const lines = resultLines(row.content);
-    expect(order!.text).toContain(lines[0]);
-    expect(order!.text).toContain(lines[lines.length - 1]);
-    const pieces = pieceTexts(order!.text);
-    expect(pieces).toHaveLength(1);
-    expect(pieces[0].length).toBeLessThanOrEqual(roomFor(1) + POINTER_LABEL_ROOM_CHARS);
-    const ask = askRow();
-    expect(ask.state).toBe('open');
-    expect(ask.due).not.toBeNull();
-    expect(relayDeliveries()).toBe(0);
-    expect(findToolResult(AGENT, `msg:${row.id}`)?.content).toBe(row.content);
-  });
-
   it('a short answer is still quoted whole in the order, with no pointer to read', async () => {
     await delegate(0);
     const ANSWER = 'No record of that identifier; I cannot give three facts about it.';
@@ -224,7 +203,7 @@ describe('a long helper answer reaches the agent as a view and a pointer', () =>
     expect(findToolResult(AGENT, `msg:${a2aRow(0).id}`)).toBeNull();
   });
 
-  it('three long answers each keep their own pointer in the order, and the Dojo relays nothing', async () => {
+  it('long answers are put back as the stored row view with each its own pointer, and the Dojo relays nothing', async () => {
     await delegate(0, 1, 2);
     for (const i of [0, 1, 2]) await helperAnswers(i, longAnswer(`answer ${['one', 'two', 'three'][i]}`));
     const rows = [0, 1, 2].map(a2aRow);
@@ -239,5 +218,12 @@ describe('a long helper answer reaches the agent as a view and a pointer', () =>
     expect(pieces).toHaveLength(3);
     for (const p of pieces) expect(p.length).toBeLessThanOrEqual(roomFor(3) + POINTER_LABEL_ROOM_CHARS);
     expect(relayDeliveries()).toBe(0);
+    expect(order!.text).toContain('KEPT WHOLE, NOT ALL SHOWN');
+    const lines = resultLines(rows[0].content);
+    expect(order!.text).toContain(lines[0]);
+    expect(order!.text).toContain(lines[lines.length - 1]);
+    const ask = askRow();
+    expect(ask.state).toBe('open');
+    expect(ask.due).not.toBeNull();
   });
 });

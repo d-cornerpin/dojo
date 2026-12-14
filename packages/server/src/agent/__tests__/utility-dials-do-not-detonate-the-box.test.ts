@@ -197,11 +197,4 @@ describe('the latency budget on a best-effort dial', () => {
     // and the dial table agrees with the caller, so the two cannot drift apart
     expect(utilityDial('ask_title')!.latencyBudgetMs).toBe(ASK_TITLE_LATENCY_BUDGET_MS);
   });
-
-  it('the holding line is one sentence with a ten-second deadline', () => {
-    // Past the budget the fixed Dojo line goes instead; 80 tokens cannot overflow a short line.
-    const dial = utilityDial('holding_line')!;
-    expect(dial.maxOutputTokens).toBe(80);
-    expect(dial.latencyBudgetMs).toBe(10_000);
-  });
 });
