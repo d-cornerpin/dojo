@@ -3,9 +3,10 @@
 import { getDb } from '../db/connection.js';
 import { getChannelCapabilities } from './capability-registry.js';
 import { getPresence } from './presence.js';
-import { ownerIMessageRecord, ownerIMessageRecords } from './safe-senders.js';
+import { addressesMatch, ownerIMessageRecord, ownerIMessageRecords } from './safe-senders.js';
 import { normalisePhone, resolveRecipient } from '../twilio/approved-number.js';
-import { getTwilioVoiceSafeCallers, getTwilioSmsSafeSenders } from './channel-safe-senders.js';
+import { getTeamsSafeSenders, getTwilioVoiceSafeCallers, getTwilioSmsSafeSenders } from './channel-safe-senders.js';
+import { ownerMailboxes } from './owner-mailboxes.js';
 import { getPrimaryAgentId } from '../config/platform.js';
 import { currentAddress } from '../agent/v2/turn-address.js';
 
@@ -78,5 +79,41 @@ export function ownerDoors(): Door[] {
       carries: 'a live conversation, no files', reachesNow: true, history: '',
     });
   }
+
+  const agentMailbox = caps.mailboxes.find((m) => m.slot === 'agent' && m.sendOutbound);
+  const hisMailbox = ownerMailboxes()[0];
+  if (agentMailbox && hisMailbox) {
+    doors.push({
+      door: 'email', label: 'Mail',
+      how: `${agentMailbox.provider === 'gmail' ? 'gmail_send' : 'outlook_send'} to ${hisMailbox.address}`,
+      carries: 'a long message and attachments', reachesNow: true, history: '',
+    });
+  }
+
+  const teamsOwner = caps.teams.available ? getTeamsSafeSenders().find((s) => s.is_primary) : undefined;
+  const teamsChat = teamsOwner ? ownerTeamsChat(teamsOwner.address) : null;
+  if (teamsChat) {
+    doors.push({
+      door: 'teams', label: 'Teams message', how: `teams_send_message to chat ${teamsChat}`,
+      carries: 'text', reachesNow: true, history: '',
+    });
+  }
   return doors;
+}
+
+/** The chat to write him on: the newest of his stored rows to the main agent on Teams that names a chat. */
+function ownerTeamsChat(address: string): string | null {
+  try {
+    const rows = getDb().prepare(
+      `SELECT sender_id, inbound_meta FROM messages WHERE agent_id = ? AND channel = 'teams' ORDER BY seq DESC LIMIT 50`,
+    ).all(getPrimaryAgentId()) as Array<{ sender_id: string | null; inbound_meta: string | null }>;
+    for (const row of rows) {
+      if (!row.sender_id || !addressesMatch(row.sender_id, address)) continue;
+      try {
+        const meta = JSON.parse(row.inbound_meta ?? '') as { chatId?: unknown };
+        if (typeof meta.chatId === 'string' && meta.chatId) return meta.chatId;
+      } catch { /* meta unreadable: this row names no chat */ }
+    }
+  } catch { /* messages unreadable: no chat is known */ }
+  return null;
 }

@@ -25,6 +25,9 @@ import { getChannelCapabilities } from '../capability-registry.js';
 import { ownerDoors, replyGoesElsewhere } from '../owner-now.js';
 import { openTurnContext, endTurnContext } from '../../agent/turn-context.js';
 import { clearPlatformConfigCache } from '../../config/platform.js';
+import { insertGoogleAccount } from '../../google/accounts.js';
+import { insertMicrosoftAccount } from '../../microsoft/accounts.js';
+import { insertMessage } from '../../memory/message-store.js';
 
 const resetLive = (): void => {
   live.bridge = false;
@@ -65,6 +68,23 @@ const phoneServiceOn = (): void => {
   live.twilio = { configured: true, enabled: true, smsEnabled: true, voiceEnabled: true, accountSid: null, defaultFromNumber: null, voiceMaxMinutesPerCall: 30, voiceUnknownCallerAction: 'reject', voiceVoicemailGreeting: '', numbers: [{ number: '+15550003333', label: null, isDefault: true, smsEnabled: true, voiceEnabled: true }] };
   live.tunnel = { status: 'active', url: 'https://tunnel.example.com' };
 };
+
+// The mail part of the box: the agent's mailbox (send as saved) and the owner's own mailbox.
+const mailBox = (sendEmail: boolean): void => {
+  insertGoogleAccount({ kind: 'agent', email: 'agent@example.com', connected: true, sendEmail });
+  insertGoogleAccount({ kind: 'user', email: 'owner@example.com', connected: true });
+};
+
+// The Teams part of the box: a work Microsoft account, the owner starred on the Teams list, one stored Teams row
+// from him naming his chat.
+const teamsBox = (ownerPrimary: boolean): void => {
+  insertMicrosoftAccount({ kind: 'agent', email: 'work@example.com', accountType: 'entra', connected: true });
+  setConfig('teams_approved_senders', JSON.stringify([{ address: 'owner@example.com', name: 'Owner', is_primary: ownerPrimary, sharing_level: 'open_book' }]));
+  insertMessage({ agentId: 'primary', role: 'user', content: '[SOURCE: TEAMS MESSAGE FROM Owner] hi', channel: 'teams', senderId: 'owner@example.com', inboundMeta: JSON.stringify({ channel: 'teams', sender: 'owner@example.com', chatId: 'chat-1', relation: 'owner' }) });
+};
+
+// Every part of the box except the switch.
+const everythingBox = (): void => { ownerOnIMessage(); phoneServiceOn(); mailBox(true); teamsBox(true); };
 
 describe("the owner's doors are only the channels set up", () => {
   it('iMessage is live only when the bridge runs and the phone is readable', () => {
@@ -158,6 +178,29 @@ describe("the owner's doors", () => {
     ctx.address = OWNER_SELF as never;
     expect(ownerDoors().find((d) => d.door === 'dashboard')?.how).toBe('write it as your reply');
     endTurnContext('primary');
+  });
+
+  it('the whole box opens six doors, the mail and Teams doors last', () => {
+    everythingBox(); switchOn();
+    const doors = ownerDoors();
+    expect(doors.map((d) => d.door)).toEqual(['dashboard', 'imessage', 'sms', 'call', 'email', 'teams']);
+    expect(doors.find((d) => d.door === 'email')?.how).toBe('gmail_send to owner@example.com');
+    expect(doors.find((d) => d.door === 'teams')?.how).toBe('teams_send_message to chat chat-1');
+  });
+
+  it('an agent mailbox that may not send opens no mail door', () => {
+    ownerOnIMessage(); phoneServiceOn(); mailBox(false); teamsBox(true); switchOn();
+    expect(ownerDoors().map((d) => d.door)).not.toContain('email');
+  });
+
+  it('a Teams list without a starred owner record opens no Teams door', () => {
+    ownerOnIMessage(); phoneServiceOn(); mailBox(true); teamsBox(false); switchOn();
+    expect(ownerDoors().map((d) => d.door)).not.toContain('teams');
+  });
+
+  it('the whole box with the switch off names the dashboard only', () => {
+    everythingBox();
+    expect(ownerDoors().map((d) => d.door)).toEqual(['dashboard']);
   });
 });
 
