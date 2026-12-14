@@ -14,6 +14,8 @@ import { keptNoteHandle } from './kept-row-view.js';
 const HEAD = '═══ COMPRESSED HISTORY (summaries of earlier messages, not live conversation) ═══\nThe following are compressed summaries of older conversation history. These capture key facts and decisions but are NOT live messages. Do not respond to them directly, they are context only. Obligation lines here are HISTORICAL: the OPEN COMMITMENTS snapshot below is the complete current record of what is owed, whatever tense a summary uses.';
 const FOOT = '═══ END COMPRESSED HISTORY ═══';
 const JOIN = '\n\n';
+// Older summaries leave the view this many at a time, so the ones that stay keep their place in the model's cache.
+const SUMMARY_DROP_STEP = 4;
 
 /** What the lane carries beside its text: every rendered piece, and the ones it showed. */
 export interface SummariesPayload {
@@ -56,6 +58,7 @@ export function selectSummaries<T extends { xml: string }>(pieces: T[], budgetTo
     used += cost;
     first = i;
   }
+  first = Math.min(n - 1, Math.ceil(first / SUMMARY_DROP_STEP) * SUMMARY_DROP_STEP);
   return { chosen: pieces.slice(first), omitted: first };
 }
 
