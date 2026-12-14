@@ -598,8 +598,6 @@ export async function processInboundIMessage(
   const primaryName = primary?.name?.trim() || 'the primary user';
   const exampleName = senderRecord?.name ?? '<their name>';
   const exampleRelationship = senderRecord?.description ? ` (${senderRecord.description})` : '';
-  // When the sender IS the primary user, the third-party "updating the primary user" paragraph would be
-  // self-referential and its examples use third-party pronouns: the owner gets one plain framing line instead.
   const ownerSenderName = senderRecord?.name?.trim() || primaryName;
   const updateDiscipline = senderRecord?.is_primary
     ? `This is ${ownerSenderName}, your primary user, texting you directly via iMessage. Reply here; no separate update or permission is needed.`
