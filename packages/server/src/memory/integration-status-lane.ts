@@ -145,8 +145,17 @@ function toolFamilyIndex(): Map<string, IntegrationFamily> {
   return familyIndex;
 }
 
-// A technique's families: those of the tool names its text names, plus a tag naming a family.
+// Every tool name the text names as a whole word (also in its `user_` spelling), bare, unique, in order.
 let toolNamePattern: RegExp | null = null;
+export function toolNamesIn(text: string): string[] {
+  if (!toolNamePattern) {
+    const names = [...new Set(TOOL_CATEGORIES.flatMap((c) => c.tools))].sort((a, b) => b.length - a.length).map((n) => n.replace(/[^a-z0-9_]/gi, ''));
+    toolNamePattern = new RegExp(`\\b(?:user_)?(${names.join('|')})\\b`, 'g');
+  }
+  return [...new Set([...text.matchAll(toolNamePattern)].map((m) => m[1]))];
+}
+
+// A technique's families: those of the tool names its text names, plus a tag naming a family.
 const FAMILY_NAMES: readonly IntegrationFamily[] = ['google', 'microsoft', 'plaud'];
 
 export function techniqueFamilies(text: string | null | undefined, tags: readonly string[] = []): Set<IntegrationFamily> {
@@ -154,14 +163,7 @@ export function techniqueFamilies(text: string | null | undefined, tags: readonl
   const out = new Set<IntegrationFamily>();
   for (const t of tags) if ((FAMILY_NAMES as readonly string[]).includes(t.toLowerCase())) out.add(t.toLowerCase() as IntegrationFamily);
   if (!text) return out;
-  if (!toolNamePattern) {
-    const names = [...index.keys()].sort((a, b) => b.length - a.length).map((n) => n.replace(/[^a-z0-9_]/gi, ''));
-    toolNamePattern = new RegExp(`\\b(${names.join('|')})\\b`, 'g');
-  }
-  for (const m of text.matchAll(toolNamePattern)) {
-    const family = index.get(m[1]);
-    if (family) out.add(family);
-  }
+  for (const name of toolNamesIn(text)) if (index.has(name)) out.add(index.get(name)!);
   return out;
 }
 

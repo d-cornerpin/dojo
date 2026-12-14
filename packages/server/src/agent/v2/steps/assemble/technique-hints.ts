@@ -11,7 +11,10 @@ import type { AssembledContext } from '../../../../memory/assembler.js';
 import type { AgentTurnState } from '../../state.js';
 import { techniqueFitsRoom } from '../../../../memory/technique-room.js';
 import { createLogger } from '../../../../logger.js';
-import { techniqueFamilies, usableIntegrationFamilies } from '../../../../memory/integration-status-lane.js';
+import { techniqueFamilies, toolNamesIn, usableIntegrationFamilies } from '../../../../memory/integration-status-lane.js';
+import { getFilteredTools } from '../../../tools/surface.js';
+import { getAgentAlwaysLoadedTools } from '../../../../tools/tool-docs.js';
+import { LOAD_TOOL_DOCS_MAX_PER_CALL, markToolsLoaded } from '../../../../tools/tool-session-set.js';
 
 const logger = createLogger('v2-loop');
 export interface TechniqueHintsInput {
@@ -77,6 +80,10 @@ export async function injectTechniqueAndGapHints(state: AgentTurnState, input: T
                   `--- TECHNIQUE: ${strongMatch.technique.name} ---\n${md}\n--- END TECHNIQUE ---`;
                 // The steps reached the agent, so the call step counts the use off this id.
                 mctx.techniqueStrongId = strongMatch.technique.id;
+                // The granted tools the steps name load for the session, behind the cached head.
+                const permitted = new Set(getFilteredTools(agentId).map((t) => t.name)), head = new Set(getAgentAlwaysLoadedTools(agentId));
+                const brought = toolNamesIn(md).filter((n) => permitted.has(n) && !head.has(n)).slice(0, LOAD_TOOL_DOCS_MAX_PER_CALL);
+                if (brought.length > 0) markToolsLoaded(agentId, brought);
               }
               injectedTechniqueId = strongMatch.technique.id;
               logger.info('v2 techniqueMatcher: injecting strong-match technique as engine message', {
