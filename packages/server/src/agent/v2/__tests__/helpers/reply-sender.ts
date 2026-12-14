@@ -60,7 +60,7 @@ export const replyRows = (): ReplyRow[] => testDb().prepare(
 ).all() as ReplyRow[];
 
 /** The finalize router's inputs for a person's turn on `meta.channel`, answered with `text`. */
-export function personTurn(text: string, meta: Partial<InboundMeta> & { channel: 'imessage' | 'teams' }, turnNumber = 1, inboundContext: object | null = null) {
+export function personTurn(text: string, meta: Partial<InboundMeta> & { channel: 'imessage' | 'teams' | 'sms' }, turnNumber = 1, inboundContext: object | null = null) {
   const sender = meta.sender ?? PERSON;
   const counterparty = { kind: 'user', name: 'a person', relation: 'known_contact', channel: meta.channel, senderId: sender, threadId: null, senderIsAgent: false };
   const address = { kind: 'person', isOwner: false, boundChannel: meta.channel, autoRoutes: true, deliveryChannel: meta.channel, routed: true, inboundChannel: meta.channel, senderId: sender };

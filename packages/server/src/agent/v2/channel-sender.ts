@@ -191,7 +191,7 @@ async function tryOnce(row: QueuedRow, now: number): Promise<boolean> {
   }
 }
 
-interface Payload { text: string; address: ReplyAddress; files?: string[] }
+interface Payload { text: string; address: ReplyAddress; files?: string[]; smsFromPart?: number }
 
 function parsedPayload(row: QueuedRow): Payload | null {
   try { return JSON.parse(row.payload_json) as Payload; } catch { return null; }
@@ -207,7 +207,15 @@ function sendAsItsTurn(row: QueuedRow, payload: Payload, to: string | null, word
     if (refused !== null || to === null) return { delivered: false, final: true, detail: refused?.detail ?? null, receiptId: null, refusal: refused?.kind };
     const files = payload.files ?? [];
     const sent = await sendWordsThenFiles({ id: row.id, agentId: row.agent_id, channel: payload.address.channel }, to, files,
-      wordsWent === null && (payload.text || files.length === 0) ? () => sendBy(row.agent_id, payload.text, payload.address, to) : null);
+      wordsWent === null && (payload.text || files.length === 0) ? async () => {
+        const res = await sendBy(row.agent_id, payload.text, payload.address, to, payload.smsFromPart ?? 0);
+        // A long SMS that failed midway: the row's payload says where the next try starts, so the parts already
+        // delivered go no more. One parameterised update; the next pass reads the payload fresh.
+        if (!res.ok && res.nextPart !== undefined && res.nextPart > (payload.smsFromPart ?? 0)) {
+          getDb().prepare(`UPDATE deliveries SET payload_json = json_set(payload_json, '$.smsFromPart', ?) WHERE id = ?`).run(res.nextPart, row.id);
+        }
+        return res;
+      } : null);
     const { words } = sent;
     if (words && (!words.delivered || files.length === 0)) return words;
     const missed = sent.missed.map((m) => `${path.basename(m.file)} (${m.why})`);
@@ -275,7 +283,7 @@ async function refusalOf(agentId: string, a: ReplyAddress, to: string | null): P
   return noNumber ? { kind: 'no-from-number', detail: 'no number to send the SMS from' } : null;
 }
 
-async function sendBy(agentId: string, text: string, a: ReplyAddress, to: string): Promise<{ ok: boolean; final?: boolean; detail?: string | null }> {
+async function sendBy(agentId: string, text: string, a: ReplyAddress, to: string, smsFromPart: number): Promise<{ ok: boolean; final?: boolean; detail?: string | null; nextPart?: number }> {
   const { writeToolReceipt } = await import('../../receipts/store.js');
   if (a.channel === 'imessage') {
     const { sendIMessage, stripSystemTags } = await import('../../services/imessage-bridge.js');
@@ -289,8 +297,8 @@ async function sendBy(agentId: string, text: string, a: ReplyAddress, to: string
   if (a.channel === 'sms') {
     const { sendSms } = await import('../../twilio/client.js');
     const { getDefaultFromNumber } = await import('../../twilio/auth.js');
-    const res = await sendSms(to, text, a.from ?? getDefaultFromNumber() ?? '');
-    if (!res.ok) return { ok: false, final: !!res.status && res.status >= 400 && res.status < 500 && res.status !== 429, detail: res.error };
+    const res = await sendSms(to, text, a.from ?? getDefaultFromNumber() ?? '', undefined, smsFromPart);
+    if (!res.ok) return { ok: false, final: !!res.status && res.status >= 400 && res.status < 500 && res.status !== 429, detail: res.error, nextPart: res.nextPart };
     const sid = res.data.sid;
     writeToolReceipt({ agentId, tool: 'sms_send', tier: 1, verified: !!sid, basis: sid ? 'provider-id' : 'http-status', providerId: sid ?? null, recipient: to, sentText: text, detail: { route: 'auto', textLength: text.length } });
     return { ok: true };

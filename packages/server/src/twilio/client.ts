@@ -107,7 +107,9 @@ export async function sendSms(
   body: string,
   from: string,
   signal?: AbortSignal,
-): Promise<{ ok: true; data: TwilioSmsResponse } | { ok: false; error: string; status?: number }> {
+  // A retry resumes at the part that failed; splitting is unchanged, so part numbers stay the same.
+  fromPart = 0,
+): Promise<{ ok: true; data: TwilioSmsResponse } | { ok: false; error: string; status?: number; nextPart?: number }> {
   if (!to.trim() || !body.trim() || !from.trim()) {
     return { ok: false, error: 'to, body, and from are all required.' };
   }
@@ -121,7 +123,7 @@ export async function sendSms(
   let failed: string | null = null;
   let failedStatus = 0;
   let failedIndex = 0;
-  for (let i = 0; i < parts.length; i++) {
+  for (let i = fromPart; i < parts.length; i++) {
     const res = await twilioPost<TwilioSmsResponse>('/Messages.json', {
       To: to,
       From: from,
@@ -151,7 +153,7 @@ export async function sendSms(
   }), 'twilio: SMS door crossing', { to: recipientKind(to) });
   if (error !== null) {
     logger.warn('Twilio SMS send failed', { to: recipientKind(to), from, error, status: failedStatus });
-    return { ok: false, error, status: failedStatus };
+    return { ok: false, error, status: failedStatus, nextPart: failedIndex };
   }
   // Every part went, so the first part has data.
   logger.info('Twilio SMS sent', { sid: first?.sid, to: recipientKind(to), from, parts: parts.length });
