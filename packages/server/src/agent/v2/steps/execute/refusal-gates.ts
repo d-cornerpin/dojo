@@ -34,6 +34,7 @@ import type { TurnContext } from '../../../turn-context.js';
 import type { ToolCall } from '@dojo/shared';
 import type { ExecuteContext, PendingToolResult } from './index.js';
 import { stopCutOutcome } from './stop-race.js';
+import { techniqueChangeGate } from '../../../../techniques/change-gate.js';
 
 const logger = createLogger('v2-loop');
 
@@ -218,6 +219,8 @@ export function runRefusalGates(
   if (warning) return { state, refusal: warning };
   const loop = routineMakesRoutine(tc, turnCtx, refusedOnceSigs);
   if (loop) return { state, refusal: loop };
+  const techniqueRefusal = techniqueChangeGate(agentId, tc.name, (tc.arguments ?? {}) as Record<string, unknown>, refusedOnceSigs);
+  if (techniqueRefusal) return { state, refusal: { toolCallId: tc.id, name: tc.name, isError: true, content: techniqueRefusal } };
   const held = holdSendOnce(tc, ctx) ?? neverMindHold(agentId, tc, turnCtx, refusedOnceSigs);
   if (held) return { state, refusal: held };
 

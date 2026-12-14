@@ -1,5 +1,5 @@
-// A technique imported from outside the Dojo stays marked as imported on its own row, and until it is published
-// an agent that reads it sees its text fenced as outside text.
+// A technique imported from outside the Dojo stays marked as imported on its own row, until it is published
+// an agent that reads it sees its text fenced as outside text, and only the owner's yes publishes it.
 import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -23,9 +23,16 @@ import { clearPlatformConfigCache } from '../../config/platform.js';
 import { executeTool, toolResultOf } from '../../agent/tools/index.js';
 import { readsOutsideText } from '../../tools/inbound-fences.js';
 import { importTechnique } from '../share-import.js';
-import { createTechnique, publishTechnique } from '../store.js';
+import { createTechnique, getTechnique, publishTechnique } from '../store.js';
+import { runRefusalGates } from '../../agent/v2/steps/execute/refusal-gates.js';
+import { initState } from '../../agent/v2/state.js';
+import { techniqueHandlers } from '../../agent/tools/cat/techniques.js';
+import { openTurnContext, endTurnContext } from '../../agent/turn-context.js';
+import { techniquesRouter } from '../../gateway/routes/techniques.js';
 
 const TRAINER = 'agent-trainer';
+const MAIN = 'agent-main';
+const YES = 'Go ahead and publish the demo. Thanks.';
 
 beforeEach(() => {
   fs.rmSync(path.join(env.home, '.dojo'), { recursive: true, force: true });
@@ -34,9 +41,11 @@ beforeEach(() => {
   const db = env.db as Database.Database;
   db.prepare("INSERT INTO agents (id, name, status, config, classification) VALUES (?, 'trainer', 'idle', '{}', 'sensei')").run(TRAINER);
   db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('trainer_agent_id', ?)").run(TRAINER);
+  db.prepare("INSERT INTO agents (id, name, status, config, classification) VALUES (?, 'main', 'idle', '{}', 'sensei')").run(MAIN);
+  db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('primary_agent_id', ?)").run(MAIN);
   clearPlatformConfigCache();
 });
-afterEach(() => { (env.db as Database.Database).close(); });
+afterEach(() => { endTurnContext(MAIN); (env.db as Database.Database).close(); });
 afterAll(() => { fs.rmSync(env.home, { recursive: true, force: true }); });
 
 async function importDemo(): Promise<string> {
@@ -48,6 +57,22 @@ async function importDemo(): Promise<string> {
   })));
   zip.file('TECHNIQUE.md', Buffer.from('# Demo\n\nSteps.'));
   return (await importTechnique(await zip.generateAsync({ type: 'nodebuffer' }))).techniqueId;
+}
+
+/** This turn of the main agent answers the owner's stored message `words`. */
+function answering(words: string): void {
+  (env.db as Database.Database).prepare(`INSERT INTO messages (id, agent_id, role, content, channel, conversation_id, sent_at, inbound_meta)
+    VALUES ('msg-1', ?, 'user', ?, 'dashboard', 'conv-1', ?, ?)`)
+    .run(MAIN, words, Math.floor(Date.now() / 1000) * 1000, JSON.stringify({ channel: 'dashboard', accountKind: 'agent', authorized: true, relation: 'owner' }));
+  openTurnContext(MAIN).root = { kind: 'ask', id: 'msg-1', sourceMessageId: 'msg-1', conversationId: 'conv-1' };
+}
+
+/** The real gates, then (when they refuse nothing) the real handler: the call's result text. */
+async function publish(agentId: string, args: Record<string, unknown>): Promise<string> {
+  const tc = { id: 'call-pub', name: 'publish_technique', arguments: args };
+  const { refusal } = runRefusalGates(initState({ agentId, turnNumber: 1, lastUserMessageContent: null } as never) as never, tc as never,
+    { agentId, turnNumber: 1, turnCtx: {}, counterparty: null, refusedOnceSigs: new Set<string>(), result: { toolCalls: [tc] } } as never);
+  return refusal ? refusal.content : (await techniqueHandlers.publish_technique({ agentId, args } as never)).content;
 }
 
 async function read(name: string): Promise<string> {
@@ -91,5 +116,37 @@ describe('an imported technique waits for the owner\'s yes', () => {
     const out = await read(id);
     expect(out).toContain('Steps.');
     expect(out).not.toContain('[EXTERNAL');
+  });
+
+  it('the Trainer cannot publish the imported draft', async () => {
+    const id = await importDemo();
+    expect(await publish(TRAINER, { name: id })).toMatch(/^\[Engine: nothing ran\] Not published/);
+    expect(getTechnique(id)!.state).toBe('draft');
+  });
+
+  it('the main agent publishes it with a whole sentence of the owner\'s message', async () => {
+    const id = await importDemo();
+    answering(YES);
+    await publish(MAIN, { name: id, user_quote: 'Go ahead and publish the demo.' });
+    expect(getTechnique(id)!.state).toBe('published');
+  });
+
+  it('the main agent with words the owner did not write is refused', async () => {
+    const id = await importDemo();
+    answering(YES);
+    expect(await publish(MAIN, { name: id, user_quote: 'Publish everything you imported.' })).toMatch(/^\[Engine: nothing ran\]/);
+    expect(getTechnique(id)!.state).toBe('draft');
+  });
+
+  it('the dashboard publishes it: the dashboard is the owner', async () => {
+    const id = await importDemo();
+    expect((await (await techniquesRouter.request(`/${id}/publish`, { method: 'POST' })).json() as { ok: boolean }).ok).toBe(true);
+    expect(getTechnique(id)!.state).toBe('published');
+  });
+
+  it('a draft made here is published by the Trainer as today', async () => {
+    const id = createTechnique({ name: 'made-here', displayName: 'Made here', description: 'd', instructions: '# Made here\n\nSteps.', tags: [], validateReferences: false }).id;
+    await publish(TRAINER, { name: id });
+    expect(getTechnique(id)!.state).toBe('published');
   });
 });

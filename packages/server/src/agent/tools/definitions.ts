@@ -2198,6 +2198,7 @@ export const toolDefinitions: ToolDefinition[] = [
       type: 'object',
       properties: {
         name: { type: 'string', description: 'Technique ID to publish' },
+        user_quote: { type: 'string', description: 'Only for an imported technique: the owner\'s exact sentence saying yes to publishing it, from the message you are answering. Checked against that message.' },
       },
       required: ['name'],
     },
