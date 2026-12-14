@@ -27,6 +27,11 @@ export function updateNow(): boolean {
   return true;
 }
 
+/** One update on its way at a time: `beginUpdate` takes the flag when the owner presses Update; `endUpdate` gives it back when that update ends, however it ends. */
+let onTheWay = false;
+export const beginUpdate = (): boolean => !onTheWay && (onTheWay = true);
+export const endUpdate = (): void => { onTheWay = false; };
+
 /** Resolves at once when nothing is busy; otherwise waits until `busyWith()` is empty or `updateNow()` is called. */
 export async function waitForQuietMoment(target: string, onWaiting: (busy: string[]) => void): Promise<void> {
   const busy = busyWith();

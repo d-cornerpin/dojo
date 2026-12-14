@@ -16,7 +16,7 @@ import { markBootingNew, readMarker } from '../../update-state.js';
 import { rollbackTargetPaths } from '../../update/rollback-target.js';
 import { installPlatformTree, newInstallWorkDir, runNpmInstall, acquireSwapLock } from '../../update/install-tree.js';
 import { tellOwner } from '../../healer/owner-notices.js';
-import { updateWaiting, updateNow, waitForQuietMoment, waitingWords, waitFailed, setWaitFailed } from '../../update/quiet-moment.js';
+import { updateWaiting, updateNow, waitForQuietMoment, waitingWords, waitFailed, setWaitFailed, beginUpdate, endUpdate } from '../../update/quiet-moment.js';
 import { episodeSummary } from '../../update-episode.js';
 import { refreshMenuBarApp } from '../../update/menu-bar-app.js';
 // The updater's long subprocesses are bounded by silence, not a flat total. The bound takes an
@@ -743,10 +743,13 @@ export async function applyUpdate(channel?: UpdateChannel): Promise<ApplyUpdateR
     return { ok: false, message: 'Updates are only supported for production installs (~/.dojo/platform). For development, use git pull.', status: 400 };
   }
 
-  // A press while one update is waiting for a quiet moment starts nothing: the waiting one carries on.
-  const w = updateWaiting();
-  if (w) {
-    return { ok: true, message: waitingWords(w.target, w.waitingFor), waiting: w.waitingFor, newVersion: w.target, previousVersion: currentVersion };
+  // A press that finds an update already coming answers about that one: it resolves before any await,
+  // so two presses a moment apart cannot both pass.
+  if (!beginUpdate()) {
+    const w = updateWaiting();
+    return w
+      ? { ok: true, message: waitingWords(w.target, w.waitingFor), waiting: w.waitingFor, newVersion: w.target, previousVersion: currentVersion }
+      : { ok: true, message: 'An update is already downloading; it installs on its own.', previousVersion: currentVersion };
   }
 
   try {
@@ -754,14 +757,17 @@ export async function applyUpdate(channel?: UpdateChannel): Promise<ApplyUpdateR
     try {
       release = await resolveLatestRelease(ch);
     } catch (err) {
+      endUpdate();
       return { ok: false, message: `Failed to check GitHub releases: ${childFailureText(err)}`, status: 500 };
     }
     if (!release) {
+      endUpdate();
       return { ok: false, message: `No release found on the ${ch} channel`, status: 500 };
     }
     const zipAsset = release.assets.find(a => a.name === 'dojo-platform.zip');
 
     if (!zipAsset) {
+      endUpdate();
       return { ok: false, message: 'No dojo-platform.zip found in the target release', status: 500 };
     }
 
@@ -774,6 +780,7 @@ export async function applyUpdate(channel?: UpdateChannel): Promise<ApplyUpdateR
         why: 'the ordering question has no answer here, and a forward install is the repair',
       });
     } else if (compareVersions(latestVersion, currentVersion) <= 0) {
+      endUpdate();
       return { ok: true, message: 'Already up to date', newVersion: currentVersion };
     }
 
@@ -782,12 +789,14 @@ export async function applyUpdate(channel?: UpdateChannel): Promise<ApplyUpdateR
     // agent is mid-turn: the answer says so, and the install continues on its own once they go quiet.
     let resolveStarted!: (busy: string[]) => void;
     const started = new Promise<string[]>((resolve) => { resolveStarted = resolve; });
+    // The flag is held exactly for the download and install: it goes back when they end, so the short
+    // tail that waits out the restart never keeps a later press out, and every failure path gives it back too.
     const run = downloadAndInstall({
       zipUrl: zipAsset.browser_download_url,
       manifestUrl: release.assets.find(a => a.name === ARTIFACT_MANIFEST_ASSET)?.browser_download_url,
       targetVersion: latestVersion, currentVersion, artifactBytes: zipAsset.size ?? 0,
       beforeInstall: () => waitForQuietMoment(latestVersion, resolveStarted),
-    }).then(async (installed): Promise<ApplyUpdateResult> => {
+    }).finally(endUpdate).then(async (installed): Promise<ApplyUpdateResult> => {
       if (!installed.ok) return { ok: false, message: installed.message, status: installed.status };
       await finishAndRestart('update', currentVersion, latestVersion);
       return {
@@ -811,6 +820,7 @@ export async function applyUpdate(channel?: UpdateChannel): Promise<ApplyUpdateR
     }
     return winner;
   } catch (err) {
+    endUpdate();
     const msg = childFailureText(err);
     logger.error('Update failed', { error: msg });
     // A mid-update failure for space says so in plain words: curl, unzip, cp and rsync each report a full
