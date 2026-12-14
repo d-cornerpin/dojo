@@ -205,7 +205,6 @@ function buildGapFixture(): { aLo: number; aHi: number; needles: number; floor: 
     seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT, agent_id TEXT NOT NULL, role TEXT,
     content TEXT NOT NULL, created_at INTEGER NOT NULL)`);
   db.exec('CREATE INDEX ix_msg_agent_seq ON messages(agent_id, seq)');
-  db.exec('CREATE INDEX idx_messages_agent_id ON messages(agent_id)');
   db.exec('CREATE INDEX idx_messages_agent_created ON messages(agent_id, created_at)');
   db.exec('CREATE INDEX idx_messages_created_at ON messages(created_at)');
   const ins = db.prepare('INSERT INTO messages (seq, id, agent_id, role, content, created_at) VALUES (?,?,?,?,?,?)');

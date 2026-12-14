@@ -174,12 +174,12 @@ describe('the fixture is the size the question is about', () => {
     measurements.push(`fixture: ${total} audit_log rows across ${AGENTS} agents; hot agent holds ${hot}`);
   });
 
-  it('all three audit indexes 171 left in place are present', () => {
+  it('the two audit indexes 171 left in place are present', () => {
     const names = (db().prepare(
       "SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='audit_log' ORDER BY name",
     ).all() as Array<{ name: string }>).map(r => r.name);
     expect(names).toEqual(expect.arrayContaining([
-      'idx_audit_log_agent_id', 'idx_audit_log_created_at', AUDIT_INDEX,
+      'idx_audit_log_created_at', AUDIT_INDEX,
     ]));
   });
 });

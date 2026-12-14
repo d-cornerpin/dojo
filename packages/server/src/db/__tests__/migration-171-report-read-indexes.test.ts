@@ -279,10 +279,10 @@ describe('BODY D — each index is CHOSEN by the reader it was written for', () 
     rewindTo170();
 
     const before = plan(READ_AUDIT, 'herald', '2026-08-01 00:00:00', 500);
-    // The defect, in the planner's own words: only the agent half is seeked, and the whole
-    // ORDER BY becomes a temp B-tree over every row that agent ever wrote.
-    expect(before).toMatch(/idx_audit_log_agent_id/);
-    expect(before).toMatch(/USE TEMP B-TREE FOR ORDER BY/);
+    // The defect, in the planner's own words: only the created_at leg is seeked, so the agent
+    // half is a filter and the ORDER BY is still sorted by hand over every row it reads.
+    expect(before).toMatch(/idx_audit_log_created_at/);
+    expect(before).toMatch(/USE TEMP B-TREE FOR LAST TERM OF ORDER BY/);
 
     await runMigrations();
 
@@ -318,7 +318,7 @@ describe('NEGATIVE CONTROL — 171 widens the index set, it does not displace it
       expect.arrayContaining(['idx_dojo_reports_status', 'idx_dojo_reports_signature', REPORTS_INDEX]),
     );
     expect(indexesOn('audit_log')).toEqual(
-      expect.arrayContaining(['idx_audit_log_agent_id', 'idx_audit_log_created_at', AUDIT_INDEX]),
+      expect.arrayContaining(['idx_audit_log_created_at', AUDIT_INDEX]),
     );
   });
 

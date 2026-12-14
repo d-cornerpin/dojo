@@ -110,11 +110,10 @@ export function runMigrations(): void {
       FOREIGN KEY (agent_id) REFERENCES agents(id) ON DELETE CASCADE
     );
 
-    -- Indexes
-    CREATE INDEX IF NOT EXISTS idx_messages_agent_id ON messages(agent_id);
+    -- Indexes. Neither table gets an (agent_id)-only index: it repeats the leading column of
+    -- the composite its agent-scoped reads use (ix_msg_agent_seq, and 171's audit pair).
     CREATE INDEX IF NOT EXISTS idx_messages_created_at ON messages(created_at);
     CREATE INDEX IF NOT EXISTS idx_messages_agent_created ON messages(agent_id, created_at);
-    CREATE INDEX IF NOT EXISTS idx_audit_log_agent_id ON audit_log(agent_id);
     CREATE INDEX IF NOT EXISTS idx_audit_log_created_at ON audit_log(created_at);
     CREATE INDEX IF NOT EXISTS idx_models_provider_id ON models(provider_id);
   `);
