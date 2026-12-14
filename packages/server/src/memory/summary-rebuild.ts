@@ -21,6 +21,7 @@ import { modelCharsPerToken } from '../services/token-density.js';
 import {
   getSummaryChildren,
   getDescendantMessages,
+  getSummary,
   updateSummaryContent,
 } from './dag.js';
 import { generateSummary, condensedSummaryInput } from './summarize.js';
@@ -198,9 +199,10 @@ async function rebuildOneSummary(flag: FlaggedSummary, modelId: string): Promise
 
   if (flag.kind === 'leaf') {
     const msgs = getDescendantMessages(flag.id);
-    if (msgs.length === 0) {
-      // Source rows gone: this summary is the sole copy of the span, never overwrite it.
-      logger.warn('Summary rebuild skipped: source messages gone, summary is the sole copy', {
+    const stored = getSummary(flag.id);
+    if (stored && msgs.length < stored.descendantCount) {
+      // Some or all source rows are gone: this summary is the sole record of the missing ones, never overwrite it.
+      logger.warn('Summary rebuild skipped: some or all source messages are gone, summary is their sole record', {
         summaryId: flag.id, reason: flag.reason,
       }, flag.agentId);
       return 'skipped';

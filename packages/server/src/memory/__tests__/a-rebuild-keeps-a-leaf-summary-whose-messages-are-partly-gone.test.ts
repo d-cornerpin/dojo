@@ -1,0 +1,78 @@
+// A leaf summary is the only record of the messages it was made from once some of them are deleted (a session
+// reset or a prune). The nightly rebuild must not overwrite it with a summary of the few survivors: it skips a
+// leaf whose surviving messages are fewer than its stored descendant count. Driven through runSummaryRebuildBatch.
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import Database from 'better-sqlite3';
+
+const mockDb = { current: null as Database.Database | null };
+vi.mock('../../db/connection.js', () => ({
+  getDb: () => { if (!mockDb.current) throw new Error('test DB not initialized'); return mockDb.current; },
+  getDbPath: () => ':memory:',
+}));
+vi.mock('../embeddings.js', () => ({
+  generateEmbedding: async () => new Float32Array([1, 0, 0, 0]), queueEmbedding: () => {}, storeEmbedding: async () => {}, refreshEmbedding: () => {},
+}));
+vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
+vi.mock('../../tools/tool-docs.js', () => ({ measureAgentToolPayloadTokens: async () => 1000 }));
+vi.mock('../../vault/archive.js', () => ({
+  archiveMessagesBeforeCompaction: vi.fn(() => 'archive-1'), isDreamerIgnored: vi.fn(() => false), getArchiveHighWaterMark: vi.fn(() => null),
+}));
+vi.mock('../../agent/local-model-fit.js', async (orig) => ({ ...(await orig<object>()), freeWriterWindowTokens: async () => Number.MAX_SAFE_INTEGER }));
+const writers = vi.hoisted(() => ({ calls: [] as Array<{ modelId: string; content: string }> }));
+vi.mock('../../agent/model.js', () => ({
+  callModel: async (p: { modelId: string; messages: Array<{ content: string }> }) => {
+    writers.calls.push({ modelId: p.modelId, content: String(p.messages[0]?.content ?? '') });
+    return { content: 'The owner asked which bay; the agent answered bay three.', toolCalls: [], usage: {} };
+  },
+  getContextWindow: () => 32_000, getModelOutputCap: () => 4096, getProviderCeilingTokens: () => null,
+  effectiveContextWindow: (d: number) => d, resolveNumCtx: () => ({ effective: null }),
+}));
+
+import { runMigrations } from '../../db/migrations.js';
+import { insertMessage } from '../message-store.js';
+import { createLeafSummary, getSummary } from '../dag.js';
+import { runSummaryRebuildBatch } from '../summary-rebuild.js';
+import { __resetSummaryWriterHealthForTests } from '../writer.js';
+
+const db = (): Database.Database => mockDb.current!;
+const CONTAMINATED = '[SOURCE: PM AGENT POKE] the crate goes to bay three';
+let summaryId = '';
+const messageIds: string[] = [];
+
+beforeEach(() => {
+  mockDb.current = new Database(':memory:');
+  runMigrations(mockDb.current);
+  __resetSummaryWriterHealthForTests();
+  writers.calls.length = 0;
+  messageIds.length = 0;
+  db().prepare("INSERT INTO providers (id, name, type, base_url, auth_type, is_validated) VALUES ('own-one', 'Own One', 'openai-compatible', 'https://example.invalid/v1', 'api_key', 1)").run();
+  db().prepare(`INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, input_cost_per_m, is_enabled) VALUES ('own-one', 'own-one', 'own-one', 'own-one', '["chat"]', 32000, 1, 1)`).run();
+  db().prepare("INSERT INTO agents (id, name, model_id, status, config) VALUES ('agent-one', 'agent-one', 'own-one', 'idle', '{}')").run();
+  for (let t = 1; t <= 3; t++) {
+    messageIds.push(insertMessage({ agentId: 'agent-one', role: 'user', lane: 'owner', senderId: 'owner', content: `[agent-one u${t}] Which bay is the crate for? It matters for the shipment today.`, turnNumber: t }).id);
+    messageIds.push(insertMessage({ agentId: 'agent-one', role: 'assistant', lane: 'owner', turnNumber: t, content: `[agent-one a${t}] Bay three, after the inspection is done this afternoon.` }).id);
+  }
+  // A stored leaf carrying a platform envelope: the nightly rebuild flags it as contaminated.
+  summaryId = createLeafSummary('agent-one', CONTAMINATED, 40, messageIds, new Date().toISOString(), new Date().toISOString()).id;
+});
+afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
+
+describe('the nightly rebuild keeps a leaf summary whose messages are partly gone', () => {
+  it('two of six source messages deleted: the leaf is skipped, its text untouched, the model never called', async () => {
+    for (const id of messageIds.slice(0, 2)) {
+      db().prepare('DELETE FROM summary_messages WHERE message_id = ?').run(id);
+      db().prepare('DELETE FROM messages WHERE id = ?').run(id);
+    }
+    const stats = await runSummaryRebuildBatch();
+    expect(getSummary(summaryId)!.content).toBe(CONTAMINATED);
+    expect(writers.calls).toHaveLength(0);
+    expect(stats.skipped).toBe(1);
+  });
+
+  it('all six source messages present: the leaf is rebuilt and the model is called once', async () => {
+    const stats = await runSummaryRebuildBatch();
+    expect(getSummary(summaryId)!.content).not.toBe(CONTAMINATED);
+    expect(writers.calls).toHaveLength(1);
+    expect(stats.rebuilt).toBe(1);
+  });
+});
