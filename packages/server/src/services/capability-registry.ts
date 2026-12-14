@@ -7,6 +7,8 @@ import { listGoogleAccounts } from '../google/accounts.js';
 import { isAnyMicrosoftAccountConnected } from '../microsoft/auth.js';
 import { listMicrosoftAccounts } from '../microsoft/accounts.js';
 import { isImessageConfigured } from './presence.js';
+import { isIMBridgeRunning } from './imessage-bridge.js';
+import { messagesReadNow, imsgMayControl } from './imessage-health.js';
 import { getTwilioConfig } from '../twilio/auth.js';
 import { getPlaudStatus } from '../plaud/auth.js';
 import { githubStatus } from '../github/status.js';
@@ -30,7 +32,8 @@ export interface MailboxCapability {
 export interface ChannelCapabilities {
   /** Connected mailboxes only (disconnected slots are reported via listIntegrationStatuses). */
   mailboxes: MailboxCapability[];
-  imessage: { configured: boolean };
+  /** `live` is true only when configured AND the bridge runs AND the phone is readable and controllable. */
+  imessage: { configured: boolean; live: boolean };
   /** Teams needs a connected Entra-ID (work/school) Microsoft account. */
   teams: { available: boolean };
   twilio: {
@@ -38,6 +41,8 @@ export interface ChannelCapabilities {
     enabled: boolean;
     smsEnabled: boolean;
     voiceEnabled: boolean;
+    /** Voice can be placed right now: configured and the outside address up. */
+    voiceLive: boolean;
     numbers: Array<{ number: string; label: string | null; isDefault: boolean }>;
   };
 }
@@ -65,7 +70,11 @@ export function getChannelCapabilities(): ChannelCapabilities {
   }
 
   let imessageConfigured = false;
-  try { imessageConfigured = isImessageConfigured(); } catch { /* bridge module unavailable */ }
+  let imessageLive = false;
+  try {
+    imessageConfigured = isImessageConfigured();
+    imessageLive = imessageConfigured && isIMBridgeRunning() && messagesReadNow() !== false && imsgMayControl();
+  } catch { /* bridge module unavailable */ }
 
   let teamsAvailable = false;
   try {
@@ -73,7 +82,7 @@ export function getChannelCapabilities(): ChannelCapabilities {
   } catch { /* account type unknown */ }
 
   let twilio: ChannelCapabilities['twilio'] = {
-    configured: false, enabled: false, smsEnabled: false, voiceEnabled: false, numbers: [],
+    configured: false, enabled: false, smsEnabled: false, voiceEnabled: false, voiceLive: false, numbers: [],
   };
   try {
     const cfg = getTwilioConfig();
@@ -82,11 +91,13 @@ export function getChannelCapabilities(): ChannelCapabilities {
       enabled: cfg.enabled,
       smsEnabled: cfg.smsEnabled,
       voiceEnabled: cfg.voiceEnabled,
+      // A call needs the outside address up; outsideBase is the one answer to that question.
+      voiceLive: cfg.configured && cfg.enabled && cfg.voiceEnabled && cfg.numbers.length > 0 && outsideBase() !== null,
       numbers: cfg.numbers.map((n) => ({ number: n.number, label: n.label ?? null, isDefault: n.isDefault ?? false })),
     };
   } catch { /* twilio not configured */ }
 
-  return { mailboxes, imessage: { configured: imessageConfigured }, teams: { available: teamsAvailable }, twilio };
+  return { mailboxes, imessage: { configured: imessageConfigured, live: imessageLive }, teams: { available: teamsAvailable }, twilio };
 }
 
 // What a closed channel door may say next: the SMS fact lives here so the doors that offer it cannot drift,
