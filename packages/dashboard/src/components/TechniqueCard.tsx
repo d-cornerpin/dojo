@@ -19,6 +19,7 @@ interface TechniqueData {
   publishedAt: string | null;
   createdAt: string;
   version: number;
+  importedFrom: string | null;
 }
 
 // State -> pill primitive. The prototype only shows Published/Draft, but the
@@ -180,6 +181,7 @@ export const TechniqueCard = ({
           )}
         </button>
         <span className={`pill ${badge.cls}`}>{badge.label}</span>
+        {technique.importedFrom && <span className="pill pill--norm">Imported</span>}
       </div>
 
       <div className="tech__desc">{technique.description ?? 'No description'}</div>

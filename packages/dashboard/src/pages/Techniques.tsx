@@ -20,6 +20,7 @@ interface Technique {
   version: number;
   // Already returned by the server (store.ts:rowToTechnique); used for the newest-first grid sort.
   createdAt: string;
+  importedFrom: string | null;
 }
 
 const STATE_FILTERS = ['All', 'Published', 'Drafts', 'Disabled'] as const;

@@ -18,7 +18,7 @@ import { Techniques } from '../pages/Techniques';
 
 const tech = (id: string, tags: string[]) => ({
   id, name: `Tech ${id}`, description: 'd', state: 'published', tags, authorAgentName: 'A',
-  enabled: true, usageCount: 0, lastUsedAt: null, version: 1, createdAt: '2026-01-01T00:00:00Z',
+  enabled: true, usageCount: 0, lastUsedAt: null, version: 1, createdAt: '2026-01-01T00:00:00Z', importedFrom: null as string | null,
   publishedAt: new Date(Date.now() - 20 * 86_400_000).toISOString(),
 });
 const ALL = [tech('t1', ['x']), tech('t2', ['y'])];
@@ -83,6 +83,13 @@ describe('Techniques page tells the truth', () => {
     serve();
     view();
     expect((await screen.findAllByText(/unused since published 20d ago/)).length).toBeGreaterThan(0);
+  });
+
+  it('only an imported technique shows the Imported mark', async () => {
+    request.mockResolvedValue({ ok: true, data: [{ ...tech('t1', ['x']), importedFrom: 'shared-thing' }, tech('t2', ['y'])] });
+    view();
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Enabled' })).toHaveLength(2));
+    expect(screen.getAllByText('Imported')).toHaveLength(1);
   });
 
   it('no filters and nothing yet still says "No techniques yet"', async () => {
