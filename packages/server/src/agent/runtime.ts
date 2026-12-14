@@ -15,7 +15,7 @@ import { cancelAgentGenerationJobs } from '../services/generation-jobs.js';
 import { notifyUserStop } from './stop-waiters.js';
 import { insertMessageIfAbsent, sweepByRowid } from '../memory/message-store.js';
 import { tagMessageLane } from '../memory/message-lane-tag.js';
-import { rectifyAttachment } from './input-rectification.js';
+import { rectifyAttachment, type AttachmentInput } from './input-rectification.js';
 import { runV2Turn } from './v2/loop.js';
 import { writeAgentStatus } from './agent-status.js';
 import { STOPPED_RUN_UNWIND_MINUTES } from './stuck-thresholds.js';
@@ -779,7 +779,7 @@ export function injectAttachmentBlocks(
     if (!dbMsg) continue;
     usedDbIds.add(dbMsg.id);
 
-    let attachments: Array<{ fileId: string; filename: string; mimeType: string; size: number; path: string; category: string }>;
+    let attachments: AttachmentInput[];
     try {
       attachments = JSON.parse(dbMsg.attachments);
     } catch { continue; }

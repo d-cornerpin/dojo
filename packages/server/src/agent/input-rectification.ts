@@ -3,15 +3,10 @@
 
 import type { PreparedImage } from './image-prep.js';
 import { prepareImageForModel, formatBytes } from './image-prep.js';
+import type { UploadedFile } from '../gateway/upload-store.js';
 
-export interface AttachmentInput {
-  fileId: string;
-  filename: string;
-  mimeType: string;
-  size: number;
-  path: string;
-  category: string;
-}
+/** The shape of an uploaded file, answered in one place: the upload store owns it. */
+export type AttachmentInput = UploadedFile;
 
 /** kept=false: drop the attachment from the model's input and surface the agentNote so
  *  the agent can tell the user; kept=true: the rectified bytes replace the original. */
