@@ -325,13 +325,18 @@ export function expireExhaustedEngineEvents(agentId: string): number {
       `AND (delivery_attempts >= ${ENGINE_EVENT_MAX_ATTEMPTS}
             OR created_at <= (unixepoch('now', '-${ENGINE_EVENT_EXPIRY_HOURS} hours') * 1000))`;
     const rows = db.prepare(
-      `SELECT seq AS rowid, content FROM messages
+      `SELECT seq AS rowid, content, origin_intent FROM messages
         WHERE agent_id = @agentId AND ${DELIVERABLE_ENGINE_EVENT_WHERE} ${exhaustedTail}`,
-    ).all({ agentId }) as Array<{ rowid: number; content: string }>;
+    ).all({ agentId }) as Array<{ rowid: number; content: string; origin_intent: string | null }>;
     for (const r of rows) {
       const changed = sweepByRowid({ rowid: r.rowid, agentId });
       if (changed === 0) continue; // another process expired it first; its notice already posted
       expired++;
+      // A look serves no work and its page holds the owner's facts: no notice, its changes come back on the next look.
+      if (r.origin_intent === 'look') {
+        logger.info('look expired unserved; its changes come back on the next look', { agentId, rowid: r.rowid }, agentId);
+        continue;
+      }
       const gist = ownWords(r.content).slice(0, 100);
       logger.error('engine event expired undelivered (lifecycle exhausted); owner notified', { agentId, rowid: r.rowid, gist }, agentId);
       postAgentNotice({
