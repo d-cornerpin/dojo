@@ -66,7 +66,8 @@ export function createWorkTable(db: DatabaseType.Database): void {
       effort_calls INTEGER NOT NULL DEFAULT 0, effort_reviewed_calls INTEGER NOT NULL DEFAULT 0,
       -- v3.5 (migration 200): the task's measure and the engine's reading of it.
       measure_json TEXT, measure_initial INTEGER, measure_remaining INTEGER, measure_at INTEGER,
-      hold_kind TEXT, hold_reason TEXT, hold_at INTEGER
+      hold_kind TEXT, hold_reason TEXT, hold_at INTEGER,
+      watch_json TEXT, watch_seen TEXT
     );
     -- v3.5 (migration 200): the items a task's calls touched. A reference into work(id), so every
     -- deleter clears it (work-refs.ts) and a fixture without it would make those paths throw.

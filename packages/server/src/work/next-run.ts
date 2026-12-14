@@ -70,3 +70,11 @@ export function advanceScheduleOnClaim(db: Database.Database, input: {
          input.occurrenceMs, input.nowMs).changes;
 }
 
+
+/** Arm a dormant watch row to fire now; true only for the caller that armed it. */
+export function armDormant(workId: string, at: number, seen: string): boolean {
+  return getDb().prepare(`
+    UPDATE work SET next_run_at = ?, watch_seen = ?, updated_at = ?
+     WHERE id = ? AND next_run_at IS NULL AND schedule_status = 'waiting' AND is_paused = 0
+  `).run(at, seen, Date.now(), workId).changes === 1;
+}

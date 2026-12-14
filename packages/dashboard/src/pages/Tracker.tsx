@@ -306,6 +306,7 @@ export const TaskDetailPanel = ({
               <div>Step {task.stepNumber}{task.totalSteps ? ` of ${task.totalSteps}` : ''}</div>
             )}
             <div>{task.madeBy}</div>
+            {task.watch && <div>{task.watch}</div>}
             <div>Created: {formatDate(task.createdAt)}</div>
             <div>Updated: {formatDate(task.updatedAt)}</div>
             {task.completedAt && <div>Completed: {formatDate(task.completedAt)}</div>}

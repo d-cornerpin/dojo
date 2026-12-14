@@ -231,6 +231,7 @@ export type TrackerAttr =
   | 'repeat_end_value' | 'repeat_days_of_week' | 'schedule_status' | 'is_paused'
   | 'paused_until' | 'last_run_at'
   | 'anchor_local' | 'attempts' | 'hold_kind' | 'hold_reason' | 'hold_at'
+  | 'watch_json' | 'watch_seen'
   // `tz` is the per-reminder zone (see `scheduleRowColumns`); null means the box timezone.
   | 'tz';
 // The stamp columns are gone: stamps are `work_events` rows of kind `activity` (see `stampTicket`).

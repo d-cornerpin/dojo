@@ -33,6 +33,7 @@ import { workingExpr } from '../work/terminal-states.js';
 import { latestHandIn } from '../work/done/record.js';
 import { proofLines } from '../work/done/proof.js';
 import { ownerWords, ROW_COLS } from './owner-words.js';
+import { parseWatch, describeWatch } from '../scheduler/watch.js';
 
 const logger = createLogger('tracker-schema');
 
@@ -81,6 +82,7 @@ interface TaskRow {
   hold_reason: string | null;
   last_run_at: string | null;
   schedule_status: string;
+  watch_json: string | null;
   assigned_to_group: string | null;
   kind: string | null;
   created_at: string;
@@ -141,6 +143,15 @@ function askedByOwner(messageId: string | null): boolean {
   } catch { return false; }
 }
 
+/** The plain words of a task's watch, or null when it has none or it cannot be read. */
+function watchWords(raw: string | null): string | null {
+  if (!raw) return null;
+  try {
+    const parsed = parseWatch(JSON.parse(raw));
+    return parsed.ok ? describeWatch(parsed.watch) : null;
+  } catch { return null; }
+}
+
 function mapTaskRow(row: TaskRow): Task {
   let dependsOn: string[] = [];
   try {
@@ -183,6 +194,7 @@ function mapTaskRow(row: TaskRow): Task {
     isPaused: Boolean(row.is_paused),
     pausedUntil: row.paused_until ?? null,
     scheduleStatus: row.schedule_status ?? 'unscheduled',
+    watch: watchWords(row.watch_json),
     assignedToGroup: row.assigned_to_group ?? null,
     kind: row.kind ?? null,
     createdAt: row.created_at,

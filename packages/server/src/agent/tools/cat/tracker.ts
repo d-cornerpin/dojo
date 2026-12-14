@@ -203,6 +203,7 @@ const tableOfHandlers: ToolHandlerMap = {
         assigned_to_group: args.assigned_to_group as string | undefined,
         allow_duplicate: args.allow_duplicate as boolean | undefined,
         goal: args.goal as string | undefined,
+        watch: args.watch,
       }, { measure: measured.reading });
     } catch (err) {
       content = friendlyDbError(err, 'work_open(kind="task")');
@@ -239,6 +240,7 @@ const tableOfHandlers: ToolHandlerMap = {
         repeat_days_of_week: repeatDaysOfWeek,
         anchor_time: args.anchor_time,
         local_timezone: args.local_timezone,
+        watch: args.watch,
       });
     } catch (err) {
       content = friendlyDbError(err, 'work_open(kind="reminder")');

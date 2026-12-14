@@ -14,6 +14,7 @@ import { engineHandIn } from '../work/done/hand-in.js';
 import { latestHandIn } from '../work/done/record.js';
 import { clearHold, heldExpr } from '../work/done/hold.js';
 import { setNextRun, clearLiveSchedule } from '../work/next-run.js';
+import { checkWatch, parseWatch, DORMANT } from './watch.js';
 import { noteUnsettled } from '../work/store.js';
 import { RUN_STATUS_INCOMPLETE } from '../work/measure-close-gate.js';
 import {
@@ -44,6 +45,13 @@ import { PROCESS_STARTED_AT } from '../work/inherited-backlog.js';
 import { activeRuns } from '../agent/shared-state.js';
 
 const logger = createLogger('scheduler');
+
+// Watch checks run one after another on a chain the tick feeds and never awaits; a row is on it at most once.
+const watchInFlight = new Set<string>();
+let watchChain: Promise<void> = Promise.resolve();
+
+/** Resolves when every queued watch check has finished (for tests). */
+export function watchChainSettled(): Promise<void> { return watchChain; }
 
 /** Approximate ms per interval (months and years approximate by design): how long one missed run stays recent.
  *  A specific-days schedule uses its longest gap between allowed days (a Mondays-only task: a week). */
@@ -151,8 +159,16 @@ export async function checkScheduledTasks(): Promise<void> {
 
   for (const taskRow of dueTasks) {
     const taskId = taskRow.id as string;
+    // A watch row is checked off the tick, never while its holder is in a turn; a missed check is just a check.
+    if (taskRow.watch_json) {
+      if (watchInFlight.has(taskId) || activeRuns.has(taskRow.assigned_to as string)) continue;
+      watchInFlight.add(taskId);
+      watchChain = watchChain.then(() => runWatch(taskId))
+        .catch((err) => logger.warn('Scheduler: a watch check failed; retried next tick', { taskId, error: String(err) }))
+        .finally(() => { watchInFlight.delete(taskId); });
+      continue;
+    }
     const runCount = (taskRow.run_count as number) ?? 0;
-    const runNumber = runCount + 1;
 
     // A repeating task that already ran and is late missed runs (a never-run task is a first fire, not a miss).
     // With none younger than one interval they are all skipped; else the claim below runs the recent one.
@@ -185,105 +201,132 @@ export async function checkScheduledTasks(): Promise<void> {
       } catch { /* ignore parse errors */ }
     }
 
-    // Exactly one process may fire an occurrence: the claim INSERTs the occurrence row and `ux_work_occurrence`
-    // refuses a second, so overlapping ticks and duplicate dev processes lose and skip. The schedule's
-    // preconditions are checked in the same transaction against the RAW epoch-ms column (`occurrenceOf`), never
-    // the display text. The NEXT occurrence is written here, at fire time, so a hung turn cannot stall the cadence.
-    const claimedOccurrenceMs = occurrenceOf(taskRow);
-    const claimedOccurrence = taskRow.next_run_at as string;
-    const nextAtFire = calculateNextRun(scheduledTaskFromRow(taskRow, {
-      run_count: runNumber, // count the run being fired now, so end conditions land exactly
-      is_paused: 0,
-      last_run_at: now, // the slot firing now is spent; walk to the one after it
-      next_run_at: null,
-      schedule_status: 'waiting',
-    }));
-    // The occurrence id is the claim token; the claim also writes the schedule advance in the same transaction.
-    // The state assignment below stays outside it and runs only AFTER the claim is won.
-
-    const occurrenceId = claimOccurrence({
-      workId: taskId, sequence: runNumber, occurrenceMs: claimedOccurrenceMs,
-      nowMs, nextRunMs: tsToMs(nextAtFire), scheduledForMs: missed?.recentMs,
-      agentId: (taskRow.assigned_to as string | null) ?? 'scheduler',
-    });
-    if (!occurrenceId) {
-      logger.info('Scheduler: occurrence already claimed elsewhere, skipping', { taskId, occurrence: claimedOccurrence, sequence: runNumber });
-      continue;
-    }
-    if (missed) tellMissedRuns(taskRow, nowMs, missed, `The Dojo ran the one due ${renderInstant(missed.recentMs)} now to catch up and skipped any older ones.`);
-    noteUnsettled(setTrackerStatus(taskId, 'in_progress', {
-      by: 'scheduler', actorId: 'scheduler',
-      reason: `scheduled occurrence ${claimedOccurrence} fired`,
-    }), 'scheduler: occurrence fired', { taskId });
-
-    // The occurrence id IS the run id (the lineage key `retireEngineEventsForRun` sweeps by).
-    const runId = occurrenceId;
-
-    const heldBy = (taskRow.assigned_to as string | null) ?? getPrimaryAgentId();
-    const assignedAgent = workerOfRecord(heldBy);
-    if (assignedAgent !== heldBy) {
-      logger.warn('Scheduler: assigned agent has ended; the task moves to its living holder', { taskId, heldBy, assignedAgent });
-      rehome(taskId, heldBy, assignedAgent, `scheduler fire #${runNumber}`);
-    }
-
-    try {
-      const { writeTaskLog } = await import('../tracker/task-log.js');
-      writeTaskLog({
-        taskId,
-        fromEntity: 'scheduler',
-        entryKind: 'transition',
-        fromStatus: 'on_deck',
-        toStatus: 'in_progress',
-        actionTaken: `scheduler fired run #${runNumber}`,
-        reason: `next_run_at reached; assigned to ${assignedAgent}`,
-      });
-    } catch (err) {
-      logger.warn('scheduler: writeTaskLog on fire failed (non-fatal)', { taskId, error: err instanceof Error ? err.message : String(err) });
-    }
-
-    // Record who actually runs it: the claim fired on the schedule's own assignee (or 'scheduler'), and the group
-    // pick, primary fallback and reassignment above resolve after it. `opened_at` is the claim instant.
-    assignOccurrence(runId, assignedAgent);
-
-    const taskTitle = taskRow.title as string;
-    const taskDesc = taskRow.description as string | null;
-    const taskKind = taskRow.kind as string | null;
-    const totalRuns = taskRow.repeat_end_value ? ` of ${taskRow.repeat_end_value}` : '';
-    // A run firing well after its time (the Mac was asleep or off) says so, so it is not passed off as on time.
-    const late = missed ? `, late: a catch-up of the run due ${formatTimeForAgent(missed.recentMs!)}`
-      : claimedOccurrenceMs !== null && nowMs - claimedOccurrenceMs > LATE_MS ? `, late: it was due ${formatTimeForAgent(claimedOccurrenceMs)}` : '';
-
-    // Reminders get a lighter prompt: one conversational delivery in the agent's normal voice, then a silent close.
-    // The wake asks for the reply ALONE and the bookkeeping in the NEXT response, because text emitted in the same
-    // response as a tool call is demoted to working notes (post-call-classify/terminal-text.ts) and never heard.
-    const message = taskKind === 'reminder'
-      ? `[Reminder due${late}] ${taskDesc ?? taskTitle}\n\nTask ID: ${taskId}\nRun ID: ${runId}\n\nDeliver this reminder to the owner now as a single short chat message in your normal voice. Do NOT prefix with "Reminder:" or "Here's your reminder", just say the thing naturally (e.g. the owner asked to be reminded to "go get coffee" → "Hey, time to go get coffee."). Say it as a SEPARATE response with no tool call in it: text that rides along with a tool call is treated as working notes and never reaches the owner. Then, in your NEXT response, silently call work_update(action="status") with task_id="${taskId}" and status="complete". That status call is internal bookkeeping; do NOT write any owner-facing message about marking the reminder complete ("Task closed", "All done", "Marked complete"). The reminder message itself is the entire owner-facing output.`
-      : `[Scheduled Task, Run #${runNumber}${totalRuns}${late}] ${taskTitle}${taskDesc ? '\n' + taskDesc : ''}\n\nTask ID: ${taskId}\nRun ID: ${runId}\n\nWhen this run is finished, hand it in: work_update(action="hand_in") with task_id="${taskId}" and its proof. That call is internal bookkeeping; do NOT write any owner-facing message about marking the task complete (e.g. "Task closed", "All done", "Marked complete"). The owner already received your reminder/output above; an extra "task closed" line is just noise.`;
-
-    // Inject as an engine event on the EVENTS lane, outside the assignee's `messages` chat table.
-    const msgId = uuidv4();
-    insertEngineEventIfAbsent({
-      id: msgId,
-      agentId: assignedAgent,
-      content: `[SOURCE: SCHEDULER: automated scheduled task trigger, not a message from the user] ${message}`,
-      sourceAgentId: null,
-      originIntent: 'scheduler',
-      // The trigger's referent as columns: the serve boundary retires this row when the run closes.
-      work: { taskId, runId, rootKind: 'occurrence', rootId: runId },
-    });
-
-    const runtime = getAgentRuntime();
-    runtime.handleMessage(assignedAgent, message).catch(err => {
-      logger.error('Scheduler: failed to trigger agent', {
-        taskId, runId, assignedAgent,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    });
-
-    broadcast({ type: 'task:run_started', data: { taskId, runId, agentId: assignedAgent } });
-
-    logger.info('Scheduler: task triggered', { taskId, taskTitle, runId, runNumber, assignedAgent });
+    await fireOccurrence(taskRow, nowMs, missed, null);
   }
+}
+
+const scheduleRow = (taskId: string): Record<string, unknown> | undefined =>
+  getDb().prepare(`SELECT ${scheduleRowColumns('w')} FROM work w WHERE w.id = ?`).get(taskId) as Record<string, unknown> | undefined;
+
+/** Check one watch row: fire a run with what it saw, or set its next check without a run. */
+async function runWatch(taskId: string): Promise<void> {
+  const row = scheduleRow(taskId);
+  if (!row || row.schedule_status !== 'waiting') return;
+  const r = await checkWatch(row);
+  if ('rearmAt' in r) {
+    noteUnsettled(setNextRun(taskId, { at: r.rearmAt, alongside: { watch_seen: JSON.stringify(r.seen) }, reason: 'watch: nothing to act on' }),
+      'scheduler: watch re-armed', { taskId });
+    return;
+  }
+  noteUnsettled(patchWork(taskId, { watch_seen: JSON.stringify(r.seen) }), 'scheduler: watch saw its cue', { taskId });
+  const fresh = scheduleRow(taskId);
+  if (fresh) await fireOccurrence(fresh, Date.now(), null, r.fire || null);
+}
+
+/** Fire one due occurrence: the claim (exactly once), the run's status and record, its message and the holder's wake. `saw`, when given, is what started it. */
+async function fireOccurrence(taskRow: Record<string, unknown>, nowMs: number, missed: Missed | null, saw: string | null): Promise<void> {
+  const taskId = taskRow.id as string;
+  const runNumber = ((taskRow.run_count as number) ?? 0) + 1;
+  const now = new Date(nowMs).toISOString();
+
+  // Exactly one process may fire an occurrence: the claim INSERTs the occurrence row and `ux_work_occurrence`
+  // refuses a second, so overlapping ticks and duplicate dev processes lose and skip. The schedule's
+  // preconditions are checked in the same transaction against the RAW epoch-ms column (`occurrenceOf`), never
+  // the display text. The NEXT occurrence is written here, at fire time, so a hung turn cannot stall the cadence.
+  const claimedOccurrenceMs = occurrenceOf(taskRow);
+  const claimedOccurrence = taskRow.next_run_at as string;
+  const nextAtFire = calculateNextRun(scheduledTaskFromRow(taskRow, {
+    run_count: runNumber, // count the run being fired now, so end conditions land exactly
+    is_paused: 0,
+    last_run_at: now, // the slot firing now is spent; walk to the one after it
+    next_run_at: null,
+    schedule_status: 'waiting',
+  }));
+  // The occurrence id is the claim token; the claim also writes the schedule advance in the same transaction.
+  // The state assignment below stays outside it and runs only AFTER the claim is won.
+
+  const occurrenceId = claimOccurrence({
+    workId: taskId, sequence: runNumber, occurrenceMs: claimedOccurrenceMs,
+    nowMs, nextRunMs: tsToMs(nextAtFire), scheduledForMs: missed?.recentMs,
+    agentId: (taskRow.assigned_to as string | null) ?? 'scheduler',
+  });
+  if (!occurrenceId) {
+    logger.info('Scheduler: occurrence already claimed elsewhere, skipping', { taskId, occurrence: claimedOccurrence, sequence: runNumber });
+    return;
+  }
+  if (missed) tellMissedRuns(taskRow, nowMs, missed, `The Dojo ran the one due ${renderInstant(missed.recentMs)} now to catch up and skipped any older ones.`);
+  noteUnsettled(setTrackerStatus(taskId, 'in_progress', {
+    by: 'scheduler', actorId: 'scheduler',
+    reason: `scheduled occurrence ${claimedOccurrence} fired`,
+  }), 'scheduler: occurrence fired', { taskId });
+
+  // The occurrence id IS the run id (the lineage key `retireEngineEventsForRun` sweeps by).
+  const runId = occurrenceId;
+
+  const heldBy = (taskRow.assigned_to as string | null) ?? getPrimaryAgentId();
+  const assignedAgent = workerOfRecord(heldBy);
+  if (assignedAgent !== heldBy) {
+    logger.warn('Scheduler: assigned agent has ended; the task moves to its living holder', { taskId, heldBy, assignedAgent });
+    rehome(taskId, heldBy, assignedAgent, `scheduler fire #${runNumber}`);
+  }
+
+  try {
+    const { writeTaskLog } = await import('../tracker/task-log.js');
+    writeTaskLog({
+      taskId,
+      fromEntity: 'scheduler',
+      entryKind: 'transition',
+      fromStatus: 'on_deck',
+      toStatus: 'in_progress',
+      actionTaken: `scheduler fired run #${runNumber}`,
+      reason: `next_run_at reached; assigned to ${assignedAgent}`,
+    });
+  } catch (err) {
+    logger.warn('scheduler: writeTaskLog on fire failed (non-fatal)', { taskId, error: err instanceof Error ? err.message : String(err) });
+  }
+
+  // Record who actually runs it: the claim fired on the schedule's own assignee (or 'scheduler'), and the group
+  // pick, primary fallback and reassignment above resolve after it. `opened_at` is the claim instant.
+  assignOccurrence(runId, assignedAgent);
+
+  const taskTitle = taskRow.title as string;
+  const taskDesc = taskRow.description as string | null;
+  const taskKind = taskRow.kind as string | null;
+  const totalRuns = taskRow.repeat_end_value ? ` of ${taskRow.repeat_end_value}` : '';
+  // A run firing well after its time (the Mac was asleep or off) says so, so it is not passed off as on time.
+  const late = missed ? `, late: a catch-up of the run due ${formatTimeForAgent(missed.recentMs!)}`
+    : claimedOccurrenceMs !== null && nowMs - claimedOccurrenceMs > LATE_MS ? `, late: it was due ${formatTimeForAgent(claimedOccurrenceMs)}` : '';
+
+  // Reminders get a lighter prompt: one conversational delivery in the agent's normal voice, then a silent close.
+  // The wake asks for the reply ALONE and the bookkeeping in the NEXT response, because text emitted in the same
+  // response as a tool call is demoted to working notes (post-call-classify/terminal-text.ts) and never heard.
+  const message = taskKind === 'reminder'
+    ? `[Reminder due${late}] ${taskDesc ?? taskTitle}${saw ? '\n\n' + saw : ''}\n\nTask ID: ${taskId}\nRun ID: ${runId}\n\nDeliver this reminder to the owner now as a single short chat message in your normal voice. Do NOT prefix with "Reminder:" or "Here's your reminder", just say the thing naturally (e.g. the owner asked to be reminded to "go get coffee" → "Hey, time to go get coffee."). Say it as a SEPARATE response with no tool call in it: text that rides along with a tool call is treated as working notes and never reaches the owner. Then, in your NEXT response, silently call work_update(action="status") with task_id="${taskId}" and status="complete". That status call is internal bookkeeping; do NOT write any owner-facing message about marking the reminder complete ("Task closed", "All done", "Marked complete"). The reminder message itself is the entire owner-facing output.`
+    : `[Scheduled Task, Run #${runNumber}${totalRuns}${late}] ${taskTitle}${taskDesc ? '\n' + taskDesc : ''}${saw ? '\n\n' + saw : ''}\n\nTask ID: ${taskId}\nRun ID: ${runId}\n\nWhen this run is finished, hand it in: work_update(action="hand_in") with task_id="${taskId}" and its proof. That call is internal bookkeeping; do NOT write any owner-facing message about marking the task complete (e.g. "Task closed", "All done", "Marked complete"). The owner already received your reminder/output above; an extra "task closed" line is just noise.`;
+
+  // Inject as an engine event on the EVENTS lane, outside the assignee's `messages` chat table.
+  const msgId = uuidv4();
+  insertEngineEventIfAbsent({
+    id: msgId,
+    agentId: assignedAgent,
+    content: `[SOURCE: SCHEDULER: automated scheduled task trigger, not a message from the user] ${message}`,
+    sourceAgentId: null,
+    originIntent: 'scheduler',
+    // The trigger's referent as columns: the serve boundary retires this row when the run closes.
+    work: { taskId, runId, rootKind: 'occurrence', rootId: runId },
+  });
+
+  const runtime = getAgentRuntime();
+  runtime.handleMessage(assignedAgent, message).catch(err => {
+    logger.error('Scheduler: failed to trigger agent', {
+      taskId, runId, assignedAgent,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  });
+
+  broadcast({ type: 'task:run_started', data: { taskId, runId, agentId: assignedAgent } });
+
+  logger.info('Scheduler: task triggered', { taskId, taskTitle, runId, runNumber, assignedAgent });
 }
 
 
@@ -351,24 +394,30 @@ export async function onTaskRunComplete(taskId: string, status: string, summary:
       ? storedNext
       : calculateNextRun(scheduledTask);
   }
+  // A dormant watch has no next time between runs; a calendar watch's next read re-arms itself.
+  const watch = task.watch_json ? parseWatch(JSON.parse(String(task.watch_json))) : null;
+  if (watch?.ok) nextRun = DORMANT.has(watch.watch.kind) ? null : watch.watch.kind === 'calendar' ? now : nextRun;
+  const endsByCount = task.repeat_end_type === 'after_count' && Number(task.run_count) >= Number(task.repeat_end_value);
+  const livesOn = !!nextRun || (!!task.watch_json && !endsByCount);
+  const nextText = nextRun ?? 'when its watch fires';
 
   // The run is handed in for its worker: a run of a live schedule with scope `run` (the next run is never
   // held for a decision), the last run with scope `schedule`, in the words the run was recorded with. A run left
   // incomplete is handed in as can't be done on its count; a failed final run too, and the owner is told at once.
-  const failedFinalRun = !nextRun && status === 'failed';
+  const failedFinalRun = !livesOn && status === 'failed';
   const incomplete = settled.runStatusRecorded === RUN_STATUS_INCOMPLETE;
   const ran = incomplete ? `${RUN_STATUS_INCOMPLETE}: ${settled.detail}` : settled.runStatusRecorded;
-  const because = nextRun
-    ? `scheduled run #${task.run_count as number} finished (${ran}); the next run is at ${nextRun}`
+  const because = livesOn
+    ? `scheduled run #${task.run_count as number} finished (${ran}); the next run is at ${nextText}`
     : `the final scheduled run #${task.run_count as number} ${failedFinalRun ? 'failed' : `finished (${ran})`}${summary ? `: ${summary.slice(0, 200)}` : ''}`;
   const handed = engineHandIn(taskId, because, {
-    scope: nextRun ? 'run' : 'schedule', outcome: failedFinalRun || incomplete ? 'cant_be_done' : undefined,
+    scope: livesOn ? 'run' : 'schedule', outcome: failedFinalRun || incomplete ? 'cant_be_done' : undefined,
     items: delivered && status !== 'failed' ? [{ kind: 'delivery', ref: delivered }] : undefined,
   });
   if (handed.kind === 'handed_in') {
     writeTaskLog({
       taskId, fromEntity: 'scheduler', entryKind: 'transition', fromStatus: 'in_progress', toStatus: 'handed_in',
-      actionTaken: nextRun ? `scheduler ran #${task.run_count as number}, next at ${nextRun}` : `scheduler ran final run #${task.run_count as number}, no more runs`,
+      actionTaken: livesOn ? `scheduler ran #${task.run_count as number}, next at ${nextText}` : `scheduler ran final run #${task.run_count as number}, no more runs`,
       reason: `run finished with status=${status}`, note: summary || null,
     });
   } else logger.info('Scheduler: the run was not handed in', { taskId, runId, why: handed.text.slice(0, 200) });
@@ -378,10 +427,15 @@ export async function onTaskRunComplete(taskId: string, status: string, summary:
       at: tsToMs(nextRun), alongside: { schedule_status: 'waiting', last_run_at: tsToMs(now) },
       reason: 'a run finished and the schedule has another occurrence',
     }), 'scheduler: run finished, waiting for the next occurrence', { taskId });
+  } else if (livesOn) {
+    noteUnsettled(setNextRun(taskId, {
+      at: null, alongside: { schedule_status: 'waiting', last_run_at: tsToMs(now) },
+      reason: 'a watch run finished; it waits for its next cue',
+    }), 'scheduler: watch run finished, waiting for its next cue', { taskId });
   } else {
     noteUnsettled(patchWork(taskId, { schedule_status: 'completed', last_run_at: tsToMs(now) }), 'scheduler: no more runs, schedule completed', { taskId });
   }
-  if (settled.runStatusRecorded === RUN_STATUS_UNDELIVERED || (status === 'failed' && nextRun)) tellRoutineFailing(taskId);
+  if (settled.runStatusRecorded === RUN_STATUS_UNDELIVERED || (status === 'failed' && livesOn)) tellRoutineFailing(taskId);
   if (failedFinalRun) {
     retireEngineEventsForTask(taskId, 'task_fallen');
     try {
@@ -584,6 +638,7 @@ export function cleanupStaleRuns(): void {
     WHERE ${taskScope('t')} AND t.repeat_interval IS NOT NULL
       AND t.repeat_unit IS NOT NULL
       AND t.next_run_at IS NULL
+      AND t.watch_json IS NULL
       AND t.is_paused = 0
       AND t.state NOT IN ('done', 'failed', 'abandoned', 'handed_in')
       AND t.schedule_status != 'completed'

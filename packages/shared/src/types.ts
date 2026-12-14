@@ -372,6 +372,8 @@ export interface Task {
   isPaused: boolean;
   pausedUntil: string | null;
   scheduleStatus: string;
+  /** What the task's watch waits for, in plain words; null when it has none. */
+  watch: string | null;
   assignedToGroup: string | null;
   /** Variant, NULL for ordinary tasks; 'reminder' (work_open kind="reminder") fires a lighter delivery prompt. */
   kind: string | null;

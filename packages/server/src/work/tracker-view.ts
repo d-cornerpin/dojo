@@ -169,6 +169,7 @@ export const taskRowColumns = (): string => `SELECT
   work.hold_reason AS hold_reason,
   ${msToText('work.last_run_at')} AS last_run_at,
   COALESCE(work.schedule_status, 'unscheduled') AS schedule_status,
+  work.watch_json AS watch_json,
   work.assigned_to_group AS assigned_to_group,
   work.task_kind AS kind,
   ${msToText('work.opened_at')} AS created_at,
@@ -197,6 +198,8 @@ export const scheduleRowColumns = (a = 'w'): string => `
   ${a}.anchor_local AS anchor_time,
   -- the row's declared zone; NULL means the box timezone
   ${a}.tz AS tz,
+  ${a}.watch_json AS watch_json,
+  ${a}.watch_seen AS watch_seen,
   ${a}.attempts AS run_count,
   ${a}.is_paused AS is_paused,
   ${msToText(a + '.last_run_at')} AS last_run_at,

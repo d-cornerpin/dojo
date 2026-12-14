@@ -1029,6 +1029,7 @@ export const toolDefinitions: ToolDefinition[] = [
           type: 'boolean',
           description: 'Set true to pass the duplicate guard. The engine refuses a task with the exact title you opened for the same agent in the last 5 minutes, a task for a request another agent already holds as a task, and a second live repeating schedule with the same cadence and deliverable. It has no check for a similar project. Only override when the new work is genuinely separate.',
         },
+        watch: { type: 'object', description: 'Task or reminder: what starts each run instead of only the clock. {kind:"page", url} or {kind:"command", script}: checked on the schedule you give (repeat_interval, repeat_unit) with no cost; you are woken only with what changed. {kind:"words", words:["..."]}: a reminder that fires when a message with those words arrives. {kind:"calendar", title, minutesBefore}: runs that many minutes before each meeting whose name contains title.' },
       },
       required: [],
     },
