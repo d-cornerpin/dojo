@@ -17,8 +17,9 @@
 // those suites are the preservation evidence for this merger: `contract.test.ts` (the
 // RC-13.2 save-claim floor's four clauses, and the uncommitted-promise floor's two, one of
 // which pins its SEQUENCE against `promise-floor`), `claimed-delivery-obligation.test.ts`,
-// `recorded-commitment.test.ts`, `grounding.test.ts`. What this suite proves is that there
-// is now ONE guard, and that its order is the table's.
+// `an-unrecorded-promise-is-steered-only-when-no-work-landed.test.ts`,
+// `grounding.test.ts`. What this suite proves is that there is now ONE guard, and that its
+// order is the table's.
 //
 // RED at `ff1be2f`: the prologue is written four times and there is no declared set.
 // ════════════════════════════════════════════════════════════════════════════════════════
