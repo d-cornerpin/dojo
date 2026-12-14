@@ -41,7 +41,7 @@ import {
   trackerCreateProject, trackerCreateTask, reminderCreate, groupMember, trackerUpdateStatus,
   trackerAddNotes, trackerEditTask, trackerEditProject, trackerGetStatus,
   trackerListActive, trackerActivity, activityWindowStart,
-  trackerPauseSchedule, trackerResumeSchedule, trackerRetask,
+  trackerPauseSchedule, trackerResumeSchedule, trackerRunNow, trackerRetask,
 } from '../../../tracker/tools.js';
 import { numberArg } from '../pagination.js';
 import { readMeasureArg, remeasureTask, editWithMeasure } from './measure-door.js';   // DONE IS MEASURED
@@ -581,6 +581,13 @@ const tableOfHandlers: ToolHandlerMap = {
     if (trsErr) { content = trsErr; isError = true; return { content, isError }; }
     content = trackerResumeSchedule(agentId, { taskId: args.task_id as string });
     return { content, isError };
+  },
+
+  async "work_schedule:run_now"({ agentId, args }) {
+    const err = checkRequired([{ name: 'task_id', value: args.task_id, type: 'string' }]);
+    if (err) return { content: err, isError: true };
+    const content = trackerRunNow(agentId, { taskId: args.task_id as string });
+    return { content, isError: /^(Refused|Error):/.test(content) };
   },
 
   async "work_update:reassign"({ agentId, args }) {

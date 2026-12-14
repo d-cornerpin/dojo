@@ -1781,6 +1781,31 @@ export function resumeSchedule(taskId: string, reason: string): string | null {
 }
 
 
+/** Make a repeating task due now and kick the one tick; the claim walks the anchor, so the next scheduled time stays. A refusal, or null once done. */
+export function runScheduleNow(taskId: string): string | null {
+  const task = getDb().prepare(`SELECT ${scheduleRowColumns('w')} FROM work w WHERE w.id = ?`).get(taskId) as Record<string, unknown> | undefined;
+  if (!task?.repeat_interval) return 'This task runs once; change its time instead.';
+  if (task.is_paused === 1) return 'The schedule is paused; resume it first.';
+  if (task.schedule_status === 'running') return 'A run is going on now.';
+  if (task.schedule_status === 'completed') return 'This schedule has finished.';
+  setNextRun(taskId, { at: Date.now(), reason: 'run now: one extra run; the next scheduled time is kept by the anchor' });
+  void import('../scheduler/clock.js').then((m) => m.runSchedulerTick());
+  return null;
+}
+
+export function trackerRunNow(agentId: string, args: Record<string, unknown>): string {
+  const rawTaskId = args.taskId as string;
+  if (!rawTaskId) return 'Error: taskId is required';
+  const resolved = resolveTaskId(rawTaskId, agentId);
+  if (!resolved.ok) return formatResolveError('task', rawTaskId, resolved);
+  const taskId = resolved.id;
+  { const no = taskWriteRefusal(agentId, taskId, 'run'); if (no) return no; }
+  const before = getDb().prepare('SELECT title, next_run_at FROM work WHERE id = ?').get(taskId) as { title: string; next_run_at: number | null };
+  const why = runScheduleNow(taskId);
+  if (why) return `Refused: ${why}`;
+  return `Running "${before.title}" now. The next scheduled run stays at ${before.next_run_at === null ? 'none' : formatTimeForAgent(before.next_run_at)}.`;
+}
+
 export function trackerResumeSchedule(agentId: string, args: Record<string, unknown>): string {
   const rawTaskId = args.taskId as string;
   if (!rawTaskId) return 'Error: taskId is required';

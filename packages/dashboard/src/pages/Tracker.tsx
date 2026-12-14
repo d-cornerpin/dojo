@@ -1140,6 +1140,14 @@ export const ScheduleEditor = ({ task, onUpdate }: { task: Task; onUpdate: () =>
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [runError, setRunError] = useState<string | null>(null);
+
+  const handleRunNow = async () => {
+    const res = await api.runTaskNow(task.id);
+    if (!res.ok) return setRunError(res.error);
+    setRunError(null);
+    onUpdate();
+  };
 
   const handleChange = (config: ScheduleConfig) => {
     setSchedule(config);
@@ -1201,6 +1209,13 @@ export const ScheduleEditor = ({ task, onUpdate }: { task: Task; onUpdate: () =>
               <span>{task.runCount}</span>
             </div>
           </div>
+        )}
+
+        {task.repeatInterval && !task.isPaused && task.scheduleStatus === 'waiting' && (
+          <>
+            {runError && <p className="text-xs text-cp-coral mt-2">{runError}</p>}
+            <button onClick={handleRunNow} className="glass-btn text-xs mt-3 w-full py-2">Run now</button>
+          </>
         )}
 
         {dirty && (

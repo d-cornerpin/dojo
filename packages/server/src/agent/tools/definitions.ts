@@ -1186,14 +1186,14 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'work_schedule',
-    description: '**Scheduled/recurring tasks ONLY.** `action` picks what:\n\n**action="pause"** pauses a recurring task\'s schedule so it stops firing. **DO NOT use this to "finish" a task**: finished work is handed in with `work_update({action:"hand_in"})`. Pausing a one-shot task strands it (it sits in the Paused column and PM monitoring ignores it).\n\n**action="resume"** resumes a paused recurring task.',
+    description: '**Scheduled/recurring tasks ONLY.** `action` picks what:\n\n**action="pause"** pauses a recurring task\'s schedule so it stops firing. **DO NOT use this to "finish" a task**: finished work is handed in with `work_update({action:"hand_in"})`. Pausing a one-shot task strands it (it sits in the Paused column and PM monitoring ignores it).\n\n**action="resume"** resumes a paused recurring task.\n\n**action="run_now"** runs a repeating task once now; its next scheduled time stays.',
     effects: [],
     input_schema: {
       type: 'object',
       properties: {
         action: {
           type: 'string',
-          enum: ['pause', 'resume'],
+          enum: ['pause', 'resume', 'run_now'],
           description: 'Which schedule operation.',
         },
         task_id: { type: 'string', description: 'The task ID.' },

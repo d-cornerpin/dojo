@@ -14,7 +14,7 @@ import { workingExpr } from '../../work/terminal-states.js';
 import { postAgentNotice, redriveWithoutReply } from '../../agent/agent-notice.js';
 import { tsToMs } from '../../work/tracker-view.js';
 import { calculateNextRun, scheduledTaskFromRow } from '../../scheduler/engine.js';
-import { scheduleError, nextRunAfterEdit } from '../../tracker/tools.js';
+import { scheduleError, nextRunAfterEdit, runScheduleNow } from '../../tracker/tools.js';
 import { deleteOccurrencesOf } from '../../work/occurrences.js';
 import { recordReassignment } from '../../tracker/assignee-patience.js';
 import { isLiveAgent } from '../../work/row-authority.js';
@@ -315,6 +315,16 @@ const BOARD_REFUSES: Record<string, string> = {
   handed_in: 'Only the agent working on a task hands it in, with its proof.',
   sent_back: 'A task is sent back only by your decision, with a reason: use Send back on the task.',
 };
+
+// POST /tasks/:id/run-now: one extra run of a routine now; its next scheduled time stays.
+trackerRouter.post('/tasks/:id/run-now', (c) => {
+  const rawId = c.req.param('id');
+  const resolved = resolveTaskId(rawId);
+  if (!resolved.ok) return c.json({ ok: false, error: formatResolveError('task', rawId, resolved) }, 404);
+  const why = runScheduleNow(resolved.id);
+  if (why) return c.json({ ok: false, error: why }, 409);
+  return c.json({ ok: true, data: getTask(resolved.id) });
+});
 
 // PUT /tasks/:id: update task
 trackerRouter.put('/tasks/:id', async (c) => {

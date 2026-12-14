@@ -1353,6 +1353,8 @@ export const updateTask = async (id: string, updates: UpdateTaskRequest): Promis
   });
 };
 
+export const runTaskNow = async (id: string): Promise<ApiResponse<TaskDetailResponse>> => request<TaskDetailResponse>(`/tracker/tasks/${id}/run-now`, { method: 'POST' });
+
 // ── Agents (expanded) ──
 
 export const createAgent = async (data: CreateAgentRequest): Promise<ApiResponse<AgentDetailResponse>> => {

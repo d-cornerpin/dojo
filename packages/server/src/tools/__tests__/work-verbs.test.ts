@@ -114,14 +114,14 @@ describe('T8V — the collapse is total and reversible at the boundary', () => {
   //     S4 turn answered "quiet day" over 57 rows opened and closed the same day.
   //   • work_validate:decide, work_validate:open_proof: the one decision (901). The verdict verbs
   //     they replace are deleted, not aliased: a decision needs the proof opened and a decider.
-  const POST_COLLAPSE_OPS = ['work_update:activity', 'work_validate:decide', 'work_validate:open_proof'];
+  const POST_COLLAPSE_OPS = ['work_update:activity', 'work_validate:decide', 'work_validate:open_proof', 'work_schedule:run_now'];
 
   it('every operation traces to a retired verb, or is a named post-collapse addition', () => {
     const covered = new Set([...RETIRED.map((r) => r.op), ...POST_COLLAPSE_OPS]);
     expect([...WORK_OPS].filter((op) => !covered.has(op)), 'an operation no retired verb maps to and no task named').toEqual([]);
     expect([...covered].filter((op) => !isWorkOp(op)), 'a phantom operation id in the retired table').toEqual([]);
     expect([...POST_COLLAPSE_OPS].filter((op) => RETIRED.some((r) => r.op === op)), 'a post-collapse op that DOES have a retired verb — move it out of the exemption').toEqual([]);
-    expect(WORK_OPS).toHaveLength(18); // the hand-in absorbs the close verbs; decide and open_proof replace the verdict verbs
+    expect(WORK_OPS).toHaveLength(19); // the hand-in absorbs the close verbs; decide and open_proof replace the verdict verbs
   });
 });
 
