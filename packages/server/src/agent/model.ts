@@ -1530,6 +1530,16 @@ export function applyProviderRequestParams(
   if (contract.promptCacheKey && opts.cacheKey) requestParams.prompt_cache_key = opts.cacheKey;
 }
 
+// The audit trail of a successful call, written only when its agent row exists: the setup wizard's
+// test call runs before the main agent exists, and a missing audit row must not cost the answer.
+function recordModelCallAudit(agentId: string, apiModelId: string, detail: string): void {
+  getDb().prepare(`
+    INSERT INTO audit_log (id, agent_id, action_type, target, result, detail, created_at)
+    SELECT ?, ?, 'model_call', ?, 'success', ?, datetime('now')
+    WHERE EXISTS (SELECT 1 FROM agents WHERE id = ?)
+  `).run(uuidv4(), agentId, apiModelId, detail, agentId);
+}
+
 async function callOpenAIModel(
   params: ModelCallParams,
   modelInfo: { providerId: string; apiModelId: string; contextWindow: number; maxOutputTokens: number; providerType: string; providerBaseUrl: string | null; providerAuthType: string; providerBehavesLike: string | null; firstChunkTimeoutMs: number | null; streamIdleTimeoutMs: number | null; prefillTokensPerSec: number | null; thinkingEnabled: boolean; thinkingLevel?: string; capabilities: string[] },
@@ -1820,14 +1830,8 @@ async function callOpenAIModel(
       inputTokensEstimated = true;
     }
 
-    const db = getDb();
-    db.prepare(`
-      INSERT INTO audit_log (id, agent_id, action_type, target, result, detail, created_at)
-      VALUES (?, ?, 'model_call', ?, 'success', ?, datetime('now'))
-    `).run(
-      uuidv4(), agentId, modelInfo.apiModelId,
-      JSON.stringify({ inputTokens, outputTokens, cacheReadTokens: cacheReadTokens ?? null, latencyMs }),
-    );
+    recordModelCallAudit(agentId, modelInfo.apiModelId,
+      JSON.stringify({ inputTokens, outputTokens, cacheReadTokens: cacheReadTokens ?? null, latencyMs }));
 
     recordCost({
       agentId, modelId,
@@ -2405,16 +2409,7 @@ async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
       }, agentId);
     }
 
-    const db = getDb();
-    db.prepare(`
-      INSERT INTO audit_log (id, agent_id, action_type, target, result, detail, created_at)
-      VALUES (?, ?, 'model_call', ?, 'success', ?, datetime('now'))
-    `).run(
-      uuidv4(),
-      agentId,
-      modelInfo.apiModelId,
-      JSON.stringify({ inputTokens, outputTokens, latencyMs }),
-    );
+    recordModelCallAudit(agentId, modelInfo.apiModelId, JSON.stringify({ inputTokens, outputTokens, latencyMs }));
 
     recordCost({
       agentId,
