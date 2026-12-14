@@ -13,6 +13,7 @@ import { continueLoop, proceed, requestExit, type StepOutcome } from '../step-ou
 import type { PostCallClassifyContext } from './index.js';
 import { replyCanBeRequired, silenceIsAnAnswer } from '../../forced-reply.js';
 import { messageKeptWords } from '../../error-format.js';
+import { fileHandoverWords } from '../../turn-address.js';
 
 const logger = createLogger('v2-loop');
 
@@ -50,9 +51,11 @@ export function runEmptyResponse(state: AgentTurnState, ctx: PostCallClassifyCon
         agentId, turnNumber, floor: 'output-grind', atLoop: state.loopCount,
         content: result.toolCalls.length > 0
           ? '[System: Your last response was CUT OFF by the output limit, so its tool call did NOT run and nothing was sent. Do not shorten the work. '
-            + 'Build it in a file one part per step (file_write the first part, file_append each next part), then send a short message giving the path.]'
+            + 'Build it in a file one part per step (file_write the first part, file_append each next part), then reply in a few lines and '
+            + fileHandoverWords(ctx.turnCtx.address).trimEnd() + ']'
           : (result.content ?? '').trim() ? '[System: Your last reply was CUT OFF by the output limit; what you wrote so far did not reach anyone. '   // a cut with content
-            + 'Put it in a file: file_write what you have, file_append the rest a part at a time, then send the path.]'
+            + 'Put it in a file: file_write what you have, file_append the rest a part at a time, then reply in a few lines and '
+            + fileHandoverWords(ctx.turnCtx.address).trimEnd() + ']'
           : '[System: Your last response used your ENTIRE output budget thinking and produced no tool call and no answer, so none of it reached anyone. '
             + 'Do not plan further. Take the single next concrete step now: make ONE tool call, or give the short answer you already have. Keep it brief.]',
       }, { broadcast });

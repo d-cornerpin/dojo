@@ -38,7 +38,7 @@ describe('B13: cut content continues in a file', () => {
   it('a cut with 4,000 characters of content and no tool call: the file steer', () => {
     const text = steerFor(cut('Chapter one. '.repeat(310)));
     expect(text).toBe('[System: Your last reply was CUT OFF by the output limit; what you wrote so far did not reach anyone. '
-      + 'Put it in a file: file_write what you have, file_append the rest a part at a time, then send the path.]');
+      + 'Put it in a file: file_write what you have, file_append the rest a part at a time, then reply in a few lines and send the path.]');
   });
   it('a cut with no content: the thinking steer, unchanged', () => {
     expect(steerFor(cut(''))).toBe('[System: Your last response used your ENTIRE output budget thinking and produced no tool call and no answer, so none of it reached anyone. '

@@ -59,6 +59,7 @@ import { steerFired, nextSteer, STEER_PRECEDENCE } from '../../../steer-queue.js
 import { outputTruncationClassifier } from '../../../classifiers/output.js';
 import { resolveProviderStopReason } from '../../../../provider-stop-reason.js';   // t239: the one shared rule, for every transport
 import type { PostCallClassifyContext } from '../index.js';
+import type { TurnAddress } from '../../../turn-address.js';
 
 const reArmSpy = vi.fn();
 
@@ -298,5 +299,48 @@ describe('SWEEP CORE-2 item 1 — the PM inherits the grind rung, driven', () =>
       }),
     }));
     expect(out.directive).toBe('proceed');
+  });
+});
+
+// ────────────────────────────────────────────────────────────────────────────────────────
+// On a phone channel a path is useless to the person: the grind steer's handover phrase
+// follows the turn's address, the same clause the long-text hold uses.
+// ────────────────────────────────────────────────────────────────────────────────────────
+
+describe('the grind steer hands the file over the way this channel does', () => {
+  const address = (channel: 'sms' | 'imessage'): TurnAddress => ({
+    kind: 'person', name: 'owner', relation: 'owner', isOwner: true, senderId: '+15550100',
+    threadId: null, inboundChannel: channel, boundChannel: channel, inboundContext: null,
+    deliveryChannel: channel, routed: true, autoRoutes: true, heldWake: false,
+  });
+
+  const steerOn = (addr: TurnAddress, result: PostCallClassifyContext['result']): string => {
+    const out = runEmptyResponse(freshState(), ctxFor({
+      turnCtx: { startAckSteerRequested: false, engineStartAckDeliveredThisTurn: false, root: null, address: addr },
+      result,
+    }));
+    if (out.directive !== 'continue') throw new Error('unreachable');
+    return nextSteer(out.state.steerQueue)!.content;
+  };
+
+  it('a cut reply on an SMS turn is told to give a link from share_file', () => {
+    const withContent = steerOn(address('sms'), modelResult({
+      stopReason: 'length', content: 'Chapter one. '.repeat(310), toolCalls: [],
+    }));
+    const withToolCall = steerOn(address('sms'), modelResult({
+      stopReason: 'length', content: 'checking',
+      toolCalls: [{ id: 'tc-1', name: 'file_write', arguments: {} } as ToolCall],
+    }));
+    for (const content of [withContent, withToolCall]) {
+      expect(content).toContain('share_file');
+      expect(content).not.toContain('send the path');
+    }
+  });
+
+  it('a cut reply on an iMessage turn is told to send the file with imessage_send', () => {
+    const content = steerOn(address('imessage'), modelResult({
+      stopReason: 'length', content: 'Chapter one. '.repeat(310), toolCalls: [],
+    }));
+    expect(content).toContain('imessage_send');
   });
 });
