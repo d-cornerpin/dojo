@@ -76,7 +76,7 @@ export async function waitForRestart(o: WaitForRestartOptions): Promise<RestartO
         return { state: 'failed', message: `${what} did not start and Dojo could not go back on its own. Check the machine.` };
       }
       if (episode.phase === 'interrupted') {
-        return { state: 'failed', message: `The install was cut off before it changed anything. Dojo is still running ${running}.` };
+        return { state: 'failed', message: `The install did not finish. Dojo is still running ${running}.` };
       }
     }
     const stuck = r.data.waitFailed;
