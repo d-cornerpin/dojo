@@ -19,6 +19,7 @@ import path from 'node:path';
 import { getDb } from '../../../db/connection.js';
 import { numberArg } from '../pagination.js';
 import { TOOL_RESULT_VIEW_CHARS } from '../../../memory/tool-result-view.js';
+import { imagePixelDimensions } from '../../../memory/budget.js';
 import { queueLinkArtifact } from '../../pending-attachments.js';
 import { resolvePath } from '../../path-guards.js';
 import { resolveArgvArg } from '../../brokers/resolve.js';
@@ -210,8 +211,11 @@ async function executeFileRead(
         return `Error: Image is too large (${(stat.size / 1024 / 1024).toFixed(1)}MB). Max is 20MB.`;
       }
       const data = await effectFs.promises.readFile(filePath);
-      const base64 = data.toString('base64');
       const mediaType = IMAGE_MEDIA_TYPES[ext] ?? 'image/png';
+      // Kept by reference, not by bytes: the row stores the path and sizes, never the base64.
+      const dims = imagePixelDimensions(data);
+      const source: Record<string, unknown> = { type: 'path', path: filePath, media_type: mediaType, bytes: stat.size };
+      if (dims) { source.width = dims.width; source.height = dims.height; }
 
       auditLog(agentId, 'file_read', filePath, 'success', `image ${stat.size} bytes`);
       noteSeen(agentId, filePath);
@@ -220,7 +224,7 @@ async function executeFileRead(
         text: `Image loaded: ${filePath} (${(stat.size / 1024).toFixed(0)}KB, ${mediaType})`,
         contentBlocks: [
           { type: 'text', text: `Image: ${path.basename(filePath)} (${(stat.size / 1024).toFixed(0)}KB)` },
-          { type: 'image', source: { type: 'base64', media_type: mediaType, data: base64 } },
+          { type: 'image', source },
         ],
       };
     }

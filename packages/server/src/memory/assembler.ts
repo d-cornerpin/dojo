@@ -1,5 +1,6 @@
 import { dropEmptyMessages } from './drop-empty.js';
 import type Anthropic from '@anthropic-ai/sdk';
+import fs from 'node:fs';
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 import { type PromptTurnContext } from '../prompt/assembler.js';
@@ -188,7 +189,7 @@ export function labelContent(
  *  in tail construction; delivery markers and the empty-context fallback run after, on session and
  *  config state. */
 function applyIntegrityPass(messages: LoopMsg[], agentId: string, markerText = END_OF_HISTORY): LoopMsg[] {
-  pruneOldImageBlocksInPlace(messages, /* maxKeepImages */ 1);
+  renderPicturesInPlace(messages, /* maxKeepImages */ 1);
   capLargeToolResultsInPlace(messages);
 
   // Messages must start with a user role (provider requirement): drop leading assistant and orphan tool_result
@@ -1340,7 +1341,7 @@ export function capLargeToolResultStrings(messages: Message[]): Message[] {
 }
 
 /** Post-combine cap of string tool_result content, in place. Array content (images, documents) is left
- *  to pruneOldImageBlocksInPlace. */
+ *  to renderPicturesInPlace. */
 function capLargeToolResultsInPlace(
   messages: Array<{ role: 'user' | 'assistant'; content: string | Anthropic.ContentBlockParam[] }>,
 ): void {
@@ -1378,9 +1379,25 @@ function capLargeToolResultsInPlace(
   }
 }
 
+/** A picture kept by reference is read back from its file so the provider sees it; a file gone or changed since
+ *  the read becomes the note an older picture gets. Plain node:fs: the engine's act, outside any call's capability. */
+function renderPictureReference(block: Record<string, unknown>): Anthropic.ContentBlockParam {
+  const source = block.source as { type?: unknown; path?: unknown; media_type?: unknown; bytes?: unknown } | undefined;
+  if (source?.type !== 'path' || typeof source.path !== 'string') return block as unknown as Anthropic.ContentBlockParam;
+  try {
+    const stat = fs.statSync(source.path);
+    if (typeof source.bytes === 'number' && stat.size === source.bytes) {
+      const data = fs.readFileSync(source.path);
+      return { type: 'image', source: { type: 'base64', media_type: source.media_type, data: data.toString('base64') } } as unknown as Anthropic.ContentBlockParam;
+    }
+  } catch { /* gone or changed since the read */ }
+  return { type: 'text', text: `[the picture at ${source.path} is gone or changed since it was read; call file_read again if you need to see it]` };
+}
+
 /** Walk newest-first, keep the newest `maxKeepImages` images, and turn every older image and every document
- *  (top-level or inside a tool_result) into a text placeholder. In place. */
-function pruneOldImageBlocksInPlace(
+ *  (top-level or inside a tool_result) into a text placeholder. A kept picture stored as a reference to its
+ *  file is read back from that file. In place. */
+function renderPicturesInPlace(
   messages: Array<{ role: 'user' | 'assistant'; content: string | Anthropic.ContentBlockParam[] }>,
   maxKeepImages: number,
 ): void {
@@ -1401,7 +1418,7 @@ function pruneOldImageBlocksInPlace(
           if (nested.type === 'image') {
             if (imagesKept < maxKeepImages) {
               imagesKept++;
-              return nested;
+              return renderPictureReference(nested);
             }
             prunedCount++;
             return { type: 'text', text: '[image previously loaded, call file_read again on the same path if you need to re-examine it]' };
@@ -1418,7 +1435,7 @@ function pruneOldImageBlocksInPlace(
       if (blk.type === 'image') {
         if (imagesKept < maxKeepImages) {
           imagesKept++;
-          return block;
+          return renderPictureReference(blk);
         }
         prunedCount++;
         return { type: 'text', text: '[image previously loaded]' } as Anthropic.ContentBlockParam;

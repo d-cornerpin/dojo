@@ -181,11 +181,15 @@ const IMAGE_HEADER_B64_CHARS = 262_144;
 
 /** Per-pixel cost; an unreadable size bills the ceiling: a lower guess risks a provider refusal. */
 export function imageBlockTokens(block: Record<string, unknown>): number {
-  const source = block.source as { type?: unknown; data?: unknown } | undefined;
+  const source = block.source as { type?: unknown; data?: unknown; width?: unknown; height?: unknown } | undefined;
   if (source?.type === 'base64' && typeof source.data === 'string') {
     const head = Buffer.from(source.data.slice(0, IMAGE_HEADER_B64_CHARS), 'base64');
     const dims = imagePixelDimensions(head);
     if (dims) return estimateImageTokens(dims.width, dims.height);
+  }
+  // A reference that carries its pixels costs them; one without them bills the ceiling, as an unreadable size does.
+  if (source?.type === 'path' && typeof source.width === 'number' && typeof source.height === 'number') {
+    return estimateImageTokens(source.width, source.height);
   }
   return IMAGE_TOKEN_CEILING;
 }

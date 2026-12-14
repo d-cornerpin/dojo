@@ -19,7 +19,7 @@ import { runMigrations } from '../../db/migrations.js';
 import { insertMessage } from '../message-store.js';
 import { getRecentMessages } from '../store.js';
 import { groupTail } from '../tail-horizon.js';
-import { estimateTokens, storedRowCost } from '../budget.js';
+import { estimateImageTokens, estimateTokens, storedRowCost, IMAGE_TOKEN_CEILING } from '../budget.js';
 
 let fresh: Buffer | null = null;
 beforeEach(() => {
@@ -84,5 +84,19 @@ describe('a stored picture is sized by its pixels', () => {
 
     const plain = rows.find((m) => m.content.includes('tu_2'))!;
     expect(plain.tokenCount).toBe(estimateTokens(plain.content));
+  });
+
+  it('a stored reference with its pixels costs its pixels, not the ceiling', () => {
+    n = 0;
+    row('assistant', [{ type: 'tool_use', id: 'tu_1', name: 'file_read', input: { path: '/photo.png' } }]);
+    row('tool', [{ type: 'tool_result', tool_use_id: 'tu_1', content: [
+      { type: 'text', text: 'read: photo.png' },
+      { type: 'image', source: { type: 'path', path: '/photo.png', media_type: 'image/png', width: 1000, height: 1000, bytes: 1234 } },
+    ] }]);
+
+    const picture = getRecentMessages('primary', 10).find((m) => m.content.includes('tu_1') && m.role === 'tool')!;
+    const cost = storedRowCost({ ...picture, tokenCount: null });
+    expect(cost).toBeLessThan(IMAGE_TOKEN_CEILING);
+    expect(cost).toBeGreaterThanOrEqual(estimateImageTokens(1000, 1000));
   });
 });
