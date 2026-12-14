@@ -108,7 +108,7 @@ const BACKGROUND_PROPS = {
   },
   wake_on: {
     type: 'string',
-    description: 'Words to watch for in the command\'s output. The command goes to the background at once; the first line that contains these words (any case) wakes you with that line, and the end of the command wakes you again with its result. Use it to wait for a server, a build or a download without polling.',
+    description: 'Words to watch for in the command\'s output. The command goes to the background at once; the first line that contains these words (any case) wakes you with that line, and the end of the command wakes you again with its result. Use it to wait for a server, a build or a download without polling. The usual silent window still applies, so a server that stays quiet that long is stopped, and a longer `timeout` keeps it.',
   },
 };
 
