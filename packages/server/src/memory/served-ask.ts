@@ -4,6 +4,7 @@
 
 import { getDb } from '../db/connection.js';
 import { turnContext } from '../agent/turn-context.js';
+import { currentAddress } from '../agent/v2/turn-address.js';
 import { originOfTasks } from '../work/job-origin.js';
 import { getMessagesByIds } from './store.js';
 import { repliedOnThread } from './message-store.js';
@@ -98,8 +99,21 @@ export function servedTriggerMessageIds(agentId: string): string[] {
 const servedIds = (agentId: string): string[] =>
   [...new Set([...servedOwnerMessageIds(agentId), ...servedAssignMessageIds(agentId), ...servedTriggerMessageIds(agentId)])];
 
-/** The message the running turn answers, or null. */
-export const answeredMessageId = (agentId: string): string | null => servedIds(agentId)[0] ?? null;
+/** The message the running turn answers, or null. A notice turn has no root to serve, so its turn record
+ *  names the notice it was started by. */
+export const answeredMessageId = (agentId: string): string | null => {
+  const served = servedIds(agentId)[0];
+  if (served) return served;
+  if (currentAddress(agentId)?.kind !== 'notification') return null;
+  try {
+    const turnNumber = turnContext(agentId)?.turnNumber;
+    if (turnNumber == null) return null;
+    return (getDb().prepare('SELECT source_message_id FROM turns WHERE agent_id = ? AND turn_number = ?')
+      .get(agentId, turnNumber) as { source_message_id: string | null } | undefined)?.source_message_id ?? null;
+  } catch {
+    return null;
+  }
+};
 
 /** The served rows that are NOT among `inView` (compared by id), as stored rows, oldest first. */
 export function servedRowsOutOfView(agentId: string, inView: readonly { id: string }[]): Message[] {
