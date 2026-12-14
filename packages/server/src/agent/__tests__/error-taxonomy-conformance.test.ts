@@ -1,44 +1,6 @@
-// PHASE-6 T10 Step 1b — THE ERROR TAXONOMY IS ALREADY SINGLE-SOURCED. THIS KEEPS IT THAT WAY.
-//
-// ── WHAT THIS TASK WAS TOLD TO DO, AND WHY IT DID NOT DO IT ──
-//
-// PHASE-6.md T10 inherited from research 09 the instruction *"recovery.ts absorbs
-// injury-recovery's classifier"* — "error classification ×3". T0-SURVEY re-derived it at
-// the phase base and the instruction was **corrected in place, dated**: the consolidation
-// ALREADY LANDED, at PHASE-4 T5. Executing the absorb would have REVERSED a landed, argued
-// decision, which is the named hazard of this task.
-//
-// Re-verified at this task's own HEAD (#14 — a verdict is re-checked before it is acted on):
-//
-//   agent/provider-error.ts                    317 lines, ONE prose->class table
-//   non-test importers of it                   6   (errors · model ·
-//                                                   tool-outcome · classifiers/provider ·
-//                                                   v2/recovery · healer/injury-recovery)
-//   surviving `classifyError` functions        2, BOTH delegating to it
-//     v2/recovery.ts        -> ClassifiedError (engine recovery kinds)
-//     healer/injury-recovery.ts -> string      (healer diagnostic buckets)
-//
-// The two wrappers are NOT duplicates and their own comments say why: each adds buckets with
-// no HTTP equivalent (context corruption, config, output truncation), and
-// `injury-recovery.ts` holds a persisted STRING — `agents.last_error` — where the status
-// that produced it is long gone, which is exactly why it must go through the shared table
-// rather than keep a sixth private copy.
-//
-// ── SO WHAT LANDS HERE IS A CENSUS, NOT A REBUILD ──
-//
-// The BEHAVIOUR of the table is already proven by `agent/__tests__/provider-error-
-// classification.test.ts` — the adversarial token counts, the false negative, the token-
-// boundary matching. That suite is CITED, never restated. What did not exist is the
-// STRUCTURAL guard: nothing stopped a fifth file from growing its own prose table again, the
-// way five files had one before PHASE-4 T5. That is what this walk is.
-//
-// ── THE INCIDENT THE SINGLE SOURCE EXISTS FOR, IN ONE LINE ──
-//
-// `classifyPlatformError` read `message.includes('401')` and Anthropic's over-length error
-// reads "prompt is too long: 204015 tokens > 200000 maximum" — the token count CONTAINS
-// "401". The owner was told his API key was invalid because his prompt was too long. Any new
-// private prose table is a new chance to re-derive that, which is why the census is on the
-// PROBE SHAPE and not only on the function name.
+// Provider-error words and statuses are classified by one table (agent/provider-error.ts).
+// This file proves the detector that spots a private copy of that table (a status or a
+// provider word searched for as text) counts real probes and ignores calls of the table and comment prose.
 
 import { describe, it, expect } from 'vitest';
 import { classifyProviderErrorText } from '../provider-error.js';
