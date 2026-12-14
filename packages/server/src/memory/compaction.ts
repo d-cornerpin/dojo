@@ -29,6 +29,7 @@ import { lastCompactionDividerAt, isStopFenced } from '../agent/shared-state.js'
 import { summaryPartyTag } from './party-label.js';
 import { groupBySubject, conversationLabels } from './summary-subject.js';
 import { renderInstant } from './message-stamp.js';
+import { writeRealDatesForSummary } from './summary-dates.js';
 import { currentTurnNumber } from '../agent/v2/turn-record.js';
 import { isPlatformNoise } from './platform-noise.js';
 import type { Message } from '@dojo/shared';
@@ -533,7 +534,9 @@ export function buildLeafSummaryInput(messages: Message[], budgetTokens: number 
         const base = parts.filter((p): p is string => !!p).join(' · ');
         const servedBy = answered.get(m.id);
         const tag = servedBy == null ? base : `${base} · ${ANSWERED_TAG} in turn ${servedBy}`;
-        return `[${tag}] ${condenseToolJsonForSummary(scrubTechniqueContentForSummary(m.content), keep)}`;
+        // A tool result's "tomorrow" is not the message's day, so only a spoken row gets its relative dates resolved.
+        const body = condenseToolJsonForSummary(scrubTechniqueContentForSummary(m.content), keep);
+        return `[${tag}] ${m.role === 'user' || m.role === 'assistant' ? writeRealDatesForSummary(body, m.createdAt) : body}`;
       })
       .join('\n\n---\n\n');
     return body && one ? `CONVERSATION: ${labelOf.get(messages[0].id)}\n\n${body}` : body;

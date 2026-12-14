@@ -5,6 +5,7 @@ import { estimateTokens } from './budget.js';
 import { isContextOverflowError } from '../agent/context-overflow.js';
 import { annotateSummaryObligations } from './summary-obligations.js';
 import { pasteOwnerWords } from './summary-owner-words.js';
+import { settleSummaryDates } from './summary-dates.js';
 import { redactText } from '../inspect/redact.js';
 import { settleSummaryCall, refuseWhatTheWriterCannotHold, refuseFallbackOverFreeMemory, summaryCallStarts } from './writer.js';
 import { noteSummaryCallFailed } from '../agent/failed-call.js';
@@ -60,7 +61,7 @@ CONVERSATION ATTRIBUTION (CRITICAL):
 
 TEMPORAL ANCHORING (CRITICAL):
 - Begin the summary with the time period it covers, from the first and last RECORDED TIME: [YYYY-MM-DD HH:MM – HH:MM]. Every message carries its time, so never write "date unknown".
-- Preserve ALL dates and times. Write a relative date or time ("tomorrow", "next Friday", "in two weeks") with the real date it meant, worked out from that message's RECORDED TIME: "next Friday (2026-10-09)".
+- Preserve ALL dates and times. A relative date or time already carries the real date the engine wrote beside it in the message: keep the phrase and that date, or both dates when the message gives two, exactly as written: "next Friday (2026-10-09)". Never work out a date yourself and never change one.
 - When events happened at specific times, include those times in the summary.
 - This temporal context is essential: downstream systems use it to judge the age and relevance of information.
 
@@ -178,12 +179,13 @@ function unusableOutput(text: string, abortSignal?: AbortSignal): string | null 
 }
 
 /** The one door: every summary call's outcome is settled against its writer (`writer.ts`); each owed line of a
- *  written summary then carries its work state from the spine (`summary-obligations.ts`); and the finished text is
- *  redacted here, so no secret, in the model's words or the owner's pasted ones, ever reaches a stored summary. */
+ *  written summary then carries its work state from the spine (`summary-obligations.ts`), each relative date its
+ *  input's real day (`summary-dates.ts`); and the finished text is redacted here, so no secret, in the model's
+ *  words or the owner's pasted ones, ever reaches a stored summary. */
 export async function generateSummary(params: Parameters<typeof writeSummary>[0]): Promise<SummaryResult> {
   const r = settleSummaryCall(await writeSummary(params), params.agentId, params.modelId, params.abortSignal);
   if (!r.ok) return r;
-  const pasted = pasteOwnerWords(annotateSummaryObligations(r.text, params.agentId), params.content, params.agentId);
+  const pasted = settleSummaryDates(pasteOwnerWords(annotateSummaryObligations(r.text, params.agentId), params.content, params.agentId), params.content);
   const text = redactText(pasted, [params.agentId]);
   return text === r.text ? r : { ok: true, text, tokenCount: estimateTokens(text) };
 }

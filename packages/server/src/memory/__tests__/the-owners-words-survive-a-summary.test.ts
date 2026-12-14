@@ -181,6 +181,18 @@ describe('generateSummary pastes the owner’s words into the summary it keeps',
     expect(res.text).toBe(`Preference: ${OWNER_WORDS_MARK}My token is ${REDACTED_CREDENTIAL}. Keep it out of the summary.")`);
   });
 
+  it('a quote of a whole owner row survives the day the engine wrote beside his phrase in the input', async () => {
+    storeOwner("let's meet next Friday to go over the numbers", 'owner-friday');
+    insertMessage({ id: 'assistant-1', agentId: AGENT, role: 'assistant', content: 'Acknowledged.', lane: 'owner', channel: 'dashboard' });
+    const input = buildLeafSummaryInput(getMessagesByIds(['owner-friday', 'assistant-1']));
+    const quote = `${OWNER_WORDS_MARK}let's meet next Friday to go over the numbers")`;
+    script.push({ content: `He said ${quote}`, stopReason: 'end_turn' });
+    const res = await generateSummary({ content: input, depth: 0, targetTokens: 500, agentId: AGENT, modelId: MODEL });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.text).toContain(quote);
+  });
+
   it('depth 0: a cite of no row in the input is removed and its line stays', async () => {
     storeOwner('From now on, send invoices as PDF.', 'owner-1');
     insertMessage({ id: 'assistant-1', agentId: AGENT, role: 'assistant', content: 'Acknowledged.', lane: 'owner', channel: 'dashboard' });

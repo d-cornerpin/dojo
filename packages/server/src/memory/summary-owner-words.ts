@@ -7,6 +7,7 @@ import { getDb } from '../db/connection.js';
 import { messageIdAtSeq } from './served-ask.js';
 import { getMessagesByIds } from './store.js';
 import { scrubTechniqueContentForSummary } from './compaction.js';
+import { removeEnginedDates } from './summary-dates.js';
 import { contentBlocksOf, keptRowText } from './kept-row-view.js';
 import { charBoundary } from './tool-result-view.js';
 import { redactText } from '../inspect/redact.js';
@@ -52,8 +53,9 @@ function ownerWordsQuote(agentId: string, seq: number): string | null {
 }
 
 export function pasteOwnerWords(text: string, input: string, agentId: string): string {
+  const grounded = removeEnginedDates(input);
   // Pass 1: a quote whose words the input does not hold was never the owner's; it goes, the line stays.
-  const checked = rewriteSpans(text, QUOTE, (m) => (input.includes(m[1]) ? m[0] : null));
+  const checked = rewriteSpans(text, QUOTE, (m) => (grounded.includes(m[1]) ? m[0] : null));
   // Pass 2: a cite counts only when the input holds `said:#N` on its own (not as a prefix of a longer number).
   const pasted = rewriteSpans(checked, CITE, (m) => {
     if (!new RegExp(`said:#${m[1]}(?!\\d)`).test(input)) return null;
