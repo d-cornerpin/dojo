@@ -3,6 +3,7 @@
 
 import type { ModelCallParams } from '../../../model.js';
 import { estimateTokens, SystemPromptTooLargeError } from '../../../../memory/budget.js';
+import { messageTokens } from '../../../../memory/lanes.js';
 import type { AssembledContext } from '../../../../memory/assembler.js';
 import type { PromptTurnContext } from '../../../../prompt/assembler.js';
 import { createLogger } from '../../../../logger.js';
@@ -13,10 +14,7 @@ type ModelMessage = ModelCallParams['messages'][number];
 
 /** Content-only token estimate of an assembled array; tools and output are the budget's reserve side. */
 export function estimateAssembledArrayTokens(systemPrompt: string, messages: ModelMessage[]): number {
-  return estimateTokens(systemPrompt) + messages.reduce((sum, m) => {
-    const content = typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? '');
-    return sum + estimateTokens(content);
-  }, 0);
+  return estimateTokens(systemPrompt) + messages.reduce((sum, m) => sum + messageTokens(m), 0);
 }
 
 export interface ReassembleForFitInput {
