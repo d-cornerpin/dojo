@@ -29,7 +29,9 @@ import { broadcast } from '../gateway/ws.js';
 import { getTask } from '../tracker/schema.js';
 import { resumeSchedule } from '../tracker/tools.js';
 import { formatTimeForAgent } from '../services/format-time.js';
-import { writeTaskLog } from '../tracker/task-log.js';
+import { writeTaskLog, listTaskLog } from '../tracker/task-log.js';
+import { nameOf } from '../healer/owner-notices.js';
+import { occurrenceOwesDeliverable } from '../work/deliverable-declaration.js';
 import { calculateNextRun, normalizeDbTimestamp, scheduledTaskFromRow, parseDaysOfWeek } from './engine.js';
 import { getAgentRuntime } from '../agent/runtime.js';
 import { postAgentNotice } from '../agent/agent-notice.js';
@@ -223,6 +225,8 @@ async function runWatch(taskId: string): Promise<void> {
   if (fresh) await fireOccurrence(fresh, Date.now(), null, r.fire || null);
 }
 
+const HOW_TO_END = 'This message repeats on a schedule: when it is for the owner, end it with one short line in your own words on how to end these, for example: reply "no more of these". Never suggest the single word "stop": by text, that word is the Dojo\'s Stop command.';
+
 /** Fire one due occurrence: the claim (exactly once), the run's status and record, its message and the holder's wake. `saw`, when given, is what started it. */
 async function fireOccurrence(taskRow: Record<string, unknown>, nowMs: number, missed: Missed | null, saw: string | null): Promise<void> {
   const taskId = taskRow.id as string;
@@ -297,12 +301,23 @@ async function fireOccurrence(taskRow: Record<string, unknown>, nowMs: number, m
   const late = missed ? `, late: a catch-up of the run due ${formatTimeForAgent(missed.recentMs!)}`
     : claimedOccurrenceMs !== null && nowMs - claimedOccurrenceMs > LATE_MS ? `, late: it was due ${formatTimeForAgent(claimedOccurrenceMs)}` : '';
 
+  const repeats = taskRow.repeat_interval != null;
+  // The newest note left on the routine since its previous run reaches this run once.
+  const [left] = listTaskLog(taskId, { limit: 1, kinds: ['observation'] });
+  const prevOpened = (getDb().prepare(`SELECT MAX(opened_at) AS at FROM work WHERE kind = 'occurrence' AND parent_id = ? AND id <> ?`)
+    .get(taskId, runId) as { at: number | null }).at;
+  const from = left?.fromEntity ?? '';
+  const who = from === `agent:${assignedAgent}` ? 'you' : from === 'user' ? 'the owner' : from === 'pm' ? 'the project manager' : nameOf(from.replace(/^agent:/, ''));
+  const leftAt = tsToMs(left?.createdAt) ?? 0;
+  const note = left?.note && (prevOpened === null || leftAt > prevOpened)
+    ? `Note left for this run (${renderInstant(leftAt)}, by ${who}): ${left.note.slice(0, 500)}\n` : '';
+
   // Reminders get a lighter prompt: one conversational delivery in the agent's normal voice, then a silent close.
   // The wake asks for the reply ALONE and the bookkeeping in the NEXT response, because text emitted in the same
   // response as a tool call is demoted to working notes (post-call-classify/terminal-text.ts) and never heard.
   const message = taskKind === 'reminder'
-    ? `[Reminder due${late}] ${taskDesc ?? taskTitle}${saw ? '\n\n' + saw : ''}\n\nTask ID: ${taskId}\nRun ID: ${runId}\n\nDeliver this reminder to the owner now as a single short chat message in your normal voice. Do NOT prefix with "Reminder:" or "Here's your reminder", just say the thing naturally (e.g. the owner asked to be reminded to "go get coffee" → "Hey, time to go get coffee."). Say it as a SEPARATE response with no tool call in it: text that rides along with a tool call is treated as working notes and never reaches the owner. Then, in your NEXT response, silently call work_update(action="status") with task_id="${taskId}" and status="complete". That status call is internal bookkeeping; do NOT write any owner-facing message about marking the reminder complete ("Task closed", "All done", "Marked complete"). The reminder message itself is the entire owner-facing output.`
-    : `[Scheduled Task, Run #${runNumber}${totalRuns}${late}] ${taskTitle}${taskDesc ? '\n' + taskDesc : ''}${saw ? '\n\n' + saw : ''}\n\nTask ID: ${taskId}\nRun ID: ${runId}\n\nWhen this run is finished, hand it in: work_update(action="hand_in") with task_id="${taskId}" and its proof. That call is internal bookkeeping; do NOT write any owner-facing message about marking the task complete (e.g. "Task closed", "All done", "Marked complete"). The owner already received your reminder/output above; an extra "task closed" line is just noise.`;
+    ? `[Reminder due${late}] ${taskDesc ?? taskTitle}${saw ? '\n\n' + saw : ''}\n\n${note}Task ID: ${taskId}\nRun ID: ${runId}\n\nDeliver this reminder to the owner now as a single short chat message in your normal voice. Do NOT prefix with "Reminder:" or "Here's your reminder", just say the thing naturally (e.g. the owner asked to be reminded to "go get coffee" → "Hey, time to go get coffee."). Say it as a SEPARATE response with no tool call in it: text that rides along with a tool call is treated as working notes and never reaches the owner. Then, in your NEXT response, silently call work_update(action="status") with task_id="${taskId}" and status="complete". That status call is internal bookkeeping; do NOT write any owner-facing message about marking the reminder complete ("Task closed", "All done", "Marked complete"). The reminder message itself is the entire owner-facing output.${repeats ? ` ${HOW_TO_END}` : ''}`
+    : `[Scheduled Task, Run #${runNumber}${totalRuns}${late}] ${taskTitle}${taskDesc ? '\n' + taskDesc : ''}${saw ? '\n\n' + saw : ''}\n\n${note}Task ID: ${taskId}\nRun ID: ${runId}\n\nNobody is watching this run, and nobody can answer a question before it ends. Do not stop to ask: where something is unclear, make the most reasonable choice and keep going, and if one part cannot be done, finish every other part. If you made a choice the task did not settle, end your output with one line starting "Assumed:" that names each choice.\n\n${repeats && occurrenceOwesDeliverable(runId).owes ? `${HOW_TO_END}\n\n` : ''}When this run is finished, hand it in: work_update(action="hand_in") with task_id="${taskId}" and its proof. That call is internal bookkeeping; do NOT write any owner-facing message about marking the task complete (e.g. "Task closed", "All done", "Marked complete"). The owner already received your reminder/output above; an extra "task closed" line is just noise.`;
 
   // Inject as an engine event on the EVENTS lane, outside the assignee's `messages` chat table.
   const msgId = uuidv4();
