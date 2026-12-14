@@ -63,6 +63,7 @@ describe('onedrive_read — a failed text download says so instead of blaming th
     vi.mocked(msGraphRead).mockResolvedValue({ ok: true, data: { ...metaData, file: { mimeType: 'application/pdf' } }, error: null } as never);
     const out = await read();
     expect(out).toContain('(Binary file');
+    expect(out).not.toContain('onedrive_download_attachment');
     expect(vi.mocked(graphFetch)).not.toHaveBeenCalled();
   });
 });

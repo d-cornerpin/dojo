@@ -1021,7 +1021,7 @@ export async function executeMicrosoftReadTool(
         }
       }
 
-      return `File: ${outsideSpan(metaData.name)}\nSize: ${metaData.size ? Math.round(metaData.size / 1024) + 'KB' : 'unknown'}\nType: ${mimeType || 'unknown'}${metaData.webUrl ? `\nURL: ${metaData.webUrl}` : ''}\n\n(Binary file: use onedrive_download_attachment or open the URL above in a browser)`;
+      return `File: ${outsideSpan(metaData.name)}\nSize: ${metaData.size ? Math.round(metaData.size / 1024) + 'KB' : 'unknown'}\nType: ${mimeType || 'unknown'}${metaData.webUrl ? `\nURL: ${metaData.webUrl}` : ''}\n\n(Binary file: this read tool reads text files only and cannot read the content of this one; open the URL above in a browser)`;
     }
 
     case 'teams_read_messages': {
