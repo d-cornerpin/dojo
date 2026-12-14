@@ -29,7 +29,7 @@ export function insertToolRowKeepingWhole(row: NewMessage & { id: string }, kept
   });
 }
 
-/** The pattern's words scored against this agent's newest 200 kept results (among those whose message is inside `since` and `before`, when given), one line per hit: ONE query scores and extracts, so a whole result never enters JavaScript. */
+/** The pattern's words scored against this agent's newest 200 kept results (among those whose message is inside `since` and `before`, when given), one line per hit: ONE query scores and extracts, so a whole result never enters JavaScript. The words are folded to the shape SQLite `lower()` gives the kept text: the ASCII letters A to Z only, every other character as it is. */
 export function searchKeptResults(agentId: string, pattern: string, limit: number, since?: string, before?: string): string[] {
   const words = [...new Set(searchWords(pattern))].slice(0, MAX_SEARCH_WORDS);
   if (words.length === 0) return [];
@@ -49,7 +49,7 @@ export function searchKeptResults(agentId: string, pattern: string, limit: numbe
              FROM kept_tool_results
              WHERE rowid IN (SELECT rowid FROM kept_tool_results WHERE agent_id = ?${dates} ORDER BY rowid DESC LIMIT 200) LIMIT 200))
      WHERE score > 0 ORDER BY score DESC, rowid DESC LIMIT ?`,
-  ).all(...words.map((word) => word.toLowerCase()), agentId, ...range.map(([, date]) => date), limit) as Array<{
+  ).all(...words.map((word) => word.replace(/[A-Z]/g, (letter) => letter.toLowerCase())), agentId, ...range.map(([, date]) => date), limit) as Array<{
     tool_use_id: string; tool_name: string | null; snippet: string; first_word: number;
   }>;
   return rows.map((row) => `[kept result of ${row.tool_name || 'a tool'}, id=${row.tool_use_id}] ...${row.snippet.replace(/\s+/g, ' ')}...`
