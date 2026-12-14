@@ -10,6 +10,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 
 import { numberArg } from '../pagination.js';
+import { askText, skipNote } from '../../ask-text.js';
 import { findToolResult } from '../../../memory/kept-results.js';
 import { RESULT_READ_TOOL, TOOL_RESULT_VIEW_CHARS, charBoundary, readCall, resultLines } from '../../../memory/tool-result-view.js';
 import type { ToolHandlerMap } from '../handler.js';
@@ -193,6 +194,14 @@ export const resultReadHandlers: ToolHandlerMap = {
         isError: true, errorCode: 'NOT_FOUND',
       };
     }
-    return { content: readResultPage(found.content, id, args), isError: false };
+    const page = (): string => readResultPage(found.content, id, args);
+    if (typeof args.question !== 'string' || args.question.trim() === '') return { content: page(), isError: false };
+    const asked = await askText(agentId, args.question.trim(), found.content, `Tool result ${id}`);
+    return {
+      content: 'answer' in asked
+        ? `Answer from a small model that read tool result ${id}${asked.readNote}:\n\n${asked.answer}`
+        : `${skipNote('question', asked.skipped)}\n\n${page()}`,
+      isError: false,
+    };
   },
 };

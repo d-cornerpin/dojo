@@ -9,8 +9,8 @@ import { callModel } from './model.js';
 import { getEffectiveVisionModel } from '../services/vision-model.js';
 import { assertPublicHttpTarget } from './net-guard.js';
 import { isPrimaryAgent } from '../config/platform.js';
-import { outsideSpan, stripOutsideMarks } from '../tools/external-content.js';
-import { redactText } from '../inspect/redact.js';
+import { outsideSpan } from '../tools/external-content.js';
+import { askText, skipNote } from './ask-text.js';
 import { startIdleClock, stopIdleClock } from './idle-close.js';
 
 const logger = createLogger('browser');
@@ -260,10 +260,10 @@ export class BrowserSession {
     return `Scrolled ${direction} ${amount}px`;
   }
 
-  /** The fenced page text, cut at 50,000 characters; `readNote` says so when the page was longer. */
-  async extract(): Promise<{ page: string; readNote: string }> {
+  /** The fenced page (cut at 50,000 characters), the whole plain text, and a source line for the reader. */
+  async extract(): Promise<{ page: string; text: string; source: string }> {
     if (!this.page) {
-      return { page: 'Error: No browser session. Use action "navigate" first.', readNote: '' };
+      return { page: 'Error: No browser session. Use action "navigate" first.', text: '', source: '' };
     }
 
     logger.info('Browser extract', {}, this.agentId);
@@ -278,9 +278,8 @@ export class BrowserSession {
     const content = truncated
       ? outsideSpan(text.substring(0, maxChars)) + `\n\n[Content truncated at ${maxChars} characters]`
       : outsideSpan(text);
-    const readNote = truncated ? ` from the first ${maxChars} of ${text.length} characters; the rest was not read` : '';
 
-    return { page: `Page: ${outsideSpan(`"${title}"`)} (${currentUrl})\n\n${content}`, readNote };
+    return { page: `Page: ${outsideSpan(`"${title}"`)} (${currentUrl})\n\n${content}`, text, source: `Page: "${title}" (${currentUrl})` };
   }
 
   /** Reopen the live page as a visible window so the owner can finish a sign-in. */
@@ -399,57 +398,12 @@ export async function executeWebBrowse(
             'A required goal keeps the result small (~1-2K tokens) instead of dumping the raw page.'
           );
         }
-        const { page: raw, readNote } = await session.extract();
-        // The 45s bound is kept: a busy extractor stalls real turns for minutes, and the raw page
-        // below is a genuine fallback; the note that rides the result keeps that fallback visible.
-        let extractionSkipped: string | null = null;
-        if (goal && goal.trim().length > 0) {
-          try {
-            const { selectModel } = await import('../router/selector.js');
-            const { callModel } = await import('./model.js');
-            const lightModel = selectModel('light', agentId);
-            if (lightModel?.modelId) {
-              const snippet = stripOutsideMarks(raw.length > 50_000 ? raw.slice(0, 50_000) : raw);
-              const result = await callModel({
-                agentId,
-                modelId: lightModel.modelId,
-                // An engine reading-aid for the agent to consume, not the user's turn.
-                purpose: 'vision_caption',
-                systemPrompt:
-                  'You are a focused web page extractor. Return ONLY the information described by the goal, ' +
-                  'in a compact, structured form. No preamble, no recap of the goal. If the page does not ' +
-                  'contain the requested information, say so in one sentence.',
-                messages: [
-                  { role: 'user', content: redactText(`Goal: ${goal}\n\nPage content:\n${snippet}`, [agentId]) },
-                ],
-                tools: false,
-                // Fail fast to the raw-page fallback below: a busy extractor model must not stall the turn.
-                abortSignal: AbortSignal.timeout(45_000),
-                bestEffort: true,
-              });
-              const extract = result.content?.trim();
-              if (extract && extract.length > 0) {
-                return `Extracted (goal: ${goal})${readNote}:\n\n${outsideSpan(extract)}`;
-              }
-              extractionSkipped = 'the extractor returned nothing, so the raw page is shown instead';
-              logger.warn('web_browse extract: extractor returned empty content: falling back to raw', { agentId });
-            } else {
-              extractionSkipped = 'no light-tier model was available to apply it, so the raw page is shown instead';
-            }
-          } catch (err) {
-            const why = err instanceof Error ? err.message : String(err);
-            extractionSkipped = /abort|timed out|timeout/i.test(why)
-              ? 'the extractor was still working at its 45s bound and was abandoned, so the raw page is shown instead'
-              : 'the extractor failed, so the raw page is shown instead';
-            logger.warn('web_browse extract: goal extraction failed: falling back to raw', {
-              error: why,
-            }, agentId);
-          }
-        }
-        // The note rides the RESULT, so the agent learns its goal was not applied.
-        return extractionSkipped
-          ? `(NOTE: your extraction goal was NOT applied: ${extractionSkipped})\n\n${raw}`
-          : raw;
+        const { page: raw, text: pageText, source } = await session.extract();
+        if (raw.startsWith('Error')) return raw;
+        const asked = await askText(agentId, goal, pageText, source);
+        return 'answer' in asked
+          ? `Extracted (goal: ${goal})${asked.readNote}:\n\n${asked.answer}`
+          : `${skipNote('goal', asked.skipped)}\n\n${raw}`;
       }
 
       case 'hand_over':

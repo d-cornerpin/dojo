@@ -5,7 +5,7 @@ import { openAgentCall, STOPPED_BY_USER } from './abortable-call.js';
 import { NO_RESULTS } from './tool-outcome.js';
 import { stripHtmlTags } from './html-text.js';
 import { outsideSpan } from '../tools/external-content.js';
-import { redactText } from '../inspect/redact.js';
+import { askText, skipNote } from './ask-text.js';
 import { getSearchApiKey } from '../config/loader.js';
 import { checkPermission } from './permissions.js';
 import { SEARCH_HOST } from '@dojo/shared';
@@ -297,63 +297,8 @@ export async function webFetch(
   }
 
   // With a prompt, a light-tier model extracts what the prompt asks for instead of returning the raw page.
-  // Its 45s bound fails fast to the raw page; on any fallback the result says the prompt was not applied.
-  let extractionSkipped: string | null = null;
-  if (prompt && prompt.trim().length > 0) {
-    try {
-      const { selectModel } = await import('../router/selector.js');
-      const { callModel } = await import('./model.js');
-      // Extraction runs on the light-tier model: short prompts with bounded outputs.
-      const lightModel = selectModel('light', agentId);
-      const fetchModelId = lightModel?.modelId ?? null;
-      if (fetchModelId) {
-        // Cap input at ~50K chars (~12K tokens) to bound cost on huge pages.
-        const pageSnippet = text.length > 50_000 ? text.slice(0, 50_000) : text;
-        const readNote = pageSnippet.length < text.length ? ` from the first 50000 of ${text.length} characters; the rest was not read` : '';
-        const result = await callModel({
-          agentId,
-          modelId: fetchModelId,
-          // A fetched page distilled for the agent to read: an engine artifact, not a turn.
-          purpose: 'page_summary',
-          systemPrompt:
-            'You are a focused web content extractor. Given a page and an extraction prompt, ' +
-            'return ONLY the information requested. Be terse, direct, no preamble, no recap of ' +
-            'the prompt. If the page does not contain the requested information, say so in one sentence.',
-          messages: [
-            {
-              role: 'user',
-              content: redactText(`Extraction prompt: ${prompt}\n\nPage URL: ${url}\n\nPage content:\n${pageSnippet}`, [agentId]),
-            },
-          ],
-          tools: false,
-          // Best-effort with the raw-page fallback below: fail fast instead of waiting out the provider's
-          // 5-minute default behind a busy local model.
-          abortSignal: AbortSignal.timeout(45_000),
-          bestEffort: true,
-        });
-        const extract = result.content?.trim();
-        if (extract && extract.length > 0) {
-          return `Fetched from ${url} (extracted via prompt${readNote}):\n\n${outsideSpan(extract)}`;
-        }
-        extractionSkipped = 'the extractor returned nothing, so the raw page is shown instead';
-        logger.warn('web_fetch extractor returned empty content: falling back to raw', { url }, agentId);
-      } else {
-        extractionSkipped = 'no light-tier model was available to apply it, so the raw page is shown instead';
-        logger.warn('web_fetch: no light-tier model available: falling back to raw fetch', { url }, agentId);
-      }
-    } catch (err) {
-      const why = err instanceof Error ? err.message : String(err);
-      // A timeout and a provider error land in the same place and must not read the same way:
-      // the first means the extraction was ABANDONED while possibly healthy, which is the fact
-      // the agent needs in order to decide whether to ask again.
-      extractionSkipped = /abort|timed out|timeout/i.test(why)
-        ? 'the extractor was still working at its 45s bound and was abandoned, so the raw page is shown instead'
-        : 'the extractor failed, so the raw page is shown instead';
-      logger.warn('web_fetch prompt extraction failed: falling back to raw', {
-        url, error: why,
-      }, agentId);
-    }
-  }
+  const asked = prompt && prompt.trim() ? await askText(agentId, prompt, text, `Page URL: ${url}`) : null;
+  if (asked && 'answer' in asked) return `Fetched from ${url} (extracted via prompt${asked.readNote}):\n\n${asked.answer}`;
 
   // Raw fetch fallback (when no prompt, no light model, or extraction failed).
   const maxChars = maxTokens * 4;
@@ -361,8 +306,6 @@ export async function webFetch(
   text = text.length > maxChars
     ? outsideSpan(text.slice(0, maxChars)) + `\n\n... [TRUNCATED: content is ${text.length} characters, showing first ${maxChars}]`
     : outsideSpan(text);
-  // The note rides the result, so the agent learns its prompt was not applied.
-  return extractionSkipped
-    ? `Fetched from ${url} (NOTE: your extraction prompt was NOT applied: ${extractionSkipped}):\n\n${text}`
-    : `Fetched from ${url}:\n\n${text}`;
+  const page = `Fetched from ${url}:\n\n${text}`;
+  return asked ? `${skipNote('prompt', asked.skipped)}\n\n${page}` : page;
 }

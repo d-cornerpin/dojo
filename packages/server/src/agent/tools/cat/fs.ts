@@ -28,6 +28,7 @@ import { auditLog, syncCanvasAfterWrite, toolsLogger as logger } from '../util.j
 import { TECHNIQUE_FRESH_SENTINEL } from '@dojo/shared';
 import type { ToolHandlerMap } from '../handler.js';
 import { outsideSpan } from '../../../tools/external-content.js';
+import { askText, skipNote } from '../../ask-text.js';
 
 function processAuditFor(agentId: string): ProcessAudit {
   return (target, result, detail) => auditLog(agentId, 'exec', target, result, detail);
@@ -247,6 +248,17 @@ async function executeFileRead(
 
     // ── Text files: return as text ──
     const content = await effectFs.promises.readFile(filePath, 'utf-8');
+    // With a question, a small model answers from the whole file; when it cannot, the page comes back as usual.
+    let skippedNote = '';
+    if (typeof args.question === 'string' && args.question.trim() !== '') {
+      const asked = await askText(agentId, args.question.trim(), content, `File: ${filePath}`);
+      if ('answer' in asked) {
+        auditLog(agentId, 'file_read', filePath, 'success', 'question answered');
+        noteSeen(agentId, filePath);
+        return `Answer from a small model that read ${filePath}${asked.readNote}:\n\n${asked.answer}`;
+      }
+      skippedNote = `${skipNote('question', asked.skipped)}\n\n`;
+    }
     const allLines = content.split('\n');
     const totalLines = allLines.length;
 
@@ -293,7 +305,7 @@ async function executeFileRead(
         actualEnd = i + 1;
       }
 
-      let result = outsideSpan(slice.join('\n'));   // the file's lines; the footers are the platform's
+      let result = skippedNote + outsideSpan(slice.join('\n'));   // the file's lines; the footers are the platform's
       if (actualEnd < totalLines) {
         result += footerFor(actualEnd);
       } else if (startLine > 0) {

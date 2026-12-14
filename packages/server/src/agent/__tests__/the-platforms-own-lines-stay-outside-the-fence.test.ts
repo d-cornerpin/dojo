@@ -80,7 +80,7 @@ describe('K33 fix round 2 — the platform\'s own lines stay outside the fence',
     globalThis.fetch = (() => Promise.resolve(new Response(page, { status: 200, headers: { 'content-type': 'text/plain' } }))) as typeof fetch;
     const out = await run('web_fetch', { url: 'https://example.test/p', prompt: 'the gist', bogus_arg: 1 });
     outside(out, WEB_RESULT_SOURCE_BOUND);
-    outside(out, 'NOTE: your extraction prompt was NOT applied');
+    outside(out, 'NOTE: your prompt was not applied');
     outside(out, '[TRUNCATED: content is');
     outside(out, 'bogus_arg');                       // the unknown-args warning
     outside(out, 'KEPT WHOLE, NOT ALL SHOWN');      // the kept-result pointer
