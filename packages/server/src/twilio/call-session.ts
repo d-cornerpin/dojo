@@ -289,7 +289,6 @@ export class CallSession {
           logger.info('Soft hangup cancelled: caller resumed speaking', {
             callSid: this.callSid, originalReason: this.pendingHangupReason,
           });
-          this.pendingHangupReason = null;
         }
         // Onset: prepend the lookback ring (it already ends with the current frame) so the first
         // phoneme is not clipped.
@@ -375,6 +374,12 @@ export class CallSession {
     }
     this.transcript.push({ at: new Date().toISOString(), speaker: 'caller', text });
     logger.debug('Caller utterance', { callSid: this.callSid, text: text.slice(0, 200) });
+    // A goodbye hangup the caller's first sound cancelled is decided by these words: a bare
+    // acknowledgement re-arms it, anything else keeps the call open.
+    if (this.pendingHangupReason && !this.pendingHangupTimer) {
+      if (isBackchannel(text)) { this.requestSoftHangup(this.pendingHangupReason); return; }
+      this.pendingHangupReason = null;
+    }
     // A bare "ok" said while the agent was silent is not a request, unless the agent had just asked something.
     const lastSaid = [...this.transcript].reverse().find((t) => t.speaker === 'agent' && !t.text.startsWith('(not heard'))?.text ?? '';
     if (!spokeOver && isBackchannel(text) && !endsWithQuestion(lastSaid)) return;
