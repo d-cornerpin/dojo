@@ -1,25 +1,5 @@
-// ════════════════════════════════════════════════════════════════════════════════════════
-// UX-REPAIR ROUND 3 T17 — NO PARALLEL MEMORY OF OBLIGATIONS.
-//
-// EVERY CLAUSE IN §2, §3 AND §4 FAILS AT THIS TASK'S BASE COMMIT `8b0a465`, and they fail
-// for one reason: the vault and the commitment spine were structurally disjoint. Not one of
-// a commitment's lifecycle exits touched `vault_entries`, no join between the two existed in
-// either direction, and the recall lane rendered a vault hit as a bare present-tense
-// sentence with no state, no age and no validity signal.
-//
-// THE LIVE BODY THIS REPLAYS (round-3 investigation, measured on the worn-in dev box):
-// three vault entries — roof / fence / boiler — each "Commitment: email … to Cousin
-// (promise-…) once he sends his address. Waiting on Cousin's address before proceeding.",
-// `is_obsolete 0`, `confidence 1.0`, `retrieval_count` 1560 / 714 / 346, every one of them
-// resolving to `cmt:` rows that are ALL `abandoned`. Every vault-hygiene arm is gated on
-// `retrieval_count = 0`, so being recalled was exactly what kept them alive.
-//
-// §1 is the FALSE-POSITIVE GUARD for the writer refusal, and it is the reason the writer
-// guard was allowed to be enabled at all: it carries the whole live vault corpus of the dev
-// box (25 non-obsolete entries, verbatim) and asserts the classifier refuses the three
-// commitment lines and NOTHING else. It is a corpus test on purpose — an allowlist of
-// shapes a note is permitted to have would be the prose-keyed detector this project bans.
-// ════════════════════════════════════════════════════════════════════════════════════════
+// A vault line joins the commitment record only by a literal join token (`promise-…` or `cmt:…`), never by its
+// prose. The recall lane, retirement at a terminal state and the vault writer's refusal all read that token.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -40,9 +20,7 @@ vi.mock('../../db/connection.js', async () => {
 });
 
 import { runMigrations } from '../../db/migrations.js';
-import {
-  obligationShape, obligationTags, obligationVerdict, retireObligationMemory,
-} from '../obligation-memory.js';
+import { obligationTags, obligationVerdict, retireObligationMemory } from '../obligation-memory.js';
 import { renderRecallLane, type RecallLaneContext } from '../../memory/recall-lane.js';
 import { dismissCommitment, transition } from '../store.js';
 import { executeVaultRemember } from '../../vault/tools.js';
@@ -132,41 +110,10 @@ const LIVE_CORPUS_NON_OBLIGATION = [
 ];
 
 // ════════════════════════════════════════════════════════════════════════════════════════
-// §1 — THE CLASSIFIER, MEASURED BEFORE IT REFUSES ANYTHING
+// §1 THE JOIN TOKENS. The only thing that ties a vault line to a commitment record.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
-describe('§1 obligation shape is narrow enough to refuse on', () => {
-  it('fires on all three live commitment lines', () => {
-    for (const c of [COUSIN_ROOF, COUSIN_FENCE, COUSIN_BOILER]) {
-      expect(obligationShape(c), c.slice(0, 40)).not.toBeNull();
-    }
-  });
-
-  it('ZERO false positives across the whole live vault corpus of the dev box', () => {
-    const refused = LIVE_CORPUS_NON_OBLIGATION
-      .map((c) => ({ c, marker: obligationShape(c) }))
-      .filter((r) => r.marker !== null);
-    expect(refused, `false positives: ${JSON.stringify(refused)}`).toEqual([]);
-  });
-
-  it('does not fire on the near-miss shapes the corpus contains', () => {
-    // "due" is a fact about the world; a third party's future act is not the agent's
-    // obligation; a past delivery is a record, not a promise.
-    expect(obligationShape('My car is at 86,900 miles and the oil change is due at 87,500.')).toBeNull();
-    expect(obligationShape(`Householder will send the address when he has it.`)).toBeNull();
-    expect(obligationShape('Cousin promised to send his address.')).toBeNull();
-    expect(obligationShape('Delivered the roof quote to Cousin on Aug 1.')).toBeNull();
-    expect(obligationShape('The user prefers a follow-up email over a call.')).toBeNull();
-  });
-
-  it('fires on first-person commissives and on the two join tokens', () => {
-    expect(obligationShape("I'll email Cousin the quote once he sends his address")).not.toBeNull();
-    expect(obligationShape('I need to send the invoice to Cousin')).not.toBeNull();
-    expect(obligationShape('I promised to send the invoice')).not.toBeNull();
-    expect(obligationShape('see cmt:5a0d68d9039e for the details')).not.toBeNull();
-    expect(obligationShape('run tag promise-bmsbcibqqem')).not.toBeNull();
-  });
-
+describe('§1 the two join tokens a vault line can carry', () => {
   it('extracts both token forms and nothing else', () => {
     expect(obligationTags(COUSIN_ROOF)).toEqual(['promise-bmsbcibqqem']);
     expect(obligationTags('cmt:5a0d68d9039e and promise-bmsh708xse7 and cmt:5A0D68D9039E'))
@@ -366,8 +313,8 @@ describe('§5 the spine writer retires the memory', () => {
 describe('§6 vault_remember refuses obligation-shaped content', () => {
   const remember = (content: string) => executeVaultRemember(AGENT, { content, type: 'note' });
 
-  it('refuses the S6 line and names work_open(kind="commitment")', async () => {
-    const out = await remember('Commitment: email the roof quote to Cousin once he sends his address.');
+  it('refuses a line that carries its join token, and names work_open(kind="commitment")', async () => {
+    const out = await remember(COUSIN_ROOF);
     expect(out).toMatch(/^Refused:/);
     expect(out).toContain('work_open');
     expect(out).toContain('commitment');

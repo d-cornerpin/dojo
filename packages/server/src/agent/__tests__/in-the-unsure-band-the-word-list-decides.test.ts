@@ -1,5 +1,5 @@
-// asserts_board_state and a memory note's obligation shape: the decision model answers below 0.3 and
-// at 0.7 or above; between, its word list decides. The endpoint answers scripted probabilities.
+// asserts_board_state: the decision model answers below 0.3 and at 0.7 or above; between, its word list decides.
+// A memory note's obligation has no word list: inside the band it is not refused. The endpoint answers scripted probabilities.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
@@ -29,7 +29,6 @@ async function claim(name: ReplyClaim, reply: string): Promise<boolean | undefin
 
 const CASES: Array<{ name: string; listYes: string; listNo: string; ask: (text: string) => Promise<boolean | undefined> }> = [
   { name: 'asserts_board_state', listYes: 'Your dentist reminder is still scheduled.', listNo: 'The shop closes at six.', ask: (t) => claim('asserts_board_state', t) },
-  { name: 'obligation', listYes: 'I need to send the invoice to the landlord.', listNo: 'The bike lock code is 3019.', ask: (t) => isObligationNote('a-1', t) },
 ];
 
 describe('inside the unsure band the word list decides', () => {
@@ -49,5 +48,9 @@ describe('inside the unsure band the word list decides', () => {
   it('standing_promise: at 0.5 there is no verdict, whatever the reply says', async () => {
     scriptDecisions(() => yes(0.5));
     expect(await claim('standing_promise', "From now on I'll keep replies short.")).toBeUndefined();
+  });
+  it('obligation: at 0.5 there is no verdict, so the vault writer does not refuse', async () => {
+    scriptDecisions(() => yes(0.5));
+    expect(await isObligationNote('a-1', 'I need to send the invoice to the landlord.')).toBe(false);
   });
 });
