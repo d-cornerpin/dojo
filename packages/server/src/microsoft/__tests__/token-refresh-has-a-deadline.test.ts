@@ -16,6 +16,7 @@ const account = {
   accessToken: 'expired-access-token',
   refreshToken: 'fake-refresh',
   tokenExpiresAt: Date.now() - 10_000,
+  graphUserId: 'user-1',
 };
 const accounts: Record<string, typeof account> = { [account.id]: account };
 

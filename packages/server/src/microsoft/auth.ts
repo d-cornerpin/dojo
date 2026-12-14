@@ -267,6 +267,24 @@ function benchMicrosoftAccount(acc: MicrosoftAccount | null, accountId: string):
 
 const expiredWords = (acc: { kind?: string; email?: string | null } | null): string => `Microsoft 365 ${acc?.kind === 'user' ? "user's" : "agent's"} account${acc?.email ? ` (${acc.email})` : ''} connection expired. Re-authenticate in Settings → Channels (the Microsoft cards).`; // the dashboard card shows these words
 
+/** The tenant (tid) an id token names, or null when it is missing or unreadable. */
+function idTokenTenant(idToken: string | undefined): string | null {
+  if (!idToken) return null;
+  try {
+    const claims = JSON.parse(Buffer.from(idToken.split('.')[1], 'base64url').toString()) as { tid?: unknown };
+    return typeof claims.tid === 'string' ? claims.tid : null;
+  } catch { return null; }
+}
+
+/** Graph's /me for an access token: the answer's id, mail and userPrincipalName, or null when it fails. */
+async function fetchGraphMe(accessToken: string): Promise<{ id?: string; mail?: string; userPrincipalName?: string } | null> {
+  try {
+    const resp = await fetch(`${GRAPH_BASE}/me`, { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(15_000) });
+    if (!resp.ok) return null;
+    return await resp.json() as { id?: string; mail?: string; userPrincipalName?: string };
+  } catch { return null; }
+}
+
 async function refreshAccessTokenForAccount(accountId: string): Promise<string | null> {
   const acc = getMicrosoftAccount(accountId);
   const refreshToken = acc?.refreshToken ?? null;
@@ -303,12 +321,17 @@ async function refreshAccessTokenForAccount(accountId: string): Promise<string |
       return null;
     }
 
-    const data = await resp.json() as { access_token: string; refresh_token?: string; expires_in: number };
+    const data = await resp.json() as { access_token: string; refresh_token?: string; expires_in: number; id_token?: string };
     const patch: Partial<Omit<MicrosoftAccount, 'id' | 'kind' | 'position'>> = {
       accessToken: data.access_token,
       tokenExpiresAt: Date.now() + data.expires_in * 1000,
     };
     if (data.refresh_token) patch.refreshToken = data.refresh_token;
+    const tid = idTokenTenant(data.id_token);
+    if (tid) patch.tenantId = tid;
+    // Microsoft sends the Graph user id (oid) only with the profile scope, which the Dojo never asks for.
+    const me = acc?.graphUserId ? null : await fetchGraphMe(data.access_token);
+    if (me?.id) patch.graphUserId = me.id;
     updateMicrosoftAccount(accountId, patch);
     return data.access_token;
   } catch (err) {
@@ -425,24 +448,12 @@ export async function exchangeCodeForTokens(code: string, redirectUri: string, c
 
     const data = await resp.json() as { access_token: string; refresh_token?: string; expires_in: number; id_token?: string };
 
-    // Detect account type from id_token
-    let accountType: MicrosoftAccountType = 'entra';
-    if (data.id_token) {
-      try {
-        const payload = JSON.parse(Buffer.from(data.id_token.split('.')[1], 'base64url').toString());
-        if (payload.tid === MSA_TENANT_ID) accountType = 'msa';
-      } catch {}
-    }
+    const tid = idTokenTenant(data.id_token);
+    const accountType: MicrosoftAccountType = tid === MSA_TENANT_ID ? 'msa' : 'entra';
 
-    // Fetch email
-    let email = '';
-    try {
-      const meResp = await fetch(`${GRAPH_BASE}/me`, { headers: { Authorization: `Bearer ${data.access_token}` } });
-      if (meResp.ok) {
-        const me = await meResp.json() as { mail?: string; userPrincipalName?: string };
-        email = me.mail ?? me.userPrincipalName ?? '';
-      }
-    } catch {}
+    // The email and the Graph user id both come from /me: the id token carries oid only with the profile scope.
+    const me = await fetchGraphMe(data.access_token);
+    const email = me?.mail ?? me?.userPrincipalName ?? '';
 
     // Resolve which account row receives these tokens (reconnect / dedupe / create).
     let accountId: string;
@@ -482,6 +493,8 @@ export async function exchangeCodeForTokens(code: string, redirectUri: string, c
       connected: true,
       enabled: true,
       lastVerifiedAt: new Date().toISOString(),
+      ...(me?.id ? { graphUserId: me.id } : {}),
+      ...(tid ? { tenantId: tid } : {}),
     });
     if (accountType === 'msa') setEnabledMsServicesForAccount(accountId, { teams: false });
 

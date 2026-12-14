@@ -36,6 +36,8 @@ export interface MicrosoftAccount {
   watchEmail: boolean;
   sendEmail: boolean;
   lastVerifiedAt: string | null;
+  graphUserId: string | null;
+  tenantId: string | null;
 }
 
 interface MicrosoftAccountRow {
@@ -54,6 +56,8 @@ interface MicrosoftAccountRow {
   watch_email: number;
   send_email: number;
   last_verified_at: string | null;
+  graph_user_id: string | null;
+  tenant_id: string | null;
 }
 
 function rowToAccount(r: MicrosoftAccountRow): MicrosoftAccount {
@@ -74,6 +78,8 @@ function rowToAccount(r: MicrosoftAccountRow): MicrosoftAccount {
     watchEmail: r.watch_email === 1,
     sendEmail: r.send_email === 1,
     lastVerifiedAt: r.last_verified_at,
+    graphUserId: r.graph_user_id,
+    tenantId: r.tenant_id,
   };
 }
 
@@ -237,6 +243,7 @@ const COLUMN: Record<string, string> = {
   tokenExpiresAt: 'token_expires_at', grantedScopes: 'granted_scopes',
   enabledServices: 'enabled_services', watchEmail: 'watch_email',
   sendEmail: 'send_email', lastVerifiedAt: 'last_verified_at',
+  graphUserId: 'graph_user_id', tenantId: 'tenant_id',
 };
 /** No `?? null` in these encoders: db/patch.ts drops undefined keys before any encoder runs,
  *  so a failed lookup can never write NULL over a stored value. */
@@ -249,6 +256,7 @@ const ENCODE: Record<string, (v: unknown) => unknown> = {
   tokenExpiresAt: v => v, grantedScopes: v => v,
   enabledServices: v => v, watchEmail: v => (v ? 1 : 0),
   sendEmail: v => (v ? 1 : 0), lastVerifiedAt: v => v,
+  graphUserId: v => v, tenantId: v => v,
 };
 
 export function updateMicrosoftAccount(id: string, patch: Partial<Omit<MicrosoftAccount, 'id' | 'kind' | 'position'>>): void {
