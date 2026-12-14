@@ -464,10 +464,9 @@ function refuseAndCondense(
   );
   // Measured for the dialed model; written by the summary writer resolved from the agent's configured model,
   // never by a dialed routed pick.
-  err.refusedDial = { modelId: input.modelId, systemPromptTokens: estimateTokens(input.systemPrompt), tokenTotal: result.tokenTotal, budgetTokens: result.budgetTokens, condensed: result.budgetTokens === 0 ? null : Promise.all([import('./compaction.js'), import('../db/connection.js'), import('./turn-patience.js')])
-    .then(([{ checkAndCompact, forcedCompactionOptions }, { getDb }, { turnPatienceMs }]) => {
-      const configured = (getDb().prepare('SELECT model_id FROM agents WHERE id = ?').get(input.agentId) as
-        { model_id: string | null } | undefined)?.model_id ?? input.modelId;
+  err.refusedDial = { modelId: input.modelId, systemPromptTokens: estimateTokens(input.systemPrompt), tokenTotal: result.tokenTotal, budgetTokens: result.budgetTokens, condensed: result.budgetTokens === 0 ? null : Promise.all([import('./compaction.js'), import('./writer.js'), import('./turn-patience.js')])
+    .then(([{ checkAndCompact, forcedCompactionOptions }, { ownModel }, { turnPatienceMs }]) => {
+      const configured = ownModel(input.agentId) ?? input.modelId;
       return checkAndCompact(input.agentId, configured, input.contextWindow,
         { ...forcedCompactionOptions(turnPatienceMs(input.agentId, input.modelId)), dialedModelId: input.modelId, untilItFits: true, inTurn: true });
     })

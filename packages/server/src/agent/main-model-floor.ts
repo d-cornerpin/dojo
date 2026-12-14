@@ -6,6 +6,7 @@ import { effectiveContextWindow, resolveNumCtx } from './model.js';
 import { refuseUnfitLocalModel, localModelFit } from './local-model-fit.js';
 import { createLogger } from '../logger.js';
 import { setAgentModel } from './model-switch.js';
+import { ownModel } from '../memory/writer.js';
 import { tellOwner, ownerConditionCleared } from '../healer/owner-notices.js';
 import { isStandardModelRow } from '../services/local-standard.js';
 import { standingSkip } from '../router/standing-filters.js';
@@ -230,7 +231,7 @@ export async function moveAgentsOffSmallModels(): Promise<void> {
 export function serviceAgentModelId(settingKey: string, primaryId: string): string | null {
   const db = getDb();
   const picked = (db.prepare('SELECT value FROM config WHERE key = ?').get(settingKey) as { value: string } | undefined)?.value
-    || (db.prepare('SELECT model_id FROM agents WHERE id = ?').get(primaryId) as { model_id: string | null } | undefined)?.model_id || null;
+    || ownModel(primaryId) || null;
   if (!picked || (refuseSmallMainModel(picked) === null && refuseNonChatModel(picked) === null)) return picked;
   const replacement = agentModelCandidates([picked])[0] ?? 'auto';
   logger.warn('A service agent\'s model cannot run an agent; replaced', { settingKey, from: picked, to: replacement });

@@ -7,6 +7,7 @@ import { getDb } from '../db/connection.js';
 import { setConfigValue } from '../config/config-value.js';
 import { createLogger } from '../logger.js';
 import { getModelCapabilities } from './capabilities.js';
+import { ownModel as storedModelOf } from '../memory/writer.js';
 
 const logger = createLogger('vision-model');
 
@@ -74,11 +75,7 @@ export function getEffectiveVisionModel(agentId: string | null): VisionModelChoi
   // Step 1: the agent's own model.
   if (agentId) {
     try {
-      const db = getDb();
-      const agentRow = db
-        .prepare(`SELECT model_id FROM agents WHERE id = ?`)
-        .get(agentId) as { model_id: string | null } | undefined;
-      const ownId = agentRow?.model_id ?? null;
+      const ownId = storedModelOf(agentId) ?? null;
       if (ownId) {
         const ownModel = loadEnabledModel(ownId);
         if (ownModel && rowHasVision(ownModel)) {

@@ -72,6 +72,7 @@ describe('D18: an over-budget assembly with nothing to drop condenses first', ()
     const err = await refusalFor(overBudgetRows(), SYSTEM);
     expect(err.code).toBe('UNREPAIRABLE');
     expect(err.message).toContain('after dropping every droppable lane (none)');
+    await err.refusedDial?.condensed;
   });
 
   it('the refusal starts ONE forced condense for the dialed model and its window', async () => {
@@ -86,6 +87,7 @@ describe('D18: an over-budget assembly with nothing to drop condenses first', ()
     const err = await refusalFor(overBudgetRows(), SYSTEM);
     expect(err.refusedDial).toMatchObject({ modelId: DIALED, systemPromptTokens: estimateTokens(SYSTEM) });
     expect(err.refusedDial?.condensed).toBeInstanceOf(Promise);
+    await err.refusedDial?.condensed;
   });
 
   it('a system prompt that alone leaves no room is refused with NOTHING condensed (no condense can help it)', async () => {

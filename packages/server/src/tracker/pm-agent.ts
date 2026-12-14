@@ -22,6 +22,7 @@ import { createLogger } from '../logger.js';
 import { getAgentRuntime } from '../agent/runtime.js';
 import { insertEngineEventIfAbsent } from '../memory/message-store.js';
 import { contextWindowPolicy } from '../memory/budget.js';
+import { ownModel } from '../memory/writer.js';
 import { agentTurnWindow } from '../router/router-window.js';
 import { serviceAgentModelId } from '../agent/main-model-floor.js';
 import { getPrimaryAgentId, getPMAgentId, getPMAgentName, isSetupCompleted } from '../config/platform.js';
@@ -251,11 +252,11 @@ export async function runPMReview(): Promise<void> {
     const waiting = waitingForPM(pmId), stalled = markedStalls(pmId);
     held = new Map(waiting.map((id) => [id, latestHandIn(id)?.eventId ?? 0] as const));
     if (waiting.length + stalled.length === 0) return;
-    const pm = getDb().prepare('SELECT model_id FROM agents WHERE id = ?').get(pmId) as { model_id: string | null } | undefined;
-    if (!pmCanRun() || !pm?.model_id) { recordMisses(pmId, held, 'the project manager could not run its review'); return; }
+    const pmModel = ownModel(pmId);
+    if (!pmCanRun() || !pmModel) { recordMisses(pmId, held, 'the project manager could not run its review'); return; }
     // One file per project (or per task with none), each in its own room beside the blocks.
     const subjects = [...new Set([...waiting, ...stalled].map((id) => projectOf(id)?.id ?? id))];
-    const policy = contextWindowPolicy(agentTurnWindow(pmId, pm.model_id), { toolPayloadTokens: 0 });
+    const policy = contextWindowPolicy(agentTurnWindow(pmId, pmModel), { toolPayloadTokens: 0 });
     const budget = policy.assemblyBudgetTokens;
     const room = reviewLedgerRoomTokens(budget, waiting.length + stalled.length + subjects.length);
     const files = subjects.map((id) => workFile(id, room)).filter((f) => f.length > 0);

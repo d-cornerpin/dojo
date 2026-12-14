@@ -72,7 +72,7 @@ export async function estimateAssembledTokens(
   total: number; summaryTokens: number; freshTailTokens: number; freshTailCount: number; summaryCount: number;
   reserveTokens: number; view: ContextView;
 }> {
-  const model = modelId ?? (getDb().prepare('SELECT model_id FROM agents WHERE id = ?').get(agentId) as { model_id: string | null } | undefined)?.model_id ?? '';
+  const model = modelId ?? ownModel(agentId) ?? '';
   const { measureView } = await import('./assembler.js');
   // A window that cannot hold the system prompt admits nothing: an empty view (see `window-starvation-card.ts`).
   const view = await measureView(agentId, model, { contextWindow, turnContext: opts?.turnContext }).catch((err: unknown) => {
@@ -608,8 +608,8 @@ export async function runLeafCompaction(
 
   const room = summaryRoom(modelId);
   if (room <= 0) return 0;
-  const ownModel = (getDb().prepare('SELECT model_id FROM agents WHERE id = ?').get(agentId) as { model_id: string | null } | undefined)?.model_id;
-  const viewBudget = ownModel ? await measured(agentId, cw, ownModel).then((m) => m.view.budgetTokens, () => 0) : 0;
+  const own = ownModel(agentId);
+  const viewBudget = own ? await measured(agentId, cw, own).then((m) => m.view.budgetTokens, () => 0) : 0;
   const keepCap = leafKeepCap(viewBudget, undefined, modelCharsPerToken(modelId));   // in the writer's tokens
   const span = Math.min(getLeafChunkTokens(), room, Math.ceil(keepCap / summaryShare()));
   const chunks = chunkMessages(uncompacted, span);

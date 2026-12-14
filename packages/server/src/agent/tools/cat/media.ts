@@ -44,6 +44,7 @@ import { homeDir } from '../../../home.js';
 import { turnContext } from '../../turn-context.js';
 import { userWords, currentAddress } from '../../v2/turn-address.js';
 import { outsideSpan } from '../../../tools/external-content.js';
+import { ownModel } from '../../../memory/writer.js';
 
 /** The one spending-limit check for a media job (a free model is never over a limit): the refusal the tool returns, or null to go ahead. */
 function limitRefusal(agentId: string, what: string, modelId: string): string | null {
@@ -217,10 +218,8 @@ const handlers = {
     // the chat regardless, only the agent's ability to describe it changes.
     let visionTail = '';
     try {
-      const callerModel = db
-        .prepare('SELECT model_id FROM agents WHERE id = ?')
-        .get(agentId) as { model_id: string | null } | undefined;
-      const callerCaps = callerModel?.model_id ? getModelCapabilities(callerModel.model_id) : [];
+      const callerModel = ownModel(agentId);
+      const callerCaps = callerModel ? getModelCapabilities(callerModel) : [];
       if (callerCaps.length > 0 && !callerCaps.includes('vision')) {
         visionTail =
           `\n\nNote: your current model does NOT support image input. The image will be delivered to ${userWords(currentAddress(agentId))} as an attachment and ${userWords(currentAddress(agentId))} will see it; you will NOT see it. ` +

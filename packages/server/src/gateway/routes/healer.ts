@@ -13,6 +13,7 @@ import { routeFailure } from './route-failure.js';
 import { refuseAgentModel } from '../../agent/main-model-floor.js';
 import { setAgentModel } from '../../agent/model-switch.js';
 import { refuseBadClockTime } from '../../config/clock-time.js';
+import { ownModel } from '../../memory/writer.js';
 
 const logger = createLogger('healer-routes');
 
@@ -32,7 +33,7 @@ healerRouter.post('/config', async (c) => {
   // Refuse before any write: memory fit first, then the 32K main-model floor, so the refusal names the true reason.
   const { getHealerAgentId } = await import('../../config/platform.js');
   const newModel = typeof body.modelId === 'string' ? body.modelId : null;
-  const current = (getDb().prepare('SELECT model_id FROM agents WHERE id = ?').get(getHealerAgentId()) as { model_id: string | null } | undefined)?.model_id;
+  const current = ownModel(getHealerAgentId());
   const refused = await refuseAgentModel(newModel, current);
   if (refused) return c.json({ ok: false, error: refused }, 400);
 

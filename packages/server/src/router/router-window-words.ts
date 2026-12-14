@@ -4,7 +4,7 @@
 import { autoRouterContext, isAutoRouted, routerWindowFloor } from './router-window.js';
 import { honestStopWords } from '../agent/v2/error-format.js';
 import { NO_BIG_ROUTER_MODEL, nameOf, noFitWords } from '../healer/owner-notices.js';
-import { getDb } from '../db/connection.js';
+import { ownModel } from '../memory/writer.js';
 import { bindingDeclaredSpeed } from '../agent/model.js';
 
 export interface AutoRouterContext { modelName: string; floorTokens: number; windowTokens: number }
@@ -35,7 +35,7 @@ export function autoNoFitOwnerWords(r: AutoRouterContext): string {
 export function declaredSpeedWords(agentId: string): string | null {
   let speed: number | null = null;
   try {
-    const modelId = (getDb().prepare('SELECT model_id FROM agents WHERE id = ?').get(agentId) as { model_id: string | null } | undefined)?.model_id;
+    const modelId = ownModel(agentId);
     speed = modelId && !isAutoRouted(agentId) ? bindingDeclaredSpeed(modelId) : null;
   } catch { /* unreadable: the window words stand */ }
   return speed === null ? null : `the reading speed declared for its provider (${speed} tokens per second) leaves too little room: the engine plans each turn to load in half the time the provider's patience allows, and at that speed its instructions and tools alone do not fit. `

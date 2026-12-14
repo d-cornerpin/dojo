@@ -6,7 +6,7 @@ import * as path from 'node:path';
 import { getDb } from '../../db/connection.js';
 import { getProviderCredential, setProviderCredential, clearSecretsCache, getSearchApiKey, getSearchProvider, setSearchConfig } from '../../config/loader.js';
 import { clearClientCache, resolveOpenAIBaseUrl, THINKING_OUTPUT_FLOOR_TOKENS, contextWindowFromRow } from '../../agent/model.js';
-import { clearOn } from '../../memory/writer.js';
+import { clearOn, ownModel } from '../../memory/writer.js';
 import { CreateProviderSchema, EditProviderSchema, EnableModelsSchema, ProviderPatienceSchema, ProviderPrefillThroughputSchema } from '../../config/schema.js';
 import { createLogger } from '../../logger.js';
 import { DEFAULT_SOUL_MD as DEFAULT_SOUL, DEFAULT_USER_MD as DEFAULT_USER } from '../../prompt/templates.js';
@@ -2052,7 +2052,7 @@ configRouter.put('/settings/:key', async (c) => {
   if (LOCAL_MODEL_SETTING_KEYS.includes(key)) {
     const agentKey = MAIN_MODEL_SETTING_KEYS.includes(key);   // judged against what its agent runs on, not the stored setting
     const current = agentKey
-      ? (db.prepare('SELECT model_id FROM agents WHERE id = ?').get(modelKeyAgentId(key)) as { model_id: string | null } | undefined)?.model_id
+      ? ownModel(modelKeyAgentId(key) ?? '')
       : (db.prepare('SELECT value FROM config WHERE key = ?').get(key) as { value: string } | undefined)?.value;
     const refused = await (agentKey ? refuseAgentModel(body.value, current) : refuseUnfitLocalModel(body.value, current, 'job'));
     if (refused) return c.json({ ok: false, error: refused }, 400);

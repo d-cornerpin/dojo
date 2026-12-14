@@ -48,8 +48,8 @@ export async function reassembleForFitIfNeeded(input: ReassembleForFitInput): Pr
   // so the re-fit's own fold is not set aside by a background one started here.
   const gates = await import('../pre-call-gates/context-gates.js');
   if (!gates.routineCheckMeasuredAtGate(input.agentId, input.modelId)) {
-    const [{ agentTurnWindow }, { getDb }] = await Promise.all([import('../../../../router/router-window.js'), import('../../../../db/connection.js')]);
-    const configured = (getDb().prepare('SELECT model_id FROM agents WHERE id = ?').get(input.agentId) as { model_id: string | null } | undefined)?.model_id;
+    const [{ agentTurnWindow }, { ownModel }] = await Promise.all([import('../../../../router/router-window.js'), import('../../../../memory/writer.js')]);
+    const configured = ownModel(input.agentId);
     await gates.condenseForTheDialedModel({
       agentId: input.agentId, dialedModelId: input.modelId, contextWindow: agentTurnWindow(input.agentId, input.modelId),
       writerModelId: configured ?? input.modelId, systemPromptTokens: estimateTokens(refit?.systemPrompt ?? input.systemPrompt),
@@ -117,10 +117,10 @@ async function systemTokensFor(agentId: string, modelId: string, turnContext: Pr
 
 /** Whether the agent's configured model, or (auto) any model the router opens a tier on, can hold it. */
 export async function anOwnModelHolds(agentId: string, toolPayloadTokens: number, turnContext: PromptTurnContext): Promise<boolean> {
-  const [{ getDb }, { routedFirstPicks }] = await Promise.all([
-    import('../../../../db/connection.js'), import('../../../../router/selector.js'),
+  const [{ ownModel }, { routedFirstPicks }] = await Promise.all([
+    import('../../../../memory/writer.js'), import('../../../../router/selector.js'),
   ]);
-  const configured = (getDb().prepare('SELECT model_id FROM agents WHERE id = ?').get(agentId) as { model_id: string | null } | undefined)?.model_id;
+  const configured = ownModel(agentId);
   if (!configured) return false;
   for (const own of configured === 'auto' ? routedFirstPicks() : [configured]) {
     if (await modelHoldsAgent(agentId, own, toolPayloadTokens, turnContext)) return true;

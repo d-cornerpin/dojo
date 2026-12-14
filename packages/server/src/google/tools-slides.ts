@@ -2792,10 +2792,9 @@ export async function executeGoogleSlidesTool(
         // Bail early with a clear message so the agent either gives up
         // gracefully or delegates to a vision-capable peer.
         try {
-          const { getDb } = await import('../db/connection.js');
+          const { ownModel } = await import('../memory/writer.js');
           const { getModelCapabilities } = await import('../services/capabilities.js');
-          const agentRow = getDb().prepare('SELECT model_id FROM agents WHERE id = ?').get(agentId) as { model_id: string | null } | undefined;
-          const modelId = agentRow?.model_id ?? null;
+          const modelId = ownModel(agentId) ?? null;
           // Auto-routed agents pick a model per-turn so we can't guarantee
           // the file_read call lands on a vision model; let it through with
           // a warning. Same for missing model_id (unusual). Only block when

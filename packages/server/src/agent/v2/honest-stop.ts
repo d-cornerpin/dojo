@@ -15,6 +15,7 @@ import { chatLine, noteWaitingOfParked, tellCannotRun } from './honest-stop-note
 import { AgentError } from '../errors.js';
 import { setAgentStatus } from '../agent-status.js';
 import { SystemPromptTooLargeError } from '../../memory/budget.js';
+import { ownModel } from '../../memory/writer.js';
 import { exceededBudget, WALL_ESTIMATE_USD, budgetStopToTell, type ExceededBudget } from '../../costs/budget.js';
 import { routedCandidateCosts } from '../../router/selector.js';
 import { limitTurnsAway } from './limit-turns-away.js';
@@ -43,8 +44,8 @@ function causeChain(error: unknown): unknown[] {
  *  (`WALL_ESTIMATE_USD`, agent/model.ts); a routed agent only when EVERY reachable model is over by its
  *  OWN request estimate, so a park, a classification and a release agree with the router itself. */
 export function budgetStopFor(agentId: string): ExceededBudget | null {
-  const row = getDb().prepare('SELECT model_id FROM agents WHERE id = ?').get(agentId) as { model_id: string | null } | undefined;
-  if (row?.model_id !== 'auto') return exceededBudget(agentId, WALL_ESTIMATE_USD);
+  const model = ownModel(agentId);
+  if (model !== 'auto') return exceededBudget(agentId, WALL_ESTIMATE_USD);
   const costs = routedCandidateCosts().sort((a, b) => a - b);
   const over = costs.map((c) => exceededBudget(agentId, c));
   return costs.length > 0 && over.every((o) => o !== null) ? over[0] : null;
@@ -72,10 +73,10 @@ function budgetStop(agentId: string, freeDown = false): HonestStop {
 const noFit = (agentId: string): HonestStop => ({ kind: 'no_model_fits', words: noFitOwnerWords(agentId), budget: null });   // an auto agent's names the router window
 
 async function pinnedWindowRefused(agentId: string, refusalWindow: number): Promise<boolean> {
-  const row = getDb().prepare('SELECT model_id FROM agents WHERE id = ?').get(agentId) as { model_id: string | null } | undefined;
-  if (!row?.model_id) return true;
+  const model = ownModel(agentId);
+  if (!model) return true;
   const { getContextWindow } = await import('../model.js');
-  return getContextWindow(row.model_id) === refusalWindow;
+  return getContextWindow(model) === refusalWindow;
 }
 
 export async function classifyHonestStop(agentId: string, error: unknown): Promise<HonestStop | null> {
@@ -87,10 +88,10 @@ export async function classifyHonestStop(agentId: string, error: unknown): Promi
 
   const refusal = links.find((e): e is SystemPromptTooLargeError => e instanceof SystemPromptTooLargeError);
   if (refusal) {
-    const row = getDb().prepare('SELECT model_id FROM agents WHERE id = ?').get(agentId) as { model_id: string | null } | undefined;
-    if (!row?.model_id) return null;
+    const model = ownModel(agentId);
+    if (!model) return null;
     // The bare refusal here is the FIRST assembly's (per-pick refusals have their own exit, call-llm).
-    if (row.model_id === 'auto') return (await agentFits(agentId)) ? null : noFit(agentId);
+    if (model === 'auto') return (await agentFits(agentId)) ? null : noFit(agentId);
     // The pinned model holds the agent, and the limit sent the call to a free stand-in that cannot.
     if (budgetStopFor(agentId) && !(await pinnedWindowRefused(agentId, refusal.policy.contextWindow))) return budgetStop(agentId);
     return noFit(agentId);

@@ -10,6 +10,7 @@
 import { getDb } from '../db/connection.js';
 import { getContextWindow } from '../agent/model.js';
 import { passesMainModelFloor } from '../agent/main-model-floor.js';
+import { ownModel } from '../memory/writer.js';
 
 export const ROUTER_WINDOW_SETTING = 'router.context_window';
 
@@ -60,12 +61,8 @@ export function autoRouterContext(agentId: string): { modelName: string; floorTo
 }
 
 export function isAutoRouted(agentId: string): boolean {
-  try {
-    const modelId = (getDb().prepare('SELECT model_id FROM agents WHERE id = ?').get(agentId) as { model_id: string | null } | undefined)?.model_id;
-    return modelId === 'auto' || modelId === '__auto__';
-  } catch {
-    return false;
-  }
+  const modelId = ownModel(agentId);
+  return modelId === 'auto' || modelId === '__auto__';
 }
 
 export function agentTurnWindow(agentId: string, modelId: string): number {

@@ -15,6 +15,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
 import { setConfigValue } from '../config/config-value.js';
 import { insertMessageIfAbsent } from '../memory/message-store.js';
+import { ownModel } from '../memory/writer.js';
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
 import { compileDiagnosticReport } from './diagnostic.js';
@@ -154,15 +155,15 @@ export function getHealerConfig(): {
   let providerSharedWithPrimary = false;
   try {
     const primaryId = getPrimaryAgentId();
-    const primaryAgent = db.prepare('SELECT model_id FROM agents WHERE id = ?').get(primaryId) as { model_id: string | null } | undefined;
-    const healerModelId = modelRow?.value ?? primaryAgent?.model_id ?? null;
+    const primaryModelId = ownModel(primaryId);
+    const healerModelId = modelRow?.value ?? primaryModelId ?? null;
 
-    if (primaryAgent?.model_id) {
+    if (primaryModelId) {
       const row = db.prepare(`
         SELECT p.name FROM models m
         JOIN providers p ON p.id = m.provider_id
         WHERE m.id = ?
-      `).get(primaryAgent.model_id) as { name: string } | undefined;
+      `).get(primaryModelId) as { name: string } | undefined;
       primaryProviderName = row?.name ?? null;
     }
     if (healerModelId) {

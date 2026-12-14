@@ -25,10 +25,10 @@ import { runDreamingCycle, getDreamingConfig, setDreamingConfig } from '../../va
 import { readImportedFacts, saveImportedFacts } from '../../vault/import.js';
 import { VAULT_ENTRY_TYPES } from '../../vault/tools.js';
 import { invalidBody, routeFailure } from './route-failure.js';
-import { getDb } from '../../db/connection.js';
 import { refuseAgentModel } from '../../agent/main-model-floor.js';
 import { setAgentModel } from '../../agent/model-switch.js';
 import { refuseBadClockTime } from '../../config/clock-time.js';
+import { ownModel } from '../../memory/writer.js';
 
 const logger = createLogger('vault-routes');
 
@@ -185,7 +185,7 @@ vaultRouter.put('/dream/config', async (c) => {
   const { getDreamerAgentId } = await import('../../config/platform.js');
   // Then the memory fit: a local model that will not fit in this box's memory is refused too.
   const newModel = typeof body.modelId === 'string' ? body.modelId : null;
-  const current = (getDb().prepare('SELECT model_id FROM agents WHERE id = ?').get(getDreamerAgentId()) as { model_id: string | null } | undefined)?.model_id;
+  const current = ownModel(getDreamerAgentId());
   const refused = await refuseAgentModel(newModel, current);
   if (refused) return c.json({ ok: false, error: refused }, 400);
 
