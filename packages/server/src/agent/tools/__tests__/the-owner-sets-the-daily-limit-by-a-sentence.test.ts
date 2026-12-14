@@ -13,6 +13,7 @@ const { getDb } = await import('../../../db/connection.js');
 const { toolResultOf } = await import('../../tool-outcome.js');
 const { openTurnContext, endTurnContext } = await import('../../turn-context.js');
 const { computeTurnAddress } = await import('../../v2/turn-address.js');
+const { resolveServedWork } = await import('../../v2/stale-work-ids.js');
 
 const { run, text } = await scratchDojo('daily-limit-sentence');
 
@@ -20,6 +21,19 @@ const { run, text } = await scratchDojo('daily-limit-sentence');
 const limitRow = () => (getDb().prepare("SELECT limit_usd FROM budgets WHERE id = 'global_daily'").get() as { limit_usd: number } | undefined)?.limit_usd;
 /** Put a limit on the Dojo first, so a case has something to change or leave alone. */
 const setLimit = (limit: number) => run(MAIN, 'set_daily_limit', { limit_usd: limit });
+/** Seed a routine task of MAIN that exists for one of the owner's own messages, and return its id. */
+const ownerRoutine = (): string => {
+  const at = Date.now();
+  getDb().prepare(
+    `INSERT INTO messages (id, agent_id, conversation_id, lane, role, content, channel, source_agent_id, authorized, inbound_meta, sent_at, created_at)
+     VALUES ('m-limit-routine-ask', ?, 'conv-owner', 'owner', 'user', 'Reset my limit to twenty every month', 'dashboard', NULL, 1, ?, ?, ?)`,
+  ).run(MAIN, JSON.stringify({ channel: 'dashboard', accountKind: 'agent', authorized: true, relation: 'owner' }), at, at);
+  getDb().prepare(
+    `INSERT INTO work (id, kind, agent_id, requester, root_kind, root_id, state, intent, wakes, closes_thread, title, goal, opened_at, updated_at, source_message_id)
+     VALUES ('task-limit-routine', 'task', ?, 'owner', 'tracker', 'task-limit-routine', 'claimed', 'task', 1, 0, 'Reset the limit', 'The owner asked for this every month', ?, ?, 'm-limit-routine-ask')`,
+  ).run(MAIN, at, at);
+  return 'task-limit-routine';
+};
 
 describe('the owner sets the daily limit by a sentence', () => {
   it('a number above 0 sets the limit and releases the stop the old limit held', async () => {
@@ -62,6 +76,32 @@ describe('the owner sets the daily limit by a sentence', () => {
     const refused = toolResultOf(await run(MAIN, 'set_daily_limit', { limit_usd: 5 }));
     endTurnContext(MAIN);
     expect(refused.content).toContain("Only the owner's own words change the Dojo itself");
+    expect(limitRow()).toBe(20);
+  });
+
+  it('a turn answering the owner sets the limit', async () => {
+    await setLimit(30);
+    const ctx = openTurnContext(MAIN);
+    ctx.address = computeTurnAddress({
+      counterparty: { kind: 'user', name: 'the owner', relation: 'owner', channel: 'imessage', senderId: null, threadId: null, senderIsAgent: false },
+      isEngineTurn: false, isNotificationTurn: false, inboundChannel: 'imessage', inboundContext: null, autoRoutes: true,
+    });
+    await run(MAIN, 'set_daily_limit', { limit_usd: 20 });
+    endTurnContext(MAIN);
+    expect(limitRow()).toBe(20);
+  });
+
+  it('an engine turn serving a routine the owner asked for sets the limit', async () => {
+    await setLimit(30);
+    const taskId = ownerRoutine();
+    const ctx = openTurnContext(MAIN);
+    ctx.address = computeTurnAddress({
+      counterparty: { kind: 'user', name: 'the owner', relation: 'owner', channel: 'imessage', senderId: null, threadId: null, senderIsAgent: false },
+      isEngineTurn: true, isNotificationTurn: false, inboundChannel: null, inboundContext: null, autoRoutes: true,
+    });
+    ctx.servedWork = resolveServedWork(taskId, null);
+    await run(MAIN, 'set_daily_limit', { limit_usd: 20 });
+    endTurnContext(MAIN);
     expect(limitRow()).toBe(20);
   });
 });
