@@ -14,6 +14,7 @@ import { createLogger } from '../logger.js';
 import { getDb } from '../db/connection.js';
 import { insertMessage } from '../memory/message-store.js';
 import { broadcast } from '../gateway/ws.js';
+import { tellOwner } from '../healer/owner-notices.js';
 import { TECHNIQUES_DIR, embedTechniqueIntent } from './store.js';
 import { extractPackageEntries, undoExtraction, type ExtractedWrite, ensureFolder, makeNewFolder, removeFolder, writeFolderText, readFolderText } from './share-disk.js';
 
@@ -228,7 +229,7 @@ export async function importTechnique(zipBuffer: Buffer): Promise<ImportResult> 
  * imported technique: its location on disk, dependency manifest, and
  * the placeholders that still need user-supplied values. Trainer's
  * prompt + tool docs cover what to do next (install deps, ask user
- * for secrets, call technique_finalize / publish_technique).
+ * for secrets, call technique_finalize).
  *
  * Uses the same insert-message + handleMessage pattern other engine→
  * agent handoffs use (PM rename request, scheduler reminder fires).
@@ -246,6 +247,11 @@ async function notifyTrainerOfImport(
     import('../agent/runtime.js'),
     import('./dependencies.js'),
   ]);
+  const manifestData = depsMod.readDependencyManifest(dirPath);
+  // The owner's card does not depend on the Trainer: it is raised even when no live Trainer takes the hand-off.
+  if (manifestData.manual_steps.length > 0 || placeholders.length > 0) {
+    tellOwner('techniquesetup:' + techniqueId, `"${techniqueName}" needs you before it can be used. Open it on the Techniques page.`);
+  }
   const trainerId = getTrainerAgentId();
   if (!trainerId) return;
   const db = getDb();
@@ -253,7 +259,6 @@ async function notifyTrainerOfImport(
   const trainerRow = db.prepare('SELECT id, status FROM agents WHERE id = ?').get(trainerId) as { id: string; status: string } | undefined;
   if (!trainerRow || trainerRow.status === 'terminated') return;
 
-  const manifestData = depsMod.readDependencyManifest(dirPath);
   const depCount =
     manifestData.system_packages.length +
     manifestData.language_packages.length +
@@ -275,12 +280,12 @@ async function notifyTrainerOfImport(
   parts.push('Your job:');
   parts.push(`1. Read TECHNIQUE.md and dependencies.json (use technique_read action="read_file"). Understand what the technique does and what it needs.`);
   parts.push(`2. For each entry in dependencies.json, install it on this machine: system_packages via brew/apt, language_packages via npm/pip, repos via git clone into install_to, assets via download to destination. Use \`exec\` for each install command; check first whether anything is already installed.`);
-  parts.push(`3. For each manual_step, message ${ownerName} and walk them through it. Do NOT skip these.`);
-  parts.push(`4. If there are placeholders, ask ${ownerName} for each value (don't guess), then call technique_set_placeholder.`);
-  parts.push(`5. Once everything is set up and all placeholders are filled, call technique_finalize (flips state from needs_setup → draft), then publish_technique to make it usable.`);
-  parts.push(`6. If any install step fails or you're unsure, message ${ownerName} with the specific problem. Don't push past errors.`);
+  parts.push(`3. For each manual_step, write the step for ${ownerName} in your reply here; he reads it in your chat on the Techniques page (you cannot message him). Do NOT skip these.`);
+  parts.push(`4. If there are placeholders, list each value you need in your reply and wait for his answer here (don't guess), then call technique_set_placeholder.`);
+  parts.push(`5. Once everything is set up and all placeholders are filled, call technique_finalize (it becomes a draft). Then tell ${ownerName} through the main agent (send_to_agent) that it is ready: an imported technique is published only when ${ownerName} says yes.`);
+  parts.push(`6. If any install step fails or you're unsure, write the problem in your reply here. Don't push past errors.`);
   parts.push('');
-  parts.push(`Report back to ${ownerName} when the technique is ready to use, or if any step needs their input.`);
+  parts.push(`When it is ready, say so in your reply here.`);
   const message = parts.join('\n');
 
   const msgId = uuidv4();

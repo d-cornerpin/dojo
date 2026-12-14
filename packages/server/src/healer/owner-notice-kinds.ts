@@ -69,6 +69,7 @@ const KINDS: Record<string, Kind> = {
   healerask: action(() => !!one("SELECT 1 FROM healer_proposals WHERE status = 'pending'")),
   tip: { cls: () => 'informational', stands: () => true },
   loop: { cls: () => 'action', stands: () => true },
+  techniquesetup: action((id) => !!one("SELECT 1 FROM techniques WHERE id = ? AND state IN ('needs_setup', 'draft')", id)),
 };
 
 /** The kind of `key`; an unknown kind (one an earlier build told and this one retired) never stands. */
