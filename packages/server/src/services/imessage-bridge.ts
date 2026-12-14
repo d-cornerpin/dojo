@@ -591,23 +591,18 @@ export async function processInboundIMessage(
     : sender;
   const replyHint = senderRecord ? `To reply, call imessage_send with recipient="${senderRecord.address}", or just write your reply and the engine delivers it. Do NOT pass any other safe-sender's address - that would send to the wrong person.` : '';
   const policyLine = senderRecord ? buildSharingPolicyLine(senderRecord, safeSenders) : '';
-  // Two discipline rules frame every inbound: the SHARING POLICY (what to share WITH the sender) and UPDATING THE
-  // PRIMARY USER (whether and how to update them after replying). The default is silent: update only for something
-  // they must know or be asked, with full context, since they do not see the iMessage thread.
   const primary = safeSenders.find(s => s.is_primary);
   const primaryName = primary?.name?.trim() || 'the primary user';
-  const exampleName = senderRecord?.name ?? '<their name>';
-  const exampleRelationship = senderRecord?.description ? ` (${senderRecord.description})` : '';
   const ownerSenderName = senderRecord?.name?.trim() || primaryName;
   const updateDiscipline = senderRecord?.is_primary
     ? `This is ${ownerSenderName}, your primary user, texting you directly via iMessage. Reply here; no separate update or permission is needed.`
-    : `UPDATING THE PRIMARY USER: After you finish texting ${senderRecord?.name ?? 'this person'} back, do NOT send a separate update to ${primaryName} - NOT in the dashboard, and NOT as a separate iMessage to ${primaryName}'s address - UNLESS one of these is true: (a) you need to ASK ${primaryName} something to handle this conversation, or (b) there's specific information ${primaryName} genuinely needs to know. ${primaryName} does NOT see the iMessage thread between you and ${senderRecord?.name ?? 'this person'}; an unprompted "Sent." or "Standing by." or "Just the schedule, nothing else." reads as meaningless and confusing because they have no idea what you're referring to. If you DO send an update, ALWAYS lead with full context: who you were texting (name + relationship), what they asked you, and what you did or are waiting on. GOOD: "${exampleName}${exampleRelationship} just asked for your schedule this week - I sent them the calendar entries, no other personal details, and I'll let you know when they reply." BAD: "Sent. Just the schedule." Most iMessage exchanges should resolve silently from ${primaryName}'s perspective; only break that silence with real signal and real context.`;
+    : '';
   // No delivery header: the engine auto-routes the model's terminal text back via iMessage (reply-destination.ts).
   // The SOURCE tag below carries policy and sender identity.
   const theirText = inboundIMessageText(senderRecord?.is_primary === true, senderLabel, textForModel);
   const held = senderRecord && !senderRecord.is_primary ? loopHold(sender, senderRecord.name ?? sender, theirText) : null;
   let msgContent = senderRecord
-    ? `[SOURCE: IMESSAGE FROM ${senderLabel} - this person texted YOUR OWN iMessage account (the DOJO bridge - YOUR phone, not the user's). The text arrived via iMessage, not the dashboard chat. ${policyLine} ${held ? '' : replyHint} ${updateDiscipline} Respond to THIS topic only; do not pull in unrelated dashboard conversation context.] ${theirText}`
+    ? [`[SOURCE: IMESSAGE FROM ${senderLabel} - this person texted YOUR OWN iMessage account (the DOJO bridge - YOUR phone, not the user's). The text arrived via iMessage, not the dashboard chat.`, policyLine, held ? '' : replyHint, updateDiscipline].filter(Boolean).join(' ') + `] ${theirText}`
     : strangerTextNotice(`[SOURCE: IMESSAGE FROM ${sender}]`, primaryName, sender, textForModel);
   if (input.staleSentAtIso) {
     // The row keeps its real send time in-band (absolute, cache-safe) so the model reads it as history, not a fresh ask.
