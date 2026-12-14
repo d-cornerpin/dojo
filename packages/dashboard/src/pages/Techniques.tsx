@@ -16,6 +16,7 @@ interface Technique {
   enabled: boolean;
   usageCount: number;
   lastUsedAt: string | null;
+  publishedAt: string | null;
   version: number;
   // Already returned by the server (store.ts:rowToTechnique); used for the newest-first grid sort.
   createdAt: string;

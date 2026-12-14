@@ -6,6 +6,7 @@ import path from 'node:path';
 import { createLogger } from '../../logger.js';
 import { createTechnique, getTechnique, getTechniqueDetail, listTechniques, updateTechnique, updateTechniqueInstructions, publishTechnique, deleteTechnique } from '../../techniques/store.js';
 import { getVersions, getUsage } from '../../techniques/versioning.js';
+import { techniqueSpendUsd } from '../../costs/spend.js';
 import { exportTechnique } from '../../techniques/share-export.js';
 import { importTechnique } from '../../techniques/share-import.js';
 import { routeFailure } from './route-failure.js';
@@ -134,8 +135,7 @@ techniquesRouter.get('/:id/versions', (c) => {
 // GET /:id/usage: usage log
 techniquesRouter.get('/:id/usage', (c) => {
   const id = c.req.param('id');
-  const usage = getUsage(id);
-  return c.json({ ok: true, data: usage });
+  return c.json({ ok: true, data: { uses: getUsage(id), spentUsd30d: techniqueSpendUsd(id) } });
 });
 
 // GET /:id/files/*: read a file

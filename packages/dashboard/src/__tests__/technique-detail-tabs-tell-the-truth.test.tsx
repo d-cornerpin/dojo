@@ -25,6 +25,10 @@ const technique = {
     { path: 'b.md', size: 1, isDirectory: false },
   ],
 };
+const usageAnswer = {
+  uses: [{ id: 'u1', agentId: 'abcdefghij', agentName: 'Worker', usedAt: '2026-10-27T00:00:00.000Z', success: true, notes: null }],
+  spentUsd30d: 1.2,
+};
 const answer = (path: string, a: Answer) => server.pending.get(`/techniques${path}`)!(a);
 
 beforeEach(() => { server.pending.clear(); server.fixed.clear(); });
@@ -72,8 +76,15 @@ describe('technique tabs tell the truth', () => {
     server.fixed.set('/techniques/t1/usage', { ok: false, error: 'db busy' });
     render(<UsageTab techniqueId="t1" />);
     await screen.findByText(/db busy/);
-    server.fixed.set('/techniques/t1/usage', { ok: true, data: [{ id: 'u1', agentId: 'abcdefghij', agentName: 'Worker', usedAt: '2026-10-27T00:00:00.000Z', success: true, notes: null }] });
+    server.fixed.set('/techniques/t1/usage', { ok: true, data: usageAnswer });
     fireEvent.click(screen.getByText('Retry'));
     await waitFor(() => expect(screen.getByText('Worker')).toBeTruthy());
+  });
+
+  it('the Usage tab shows what the turns that used it spent in the last 30 days', async () => {
+    server.fixed.set('/techniques/t1/usage', { ok: true, data: usageAnswer });
+    render(<UsageTab techniqueId="t1" />);
+    await screen.findByText('Spent in turns that used it, last 30 days: $1.20');
+    expect(screen.getByText('Worker')).toBeTruthy();
   });
 });

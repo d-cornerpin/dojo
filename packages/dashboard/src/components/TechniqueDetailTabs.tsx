@@ -97,6 +97,7 @@ export const FilesTab = ({ technique }: { technique: { id: string; files: Array<
 
 export const UsageTab = ({ techniqueId }: { techniqueId: string }) => {
   const [usage, setUsage] = useState<UsageData[]>([]);
+  const [spent, setSpent] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -107,7 +108,7 @@ export const UsageTab = ({ techniqueId }: { techniqueId: string }) => {
     setError(null);
     api(`/${techniqueId}/usage`).then(data => {
       if (!active) return;
-      if (data.ok) setUsage(data.data);
+      if (data.ok) { setUsage(data.data.uses); setSpent(data.data.spentUsd30d); }
       else { setUsage([]); setError(data.error ?? 'unknown error'); }
       setLoading(false);
     });
@@ -129,6 +130,7 @@ export const UsageTab = ({ techniqueId }: { techniqueId: string }) => {
 
   return (
     <div className="tile overflow-hidden" style={{ padding: 0 }}>
+      <div className="scard__desc p-3" style={{ marginBottom: 0 }}>Spent in turns that used it, last 30 days: ${spent.toFixed(2)}</div>
       <table className="w-full text-sm">
         <thead>
           <tr className="text-xs text-ui/40 border-b border-ui/[0.06]">

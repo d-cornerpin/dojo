@@ -44,6 +44,15 @@ export function agentSpendSince(agentId: string, since: string | number, modifie
 // The budget table's per-agent spend for its period, over the period's one window.
 export const agentPeriodSpend = (agentId: string, period: string): number => agentSpendSince(agentId, 'now', windowOf(period).sqlite);
 
+/** What the turns that used a technique cost in the last `days` days: a use and a cost row share the agent's turn. */
+export function techniqueSpendUsd(techniqueId: string, days = 30): number {
+  return (getDb().prepare(`
+    SELECT COALESCE(SUM(c.cost_usd), 0) AS total FROM cost_records c
+    WHERE c.created_at >= datetime('now', ?) AND EXISTS (SELECT 1 FROM technique_usage u
+      WHERE u.technique_id = ? AND u.agent_id = c.agent_id AND u.turn_number = c.turn_number)
+  `).get(`-${days} days`, techniqueId) as { total: number }).total;
+}
+
 export interface ExceededBudget {
   budgetId: string;
   scope: 'global' | 'agent';

@@ -16,6 +16,8 @@ interface TechniqueData {
   enabled: boolean;
   usageCount: number;
   lastUsedAt: string | null;
+  publishedAt: string | null;
+  createdAt: string;
   version: number;
 }
 
@@ -142,7 +144,9 @@ export const TechniqueCard = ({
   };
 
   const uses = `${technique.usageCount} use${technique.usageCount !== 1 ? 's' : ''}`;
-  const age = technique.lastUsedAt ? formatRelative(technique.lastUsedAt) : 'never';
+  const age = technique.lastUsedAt
+    ? formatRelative(technique.lastUsedAt)
+    : `unused since ${technique.state === 'published' ? 'published' : 'made'} ${formatRelative(technique.publishedAt ?? technique.createdAt)}`;
   const overflow = technique.tags.length - 4;
 
   return (

@@ -19,6 +19,7 @@ import { Techniques } from '../pages/Techniques';
 const tech = (id: string, tags: string[]) => ({
   id, name: `Tech ${id}`, description: 'd', state: 'published', tags, authorAgentName: 'A',
   enabled: true, usageCount: 0, lastUsedAt: null, version: 1, createdAt: '2026-01-01T00:00:00Z',
+  publishedAt: new Date(Date.now() - 20 * 86_400_000).toISOString(),
 });
 const ALL = [tech('t1', ['x']), tech('t2', ['y'])];
 
@@ -76,6 +77,12 @@ describe('Techniques page tells the truth', () => {
     expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
     fireEvent.change(screen.getByLabelText('Search techniques'), { target: { value: '' } });
     await waitFor(() => expect(screen.getAllByRole('button', { name: 'Enabled' })).toHaveLength(2));
+  });
+
+  it('a published, never-used card says how long it has gone unused', async () => {
+    serve();
+    view();
+    expect((await screen.findAllByText(/unused since published 20d ago/)).length).toBeGreaterThan(0);
   });
 
   it('no filters and nothing yet still says "No techniques yet"', async () => {
