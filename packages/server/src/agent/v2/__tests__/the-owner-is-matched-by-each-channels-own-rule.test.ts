@@ -6,7 +6,8 @@ const { ownerNumbers, ownerMail } = vi.hoisted(() => ({
   ownerMail: [] as Array<{ address: string }>,
 }));
 vi.mock('../../../services/safe-senders.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), isOwnerIMessageRecipient: (a: string) => ownerNumbers.has(a) }));
-vi.mock('../../../services/owner-mailboxes.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), ownerMailboxes: () => ownerMail }));
+vi.mock('../../../google/accounts.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), listGoogleAccounts: () => ownerMail.map((m) => ({ id: m.address, email: m.address, connected: true })) }));
+vi.mock('../../../microsoft/accounts.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), listMicrosoftAccounts: () => [] }));
 
 import { computeTurnAddress } from '../turn-address.js';
 import { recipientNoteFor, routedReplyWords } from '../send-recipient.js';
