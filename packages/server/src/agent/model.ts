@@ -1501,7 +1501,7 @@ export function repairToolCallArgs(raw: string): Record<string, unknown> | null 
 export function applyProviderRequestParams(
   requestParams: OpenAI.ChatCompletionCreateParams,
   contract: ModelContract,
-  opts: { supportsThinking: boolean; thinkingEnabled: boolean; thinkingLevel?: string | null },
+  opts: { supportsThinking: boolean; thinkingEnabled: boolean; thinkingLevel?: string | null; cacheKey?: string },
 ): void {
   if (contract.thinkingToggle === 'openrouter-reasoning' && opts.supportsThinking) {
     // `extra_body` survives the SDK's pass-through, so the reasoning object reaches the wire untouched.
@@ -1527,6 +1527,9 @@ export function applyProviderRequestParams(
     delete p.temperature;
     delete p.top_p;
   }
+
+  // One agent's requests ride one provider-side prompt cache; the key routes them there.
+  if (contract.promptCacheKey && opts.cacheKey) requestParams.prompt_cache_key = opts.cacheKey;
 }
 
 async function callOpenAIModel(
@@ -1694,7 +1697,7 @@ async function callOpenAIModel(
 
   const supportsThinking = modelInfo.capabilities.includes('thinking');
   applyProviderRequestParams(requestParams, contract, {
-    supportsThinking, thinkingEnabled: thinkingSent, thinkingLevel: modelInfo.thinkingLevel,
+    supportsThinking, thinkingEnabled: thinkingSent, thinkingLevel: modelInfo.thinkingLevel, cacheKey: agentId,
   });
 
   logger.info('Calling OpenAI model', {

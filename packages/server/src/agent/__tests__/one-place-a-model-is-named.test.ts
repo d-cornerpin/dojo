@@ -30,6 +30,7 @@ describe('HL1 — the capability contract is the only place a model or provider 
       emptyRetryBudget: 1,
       apiRootIsBareHost: true,
       systemPromptCacheMarker: 'provider-auto',
+      promptCacheKey: false,
     });
 
     const proxied = contractForModel({ providerBaseUrl: 'https://openrouter.ai/api', apiModelId: 'minimax/minimax-m2.7' });
@@ -72,6 +73,7 @@ const FICTIONAL: ModelContract = {
   emptyRetryBudget: 3,
   apiRootIsBareHost: true,
   systemPromptCacheMarker: 'explicit-ephemeral',
+  promptCacheKey: true,
 };
 
 const NOTHING: ModelContract = {
@@ -86,6 +88,7 @@ const NOTHING: ModelContract = {
   emptyRetryBudget: 0,
   apiRootIsBareHost: false,
   systemPromptCacheMarker: 'provider-auto',
+  promptCacheKey: false,
 };
 
 const TOOL_CALL_MSG = {
@@ -151,5 +154,19 @@ describe('HL1 — every declared field moves the request', () => {
     expect(resolveOpenAIBaseUrl('https://openrouter.ai/api')).toBe('https://openrouter.ai/api/v1');
     expect(resolveOpenAIBaseUrl('https://api.example.com/v1')).toBe('https://api.example.com/v1');
     expect(resolveOpenAIBaseUrl(null)).toBeUndefined();
+  });
+
+  it('promptCacheKey decides whether the request carries a routing key', () => {
+    const keyed = freshParams();
+    applyProviderRequestParams(keyed, FICTIONAL, { supportsThinking: false, thinkingEnabled: false, cacheKey: 'k' });
+    expect((keyed as unknown as Record<string, unknown>).prompt_cache_key).toBe('k');
+
+    const flat = freshParams();
+    applyProviderRequestParams(flat, NOTHING, { supportsThinking: false, thinkingEnabled: false, cacheKey: 'k' });
+    expect('prompt_cache_key' in (flat as unknown as Record<string, unknown>)).toBe(false);
+
+    const noKey = freshParams();
+    applyProviderRequestParams(noKey, FICTIONAL, { supportsThinking: false, thinkingEnabled: false });
+    expect('prompt_cache_key' in (noKey as unknown as Record<string, unknown>)).toBe(false);
   });
 });

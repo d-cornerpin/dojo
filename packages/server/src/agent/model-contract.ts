@@ -27,6 +27,8 @@ export interface ModelContract {
   readonly emptyRetryBudget: number;
   readonly apiRootIsBareHost: boolean;
   readonly systemPromptCacheMarker: SystemPromptCacheMarker;
+  /** The provider documents a cache routing key per sender (`prompt_cache_key`). */
+  readonly promptCacheKey: boolean;
 }
 
 
@@ -68,6 +70,7 @@ const BASE_CONTRACT: ModelContract = {
   emptyRetryBudget: 1,
   apiRootIsBareHost: false,
   systemPromptCacheMarker: 'provider-auto',
+  promptCacheKey: false,
 };
 
 /** The profiles a provider may DECLARE it behaves like: the contract ids below, nothing else.
@@ -141,6 +144,7 @@ export function contractForModel(modelInfo: {
   providerBaseUrl?: string | null;
   apiModelId?: string | null;
   providerBehavesLike?: string | null;
+  providerType?: string | null;
 }): ModelContract {
   const baseUrl = modelInfo.providerBaseUrl ?? null;
   const apiModelId = modelInfo.apiModelId ?? '';
@@ -155,7 +159,8 @@ export function contractForModel(modelInfo: {
 
   if (facts.apiRootIsBareHost) return profileContract('deepseek-native', facts);
   if ((baseUrl ?? '').toLowerCase().includes(OPENROUTER_MARKER)) return profileContract('openrouter-proxy', facts);
-  return profileContract('generic-openai-compatible', facts);
+  // Only OpenAI's own API documents the cache routing key; declared profiles return earlier and never send it.
+  return { ...profileContract('generic-openai-compatible', facts), promptCacheKey: modelInfo.providerType === 'openai' };
 }
 
 export function contractForModelId(

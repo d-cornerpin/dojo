@@ -62,6 +62,7 @@ describe('T63 — what HEAD did for a local install, pinned', () => {
       emptyRetryBudget: 1,
       apiRootIsBareHost: false,
       systemPromptCacheMarker: 'provider-auto',
+      promptCacheKey: false,
     });
   });
 
@@ -96,6 +97,7 @@ describe('T63 — the declaration is the knob', () => {
       // RULE 2: the URL, not the declaration, decides where the chat endpoint sits.
       apiRootIsBareHost: false,
       systemPromptCacheMarker: 'provider-auto',
+      promptCacheKey: false,
     });
   });
 
@@ -177,6 +179,7 @@ describe('T63 — RULE 4: every configured provider is byte-identical', () => {
       emptyRetryBudget: 1,
       apiRootIsBareHost: true,
       systemPromptCacheMarker: 'provider-auto',
+      promptCacheKey: false,
     });
 
     expect(contractForModel({ providerBaseUrl: 'https://openrouter.ai/api', apiModelId: 'minimax/minimax-m2.7' })).toEqual({
@@ -190,6 +193,7 @@ describe('T63 — RULE 4: every configured provider is byte-identical', () => {
       emptyRetryBudget: 1,
       apiRootIsBareHost: false,
       systemPromptCacheMarker: 'explicit-ephemeral',
+      promptCacheKey: false,
     });
 
     expect(contractForModel({ providerBaseUrl: 'https://api.example.com', apiModelId: 'some-model' })).toEqual({
@@ -203,6 +207,7 @@ describe('T63 — RULE 4: every configured provider is byte-identical', () => {
       emptyRetryBudget: 1,
       apiRootIsBareHost: false,
       systemPromptCacheMarker: 'provider-auto',
+      promptCacheKey: false,
     });
 
     // A DeepSeek model THROUGH the proxy keeps the one model-keyed field.
