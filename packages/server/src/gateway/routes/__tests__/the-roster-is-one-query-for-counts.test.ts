@@ -1,5 +1,6 @@
 // GET / reads all message counts in one grouped query and all model rows in one query,
-// whatever the number of roster rows.
+// whatever the number of roster rows. The models' providers come along in that one query, so
+// no statement names `providers` more than once.
 
 import { it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -50,6 +51,7 @@ it('reads every message count with one query and every model with one query', as
   const sql = prepare.mock.calls.map(([s]) => String(s));
   expect(sql.filter((s) => /FROM messages\b/.test(s))).toHaveLength(1);
   expect(sql.filter((s) => /FROM models\b/.test(s))).toHaveLength(1);
+  expect(sql.filter((s) => /providers\b/.test(s)).length).toBeLessThanOrEqual(1);
 });
 
 it('each agent still carries its own message count and its model', async () => {

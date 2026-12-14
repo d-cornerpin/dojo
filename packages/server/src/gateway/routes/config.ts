@@ -928,7 +928,9 @@ configRouter.post('/providers/:id/validate', async (c) => {
 // GET /models (all enabled models)
 configRouter.get('/models', (c) => {
   const db = getDb();
-  const rows = db.prepare("SELECT * FROM models WHERE id != 'auto' ORDER BY name").all() as Array<Record<string, unknown>>;
+  // Each model row brings its provider in the same read, so the list costs one query whatever its length.
+  const rows = db.prepare(`SELECT models.*, p.id AS joined_provider_id, p.base_url AS joined_provider_base_url, p.behaves_like AS joined_provider_behaves_like
+    FROM models LEFT JOIN providers p ON p.id = models.provider_id WHERE models.id != 'auto' ORDER BY models.name`).all() as Array<Record<string, unknown>>;
   const models: Model[] = rows.map(rowToModel);
 
   return c.json({ ok: true, data: models });
@@ -2319,8 +2321,11 @@ function rowToProvider(row: Record<string, unknown>): Provider {
 /** The thinking levels this model's wire accepts, from the one model contract. Empty: no level control. */
 function thinkingLevelsForRow(row: Record<string, unknown>): ThinkingLevel[] {
   try {
-    const provider = getDb().prepare('SELECT base_url, behaves_like FROM providers WHERE id = ?')
-      .get(row.provider_id as string) as { base_url: string | null; behaves_like: string | null } | undefined;
+    // A list row already carries the joined provider; a lone row asks for it here.
+    const provider = 'joined_provider_id' in row
+      ? (row.joined_provider_id === null ? null : { base_url: row.joined_provider_base_url as string | null, behaves_like: row.joined_provider_behaves_like as string | null })
+      : getDb().prepare('SELECT base_url, behaves_like FROM providers WHERE id = ?')
+          .get(row.provider_id as string) as { base_url: string | null; behaves_like: string | null } | undefined;
     if (!provider) return [];
     return [...contractForModel({
       providerBaseUrl: provider.base_url,

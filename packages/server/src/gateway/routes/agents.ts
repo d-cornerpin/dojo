@@ -542,8 +542,9 @@ function rosterFacts(rows: Array<Record<string, unknown>>): RosterFacts {
     'SELECT agent_id AS id, COUNT(*) AS n FROM messages WHERE agent_id IN (SELECT value FROM json_each(?)) GROUP BY agent_id',
   ).all(ids) as Array<{ id: string; n: number }>).map((r) => [r.id, r.n] as const));
   const modelIds = JSON.stringify([...new Set(rows.map((r) => r.model_id).filter((m): m is string => typeof m === 'string'))]);
-  const models = new Map((db.prepare('SELECT * FROM models WHERE id IN (SELECT value FROM json_each(?))')
-    .all(modelIds) as Array<Record<string, unknown>>).map((m) => [m.id as string, m] as const));
+  // Each model row brings its provider in the same read, so the roster costs two queries whatever its length.
+  const models = new Map((db.prepare(`SELECT models.*, p.id AS joined_provider_id, p.base_url AS joined_provider_base_url, p.behaves_like AS joined_provider_behaves_like
+    FROM models LEFT JOIN providers p ON p.id = models.provider_id WHERE models.id IN (SELECT value FROM json_each(?))`).all(modelIds) as Array<Record<string, unknown>>).map((m) => [m.id as string, m] as const));
   return { counts, models };
 }
 

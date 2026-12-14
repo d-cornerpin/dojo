@@ -82,35 +82,34 @@ export function isNonChatModel(capabilitiesJson: string | null | undefined): boo
 /** The refusal for setting a model that is not a chat model as an agent's model; null for a chat model, an unknown
  *  id, 'auto', or the model the agent already runs (re-saving is never refused). */
 export function refuseNonChatModel(modelId: string | null | undefined, currentModelId?: string | null): string | null {
-  if (!modelId || modelId === currentModelId || modelId === 'auto') return null;
-  let row: { name: string; capabilities: string | null } | undefined;
+  if (!modelId || modelId === currentModelId) return null;
+  let row: Record<string, unknown> | undefined;
   try {
-    row = getDb().prepare('SELECT name, capabilities FROM models WHERE id = ?').get(modelId) as typeof row;
+    row = getDb().prepare('SELECT id, name, capabilities FROM models WHERE id = ?').get(modelId) as typeof row;
   } catch { return null; }
-  return row ? nonChatRefusal(row.name, row.capabilities) : null;
-}
-
-/** The refusal a non-chat model earns, naming it; null for a chat model. */
-function nonChatRefusal(name: string, capabilities: string | null | undefined): string | null {
-  if (!isNonChatModel(capabilities)) return null;
-  return `${name} is not a chat model: it makes pictures, video, music or speech, only turns speech into text, embeds text, or is the Dojo's own decision model. An agent needs a chat model; choose another one.`;
+  return row ? refuseNonChatModelOf(row) : null;
 }
 
 /** Why a picker cannot offer this model as an agent's model, in the few words the picker shows; null when it can. */
 export function notForAgentsReason(modelId: string): string | null {
-  if (refuseNonChatModel(modelId) !== null) return 'not a chat model';
-  if (!passesMainModelFloor(modelId)) return 'too small for an agent';
-  return null;
+  let row: Record<string, unknown> | undefined;
+  try {
+    row = getDb().prepare(
+      'SELECT id, name, capabilities, context_window, num_ctx_override, num_ctx_recommended FROM models WHERE id = ?',
+    ).get(modelId) as typeof row;
+  } catch { return null; }
+  return row ? notForAgentsReasonOf(row) : null;
 }
 
 /** `refuseNonChatModel`'s answer for a model row already read; 'auto' is never refused, as by id. */
 export function refuseNonChatModelOf(row: Record<string, unknown>): string | null {
   if (row.id === 'auto') return null;
-  return nonChatRefusal(row.name as string, (row.capabilities ?? null) as string | null);
+  if (!isNonChatModel((row.capabilities ?? null) as string | null)) return null;
+  return `${row.name} is not a chat model: it makes pictures, video, music or speech, only turns speech into text, embeds text, or is the Dojo's own decision model. An agent needs a chat model; choose another one.`;
 }
 
-/** `refuseSmallMainModel`'s answer for a model row already read; the sentinels pass, as by id. */
-export function refuseSmallMainModelOf(row: Record<string, unknown>): string | null {
+/** `notForAgentsReason`'s second check for a model row already read; the sentinels pass, as by id. */
+function refuseSmallMainModelOf(row: Record<string, unknown>): string | null {
   const id = row.id;
   if (typeof id !== 'string' || id === 'auto' || id === '__auto__') return null;
   return smallMainRefusal(windowOfRow({
