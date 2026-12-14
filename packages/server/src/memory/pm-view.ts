@@ -12,15 +12,17 @@ import type { PromptTurnContext } from '../prompt/assembler.js';
 import { boardAgentRows } from './store.js';
 import { contextOverflowSince } from './compaction.js';
 
-/** The PM's memory is its board: its view is chosen by what the turn is about, and it keeps no summaries. */
-export const keepsNoSummaries = (agentId: string): boolean => isPMAgent(agentId);
+/** Which view the agent's context is built as: the PM's memory is its board; the rest are conversations. */
+export function chosenView(agentId: string, turnContext?: PromptTurnContext): 'conversation' | 'board' | 'look' {
+  return isPMAgent(agentId) ? 'board' : 'conversation';
+}
 
-export interface PMViewParts { pinned: string; tail: Message[]; file: string; present: Message[]; room: number }
+export interface BoardViewParts { pinned: string; tail: Message[]; file: string; present: Message[]; room: number; rules?: string }
 
 /** The parts in trim priority, kept longest first: the present turn, the file, the pinned memories, the tail. */
 export function pmViewParts(
   agentId: string, turnContext: PromptTurnContext | undefined, contentBudget: number, block: number,
-): PMViewParts {
+): BoardViewParts {
   const live = liveTurnContext(agentId);
   const trigger = turnContext?.engineEventKeepFullId ?? live?.triggerMessageId ?? null;
   const { tail, present } = boardAgentRows(agentId, block, live?.turnNumber ?? null, trigger);

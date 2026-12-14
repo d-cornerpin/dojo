@@ -55,7 +55,7 @@ import { todaysBriefing } from './briefing.js';
 import { joinOrderFor } from '../agent/a2a-transport.js';
 import { askIdForMessage } from '../work/store.js';
 import { pinnedContextSection } from '../vault/retrieval.js';
-import { keepsNoSummaries, pmViewParts } from './pm-view.js';
+import { chosenView, type BoardViewParts, pmViewParts } from './pm-view.js';
 import { buildAssemblyContext, assembleSystemFromRegistry } from '../prompt/registry/assembler.js';
 import { MessageSlot, type AssemblyTurnState } from '../prompt/registry/types.js';
 import { turnBoundary } from '../agent/turn-state.js';
@@ -648,13 +648,12 @@ function tailRender(payload: TailPayload): LaneRender<TailPayload> {
 
 /** The PM's view (`memory/pm-view.ts`), fitted in trim priority: the present turn, the task's file, the pinned
  *  memories, then the conversation tail. Nothing leaves it unsummarised: what is not shown stays stored. */
-function assemblePMView(a: {
+function assembleBoardView(a: {
   agentId: string; modelId: string; systemPrompt: string; systemTokens: number; turnContext?: PromptTurnContext;
   policy: ReturnType<typeof contextWindowPolicy>; contentBudget: number; offTheTop: number; dryRun: boolean;
-}): AssembledContext {
+}, v: BoardViewParts): AssembledContext {
   const { agentId, policy } = a;
   const block = tailTrimBlockGroups(policy.freshTailCount);
-  const v = pmViewParts(agentId, a.turnContext, a.contentBudget, block);
   const present = budgetFreshTail(v.present, v.room, block);
   let left = v.room - rowTokens(present);
   const file = estimateTokens(v.file) <= left ? v.file : '';
@@ -761,8 +760,9 @@ async function assembleMessageContext(
   const offTheTop = ladder.offTheTop;
   // The PM's view is fitted to this too: the loop's appends need room.
   const contentBudget = Math.max(0, maxTokens - systemTokens - offTheTop);
-  if (keepsNoSummaries(agentId)) {
-    return assemblePMView({ agentId, modelId, systemPrompt, systemTokens, turnContext, policy, contentBudget, offTheTop, dryRun: !!dryRun });
+  if (chosenView(agentId, turnContext) === 'board') {
+    const block = tailTrimBlockGroups(policy.freshTailCount);
+    return assembleBoardView({ agentId, modelId, systemPrompt, systemTokens, turnContext, policy, contentBudget, offTheTop, dryRun: !!dryRun }, pmViewParts(agentId, turnContext, contentBudget, block));
   }
 
   // The scaffolding lanes render unconditionally: a gate firing at session start and for five turns past the

@@ -31,7 +31,7 @@ import {
   summaryWriterCandidates, EVERY_AGENT, FOLD_IN_TURN_LIMIT, FOLD_STOPPED_BY_OWNER,
 } from './writer.js';
 import { compactionFailureReason, noteCompactionRecovered, reportCompactionDefect } from './compaction-defect.js';
-import { keepsNoSummaries } from './pm-view.js';
+import { chosenView } from './pm-view.js';
 import type { Message } from '@dojo/shared';
 
 const logger = createLogger('memory-out-of-view');
@@ -153,7 +153,7 @@ export function replacePlaceholdersInBackground(agentId: string): boolean {
   try {
     releaseChangedKeptRows(agentId);
     // An agent that keeps no summaries never folds its old placeholders, so a catch-up it had is over.
-    if (keepsNoSummaries(agentId)) { writeCatchUp(agentId, null); return false; }
+    if (chosenView(agentId) === 'board') { writeCatchUp(agentId, null); return false; }
     endCatchUpIfDone(agentId);
     if (backgroundDrains.has(agentId) || !hasUncondensedPlaceholders(agentId) || agentBusy(agentId) || pickWriter(agentId) === null) return false;
   } catch { return false; }

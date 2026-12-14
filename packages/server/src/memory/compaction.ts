@@ -24,7 +24,7 @@ import { LEAF_CHUNK_TOKENS, fullSpanTargetTokens, leafKeepCap, summaryShare, sum
 import { authoredInputLines, fitInputToBudget, resultForSummary, resultText } from './summary-authored-text.js';
 import { archiveMessagesBeforeCompaction, isDreamerIgnored, getArchiveHighWaterMark } from '../vault/archive.js';
 import { isSystemServiceAgent } from '../config/platform.js';
-import { keepsNoSummaries } from './pm-view.js';
+import { chosenView } from './pm-view.js';
 import { lastCompactionDividerAt, isStopFenced } from '../agent/shared-state.js';
 import { summaryPartyTag } from './party-label.js';
 import { groupBySubject, conversationLabels } from './summary-subject.js';
@@ -244,7 +244,7 @@ export async function checkAndCompact(
 ): Promise<CompactionResult> {
   const run = (): Promise<CompactionResult> => runCheckAndCompact(agentId, modelId, contextWindow, options);
   if (options?.force) forcedPassAt.set(agentId, Date.now());
-  if (keepsNoSummaries(agentId)) return NO_COMPACTION;   // its view trims instead (`pm-view.ts`)
+  if (chosenView(agentId) === 'board') return NO_COMPACTION;   // its view trims instead (`pm-view.ts`)
   if (options?.force) {
     return (await compactionDoor(agentId, run, { abortSignal: options.abortSignal, inTurn: options.inTurn, measure: async () => { const m = await measured(agentId, contextWindow, options.dialedModelId ?? modelId); return { assembledTokens: m.total, budgetTokens: m.view.budgetTokens }; } }))!;
   }
