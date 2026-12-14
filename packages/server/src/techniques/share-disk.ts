@@ -138,14 +138,16 @@ export function undoExtraction(journal: ExtractedWrite[]): void {
 
 type PackageZip = Pick<Awaited<ReturnType<typeof unzipper.Open.buffer>>, 'files'>;
 
-export async function extractPackageEntries(zip: PackageZip, dirPath: string, journal: ExtractedWrite[] = []): Promise<{ extractedCount: number; hasInstructions: boolean }> {
+export async function extractPackageEntries(zip: PackageZip, dirPath: string, journal: ExtractedWrite[] = [],
+  mapPath: (p: string) => string | null = (p) => (p === 'manifest.json' ? null : p)): Promise<{ extractedCount: number; hasInstructions: boolean }> {
   let extractedCount = 0;
   let hasInstructions = false;
   for (const entry of zip.files) {
     if (entry.type === 'Directory') continue;
     const entryPath = entry.path.replace(/^\/+/, '');
-    if (!entryPath || entryPath === 'manifest.json') continue;
-    const dest = path.resolve(dirPath, entryPath);   // the Mac belongs to the agent: extract where the package says
+    const target = entryPath ? mapPath(entryPath) : null;
+    if (!target) continue;
+    const dest = path.resolve(dirPath, target);   // the Mac belongs to the agent: extract where the package says
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     // "Already existed" is decided by lstat: a link (even a broken one), a folder or an unreadable file EXISTED,
     // so it is never treated as new and never deleted. Only a missing path or a readable plain file is written.
@@ -163,7 +165,7 @@ export async function extractPackageEntries(zip: PackageZip, dirPath: string, jo
     journal.push({ dest, prior });   // recorded before the write, so a failure mid-write is covered too
     fs.writeFileSync(dest, await entry.buffer());
     extractedCount++;
-    if (entryPath === 'TECHNIQUE.md') hasInstructions = true;
+    if (target === 'TECHNIQUE.md') hasInstructions = true;
   }
   return { extractedCount, hasInstructions };
 }

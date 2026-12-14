@@ -59,8 +59,8 @@ export function getTechnique(id: string): TechniqueMetadata | null {
 }
 
 // Resolve a user/agent-supplied technique reference to the canonical slug id: the exact id, a slugified
-// variant ("V-E-Brew"), or any case variant. Mirrors the slugification in createTechnique.
-function slugifyTechniqueName(input: string): string {
+// variant ("V-E-Brew"), or any case variant. The one slug rule: createTechnique and the skill import use it too.
+export function slugifyTechniqueName(input: string): string {
   return input.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-');
 }
 

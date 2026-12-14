@@ -20,7 +20,7 @@ import {
 } from './dependencies.js';
 // The reference -> row -> directory read lives in its own leaf so the executor's gate loop can run it before
 // minting a call's capability, without pulling this module's fs, embeddings and broadcast into every dispatch.
-import { getTechnique, rowToTechnique, type TechniqueMetadata } from './technique-dir.js';
+import { getTechnique, rowToTechnique, slugifyTechniqueName, type TechniqueMetadata } from './technique-dir.js';
 import type { ImportedManifest } from './share-import.js';
 import { homeDir } from '../home.js';
 
@@ -93,7 +93,7 @@ export function createTechnique(params: CreateTechniqueParams): TechniqueMetadat
   ensureTechniquesDir();
   const db = getDb();
 
-  const id = params.name.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-');
+  const id = slugifyTechniqueName(params.name);
   const dirPath = path.join(TECHNIQUES_DIR, id);
 
   // Check for duplicate

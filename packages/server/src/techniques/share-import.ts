@@ -9,6 +9,7 @@
 
 import path from 'node:path';
 import unzipper from 'unzipper';
+import YAML from 'yaml';
 import { v4 as uuidv4 } from 'uuid';
 import { createLogger } from '../logger.js';
 import { getDb } from '../db/connection.js';
@@ -16,6 +17,7 @@ import { insertMessage } from '../memory/message-store.js';
 import { broadcast } from '../gateway/ws.js';
 import { tellOwner } from '../healer/owner-notices.js';
 import { TECHNIQUES_DIR, embedTechniqueIntent } from './store.js';
+import { slugifyTechniqueName } from './technique-dir.js';
 import { extractPackageEntries, undoExtraction, type ExtractedWrite, ensureFolder, makeNewFolder, removeFolder, writeFolderText, readFolderText } from './share-disk.js';
 
 const logger = createLogger('technique-share-import');
@@ -47,6 +49,27 @@ export interface ImportResult {
   needsSetup: boolean;
 }
 
+type Zip = Awaited<ReturnType<typeof unzipper.Open.buffer>>;
+
+/** A plain skill folder: SKILL.md at the root, or in the one top folder every file shares. Null when there is none. */
+async function readSkillFolder(zip: Zip): Promise<{ manifest: ImportedManifest; mapPath: (p: string) => string | null } | null> {
+  const files = zip.files.filter((f) => f.type !== 'Directory');
+  const top = files[0]?.path.split('/')[0];
+  const prefix = !files.some((f) => f.path === 'SKILL.md') && files.every((f) => f.path.startsWith(`${top}/`)) ? `${top}/` : '';
+  const entry = files.find((f) => f.path === `${prefix}SKILL.md`);
+  if (!entry) return null;
+  const lines = (await entry.buffer()).toString('utf-8').split(/\r?\n/);
+  const open = lines.indexOf('---'), close = lines.indexOf('---', open + 1);
+  let header: { name?: unknown; description?: unknown } | null = null;
+  try { header = open >= 0 && close > open ? YAML.parse(lines.slice(open + 1, close).join('\n')) : null; } catch { /* no usable header */ }
+  const { name, description } = header ?? {};
+  if (typeof name !== 'string' || !name.trim()) throw new Error('A skill folder needs a name in its SKILL.md header; nothing was imported.');
+  return {
+    manifest: { format: 'skill-folder', version: 1, technique: { id: slugifyTechniqueName(name), name, description: typeof description === 'string' ? description : null, tags: [], version: 1, author_agent_name: null }, exported_at: new Date().toISOString(), placeholders: [] },
+    mapPath: (p) => { const rel = p.slice(prefix.length); return rel === 'SKILL.md' ? 'TECHNIQUE.md' : rel || null; },
+  };
+}
+
 function ensureTechniquesDir(): void {
   ensureFolder(TECHNIQUES_DIR);
 }
@@ -71,7 +94,7 @@ export async function importTechnique(zipBuffer: Buffer): Promise<ImportResult> 
   ensureTechniquesDir();
 
   // ── 1. Parse the zip ──
-  let zip: Awaited<ReturnType<typeof unzipper.Open.buffer>>;
+  let zip: Zip;
   try {
     zip = await unzipper.Open.buffer(zipBuffer);
   } catch (err) {
@@ -79,18 +102,19 @@ export async function importTechnique(zipBuffer: Buffer): Promise<ImportResult> 
   }
 
   const manifestEntry = zip.files.find((f) => f.path === 'manifest.json');
-  if (!manifestEntry) {
+  const skill = manifestEntry ? null : await readSkillFolder(zip);
+  if (!manifestEntry && !skill) {
     throw new Error('Not a Dojo technique package: manifest.json missing.');
   }
 
   let manifest: ImportedManifest;
   try {
-    manifest = JSON.parse((await manifestEntry.buffer()).toString('utf-8'));
+    manifest = skill ? skill.manifest : JSON.parse((await manifestEntry!.buffer()).toString('utf-8'));
   } catch (err) {
     throw new Error(`manifest.json is not valid JSON: ${err instanceof Error ? err.message : String(err)}`);
   }
 
-  if (manifest.format !== PACKAGE_FORMAT) {
+  if (!skill && manifest.format !== PACKAGE_FORMAT) {
     throw new Error(`Not a Dojo technique package (manifest.format="${manifest.format}", expected "${PACKAGE_FORMAT}").`);
   }
   if (typeof manifest.version !== 'number' || manifest.version > SUPPORTED_VERSION) {
@@ -117,7 +141,7 @@ export async function importTechnique(zipBuffer: Buffer): Promise<ImportResult> 
   try {
 
     // ── 3. Extract every entry except manifest.json (we store it separately) ──
-    const extracted = await extractPackageEntries(zip, dirPath, journal);
+    const extracted = await extractPackageEntries(zip, dirPath, journal, skill?.mapPath);
     extractedCount = extracted.extractedCount;
     const hasInstructions = extracted.hasInstructions;
 
@@ -172,7 +196,7 @@ export async function importTechnique(zipBuffer: Buffer): Promise<ImportResult> 
         manifest.technique.author_agent_name ?? null,
         JSON.stringify(tags),
         dirPath,
-        originalId,
+        skill ? `skill:${manifest.technique.name}` : originalId,
       );
 
       // Snapshot v1
