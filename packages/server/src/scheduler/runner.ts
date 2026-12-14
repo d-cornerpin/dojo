@@ -228,6 +228,7 @@ const HOW_TO_END = 'This message repeats on a schedule: when it is for the owner
 /** Fire one due occurrence: the claim (exactly once), the run's status and record, its message and the holder's wake. `saw`, when given, is what started it. */
 async function fireOccurrence(taskRow: Record<string, unknown>, nowMs: number, missed: Missed | null, saw: string | null): Promise<void> {
   const taskId = taskRow.id as string;
+  const heldBy = taskRow.assigned_to as string;
   const runNumber = ((taskRow.run_count as number) ?? 0) + 1;
   const now = new Date(nowMs).toISOString();
 
@@ -250,7 +251,7 @@ async function fireOccurrence(taskRow: Record<string, unknown>, nowMs: number, m
   const occurrenceId = claimOccurrence({
     workId: taskId, sequence: runNumber, occurrenceMs: claimedOccurrenceMs,
     nowMs, nextRunMs: tsToMs(nextAtFire), scheduledForMs: missed?.recentMs,
-    agentId: (taskRow.assigned_to as string | null) ?? 'scheduler',
+    agentId: heldBy,
   });
   if (!occurrenceId) {
     logger.info('Scheduler: occurrence already claimed elsewhere, skipping', { taskId, occurrence: claimedOccurrence, sequence: runNumber });
@@ -265,7 +266,6 @@ async function fireOccurrence(taskRow: Record<string, unknown>, nowMs: number, m
   // The occurrence id IS the run id (the lineage key `retireEngineEventsForRun` sweeps by).
   const runId = occurrenceId;
 
-  const heldBy = (taskRow.assigned_to as string | null) ?? getPrimaryAgentId();
   const assignedAgent = workerOfRecord(heldBy);
   if (assignedAgent !== heldBy) {
     logger.warn('Scheduler: assigned agent has ended; the task moves to its living holder', { taskId, heldBy, assignedAgent });
@@ -287,8 +287,8 @@ async function fireOccurrence(taskRow: Record<string, unknown>, nowMs: number, m
     logger.warn('scheduler: writeTaskLog on fire failed (non-fatal)', { taskId, error: err instanceof Error ? err.message : String(err) });
   }
 
-  // Record who actually runs it: the claim fired on the schedule's own assignee (or 'scheduler'), and the group
-  // pick, primary fallback and reassignment above resolve after it. `opened_at` is the claim instant.
+  // Record who actually runs it: the claim fired on the schedule's own assignee, and the group pick and
+  // reassignment above resolve after it. `opened_at` is the claim instant.
   assignOccurrence(runId, assignedAgent);
 
   const taskTitle = taskRow.title as string;
