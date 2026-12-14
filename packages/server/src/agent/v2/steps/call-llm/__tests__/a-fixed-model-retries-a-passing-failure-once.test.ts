@@ -24,7 +24,7 @@ vi.mock('../../../../model.js', async (orig) => {
   };
 });
 
-import { useProviderWire, callOn, wire } from '../../../../__tests__/fixtures/provider-wire.js';
+import { useProviderWire, callOn, db, wire } from '../../../../__tests__/fixtures/provider-wire.js';
 import { StreamingSpeechBuffer } from '../../../../../voice/text-sanitize.js';
 import { AgentError } from '../../../../errors.js';
 import { classifyProviderError } from '../../../../provider-error.js';
@@ -49,6 +49,15 @@ describe('a fixed model reaches a failing provider exactly once', () => {
     await expect(callOn('anthropic', false)).rejects.toThrow();
     expect(wire.anthropic).toHaveLength(1);
     expect(wire.anthropicClients.map((opts) => opts.maxRetries)).toEqual([0]);
+  });
+
+  it('the oauth build of the anthropic form has its retries off and carries its token', async () => {
+    db.current!.prepare("UPDATE providers SET auth_type = 'oauth' WHERE id = 'p-anthropic'").run();
+    (await import('../../../../model.js')).clearClientCache();   // the client is built on the flipped row, not a cached one
+    wire.anthropicReplies.push({ status: 503 });
+    await expect(callOn('anthropic', false)).rejects.toThrow();
+    expect(wire.anthropicClients.map((opts) => opts.maxRetries)).toEqual([0]);
+    expect(wire.anthropicClients[0].authToken).toBe('sk-fake-test-key');   // the OAuth construction, not the api-key one
   });
 });
 
