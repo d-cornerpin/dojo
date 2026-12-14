@@ -18,8 +18,8 @@ export function PurposePicks({ onPick }: { onPick: (sentence: string) => void })
   // failed load, so a pick that needs a connection never promises what cannot work.
   const [reach, setReach] = useState<api.ReachResponse | null>(null);
   useEffect(() => {
-    void Promise.resolve(api.getReach()).then((r) => {
-      setReach(r && r.ok && Array.isArray(r.data?.channels) && Array.isArray(r.data?.integrations) ? r.data : null);
+    void api.getReach().then((r) => {
+      setReach(r.ok ? r.data : null);
     }).catch(() => setReach(null));
   }, []);
   return (

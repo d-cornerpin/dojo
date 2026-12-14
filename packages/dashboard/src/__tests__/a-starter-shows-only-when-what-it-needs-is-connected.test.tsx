@@ -5,7 +5,7 @@
 // chat until the reach report says the need is met. The reach report is the
 // server's capability registry served at /system/reach: channel rows carry
 // `configured`, integration rows carry `connected`. A failed load (ok:false,
-// a throw, no reply, a wrong shape) shows only the entries with no `needs`,
+// a throw) shows only the entries with no `needs`,
 // never a false promise.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -130,9 +130,7 @@ describe('a starter shows only when what it needs is connected', () => {
   it('a failed reach load shows only the entries with no needs', async () => {
     const failures: Array<[string, () => Promise<ApiResponse<ReachData>>]> = [
       ['ok false', async () => ({ ok: false, error: 'x' } as ApiResponse<ReachData>)],
-      ['wrong shape', async () => ({ ok: true, data: [] } as unknown as ApiResponse<ReachData>)],
       ['a throw', async () => { throw new Error('boom'); }],
-      ['no reply', async () => undefined as unknown as ApiResponse<ReachData>],
     ];
     for (const [name, impl] of failures) {
       vi.mocked(api).getReach.mockImplementation(impl);

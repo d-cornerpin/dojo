@@ -15,6 +15,7 @@ vi.mock('../lib/api', async () => {
     stub[key] = typeof actual[key] === 'function' ? vi.fn(async () => ({ ok: true, data: [] })) : actual[key];
   }
   stub.getToken = vi.fn(() => null);
+  stub.getReach = vi.fn(async () => ({ ok: true, data: { channels: [], integrations: [] } }));
   stub.clearToken = vi.fn(() => undefined);
   return stub;
 });

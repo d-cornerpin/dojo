@@ -36,6 +36,7 @@ vi.mock('../lib/api', async () => {
     stub[key] = typeof actual[key] === 'function' ? vi.fn(async () => ({ ok: true, data: [] })) : actual[key];
   }
   stub.getToken = vi.fn(() => null);
+  stub.getReach = vi.fn(async () => ({ ok: true, data: { channels: [], integrations: [] } }));
   stub.request = vi.fn(async (p: string, opts: RequestInit = {}) => {
     if (p === '/config/owner-notices' && (opts.method ?? 'GET') === 'GET') {
       server.gets++;

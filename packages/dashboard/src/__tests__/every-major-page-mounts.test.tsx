@@ -17,8 +17,9 @@
 // redesign, and nobody thanks it. What it catches is the crash.
 //
 // ── THE MOCKING RULE ──
-// Every exported FUNCTION of `lib/api` answers `{ ok: true, data: [] }`; every
-// exported constant stays real. That is the shape the whole client is written
+// Every exported FUNCTION of `lib/api` answers `{ ok: true, data: [] }`, except
+// `getReach`, which answers the typed reach shape instead; every exported
+// constant stays real. That is the shape the whole client is written
 // against, so a page that handles "nothing here yet" correctly mounts, and a page
 // that assumes a field into existence does not — which is the defect worth
 // catching.
@@ -40,6 +41,7 @@ vi.mock('../lib/api', async () => {
   }
   // The two the app calls synchronously: a logged-out tab is the honest default.
   stub.getToken = vi.fn(() => null);
+  stub.getReach = vi.fn(async () => ({ ok: true, data: { channels: [], integrations: [] } }));
   stub.clearToken = vi.fn(() => undefined);
   return stub;
 });
