@@ -1,19 +1,11 @@
-import { classifyMessageForDisplay } from '@dojo/shared';
+import { classifyMessageForDisplay, type Message } from '@dojo/shared';
 import type { ToolTurnCall } from './tool-display';
 import { parseMessageContent, isBackgroundTurnRow } from './message-content';
 
-interface TurnRow {
-  id: string;
-  role: string;
-  content: string;
-  displayKind?: string | null;
-  conversationId?: string | null;
-  source?: string | null;
-  origin?: unknown;
-}
+type TurnRow = Pick<Message, 'id' | 'role' | 'content' | 'displayKind' | 'conversationId' | 'source' | 'origin'>;
 
 const shownInRegularMode = (row: TurnRow): boolean =>
-  classifyMessageForDisplay(row as never).tier === 'user-visible';
+  classifyMessageForDisplay(row).tier === 'user-visible';
 
 export function turnEnds(
   messages: TurnRow[],

@@ -2,7 +2,7 @@ import { useFollowGrowth } from '../hooks/useFollowGrowth';
 import { useState, useEffect, useRef, useCallback, useMemo, type ReactNode } from 'react';
 import type { ChatChunkEvent, ChatReasoningChunkEvent, ChatMessageEvent, ChatToolCallEvent, ChatToolResultEvent, ChatErrorEvent, ChatWorkingNoteEvent, WsEvent } from '@dojo/shared';
 import { classifyMessageForDisplay, classifyTool, parseInboundChannel, stripInboundChannelMarker, parseOutboundRouting, channelOfSendTool, parseWorkingNote, isOwnerAlertSystemNote, stripSourceEnvelope, OWNER_ALERT_PROJECT_ATTENTION_PREFIX, WORKING_NOTE_PREFIX, INTERNAL_WORKING_NOTE_PREFIX, NO_REPLY_CLOSED_MARKER } from '@dojo/shared';
-import type { MessageOrigin } from '@dojo/shared';
+import type { DisplayKind, MessageOrigin } from '@dojo/shared';
 import { summarizeToolTurn, deriveChipLabel, type ToolTurnSummary } from '../lib/tool-display';
 import { parseMessageContent, isBackgroundTurnRow, type ContentBlock } from '../lib/message-content';
 import { turnEnds } from '../lib/turn-ends';
@@ -91,7 +91,7 @@ interface ChatMessage {
   /** The conversation this turn served: a human key = user trigger, null = a background run. */
   conversationId?: string | null;
   /** Stored display kind (`messages.display_kind`): `working-note` means drafting, not the answer. */
-  displayKind?: string | null;
+  displayKind?: DisplayKind | null;
   /** The owner called this send off before the agent started on it. A mark, never a removal. */
   calledOff?: boolean;
 }
@@ -1225,8 +1225,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
     return m;
   }, [messages]);
 
-  // One walk names each turn's last texted answer and the tool calls that turn
-  // made (lib/turn-ends). The footer slot reads this map and never re-walks.
+  // One walk names each turn's last answer and the calls it made; the footer slot reads that map.
   const ends = useMemo(() => turnEnds(messages, toolResultById), [messages, toolResultById]);
 
   // Group adjacent tool-only assistant messages so their pills share one horizontal
@@ -1325,9 +1324,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
   const showWorkingUi = isWorking
     && (wordyMode || awaitingUserReply || (turnKind !== 'a2a' && turnUserFacing !== false));
 
-  // The last row of the conversation (user or assistant): its answer is the newest.
-  // underOf gives exactly the rows turnEnds keyed one footer slot; a streaming row
-  // waits until it is done.
+  // underOf gives exactly the rows turnEnds keyed one footer slot; a streaming row waits for its footer.
   const newestId = [...messages].reverse().find((m) => m.role === 'user' || m.role === 'assistant')?.id;
   const answerThreads = useAnswerThreads(AGENT_ID);
   const underOf = (m: ChatMessage): ReactNode =>
