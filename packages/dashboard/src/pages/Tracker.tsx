@@ -107,12 +107,17 @@ export const TaskDetailPanel = ({
           {/* Header */}
           <div className="flex items-start justify-between">
             <h2 className="text-lg font-semibold text-ui pr-4">{task.title}</h2>
-            <button
-              onClick={onClose}
-              className="text-ui/40 hover:text-ui/70 transition-colors text-xl leading-none"
-            >
-              &times;
-            </button>
+            <div className="flex items-center gap-2">
+              {task.status === 'complete' && (
+                <Link to={`/techniques/new?task=${task.id}`} className="btn btn--sm">Save as technique</Link>
+              )}
+              <button
+                onClick={onClose}
+                className="text-ui/40 hover:text-ui/70 transition-colors text-xl leading-none"
+              >
+                &times;
+              </button>
+            </div>
           </div>
 
           {/* Description */}

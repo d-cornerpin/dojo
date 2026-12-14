@@ -121,7 +121,7 @@ export interface TechniqueSessionApi {
   handleCanvasChange: (updates: Partial<CanvasState>) => void;
   saveTechnique: (publish: boolean) => Promise<void>;
   prepareOutgoing: (typed: string) => OutgoingPlan;
-  start: (mode: 'new' | 'edit', editId?: string) => void;
+  start: (mode: 'new' | 'edit', editId?: string, from?: string) => void;
   end: () => void;
 }
 
@@ -141,7 +141,7 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
 
   const [trainerAgentId, setTrainerAgentId] = useState('trainer');
   const [trainerName, setTrainerName] = useState('');
-  const [session, setSession] = useState<{ mode: 'new' | 'edit'; editId?: string } | null>(null);
+  const [session, setSession] = useState<{ mode: 'new' | 'edit'; editId?: string; from?: string } | null>(null);
   const [ready, setReady] = useState(false);
   const [canvas, setCanvas] = useState<CanvasState>(EMPTY_CANVAS);
   const [saving, setSaving] = useState(false);
@@ -254,7 +254,7 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
   const canvasRef = useRef(canvas);
   canvasRef.current = canvas;
 
-  const start = useCallback((mode: 'new' | 'edit', editId?: string) => {
+  const start = useCallback((mode: 'new' | 'edit', editId?: string, from?: string) => {
     const token = startGuard.begin();
     contextSentRef.current = false;
     techniqueStateRef.current = null;
@@ -265,7 +265,7 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
     setReady(false);
     setCreatedTechniqueId(editId ?? null);
     setCanvas(EMPTY_CANVAS);
-    setSession({ mode, editId });
+    setSession({ mode, editId, from });
 
     (async () => {
       if (mode === 'edit' && editId) {
@@ -373,7 +373,9 @@ export function TechniqueSessionProvider({ children }: { children: ReactNode }) 
         ? getSetupContext(c.displayName, c.name, techniqueDirectoryPathRef.current)
         : isEditMode
           ? getEditContext(c.displayName, c.description, c.instructions)
-          : BUILDER_CONTEXT;
+          : sess.from
+            ? `${BUILDER_CONTEXT}\n\nStart from this finished task:\n${sess.from}\nWrite the steps that made it work; ask me only for what the record does not show.`
+            : BUILDER_CONTEXT;
       outgoing = `${contextMessage}${USER_PROMPT_MARKER_OPEN}${typed}`;
     } else if (
       isEditMode &&

@@ -1274,6 +1274,8 @@ export const getTasks = async (filter?: {
   return request<TasksListResponse>(`/tracker/tasks${query ? `?${query}` : ''}`);
 };
 
+export const getTrackerTask = (id: string): Promise<ApiResponse<TaskDetailResponse>> => request<TaskDetailResponse>(`/tracker/tasks/${id}`);
+
 
 // One structured audit-log entry of a task.
 export interface TaskLogEntry {

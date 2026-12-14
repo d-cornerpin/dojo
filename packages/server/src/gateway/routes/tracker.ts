@@ -185,6 +185,11 @@ trackerRouter.post('/tasks/:id/decision', async (c) => {
   return c.json({ ok: true, data: { to: r.to, text: r.text } });
 });
 
+trackerRouter.get('/tasks/:id', (c) => {
+  const task = getTask(c.req.param('id'));
+  return task ? c.json({ ok: true, data: task }) : c.json({ ok: false, error: 'Task not found' }, 404);
+});
+
 // GET /tasks/:id/log: structured audit log entries for a task
 trackerRouter.get('/tasks/:id/log', async (c) => {
   const rawId = c.req.param('id');
