@@ -184,9 +184,10 @@ export async function callWithRetryAndFallback(
         },
       });
       callSucceeded = true;
-      // Cut mid-stream, or a required reply handed back whole and looped: either way there is no answer.
+      // Cut mid-stream, handed back whole and looped, or cut at the cap with a looped tool call: no answer either way.
       if (!loopCut && streamed && isLooped(result.content)) cutTheStream();
-      if (loopCut || isLooped(result.content)) throw loopCutAnswer();
+      const callArgumentText = result.toolCalls.map((call) => Object.values(call.arguments).filter((v) => typeof v === 'string').join('')).join('');
+      if (loopCut || isLooped(result.content) || (isOutputCut(result.stopReason) && isLooped(callArgumentText))) throw loopCutAnswer();
       break;
     } catch (err) {
 

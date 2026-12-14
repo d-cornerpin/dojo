@@ -32,7 +32,7 @@ vi.mock('../../../../../gateway/ws.js', () => ({
 /** One entry per dial: the model dialled and the characters it pushed into the turn. */
 const dials = vi.hoisted(() => [] as Array<{ modelId: string; delivered: number }>);
 /** What the scripted model says for the next dials; the last entry repeats once the list runs out. */
-const answers = vi.hoisted(() => [] as Array<{ text: string; endsOnAbort: 'throw' | 'handback' }>);
+const answers = vi.hoisted(() => [] as Array<{ text: string; endsOnAbort: 'throw' | 'handback'; stopReason?: string; toolCalls?: Array<{ id: string; name: string; arguments: Record<string, unknown> }> }>);
 vi.mock('../../../../model.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../model.js')>()),
   callModel: async (p: { modelId: string; abortSignal: AbortSignal; onChunk?: (chunk: string) => void }) => {
@@ -48,7 +48,7 @@ vi.mock('../../../../model.js', async (importOriginal) => ({
     } catch (err) {
       if (answer.endsOnAbort === 'throw') throw err;   // the transport hands the abort back as an error
     }
-    return { content: answer.text, toolCalls: [], inputTokens: 10, outputTokens: 3, stopReason: 'end_turn' };
+    return { content: answer.text, toolCalls: answer.toolCalls ?? [], inputTokens: 10, outputTokens: 3, stopReason: answer.stopReason ?? 'end_turn' };
   },
 }));
 
@@ -74,6 +74,7 @@ const SECOND_MODEL = 'cloud-b';
 /** Exactly 60 characters, the length the rule reads: the repeated sentence is the unit it looks for. */
 const SENTENCE = `${'the model says the same thing '.repeat(2)}`;
 const LOOP = SENTENCE.repeat(20);
+const LIST = Array.from({ length: 40 }, (_, i) => `Line ${i + 1} says something different from the one above it.`).join('\n');
 const PLAIN = 'The answer is yes, and it is finished.';
 
 const mockDb: { current: Database.Database | null } = { current: null };
@@ -212,6 +213,34 @@ describe('a model stuck repeating itself is cut early and tried again', () => {
     expect(dials).toHaveLength(2);
     expect(out.abandoned === undefined && out.result.content).toBe(PLAIN);
     expect(retracts(), 'nothing was streamed, so there is no bubble to retract').toBe(0);
+  });
+
+  it('a loop inside a tool call argument of a reply cut at the cap is a failed answer, and the room is not doubled', async () => {
+    answers.push(
+      { text: '', endsOnAbort: 'handback', stopReason: 'max_tokens', toolCalls: [{ id: 'tc-1', name: 'write_file', arguments: { content: SENTENCE.repeat(8) } }] },
+      { text: PLAIN, endsOnAbort: 'handback' },
+    );
+    const out = await callWithRetryAndFallback(stateFor(false), FIRST_MODEL, inputs());
+    expect(out.abandoned).toBeUndefined();
+    expect(dials.map((d) => d.modelId)).toEqual([FIRST_MODEL, FIRST_MODEL]);
+    expect(out.abandoned === undefined && out.result.content).toBe(PLAIN);
+    expect(out.abandoned === undefined && out.state.outputTokensEscalated).toBe(0);
+  });
+
+  it('a tool call argument that is a loop, on a reply that was not cut at the cap, is accepted as it is', async () => {
+    answers.push({ text: '', endsOnAbort: 'handback', toolCalls: [{ id: 'tc-1', name: 'write_file', arguments: { content: SENTENCE.repeat(8) } }] });
+    const out = await callWithRetryAndFallback(stateFor(false), FIRST_MODEL, inputs());
+    expect(out.abandoned).toBeUndefined();
+    expect(dials).toHaveLength(1);
+    expect(out.abandoned === undefined && out.result.content).toBe('');
+  });
+
+  it('a long tool call argument of different lines is not a loop even when the reply was cut at the cap', async () => {
+    answers.push({ text: '', endsOnAbort: 'handback', stopReason: 'max_tokens', toolCalls: [{ id: 'tc-1', name: 'write_file', arguments: { content: LIST } }] });
+    const out = await callWithRetryAndFallback(stateFor(false), FIRST_MODEL, inputs());
+    expect(out.abandoned).toBeUndefined();
+    expect(dials).toHaveLength(1);
+    expect(out.abandoned === undefined && out.result.content).toBe('');
   });
 
   it('a streamed answer that only the check after the call finds looped is retracted too', async () => {
