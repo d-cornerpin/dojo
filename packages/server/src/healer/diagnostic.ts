@@ -467,7 +467,7 @@ function getUpdateCheckHealthItems(): DiagnosticItem[] {
 // (the watchdog's iMessage is the primary owner signal). Reads the ~/.dojo/update-state.json marker:
 //   rolled-back        -> the box undid a bad update and is on the previous build
 //   failed-permanently -> a failed update could not be safely undone; needs a person
-//   interrupted        -> the installer was cut off before it changed anything; info only
+//   interrupted        -> the update did not finish and the box is on its previous version; info only
 // A healthy/idle/pending marker produces no item. Notify-only: the Healer must NOT force an update.
 function getUpdateRollbackItems(): DiagnosticItem[] {
   const items: DiagnosticItem[] = [];
@@ -488,15 +488,15 @@ function getUpdateRollbackItems(): DiagnosticItem[] {
           `attention. Do NOT try to force another update.`,
       });
     } else if (marker.phase === 'interrupted') {
-      // Cut off before anything switched: info only (the watchdog texts the owner once, then idles it).
+      // The update did not finish and the old version is live: info only (the watchdog texts the owner once, then idles it).
       items.push({
         severity: 'info',
         code: 'UPDATE_INTERRUPTED',
-        title: 'A dojo update was interrupted before it changed anything',
+        title: 'A dojo update did not finish; the box is on its previous version',
         detail:
-          `A recent dojo update was cut off before it switched anything over. Nothing was changed: the box is still ` +
-          `running its previous version${marker.previousVersion ? ` (version ${marker.previousVersion})` : ''}, exactly as it ` +
-          `was. Nothing needs fixing; if it comes up, tell the owner they can run the update again whenever they like. ` +
+          `A recent dojo update did not finish, and the box is running its previous version` +
+          `${marker.previousVersion ? ` (version ${marker.previousVersion})` : ''}. ` +
+          `Nothing needs fixing; if it comes up, tell the owner they can run the update again whenever they like. ` +
           `Do NOT force an update and do NOT try to roll anything back.`,
       });
     } else if (marker.phase === 'rolled-back') {

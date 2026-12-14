@@ -52,7 +52,7 @@ describe('an interrupted update shows up in the diagnostic', () => {
     const item = items[0]!;
     expect(item.severity, 'nothing is broken: this is not a warning').toBe('info');
     expect(item.detail).toContain('3.3.3');
-    expect(item.detail).toMatch(/nothing (was|had been) changed/i);
+    expect(item.detail).toMatch(/update did not finish/i);
     expect(item.detail, 'the healer must not turn this into a second update or a rollback').toMatch(/do not (force|re-apply|try)/i);
   });
 
