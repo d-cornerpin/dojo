@@ -155,6 +155,25 @@ describe('a stream the provider cut off partway', () => {
     expect(rows[0].latency_ms).toBeNull();
   });
 
+  it('the one-hour part of the write is priced at the row\'s one-hour price', async () => {
+    boundAnthropic(60_000, 60_000);   // the watchdog never fires here: the stop is the only abort
+    db.current!.prepare('UPDATE models SET cache_write_cost_per_m = 12, cache_write_1h_cost_per_m = 20 WHERE id = ?').run('m-anthropic');
+    const stop = new AbortController();
+    plays.push(async (emit, signal) => {
+      emit('streamEvent', { type: 'message_start', message: { usage: {
+        cache_creation_input_tokens: 1000, cache_creation: { ephemeral_1h_input_tokens: 400 },
+      } } });
+      emit('text', 'Half an answer.');
+      stop.abort();
+      await untilAborted(signal);
+    });
+    await expect(callDirect(stop.signal)).rejects.toThrow();
+    const rows = costRows();
+    expect(rows).toHaveLength(1);
+    // 400 of the 1000 written tokens live an hour, the rest five minutes; the unpriced row adds nothing else.
+    expect(rows[0].cost_usd).toBe((400 * 20 + 600 * 12) / 1_000_000);
+  });
+
   it('a throw after the call was already priced adds no second row', async () => {
     boundAnthropic(60_000, 60_000);
     plays.push(async (emit) => {

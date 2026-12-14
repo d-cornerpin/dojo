@@ -2467,7 +2467,7 @@ async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
   } catch (err) {
     // The provider accepted this call and then lost it: it bills us either way, so the ledger says so
     // before anything else here can turn the failure into a second one.
-    if (accepted) recordCutCallCost({ agentId, modelId, providerId: modelInfo.providerId, purpose, routerTier, inputTokens: startUsage?.input_tokens ?? inputEstimate, inputIsEstimate: !startUsage, cacheReadTokens: startUsage?.cache_read_input_tokens ?? undefined, cacheCreationTokens: startUsage?.cache_creation_input_tokens ?? undefined, outputChars: fullText.length + JSON.stringify(toolCalls).length });
+    if (accepted) recordCutCallCost({ agentId, modelId, providerId: modelInfo.providerId, purpose, routerTier, inputTokens: startUsage?.input_tokens ?? inputEstimate, inputIsEstimate: !startUsage, cacheReadTokens: startUsage?.cache_read_input_tokens ?? undefined, cacheCreationTokens: startUsage?.cache_creation_input_tokens ?? undefined, cacheCreation1hTokens: startUsage?.cache_creation?.ephemeral_1h_input_tokens ?? undefined, outputChars: fullText.length + JSON.stringify(toolCalls).length });
     anthWatchdog.finish();
     if (streamWasCutByWatchdog(anthWatchdog, params.abortSignal)) {
       const code = streamTimeoutCode(anthWatchdog, anthPatience);

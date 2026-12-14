@@ -37,11 +37,11 @@ export function settleFailedCall(
 /** What a call the provider accepted and then lost cost: priced by the one `recordCost`, with no latency (a stall is
  *  no measure of a call's length) and no estimate beside it (calibration never reads a cut row). */
 export function recordCutCallCost(p: { agentId: string; modelId: string; providerId: string; purpose?: string; routerTier?: string;
-  inputTokens: number; inputIsEstimate: boolean; cacheReadTokens?: number; cacheCreationTokens?: number; outputChars: number }): void {
+  inputTokens: number; inputIsEstimate: boolean; cacheReadTokens?: number; cacheCreationTokens?: number; cacheCreation1hTokens?: number; outputChars: number }): void {
   try {
     recordCost({ agentId: p.agentId, modelId: p.modelId, providerId: p.providerId, inputTokens: p.inputTokens,
       outputTokens: Math.ceil(p.outputChars / CHARS_PER_TOKEN), requestType: p.routerTier ?? p.purpose ?? 'completion',
-      callPurpose: p.purpose, cacheReadTokens: p.cacheReadTokens, cacheCreationTokens: p.cacheCreationTokens,
+      callPurpose: p.purpose, cacheReadTokens: p.cacheReadTokens, cacheCreationTokens: p.cacheCreationTokens, cacheCreation1hTokens: p.cacheCreation1hTokens,
       inputTokensEstimated: p.inputIsEstimate });
   } catch { /* a cost row never turns one failure into another */ }
 }
