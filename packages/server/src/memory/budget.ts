@@ -173,6 +173,43 @@ export function imagePixelDimensions(bytes: Buffer): { width: number; height: nu
   return null;
 }
 
+/** Base64 chars decoded to sniff dimensions (a JPEG's SOFn can sit past 60 KB); a multiple of 4. */
+const IMAGE_HEADER_B64_CHARS = 262_144;
+
+/** Per-pixel cost; an unreadable size bills the ceiling: a lower guess risks a provider refusal. */
+export function imageBlockTokens(block: Record<string, unknown>): number {
+  const source = block.source as { type?: unknown; data?: unknown } | undefined;
+  if (source?.type === 'base64' && typeof source.data === 'string') {
+    const head = Buffer.from(source.data.slice(0, IMAGE_HEADER_B64_CHARS), 'base64');
+    const dims = imagePixelDimensions(head);
+    if (dims) return estimateImageTokens(dims.width, dims.height);
+  }
+  return IMAGE_TOKEN_CEILING;
+}
+
+/** What an array of content blocks costs the model's context: every image bills its pixels wherever it sits
+ *  (top level or inside a `tool_result`), its base64 replaced by that bill; the block envelope and everything
+ *  else count as text. An image-free array costs exactly `estimateTokens(JSON.stringify(blocks))`: the
+ *  allocator's lane costs are counted with it. */
+export function blocksTokens(blocks: Array<Record<string, unknown>>): number {
+  let images = 0;
+  let imageTokens = 0;
+  // Read structurally: only `type === 'image'` matters.
+  const strip = (b: Record<string, unknown>): Record<string, unknown> => {
+    if (b.type === 'image') {
+      images++;
+      imageTokens += imageBlockTokens(b);
+      return { ...b, source: { ...(b.source as object), data: '' } };
+    }
+    if (b.type === 'tool_result' && Array.isArray(b.content)) {
+      return { ...b, content: (b.content as Array<Record<string, unknown>>).map(strip) };
+    }
+    return b;
+  };
+  const withoutPayloads = blocks.map(strip);
+  if (images === 0) return estimateTokens(JSON.stringify(blocks));
+  return estimateTokens(JSON.stringify(withoutPayloads)) + imageTokens;
+}
 
 export { CONTEXT_THRESHOLD };
 

@@ -9,10 +9,7 @@
 // `OverBudgetEvent`.
 
 import type Anthropic from '@anthropic-ai/sdk';
-import {
-  estimateTokens, estimateImageTokens, imagePixelDimensions, IMAGE_TOKEN_CEILING,
-  CACHED_REGION_SHARE,
-} from './budget.js';
+import { estimateTokens, blocksTokens, CACHED_REGION_SHARE } from './budget.js';
 import { MessageSlot } from '../prompt/registry/types.js';
 
 export type LaneMessage = {
@@ -394,37 +391,10 @@ export function reserveLadderFor(availableTokens: number, loopTailExtra = 0): Re
   return { offTheTop: Math.max(RESERVE_LADDER_FLOOR_TOKENS, ceiling), scaled: true, declared };
 }
 
-/** Base64 chars decoded to sniff dimensions (a JPEG's SOFn can sit past 60 KB); a multiple of 4. */
-const IMAGE_HEADER_B64_CHARS = 262_144;
-
-/** Per-pixel cost; an unreadable size bills the ceiling: a lower guess risks a provider refusal. */
-function imageBlockTokens(block: Record<string, unknown>): number {
-  const source = block.source as { type?: unknown; data?: unknown } | undefined;
-  if (source?.type === 'base64' && typeof source.data === 'string') {
-    const head = Buffer.from(source.data.slice(0, IMAGE_HEADER_B64_CHARS), 'base64');
-    const dims = imagePixelDimensions(head);
-    if (dims) return estimateImageTokens(dims.width, dims.height);
-  }
-  return IMAGE_TOKEN_CEILING;
-}
-
-const isImageBlock = (b: unknown): b is Record<string, unknown> =>
-  typeof b === 'object' && b !== null && (b as { type?: unknown }).type === 'image';
-
-/** One message's cost by the one estimator; an image is billed by its pixels, not its base64 length.
- *  Image-free cost must stay exactly `estimateTokens`: the allocator's lane costs are counted with it. */
+/** One message's cost by the one estimator. */
 export function messageTokens(m: LaneMessage): number {
   if (typeof m.content === 'string') return estimateTokens(m.content);
-  // Read structurally: only `type === 'image'` matters.
-  const blocks = m.content as unknown as Array<Record<string, unknown>>;
-  const images = blocks.filter(isImageBlock);
-  if (images.length === 0) return estimateTokens(JSON.stringify(m.content));
-  // The block envelope is counted as text; only the payload is replaced by what the provider charges.
-  const withoutPayloads = blocks.map((b) =>
-    isImageBlock(b) ? { ...b, source: { ...(b.source as object), data: '' } } : b,
-  );
-  return estimateTokens(JSON.stringify(withoutPayloads))
-    + images.reduce((t, b) => t + imageBlockTokens(b), 0);
+  return blocksTokens(m.content as unknown as Array<Record<string, unknown>>);
 }
 
 export function renderTokens(messages: LaneMessage[]): number {
