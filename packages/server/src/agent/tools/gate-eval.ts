@@ -197,14 +197,18 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
     // Only the owner's own words change the Dojo itself: the turn's address decides, and on an engine turn who asked for the work it serves.
     case 'owner_turn': {
       const addr = currentAddress(agentId);
-      if (!controlsTheDojo(ctx) || !addr || (addr.kind === 'person' && addr.isOwner)) return skip(gate);
+      // A call or a text is not the owner's own words for the Dojo itself, even when it shows his number.
+      const byCallOrText = addr?.kind === 'person' && addr.isOwner && (addr.inboundChannel === 'phone' || addr.inboundChannel === 'sms');
+      if (!controlsTheDojo(ctx) || !addr || (addr.kind === 'person' && addr.isOwner && !byCallOrText)) return skip(gate);
       const served = addr.kind === 'engine' ? turnContext(agentId)?.servedWork?.taskId : null;
       const asker = served ? askerOf(served) : null;
       if (addr.kind === 'engine' && (!asker || (asker.kind === 'person' && asker.owner))) return skip(gate);
-      const whom = addr.kind === 'engine' ? 'runs work someone else asked for' : `answers ${describeAddressee(addr)}`;
+      const whom = addr.kind === 'engine' ? 'runs work someone else asked for, not him'
+        : byCallOrText ? 'was a phone call or a text, which never changes the Dojo itself even from his number: he changes it from the dashboard'
+        : `answers ${describeAddressee(addr)}, not him`;
       return {
         gate, verdict: deny('owner-turn', `${name} changes the Dojo itself and this turn does not answer the owner`,
-          `${NOTHING_RAN} Only the owner's own words change the Dojo itself (updates, channels, models, voices, his In/Out, the tunnel, the spending limit), and this turn ${whom}, not him. Nothing was changed. If the owner wants it, he asks you himself; you may tell him it was asked for.`),
+          `${NOTHING_RAN} Only the owner's own words change the Dojo itself (updates, channels, models, voices, his In/Out, the tunnel, the spending limit), and this turn ${whom}. Nothing was changed. If the owner wants it, he asks you himself; you may tell him it was asked for.`),
         resource: null, errorCode: 'PERMISSION_DENIED', auditAs: name,
       };
     }
