@@ -9,7 +9,7 @@ vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
 
 import { deliverA2AMessage } from '../../../agent/a2a-transport.js';
 import { latestHandIn } from '../record.js';
-import { freshBoard, call, stateOf, WORKER } from './helpers/decision-world.js';
+import { freshBoard, call, stateOf, WORKER, OTHER } from './helpers/decision-world.js';
 import { doneDb } from './helpers/done-db.js';
 
 const NOT_FOUND = 'No agent found with ID or name "system"';
@@ -18,10 +18,10 @@ const BATCH = 'Technique distillation (engine, one batch per dreaming cycle). Au
 let seq = 0;
 
 /** The engine's own request on a fresh thread. An ASSIGN opens the task the worker will answer. */
-async function engineAsks(intent: 'ASSIGN' | 'QUESTION'): Promise<{ taskId?: string; threadId: string }> {
+async function engineAsks(intent: 'ASSIGN' | 'QUESTION', sender = 'system'): Promise<{ taskId?: string; threadId: string }> {
   freshBoard();
   const threadId = `thr-engine-${++seq}`;
-  const res = await deliverA2AMessage({ intent, threadId, requiresResponse: true, payload: BATCH, toAgent: WORKER, fromAgent: 'system' });
+  const res = await deliverA2AMessage({ intent, threadId, requiresResponse: true, payload: BATCH, toAgent: WORKER, fromAgent: sender });
   if (!res.delivered) throw new Error(`the engine ${intent} was not delivered: ${res.reason}`);
   return { taskId: res.autoCreatedTaskId, threadId: res.threadId };
 }
@@ -91,6 +91,17 @@ describe('a final reply to the engine\'s own request hands its task in', () => {
       expect(r.isError, r.content).toBe(true);
       expect(r.content).toContain(NOT_FOUND);
     }
+    expect(handedInEvents()).toBe(0);
+  });
+
+  it('a COMPLETE to system on a thread where another agent asked for the work is not taken by the engine', async () => {
+    const a = await engineAsks('ASSIGN', OTHER);
+    if (!a.taskId) throw new Error('the ASSIGN opened no task');
+    const before = stateOf(a.taskId);
+    const r = await reply('COMPLETE', a.threadId, 'Three drafts are saved; the batch is done.');
+    expect(r.isError, r.content).toBe(true);
+    expect(r.content).toContain(NOT_FOUND);
+    expect(stateOf(a.taskId)).toBe(before);
     expect(handedInEvents()).toBe(0);
   });
 });
