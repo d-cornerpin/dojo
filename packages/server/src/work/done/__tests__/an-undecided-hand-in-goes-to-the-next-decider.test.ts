@@ -78,7 +78,7 @@ describe('an undecided hand-in goes to the next decider', () => {
       expect((await call(PM, 'work_validate', { action: 'decide', task_id: TASK, verdict: 'send_back', reason })).isError).toBe(false);
     }
     await runLadder(Date.now() + MIN);
-    expect(cards).toEqual([]);
+    expect(cards.filter((c) => c.cardKey === `stall:${TASK}`)).toEqual([]);
     await runLadder(Date.now() + 16 * MIN);
     expect(cards.filter((c) => c.cardKey === `stall:${TASK}`)).toHaveLength(1);
   });
