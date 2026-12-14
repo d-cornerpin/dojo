@@ -16,6 +16,23 @@ import { vaultRouter } from '../../gateway/routes/vault.js';
 import { createEntry, getEntry } from '../store.js';
 
 const KEY = `The deploy token is ghp_${'a1'.repeat(12)}`;
+// Keys in other shapes and passwords written as plain values, all fake: a fine-grained GitHub token, a Google
+// access token, a connection address with a password, a password as a plain word, digits or a snake-case secret,
+// and passwords as plain words after an upper-case setting name.
+const SHAPES = [
+  `github token github_pat_${'a1'.repeat(14)}`,
+  `the google access token is ya29.${'a1'.repeat(10)}`,
+  'postgres://dojo:dojopass99@db.example:5432/dojo',
+  'The wifi password: sunflowerfield',
+  'password: 12345678',
+  'client_secret: abcdefghijkl',
+  'PASSWORD=sunflower',
+  'PASSWORD: sunflowerfield',
+  'PWD=hunterhunter',
+  'SECRET_KEY=abcdefghijkl',
+  'ACCESS_KEY: sunflowerfield',
+  'API_KEY=abcdefghij',
+];
 const REFUSED = /looks like it contains a credential/;
 const db = (): Database.Database => mockDb.current!;
 const call = async (agentId: string, name: string, args: Record<string, unknown>) =>
@@ -35,6 +52,13 @@ afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 describe('a key is refused by every vault write door', () => {
   it('vault_remember refuses it and stores nothing', async () => {
     expect((await call('main', 'vault_remember', { content: KEY, type: 'fact' })).content).toMatch(REFUSED);
+    expect(entries()).toBe(0);
+  });
+
+  it('vault_remember refuses a fine-grained GitHub token, a Google access token, a password in a connection address and a password written as a plain word or number, under any name, and stores nothing', async () => {
+    for (const content of SHAPES) {
+      expect((await call('main', 'vault_remember', { content, type: 'fact' })).content, content).toMatch(REFUSED);
+    }
     expect(entries()).toBe(0);
   });
 

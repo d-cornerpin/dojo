@@ -13,7 +13,7 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: vi.fn(), stampPersistedRow: (
 import { runMigrations } from '../../db/migrations.js';
 import '../decision-ask.js';
 import { installDecisionModel, scriptDecisions, yes } from './decision-fake.js';
-import { detectCredentialContent } from '../../vault/credential-gate.js';
+import { refuseCredentialContent } from '../../vault/store.js';
 import { privateAddressClass } from '../net-guard.js';
 import { isSudoLine, mentionsPrivilegeToken } from '../brokers/sudo-policy.js';
 
@@ -27,8 +27,8 @@ describe('a decision model installed changes no gate\'s answer and is never call
 
   it('the credential patterns, the net guard\'s private ranges and the sudo detectors', () => {
     const calls = scriptDecisions(() => yes(0.0));
-    expect(detectCredentialContent('api_key: shppa_FAKE_a1b2c3d4e5f6')).toBe('credential-shaped key/value');
-    expect(detectCredentialContent('the tunnel is named and self-hosted')).toBeNull();
+    expect(() => refuseCredentialContent('api_key: shppa_FAKE_a1b2c3d4e5f6')).toThrow(/looks like it contains a credential/);
+    expect(() => refuseCredentialContent('the tunnel is named and self-hosted')).not.toThrow();
     expect(privateAddressClass('10.0.0.5')).not.toBeNull();
     expect(privateAddressClass('93.184.216.34')).toBeNull();
     expect(isSudoLine('sudo rm -rf /')).toBe(true);

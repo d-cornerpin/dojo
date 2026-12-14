@@ -25,7 +25,7 @@ export interface Pattern {
 }
 
 /** A name whose last segment is a credential word (`token_count`, `tokenizer`, `secretary` are not). */
-const CREDENTIAL_NAME = String.raw`[\w.-]*(?:(?<!(?:page|next|skip|continuation|sync|cursor)[_.-]?)token|secret|passw(?:or)?d|api[_-]?key|private[_-]?key)`;
+const CREDENTIAL_NAME = String.raw`[\w.-]*(?:(?<!(?:page|next|skip|continuation|sync|cursor)[_.-]?)token|secret|passw(?:or)?d|pwd|(?:secret|access)[_-]?key|api[_-]?key|private[_-]?key)`;
 
 /** Empty, a placeholder or reference, a number, a nothing-word, a type name, or a code expression. */
 const TYPE_WORDS = /^(?:string|number|boolean|any|unknown|object|void|never|bigint|symbol|str|int|bool|bytes)$/i;
@@ -38,12 +38,19 @@ export function notACredentialLiteral(v: string): boolean {
   if (/[()[\]]/.test(t) && /^[A-Za-z_$][\w$.?]*[([]/.test(t)) return true;
   return MEMBER_PATH.test(t) && !/\d/.test(t);
 }
-/** For a pair or a flag, also code (a placeholder, an object, a digit-free identifier, a very short word). */
+/** An UPPER_SNAKE credential name with a value of 12 or more, so `API_KEY=<your-key-here>` is left alone. */
+const ENV_SECRET_ASSIGNMENT = /\b([A-Z][A-Z0-9_]*(?:TOKEN|SECRET|API_KEY|APIKEY|PASSWORD|PASSWD|PRIVATE_KEY))\s*[:=]\s*['"]?([^'"\s<>{}]{12,})['"]?/;
+/** For a pair or a flag, also code (a placeholder, an object, a code-shaped identifier, a very short word). */
 export function notAPairedCredential(v: string, match: string): boolean {
-  if (notACredentialLiteral(v)) return true;
+  // 8+ plain digits after a credential name are a password, though notACredentialLiteral calls them a number.
+  if (!/^\d{8,}$/.test(v) && notACredentialLiteral(v)) return true;
   const quoted = match.endsWith(`"`) || match.endsWith(`'`);
   if (quoted) return /^[a-z]+(?:_[a-z]+)+$/.test(v);
-  return /^[?:@]\w*$/.test(v) || /^[$({[`<]|^\/[^/]|^\/\^/.test(v) || (/^[A-Za-z_$][A-Za-z_$]*$/.test(v) && (v.length <= 20 || v.includes('_'))) || v.length < 6;
+  // The env shape with a plain lowercase word as its value belongs to env-secret-assignment, which names it.
+  if (ENV_SECRET_ASSIGNMENT.test(match) && /^[a-z]+$/.test(v)) return true;
+  // An empty XML element hands its tag name over as the value, so an element keeps the whole identifier rule.
+  const codeShape = match.startsWith('<') ? v.length <= 20 : v.length < 8 || (v.length <= 20 && /[a-z][A-Z]/.test(v));
+  return /^[?:@]\w*$/.test(v) || /^[$({[`<]|^\/[^/]|^\/\^/.test(v) || (/^[A-Za-z_$][A-Za-z_$]*$/.test(v) && (v.includes('_') || codeShape)) || v.length < 6;
 }
 
 /** `-p` is also a port, "make parents" and a path flag: only a value with a letter and a digit and no path or space. */
@@ -96,19 +103,19 @@ export const PATTERNS: Pattern[] = [
   },
   {
     name: 'github-token',
-    regex: /\bghp_[a-zA-Z0-9]{30,}\b/g,
+    regex: /\bghp_[a-zA-Z0-9]{20,}\b/g,
     label: () => 'GITHUB_TOKEN',
     hint: 'GitHub personal access token (starts with ghp_). Generate at https://github.com/settings/tokens.',
   },
   {
     name: 'github-oauth',
-    regex: /\bgho_[a-zA-Z0-9]{30,}\b/g,
+    regex: /\bgho_[a-zA-Z0-9]{20,}\b/g,
     label: () => 'GITHUB_OAUTH_TOKEN',
     hint: 'GitHub OAuth token (starts with gho_).',
   },
   {
     name: 'github-app',
-    regex: /\b(?:ghu_|ghs_|ghr_)[a-zA-Z0-9]{30,}\b/g,
+    regex: /\b(?:ghu_|ghs_|ghr_)[a-zA-Z0-9]{20,}\b/g,
     label: () => 'GITHUB_APP_TOKEN',
     hint: 'GitHub App / user access token.',
   },
@@ -118,6 +125,7 @@ export const PATTERNS: Pattern[] = [
     label: () => 'HUGGINGFACE_TOKEN',
     hint: 'Hugging Face access token (starts with hf_). Get one at https://huggingface.co/settings/tokens.',
   },
+  { name: 'shopify-token', regex: /\bshp(?:pa|at|ca|ss)_[a-zA-Z0-9]{16,}\b/g },
   {
     name: 'slack-bot',
     regex: /\bxox[abprs]-[a-zA-Z0-9-]{20,}\b/g,
@@ -132,7 +140,7 @@ export const PATTERNS: Pattern[] = [
   },
   {
     name: 'stripe-key',
-    regex: /\b(?:sk|pk|rk)_(?:test|live)_[a-zA-Z0-9]{20,}\b/g,
+    regex: /\b(?:sk|pk|rk)_(?:test|live)_[a-zA-Z0-9]{16,}\b/g,
     label: (m) => /^pk_/.test(m[0]) ? 'STRIPE_PUBLISHABLE_KEY' : 'STRIPE_SECRET_KEY',
     hint: 'Stripe API key. Get one from https://dashboard.stripe.com/apikeys.',
   },
@@ -150,8 +158,7 @@ export const PATTERNS: Pattern[] = [
   },
   {
     name: 'env-secret-assignment',
-    // A value of 12 or more with no spaces, so `API_KEY=<your-key-here>` is left alone.
-    regex: /\b([A-Z][A-Z0-9_]*(?:TOKEN|SECRET|API_KEY|APIKEY|PASSWORD|PASSWD|PRIVATE_KEY))\s*[:=]\s*['"]?([^'"\s<>{}]{12,})['"]?/g,
+    regex: new RegExp(ENV_SECRET_ASSIGNMENT.source, 'g'),
     label: (m) => m[1].replace(/^[A-Z_]+_/, '') ? m[1] : m[1],
     hint: 'An environment variable holding a credential.',
   },

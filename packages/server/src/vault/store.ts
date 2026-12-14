@@ -7,7 +7,7 @@ import { createLogger, readLogFiles } from '../logger.js';
 import { embeddingModelKey } from '../memory/embedding-model.js';
 import { generateEmbedding, isEmbeddingBackendUnavailable, warnEmbeddingBackendAbsentOnce } from '../memory/embeddings.js';
 import { capEntryContent } from './entry-limit.js';
-import { detectCredentialContent } from './credential-gate.js';
+import { PATTERNS, secretOf } from '../techniques/scrub.js';
 import { estimateTokens } from '../memory/budget.js';
 export { capEntryContent, isOverEntryLimit, ownerEntryTooLongMessage, AGENT_ENTRY_CUT_NOTE } from './entry-limit.js';
 import { getHouseholdAgentIds, isSystemServiceAgent } from '../config/platform.js';
@@ -270,10 +270,14 @@ export function formatCitationSuffix(citation: string | null | undefined): strin
 
 /** A memory holding a key is refused at every write door; keys belong in the encrypted credential store. */
 export class CredentialContentError extends Error {}
+// Deterministic, never a model.
 export function refuseCredentialContent(content: string): void {
-  const pattern = detectCredentialContent(content);
+  // The one list, PATTERNS; a keep veto (secretOf null) is no match.
+  const pattern = PATTERNS.find((p) => [...content.matchAll(p.regex)].some(
+    (m) => secretOf(p, m[0], [...m.slice(1), m.index, m.input]) !== null,
+  ));
   if (pattern) throw new CredentialContentError(
-    `Refused: this content looks like it contains a credential (matched pattern: ${pattern}). ` +
+    `Refused: this content looks like it contains a credential (matched pattern: ${pattern.name}). ` +
     `Credentials, API keys, tokens, passwords, and other authentication material do NOT belong in the vault. ` +
     `Use credential_add(service_name, credentials, description) instead, values are encrypted at rest, never decay, ` +
     `never appear in vault_search or Dreamer summaries, and are read on-demand at API-call time via credential_get. ` +
