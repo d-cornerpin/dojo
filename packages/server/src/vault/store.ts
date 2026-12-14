@@ -69,6 +69,7 @@ export interface VaultEntry {
    */
   citation: string | null;
   embedding: Buffer | null;
+  embeddingModel: string | null;
   /** Namespace scope. NULL = personal vault; 'squad:<group_id>' = shared between that squad's members. */
   namespace: string | null;
   createdAt: string;
@@ -130,6 +131,7 @@ interface VaultEntryRow {
   source: string;
   citation: string | null;
   embedding: Buffer | null;
+  embedding_model: string | null;
   namespace: string | null;
   created_at: string;
   updated_at: string;
@@ -192,6 +194,7 @@ function rowToEntry(row: VaultEntryRow): VaultEntry {
     source: row.source,
     citation: row.citation ?? null,
     embedding: row.embedding,
+    embeddingModel: row.embedding_model ?? null,
     namespace: row.namespace ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,

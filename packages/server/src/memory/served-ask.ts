@@ -96,7 +96,7 @@ export function servedTriggerMessageIds(agentId: string): string[] {
 }
 
 /** Every message the running turn serves; the first is the one that started it. */
-const servedIds = (agentId: string): string[] =>
+export const servedIds = (agentId: string): string[] =>
   [...new Set([...servedOwnerMessageIds(agentId), ...servedAssignMessageIds(agentId), ...servedTriggerMessageIds(agentId)])];
 
 /** The message the running turn answers, or null. A notice turn has no root to serve, so its turn record

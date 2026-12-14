@@ -363,6 +363,21 @@ describe('a contact turn recalls only what their level allows', () => {
       expect(owner).toContain('(same matter: spring campaign shoot) Talent contract');
     });
 
+    it('a contact is not shown a sibling whose vector came from another embedding model', async () => {
+      const LOCATION = 'Location booking for the campaign shoot: the pier is held all day.';
+      await createEntry({ agentId: AGENT, type: 'fact', content: P, tags: ['matter:spring campaign shoot'] });
+      await createEntry({ agentId: AGENT, type: 'fact', content: LOCATION, tags: ['matter:spring campaign shoot'] });
+      mockDb.current!.prepare("UPDATE vault_entries SET embedding_model = 'another-embedder' WHERE content = ?")
+        .run(LOCATION);
+      const row = contactRow(CONTACT);
+
+      const contact = (await turnFor(CONTACT, 'conv-11', row)).text;
+      expect(contact).not.toContain('Location booking');
+
+      const owner = (await turnFor(null, 'conv-11')).text;
+      expect(owner).toContain('Location booking');
+    });
+
     it('a Project Only contact is shown no summary, even one about their project', async () => {
       const row = await plantAll();
       const sum = mockDb.current!.prepare(`INSERT INTO summaries (id, agent_id, depth, kind, content, token_count, earliest_at, latest_at)

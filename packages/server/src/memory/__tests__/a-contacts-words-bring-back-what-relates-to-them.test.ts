@@ -8,6 +8,8 @@
 //  5. A recalled memory brings the other memories of its matter back with it.
 //  6. A recalled person row comes back the way its door read it: the owner's words bare, every other
 //     person's words inside a fence, platform rows as they stand.
+//  7. The search of a contact's, a call's, a notice's or the owner's own turn is about the rows that turn
+//     answers, not about the owner's newest row elsewhere.
 //
 // The embedding backend is a stubbed `fetch` that answers by the words the text holds; nothing leaves
 // the process.
@@ -34,6 +36,16 @@ vi.mock('../../work/obligation-memory.js', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   isObligationNote: async () => false,
 }));
+// The assembled turn: the tool list has a fixed size and no model is called.
+vi.mock('../../tools/tool-docs.js', () => ({
+  measureAgentToolPayloadTokens: async () => 1000,
+}));
+vi.mock('../../agent/model.js', () => ({
+  callModel: async () => ({ content: 'x', toolCalls: [], usage: {} }),
+  getContextWindow: () => windowNow.value,
+  getModelOutputCap: () => 4096,
+  getProviderCeilingTokens: () => null,
+}));
 
 import { runMigrations } from '../../db/migrations.js';
 import { executeVaultRemember } from '../../vault/tools.js';
@@ -41,9 +53,14 @@ import { createEntry } from '../../vault/store.js';
 import { renderRecallLane, renderRecalledBlock, retrieveByMeaning } from '../recall-lane.js';
 import { generateEmbedding } from '../embeddings.js';
 import { insertMessage } from '../message-store.js';
-import { inboundIMessageText } from '../../tools/inbound-fences.js';
+import { assembleContext } from '../assembler.js';
+import { servedIds } from '../served-ask.js';
+import { openTurnContext, endTurnContext } from '../../agent/turn-context.js';
+import { callUtteranceText, inboundIMessageText } from '../../tools/inbound-fences.js';
 
 const AGENT = 'agent-matter';
+const MODEL = 'model-matter';
+const windowNow = { value: 200000 };
 let tmpDir: string;
 
 /** The word stub scores one number per word here: 1 when the text holds the word, else 0. */
@@ -67,6 +84,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  endTurnContext(AGENT);
   mockDb.current?.close();
   mockDb.current = null;
   fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -388,5 +406,162 @@ describe('a recalled person row comes back the way its door read it', () => {
   it("an approved contact's mail comes back without the addressed-to-you head", () => {
     const block = blockOf([mail('Film permit')])!;
     expect(block.split('\n').find((l) => l.includes('[EXTERNAL email'))!).not.toContain('addressed to you');
+  });
+});
+
+describe('the search of a turn asks about the row that turn answers', () => {
+  const CONTEXT_WINDOW = windowNow.value;
+  const COORDINATOR = '+15550001111';
+  const MATTER = 'matter:spring campaign shoot';
+  const LOCATION = 'Location booking for the campaign shoot: the pier is held all day.';
+  const TALENT = 'Talent contract: two actors, one day only.';
+  const DENTIST = 'Dentist booking in March: cleaning at 9.';
+  const HOA = 'HOA fence dispute, hearing in March: the lawyer says send a certified letter.';
+
+  beforeEach(() => {
+    const d = db();
+    d.prepare("INSERT INTO providers (id, name, type, auth_type, base_url) VALUES ('p','P','openai-compatible','api_key','http://localhost:8000/v1')").run();
+    d.prepare(
+      `INSERT INTO models (id, provider_id, api_model_id, name, context_window, max_output_tokens, capabilities, is_enabled)
+       VALUES (?, 'p', 'ds4-local', 'DS4', ?, 4096, '["tools","thinking"]', 1)`,
+    ).run(MODEL, CONTEXT_WINDOW);
+    d.prepare("UPDATE agents SET model_id = ?, config = '{}' WHERE id = ?").run(MODEL, AGENT);
+    // The Coordinator is listed at dont_overshare: a Project Only turn is shown only what relates to the
+    // project, so the matter's other memories could not ride along at all.
+    d.prepare('INSERT INTO config (key, value) VALUES (?, ?)').run('imessage_approved_senders', JSON.stringify([
+      { address: COORDINATOR, name: 'Coordinator', description: 'spring campaign', is_primary: false, sharing_level: 'dont_overshare' },
+      { address: '+15550009999', name: 'Owner', is_primary: true, sharing_level: 'open_book' },
+      { address: '+15550003333', name: 'Friend', is_primary: false, sharing_level: 'dont_overshare' },
+    ]));
+    d.prepare('INSERT INTO config (key, value) VALUES (?, ?)').run('twilio_voice_approved_callers', JSON.stringify([
+      { address: '+15550002222', name: 'Friend', is_primary: false, sharing_level: 'cautious' },
+      { address: COORDINATOR, name: 'Coordinator', description: 'spring campaign', is_primary: false, sharing_level: 'dont_overshare' },
+    ]));
+  });
+
+  const plant = async (): Promise<void> => {
+    await createEntry({ agentId: AGENT, type: 'fact', content: PERMIT, tags: [MATTER] });
+    await createEntry({ agentId: AGENT, type: 'fact', content: LOCATION, tags: [MATTER] });
+    await createEntry({ agentId: AGENT, type: 'fact', content: TALENT, tags: [MATTER] });
+    await createEntry({ agentId: AGENT, type: 'fact', content: DENTIST });
+    await createEntry({ agentId: AGENT, type: 'fact', content: HOA });
+  };
+
+  /** The owner's newest row, a minute before the turn's row: what the search asks when it ignores that row. */
+  const ownerAskedBefore = (): void => {
+    const id = insertMessage({ agentId: AGENT, role: 'user', channel: 'dashboard', content: 'book the dentist' }).id;
+    db().prepare(`UPDATE messages SET sent_at = datetime('now','-1 minute') WHERE id = ?`).run(id);
+  };
+
+  /** One assembled turn and its recall block. A notice turn carries no root: its turn record names the row. */
+  const recallOf = async (rowId: string, address: Record<string, unknown>, conversationId: string, noticeTurn?: number): Promise<string> => {
+    const ctx = openTurnContext(AGENT);
+    ctx.address = address as never;
+    if (noticeTurn === undefined) {
+      ctx.root = { kind: 'ask', id: rowId, sourceMessageId: rowId, conversationId: null };
+    } else {
+      ctx.turnNumber = noticeTurn;
+      db().prepare(`INSERT INTO turns (agent_id, turn_number, kind, subject_kind, source_message_id, answered, effectful_calls, started_at)
+                    VALUES (?, ?, NULL, 'none', ?, 0, 0, datetime('now'))`).run(AGENT, noticeTurn, rowId);
+    }
+    ctx.conversationId = conversationId;
+    const text = (await assembleContext(AGENT, MODEL)).recallLane ?? '';
+    endTurnContext(AGENT);
+    return text;
+  };
+
+  const contactRow = (text: string): string => insertMessage({
+    agentId: AGENT, role: 'user', channel: 'imessage', senderId: COORDINATOR, authorized: true,
+    content: '[SOURCE: IMESSAGE FROM Coordinator] ' + inboundIMessageText(false, 'Coordinator', text),
+  }).id;
+
+  /** A call as the voice door stores it: the fenced utterance, the call's own lines after it. */
+  const callRow = (): string => insertMessage({
+    agentId: AGENT, role: 'user', channel: 'phone', senderId: COORDINATOR, authorized: true,
+    content: '[SOURCE: PHONE CALL FROM Coordinator]\n\n'
+      + callUtteranceText(COORDINATOR, 'Coordinator', 'the client wants the shoot moved up')
+      + '\n\nCall SID: CA1\nTo: +15550003333\nDirection: inbound\nTheir Name: Coordinator\nPurpose: \nCallback: +15550003333',
+  }).id;
+
+  const coordinatorTurn = (conversationId: string, text: string): Promise<string> =>
+    recallOf(contactRow(text), { kind: 'person', isOwner: false, senderId: COORDINATOR, inboundChannel: 'imessage', name: 'Coordinator' }, conversationId);
+
+  it('a contact text is searched by their words, not by the owner newest row', async () => {
+    await plant();
+    ownerAskedBefore();
+    const block = await coordinatorTurn('conv-words-text', 'the client wants the shoot moved up to March 12');
+    expect(block).toContain('Film permit');
+    expect(block).toContain('Location booking');
+    expect(block).toContain('Talent contract');
+    expect(block).not.toContain('Dentist');
+  });
+
+  it('short words still carry the saved description of the sender', async () => {
+    await plant();
+    ownerAskedBefore();
+    const block = await coordinatorTurn('conv-words-short', 'can we do the 12th instead?');
+    expect(block).toContain('Film permit');
+  });
+
+  it('a call is searched by what was said on it', async () => {
+    await plant();
+    ownerAskedBefore();
+    const block = await recallOf(callRow(), { kind: 'person', isOwner: false, senderId: COORDINATOR, inboundChannel: 'phone', name: 'Coordinator' }, 'conv-words-call');
+    expect(block).toContain('Film permit');
+  });
+
+  it('a notice turn is searched by the mail its notice brought', async () => {
+    await plant();
+    ownerAskedBefore();
+    const rowId = insertMessage({
+      agentId: AGENT, role: 'user', channel: 'email', senderId: 'office@example.com',
+      content: '[SOURCE: GMAIL NOTIFICATION] A new mail arrived from office@example.com.',
+      inboundMeta: JSON.stringify({
+        channel: 'email', sender: 'office@example.com',
+        emailSubject: 'Shoot moved up', emailSnippet: 'The permit for the shoot is for 20 March.',
+      }),
+    }).id;
+    const block = await recallOf(rowId, { kind: 'notification', isOwner: false, senderId: null, inboundChannel: 'email', name: '' }, 'conv-words-notice', 7);
+    expect(block).toContain('Film permit');
+  });
+
+  it("the owner's own turn is still searched by their own words", async () => {
+    await plant();
+    const rowId = insertMessage({ agentId: AGENT, role: 'user', channel: 'dashboard', content: "what's the plan for March?" }).id;
+    const block = await recallOf(rowId, { kind: 'person', isOwner: true, inboundChannel: 'dashboard' }, 'conv-words-owner');
+    expect(block).toContain('Film permit');
+    expect(block).toContain('Dentist');
+    expect(block).toContain('HOA');
+  });
+
+  it('an outbound call to the owner is searched by why the call was made', async () => {
+    await plant();
+    const rowId = insertMessage({
+      agentId: AGENT, role: 'user', channel: 'phone', senderId: '+15550009999', authorized: true,
+      content: '[SOURCE: PHONE CALL FROM Owner]\n\nHello?\n\nCall SID: CA1\nTo: +15550009999\n'
+        + 'Direction: outbound\nTheir Name: Owner\nPurpose: permit decision\nCallback: +15550003333',
+    }).id;
+    const block = await recallOf(rowId, { kind: 'person', isOwner: true, inboundChannel: 'phone' }, 'conv-words-owner-call');
+    expect(block).toContain('Film permit');
+  });
+
+  it("the owner's own turn is searched by every row of his it serves", async () => {
+    await plant();
+    const ownerRow = (text: string): string => insertMessage({
+      agentId: AGENT, role: 'user', channel: 'imessage', senderId: '+15550009999', authorized: true,
+      conversationId: 'conv-own', content: '[SOURCE: IMESSAGE FROM Owner] ' + text,
+      inboundMeta: JSON.stringify({ channel: 'imessage', authorized: true, sender: '+15550009999', relation: 'owner' }),
+    }).id;
+    const first = ownerRow('what did the lawyer say about the fence');
+    const second = ownerRow('and the permit for the shoot');
+    const ctx = openTurnContext(AGENT);
+    ctx.address = { kind: 'person', isOwner: true, senderId: '+15550009999', inboundChannel: 'imessage', name: 'Owner' } as never;
+    ctx.root = { kind: 'ask', id: first, sourceMessageId: first, conversationId: null };
+    ctx.conversationId = 'conv-own';
+    expect(servedIds(AGENT)).toEqual([first, second]);
+    const block = (await assembleContext(AGENT, MODEL)).recallLane ?? '';
+    endTurnContext(AGENT);
+    expect(block).toContain('HOA fence dispute');
+    expect(block).toContain('Film permit');
   });
 });
