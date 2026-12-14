@@ -6,32 +6,11 @@ import { createLogger } from '../../../../logger.js';
 import { insertEngineEventIfAbsent } from '../../../../memory/message-store.js';
 import { taskScope, tsToMs } from '../../../../work/tracker-view.js';
 import { peerOriginSql } from '../../../../work/peer-origin.js';
-import { handedInSinceExpr, handInNoteExpr, handInDeliveriesExpr } from '../../../../work/done/record.js';
-// The declared non-answering delivery sets, owned by `work/ask-settlement.ts`: imported, never retyped.
-import { NON_ANSWERING_DELIVERY_TOOLS, NON_ANSWERING_DISPLAY_KINDS } from '../../../../work/ask-settlement.js';
+import { handedInSinceExpr, handInNoteExpr, ownerEvidencedClose } from '../../../../work/done/record.js';
 import { queueSelfWake } from '../../../shared-state.js';
 import type { FinalizeContext } from './index.js';
 
 const logger = createLogger('v2-loop');
-
-// Truth guard: a close whose hand-in delivery the owner can already have read is not reported, so the
-// event's "they have not seen the result yet" is true by construction. Owner-evidenced (the narrowing of
-// `answered-edge.ts:turnDeliveredToPerson`): delivered, not on the a2a peer lane or `none`, not a
-// non-answering tool, and not a chip bubble (counting chips would suppress reports really owed).
-const NOT_OWNER_FACING_CHANNELS = ["'a2a'", "'none'"];
-
-/** SQL: TRUE when a delivery this work row was handed in on is one the OWNER can already have read. */
-const ownerEvidencedClose = (a: string): string => {
-  const tools = [...NON_ANSWERING_DELIVERY_TOOLS].map((t) => `'${t}'`).join(', ');
-  const chips = NON_ANSWERING_DISPLAY_KINDS.map((k) => `'${k}'`).join(', ');
-  return `EXISTS (SELECT 1 FROM deliveries d
-                   WHERE d.id IN ${handInDeliveriesExpr(a)}
-                     AND d.outcome = 'delivered'
-                     AND d.channel NOT IN (${NOT_OWNER_FACING_CHANNELS.join(', ')})
-                     AND d.tool NOT IN (${tools})
-                     AND NOT EXISTS (SELECT 1 FROM messages m
-                                      WHERE m.id = d.message_id AND m.display_kind IN (${chips})))`;
-};
 
 /** Schedules the owner-facing completion report. Never touches the turn state. */
 export async function scheduleCompletionReport(ctx: FinalizeContext): Promise<void> {

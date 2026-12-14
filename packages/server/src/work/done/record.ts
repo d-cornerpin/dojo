@@ -2,6 +2,8 @@
 import { getDb } from '../../db/connection.js';
 import { withUnit } from '../../db/unit.js';
 import { PATIENCE_ENTRY } from '../../tracker/assignee-patience.js';
+// The declared non-answering delivery sets, owned by `work/ask-settlement.ts`: imported, never retyped.
+import { NON_ANSWERING_DELIVERY_TOOLS, NON_ANSWERING_DISPLAY_KINDS } from '../ask-settlement.js';
 import type { WorkOutcome, WorkState } from '../store.js';
 import type { HandInOutcome, ResolvedItem } from './proof-kinds.js';
 
@@ -39,6 +41,25 @@ export const handInNoteExpr = (a: string): string =>
 export const handInDeliveriesExpr = (a: string): string =>
   `(SELECT json_extract(i.value, '$.ref') FROM work_events h, json_each(h.payload, '$.items') i
      WHERE h.work_id = ${a}.id AND h.kind = 'handed_in' AND json_extract(i.value, '$.kind') = 'delivery')`;
+
+// Truth guard: a close whose hand-in delivery the owner can already have read is not reported, so the
+// event's "they have not seen the result yet" is true by construction. Owner-evidenced (the narrowing of
+// `answered-edge.ts:turnDeliveredToPerson`): delivered, not on the a2a peer lane or `none`, not a
+// non-answering tool, and not a chip bubble (counting chips would suppress reports really owed).
+const NOT_OWNER_FACING_CHANNELS = ["'a2a'", "'none'"];
+
+/** SQL: TRUE when a delivery this work row was handed in on is one the OWNER can already have read. */
+export const ownerEvidencedClose = (a: string): string => {
+  const tools = [...NON_ANSWERING_DELIVERY_TOOLS].map((t) => `'${t}'`).join(', ');
+  const chips = NON_ANSWERING_DISPLAY_KINDS.map((k) => `'${k}'`).join(', ');
+  return `EXISTS (SELECT 1 FROM deliveries d
+                   WHERE d.id IN ${handInDeliveriesExpr(a)}
+                     AND d.outcome = 'delivered'
+                     AND d.channel NOT IN (${NOT_OWNER_FACING_CHANNELS.join(', ')})
+                     AND d.tool NOT IN (${tools})
+                     AND NOT EXISTS (SELECT 1 FROM messages m
+                                      WHERE m.id = d.message_id AND m.display_kind IN (${chips})))`;
+};
 
 class Rollback extends Error { constructor(readonly outcome: WorkOutcome) { super('rollback'); } }
 

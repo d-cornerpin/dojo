@@ -12,7 +12,8 @@ import { setTrackerStatus } from '../tracker-store.js';
 import { getPMAgentId, getPrimaryAgentId, isDreamerAgent } from '../../config/platform.js';
 import { workerOfRecord, rehome } from '../row-authority.js';
 import { isTerminal, noteUnsettled, ownerHoldStands, type WorkState } from '../store.js';
-import { latestHandIn, workerOf, OWNER_ID, ENGINE_ID, type HandInRecord } from './record.js';
+import { latestHandIn, workerOf, OWNER_ID, ENGINE_ID, ownerEvidencedClose, type HandInRecord } from './record.js';
+import { tellOwner } from '../../healer/owner-notices.js';
 import { decide } from './decide.js';
 import { openedFloor } from './proof-kinds.js';
 import { inFlightOccurrence, runServedByOpenTurn } from '../occurrences.js';
@@ -82,7 +83,12 @@ export function onDecided(workId: string, decisionId: number): void {
   const row = db.prepare('SELECT parent_id, title FROM work WHERE id = ?').get(workId) as { parent_id: string | null; title: string | null } | undefined;
   if (!d || !row) return;
   const { verdict, reason, to } = JSON.parse(d.payload) as { verdict: string; reason: string; to: WorkState };
-  if (verdict === 'send_back') { sendBackHint(workId, row.title, d.actor, reason); return; }
+  if (verdict === 'send_back') {
+    sendBackHint(workId, row.title, d.actor, reason);
+    const shown = db.prepare(`SELECT ${ownerEvidencedClose('w')} AS shown FROM work w WHERE w.id = ?`).get(workId) as { shown: number } | undefined;
+    if (shown?.shown) tellOwner(`sentback:${decisionId}`, `"${row.title ?? workId}" was sent back for more work: ${reason}.`);
+    return;
+  }
   if (!isTerminal(to)) return;
   if (to === 'done') checkDependencies(workId);
   if (row.parent_id) settleProject(row.parent_id);
