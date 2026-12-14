@@ -27,6 +27,7 @@ export type UpdatePhase =
   | 'idle'
   | 'pending-update'
   | 'booting-new'
+  | 'booting-restore'
   | 'healthy'
   | 'rolled-back'
   | 'failed-permanently'
@@ -56,7 +57,7 @@ export interface UpdateMarker {
 }
 
 const PHASES: readonly UpdatePhase[] = [
-  'idle', 'pending-update', 'booting-new', 'healthy', 'rolled-back', 'failed-permanently', 'interrupted',
+  'idle', 'pending-update', 'booting-new', 'booting-restore', 'healthy', 'rolled-back', 'failed-permanently', 'interrupted',
 ];
 
 function nowIso(): string {
@@ -224,11 +225,11 @@ export function markPendingUpdate(args: { targetVersion: string; previousVersion
   }));
 }
 
-// applyUpdate / rollback seam: call right before the scheduled process.exit(0) that hands off to launchd.
-export function markBootingNew(): void {
+// applyUpdate / rollback seam: call right before the process.exit(0) handoff to launchd; a hand restore passes 'booting-restore'.
+export function markBootingNew(phase: 'booting-new' | 'booting-restore' = 'booting-new'): void {
   updateMarker((m) => ({
     ...(m ?? emptyMarker()),
-    phase: 'booting-new',
+    phase,
     bootAttempts: 0,
     firstBootAt: null,
     lastBootAt: null,
@@ -282,9 +283,9 @@ export function markMigrationsRan(dataBackup: string | null): void {
 export function confirmHealthy(): boolean {
   let acted = false;
   updateMarker((m) => {
-    if (!m || (m.phase !== 'booting-new' && m.phase !== 'rolled-back') || m.confirmedHealthyAt) return null;
+    if (!m || (m.phase !== 'booting-new' && m.phase !== 'booting-restore' && m.phase !== 'rolled-back') || m.confirmedHealthyAt) return null;
     acted = true;
-    return { ...m, phase: m.phase === 'booting-new' ? 'healthy' : 'rolled-back', confirmedHealthyAt: nowIso() };
+    return { ...m, phase: m.phase === 'rolled-back' ? 'rolled-back' : 'healthy', confirmedHealthyAt: nowIso() };
   });
   return acted;
 }

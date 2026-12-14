@@ -62,7 +62,7 @@ function countAvailableMigrationFiles(): number {
 function scheduleUpdateHealthConfirm(): void {
   const marker = readMarker();
   if (!marker) return;
-  if (marker.phase !== 'booting-new' && marker.phase !== 'rolled-back') return;
+  if (marker.phase !== 'booting-new' && marker.phase !== 'booting-restore' && marker.phase !== 'rolled-back') return;
   if (marker.confirmedHealthyAt) return;
   setTimeout(() => {
     try {
