@@ -707,7 +707,7 @@ function refreshMaintenanceScripts(src: string, dest: string): void {
 
 /**
  * After a successful swap: refresh the bundled watchdog (so the one supervising the new build ships with
- * it), prune old trees (keep 2), flip the record to booting-new and hand the restart to launchd.
+ * it), prune old trees (keep 2), record the boot (restore for a hand rollback) and hand the restart to launchd.
  */
 async function finishAndRestart(kind: 'update' | 'rollback', from: string, to: string): Promise<void> {
   try {
@@ -722,8 +722,8 @@ async function finishAndRestart(kind: 'update' | 'rollback', from: string, to: s
     logger.warn(`Backup prune after ${kind} failed (non-fatal)`, { error: err instanceof Error ? err.message : String(err) });
   });
   logger.info(`${kind} complete`, { from, to });
-  // The boot sentinel and watchdog take the episode from here.
-  markBootingNew();
+  // The boot sentinel and watchdog take the episode from here. A restore has its own phase.
+  markBootingNew(kind === 'rollback' ? 'booting-restore' : 'booting-new');
   setTimeout(() => {
     logger.info(`Restarting server after ${kind}`);
     process.exit(0); // launchd will restart us
@@ -958,8 +958,8 @@ updateRouter.post('/rollback', async (c) => {
     }
 
     logger.info('Starting rollback', { from: currentVersion, to: targetVersion, url: zipAsset.browser_download_url });
-    // The same sequence as an update, and the same marker discipline: a manual rollback is an
-    // update episode too (the restored build must come up healthy or the watchdog escalates).
+    // The same install sequence as an update, but recorded as a restore: if the restored build will not
+    // start, the watchdog leaves it there rather than rolling back over the owner's hand.
     const installed = await downloadAndInstall({
       zipUrl: zipAsset.browser_download_url,
       manifestUrl: release.assets.find(a => a.name === ARTIFACT_MANIFEST_ASSET)?.browser_download_url,
