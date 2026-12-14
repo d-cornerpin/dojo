@@ -10,18 +10,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
-// The permissive factory — every exported FUNCTION answers `{ ok: true, data: [] }`,
-// every exported constant stays real — so the tab mounts on its own terms and the
-// two doors this file is about are the only overrides.
 vi.mock('../lib/api', async () => {
-  const actual = await vi.importActual<Record<string, unknown>>('../lib/api');
-  const stub: Record<string, unknown> = {};
-  for (const key of Object.keys(actual)) {
-    stub[key] = typeof actual[key] === 'function'
-      ? vi.fn(async () => ({ ok: true, data: [] }))
-      : actual[key];
-  }
-  return stub;
+  const { apiStub } = await import('./helpers/api-stub');
+  return apiStub(await vi.importActual<Record<string, unknown>>('../lib/api'));
 });
 
 import * as api from '../lib/api';
