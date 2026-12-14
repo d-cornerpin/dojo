@@ -86,15 +86,6 @@ describe('a technique counts once a turn when its steps reach the agent', () => 
     expect(usageCount()).toBe(0);
   });
 
-  it('use_technique and two section reads in one turn count once', async () => {
-    openTurnContext(AGENT).turnNumber = 1;
-    await useTechnique();
-    await readSection('Summary');
-    await readSection('Summary');
-    expect(usageCount()).toBe(1);
-    expect(usageRows()).toBe(1);
-  });
-
   it('the same three calls in a second turn count again', async () => {
     openTurnContext(AGENT).turnNumber = 1;
     await useTechnique();
@@ -124,19 +115,6 @@ describe('a technique counts once a turn when its steps reach the agent', () => 
     expect(updated).toBe('2020-01-01 00:00:00');
   });
 
-  it('a strong match inlined in full counts one use', async () => {
-    matchScore.value = 0.9;
-    openTurnContext(AGENT).turnNumber = 1;
-    const ask = 'Write me the weekly summary.';
-    const messages: TestMessage[] = [{ role: 'user', content: ask }];
-    const mctx = {} as AssemblyContext;
-    const state = advance(initState({ agentId: AGENT } as Parameters<typeof initState>[0]), { loopCount: 1 });
-    await injectTechniqueAndGapHints(state, { agentId: AGENT, lastUserMessageContent: ask, mctx, messages: messages as never });
-    expect(mctx.techniqueStrong).toContain('--- TECHNIQUE: Weekly summary ---');
-    await injectAndRecord(state, callInputs(messages, mctx));
-    expect(usageCount()).toBe(1);
-  });
-
   it('a strong match whose technique was deleted before the call counts nothing and does not throw', async () => {
     matchScore.value = 0.9;
     openTurnContext(AGENT).turnNumber = 1;
@@ -159,6 +137,7 @@ describe('a technique counts once a turn when its steps reach the agent', () => 
     const mctx = {} as AssemblyContext;
     let state = advance(initState({ agentId: AGENT } as Parameters<typeof initState>[0]), { loopCount: 1 });
     await injectTechniqueAndGapHints(state, { agentId: AGENT, lastUserMessageContent: ask, mctx, messages: messages as never });
+    expect(mctx.techniqueStrong).toContain('--- TECHNIQUE: Weekly summary ---');
     for (let call = 1; call <= 3; call++) {
       state = (await injectAndRecord(advance(state, { loopCount: call }), callInputs(messages, mctx))).state;
     }

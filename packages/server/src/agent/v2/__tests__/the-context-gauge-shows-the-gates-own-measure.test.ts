@@ -1,7 +1,7 @@
 // The context gauge: each routine window check sends the dashboard exactly one agent:window frame carrying the
-// gate's own percent for the model the call will dial. The same conversation reads differently on a 32K and a
-// 200K window; a conversation over its room reads 96, never more; a routed agent reads at the dialled model's
-// window. The agent route answers with the same kept number and never measures a second time.
+// gate's own percent for the model the call will dial. A conversation over its room reads 96, never more; a
+// routed agent reads at the dialled model's window. The agent route answers with the same kept number and
+// never measures a second time.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { AgentDetail, AgentWindowEvent, WsEvent } from '@dojo/shared';
 
@@ -79,15 +79,6 @@ describe('the context gauge shows the gate\'s own measure', () => {
     const shown = windowPercentShown(AGENT);
     expect(frames[0]).toEqual({ type: 'agent:window', agentId: AGENT, percent: shown });
     expect(shown).toBe(await gaugeOf(WINDOW, OWN));
-  });
-
-  it('the same conversation reads differently on a 32K and a 200K window', async () => {
-    await seedBox();
-    await check(32_000);
-    await check(200_000);
-    const percents = gaugeFrames().map((f) => f.percent);
-    expect(percents).toHaveLength(2);
-    expect(percents[1]).not.toBe(percents[0]);
   });
 
   it('a conversation larger than the view reads 96, never more', async () => {

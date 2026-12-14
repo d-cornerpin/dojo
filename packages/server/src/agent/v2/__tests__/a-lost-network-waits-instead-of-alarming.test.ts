@@ -18,7 +18,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import OpenAI from 'openai';
-import type { ModelContract } from '../../model-contract.js';
 
 const HOME = path.join(process.env.DOJO_TEST_HOME_ROOT || os.tmpdir(), 'dojo-lost-network-waits');
 
@@ -84,13 +83,6 @@ vi.mock('../../healer/injury-recovery.js', async (importOriginal) => ({
   onAgentInjured: (...args: unknown[]) => onAgentInjuredSpy(...args),
 }));
 
-// The empty-response ladder asks its model contract for the silent-retry budget; this suite says 0.
-let CONTRACT: ModelContract;
-vi.mock('../../model.js', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  contractForConfiguredModel: () => CONTRACT,
-}));
-
 import { runMigrations } from '../../../db/migrations.js';
 
 // Each clause boots the real module graph and runs the full migration chain; an import cost, not
@@ -116,7 +108,6 @@ beforeEach(() => {
   transport.length = 0;
   broadcasts.length = 0;
   onAgentInjuredSpy.mockClear();
-  CONTRACT = { ...PLAIN };
   d.prepare(`INSERT INTO config (key, value) VALUES ('imessage_approved_senders', ?)`)
     .run(JSON.stringify([{ address: 'owner@example.test', name: 'Owner', is_primary: true }]));
   d.prepare(`INSERT INTO providers (id, name, type, auth_type) VALUES ('prov-a', 'Cloud Provider', 'openai-compatible', 'api_key')`).run();
@@ -165,17 +156,6 @@ async function failedCall(agentId: string, err: unknown, isUserFacingTurn = true
   });
   await recoverFromError(base, err, { isUserFacingTurn });
 }
-
-const PLAIN: ModelContract = {
-  id: 'test-model',
-  requiresReasoningReplay: false,
-  answersInReasoning: false,
-  thinkingToggle: 'none',
-  rejectsSamplingParamsWhenThinking: false,
-  emptyRetryBudget: 0,
-  apiRootIsBareHost: false,
-  systemPromptCacheMarker: 'none',
-} as unknown as ModelContract;
 
 describe('a lost network on an SDK connection', () => {
   it('the two-level wrapper still reads as a network failure that never connected', () => {

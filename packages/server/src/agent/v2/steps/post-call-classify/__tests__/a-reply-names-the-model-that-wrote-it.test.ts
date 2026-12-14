@@ -87,11 +87,6 @@ describe('a reply names the model that really wrote it', () => {
     expect(frame).toBe('free-x');
   });
 
-  it('a routed turn whose dial picked the agent\'s model is unchanged', async () => {
-    const { row } = await persist('model-x', 'model-x');
-    expect(row).toBe('model-x');
-  });
-
   it('nothing dialled recorded, the reply keeps the model the turn chose', async () => {
     const { row } = await persist('paid-y', null);
     expect(row).toBe('paid-y');

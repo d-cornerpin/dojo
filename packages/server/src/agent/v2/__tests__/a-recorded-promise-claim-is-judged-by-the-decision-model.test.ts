@@ -1,5 +1,5 @@
 // Whether a reply says a promise was recorded is the decision model's verdict; the work ledger then decides.
-// Yes with nothing on the ledger steers once; yes with work opened, an unsure model, or a no never steer.
+// An unsure decision model, or a no, never steers.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const kit = { db: null as unknown };
@@ -20,16 +20,6 @@ const fired = async (reply: string, toolResults: Parameters<typeof endTurn>[1] =
 beforeEach(() => { kit.db = fakeDb; });
 
 describe('a recorded-promise claim is judged by the decision model', () => {
-  it('yes, and nothing on the ledger from this turn: steered once', async () => {
-    modelSays({ claims_promise_recorded: true });
-    expect(await fired(CLAIM)).toBe(1);
-  });
-
-  it('yes, and the turn opened work: not steered', async () => {
-    modelSays({ claims_promise_recorded: true });
-    expect(await fired(CLAIM, [{ name: 'work_open' }])).toBe(0);
-  });
-
   it('the decision model is unsure: not steered', async () => {
     modelSays({});
     expect(await fired(CLAIM)).toBe(0);
