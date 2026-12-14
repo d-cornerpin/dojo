@@ -10,6 +10,7 @@ const { text } = await scratchDojo('promise');
 const { getDb } = await import('../../../db/connection.js');
 
 const { insertMessage, insertEngineEventIfAbsent } = await import('../../../memory/message-store.js');
+const { dueOf } = await import('../owed.js');
 const { openTurnContext, endTurnContext } = await import('../../turn-context.js');
 const { computeTurnAddress } = await import('../turn-address.js');
 const { resolveServedWork } = await import('../stale-work-ids.js');
@@ -139,5 +140,67 @@ describe('a promise with a time', () => {
     expect(refused).toContain('runs work someone else asked for');
     engineTurnServing(ownerPromise);
     expect(await refusalOf('set_channel', SWITCH)).toBeNull();
+  });
+});
+
+describe("a promise's time is read by the one owed reader", () => {
+  /** A promise row with its time, written by hand. */
+  const promiseWithTime = (nextAttempt: number | null, state = 'open', closedAt: number | null = null): string => {
+    getDb().prepare(`INSERT INTO work (id, kind, agent_id, requester, root_kind, root_id, state, intent, wakes,
+        closes_thread, opened_at, updated_at, next_attempt_at, closed_at)
+      VALUES ('cmt:due', 'commitment', ?, 'owner', 'none', 'none', ?, 'promise', 0, 0, ?, ?, ?, ?)`)
+      .run(MAIN, state, Date.now(), Date.now(), nextAttempt, closedAt);
+    return 'cmt:due';
+  };
+  /** The promise's engine event, written by hand; its seq is the claim's target. */
+  const dueEventOf = (taskId: string): number => insertEngineEventIfAbsent({
+    agentId: MAIN, content: '[SOURCE: PROMISE DUE] x', originIntent: 'promise_due',
+    work: { taskId, runId: null, rootKind: null, rootId: null },
+  })!.seq;
+  const sql = (statement: string, ...args: unknown[]): void => { getDb().prepare(statement).run(...args); };
+
+  it('a promise due now with no event is owed', () => {
+    promiseWithTime(Date.now() - 1000);
+    expect(dueOf(MAIN).now).toBe(true);
+  });
+
+  it('a promise whose event a turn has claimed is not owed (guard)', () => {
+    sql('UPDATE messages SET served_by_turn = 1 WHERE seq = ?', dueEventOf(promiseWithTime(Date.now() - 1000)));
+    expect(dueOf(MAIN).now).toBe(false);
+  });
+
+  it('a promise whose claimed event ended with its turn is owed again', () => {
+    sql('UPDATE messages SET served_by_turn = 1 WHERE seq = ?', dueEventOf(promiseWithTime(Date.now() - 1000)));
+    sql("INSERT INTO turns (agent_id, turn_number, started_at, ended_at, exit_reason, answered) VALUES (?, 1, datetime('now'), datetime('now'), 'unknown', 0)", MAIN);
+    expect(dueOf(MAIN).now).toBe(true);
+  });
+
+  it('a promise stranded by a Stop is owed', () => {
+    sql("INSERT INTO turns (agent_id, turn_number, started_at, ended_at, exit_reason, answered) VALUES (?, 100, datetime('now'), datetime('now'), 'stop', 0)", MAIN);
+    sql('UPDATE messages SET created_at = created_at - 10000 WHERE seq = ?', dueEventOf(promiseWithTime(Date.now() - 1000)));
+    expect(dueOf(MAIN).now).toBe(true);
+  });
+
+  it('a promise past its event life is owed', () => {
+    sql('UPDATE messages SET created_at = created_at - 7 * 3600000 WHERE seq = ?', dueEventOf(promiseWithTime(Date.now() - 1000)));
+    expect(dueOf(MAIN).now).toBe(true);
+  });
+
+  it('a promise due later is not owed now, and names its time', () => {
+    const due = Date.now() + 2 * 86_400_000;
+    promiseWithTime(due);
+    expect(dueOf(MAIN)).toEqual({ now: false, next: due });
+  });
+
+  it('a closed promise with a past time is not owed (guard)', () => {
+    promiseWithTime(Date.now() - 1000, 'abandoned', Date.now());
+    expect(dueOf(MAIN).now).toBe(false);
+  });
+
+  it('a promise due now is owed while another of the agent messages is mid-turn', () => {
+    promiseWithTime(Date.now() - 1000);
+    const other = insertMessage({ agentId: MAIN, role: 'assistant', content: 'an unrelated reply' });
+    sql('UPDATE messages SET served_by_turn = 1 WHERE id = ?', other.id);
+    expect(dueOf(MAIN).now).toBe(true);
   });
 });

@@ -16,7 +16,7 @@ import { requestsTakenUpBy } from '../../work/task-turns.js';
 import { nextReplyDueAt, deliverDueReplies } from './channel-sender.js';
 import {
   getWaitingHumanConversations, getPendingEngineEvent, getNextEngineEventRetryAt, findUnservedTerminalWake, askRoot,
-  TERMINAL_WAKE_WINDOW_MS, RESULT_FOR_ENDED_REQUEST,
+  TERMINAL_WAKE_WINDOW_MS, RESULT_FOR_ENDED_REQUEST, LIVE_ENGINE_EVENT_WHERE,
 } from './counterparty.js';
 
 const logger = createLogger('owed');
@@ -151,11 +151,27 @@ export function personsWaiting(agentId: string): number {
 export interface OwedWork { taskId?: string | null; threadId?: string | null }
 const isFor = (i: OwedItem, w: OwedWork): boolean => (!!w.taskId && (i.event?.taskId === w.taskId || (i.kind === 'job' && i.ref === w.taskId)))
   || (!!w.threadId && i.request?.threadId === w.threadId);
+/** Open promises whose time has come and whose engine event is not live: soonest first, at most 20. An event a turn
+ *  took up or a failed delivery charged costs the promise one of its three; one that died unserved costs it nothing. */
+function promiseDues(agentId: string): Array<{ id: string; due: number; events: number }> {
+  return getDb().prepare(`
+    SELECT w.id AS id, w.next_attempt_at AS due,
+           (SELECT COUNT(*) FROM messages e WHERE e.origin_intent = 'promise_due' AND e.task_id = w.id
+              AND (e.served_by_turn IS NOT NULL OR COALESCE(e.delivery_attempts, 0) > 0)) AS events
+      FROM work w
+     WHERE w.agent_id = ? AND w.kind = 'commitment' AND w.state = 'open' AND w.next_attempt_at IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM messages WHERE origin_intent = 'promise_due' AND task_id = w.id
+                        AND ${LIVE_ENGINE_EVENT_WHERE})
+     ORDER BY w.next_attempt_at ASC LIMIT 20`)
+    .all(agentId) as Array<{ id: string; due: number; events: number }>;
+}
+
 /** Is anything owed now (with `work`, only its task's events and parked job or its thread's request), and the next due time. */
 export function dueOf(agentId: string, now = Date.now(), work?: OwedWork): { now: boolean; next: number | null } {
   const items = owedItems(agentId, { pure: true, thread: work?.threadId }).filter((i) => !work || isFor(i, work));
-  const future = items.map((i) => i.dueAt).filter((t) => t > now);
-  return { now: items.some((i) => i.dueAt <= now), next: future.length > 0 ? Math.min(...future) : null };
+  const dues = [...items.map((i) => i.dueAt), ...(work ? [] : promiseDues(agentId).map((p) => p.due))];
+  const future = dues.filter((t) => t > now);
+  return { now: dues.some((t) => t <= now), next: future.length > 0 ? Math.min(...future) : null };
 }
 
 type StoppedRequest = Pick<AgentRequest, 'rowid' | 'messageId' | 'threadId' | 'fromId' | 'pickupMark'>;
@@ -225,6 +241,7 @@ function clockAgents(): string[] {
          EXISTS (SELECT 1 FROM work w WHERE w.agent_id = a.id AND w.kind = 'ask' AND w.state = 'open'
                    AND w.opened_at >= (unixepoch(COALESCE(a.session_started_at, '1970-01-01')) * 1000))
       OR EXISTS (SELECT 1 FROM work t WHERE t.agent_id = a.id AND t.kind <> 'ask' AND t.next_attempt_at IS NOT NULL AND ${workingExpr('t')})
+      OR EXISTS (SELECT 1 FROM work p WHERE p.agent_id = a.id AND p.kind = 'commitment' AND p.state = 'open' AND p.next_attempt_at IS NOT NULL)
       OR EXISTS (SELECT 1 FROM messages m WHERE m.agent_id = a.id AND m.role = 'user' AND m.swept_at IS NULL
                    AND (m.created_at >= (unixepoch('now', '-24 hours') * 1000) OR ${openPieceOnSql('m.a2a_thread_id')})
                    AND (m.a2a_intent IN ('QUESTION', 'ASSIGN', 'BLOCK')

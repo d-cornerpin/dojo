@@ -230,6 +230,12 @@ const DELIVERABLE_ENGINE_EVENT_WHERE =
               WHERE t.agent_id = messages.agent_id AND t.exit_reason = 'stop' ORDER BY t.ended_at DESC LIMIT 1)))
    AND (origin_intent IS NULL OR origin_intent NOT IN ${ENGINE_RIDER_INTENTS_SQL})`;
 
+// The one answer to "is this event still on its way": deliverable and inside its life, or claimed by a turn that has not ended.
+export const LIVE_ENGINE_EVENT_WHERE: string =
+  `((${DELIVERABLE_ENGINE_EVENT_WHERE} AND created_at >= (unixepoch('now', '-${ENGINE_EVENT_EXPIRY_HOURS} hours') * 1000))
+   OR (served_by_turn IS NOT NULL AND NOT EXISTS (SELECT 1 FROM turns t WHERE t.agent_id = messages.agent_id
+         AND t.turn_number = messages.served_by_turn AND t.ended_at IS NOT NULL)))`;
+
 // Engine events have ONE home (`messages`, `lane='events'`): every lifecycle mutation hits it.
 
 // "See if it is done" before doing: every queued engine event with a work referent gets its
