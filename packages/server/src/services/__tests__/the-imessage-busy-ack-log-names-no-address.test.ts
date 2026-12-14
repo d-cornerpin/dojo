@@ -52,14 +52,15 @@ afterEach(() => {
 });
 
 describe('the busy-ack log', () => {
-  it('names the owner by kind and never writes the number', () => {
+  // The line is written once the send it names has come back, so the test waits for it.
+  it('names the owner by kind and never writes the number', async () => {
     maybeSendBusyAck(AGENT, OWNER, CONVERSATION, ['hi']);
-    expect(busyAckLine()).toContain('the owner');
+    await vi.waitFor(() => expect(busyAckLine()).toContain('the owner'));
     expect(busyAckLine()).not.toContain(OWNER);
   });
-  it('names another approved sender by kind and never writes the number', () => {
+  it('names another approved sender by kind and never writes the number', async () => {
     maybeSendBusyAck(AGENT, FRIEND, CONVERSATION, ['hi']);
-    expect(busyAckLine()).toContain('an approved sender');
+    await vi.waitFor(() => expect(busyAckLine()).toContain('an approved sender'));
     expect(busyAckLine()).not.toContain(FRIEND);
   });
 });

@@ -375,11 +375,7 @@ export function maybeSendBusyAck(agentId: string, sender: string, conversationId
   senderLine.key = progressKey;
   senderLine.writing = true;
   void sendBusyLine(agentId, sender, conversationId, turnStartedAt, forOwner ? texts : null, senderLine);
-  // No 'queued' broadcast: the busy-ack above tells the person and the 30 s heartbeat re-asserts 'working'.
-  logger.info('Busy-ack sent: inbound iMessage queued behind a running turn', {
-    agentId,
-    to: recipientKind(sender),
-  });
+  // No 'queued' broadcast: the line written off the poll's clock tells the person, and the 30 s heartbeat re-asserts 'working'.
 }
 
 /** One busy line, off the poll's clock (never awaited): sent only while that same turn is still running and has
@@ -401,6 +397,8 @@ async function sendBusyLine(
       { agentId, tool: 'busy-ack', channel: 'imessage', recipientId: sender },
       () => sendIMessage(sender, line.text),
     ).then((ok) => ok === true, () => false);
+    // The log names the sender by kind, never the address, and only for a line that actually went.
+    if (sent) logger.info('Busy-ack sent: inbound iMessage queued behind a running turn', { agentId, to: recipientKind(sender) });
     await tellAgentWhatDojoSent({ agentId, recipient: sender, text: line.text, inAgentVoice: line.inAgentVoice, why: 'because your turn was still running when their text arrived', sent });
   } finally {
     senderLine.writing = false;
