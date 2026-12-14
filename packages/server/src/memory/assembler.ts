@@ -1211,12 +1211,13 @@ function renderEventsLane(agentId: string, awarenessEvents: Message[]): string |
     const body = rawContent.replace(/^\s*\[[^\]]*\]\s*/, '').replace(/\s+/g, ' ').trim();
     const structured = o?.kind === 'user' ? buildAwarenessGist(m.inboundMeta, rawContent) : null;
     const status = seenThrough !== null && m.rowid != null && m.rowid <= seenThrough ? 'HANDLED' : 'NEW';
-    // A cut body says so, and the cut text with its mark stays inside `gistCap` (the lane's reserve counts on it).
-    const cut = body.length > gistCap ? `${body.slice(0, gistCap - EVENT_CUT_MARK.length)}${EVENT_CUT_MARK}` : body;
+    // A cut gist says so, and the cut text with its mark stays inside `gistCap` (the lane's reserve counts on it).
+    const text = structured ?? body;
+    const cut = text.length > gistCap ? `${text.slice(0, gistCap - EVENT_CUT_MARK.length)}${EVENT_CUT_MARK}` : text;
     // Every gist part is the sender's text, so it goes inside an EXTERNAL fence like other outside text.
     // 'events' is a place word no attachment fence uses, and the code repeats for the row on every turn (prompt cache).
     const gist = structured !== null
-      ? fenceExternal('email', 'the mail named in this notice', structured, { code: stableFenceCode(m.id, 'events') })
+      ? fenceExternal('email', 'the mail named in this notice', cut, { code: stableFenceCode(m.id, 'events') })
       : cut;
     return renderEventsBullet(m, status, gist);
   });
