@@ -1177,8 +1177,8 @@ export function checkImsgHealth(): void {
     + 'Text goes through AppleScript; no file is sent until the start-up check has built imsg.');
 }
 
-/** What one send came to. `cut`: the owner's Stop ended it, and it may already have gone out. */
-type SendResult = 'sent' | 'failed' | 'cut' | 'not-started';
+/** What one send came to. `cut`: the owner's Stop ended it, and it may already have gone out. `timed-out`: the helper stopped answering, so the text may already have gone out. */
+export type SendResult = 'sent' | 'failed' | 'cut' | 'not-started' | 'timed-out';
 const STOP_DETAIL = {
   cut: "cut off by the owner's Stop (it may already have gone out)",
   // A send the standing Stop kept from starting certainly did not go out.
@@ -1186,7 +1186,7 @@ const STOP_DETAIL = {
 } as const;
 /** Was this send ended (or never begun) by the owner's Stop? Then nothing is retried another way. */
 const byTheStop = (err: unknown): 'cut' | 'not-started' | null => (wasCutByTheStop(err) ? 'cut' : wasNeverStarted(err) ? 'not-started' : null);
-const stopOrFail = (result: SendResult, failed: string): string => (result === 'cut' || result === 'not-started' ? STOP_DETAIL[result] : failed);
+const stopOrFail = (result: SendResult, failed: string): string => (result === 'cut' || result === 'not-started' ? STOP_DETAIL[result] : result === 'timed-out' ? 'the iMessage helper timed out; the text was not sent again (it may already have gone)' : failed);
 
 // ONE SEND AT A TIME, IN THE ORDER ASKED: two owner notices seconds apart must not reach the phone out of order.
 // Every exported send takes its turn here; a send made INSIDE a send (a part of a send with files) runs in its parent's
@@ -1206,9 +1206,12 @@ function oneAtATime<T>(send: () => Promise<T>): Promise<T> {
  *  A platform send (an owner notice, the auto-route) names nobody and no Stop cuts it. */
 export interface SendOpts { agentId?: string }
 
+/** What the send came to: `sent` went; `timed-out` may already have gone and was not sent again; `cut`/`not-started` the owner's Stop ended; `failed` certainly did not go. */
+export const sendIMessageText = (recipient: string, rawText: string, opts: SendOpts = {}): Promise<SendResult> => oneAtATime(() => textDoor(recipient, rawText, opts));
+
 // Returns true only if the send succeeded, so imessage_send callers never report "sent" for a failure.
 export async function sendIMessage(recipient: string, rawText: string, opts: SendOpts = {}): Promise<boolean> {
-  return (await oneAtATime(() => textDoor(recipient, rawText, opts))) === 'sent';
+  return (await sendIMessageText(recipient, rawText, opts)) === 'sent';
 }
 
 async function textDoor(recipient: string, rawText: string, opts: SendOpts): Promise<SendResult> {
@@ -1269,7 +1272,8 @@ async function sendIMessageInner(recipient: string, rawText: string, opts: SendO
       error: err instanceof Error ? err.message : String(err),
       to: recipientKind(recipient),
     });
-    return 'failed';
+    // A timed-out helper may already have handed the text to Messages, so the send is not a plain failure.
+    return timedOut(err) ? 'timed-out' : 'failed';
   }
 }
 
@@ -1282,8 +1286,8 @@ export function iMessageFileRefusal(filePath: string): string | null {
   return size === undefined ? 'not found' : size > MAX_IMESSAGE_FILE_BYTES ? 'over 100 MB' : null;
 }
 
-/** One file send, and why it did not go when imsg could not send it. */
-interface FileSend { result: SendResult; why?: string }
+/** One file send, and why it did not go when imsg could not send it; a file never comes back `timed-out`. */
+interface FileSend { result: Exclude<SendResult, 'timed-out'>; why?: string }
 /** Why no file can go: the start-up check's own words when it could not install imsg, else that it repairs it. */
 const noHelper = (): string => toldWords('dep:imsg') || 'no iMessage helper (imsg) that can send files is installed; the Dojo repairs it at start-up';
 

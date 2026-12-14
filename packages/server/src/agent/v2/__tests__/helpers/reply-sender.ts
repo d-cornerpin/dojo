@@ -27,10 +27,19 @@ export const imessage = {
   sendFile: vi.fn(async (_to: string, _path: string): Promise<string | null> => null),
   sent: [] as string[],
   on: true,
+  /** When set, the next text send answers `timed-out` instead of its send's result. */
+  timedOut: false,
 };
 export const bridgeMock = (orig: Record<string, unknown>) => ({
   ...orig,
   sendIMessage: (to: string, text: string) => { imessage.sent.push(text); return imessage.send(to, text); },
+  sendIMessageText: async (to: string, text: string) => {
+    imessage.sent.push(text);
+    const timedOut = imessage.timedOut;
+    imessage.timedOut = false;
+    const ok = await imessage.send(to, text);
+    return timedOut ? 'timed-out' as const : ok ? 'sent' as const : 'failed' as const;
+  },
   sendIMessageWithAttachment: (to: string, path: string) => { imessage.sent.push(`file ${path}`); return imessage.sendFile(to, path); },
   isIMessageSwitchedOn: () => imessage.on,
 });
@@ -48,6 +57,7 @@ export function freshReplyDb(runMigrations: () => void, approved: string[] = [OW
   imessage.sendFile.mockResolvedValue(null);
   imessage.sent = [];
   imessage.on = true;
+  imessage.timedOut = false;
 }
 
 export function setApproved(addresses: string[]): void {
