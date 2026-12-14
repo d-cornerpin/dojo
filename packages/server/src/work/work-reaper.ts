@@ -135,6 +135,17 @@ export const REAPER_KINDS: readonly ReaperKind[] = [
       if (removed > 0) logger.info('reaper: purged dead a2a_threads row(s)', { removed });
     },
   },
+  {
+    // Reads the calendar so a turn's context never waits on the network; the store and its rules live in `owner-now.ts`.
+    id: 'owner-calendar',
+    everyMs: 30 * 60_000,
+    wakes: false,
+    kicked: true,
+    run: async () => {
+      const { refreshOwnerSnapshot } = await import('../services/owner-now.js');
+      await refreshOwnerSnapshot();
+    },
+  },
 ];
 
 

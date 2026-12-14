@@ -1,5 +1,5 @@
 // What the main agent knows about the owner right now and how it can reach him: every door is read from stored
-// facts (config and the database), never from the network.
+// facts (config and the database), never from the network; the one calendar read happens in the background and is stored.
 import { getDb } from '../db/connection.js';
 import { getChannelCapabilities } from './capability-registry.js';
 import { getPresence } from './presence.js';
@@ -8,6 +8,7 @@ import { normalisePhone, resolveRecipient } from '../twilio/approved-number.js';
 import { getTeamsSafeSenders, getTwilioVoiceSafeCallers, getTwilioSmsSafeSenders } from './channel-safe-senders.js';
 import { ownerMailboxes } from './owner-mailboxes.js';
 import { getPrimaryAgentId } from '../config/platform.js';
+import { setConfigValue } from '../config/config-value.js';
 import { currentAddress } from '../agent/v2/turn-address.js';
 
 /** The one answer to "may the main agent act on its own"; written only by the switch on the Channels tab. */
@@ -116,4 +117,20 @@ function ownerTeamsChat(address: string): string | null {
     }
   } catch { /* messages unreadable: no chat is known */ }
   return null;
+}
+
+/** The calendar read a turn never waits on: the reaper calls it every half hour and only what is stored is read. */
+export async function refreshOwnerSnapshot(): Promise<void> {
+  const primaryId = getPrimaryAgentId();
+  const name = (getDb().prepare('SELECT name FROM agents WHERE id = ?').get(primaryId) as { name: string } | undefined)?.name ?? primaryId;
+  const { calendarItems, normalizeTitle } = await import('../tools/unified-read.js');
+  // A failed read stores nothing: the old snapshot ages out instead of being replaced by an empty one.
+  const r = await calendarItems(primaryId, name, { days: 7 }).catch(() => null);
+  if (!r) return;
+  // `failed` means an account could not be read this pass, so a reader must not take its missing events as a cancellation.
+  const items = r.items.map((it) => ({
+    key: `${normalizeTitle(it.title)}|${it.startISO}`,
+    title: it.title, startISO: it.startISO, endISO: it.endISO, allDay: it.allDay,
+  }));
+  setConfigValue('owner_calendar', JSON.stringify({ readAt: Date.now(), connected: r.sources.length > 0, failed: r.failures.length > 0, items }));
 }
