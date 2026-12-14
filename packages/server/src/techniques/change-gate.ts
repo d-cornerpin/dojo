@@ -2,12 +2,14 @@
 
 import { NOTHING_RAN } from '../agent/engine-lines.js';
 import { getOwnerName } from '../config/platform.js';
+import { getDb } from '../db/connection.js';
+import { identicalCallSignature } from '../agent/v2/repeat-rule.js';
 import { ownerAskedInThisTurn } from '../work/row-authority.js';
 import { getTechnique, resolveTechniqueRef } from './technique-dir.js';
 
 const CHECKED = new Set(['update_technique', 'delete_technique', 'publish_technique']);
 
-export function techniqueChangeGate(agentId: string, tool: string, args: Record<string, unknown>, _refusedOnceSigs: Set<string>): string | null {
+export function techniqueChangeGate(agentId: string, tool: string, args: Record<string, unknown>, refusedOnceSigs: Set<string>): string | null {
   const name = tool.replace(/^user_/, '');
   if (!CHECKED.has(name)) return null;
   const ref = resolveTechniqueRef(String(args.name ?? ''));
@@ -21,6 +23,16 @@ export function techniqueChangeGate(agentId: string, tool: string, args: Record<
   // A pinned technique changes only when the owner asks for it in the message this turn answers.
   if (name !== 'publish_technique' && technique.pinned && !ownerSaidYes()) {
     return `${NOTHING_RAN} "${technique.name}" is pinned by ${getOwnerName()}. It changes only when he asks: in a turn answering his message, call again with user_quote set to his exact sentence asking for this change.`;
+  }
+  // Replacing the steps of a technique this agent has not read (used it, or saved a version) since its session began is
+  // warned once; the identical repeat runs. An agent whose session never began counts every read.
+  const since = "COALESCE((SELECT session_started_at FROM agents WHERE id = @a), '')";
+  const readIt = () => getDb().prepare(`SELECT EXISTS (SELECT 1 FROM technique_usage WHERE technique_id = @t AND agent_id = @a AND used_at >= ${since})
+    OR EXISTS (SELECT 1 FROM technique_versions WHERE technique_id = @t AND changed_by = @a AND created_at >= ${since})`).pluck().get({ t: technique.id, a: agentId }) === 1;
+  const sig = `technique-unread|${identicalCallSignature(tool, args)}`;
+  if (name === 'update_technique' && (args.instructions ?? args.files) !== undefined && !refusedOnceSigs.has(sig) && !readIt()) {
+    refusedOnceSigs.add(sig);
+    return `${NOTHING_RAN} You have not read "${technique.name}" in this session, and this replaces its steps. Read it first (technique_read), or repeat the exact same call in this turn and it will run.`;
   }
   return null;
 }

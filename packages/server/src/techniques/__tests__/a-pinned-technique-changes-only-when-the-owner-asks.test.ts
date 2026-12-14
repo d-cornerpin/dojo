@@ -18,7 +18,7 @@ vi.mock('../../memory/embeddings.js', () => ({ refreshEmbedding: vi.fn() }));
 
 import { runMigrations } from '../../db/migrations.js';
 import { clearPlatformConfigCache } from '../../config/platform.js';
-import { TECHNIQUES_DIR, createTechnique, getTechnique, updateTechnique } from '../store.js';
+import { TECHNIQUES_DIR, createTechnique, getTechnique, recordTechniqueUse, updateTechnique } from '../store.js';
 import { techniquesRouter } from '../../gateway/routes/techniques.js';
 import { runRefusalGates } from '../../agent/v2/steps/execute/refusal-gates.js';
 import { initState } from '../../agent/v2/state.js';
@@ -42,6 +42,7 @@ beforeEach(() => {
   clearPlatformConfigCache();
   fs.mkdirSync(TECHNIQUES_DIR, { recursive: true });
   id = createTechnique({ name: 'pinnable', displayName: 'Pinnable', description: 'd', instructions: '# Pinnable\n\nSteps.', tags: [], validateReferences: false }).id;
+  recordTechniqueUse([id], TRAINER); recordTechniqueUse([id], MAIN); // both have read it, so no unread warning
 });
 afterEach(() => { endTurnContext(MAIN); (env.db as Database.Database).close(); });
 afterAll(() => { fs.rmSync(env.home, { recursive: true, force: true }); });
@@ -58,7 +59,7 @@ function answering(words: string): void {
 async function call(agentId: string, name: 'update_technique' | 'delete_technique', args: Record<string, unknown>): Promise<string> {
   const tc = { id: 'call-1', name, arguments: args };
   const { refusal } = runRefusalGates(initState({ agentId, turnNumber: 1, lastUserMessageContent: null } as never) as never, tc as never,
-    { agentId, turnNumber: 1, turnCtx: {}, counterparty: null, refusedOnceSigs: new Set<string>(), result: { toolCalls: [tc] } } as never);
+    { agentId, turnNumber: 1, turnCtx: { refusedOnceSigs: new Set<string>() }, counterparty: null, result: { toolCalls: [tc] } } as never);
   return refusal ? refusal.content : (await techniqueHandlers[name]({ agentId, args } as never)).content;
 }
 
