@@ -170,9 +170,11 @@ export function recordCost(params: RecordCostParams): void {
     }
 
     let costUsd: number;
-    let costMode: PricingUnit = 'token';
+    // Where the cost came from, for the log line; 'billed' is not a PricingUnit and never reaches a row.
+    let costMode: PricingUnit | 'billed' = 'token';
     if (billedUsd !== undefined) {
       costUsd = billedUsd;
+      costMode = 'billed';
     } else if (pricing.unit !== 'token' && unitCount !== null && pricing.costPerUnit !== null) {
       costUsd = unitCount * pricing.costPerUnit;
       costMode = pricing.unit;
