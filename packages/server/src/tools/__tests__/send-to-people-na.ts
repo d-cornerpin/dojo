@@ -70,6 +70,7 @@ export const SEND_TO_PEOPLE_NA: Readonly<Record<string, string>> = {
   'set_capability_model': 'platform control',
   'set_voice': 'platform control',
   'set_channel': 'platform control',
+  'set_daily_limit': 'platform control',
   'check_for_update': 'platform control',
   'apply_update': 'platform control',
   'cost_summary': 'oversight read',
