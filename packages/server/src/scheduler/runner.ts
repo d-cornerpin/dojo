@@ -19,7 +19,7 @@ import { RUN_STATUS_INCOMPLETE } from '../work/measure-close-gate.js';
 import {
   claimOccurrence, settleOccurrence, occurrenceOf, inFlightOccurrence,
   assignOccurrence, skipOpenOccurrences, sweepOrphanedOccurrences,
-  sweepTerminatedAgentOccurrences, runsReadyToCloseOnDelivery, RUN_STATUS_UNDELIVERED,
+  sweepTerminatedAgentOccurrences, runsReadyToCloseOnDelivery, runServedByOpenTurn, RUN_STATUS_UNDELIVERED,
 } from '../work/occurrences.js';
 import { proofDelivery } from '../work/done/proof.js';
 import { hintOnce, LADDER_HINT } from '../work/done/ladder.js';
@@ -136,13 +136,13 @@ export async function checkScheduledTasks(): Promise<void> {
 
   // A repeating run still open when its next run comes due is closed (on its delivery or hand-in when ready), and that slot fires.
   const overdueOpen = db.prepare(`
-    SELECT t.id AS id, t.agent_id AS holder FROM work t
+    SELECT t.id AS id FROM work t
     WHERE ${taskScope('t')} AND t.repeat_interval IS NOT NULL AND t.schedule_status = 'running'
       AND t.next_run_at IS NOT NULL AND t.next_run_at <= ? AND t.is_paused = 0 AND NOT ${heldByOwnerSql('t')}
-  `).all(nowMs) as Array<{ id: string; holder: string | null }>;
+  `).all(nowMs) as Array<{ id: string }>;
   const ready = new Map(runsReadyToCloseOnDelivery().map((r) => [r.taskId, r]));
   for (const row of overdueOpen) {
-    if (row.holder && activeRuns.has(row.holder)) continue;
+    if (runServedByOpenTurn(row.id)) continue;
     const r = ready.get(row.id);
     const h = r?.handedIn ? latestHandIn(row.id) : null;
     const [status, summary] = h ? [h.outcome === 'finished' ? 'complete' : 'failed', h.note]

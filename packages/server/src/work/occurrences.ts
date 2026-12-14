@@ -20,6 +20,7 @@ import { proofDelivery } from './done/proof.js';
 import { bumpWorkAttempts } from './tracker-store.js';
 import { servedBy } from './task-turns.js';
 import { turnContext } from '../agent/turn-context.js';
+import { activeRuns } from '../agent/shared-state.js';
 
 const logger = createLogger('occurrences');
 
@@ -101,10 +102,11 @@ export const RUN_STATUS_UNDELIVERED = 'undelivered';
 /** A run that owes a message and delivered it, or that was handed in during its own turn (delivered or not). */
 export interface RunReadyToClose { occurrenceId: string; taskId: string; deliveryId: string | null; handedIn: boolean }
 
-/** Is a turn that served this run still running: the turn its worker is running now in this process, with the run in
- *  its served set. A row nothing runs any more never holds a run. */
+/** Is a turn that served this run still running: its worker is in a turn right now (`activeRuns`), or the turn its
+ *  worker runs now in this process holds the run in its served set. A row nothing runs any more never holds a run. */
 export function runServedByOpenTurn(runId: string): boolean {
   const worker = (getDb().prepare('SELECT agent_id FROM work WHERE id = ?').get(runId) as { agent_id: string } | undefined)?.agent_id;
+  if (worker && activeRuns.has(worker)) return true;
   const live = worker ? turnContext(worker)?.turnNumber : undefined;
   return live !== undefined && servedBy(worker!, live).some((s) => s.id === runId);
 }
