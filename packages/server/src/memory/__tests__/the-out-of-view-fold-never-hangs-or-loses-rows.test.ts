@@ -277,7 +277,7 @@ describe('t140 round 3 — every writer down: the rows are still represented, an
     const ph = placeholders();
     expect(ph.length).toBeGreaterThan(0);
     for (const p of ph) {
-      expect(p.content).toMatch(/\d+ messages? from .+, .*not yet condensed — the originals are kept and searchable/);
+      expect(p.content).toMatch(/\d+ messages? from .+, .*(?:: \d+ from the owner)?\. The originals are kept and searchable\.$/);
       expect(p.content, 'no message body is copied into the note').not.toMatch(/crate|bay|seal|Manifest|\[(u|a)\d+\]/);
     }
     // Exactly the rows the cut took: every placeholder-covered row is out of the live tail.

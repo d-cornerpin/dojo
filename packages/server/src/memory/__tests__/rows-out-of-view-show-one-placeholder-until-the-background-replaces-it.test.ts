@@ -55,7 +55,7 @@ describe('rows out of view show one placeholder until the background replaces it
     expect(await withLock(`compact:${AGENT}`, async () => writeUncondensedPlaceholders(AGENT, through))).toBe(6);
     const note = (db().prepare("SELECT content FROM summaries WHERE agent_id = ? AND kind = 'uncondensed'").all(AGENT) as Array<{ content: string }>);
     expect(note).toHaveLength(1);
-    expect(note[0].content).toMatch(/^\[Not yet condensed\] 6 messages from this agent's own work, 2026-10-01 \d\d:02 UTC \u2013 2026-10-01 \d\d:07 UTC, not yet condensed \u2014 the originals are kept and searchable\.$/);
+    expect(note[0].content).toMatch(/^\[Not yet condensed\] 6 messages from this agent's own work, 2026-10-01 \d\d:02 UTC to 2026-10-01 \d\d:07 UTC: 3 from the owner\. The originals are kept and searchable\.$/);
     expect(await view()).toContain(JSON.stringify(note[0].content).slice(1, -1));
 
     expect(await replaceUncondensedPlaceholders(AGENT)).toBe(1);

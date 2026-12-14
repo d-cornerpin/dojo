@@ -1,7 +1,7 @@
 // The not-yet-condensed note: its head, its text, and the rule that a real summary wins over it. A leaf
 // module (nothing from the compactor) so the leaf fold need not import `out-of-view.ts`.
-// The kind (`summaries.kind`) makes a row a note, never its text. The text is built from stored columns only,
-// so nothing a sender wrote or was called reaches it.
+// The kind (`summaries.kind`) makes a row a note, never its text. The text carries counts and tool names only,
+// so no word an owner, a contact or a tool wrote reaches it.
 // One note per row: a real leaf summary over rows a placeholder covers removes them from it; the writer
 // only ever covers rows nothing covers.
 
@@ -9,6 +9,7 @@ import { getDb } from '../db/connection.js';
 import { getMessagesByIds } from './store.js';
 import { channelOfConversation } from './conversations.js';
 import { estimateTokens } from './budget.js';
+import { parseAssistantContent } from './recall.js';
 import type { Message } from '@dojo/shared';
 
 /** The identity of a note: `summaries.kind`, set only by `writeUncondensedPlaceholders`, never the text.
@@ -45,12 +46,32 @@ function stamp(at: unknown): string {
   return Number.isNaN(d.getTime()) ? 'an unrecorded time' : `${d.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 }
 
+/** A tool name is listed only when it is a plain identifier, so no argument text or prose can pass as one. */
+const TOOL_NAME = /^[a-z][a-z0-9_]{1,63}$/;
+/** The tools that ran across `rows`, most used first, ties alphabetical, at most eight names. */
+function toolTally(rows: readonly Message[]): string {
+  const counts = new Map<string, number>();
+  for (const m of rows) {
+    if (m.role !== 'assistant') continue;
+    for (const call of parseAssistantContent(m.content).toolCalls) {
+      if (TOOL_NAME.test(call.name)) counts.set(call.name, (counts.get(call.name) ?? 0) + 1);
+    }
+  }
+  const listed = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 8)
+    .map(([name, count]) => `${name} x${count}`);
+  return listed.length === 0 ? '' : ` Tools used: ${listed.join(', ')}.`;
+}
+
 export function placeholderText(rows: readonly Message[]): string {
   const n = rows.length;
   const first = stamp(rows[0]?.createdAt);
   const last = stamp(rows[n - 1]?.createdAt);
+  const owners = rows.filter((m) => m.origin?.kind === 'user' && m.origin.relation === 'owner').length;
+  const share = owners === 0 ? '.' : `: ${owners} from the owner.`;
   return `${UNCONDENSED_PLACEHOLDER_HEAD} ${n} message${n === 1 ? '' : 's'} from ${whereFrom(rows)}, `
-    + `${first}${last !== first ? ` – ${last}` : ''}, not yet condensed — the originals are kept and searchable.`;
+    + `${first}${last !== first ? ` to ${last}` : ''}${share}`
+    + toolTally(rows)
+    + ' The originals are kept and searchable.';
 }
 
 /** A real leaf summary now covers `messageIds`: remove them from every placeholder (emptied ones go). */

@@ -105,7 +105,7 @@ interface AssistantPart {
   toolCalls: Array<{ id: string | null; name: string; args: string }>;
 }
 
-function parseAssistantContent(content: string): AssistantPart {
+export function parseAssistantContent(content: string): AssistantPart {
   // Content is a plain string or a JSON array of blocks; reduce to text plus a tidy list of tool calls.
   try {
     const parsed = JSON.parse(content);
