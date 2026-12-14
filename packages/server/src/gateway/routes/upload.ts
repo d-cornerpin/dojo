@@ -4,7 +4,7 @@ import { UPLOAD_FILE_CAP_BYTES, UPLOAD_MESSAGE_CAP_BYTES } from '@dojo/shared';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createLogger } from '../../logger.js';
-import { SCREEN_PERMISSION_WORDS, takeScreenPicture } from '../../agent/system-control.js';
+import { SCREEN_PERMISSION_WORDS, takeScreenPicture } from '../../agent/screen-picture.js';
 import { inlineHtmlAssets, canvasMayRead, DISPLAY_CSP } from '../../services/canvas-html.js';
 import { renderOfficeToHtml, isOfficeRenderable } from '../../services/office-render.js';
 import { routeFailure } from './route-failure.js';

@@ -6,16 +6,14 @@
 // `run` from `stop-bound-run.ts`; no call here runs unbound.
 
 import fs from 'node:fs';
-import path from 'node:path';
-import { randomUUID } from 'node:crypto';
-import os from 'node:os';
 import { createLogger } from '../logger.js';
 import { callModel } from './model.js';
 import { openAgentCall } from './abortable-call.js';
 import { getEffectiveVisionModel } from '../services/vision-model.js';
 import {
-  clickArgv, moveArgv, keyComboArgv, typeTextArgv, screencaptureArgv,
+  clickArgv, moveArgv, keyComboArgv, typeTextArgv,
 } from './system-control-argv.js';
+import { SCREEN_PERMISSION_WORDS, takeScreenPicture } from './screen-picture.js';
 import { runBoundToTheStop as run, programOnPath } from './stop-bound-run.js';   // the one runner, bound to the owner's stop
 
 const logger = createLogger('system-control');
@@ -112,23 +110,6 @@ export async function keyboardType(
 }
 
 // Vision-model resolution lives in services/vision-model.ts, one helper for every image route.
-
-// The one sentence macOS gives when Screen Recording is not granted; exported so callers
-// can recognise it without duplicating the text.
-export const SCREEN_PERMISSION_WORDS =
-  'Screenshot capture failed, file was not created. Ensure screen recording permission is granted in System Settings → Privacy & Security → Screen Recording.';
-
-/** Takes a screen picture (a region, or one window) into a new temp file; null when no file appeared. */
-export async function takeScreenPicture(
-  opts: { region?: { x: number; y: number; width: number; height: number }; windowId?: number; agentId?: string },
-): Promise<string | null> {
-  const tmpDir = path.join(os.tmpdir(), 'dojo-screenshots');
-  fs.mkdirSync(tmpDir, { recursive: true });
-  const out = path.join(tmpDir, `screen_${randomUUID()}.png`);
-  // The output path is ONE argv element: directories with spaces work by construction.
-  await run('screencapture', screencaptureArgv(out, opts.region ?? null, opts.windowId), { agentId: opts.agentId, timeout: 10000 });
-  return fs.existsSync(out) ? out : null;
-}
 
 export async function screenRead(
   agentId: string,

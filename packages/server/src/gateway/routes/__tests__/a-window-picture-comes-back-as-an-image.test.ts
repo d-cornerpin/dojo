@@ -20,7 +20,7 @@ vi.mock('../../../agent/stop-bound-run.js', () => ({
 }));
 
 const { uploadRouter } = await import('../upload.js');
-const { SCREEN_PERMISSION_WORDS } = await import('../../../agent/system-control.js');
+const { SCREEN_PERMISSION_WORDS } = await import('../../../agent/screen-picture.js');
 
 const post = (body: unknown): Promise<Response> =>
   uploadRouter.request('/window-picture', {
