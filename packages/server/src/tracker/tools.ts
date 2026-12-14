@@ -446,7 +446,7 @@ export async function trackerCreateTask(agentId: string, args: Record<string, un
     if (scheduledStart) {
       const repeatInterval = args.repeat_interval as number | undefined;
       const repeatUnit = args.repeat_unit as string | undefined;
-      // A dormant watch runs once per arming unless the caller said otherwise.
+      // A dormant watch runs once per arming unless the caller said otherwise; a calendar watch reads at once.
       const dormant = !!watch && DORMANT.has(watch.kind);
       const repeatEndType = (args.repeat_end_type as string | undefined) ?? (dormant ? 'after_count' : 'never');
       const repeatEndValue = (args.repeat_end_value as string | undefined) ?? (dormant && !args.repeat_end_type ? '1' : undefined);
@@ -465,7 +465,7 @@ export async function trackerCreateTask(agentId: string, args: Record<string, un
       })) ?? scheduledStart;
 
       noteUnsettled(setNextRun(taskId, {
-        at: dormant ? null : tsToMs(nextRun),
+        at: dormant ? null : watch?.kind === 'calendar' ? Date.now() : tsToMs(nextRun),
         reason: 'a schedule was created; this is its first fire time',
         alongside: {
           scheduled_start: tsToMs(scheduledStart), repeat_interval: repeatInterval ?? null,

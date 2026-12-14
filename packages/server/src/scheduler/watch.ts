@@ -10,6 +10,7 @@ import { noteUnsettled } from '../work/store.js';
 import { exitStatusOf } from '../work/command-status.js';
 import { tsToMs, scheduleRowColumns, taskScope } from '../work/tracker-view.js';
 import { fencedWords } from '../tracker/owner-words.js';
+import { nameOf } from '../healer/owner-notices.js';
 import { calculateNextRun, scheduledTaskFromRow } from './engine.js';
 import { maskClock } from '../agent/v2/repeat-rule.js';
 
@@ -39,7 +40,9 @@ export function parseWatch(raw: unknown): { ok: true; watch: Watch } | { ok: fal
         : { ok: false, error: 'A words watch needs words: a list of words or phrases.' };
     }
     case 'calendar':
-      return { ok: true, watch: { kind: 'calendar', title: o.title as string, minutesBefore: o.minutesBefore as number } };
+      return text(o.title) && Number.isInteger(o.minutesBefore) && (o.minutesBefore as number) >= 1 && (o.minutesBefore as number) <= 1440
+        ? { ok: true, watch: { kind: 'calendar', title: o.title as string, minutesBefore: o.minutesBefore as number } }
+        : { ok: false, error: 'A calendar watch needs title (words in the meeting\'s name) and minutesBefore (1 to 1440).' };
     default:
       return { ok: false, error: 'watch.kind must be one of page, command, words, calendar.' };
   }
@@ -105,7 +108,30 @@ export async function checkWatch(row: Record<string, unknown>): Promise<{ fire: 
   // A page is outside text and is fenced; a command's output is the agent's own.
   if (w.kind === 'page') return compareRead(row, seen, await readPage(holder, w.url), outsideSpan);
   if (w.kind === 'command') return compareRead(row, seen, await readCommand(holder, w.script), (d) => d);
-  throw new Error(`no reader for a ${kind} watch yet`);
+  return readCalendar(holder, w as Extract<Watch, { kind: 'calendar' }>, seen);
+}
+
+/** How often a calendar watch re-reads, so a meeting added later is seen. */
+const CALENDAR_LOOK_MS = 15 * 60_000;
+
+/** Fire for the next matching meeting due by the next tick; else re-read at its fire time or the next look. */
+async function readCalendar(holder: string, w: Extract<Watch, { kind: 'calendar' }>, seen: Seen): Promise<{ fire: string; seen: Seen } | { rearmAt: number; seen: Seen }> {
+  const { calendarItems, normalizeTitle } = await import('../tools/unified-read.js');
+  const now = Date.now();
+  const r = await calendarItems(holder, nameOf(holder), { days: 2 });
+  if (r.failures.length >= r.sources.length) {
+    const error = r.failures[0] ? `${r.failures[0].label}: ${r.failures[0].error}` : 'no calendar is connected';
+    return { rearmAt: now + CALENDAR_LOOK_MS, seen: { ...seen, error, at: now } };
+  }
+  const next = r.items
+    .filter((i) => !i.allDay && i.title.toLowerCase().includes(w.title.toLowerCase()) && Date.parse(i.startISO) > now)
+    .map((item) => ({ item, key: `${item.startISO}|${normalizeTitle(item.title)}`, ft: Date.parse(item.startISO) - w.minutesBefore * 60_000 }))
+    .filter((c) => !seen.fired?.includes(c.key))
+    .sort((a, b) => a.ft - b.ft)[0];
+  if (next && next.ft <= now + 30_000) {
+    return { fire: `The meeting "${next.item.title}" starts ${next.item.when}.`, seen: { fired: [...(seen.fired ?? []), next.key].slice(-50), at: now } };
+  }
+  return { rearmAt: Math.min(next?.ft ?? Infinity, now + CALENDAR_LOOK_MS), seen: { ...seen, error: undefined, at: now } };
 }
 
 export const scheduleRow = (taskId: string): Record<string, unknown> | undefined =>

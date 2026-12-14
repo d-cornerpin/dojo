@@ -390,17 +390,29 @@ export async function unifiedCalendarAgenda(
   agentName: string,
 ): Promise<string> {
   const days = (args.days as number) ?? 1;
-  const requestedTz = args.timezone as string | undefined;
-  const tz = requestedTz ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const startDate = args.start_date as string | undefined;
-
-  const { computeCalendarWindow } = await import('../services/calendar-window.js');
-  const window = computeCalendarWindow({ days, timezone: requestedTz, start_date: startDate });
-
-  const accounts = await enumerateAccounts('calendar', agentId);
-  if (accounts.length === 0) {
+  const { items, failures, sources, emptySurfaces } = await calendarItems(agentId, agentName, {
+    days, tz: args.timezone as string | undefined, startDate: args.start_date as string | undefined,
+  });
+  if (sources.length === 0) {
     return 'No calendar is connected. Connect a Google or Microsoft account in Settings to see your agenda.';
   }
+  return renderCalendarAgenda(items, computeAmbiguousLabels(sources), failures, { days, accountCount: sources.length, emptySurfaces });
+}
+
+/** Every connected calendar's items in the window, merged in time order: the one calendar reader for engine use. */
+export async function calendarItems(
+  agentId: string,
+  agentName: string,
+  opts: { days: number; tz?: string; startDate?: string },
+): Promise<{ items: MergedCalendarItem[]; failures: AccountFailure[]; sources: UnifiedSource[]; emptySurfaces: UnifiedSource[] }> {
+  const { days } = opts;
+  const tz = opts.tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+  const { computeCalendarWindow } = await import('../services/calendar-window.js');
+  const window = computeCalendarWindow({ days, timezone: opts.tz, start_date: opts.startDate });
+
+  const accounts = await enumerateAccounts('calendar', agentId);
+  if (accounts.length === 0) return { items: [], failures: [], sources: [], emptySurfaces: [] };
 
   const { fetchAgendaItemsForAccount } = await import('../google/tools-read.js');
   const { fetchAgendaItemsForAccountMs } = await import('../microsoft/tools-read.js');
@@ -453,9 +465,8 @@ export async function unifiedCalendarAgenda(
     }
   }
 
-  const merged = dedupCalendarItems(mergeCalendarChronologically(collected));
-  const ambiguous = computeAmbiguousLabels(accounts.map(a => a.source));
-  return renderCalendarAgenda(merged, ambiguous, failures, { days, accountCount: accounts.length, emptySurfaces });
+  const items = dedupCalendarItems(mergeCalendarChronologically(collected));
+  return { items, failures, sources: accounts.map((a) => a.source), emptySurfaces };
 }
 
 /**
