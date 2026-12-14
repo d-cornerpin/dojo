@@ -110,3 +110,38 @@ export function ownerWroteSince(atMs: number): boolean {
   }
   return false;
 }
+
+// At most 10,000 rows a call: a box flooded by notices or texts never hides the owner, and the read stays bounded.
+const OWNER_ROWS_PAGE = 500;
+const OWNER_PAGES_MAX = 20;
+
+/** The ONE reader of "the owner's messages to this agent after a time": strictly after `afterMs`, oldest first
+ *  unless `newestFirst`, at most `limit`. No column tells whose row it is, so `ownerWords` judges every row. */
+export function ownerWroteAfter(agentId: string, afterMs: number, opts: { limit: number; newestFirst?: boolean }): Array<{ id: string; atMs: number; channel: string; words: string }> {
+  const dir = opts.newestFirst ? 'DESC' : 'ASC';
+  const step = opts.newestFirst ? '<' : '>';
+  const pageSql = (keyset: boolean): string =>
+    `SELECT rowid AS rid, id, created_at AS atMs, ${ROW_COLS} FROM messages
+       WHERE agent_id = ? AND created_at > ? AND ${PERSON_INBOUND}${keyset ? ` AND (created_at, rowid) ${step} (?, ?)` : ''}
+       ORDER BY created_at ${dir}, rowid ${dir} LIMIT ${OWNER_ROWS_PAGE}`;
+  const db = getDb();
+  const first = db.prepare(pageSql(false));
+  const next = db.prepare(pageSql(true));
+  const kept: Array<{ id: string; atMs: number; channel: string; words: string }> = [];
+  let past: { atMs: number; rid: number } | null = null;
+  try {
+    for (let page = 0; page < OWNER_PAGES_MAX && kept.length < opts.limit; page++) {
+      const rows = (past ? next.all(agentId, afterMs, past.atMs, past.rid) : first.all(agentId, afterMs)) as
+        Array<Row & { rid: number; id: string; atMs: number }>;
+      for (const row of rows) {
+        const words = ownerWords(row, 0);
+        if (words !== null) kept.push({ id: row.id, atMs: row.atMs, channel: row.channel, words });
+        if (kept.length >= opts.limit) return kept;
+      }
+      const last = rows[rows.length - 1];
+      if (!last || rows.length < OWNER_ROWS_PAGE) break;
+      past = { atMs: last.atMs, rid: last.rid };
+    }
+  } catch { return kept; }   // a failed read still answers with what it found
+  return kept;
+}

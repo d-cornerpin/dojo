@@ -28,6 +28,8 @@ import { clearPlatformConfigCache } from '../../config/platform.js';
 import { insertGoogleAccount } from '../../google/accounts.js';
 import { insertMicrosoftAccount } from '../../microsoft/accounts.js';
 import { insertMessage } from '../../memory/message-store.js';
+import { ownerWroteAfter } from '../../tracker/owner-words.js';
+import { inboundIMessageText } from '../../tools/inbound-fences.js';
 
 const resetLive = (): void => {
   live.bridge = false;
@@ -225,5 +227,62 @@ describe('replyGoesElsewhere for the main agent', () => {
 
   it('false outside a turn', () => {
     expect(replyGoesElsewhere('primary')).toBe(false);
+  });
+});
+
+describe('ownerWroteAfter', () => {
+  const MIN = 60_000;
+  const T = Date.UTC(2026, 0, 1, 12);
+
+  // A stored row with its write time set by hand (epoch milliseconds).
+  const at = (id: string, atMs: number): string => {
+    mockDb.current!.prepare('UPDATE messages SET created_at = ? WHERE id = ?').run(atMs, id);
+    return id;
+  };
+  const ownerRow = (words: string, atMs: number): string => at(insertMessage({
+    agentId: 'primary', role: 'user', content: words, channel: 'imessage', senderId: '+15550009999', authorized: true,
+    inboundMeta: JSON.stringify({ channel: 'imessage', authorized: true, sender: '+15550009999', relation: 'owner' }),
+  }).id, atMs);
+  const contactRow = (atMs: number): string => at(insertMessage({
+    agentId: 'primary', role: 'user', content: inboundIMessageText(false, '+15550001111', 'is he free'),
+    channel: 'imessage', senderId: '+15550001111', authorized: true,
+    inboundMeta: JSON.stringify({ channel: 'imessage', authorized: true, sender: '+15550001111', relation: 'known_contact' }),
+  }).id, atMs);
+  const mailNotice = (): void => {
+    insertMessage({
+      agentId: 'primary', role: 'user', content: 'a deal closed', channel: 'email', senderId: 'deals@example.com',
+      inboundMeta: JSON.stringify({ channel: 'email', sender: 'deals@example.com' }),
+    });
+  };
+
+  it('gives his own rows to this agent after the time, oldest first, and never a contact\'s', () => {
+    const ten = ownerRow('call me back', T + 10 * MIN);
+    ownerRow('and bring the file', T + 30 * MIN);
+    contactRow(T + 5 * MIN);
+    expect(ownerWroteAfter('primary', T, { limit: 1 }))
+      .toEqual([{ id: ten, atMs: T + 10 * MIN, channel: 'imessage', words: 'call me back' }]);
+  });
+
+  it('does not return a row written exactly at the time', () => {
+    ownerRow('at the line', T);
+    const later = ownerRow('after it', T + MIN);
+    expect(ownerWroteAfter('primary', T, { limit: 5 }).map((r) => r.id)).toEqual([later]);
+  });
+
+  it('newestFirst gives the newest of his rows first', () => {
+    const ten = ownerRow('first', T + 10 * MIN);
+    const thirty = ownerRow('later', T + 30 * MIN);
+    contactRow(T + 20 * MIN);
+    expect(ownerWroteAfter('primary', T, { limit: 3, newestFirst: true })).toEqual([
+      { id: thirty, atMs: T + 30 * MIN, channel: 'imessage', words: 'later' },
+      { id: ten, atMs: T + 10 * MIN, channel: 'imessage', words: 'first' },
+    ]);
+  });
+
+  it('a flood of mail notices newer than his row does not hide him', () => {
+    const his = ownerRow('call me', T);
+    for (let i = 0; i < 600; i++) mailNotice();
+    mockDb.current!.prepare('UPDATE messages SET created_at = ? WHERE channel = ?').run(T + MIN, 'email');
+    expect(ownerWroteAfter('primary', T - MIN, { limit: 1, newestFirst: true }).map((r) => r.id)).toEqual([his]);
   });
 });
