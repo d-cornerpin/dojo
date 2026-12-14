@@ -60,7 +60,7 @@ export interface GateOutcome {
   /** Ladder-row-specific `errorCode`; the outcome classifier reads it, so the
    *  mix of codes and bare refusals must not be flattened or rows re-classify. */
   readonly errorCode: 'PERMISSION_DENIED' | null;
-  /** The action name the ladder's `auditLog` used where it differs (one row audits `spawn`). */
+  /** The action name the ladder's `auditLog` used where it differs (one row audits `spawn`); empty: not audited. */
   readonly auditAs: string;
 }
 
@@ -166,7 +166,7 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
           verdict: deny('invalid-url', resolved.reason, `Invalid URL: ${String(raw)}`),
           resource: null,
           errorCode: null,
-          auditAs: name,
+          auditAs: '',
         };
       }
       return {

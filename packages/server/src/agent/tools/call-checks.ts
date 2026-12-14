@@ -89,7 +89,7 @@ export async function firstRefusal(agentId: string, name: string, args: Record<s
     const { verdict } = outcome;
     if (verdict.allowed) continue;
     return refused(verdict.blockedMessage ?? permissionDeniedMessage(verdict.reason, agentId), outcome.errorCode,
-      { as: outcome.auditAs || name, resource: outcome.resource, reason: verdict.reason });
+      outcome.auditAs ? { as: outcome.auditAs, resource: outcome.resource, reason: verdict.reason } : null);
   }
   return { refusal: null, unknownArgsWarning };
 }
