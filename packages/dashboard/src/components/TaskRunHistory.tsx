@@ -83,6 +83,7 @@ export const TaskRunHistory = ({ taskId }: TaskRunHistoryProps) => {
         <span className="w-28">Scheduled</span>
         <span className="w-28">Started</span>
         <span className="w-16">Duration</span>
+        <span className="w-16">Cost</span>
         <span className="w-40">Status</span>
         <span className="flex-1">Agent</span>
       </div>
@@ -97,6 +98,10 @@ export const TaskRunHistory = ({ taskId }: TaskRunHistoryProps) => {
             <span className="w-28 text-xs text-ui/55">{formatTime(run.scheduledFor)}</span>
             <span className="w-28 text-xs text-ui/55">{formatTime(run.startedAt)}</span>
             <span className="w-16 text-xs text-ui/55 font-mono">{formatDuration(run.startedAt, run.completedAt)}</span>
+            <span className="w-16 text-xs text-ui/55 font-mono">
+              {run.costUsd == null ? '--' : '$' + run.costUsd.toFixed(2)}
+              {run.unpriced && <span className="text-cp-amber"> (set a rate)</span>}
+            </span>
             <span className="w-40">
               <span className={`glass-badge text-[10px] ${statusColors[run.status] ?? 'glass-badge-gray'} whitespace-nowrap ${run.statusLabel ? '' : 'capitalize'}`}>
                 {run.statusLabel ?? run.status}

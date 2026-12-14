@@ -1791,6 +1791,8 @@ export interface TaskRun {
   agentName: string | null;
   resultSummary: string | null;
   error: string | null;
+  costUsd: number | null;
+  unpriced: boolean;
 }
 
 export const getTaskRuns = async (taskId: string): Promise<ApiResponse<TaskRun[]>> => {

@@ -6,6 +6,7 @@ import { getDb } from '../db/connection.js';
 import { OCCURRENCE_KIND, OCCURRENCE_EVENT } from './event-kinds.js';
 import { sqlTime } from './tracker-view.js';
 import { RUN_STATUS_INCOMPLETE, countOf } from './measure-close-gate.js';
+import { priceUnknownSql } from '../costs/tracker.js';
 
 export type RunStatus = 'running' | 'complete' | 'failed' | 'skipped' | 'incomplete';
 
@@ -26,6 +27,10 @@ export interface OccurrenceRun {
   resultSummary: string | null;
   error: string | null;
   createdAt: string | null;
+  /** What the run's own turns' model calls cost; null when none was recorded. */
+  costUsd: number | null;
+  /** A call of the run was on a model with no rate, so its cost reads low. */
+  unpriced: boolean;
 }
 
 const iso = (ms: number | null | undefined): string | null =>
@@ -38,6 +43,7 @@ interface OccurrenceRunRow {
   next_run_at: number | null; opened_at: number; closed_at: number | null;
   agent_id: string | null; notes: string | null; agent_name: string | null;
   run_status: string | null; items_left: number | null; unit: string | null;
+  cost_usd: number | null; unpriced: number;
 }
 
 /** `abandoned` means two things; the settle event says which. With no settle event it reads as
@@ -50,7 +56,12 @@ function runStatusOf(state: string, runStatusEvent: string | null): RunStatus {
   return runStatusEvent === 'complete' ? 'complete' : 'skipped';
 }
 
-const RUN_SELECT = `
+// The run's own turns' cost rows; the run is `t.root_kind = 'occurrence'` and `t.root_id = w.id`.
+const RUN_COSTS = `cost_records c JOIN turns t ON t.agent_id = c.agent_id AND t.turn_number = c.turn_number`;
+
+// A function, not a constant: the tracker's fragment is read when runs are listed, not when the module loads.
+function runSelect() {
+  return `
   SELECT w.id, w.parent_id, w.sequence, w.state, w.next_run_at, w.opened_at, w.closed_at,
          w.agent_id, w.notes, a.name AS agent_name,
          (SELECT json_extract(e.payload, '$.run_status') FROM work_events e
@@ -61,10 +72,13 @@ const RUN_SELECT = `
            ORDER BY e.id DESC LIMIT 1) AS items_left,
          (SELECT json_extract(e.payload, '$.unit') FROM work_events e
            WHERE e.work_id = w.id AND e.kind = '${OCCURRENCE_EVENT.settled}'
-           ORDER BY e.id DESC LIMIT 1) AS unit
+           ORDER BY e.id DESC LIMIT 1) AS unit,
+         (SELECT SUM(c.cost_usd) FROM ${RUN_COSTS} WHERE t.root_kind = 'occurrence' AND t.root_id = w.id) AS cost_usd,
+         EXISTS (SELECT 1 FROM ${RUN_COSTS} JOIN models m ON m.id = c.model_id AND ${priceUnknownSql('m')} WHERE t.root_kind = 'occurrence' AND t.root_id = w.id) AS unpriced
     FROM work w
     LEFT JOIN agents a ON a.id = w.agent_id
    WHERE w.kind = '${OCCURRENCE_KIND}'`;
+}
 
 function mapRun(r: OccurrenceRunRow): OccurrenceRun {
   const status = runStatusOf(r.state, r.run_status);
@@ -85,13 +99,15 @@ function mapRun(r: OccurrenceRunRow): OccurrenceRun {
     // A skipped run's reason doubles as its error; the dashboard shows both when the row expands.
     error: status === 'skipped' ? r.notes : null,
     createdAt: iso(r.opened_at),
+    costUsd: r.cost_usd,
+    unpriced: r.unpriced === 1,
   };
 }
 
 /** The run history for one schedule, newest run first. */
 export function listOccurrenceRuns(workId: string): OccurrenceRun[] {
   const rows = getDb().prepare(
-    `${RUN_SELECT} AND w.parent_id = ? ORDER BY w.sequence DESC`,
+    `${runSelect()} AND w.parent_id = ? ORDER BY w.sequence DESC`,
   ).all(workId) as OccurrenceRunRow[];
   return rows.map(mapRun);
 }

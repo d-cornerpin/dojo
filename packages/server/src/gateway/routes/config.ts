@@ -29,6 +29,7 @@ import { setAgentModel, modelKeyAgentId } from '../../agent/model-switch.js';
 import { LIST_PRICE_SET } from '../../services/price-per-million.js';
 import { writeListPrices, type ProviderModelEntry } from '../../services/pricing-sync.js';
 import { refuseBadClockTime, CLOCK_TIME_SETTING_KEYS } from '../../config/clock-time.js';
+import { modelPriceUnknown } from '../../costs/tracker.js';
 import { refuseStaleWholeDocument } from './whole-document-guard.js';
 import { readUserProfile, readUserProfileForEditor, writeUserProfile, composeUserProfile, userProfileIsEngineSeeded } from '../../prompt/user-profile.js';
 import { ownerMailboxes } from '../../services/owner-mailboxes.js';
@@ -2390,14 +2391,7 @@ export function rowToModel(row: Record<string, unknown>): Model {
       ? (typeof costPerMegapixelRaw === 'number' ? costPerMegapixelRaw : costPerUnit)
       : null;
 
-  // priceUnknown (derived, no column): the rate that applies to this model is NULL in the DB rather
-  // than an explicit 0 (for token rows a missing input or output $/M; otherwise a missing cost_per_unit).
-  // The biller bills an unknown rate as $0, so this flag surfaces the "price unknown, set a rate" state
-  // and keeps a paid model with a failed price lookup from being silently hidden at $0.
-  const priceUnknown = pricingUnit === 'token'
-    ? (row.input_cost_per_m === null || row.input_cost_per_m === undefined ||
-       row.output_cost_per_m === null || row.output_cost_per_m === undefined)
-    : costPerUnit === null;
+  const priceUnknown = modelPriceUnknown(row);
 
   // generation_params: per-model canonical-to-wire param spec for generation tools; null when not seeded.
   let generationParams: Model['generationParams'] = null;

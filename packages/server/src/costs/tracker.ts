@@ -86,6 +86,17 @@ interface ModelPricing {
   providerType: string;      // parent provider type; one in LOCAL_PROVIDER_TYPES is unpaid
 }
 
+// Function declarations, so a module that loads in a cycle with this one can still call them at load time.
+function nonTokenUnits(): string[] { return ['megapixel', 'second', 'character', 'minute', 'item']; }
+// A model whose applicable rate is NULL, not an explicit 0, has an unknown price; it bills as $0 and is flagged.
+export function modelPriceUnknown(m: Partial<Record<'pricing_unit' | 'input_cost_per_m' | 'output_cost_per_m' | 'cost_per_unit' | 'cost_per_megapixel', unknown>>): boolean {
+  if (!nonTokenUnits().includes(m.pricing_unit as string)) return m.input_cost_per_m == null || m.output_cost_per_m == null;
+  return !(typeof m.cost_per_unit === 'number' || (m.pricing_unit === 'megapixel' && typeof m.cost_per_megapixel === 'number'));
+}
+export function priceUnknownSql(m: string): string {
+  return `(CASE WHEN ${m}.pricing_unit IN (${nonTokenUnits().map((u) => `'${u}'`).join(',')}) THEN NOT (typeof(${m}.cost_per_unit) IN ('integer','real') OR (${m}.pricing_unit = 'megapixel' AND typeof(${m}.cost_per_megapixel) IN ('integer','real'))) ELSE (${m}.input_cost_per_m IS NULL OR ${m}.output_cost_per_m IS NULL) END)`;
+}
+
 function getModelPricing(modelId: string): ModelPricing {
   const db = getDb();
   // LEFT JOIN so an orphaned model (provider deleted) still bills rather than
@@ -124,13 +135,6 @@ function getModelPricing(modelId: string): ModelPricing {
         ? row.cost_per_megapixel
         : null;
 
-  // NULL means "price unknown" and bills as $0 in both directions; explicit prices pass through.
-  // priceUnknown flags a paid row with a missing rate (per-model UI flag and once-per-model warn) so it is
-  // never silently hidden at $0.
-  const inputNull = row?.input_cost_per_m === null || row?.input_cost_per_m === undefined;
-  const outputNull = row?.output_cost_per_m === null || row?.output_cost_per_m === undefined;
-  const priceUnknown = unit === 'token' ? (inputNull || outputNull) : costPerUnit === null;
-
   return {
     unit,
     inputCostPerM: row?.input_cost_per_m ?? 0,
@@ -139,7 +143,7 @@ function getModelPricing(modelId: string): ModelPricing {
     cacheReadCostPerM: row?.cache_read_cost_per_m ?? null,
     cacheWriteCostPerM: row?.cache_write_cost_per_m ?? null,
     cacheWrite1hCostPerM: row?.cache_write_1h_cost_per_m ?? null,
-    priceUnknown,
+    priceUnknown: modelPriceUnknown(row ?? {}),
     providerType: row?.provider_type ?? '',
   };
 }
@@ -207,8 +211,8 @@ export function recordCost(params: RecordCostParams): void {
                                 cost_usd, latency_ms, request_type,
                                 cache_read_tokens, cache_creation_tokens, request_id,
                                 estimated_input_tokens, estimator_chars_per_token,
-                                call_purpose, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+                                call_purpose, turn_number, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
     `).run(
       uuidv4(),
       agentId,
@@ -226,6 +230,7 @@ export function recordCost(params: RecordCostParams): void {
       estimatedInputTokens ?? null,
       divisorUsed,
       callPurpose ?? null,
+      turnContext(agentId)?.turnNumber ?? null,
     );
 
     // A free call changes no total: the spend cache and the budget alerts are left alone.

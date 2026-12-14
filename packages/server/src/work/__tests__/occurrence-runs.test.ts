@@ -96,6 +96,10 @@ beforeEach(() => {
   // G7 resolves `result_delivery_id` against a real row, so a run that DELIVERED needs one.
   db.exec(`CREATE TABLE IF NOT EXISTS deliveries (id TEXT PRIMARY KEY)`);
   db.prepare('INSERT INTO deliveries (id) VALUES (?)').run('del-1');
+  // The history reads each run's cost from its turns' cost rows.
+  db.exec(`CREATE TABLE turns (agent_id TEXT, turn_number INTEGER, root_kind TEXT, root_id TEXT);
+    CREATE TABLE cost_records (agent_id TEXT, turn_number INTEGER, model_id TEXT, cost_usd REAL);
+    CREATE TABLE models (id TEXT PRIMARY KEY, pricing_unit TEXT, input_cost_per_m REAL, output_cost_per_m REAL, cost_per_unit REAL, cost_per_megapixel REAL)`);
 });
 
 // ════════════════════════════════════════════════════════════════════════════════
