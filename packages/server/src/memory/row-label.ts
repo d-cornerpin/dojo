@@ -43,6 +43,11 @@ function mailFactsOf(inboundMeta: string | null | undefined): { subject: string 
   } catch { return { subject: null, accountKind: null }; }
 }
 
+/** Did this mail land in the AGENT'S OWN mailbox rather than the owner's? The ONE place that answers it, so no two labels disagree. */
+function toOwnMailbox(m: LabelledMessage): boolean {
+  return m.origin?.channel === 'email' && mailFactsOf(m.inboundMeta).accountKind === 'agent';
+}
+
 /** A thread's FIRST other-agent sender. `+m.agent_id` keeps the planner on ix_msg_a2a_thread_seq (a key
  *  lookup) instead of an agent-wide scan. */
 export const THREAD_PEER_SQL = `SELECT a.name FROM messages m JOIN agents a ON a.id = m.source_agent_id
@@ -197,7 +202,8 @@ export function rowSubject(m: LabelledMessage, facts: LabelFacts): string {
     if (o?.kind === 'engine') return `engine event${o.intent ? `: ${labelText(o.intent, 32)}` : ''}`;
     const subj = mailFactsOf(m.inboundMeta).subject;
     if (o?.kind === 'user' && o.authorized === false) {
-      return `${labelText(o.channel ?? 'channel', 24)} notice from ${labelText(o.senderName ?? 'an unknown sender', 64)} (not addressed to you)`
+      const from = labelText(o.senderName ?? 'an unknown sender', 64);
+      return (toOwnMailbox(m) ? `mail to your own mailbox from ${from}` : `${labelText(o.channel ?? 'channel', 24)} notice from ${from} (not addressed to you)`)
         + (subj ? `, subject "${subj}"` : '');
     }
     const conv = m.conversationId ? facts.conversation(m.conversationId) : null;
@@ -292,7 +298,7 @@ export function eventAddressee(m: Message): string {
   const o = m.origin;
   if (o?.kind === 'user') {
     const sender = labelText(o.senderName ?? 'an unknown sender', 64);
-    if (o.channel === 'email' && mailFactsOf(m.inboundMeta).accountKind === 'agent') return `mail TO YOUR OWN MAILBOX, from ${sender}`;
+    if (toOwnMailbox(m)) return `mail TO YOUR OWN MAILBOX, from ${sender}`;
     return `${labelText(o.channel ?? 'channel', 24)} notice TO THE OWNER, from ${sender}`;
   }
   let from = 'the platform';

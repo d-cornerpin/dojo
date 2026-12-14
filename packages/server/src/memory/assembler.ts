@@ -1191,6 +1191,8 @@ const EVENTS_HEAD =
   '═══ EVENTS & NOTICES (things that happened; each says who it is addressed to. A notice '
   + 'TO THE OWNER is about his mail or channels: you are AWARE of it but NOT in conversation '
   + 'with its sender, who is NOT the person you are replying to below; never reply to it. '
+  + 'A mail TO YOUR OWN MAILBOX was sent to your own address; its sender is not the person you '
+  + 'are replying to below. '
   + 'An item TO YOU comes from the platform or another agent. NEW = arrived since your last '
   + 'finished turn; HANDLED = already in front of you on a finished turn) ═══';
 

@@ -105,6 +105,8 @@ import { runMigrations } from '../../db/migrations.js';
 import { submitUserMessage } from '../../gateway/routes/chat.js';
 import { insertInboundMessageIfAbsent } from '../../work/ask-title.js';
 import { recordInboundMeta } from '../../agent/v2/inbound-channel.js';
+import { getRecentMessages } from '../store.js';
+import { LabelFacts, rowSubject } from '../row-label.js';
 
 const AGENT = 'primary';
 let image: Buffer | null = null;
@@ -202,5 +204,16 @@ describe('a stranger\'s mail to the agent\'s own mailbox is labelled as such', (
     const bullet = firstLine.slice(0, firstLine.indexOf('\n'));
     expect(bullet).toContain('[mail TO YOUR OWN MAILBOX, from billing@vendor.example]');
     expect(bullet).not.toContain('TO THE OWNER');
+    // The head explains that third label, so the agent need not guess what such a mail is.
+    expect(events).toContain('A mail TO YOUR OWN MAILBOX was sent to your own address');
+  });
+
+  it('the same mail reads as a mail to the agent\'s own mailbox on the conversation view too', () => {
+    noticeNow('invoice-2', 'QUARTZ invoice');
+    const row = getRecentMessages(AGENT, 10).find((m) => m.id === 'invoice-2');
+    expect(row, 'the notice is in the agent\'s view').toBeTruthy();
+    const subject = rowSubject(row!, new LabelFacts(AGENT));
+    expect(subject).toContain('mail to your own mailbox from billing@vendor.example');
+    expect(subject).not.toContain('not addressed to you');
   });
 });
