@@ -37,7 +37,7 @@ import {
   type SafeSender, parseSafeSenders, findSafeSenderByAddress, ownerIMessageRecord, recipientKind,
   isOwnerIMessageRecipient,
 } from './safe-senders.js';
-import { type UploadedFile, ensureUploadDir, storedUpload, getFileCategory, missingMimeType, IMAGE_TYPES, PDF_TYPES } from '../gateway/upload-store.js';
+import { type UploadedFile, agentUploadDir, copyUpload, getFileCategory, missingMimeType, IMAGE_TYPES, PDF_TYPES } from '../gateway/upload-store.js';
 import { loopHold } from './channel-safe-senders.js';
 
 // Attachments: each file joined to a chat.db message is copied into `~/.dojo/uploads/<agentId>/` (HEIC to JPEG)
@@ -88,10 +88,6 @@ function expandHomedir(p: string): string {
   if (p.startsWith('~/')) return path.join(homeDir(), p.slice(2));
   if (p === '~') return homeDir();
   return p;
-}
-
-function safeFilenamePart(name: string): string {
-  return name.replace(/[^a-zA-Z0-9._-]/g, '_');
 }
 
 function stripAttachmentPlaceholder(text: string | null): string {
@@ -146,8 +142,7 @@ export function fetchImessageAttachments(
 
   if (rows.length === 0) return result;
 
-  const dir = ensureUploadDir(agentId);
-  if (!dir) return { ...result, mentionedAttachments: rows.map((row) => ({ name: row.transfer_name || (row.filename ? path.basename(row.filename) : `attachment ${row.ROWID}`), mimeType: (row.mime_type ?? '').toLowerCase() || 'application/octet-stream', size: 0, reason: 'agent id points outside the uploads folder' })) };
+  if (!agentUploadDir(agentId)) return { ...result, mentionedAttachments: rows.map((row) => ({ name: row.transfer_name || (row.filename ? path.basename(row.filename) : `attachment ${row.ROWID}`), mimeType: (row.mime_type ?? '').toLowerCase() || 'application/octet-stream', size: 0, reason: 'agent id points outside the uploads folder' })) };
 
   for (const row of rows) {
     if (!row.filename) continue;
@@ -164,20 +159,16 @@ export function fetchImessageAttachments(
     const mimeType = (row.mime_type ?? '').toLowerCase();
     const displayName = row.transfer_name || path.basename(srcPath);
     const ext = path.extname(displayName).toLowerCase();
-    const fileId = uuidv4();
-    const timestamp = Date.now();
 
     let srcSize = 0;
     try { srcSize = fs.statSync(srcPath).size; } catch { /* leave 0 */ }
 
     try {
       if (isHeic(mimeType, displayName) || IMAGE_TYPES.has(mimeType) || PDF_TYPES.has(mimeType)) {
-        const destPath = path.join(dir, `imessage_${timestamp}_${row.ROWID}_${safeFilenamePart(displayName)}`);
-        fs.copyFileSync(srcPath, destPath);
-        const stored = storedUpload(destPath, displayName, mimeType);
-        if (stored.category === 'image' || stored.category === 'pdf') {
-          result.uploadedFiles.push({ fileId, ...stored });
-          logger.info(`iMessage ${stored.category} attached`, { fileId, displayName, size: stored.size });
+        const stored = copyUpload(agentId, srcPath, displayName, mimeType);
+        if (stored?.category === 'image' || stored?.category === 'pdf') {
+          result.uploadedFiles.push(stored);
+          logger.info(`iMessage ${stored.category} attached`, { fileId: stored.fileId, displayName, size: stored.size });
         } else {
           result.mentionedAttachments.push({ name: displayName, mimeType, size: srcSize, reason: 'not processed' });
         }
@@ -187,15 +178,10 @@ export function fetchImessageAttachments(
       // Audio and video bytes are copied so the agent can route them through transcribe_audio; the store names the kind.
       const category = getFileCategory(mimeType, displayName);
       if (category === 'audio' || category === 'video') {
-        const storedName = `imessage_${timestamp}_${row.ROWID}_${safeFilenamePart(displayName)}`;
-        const destPath = path.join(dir, storedName);
-        fs.copyFileSync(srcPath, destPath);
-        const size = fs.statSync(destPath).size;
-        const inferredMime = mimeType || missingMimeType(category, displayName);
-        result.uploadedFiles.push({
-          fileId, filename: displayName, mimeType: inferredMime, size, path: destPath, category,
-        });
-        logger.info(`iMessage ${category} attached`, { fileId, displayName, size, mimeType: inferredMime });
+        const stored = copyUpload(agentId, srcPath, displayName, mimeType || missingMimeType(category, displayName));
+        if (!stored) continue;
+        result.uploadedFiles.push(stored);
+        logger.info(`iMessage ${category} attached`, { fileId: stored.fileId, displayName, size: stored.size, mimeType: stored.mimeType });
         continue;
       }
 
