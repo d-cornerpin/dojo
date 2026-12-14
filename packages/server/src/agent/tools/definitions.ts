@@ -1010,7 +1010,7 @@ export const toolDefinitions: ToolDefinition[] = [
         },
         when: {
           type: 'string',
-          description: 'Reminder only. When it should fire, on the Mac\'s clock, with NO zone: "YYYY-MM-DDThh:mm" (24-hour), e.g. "2026-05-19T17:00" for 5 PM; a date alone is the start of that day. The engine converts it; never convert to UTC yourself. A time ending in Z or an offset is read as that exact moment. Omit if the user did not specify a time, the tool will tell you to ask them. Call get_current_time first for today\'s date and to resolve relative phrases like "in 5 minutes".',
+          description: 'Reminder only. When it should fire, on the Mac\'s clock, with NO zone: "YYYY-MM-DDThh:mm" (24-hour), e.g. "2026-05-19T17:00" for 5 PM; a date alone is the start of that day. The engine converts it; never convert to UTC yourself. A time ending in Z or an offset is read as that exact moment. Omit if the user did not specify a time, the tool will tell you to ask them. Call get_current_time first for today\'s date and to resolve relative phrases like "in 5 minutes". Or, instead of when, pass watch={kind:"words", words:[...]} for "next time X writes or comes up": name X the way their messages arrive (their name, address or a word in the subject).',
         },
         scheduled_start: workProp('scheduled_start', `Task only. ${WORK_FIELD_TEXT.scheduled_start.canonical}`),
         repeat_interval: workProp('repeat_interval', WORK_FIELD_TEXT.repeat_interval.canonical),

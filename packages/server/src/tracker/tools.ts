@@ -539,7 +539,7 @@ export async function reminderCreate(agentId: string, args: Record<string, unkno
   if (!what) return 'Error: `what` is required (the reminder text).';
 
   const when = (args.when as string | undefined)?.trim();
-  if (!when) {
+  if (!when && !args.watch) {
     return (
       'ASK_USER: This reminder needs a time. Ask the person you are talking to when they would like to be ' +
       'reminded ("in 5 minutes", "tomorrow at 8am", "every Monday at 9am"). ' +
@@ -565,6 +565,7 @@ export async function reminderCreate(agentId: string, args: Record<string, unkno
     repeat_end_value: args.repeat_end_value,
     repeat_days_of_week: args.repeat_days_of_week,
     anchor_time: args.anchor_time,
+    watch: args.watch,
   });
 }
 

@@ -6,12 +6,14 @@ import type { InboundMeta } from '@dojo/shared';
 import type { ChannelInboundContext } from './state.js';
 import { isSenderAuthorized, mayAnswer } from './channel-auth.js';
 import { stampInboundMeta } from '../../memory/message-store.js';
+import { armWordCues } from '../../scheduler/watch.js';
 
 /** Stamp structured routing metadata on an inbound row; producers call it right after inserting the message.
  *  Best-effort: on failure the engine falls back to prose parsing. */
 export function recordInboundMeta(messageId: string, meta: InboundMeta): void {
   try {
     stampInboundMeta(messageId, JSON.stringify(meta));
+    armWordCues(messageId, meta);
   } catch {
     // best-effort
   }

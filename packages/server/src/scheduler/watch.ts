@@ -1,14 +1,15 @@
 // A watch is a column on a schedule that starts its runs instead of only the clock.
-// Every reader of a watch is called from the scheduler tick's chain only.
+// Watches are read on the scheduler tick's chain, once when set up, and (words) on each inbound message.
 
 import { v4 as uuidv4 } from 'uuid';
-import { outsideSpan, stripOutsideMarks } from '@dojo/shared';
+import { outsideSpan, stripOutsideMarks, stripInboundChannelMarker, type InboundMeta } from '@dojo/shared';
 import { getDb } from '../db/connection.js';
 import { armDormant } from '../work/next-run.js';
 import { patchWork } from '../work/tracker-store.js';
 import { noteUnsettled } from '../work/store.js';
 import { exitStatusOf } from '../work/command-status.js';
-import { tsToMs, scheduleRowColumns } from '../work/tracker-view.js';
+import { tsToMs, scheduleRowColumns, taskScope } from '../work/tracker-view.js';
+import { fencedWords } from '../tracker/owner-words.js';
 import { calculateNextRun, scheduledTaskFromRow } from './engine.js';
 import { maskClock } from '../agent/v2/repeat-rule.js';
 
@@ -59,6 +60,30 @@ export function describeWatch(w: Watch): string {
 /** Arm a dormant routine with what set it off; the next scheduler tick fires it. */
 export function armNow(taskId: string, pending: string): boolean {
   return armDormant(taskId, Date.now(), JSON.stringify({ pending, at: Date.now() }));
+}
+
+/** A phrase matches when each of its words is in the text as a whole word, any case. */
+const hasPhrase = (text: string, phrase: string): boolean => phrase.split(/\s+/).filter(Boolean).every((w) =>
+  new RegExp(`(?<![\\p{L}\\p{N}_])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_])`, 'iu').test(text));
+
+/** Arm each waiting words cue of the message's agent whose words came up in that message; never throws. */
+export function armWordCues(messageId: string, meta: InboundMeta): void {
+  try {
+    const msg = getDb().prepare('SELECT agent_id, content FROM messages WHERE id = ?').get(messageId) as { agent_id: string; content: string } | undefined;
+    if (!msg) return;
+    const cues = getDb().prepare(`SELECT w.id, w.watch_json FROM work w WHERE ${taskScope('w')} AND w.agent_id = ? AND json_extract(w.watch_json, '$.kind') = 'words' AND w.schedule_status = 'waiting' AND w.next_run_at IS NULL LIMIT 50`)
+      .all(msg.agent_id) as Array<{ id: string; watch_json: string }>;
+    // The message's own words, never the platform's lines around them, plus who sent it.
+    const words = fencedWords(msg.content) ?? stripInboundChannelMarker(msg.content);
+    const haystack = `${words} ${meta.senderName ?? ''} ${meta.sender ?? ''}`;
+    const quote = outsideSpan(words.replace(/\s+/g, ' ').trim().slice(0, 200));
+    for (const cue of cues) {
+      const parsed = parseWatch(JSON.parse(cue.watch_json));
+      if (parsed.ok && parsed.watch.kind === 'words' && parsed.watch.words.some((p) => hasPhrase(haystack, p))) {
+        armNow(cue.id, `It came up in a message from ${meta.senderName ?? meta.sender ?? 'someone'}: ${quote}`);
+      }
+    }
+  } catch { /* a cue that cannot be matched never stops the inbound record */ }
 }
 
 function seenOf(raw: unknown): Seen {
