@@ -3,12 +3,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 vi.mock('../lib/api', async () => {
-  const actual = await vi.importActual<Record<string, unknown>>('../lib/api');
-  const stub: Record<string, unknown> = {};
-  for (const key of Object.keys(actual)) {
-    stub[key] = typeof actual[key] === 'function' ? vi.fn(async () => ({ ok: true, data: [] })) : actual[key];
-  }
-  return stub;
+  const { apiStub } = await import('./helpers/api-stub');
+  return apiStub(await vi.importActual<Record<string, unknown>>('../lib/api'));
 });
 vi.mock('../hooks/useWebSocket', () => ({ useWebSocket: () => ({ subscribe: () => () => {} }) }));
 
