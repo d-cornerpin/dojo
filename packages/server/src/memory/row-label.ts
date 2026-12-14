@@ -32,12 +32,15 @@ export function labelText(raw: unknown, cap: number): string {
   return s.length > cap ? `${s.slice(0, cap)}…` : s;
 }
 
-function emailSubjectOf(inboundMeta: string | null | undefined): string | null {
-  if (!inboundMeta) return null;
+/** The mail facts of a row's stored meta: the subject, and which mailbox caught it ('agent' = the agent's own); an absent or unparseable meta answers both with null. */
+function mailFactsOf(inboundMeta: string | null | undefined): { subject: string | null; accountKind: string | null } {
+  if (!inboundMeta) return { subject: null, accountKind: null };
   try {
-    const s = (JSON.parse(inboundMeta) as { emailSubject?: unknown }).emailSubject;
-    return typeof s === 'string' && s.trim() ? labelText(s, 120) : null;
-  } catch { return null; }
+    const meta = JSON.parse(inboundMeta) as { emailSubject?: unknown; accountKind?: unknown };
+    const s = meta.emailSubject;
+    return { subject: typeof s === 'string' && s.trim() ? labelText(s, 120) : null,
+      accountKind: typeof meta.accountKind === 'string' ? meta.accountKind : null };
+  } catch { return { subject: null, accountKind: null }; }
 }
 
 /** A thread's FIRST other-agent sender. `+m.agent_id` keeps the planner on ix_msg_a2a_thread_seq (a key
@@ -76,7 +79,7 @@ export class LabelFacts {
           const first = db.prepare(`SELECT inbound_meta FROM messages WHERE conversation_id = ? AND role = 'user'
                                       AND inbound_meta IS NOT NULL ORDER BY seq ASC LIMIT 1`).get(conversationId) as
             { inbound_meta: string } | undefined;
-          const subj = emailSubjectOf(first?.inbound_meta);
+          const subj = mailFactsOf(first?.inbound_meta).subject;
           if (subj) label += `, subject "${subj}"`;
         }
       }
@@ -148,7 +151,7 @@ export class LabelFacts {
                                    WHERE t.agent_id = ? AND t.turn_number = ?`).get(this.agentId, turnNumber) as
         { channel: string | null; sender_id: string | null; inbound_meta: string | null } | undefined;
       if (n) {
-        const subj = emailSubjectOf(n.inbound_meta);
+        const subj = mailFactsOf(n.inbound_meta).subject;
         label = `the ${labelText(n.channel ?? 'channel', 24)} notice from ${labelText(n.sender_id ?? 'an unknown sender', 64)}${subj ? `, subject "${subj}"` : ''}`;
       }
     } catch { /* best-effort */ }
@@ -192,7 +195,7 @@ export function rowSubject(m: LabelledMessage, facts: LabelFacts): string {
   if (m.role === 'user') {
     if (o?.kind === 'agent') return facts.thread(m.a2aThreadId ?? o.threadId);
     if (o?.kind === 'engine') return `engine event${o.intent ? `: ${labelText(o.intent, 32)}` : ''}`;
-    const subj = emailSubjectOf(m.inboundMeta);
+    const subj = mailFactsOf(m.inboundMeta).subject;
     if (o?.kind === 'user' && o.authorized === false) {
       return `${labelText(o.channel ?? 'channel', 24)} notice from ${labelText(o.senderName ?? 'an unknown sender', 64)} (not addressed to you)`
         + (subj ? `, subject "${subj}"` : '');
@@ -282,13 +285,15 @@ export function lastViewedTriggerSeq(agentId: string): number | null {
   } catch { return null; }
 }
 
-/** Who an EVENTS item is addressed to and from whom, off stored fields: a mail/channel notice is TO THE OWNER;
+/** Who an EVENTS item is addressed to and from whom, off stored fields: a mail/channel notice is TO THE OWNER, a mail caught in the agent's own mailbox is TO the agent;
  *  an engine-lane item is TO the agent, from the agent the row names (a PM review) or the platform. Bounded:
  *  channel 24, sender 64, intent 32 chars. */
 export function eventAddressee(m: Message): string {
   const o = m.origin;
   if (o?.kind === 'user') {
-    return `${labelText(o.channel ?? 'channel', 24)} notice TO THE OWNER, from ${labelText(o.senderName ?? 'an unknown sender', 64)}`;
+    const sender = labelText(o.senderName ?? 'an unknown sender', 64);
+    if (o.channel === 'email' && mailFactsOf(m.inboundMeta).accountKind === 'agent') return `mail TO YOUR OWN MAILBOX, from ${sender}`;
+    return `${labelText(o.channel ?? 'channel', 24)} notice TO THE OWNER, from ${sender}`;
   }
   let from = 'the platform';
   if (m.sourceAgentId) {
