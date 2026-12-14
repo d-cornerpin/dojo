@@ -60,7 +60,7 @@ const DELETES: Array<[string, Record<string, unknown>]> = [
   ['onedrive_delete', { file_id: 'i-1' }],
   ['calendar_delete', { event_id: 'e-1' }],
   ['calendar_delete_ms', { event_id: 'e-1' }],
-  ['credential_delete', { service_name: 'example' }],
+  ['credential_delete', { service_name: 'example', confirm: true }],
 ];
 
 describe("a helper's delete of account data or a login waits for approval", () => {
