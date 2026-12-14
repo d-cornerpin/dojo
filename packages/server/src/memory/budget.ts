@@ -61,7 +61,10 @@ export function estimateRequestTokens(chars: RequestChars, measured: MeasuredDiv
   };
 }
 
+/** A block-array row costs `blocksTokens`: a picture bills its pixels, not its base64. */
 export function estimateStoredTokens(text: string): number {
+  const blocks = tryParseBlocks(text);
+  if (Array.isArray(blocks)) return Math.max(1, blocksTokens(blocks));
   return Math.max(1, estimateTokens(text));
 }
 
@@ -102,7 +105,7 @@ export function replayedReasoningTokens(m: StoredRowCostInput): number {
 /** Cost of carrying one stored row: the one expression the fresh-tail lane, `budgetFreshTail` and the compaction
  *  gate spend. `||` not `??`: a stored `token_count` of 0 is a missing measurement, not a free row. */
 export function storedRowCost(m: StoredRowCostInput): number {
-  return Math.max(1, m.tokenCount || estimateTokens(m.content)) + replayedReasoningTokens(m) + (m.attachmentTokens ?? 0);
+  return Math.max(1, m.tokenCount || estimateStoredTokens(m.content)) + replayedReasoningTokens(m) + (m.attachmentTokens ?? 0);
 }
 
 // An image is costed from its pixels, not its base64 length (no provider bills that). The constants below are
