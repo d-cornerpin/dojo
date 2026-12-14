@@ -1,6 +1,6 @@
 // Routes `what` to one view, each a plain function. `sql` is awaited (its child process runs under the
 // agent's stop); the code views get the calling agent's id so their GitHub calls fall under that stop too.
-// A number sent as text ("12") is a number; any other non-number is left out, as if not given.
+// A value that is not a number is left out, as if not given; a number sent as text is read at the tool door.
 
 import { numberArg } from '../agent/tools/pagination.js';
 import { isPrimaryAgent } from '../config/platform.js';

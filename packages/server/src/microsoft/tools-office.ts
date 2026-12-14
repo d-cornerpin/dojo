@@ -138,7 +138,7 @@ const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingm
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function loadLocalWorkbook(absPath: string): Promise<any> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const ExcelJSMod: any = await (Function('return import("exceljs")')());
+  const ExcelJSMod: any = await import('exceljs');
   const ExcelJS = ExcelJSMod.default ?? ExcelJSMod;
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(effectFs.readFileSync(absPath));
@@ -1934,7 +1934,7 @@ function applyExcelCell(
 
 async function generateExcelBuffer(sheets: ExcelSheetSpec[]): Promise<Buffer> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const ExcelJSMod: any = await (Function('return import("exceljs")')());
+  const ExcelJSMod: any = await import('exceljs');
   const ExcelJS = ExcelJSMod.default ?? ExcelJSMod;
 
   const wb = new ExcelJS.Workbook();
@@ -2425,7 +2425,7 @@ async function generatePptxBuffer(
   const notWeb = slides.flatMap((s) => [s.image_url, ...(s.elements ?? []).map((e) => (e.type === 'image' ? e.url : undefined))]).find((u) => u && !/^https?:\/\//.test(u));
   if (notWeb) throw new Error(`${notWeb} is not a web address (http:// or https://); pass a file on this Mac as path or image_path instead.`);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const pptxMod: any = await (Function('return import("pptxgenjs")')());
+  const pptxMod: any = await import('pptxgenjs');
   // pptxgenjs ships as a CJS module with a default export class. The
   // ESM/CJS interop can layer the class one or two levels deep depending
   // on the loader (tsx differs from plain Node here). Unwrap until we

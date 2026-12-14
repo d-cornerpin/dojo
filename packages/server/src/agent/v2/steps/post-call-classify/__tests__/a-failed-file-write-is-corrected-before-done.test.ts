@@ -40,6 +40,11 @@ describe('a failed file write is corrected before done', () => {
     expect(steer).toContain('/tmp/a.md');
   });
 
+  it('a later dry run written as text wrote nothing too: still one steer', async () => {
+    const steer = await steerOf('The file is updated.', [FAILED_PATCH, { name: 'file_patch', arguments: { path: PATH, dry_run: 'true' } }]);
+    expect(steer).toContain('/tmp/a.md');
+  });
+
   it('a failed read is not a failed write: no steer', async () => {
     expect(await steerOf('Here it is.', [{ name: 'file_read', isError: true, content: 'Error: no such file', arguments: { path: PATH } }])).toBe('');
   });

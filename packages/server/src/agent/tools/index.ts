@@ -6,7 +6,7 @@
 //   7. The schema boundary (`validateToolArgs`): AFTER the refusals (a refused call answers "permission
 //      denied"), BEFORE dispatch (no handler sees a shape it could crash on).
 //   8. Dispatch: the handler table, else "unknown tool"; saved-login names are filled in only here.
-//   9. The tail: secret blanking, fence, admission, unknown-args warning, audit, for every tool's result;
+//   9. The tail: secret blanking, fence, admission, unknown-args warning, for every tool's result;
 //      handlers must not return early (a context-budget guarantee rides it). The filled values are released
 //      in the call's `finally`.
 // Before step 0, outside `executeToolInner`: the send with no recipient, alias resolution, the outbound intent.
