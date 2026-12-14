@@ -4,7 +4,7 @@ import { createLogger } from '../logger.js';
 import { getDb } from '../db/connection.js';
 import { writeTaskLog } from '../tracker/task-log.js';
 import { renderInstant } from '../memory/message-stamp.js';
-import { tellOwner, tellOwnerUntilHeWrites, ownerToldOf, ownerConditionCleared, TOLD } from '../healer/owner-notices.js';
+import { tellOwner, tellOwnerUntilHeWrites, ownerToldOf, ownerConditionCleared } from '../healer/owner-notices.js';
 
 const logger = createLogger('scheduler');
 
@@ -12,7 +12,7 @@ export const MISSED_COUNT_CAP = 100;
 export interface Missed { count: number; recentMs: number | null; cause: string }
 
 /** Records the decision on the task's history and the log, then tells the owner on one card per task. Its count is
- *  the runs recorded since the card was told; once he has seen or dismissed it, the next miss starts a new count. */
+ *  every run missed since the routine last ran well; a card he has seen or dismissed is told again. */
 export function tellMissedRuns(row: Record<string, unknown>, nowMs: number, m: Missed, done: string): void {
   const taskId = row.id as string;
   const title = (row.title as string | null) ?? 'A scheduled task';
@@ -21,9 +21,8 @@ export function tellMissedRuns(row: Record<string, unknown>, nowMs: number, m: M
   logger.warn('Scheduler: missed runs', { taskId, title, missed: m.count, cause: m.cause, decision: m.recentMs === null ? 'skipped' : 'caught_up', catchUpDue: m.recentMs });
   const key = `missedruns:${taskId}`;
   if (!ownerToldOf(key)) ownerConditionCleared(key);
-  const since = (getDb().prepare('SELECT at_ms FROM healer_state WHERE scope = ? AND key = ?').get(TOLD, key) as { at_ms: number } | undefined)?.at_ms ?? nowMs;
   const { n } = getDb().prepare(`SELECT COALESCE(SUM(json_extract(json_extract(payload, '$.evidence_json'), '$.missed')), 0) AS n FROM work_events
-    WHERE work_id = ? AND kind = 'audit' AND json_extract(payload, '$.entry_kind') = 'auto_sweep' AND created_at >= ?`).get(taskId, since) as { n: number };
+    WHERE work_id = ? AND kind = 'audit' AND json_extract(payload, '$.entry_kind') = 'auto_sweep' AND id > ?`).get(taskId, lastGoodRunEventId(taskId)) as { n: number };
   tellOwner(key, `"${title}" missed ${n}${m.count >= MISSED_COUNT_CAP ? ' or more' : ''} scheduled run${n === 1 ? '' : 's'} because ${m.cause}. ${done}`);
 }
 
