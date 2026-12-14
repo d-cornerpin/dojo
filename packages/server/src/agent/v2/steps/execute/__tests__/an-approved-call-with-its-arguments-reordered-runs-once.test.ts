@@ -36,7 +36,8 @@ beforeEach(() => {
       wake_delivered INTEGER DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
-    CREATE TABLE agents (id TEXT PRIMARY KEY, name TEXT, permissions TEXT, spawn_depth INTEGER, created_by TEXT, status TEXT, classification TEXT);
+    CREATE TABLE agents (id TEXT PRIMARY KEY, name TEXT, permissions TEXT, spawn_depth INTEGER, created_by TEXT, status TEXT, tools_policy TEXT, group_id TEXT, classification TEXT, task_id TEXT);
+    CREATE TABLE work (agent_id TEXT, kind TEXT, a2a_thread_id TEXT);
   `);
   db.prepare("INSERT INTO agents (id, name, permissions, spawn_depth, created_by) VALUES (?, 'Helper', '{}', 1, ?)").run(HELPER, PRIMARY);
   db.prepare("INSERT INTO agents (id, name, permissions, spawn_depth, created_by) VALUES (?, 'Main', '{}', 0, 'system')").run(PRIMARY);

@@ -42,8 +42,8 @@ export async function recordDispatchAndHold(
   }
   // Every non-primary agent's destructive call is engine-held pending approval (one-shot, signature-bound,
   // 60-min expiry): prose cannot hold this line. `holdKindFor` answers null for the primary, and for a call the
-  // agent's own manifest refuses: that one falls through to the executor's refusal (approving it would waste the one-shot).
-  const destructiveKind = holdKindFor(agentId, tc.name, tc.arguments as Record<string, unknown>);
+  // agent's own manifest or the door refuses: that one falls through to the executor's refusal (approving it would waste the one-shot).
+  const destructiveKind = await holdKindFor(agentId, tc.name, tc.arguments as Record<string, unknown>);
   if (destructiveKind) {
     const gateSig = canonicalToolSignature(tc.name, tc.arguments);
     const argsJson = stableStringify(tc.arguments ?? {}); // key order never makes an approved call a new one

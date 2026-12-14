@@ -36,7 +36,8 @@ beforeEach(() => {
       wake_delivered INTEGER DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
-    CREATE TABLE agents (id TEXT PRIMARY KEY, name TEXT, permissions TEXT, spawn_depth INTEGER, created_by TEXT, status TEXT, classification TEXT);
+    CREATE TABLE agents (id TEXT PRIMARY KEY, name TEXT, permissions TEXT, spawn_depth INTEGER, created_by TEXT, status TEXT, tools_policy TEXT, group_id TEXT, classification TEXT, task_id TEXT);
+    CREATE TABLE work (agent_id TEXT, kind TEXT, a2a_thread_id TEXT);
   `);
   db.prepare("INSERT INTO agents (id, name, permissions, spawn_depth, created_by) VALUES (?, 'Helper', '{}', 1, ?)").run(HELPER, PRIMARY);
   db.prepare("INSERT INTO agents (id, name, permissions, spawn_depth, created_by) VALUES (?, 'Main', '{}', 0, 'system')").run(PRIMARY);
@@ -56,10 +57,10 @@ const dispatch = (agentId: string, name: string, args: Record<string, unknown>) 
 const DELETES: Array<[string, Record<string, unknown>]> = [
   ['outlook_delete', { message_id: 'm-1' }],
   ['drive_delete', { file_id: 'f-1' }],
-  ['onedrive_delete', { item_id: 'i-1' }],
+  ['onedrive_delete', { file_id: 'i-1' }],
   ['calendar_delete', { event_id: 'e-1' }],
   ['calendar_delete_ms', { event_id: 'e-1' }],
-  ['credential_delete', { service: 'example' }],
+  ['credential_delete', { service_name: 'example' }],
 ];
 
 describe("a helper's delete of account data or a login waits for approval", () => {

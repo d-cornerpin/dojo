@@ -45,6 +45,6 @@ accessRouter.post('/try/:agentId', async (c) => {
     : ['web_fetch', { url: /^[a-z][a-z0-9+.-]*:\/\//i.test(target) ? target : `https://${target}` }];
   const { refusal } = await firstRefusal(agentId, name, args);
   if (refusal) return c.json({ ok: true, data: { outcome: 'refused', reason: refusal.audit?.reason ?? refusal.content } });
-  const held = holdKindFor(agentId, name, args) !== null;
+  const held = (await holdKindFor(agentId, name, args)) !== null;
   return c.json({ ok: true, data: { outcome: held ? 'held' : 'runs', reason: held ? 'would wait for approval before it runs' : null } });
 });
