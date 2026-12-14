@@ -1628,7 +1628,7 @@ export function trackerEditProject(agentId: string, args: Record<string, unknown
 const REDRIVE_LATER = ' The directive could not be delivered (it is logged on the task), so the worker was not told; as after any retask, unless the worker moves the task the owner is asked about it next.';
 
 // PM or main agent: an open task's worker is told to redo it with a directive (at least 30 characters). Refused on a
-// cancelled task, a handed-in one (that is decided instead) and one with no worker. Moves the task to in_progress
+// handed-in one (that is decided instead) and one with no worker. Moves the task to in_progress
 // or on_deck through `transition()`, logs the directive on its trail, and wakes the worker with it, owing no reply.
 
 export async function trackerRetask(
@@ -1657,9 +1657,6 @@ export async function trackerRetask(
   ).get(taskId) as { id: string; title: string; state: string; status: string; assigned_to: string; goal: string | null } | undefined;
 
   if (!task) return `Error: task ${taskId} not found.`;
-  if (task.status === 'cancelled') {
-    return `Error: task "${task.title}" (${taskId}) is cancelled. Cancelled tasks cannot be retasked. Create a new task instead.`;
-  }
   if (task.state === 'handed_in') {   // delivered work is decided, never regenerated over
     return `Error: task "${task.title}" (${taskId.slice(0, 8)}) is handed in and waits for a decision. Decide it instead: open its proof, then work_validate(action="decide", task_id="${taskId}", verdict="approve" or "send_back", reason).`;
   }
