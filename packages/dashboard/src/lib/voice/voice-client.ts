@@ -6,6 +6,7 @@
 import { MicVAD } from '@ricky0123/vad-web';
 import * as ortEnv from 'onnxruntime-web';
 import { fetchUrl } from '../api';
+import { getToken } from '../door';
 
 export type VoiceState =
   | 'idle'
@@ -61,10 +62,6 @@ export interface VoiceClientEvents {
 }
 
 type Listener<T extends keyof VoiceClientEvents> = VoiceClientEvents[T];
-
-function getToken(): string | null {
-  return localStorage.getItem('dojo_token');
-}
 
 // Backend-served, so the path stays same-origin in dev and prod; as the
 // wasmPaths prefix ORT fetches its own .mjs/.wasm there, away from vite.
