@@ -901,7 +901,7 @@ export const toolDefinitions: ToolDefinition[] = [
         intent: {
           type: 'string',
           enum: ['QUESTION', 'ASSIGN', 'ANSWER', 'DELIVERABLE', 'FYI', 'STATUS', 'COMPLETE', 'FAIL', 'BLOCK'],
-          description: 'REQUIRED. Same semantics as send_to_agent. Wake intents (QUESTION/ASSIGN/BLOCK/ANSWER/DELIVERABLE) wake EVERY member of the group, use sparingly. Most broadcasts should be FYI or STATUS.',
+          description: 'REQUIRED. Same semantics as send_to_agent. Wake intents (QUESTION/ASSIGN/BLOCK/ANSWER/DELIVERABLE/COMPLETE/FAIL) wake EVERY member of the group, use sparingly. Most broadcasts should be FYI or STATUS.',
         },
         message: {
           type: 'string',
