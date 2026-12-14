@@ -67,12 +67,23 @@ export function voicemailNoticeContent(ownerName: string, to: string, from: stri
 
 const recipientList = (list: ReadonlyArray<MailAddress>): string => list.map((a) => (a.display ? `${a.display} <${a.address}>` : a.address)).join(', ');
 
-/** The email block under both mail watchers' notices. Never the addressed-to-you fence (a known
- *  contact's mail is only possibly meant for the agent); `recipients` adds To and Cc lines inside it. */
+/** Another person's mail text in the mail door's fence. Never the addressed-to-you fence (a known
+ *  contact's mail is only possibly meant for the agent); `code` keeps a re-render's fence identical. */
+export function fencedMailText(account: string, text: string, code?: string): string {
+  return fenceExternal('email', `a new email in ${account}`, text, { code });
+}
+
+/** The owner's own mail: the subject can carry other people's words (a "Fwd:" keeps the original
+ *  sender's), so it is inside the fence; only the owner's new words follow it bare. */
+export function fencedOwnerMail(account: string, subject: string, words: string, code?: string): string {
+  return fenceExternal('email', `the subject of an email in ${account}`, `Subject: ${subject}`, { code }) + `\n${words}`;
+}
+
+/** The email block under both mail watchers' notices; `recipients` adds To and Cc lines inside it. */
 export function fencedMailBlock(m: { account: string; from: string; subject: string; date: string; snippet: string; messageId: string; recipients?: { to: ReadonlyArray<MailAddress>; cc: ReadonlyArray<MailAddress> } }): string {
   // The head is the platform's, so it names the watched mailbox; the sender's display name stays inside.
   const lines = [`From: ${m.from}`, ...(m.recipients?.to.length ? [`To: ${recipientList(m.recipients.to)}`] : []), ...(m.recipients?.cc.length ? [`Cc: ${recipientList(m.recipients.cc)}`] : []), `Subject: ${m.subject}`, `Date: ${m.date}`, `Preview: ${m.snippet}`];
-  return fenceExternal('email', `a new email in ${m.account}`, lines.join('\n'))
+  return fencedMailText(m.account, lines.join('\n'))
     + `\nMessage ID: ${m.messageId}\n`;
 }
 
@@ -120,12 +131,10 @@ export function mailNoticeContent(m: { provider: 'GMAIL' | 'OUTLOOK'; accountSuf
     return head + (group ? `[OWNER EMAIL] ${owner} sent an email that reached your mailbox ${m.account}. ${where}` : `[OWNER EMAIL] ${owner} emailed you (the agent) at ${m.account}. `) +
       `The mail provider confirmed it came from ${owner}'s own address, so what ${owner} wrote is ${owner}'s words, as if ${owner} had texted them. Earlier quoted text is left out; read the whole email with \`${m.toolHint}\` if you need it. It was sent ${sent}.\n\n` +
       (group ? decide : '') +
-      // The subject can carry other people's words (a "Fwd:" keeps the original sender's), so it is always
-      // inside the fence; only the owner's new body words are ever unfenced.
       `Date: ${m.date}\n` +
-      (words ? fenceExternal('email', `the subject of an email in ${m.account}`, `Subject: ${m.subject}`) + `\n${words}\n`
+      (words ? fencedOwnerMail(m.account, m.subject, words) + '\n'
         : `${owner} added no words of their own (a forward with no comment, or a reply that only quotes). What the email carries is other people's text:\n` +
-          fenceExternal('email', `a new email in ${m.account}`, `Subject: ${m.subject}\nPreview: ${m.snippet}`) + '\n') +
+          fencedMailText(m.account, `Subject: ${m.subject}\nPreview: ${m.snippet}`) + '\n') +
       `Message ID: ${m.messageId}\n`;
   }
   // No "surface it" steer here: the EVENTS lane already marks each notice NEW or HANDLED.
@@ -166,7 +175,7 @@ export function stableFenceCode(rowId: string, place: string): string {
 }
 const codeOf = (fence: AttachmentFence): string => stableFenceCode(fence.rowId, String(fence.drawn++));
 
-const KIND_OF: Readonly<Record<string, ExternalKind>> = { imessage: 'text message', sms: 'text message', teams: 'chat message', email: 'email', phone: 'transcript' };
+export const KIND_OF: Readonly<Record<string, ExternalKind>> = { imessage: 'text message', sms: 'text message', teams: 'chat message', email: 'email', phone: 'transcript' };
 
 /**
  * Whose attachments a stored row carries, from its routing record: `null` for the owner's, else the

@@ -24,7 +24,11 @@ import { UNFILED_ARCHIVE_LABEL, unfiledArchiveWorstCaseLines } from '../vault/re
 import { formatCitationSuffix } from '../vault/store.js';
 import { cosineSimilarity } from '../vault/bounded-reads.js';
 import { formatSourceNote } from '../vault/entry-source.js';
-import { parseDivider, NEW_SESSION_DIVIDER_LABEL } from '@dojo/shared';
+import { parseDivider, NEW_SESSION_DIVIDER_LABEL, type InboundMeta } from '@dojo/shared';
+// What a person wrote, whose words they are, and the columns that question reads.
+import { ownerWords, personWords, ROW_COLS } from '../tracker/owner-words.js';
+import { fenceExternal, fenceRanges, type ExternalKind } from '../tools/external-content.js';
+import { fencedMailText, fencedOwnerMail, KIND_OF, stableFenceCode } from '../tools/inbound-fences.js';
 import { turnBoundary } from '../agent/turn-state.js';
 import { turnContext } from '../agent/turn-context.js';
 import { currentAddress } from '../agent/v2/turn-address.js';
@@ -238,7 +242,46 @@ function toLaneRender(p: RecallLanePayload): LaneRender<RecallLanePayload> | nul
 
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
 
-interface RecallRow { id: string; role: string; content: string; created_at: string; agent_id: string; conversation_id: string | null }
+/** The one answer to "what text of a recalled row is shown": the owner's words bare, every other
+ *  person's words inside the fence their door would put them in, platform rows as they stand.
+ *  Null shows nothing. Whose words these are answers to the one owner test, `ownerWords`. */
+function recalledText(row: RecallRow): string | null {
+  const channel = row.channel ?? '';
+  const kind: ExternalKind | undefined = KIND_OF[channel];
+  if (row.role !== 'user' || row.source_agent_id !== null || kind === undefined) {
+    return isSyntheticRow(row.content) ? null : row.content;
+  }
+  const words = personWords(row);
+  if (words === '') return null;
+  let meta: Partial<InboundMeta> | null = null;
+  try { meta = row.inbound_meta ? JSON.parse(row.inbound_meta) as Partial<InboundMeta> : null; } catch { meta = null; }
+  // `0`: a recalled row counts at any age, so only the stored author can make it the owner's.
+  const owner = ownerWords({ ...row, channel }, 0);
+  const code = stableFenceCode(row.id, 'recall');
+  if (channel === 'email') {
+    // A recalled mail keeps its door's shape: the subject fenced, only the owner's own words bare.
+    const account = meta?.emailAccount || 'a mailbox';
+    return owner === null ? fencedMailText(account, oneLine(words).slice(0, askChars()), code)
+      : fencedOwnerMail(account, meta?.emailSubject ?? '', oneLine(owner).slice(0, askChars()), code);
+  }
+  if (owner !== null) return words;
+  // The cut lands inside the words, never inside the fence: the head and end lines stay whole.
+  const body = oneLine(words).slice(0, askChars());
+  const from = typeof meta?.sender === 'string' ? meta.sender : '';
+  return fenceExternal(kind, from, body, meta?.authorized === false ? { code } : { addressedToAgent: true, code });
+}
+
+/** The preview of one recalled text. A fence keeps its three lines: one line and a cut would
+ *  end the text inside the fence, where its END line can no longer close it. */
+const previewRecalled = (text: string): string =>
+  fenceRanges(text).length > 0 ? text : oneLine(text).slice(0, askChars());
+
+interface RecallRow {
+  id: string; role: string; content: string; created_at: string; agent_id: string;
+  conversation_id: string | null; channel: string | null;
+  lane: string; source_agent_id: string | null; a2a_thread_id: string | null; a2a_intent: string | null;
+  a2a_requires_response: number | null; inbound_meta: string | null; origin_intent: string | null; sender_id: string | null;
+}
 
 /** Build the lane from hits already retrieved. Selection is similarity-ranked; raw lines are shown in
  *  chronological order so a stale statement of a since-corrected fact is never shown first. */
@@ -247,6 +290,12 @@ export function renderRecallLane(ctx: RecallLaneContext): LaneRender<RecallLaneP
   const ids = ctx.msgHits.map((h) => h.sourceId).filter((id) => !ctx.excludeIds.has(id));
   const pairs = ids.length > 0 ? answeredPairsForMessages(ctx.agentId, ids) : new Map<string, AnsweredPair>();
   const boundaryMs = sessionBoundaryMs(ctx.agentId);  // read once here, so the renderer stays a pure function of the payload
+  // One row read whole, the same statement for a hit and for a pair's ask half.
+  const recallRow = db.prepare(
+    `SELECT id, agent_id, role, conversation_id, ${ROW_COLS},
+            datetime(created_at/1000,'unixepoch') AS created_at
+       FROM messages WHERE id = ?`,
+  );
 
   const seenPairs = new Set<string>();
   const pairRows: RecallLanePayload['pairs'] = [];
@@ -258,11 +307,14 @@ export function renderRecallLane(ctx: RecallLaneContext): LaneRender<RecallLaneP
       if (seenPairs.has(pair.answerId)) continue;
       if (ctx.alreadyAnsweredAskIds.has(pair.askId)) continue;
       if (ctx.excludeIds.has(pair.askId) || ctx.excludeIds.has(pair.answerId)) continue;
-      if (isSyntheticRow(pair.askContent)) continue;
+      const askRow = recallRow.get(pair.askId) as RecallRow | undefined;
+      if (!askRow) continue;
+      const ask = recalledText(askRow);
+      if (ask === null) continue;
       seenPairs.add(pair.answerId);
       if (pairRows.length >= pairCap()) continue;
       pairRows.push({
-        ask: oneLine(pair.askContent).slice(0, askChars()),
+        ask: previewRecalled(ask),
         answer: oneLine(pair.answerContent).slice(0, answerChars()),
         askAt: recordedInstant(pair.askAt),
         answerAt: recordedInstant(pair.answerAt),
@@ -272,18 +324,16 @@ export function renderRecallLane(ctx: RecallLaneContext): LaneRender<RecallLaneP
       continue;
     }
     if (msgCandidates.length >= msgRowCap()) continue;
-    const row = db.prepare(
-      `SELECT id, agent_id, role, content, conversation_id, datetime(created_at/1000,'unixepoch') AS created_at
-         FROM messages WHERE id = ?`,
-    ).get(id) as RecallRow | undefined;
+    const row = recallRow.get(id) as RecallRow | undefined;
     if (!row || typeof row.content !== 'string') continue;
     if (row.agent_id !== ctx.agentId) continue;
     if (row.content.trim().startsWith('[') && row.content.includes('"type"')) continue; // tool JSON rows
-    if (isSyntheticRow(row.content)) continue;
+    const text = recalledText(row);
+    if (text === null) continue;
     const party = recalledRowLabel(row.conversation_id, ctx.conversationId);  // rule and suppression argument in `party-label.ts`
     msgCandidates.push({
       at: row.created_at,
-      line: `- ${recordedInstant(row.created_at)}${party ? ` (${party})` : ''} ${row.role}: ${oneLine(row.content).slice(0, askChars())}`,
+      line: `- ${recordedInstant(row.created_at)}${party ? ` (${party})` : ''} ${row.role}: ${previewRecalled(text)}`,
     });
   }
   // Recalled summaries share the message lines' cap, so the lane's worst case is unchanged.

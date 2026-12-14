@@ -6,6 +6,8 @@
 //  3. A correction keeps the matter of the entry it replaces.
 //  4. A save under a new matter name says which matter names exist already.
 //  5. A recalled memory brings the other memories of its matter back with it.
+//  6. A recalled person row comes back the way its door read it: the owner's words bare, every other
+//     person's words inside a fence, platform rows as they stand.
 //
 // The embedding backend is a stubbed `fetch` that answers by the words the text holds; nothing leaves
 // the process.
@@ -38,6 +40,8 @@ import { executeVaultRemember } from '../../vault/tools.js';
 import { createEntry } from '../../vault/store.js';
 import { renderRecallLane, renderRecalledBlock, retrieveByMeaning } from '../recall-lane.js';
 import { generateEmbedding } from '../embeddings.js';
+import { insertMessage } from '../message-store.js';
+import { inboundIMessageText } from '../../tools/inbound-fences.js';
 
 const AGENT = 'agent-matter';
 let tmpDir: string;
@@ -253,5 +257,136 @@ describe('a recalled memory brings back the other memories of its matter', () =>
     }
     const { vaultHits } = await recalledBy('permit');
     expect(vaultHits.filter((h) => h.matter !== undefined)).toHaveLength(4);
+  });
+});
+
+describe('a recalled person row comes back the way its door read it', () => {
+  const blockOf = (ids: string[]): string | null => {
+    const render = renderRecallLane({
+      agentId: AGENT, includeVault: true, excludeIds: new Set(),
+      msgHits: ids.map((sourceId) => ({ sourceId })), alreadyAnsweredAskIds: new Set(), vaultHits: [],
+    });
+    return render === null ? null : renderRecalledBlock(render.payload!);
+  };
+
+  /** A contact's text as the ingest door stores it: the platform's notice line over the fenced words. */
+  const contactText = (): string => insertMessage({
+    agentId: AGENT, role: 'user', channel: 'imessage', senderId: '+15550001111',
+    content: '[SOURCE: IMESSAGE FROM Coordinator] ' + inboundIMessageText(false, 'Coordinator', 'the shoot moved up'),
+  }).id;
+
+  /** A mail row as the watcher stores it: the notice in the content, the mail's own words in the meta. */
+  const mail = (subject: string, extra: Record<string, unknown> = {}): string => insertMessage({
+    agentId: AGENT, role: 'user', channel: 'email', senderId: 'office@example.com',
+    content: '[SOURCE: GMAIL NOTIFICATION] ' + 'A notice sentence about a dentist. '.repeat(5),
+    inboundMeta: JSON.stringify({
+      channel: 'email', sender: 'office@example.com', emailSubject: subject,
+      emailSnippet: 'The permit for the shoot is for 20 March.', ...extra,
+    }),
+  }).id;
+
+  it('a recalled mail row comes back with its subject, not the notice', () => {
+    const block = blockOf([mail('Film permit')])!;
+    expect(block).toContain('Subject: Film permit');
+    expect(block).not.toContain('NOTIFICATION');
+  });
+
+  it('an answered contact text comes back as an answered pair, its words inside a fence', () => {
+    const askId = contactText();
+    const answerId = insertMessage({ agentId: AGENT, role: 'assistant', content: 'I will check the permit.' }).id;
+    db().prepare('UPDATE messages SET answer_message_id = ? WHERE id = ?').run(answerId, askId);
+    const block = blockOf([askId])!;
+    expect(block).toContain('you were asked:');
+    expect(block).toContain('[EXTERNAL text message');
+    expect(block).toContain('the shoot moved up');
+    expect(block).not.toContain('SOURCE');
+  });
+
+  it('an unanswered contact text comes back as a line, its words inside a fence', () => {
+    const block = blockOf([contactText()])!;
+    expect(block).toContain('[EXTERNAL text message');
+    expect(block).toContain('the shoot moved up');
+    expect(block).not.toContain('SOURCE');
+  });
+
+  it('an old contact text stored before the doors fenced still comes back inside a fence', () => {
+    const id = insertMessage({
+      agentId: AGENT, role: 'user', channel: 'imessage', senderId: '+15550001111',
+      content: '[SOURCE: IMESSAGE FROM Coordinator] the shoot moved up',
+      inboundMeta: JSON.stringify({ channel: 'imessage', sender: '+15550001111', relation: 'known_contact' }),
+    }).id;
+    const block = blockOf([id])!;
+    expect(block).toContain('[EXTERNAL text message');
+    expect(block).toContain('the shoot moved up');
+    expect(block).not.toContain('SOURCE');
+  });
+
+  it("the owner's own text comes back bare, as it was written", () => {
+    const id = insertMessage({
+      agentId: AGENT, role: 'user', channel: 'imessage', senderId: '+15550001111',
+      content: inboundIMessageText(true, '+15550001111', 'the shoot moved up'),
+      inboundMeta: JSON.stringify({ channel: 'imessage', sender: '+15550001111', relation: 'owner' }),
+    }).id;
+    const block = blockOf([id])!;
+    expect(block).toContain('the shoot moved up');
+    expect(block).not.toContain('[EXTERNAL');
+  });
+
+  it('an answered old contact text comes back as an answered pair, its words inside a fence', () => {
+    const askId = insertMessage({
+      agentId: AGENT, role: 'user', channel: 'imessage', senderId: '+15550001111',
+      content: '[SOURCE: IMESSAGE FROM Coordinator] the shoot moved up',
+      inboundMeta: JSON.stringify({ channel: 'imessage', sender: '+15550001111', relation: 'known_contact' }),
+    }).id;
+    const answerId = insertMessage({ agentId: AGENT, role: 'assistant', content: 'I will check the permit.' }).id;
+    db().prepare('UPDATE messages SET answer_message_id = ? WHERE id = ?').run(answerId, askId);
+    const block = blockOf([askId])!;
+    expect(block).toContain('you were asked:');
+    expect(block).toContain('[EXTERNAL text message');
+    expect(block).toContain('the shoot moved up');
+    expect(block).not.toContain('SOURCE');
+  });
+
+  it('an engine row is still not shown', () => {
+    const id = insertMessage({ agentId: AGENT, role: 'user', lane: 'events', content: '[SOURCE: SCHEDULER] run' }).id;
+    expect(blockOf([id])).toBeNull();
+  });
+
+  it('a door fence is the same on every reading', () => {
+    const unansweredId = contactText();
+    const askId = contactText();
+    const answerId = insertMessage({ agentId: AGENT, role: 'assistant', content: 'I will check the permit.' }).id;
+    db().prepare('UPDATE messages SET answer_message_id = ? WHERE id = ?').run(answerId, askId);
+    const first = blockOf([unansweredId, askId])!;
+    expect(blockOf([unansweredId, askId])).toBe(first);
+    expect(first).toContain('[EXTERNAL text message');
+  });
+
+  it('a sender nobody approved comes back fenced as information, not as orders', () => {
+    const contactId = contactText();
+    const mailId = mail('Wire request', { authorized: false });
+    const block = blockOf([contactId, mailId])!;
+    expect(block).toContain('Subject: Wire request');
+    expect(block.indexOf('[EXTERNAL email')).toBeLessThan(block.indexOf('Subject: Wire request'));
+    const heads = (kind: string): string => block.split('\n').find((l) => l.includes(`[EXTERNAL ${kind}`))!;
+    expect(heads('email')).not.toContain('addressed to you');
+    expect(heads('text message')).toContain('addressed to you');
+  });
+
+  it("an owner's confirmed forward shows the third party's words inside the fence, the owner's words bare", () => {
+    const id = mail('Fwd: Film permit', {
+      relation: 'owner', accountKind: 'agent', ownerWords: 'Please hold the pier for us.',
+      ownerWordsAt: 1, emailAccount: 'agent@example.com',
+    });
+    const block = blockOf([id])!;
+    expect(block.indexOf('[EXTERNAL email')).toBeGreaterThanOrEqual(0);
+    expect(block.indexOf('Subject: Fwd: Film permit')).toBeGreaterThan(block.indexOf('[EXTERNAL email'));
+    expect(block.indexOf('Please hold the pier for us.')).toBeGreaterThan(block.indexOf('[END EXTERNAL email'));
+    expect(block).not.toContain('The permit for the shoot is for 20 March.');
+  });
+
+  it("an approved contact's mail comes back without the addressed-to-you head", () => {
+    const block = blockOf([mail('Film permit')])!;
+    expect(block.split('\n').find((l) => l.includes('[EXTERNAL email'))!).not.toContain('addressed to you');
   });
 });
