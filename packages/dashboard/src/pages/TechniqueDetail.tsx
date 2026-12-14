@@ -14,6 +14,7 @@ interface TechniqueData {
   authorAgentName: string | null;
   tags: string[];
   enabled: boolean;
+  pinned: boolean;
   version: number;
   usageCount: number;
   lastUsedAt: string | null;
@@ -207,6 +208,7 @@ const OverviewTab = ({ technique, navigate }: { technique: TechniqueData; naviga
 
     <div className="tile">
       <div className="scard__title">Stats</div>
+      <div className="brow"><span className="brow__label">Pinned</span><span className="brow__val">{technique.pinned ? 'Yes' : 'No'}</span></div>
       <div className="brow"><span className="brow__label">Usage count</span><span className="brow__val">{technique.usageCount}</span></div>
       <div className="brow"><span className="brow__label">Last used</span><span className="brow__val">{technique.lastUsedAt ? formatDate(technique.lastUsedAt) : 'Never'}</span></div>
       <div className="brow"><span className="brow__label">Created</span><span className="brow__val">{formatDate(technique.createdAt)}</span></div>

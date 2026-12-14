@@ -254,6 +254,7 @@ export function updateTechnique(id: string, updates: Partial<{
   description: string;
   tags: string[];
   enabled: boolean;
+  pinned: boolean;
   state: string;
   buildProjectId: string;
   buildSquadId: string;
@@ -273,6 +274,7 @@ export function updateTechnique(id: string, updates: Partial<{
   if (updates.description !== undefined) { setClauses.push('description = ?'); params.push(updates.description); }
   if (updates.tags !== undefined) { setClauses.push('tags = ?'); params.push(JSON.stringify(updates.tags)); }
   if (updates.enabled !== undefined) { setClauses.push('enabled = ?'); params.push(updates.enabled ? 1 : 0); }
+  if (updates.pinned !== undefined) { setClauses.push('pinned = ?'); params.push(updates.pinned ? 1 : 0); }
   if (updates.state !== undefined) {
     setClauses.push('state = ?');
     params.push(updates.state);

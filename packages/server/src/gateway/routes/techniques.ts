@@ -81,6 +81,7 @@ techniquesRouter.put('/:id', async (c) => {
       description: body.description,
       tags: body.tags,
       enabled: body.enabled,
+      pinned: body.pinned,
       state: body.state,
       buildProjectId: body.buildProjectId,
       buildSquadId: body.buildSquadId,

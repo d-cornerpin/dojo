@@ -21,6 +21,7 @@ interface Technique {
   // Already returned by the server (store.ts:rowToTechnique); used for the newest-first grid sort.
   createdAt: string;
   importedFrom: string | null;
+  pinned: boolean;
 }
 
 const STATE_FILTERS = ['All', 'Published', 'Drafts', 'Disabled'] as const;
@@ -54,8 +55,9 @@ async function uploadTechniquePackage(file: File): Promise<{ techniqueId: string
   return data.data;
 }
 
-const toggleTechnique = (id: string, enabled: boolean): Promise<ApiResponse<unknown>> =>
-  request(`/techniques/${id}`, { method: 'PUT', body: JSON.stringify({ enabled }) });
+type TechniquePatch = { enabled?: boolean; pinned?: boolean };
+const toggleTechnique = (id: string, patch: TechniquePatch): Promise<ApiResponse<unknown>> =>
+  request(`/techniques/${id}`, { method: 'PUT', body: JSON.stringify(patch) });
 
 export const Techniques = () => {
   const navigate = useNavigate();
@@ -132,13 +134,13 @@ export const Techniques = () => {
     return () => clearTimeout(timer);
   }, [search]);
 
-  const handleToggle = async (id: string, enabled: boolean) => {
-    const result = await toggleTechnique(id, enabled);
+  const handleChange = async (id: string, patch: TechniquePatch) => {
+    const result = await toggleTechnique(id, patch);
     if (!result.ok) {
       toast.error(result.error || 'Could not change this technique');
       return;
     }
-    setTechniques(prev => prev.map(t => t.id === id ? { ...t, enabled } : t));
+    setTechniques(prev => prev.map(t => t.id === id ? { ...t, ...patch } : t));
   };
 
   const handleImportClick = () => {
@@ -272,7 +274,7 @@ export const Techniques = () => {
       ) : (
         <div className="cards">
           {techniques.map((t, i) => (
-            <TechniqueCard key={t.id} technique={t} onToggle={handleToggle} index={i} />
+            <TechniqueCard key={t.id} technique={t} onChange={handleChange} index={i} />
           ))}
         </div>
       )}

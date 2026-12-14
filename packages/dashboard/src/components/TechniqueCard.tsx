@@ -20,6 +20,7 @@ interface TechniqueData {
   createdAt: string;
   version: number;
   importedFrom: string | null;
+  pinned: boolean;
 }
 
 // State -> pill primitive. The prototype only shows Published/Draft, but the
@@ -95,11 +96,11 @@ async function exportTechniqueToBrowser(id: string): Promise<{ resolutions: Expo
 
 export const TechniqueCard = ({
   technique,
-  onToggle,
+  onChange,
   index = 0,
 }: {
   technique: TechniqueData;
-  onToggle?: (id: string, enabled: boolean) => void;
+  onChange?: (id: string, patch: { enabled?: boolean; pinned?: boolean }) => void;
   /** Stagger index for the card-entry animation (sets --ci). */
   index?: number;
 }) => {
@@ -201,14 +202,26 @@ export const TechniqueCard = ({
       </div>
 
       {/* Enable/Disable toggle for published */}
-      {technique.state === 'published' && onToggle && (
+      {technique.state === 'published' && onChange && (
         <div className="tech__foot">
           <span>Enabled</span>
           <button
             type="button"
             aria-label="Enabled"
-            onClick={(e) => { e.stopPropagation(); onToggle(technique.id, !technique.enabled); }}
+            onClick={(e) => { e.stopPropagation(); onChange(technique.id, { enabled: !technique.enabled }); }}
             className={`switch ${technique.enabled ? 'is-on' : ''}`}
+          />
+        </div>
+      )}
+
+      {onChange && (
+        <div className="tech__foot">
+          <span>Pinned</span>
+          <button
+            type="button"
+            aria-label="Pinned"
+            onClick={(e) => { e.stopPropagation(); onChange(technique.id, { pinned: !technique.pinned }); }}
+            className={`switch ${technique.pinned ? 'is-on' : ''}`}
           />
         </div>
       )}

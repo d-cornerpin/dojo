@@ -2237,6 +2237,7 @@ export const toolDefinitions: ToolDefinition[] = [
           },
         },
         change_summary: { type: 'string', description: 'Brief description of what changed.' },
+        user_quote: { type: 'string', description: 'Only for a pinned technique: the owner\'s exact sentence asking for this change, from the message you are answering. Checked against that message.' },
       },
       required: ['name', 'change_summary'],
     },
@@ -2268,6 +2269,7 @@ export const toolDefinitions: ToolDefinition[] = [
       type: 'object',
       properties: {
         name: { type: 'string', description: 'Technique ID (slug) to delete' },
+        user_quote: { type: 'string', description: 'Only for a pinned technique: the owner\'s exact sentence asking for this change, from the message you are answering. Checked against that message.' },
       },
       required: ['name'],
     },

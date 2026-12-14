@@ -18,7 +18,7 @@ import { Techniques } from '../pages/Techniques';
 
 const tech = (id: string, tags: string[]) => ({
   id, name: `Tech ${id}`, description: 'd', state: 'published', tags, authorAgentName: 'A',
-  enabled: true, usageCount: 0, lastUsedAt: null, version: 1, createdAt: '2026-01-01T00:00:00Z', importedFrom: null as string | null,
+  enabled: true, usageCount: 0, lastUsedAt: null, version: 1, createdAt: '2026-01-01T00:00:00Z', importedFrom: null as string | null, pinned: false,
   publishedAt: new Date(Date.now() - 20 * 86_400_000).toISOString(),
 });
 const ALL = [tech('t1', ['x']), tech('t2', ['y'])];
@@ -54,6 +54,17 @@ describe('Techniques page tells the truth', () => {
     view();
     fireEvent.click((await screen.findAllByRole('button', { name: 'Enabled' }))[0]);
     await waitFor(() => expect(screen.getAllByRole('button', { name: 'Enabled' })[0].className).not.toContain('is-on'));
+    expect(request).toHaveBeenCalledWith('/techniques/t1', expect.objectContaining({ method: 'PUT', body: '{"enabled":false}' }));
+  });
+
+  it('the Pinned switch sends the pin and shows on', async () => {
+    serve();
+    view();
+    const sw = (await screen.findAllByRole('button', { name: 'Pinned' }))[0];
+    expect(sw.className).not.toContain('is-on');
+    fireEvent.click(sw);
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Pinned' })[0].className).toContain('is-on'));
+    expect(request).toHaveBeenCalledWith('/techniques/t1', expect.objectContaining({ method: 'PUT', body: '{"pinned":true}' }));
   });
 
   it('with one tag chosen the other tags are still offered', async () => {

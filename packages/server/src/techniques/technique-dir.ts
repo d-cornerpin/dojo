@@ -15,6 +15,7 @@ export interface TechniqueMetadata {
   tags: string[];
   directoryPath: string;
   enabled: boolean;
+  pinned: boolean;
   version: number;
   usageCount: number;
   lastUsedAt: string | null;
@@ -37,6 +38,7 @@ export function rowToTechnique(row: Record<string, unknown>): TechniqueMetadata 
     tags: JSON.parse((row.tags as string) || '[]'),
     directoryPath: row.directory_path as string,
     enabled: Boolean(row.enabled),
+    pinned: Boolean(row.pinned),
     version: row.version as number,
     usageCount: row.usage_count as number,
     lastUsedAt: row.last_used_at as string | null,
