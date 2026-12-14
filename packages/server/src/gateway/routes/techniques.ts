@@ -132,6 +132,16 @@ techniquesRouter.get('/:id/versions', (c) => {
   return c.json({ ok: true, data: versions });
 });
 
+// POST /:id/versions/:n/restore: make an earlier version's text current as a new version
+techniquesRouter.post('/:id/versions/:n/restore', (c) => {
+  const id = c.req.param('id');
+  const n = c.req.param('n');
+  const v = getVersions(id).find(row => row.versionNumber === Number(n));
+  if (!v) return c.json({ ok: false, error: 'Version not found' }, 404);
+  const updated = updateTechniqueInstructions(id, v.techniqueMd, `Restored version ${n}`, 'dashboard', { validateReferences: false });
+  return c.json({ ok: true, data: updated });
+});
+
 // GET /:id/usage: usage log
 techniquesRouter.get('/:id/usage', (c) => {
   const id = c.req.param('id');

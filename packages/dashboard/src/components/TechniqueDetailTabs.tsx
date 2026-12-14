@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { formatDate } from '../lib/dates';
 import { request } from '../lib/api';
+import { useToast } from '../hooks/useToast';
 
 interface VersionData {
   id: string;
@@ -161,12 +162,21 @@ export const VersionsTab = ({ techniqueId }: { techniqueId: string }) => {
   const [selectedVersion, setSelectedVersion] = useState<VersionData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [confirmRestore, setConfirmRestore] = useState(false);
+  const toast = useToast();
+
+  const restore = async (n: number) => {
+    const data = await api(`/${techniqueId}/versions/${n}/restore`, { method: 'POST' });
+    if (data.ok) setAttempt(a => a + 1);
+    else toast.error(data.error ?? 'The version could not be restored.');
+  };
 
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError(null);
     setSelectedVersion(null);
+    setConfirmRestore(false);
     api(`/${techniqueId}/versions`).then(data => {
       if (!active) return;
       if (data.ok) setVersions(data.data);
@@ -193,7 +203,7 @@ export const VersionsTab = ({ techniqueId }: { techniqueId: string }) => {
           <button
             key={v.id}
             type="button"
-            onClick={() => setSelectedVersion(v)}
+            onClick={() => { setSelectedVersion(v); setConfirmRestore(false); }}
             className={`tile w-full text-left transition-colors ${
               selectedVersion?.id === v.id ? 'ring-1 ring-cp-amber/40' : 'hover:bg-ui/[0.05]'
             }`}
@@ -213,6 +223,15 @@ export const VersionsTab = ({ techniqueId }: { techniqueId: string }) => {
           <>
             <div className="flex items-center justify-between mb-3">
               <span className="text-sm text-ui/70">Version {selectedVersion.versionNumber}</span>
+              {selectedVersion.id !== versions[0]?.id && (confirmRestore ? (
+                <span className="flex items-center gap-2">
+                  <span className="text-xs text-ui/70">Restore?</span>
+                  <button type="button" onClick={() => restore(selectedVersion.versionNumber)} className="btn btn--sm">Yes</button>
+                  <button type="button" onClick={() => setConfirmRestore(false)} className="btn btn--sm">No</button>
+                </span>
+              ) : (
+                <button type="button" onClick={() => setConfirmRestore(true)} className="btn btn--sm">Restore this version</button>
+              ))}
             </div>
             <pre className="text-xs text-ui/70 font-mono whitespace-pre-wrap overflow-auto max-h-[500px]">
               {selectedVersion.techniqueMd}

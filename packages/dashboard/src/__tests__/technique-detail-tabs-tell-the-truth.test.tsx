@@ -8,13 +8,17 @@ type Answer = { ok: boolean; data?: unknown; error?: string };
 const server = vi.hoisted(() => ({
   pending: new Map<string, (a: unknown) => void>(),
   fixed: new Map<string, unknown>(),
+  calls: [] as string[],
 }));
 vi.mock('../lib/api', () => ({
-  request: vi.fn((path: string) => {
+  request: vi.fn((path: string, init?: { method?: string }) => {
+    server.calls.push(`${init?.method ?? 'GET'} ${path}`);
     if (server.fixed.has(path)) return Promise.resolve(server.fixed.get(path));
     return new Promise((resolve) => { server.pending.set(path, resolve); });
   }),
 }));
+const toastStub = { error: vi.fn(), info: vi.fn(), warning: vi.fn(), success: vi.fn() };
+vi.mock('../hooks/useToast', () => ({ useToast: () => toastStub }));
 
 import { FilesTab, UsageTab, VersionsTab } from '../components/TechniqueDetailTabs';
 
@@ -31,7 +35,7 @@ const usageAnswer = {
 };
 const answer = (path: string, a: Answer) => server.pending.get(`/techniques${path}`)!(a);
 
-beforeEach(() => { server.pending.clear(); server.fixed.clear(); });
+beforeEach(() => { server.pending.clear(); server.fixed.clear(); server.calls.length = 0; });
 
 describe('technique tabs tell the truth', () => {
   it('shows the latest click even when the older read answers last', async () => {
@@ -70,6 +74,20 @@ describe('technique tabs tell the truth', () => {
     render(<VersionsTab techniqueId="t1" />);
     await screen.findByText(/Could not load versions: db busy/);
     expect(screen.getByText('Retry')).toBeTruthy();
+  });
+
+  it('restoring an older version posts the restore and reads the versions again; the newest has no button', async () => {
+    const version = (n: number) => ({ id: `v${n}`, versionNumber: n, techniqueMd: `text ${n}`, changedBy: null, changeSummary: `change ${n}`, createdAt: '2026-10-27T00:00:00.000Z' });
+    server.fixed.set('/techniques/t1/versions', { ok: true, data: [version(3), version(2), version(1)] });
+    server.fixed.set('/techniques/t1/versions/1/restore', { ok: true, data: {} });
+    render(<VersionsTab techniqueId="t1" />);
+    fireEvent.click(await screen.findByText('Version 3'));
+    expect(screen.queryByText('Restore this version')).toBeNull();
+    fireEvent.click(screen.getByText('Version 1'));
+    fireEvent.click(screen.getByText('Restore this version'));
+    fireEvent.click(screen.getByText('Yes'));
+    await waitFor(() => expect(server.calls.filter(c => c === 'GET /techniques/t1/versions')).toHaveLength(2));
+    expect(server.calls).toContain('POST /techniques/t1/versions/1/restore');
   });
 
   it('Retry asks again and shows the rows', async () => {
