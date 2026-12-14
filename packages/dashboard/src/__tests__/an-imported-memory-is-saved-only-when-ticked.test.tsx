@@ -95,7 +95,15 @@ describe('an imported memory is saved only when ticked', () => {
     mocked().saveImportedFacts.mockResolvedValue({ ok: true, data: { saved: 1, skipped: 0, known: 1 } } as never);
     await readIt({ ok: true, data: { facts: FACTS } });
     fireEvent.click(screen.getByRole('button', { name: 'Save 3 memories' }));
-    expect(await screen.findByText(/1 were already in your memories/)).toBeTruthy();
+    expect(await screen.findByText(/1 was already in your memories/)).toBeTruthy();
+  });
+
+  it('says how many were already known in the plural when there is more than one', async () => {
+    mount();
+    mocked().saveImportedFacts.mockResolvedValue({ ok: true, data: { saved: 1, skipped: 0, known: 2 } } as never);
+    await readIt({ ok: true, data: { facts: FACTS } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save 3 memories' }));
+    expect(await screen.findByText(/2 were already in your memories/)).toBeTruthy();
   });
 
   it('presses Save twice and saves once', async () => {
