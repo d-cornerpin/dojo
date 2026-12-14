@@ -1,7 +1,8 @@
 // What earns the fixed model its one same-model retry. Two halves: the provider libraries stop
 // retrying under the Dojo's own (a stub that answers 503 is reached exactly once per `callModel`,
 // on the openai form over HTTP), and the ladder's own rule then decides
-// which failures are re-dialled: a server error or 'overloaded' before any text, never after.
+// which failures are re-dialled: a server error, 'overloaded' or a dropped connection before any
+// text, never after.
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 
 vi.mock('@anthropic-ai/sdk', async () => (await import('../../../../__tests__/fixtures/provider-wire.js')).fakeAnthropicModule());
@@ -51,6 +52,12 @@ const ANSWER = 'Plain answer.';
 /** What the provider answered, in the shape `model.ts` carries: the code and the provider's facts. */
 function providerStep(status: number): { err: AgentError } {
   return { err: new AgentError('the provider answered', AGENT, { code: 'MODEL_CALL_FAILED', retryable: true, provider: classifyProviderError({ status }) }) };
+}
+
+/** A connection reset mid-call: class `network`, no HTTP status. */
+function networkStep(): { err: AgentError } {
+  const provider = classifyProviderError({ code: 'ECONNRESET', message: 'read ECONNRESET' });
+  return { err: new AgentError('the connection dropped', AGENT, { code: 'MODEL_CALL_FAILED', retryable: true, provider }) };
 }
 
 async function scripted(p: ModelCallParams): Promise<ModelCallResult> {
@@ -107,6 +114,19 @@ describe('a provider failure the ladder can retry', () => {
     const out = await callWithRetryAndFallback(stateFor(), MODEL, inputs());
     expect(dials).toEqual([MODEL, MODEL]);
     expect(out.abandoned === undefined && out.result.content).toBe(ANSWER);
+  });
+
+  it('a dropped connection before any text arrived is answered on the second call', async () => {
+    dialQueue.push(networkStep(), { text: ANSWER });
+    const out = await callWithRetryAndFallback(stateFor(), MODEL, inputs());
+    expect(dials).toEqual([MODEL, MODEL]);
+    expect(out.abandoned === undefined && out.result.content).toBe(ANSWER);
+  });
+
+  it('a dropped connection after text was streamed is thrown after one call', async () => {
+    dialQueue.push({ text: ANSWER, err: networkStep().err });
+    await expect(callWithRetryAndFallback(stateFor(), MODEL, inputs())).rejects.toThrow();
+    expect(dials).toEqual([MODEL]);
   });
 
   it('two 500s are thrown after exactly two calls', async () => {
