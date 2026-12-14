@@ -39,6 +39,7 @@ export interface PendingToolResult {
   missedFile?: true;
   contentBlocks?: Array<{ type: string; [key: string]: unknown }>;
   keptWhole?: string;   // the whole result when `content` is its pointer; the recorder keeps it
+  sameAs?: string;      // the earlier call's id when `content` is the pointer to its identical result
 }
 export type TurnToolResult = PendingToolResult;
 

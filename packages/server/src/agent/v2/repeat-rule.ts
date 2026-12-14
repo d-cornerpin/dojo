@@ -137,8 +137,9 @@ export function noteRepeatResult(agentId: string, turn: TurnContext, tool: strin
   return `\n\n[Engine: ${seenWords(key, n)}, so the engine has stopped this call; asking again will not change the answer. ${WAYS}]`;
 }
 
-/** The pointer for an exact repeat of a result already in the window (never a send or the read tool's own result); records a first sight. */
-export function identicalResultPointer(agentId: string, turn: TurnContext, tool: string, args: unknown, callId: string, raw: string): string | null {
+/** The pointer for an exact repeat of a result already in the window (never a send or the read tool's own result),
+ *  with the id of the call it names; records a first sight. */
+export function identicalResultPointer(agentId: string, turn: TurnContext, tool: string, args: unknown, callId: string, raw: string): { id: string; pointer: string } | null {
   const { first } = windowAt(agentId, turn);
   const key = keyOf(tool, args);
   if (isSend(key) || tool === RESULT_READ_TOOL) return null;
@@ -148,7 +149,7 @@ export function identicalResultPointer(agentId: string, turn: TurnContext, tool:
   const pointer = `[Engine: the same result as your identical call ${seen} earlier; nothing changed. Read it again with ${readCall(seen)} if you need it.]`;
   if (raw.length <= pointer.length) return null;
   markToolsLoaded(agentId, [RESULT_READ_TOOL]); // a reset may have dropped the read tool from the session's tools
-  return pointer;
+  return { id: seen, pointer };
 }
 
 /** The job's momentum this turn: work results new to the window, and the agent's choices to continue. */

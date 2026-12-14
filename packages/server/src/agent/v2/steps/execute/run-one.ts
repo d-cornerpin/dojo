@@ -140,7 +140,7 @@ export async function runOneToolCall(tc: ToolCall, ctx: ExecuteContext, sc: Exec
       // An empty answer stays whole: the dead-end check reads its words.
       const pointer = !repeatNotice && work && !blocks && !shown.includes(NO_RESULTS)
         ? identicalResultPointer(agentId, turnCtx, tc.name, tc.arguments, tc.id, shown) : null;
-      if (pointer) toolResult = { ...toolResult, content: pointer, keptWhole: undefined };
+      if (pointer) toolResult = { ...toolResult, content: pointer.pointer, keptWhole: undefined, sameAs: pointer.id };
     }
     // Transfer content blocks from the tool call (set by file_read for images/PDFs)
     const contentBlocks = (tc as unknown as Record<string, unknown>).__contentBlocks as

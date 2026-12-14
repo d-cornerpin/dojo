@@ -14,6 +14,7 @@ import { decideRefusedDelivery, refusedDeliverySteer } from '../../refused-deliv
 import { decideUncommittedPromise, openedBoardWorkSince, uncommittedPromiseSteer } from '../../recorded-commitment.js';
 import { askReplyClaims, replyClaim } from '../../reply-claims.js';
 import { tsToMs } from '../../../../work/tracker-view.js';
+import { findToolResult } from '../../../../memory/kept-results.js';
 import { SMS_PART_CHARS } from '../../../../twilio/client.js';
 import { callerFileEffects } from '../../../tools/gates.js';
 import { isBareNoReplySentinel } from '@dojo/shared';
@@ -186,7 +187,8 @@ const TRUTH_GUARD_SET: TruthGuard[] = [
       && state.toolResults.some((r) => !r.isError && classifyConcurrency(r.name, r.arguments) === 'safe'),
     decide: (state, ctx, reply) => {
       const sent = state.toolResults.flatMap((r) => Object.values(r.arguments ?? {}).filter((v): v is string => typeof v === 'string'));
-      const sources = [...state.toolResults.map((r) => r.keptWhole ?? r.content), ...sent, ctx.lastUserMessageContent ?? ''].map(norm);
+      // A result that came back as a pointer to an identical earlier call is read as that call was.
+      const sources = [...state.toolResults.map((r) => r.keptWhole ?? (r.sameAs && findToolResult(ctx.agentId, r.sameAs)?.content) ?? r.content), ...sent, ctx.lastUserMessageContent ?? ''].map(norm);
       const span = quotedSpans(reply).find((s) => !sources.some((source) => source.includes(s)));
       if (!span) return null;
       logger.info('v2 unsourced-quote floor fired: the reply quotes words nothing read this turn contains, re-entering', { agentId: ctx.agentId }, ctx.agentId);

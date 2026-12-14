@@ -8,6 +8,15 @@ vi.mock('../../../../../memory/message-store.js', async (importOriginal) => ({
 }));
 vi.mock('../../../../../services/presence.js', () => ({ getPresence: () => 'away' }));
 vi.mock('../../../../../db/connection.js', () => ({ getDb: () => kit.db }));
+vi.mock('../../../../../memory/kept-results.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../../memory/kept-results.js')>();
+  return {
+    ...actual,
+    // The pointer case: a result that points at an earlier call reads that call's whole result back.
+    findToolResult: (agentId: string, toolUseId: string) =>
+      toolUseId === 'call-1' ? { content: PAGE, toolName: 'web_fetch' } : actual.findToolResult(agentId, toolUseId),
+  };
+});
 
 import { endTurn, fakeDb, modelSays } from './post-call-kit.js';
 import { emptySteerQueue, enqueueSteer } from '../../../steer-queue.js';
@@ -86,5 +95,14 @@ describe('what counts as a quotation, and as its source', () => {
   it('a long result shown as a pointer is compared whole: no steer', async () => {
     const kept = { name: 'file_read', content: '[the start and the end of a long file]', keptWhole: PAGE, arguments: { path: '/tmp/page.txt' } };
     expect(await steersOf('It says "The bridge will stay closed until the new steel arrives from the mill".', [kept])).toEqual([]);
+  });
+
+  it('a pointer to an earlier call is read as that call was: a quote it holds gets no steer, one found nowhere still does', async () => {
+    const pointed = {
+      name: 'web_fetch', sameAs: 'call-1', arguments: { url: 'https://example.com/news' },
+      content: '[Engine: the same result as your identical call call-1 earlier; nothing changed. Read it again with tool_result_read({"id":"call-1"}) if you need it.]',
+    };
+    expect(await steersOf('It says "The bridge will stay closed until the new steel arrives from the mill".', [pointed])).toEqual([]);
+    expect(await steersOf(`It says "${NOWHERE}".`, [pointed])).toHaveLength(1);
   });
 });

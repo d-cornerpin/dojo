@@ -37,6 +37,7 @@ export interface ToolResultRecord {
   contentBlocks?: Array<{ type: string; [key: string]: unknown }>;
   arguments?: Record<string, unknown>;   // the producing call's arguments, for the turn-ending floors
   keptWhole?: string;   // the whole result when `content` is its pointer
+  sameAs?: string;      // the earlier call's id when `content` is the pointer to its identical result
 }
 
 export interface RecoveryStreak {
