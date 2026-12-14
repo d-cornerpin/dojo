@@ -10,6 +10,8 @@ import { sessionBoundaryText } from './session-boundary.js';
 import { turnContext } from '../agent/turn-context.js';
 import { turnBoundary } from '../agent/turn-state.js';
 
+// A look's page and working rows are not part of the conversation.
+const IN_MAIN_VIEW = "(origin_intent IS NULL OR origin_intent NOT IN ('look', 'look_work'))";
 
 // Time columns are epoch-ms INTEGER and SQLite orders INTEGER before TEXT, so a comparison in the old
 // TEXT shape silently returns the wrong rows. WRITE with `NOW_MS`, never `datetime('now')`. READ into a
@@ -103,7 +105,7 @@ export function getRecentMessages(agentId: string, count: number, pickupSeq?: nu
   const db = getDb();
   const sessionBoundary = sessionBoundaryText(agentId);
   const params: Record<string, unknown> = { agentId, count };
-  const clauses = ['agent_id = @agentId'];
+  const clauses = ['agent_id = @agentId', IN_MAIN_VIEW];
   if (sessionBoundary) { clauses.push('created_at >= (unixepoch(@boundary) * 1000)'); params.boundary = sessionBoundary; }
   if (pickupSeq != null) { clauses.push(NOT_PICKED_UP); params.pickupSeq = pickupSeq; }
 
@@ -133,7 +135,7 @@ export function shownOnlyAsGist(m: Message): boolean {
 // rows out, so a search hit on one prints its snippet instead of claiming the agent saw the whole text.
 export function idsInView(agentId: string, fromSeq = turnContext(agentId)?.viewFromSeq, dropGist = false): Set<string> {
   if (fromSeq === undefined) return new Set();
-  const rows = getDb().prepare(`SELECT ${dropGist ? SELECT_COLS : 'id'} FROM messages WHERE agent_id = @agentId AND seq >= @fromSeq AND ${NOT_PICKED_UP}`)
+  const rows = getDb().prepare(`SELECT ${dropGist ? SELECT_COLS : 'id'} FROM messages WHERE agent_id = @agentId AND seq >= @fromSeq AND ${NOT_PICKED_UP} AND ${IN_MAIN_VIEW}`)
     .all({ agentId, fromSeq, pickupSeq: pickupOf(agentId) }) as MessageRow[];
   return idSet(dropGist ? rows.filter((row) => !shownOnlyAsGist(rowToMessage(row))) : rows);
 }
@@ -194,6 +196,7 @@ function unsummarised(agentId: string, floorRows: number, range: SeqRange, cols:
   return getDb().prepare(`
     SELECT ${cols} FROM messages m
      WHERE ${session}
+       AND ${IN_MAIN_VIEW}
        AND seq < (SELECT MIN(seq) FROM (SELECT seq FROM messages WHERE ${session} ORDER BY seq DESC LIMIT @floorRows))
        AND seq >= MAX(COALESCE(@from, 0), COALESCE((SELECT MIN(seq) FROM messages
              WHERE agent_id = @agentId AND created_at >= (unixepoch(@boundary) * 1000)), 0))
