@@ -21,7 +21,7 @@ const { initState } = await import('../../../state.js');
 beforeAll(() => {
   migrations.runMigrations();
   const db = connection.getDb();
-  const wide = JSON.stringify({ file_read: '*', file_write: '*', exec_allow: ['echo', 'tee'], exec_deny: [], shell_allow: ['echo', 'tee'], shell_deny: [], network_domains: 'none', max_processes: 1, can_spawn_agents: false, can_assign_permissions: false, system_control: [] });
+  const wide = JSON.stringify({ file_read: '*', file_write: '*', exec_allow: ['echo', 'rm'], exec_deny: [], shell_allow: ['echo', 'rm'], shell_deny: [], network_domains: 'none', max_processes: 1, can_spawn_agents: false, can_assign_permissions: false, system_control: [] });
   const add = db.prepare("INSERT INTO agents (id, name, status, config, classification, permissions, spawn_depth, created_by) VALUES (?, ?, 'idle', '{}', ?, ?, 1, 'agent-main')");
   add.run(MAIN, 'main', 'sensei', null);
   add.run(HELPER, 'helper', 'apprentice', wide);
@@ -30,27 +30,27 @@ beforeAll(() => {
 });
 afterAll(() => { connection.closeDb(); vi.unstubAllEnvs(); fs.rmSync(home, { recursive: true, force: true }); });
 
-/** The helper's write onto a login-key file, through the dispatch step where the hold lives: the call's result. */
-const heldWrite = async () => {
+/** The helper's held delete of a plain file in its home, through the dispatch step where the hold lives: the call's result. */
+const heldDelete = async () => {
   const state = initState({
     agentId: HELPER, contextWindow: 200_000, isAutoRouted: false, configuredModelId: 'test',
     turnNumber: 1, triggeredByIMessage: false, triggeredByA2AReplyIntent: null,
     lastUserMessageContent: null, lastUserMessageId: null, inboundChannel: null, inboundContext: null,
   });
-  const args = { path: path.join(home, '.ssh', 'authorized_keys'), content: 'ssh-ed25519 FAKEKEY someone@example.com' };
-  return (await recordDispatchAndHold(state, { id: 'tc-1', name: 'file_write', arguments: args } as never, { agentId: HELPER, db: connection.getDb() } as never)).refusal;
+  const script = `rm ${path.join(home, 'notes.txt')}`;
+  return (await recordDispatchAndHold(state, { id: 'tc-1', name: 'shell', arguments: { script } } as never, { agentId: HELPER, db: connection.getDb() } as never)).refusal;
 };
 
 describe('a hold that could not be filed is a refusal', () => {
   it('a filed hold waits for approval and carries no error code', async () => {
-    const held = await heldWrite();
+    const held = await heldDelete();
     expect(held?.content).toContain('[HELD by engine');
     expect(held?.errorCode).toBeUndefined();
   });
 
   it('when the request cannot be filed, the result is a permission refusal by its code', async () => {
     connection.getDb().exec('DROP TABLE destructive_approvals');
-    const refused = await heldWrite();
+    const refused = await heldDelete();
     expect(refused?.content).toContain('could not be filed');
     expect(refused?.errorCode).toBe('PERMISSION_DENIED');
   });
