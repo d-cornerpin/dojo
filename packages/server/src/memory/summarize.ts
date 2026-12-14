@@ -4,7 +4,7 @@ import { createLogger } from '../logger.js';
 import { estimateTokens } from './budget.js';
 import { isContextOverflowError } from '../agent/context-overflow.js';
 import { annotateSummaryObligations } from './summary-obligations.js';
-import { OWNER_WORDS_MARK, pasteOwnerWords } from './summary-owner-words.js';
+import { pasteOwnerWords } from './summary-owner-words.js';
 import { redactText } from '../inspect/redact.js';
 import { settleSummaryCall, refuseWhatTheWriterCannotHold, refuseFallbackOverFreeMemory, summaryCallStarts } from './writer.js';
 import { noteSummaryCallFailed } from '../agent/failed-call.js';
@@ -108,7 +108,6 @@ CONVERSATIONS (CRITICAL):
 
 RESOLUTION STATE (CRITICAL):
 - Carry every RESOLVED / DECIDED / CLOSED / DEFERRED / UNVERIFIED line forward, merged into one such section at the end, so settled issues are never re-raised, dropping an UNVERIFIED line only when a later summary confirms or disproves it.
-- Copy every ${OWNER_WORDS_MARK}...") quote exactly as written, on its line; never shorten, merge or reword it.
 - Never state what is currently pending or owed: the OPEN WORK block (the task list) is the only record of what is current.
 
 TEMPORAL ANCHORING (CRITICAL):
@@ -147,7 +146,6 @@ ABSOLUTE RULES:
 - This is a REFERENCE DOCUMENT, not a narrative: optimize for fact density
 - Preserve ALL proper nouns, specific names, numbers, and concrete details: every id, code and amount copied exactly as written
 - Preserve ALL stated preferences and decisions, and every instruction WITH its outcome as the sources record it (done, answered, declined, superseded): an instruction is history, not a standing order
-- Copy every ${OWNER_WORDS_MARK}...") quote exactly as written, on its line; never shorten, merge or reword it.
 - Carry every RESOLVED / DECIDED / CLOSED / DEFERRED / UNVERIFIED line forward into one section at the end; never state what is currently pending or owed (the OPEN WORK block, the task list, is the only record of what is current)
 - Preserve ALL business/project details with their specific descriptions
 - Organize by topic (e.g., "User Profile", "Projects", "Preferences", "Technical Decisions") with date ranges
