@@ -20,6 +20,7 @@ vi.mock('../../agent/model.js', () => ({
 
 import { runMigrations } from '../../db/migrations.js';
 import { insertMessage } from '../message-store.js';
+import { renderInstant } from '../message-stamp.js';
 import { assembleContext } from '../assembler.js';
 import { writeUncondensedPlaceholders, replaceUncondensedPlaceholders, hasUncondensedPlaceholders } from '../out-of-view.js';
 import { withLock } from '../../db/with-lock.js';
@@ -55,7 +56,7 @@ describe('rows out of view show one placeholder until the background replaces it
     expect(await withLock(`compact:${AGENT}`, async () => writeUncondensedPlaceholders(AGENT, through))).toBe(6);
     const note = (db().prepare("SELECT content FROM summaries WHERE agent_id = ? AND kind = 'uncondensed'").all(AGENT) as Array<{ content: string }>);
     expect(note).toHaveLength(1);
-    expect(note[0].content).toMatch(/^\[Not yet condensed\] 6 messages from this agent's own work, 2026-10-01 \d\d:02 UTC to 2026-10-01 \d\d:07 UTC: 3 from the owner\. The originals are kept and searchable\.$/);
+    expect(note[0].content).toBe(`[Not yet condensed] 6 messages from this agent's own work, ${renderInstant(T0 + 120_000)!} to ${renderInstant(T0 + 420_000)!}: 3 from the owner. The originals are kept and searchable.`);
     expect(await view()).toContain(JSON.stringify(note[0].content).slice(1, -1));
 
     expect(await replaceUncondensedPlaceholders(AGENT)).toBe(1);

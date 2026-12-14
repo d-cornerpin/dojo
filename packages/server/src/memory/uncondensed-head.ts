@@ -8,6 +8,7 @@
 import { getDb } from '../db/connection.js';
 import { getMessagesByIds } from './store.js';
 import { channelOfConversation } from './conversations.js';
+import { renderInstant } from './message-stamp.js';
 import { estimateTokens } from './budget.js';
 import { parseAssistantContent } from './recall.js';
 import type { Message } from '@dojo/shared';
@@ -41,11 +42,6 @@ function whereFrom(rows: readonly Message[]): string {
   return `${list.length} conversations`;
 }
 
-function stamp(at: unknown): string {
-  const d = new Date(typeof at === 'number' ? at : String(at));
-  return Number.isNaN(d.getTime()) ? 'an unrecorded time' : `${d.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
-}
-
 /** A tool name is listed only when it is a plain identifier, so no argument text or prose can pass as one. */
 const TOOL_NAME = /^[a-z][a-z0-9_]{1,63}$/;
 /** The tools that ran across `rows`, most used first, ties alphabetical, at most eight names. */
@@ -64,8 +60,8 @@ function toolTally(rows: readonly Message[]): string {
 
 export function placeholderText(rows: readonly Message[]): string {
   const n = rows.length;
-  const first = stamp(rows[0]?.createdAt);
-  const last = stamp(rows[n - 1]?.createdAt);
+  const first = renderInstant(rows[0]?.createdAt) ?? 'an unrecorded time';
+  const last = renderInstant(rows[n - 1]?.createdAt) ?? 'an unrecorded time';
   const owners = rows.filter((m) => m.origin?.kind === 'user' && m.origin.relation === 'owner').length;
   const share = owners === 0 ? '.' : `: ${owners} from the owner.`;
   return `${UNCONDENSED_PLACEHOLDER_HEAD} ${n} message${n === 1 ? '' : 's'} from ${whereFrom(rows)}, `

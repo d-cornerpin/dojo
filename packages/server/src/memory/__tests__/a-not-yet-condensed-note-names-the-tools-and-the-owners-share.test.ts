@@ -70,7 +70,7 @@ describe('the not-yet-condensed note names the tools that ran and the owner\'s s
     expect(await write(seqOf())).toBeGreaterThan(0);
     expect(notes()).toHaveLength(1);
     expect(notes()[0]).toMatch(
-      /^\[Not yet condensed\] \d+ messages from .+, \d{4}-\d\d-\d\d \d\d:\d\d UTC to \d{4}-\d\d-\d\d \d\d:\d\d UTC: 5 from the owner\. Tools used: web_fetch x3, file_read x2\. The originals are kept and searchable\.$/,
+      /^\[Not yet condensed\] \d+ messages from .+, \w{3} \d{1,2}, \d{4}, \d\d:\d\d\s[AP]M UTC[+-]\d\d:\d\d to \w{3} \d{1,2}, \d{4}, \d\d:\d\d\s[AP]M UTC[+-]\d\d:\d\d: 5 from the owner\. Tools used: web_fetch x3, file_read x2\. The originals are kept and searchable\.$/,
     );
   });
 
@@ -115,7 +115,7 @@ describe('the not-yet-condensed note names the tools that ran and the owner\'s s
     insertMessage({ agentId: AGENT, role: 'assistant', lane: 'events', turnNumber: 1, content: 'and another' });
     spread();
     expect(await write(seqOf())).toBeGreaterThan(0);
-    expect(notes()[0]).toMatch(/^\[Not yet condensed\] \d+ messages from .+, \d{4}-\d\d-\d\d \d\d:\d\d UTC to \d{4}-\d\d-\d\d \d\d:\d\d UTC\. The originals are kept and searchable\.$/);
+    expect(notes()[0]).toMatch(/^\[Not yet condensed\] \d+ messages from .+, \w{3} \d{1,2}, \d{4}, \d\d:\d\d\s[AP]M UTC[+-]\d\d:\d\d to \w{3} \d{1,2}, \d{4}, \d\d:\d\d\s[AP]M UTC[+-]\d\d:\d\d\. The originals are kept and searchable\.$/);
     for (const note of notes()) expect(note).not.toMatch(/from the owner|Tools used/);
   });
 
