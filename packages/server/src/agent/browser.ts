@@ -318,9 +318,16 @@ export class BrowserSession {
     return this.browser !== null && this.browser.isConnected();
   }
   isVisible(): boolean { return this.visible; }
+  /** The address of the page that is open, or null when none is; never opens a session or a page. */
+  pageAddress(): string | null { return this.page?.url() ?? null; }
 }
 
 // ── Public API ──
+
+/** What this agent's browser is showing, for the site rule on a saved login; null while no page is open. */
+export function openPageAddress(agentId: string): string | null {
+  return sessions.get(agentId)?.pageAddress() ?? null;
+}
 
 export function getOrCreateSession(agentId: string): BrowserSession {
   let session = sessions.get(agentId);

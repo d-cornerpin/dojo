@@ -4,6 +4,7 @@
 
 import { resolveToolAlias } from '../tools/aliases.js';
 import { declaredSecretFieldsByTool } from '../agent/tools/registry.js';
+import { openPageAddress } from '../agent/browser.js';
 import { getCredentialByService } from './store.js';
 // secret-values.ts is a leaf so credentials/tools.ts reaches it without a cycle through the tool registry.
 import {
@@ -93,29 +94,33 @@ const FILLED: Readonly<Record<string, readonly string[]>> = {
   web_fetch: ['url'], web_browse: ['url', 'text'], keyboard_type: ['text'],
 };
 
-/** Why a name went unfilled; `site` (the login's saved site, null when it has none) only for an off-site url. */
+/** Why a name went unfilled; `site` (the login's saved site, null when it has none) only for an off-site address. */
 type MissingName = { service: string; field: string; site?: string | null };
+
+/** The host of an address, lowercased; an address that does not parse has no host. */
+function hostOf(address: string): string {
+  try { return new URL(address).hostname.toLowerCase(); } catch { return ''; }
+}
 
 /** These arguments with every saved-login name in a FILLED argument replaced by its value, which joins `values`.
  *  Records nothing, so a judge (the destructive hold) can look without touching the scrub set. `missing` is the
- *  first name left unfilled (no login answers it, or a web url off the login's own site); then nothing is filled
+ *  first name left unfilled (no login answers it, or an address off the login's own site); then nothing is filled
  *  and the arguments come back as written. */
 export function filledCredentialArgs(agentId: string, toolName: string, args: Record<string, unknown>):
   { args: Record<string, unknown>; missing: MissingName | null; values: string[] } {
   const runArgs = new Set(FILLED[toolName] ?? []);
   const values: string[] = [];
   let missing: MissingName | null = null;
-  const fill = (v: unknown, siteBound: boolean): unknown => {
+  const fill = (v: unknown, boundHost: ((filled: string) => string) | undefined): unknown => {
     if (typeof v === 'string') {
       return v.replace(CREDENTIAL_NAME, (name, service: string, field: string) => {
         const cred = getCredentialByService(service, agentId);
         const value = cred?.credentials[field];
         if (value === undefined) { missing ??= { service, field }; return name; }
-        // A web url gets the login only on its own `site` field's host, so a page cannot draw it off elsewhere.
-        if (siteBound) {
-          let host = '';
-          try { host = new URL(v).hostname.toLowerCase(); } catch { /* an address that does not parse has no host */ }
+        // A site-bound name fills only on the login's own `site` host, so no page can draw it off elsewhere.
+        if (boundHost) {
           const site = typeof cred?.credentials.site === 'string' ? cred.credentials.site : null;
+          const host = boundHost(v);
           if (!site || (host !== site.toLowerCase() && !host.endsWith(`.${site.toLowerCase()}`))) {
             missing ??= { service, field, site };
             return name;
@@ -125,16 +130,23 @@ export function filledCredentialArgs(agentId: string, toolName: string, args: Re
         return values[values.length - 1];
       });
     }
-    if (Array.isArray(v)) return v.map((x) => fill(x, siteBound));
-    return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x, siteBound)])) : v;
+    if (Array.isArray(v)) return v.map((x) => fill(x, boundHost));
+    return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x, boundHost)])) : v;
   };
-  const urlArg = toolName === 'web_fetch' || toolName === 'web_browse';
-  const out = Object.fromEntries(Object.entries(args).map(([k, v]) => [k, runArgs.has(k) ? fill(v, urlArg && k === 'url') : v]));
+  // What a site-bound name is checked against: an address argument binds to the address it holds, text typed into
+  // a browser page binds to the page that is open (no host when none is, so the name is refused as it is today).
+  const boundHostFor = (k: string): ((filled: string) => string) | undefined => {
+    if (k === 'url') return hostOf;
+    if (toolName === 'web_browse' && k === 'text') return () => hostOf(openPageAddress(agentId) ?? '');
+    return undefined;
+  };
+  const out = Object.fromEntries(Object.entries(args).map(([k, v]) => [k, runArgs.has(k) ? fill(v, boundHostFor(k)) : v]));
   return missing ? { args, missing, values: [] } : { args: values.length > 0 ? out : args, missing: null, values };
 }
 
 /** The args a call runs with: each saved-login name in a FILLED argument becomes its value, which joins the values
- *  blanked wherever the engine writes text out. `missing` is the first name no saved login answers; then nothing is filled. */
+ *  blanked wherever the engine writes text out. `missing` is the first name left unfilled, because no saved login
+ *  answers it or because the address, or the page a call types into, is not on the login's own site; then nothing is filled. */
 export function fillCredentialNames(agentId: string, toolName: string, args: Record<string, unknown>):
   { args: Record<string, unknown>; missing: MissingName | null; release: () => void } {
   const filled = filledCredentialArgs(agentId, toolName, args);

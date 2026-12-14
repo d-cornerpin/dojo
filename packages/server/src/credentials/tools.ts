@@ -20,7 +20,7 @@ export const credentialsToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'credential_get',
-    description: 'Look up a saved credential by service name. Returns a name for each field, {{cred:<service>.<field>}}, never the value: put the name where the value goes in a shell, exec, applescript_run, web_fetch or typing call and the Dojo fills it in as it runs. A web address takes a name only when it is on the login\'s saved `site`.',
+    description: 'Look up a saved credential by service name. Returns a name for each field, {{cred:<service>.<field>}}, never the value: put the name where the value goes in a shell, exec, applescript_run, web_fetch or typing call and the Dojo fills it in as it runs. A web address takes a name only when it is on the login\'s saved `site`. Every read is audit-logged.',
     effects: [{ kind: 'secrets', from: 'derived:the encrypted credential store' }],
     // `site` is a field of the saved login's payload, named to say where a name fills.
     advertisedNotDeclared: {
@@ -67,11 +67,12 @@ export const credentialsToolDefinitions: ToolDefinition[] = [
       type: 'object',
       properties: {
         service_name: { type: 'string', description: 'Service name of the credential to update.' },
-        credentials: { type: 'object', description: 'New credential payload (replaces the existing one entirely).' },
+        credentials: { type: 'object', description: 'New credential payload (replaces the existing one entirely). Leave it out and pass `site` on its own when the login only needs its site.' },
+        site: { type: 'string', description: 'The site this login is saved for: on its own it sets only the login\'s `site` and keeps every stored field, so the value never passes through you.' },
         description: { type: 'string', description: 'Optional new description.' },
         overwrite: { type: 'boolean', description: 'Required, and must be true: you are ending the value currently stored under this service_name and it cannot be recovered.' },
       },
-      required: ['service_name', 'credentials'],
+      required: ['service_name'],
     },
   },
   {
@@ -154,15 +155,35 @@ export async function executeCredentialTool(
 
     case 'credential_update': {
       const serviceName = args.service_name as string;
-      const credentials = args.credentials as Record<string, unknown> | undefined;
       const description = (args.description as string | undefined);
+      const site = typeof args.site === 'string' ? args.site.trim() : '';
       if (!serviceName || typeof serviceName !== 'string') return 'Error: service_name is required.';
-      if (!credentials || typeof credentials !== 'object' || Array.isArray(credentials)) {
-        return 'Error: credentials must be an object (e.g. {"api_key": "..."} or {"api_key": "...", "secret": "..."}). Pass a string value as {"value": "..."} if the service needs just one opaque token.';
+      const given = args.credentials as Record<string, unknown> | undefined;
+      let payload: Record<string, unknown> | undefined = given && typeof given === 'object' && !Array.isArray(given) ? given : undefined;
+      // A site on its own repairs a login saved before the site rule: the stored payload is read here and
+      // only its site changes, so the value never passes through the agent and the store owns the refusal.
+      let overwrite = args.overwrite === true;
+      let siteOnly = false;
+      if (!payload && site !== '') {
+        let saved: Record<string, unknown> | undefined;
+        try {
+          saved = getCredentialByService(serviceName, agentId)?.credentials;
+        } catch (err) {
+          return `Error: ${err instanceof Error ? err.message : String(err)}`;
+        }
+        payload = { ...saved, site };
+        siteOnly = true;
+        // A login's first site destroys nothing; moving a site that is already saved replaces one.
+        overwrite ||= typeof saved?.site !== 'string';
       }
-      const result = updateCredential(serviceName, credentials, description, agentId, { overwrite: args.overwrite === true });
+      if (!payload) {
+        return 'Error: pass either a credentials object (e.g. {"api_key": "..."} or {"api_key": "...", "secret": "..."}) or the `site` this login is saved for. Pass a string value as {"value": "..."} if the service needs just one opaque token.';
+      }
+      const result = updateCredential(serviceName, payload, description, agentId, { overwrite });
       if (!result.ok) return `Error: ${result.error}`;
       if (result.unchanged) return unchangedReceipt(result.record.serviceName, result.descriptionChanged === true);
+      // A site-only call kept every stored field, so it says so instead of claiming a value was destroyed.
+      if (siteOnly) return `Credential "${result.record.serviceName}" is now saved for the site "${site}"; every stored field is kept.`;
       return `Credential "${result.record.serviceName}" updated: the previous value is gone. Its names from credential_get(service_name="${result.record.serviceName}") now fill in the new value.`;
     }
 
