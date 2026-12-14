@@ -4,6 +4,7 @@ import type { ChatChunkEvent, ChatReasoningChunkEvent, ChatMessageEvent, ChatToo
 import { classifyMessageForDisplay, classifyTool, parseInboundChannel, stripInboundChannelMarker, parseOutboundRouting, channelOfSendTool, parseWorkingNote, isOwnerAlertSystemNote, stripSourceEnvelope, OWNER_ALERT_PROJECT_ATTENTION_PREFIX, WORKING_NOTE_PREFIX, INTERNAL_WORKING_NOTE_PREFIX, NO_REPLY_CLOSED_MARKER } from '@dojo/shared';
 import type { DisplayKind, MessageOrigin } from '@dojo/shared';
 import { summarizeToolTurn, deriveChipLabel, type ToolTurnSummary } from '../lib/tool-display';
+import { toolResultText } from '../lib/tool-result-text';
 import { parseMessageContent, isBackgroundTurnRow, type ContentBlock } from '../lib/message-content';
 import { turnEnds } from '../lib/turn-ends';
 import { inboundBadge, inboundSenderName, outboundBadge, withoutFence } from '../lib/channel-display';
@@ -382,21 +383,6 @@ const toolBadgeItems = (
 
 // dojo3: tool-only turns become one chip pill per visible tool (input + result); bookkeeping tools drop.
 interface ToolResultInfo { content: string; isError: boolean }
-
-// The text of a tool result: a string as is, or the text parts of an array of content blocks.
-const toolResultText = (raw: unknown): string => {
-  if (typeof raw === 'string') return raw;
-  if (!Array.isArray(raw)) return JSON.stringify(raw);
-  return (raw as Array<Record<string, unknown>>)
-    .map((b) => {
-      if (b.type === 'text') return b.text as string;
-      if (b.type === 'image') return '[Image content, visible to model via vision]';
-      if (b.type === 'document') return `[PDF: ${(b.title as string) ?? 'document'}]`;
-      return '';
-    })
-    .filter(Boolean)
-    .join('\n');
-};
 
 // A tool call whose result errored: the engine self-recovers, so a failed chip is noise outside Wordy mode.
 const isErroredToolResult = (info?: ToolResultInfo): boolean => !!info?.isError;

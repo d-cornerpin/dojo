@@ -91,6 +91,17 @@ export function oversizeMediaNote(b: StoredBlock): StoredBlock {
     title: typeof b.title === 'string' ? b.title : undefined, bytes: Buffer.byteLength(String(source.data), 'base64'), tokens: mediaTokens(b) }) };
 }
 
+/** A reference image block (source is a path, never base64) reads as one line; null when the block is not one. */
+export function pictureReferenceLine(b: StoredBlock): string | null {
+  if (b.type !== 'image') return null;
+  const s = b.source as { type?: unknown; path?: unknown; media_type?: unknown; width?: unknown; height?: unknown; bytes?: unknown } | undefined;
+  if (!s || s.type !== 'path' || typeof s.path !== 'string') return null;
+  const type = typeof s.media_type === 'string' ? `, ${s.media_type}` : '';
+  const dims = typeof s.width === 'number' && typeof s.height === 'number' ? `, ${s.width}x${s.height}` : '';
+  const bytes = typeof s.bytes === 'number' ? `, ${s.bytes.toLocaleString('en-US')} bytes` : '';
+  return `[Picture kept by reference: ${s.path}${type}${dims}${bytes}. file_read reads it again.]`;
+}
+
 export function mediaNoteText(m: { image: boolean; mediaType: string; title?: string; bytes: number; tokens: number }): string {
   const kind = m.image ? 'image' : m.mediaType === 'application/pdf' ? 'PDF' : 'document';
   const reader = kind === 'PDF' ? ' Where its Path is given with the attachment, pdf_read reads its text.' : ' If the person you are talking to asks about it, say it is too large for the current model to see.';

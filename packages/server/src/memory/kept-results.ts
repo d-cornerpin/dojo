@@ -6,7 +6,7 @@ import { getDb } from '../db/connection.js';
 import { withUnit } from '../db/unit.js';
 import { insertMessageIfAbsent, type NewMessage } from './message-store.js';
 import { MAX_SEARCH_WORDS, searchWords } from './fts-query.js';
-import { KEPT_ROW_PREFIX, KEPT_NOTE_PREFIX, argumentText, callInputText, contentBlocksOf, isMedia, keptRowText, oversizeMediaNote, viewPointeredRow } from './kept-row-view.js';
+import { KEPT_ROW_PREFIX, KEPT_NOTE_PREFIX, argumentText, callInputText, contentBlocksOf, isMedia, keptRowText, oversizeMediaNote, pictureReferenceLine, viewPointeredRow, type StoredBlock } from './kept-row-view.js';
 
 export interface KeptWhole {
   toolUseId: string;
@@ -61,12 +61,16 @@ export interface FoundResult {
   toolName: string | null;
 }
 
-/** The text of a stored `tool_result` block: a string, or the text parts of a content array. */
+/** The text of a stored `tool_result` block: a string, or the text parts and picture references of a content array. */
 function blockText(content: unknown): string | null {
   if (typeof content === 'string') return content;
   if (!Array.isArray(content)) return null;
   const texts = content
-    .map((b) => (b && typeof b === 'object' && (b as { type?: unknown }).type === 'text' ? (b as { text?: unknown }).text : null))
+    .map((b) => {
+      if (!b || typeof b !== 'object') return null;
+      const block = b as StoredBlock;
+      return block.type === 'text' && typeof block.text === 'string' ? block.text : pictureReferenceLine(block);
+    })
     .filter((t): t is string => typeof t === 'string');
   return texts.length > 0 ? texts.join('\n') : null;
 }
@@ -114,8 +118,8 @@ function findKeptRow(agentId: string, handle: string): FoundResult | null {
   const whole = read(handle);
   if (whole !== null) {
     const blocks = contentBlocksOf(whole);
-    // A row with no text reads each image/document as its note, never its base64.
-    return { content: blocks ? keptRowText(blocks) ?? blocks.map((b) => (isMedia(b) ? String(oversizeMediaNote(b).text) : JSON.stringify(b))).join('\n') : whole, toolName: null };
+    // A row with no text reads each image/document as its note and each picture reference as its line, never its base64.
+    return { content: blocks ? keptRowText(blocks) ?? blocks.map((b) => (isMedia(b) ? String(oversizeMediaNote(b).text) : pictureReferenceLine(b) ?? JSON.stringify(b))).join('\n') : whole, toolName: null };
   }
   // `msg:<id>#<n>`: text block n or call n's whole input; `#<n>.<argument>`: one argument of call n.
   const named = /^(.+?)#(\d+)(?:\.(.+))?$/.exec(handle);
