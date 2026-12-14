@@ -85,7 +85,7 @@ export const SEND_TO_PEOPLE_NA: Readonly<Record<string, string>> = {
   'drive_*': 'Google Drive file ops (incl. drive_share, a file share not a message)',
   'docs_*': 'Google Docs ops',
   'sheets_*': 'Google Sheets ops',
-  'tasks_*': 'Google Tasks ops',
+  'tasks_*': 'Microsoft To Do ops',
   'slides_*': 'Google Slides ops',
   'forms_*': 'Google Forms ops',
   'onedrive_*': 'OneDrive file ops',

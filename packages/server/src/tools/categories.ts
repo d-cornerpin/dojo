@@ -133,7 +133,7 @@ export const TOOL_CATEGORIES: Array<{ label: string; tools: string[] }> = [
     tools: ['drive_list', 'drive_read', 'drive_upload', 'drive_create_folder', 'drive_share', 'drive_delete', 'drive_move', 'drive_rename', 'drive_versions_list', 'docs_read', 'docs_create', 'docs_edit', 'docs_insert_text', 'docs_find_replace', 'docs_delete_range', 'sheets_read', 'sheets_create', 'sheets_append', 'sheets_write', 'sheets_add_sheet', 'sheets_delete_sheet', 'sheets_format'],
   },
   {
-    label: 'Google Tasks',
+    label: 'Microsoft To Do',
     tools: ['tasks_list_lists', 'tasks_create_list', 'tasks_list', 'tasks_create', 'tasks_update', 'tasks_complete', 'tasks_delete'],
   },
   {
