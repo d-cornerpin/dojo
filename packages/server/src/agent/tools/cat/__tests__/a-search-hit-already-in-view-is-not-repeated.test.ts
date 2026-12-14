@@ -18,6 +18,7 @@ const { memoryGrep } = await import('../../../../memory/retrieval.js');
 
 let oldRowId = '';
 let newRowId = '';
+let engineRowId = '';
 let newSeq = 0;
 
 beforeAll(() => {
@@ -25,12 +26,15 @@ beforeAll(() => {
   const db = connection.getDb();
   db.prepare("INSERT INTO agents (id, name, status, config, classification) VALUES (?, ?, 'idle', '{}', 'sensei')").run(AGENT, AGENT);
   const row = db.prepare("INSERT INTO messages (seq, id, agent_id, role, lane, content) VALUES (?, ?, ?, 'user', 'owner', ?)");
+  const eventsRow = db.prepare("INSERT INTO messages (seq, id, agent_id, role, lane, content) VALUES (?, ?, ?, 'user', 'events', ?)");
   db.transaction(() => {
     row.run(1, 'm-old-boiler', AGENT, 'The boiler was installed in 2019.');
     row.run(2, 'm-new-boiler', AGENT, 'The boiler quote is nine hundred.');
+    eventsRow.run(4, 'm-engine-quimby', AGENT, 'The quimby valve is scheduled.');
   })();
   oldRowId = 'm-old-boiler';
   newRowId = 'm-new-boiler';
+  engineRowId = 'm-engine-quimby';
   const stored = db.prepare('SELECT seq FROM messages WHERE id = ?').get(newRowId) as { seq: number };
   newSeq = stored.seq;
 });
@@ -117,5 +121,18 @@ describe('a search hit that is already in view', () => {
     expect(content).toContain('nine hundred');
     expect(content).toContain('installed in 2019');
     expect(content).not.toContain('already in view');
+  });
+
+  it('prints a snippet for an engine notice the view holds only as a gist', async () => {
+    const ctx = openTurnContext(AGENT);
+    ctx.viewFromSeq = newSeq;
+    try {
+      const outcome = await executeTool(AGENT, { id: 'c6', name: 'history_search', arguments: { pattern: 'quimby', scope: 'messages' } });
+      const content = toolResultOf(outcome).content;
+      expect(lineFor(content, engineRowId)).toContain('valve is scheduled');
+      expect(content).not.toContain('already in view');
+    } finally {
+      endTurnContext(AGENT);
+    }
   });
 });

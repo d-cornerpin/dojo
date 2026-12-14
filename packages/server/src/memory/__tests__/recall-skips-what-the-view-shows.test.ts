@@ -172,6 +172,26 @@ describe('the assembly sets the front of the view, and the recall lane skips it'
     expect(recallLane).toContain('The boiler was installed in 2019.');
   });
 
+  // 150 rows of about 8,000 characters, no summary: the tail cannot hold them all and trims whole blocks off its front.
+  function longRows(count: number): { seq: number; id: string }[] {
+    return Array.from({ length: count }, (_, i) => insertMessage({
+      id: `${AGENT}-long-${i}`, agentId: AGENT, role: 'assistant', content: `${'word '.repeat(1600)} row ${i}`,
+    }));
+  }
+
+  it('the front the search reads is the front after the trim, not the front the tail read', async () => {
+    seedModel();
+    const rows = longRows(150);
+    openTurnContext(AGENT);
+    try {
+      await assembleContext(AGENT, MODEL);
+      expect(idsInView(AGENT).has(rows[0].id)).toBe(false);
+      expect(idsInView(AGENT).has(rows[rows.length - 1].id)).toBe(true);
+    } finally {
+      endTurnContext(AGENT);
+    }
+  });
+
   it('every row under a summary: the front sits at the newest window, far above row 1', async () => {
     seedModel();
     const rows = boilerRows(150);

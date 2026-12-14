@@ -123,11 +123,19 @@ const NOT_PICKED_UP = `NOT (${AWAITING_PICKUP})`;
 const pickupOf = (agentId: string): number => turnBoundary.get(agentId) ?? Number.MAX_SAFE_INTEGER;
 const idSet = (rows: unknown): Set<string> => new Set((rows as { id: string }[]).map((row) => row.id));
 
-// The one answer to "which rows are in view", for recall and for history search.
-export function idsInView(agentId: string, fromSeq = turnContext(agentId)?.viewFromSeq): Set<string> {
+/** The rows the assembler shows only as an EVENTS-lane gist: engine notices and unauthorised person inbound. */
+export function shownOnlyAsGist(m: Message): boolean {
+  return m.role === 'user' &&
+    (m.origin?.kind === 'engine' || (m.origin?.kind === 'user' && m.origin?.authorized === false));
+}
+
+// The one answer to "which rows are in view", for recall and for history search. `dropGist` leaves the gist-only
+// rows out, so a search hit on one prints its snippet instead of claiming the agent saw the whole text.
+export function idsInView(agentId: string, fromSeq = turnContext(agentId)?.viewFromSeq, dropGist = false): Set<string> {
   if (fromSeq === undefined) return new Set();
-  return idSet(getDb().prepare(`SELECT id FROM messages WHERE agent_id = @agentId AND seq >= @fromSeq AND ${NOT_PICKED_UP}`)
-    .all({ agentId, fromSeq, pickupSeq: pickupOf(agentId) }));
+  const rows = getDb().prepare(`SELECT ${dropGist ? SELECT_COLS : 'id'} FROM messages WHERE agent_id = @agentId AND seq >= @fromSeq AND ${NOT_PICKED_UP}`)
+    .all({ agentId, fromSeq, pickupSeq: pickupOf(agentId) }) as MessageRow[];
+  return idSet(dropGist ? rows.filter((row) => !shownOnlyAsGist(rowToMessage(row))) : rows);
 }
 
 /** User rows written after this turn picked up: not in view yet, and not for recall to show early. */

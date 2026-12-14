@@ -60,7 +60,7 @@ export const recallHandlers: ToolHandlerMap = {
       since: args.since as string | undefined,
       before: args.before as string | undefined,
       limit: args.limit as number | undefined,
-      inView: idsInView(agentId),
+      inView: idsInView(agentId, undefined, true),
     });
     return { content, isError: false };
   },

@@ -7,7 +7,7 @@ import { getModelOutputCap, getProviderCeilingTokens } from '../agent/model.js';
 import { agentTurnWindow } from '../router/router-window.js';
 import { repairToolPairing, type PairedMessage } from '../agent/tool-pairing.js';
 import { measureAgentToolPayloadTokens } from '../tools/tool-docs.js';
-import { getRecentMessages, getMessagesByIds } from './store.js';
+import { getRecentMessages, getMessagesByIds, shownOnlyAsGist } from './store.js';
 import {
   eventAddressee, labelRows, labelText, lastViewedTriggerSeq, renderRowLabel, withSubjectKinds,
 } from './row-label.js';
@@ -768,7 +768,7 @@ async function assembleMessageContext(
   // still drops them first under pressure.
 
   let tailCache: { freshTail: Message[]; awarenessEvents: Message[] } | null = null;
-  // The front of the view: the seq of the oldest row the tail shows; recall and history search skip the rows from it on.
+  // The front as the tail read it, before the trim: the seq of its oldest row. Recall skips the rows from it on.
   let viewFromSeq: number | undefined;
   let horizonSkippedRows = 0;
   let horizonSkippedThroughSeq = 0;
@@ -816,10 +816,7 @@ async function assembleMessageContext(
       // EVENTS lane: engine notices and unauthorized human inbound, gisted at 400. This turn's own trigger row stays whole.
       const keepFullId = turnContext?.engineEventKeepFullId ?? null;
       const awarenessEvents = freshTailRaw.filter((m) =>
-        m.role === 'user' &&
-        (keepFullId ? m.id !== keepFullId : true) &&
-        (m.origin?.kind === 'engine' || (m.origin?.kind === 'user' && m.origin?.authorized === false)),
-      );
+        shownOnlyAsGist(m) && (keepFullId ? m.id !== keepFullId : true));
       const awarenessIds = new Set(awarenessEvents.map((m) => m.id));
       tailCache = { freshTail: chargeTurnAttachments(agentId, modelId, freshTailRaw.filter((m) => !awarenessIds.has(m.id)), contentBudget), awarenessEvents };
       return tailCache;
@@ -1024,7 +1021,8 @@ async function assembleMessageContext(
   try {
     laneCtx.tail();
     const live = liveTurnContext(agentId);
-    if (live) live.viewFromSeq = viewFromSeq;
+    // The search's front is the one after the trim, not the one the tail read: a dropped row is not in view.
+    if (live) live.viewFromSeq = viewFromSeq === undefined ? undefined : Math.max(viewFromSeq, outOfViewThroughSeq + 1);
     // `includeVault` is unconditionally true: this lane is the one owner of the vault pull, from the tail.
     const blocks = await buildRecallLaneMessage(
       agentId,
