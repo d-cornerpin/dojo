@@ -62,6 +62,7 @@ import { homeDir } from '../../home.js';
 import { startIMBridge, stopIMBridge } from '../imessage-bridge.js';
 import { activeRuns, agentStartTimes } from '../../agent/shared-state.js';
 import { clearPlatformConfigCache } from '../../config/platform.js';
+import { fakeMessagesDb } from './helpers/fake-messages-db.js';
 
 const AGENT = 'courier';
 const SENDER = '+16065550100';
@@ -251,16 +252,7 @@ describe('what the bridge sends while the agent is deep in a job', () => {
 
   function makeChatDb(): void {
     fs.rmSync(chatPath, { force: true });
-    fs.mkdirSync(path.dirname(chatPath), { recursive: true });
-    const chat = new Database(chatPath);
-    chat.exec(`
-      CREATE TABLE message(ROWID INTEGER PRIMARY KEY, text TEXT, is_from_me INTEGER, date INTEGER, cache_has_attachments INTEGER, associated_message_type INTEGER, item_type INTEGER, guid TEXT);
-      CREATE TABLE chat(ROWID INTEGER PRIMARY KEY, chat_identifier TEXT);
-      CREATE TABLE chat_message_join(chat_id INTEGER, message_id INTEGER);
-      CREATE TABLE message_attachment_join(message_id INTEGER, attachment_id INTEGER);
-      CREATE TABLE attachment(ROWID INTEGER PRIMARY KEY, filename TEXT, mime_type TEXT, transfer_name TEXT, total_bytes INTEGER);
-    `);
-    chat.close();
+    fakeMessagesDb(chatPath, []).close();
     boxChatSeq = 0;
     boxRowSeq = 0;
     boxChats.clear();

@@ -4,7 +4,6 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import Database from 'better-sqlite3';
 
 const mocks = vi.hoisted(() => ({ handleMessage: vi.fn(async () => {}), send: vi.fn(async () => '') }));
 vi.mock('../imessage-run.js', async (orig) => ({
@@ -23,6 +22,7 @@ import { getDb } from '../../db/connection.js';
 import { homeDir } from '../../home.js';
 import { startIMBridge, stopIMBridge } from '../imessage-bridge.js';
 import { fenceRanges } from '../../tools/external-content.js';
+import { fakeMessagesDb } from './helpers/fake-messages-db.js';
 
 const OWNER = '+12025550102';
 const STRANGER = '+15055550103';
@@ -46,16 +46,7 @@ beforeAll(() => {
   db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('imessage_approved_senders', ?)")
     .run(JSON.stringify([{ address: OWNER, name: 'Owner', is_primary: true, sharing_level: 'open_book' }]));
   db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('imessage_last_rowid', '100')").run();
-  fs.mkdirSync(path.dirname(chatPath), { recursive: true });
-  const chat = new Database(chatPath);
-  chat.exec(`
-    CREATE TABLE message(ROWID INTEGER PRIMARY KEY, text TEXT, is_from_me INTEGER, date INTEGER, cache_has_attachments INTEGER, associated_message_type INTEGER, item_type INTEGER, guid TEXT);
-    CREATE TABLE chat(ROWID INTEGER PRIMARY KEY, chat_identifier TEXT);
-    CREATE TABLE chat_message_join(chat_id INTEGER, message_id INTEGER);
-    CREATE TABLE message_attachment_join(message_id INTEGER, attachment_id INTEGER);
-    CREATE TABLE attachment(ROWID INTEGER PRIMARY KEY, filename TEXT, mime_type TEXT, transfer_name TEXT, total_bytes INTEGER);
-  `);
-  chat.prepare('INSERT INTO chat VALUES (1, ?), (2, ?), (3, ?)').run(STRANGER, 'chat123456789012345678', OWNER);
+  const chat = fakeMessagesDb(chatPath, [STRANGER, 'chat123456789012345678', OWNER]);
   const now = (Date.now() - 978307200000) * 1e6;
   const text = (rowid: number, chatId: number, body: string) => {
     chat.prepare('INSERT INTO message VALUES (?, ?, 0, ?, 0, 0, 0, ?)').run(rowid, body, now, `guid-stranger-${rowid}`);

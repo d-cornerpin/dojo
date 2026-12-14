@@ -26,6 +26,7 @@ import { runMigrations } from '../../db/migrations.js';
 import { getDb } from '../../db/connection.js';
 import { homeDir } from '../../home.js';
 import { startIMBridge, stopIMBridge } from '../imessage-bridge.js';
+import { fakeMessagesDb } from './helpers/fake-messages-db.js';
 
 const OWNER = '+16065550103';
 const chatPath = path.join(homeDir(), 'Library', 'Messages', 'chat.db');
@@ -58,16 +59,7 @@ beforeAll(() => {
               VALUES ('primary', 'Primary', 'm', 'idle', '{}', 'sensei')`).run();
   clearList();
   db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('imessage_last_rowid', '100')").run();
-  fs.mkdirSync(path.dirname(chatPath), { recursive: true });
-  const chat = new Database(chatPath);
-  chat.exec(`
-    CREATE TABLE message(ROWID INTEGER PRIMARY KEY, text TEXT, is_from_me INTEGER, date INTEGER, cache_has_attachments INTEGER, associated_message_type INTEGER, item_type INTEGER, guid TEXT);
-    CREATE TABLE chat(ROWID INTEGER PRIMARY KEY, chat_identifier TEXT);
-    CREATE TABLE chat_message_join(chat_id INTEGER, message_id INTEGER);
-    CREATE TABLE message_attachment_join(message_id INTEGER, attachment_id INTEGER);
-    CREATE TABLE attachment(ROWID INTEGER PRIMARY KEY, filename TEXT, mime_type TEXT, transfer_name TEXT, total_bytes INTEGER);
-  `);
-  chat.prepare('INSERT INTO chat VALUES (1, ?)').run(OWNER);
+  const chat = fakeMessagesDb(chatPath, [OWNER]);
   chat.close();
 });
 afterAll(() => { stopIMBridge(); fs.rmSync(chatPath, { force: true }); });

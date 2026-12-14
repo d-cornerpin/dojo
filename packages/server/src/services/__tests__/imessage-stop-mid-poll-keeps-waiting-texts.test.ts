@@ -5,7 +5,6 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import Database from 'better-sqlite3';
 
 const hooks = vi.hoisted(() => ({ onBroadcast: null as null | (() => void), count: 0 }));
 
@@ -27,6 +26,7 @@ import { runMigrations } from '../../db/migrations.js';
 import { getDb } from '../../db/connection.js';
 import { homeDir } from '../../home.js';
 import { startIMBridge, stopIMBridge, isIMBridgeRunning } from '../imessage-bridge.js';
+import { fakeMessagesDb } from './helpers/fake-messages-db.js';
 
 const SENDER = '+12025550198';
 const chatPath = path.join(homeDir(), 'Library', 'Messages', 'chat.db');
@@ -50,17 +50,8 @@ beforeAll(() => {
   db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('imessage_approved_senders', ?)")
     .run(JSON.stringify([{ address: SENDER, name: 'Owner', is_primary: true, sharing_level: 'full' }]));
   db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('imessage_last_rowid', '100')").run();
-  fs.mkdirSync(path.dirname(chatPath), { recursive: true });
-  const chat = new Database(chatPath);
-  chat.exec(`
-    CREATE TABLE message(ROWID INTEGER PRIMARY KEY, text TEXT, is_from_me INTEGER, date INTEGER, cache_has_attachments INTEGER, associated_message_type INTEGER, item_type INTEGER, guid TEXT);
-    CREATE TABLE chat(ROWID INTEGER PRIMARY KEY, chat_identifier TEXT);
-    CREATE TABLE chat_message_join(chat_id INTEGER, message_id INTEGER);
-    CREATE TABLE message_attachment_join(message_id INTEGER, attachment_id INTEGER);
-    CREATE TABLE attachment(ROWID INTEGER PRIMARY KEY, filename TEXT, mime_type TEXT, transfer_name TEXT, total_bytes INTEGER);
-  `);
+  const chat = fakeMessagesDb(chatPath, [SENDER]);
   const now = (Date.now() - 978307200000) * 1e6;
-  chat.prepare('INSERT INTO chat VALUES (1, ?)').run(SENDER);
   const ins = chat.prepare('INSERT INTO message VALUES (?, ?, 0, ?, 0, 0, 0, ?)');
   ins.run(101, 'one-mid-poll', now, 'guid-708-a');
   ins.run(102, 'two-mid-poll', now, 'guid-708-b');

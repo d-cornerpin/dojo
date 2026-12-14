@@ -4,7 +4,6 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import Database from 'better-sqlite3';
 import type { LogEntry } from '@dojo/shared';
 
 vi.mock('../imessage-run.js', async (orig) => ({
@@ -28,6 +27,7 @@ import { getIMBridgeStatus, stopIMBridge } from '../imessage-bridge.js';
 import { messagesReadable } from '../imessage-health.js';
 import { setChannelEnabled } from '../agent-controls.js';
 import { setLogBroadcast } from '../../logger.js';
+import { fakeMessagesDb } from './helpers/fake-messages-db.js';
 
 const OWNER = '+14045550103';
 const lines: LogEntry[] = [];
@@ -54,16 +54,7 @@ beforeAll(() => {
   setConfig('imessage_approved_senders', JSON.stringify([
     { address: OWNER, name: 'Owner', is_primary: true, sharing_level: 'open_book' },
   ]));
-  fs.mkdirSync(path.dirname(chatPath), { recursive: true });
-  const chat = new Database(chatPath);
-  chat.exec(`
-    CREATE TABLE message(ROWID INTEGER PRIMARY KEY, text TEXT, is_from_me INTEGER, date INTEGER, cache_has_attachments INTEGER, associated_message_type INTEGER, item_type INTEGER, guid TEXT);
-    CREATE TABLE chat(ROWID INTEGER PRIMARY KEY, chat_identifier TEXT);
-    CREATE TABLE chat_message_join(chat_id INTEGER, message_id INTEGER);
-    CREATE TABLE message_attachment_join(message_id INTEGER, attachment_id INTEGER);
-    CREATE TABLE attachment(ROWID INTEGER PRIMARY KEY, filename TEXT, mime_type TEXT, transfer_name TEXT, total_bytes INTEGER);
-  `);
-  chat.prepare('INSERT INTO chat VALUES (1, ?)').run(OWNER);
+  const chat = fakeMessagesDb(chatPath, [OWNER]);
   chat.close();
 });
 afterAll(() => { stopIMBridge(); vi.useRealTimers(); fs.rmSync(chatPath, { force: true }); });
