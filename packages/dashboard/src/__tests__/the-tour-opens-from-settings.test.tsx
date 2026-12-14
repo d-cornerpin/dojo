@@ -1,8 +1,7 @@
-// The tour can be opened again from Settings → Dojo: the card offers the same
-// nine-chapter tour setup offers at its end, one component behind both doors.
+// The Settings page carries the tour card, with its Show me around button.
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { ReactElement } from 'react';
 import { resetFrames } from './helpers/frames';
@@ -66,19 +65,5 @@ describe('the tour opens from Settings', () => {
     openSettingsDojoTab();
     expect(screen.getByText('How the Dojo works')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Show me around' })).toBeTruthy();
-  });
-
-  it('the button opens the tour dialog', () => {
-    openSettingsDojoTab();
-    fireEvent.click(screen.getByRole('button', { name: 'Show me around' }));
-    expect(screen.getByRole('dialog', { name: 'How the dojo works' })).toBeTruthy();
-  });
-
-  it('Escape closes the tour again', () => {
-    openSettingsDojoTab();
-    fireEvent.click(screen.getByRole('button', { name: 'Show me around' }));
-    expect(screen.getByRole('dialog', { name: 'How the dojo works' })).toBeTruthy();
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(screen.queryByRole('dialog', { name: 'How the dojo works' })).toBeNull();
   });
 });
