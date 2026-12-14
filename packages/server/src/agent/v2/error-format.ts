@@ -3,6 +3,8 @@
 // formatTierBNoteForAgent: a `[System: ...]` note persisted into history so the agent reads it next turn.
 // Spec: docs/error-handling-spec.md.
 
+import { fileHandoverWords, type TurnAddress } from './turn-address.js';
+
 export type ErrorKind =
   // Tier B (agent-actionable)
   | 'image_too_large_post_sips'
@@ -44,6 +46,8 @@ export interface ErrorContext {
   imageCount?: number;
   imageTotal?: number;
   attemptedAlternatives?: number;
+  /** The turn's address, when known: file-handover words follow its channel. */
+  address?: TurnAddress | undefined;
 }
 
 export const TOOLS_UNSUPPORTED_NOTE = "The model's server does not accept tool definitions; the Dojo has noted it. Try the same step again: your tools will reach you in a form this model takes, or another model will take the step.";
@@ -110,7 +114,7 @@ export function formatTierBNoteForAgent(kind: ErrorKind, ctx: ErrorContext = {})
       return `The provider sent a malformed response. Apologize to the person you are talking to and ask them to try again.`;
 
     case 'repeated_text':
-      return `Your last answer repeated the same words over and over and was cut off; none of it was sent. Answer again in your own words and keep it short; if the answer must be long, write it to a file and send the path.`;
+      return `Your last answer repeated the same words over and over and was cut off; none of it was sent. Answer again in your own words and keep it short; if the answer must be long, write it to a file and ${fileHandoverWords(ctx.address).trimEnd()}`;
 
     // Tier D kinds must not reach this: the caller routes them to formatErrorForHuman; defensive default.
     case 'auth_invalid':

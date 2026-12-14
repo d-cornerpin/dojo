@@ -7,6 +7,8 @@ import {
   formatTierBNoteForAgent,
   scrubTechnicalDetail,
 } from '../error-format.js';
+import type { TurnCounterparty } from '../counterparty.js';
+import { computeTurnAddress, type TurnAddress } from '../turn-address.js';
 
 describe('formatErrorForHuman (Tier D — user-facing)', () => {
   it('auth_invalid mentions provider + agent + next action', () => {
@@ -144,6 +146,36 @@ describe('formatTierBNoteForAgent (agent-facing system note bodies)', () => {
         /Tell|Re-|Try|Apologize|Continue|Adjust|Rephrase|Mention|Suggest|Use list|End|Update/i,
       );
     }
+  });
+});
+
+describe('repeated_text note', () => {
+  /** The address of a person whose replies land on the routed text channel `channel`. */
+  const toTextChannel = (channel: 'imessage' | 'sms'): TurnAddress => {
+    const cp: TurnCounterparty = {
+      kind: 'user', name: 'Patron Example', relation: 'known_contact', channel,
+      senderId: '+12025550100', threadId: null, senderIsAgent: false,
+    };
+    return computeTurnAddress({ autoRoutes: true, counterparty: cp, isEngineTurn: false, isNotificationTurn: false, inboundChannel: channel, inboundContext: null });
+  };
+
+  it('with no address it ends by telling the agent to send the path', () => {
+    const note = formatTierBNoteForAgent('repeated_text');
+    expect(note).toMatch(/write it to a file and send the path\.$/);
+  });
+
+  it('on an iMessage turn it hands the file over with imessage_send, not a path', () => {
+    const note = formatTierBNoteForAgent('repeated_text', { address: toTextChannel('imessage') });
+    expect(note).toContain('imessage_send');
+    expect(note).toContain('attachments');
+    expect(note).not.toContain('send the path');
+    expect(note.endsWith('.')).toBe(true);
+  });
+
+  it('on an SMS turn it names share_file', () => {
+    const note = formatTierBNoteForAgent('repeated_text', { address: toTextChannel('sms') });
+    expect(note).toContain('share_file');
+    expect(note.endsWith('.')).toBe(true);
   });
 });
 

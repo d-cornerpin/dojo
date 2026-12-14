@@ -344,7 +344,7 @@ async function tryProviderRecovery(
 
   // The agent note comes from the spec table via formatTierBNoteForAgent, one source of wording.
   const recoveryKindAsErrorKind = recovery.kind as ErrorKind;
-  const tierBBody = formatTierBNoteForAgent(recoveryKindAsErrorKind, recovery.context ?? {});
+  const tierBBody = formatTierBNoteForAgent(recoveryKindAsErrorKind, { ...(recovery.context ?? {}), address: currentAddress(agentId) });
   const systemNote = `[System: ${tierBBody}]`;
   noteForRetry(agentId, systemNote);
 
