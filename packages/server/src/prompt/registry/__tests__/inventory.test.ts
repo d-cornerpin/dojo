@@ -4,13 +4,7 @@
 // injection shows up as a reviewable diff (and a missing entry — a slot that
 // would silently vanish — fails the build).
 //
-// FA-PT3: the vitest root is skipped in the release gate, so THIS file never
-// runs and had gone stale on both sides (it required a dead sys.technique-weak-hint
-// and omitted msg.technique-weak/turn-context/current-time). The ENFORCED roster
-// lock is now dev-test-tools/check-prompt-inventory.mjs (a standalone tsx runner
-// wired into the release gate; it pins the exact ids AND slot order of both
-// registries). This test is kept, synced to the live roster, as a fast local
-// mirror for anyone who does run vitest; the standalone gate is authoritative.
+// A fast mirror of the kit's checks/check-prompt-inventory.mjs, which pins the exact ids and slot order of both registries.
 //
 // Importing the registry module triggers entries.ts registration (side effect).
 
