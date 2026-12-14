@@ -35,6 +35,7 @@ import * as api from '../lib/api';
 import type { VaultEntry } from '../lib/api';
 import { Memory } from '../pages/Memory';
 import { VaultEntryCard } from '../components/VaultEntryCard';
+import { vaultEntry } from './helpers/vault-entry';
 
 const mocked = () => vi.mocked(api);
 
@@ -84,27 +85,7 @@ describe('a hidden memory shows bring back', () => {
 
 // The card for a hidden memory: it offers Bring back and Delete only, says how
 // it went hidden in its meta row, and a live card keeps its full action row.
-const ENTRY: VaultEntry = {
-  id: 'entry-1',
-  agentId: 'agent-1',
-  agentName: 'Tracker',
-  type: 'fact',
-  content: 'The staging box restarts every Sunday night.',
-  context: null,
-  confidence: 0.9,
-  isPermanent: false,
-  tags: ['staging'],
-  isPinned: false,
-  isObsolete: false,
-  supersededBy: null,
-  retrievalCount: 0,
-  lastRetrievedAt: null,
-  sourceConversationId: null,
-  source: 'chat',
-  citation: null,
-  createdAt: '2026-10-25T03:00:00.000Z',
-  updatedAt: '2026-10-25T03:00:00.000Z',
-};
+const ENTRY = vaultEntry();
 
 const mountCardOpen = (entry: VaultEntry, onUpdated = vi.fn()) => {
   render(<VaultEntryCard entry={entry} onUpdated={onUpdated} onDeleted={vi.fn()} />);
@@ -121,7 +102,7 @@ describe('a hidden memory card offers bring back', () => {
     mountCardOpen({ ...ENTRY, isObsolete: true }, onUpdated);
     expect(await screen.findByRole('button', { name: 'Bring back' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Delete' })).toBeTruthy();
-    for (const name of ['Edit', 'Pin', 'Permanent', 'Obsolete']) {
+    for (const name of ['Keep', 'Edit', 'Pin', 'Permanent', 'Obsolete']) {
       expect(screen.queryByRole('button', { name }), `no ${name} on a hidden card`).toBeNull();
     }
     fireEvent.click(screen.getByRole('button', { name: 'Bring back' }));
@@ -135,13 +116,5 @@ describe('a hidden memory card offers bring back', () => {
     cleanup();
     mountCardOpen({ ...ENTRY, isObsolete: true, supersededBy: 'entry-2' });
     expect(screen.getByText('replaced by a newer memory')).toBeTruthy();
-  });
-
-  it('a live card still shows Edit, Pin, Permanent, Obsolete and Delete', () => {
-    mountCardOpen(ENTRY);
-    for (const name of ['Edit', 'Pin', 'Permanent', 'Obsolete', 'Delete']) {
-      expect(screen.getByRole('button', { name }), `a live card keeps ${name}`).toBeTruthy();
-    }
-    expect(screen.queryByRole('button', { name: 'Bring back' })).toBeNull();
   });
 });

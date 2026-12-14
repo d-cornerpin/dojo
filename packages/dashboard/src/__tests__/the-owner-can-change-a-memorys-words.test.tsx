@@ -24,7 +24,6 @@ vi.mock('../lib/api', async () => {
 });
 
 import * as api from '../lib/api';
-import type { VaultEntry } from '../lib/api';
 import { VaultEntryCard } from '../components/VaultEntryCard';
 vi.mock('../hooks/useWebSocket', async () => {
   const { fakeUseWebSocket } = await import('./helpers/frames');
@@ -32,30 +31,11 @@ vi.mock('../hooks/useWebSocket', async () => {
 });
 import { ToastProvider } from '../hooks/useToast';
 import { Dojo3Notifications } from '../components/Dojo3Notifications';
+import { vaultEntry } from './helpers/vault-entry';
 
 const mocked = () => vi.mocked(api);
 
-const ENTRY: VaultEntry = {
-  id: 'entry-1',
-  agentId: 'agent-1',
-  agentName: 'Tracker',
-  type: 'fact',
-  content: 'The staging box restarts every Sunday night.',
-  context: null,
-  confidence: 0.9,
-  isPermanent: false,
-  tags: ['staging'],
-  isPinned: false,
-  isObsolete: false,
-  supersededBy: null,
-  retrievalCount: 0,
-  lastRetrievedAt: null,
-  sourceConversationId: null,
-  source: 'chat',
-  citation: null,
-  createdAt: '2026-10-25T03:00:00.000Z',
-  updatedAt: '2026-10-25T03:00:00.000Z',
-};
+const ENTRY = vaultEntry();
 
 // Mount the card in the real toast surface and press its body open, which is
 // the only way to reach the Edit/... action row.

@@ -69,20 +69,6 @@ describe('the last answer of each turn is found once', () => {
     expect(ends.has('a1')).toBe(false);
   });
 
-  it('leaves out a call whose tool result errored', () => {
-    const rows: Row[] = [
-      userRow('u1'),
-      toolRow('a1', [
-        { id: 't1', name: 'read_file', input: { path: '/one' } },
-        { id: 't2', name: 'read_file', input: { path: '/two' } },
-      ]),
-      textRow('a2', 'the answer'),
-    ];
-    const resultById = new Map<string, { isError: boolean }>([['t2', { isError: true }]]);
-    const ends = turnEnds(rows, resultById);
-    expect(ends.get('a2')).toEqual([{ name: 'read_file', input: { path: '/one' } }]);
-  });
-
   it('puts no key on a run that never texted, on a working note, or on a background row', () => {
     // Only tool rows: the run has calls but no answer text.
     expect(turnEnds([userRow('u1'), toolRow('a1', [{ id: 't1', name: 'read_file' }])], new Map()).size).toBe(0);

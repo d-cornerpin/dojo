@@ -30,28 +30,9 @@ vi.mock('../hooks/useWebSocket', async () => {
 });
 import { ToastProvider } from '../hooks/useToast';
 import { Dojo3Notifications } from '../components/Dojo3Notifications';
+import { vaultEntry } from './helpers/vault-entry';
 
-const ENTRY: VaultEntry = {
-  id: 'entry-1',
-  agentId: 'agent-1',
-  agentName: 'Tracker',
-  type: 'fact',
-  content: 'The staging box restarts every Sunday night.',
-  context: null,
-  confidence: 0.9,
-  isPermanent: false,
-  tags: [],
-  isPinned: false,
-  isObsolete: false,
-  supersededBy: null,
-  retrievalCount: 0,
-  lastRetrievedAt: null,
-  sourceConversationId: null,
-  source: 'agent',
-  citation: null,
-  createdAt: '2026-10-25T03:00:00.000Z',
-  updatedAt: '2026-10-25T03:00:00.000Z',
-};
+const ENTRY = vaultEntry({ tags: [], source: 'agent' });
 
 const mk = (over: Partial<VaultEntry>): VaultEntry => ({ ...ENTRY, ...over });
 

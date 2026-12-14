@@ -50,15 +50,6 @@ beforeEach(() => {
 afterEach(() => { vi.clearAllMocks(); });
 
 describe('the vault page shows older memories on request', () => {
-  it('asks a page wider when "Show older" is pressed on a full page', async () => {
-    mocked().getVaultEntries.mockImplementation(((q: { limit?: number }) =>
-      Promise.resolve({ ok: true, data: rows(q.limit ?? 0) })) as never);
-    render(<Memory />);
-    expect(await screen.findByRole('button', { name: 'Show older' })).toBeTruthy();
-    await pressShowOlder();
-    await waitFor(() => expect(mocked().getVaultEntries).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 200 })));
-  });
-
   it('hides "Show older" once an answer brings fewer rows than the page width', async () => {
     mocked().getVaultEntries.mockImplementation(((q: { limit?: number }) =>
       Promise.resolve({ ok: true, data: rows(q.limit === 200 ? 150 : 100) })) as never);

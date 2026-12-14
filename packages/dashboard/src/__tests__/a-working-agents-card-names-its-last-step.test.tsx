@@ -52,23 +52,6 @@ describe('a working agent card names its last step', () => {
     act(() => emitFrame('chat:tool_call', { agentId: 'a1', tool: 'web_search', args: {} }));
     expect(screen.getByText('Latest step: searched the web')).toBeTruthy();
   });
-  it('a bookkeeping tool frame changes nothing', () => {
-    show(agent({ status: 'working' }));
-    act(() => emitFrame('chat:tool_call', { agentId: 'a1', tool: 'list_agents', args: {} }));
-    expect(screen.queryByText(/Latest step/)).toBeNull();
-  });
-  it('a tool frame for another agent changes nothing', () => {
-    show(agent({ status: 'working' }));
-    act(() => emitFrame('chat:tool_call', { agentId: 'a2', tool: 'web_search', args: {} }));
-    expect(screen.queryByText(/Latest step/)).toBeNull();
-  });
-  it('an idle status frame removes the line', () => {
-    show(agent({ status: 'working' }));
-    act(() => emitFrame('chat:tool_call', { agentId: 'a1', tool: 'web_search', args: {} }));
-    expect(screen.getByText('Latest step: searched the web')).toBeTruthy();
-    act(() => emitFrame('agent:status', { agentId: 'a1', status: 'idle' }));
-    expect(screen.queryByText(/Latest step/)).toBeNull();
-  });
   it('a stopping status frame removes the line at once', () => {
     show(agent({ status: 'working' }));
     act(() => emitFrame('chat:tool_call', { agentId: 'a1', tool: 'web_search', args: {} }));

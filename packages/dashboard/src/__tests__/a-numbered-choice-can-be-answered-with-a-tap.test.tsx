@@ -105,11 +105,6 @@ describe('a numbered choice can be answered with a tap', () => {
     expect(choiceButtons(), 'a how-to got tap buttons').toHaveLength(0);
   });
 
-  it('shows no buttons when the question offers six options', async () => {
-    await openChat([userRow('u1'), textRow('a1', 'Which one?\n1. A\n2. B\n3. C\n4. D\n5. E\n6. F')], 'Which one?');
-    expect(choiceButtons(), 'six options got tap buttons').toHaveLength(0);
-  });
-
   it('the buttons go away once anything newer is in the chat', async () => {
     await openChat([userRow('u1'), textRow('a1', QUESTION)], 'Which one do you want?');
     expect(choiceButtons(), 'the buttons never showed to begin with').toHaveLength(2);

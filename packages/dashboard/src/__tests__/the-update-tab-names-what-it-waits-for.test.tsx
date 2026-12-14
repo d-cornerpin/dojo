@@ -40,16 +40,10 @@ const pressUpdate = async () => {
 };
 
 describe('Settings > Update waiting for a quiet moment', () => {
-  it('names what it is waiting for and offers a way to end the wait', async () => {
+  it('names what it is waiting for, and its button ends the wait', async () => {
     mocked().applyUpdate.mockResolvedValue({ ok: true, data: { message: '3.4.0 is downloaded and checked. It installs as soon as Main finishes what it is doing.', newVersion: '3.4.0', previousVersion: '3.3.3', waiting: ['Main'] } } as never);
     await pressUpdate();
     expect(screen.getByText(/Main/)).toBeTruthy();
-    expect(screen.getByText('Update now')).toBeTruthy();
-  });
-
-  it('the wait-ending button calls the server', async () => {
-    mocked().applyUpdate.mockResolvedValue({ ok: true, data: { message: '3.4.0 is downloaded and checked. It installs as soon as Main finishes what it is doing.', newVersion: '3.4.0', previousVersion: '3.3.3', waiting: ['Main'] } } as never);
-    await pressUpdate();
     fireEvent.click(screen.getByText('Update now'));
     expect(mocked().updateNow).toHaveBeenCalledTimes(1);
   });
