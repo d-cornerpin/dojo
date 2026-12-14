@@ -50,6 +50,8 @@ const isTheDojo = (id: string): boolean => isPrimaryAgent(id) || isSystemService
 /** Does this call change the Dojo itself? `tunnel` status only looks; changing a plain helper is the main agent's own work. */
 const controlsTheDojo = ({ name, args, resolveRef }: GateContext): boolean => name === 'tunnel' ? args.action !== 'status'
   : name !== 'update_agent' || isTheDojo(resolveRef('agent', String(args.agent_id ?? ''))?.id ?? '');
+/** A phone call or an SMS never unlocks the Dojo controls, even when it shows the owner's number (a shown number can be forged). */
+const askedByCallOrText = (channel: string | null): boolean => channel === 'phone' || channel === 'sms';
 
 /** What a gate answered, plus enough to audit and render it. */
 export interface GateOutcome {
@@ -198,12 +200,16 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
     case 'owner_turn': {
       const addr = currentAddress(agentId);
       // A call or a text is not the owner's own words for the Dojo itself, even when it shows his number.
-      const byCallOrText = addr?.kind === 'person' && addr.isOwner && (addr.inboundChannel === 'phone' || addr.inboundChannel === 'sms');
+      const byCallOrText = addr?.kind === 'person' && addr.isOwner && askedByCallOrText(addr.inboundChannel);
       if (!controlsTheDojo(ctx) || !addr || (addr.kind === 'person' && addr.isOwner && !byCallOrText)) return skip(gate);
       const served = addr.kind === 'engine' ? turnContext(agentId)?.servedWork?.taskId : null;
       const asker = served ? askerOf(served) : null;
-      if (addr.kind === 'engine' && (!asker || (asker.kind === 'person' && asker.owner))) return skip(gate);
-      const whom = addr.kind === 'engine' ? 'runs work someone else asked for, not him'
+      // Work he asked for by call or text does not unlock the Dojo later: a delay must not unlock what the call or text could not.
+      const askerByCallOrText = asker?.kind === 'person' && asker.owner && askedByCallOrText(asker.channel);
+      if (addr.kind === 'engine' && (!asker || (asker.kind === 'person' && asker.owner && !askerByCallOrText))) return skip(gate);
+      const whom = addr.kind === 'engine' ? (askerByCallOrText
+        ? 'serves work he asked for by a phone call or a text, which never changes the Dojo itself even from his number: he changes it from the dashboard'
+        : 'runs work someone else asked for, not him')
         : byCallOrText ? 'was a phone call or a text, which never changes the Dojo itself even from his number: he changes it from the dashboard'
         : `answers ${describeAddressee(addr)}, not him`;
       return {
