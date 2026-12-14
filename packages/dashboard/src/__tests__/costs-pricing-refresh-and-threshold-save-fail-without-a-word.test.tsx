@@ -61,7 +61,7 @@ describe('Costs page silent failures', () => {
 
   it('says so when the OpenRouter warning threshold is not a number of 0 or more', async () => {
     render(<Costs />);
-    const input = await screen.findByLabelText('Warning threshold');
+    const input = await screen.findByDisplayValue('5');   // the threshold is read: a late read would reset the typed value
     fireEvent.change(input, { target: { value: '-3' } });
     fireEvent.click(within(input.closest('.srow') as HTMLElement).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.getByText('Enter 0 or more.')).toBeTruthy());
