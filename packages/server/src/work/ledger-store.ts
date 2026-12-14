@@ -11,6 +11,7 @@ import { appliedKeysOf } from '../google/gmail-label.js';
 import { appendWorkEvent } from './store.js';
 import { STILL_RUNNING, exitStatusOf } from './command-status.js';
 import { handOffForCall, ledgerTookHandOff } from '../agent/background-commands.js';
+import { receiptOfSend } from '../receipts/store.js';
 import type { WorkEventKind } from './event-kinds.js';
 import type { Measure, MeasureCount } from './measure.js';
 
@@ -161,7 +162,7 @@ export function recordCallsTouched(
       const payload = typeof a.payload === 'string' ? a.payload : '';
       const toGroup = typeof a.group_id === 'string' && a.group_id.trim() !== '';
       if (peers !== undefined && !toGroup && handsOverWork(typeof a.intent === 'string' ? a.intent : null)
-        && verifiedReceiptFor(tc.id, agentId) && sendReachesAsker(workId, peers)
+        && receiptOfSend(agentId, { callId: tc.id, verified: true }) !== null && sendReachesAsker(workId, peers)
         && !isStatusClaimOnly(payload, { id: workId, title: titleOf(workId) })) {
         recordTouched(workId, tc.name, [`${SEND_KEY}${tc.id}`], Date.now(), safe(`agent ${peers.join(', ') || 'unnamed'}`), tc.id);
       }
@@ -177,11 +178,6 @@ export function recordCallsTouched(
 
 const titleOf = (workId: string): string | null =>
   (getDb().prepare('SELECT title FROM work WHERE id = ?').get(workId) as { title: string | null } | undefined)?.title ?? null;
-
-/** The engine's verified receipt for one call (`tool_receipts.call_id`, written by the tool's executor). */
-function verifiedReceiptFor(callId: string, agentId: string): boolean {
-  return !!getDb().prepare('SELECT 1 FROM tool_receipts WHERE call_id = ? AND agent_id = ? AND verified = 1 LIMIT 1').get(callId, agentId);
-}
 
 /** Tie this call's receipts to the task it was charged to, so a send made a turn before the close belongs to a task;
  *  the first tie wins. */
