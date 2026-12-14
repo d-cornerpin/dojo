@@ -10,6 +10,7 @@ import {
   type ChangeEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { UPLOAD_FILE_CAP_BYTES, UPLOAD_MESSAGE_CAP_BYTES } from '@dojo/shared';
 import * as api from '../lib/api';
 import type { AttachmentInfo } from '../lib/api';
 import { useVoiceMode } from '../hooks/useVoiceMode';
@@ -23,10 +24,6 @@ import { formatFileSize, truncateName, useRestoredDraft, type RefusedDraft } fro
 import { isPlainEnter } from '../lib/enter-key';
 
 const ACCEPTED_EXTENSIONS = '.png,.jpg,.jpeg,.gif,.webp,.heic,.heif,.pdf,.txt,.md,.csv,.json,.xml,.doc,.docx,.xls,.xlsx,.pptx,.js,.ts,.tsx,.jsx,.py,.html,.css,.sh,.yaml,.yml,.toml,.env,.sql,.rs,.go,.java,.rb,.php,.swift,.kt,.c,.cpp,.h,.mp3,.wav,.m4a,.aac,.ogg,.opus,.flac,.webm,.mp4,.mov,.mkv,.avi';
-// 1 GB per file, 2 GB per message: the server upload route's caps, checked here so the user hears it before the upload starts.
-const MAX_FILE_SIZE = 1024 * 1024 * 1024;
-const MAX_TOTAL_SIZE = 2 * 1024 * 1024 * 1024;
-
 const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 
 interface PendingFile {
@@ -261,8 +258,8 @@ export function Dojo3Composer({
     let totalSize = pendingRef.current.reduce((sum, pf) => sum + pf.file.size, 0);
     for (let i = 0; i < fileArray.length; i++) {
       const file = fileArray[i];
-      if (file.size > MAX_FILE_SIZE) { overSize.push(file.name); continue; }
-      if (totalSize + file.size > MAX_TOTAL_SIZE) {
+      if (file.size > UPLOAD_FILE_CAP_BYTES) { overSize.push(file.name); continue; }
+      if (totalSize + file.size > UPLOAD_MESSAGE_CAP_BYTES) {
         // This file and everything after it are not attached: the budget is
         // full. Name them all instead of letting them vanish.
         overTotal.push(...fileArray.slice(i).map((f) => f.name));
