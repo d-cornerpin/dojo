@@ -33,7 +33,7 @@ export const SHARING_LEVEL_LABELS: Record<SharingLevel, string> = {
 export const SHARING_LEVEL_HINTS: Record<SharingLevel, string> = {
   open_book: 'Shares freely, as with you, but only your own words change the Dojo.',
   dont_overshare: 'Share what is asked; do not volunteer extra details.',
-  cautious: 'Answer only what is asked, briefly.',
+  cautious: 'Answer only what is asked, briefly, and keep personal answers general.',
   project_only: 'Discuss only the specific project this contact is on.',
 };
 
