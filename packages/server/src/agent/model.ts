@@ -2432,19 +2432,11 @@ async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
     accepted = false;   // this call is priced; a throw from here on must not bill it twice
 
     try {
-      const rawResponse = (stream as unknown as { response?: { headers?: Record<string, string> } }).response;
-      if (rawResponse?.headers) {
-        const headers: Record<string, string> = {};
-        if (typeof rawResponse.headers === 'object') {
-          for (const [key, value] of Object.entries(rawResponse.headers)) {
-            if (typeof value === 'string') headers[key] = value;
-          }
-        }
-        updateRateLimits(modelId, headers);
-      }
-    } catch {
-      // Rate limit header extraction is best-effort
-    }
+      const rawResponse = (stream as unknown as { response?: Response }).response;
+      const headers: Record<string, string> = {};
+      rawResponse?.headers?.forEach?.((value: string, key: string) => { headers[key] = value; });
+      updateRateLimits(modelId, headers);
+    } catch { /* rate limit header extraction is best-effort */ }
 
     recordProviderSuccess(modelInfo.providerId, { modelId, purpose });
 
@@ -2489,7 +2481,7 @@ async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
     if (err instanceof Anthropic.APIError) {
       errorDetail.status = err.status;
       errorDetail.errorBody = err.error;
-      errorDetail.requestId = err.headers?.['request-id'];
+      errorDetail.requestId = err.headers?.get('request-id');
     } else if (err instanceof Error) {
       errorDetail.stack = err.stack?.split('\n').slice(0, 3).join(' | ');
     }

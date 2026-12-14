@@ -15,8 +15,8 @@ export const FIXED_TOOLS = ['file_read', 'load_tool_docs', 'web_fetch'].map((nam
 }));
 
 /** What the next HTTP request is answered with. */
-export type StubReply = { text: string } | { toolCall: { name: string; args: string } } | { toolCalls: Array<{ name: string; args: string; id?: string }> }
-  | { status: number; message?: string } | { cut: string } | { refused: true }
+export type StubReply = { text: string; headers?: Record<string, string> } | { toolCall: { name: string; args: string } } | { toolCalls: Array<{ name: string; args: string; id?: string }> }
+  | { status: number; message?: string; headers?: Record<string, string> } | { cut: string } | { refused: true }
   | { unfinished: string } | { errorLine: string };
 
 export const wire = {
@@ -105,15 +105,23 @@ export async function startStub(): Promise<http.Server> {
 /** The `@anthropic-ai/sdk` module, faked: `messages.stream` records its request and plays a reply. */
 export function fakeAnthropicModule(): Record<string, unknown> {
   class APIError extends Error {
-    constructor(readonly status: number, message?: string) { super(message ?? `${status} tool_choice is not supported`); }
+    readonly headers: Headers | undefined;
+    constructor(readonly status: number, message?: string, headers?: Record<string, string>) {
+      super(message ?? `${status} tool_choice is not supported`);
+      if (headers) this.headers = new Headers(headers);   // the SDK holds a fetch `Headers`, readable only through `.get`
+    }
   }
   class FakeStream {
     private handlers: Record<string, Array<(x: unknown) => void>> = {};
     constructor(private reply: StubReply) {}
     on(ev: string, fn: (x: unknown) => void): FakeStream { (this.handlers[ev] ??= []).push(fn); return this; }
+    /** The fetch Response the real SDK stream carries; only a reply with headers has one. */
+    get response(): Response | undefined {
+      return 'headers' in this.reply ? new Response(null, { headers: this.reply.headers }) : undefined;
+    }
     async finalMessage(): Promise<unknown> {
       if ('refused' in this.reply) throw refusedError();
-      if ('status' in this.reply) throw new APIError(this.reply.status, this.reply.message);
+      if ('status' in this.reply) throw new APIError(this.reply.status, this.reply.message, this.reply.headers);
       if ('cut' in this.reply) {
         for (const fn of this.handlers.streamEvent ?? []) fn({ type: 'message_start', message: { usage: { input_tokens: 10, output_tokens: 1 } } });
         for (const fn of this.handlers.text ?? []) fn(this.reply.cut);
