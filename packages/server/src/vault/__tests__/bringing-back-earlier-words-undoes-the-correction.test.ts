@@ -17,17 +17,7 @@ vi.mock('../../logger.js', () => {
   const noop = (): void => {};
   return { createLogger: () => ({ debug: noop, info: noop, warn: noop, error: noop }), setLogLevel: noop, setLogBroadcast: noop, readLogEntries: () => [] };
 });
-// A different vector per call, so the duplicate check never merges two test facts.
-vi.mock('../../memory/embeddings.js', () => {
-  let n = 0;
-  return {
-    generateEmbedding: async () => { const v = new Float32Array(8); v[n++ % 8] = 1; return v; },
-    queueEmbedding: () => undefined,
-    storeEmbedding: async () => undefined,
-    refreshEmbedding: () => undefined,
-    getEmbeddingStatus: () => ({}),
-  };
-});
+vi.mock('../../memory/embeddings.js', async () => (await import('../../work/done/__tests__/helpers/done-db.js')).distinctEmbeddingsMock());
 
 import { runMigrations } from '../../db/migrations.js';
 import { vaultRouter } from '../../gateway/routes/vault.js';
