@@ -1030,18 +1030,21 @@ export function discardConversation(id: string): boolean {
   return getDb().prepare(`UPDATE vault_conversations ${EMPTY_ARCHIVE} WHERE id = ?`).run(id).changes > 0;
 }
 
-// Forensic search over the copies in UNREAD archives: `messages` is JSON text, so the LIKE pre-filter uses
-// the longest piece of `q` without quotes, backslashes or control characters; the real match is case-insensitive.
+type FoundArchiveMessage = { archiveId: string; agentId: string; messageId: string; content: string; createdAt: string };
+
+// Forensic search over the copies in UNREAD archives: `messages` is JSON text, so the LIKE pre-filter uses the
+// longest piece of `q` of characters SQLite folds (ASCII letters only); non-ASCII letters split it, else LIKE
+// would drop rows the real, fully case-insensitive match below would keep.
 export function findUnreadArchiveMessages(
   q: string,
   limit: number,
-): Array<{ archiveId: string; agentId: string; messageId: string; content: string; createdAt: string }> {
+): FoundArchiveMessage[] {
   const db = getDb();
-  const needle = q.split(/["\\\u0000-\u001f]/).reduce((best, piece) => (piece.length > best.length ? piece : best), '');
+  const needle = q.split(/["\\\u0000-\u001f\u0080-￿]/).reduce((best, piece) => (piece.length > best.length ? piece : best), '');
   const rows = db.prepare('SELECT id, agent_id, messages FROM vault_conversations WHERE is_processed = 0 AND messages LIKE ? ORDER BY created_at DESC')
     .iterate(`%${needle}%`) as IterableIterator<{ id: string; agent_id: string; messages: string }>;
   const want = q.toLowerCase();
-  const out: Array<{ archiveId: string; agentId: string; messageId: string; content: string; createdAt: string }> = [];
+  const out: FoundArchiveMessage[] = [];
   for (const row of rows) {
     if (out.length >= limit) break;
     let messages: Array<{ id?: string; content?: string; createdAt?: string }>;
