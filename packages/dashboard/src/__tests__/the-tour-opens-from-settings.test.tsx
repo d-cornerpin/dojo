@@ -9,16 +9,8 @@ import { resetFrames } from './helpers/frames';
 // The permissive factory the smoke floor uses: every exported FUNCTION of the
 // api answers { ok: true, data: [] } so the page mounts on its own terms.
 vi.mock('../lib/api', async () => {
-  const actual = await vi.importActual<Record<string, unknown>>('../lib/api');
-  const stub: Record<string, unknown> = {};
-  for (const key of Object.keys(actual)) {
-    stub[key] = typeof actual[key] === 'function'
-      ? vi.fn(async () => ({ ok: true, data: [] }))
-      : actual[key];
-  }
-  stub.getToken = vi.fn(() => null);
-  stub.clearToken = vi.fn(() => undefined);
-  return stub;
+  const { apiStub } = await import('./helpers/api-stub');
+  return apiStub(await vi.importActual<Record<string, unknown>>('../lib/api'));
 });
 vi.mock('../hooks/useWebSocket', async () => {
   const { fakeUseWebSocket } = await import('./helpers/frames');
