@@ -1,4 +1,4 @@
-// The Dreamer can correct a wrong memory in place, and its always-loaded list names only tools it may call.
+// The Dreamer can correct a wrong memory in place, and every name its always-loaded list adds to the shared default is a tool it may call.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
@@ -14,7 +14,7 @@ import { runMigrations } from '../../db/migrations.js';
 import { clearPlatformConfigCache } from '../../config/platform.js';
 import { forgetAccessGrants } from '../../agent/access/read.js';
 import { getFilteredTools } from '../../agent/tools/surface.js';
-import { getAgentAlwaysLoadedTools, partitionToolsForApiCall } from '../../tools/tool-docs.js';
+import { DEFAULT_ALWAYS_LOADED_TOOLS, getAgentAlwaysLoadedTools, partitionToolsForApiCall } from '../../tools/tool-docs.js';
 import { DREAMER_TOOLS_POLICY } from '../maintenance.js';
 
 const DREAMER = 'dreamer';
@@ -45,11 +45,11 @@ describe('the Dreamer corrects a wrong entry in place', () => {
     expect(head()).toContain('vault_update');
   });
 
-  it('its always-loaded list names no vault or contact tool it may not call', () => {
+  it('every name its always-loaded list adds to the shared default is a tool it may call', () => {
     const always = getAgentAlwaysLoadedTools(DREAMER);
     expect(always).not.toContain('contacts_overview');
     expect(always).not.toContain('send_to_agent');
-    for (const name of always.filter((n) => /^(vault_|contact)/.test(n))) expect(surface(), name).toContain(name);
+    for (const name of always.filter((n) => !DEFAULT_ALWAYS_LOADED_TOOLS.includes(n))) expect(surface(), name).toContain(name);
   });
 
   it('the Dreamer may not message other agents', () => {
