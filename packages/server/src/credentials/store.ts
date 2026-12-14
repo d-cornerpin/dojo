@@ -49,6 +49,8 @@ export type CredentialWriteResult =
 export interface CredentialWriteOptions {
   /** Authorise destroying the value currently stored under this service name. */
   readonly overwrite?: boolean;
+  /** The write moves only the site this login fills into; every stored field is kept. */
+  readonly siteOnly?: boolean;
 }
 
 /** Delete authorisation; a separate word from `overwrite` because it is a separate act. */
@@ -298,7 +300,7 @@ export function updateCredential(
   const row = findExisting(serviceName);
   if (!row) return { ok: false, error: missingRefusal(serviceName, 'credential_update') };
 
-  if (!opts?.overwrite) return { ok: false, error: overwriteRefusal(serviceName, row, 'credential_update') };
+  if (!opts?.overwrite) return { ok: false, error: overwriteRefusal(serviceName, row, 'credential_update', opts?.siteOnly) };
 
   const noop = noopWrite(serviceName, row, credentials, description, 'credential_update');
   if (noop) return noop;

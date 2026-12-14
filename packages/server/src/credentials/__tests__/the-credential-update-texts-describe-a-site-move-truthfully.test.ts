@@ -24,6 +24,15 @@ describe('the credential_update texts describe a site move truthfully', () => {
     expect(refused).toMatch(/A credential is already stored under "moved"/);
     expect(refused).toContain('credential_update(service_name="moved", site=');
     expect(refused).toMatch(/the stored value stays/);
+    expect(refused).not.toMatch(/destroy/i);
+    expect(refused).not.toContain('credentials=');
+  });
+
+  it('updating credentials without overwrite still says replacing destroys the stored value', async () => {
+    await dojo.text(MAIN, 'credential_add', { service_name: 'replaced', description: 'a saved login', credentials: { key: VALUE } });
+    const refused = await dojo.text(MAIN, 'credential_update', { service_name: 'replaced', credentials: { key: 'another-value-77' } });
+    expect(refused).toContain('Error:');
+    expect(refused).toMatch(/destroys the stored value/i);
   });
 
   it('the credential_add refusal on a taken name never mentions a site', async () => {

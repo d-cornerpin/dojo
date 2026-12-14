@@ -54,20 +54,17 @@ export function deleteRefusal(serviceName: string, row: StoredRowFacts): string 
   );
 }
 
-/** Overwrite-door text: what exists first, then that it is unrecoverable, then the flag. */
-export function overwriteRefusal(serviceName: string, row: StoredRowFacts, verb: string): string {
+/** Overwrite-door text: what exists first, then that it is unrecoverable, then the flag; a site move gets its own short text. */
+export function overwriteRefusal(serviceName: string, row: StoredRowFacts, verb: string, siteOnly = false): string {
   const by = row.created_by_agent_id ? ` by ${row.created_by_agent_id}` : '';
   const changed = row.updated_at !== row.created_at ? `, last changed ${row.updated_at}` : '';
-  // Only the update door can move a login's site without the agent holding the value, so only it says so.
-  const siteMove = verb === 'credential_update'
-    ? `If you only want to move this login to another site, the stored value stays: call ` +
-      `credential_update(service_name="${serviceName}", site="<host>", overwrite=true) and every ` +
-      `stored field is kept. `
-    : '';
+  const exists = `A credential is already stored under "${serviceName}", created ${row.created_at}${by}${changed}. `;
+  // A site-only move keeps every field and the agent never holds the value, so it names only the site call.
+  if (siteOnly) return exists + `If you are moving this login to another site, the stored value stays: call ` +
+    `credential_update(service_name="${serviceName}", site="<host>", overwrite=true) and every stored field is kept.`;
   return (
-    `A credential is already stored under "${serviceName}", created ${row.created_at}${by}${changed}. ` +
+    exists +
     `Replacing it destroys the stored value permanently; there is no prior version and no undo. ` +
-    siteMove +
     `If the person you are talking to has genuinely handed you a replacement for THIS credential, call ` +
     `${verb}(service_name="${serviceName}", credentials={…}, overwrite=true) and the overwrite will be ` +
     `recorded. If you are storing a DIFFERENT service's key, pick a service_name that is not taken: ` +

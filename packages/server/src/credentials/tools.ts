@@ -179,7 +179,7 @@ export async function executeCredentialTool(
       if (!payload) {
         return 'Error: pass either a credentials object (e.g. {"api_key": "..."} or {"api_key": "...", "secret": "..."}) or the `site` this login is saved for. Pass a string value as {"value": "..."} if the service needs just one opaque token.';
       }
-      const result = updateCredential(serviceName, payload, description, agentId, { overwrite });
+      const result = updateCredential(serviceName, payload, description, agentId, { overwrite, siteOnly });
       if (!result.ok) return `Error: ${result.error}`;
       if (result.unchanged) return unchangedReceipt(result.record.serviceName, result.descriptionChanged === true);
       // A site-only call kept every stored field, so it says so instead of claiming a value was destroyed.
