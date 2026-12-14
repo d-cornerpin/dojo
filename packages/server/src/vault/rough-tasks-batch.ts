@@ -10,13 +10,14 @@ import { estimateTokens } from '../memory/budget.js';
 import { timeline } from '../inspect/timeline.js';
 import { markLessonCycleStart } from './lessons-store.js';
 import { frictionCensus, type FrictionTask } from './friction-census.js';
+import { ownerWords, ROW_COLS } from '../tracker/owner-words.js';
 
 export interface RoughTasksBatch { ids: string[]; text: string; verbatim: true }
 
 const logger = createLogger('rough-tasks-batch');
 
 const HEADER = [
-  'ROUGH TASKS (engine). These tracker tasks went badly since the last cycle. For each one, read its timeline and answer in this form, or write NO_ENTRY if there is nothing to learn:',
+  'ROUGH TASKS (engine). These are tracker tasks that went badly or that the owner wrote about again while they were open, since the last cycle. For each one, read its timeline and answer in this form, or write NO_ENTRY if there is nothing to learn:',
   'CUE: the situation that should bring this lesson to mind, in the task\'s own terms',
   'LESSON: one sentence, what to do differently next time',
   'EVIDENCE: the event ids (the #numbers in the timeline) that show it',
@@ -43,6 +44,24 @@ function timelineOf(task: FrictionTask, allowanceTokens: number): string {
   return lines.map((l) => l.line).join('\n');
 }
 
+/** The one kind that is not something the engine saw go badly: the owner wrote again in an open task. */
+const onlyLaterWords = (t: FrictionTask): boolean => t.kinds.every((k) => k === 'owner_wrote_again');
+
+/** The owner's own later words in a task, one line per link event. Each message is read through the one owner
+ *  test, so an email gives the words the watcher stamped, never the quoted mail. */
+function ownersLaterWords(task: FrictionTask): string[] {
+  if (!task.kinds.includes('owner_wrote_again')) return [];
+  const rows = getDb().prepare(`SELECT ${ROW_COLS} FROM work_events e
+      JOIN messages ON messages.id = json_extract(e.payload, '$.reason')
+      WHERE e.kind = 'audit' AND json_extract(e.payload, '$.entry_kind') = 'newer_instruction'
+        AND e.id IN (${task.eventIds.map(() => '?').join(',')})`)
+    .all(...task.eventIds) as Array<Parameters<typeof ownerWords>[0]>;
+  return rows.flatMap((row) => {
+    const words = ownerWords(row, 0);
+    return words === null ? [] : [`Owner's later words (a correction or a follow-up; NO_ENTRY if it only adds to the task): "${words.slice(0, 500)}"`];
+  });
+}
+
 /** `budgetTokens`: what the Dreamer's batches may hold (maintenance.ts's one batch budget). */
 export function buildRoughTasksBatch(sinceMs: number, budgetTokens: number): RoughTasksBatch | null {
   try {
@@ -55,20 +74,30 @@ export function buildRoughTasksBatch(sinceMs: number, budgetTokens: number): Rou
 }
 
 function buildBatch(sinceMs: number, budgetTokens: number): RoughTasksBatch | null {
-  const rough = frictionCensus(sinceMs);
+  // The tasks that only have the owner's later words go last: a task the engine saw go badly comes first.
+  const rough = frictionCensus(sinceMs).sort((a, b) => Number(onlyLaterWords(a)) - Number(onlyLaterWords(b)));
   if (rough.length === 0) return null;
   markLessonCycleStart();   // the batch starts the cycle the one-lesson-per-task rule counts in
   const db = getDb();
-  const allowance = Math.floor(budgetTokens / rough.length);
-  const sections = rough.map((t) => {
+  const clear = rough.filter((t) => !onlyLaterWords(t)).length;
+  const laterWords = rough.length - clear;
+  // A task that clearly went badly takes an even share; the later-words tasks share what those timelines left.
+  const share = clear > 0 ? Math.floor(budgetTokens / clear) : 0;
+  let used = 0;
+  const sections: string[] = [];
+  for (const t of rough) {
     const w = db.prepare('SELECT title, goal, state FROM work WHERE id = ?').get(t.taskId) as { title: string | null; goal: string | null; state: string };
-    return [
+    const last = onlyLaterWords(t);
+    const story = timelineOf(t, last ? Math.floor(Math.max(0, budgetTokens - used) / laterWords) : share);
+    if (!last) used += estimateTokens(story);
+    sections.push([
       `── Task ${t.taskId}: ${w.title ?? '(untitled)'} [${w.state}] (rough because: ${t.kinds.join(', ')})`,
       ...(w.goal ? [`Goal: ${w.goal}`] : []),
+      ...ownersLaterWords(t),
       'Timeline:',
-      timelineOf(t, allowance),
-    ].join('\n');
-  });
+      story,
+    ].join('\n'));
+  }
   return { ids: [], text: `${HEADER}\n\n${sections.join('\n\n')}`, verbatim: true };
 }
 

@@ -45,6 +45,7 @@ describe('distillation reads lessons', () => {
     const payload = (deliver.mock.calls[0][0] as { payload: string }).payload;
     expect(payload).toContain('moving mail to junk');
     expect(payload).toContain('do the better thing for moving mail to junk');
+    expect(payload).toContain('tasks that went badly or that the owner corrected');
   });
 
   it('door_text, soul and engine lessons are not technique candidates', async () => {
@@ -73,9 +74,12 @@ describe('distillation reads lessons', () => {
     expect(deliver).toHaveBeenCalledTimes(2);
   });
 
-  it('lessons alone do not send the main agent anything', async () => {
+  it('lessons alone tell the main agent the Trainer was asked', async () => {
     lesson('l7', 'technique', 'moving mail to junk');
     await runDistillationCycle();
-    expect(notice).not.toHaveBeenCalled();
+    expect(notice).toHaveBeenCalledTimes(1);
+    const brief = notice.mock.calls[0][0] as { brief: string };
+    expect(brief.brief).toContain('1 lesson about tasks that went badly or that you corrected');
+    expect(brief.brief).not.toContain('repeated task patterns');
   });
 });

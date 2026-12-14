@@ -167,7 +167,7 @@ export async function runDistillationCycle(): Promise<void> {
     if (lessons.length > 0) {
       const list = lessons.map((l, i) => `${i + 1}. When: ${l.cue}\n   Lesson: ${l.lesson} (task ${l.task_id}, confidence ${l.confidence})`).join('\n');
       bodies.push(
-        `These lessons came from tasks that went badly; each says what a technique should have covered:\n${list}\n\n` +
+        `These lessons came from tasks that went badly or that the owner corrected; each says what a technique should have covered:\n${list}\n\n` +
         `For each: author a DRAFT technique (save_technique with publish: false) for the better procedure, unless an existing technique already covers it, in which case leave it alone.`,
       );
     }
@@ -205,15 +205,21 @@ export async function runDistillationCycle(): Promise<void> {
 
   // The primary gets a brief heads-up only; the full enumeration goes to the Trainer's thread. The Trainer drafts on its
   // own turn: say only that it was asked, and only if the batch reached it.
-  if (candidates.length > 0 && batchDelivered) {
+  if ((candidates.length > 0 || lessons.length > 0) && batchDelivered) {
+    const lines = ['Nightly learning pass:'];
+    if (candidates.length > 0) {
+      lines.push(`• Asked the Trainer to draft ${candidates.length} technique${candidates.length === 1 ? '' : 's'} from repeated task patterns (drafts stay inert until you promote them).`);
+    }
+    if (lessons.length > 0) {
+      lines.push(`• Asked the Trainer to draft techniques from ${lessons.length} lesson${lessons.length === 1 ? '' : 's'} about tasks that went badly or that you corrected, where no technique covers them yet (drafts stay inert until you promote them).`);
+    }
+    lines.push('Want me to promote any drafts? Say the word; otherwise nothing changes.');
     postAgentNotice({
       toAgentId: getPrimaryAgentId(),
       fromName: 'Learning loop',
       selfIntro: false,
       intent: 'learning_loop',
-      brief: ['Nightly learning pass:',
-        `• Asked the Trainer to draft ${candidates.length} technique${candidates.length === 1 ? '' : 's'} from repeated task patterns (drafts stay inert until you promote them).`,
-        'Want me to promote any drafts? Say the word; otherwise nothing changes.'].join('\n'),
+      brief: lines.join('\n'),
     });
   }
 }

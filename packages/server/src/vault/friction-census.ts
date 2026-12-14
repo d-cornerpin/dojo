@@ -7,10 +7,12 @@
 //   identical_call_refused  a turn that claimed it had a call refused by the repeat rule
 //   destructive_hold        a turn that claimed it had a destructive call held for approval
 //   task_failed             the task itself ended failed (its helper errored out, or the reaper gave up on it)
+//   owner_wrote_again       the owner himself wrote again in the task's conversation while it was open (a correction or a follow-up)
 // The last two are tied to the task by the `claim_turn` event that recorded which turn took it.
 
 import { getDb } from '../db/connection.js';
 import { taskScope } from '../work/tracker-view.js';
+import { ownerWords, ROW_COLS, PERSON_INBOUND } from '../tracker/owner-words.js';
 
 export interface FrictionTask {
   taskId: string;
@@ -23,7 +25,7 @@ export interface FrictionTask {
 interface Hit { work_id: string; event_id: number }
 
 /** Each source answers: which (task, evidence event) happened at or after `@since` (epoch ms)? */
-const SOURCES: ReadonlyArray<{ kind: string; sql: string }> = [
+const SOURCES: ReadonlyArray<{ kind: string; sql: string; keep?: (row: Parameters<typeof ownerWords>[0]) => boolean }> = [
   ...['claim_rejected', 'rearm_refused', 'floor_ghosted'].map((kind) => ({
     kind,
     sql: `SELECT e.work_id AS work_id, e.id AS event_id FROM work_events e
@@ -34,6 +36,15 @@ const SOURCES: ReadonlyArray<{ kind: string; sql: string }> = [
     sql: `SELECT e.work_id AS work_id, e.id AS event_id FROM work_events e
            WHERE e.kind = 'audit' AND e.created_at >= @since
              AND json_extract(e.payload, '$.entry_kind') IN ('ladder_pm', 'ladder_decider')`,
+  },
+  {
+    kind: 'owner_wrote_again',
+    sql: `SELECT e.work_id AS work_id, e.id AS event_id, ${ROW_COLS} FROM work_events e
+            JOIN messages ON messages.id = json_extract(e.payload, '$.reason')
+           WHERE e.kind = 'audit' AND e.created_at >= @since
+             AND json_extract(e.payload, '$.entry_kind') = 'newer_instruction'
+             AND ${PERSON_INBOUND}`,
+    keep: (row) => ownerWords(row, 0) !== null,
   },
   {
     kind: 'task_failed',
@@ -64,7 +75,8 @@ export function frictionCensus(sinceMs: number): FrictionTask[] {
   const db = getDb();
   const byTask = new Map<string, { kinds: Set<string>; eventIds: Set<number> }>();
   for (const source of SOURCES) {
-    for (const h of db.prepare(source.sql).all({ since: sinceMs }) as Hit[]) {
+    for (const h of db.prepare(source.sql).all({ since: sinceMs }) as Array<Hit & Parameters<typeof ownerWords>[0]>) {
+      if (source.keep && !source.keep(h)) continue;
       const cur = byTask.get(h.work_id) ?? { kinds: new Set<string>(), eventIds: new Set<number>() };
       cur.kinds.add(source.kind);
       cur.eventIds.add(h.event_id);
