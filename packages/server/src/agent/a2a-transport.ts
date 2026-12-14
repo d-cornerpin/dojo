@@ -49,6 +49,7 @@ import { TOOL_RESULT_VIEW_CHARS } from '../memory/tool-result-view.js';
 import { CHARS_PER_TOKEN } from '../memory/budget.js';
 import { ownModel } from '../memory/writer.js';
 import { handInHeard } from '../work/done/effects.js';
+import { assignTaskOnThread } from '../work/done/hand-in.js';
 import { latestHandIn } from '../work/done/record.js';
 import { openPieces } from '../tracker/liveness.js';
 import { workingExpr } from '../work/terminal-states.js';
@@ -304,6 +305,9 @@ export interface A2ADeliveryResult {
    *  result carries. A refusal is never a hold: the reply still lands and settles as it would. */
   handOff?: { applied: boolean; message: string };
   answeredRequestOnThread?: boolean;   // threadless send: the reply went on the request it answers
+  /** A final reply addressed to `system` that the engine took for the task it opened on that thread:
+   *  delivered with the thread id, but no message row, no wake, no broadcast. */
+  engineTookReply?: boolean;
 }
 
 /** The sender's declared hand-off, beside the envelope: a platform fact, not a message fact. */
@@ -335,6 +339,12 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
     target = liveAgentsNamed(envelope.toAgent)[0];
   }
   if (!target) {
+    // The engine has no agent row: a final reply from the worker holding the task the engine opened on this
+    // thread is taken by the engine, which hands the task in on the reply's own ledger row.
+    if (envelope.toAgent === 'system' && FINAL_REPLY_INTENTS.has(envelope.intent)
+      && assignTaskOnThread(envelope.threadId, envelope.fromAgent)?.requester_id === 'system') {
+      return { delivered: true, threadId: envelope.threadId, engineTookReply: true };
+    }
     logDrop(envelope, 'AGENT_NOT_FOUND', { liveAgentsNearThatName: liveAgentNamesNear(envelope.toAgent) });
     return { delivered: false, reason: 'AGENT_NOT_FOUND', threadId: envelope.threadId };
   }

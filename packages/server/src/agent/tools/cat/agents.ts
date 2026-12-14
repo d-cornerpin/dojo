@@ -389,7 +389,9 @@ export async function sendToAgent(agentId: string, input: {
       try { handInOnAssignReply(result.threadId, agentId, effectiveIntent, replyDeliveryId); }
       catch (err) { logger.warn('assign-thread hand-in failed (non-fatal)', { thread: result.threadId.slice(0, 8), error: err instanceof Error ? err.message : String(err) }, agentId); }
     }
-    content = `[A2A:${effectiveIntent}] Message delivered to "${agentRef}" on thread ${result.threadId.slice(0, 8)}${result.answeredRequestOnThread ? ' (you gave no thread_id, so it went on the request you were answering, your assignment)' : ''}.` +
+    content = result.engineTookReply
+      ? `[A2A:${effectiveIntent}] The engine took your reply to its own request; the task on this thread is handed in. Nothing was sent to any agent.`
+      : `[A2A:${effectiveIntent}] Message delivered to "${agentRef}" on thread ${result.threadId.slice(0, 8)}${result.answeredRequestOnThread ? ' (you gave no thread_id, so it went on the request you were answering, your assignment)' : ''}.` +
       (requiresResponse || result.autoPromotedFromFyi
         ? ` Their reply is ASYNCHRONOUS, it arrives on a LATER turn, NOT now, and you do NOT have it yet. ` +
           `If someone is waiting on that answer (e.g. the owner asked you to find it out), tell them you have ASKED ` +
