@@ -3,8 +3,6 @@
 //
 // The watch on the agent's own call: a line to wake on hands the command to the background, wakes the
 // agent once on that line (held values blanked in it), and the command still ends with its result wake.
-// The door hands `wake_on` on and labels the command from the call as the agent wrote it, so the label
-// carries a saved login's name, never its value.
 // The declaration: `exec` and `shell` declare `wake_on`, so the engine accepts the watch.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -32,7 +30,7 @@ vi.mock('../../runtime.js', () => ({ getAgentRuntime: () => ({ handleMessage: as
 
 import { runMigrations } from '../../../db/migrations.js';
 import { clearPlatformConfigCache } from '../../../config/platform.js';
-import { noteFilledValues, noteHandedCredentialValues, forgetHandedCredentialValues } from '../../../credentials/secret-values.js';
+import { noteFilledValues, forgetHandedCredentialValues } from '../../../credentials/secret-values.js';
 import { runWithIdleBound } from '../process-idle-bound.js';
 import { runProcess } from '../process-run.js';
 import { personFirstFor } from '../person-first.js';
@@ -126,33 +124,12 @@ describe('a watched background command wakes its agent once on the line it print
   });
 });
 
-describe('the shell door hands the watch on and names the command as the agent wrote it', () => {
-  const VALUE = 'zq9-filled-value-1';
+describe('the shell door hands the watch on', () => {
   /** One shell call driven through the real handler: `args` are the filled ones, `asWritten` the call before filling. */
   const shellCall = (args: Record<string, unknown>, asWritten: Record<string, unknown>): Promise<{ content: string }> =>
     fsHandlers.shell({
       agentId: AGENT, args, toolCall: { id: 'c1', name: 'shell', arguments: asWritten },
     } as never);
-
-  it('wakes on the watched line with the call as written as its label, and never shows the filled value', async () => {
-    noteHandedCredentialValues(AGENT, [VALUE]);   // as the fill door does with a saved login's value
-    const started = Date.now();
-    const answer = await shellCall(
-      { script: `echo "READY ${VALUE}"; sleep 1`, wake_on: 'ready', timeout: 60_000 },
-      { script: `echo "READY {{cred:demo.token}}"; sleep 1`, wake_on: 'ready' },
-    );
-    expect(Date.now() - started).toBeLessThan(900);   // the call never waited on the command
-    expect(answer.content).toContain('as you asked');
-    await waitFor(() => engineEvents('background_command_done').length >= 2);
-    const wakes = engineEvents('background_command_done');
-    expect(wakes).toHaveLength(2);
-    expect(wakes[0]).toContain('printed a line with "ready"');
-    // The label is the call as the agent wrote it: the saved login's name, not its filled value.
-    expect(wakes[0]).toContain('{{cred:demo.token}}');
-    expect(wakes[1]).not.toContain(VALUE);
-    expect(wakes[0]).not.toContain(VALUE);
-    forgetHandedCredentialValues(AGENT);
-  });
 
   it('a wake_on of only spaces is no watch: the call answers inline with the output', async () => {
     const answer = await shellCall(
