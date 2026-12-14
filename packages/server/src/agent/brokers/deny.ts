@@ -311,7 +311,7 @@ export function shellLineNamesHidden(line: string, viewer: DenyViewer, cwd?: str
   if (namesSecretsFile(line) || namesSecretsFile(shellUnquoted(line) ?? '')) return keys;
   for (const { piece, abs, written } of pathsNamed(line, cwd)) {
     // A word the line writes to is not a read: the public-key lists stay readable, never writable for this agent.
-    if (denyRuleFor(abs, 'sensitive', viewer, !written)) return written ? `writing "${piece}" is on the sensitive-files block list` : `"${piece}" is on the sensitive-files block list`;
+    if (denyRuleFor(abs, 'sensitive', viewer, !written)) return written && !denyRuleFor(abs, 'sensitive', viewer, true) ? `writing "${piece}" is on the sensitive-files block list` : `"${piece}" is on the sensitive-files block list`;
     if (SENSITIVE_LOCATIONS.some((rel) => foldPath(path.join(homeDir(), rel)) === foldPath(abs))) return `"${piece}" is a folder on the sensitive-files block list`;
   }
   return null;

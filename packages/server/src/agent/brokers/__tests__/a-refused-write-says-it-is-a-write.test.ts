@@ -33,4 +33,10 @@ describe('a refused write says it is a write', () => {
   it('a read of a private key still says the Dojo never shows a secret', () => {
     expect(refusedText('cat ~/.ssh/id_ed25519')).toContain('never shows a secret');
   });
+
+  it('a write of a private key says the Dojo never shows a secret, not that it may be read', () => {
+    const text = refusedText(`cp /tmp/k ${path.join(ssh, 'id_ed25519')}`);
+    expect(text).toContain('never shows a secret');
+    expect(text).not.toContain('may read');
+  });
 });
