@@ -469,6 +469,9 @@ function buildContentLanes(
       // lives in `memory/recall-lane.ts`, in the tail.
       render: async (ctx) => {
         try {
+          // A Project Only turn sees only what relates to the project: no standing pins, no session context.
+          const { turnSharing } = await import('../services/channel-safe-senders.js');
+          if (turnSharing(ctx.agentId)?.sharing_level === 'project_only') return null;
           const sections: string[] = [];
           const pinned = pinnedContextSection(ctx.agentId);
           if (pinned.section) sections.push(pinned.section);

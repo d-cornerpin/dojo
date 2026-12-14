@@ -34,6 +34,7 @@ import { createEntry, semanticSearch } from '../../vault/store.js';
 import { generateEmbedding } from '../embeddings.js';
 import { assembleContext } from '../assembler.js';
 import { insertMessage } from '../message-store.js';
+import { messageLaneOf } from '../message-lane-tag.js';
 import { inboundIMessageText } from '../../tools/inbound-fences.js';
 import { runBackfill } from '../backfill.js';
 
@@ -215,8 +216,8 @@ describe('a contact turn recalls only what their level allows', () => {
     const CONTACT = '+15550001111';
     const ASK = "what's the plan for March?";
 
-    /** One assembled turn: its two blocks, and how many times the recall searched for the ask during it. */
-    const turnFor = async (senderId: string | null, conversationId: string, rowId?: string): Promise<{ text: string; commitments: string; searched: number }> => {
+    /** One assembled turn: its blocks, and how many times the recall searched for the ask during it. */
+    const turnFor = async (senderId: string | null, conversationId: string, rowId?: string): Promise<{ text: string; commitments: string; vault: string; searched: number }> => {
       const id = rowId ?? (senderId
         ? insertMessage({
             agentId: AGENT, role: 'user', channel: 'imessage', senderId, authorized: true,
@@ -232,10 +233,15 @@ describe('a contact turn recalls only what their level allows', () => {
       const before = asked.filter((t) => t.includes('plan for March')).length;
       const built = await assembleContext(AGENT, MODEL);
       const text = built.recallLane ?? '';
+      const vault = built.messages
+        .filter((m) => messageLaneOf(m) === 'lane.vault')
+        .map((m) => (typeof m.content === 'string' ? m.content : ''))
+        .join('\n');
       endTurnContext(AGENT);
       return {
         text,
         commitments: built.openCommitmentsLane ?? '',
+        vault,
         searched: asked.filter((t) => t.includes('plan for March')).length - before,
       };
     };
@@ -394,6 +400,42 @@ describe('a contact turn recalls only what their level allows', () => {
       const { commitments, text } = await turnFor(null, 'conv-10', row);
       expect(commitments).toContain('Book the dentist');
       expect(text).toContain('HOA hearing');
+    });
+
+    describe('the vault lane: a Project Only turn is shown no standing pins and no session context', () => {
+      const NEVER = 'Never text anyone after 10 pm.';
+      const BOILER = 'Session note: the boiler is serviced on Tuesday.';
+
+      /** One permanent rule, one ordinary pin and one session note: all the lane holds besides a recall.
+       *  The stub embeds the two wordless texts alike, so the note is kept distinct from the rule. */
+      const plantVault = async (): Promise<void> => {
+        await createEntry({ agentId: AGENT, type: 'fact', content: NEVER, isPermanent: true, isPinned: true });
+        await createEntry({ agentId: AGENT, type: 'fact', content: D, isPinned: true });
+        await createEntry({ agentId: AGENT, type: 'fact', content: BOILER, tags: ['session_context'], distinct: true });
+      };
+      const vaultHolds = (vault: string) => ({
+        permanent: vault.includes('Never text anyone'),
+        pinned: vault.includes('Dentist booking'),
+        session: vault.includes('boiler is serviced'),
+      });
+
+      it('the Project Only contact turn holds none of the three', async () => {
+        await plantVault();
+        expect(vaultHolds((await turnFor(CONTACT, 'conv-vault-1')).vault))
+          .toEqual({ permanent: false, pinned: false, session: false });
+      });
+
+      it("the owner's turn holds all three", async () => {
+        await plantVault();
+        expect(vaultHolds((await turnFor(null, 'conv-vault-2')).vault))
+          .toEqual({ permanent: true, pinned: true, session: true });
+      });
+
+      it("the Don't Over-Share contact's turn holds all three", async () => {
+        await plantVault();
+        expect(vaultHolds((await turnFor('+15550003333', 'conv-vault-3')).vault))
+          .toEqual({ permanent: true, pinned: true, session: true });
+      });
     });
   });
 });
