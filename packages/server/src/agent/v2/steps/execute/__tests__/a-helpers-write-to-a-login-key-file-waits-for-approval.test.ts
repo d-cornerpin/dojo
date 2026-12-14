@@ -1,6 +1,6 @@
-// A helper's write onto a login-key file (~/.ssh/authorized_keys) waits for the main agent's approval,
-// through a file tool or a shell `tee` or redirect; the main agent's own write is not held. Driven
-// through the turn loop's dispatch step, where the hold lives.
+// A helper's write onto a login-key file (~/.ssh/authorized_keys) is refused, through a file tool or a shell
+// `tee` or redirect. The main agent's own write is not held. Driven through the turn loop's dispatch step, where
+// the hold lives.
 
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import fs from 'node:fs';
@@ -53,18 +53,23 @@ const dispatch = async (agentId: string, name: string, args: Record<string, unkn
   return out.refusal;
 };
 
-describe("a helper's write to a login-key file waits for approval", () => {
-  it('through a file tool', async () => {
-    const refusal = await dispatch(HELPER, 'file_write', { path: keys, content: 'ssh-ed25519 FAKEKEY someone@example.com' });
-    expect(refusal?.content).toContain('[HELD by engine');
+describe("a helper's write to a login-key file is refused, and its ordinary writes are not held", () => {
+  it('through a file tool is refused', async () => {
+    const args = { path: keys, content: 'ssh-ed25519 FAKEKEY someone@example.com' };
+    expect(await dispatch(HELPER, 'file_write', args)).toBeNull();
+    expect(toolWasBlocked(await executeTool(HELPER, { id: 'tc-file', name: 'file_write', arguments: args }))).toBe(true);
   });
 
-  it.each([
-    `echo "ssh-ed25519 FAKEKEY" | tee -a ${keys}`,
-    'echo "ssh-ed25519 FAKEKEY" >> ~/.ssh/authorized_keys',
-  ])('through the shell: %s', async (script) => {
-    const refusal = await dispatch(HELPER, 'shell', { script });
-    expect(refusal?.content).toContain('[HELD by engine');
+  it('a shell tee onto it is refused', async () => {
+    const script = `echo "ssh-ed25519 FAKEKEY" | tee -a ${keys}`;
+    expect(await dispatch(HELPER, 'shell', { script })).toBeNull();
+    expect(toolWasBlocked(await executeTool(HELPER, { id: 'tc-tee', name: 'shell', arguments: { script } }))).toBe(true);
+  });
+
+  it('a shell redirect onto it is refused', async () => {
+    const script = 'echo "ssh-ed25519 FAKEKEY" >> ~/.ssh/authorized_keys';
+    expect(await dispatch(HELPER, 'shell', { script })).toBeNull();
+    expect(toolWasBlocked(await executeTool(HELPER, { id: 'tc-redirect', name: 'shell', arguments: { script } }))).toBe(true);
   });
 
   it('an ordinary write by the same helper is not held', async () => {

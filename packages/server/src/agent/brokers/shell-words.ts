@@ -4,6 +4,8 @@
 // dojo-redirect.ts and proc.ts share this one lexer so the two readings cannot drift apart.
 // It never builds a command to run; a path assembled while the command runs is beyond any reading.
 
+import path from 'node:path';
+
 export interface Word {
   value: string;
   plain: boolean;
@@ -90,4 +92,42 @@ export function lexShellLine(line: string): Lexed | null {
 export function shellUnquoted(line: string): string | null {
   const lexed = lexShellLine(line);
   return lexed ? lexed.segments.map((seg) => seg.words.map((w) => w.value).join(' ')).join(' ; ') : null;
+}
+
+/** The programs that write what they name: rm and its kind destroy every operand, cp and its kind overwrite
+ *  only the last one. `sed -i` writes its file too, but only with the -i flag, so it is not in either set. */
+const DESTROYS_OPERANDS = new Set(['rm', 'rmdir', 'unlink', 'shred', 'srm', 'truncate', 'mv', 'tee', 'dd']);
+const OVERWRITES_LAST = new Set(['cp', 'rsync', 'ditto', 'install', 'ln']);
+
+/** The indices, over a line's words read in order, that the line writes to or destroys: a writer's operands, and the
+ *  file a `>` redirect writes, whether the operator is a word of its own or is joined to the path. Empty when it only reads. */
+export function writtenIndices(segments: readonly (readonly Word[])[]): ReadonlySet<number> {
+  const name = (w: Word): string => path.basename(w.value);
+  const written = new Set<number>();
+  const words = segments.flat();
+  for (const [i, w] of words.entries()) {
+    const gt = w.value.lastIndexOf('>');
+    if (gt < 0) continue;
+    // A word joined to its target writes itself; a bare operator writes the word after it, which a `>` set before a
+    // `|` has left in the next segment. A target starting with `&` is a descriptor, not a path.
+    const joined = w.value.slice(gt + 1);
+    const target = joined || words[i + 1]?.value || '';
+    if (target && !target.startsWith('&')) written.add(joined ? i : i + 1);
+  }
+  let at = 0;   // where this segment's words sit among the line's
+  for (const seg of segments) {
+    const writer = seg.findIndex((w) => DESTROYS_OPERANDS.has(name(w)) || OVERWRITES_LAST.has(name(w)));
+    if (writer >= 0) {
+      const operands = seg.map((_, i) => i).filter((i) => i > writer && !seg[i].value.startsWith('-'));
+      for (const i of OVERWRITES_LAST.has(name(seg[writer])) ? operands.slice(-1) : operands) written.add(at + i);
+    }
+    // `sed -i` writes every file after its script: the first non-flag word is the script, and the empty word BSD's
+    // `-i ''` takes is part of the flag, not a file.
+    if (seg[0] && name(seg[0]) === 'sed' && seg.some((w) => w.value.startsWith('-i') || w.value.startsWith('--in-place'))) {
+      const script = seg.findIndex((w, i) => i > 0 && w.value !== '' && !w.value.startsWith('-'));
+      if (script >= 0) for (const i of seg.map((_, i) => i).filter((i) => i > script)) written.add(at + i);
+    }
+    at += seg.length;
+  }
+  return written;
 }

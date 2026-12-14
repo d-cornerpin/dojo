@@ -30,6 +30,8 @@ describe('the main agent uses its SSH keys', () => {
     'cat ~/.ssh/id_ed25519',
     'cat ~/.netrc',
     'cat ~/.aws/credentials',
+    'echo k | tee -a ~/.ssh/authorized_keys',
+    'rsync /tmp/k ~/.ssh/authorized_keys',
   ])('shell: %s', (line) => {
     expect(authorizeExecShapedCall(main, 'shell', line).allowed).toBe(true);
   });

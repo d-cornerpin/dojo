@@ -13,7 +13,7 @@ import { firstKeyword } from '../../db/read-only-door.js';
 import { homeDir } from '../../home.js';
 import { refuseDeniedSql } from '../../inspect/redact.js';
 import { DOJO_BACKUP_DIRS, denyRuleFor, namesSecretsFile } from './deny.js';
-import { lexShellLine, type Segment, type Word } from './shell-words.js';
+import { lexShellLine, writtenIndices, type Segment, type Word } from './shell-words.js';
 import { deny, type Verdict } from './types.js';
 
 export type DoorRole = 'main' | 'healer' | 'worker';
@@ -278,20 +278,14 @@ export function writesCoreDojoRows(command: string | readonly string[]): boolean
   });
 }
 
-/** Programs that destroy every path they name, and copy-style programs that overwrite their last one. */
-const DESTROYS_OPERANDS = new Set(['rm', 'rmdir', 'unlink', 'shred', 'srm', 'truncate', 'mv', 'tee', 'dd']);
-const OVERWRITES_LAST = new Set(['cp', 'rsync', 'ditto', 'install', 'ln']);
-
-/** Whether a command deletes, moves, truncates or overwrites a file `names` matches: a redirect
- *  target, an operand of a program that destroys what it names, or a copy-style program's last one. */
+/** Whether a command deletes, moves, truncates or overwrites a file `names` matches: the word a redirect writes,
+ *  read as the text after its last `>`, or a word of one of its commands that writes a file. */
 export function overwritesFile(command: string | readonly string[], names: (word: string) => boolean): boolean {
-  const text = typeof command === 'string' ? command : command.join(' ');
-  if ([...text.matchAll(/>\|?\s*([^\s;&|<>]+)/g)].some((m) => names(m[1]))) return true;
-  return commandsOf(command).some((words) => {
-    const at = words.findIndex((w) => DESTROYS_OPERANDS.has(path.basename(w.value)) || OVERWRITES_LAST.has(path.basename(w.value)));
-    if (at < 0) return false;
-    const operands = words.slice(at + 1).map((w) => w.value).filter((v) => !v.startsWith('-'));
-    return (OVERWRITES_LAST.has(path.basename(words[at].value)) ? operands.slice(-1) : operands).some(names);
+  const segments = commandsOf(command);
+  const words = segments.flatMap((seg) => seg);
+  return [...writtenIndices(segments)].some((at) => {
+    const w = words[at].value;
+    return names(w.slice(w.lastIndexOf('>') + 1));
   });
 }
 

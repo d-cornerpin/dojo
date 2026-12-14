@@ -5,7 +5,7 @@ import path from 'node:path';
 import { foldPath } from '../fs-case.js';
 import { homeDir } from '../../home.js';
 import { resolveHomePath, resolveRealPathHardened, statOf } from '../path-resolve.js';
-import { lexShellLine, shellUnquoted } from './shell-words.js';
+import { lexShellLine, shellUnquoted, writtenIndices } from './shell-words.js';
 
 /** The doors a rule can shut. One row may shut several. */
 export type DenyTier = 'sensitive' | 'global_read' | 'global_write';
@@ -275,21 +275,24 @@ export const SENSITIVE_LOCATIONS: readonly string[] = ['.dojo/secrets.yaml', '.s
 
 /** Each path a line names: its words as the shell unquotes them, split where a script inside a word may start a
  *  path, resolved where the line runs (`cwd`, moved by a leading `cd X`). A bare name, or a name directly under `/`,
- *  counts only when that file exists there. */
-function pathsNamed(line: string, cwd?: string): Array<{ piece: string; abs: string; spelledWhole: boolean }> {
+ *  counts only when that file exists there. `written`: that word is where the line writes, not what it reads. */
+function pathsNamed(line: string, cwd?: string): Array<{ piece: string; abs: string; spelledWhole: boolean; written: boolean }> {
   const segments = lexShellLine(line)?.segments ?? [];
-  const words = segments.length ? segments.flatMap((seg) => seg.words.map((w) => w.value)) : [line];
+  const written = writtenIndices(segments.map((seg) => seg.words));
+  const words: Array<{ value: string; written: boolean }> = segments.length
+    ? segments.flatMap((seg) => seg.words).map((w, i) => ({ value: w.value, written: written.has(i) }))
+    : [{ value: line, written: false }];
   const expand = (p: string): string => resolveHomePath(p.replace(/^\$\{?HOME\}?(?=\/|$)/, homeDir()));
   const [first, next] = segments;
   const cdTo = first?.words.length === 2 && first.words[0].value === 'cd' && next && !next.pipedIn ? expand(first.words[1].value) : '';
   const here = path.resolve(cwd ?? '', cdTo);
-  return words.flatMap((w) => w.split(/[\s'"()=,:]+/)).filter(Boolean).flatMap((piece) => {
+  return words.flatMap(({ value, written }) => value.split(/[\s'"()=,:>]+/).filter(Boolean).flatMap((piece) => {
     const expanded = expand(piece);
     const spelledWhole = path.isAbsolute(expanded);
     const abs = path.resolve(here, expanded);
     const mustExist = !expanded.includes('/') || (spelledWhole && path.dirname(abs) === path.parse(abs).root);
-    return mustExist && !statOf(abs) ? [] : [{ piece, abs, spelledWhole }];
-  });
+    return mustExist && !statOf(abs) ? [] : [{ piece, abs, spelledWhole, written }];
+  }));
 }
 
 /** The hidden files a command line names, directly or through a link, so their real contents are blanked in what it prints. */
@@ -306,8 +309,9 @@ export function shellLineNamesHidden(line: string, viewer: DenyViewer, cwd?: str
   const keys = 'the line names secrets.yaml, the Dojo\'s keys file. Keys are changed in Settings → Providers on the dashboard, or by the owner';
   if (viewer === 'main') return pathsNamed(line).some(({ abs, spelledWhole }) => spelledWhole && KEYS_ROW.test(contextFor(abs))) ? keys : null;
   if (namesSecretsFile(line) || namesSecretsFile(shellUnquoted(line) ?? '')) return keys;
-  for (const { piece, abs } of pathsNamed(line, cwd)) {
-    if (denyRuleFor(abs, 'sensitive', viewer, true)) return `"${piece}" is on the sensitive-files block list`;
+  for (const { piece, abs, written } of pathsNamed(line, cwd)) {
+    // A word the line writes to is not a read: the public-key lists stay readable, never writable for this agent.
+    if (denyRuleFor(abs, 'sensitive', viewer, !written)) return written ? `writing "${piece}" is on the sensitive-files block list` : `"${piece}" is on the sensitive-files block list`;
     if (SENSITIVE_LOCATIONS.some((rel) => foldPath(path.join(homeDir(), rel)) === foldPath(abs))) return `"${piece}" is a folder on the sensitive-files block list`;
   }
   return null;

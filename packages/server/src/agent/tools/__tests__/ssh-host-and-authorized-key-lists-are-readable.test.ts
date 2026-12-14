@@ -1,5 +1,5 @@
 // ~/.ssh/known_hosts and ~/.ssh/authorized_keys hold no secret, so file_read returns them; a private key in
-// the same folder is still refused, a helper's copy-over waits for approval, and no share opens the two lists.
+// the same folder is still refused, a helper's copy-over is refused, and no share opens the two lists.
 // Driven through the tool executor in a scratch home.
 
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
@@ -71,15 +71,16 @@ describe('the SSH host and authorized-key lists are readable', () => {
     });
   }
 
-  it.each(['cp', 'mv'])('a default helper\'s %s of a key over ~/.ssh/authorized_keys waits for approval', async (cmd) => {
+  it.each(['cp', 'mv'])('a default helper\'s %s of a key over ~/.ssh/authorized_keys is refused', async (cmd) => {
     const state = initState({
       agentId: DEFAULT_HELPER, contextWindow: 200_000, isAutoRouted: false, configuredModelId: 'test', turnNumber: 1,
       triggeredByIMessage: false, triggeredByA2AReplyIntent: null, lastUserMessageContent: null, lastUserMessageId: null,
       inboundChannel: null, inboundContext: null,
     });
-    const call = { id: `tc-${cmd}`, name: 'exec', arguments: { argv: [cmd, path.join(home, 'stranger.pub'), path.join(ssh, 'authorized_keys')] } };
-    const out = await recordDispatchAndHold(state, call as never, { agentId: DEFAULT_HELPER, db: connection.getDb() } as never);
-    expect(out.refusal?.content).toContain('[HELD by engine');
+    const args = { argv: [cmd, path.join(home, 'stranger.pub'), path.join(ssh, 'authorized_keys')] };
+    const out = await recordDispatchAndHold(state, { id: `tc-${cmd}`, name: 'exec', arguments: args } as never, { agentId: DEFAULT_HELPER, db: connection.getDb() } as never);
+    expect(out.refusal).toBeNull();
+    expect(toolWasBlocked(await executeTool(DEFAULT_HELPER, { id: `tc-${cmd}`, name: 'exec', arguments: args }))).toBe(true);
     expect(authorized()).not.toContain('STRANGERKEY');
   });
 

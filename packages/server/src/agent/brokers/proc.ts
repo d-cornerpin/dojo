@@ -55,7 +55,9 @@ function globalExecDenyOneSpelling(trimmed: string): Verdict | null {
 /** The one hidden-file refusal for a line, at every door that runs one (shell, exec, each AppleScript payload). */
 export function hiddenFileDeny(line: string, agentId: string, cwd?: string): Verdict | null {
   const reason = shellLineNamesHidden(line, viewerFor(agentId), cwd);
-  return reason ? deny('exec-sensitive-read', reason, `[BLOCKED] refused: ${reason}. The Dojo never shows a secret file to an agent.`) : null;
+  // A write refusal says what may still be done with the file; a read refusal says why it is never shown.
+  const write = reason?.startsWith('writing ');
+  return reason ? deny('exec-sensitive-read', reason, `[BLOCKED] refused: ${reason}.${write ? ' This agent may read that file, but not change it.' : ' The Dojo never shows a secret file to an agent.'}`) : null;
 }
 
 /** SHELL authority for a line (a script, a do shell script payload): every simple command needs an allow row; deny rows read `runs`. */
