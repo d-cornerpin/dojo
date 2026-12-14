@@ -70,7 +70,7 @@ export const TechniqueDetail = () => {
         <div className="stub">
           <div className="note--warn" style={{ color: 'var(--dojo3-rust)' }}>
             Could not load this technique: {loadError}{' '}
-            <button type="button" className="btn btn--ghost" onClick={() => { void load(); }}>Retry</button>
+            <button type="button" className="btn btn--sm" onClick={() => { void load(); }}>Retry</button>
           </div>
         </div>
       );

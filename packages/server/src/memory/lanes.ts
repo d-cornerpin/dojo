@@ -247,7 +247,7 @@ export const POST_BUDGET_LANES: PostBudgetLane[] = [
   {
     id: 'lane.events',
     slot: MessageSlot.EventsTail,
-    reserveTokens: 1513,
+    reserveTokens: 2020,
   },
   {
     id: 'lane.integration-status',

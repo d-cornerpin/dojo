@@ -448,6 +448,8 @@ const TOOL_OVERRIDES: Readonly<Record<string, ToolDisplayClass>> = {
   keyboard_type: 'effectful-action', mouse_click: 'effectful-action',
   // `shell` is `exec`'s other half; engine sites read this class, so it counts as real work like exec.
   shell: 'effectful-action',
+  // effectful, but the 'list' token in these two names would misfire past 'add'/'create'.
+  slides_add_bullet_list: 'effectful-action', tasks_create_list: 'effectful-action',
   // The right-dock views render content visibly, so `delivery`; `effectful-action` would count them as work.
   canvas_render: 'delivery',
   open_browser: 'delivery',

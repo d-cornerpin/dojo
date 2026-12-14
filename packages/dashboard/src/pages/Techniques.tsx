@@ -205,7 +205,7 @@ export const Techniques = () => {
       {loadError && (
         <div className="note--warn" style={{ color: 'var(--dojo3-rust)' }}>
           Could not load techniques: {loadError}{' '}
-          <button type="button" className="btn btn--ghost" onClick={() => { void load(); }}>Retry</button>
+          <button type="button" className="btn btn--sm" onClick={() => { void load(); }}>Retry</button>
         </div>
       )}
 

@@ -14,6 +14,8 @@ describe('mutation verbs are effectful', () => {
     'gmail_untrash',
     'gmail_star',
     'gmail_batch_modify',
+    'slides_add_bullet_list',
+    'tasks_create_list',
   ])('%s -> effectful-action', (n) => {
     expect(classifyTool(n)).toBe('effectful-action');
   });

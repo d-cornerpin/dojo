@@ -40,7 +40,7 @@ export const RemoteAccessSettings = () => {
       {loadError && (
         <div className="note--warn" style={{ textTransform: 'none', letterSpacing: 'normal' }}>
           Could not read the tunnel status: {loadError}{' '}
-          <button type="button" className="btn btn--ghost btn--sm" onClick={() => { void load(); }}>Retry</button>
+          <button type="button" className="btn btn--sm" onClick={() => { void load(); }}>Retry</button>
         </div>
       )}
 

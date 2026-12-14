@@ -7,6 +7,8 @@ import { getModelOutputCap, getProviderCeilingTokens } from '../agent/model.js';
 import { agentTurnWindow } from '../router/router-window.js';
 import { repairToolPairing, type PairedMessage } from '../agent/tool-pairing.js';
 import { measureAgentToolPayloadTokens } from '../tools/tool-docs.js';
+import { fenceExternal } from '../tools/external-content.js';
+import { stableFenceCode } from '../tools/inbound-fences.js';
 import { getRecentMessages, getMessagesByIds, shownOnlyAsGist } from './store.js';
 import {
   eventAddressee, labelRows, labelText, lastViewedTriggerSeq, renderRowLabel, withSubjectKinds,
@@ -1210,8 +1212,13 @@ function renderEventsLane(agentId: string, awarenessEvents: Message[]): string |
     const structured = o?.kind === 'user' ? buildAwarenessGist(m.inboundMeta, rawContent) : null;
     const status = seenThrough !== null && m.rowid != null && m.rowid <= seenThrough ? 'HANDLED' : 'NEW';
     // A cut body says so, and the cut text with its mark stays inside `gistCap` (the lane's reserve counts on it).
-    const gist = body.length > gistCap ? `${body.slice(0, gistCap - EVENT_CUT_MARK.length)}${EVENT_CUT_MARK}` : body;
-    return renderEventsBullet(m, status, structured ?? gist);
+    const cut = body.length > gistCap ? `${body.slice(0, gistCap - EVENT_CUT_MARK.length)}${EVENT_CUT_MARK}` : body;
+    // Every gist part is the sender's text, so it goes inside an EXTERNAL fence like other outside text.
+    // 'events' is a place word no attachment fence uses, and the code repeats for the row on every turn (prompt cache).
+    const gist = structured !== null
+      ? fenceExternal('email', 'the mail named in this notice', structured, { code: stableFenceCode(m.id, 'events') })
+      : cut;
+    return renderEventsBullet(m, status, gist);
   });
   return renderEventsBlock(lines);
 }
@@ -1231,7 +1238,9 @@ export function eventsLaneWorstCaseTokens(): number {
   const label = [`${'c'.repeat(24)} notice TO THE OWNER, from ${'s'.repeat(64)}`,
     `TO YOU, from ${'s'.repeat(64)}: ${'i'.repeat(32)}`].sort((x, y) => y.length - x.length)[0];
   const at = renderMessageTimeStamp('2026-09-30T23:41:59.999Z') ?? '';
-  const lines = Array.from({ length: rows }, () => `• HANDLED ${at}[${label}] ${'g'.repeat(gistCap)}`);
+  // The structured gist now renders fenced; flood that form. Every code is 8 hex, so a placeholder is honest.
+  const fencedGist = fenceExternal('email', 'the mail named in this notice', 'g'.repeat(gistCap), { code: '00000000' });
+  const lines = Array.from({ length: rows }, () => `• HANDLED ${at}[${label}] ${fencedGist}`);
   eventsWorstCase = estimateTokens(renderEventsBlock(lines) ?? '');
   return eventsWorstCase;
 }

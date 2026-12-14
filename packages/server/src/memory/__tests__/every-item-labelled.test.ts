@@ -217,6 +217,21 @@ function headerBefore(text: string, needle: string): string {
   return heads.length ? heads[heads.length - 1][0] : '';
 }
 
+/** The whole EVENTS bullet (the `• ` line through the next `• ` line or the block's end) whose text
+ *  holds `word`; empty if no line holds it. A fenced bullet spans several lines, so tests take the
+ *  whole bullet instead of the one line a word happens to sit on. */
+function eventsBullet(events: string, word: string): string {
+  const lines = events.split('\n');
+  const at = lines.findIndex((l) => l.includes(word));
+  if (at < 0) return '';
+  let start = at;
+  while (start > 0 && !lines[start].startsWith('• ')) start--;
+  if (!lines[start].startsWith('• ')) return '';
+  let end = at + 1;
+  while (end < lines.length && !lines[end].startsWith('• ')) end++;
+  return lines.slice(start, end).join('\n');
+}
+
 async function turn(...steps: typeof script): Promise<Wire[][]> {
   const before = seen.length;
   script = steps;
@@ -349,8 +364,7 @@ describe('t141 witnesses — the email wake and the owner conversation', () => {
     const events = t3[0].map(textOf).find((t) => t.includes('EVENTS & NOTICES')) ?? '';
     expect(events, 'the notice stays visible').toContain('ZEBRA invoice');
     expect(events).not.toMatch(/surface one to the owner/i);
-    const zebraLine = events.split('\n').find((l) => l.includes('ZEBRA invoice')) ?? '';
-    expect(zebraLine).toMatch(/\bhandled\b/i);
+    expect(eventsBullet(events, 'ZEBRA invoice')).toMatch(/\bhandled\b/i);
   });
 });
 
@@ -429,7 +443,7 @@ describe('t141 GREEN — the ORCHID / ZEBRA / PELICAN drive (identity audit §5)
     // (c): ZEBRA is in view once, as a HANDLED notice — never as a task.
     const events = t4[0].map(textOf).find((t) => t.includes('EVENTS & NOTICES')) ?? '';
     expect(events.split('\n').filter((l) => l.includes('ZEBRA invoice'))).toHaveLength(1);
-    expect(events).toMatch(/• HANDLED \[[^\n]*ZEBRA invoice/);
+    expect(eventsBullet(events, 'ZEBRA invoice')).toMatch(/^• HANDLED \[[\s\S]*?ZEBRA invoice/);
     // (d): the owner's ORCHID ask is headed with HIS conversation and an instant WITH its zone.
     expect(labelBefore(all, 'Draft a 3-section note about ORCHID')).toMatch(/UTC[+-]\d{2}:\d{2} · dashboard conversation with TestUser\]/);
   });
@@ -442,9 +456,8 @@ describe('t141 backwards lifecycle — a notice handled, then a new one from the
     await submitUserMessage(AGENT, 'Anything new?');
     const t = await turn({ content: 'One reminder.' });
     const events = t[0].map(textOf).find((x) => x.includes('EVENTS & NOTICES')) ?? '';
-    const lines = events.split('\n');
-    expect(lines.find((l) => l.includes('"ZEBRA invoice"'))).toMatch(/^• HANDLED /);
-    expect(lines.find((l) => l.includes('"ZEBRA invoice reminder"'))).toMatch(/^• NEW /);
+    expect(eventsBullet(events, '"ZEBRA invoice"')).toMatch(/^• HANDLED /);
+    expect(eventsBullet(events, '"ZEBRA invoice reminder"')).toMatch(/^• NEW /);
   });
 });
 
@@ -459,9 +472,9 @@ describe('t141 — every EVENTS item says who it is addressed to, and from whom'
     });
     await submitUserMessage(AGENT, 'Anything new?');
     const t = await turn({ content: 'Nothing for you.' });
-    const lines = (t[0].map(textOf).find((x) => x.includes('EVENTS & NOTICES')) ?? '').split('\n');
-    expect(lines.find((l) => l.includes('ZEBRA invoice'))).toMatch(/\[email notice TO THE OWNER, from billing@vendor\.example\]/);
-    expect(lines.find((l) => l.includes('PM EFFORT REVIEW') || l.includes('many calls without advancing')))
+    const events = t[0].map(textOf).find((x) => x.includes('EVENTS & NOTICES')) ?? '';
+    expect(eventsBullet(events, 'ZEBRA invoice')).toMatch(/\[email notice TO THE OWNER, from billing@vendor\.example\]/);
+    expect(eventsBullet(events, 'PM EFFORT REVIEW') || eventsBullet(events, 'many calls without advancing'))
       .toMatch(/\[TO YOU, from Project Lead: agent_notice\]/);
   });
 });
@@ -506,8 +519,7 @@ describe('fix round 1 — I-2: HANDLED only for a notice a finished turn actuall
     expect(wireText(t1[0])).not.toContain('YAK invoice');
     await submitUserMessage(AGENT, 'Anything new?');
     const t2 = await turn({ content: 'One notice.' });
-    const line = (t2[0].map(textOf).find((x) => x.includes('EVENTS & NOTICES')) ?? '').split('\n').find((l) => l.includes('YAK invoice')) ?? '';
-    expect(line).toMatch(/^• NEW /);
+    expect(eventsBullet(t2[0].map(textOf).find((x) => x.includes('EVENTS & NOTICES')) ?? '', 'YAK invoice')).toMatch(/^• NEW /);
   });
 
   it('only a turn that SHOWS the notices list can mark one handled — an agent-thread turn cannot (kills M1)', async () => {
@@ -523,8 +535,7 @@ describe('fix round 1 — I-2: HANDLED only for a notice a finished turn actuall
     finalizeTurn(AGENT, n, 'answered', true, null);
     await submitUserMessage(AGENT, 'Anything new?');
     const t = await turn({ content: 'One reminder.' });
-    const line = (t[0].map(textOf).find((x) => x.includes('EVENTS & NOTICES')) ?? '').split('\n').find((l) => l.includes('YAK reminder')) ?? '';
-    expect(line).toMatch(/^• NEW /);
+    expect(eventsBullet(t[0].map(textOf).find((x) => x.includes('EVENTS & NOTICES')) ?? '', 'YAK reminder')).toMatch(/^• NEW /);
   });
 });
 
@@ -674,8 +685,7 @@ describe('round 3 — N-2: HANDLED only when the model actually ran on a view ho
     expect(currentTurnNumber(AGENT)).toBe(n);
     await submitUserMessage(AGENT, 'Anything new?');
     const t = await turn({ content: 'One notice.' });
-    const line = (t[0].map(textOf).find((x) => x.includes('EVENTS & NOTICES')) ?? '').split('\n').find((l) => l.includes('HTWO invoice')) ?? '';
-    expect(line).toMatch(/^• NEW /);
+    expect(eventsBullet(t[0].map(textOf).find((x) => x.includes('EVENTS & NOTICES')) ?? '', 'HTWO invoice')).toMatch(/^• NEW /);
   });
 
   it('a turn whose only model call failed marks nothing handled (H1)', async () => {
@@ -688,7 +698,6 @@ describe('round 3 — N-2: HANDLED only when the model actually ran on a view ho
     expect(failed.exit_reason).not.toBe('answered');
     await submitUserMessage(AGENT, 'Anything new?');
     const t = await turn({ content: 'One notice.' });
-    const line = (t[t.length - 1].map(textOf).find((x) => x.includes('EVENTS & NOTICES')) ?? '').split('\n').find((l) => l.includes('HONE invoice')) ?? '';
-    expect(line).toMatch(/^• NEW /);
+    expect(eventsBullet(t[t.length - 1].map(textOf).find((x) => x.includes('EVENTS & NOTICES')) ?? '', 'HONE invoice')).toMatch(/^• NEW /);
   });
 });

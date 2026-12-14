@@ -28,6 +28,7 @@ import { resolveCommandArg, type ResolvedPath } from './brokers/resolve.js';
 import { canonicalizeAgentPath } from './path-resolve.js';
 import { resolveAgentRef } from './tool-helpers.js';
 import { callerFileEffects } from './tools/gates.js';
+import { filledCredentialArgs } from '../credentials/secret-fields.js';
 import { callerPaths } from './effects/scopes.js';
 import { OWNER_ALERT_DOJO_PREFIX } from '@dojo/shared';
 import { tellAgentWhatDojoSent } from './dojo-voice.js';
@@ -155,11 +156,13 @@ export function manifestPermitsDestructiveCall(
   return verdict.allowed;
 }
 
-/** The hold a call of this agent meets before it runs, or null: asked by the turn loop and by the Access preview. */
+/** The hold a call of this agent meets before it runs, or null: asked by the turn loop and by the Access preview.
+ *  Saved-login names are judged as the values they fill; a name no login answers fills nothing, so the written text stands. */
 export function holdKindFor(agentId: string, toolName: string, args: Record<string, unknown>): string | null {
   if (isPrimaryAgent(agentId)) return null;
-  const kind = isDestructiveCall(toolName, args, agentId);
-  return kind && manifestPermitsDestructiveCall(agentId, toolName, args) ? kind : null;
+  const run = filledCredentialArgs(agentId, toolName, args).args;
+  const kind = isDestructiveCall(toolName, run, agentId);
+  return kind && manifestPermitsDestructiveCall(agentId, toolName, run) ? kind : null;
 }
 
 /** One-shot check: is there a live approval for this exact call? Consumes it. */

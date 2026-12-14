@@ -161,7 +161,11 @@ export interface AttachmentFence { readonly kind: ExternalKind; readonly from: s
 // Blocks are rebuilt on every model call, so each code is an HMAC of row and place under a per-process key:
 // stable across calls (prompt cache), never derived from content, and unknowable to the sender.
 const CODE_KEY = randomBytes(32);
-const codeOf = (fence: AttachmentFence): string => createHmac('sha256', CODE_KEY).update(`${fence.rowId}\0${fence.drawn++}`).digest('hex').slice(0, 8);
+/** The stable 8-hex fence code for one row's fence at one place; every caller that re-renders uses this one HMAC. */
+export function stableFenceCode(rowId: string, place: string): string {
+  return createHmac('sha256', CODE_KEY).update(`${rowId}\0${place}`).digest('hex').slice(0, 8);
+}
+const codeOf = (fence: AttachmentFence): string => stableFenceCode(fence.rowId, String(fence.drawn++));
 
 const KIND_OF: Readonly<Record<string, ExternalKind>> = { imessage: 'text message', sms: 'text message', teams: 'chat message', email: 'email', phone: 'transcript' };
 

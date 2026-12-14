@@ -288,7 +288,7 @@ export const OllamaSettings = () => {
     return (
       <div className="note--warn" style={{ color: 'var(--dojo3-rust)' }} role="alert">
         Could not load the Ollama setting, so it can&apos;t be changed right now. Nothing has been changed.{' '}
-        <button type="button" className="btn btn--ghost" onClick={load.reload}>Retry</button>
+        <button type="button" className="btn btn--sm" onClick={load.reload}>Retry</button>
       </div>
     );
   }
@@ -374,7 +374,7 @@ export const AgentLimitsSettings = () => {
     return (
       <div className="note--warn" style={{ color: 'var(--dojo3-rust)' }} role="alert">
         Could not load the capacity limits, so it can&apos;t be changed right now. Nothing has been changed.{' '}
-        <button type="button" className="btn btn--ghost" onClick={load.reload}>Retry</button>
+        <button type="button" className="btn btn--sm" onClick={load.reload}>Retry</button>
       </div>
     );
   }
@@ -453,7 +453,7 @@ export const SearchSettings = () => {
     return (
       <div className="note--warn" style={{ color: 'var(--dojo3-rust)' }} role="alert">
         Could not load the search settings, so it can&apos;t be changed right now. Nothing has been changed.{' '}
-        <button type="button" className="btn btn--ghost" onClick={load.reload}>Retry</button>
+        <button type="button" className="btn btn--sm" onClick={load.reload}>Retry</button>
       </div>
     );
   }
