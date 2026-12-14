@@ -1,4 +1,4 @@
-// The gates that can refuse a call before it runs: the start-line hold, the main agent's warn-once hurdle, the send holds (`holdSendOnce`:
+// The gates that can refuse a call before it runs: the start-line hold, the main agent's warn-once hurdle, the routine-makes-routine hold, the send holds (`holdSendOnce`:
 // each reason holds a call that speaks to a person once; the identical call goes) and the never-mind hold, plus the hoarding advisory, which refuses nothing.
 // A refusal comes back as `{ state, refusal }` and `run-one.ts` returns it as the call's result.
 
@@ -49,6 +49,16 @@ function hurdle(agentId: string, tc: ToolCall, refusedOnceSigs: Set<string>): Pe
     content: `${NOTHING_RAN} This call would ${loss}. If that is what you mean to do, repeat the exact same call in this same turn and it will run.`,
     isError: true,
   };
+}
+
+/** Loop protection, never a block: a scheduled run's call that opens another repeating schedule is refused once; the repeat goes. */
+function routineMakesRoutine(tc: ToolCall, turnCtx: TurnContext, refusedOnceSigs: Set<string>): PendingToolResult | null {
+  const a = (tc.arguments ?? {}) as Record<string, unknown>;
+  const sig = `routine|${identicalCallSignature(tc.name, tc.arguments)}`;
+  if (tc.name !== 'work_open' || turnCtx.root?.kind !== 'occurrence' || refusedOnceSigs.has(sig) || !(a.repeat_unit || a.repeat_interval || a.watch)) return null;
+  refusedOnceSigs.add(sig);
+  return { toolCallId: tc.id, name: tc.name, isError: true,
+    content: `${NOTHING_RAN} This turn is a scheduled run, and this call makes another repeating schedule; routines that make routines can multiply. If this run's instructions call for it, repeat the exact same call in this same turn and it will be made.` };
 }
 
 /** The `sent_text` each send door stores, from the call's arguments; '' for a door that stores none. */
@@ -205,6 +215,8 @@ export function runRefusalGates(
   }
   const warning = hurdle(agentId, tc, refusedOnceSigs);
   if (warning) return { state, refusal: warning };
+  const loop = routineMakesRoutine(tc, turnCtx, refusedOnceSigs);
+  if (loop) return { state, refusal: loop };
   const held = holdSendOnce(tc, ctx) ?? neverMindHold(agentId, tc, turnCtx, refusedOnceSigs);
   if (held) return { state, refusal: held };
 
