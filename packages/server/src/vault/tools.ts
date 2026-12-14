@@ -187,10 +187,9 @@ export async function executeVaultRemember(
     charsRemoved = result.charsRemoved;
   }
 
-  // Compression contract on the tool path: per-type caps and a prose-shape bounce. Exempt: verbatim,
-  // standing instructions, and owner-authored entries (agent_id === OWNER_VAULT_AGENT_ID).
-  const exemptFromCompression =
-    verbatim || agentId === OWNER_VAULT_AGENT_ID || standingAsWritten;
+  // Compression contract on the tool path: per-type caps and a prose-shape bounce. Exempt: verbatim and
+  // standing instructions.
+  const exemptFromCompression = verbatim || standingAsWritten;
   if (!exemptFromCompression) {
     const refusal = compressionRefusal(type, content, 'vault_remember');
     if (refusal) return refusal;
