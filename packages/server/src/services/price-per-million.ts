@@ -15,3 +15,10 @@ export const LIST_PRICE_SET = `input_cost_per_m = CASE WHEN price_set_by_owner =
 export const LIST_CACHE_PRICE_SET = `cache_read_cost_per_m = CASE WHEN price_set_by_owner = 1 THEN cache_read_cost_per_m ELSE COALESCE(?, cache_read_cost_per_m) END,
   cache_write_cost_per_m = CASE WHEN price_set_by_owner = 1 THEN cache_write_cost_per_m ELSE COALESCE(?, cache_write_cost_per_m) END,
   cache_write_1h_cost_per_m = CASE WHEN price_set_by_owner = 1 THEN cache_write_1h_cost_per_m ELSE COALESCE(?, cache_write_1h_cost_per_m) END`;
+
+/** True when the row is not owner-priced and the list would change one of its prices. */
+export const LIST_PRICE_CHANGES = `price_set_by_owner = 0 AND (input_cost_per_m IS NOT COALESCE(?, input_cost_per_m)
+  OR output_cost_per_m IS NOT COALESCE(?, output_cost_per_m)
+  OR cache_read_cost_per_m IS NOT COALESCE(?, cache_read_cost_per_m)
+  OR cache_write_cost_per_m IS NOT COALESCE(?, cache_write_cost_per_m)
+  OR cache_write_1h_cost_per_m IS NOT COALESCE(?, cache_write_1h_cost_per_m))`;

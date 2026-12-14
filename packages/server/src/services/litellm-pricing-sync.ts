@@ -7,7 +7,7 @@
 import { getDb } from '../db/connection.js';
 import { setConfigValue } from '../config/config-value.js';
 import { createLogger } from '../logger.js';
-import { LIST_PRICE_SET, LIST_CACHE_PRICE_SET } from './price-per-million.js';
+import { LIST_PRICE_SET, LIST_CACHE_PRICE_SET, LIST_PRICE_CHANGES } from './price-per-million.js';
 
 const logger = createLogger('litellm-pricing-sync');
 
@@ -130,12 +130,7 @@ export async function syncLitellmPricing(): Promise<LitellmSyncStatus> {
         ${LIST_CACHE_PRICE_SET},
         updated_at = datetime('now')
       -- Skips rows the list would not change, so the reported count is the count of changed models.
-      WHERE id = ? AND price_set_by_owner = 0
-        AND (input_cost_per_m IS NOT COALESCE(?, input_cost_per_m)
-          OR output_cost_per_m IS NOT COALESCE(?, output_cost_per_m)
-          OR cache_read_cost_per_m IS NOT COALESCE(?, cache_read_cost_per_m)
-          OR cache_write_cost_per_m IS NOT COALESCE(?, cache_write_cost_per_m)
-          OR cache_write_1h_cost_per_m IS NOT COALESCE(?, cache_write_1h_cost_per_m))
+      WHERE id = ? AND ${LIST_PRICE_CHANGES}
     `);
 
     let updatedCount = 0;

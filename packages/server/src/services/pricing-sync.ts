@@ -11,7 +11,7 @@ import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 import { getProviderCredential } from '../config/loader.js';
 import { resolveOpenAIBaseUrl } from '../agent/model.js';
-import { LIST_PRICE_SET, LIST_CACHE_PRICE_SET, parsePrice } from './price-per-million.js';
+import { LIST_PRICE_SET, LIST_CACHE_PRICE_SET, LIST_PRICE_CHANGES, parsePrice } from './price-per-million.js';
 import { speaksGeminiApi } from '../agent/model-contract.js';
 
 const logger = createLogger('pricing-sync');
@@ -98,7 +98,7 @@ export function writeListPrices(providerId: string, apiModels: ProviderModelEntr
       ${LIST_PRICE_SET},
       ${LIST_CACHE_PRICE_SET},
       updated_at = datetime('now')
-    WHERE id = ?
+    WHERE id = ? AND ${LIST_PRICE_CHANGES}
   `);
 
   let updated = 0;
@@ -108,7 +108,8 @@ export function writeListPrices(providerId: string, apiModels: ProviderModelEntr
     const input = parsePrice(api.pricing?.prompt);
     const output = parsePrice(api.pricing?.completion);
     if (input === null && output === null) continue;
-    stmt.run(input, output, parsePrice(api.pricing?.input_cache_read), parsePrice(api.pricing?.input_cache_write), parsePrice(api.pricing?.input_cache_write_1h), row.id);
+    const listPrices = [input, output, parsePrice(api.pricing?.input_cache_read), parsePrice(api.pricing?.input_cache_write), parsePrice(api.pricing?.input_cache_write_1h)];
+    if (stmt.run(...listPrices, row.id, ...listPrices).changes === 0) continue;
     updated++;
   }
   return updated;

@@ -27,6 +27,7 @@ vi.mock('../../db/connection.js', () => ({
 
 import { runMigrations } from '../../db/migrations.js';
 import { syncLitellmPricing } from '../litellm-pricing-sync.js';
+import { writeListPrices } from '../pricing-sync.js';
 
 /** Answer the LiteLLM price index with this body on a 200. Fake data only, no wire is touched. */
 function answerList(entries: Record<string, unknown>): void {
@@ -106,5 +107,41 @@ describe('the price refresh counts only changed rows', () => {
 
     expect(status.lastUpdatedCount).toBe(0);
     expect(priceRow('owner')).toEqual({ input_cost_per_m: 7, output_cost_per_m: 9, price_set_by_owner: 1 });
+  });
+});
+
+// The provider /models list writer is the second writer of the same list prices, counted the same way.
+describe('the /models list writer counts only changed rows', () => {
+  const MODEL_LIST = [{ id: 'claude-test', pricing: { prompt: '0.000003', completion: '0.000015' } }];
+
+  function updatedAt(id: string): string {
+    return (mockDb.current!.prepare('SELECT updated_at FROM models WHERE id = ?').get(id) as { updated_at: string }).updated_at;
+  }
+
+  it('counts a row the owner never edited that takes the list\'s price', () => {
+    seedModel('list-fresh', 1, 2);
+
+    expect(writeListPrices('list-fresh', MODEL_LIST)).toBe(1);
+    const row = priceRow('list-fresh');
+    expect(row.input_cost_per_m).toBeCloseTo(3, 9);
+    expect(row.output_cost_per_m).toBeCloseTo(15, 9);
+  });
+
+  it('counts nothing when the same list is written a second time', () => {
+    seedModel('list-repeat', 1, 2);
+    writeListPrices('list-repeat', MODEL_LIST);
+    const afterFirst = priceRow('list-repeat');
+
+    expect(writeListPrices('list-repeat', MODEL_LIST)).toBe(0);
+    expect(priceRow('list-repeat')).toEqual(afterFirst);
+  });
+
+  it('counts nothing for a row whose price the owner saved, keeping its updated_at', () => {
+    seedModel('list-owner', 7, 9, 1);
+    mockDb.current!.prepare("UPDATE models SET updated_at = '2000-01-01 00:00:00' WHERE id = ?").run('list-owner');
+
+    expect(writeListPrices('list-owner', MODEL_LIST)).toBe(0);
+    expect(priceRow('list-owner')).toEqual({ input_cost_per_m: 7, output_cost_per_m: 9, price_set_by_owner: 1 });
+    expect(updatedAt('list-owner')).toBe('2000-01-01 00:00:00');
   });
 });
