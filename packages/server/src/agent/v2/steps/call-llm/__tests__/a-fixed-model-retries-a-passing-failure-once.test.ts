@@ -43,6 +43,13 @@ describe('a fixed model reaches a failing provider exactly once', () => {
     await expect(callOn('openai', false)).rejects.toThrow();
     expect(wire.http).toHaveLength(1);
   });
+
+  it('the anthropic form is built with the libraries own retries off', async () => {
+    wire.anthropicReplies.push({ status: 503 });
+    await expect(callOn('anthropic', false)).rejects.toThrow();
+    expect(wire.anthropic).toHaveLength(1);
+    expect(wire.anthropicClients.map((opts) => opts.maxRetries)).toEqual([0]);
+  });
 });
 
 const AGENT = 'courier';

@@ -24,6 +24,8 @@ export const wire = {
   replies: [] as StubReply[],
   anthropic: [] as unknown[],
   anthropicReplies: [] as StubReply[],
+  // The options each fake Anthropic client was built with, so a test can see what it asked for.
+  anthropicClients: [] as Array<Record<string, unknown>>,
   sdk: [] as Array<Record<string, unknown>>,
   sdkReplies: [] as StubReply[],
   url: '',
@@ -137,6 +139,7 @@ export function fakeAnthropicModule(): Record<string, unknown> {
   }
   class FakeAnthropic {
     static APIError = APIError;
+    constructor(opts: Record<string, unknown>) { wire.anthropicClients.push(opts); }
     messages = {
       stream: (params: unknown): FakeStream => {
         wire.anthropic.push(JSON.parse(JSON.stringify(params)));
@@ -235,7 +238,7 @@ export function sentBodies(form: ProviderForm): string[] {
 }
 
 export function resetWire(): void {
-  wire.http = []; wire.replies = []; wire.anthropic = []; wire.anthropicReplies = []; wire.sdk = []; wire.sdkReplies = [];
+  wire.http = []; wire.replies = []; wire.anthropic = []; wire.anthropicReplies = []; wire.anthropicClients = []; wire.sdk = []; wire.sdkReplies = [];
 }
 
 /** The stub server for the file, and a fresh seeded database and wire for each test. */
