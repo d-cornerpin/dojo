@@ -29,11 +29,15 @@ const AUDIT_ACTION_MAP: Record<string, string> = {
   exec: 'exec',
 };
 
+export function auditActionOf(tool: string): string {
+  return AUDIT_ACTION_MAP[tool] ?? 'tool_call';
+}
+
 export function auditLog(agentId: string, actionType: string, target: string | null, result: 'success' | 'denied' | 'error', detail?: string, callId?: string | null): void {
   try {
     const db = getDb();
     // Normalize action_type to match the CHECK constraint
-    const normalizedAction = AUDIT_ACTION_MAP[actionType] ?? 'tool_call';
+    const normalizedAction = auditActionOf(actionType);
     // Audit rows have no TTL and ride the diagnostics export, so a secret is blanked before the row is written.
     const safeTarget = target === null ? null : redactText(target, [agentId]);
     const safeDetail = detail === undefined ? null : redactText(detail, [agentId]);
