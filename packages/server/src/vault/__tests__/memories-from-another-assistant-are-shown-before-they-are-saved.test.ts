@@ -13,15 +13,7 @@ vi.mock('../../db/connection.js', () => ({
   getDbPath: () => ':memory:',
 }));
 vi.mock('../../gateway/ws.js', () => ({ broadcast: vi.fn(), stampPersistedRow: (e: unknown) => e }));
-vi.mock('../../memory/embeddings.js', () => {
-  let n = 0;
-  return {
-    generateEmbedding: vi.fn(async () => { const v = new Float32Array(8); v[n++ % 8] = 1; return v; }),
-    isEmbeddingBackendUnavailable: () => false,
-    warnEmbeddingBackendAbsentOnce: () => undefined,
-    queueEmbedding: () => undefined, storeEmbedding: async () => undefined, refreshEmbedding: () => undefined,
-  };
-});
+vi.mock('../../memory/embeddings.js', async () => (await import('../../work/done/__tests__/helpers/done-db.js')).distinctEmbeddingsMock());
 vi.mock('../../logger.js', () => {
   const noop = (): void => {};
   return {

@@ -5,6 +5,7 @@
 //
 // This module never imports `db/connection.js` itself, so the mock factory can load it.
 
+import { vi } from 'vitest';
 import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -29,7 +30,7 @@ export function connectionMock(): { getDb: () => Database.Database; closeDb: () 
 export function distinctEmbeddingsMock(): Record<string, unknown> {
   let n = 0;
   return {
-    generateEmbedding: async () => { const v = new Float32Array(8); v[n++ % 8] = 1; return v; },
+    generateEmbedding: vi.fn(async () => { const v = new Float32Array(8); v[n++ % 8] = 1; return v; }),
     queueEmbedding: () => undefined,
     storeEmbedding: async () => undefined,
     refreshEmbedding: () => undefined,
