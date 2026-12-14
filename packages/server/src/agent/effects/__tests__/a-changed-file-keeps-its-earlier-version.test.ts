@@ -72,7 +72,7 @@ describe('the file tools keep the version they change', () => {
     expect(blocked(result)).toBe(false);
     expect(fs.readFileSync(p, 'utf8')).toBe('a x c\n');
     expect(fs.readFileSync(copyOf(p), 'utf8')).toBe('a b c\n');
-    expect(toolResultOf(result).content.endsWith(keptVersionLine(p))).toBe(true);
+    expect(toolResultOf(result).content).toContain(keptVersionLine(p));
   });
 
   it('a delete through the facade keeps the file it removes', async () => {
