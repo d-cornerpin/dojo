@@ -9,10 +9,11 @@ import { listMicrosoftAccounts } from '../microsoft/accounts.js';
 import { isImessageConfigured } from './presence.js';
 import { getTwilioConfig } from '../twilio/auth.js';
 import { getPlaudStatus } from '../plaud/auth.js';
+import { githubStatus } from '../github/status.js';
 import { getTwilioSmsSafeSenders } from './channel-safe-senders.js';
 import { isThisMachineUrl } from '../agent/stream-patience.js';
 import { readEmbeddingConfig } from '../memory/embedding-model.js';
-import { getTunnelStatus } from './tunnel.js';
+import { getTunnelStatus, outsideBase } from './tunnel.js';
 import { getSearchApiKey } from '../config/loader.js';
 import { loadVoiceSettings } from '../voice/voice-settings.js';
 import { getDb } from '../db/connection.js';
@@ -194,7 +195,7 @@ export function whereDataLeaves(): DataExit[] {
   };
 
   read(() => {
-    const rows = getDb().prepare('SELECT p.name, p.type, p.base_url FROM providers p WHERE EXISTS (SELECT 1 FROM models m WHERE m.provider_id = p.id AND m.is_enabled = 1) ORDER BY p.name').all() as Array<{ name: string; type: string; base_url: string | null }>;
+    const rows = getDb().prepare('SELECT p.name, p.type, p.base_url FROM providers p WHERE p.id != \'__system__\' AND EXISTS (SELECT 1 FROM models m WHERE m.provider_id = p.id AND m.is_enabled = 1) ORDER BY p.name').all() as Array<{ name: string; type: string; base_url: string | null }>;
     return rows.filter((p) => {
       return !((p.base_url !== null && isThisMachineUrl(p.base_url)) || (p.type === 'ollama' && p.base_url === null));
     }).map((p) => ({ what: 'Your conversations with agents on its models', where: p.name }));
@@ -214,9 +215,10 @@ export function whereDataLeaves(): DataExit[] {
 
   read(() => (getPlaudStatus().connected ? [{ what: 'Your recordings, to read their transcripts', where: 'Plaud' }] : []));
 
+  read(() => { const g = githubStatus(); return g.connected ? [{ what: 'Problem reports you choose to post', where: g.login ? `GitHub (${g.login})` : 'GitHub' }] : []; });
+
   read(() => {
-    const t = getTunnelStatus();
-    return t.enabled ? [{ what: 'Your dashboard, reachable from outside', where: t.url ?? 'Cloudflare' }] : [];
+    return getTunnelStatus().enabled ? [{ what: 'Your dashboard, reachable from outside', where: outsideBase() ?? 'Cloudflare' }] : [];
   });
 
   read(() => (getSearchApiKey() ? [{ what: 'Search words', where: 'Brave Search' }] : []));

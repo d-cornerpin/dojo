@@ -54,4 +54,12 @@ describe('The Security tab lists where data can leave this Mac', () => {
 
     expect(await screen.findByText('Nothing leaves this Mac right now.')).toBeTruthy();
   });
+
+  it('⚠ never says nothing leaves before the list has loaded', async () => {
+    mocked().getDataExits.mockReturnValue(new Promise(() => undefined) as never);
+    render(<SecurityTab />);
+
+    await screen.findByText('Where your data can leave this Mac');
+    expect(screen.queryByText('Nothing leaves this Mac right now.')).toBeNull();
+  });
 });

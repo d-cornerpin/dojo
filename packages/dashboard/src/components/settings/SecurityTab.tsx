@@ -1,7 +1,8 @@
 // ── Settings → The Security tab.
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import * as api from '../../lib/api';
+import { useGuardedLoad } from '../../lib/load-guard';
 import { useAuth } from '../../hooks/useAuth';
 
 export const SecurityTab = () => {
@@ -13,14 +14,8 @@ export const SecurityTab = () => {
   const [success, setSuccess] = useState(false);
   const [saving, setSaving] = useState(false);
   // The data-exit list is read once on mount: read-only, and changed where each exit is set up.
-  const [exits, setExits] = useState<{ failed: boolean; items: api.DataExit[] }>({ failed: false, items: [] });
-  useEffect(() => {
-    let live = true;
-    void api.getDataExits().then((r) => {
-      if (live) setExits(r.ok ? { failed: false, items: r.data } : { failed: true, items: [] });
-    });
-    return () => { live = false; };
-  }, []);
+  const exits = useGuardedLoad<api.DataExit[]>('data-exits', () => api.getDataExits());
+  const items = exits.data ?? [];
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -54,13 +49,15 @@ export const SecurityTab = () => {
     <div className="tile space-y-3">
       <div className="scard__title">Where your data can leave this Mac</div>
       <div className="scard__desc">Read-only. Change each one where it is set up in Settings: Providers, Channels, Integrations, Voice, Models, and the Dojo tab (Remote Access, Search).</div>
-      {exits.failed ? (
+      {exits.status === 'loading' ? (
+        <div className="h-10 glass-nested rounded-xl animate-pulse" />
+      ) : exits.status === 'failed' ? (
         <div className="scard__desc" style={{ marginBottom: 0 }}>The list could not be loaded.</div>
-      ) : exits.items.length === 0 ? (
+      ) : items.length === 0 ? (
         <div className="scard__desc" style={{ marginBottom: 0 }}>Nothing leaves this Mac right now.</div>
       ) : (
         <ul className="space-y-1">
-          {exits.items.map((e, i) => (
+          {items.map((e, i) => (
             <li key={i} className="srow">
               <span className="font-mono text-sm">{e.where}</span>
               <span className="text-xs">{e.what}</span>
