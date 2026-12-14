@@ -27,7 +27,7 @@ export type UpdatePhase =
   | 'healthy'
   | 'rolled-back'
   | 'failed-permanently'
-  // The swap was cut off before it switched anything; the old build is live and whole.
+  // The update did not finish and the old build is live and whole.
   | 'interrupted';
 
 export interface UpdateMarker {

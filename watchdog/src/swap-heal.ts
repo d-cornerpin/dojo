@@ -74,9 +74,9 @@ export function decideSwapHeal(dojoDir: string, marker: UpdateMarker | null): Sw
   };
 }
 
-/** What the owner is told when an update stopped before it switched anything. */
+/** What the owner is told when an update did not finish and the old build is live. */
 export function interruptedUpdateText(m: UpdateMarker): string {
-  return `Watchdog: an update to ${m.targetVersion ?? 'a new version'} was interrupted before it changed anything. `
+  return `Watchdog: an update to ${m.targetVersion ?? 'a new version'} did not finish. `
     + `Dojo is still on ${m.previousVersion ?? 'the version it had'}, exactly as it was. `
     + 'Nothing needs fixing; you can run the update again whenever you like.';
 }
