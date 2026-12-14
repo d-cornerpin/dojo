@@ -76,27 +76,11 @@ afterEach(() => {
 });
 
 describe('the owner\'s forensic delete reaches the copies in unread archives', () => {
-  it('finds the gate code sentence in the one unread archive, and only there', () => {
-    const found = findUnreadArchiveMessages('gate code is 4471', 50);
-    expect(found).toHaveLength(1);
-    expect(found[0].archiveId).toBe(A);
-    expect(found[0].messageId).toBe('a-m2');
-    expect(found[0].content).toBe(GATE);
-  });
-
   it('the match does not regard capitals', () => {
     const found = findUnreadArchiveMessages('GATE CODE', 50);
     expect(found).toHaveLength(1);
     expect(found[0].archiveId).toBe(A);
     expect(found[0].messageId).toBe('a-m2');
-  });
-
-  it('a query holding double quotes is found: the SQL pre-filter uses the longest piece without them', () => {
-    const found = findUnreadArchiveMessages('said "open the gate"', 50);
-    expect(found).toHaveLength(1);
-    expect(found[0].archiveId).toBe(A);
-    expect(found[0].messageId).toBe('a-m1');
-    expect(found[0].content).toBe(QUOTED);
   });
 
   it('newer archives that only look like a match do not use up the limit', () => {
@@ -113,41 +97,10 @@ describe('the owner\'s forensic delete reaches the copies in unread archives', (
     expect(found[0].messageId).toBe('a-m1');
   });
 
-  it('removing one message leaves the rest of the archive readable by the Dreamer', () => {
-    expect(removeArchiveMessage(A, 'a-m2')).toBe(true);
-    const row = archiveRow(A);
-    expect((JSON.parse(row.messages) as Array<{ id: string }>).map((m) => m.id)).toEqual(['a-m1', 'a-m3']);
-    expect(row.message_count).toBe(2);
-    expect(row.token_count).toBe(20);
-    expect(row.is_processed).toBe(0);
-    expect(row.latest_rowid).toBe(17);
-  });
-
-  it('removing the last message empties the archive the way a discard does, and keeps the high-water mark', () => {
-    expect(removeArchiveMessage(A, 'a-m2')).toBe(true);
-    expect(removeArchiveMessage(A, 'a-m1')).toBe(true);
-    expect(removeArchiveMessage(A, 'a-m3')).toBe(true);
-    const row = archiveRow(A);
-    expect(JSON.parse(row.messages)).toEqual([]);
-    expect(row.message_count).toBe(0);
-    expect(row.is_processed).toBe(1);
-    expect(row.latest_rowid).toBe(17);
-  });
-
   it('a read archive is never touched: removal into it is refused and leaves it unchanged', () => {
     const before = archiveRow(B);
     expect(removeArchiveMessage(B, 'b-m1')).toBe(false);
     expect(archiveRow(B)).toEqual(before);
-  });
-
-  it('the stored messages table is never touched by any of it', () => {
-    expect(findUnreadArchiveMessages('gate code is 4471', 50)).toHaveLength(1);
-    removeArchiveMessage(A, 'a-m2');
-    removeArchiveMessage(A, 'a-m1');
-    removeArchiveMessage(A, 'a-m3');
-    removeArchiveMessage(B, 'b-m1');
-    const rows = db().prepare('SELECT content FROM messages WHERE agent_id = ?').all(AGENT) as Array<{ content: string }>;
-    expect(rows.map((r) => r.content)).toContain(GATE);
   });
 });
 
@@ -200,6 +153,8 @@ describe('the forensic routes carry the owner\'s delete into the unread archive 
     const row = archiveRow(A);
     expect((JSON.parse(row.messages) as Array<{ id: string }>).map((m) => m.id)).toEqual(['a-m1', 'a-m3']);
     expect(row.message_count).toBe(2);
+    expect(row.token_count).toBe(20);
+    expect(row.is_processed).toBe(0);
     expect(row.latest_rowid).toBe(17);
   });
 

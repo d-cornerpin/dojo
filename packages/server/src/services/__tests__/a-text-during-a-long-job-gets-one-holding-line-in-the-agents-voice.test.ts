@@ -202,17 +202,6 @@ describe('a text that lands during a long job', () => {
 describe('what the agent is told about the line that went', () => {
   const told = (): { brief: string } => noticeMock.mock.calls[0][0] as { brief: string };
 
-  it("a line sent in the agent's own voice is told as sent in its name, with the exact words", () => {
-    const line = "I'm laying out the catalog, and I'll look at your plumbing question when I can.";
-    tellAgentWhatDojoSent({
-      agentId: AGENT, recipient: 'the owner (by iMessage)', text: line, why: 'as a holding line', inAgentVoice: true,
-    });
-    expect(noticeMock).toHaveBeenCalledTimes(1);
-    expect(told().brief).toContain('in your name');
-    expect(told().brief).toContain(line);
-    expect(told().brief).not.toContain('promised only');
-  });
-
   it('any other line sent for the agent is still told as labelled as the Dojo', () => {
     tellAgentWhatDojoSent({
       agentId: AGENT, recipient: 'the owner (by iMessage)', text: BUSY_ACK_TEXT, why: 'as a holding line',
@@ -245,7 +234,7 @@ describe('what the bridge sends while the agent is deep in a job', () => {
     db().prepare('SELECT 1 FROM messages WHERE content LIKE ? LIMIT 1').get(`%${needle}%`) !== undefined;
   const toldInOwnVoice = (): boolean => noticeMock.mock.calls.some((c) => {
     const brief = (c[0] as { brief?: string }).brief ?? '';
-    return brief.includes('in your name') && brief.includes(OWNER_LINE);
+    return brief.includes('in your name') && brief.includes(OWNER_LINE) && !brief.includes('promised only');
   });
   const lineWritten = (): void => {
     callModelSpy.mockResolvedValue({ content: `${OWNER_LINE}\n` });
@@ -440,6 +429,7 @@ describe('what the bridge sends while the agent is deep in a job', () => {
   });
 
   it('another Dojo agent is read and answered with nothing', async () => {
+    wakeMock.mockClear();
     lineWritten();
     deliver(FRIEND, 'standing by for the courier lane');
     await settle();
@@ -447,5 +437,6 @@ describe('what the bridge sends while the agent is deep in a job', () => {
     expect(holdCalls()).toBe(0);
     expect(runMock).not.toHaveBeenCalled();
     expect(noticeMock).not.toHaveBeenCalled();
+    expect(wakeMock).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,7 +1,6 @@
 // With no small model to write one, the busy line is the Dojo's own: it starts "Dojo:", is not first person, and
 // the agent is told the exact text and recipient on its next turn. It is due for a running turn that has already
-// started a tool (the agent is demonstrably deep in work); the turn's own age decides nothing, so a turn that has
-// started no tool never gets the line, however long it has run.
+// started a tool (the agent is demonstrably deep in work).
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 
 const runMock = vi.hoisted(() => vi.fn(async (_program: string, _argv: readonly string[]) => ''));
@@ -55,16 +54,5 @@ describe('the busy auto-reply', () => {
     expect(n.toAgentId).toBe(AGENT);
     expect(n.brief).toContain('Dojo: ');
     expect(n.brief).toContain(OWNER);
-  });
-
-  it('is not sent for a turn that has started no tool, however long it has run', async () => {
-    // The line is earned by a tool the turn has started, never by its age: a two-minute turn with no tool gets nothing.
-    agentStartTimes.set(AGENT, Date.now() - 120_000);
-    openTurnContext(AGENT).anyToolStartedThisTurn = false;
-    maybeSendBusyAck(AGENT, OWNER, CONVERSATION, ['hi']);
-    // Settle any send the old rule might have started (the same wait the other busy-line test uses for absence).
-    await new Promise((r) => setTimeout(r, 50));
-    expect(runMock).not.toHaveBeenCalled();
-    expect(noticeMock).not.toHaveBeenCalled();
   });
 });

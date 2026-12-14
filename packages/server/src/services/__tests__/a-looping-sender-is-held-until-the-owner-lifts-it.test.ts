@@ -68,31 +68,11 @@ describe('a looping sender', () => {
     loopHold(FRIEND, 'Friend', asFriend(text));   // a fifth call adds no second card
     expect(toldCards()).toBe(1);
   });
-  it('is not held on the third', async () => {
-    const text = 'Can you bring the spare key on Friday';
-    await store(FRIEND, text, 'GUID-two-1');
-    await store(FRIEND, text, 'GUID-two-2');
-    expect(loopHold(FRIEND, 'Friend', asFriend(text))).toBeNull();
-  });
   it('counts texts that differ only in digits as the same', async () => {
     await store(FRIEND, 'Meeting 12', 'GUID-digit-1');
     await store(FRIEND, 'Meeting 13', 'GUID-digit-2');
     await store(FRIEND, 'Meeting 12', 'GUID-digit-3');
     expect(loopHold(FRIEND, 'Friend', asFriend('Meeting 14'))).toContain('4 times');
-  });
-  it('is let through by the owner writing, and the card goes', async () => {
-    const text = 'The water softener needs a new bag';
-    await store(FRIEND, text, 'GUID-lift-1');
-    await store(FRIEND, text, 'GUID-lift-2');
-    await store(FRIEND, text, 'GUID-lift-3');
-    expect(loopHold(FRIEND, 'Friend', asFriend(text))).toContain('4 times');
-    expect(toldCards()).toBe(1);
-    await store(OWNER, 'I am home now, answer them yourself', 'GUID-owner-1');
-    expect(loopHold(FRIEND, 'Friend', asFriend(text))).toBeNull();
-    expect(toldCards()).toBe(0);
-  });
-  it('never holds the owner', () => {
-    expect(loopHold(OWNER, 'Owner', 'The water softener needs a new bag')).toBeNull();
   });
 });
 

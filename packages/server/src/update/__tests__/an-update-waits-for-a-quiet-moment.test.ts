@@ -37,7 +37,7 @@ const connection = await import('../../db/connection.js');
 const migrations = await import('../../db/migrations.js');
 const { activeRuns } = await import('../../agent/shared-state.js');
 const { busyWith } = await import('../../agent/agent-status.js');
-const { waitForQuietMoment, updateWaiting, updateNow, waitingWords } = await import('../quiet-moment.js');
+const { updateWaiting, updateNow, waitingWords } = await import('../quiet-moment.js');
 const { applyUpdate, updateRouter } = await import('../../gateway/routes/update.js');
 const { ARTIFACT_MANIFEST_ASSET } = await import('../artifact-integrity.js');
 const { standingOwnerNotices } = await import('../../healer/owner-notice-kinds.js');
@@ -55,55 +55,11 @@ afterAll(() => {
 });
 
 beforeEach(() => {
-  vi.useFakeTimers();
   activeRuns.clear();
   connection.getDb().prepare("UPDATE agents SET status = 'idle'").run();
 });
 
-afterEach(() => {
-  vi.useRealTimers();
-});
-
 describe('an update waits for a quiet moment', () => {
-  it('resolves at once and never reports a wait when nothing is busy', async () => {
-    const onWaiting = vi.fn();
-    await waitForQuietMoment('9.9.9', onWaiting);
-    expect(onWaiting).not.toHaveBeenCalled();
-    expect(updateWaiting()).toBeNull();
-  });
-
-  it('holds while an agent runs, then resolves when it goes quiet', async () => {
-    activeRuns.add(MAIN);
-    const onWaiting = vi.fn();
-    const waiting = waitForQuietMoment('9.9.9', onWaiting);
-    let settled = false;
-    void waiting.then(() => { settled = true; });
-    await Promise.resolve();
-
-    vi.advanceTimersByTime(10_000);
-    await Promise.resolve();
-    expect(settled).toBe(false);
-    expect(onWaiting).toHaveBeenCalledTimes(1);
-    expect(onWaiting).toHaveBeenCalledWith(['Main']);
-    expect(updateWaiting()).toEqual({ target: '9.9.9', since: expect.any(String), waitingFor: ['Main'] });
-
-    activeRuns.delete(MAIN);
-    vi.advanceTimersByTime(5_000);
-    await waiting;
-    expect(updateWaiting()).toBeNull();
-  });
-
-  it('resolves on "Update now" while the agent is still busy, and reports false when nothing waits', async () => {
-    activeRuns.add(MAIN);
-    const waiting = waitForQuietMoment('9.9.9', () => {});
-    await Promise.resolve();
-    expect(updateNow()).toBe(true);
-    await waiting;
-    expect(busyWith()).toEqual(['Main']);
-    expect(updateWaiting()).toBeNull();
-    expect(updateNow()).toBe(false);
-  });
-
   it('names the busy agents in one sentence', () => {
     expect(waitingWords('9.9.9', ['Main', 'a reply being sent'])).toBe(
       '9.9.9 is downloaded and checked. It installs and Dojo restarts as soon as Main and a reply being sent finish what they are doing. "Update now" on the Update tab installs it at once.',

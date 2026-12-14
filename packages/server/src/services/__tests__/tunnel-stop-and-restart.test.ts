@@ -224,3 +224,21 @@ describe('a named tunnel that exits before it comes up', () => {
     expect(H.children.length).toBe(1);
   });
 });
+
+describe('the outside address never ends in a slash', () => {
+  // A saved address may carry a slash, and links built from it would join into "host//api/...".
+  it('is the saved tunnel address without its trailing slash while the tunnel runs', () => {
+    setConfigValue('tunnel_enabled', 'true');
+    setConfigValue('tunnel_mode', 'named');
+    setConfigValue('tunnel_named_url', 'https://dojo.example.com/');
+    expect(tunnel.startTunnel('named', 3000).ok).toBe(true);
+    expect(tunnel.outsideBase()).toBeNull();
+
+    child(0).stderr.emit('data', Buffer.from('Registered tunnel connection\n'));
+    expect(tunnel.outsideBase()).toBe('https://dojo.example.com');
+
+    tunnel.stopTunnel();
+    expect(tunnel.outsideBase()).toBeNull();
+    expect(fs.existsSync(pidfile())).toBe(false);
+  });
+});

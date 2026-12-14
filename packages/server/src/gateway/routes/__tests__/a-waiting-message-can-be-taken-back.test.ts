@@ -16,6 +16,7 @@ vi.mock('../../../memory/embeddings.js', () => ({ generateEmbedding: async () =>
 import { runMigrations } from '../../../db/migrations.js';
 import { chatRouter, submitUserMessage } from '../chat.js';
 import { askIdForMessage, claimAsk } from '../../../work/store.js';
+import { insertMessageIfAbsent } from '../../../memory/message-store.js';
 import { pendingWakeups } from '../../../agent/shared-state.js';
 import { getWaitingHumanConversations } from '../../../agent/v2/counterparty.js';
 
@@ -79,6 +80,15 @@ describe('a waiting message can be taken back', () => {
     const r = await takeBack('agent-other', res.messageId!);
     expect(r.status).toBe(404);
     expect(await r.json()).toEqual({ ok: false, error: 'Message not found' });
+  });
+
+  it('an unknown message id and an assistant message are not found', async () => {
+    insertMessageIfAbsent({ id: 'a-1', agentId: 'main', role: 'assistant', content: 'The venue is free.' });
+    for (const id of ['m-unknown', 'a-1']) {
+      const r = await takeBack('main', id);
+      expect(r.status).toBe(404);
+      expect(await r.json()).toEqual({ ok: false, error: 'Message not found' });
+    }
   });
 
   it('the wake stays while a second owed message remains', async () => {

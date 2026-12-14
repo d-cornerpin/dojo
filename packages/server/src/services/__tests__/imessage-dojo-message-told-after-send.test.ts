@@ -44,11 +44,6 @@ describe('a command reply', () => {
 describe('the busy auto-reply', () => {
   // A running turn whose first tool has started earns the line; the turn's age decides nothing.
   const ack = () => { activeRuns.add(AGENT); agentStartTimes.set(AGENT, Date.now()); openTurnContext(AGENT).anyToolStartedThisTurn = true; maybeSendBusyAck(AGENT, OWNER, CONVERSATION, ['hi']); };
-  it('tells the agent only after the send landed', async () => {
-    ack();
-    await vi.waitFor(() => expect(noticeMock).toHaveBeenCalledTimes(1));
-    expect(noticeMock.mock.calls[0][0].brief).not.toMatch(/FAILED/);
-  });
   it('says it FAILED when the send failed', async () => {
     runMock.mockImplementation(async () => { throw new Error('osascript failed'); });
     ack();

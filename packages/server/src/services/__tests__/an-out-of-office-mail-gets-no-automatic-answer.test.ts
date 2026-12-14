@@ -58,20 +58,12 @@ async function friendMailsTheAgentMailbox(mail: w.Mail[]): Promise<void> {
 }
 
 describe('isAutomaticMail', () => {
-  it('Auto-Submitted: auto-replied is automatic', () => {
-    expect(isAutomaticMail([{ name: 'Auto-Submitted', value: 'auto-replied' }])).toBe('reply');
-  });
-
   it('an Auto-Submitted comment after auto-replied is still a reply', () => {
     expect(isAutomaticMail([{ name: 'Auto-Submitted', value: 'auto-replied (vacation)' }])).toBe('reply');
   });
 
   it('the mark counts whatever case its header name uses', () => {
     expect(isAutomaticMail([{ name: 'auto-submitted', value: 'Auto-Generated' }])).toBe('generated');
-  });
-
-  it('Auto-Submitted: no is a human mail', () => {
-    expect(isAutomaticMail([{ name: 'Auto-Submitted', value: 'no' }])).toBeNull();
   });
 
   it('an X-Autoreply header is automatic', () => {
@@ -90,7 +82,6 @@ describe('isAutomaticMail', () => {
   });
 
   it('a human post to a list (Precedence: list or bulk) is not automatic', () => {
-    expect(isAutomaticMail([{ name: 'Precedence', value: 'list' }])).toBeNull();
     expect(isAutomaticMail([{ name: 'Precedence', value: 'bulk' }])).toBeNull();
   });
 

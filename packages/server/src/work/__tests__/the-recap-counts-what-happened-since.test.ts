@@ -41,13 +41,6 @@ beforeEach(() => {
 });
 
 describe('recapSince, the quiet recap of what happened since', () => {
-  it('counts the one piece of work that ran without the owner', () => {
-    turn({ turnNumber: 1, startedAt: at(1) });
-    const recap = recapSince(at(0));
-    expect(recap).toContain('1 piece of work ran without you (Vitals, While you were away)');
-    expect(recap).toMatch(/^Since /);
-  });
-
   it('leaves out a turn the owner started and a turn before the cutoff', () => {
     db.prepare(`INSERT INTO messages (id, agent_id, lane, role, content, channel, created_at, sent_at)
       VALUES ('msg-dash', ?, 'owner', 'user', 'a request', 'dashboard', ?, ?)`).run(WORKER, at(0), at(0));
@@ -76,10 +69,6 @@ describe('recapSince, the quiet recap of what happened since', () => {
     expect(recap).toContain('1 piece of work ran without you (Vitals, While you were away)');
     expect(recap).toContain('1 card is waiting for you.');
   });
-
-  it('says nothing when nothing happened', () => {
-    expect(recapSince(at(0))).toBeNull();
-  });
 });
 
 describe('the recap route answers with the words or a plain refusal', () => {
@@ -90,6 +79,7 @@ describe('the recap route answers with the words or a plain refusal', () => {
     };
     expect(body.ok).toBe(true);
     expect(body.data?.words).toContain('1 piece of work ran without you');
+    expect(body.data?.words).toMatch(/^Since /);
   });
 
   it('says there is nothing to say when nothing happened', async () => {
