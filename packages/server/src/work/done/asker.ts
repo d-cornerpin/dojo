@@ -21,7 +21,7 @@ interface SourceRow {
 export function askerOf(taskId: string): Asker {
   const db = getDb();
   const w = db.prepare(
-    `SELECT w.agent_id, w.requester, w.requester_id, COALESCE(w.source_message_id, p.source_message_id) AS src
+    `SELECT w.agent_id, w.requester, w.requester_id, COALESCE(w.source_message_id, p.source_message_id, CASE WHEN w.kind = 'commitment' THEN w.root_id END) AS src
        FROM work w LEFT JOIN work p ON p.id = w.parent_id WHERE w.id = ?`,
   ).get(taskId) as { agent_id: string; requester: string; requester_id: string | null; src: string | null } | undefined;
   if (!w) return { kind: 'agent', id: null, sourceMessageId: null };
