@@ -1536,10 +1536,8 @@ export async function executeMicrosoftWriteTool(
       // The name comes from the sender, so it is reduced to one path
       // component: `../../x` must not move the save out of the uploads dir.
       const fileName = safeAttachmentName(att.name, 'attachment');
-      // Default save location is the agent's uploads dir (was
-      // ~/Downloads/, which is OUTSIDE the transcribe_audio sandbox).
-      // Lets the agent immediately pipe audio attachments through
-      // transcribe_audio without an extra move step.
+      // Default save location is the agent's uploads dir (its own artifact dir, in the file_read
+      // grant), so transcribe_audio can read an audio attachment by path with no extra move step.
       const defaultDir = nodePath.join(homeDir(), '.dojo', 'uploads', agentId);
       fs.mkdirSync(defaultDir, { recursive: true });
       const outPath = args.save_path ? canonicalizeAgentPath(args.save_path as string) : nodePath.join(defaultDir, fileName);

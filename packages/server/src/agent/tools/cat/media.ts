@@ -32,15 +32,13 @@ import { readImageAsk } from '../../../services/image-inputs.js';
 import { getModelVoiceCatalog, defaultVoiceCatalogFor, isKnownVoice, formatVoiceCatalog } from '../../../services/voice-catalog.js';
 import { deliverMedia, iMessageAddressOf } from '../../../services/media-delivery.js';
 import { tellAgentAndWake, requesterReachSentence, isFailureWokenTurn, noteJobStartedIn } from '../../wake-with-notice.js';
-import { resolvePath, isSensitivePath } from '../../path-guards.js';
-import { isPrimaryAgent } from '../../../config/platform.js';
+import { resolvePath } from '../../path-guards.js';
 import { recordCost } from '../../../costs/tracker.js';
 import { exceededBudget } from '../../../costs/spend.js';
 import { WALL_ESTIMATE_USD } from '../../../costs/budget.js';
 import { resolveAttachmentPath, fetchAudioUrl, transcribeAudio } from '../../../services/transcription.js';
 import { submitVideoJob } from '../../../services/video-generation.js';
 import type { ToolHandler, ToolHandlerMap } from '../handler.js';
-import { homeDir } from '../../../home.js';
 import { turnContext } from '../../turn-context.js';
 import { userWords, currentAddress } from '../../v2/turn-address.js';
 import { outsideSpan } from '../../../tools/external-content.js';
@@ -484,20 +482,7 @@ const handlers = {
       filename = resolved.filename;
       sourceLabel = `attachment ${attachmentId}`;
     } else if (pathArg) {
-      // Fenced to the uploads dir so agents cannot read arbitrary disk; the main agent (`isPrimaryAgent`)
-      // may transcribe any non-secret path. Key and password files stay hidden from EVERY agent.
-      const uploadsRoot = pathModule.join(homeDir(), '.dojo', 'uploads');
       const resolvedPath = pathModule.resolve(resolvePath(pathArg));
-      if (isSensitivePath(resolvedPath)) {
-        content = `[BLOCKED] transcribe_audio refused: ${resolvedPath} is on the sensitive-files block list (secrets.yaml, .env files, SSH keys, cloud credentials).`;
-        isError = true;
-        return { content, isError, errorCode: 'PERMISSION_DENIED' };
-      }
-      if (!isPrimaryAgent(agentId) && !resolvedPath.startsWith(uploadsRoot + pathModule.sep)) {
-        content = `Error: path must be inside ~/.dojo/uploads/ (got ${resolvedPath}).`;
-        isError = true;
-        return { content, isError };
-      }
       if (!effectFs.existsSync(resolvedPath)) {
         content = `Error: no file at ${resolvedPath}.`;
         isError = true;

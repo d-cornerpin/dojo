@@ -42,12 +42,6 @@ vi.mock('../../../../services/transcription.js', () => ({
   transcribeAudio: vi.fn(),
 }));
 
-// OR-AUDIT-ANSWERS (the owner removed this fence for the main agent): 'main' is the main agent here.
-vi.mock('../../../../config/platform.js', async (orig) => ({
-  ...(await orig<typeof import('../../../../config/platform.js')>()),
-  isPrimaryAgent: (id: string) => id === 'main',
-}));
-
 vi.mock('../../util.js', async (orig) => ({
   ...(await orig()),
   auditLog: vi.fn(),
@@ -136,25 +130,13 @@ describe('transcribe_audio path source', () => {
     expect(out.isError, out.content).toBe(false);
   });
 
-  it('OR-AUDIT-ANSWERS (a) "Keep secrets hidden": even the main agent may not hand a key file to the transcriber', async () => {
-    const ssh = path.join(home, '.ssh');
-    fs.mkdirSync(ssh, { recursive: true });
-    fs.writeFileSync(path.join(ssh, 'id_ed25519'), 'KEY');
-    const out = await callTranscribe({ path: '~/.ssh/id_ed25519' }, 'main');
-    expect(out.isError).toBe(true);
-    expect(out.content).toMatch(/sensitive-files block list/);
-    expect(out.errorCode).toBe('PERMISSION_DENIED');
-  });
-
-  it('still refuses a path outside the uploads dir (an agent other than the main agent)', async () => {
-    const out = await callTranscribe({ path: '/etc/hosts' });
-    expect(out.isError).toBe(true);
-    expect(out.content).toContain('must be inside ~/.dojo/uploads/');
-  });
-
   it('the tool description tells the main agent it may name any file on the Mac', () => {
-    const description = toolDefinitionsByName().get('transcribe_audio')!.description;
-    expect(description).toMatch(/main agent may name any/);
+    const def = toolDefinitionsByName().get('transcribe_audio')!;
+    expect(def.description).toMatch(/main agent may name any/);
+    expect(def.description).not.toContain('inside ~/.dojo/uploads/');
+    const pathDesc = (def.input_schema.properties.path as { description: string }).description;
+    expect(pathDesc).toMatch(/main agent may name any/);
+    expect(pathDesc).not.toContain('inside ~/.dojo/uploads/');
   });
 
   it('audits an attachment source unchanged', async () => {

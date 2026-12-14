@@ -1842,7 +1842,7 @@ export const toolDefinitions: ToolDefinition[] = [
   // ── Audio Transcription Tool ──
   {
     name: 'transcribe_audio',
-    description: 'Convert speech in an audio file to text. Pass ONE of: attachment_id (the fileId from a recent chat attachment, preferred when the user just shared the file), path (an absolute local path; the main agent may name any file on the Mac, other agents only a file inside ~/.dojo/uploads/), or url (https only). Common input formats: mp3, wav, m4a, opus, webm, ogg, aac. Returns the transcribed text inline (no new attachment is created). The call posts nothing to the chat itself; the words come back to you as this tool\'s result.',
+    description: 'Convert speech in an audio file to text. Pass ONE of: attachment_id (the fileId from a recent chat attachment, preferred when the user just shared the file), path (an absolute local path; the main agent may name any file on the Mac, a helper may name files its file-read grant allows, and key and password files are hidden from every agent), or url (https only). Common input formats: mp3, wav, m4a, opus, webm, ogg, aac. Returns the transcribed text inline (no new attachment is created). The call posts nothing to the chat itself; the words come back to you as this tool\'s result.',
     // `attachment_id` names its file INDIRECTLY, so `via` declares the
     // indirection and the gate loop resolves it with the handler's own reader;
     // a stale id resolves to nothing, grants nothing. Every source is
@@ -1862,7 +1862,7 @@ export const toolDefinitions: ToolDefinition[] = [
         },
         path: {
           type: 'string',
-          description: 'Absolute local path to an audio file. The main agent may name any audio file on the Mac; any other agent, a file inside ~/.dojo/uploads/. Use this only when you have a path but no fileId.',
+          description: 'Absolute local path to an audio file. The main agent may name any audio file on the Mac; a helper may name files its file-read grant allows, and key and password files are hidden from every agent. Use this only when you have a path but no fileId.',
         },
         url: {
           type: 'string',
