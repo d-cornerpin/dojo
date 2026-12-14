@@ -7,6 +7,7 @@ import { getDb } from '../db/connection.js';
 import { setConfigValue } from '../config/config-value.js';
 import { addressesMatch, parseSafeSenders, type SafeSender, findSafeSenderByAddress, getSafeSenders } from './imessage-bridge.js';
 import { currentAddress } from '../agent/v2/turn-address.js';
+import { turnContext } from '../agent/turn-context.js';
 import { configKeyToChannel, syncSafeSenderToContacts, syncSafeSendersToContacts } from '../contacts/from-safe-senders.js';
 import { listGoogleAccounts } from '../google/accounts.js';
 import { listMicrosoftAccounts } from '../microsoft/accounts.js';
@@ -98,12 +99,27 @@ export function sharingFor(channel: string, address: string): Sharing | null {
   }
 }
 
-// The level of the person this turn serves, null on the owner's turns and on engine, notice and look turns.
+// A sender on no list is still a person: the least the engine may show them.
+const unlisted = (name: string): Sharing => ({ name, description: undefined, sharing_level: 'dont_overshare' });
+
+// The level of the person this turn serves: from its address, or on an engine turn from the request it serves.
+// Null on the owner's turns and on turns that serve no person's request.
 export function turnSharing(agentId: string): Sharing | null {
   const address = currentAddress(agentId);
-  if (!address || address.kind !== 'person' || address.isOwner) return null;
-  return sharingFor(address.inboundChannel, address.senderId ?? '')
-    ?? { name: address.name, description: undefined, sharing_level: 'dont_overshare' };
+  if (address?.kind === 'person') {
+    return address.isOwner ? null : sharingFor(address.inboundChannel, address.senderId ?? '') ?? unlisted(address.name);
+  }
+  const root = turnContext(agentId)?.root;
+  if (root?.kind !== 'ask' || !root.sourceMessageId) return null;
+  try {
+    const row = getDb().prepare('SELECT role, channel, sender_id, source_agent_id FROM messages WHERE id = ?')
+      .get(root.sourceMessageId) as { role: string; channel: string | null; sender_id: string | null; source_agent_id: string | null } | undefined;
+    const sender = row && row.role === 'user' && !row.source_agent_id ? row.sender_id : null;
+    if (!sender || isOwnerAddress(sender) || isOwnerIMessageRecipient(sender)) return null;
+    return sharingFor(row?.channel ?? '', sender) ?? unlisted(sender);
+  } catch {
+    return null;
+  }
 }
 
 /** What a person's words are anchored on: their saved name and description in front of what they wrote, so the

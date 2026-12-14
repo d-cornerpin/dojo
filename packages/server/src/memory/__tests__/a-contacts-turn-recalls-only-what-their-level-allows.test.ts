@@ -28,7 +28,7 @@ vi.mock('../../agent/model.js', () => ({
 }));
 
 import { runMigrations } from '../../db/migrations.js';
-import { openTurnContext, endTurnContext } from '../../agent/turn-context.js';
+import { openTurnContext, endTurnContext, type TurnRoot } from '../../agent/turn-context.js';
 import { sharingFor, turnSharing } from '../../services/channel-safe-senders.js';
 import { createEntry, semanticSearch } from '../../vault/store.js';
 import { generateEmbedding } from '../embeddings.js';
@@ -144,6 +144,46 @@ describe('a contact turn recalls only what their level allows', () => {
     expect(turnSharing(AGENT)).toBeNull();
   });
 
+  describe('turnSharing: an engine turn that serves a person request', () => {
+    const ENGINE = { kind: 'engine', isOwner: false, senderId: null, inboundChannel: 'engine', name: '' } as never;
+    const TEXT = "what's the plan for March?";
+
+    /** The two rows a served request can point at: a contact's iMessage row and the owner's dashboard row. */
+    const rows = (): { contact: string; owner: string } => ({
+      contact: insertMessage({
+        agentId: AGENT, role: 'user', channel: 'imessage', senderId: '+15550001111', authorized: true,
+        content: '[SOURCE: IMESSAGE FROM x] ' + inboundIMessageText(false, 'x', TEXT),
+      }).id,
+      owner: insertMessage({ agentId: AGENT, role: 'user', channel: 'dashboard', content: TEXT }).id,
+    });
+
+    const sharingForRoot = (root: TurnRoot | null) => {
+      const ctx = openTurnContext(AGENT);
+      ctx.address = ENGINE;
+      ctx.root = root;
+      return turnSharing(AGENT);
+    };
+
+    it('serves a listed contact: it carries that contact level', () => {
+      const { contact } = rows();
+      expect(sharingForRoot({ kind: 'ask', id: contact, sourceMessageId: contact, conversationId: null })?.sharing_level)
+        .toBe('project_only');
+    });
+
+    it('serves the owner: it is null', () => {
+      const { owner } = rows();
+      expect(sharingForRoot({ kind: 'ask', id: owner, sourceMessageId: owner, conversationId: null })).toBeNull();
+    });
+
+    it('serves no message: it is null', () => {
+      expect(sharingForRoot({ kind: 'engine', id: 'x', sourceMessageId: null })).toBeNull();
+    });
+
+    it('serves a message that is gone: it is null', () => {
+      expect(sharingForRoot({ kind: 'ask', id: 'gone', sourceMessageId: 'gone', conversationId: null })).toBeNull();
+    });
+  });
+
   describe('semanticSearch: mustRelateTo', () => {
     const plant = async (): Promise<void> => {
       await createEntry({ agentId: AGENT, type: 'fact', content: P, tags: ['matter:spring campaign shoot'] });
@@ -175,8 +215,8 @@ describe('a contact turn recalls only what their level allows', () => {
     const CONTACT = '+15550001111';
     const ASK = "what's the plan for March?";
 
-    /** One assembled turn: its recall block, and how many times the recall searched for the ask during it. */
-    const turnFor = async (senderId: string | null, conversationId: string, rowId?: string): Promise<{ text: string; searched: number }> => {
+    /** One assembled turn: its two blocks, and how many times the recall searched for the ask during it. */
+    const turnFor = async (senderId: string | null, conversationId: string, rowId?: string): Promise<{ text: string; commitments: string; searched: number }> => {
       const id = rowId ?? (senderId
         ? insertMessage({
             agentId: AGENT, role: 'user', channel: 'imessage', senderId, authorized: true,
@@ -190,9 +230,32 @@ describe('a contact turn recalls only what their level allows', () => {
       ctx.root = { kind: 'ask', id, sourceMessageId: id, conversationId: null };
       ctx.conversationId = conversationId;
       const before = asked.filter((t) => t.includes('plan for March')).length;
-      const text = (await assembleContext(AGENT, MODEL)).recallLane ?? '';
+      const built = await assembleContext(AGENT, MODEL);
+      const text = built.recallLane ?? '';
       endTurnContext(AGENT);
-      return { text, searched: asked.filter((t) => t.includes('plan for March')).length - before };
+      return {
+        text,
+        commitments: built.openCommitmentsLane ?? '',
+        searched: asked.filter((t) => t.includes('plan for March')).length - before,
+      };
+    };
+
+    /** One open commitment on the work board, planted the way the spine holds one. */
+    const seedCommitment = (id: string, title: string): void => {
+      const at = Date.now();
+      mockDb.current!.prepare(
+        `INSERT INTO work (id, kind, agent_id, requester, requester_id, root_kind, root_id,
+                           state, intent, wakes, closes_thread, title, opened_at, updated_at,
+                           closed_at, provenance)
+         VALUES (?, 'commitment', ?, 'agent', ?, 'commitment', ?, 'open', 'commitment', 0, 0, ?, ?, ?, NULL, 'live')`,
+      ).run(id, AGENT, AGENT, `turn:${id}`, title, at, at);
+    };
+
+    /** A summary of two matters at once: the word March is what lets the ask find it. */
+    const plantSummary = (): void => {
+      mockDb.current!.prepare(`INSERT INTO summaries (id, agent_id, depth, kind, content, token_count, earliest_at, latest_at)
+                               VALUES ('sum-two-topics', ?, 0, 'leaf', ?, 5, datetime('now'), datetime('now'))`)
+        .run(AGENT, 'The spring campaign shoot and the HOA hearing in March were discussed.');
     };
 
     const plantAll = async (): Promise<string> => {
@@ -294,7 +357,7 @@ describe('a contact turn recalls only what their level allows', () => {
       expect(owner).toContain('(same matter: spring campaign shoot) Talent contract');
     });
 
-    it('a Project Only contact is shown the summaries that relate to their project, and no other', async () => {
+    it('a Project Only contact is shown no summary, even one about their project', async () => {
       const row = await plantAll();
       const sum = mockDb.current!.prepare(`INSERT INTO summaries (id, agent_id, depth, kind, content, token_count, earliest_at, latest_at)
                                            VALUES (?, ?, 0, 'leaf', ?, 5, datetime('now'), datetime('now'))`);
@@ -302,8 +365,35 @@ describe('a contact turn recalls only what their level allows', () => {
       sum.run('sum-hoa', AGENT, 'The HOA hearing in March went badly.');
       await runBackfill();
       const { text } = await turnFor(CONTACT, 'conv-6', row);
-      expect(text).toContain('spring campaign shoot was planned');
+      expect(text).not.toContain('summary:');
       expect(text).not.toContain('HOA hearing');
+    });
+
+    it('a Project Only turn is shown the count of open commitments and no title', async () => {
+      const row = await plantAll();
+      seedCommitment('cmt:111111111111', 'Book the dentist');
+      const { commitments } = await turnFor(CONTACT, 'conv-8', row);
+      expect(commitments).not.toContain('Book the dentist');
+      expect(commitments).toContain('1 open commitment');
+      expect(commitments).not.toContain('0 newest');
+    });
+
+    it('a Project Only turn is shown no summary of another matter, in one that covers both', async () => {
+      const row = await plantAll();
+      plantSummary();
+      await runBackfill();
+      const { text } = await turnFor(CONTACT, 'conv-9', row);
+      expect(text).not.toContain('HOA hearing');
+    });
+
+    it("the owner's turn is shown the commitment titles and every summary", async () => {
+      const row = await plantAll();
+      seedCommitment('cmt:222222222222', 'Book the dentist');
+      plantSummary();
+      await runBackfill();
+      const { commitments, text } = await turnFor(null, 'conv-10', row);
+      expect(commitments).toContain('Book the dentist');
+      expect(text).toContain('HOA hearing');
     });
   });
 });

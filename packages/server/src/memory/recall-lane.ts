@@ -117,6 +117,7 @@ export interface RecallLaneContext {
   alreadyAnsweredAskIds: Set<string>;
   conversationId?: string | null;   // served conversation: a recalled row from ANOTHER thread gets a party label, one from this thread does not
   bridgeLines?: string[];
+  projectOnly?: boolean;   // serves a Project Only person: no summary, and no commitment title of another matter
 }
 
 export interface RecallLanePayload {
@@ -176,6 +177,10 @@ const snapshotOpenBody = (total: number): string =>
   + 'for you, listed below, and that is the whole of what is owed. Anything not listed here is '
   + 'not owed: do not report it as outstanding, parked, pending or waiting.';
 
+const snapshotUnlistedBody = (total: number): string =>
+  `${SNAPSHOT_SUPERSEDES} The work board holds ${total} open commitment${total === 1 ? '' : 's'} `
+  + 'for you, and that is the whole of what is owed. Their titles are not shown on this turn.';
+
 // States the REST of the board as four counts, never rows (O(1) bytes, so no cap needed).
 // work_update(action="list") lists tracker items only, not asks or commitments, and the sentence says so.
 export const snapshotBoardLine = (b: BoardCounts): string =>
@@ -191,6 +196,7 @@ function renderSnapshot(s: { total: number; rows: string[]; board: BoardCounts }
   const head = SNAPSHOT_HEAD;
   const board = snapshotBoardLine(s.board);
   if (s.total === 0) return `${head}\n${SNAPSHOT_EMPTY_BODY}\n${board}\n${SNAPSHOT_TAIL}`;
+  if (s.rows.length === 0) return `${head}\n${snapshotUnlistedBody(s.total)}\n${board}\n${SNAPSHOT_TAIL}`;
   const shown = s.rows.map((r, i) => `${i + 1}. ${r}`);
   const hidden = s.total - s.rows.length;
   const tail = hidden > 0
@@ -299,7 +305,7 @@ export function renderRecallLane(ctx: RecallLaneContext): LaneRender<RecallLaneP
         const rows: LiveCommitment[] = liveCommitments(ctx.agentId);
         return {
           total: rows.length,
-          rows: rows.slice(0, snapshotRowCap()).map((r) =>
+          rows: ctx.projectOnly ? [] : rows.slice(0, snapshotRowCap()).map((r) =>
             `[${r.id}] ${oneLine(r.title || '(no description)').slice(0, snapshotTitleChars())} `
             + `(${r.state}, opened ${recordedInstant(r.openedAt)})`),
           // Read with the same predicate as the commitment set (closed_at IS NULL), so the block cannot state two boards.
@@ -603,7 +609,8 @@ export async function buildRecallLaneMessage(
 
   const { turnSharing } = await import('../services/channel-safe-senders.js');
   const sharing = turnSharing(agentId);
-  const scope = sharing?.sharing_level === 'project_only' ? `po:${sharing.description ?? ''}` : '-';
+  const projectOnly = sharing?.sharing_level === 'project_only';
+  const scope = projectOnly ? `po:${sharing.description ?? ''}` : '-';
   const cacheKey = `${agentId}::${includeVault ? 'v' : 'm'}::${conversationId ?? '-'}::${scope}`;
   const cached = recallCache.get(cacheKey);
   if (cached && cached.queryText === queryText && Date.now() - cached.at < RELEVANT_MEMORY_CACHE_MS) {
@@ -636,7 +643,7 @@ export async function buildRecallLaneMessage(
 
     const [{ msgHits, summaryHits, vaultHits, bridgeLines }] = await retrieveByMeaning(
       agentId, [{ text: queryText, embedding: queryEmbedding }], {
-        kinds: ['message', 'summary'], includeVault, includeArchives: includeVault, excludeIds,
+        kinds: projectOnly ? ['message'] : ['message', 'summary'], includeVault, includeArchives: includeVault, excludeIds,
         perQuery: {
           message: laneLimit(RECALL_LANE_ID, 'retrieval', 'messageLimit'),
           summary: laneLimit(RECALL_LANE_ID, 'retrieval', 'summaryLimit'),
@@ -645,7 +652,7 @@ export async function buildRecallLaneMessage(
       });
 
     const render = renderRecallLane({
-      agentId, includeVault, excludeIds, msgHits, summaryHits, vaultHits, alreadyAnsweredAskIds, bridgeLines, conversationId,
+      agentId, includeVault, excludeIds, msgHits, summaryHits, vaultHits, alreadyAnsweredAskIds, bridgeLines, conversationId, projectOnly,
     });
     // Read off the payload the fitted render carries, not off messages[0]: after truncate the array may hold one
     // message or two, depending on which half survived.
