@@ -14,6 +14,7 @@ import { attachIdleBound } from '../child-idle-bound.js';
 import { cloneTree } from './copy-tree.js';
 import { isOutOfSpaceError, outOfSpaceFailureMessage } from './disk-preflight.js';
 import { childFailureText } from './child-failure.js';
+import { compareVersions } from './version-order.js';
 
 const execFileAsync = promisify(execFile);
 const logger = createLogger('install-tree');
@@ -155,15 +156,17 @@ function stamp(): string {
 
 /**
  * Settle a 'pending-update' its installer did not live to finish: the live tree is wholly one side, so
- * the marker becomes booting-new (staged tree consumed) or interrupted. Staging-installer markers only:
- * an in-place updater's tree may be mixed. Called at boot and when the installer's own swap fails.
+ * the marker becomes booting-new (staged tree consumed), booting-restore when the swap went to an older
+ * version, or interrupted. Staging-installer markers only: an in-place updater's tree may be mixed.
+ * Called at boot and when the installer's own swap fails.
  */
 export function settlePendingInstall(dojoDir: string): UpdatePhase | null {
   const live = treeVersion(path.join(dojoDir, 'platform'));
   let settled: UpdatePhase | null = null;
   updateMarker((m) => {
     if (!m || m.phase !== 'pending-update' || !m.stagingDir) return null;
-    settled = live === m.targetVersion && !fs.existsSync(m.stagingDir) ? 'booting-new' : 'interrupted';
+    const older = !!m.previousVersion && !!m.targetVersion && compareVersions(m.targetVersion, m.previousVersion) < 0;
+    settled = live === m.targetVersion && !fs.existsSync(m.stagingDir) ? (older ? 'booting-restore' : 'booting-new') : 'interrupted';
     return { ...m, phase: settled, bootAttempts: 0, firstBootAt: null, lastBootAt: null, confirmedHealthyAt: null };
   });
   return settled;

@@ -24,6 +24,8 @@ export type UpdatePhase =
   | 'idle'
   | 'pending-update'
   | 'booting-new'
+  // A restore the owner chose by hand: never rolled back; a failed start of it is an ordinary outage.
+  | 'booting-restore'
   | 'healthy'
   | 'rolled-back'
   | 'failed-permanently'
@@ -54,7 +56,7 @@ export interface UpdateMarker {
 }
 
 const PHASES: readonly UpdatePhase[] = [
-  'idle', 'pending-update', 'booting-new', 'healthy', 'rolled-back', 'failed-permanently', 'interrupted',
+  'idle', 'pending-update', 'booting-new', 'booting-restore', 'healthy', 'rolled-back', 'failed-permanently', 'interrupted',
 ];
 
 // Read mirrors update-state.ts: missing/malformed is null; unknown phase clamps to 'idle'. Never throws.
