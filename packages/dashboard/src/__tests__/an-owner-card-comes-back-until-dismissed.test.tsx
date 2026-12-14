@@ -30,27 +30,22 @@ const { server, ws } = vi.hoisted(() => ({
 }));
 
 vi.mock('../lib/api', async () => {
-  const actual = await vi.importActual<Record<string, unknown>>('../lib/api');
-  const stub: Record<string, unknown> = {};
-  for (const key of Object.keys(actual)) {
-    stub[key] = typeof actual[key] === 'function' ? vi.fn(async () => ({ ok: true, data: [] })) : actual[key];
-  }
-  stub.getToken = vi.fn(() => null);
-  stub.getReach = vi.fn(async () => ({ ok: true, data: { channels: [], integrations: [] } }));
-  stub.request = vi.fn(async (p: string, opts: RequestInit = {}) => {
-    if (p === '/config/owner-notices' && (opts.method ?? 'GET') === 'GET') {
-      server.gets++;
-      return { ok: true, data: server.cards.map((c) => ({ ...c })) };
-    }
-    if (p === '/config/owner-notices/dismiss' && opts.method === 'POST') {
-      const { words } = JSON.parse(String(opts.body)) as { words: string };
-      server.dismissed.push(words);
-      server.cards = server.cards.filter((c) => c.words !== words);
-      return { ok: true, data: { dismissed: 1 } };
-    }
-    return { ok: true, data: [] };
+  const { apiStub } = await import('./helpers/api-stub');
+  return apiStub(await vi.importActual<Record<string, unknown>>('../lib/api'), {
+    request: vi.fn(async (p: string, opts: RequestInit = {}) => {
+      if (p === '/config/owner-notices' && (opts.method ?? 'GET') === 'GET') {
+        server.gets++;
+        return { ok: true, data: server.cards.map((c) => ({ ...c })) };
+      }
+      if (p === '/config/owner-notices/dismiss' && opts.method === 'POST') {
+        const { words } = JSON.parse(String(opts.body)) as { words: string };
+        server.dismissed.push(words);
+        server.cards = server.cards.filter((c) => c.words !== words);
+        return { ok: true, data: { dismissed: 1 } };
+      }
+      return { ok: true, data: [] };
+    }),
   });
-  return stub;
 });
 vi.mock('../hooks/useWebSocket', () => ({
   useWebSocket: () => ({
