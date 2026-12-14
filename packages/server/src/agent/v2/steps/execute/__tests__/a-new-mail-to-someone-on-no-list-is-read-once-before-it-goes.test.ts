@@ -31,7 +31,7 @@ function helper(id: string, email: 'all' | 'owner'): void {
 function gate(agentId: string, name: string, args: Record<string, unknown>, seen = new Set<string>()): string | null {
   const state = initState({ agentId, turnNumber: 1, lastUserMessageContent: null } as never);
   return runRefusalGates(state as never, { id: `c-${made += 1}`, name, arguments: args } as never,
-    { agentId, turnNumber: 1, turnCtx: {}, refusedOnceSigs: seen, result: { toolCalls: [] } } as never).refusal?.content ?? null;
+    { agentId, turnNumber: 1, turnCtx: { refusedOnceSigs: seen }, result: { toolCalls: [] } } as never).refusal?.content ?? null;
 }
 
 beforeEach(() => {

@@ -88,7 +88,6 @@ export interface PreflightOutputs {
   readonly reArmIfStrandedNoAnswer: () => void;
   readonly persistRoutingMarker: (label: string) => void;
   readonly noteTerminalAnswer: (rowId: string, surface: string) => void;
-  readonly refusedOnceSigs: Set<string>;
   readonly deliverEngineUserAck: (
     text: string, originIntent?: string | null, reuseId?: string | null, displayKind?: DisplayKind | null,
   ) => Promise<void>;
@@ -157,7 +156,7 @@ export async function runPreflight(
 
   const {
     reArmIfStrandedNoAnswer, persistRoutingMarker, noteTerminalAnswer,
-    refusedOnceSigs, deliverEngineUserAck,
+    deliverEngineUserAck,
   } = runTurnClosures(turnCtx, ctx, sc, {
     counterparty, turnNumber, revertTriggerStampOnAbort,
   });
@@ -188,7 +187,7 @@ export async function runPreflight(
     a2aReplyAssignMessageId,
     counterparty, turnNumber, turnStartedAt,
     reArmIfStrandedNoAnswer, persistRoutingMarker, noteTerminalAnswer,
-    refusedOnceSigs, deliverEngineUserAck,
+    deliverEngineUserAck,
     counterpartyIsAgentSender, startAckArmed, startAckArmedAtMs, startAckRepliedNow,
     fireStartAckIfOwed,
     finalizeContext, teardownContext, preCallGatesContext,

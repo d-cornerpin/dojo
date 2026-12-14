@@ -114,6 +114,9 @@ export interface TurnContext {
 
   // Timer closures read it at fire time, so it lives on the bag; no driver let beside it.
   state: AgentTurnState | null;
+
+  // Calls refused or questioned once this turn (the gates' warn-once); the identical repeat proceeds.
+  refusedOnceSigs: Set<string>;
 }
 
 // Keyed by agentId: peers read each other's bag (send_to_agent's busy check).
@@ -164,6 +167,7 @@ export function openTurnContext(agentId: string): TurnContext {
     forceReplyPending: false,
     pushHeld: null,
     state: null,
+    refusedOnceSigs: new Set<string>(),
   };
   openContexts.set(agentId, ctx);
   return ctx;

@@ -21,10 +21,14 @@ import { call, delegated, expectEndedAsHis, ownerTurn, pieceOf, settled, stateOf
 vi.spyOn(getAgentRuntime(), 'handleMessage').mockResolvedValue('ran' as never);
 
 /** One send by the main agent in its live turn, through the execute step's gates: the refusal's words, or null. */
-const send = (args: Record<string, unknown>, seen: Set<string>): string | null => runRefusalGates(
-  initState({ agentId: AGENT, turnNumber: 2, lastUserMessageContent: null } as never) as never,
-  { id: randomUUID(), name: 'send_to_agent', arguments: { agent: HELPER, ...args } } as never,
-  { agentId: AGENT, turnNumber: 2, turnCtx: turnContext(AGENT), refusedOnceSigs: seen } as never).refusal?.content ?? null;
+const send = (args: Record<string, unknown>, seen: Set<string>): string | null => {
+  const turnCtx = turnContext(AGENT)!;
+  turnCtx.refusedOnceSigs = seen;
+  return runRefusalGates(
+    initState({ agentId: AGENT, turnNumber: 2, lastUserMessageContent: null } as never) as never,
+    { id: randomUUID(), name: 'send_to_agent', arguments: { agent: HELPER, ...args } } as never,
+    { agentId: AGENT, turnNumber: 2, turnCtx } as never).refusal?.content ?? null;
+};
 
 describe('a never mind sent only to the helper is held once', () => {
   it("round two's question, the owner writing on the dashboard about his text request: held once with its id, the close ends it", async () => {

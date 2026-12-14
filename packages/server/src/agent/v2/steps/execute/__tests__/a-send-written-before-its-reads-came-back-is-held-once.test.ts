@@ -34,8 +34,8 @@ const text = (): ToolCall => call('imessage_send', { recipient: '+13035550111', 
 async function answer(agentId: string, toolCalls: ToolCall[], seen = new Set<string>()): Promise<Map<string, string>> {
   const state = advance(initState({ agentId, turnNumber: 7, lastUserMessageContent: null } as never), { phase: EXECUTE_PHASE, loopCount: 2 });
   const out = await runExecute(state, {
-    agentId, turnNumber: 7, db: fakeDb, refusedOnceSigs: seen,
-    turnCtx: { agentId, convKey: 'ck-1', conversationId: 'conv-1', servedWork: undefined, toolPhaseEndedByRepeats: false, anyToolStartedThisTurn: false },
+    agentId, turnNumber: 7, db: fakeDb,
+    turnCtx: { agentId, convKey: 'ck-1', conversationId: 'conv-1', servedWork: undefined, toolPhaseEndedByRepeats: false, anyToolStartedThisTurn: false, refusedOnceSigs: seen },
     agent: { id: agentId, name: null }, counterparty: { kind: 'user', relation: 'owner', channel: 'dashboard' },
     chosenConvKey: 'ck-1', hasUnansweredUser: true, triggerRow: null, triggerWorkId: null, triggerConversationId: null,
     turnStartedAt: new Date().toISOString(), persistRoutingMarker: () => undefined,

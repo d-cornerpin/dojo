@@ -70,9 +70,9 @@ describe('a text to the owner is never refused', () => {
     counterparty: Record<string, unknown>,
   ) => ({
     agentId: 'quillon', turnNumber: 1,
-    turnCtx: { servedWork },
+    turnCtx: { servedWork, refusedOnceSigs: new Set<string>() },
     counterparty,
-    refusedOnceSigs: new Set<string>(), engineBlockEscapeHatch: '', result: { toolCalls: [] },
+    engineBlockEscapeHatch: '', result: { toolCalls: [] },
   });
 
   const send = (

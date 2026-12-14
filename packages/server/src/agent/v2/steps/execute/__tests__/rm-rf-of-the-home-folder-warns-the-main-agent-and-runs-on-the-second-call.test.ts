@@ -28,7 +28,7 @@ beforeEach(() => {
 
 const gate = (script: string, seen: Set<string>) =>
   runRefusalGates(initState({ agentId: PRIMARY, turnNumber: 1, lastUserMessageContent: null } as never) as never,
-    { id: 'c', name: 'shell', arguments: { script } } as never, { agentId: PRIMARY, turnNumber: 1, turnCtx: {}, counterparty: null, refusedOnceSigs: seen } as never, false).refusal;
+    { id: 'c', name: 'shell', arguments: { script } } as never, { agentId: PRIMARY, turnNumber: 1, turnCtx: { refusedOnceSigs: seen }, counterparty: null } as never, false).refusal;
 
 describe('rm -rf of the home folder warns the main agent and runs on the second call', () => {
   it.each(['rm -rf ~', 'rm -rf ~/', 'rm -r -f "$HOME_UNUSED" ~', `rm -rf ${homeDir()}`, `rm -rf ${path.dirname(homeDir())}`, 'sudo rm -rf /', 'cd /tmp; rm -rf /'])('%s', (script) => {

@@ -27,7 +27,7 @@ beforeEach(() => {
 
 const gate = (call: { name: string; arguments: Record<string, unknown> }, seen: Set<string>) =>
   runRefusalGates(initState({ agentId: PRIMARY, turnNumber: 1, lastUserMessageContent: null } as never) as never,
-    { id: 'c', ...call } as never, { agentId: PRIMARY, turnNumber: 1, turnCtx: {}, counterparty: null, refusedOnceSigs: seen } as never, false).refusal;
+    { id: 'c', ...call } as never, { agentId: PRIMARY, turnNumber: 1, turnCtx: { refusedOnceSigs: seen }, counterparty: null } as never, false).refusal;
 
 describe('a line the keys-file refusal turns back is not warned first', () => {
   it('the gate stays silent and the broker still refuses with the keys-file reason', () => {

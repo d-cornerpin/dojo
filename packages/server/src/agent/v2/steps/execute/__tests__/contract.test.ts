@@ -83,6 +83,7 @@ function turnCtxFor(over: Record<string, unknown> = {}): ExecuteContext['turnCtx
     toolPhaseEndedByRepeats: false,
     anyToolStartedThisTurn: false,
     startAckSteerRequested: false,
+    refusedOnceSigs: new Set<string>(),
     ...over,
   } as unknown as ExecuteContext['turnCtx'];
 }
@@ -108,7 +109,6 @@ function ctxFor(over: Partial<ExecuteContext> = {}): ExecuteContext {
     persistRoutingMarker: persistRoutingMarkerSpy,
     engineStartAckDeliveredThisTurn: false,
     deferredDeliveredByAck: false,
-    refusedOnceSigs: new Set<string>(),
     startAckArmed: false,
     startAckArmedAtMs: Date.now(),
     fireStartAckIfOwed: fireStartAckIfOwedSpy,

@@ -22,7 +22,7 @@ beforeEach(() => {
 const gate = (root: { kind: string; id: string }, args: Record<string, unknown>, seen: Set<string>) =>
   runRefusalGates(initState({ agentId: AGENT, turnNumber: 1, lastUserMessageContent: null } as never) as never,
     { id: 'c', name: 'work_open', arguments: args } as never,
-    { agentId: AGENT, turnNumber: 1, turnCtx: { root }, counterparty: null, refusedOnceSigs: seen, result: { toolCalls: [] } } as never).refusal;
+    { agentId: AGENT, turnNumber: 1, turnCtx: { root, refusedOnceSigs: seen }, counterparty: null, result: { toolCalls: [] } } as never).refusal;
 
 describe('a scheduled run making a routine is warned once', () => {
   it('in a run, a repeating open is refused once, a watch once, and a one-time open passes', () => {

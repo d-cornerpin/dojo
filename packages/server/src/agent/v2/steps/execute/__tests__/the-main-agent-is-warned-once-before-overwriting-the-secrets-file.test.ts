@@ -42,7 +42,7 @@ afterAll(() => {
 const call = { id: 'c1', name: 'file_write', arguments: { path: '~/.dojo/secrets.yaml', content: 'jwt_secret: fakereplaced000222\n' } };
 const gate = (agentId: string, seen: Set<string>) =>
   runRefusalGates(initState({ agentId, turnNumber: 1, lastUserMessageContent: null } as never) as never,
-    call as never, { agentId, turnNumber: 1, turnCtx: {}, counterparty: null, refusedOnceSigs: seen } as never, false).refusal;
+    call as never, { agentId, turnNumber: 1, turnCtx: { refusedOnceSigs: seen }, counterparty: null } as never, false).refusal;
 
 describe('the main agent is warned once before overwriting the secrets file', () => {
   it('another agent is refused and the file is untouched', async () => {

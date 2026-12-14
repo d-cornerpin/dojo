@@ -96,7 +96,7 @@ async function runV2TurnBody(agentId: string, turnCtx: TurnContext): Promise<voi
     hasUnansweredUser, isA2ATurn, pendingEngineEvent, isEngineTurn, settledContextWakeTurn,
     isNotificationTurn, a2aReplyContext, a2aReplyAssignMessageId, counterparty, turnNumber,
     turnStartedAt, reArmIfStrandedNoAnswer, persistRoutingMarker, noteTerminalAnswer,
-    refusedOnceSigs, deliverEngineUserAck, counterpartyIsAgentSender, startAckArmed,
+    deliverEngineUserAck, counterpartyIsAgentSender, startAckArmed,
     startAckArmedAtMs, startAckRepliedNow, fireStartAckIfOwed, finalizeContext,
     teardownContext, preCallGatesContext,
   } = preflight.outputs;
@@ -189,7 +189,6 @@ async function runV2TurnBody(agentId: string, turnCtx: TurnContext): Promise<voi
           turnStartedAt, persistRoutingMarker,
           engineStartAckDeliveredThisTurn: turnCtx.engineStartAckDeliveredThisTurn,
           deferredDeliveredByAck: turnCtx.deferredDeliveredByAck,
-          refusedOnceSigs,
           startAckArmed, startAckArmedAtMs, fireStartAckIfOwed,
           result, messageId, persistedContent, interAgentTurn, hasXmlFallbackTools,
           effectiveModelIdForPersist,

@@ -32,7 +32,7 @@ function sendOnTurnTwo(args: Record<string, unknown>, seen: Set<string>, name = 
   turnRow(AGENT, 2, ASK, true);
   const state = initState({ agentId: AGENT, turnNumber: 2, lastUserMessageContent: null } as never);
   return runRefusalGates(state as never, { id: randomUUID(), name, arguments: args } as never,
-    { agentId: AGENT, turnNumber: 2, turnCtx: { root: ASK, turnNumber: 2 }, refusedOnceSigs: seen, result: { toolCalls: [] } } as never).refusal?.content ?? null;
+    { agentId: AGENT, turnNumber: 2, turnCtx: { root: ASK, turnNumber: 2, refusedOnceSigs: seen }, result: { toolCalls: [] } } as never).refusal?.content ?? null;
 }
 
 beforeEach(() => {

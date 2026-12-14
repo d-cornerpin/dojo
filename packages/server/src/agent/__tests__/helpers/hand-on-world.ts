@@ -73,7 +73,7 @@ export async function respond(agent: string, calls: Array<[string, Record<string
     chosenConvKey: turnCtx.convKey ?? null, hasUnansweredUser: main,
     triggerRow, triggerWorkId: main ? ASK : null, triggerConversationId: main ? CONV : null,
     turnStartedAt: new Date().toISOString(), persistRoutingMarker: () => undefined,
-    engineStartAckDeliveredThisTurn: false, deferredDeliveredByAck: false, refusedOnceSigs: new Set<string>(),
+    engineStartAckDeliveredThisTurn: false, deferredDeliveredByAck: false,
     startAckArmed: false, startAckArmedAtMs: 0, fireStartAckIfOwed: async () => undefined,
     result: { content: o.reply ?? '', toolCalls, inputTokens: 1, outputTokens: 1, stopReason: 'tool_use' } as unknown as ExecuteContext['result'],
     messageId: `resp-${agent}-${turnNumber}`, persistedContent: o.reply ?? null, interAgentTurn: !main, hasXmlFallbackTools: false,

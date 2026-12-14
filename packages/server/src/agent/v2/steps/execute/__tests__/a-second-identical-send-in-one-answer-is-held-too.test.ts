@@ -30,7 +30,7 @@ function sendsOnTurnTwo(toolCalls: ToolCall[], seen: Set<string>): Array<string 
   turnRow(AGENT, 2, ASK, true);
   const state = initState({ agentId: AGENT, turnNumber: 2, lastUserMessageContent: null } as never);
   return toolCalls.map((tc) => runRefusalGates(state as never, tc as never,
-    { agentId: AGENT, turnNumber: 2, turnCtx: { root: ASK, turnNumber: 2, servedWork: { taskKind: 'reminder' } }, refusedOnceSigs: seen,
+    { agentId: AGENT, turnNumber: 2, turnCtx: { root: ASK, turnNumber: 2, servedWork: { taskKind: 'reminder' }, refusedOnceSigs: seen },
       result: { toolCalls } } as never).refusal?.content ?? null);
 }
 

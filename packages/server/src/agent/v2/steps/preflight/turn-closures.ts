@@ -1,5 +1,5 @@
 // The turn's closures handed to later steps: the stranded-ask re-arm, the routing pill, the answer-key
-// setter, the per-turn registers and the engine ack. Functions, not values, because they read the bag live.
+// setter and the engine ack. Functions, not values, because they read the bag live.
 
 import { v4 as uuidv4 } from 'uuid';
 import { withRoutingState, type DisplayKind } from '@dojo/shared';
@@ -27,7 +27,6 @@ export interface TurnClosuresOutputs {
   readonly reArmIfStrandedNoAnswer: () => void;
   readonly persistRoutingMarker: (label: string) => void;
   readonly noteTerminalAnswer: (rowId: string, surface: string) => void;
-  readonly refusedOnceSigs: Set<string>;
   readonly deliverEngineUserAck: (
     text: string, originIntent?: string | null, reuseId?: string | null, displayKind?: DisplayKind | null,
   ) => Promise<void>;
@@ -62,8 +61,6 @@ export function runTurnClosures(
     sc.terminalAnswerRowId = rowId;
     logger.debug('v2: truthful-answer key set', { agentId, rowId, surface }, agentId);
   };
-  // Calls refused once this turn (reminder lane, main-agent hurdle); the identical repeat proceeds.
-  const refusedOnceSigs = new Set<string>();
 
   const deliverEngineUserAck = async (
     text: string, originIntent: string | null = null, reuseId: string | null = null,
@@ -138,6 +135,6 @@ export function runTurnClosures(
 
   return {
     reArmIfStrandedNoAnswer, persistRoutingMarker, noteTerminalAnswer,
-    refusedOnceSigs, deliverEngineUserAck,
+    deliverEngineUserAck,
   };
 }

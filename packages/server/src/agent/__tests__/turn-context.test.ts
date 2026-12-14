@@ -60,6 +60,7 @@ const THE_DRIVER_CARRIES = [
   'forceReplyPending',
   'pushHeld',
   'state',
+  'refusedOnceSigs',
 ];
 
 beforeEach(() => {

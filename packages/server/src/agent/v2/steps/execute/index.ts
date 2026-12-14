@@ -65,7 +65,6 @@ export interface ExecuteContext {
    *  `anyToolStartedThisTurn` lives on the turn bag instead because a timer callback reads it. */
   readonly engineStartAckDeliveredThisTurn: boolean;
   readonly deferredDeliveredByAck: boolean;
-  readonly refusedOnceSigs: Set<string>;
   readonly startAckArmed: boolean;
   readonly startAckArmedAtMs: number;
   readonly fireStartAckIfOwed: (via: 'timer' | 'first-tool') => Promise<void>;

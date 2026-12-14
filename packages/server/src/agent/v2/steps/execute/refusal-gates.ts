@@ -173,9 +173,9 @@ function holdSendOnce(tc: ToolCall, ctx: ExecuteContext): PendingToolResult | nu
   const calls = ctx.result?.toolCalls ?? [];
   const twin = calls.slice(0, Math.max(0, calls.findIndex((c) => c.id === tc.id)))
     .some((c) => identicalCallSignature(c.name, c.arguments) === identicalCallSignature(tc.name, tc.arguments));
-  const held = SEND_HOLDS.map((hold) => hold(tc, ctx)).filter((h): h is { why: string; key: string } => h !== null && (twin || !ctx.refusedOnceSigs.has(h.key)));
+  const held = SEND_HOLDS.map((hold) => hold(tc, ctx)).filter((h): h is { why: string; key: string } => h !== null && (twin || !ctx.turnCtx.refusedOnceSigs.has(h.key)));
   if (held.length === 0) return null;
-  for (const h of held) ctx.refusedOnceSigs.add(h.key);
+  for (const h of held) ctx.turnCtx.refusedOnceSigs.add(h.key);
   const verb = toolOpKey(tc.name, tc.arguments) === 'work_update:hand_in' ? ['handed in', 'be handed in']
     : /^(user_)?calendar_create(_ms)?$/.test(tc.name) ? ['created', 'be created'] : ['sent', 'go'];
   return { toolCallId: tc.id, name: tc.name, isError: true,
@@ -205,7 +205,8 @@ export function runRefusalGates(
   tc: ToolCall,
   ctx: ExecuteContext,
 ): { state: AgentTurnState; refusal: PendingToolResult | null } {
-  const { agentId, turnNumber, turnCtx, refusedOnceSigs } = ctx;
+  const { agentId, turnNumber, turnCtx } = ctx;
+  const refusedOnceSigs = turnCtx.refusedOnceSigs;
 
   // The start-line hold, once per turn: a person who has heard nothing gets the line before this pass's work runs.
   if (turnCtx.startAckSteersInjected === 2 && turnCtx.startAckSteerInjectedAtLoop === state.loopCount
