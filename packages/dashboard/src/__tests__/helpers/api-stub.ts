@@ -1,11 +1,11 @@
-// The shared `lib/api` stand-in page tests mock: every exported function answers an empty list, every other export is kept, and the given overrides win.
+// The shared `lib/api` stand-in page tests mock: every exported function answers an empty list, or the answer the test gives, every other export is kept, and the given overrides win.
 import { vi } from 'vitest';
 
-export function apiStub(actual: Record<string, unknown>, overrides: Record<string, unknown> = {}): Record<string, unknown> {
+export function apiStub(actual: Record<string, unknown>, overrides: Record<string, unknown> = {}, answer: () => unknown = () => ({ ok: true, data: [] })): Record<string, unknown> {
   const stub: Record<string, unknown> = {};
   for (const key of Object.keys(actual)) {
     stub[key] = typeof actual[key] === 'function'
-      ? vi.fn(async () => ({ ok: true, data: [] }))
+      ? vi.fn(async () => answer())
       : actual[key];
   }
   stub.getToken = vi.fn(() => null);

@@ -7,12 +7,8 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import type { ReactElement } from 'react';
 
 vi.mock('../lib/api', async () => {
-  const actual = await vi.importActual<Record<string, unknown>>('../lib/api');
-  const stub: Record<string, unknown> = {};
-  for (const key of Object.keys(actual)) {
-    stub[key] = typeof actual[key] === 'function' ? vi.fn(async () => ({ ok: false, error: 'not in this test' })) : actual[key];
-  }
-  return stub;
+  const { apiStub } = await import('./helpers/api-stub');
+  return apiStub(await vi.importActual<Record<string, unknown>>('../lib/api'), {}, () => ({ ok: false, error: 'not in this test' }));
 });
 vi.mock('../components/DataBackupNotice', () => ({ DataBackupNotice: () => null }));
 vi.mock('../components/DiskSpaceNotice', () => ({ DiskSpaceNotice: () => null }));
