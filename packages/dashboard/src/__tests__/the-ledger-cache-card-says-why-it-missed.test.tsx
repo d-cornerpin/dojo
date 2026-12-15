@@ -8,20 +8,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { resetFrames } from './helpers/frames';
 
-// The permissive factory the budget-tile test uses: every exported FUNCTION answers
-// `{ ok: true, data: [] }`, every exported constant stays real, so the page mounts
-// on its own terms and the summary's `cacheShare` is this file's only override.
+// The shared api stub: functions answer `{ ok: true, data: [] }`, constants stay real; the summary's `cacheShare` is this file's only override.
 vi.mock('../lib/api', async () => {
-  const actual = await vi.importActual<Record<string, unknown>>('../lib/api');
-  const stub: Record<string, unknown> = {};
-  for (const key of Object.keys(actual)) {
-    stub[key] = typeof actual[key] === 'function'
-      ? vi.fn(async () => ({ ok: true, data: [] }))
-      : actual[key];
-  }
-  stub.getToken = vi.fn(() => null);
-  stub.clearToken = vi.fn(() => undefined);
-  return stub;
+  const { apiStub } = await import('./helpers/api-stub');
+  return apiStub(await vi.importActual<Record<string, unknown>>('../lib/api'));
 });
 vi.mock('../hooks/useWebSocket', async () => {
   const { fakeUseWebSocket } = await import('./helpers/frames');
