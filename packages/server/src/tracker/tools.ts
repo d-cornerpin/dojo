@@ -2,7 +2,7 @@
 // never a bare role='system' row, which the model-context builder strips. Bare system rows here may carry
 // only dashboard/owner-only notes, never an imperative the model is expected to act on.
 import { getDb } from '../db/connection.js';
-import { taskScope, projectScope, msToText, sqlTime, tsToMs, STATE_TO_STATUS_SQL, scheduleRowColumns, type TrackerStatus, stampColumns } from '../work/tracker-view.js';
+import { taskScope, projectScope, msToText, sqlTime, tsToMs, STATE_TO_STATUS_SQL, scheduleRowColumns, scheduleRow, type TrackerStatus, stampColumns } from '../work/tracker-view.js';
 import { workSettled, noteUnsettled, ownerHoldStands, OWNER_HOLD_REFUSAL } from '../work/store.js';
 import { patchWork, setTrackerStatus } from '../work/tracker-store.js';
 import { setNextRun } from '../work/next-run.js';
@@ -1768,7 +1768,7 @@ export function trackerPauseSchedule(agentId: string, args: Record<string, unkno
 
 /** Resume a paused schedule onto its next occurrence after now (slots passed while paused never fire). */
 export function resumeSchedule(taskId: string, reason: string): string | null {
-  const task = getDb().prepare(`SELECT ${scheduleRowColumns('w')} FROM work w WHERE w.id = ?`).get(taskId) as Record<string, unknown> | undefined;
+  const task = scheduleRow(taskId);
   if (!task) return null;
   const nextRun = calculateNextRun(scheduledTaskFromRow(task, {
     is_paused: 0, next_run_at: null, schedule_status: 'waiting',
@@ -1787,7 +1787,7 @@ export function resumeSchedule(taskId: string, reason: string): string | null {
 
 /** Make a repeating task due now and kick the one tick; the claim walks the anchor, so the next scheduled time stays. A refusal, or null once done. */
 export function runScheduleNow(taskId: string): string | null {
-  const task = getDb().prepare(`SELECT ${scheduleRowColumns('w')} FROM work w WHERE w.id = ?`).get(taskId) as Record<string, unknown> | undefined;
+  const task = scheduleRow(taskId);
   if (!task?.repeat_interval) return 'This task runs once; change its time instead.';
   if (task.is_paused === 1) return 'The schedule is paused; resume it first.';
   if (task.schedule_status === 'running') return 'A run is going on now.';

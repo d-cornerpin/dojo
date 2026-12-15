@@ -7,14 +7,14 @@ import { retireEngineEventsForRun, retireEngineEventsForTask } from '../agent/v2
 import { getDb } from '../db/connection.js';
 import { HARD_STUCK_THRESHOLD_MINUTES } from '../agent/stuck-thresholds.js';
 import {
-  taskScope, dueScope, heldByOwnerSql, msToText, tsToMs, scheduleRowColumns,
+  taskScope, dueScope, heldByOwnerSql, msToText, tsToMs, scheduleRowColumns, scheduleRow,
 } from '../work/tracker-view.js';
 import { patchWork, setTrackerStatus, bumpWorkAttempts } from '../work/tracker-store.js';
 import { engineHandIn } from '../work/done/hand-in.js';
 import { latestHandIn } from '../work/done/record.js';
 import { clearHold, heldExpr } from '../work/done/hold.js';
 import { setNextRun, clearLiveSchedule } from '../work/next-run.js';
-import { checkWatch, parseWatch, scheduleRow, DORMANT } from './watch.js';
+import { checkWatch, parseWatch, DORMANT } from './watch.js';
 import { noteUnsettled } from '../work/store.js';
 import { RUN_STATUS_INCOMPLETE } from '../work/measure-close-gate.js';
 import {
@@ -394,7 +394,7 @@ export async function onTaskRunComplete(taskId: string, status: string, summary:
 
   bumpWorkAttempts(taskId);
 
-  const task = db.prepare(`SELECT ${scheduleRowColumns('w')} FROM work w WHERE w.id = ?`).get(taskId) as Record<string, unknown>;
+  const task = scheduleRow(taskId) as Record<string, unknown>;
   const scheduledTask = scheduledTaskFromRow(task, { last_run_at: now });
 
   // The NEXT occurrence was written at claim time: honor it, and recompute only when the run overran its cadence
@@ -703,8 +703,7 @@ export function cleanupStaleRuns(): void {
  * see it again. A future time restores the schedule; null (uncomputable, or no future slot) hands it in.
  */
 function recoverMissingNextRun(taskId: string): void {
-  const db = getDb();
-  const task = db.prepare(`SELECT ${scheduleRowColumns('w')} FROM work w WHERE w.id = ?`).get(taskId) as Record<string, unknown> | undefined;
+  const task = scheduleRow(taskId);
   if (!task) return;
   if (task.next_run_at) return; // raced with another recovery path
   if (task.is_paused) return;
@@ -749,8 +748,7 @@ function recoverMissingNextRun(taskId: string): void {
  * status/schedule_status directly. Idempotent: skips if the task is no longer in_progress.
  */
 export function forceResetStuckRecurringTask(taskId: string): void {
-  const db = getDb();
-  const task = db.prepare(`SELECT ${scheduleRowColumns('w')} FROM work w WHERE w.id = ?`).get(taskId) as Record<string, unknown> | undefined;
+  const task = scheduleRow(taskId);
   if (!task) return;
   if (task.status !== 'in_progress') return;
   if (!task.repeat_interval) return;

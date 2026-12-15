@@ -8,7 +8,7 @@ import { armDormant } from '../work/next-run.js';
 import { patchWork } from '../work/tracker-store.js';
 import { noteUnsettled } from '../work/store.js';
 import { exitStatusOf } from '../work/command-status.js';
-import { tsToMs, scheduleRowColumns, taskScope } from '../work/tracker-view.js';
+import { tsToMs, scheduleRow, taskScope } from '../work/tracker-view.js';
 import { fencedWords } from '../tracker/owner-words.js';
 import { nameOf } from '../healer/owner-notices.js';
 import { calculateNextRun, scheduledTaskFromRow } from './engine.js';
@@ -133,9 +133,6 @@ async function readCalendar(holder: string, w: Extract<Watch, { kind: 'calendar'
   }
   return { rearmAt: Math.min(next?.ft ?? Infinity, now + CALENDAR_LOOK_MS), seen: { ...seen, error: undefined, at: now } };
 }
-
-export const scheduleRow = (taskId: string): Record<string, unknown> | undefined =>
-  getDb().prepare(`SELECT ${scheduleRowColumns('w')} FROM work w WHERE w.id = ?`).get(taskId) as Record<string, unknown> | undefined;
 
 /** Read a new page or command watch at once: its baseline, or why it cannot check, said in the turn that set it up. */
 export async function firstRead(taskId: string): Promise<string> {

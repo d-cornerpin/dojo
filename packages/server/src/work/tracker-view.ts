@@ -6,6 +6,7 @@ import type { WorkEventKind } from './event-kinds.js';
 import type { WorkState } from './store.js';
 import { taskMovedAtSql } from './task-freshness.js';
 import { renderInstant } from '../memory/message-stamp.js';
+import { getDb } from '../db/connection.js';
 
 /** The status words readers see; paused and blocked are holds on Working work (`work/done/hold.ts`). */
 export type TrackerStatus =
@@ -217,6 +218,10 @@ export const scheduleRowColumns = (a = 'w'): string => `
   ${msToText(a + '.updated_at')} AS updated_at,
   ${STATE_TO_STATUS_SQL(a + '.state')} AS status
 `;
+
+/** One task read through the schedule projection above; undefined when no row carries the id. */
+export const scheduleRow = (taskId: string): Record<string, unknown> | undefined =>
+  getDb().prepare(`SELECT ${scheduleRowColumns('w')} FROM work w WHERE w.id = ?`).get(taskId) as Record<string, unknown> | undefined;
 
 /** The `ProjectRow` projection; an open project reads `active`. */
 export const projectRowColumns = (): string => `SELECT
