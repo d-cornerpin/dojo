@@ -15,6 +15,7 @@ import { LIVE_ENGINE_EVENT_WHERE } from '../../agent/v2/counterparty.js';
 import { sweepByRowid, insertEngineEventIfAbsent } from '../../memory/message-store.js';
 import { listActiveCallSessions } from '../../twilio/call-session.js';
 import { raisedLines, toldOnDashboard } from '../raise/raises.js';
+import { formatSourceNote } from '../../vault/entry-source.js';
 import { getLatestDreamReport, semanticSearch, sqlUtcStamp } from '../../vault/store.js';
 import { changesSince, type Change } from './changes.js';
 import { readLookState, saveLookState, type LookState } from './state.js';
@@ -22,14 +23,14 @@ import { readLookState, saveLookState, type LookState } from './state.js';
 const MAX_RELATED = 20;
 
 /** One of the older memories a look re-reads, kept with the date its line will show. */
-export interface Reread { id: string; type: string; content: string; createdAt: string }
+export interface Reread { id: string; type: string; content: string; createdAt: string; source: string }
 
 // The re-read picks ride the page's one search: the vault is searched once with what is going on now, and the
 // one read of the hits keeps a memory younger than a week out, and one re-read inside two weeks out as well.
 // Never re-read comes first, then whoever waited longest. A re-read is not a use, so nothing else is touched.
 async function rereadSlice(k: number, liveSeed: string): Promise<Reread[]> {
   if (liveSeed === '') return [];
-  let found: Array<{ id: string; type: string; content: string }> = [];
+  let found: Array<{ id: string; type: string; content: string; source: string }> = [];
   try {
     found = await semanticSearch(liveSeed, { agentId: getPrimaryAgentId(), personalOnly: true, limit: 30, minSimilarity: 0.45 });
   } catch {
@@ -47,7 +48,7 @@ async function rereadSlice(k: number, liveSeed: string): Promise<Reread[]> {
   const bodies = new Map(found.map((e) => [e.id, e] as const));
   return waited.flatMap((w) => {
     const e = bodies.get(w.id);
-    return e ? [{ id: w.id, type: e.type, content: e.content, createdAt: w.created_at }] : [];
+    return e ? [{ id: w.id, type: e.type, content: e.content, createdAt: w.created_at, source: e.source }] : [];
   });
 }
 
@@ -114,8 +115,8 @@ export async function relatedLines(primary: string, changes: Change[], picks: Re
       seen.add(`vault:${hit.id}`);
       n += 1;
       lines.push(hit.matter !== undefined
-        ? `[m${n}] (for ${forHead}) (same matter: ${hit.matter}) ${hit.content.slice(0, 200)}`
-        : `[m${n}] (for ${forHead}) memory [${hit.type}] of ${renderInstant(times.get(hit.id) ?? null)}: ${hit.content.slice(0, 300)}`);
+        ? `[m${n}] (for ${forHead}) (same matter: ${hit.matter}${formatSourceNote(hit.source ?? '')}) ${hit.content.slice(0, 200)}`
+        : `[m${n}] (for ${forHead}) memory [${hit.type}${formatSourceNote(hit.source ?? '')}] of ${renderInstant(times.get(hit.id) ?? null)}: ${hit.content.slice(0, 300)}`);
       labels[`m${n}`] = `vault:${hit.id}`;
     }
     for (const line of answer.bridgeLines) {
@@ -249,7 +250,7 @@ export async function writeLook(now: number): Promise<boolean> {
     'Older things these brought back:',
     ...section(related.lines),
     'Taking another look:',
-    ...section(picks.map((p, i) => `[r${i + 1}] memory [${p.type}] of ${renderInstant(p.createdAt)}: ${p.content.slice(0, 300)}`)),
+    ...section(picks.map((p, i) => `[r${i + 1}] memory [${p.type}${formatSourceNote(p.source)}] of ${renderInstant(p.createdAt)}: ${p.content.slice(0, 300)}`)),
   ].join('\n');
   // The page's own labels name each change and each line it brought back; the state's cursors stand where they were.
   const labels: Record<string, string> = { ...related.labels };
