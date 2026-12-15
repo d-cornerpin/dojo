@@ -21,6 +21,7 @@ export const PRIMARY_ONLY_TOOLS = new Set<string>([
   'open_settings', 'dashboard_navigate',
   'update_agent', 'get_agent_profile',
   'create_agent_group', 'update_group', 'assign_to_group', 'delete_group',
+  'raise',
 ]);
 
 /** The calls that change the Dojo itself: they run only for the owner's own words (the `owner_turn` gate). */

@@ -2818,6 +2818,25 @@ export const toolDefinitions: ToolDefinition[] = [
     concurrency: 'serial',
     maxResultTokens: 12000,
   },
+  {
+    name: 'raise',
+    description: 'Record that you are bringing the owner something they did not ask for, before you tell them. decision "tell": you are about to tell them now on channel; say in why what made this channel and this moment right; the result says exactly how to reach them. For channel "dashboard" when your reply goes to someone else, put the words for the owner in message and they are posted on the owner\'s dashboard. decision "never": the owner asked you not to raise this kind of thing again; put a whole sentence of theirs in why. about: message ids, memory ids, or the labels a look gave ([c1], [m1]). One call per topic. To come back to something later, record a commitment with a time instead.',
+    effects: [],
+    input_schema: {
+      type: 'object',
+      properties: {
+        about: { type: 'array', items: { type: 'string' }, description: 'What this is about: message ids, memory ids, or the labels a look gave.' },
+        topic: { type: 'string', description: 'One line saying what you are bringing the owner.' },
+        decision: { type: 'string', enum: ['tell', 'never'] },
+        channel: { type: 'string', enum: ['dashboard', 'imessage', 'sms', 'call', 'email', 'teams'], description: 'The door you will use (decision "tell").' },
+        why: { type: 'string', description: 'tell: why this door and this moment. never: a whole sentence the owner wrote.' },
+        message: { type: 'string', description: 'The words for the owner, when channel is "dashboard" and your reply goes to someone else.' },
+      },
+      required: ['topic', 'decision', 'why'],
+    },
+    concurrency: 'serial',
+    maxResultTokens: 1000,
+  },
 ];
 
 // Module-load registration of per-tool concurrency and maxResultTokens for the concurrency classifier;

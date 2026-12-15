@@ -94,7 +94,7 @@ export const TOOL_CATEGORIES: Array<{ label: string; tools: string[] }> = [
   },
   {
     label: 'Communication',
-    tools: ['show_to_user', 'imessage_send', 'imessage_list_contacts', 'share_publicly', 'share_file', 'add_safe_sender'],
+    tools: ['show_to_user', 'imessage_send', 'imessage_list_contacts', 'share_publicly', 'share_file', 'add_safe_sender', 'raise'],
   },
   {
     // Tools the owner-facing primary uses to run the Dojo on the owner's behalf (see agent-controls.ts).

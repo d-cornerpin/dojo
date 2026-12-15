@@ -1,6 +1,7 @@
 // A tell records on a door the box has and on no other: an unlisted channel answers with the doors that do
 // exist, and a recorded tell says plainly that nothing has been sent yet and names the way to send it.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { fenceExternal } from '@dojo/shared';
 
 const frames = vi.hoisted(() => ({ list: [] as Array<{ type?: string }>, onFrame: null as null | ((f: { type?: string }) => void) }));
 vi.mock('../../gateway/ws.js', () => ({ broadcast: (f: { type?: string }) => { frames.list.push(f); frames.onFrame?.(f); }, stampPersistedRow: (e: unknown) => e }));
@@ -12,11 +13,18 @@ vi.mock('../imessage-health.js', async (orig) => ({ ...(await orig<Record<string
 await import('../capability-registry.js');
 const { scratchDojo, MAIN, HELPER } = await import('../../agent/tools/__tests__/scratch-dojo.js');
 const { text, run, blocked } = await scratchDojo('raise');
+const { toolResultOf } = await import('../../agent/tool-outcome.js');
 const { getDb } = await import('../../db/connection.js');
 const { checkRaise } = await import('../raise/raises.js');
-const { openTurnContext, endTurnContext } = await import('../../agent/turn-context.js');
+const { openTurnContext, endTurnContext, turnContext } = await import('../../agent/turn-context.js');
 const { createEntry } = await import('../../vault/store.js');
 const { getOwnerName } = await import('../../config/platform.js');
+const { insertMessage } = await import('../../memory/message-store.js');
+const { resolveOrCreateConversation } = await import('../../memory/conversations.js');
+const { conversationFor } = await import('../../agent/v2/deliveries.js');
+const { recordDashboardDelivery } = await import('../../agent/v2/outbound.js');
+const { substantiveReplySince } = await import('../../agent/v2/answered-edge.js');
+const { reclassifyTurnDrafts } = await import('../../agent/v2/steps/teardown/draft-reclassify.js');
 
 /** The word stub: one number per word, 1 when the embedded text holds the word, else 0. */
 const WORDS = ['shoot', 'moved', 'march', 'dentist', 'cleaning'];
@@ -45,8 +53,58 @@ const openTurn = (turnNumber: number): void => {
 const raiseRows = (): Array<Record<string, unknown>> => getDb().prepare('SELECT * FROM raises').all() as Array<Record<string, unknown>>;
 const looks = (id: string): number => (getDb().prepare('SELECT retrieval_count FROM vault_entries WHERE id = ?').get(id) as { retrieval_count: number }).retrieval_count;
 
+/** The owner is Out: not looking at the dashboard. */
+const out = (): void => setConfig('user_presence', 'away');
+/** Whose turn this is: the bag carries the address the reply of this turn goes back to. */
+const addressTurn = (address: NonNullable<NonNullable<ReturnType<typeof turnContext>>['address']>): void => {
+  const bag = turnContext(MAIN);
+  if (bag) bag.address = address;
+};
+const OWNER_ADDRESS = { kind: 'person', isOwner: true, senderId: '+15550009999', inboundChannel: 'imessage', name: 'Owner' };
+const CONTACT = '+15550001111';
+const CONTACT_ADDRESS = { kind: 'person', isOwner: false, senderId: CONTACT, inboundChannel: 'imessage', name: 'Coordinator' };
+/** The contact's turn: her message opens her request, and this turn answers it, so the reply goes back to her. */
+const contactTurn = (turnNumber: number): { askId: string; conversationId: string } => {
+  openTurn(turnNumber);
+  const conversationId = resolveOrCreateConversation(MAIN, {
+    channel: 'imessage', provider: 'imessage', counterpartyId: CONTACT, counterpartyName: 'Coordinator', threadRoot: null,
+  }) as string;
+  const askId = insertMessage({
+    agentId: MAIN, role: 'user', conversationId, turnNumber,
+    content: fenceExternal('text message', 'a contact', 'Can you tell the owner the firm wants the shoot moved up?', { addressedToAgent: true }),
+    lane: 'owner', channel: 'imessage', senderId: CONTACT, authorized: true,
+    inboundMeta: JSON.stringify({ channel: 'imessage', relation: 'known_contact', sender: CONTACT, authorized: true }),
+  } as never).id;
+  const bag = turnContext(MAIN);
+  if (bag) {
+    bag.address = CONTACT_ADDRESS as never;
+    bag.root = { kind: 'ask', id: askId, sourceMessageId: askId, conversationId };
+  }
+  return { askId, conversationId };
+};
+/** The turn took her request: that is what a delivery in her conversation could close. */
+const claimAsk = (askId: string, turnNumber: number): void => {
+  getDb().prepare(`UPDATE work SET state = 'claimed', claimed_by_turn = ? WHERE kind = 'ask' AND root_id = ?`).run(turnNumber, askId);
+};
+const askState = (askId: string): string | undefined =>
+  (getDb().prepare(`SELECT state FROM work WHERE kind = 'ask' AND root_id = ?`).get(askId) as { state: string } | undefined)?.state;
+const deliveryRows = (): Array<Record<string, unknown>> => getDb().prepare('SELECT * FROM deliveries').all() as Array<Record<string, unknown>>;
+
+/** The words for the owner, and the sentences a dashboard tell answers with. */
+const FOR_OWNER = 'Firm wants the shoot moved up to 12 March.';
+const asReply = (): string => `Recorded. Write it to ${getOwnerName()} as your reply on this turn.`;
+const posted = (): string => `Posted on ${getOwnerName()}'s dashboard.`;
+const nothingElse = (): string => `Nothing else reaches ${getOwnerName()} on this box.`;
+const SAY_SO = 'If this could not wait, say so once in your message and name the channel that would have reached them'
+  + ' (iMessage, texts or calls through the phone service, mail, or Teams, in Settings > Channels).';
+
 beforeEach(() => {
   const db = getDb();
+  // A closed ask names the delivery that closed it, so the two clear together in one deferred-keys unit.
+  db.transaction(() => {
+    db.pragma('defer_foreign_keys = ON');
+    for (const table of ['work', 'work_events']) db.prepare(`DELETE FROM ${table}`).run();
+  })();
   for (const table of ['raises', 'deliveries', 'messages', 'turns']) db.prepare(`DELETE FROM ${table}`).run();
   for (const key of ['initiative', 'user_presence', 'no_door_said', 'imessage_approved_senders']) {
     db.prepare('DELETE FROM config WHERE key = ?').run(key);
@@ -107,6 +165,32 @@ describe('a tell names only doors that exist', () => {
     expect(raiseRows()).toEqual([]);
   });
 
+  it('the tool door records a tell and says nothing has been sent yet', async () => {
+    switchOn();
+    iMessageBox();
+    openTurn(6);
+    expect(await text(MAIN, 'raise', { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'imessage', why: 'costly' }))
+      .toBe('Recorded; nothing has been sent yet. Send it now with imessage_send to +15550009999.');
+  });
+
+  it('with the owner switch off the door tells on the dashboard and leaves the send alone', async () => {
+    iMessageBox();
+    openTurn(7);
+    expect(await text(MAIN, 'raise', { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'imessage', why: 'costly' })).toBe(
+      `Recorded nothing: the owner's switch for acting on your own is off, so tell ${getOwnerName()} on the dashboard: raise with channel dashboard and your words in message.`,
+    );
+    const sent = await text(MAIN, 'imessage_send', { recipient: '+15550009999', message: 'hello' });
+    expect(sent).not.toContain('raise');
+    expect(sent).not.toContain('switch');
+  });
+
+  it('a helper cannot raise', async () => {
+    // Row 9 (the primary-only gate) refuses with no error code, so the proof is its own sentence.
+    const refused = toolResultOf(await run(HELPER, 'raise', { topic: 'x', decision: 'tell', channel: 'dashboard', why: 'y' }));
+    expect(refused.isError).toBe(true);
+    expect(refused.content).toContain('raise is an owner-facing control reserved for the primary agent');
+  });
+
   it('a tell about a stored memory counts as one look at it', async () => {
     switchOn();
     openTurn(5);
@@ -114,5 +198,152 @@ describe('a tell names only doors that exist', () => {
     const before = looks(memory.id);
     await checkRaise(MAIN, { topic: 'Dentist cleaning moved to 9', decision: 'tell', channel: 'dashboard', why: 'he asked', about: [`vault:${memory.id}`] });
     expect(looks(memory.id)).toBe(before + 1);
+  });
+});
+
+describe('a dashboard tell when the owner is Out', () => {
+  it('the dashboard is questioned once while another door reaches the owner', async () => {
+    switchOn();
+    iMessageBox();
+    out();
+    openTurn(10);
+    const first = await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'dashboard', why: 'costly' });
+    expect(first.isError).toBe(false);
+    expect(first.content.startsWith(`${getOwnerName()} is Out: not looking at the dashboard.`)).toBe(true);
+    expect(first.content).toContain('imessage');
+    expect(first.content).toContain('Repeat the same call to post it on the dashboard anyway.');
+    expect(raiseRows()).toEqual([]);
+    expect(frames.list).toEqual([]);
+    const second = await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'dashboard', why: 'costly' });
+    expect(second).toEqual({ content: asReply(), isError: false });
+    expect(raiseRows()).toMatchObject([{ state: 'told', channel: 'dashboard' }]);
+  });
+
+  it('the second call of the same kind is not questioned again in words of its own', async () => {
+    switchOn();
+    iMessageBox();
+    out();
+    openTurn(11);
+    const first = await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'dashboard', why: 'costly' });
+    expect(first.content.startsWith(`${getOwnerName()} is Out:`)).toBe(true);
+    const again = await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'dashboard', why: 'it costs money' });
+    expect(again).toEqual({ content: asReply(), isError: false });
+    expect(raiseRows()).toHaveLength(1);
+  });
+
+  it("the owner's own turn is never asked whether they are Out", async () => {
+    switchOn();
+    iMessageBox();
+    out();
+    openTurn(12);
+    addressTurn(OWNER_ADDRESS as never);
+    const answer = await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'dashboard', why: 'costly' });
+    expect(answer).toEqual({ content: asReply(), isError: false });
+    expect(raiseRows()).toHaveLength(1);
+  });
+
+  it('when the dashboard is the only door the tell is recorded at once and says so', async () => {
+    switchOn();
+    out();
+    openTurn(13);
+    const first = await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'dashboard', why: 'costly' });
+    expect(first).toEqual({ content: `${asReply()} ${nothingElse()} ${SAY_SO}`, isError: false });
+    const second = await checkRaise(MAIN, { topic: 'Dentist cleaning moved to 9', decision: 'tell', channel: 'dashboard', why: 'he asked' });
+    expect(second).toEqual({ content: `${asReply()} ${nothingElse()}`, isError: false });
+    // The iMessage door goes up: the door list changed, and the dashboard is a choice again.
+    iMessageBox();
+    const third = await checkRaise(MAIN, { topic: 'Coordinator called twice', decision: 'tell', channel: 'dashboard', why: 'she asked' });
+    expect(third.content.startsWith(`${getOwnerName()} is Out:`)).toBe(true);
+    expect(third.content).toContain('imessage');
+    live.bridge = false;
+    const fourth = await checkRaise(MAIN, { topic: 'The invoice is due Friday', decision: 'tell', channel: 'dashboard', why: 'costly' });
+    expect(fourth.content).toContain(`${nothingElse()} ${SAY_SO}`);
+    expect(raiseRows()).toHaveLength(3);
+  });
+
+  it('words for the owner are posted on the dashboard without closing her request', async () => {
+    switchOn();
+    iMessageBox();
+    const { askId, conversationId } = contactTurn(14);
+    claimAsk(askId, 14);
+    const answer = await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'dashboard', why: 'the firm asked', message: FOR_OWNER });
+    expect(answer).toEqual({ content: posted(), isError: false });
+    const dashboardConversation = conversationFor({ agentId: MAIN, tool: 'raise', channel: 'dashboard', outcome: 'delivered' }) as string;
+    expect(dashboardConversation).not.toBe(conversationId);
+    const post = getDb().prepare(`SELECT id, conversation_id FROM messages WHERE content = ? AND role = 'assistant'`)
+      .get(FOR_OWNER) as { id: string; conversation_id: string } | undefined;
+    expect(post).toMatchObject({ conversation_id: dashboardConversation });
+    expect(deliveryRows()).toMatchObject([{ agent_id: MAIN, tool: 'raise', channel: 'dashboard', outcome: 'delivered', message_id: post?.id, conversation_id: dashboardConversation }]);
+    expect(frames.list.map((f) => f.type)).toContain('chat:message');
+    expect(getDb().prepare('SELECT COUNT(*) AS n FROM deliveries WHERE recipient_id = ?').get(CONTACT) as { n: number }).toEqual({ n: 0 });
+    expect(askState(askId)).toBeDefined();
+    expect(askState(askId)).not.toBe('done');
+  });
+
+  it('the post is recorded before its broadcast, so the dashboard seam adds nothing', async () => {
+    switchOn();
+    iMessageBox();
+    frames.onFrame = (frame) => { recordDashboardDelivery({ ...frame, row: { lane: 'owner' } } as never); };
+    const { askId } = contactTurn(15);
+    claimAsk(askId, 15);
+    const answer = await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'dashboard', why: 'the firm asked', message: FOR_OWNER });
+    expect(answer).toEqual({ content: posted(), isError: false });
+    const rows = getDb().prepare(
+      `SELECT tool FROM deliveries WHERE message_id = (SELECT id FROM messages WHERE content = ? AND role = 'assistant')`,
+    ).all(FOR_OWNER) as Array<{ tool: string }>;
+    expect(rows).toEqual([{ tool: 'raise' }]);
+    expect(askState(askId)).not.toBe('done');
+  });
+
+  it('the note for the owner is not her reply, and stays on his dashboard when her turn ends', async () => {
+    switchOn();
+    iMessageBox();
+    const { askId, conversationId } = contactTurn(16);
+    claimAsk(askId, 16);
+    const since = Date.now() - 1000;
+    const answer = await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'dashboard', why: 'the firm asked', message: FOR_OWNER });
+    expect(answer).toEqual({ content: posted(), isError: false });
+    expect(substantiveReplySince(MAIN, since)).toBe(false);
+    const replyId = insertMessage({ agentId: MAIN, role: 'assistant', content: 'I have passed it on to the owner.', turnNumber: 16, conversationId }).id;
+    getDb().prepare('UPDATE turns SET answer_message_id = ? WHERE agent_id = ? AND turn_number = ?').run(replyId, MAIN, 16);
+    const { reclassified } = reclassifyTurnDrafts({ agentId: MAIN, turnNumber: 16 });
+    expect(reclassified.map((r) => r.content)).not.toContain(FOR_OWNER);
+    const note = getDb().prepare('SELECT display_kind FROM messages WHERE content = ?').get(FOR_OWNER) as { display_kind: string };
+    expect(note.display_kind).not.toBe('working-note');
+  });
+
+  it('the words are posted even when nothing else reaches the owner on this box', async () => {
+    switchOn();
+    out();
+    const { askId } = contactTurn(16);
+    const answer = await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'dashboard', why: 'the firm asked', message: FOR_OWNER });
+    expect(answer).toEqual({ content: `${posted()} ${nothingElse()} ${SAY_SO}`, isError: false });
+    expect(getDb().prepare(`SELECT COUNT(*) AS n FROM messages WHERE content = ? AND role = 'assistant'`).get(FOR_OWNER) as { n: number }).toEqual({ n: 1 });
+    expect(deliveryRows()).toMatchObject([{ tool: 'raise', channel: 'dashboard' }]);
+    expect(askState(askId)).not.toBe('done');
+  });
+
+  it('words that were not written are asked for, and nothing is recorded', async () => {
+    switchOn();
+    out();
+    iMessageBox();
+    openTurn(17);
+    addressTurn(CONTACT_ADDRESS as never);
+    const answer = await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'dashboard', why: 'the firm asked' });
+    expect(answer).toEqual({
+      content: `Error: your reply on this turn goes to Coordinator, not to the dashboard. Put the words for ${getOwnerName()} in message.`,
+      isError: true,
+    });
+    expect(raiseRows()).toEqual([]);
+    expect(frames.list).toEqual([]);
+  });
+
+  it("with the owner's switch off the words are posted at once and nothing is asked", async () => {
+    out();
+    iMessageBox();
+    const { askId } = contactTurn(18);
+    const answer = await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'dashboard', why: 'the firm asked', message: FOR_OWNER });
+    expect(answer).toEqual({ content: posted(), isError: false });
+    expect(askState(askId)).not.toBe('done');
   });
 });

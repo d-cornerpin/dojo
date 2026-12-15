@@ -34,7 +34,7 @@ import {
 const logger = createLogger('ask-settlement');
 
 /** Tools whose delivery is not an answer. */
-export const NON_ANSWERING_DELIVERY_TOOLS = new Set(['engine-ack', 'cannot-run', 'download-links']);
+export const NON_ANSWERING_DELIVERY_TOOLS = new Set(['engine-ack', 'cannot-run', 'download-links', 'raise']);
 
 /** `display_kind`s whose delivery is not a reply: a tool-call chip (`tool-turn`) and a `working-note`.
  *  Keyed on the delivery's own message row, so a send with no message id is untouched. */

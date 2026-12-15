@@ -33,6 +33,7 @@ describe('classifyTool — tool display class', () => {
     // effectful actions (badge in regular)
     expect(classifyTool('image_create')).toBe('effectful-action');
     expect(classifyTool('imessage_send')).toBe('effectful-action');
+    expect(classifyTool('raise')).toBe('effectful-action');
     expect(classifyTool('file_write')).toBe('effectful-action');
     expect(classifyTool('calendar_create')).toBe('effectful-action');
     // retrieval (subtle badge; data stays wordy)

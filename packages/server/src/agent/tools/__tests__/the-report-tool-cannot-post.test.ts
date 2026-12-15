@@ -11,10 +11,10 @@ import { MOST_RESTRICTIVE_GRANTS } from '@dojo/shared';
 const DEF = toolDefinitions.find(d => d.name === 'dojo_report');
 
 describe('the tool exists, is default-granted, and rides load_tool_docs', () => {
-  it('is declared, has a handler, and is last in the array (append-only)', () => {
+  it('is declared, has a handler, and only raise, the last tool, comes after it (append-only)', () => {
     expect(DEF).toBeDefined();
     expect(handlerFor('dojo_report')).toBeTypeOf('function');
-    expect(toolDefinitions[toolDefinitions.length - 1].name).toBe('dojo_report');
+    expect(toolDefinitions.slice(-2).map(d => d.name)).toEqual(['dojo_report', 'raise']);
   });
 
   it('sits in a category every agent already holds, so it needs no new grant', () => {

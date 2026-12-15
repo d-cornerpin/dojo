@@ -61,6 +61,7 @@ export const SEND_TO_PEOPLE_NA: Readonly<Record<string, string>> = {
   'delete_technique': 'technique authoring',
   'list_techniques': 'technique listing',
   'show_to_user': 'in-dashboard reply to the owner (explicitly kept)',
+  'raise': 'records what the agent brings the owner, sends nothing on a channel (the send is its own send tool)',
   'share_publicly': 'creates a public share link, sends no message on a channel',
   'share_file': 'creates a file share, sends no message on a channel',
   'add_safe_sender': 'safe-sender admin',

@@ -1,6 +1,6 @@
 // ════════════════════════════════════════════════════════════════════════════
 // COMMUNICATION verbs: chat attachments (show_to_user), publishing (share_file,
-// share_publicly), iMessage, SMS, and voice calls. Bodies relocated from the
+// share_publicly), iMessage, SMS, voice calls, and raise. Bodies relocated from the
 // executor switch unchanged; share_*'s sharePathGuard moved with its body, not re-declared.
 // The three dynamic `await import('.../twilio/voice-outbound.js')` calls MUST stay
 // dynamic: that module's top level reads config/platform.js, which lands in the toolbox
@@ -33,6 +33,7 @@ import { parseSafeSenders, reloadApprovedSenders, getSafeSenders, getIMBridgeSta
 import { iMessageListHasHumanOwner } from '../../../services/imessage-owner-gate.js';
 import { sanitizeForIMessage } from '../../../services/imessage-sanitize.js';
 import { getSmsReachability, describeSmsRecipients } from '../../../services/capability-registry.js';
+import { checkRaise } from '../../../services/raise/raises.js';
 import { queuePendingAttachments, queueLinkArtifact, type PendingAttachment } from '../../pending-attachments.js';
 import { syncSafeSenderToContacts } from '../../../contacts/from-safe-senders.js';
 import type { ToolHandlerMap } from '../handler.js';
@@ -732,6 +733,10 @@ export const commsHandlers: ToolHandlerMap = {
     content = r.message;
     isError = false;
     return { content, isError };
+  },
+
+  async "raise"({ agentId, args }) {
+    return checkRaise(agentId, args);
   },
 
 };

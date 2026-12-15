@@ -443,8 +443,9 @@ const TOOL_OVERRIDES: Readonly<Record<string, ToolDisplayClass>> = {
   spawn_agent: 'bookkeeping',
   kill_agent: 'bookkeeping',
   transcribe_audio: 'bookkeeping',
-  // effectful but the verb token is not in the list (exec, and the two that type and click on the screen).
+  // effectful but the verb token is not in the list (exec, raise, and the two that type and click on the screen).
   exec: 'effectful-action',
+  raise: 'effectful-action',
   keyboard_type: 'effectful-action', mouse_click: 'effectful-action',
   // `shell` is `exec`'s other half; engine sites read this class, so it counts as real work like exec.
   shell: 'effectful-action',
