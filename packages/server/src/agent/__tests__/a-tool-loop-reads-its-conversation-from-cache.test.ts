@@ -28,9 +28,9 @@ const callOpenAIForm = async (stableUntil?: number): Promise<void> => {
   });
 };
 
-const callOpenRouter = async (): Promise<void> => {
+const callOpenRouter = async (stableUntil?: number): Promise<void> => {
   await (await import('../model.js')).callModel({
-    agentId: 'a-openrouter', modelId: 'm-openrouter', messages: structuredClone(HISTORY), systemPrompt: 'You are a helpful agent.',
+    agentId: 'a-openrouter', modelId: 'm-openrouter', messages: structuredClone(HISTORY), systemPrompt: 'You are a helpful agent.', stableUntil,
   });
 };
 
@@ -136,6 +136,15 @@ describe('a tool loop reads its conversation from cache', () => {
     expect(row.input_tokens).toBe(800);
     expect(row.cache_read_tokens).toBe(200);
     expect(row.cache_creation_tokens).toBeNull();
+  });
+
+  it('a tool-call turn with no text passes its mark to the message before it', async () => {
+    await callOpenRouter(2);
+    const body = JSON.parse(wire.http[0].body) as Request;
+    const before = body.messages[1].content as unknown[];
+    expect(before[before.length - 1]).toMatchObject({ type: 'text', cache_control: { type: 'ephemeral' } });
+    expect(marksIn(JSON.stringify(body.messages[2]))).toBe(0);
+    expect(marksIn(wire.http[0].body)).toBe(3);
   });
 
   it('the main agent keeps its stable marks for an hour and the last block for five minutes', async () => {
