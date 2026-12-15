@@ -17,6 +17,7 @@ import { vectorSearch } from '../../memory/vector-search.js';
 import { renderInstant } from '../../memory/message-stamp.js';
 import { ROW_COLS, normalizeQuote, ownerSaidSince, ownerWroteAfter, ownerWords } from '../../tracker/owner-words.js';
 import { recordVaultUse } from '../../vault/store.js';
+import { readLookState } from '../look/state.js';
 import { getPresence } from '../presence.js';
 import { initiativeOn, LEDGER_CHANNEL, ownerDoors, replyGoesElsewhere, unpromptedSendsToOwner, type Door } from '../owner-now.js';
 import { sharingFor } from '../channel-safe-senders.js';
@@ -27,6 +28,19 @@ function refOf(word: string): string {
   if (/^(msg|vault|work|cal):/.test(word)) return word;
   const db = getDb(), has = (table: string) => db.prepare(`SELECT 1 FROM ${table} WHERE id = ?`).get(word);
   return has('messages') ? `msg:${word}` : has('vault_entries') ? `vault:${word}` : has('work') ? `work:${word}` : word;
+}
+
+/** An `about` entry naming a label of the look's page (a `c`, `m` or `r` with digits, bracketed or not) gives the ref saved
+ *  for it, on a look turn only: the row that started the live turn must be a look event, so a label carried into a later
+ *  turn stays as written rather than reading a newer page's saves. */
+function refResolver(agentId: string, about: string[]): (word: string) => string {
+  const label = /^\[?([cmr]\d+)\]?$/;
+  if (!about.some((w) => label.test(w))) return refOf;
+  const trigger = turnContext(agentId)?.triggerMessageId;
+  const row = trigger ? getDb().prepare(`SELECT origin_intent AS i FROM messages WHERE id = ?`).get(trigger) as { i: string | null } | undefined : undefined;
+  if (row?.i !== 'look') return refOf;
+  const labels = readLookState().inFlight?.labels ?? {};
+  return (word) => { const m = label.exec(word); return m ? labels[m[1]] ?? word : refOf(word); };
 }
 
 /** True the first time one kind of question comes up in a turn and false after it, so the next call of that kind
@@ -126,7 +140,8 @@ export async function checkRaise(agentId: string, args: Record<string, unknown>)
     { name: 'why', value: args.why, type: 'string' },
   ]);
   if (bad) return { content: bad, isError: true };
-  const refs = (Array.isArray(args.about) ? args.about : []).filter((a): a is string => typeof a === 'string').slice(0, 20).map(refOf);
+  const about = (Array.isArray(args.about) ? args.about : []).filter((a): a is string => typeof a === 'string').slice(0, 20);
+  const refs = about.map(refResolver(agentId, about));
 
   // The owner's own words are the only key that takes a kind of thing off the table, and a never sends nothing, so it
   // needs no channel and no door. His sentence has to postdate the last time this same thing was told, if it ever was.

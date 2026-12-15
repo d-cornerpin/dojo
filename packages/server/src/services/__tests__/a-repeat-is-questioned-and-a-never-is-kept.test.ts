@@ -4,6 +4,8 @@
 // A never stands on one thing only, a whole sentence the owner wrote; it covers a later message by that message's
 // sender, or by a topic that reads alike, and by nothing the owner himself or an approved person sent.
 // A tell the never covers is refused and records nothing, and only a whole sentence he wrote after it lifts it.
+// On a look turn an `about` entry naming one of the page's labels records the ref saved for it; anywhere else a
+// label stays as written.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { fenceExternal } from '@dojo/shared';
 
@@ -19,9 +21,10 @@ const { scratchDojo, MAIN } = await import('../../agent/tools/__tests__/scratch-
 const { text } = await scratchDojo('raise');
 const { getDb } = await import('../../db/connection.js');
 const { openTurnContext, endTurnContext } = await import('../../agent/turn-context.js');
-const { insertMessage } = await import('../../memory/message-store.js');
+const { insertMessage, insertEngineEventIfAbsent } = await import('../../memory/message-store.js');
 const { clearPlatformConfigCache } = await import('../../config/platform.js');
 const { renderInstant } = await import('../../memory/message-stamp.js');
+const { saveLookState } = await import('../look/state.js');
 const { neverCovering } = await import('../raise/raises.js');
 
 /** The word stub: one number per word, 1 when the embedded text holds the word, else 0. */
@@ -113,7 +116,7 @@ const coordinatorRow = (words: string): string => insertMessage({
 beforeEach(() => {
   const db = getDb();
   for (const table of ['raises', 'deliveries', 'messages', 'turns']) db.prepare(`DELETE FROM ${table}`).run();
-  for (const key of ['initiative', 'user_presence', 'no_door_said', 'imessage_approved_senders']) {
+  for (const key of ['initiative', 'user_presence', 'no_door_said', 'imessage_approved_senders', 'look_state']) {
     db.prepare('DELETE FROM config WHERE key = ?').run(key);
   }
   // The owner's name, so the question's sentence is the one this file reads.
@@ -355,5 +358,50 @@ describe('a tell under a never', () => {
     const sent = await text(MAIN, 'imessage_send', { recipient: '+15550009999', message: 'the deals shop has promotions again' });
     expect(sent).not.toContain('said not to raise this');
     expect(sent).not.toContain('quote that whole sentence');
+  });
+});
+
+describe('a look label in about', () => {
+  /** The row that started a look turn: an engine event whose intent is look. */
+  const lookPage = (): string => insertEngineEventIfAbsent({
+    agentId: MAIN, content: '[SOURCE: LOOK] x', originIntent: 'look', work: null,
+  })!.id;
+  /** A look still in flight, whose page saved these labels. */
+  const pageSaved = (labels: Record<string, string>): void => saveLookState({
+    armed: true,
+    cursors: { msgSeq: 7, vaultAt: '2026-12-10 12:00:00', vaultId: 'v7' },
+    lastLookAt: 0,
+    inFlight: {
+      cursors: { msgSeq: 7, vaultAt: '2026-12-10 12:00:00', vaultId: 'v7' },
+      labels,
+    },
+  });
+  const refsOfLast = (): string[] => JSON.parse(
+    (getDb().prepare('SELECT refs FROM raises ORDER BY rowid DESC LIMIT 1').get() as { refs: string | null }).refs ?? '[]',
+  );
+
+  it('on a look turn the label records the ref saved for it', async () => {
+    switchOn(); iMessageBox();
+    const stored = refRow();
+    pageSaved({ c1: `msg:${stored}` });
+    openTurnContext(MAIN).triggerMessageId = lookPage();
+    expect(await tell({ topic: PERMIT, why: 'the page showed it', about: ['[c1]'] })).toBe(RECORDED);
+    expect(refsOfLast()).toEqual([`msg:${stored}`]);
+  });
+
+  it('a label the page never saved stays as written', async () => {
+    switchOn(); iMessageBox();
+    pageSaved({ c1: `msg:${refRow()}` });
+    openTurnContext(MAIN).triggerMessageId = lookPage();
+    expect(await tell({ topic: DENTIST, why: 'the office called', about: ['[c9]'] })).toBe(RECORDED);
+    expect(refsOfLast()).toEqual(['[c9]']);
+  });
+
+  it('outside a look turn a label stays as written', async () => {
+    switchOn(); iMessageBox();
+    pageSaved({ c1: `msg:${refRow()}` });
+    openTurnContext(MAIN).triggerMessageId = ownerWrite('hello there, a normal message');
+    expect(await tell({ topic: PERMIT, why: 'the clerk asked', about: ['[c1]'] })).toBe(RECORDED);
+    expect(refsOfLast()).toEqual(['[c1]']);
   });
 });
