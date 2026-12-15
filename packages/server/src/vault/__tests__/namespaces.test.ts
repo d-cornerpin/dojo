@@ -25,19 +25,8 @@ vi.mock('../../db/connection.js', () => ({
   getDbPath: () => ':memory:',
 }));
 
-// Embeddings would otherwise hit the real model API. Vary per call so the
-// semantic-dedup short-circuit doesn't collapse every test insert into one
-// row (cosine similarity of identical vectors = 1.0).
-let embeddingCallCount = 0;
-vi.mock('../../memory/embeddings.js', () => ({
-  generateEmbedding: vi.fn(async () => {
-    embeddingCallCount++;
-    const v = new Float32Array(8);
-    for (let i = 0; i < 8; i++) v[i] = Math.sin(embeddingCallCount * (i + 1));
-    return v;
-  }),
-  queueEmbedding: vi.fn(),
-}));
+// Embeddings would otherwise hit the real model API; every call gets a new vector.
+vi.mock('../../memory/embeddings.js', async () => (await import('../../work/done/__tests__/helpers/done-db.js')).distinctEmbeddingsMock());
 
 // Avoid the real semantic-dup short-circuit so each insert lands as a new row.
 vi.mock('../store.js', async () => {
