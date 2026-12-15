@@ -104,6 +104,8 @@ export interface AssemblyContext {
   deliveriesLane?: string | null;
   /** Rendered recall lane, appended by the loop past `volatileFrom`; retrieved per ask, so volatile. */
   recallLane?: string | null;
+  /** What the owner said about being told, found for this turn beside the recall search; [] when none or missed. */
+  ownerWishes?: string[];
   /** Work-board, scratchpad and events lanes, appended past `volatileFrom` at 1810 to 1840. */
   attemptLedgerLane?: string | null;
   activeTasksLane?: string | null;
@@ -133,6 +135,7 @@ export const VOLATILE_TURN_FIELDS = [
   'techniqueWeakHint',
   'deliveriesLane',
   'recallLane',
+  'ownerWishes',
   'attemptLedgerLane',
   'activeTasksLane',
   'scratchpadLane',

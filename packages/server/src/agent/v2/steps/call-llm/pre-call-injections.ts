@@ -92,6 +92,8 @@ export async function injectAndRecord(
   mctx.eventsLane = ctx.eventsLane ?? null;
   injectRegistryMessage('msg.events', messages, mctx);
 
+  // What the owner said about being told rides the render context with the turn; nothing renders it yet.
+  mctx.ownerWishes = ctx.ownerWishes ?? [];
   // Routing and presence (reply destination, channels, counterparty): volatile, so past the cached prefix.
   injectRegistryMessage('msg.turn-context', messages, mctx);
 
