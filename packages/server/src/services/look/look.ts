@@ -13,6 +13,7 @@ import { initiativeOn, ownerNow, saidAboutBeingTold } from '../owner-now.js';
 import { nextOwed, armOwedClock } from '../../agent/v2/owed.js';
 import { LIVE_ENGINE_EVENT_WHERE } from '../../agent/v2/counterparty.js';
 import { sweepByRowid, insertEngineEventIfAbsent } from '../../memory/message-store.js';
+import { listActiveCallSessions } from '../../twilio/call-session.js';
 import { raisedLines, toldOnDashboard } from '../raise/raises.js';
 import { getLatestDreamReport, semanticSearch, sqlUtcStamp } from '../../vault/store.js';
 import { changesSince, type Change } from './changes.js';
@@ -185,6 +186,8 @@ export async function lookDue(now: number): Promise<boolean> {
     return false;
   }
   if ((getDb().prepare('SELECT status FROM agents WHERE id = ?').get(primary) as { status: string } | undefined)?.status !== 'idle') return false;
+  // A look waits while a call with the main agent is live, as a promise does: the next tick after the call ends decides again.
+  if (listActiveCallSessions().some((c) => c.agentId === primary)) return false;
   if (!owesNothing(now)) return false;
   if (getDb().prepare(`SELECT 1 FROM messages WHERE agent_id = ? AND origin_intent = 'look' AND ${LIVE_ENGINE_EVENT_WHERE} LIMIT 1`).get(primary)) return false;
   // An outside start: the morning-after look waits for neither the gap nor a change.
