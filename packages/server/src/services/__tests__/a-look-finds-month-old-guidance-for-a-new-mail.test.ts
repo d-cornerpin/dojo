@@ -34,7 +34,11 @@ import { insertMessage } from '../../memory/message-store.js';
 import { createEntry } from '../../vault/store.js';
 import { clearPlatformConfigCache } from '../../config/platform.js';
 import { changesSince } from '../look/changes.js';
-import { relatedLines } from '../look/look.js';
+import { readLookState } from '../look/state.js';
+import { kickLook, lookDue, relatedLines, settleLook, writeLook } from '../look/look.js';
+import { getPendingEngineEvent } from '../../agent/v2/counterparty.js';
+import { getRecentOutbound, renderRecentOutboundBlock } from '../../agent/v2/outbound-ledger.js';
+import { armOwedClock } from '../../agent/v2/owed.js';
 import { runBackfill } from '../../memory/backfill.js';
 import { vectorSearchMany } from '../../memory/vector-search.js';
 import { renderInstant } from '../../memory/message-stamp.js';
@@ -82,11 +86,31 @@ const WORDS = ['permit', 'shoot', 'campaign', 'march', 'booking', 'talent', 'den
   ...Array.from({ length: 21 }, (_, i) => `cap${String(i + 1).padStart(2, '0')}`)];
 /** When the owner's guidance was written: the bed dates it past the fake clock's own day. */
 const GUIDANCE_AT = Date.parse('2026-11-10T09:00:00.000Z');
+/** The owner's switch, written the way the dashboard writes it. */
+const setInitiative = (value: 'on' | 'off'): void => {
+  db().prepare(`INSERT OR REPLACE INTO config (key, value) VALUES ('initiative', ?)`).run(value);
+};
+/** The owner's dashboard row, dated at the fake clock's own T0. */
+const ownerAtT0 = (): void => {
+  const r = ownerRow();
+  db().prepare(`UPDATE messages SET created_at = ?, sent_at = ? WHERE id = ?`).run(live.at, live.at, r.id);
+};
+/** Every ask the bed opened is closed on a delivered answer of its own. An ask left open stands as the agent
+ *  owing that person forever, and a look waits until the agent owes nothing at all. */
+const nothingOwed = (): void => {
+  const asks = db().prepare(`SELECT id FROM work WHERE agent_id = ? AND state <> 'done'`).all(live.primary) as Array<{ id: string }>;
+  for (const a of asks) {
+    db().prepare(`INSERT INTO deliveries (id, agent_id, turn_number, tool, channel, outcome, created_at)
+        VALUES (?, ?, NULL, 'dashboard', 'dashboard', 'delivered', datetime('now'))`).run(`del:${a.id}`, live.primary);
+    db().prepare(`UPDATE work SET state = 'done', closed_at = datetime('now'), updated_at = datetime('now'),
+        result_delivery_id = ? WHERE id = ?`).run(`del:${a.id}`, a.id);
+  }
+};
 
 /** The bed the related-line cases share: the owner's guidance and five filler rows of her own, embedded by the
  *  backfill, then the two unapproved mails a look reads. The spy is cleared once the bed is seeded. */
 const seedGuidance = async () => {
-  ownerRow();   // the owner wrote at T0
+  ownerAtT0();   // the owner wrote at T0
   const guidance = insertMessage({
     agentId: live.primary, role: 'user', content: 'Our lawyer says for the HOA fence fine we should send a certified letter citing bylaws section 4.2.',
     channel: 'dashboard', senderId: 'owner', authorized: true,
@@ -126,6 +150,7 @@ beforeEach(() => {
   d.prepare(`INSERT OR REPLACE INTO config (key, value) VALUES ('embedding_config', ?)`)
     .run(JSON.stringify({ provider: 'ollama', model: 'old-embedder' }));
   clearPlatformConfigCache();
+  vi.mocked(armOwedClock).mockClear();
   vi.stubGlobal('fetch', async (_url: string, init: { body: string }) => {
     const text = String(JSON.parse(init.body).prompt).toLowerCase();
     const embedding = [...WORDS.map((w) => (text.includes(w) ? 1 : 0)), 0.01];
@@ -347,5 +372,224 @@ describe("what the new mails find of the owner's own guidance", () => {
     expect(joined).not.toContain('Got a $250 fine from the HOA about my fence.');
     expect(joined).not.toContain('Weekly news from the club.');
     expect(lines).toHaveLength(20);
+  });
+});
+
+describe('the page a look writes', () => {
+  /** The switch on and the state armed at T0, before a change exists: the first look never replays history. */
+  const armed = async (): Promise<void> => {
+    setInitiative('on');
+    expect(await lookDue(live.at), 'the arming call is never due').toBe(false);
+  };
+  const lookRows = (): Array<{ content: string }> =>
+    db().prepare(`SELECT content FROM messages WHERE agent_id = ? AND origin_intent = 'look'`).all(live.primary) as Array<{ content: string }>;
+
+  it('the page names whose look it is, what changed and what the changes brought back', async () => {
+    await armed();
+    await seedGuidance();
+    nothingOwed();
+    vi.setSystemTime(live.at + 50 * 60_000);
+    await kickLook();
+    const rows = lookRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].content.startsWith('[SOURCE: LOOK, your own look at what changed; not a message from')).toBe(true);
+    expect(rows[0].content).toContain('[c1]');
+    expect(rows[0].content).toContain('neighbour@example.com');
+    expect(rows[0].content).toContain('[m1] (for c1)');
+    expect(rows[0].content).toContain('certified letter');
+    expect(rows[0].content).toContain('Acting on your own: on.');
+  });
+
+  it('the state keeps its own cursors, carries the new ones in flight, and says when the look was', async () => {
+    await armed();
+    const before = readLookState();
+    const { guidance, neighbour, club } = await seedGuidance();
+    nothingOwed();
+    vi.setSystemTime(live.at + 50 * 60_000);
+    await kickLook();
+    const after = readLookState();
+    expect(after.inFlight?.labels.c1).toBe(`msg:${neighbour.id}`);
+    expect(after.inFlight?.labels.m1).toBe(`msg:${guidance.id}`);
+    expect(after.inFlight?.cursors.msgSeq).toBe(club.seq);
+    expect(after.cursors).toEqual(before.cursors);
+    expect(after.lastLookAt).toBe(live.at + 50 * 60_000);
+  });
+
+  it('one page wakes the agent once', async () => {
+    await armed();
+    await seedGuidance();
+    nothingOwed();
+    vi.setSystemTime(live.at + 50 * 60_000);
+    await kickLook();
+    expect(vi.mocked(armOwedClock)).toHaveBeenCalledTimes(1);
+  });
+
+  it('a second kick right after the first writes nothing', async () => {
+    await armed();
+    await seedGuidance();
+    nothingOwed();
+    vi.setSystemTime(live.at + 50 * 60_000);
+    await kickLook();
+    await kickLook();
+    expect(lookRows()).toHaveLength(1);
+  });
+
+  it('twenty-six mails bring a page of twenty-five changes', async () => {
+    await armed();
+    ownerAtT0();
+    for (let i = 0; i < 26; i += 1) mail(`Notice ${i}`, `Snippet ${i}`);
+    nothingOwed();
+    vi.setSystemTime(live.at + 50 * 60_000);
+    await kickLook();
+    const rows = lookRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].content).toContain('[c25]');
+    expect(rows[0].content).not.toContain('[c26]');
+  });
+
+  it('nothing changed since the arming: no page, no wake, no state moved', async () => {
+    await armed();
+    expect(await writeLook(live.at + 50 * 60_000)).toBe(false);
+    expect(lookRows()).toEqual([]);
+    expect(readLookState().inFlight).toBeNull();
+    expect(readLookState().lastLookAt).toBe(live.at);
+    expect(vi.mocked(armOwedClock)).not.toHaveBeenCalled();
+  });
+});
+
+describe('the settle of a look\'s turn', () => {
+  /** The bed for one settled look turn: the switch on and the state armed at T0, the caller's changes
+   *  seeded, one look written at T0 + 50 min, and the look's own turn recorded: its turns row and
+   *  the assistant row that answered it. */
+  const bed = async (exitReason: string, seed: () => Promise<void> | void): Promise<{ lookId: string; answerId: string; inFlightMsgSeq: number }> => {
+    setInitiative('on');
+    expect(await lookDue(live.at), 'the arming call is never due').toBe(false);
+    await seed();
+    nothingOwed();
+    vi.setSystemTime(live.at + 50 * 60_000);
+    await kickLook();
+    const lookId = (db().prepare(`SELECT id FROM messages WHERE agent_id = ? AND origin_intent = 'look'`).get(live.primary) as { id: string }).id;
+    db().prepare(`INSERT INTO turns (agent_id, turn_number, exit_reason, ended_at, answered) VALUES (?, 12, ?, datetime('now'), 0)`).run(live.primary, exitReason);
+    const answerId = insertMessage({ agentId: live.primary, role: 'assistant', content: 'All taken care of.', turnNumber: 12 }).id;
+    const inFlight = readLookState().inFlight;
+    expect(inFlight, 'the look is in flight').not.toBeNull();
+    return { lookId, answerId, inFlightMsgSeq: inFlight!.cursors.msgSeq };
+  };
+  /** The origin_intent of one message row: null when the row carries none. */
+  const intentOf = (id: string): string | null =>
+    (db().prepare(`SELECT origin_intent FROM messages WHERE id = ?`).get(id) as { origin_intent: string | null } | undefined)?.origin_intent ?? null;
+
+  for (const exitReason of ['no_reply_intended', 'park', 'handoff'] as const) {
+    it(`the ending '${exitReason}' promotes the cursors once and leaves the turn's rows out of the main view`, async () => {
+      let clubSeq = 0;
+      const { lookId, answerId, inFlightMsgSeq } = await bed(exitReason, async () => {
+        clubSeq = (await seedGuidance()).club.seq;
+      });
+      expect(inFlightMsgSeq, 'what was in flight is the second mail').toBe(clubSeq);
+      settleLook(live.primary, 12, lookId);
+      const after = readLookState();
+      expect(after.cursors.msgSeq).toBe(clubSeq);
+      expect(after.lastLookAt, 'the settle never touches the last look').toBe(live.at + 50 * 60_000);
+      expect(after.inFlight).toBeNull();
+      expect(intentOf(lookId)).toBe('look_work');
+      expect(intentOf(answerId)).toBe('look_work');
+      expect((await changesSince(after.cursors)).changes).toEqual([]);
+    });
+  }
+
+  it('a preempted look stands its cursors, marks the turn\'s rows and retires its event', async () => {
+    let clubSeq = 0;
+    const { lookId, answerId, inFlightMsgSeq } = await bed('preempt', async () => {
+      clubSeq = (await seedGuidance()).club.seq;
+    });
+    const before = readLookState();
+    settleLook(live.primary, 12, lookId);
+    const after = readLookState();
+    expect(after.cursors).toEqual(before.cursors);
+    expect(after.cursors.msgSeq, 'the standing cursors never moved').toBe(0);
+    expect(inFlightMsgSeq, 'what was in flight went un-promoted').toBe(clubSeq);
+    expect(after.inFlight).toBeNull();
+    expect(intentOf(lookId)).toBe('look_work');
+    expect(intentOf(answerId)).toBe('look_work');
+    expect((db().prepare(`SELECT swept_at FROM messages WHERE id = ?`).get(lookId) as { swept_at: number | null }).swept_at).not.toBeNull();
+  });
+
+  it('a look cut short is never retried as an ordinary engine event', async () => {
+    const { lookId } = await bed('provider_error', () => {
+      ownerAtT0();
+      mail('HOA fine', 'Got a $250 fine from the HOA about my fence.');
+    });
+    // The hand-back the teardown does: the event row is live again, unclaimed.
+    db().prepare(`UPDATE messages SET created_at = unixepoch('now') * 1000 WHERE id = ?`).run(lookId);
+    expect(getPendingEngineEvent(live.primary, { pure: true }), 'the cut-short look is deliverable before the settle').not.toBeNull();
+    settleLook(live.primary, 12, lookId);
+    expect(getPendingEngineEvent(live.primary, { pure: true })).toBeNull();
+    expect(db().prepare(
+      `SELECT COUNT(*) AS n FROM messages WHERE agent_id = ? AND lane = 'events' AND origin_intent = 'look_work' AND served_by_turn IS NULL AND swept_at IS NULL`,
+    ).get(live.primary)).toEqual({ n: 0 });
+  });
+
+  for (const exitReason of ['budget', 'provider_error'] as const) {
+    it(`a '${exitReason}' ending cut the look short: the next one still waits the gap`, async () => {
+      const { lookId } = await bed(exitReason, () => {
+        ownerAtT0();
+        mail('HOA fine', 'Got a $250 fine from the HOA about my fence.');
+      });
+      settleLook(live.primary, 12, lookId);
+      expect(await lookDue(live.at + 55 * 60_000)).toBe(false);
+      expect(await lookDue(live.at + 105 * 60_000)).toBe(true);
+    });
+  }
+
+  it('a rider of the look\'s turn keeps its intent', async () => {
+    const { lookId } = await bed('no_reply_intended', () => {
+      ownerAtT0();
+      mail('HOA fine', 'Got a $250 fine from the HOA about my fence.');
+    });
+    const rider = insertMessage({
+      agentId: live.primary, role: 'user', content: 'a rider of the turn', lane: 'events', originIntent: 'thrash_gate', turnNumber: 12,
+    });
+    settleLook(live.primary, 12, lookId);
+    expect(intentOf(rider.id)).toBe('thrash_gate');
+    expect(intentOf(lookId)).toBe('look_work');
+  });
+
+  it('the turn that told the owner on the dashboard keeps its answer row in the main view', async () => {
+    const { lookId, answerId } = await bed('no_reply_intended', () => {
+      ownerAtT0();
+      mail('HOA fine', 'Got a $250 fine from the HOA about my fence.');
+    });
+    db().prepare(`INSERT INTO raises (id, agent_id, topic, refs, state, channel, why, turn_number)
+      VALUES ('r1', ?, 'x', '[]', 'told', 'dashboard', 'the fence fine', 12)`).run(live.primary);
+    db().prepare(`UPDATE turns SET answer_message_id = ? WHERE agent_id = ? AND turn_number = 12`).run(answerId, live.primary);
+    settleLook(live.primary, 12, lookId);
+    expect(intentOf(answerId)).toBeNull();
+    expect(intentOf(lookId)).toBe('look_work');
+  });
+
+  it('what the look sent stays readable in the outbound ledger after the settle', async () => {
+    const { lookId } = await bed('no_reply_intended', () => {
+      ownerAtT0();
+      mail('HOA fine', 'Got a $250 fine from the HOA about my fence.');
+    });
+    db().prepare(`INSERT INTO tool_receipts (id, agent_id, tool, tier, verified, basis, sent_text, turn_number)
+      VALUES ('rc-1', ?, 'imessage_send', 1, 1, 'provider-id', 'Shoot moved up, OK?', 12)`).run(live.primary);
+    settleLook(live.primary, 12, lookId);
+    // The rendered block is routing facts only (no sent text by design): the text stays readable on the rows.
+    expect(getRecentOutbound(live.primary, 24, 5).some((d) => d.sentText === 'Shoot moved up, OK?')).toBe(true);
+    expect(renderRecentOutboundBlock(getRecentOutbound(live.primary, 24, 5)), 'the ledger still names the send').toContain('iMessage');
+  });
+
+  it('twenty-six mails: after the settle, the next look starts at the twenty-sixth', async () => {
+    const { lookId, inFlightMsgSeq } = await bed('no_reply_intended', () => {
+      ownerAtT0();
+      for (let i = 0; i < 26; i += 1) mail(`Notice ${i}`, `Snippet ${i}`);
+    });
+    settleLook(live.primary, 12, lookId);
+    const after = readLookState();
+    expect(after.cursors.msgSeq).toBe(inFlightMsgSeq);
+    const next = await changesSince(after.cursors);
+    expect(next.changes).toHaveLength(1);
+    expect(next.changes[0].query).toContain('Subject: Notice 25');
   });
 });

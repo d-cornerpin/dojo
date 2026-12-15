@@ -76,6 +76,13 @@ function wasSent(agentId: string, row: { channel: string; turnNumber: number | n
   } catch { return false; }
 }
 
+/** Did the agent's turn end by telling the owner on the dashboard: a `told` row of that turn on that door. */
+export function toldOnDashboard(agentId: string, turnNumber: number): boolean {
+  return !!getDb().prepare(
+    `SELECT 1 FROM raises WHERE agent_id = ? AND turn_number = ? AND state = 'told' AND channel = 'dashboard' LIMIT 1`,
+  ).get(agentId, turnNumber);
+}
+
 interface EarlierTell { id: string; topic: string; channel: string; refs: string | null; turn_number: number | null; atMs: number }
 const TELL_COLS = 'id, topic, channel, refs, turn_number, unixepoch(created_at) * 1000 AS atMs';
 /** The refs a raise row stored, as the strings they were written as. */

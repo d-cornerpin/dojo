@@ -8,11 +8,12 @@ import { getMessagesByIds, newestMessageSeq } from '../../memory/store.js';
 import { renderInstant } from '../../memory/message-stamp.js';
 import { conversationLabel } from '../../memory/party-label.js';
 import { personWords, ownerWroteAfter } from '../../tracker/owner-words.js';
-import { getPrimaryAgentId } from '../../config/platform.js';
-import { initiativeOn } from '../owner-now.js';
-import { nextOwed } from '../../agent/v2/owed.js';
+import { getPrimaryAgentId, getOwnerName } from '../../config/platform.js';
+import { initiativeOn, ownerNow, saidAboutBeingTold } from '../owner-now.js';
+import { nextOwed, armOwedClock } from '../../agent/v2/owed.js';
 import { LIVE_ENGINE_EVENT_WHERE } from '../../agent/v2/counterparty.js';
-import { sweepByRowid } from '../../memory/message-store.js';
+import { sweepByRowid, insertEngineEventIfAbsent } from '../../memory/message-store.js';
+import { raisedLines, toldOnDashboard } from '../raise/raises.js';
 import { sqlUtcStamp } from '../../vault/store.js';
 import { changesSince, type Change } from './changes.js';
 import { readLookState, saveLookState } from './state.js';
@@ -138,4 +139,80 @@ export async function lookDue(now: number): Promise<boolean> {
   if (getDb().prepare(`SELECT 1 FROM messages WHERE agent_id = ? AND origin_intent = 'look' AND ${LIVE_ENGINE_EVENT_WHERE} LIMIT 1`).get(primary)) return false;
   if (now - state.lastLookAt < lookGap(now)) return false;
   return (await changesSince(state.cursors)).changes.length > 0;
+}
+
+// The page itself: who the owner is, what he can see now, what was raised before, what changed and what that brought back.
+// A section with nothing in it says so, so a thin look still reads as a whole page.
+const section = (lines: readonly string[]): string[] => (lines.length === 0 ? ['(nothing)'] : [...lines]);
+
+export async function writeLook(now: number): Promise<boolean> {
+  // Owed nothing is asked again here: a person may have written between the wake and the page.
+  if (!owesNothing(now)) return false;
+  const primary = getPrimaryAgentId();
+  const state = readLookState();
+  const { changes, cursors, leftOut } = await changesSince(state.cursors);
+  // Nothing changed: a page would be a paid turn for nothing, so no state moves and nothing is written.
+  if (changes.length === 0) return false;
+  const related = await relatedLines(primary, changes);
+  const owner = getOwnerName();
+  const page = [
+    `[SOURCE: LOOK, your own look at what changed; not a message from ${owner}]`,
+    `[${owner} now]`,
+    ownerNow(await saidAboutBeingTold(primary)),
+    `Brought to ${owner} before (14 days):`,
+    ...section(raisedLines(primary, now - 14 * 86_400_000, 10).map((l) => `- ${l}`)),
+    'What changed since your last look:',
+    ...changes.map((c) => c.line),
+    ...(leftOut > 0 ? [`(${leftOut} left out: ${owner} said not to raise them.)`] : []),
+    'Older things these brought back:',
+    ...section(related.lines),
+  ].join('\n');
+  // The page's own labels name each change and each line it brought back; the state's cursors stand where they were.
+  const labels: Record<string, string> = { ...related.labels };
+  for (const c of changes) labels[c.label] = c.ref;
+  saveLookState({ ...state, lastLookAt: now, inFlight: { cursors, labels } });
+  insertEngineEventIfAbsent({ agentId: primary, id: `look-${now}`, content: page, originIntent: 'look', work: null });
+  armOwedClock();
+  return true;
+}
+
+// The reaper's call: the one decider says when, and this never waits on the page it starts.
+export async function kickLook(): Promise<void> {
+  const now = Date.now();
+  if (await lookDue(now)) await writeLook(now);
+}
+
+// The model's own endings: a look that ran to its end has served its changes; any other ending cut it short.
+const LOOK_FINISHED = ['answered', 'no_reply_intended', 'park', 'handoff'];
+
+/** The settle of one look's turn, called from the teardown: its rows leave the main view in one update, the
+ *  trigger is retired when the turn was cut short, and the cursors move only when the turn ended finished.
+ *  A trigger that is not the look's changes nothing at all. */
+export function settleLook(agentId: string, turnNumber: number, triggerId: string): void {
+  const db = getDb();
+  const trigger = db.prepare(`SELECT seq, origin_intent FROM messages WHERE id = ?`).get(triggerId) as
+    { seq: number; origin_intent: string | null } | undefined;
+  if (!trigger || trigger.origin_intent !== 'look') return;
+  const turn = db.prepare(
+    `SELECT exit_reason, answer_message_id FROM turns WHERE agent_id = ? AND turn_number = ?`,
+  ).get(agentId, turnNumber) as { exit_reason: string | null; answer_message_id: string | null } | undefined;
+  const finished = LOOK_FINISHED.includes(turn?.exit_reason ?? '');
+  // The answer row is what the owner was told with: it stays in the main view only when the tell was on the dashboard.
+  const keepAnswer = turn?.answer_message_id != null && toldOnDashboard(agentId, turnNumber) ? 1 : 0;
+  db.prepare(
+    `UPDATE messages SET origin_intent = 'look_work'
+      WHERE agent_id = @agent AND (id = @trigger
+        OR (turn_number = @turn AND origin_intent IS NULL AND (@keep = 0 OR id <> @answer)))`,
+  ).run({ agent: agentId, trigger: triggerId, turn: turnNumber, keep: keepAnswer, answer: turn?.answer_message_id ?? '' });
+  if (!finished) {
+    // A look is never retried as an ordinary engine event: its changes come back by the cursor.
+    sweepByRowid({ rowid: trigger.seq, agentId });
+  }
+  // Finished promotes the in-flight cursors to the standing ones; cut short, the standing ones wait.
+  const state = readLookState();
+  saveLookState({
+    ...state,
+    cursors: finished && state.inFlight ? state.inFlight.cursors : state.cursors,
+    inFlight: null,
+  });
 }

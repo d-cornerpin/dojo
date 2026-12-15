@@ -126,6 +126,18 @@ export async function runTurnTeardown(
       error: err instanceof Error ? err.message : String(err),
     }, ctx.agentId);
   }
+  // A look's own turn settles the look: its working rows leave the main view and its cursors move or stand.
+  if (ctx.isEngineTurn && ctx.turnCtx.triggerMessageId) {
+    try {
+      const { settleLook } = await import('../../../../services/look/look.js');
+      settleLook(ctx.agentId, ctx.turnNumber, ctx.turnCtx.triggerMessageId);
+    } catch (err) {
+      logger.warn('v2: the look settle FAILED: the look rows stay in the main view', {
+        agentId: ctx.agentId, turnNumber: ctx.turnNumber,
+        error: err instanceof Error ? err.message : String(err),
+      }, ctx.agentId);
+    }
+  }
   await flushStrandedAttachments(ctx);
 
   return proceed(advance(state, { phase: TEARDOWN_PHASE }));

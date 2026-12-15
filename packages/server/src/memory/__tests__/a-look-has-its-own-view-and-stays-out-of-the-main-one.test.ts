@@ -49,6 +49,7 @@ import { renderRecallLane, renderRecalledBlock } from '../recall-lane.js';
 import { insertEngineEventIfAbsent } from '../message-store.js';
 import { assembleContext } from '../assembler.js';
 import { openTurnContext, endTurnContext } from '../../agent/turn-context.js';
+import { settleLook } from '../../services/look/look.js';
 
 const AGENT = 'agent-look-view';
 const MODEL = 'model-look-view';
@@ -238,6 +239,21 @@ describe('a look has its own view and stays out of the main one', () => {
     const seen = textOf((await assembleContext(AGENT, MODEL)).messages);
     expect(seen, 'the conversation').toContain('book the dentist');
     expect(seen).not.toContain('[LOOKS:');
+  });
+
+  it("a settled look's turn leaves neither its page nor its answer in the main view", async () => {
+    seedLookWorld();
+    const pageId = seedLookPage();
+    mockDb.current!.prepare(
+      `INSERT INTO turns (agent_id, turn_number, exit_reason, ended_at, answered) VALUES (?, 9, 'no_reply_intended', datetime('now'), 0)`,
+    ).run(AGENT);
+    row('assistant', 'ALL-TAKEN-CARE-OF', 9);
+    expect(textOf((await assembleContext(AGENT, MODEL)).messages), 'the answer is in the main view before the settle').toContain('ALL-TAKEN-CARE-OF');
+    settleLook(AGENT, 9, pageId);
+    const seen = textOf((await assembleContext(AGENT, MODEL)).messages);
+    expect(seen, 'the conversation').toContain('book the dentist');
+    expect(seen).not.toContain('PAGE-WORDS');
+    expect(seen).not.toContain('ALL-TAKEN-CARE-OF');
   });
 
   it('two looks of different pages send the same text up to their rules', async () => {
