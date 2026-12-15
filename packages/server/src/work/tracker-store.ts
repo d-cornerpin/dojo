@@ -361,8 +361,8 @@ export function stampTicket(workId: string, f: {
   });
 }
 
-/** `validation_escalated_at` + `validation_thread_id`, as one event. */
-export function recordValidationEscalation(id: string, actorId: string, threadId: string | null): void {
-  appendWorkEvent(id, WORK_EVENT.validationEscalated, actorId, { thread_id: threadId });
+/** One event, saying whether his card stood after it. */
+export function recordValidationEscalation(id: string, actorId: string, card: boolean): void {
+  appendWorkEvent(id, WORK_EVENT.validationEscalated, actorId, { card });
 }
 

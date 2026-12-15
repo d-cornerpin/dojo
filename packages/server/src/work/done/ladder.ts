@@ -30,7 +30,7 @@ import { latestHandIn, workerOf } from './record.js';
 import { whoDecides, sendBacks, questionsHoldUntil, REVIEW_MISS_ENTRY, SEND_BACKS_BEFORE_ESCALATION } from './who-decides.js';
 import { workerBusy } from '../../tracker/liveness.js';
 import { patienceBoundMs } from '../../tracker/assignee-patience.js';
-import { stallKey, tellOwnerUntilHeWrites, wordsOf } from '../../healer/owner-notices.js';
+import { ownerToldOf, stallKey, tellOwnerUntilHeWrites, wordsOf } from '../../healer/owner-notices.js';
 import { selfWakeStandDown } from '../work-reaper.js';
 
 const logger = createLogger('ladder');
@@ -180,7 +180,7 @@ export async function hintOnce(agentId: string, rows: Array<{ workId: string; te
 function tellOwner(workId: string, thread?: string | null): void {
   const key = stallKey(workId);
   tellOwnerUntilHeWrites(key, wordsOf(key));
-  recordValidationEscalation(workId, 'engine', null);
+  recordValidationEscalation(workId, 'engine', ownerToldOf(key));
   if (thread !== undefined) void import('../../agent/a2a-transport.js').then((m) => m.judgeKeptRequests(workerOf(workId), thread));
 }
 

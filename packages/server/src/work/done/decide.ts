@@ -22,7 +22,7 @@ import { occurrenceRunStatus } from '../occurrence-runs.js';
 import { recordOwnerRemainder } from '../measure-close-gate.js';
 import { whoDecides, decidedBy, requestOf } from './who-decides.js';
 import { onDecided, wakeReview } from './effects.js';
-import { endStallCard, stallKey, toldAtMs } from '../../healer/owner-notices.js';
+import { endStallCard } from '../../healer/owner-notices.js';
 import { resultForEndedRequest } from '../../agent/v2/counterparty.js';
 import { cardOfSql } from '../ask-settlement.js';
 import { standing } from '../../agent/v2/work-lineage.js';
@@ -48,19 +48,17 @@ export type DecideResult = { kind: 'decided'; to: WorkState; text: string; unclo
 const VERDICTS: readonly Verdict[] = ['approve', 'send_back', 'cancel', 'owner_done'];
 export const refused = (text: string): DecideResult => ({ kind: 'refused', text: `Refused: ${text}` });
 
-/** The owner's open cards: each handed-in row asked of him since its newest hand-in, with when his card went up.
- *  The daily record alone does not ask him, so it is not the ask: the card's own telling is, floored at the hand-in
- *  (a card raised before it was answered says nothing about the newest hand-in), and with no told row, when he was
- *  first asked since that hand-in. */
+/** Each handed-in row's ask: when he was first asked about it since it was handed in, and only where his card stood
+ *  after it, so a record raised before the hand-in, or with no card behind it, asks nothing about this one. */
 function openOwnerCards(): Map<string, number> {
   const rows = getDb().prepare(
-    `SELECT w.id AS id, MIN(e.created_at) AS first, (SELECT MAX(h.created_at) FROM work_events h WHERE h.work_id = w.id AND h.kind = 'handed_in') AS handed
+    `SELECT w.id AS id, MIN(e.created_at) AS first
        FROM work w JOIN work_events e ON e.work_id = w.id
-      WHERE w.state = 'handed_in' AND e.kind = 'validation_escalated'
+      WHERE w.state = 'handed_in' AND e.kind = 'validation_escalated' AND COALESCE(json_extract(e.payload, '$.card'), 1) = 1
         AND e.id > (SELECT MAX(h.id) FROM work_events h WHERE h.work_id = w.id AND h.kind = 'handed_in')
       GROUP BY w.id`,
-  ).all() as Array<{ id: string; first: number; handed: number }>;
-  return new Map(rows.map((r) => [r.id, Math.max(toldAtMs(stallKey(r.id)) ?? r.first, r.handed)]));
+  ).all() as Array<{ id: string; first: number }>;
+  return new Map(rows.map((r) => [r.id, r.first]));
 }
 
 type Who = { owner: true } | { owner: false; agentId: string };
