@@ -129,6 +129,16 @@ function promiseDueAt(workId: string, at: number): void {
   serveLater({ kind: 'task', id: workId }, at, 'a promise with a time');
 }
 
+/** The promise whose due time started this turn, read from the trigger message it woke with; nothing for any other turn. */
+function duePromiseOfTurn(agentId: string): { id: string; title: string } | undefined {
+  const triggerId = turnContext(agentId)?.triggerMessageId;
+  if (!triggerId) return undefined;
+  return getDb().prepare(
+    `SELECT w.id, w.title FROM messages m JOIN work w ON w.id = m.task_id
+      WHERE m.id = ? AND m.agent_id = ? AND m.origin_intent = 'promise_due'`)
+    .get(triggerId, agentId) as { id: string; title: string } | undefined;
+}
+
 const tableOfHandlers: ToolHandlerMap = {
   async "work_open:project"({ agentId, args }) {
     let content = '';
@@ -430,6 +440,12 @@ const tableOfHandlers: ToolHandlerMap = {
     if (coWhen === '') { content = coToday; return { content, isError }; }
     if (!initiativeOn()) {
       content = `Recorded. The owner's switch for acting on your own is off, so this will not bring you back at that time; it stays in your open work. Tell the person you will come back to them once ${getOwnerName()} has answered, not at a set time. id ${coId}.`;
+      return { content, isError };
+    }
+    const coDue = duePromiseOfTurn(agentId);
+    if (coDue) {
+      content = `${coToday} It has no time: this turn was started by your promise "${coDue.title}" (id ${coDue.id})`
+        + ' coming due, and a promise brings you back by itself once, so one recorded in this turn sets no wake-up.';
       return { content, isError };
     }
     const coAt = tsToMs(coWhen);
