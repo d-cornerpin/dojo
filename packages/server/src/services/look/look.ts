@@ -4,11 +4,18 @@
 import { getDb } from '../../db/connection.js';
 import { generateEmbedding } from '../../memory/embeddings.js';
 import { retrieveByMeaning } from '../../memory/recall-lane.js';
-import { getMessagesByIds } from '../../memory/store.js';
+import { getMessagesByIds, newestMessageSeq } from '../../memory/store.js';
 import { renderInstant } from '../../memory/message-stamp.js';
 import { conversationLabel } from '../../memory/party-label.js';
-import { personWords } from '../../tracker/owner-words.js';
-import type { Change } from './changes.js';
+import { personWords, ownerWroteAfter } from '../../tracker/owner-words.js';
+import { getPrimaryAgentId } from '../../config/platform.js';
+import { initiativeOn } from '../owner-now.js';
+import { nextOwed } from '../../agent/v2/owed.js';
+import { LIVE_ENGINE_EVENT_WHERE } from '../../agent/v2/counterparty.js';
+import { sweepByRowid } from '../../memory/message-store.js';
+import { sqlUtcStamp } from '../../vault/store.js';
+import { changesSince, type Change } from './changes.js';
+import { readLookState, saveLookState } from './state.js';
 
 const MAX_RELATED = 20;
 
@@ -82,4 +89,53 @@ export async function relatedLines(primary: string, changes: Change[]): Promise<
     if (lines.length >= MAX_RELATED) break;
   }
   return { lines: lines.slice(0, MAX_RELATED), labels };
+}
+
+// The gap is half his silence and at most 6 hours, so any silence of 12 hours or more gives the same gap as no message at all.
+function ownerLastWroteAt(now: number): number | null {
+  const primary = getPrimaryAgentId();
+  return ownerWroteAfter(primary, now - 12 * 3_600_000, { limit: 1, newestFirst: true })[0]?.atMs ?? null;
+}
+
+// The owner picked 45 minutes: a look never comes closer together than that.
+const MIN_GAP_MS = 45 * 60_000;
+const MAX_GAP_MS = 6 * 3_600_000;
+
+export function lookGap(now: number): number {
+  const last = ownerLastWroteAt(now);
+  if (last === null) return MAX_GAP_MS;
+  return Math.min(MAX_GAP_MS, Math.max(MIN_GAP_MS, Math.floor((now - last) / 2)));
+}
+
+// A look is the lowest work there is, so it waits until the agent owes nothing at all: a helper's result about to get its own turn must not also be put on a look's page. A read that throws counts as owing.
+function owesNothing(now: number): boolean {
+  try { return nextOwed(getPrimaryAgentId(), now, { pure: true }).length === 0; } catch { return false; }
+}
+
+export async function lookDue(now: number): Promise<boolean> {
+  const primary = getPrimaryAgentId();
+  const state = readLookState();
+  if (!initiativeOn()) {
+    // Retiring not-started looks runs once, on the tick the switch goes off, not every minute.
+    if (state.armed) {
+      const rows = getDb().prepare(
+        `SELECT seq FROM messages WHERE agent_id = ? AND origin_intent = 'look' AND served_by_turn IS NULL AND swept_at IS NULL LIMIT 20`,
+      ).all(primary) as Array<{ seq: number }>;
+      for (const r of rows) sweepByRowid({ rowid: r.seq, agentId: primary, requireUnclaimed: true });
+    }
+    saveLookState({ ...state, armed: false });
+    return false;
+  }
+  if (!state.armed) {
+    saveLookState({
+      armed: true, lastLookAt: now, inFlight: null,
+      cursors: { msgSeq: newestMessageSeq(primary) ?? 0, vaultAt: sqlUtcStamp(new Date(now)), vaultId: '' },
+    });
+    return false;
+  }
+  if ((getDb().prepare('SELECT status FROM agents WHERE id = ?').get(primary) as { status: string } | undefined)?.status !== 'idle') return false;
+  if (!owesNothing(now)) return false;
+  if (getDb().prepare(`SELECT 1 FROM messages WHERE agent_id = ? AND origin_intent = 'look' AND ${LIVE_ENGINE_EVENT_WHERE} LIMIT 1`).get(primary)) return false;
+  if (now - state.lastLookAt < lookGap(now)) return false;
+  return (await changesSince(state.cursors)).changes.length > 0;
 }
