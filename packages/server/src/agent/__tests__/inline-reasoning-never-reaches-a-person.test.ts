@@ -11,8 +11,8 @@ import { useProviderWire, wire, HISTORY } from './fixtures/provider-wire.js';
 
 useProviderWire({ beforeAll, afterAll, beforeEach, afterEach });
 
-async function callWith(form: 'compatible' | 'ollama', reply: string) {
-  wire.replies.push({ text: reply });
+async function callWith(form: 'compatible' | 'ollama', reply: string, pieces?: string[]) {
+  wire.replies.push({ text: reply, pieces });
   const onChunk = vi.fn();
   const result = await (await import('../model.js')).callModel({
     agentId: `a-${form}`, modelId: `m-${form}`, messages: structuredClone(HISTORY), systemPrompt: 'You are a helpful agent.', onChunk,
@@ -104,6 +104,23 @@ describe('the OpenAI-style connection', () => {
   });
 });
 
+const OPEN = '<' + 'think' + '>';
+const CLOSE = '<' + '/' + 'think' + '>';
+
+describe('the reply split across stream pieces', () => {
+  it('splits at every position through callModel', async () => {
+    const whole = OPEN + 'plan' + CLOSE + 'Hello';
+    for (const form of ['compatible', 'ollama'] as const) {
+      for (let i = 0; i <= whole.length; i++) {
+        const { result, streamed } = await callWith(form, whole, [whole.slice(0, i), whole.slice(i)]);
+        expect(result.content).toBe('Hello');
+        expect(streamed).toBe('Hello');
+        if (form === 'compatible') expect(result.reasoningContent).toBe('plan');
+      }
+    }
+  });
+});
+
 describe('the Ollama connection', () => {
   it('returns the answer alone and never streams the reasoning', async () => {
     const { result, streamed } = await callWith('ollama', '<think>plan</think>Hello');
@@ -114,5 +131,12 @@ describe('the Ollama connection', () => {
   it('a reply with only a closing tag stores only the text after it', async () => {
     const { result } = await callWith('ollama', 'I plan this out first.</think>Result');
     expect(result.content).toBe('Result');
+  });
+
+  it('a reply that never closes its tag has empty content and nothing streamed', async () => {
+    const { result, streamed } = await callWith('ollama', OPEN + 'still thinking here');
+    expect(result.content).toBe('');
+    expect(streamed).toBe('');
+    expect(result.reasoningContent).toBeFalsy();
   });
 });

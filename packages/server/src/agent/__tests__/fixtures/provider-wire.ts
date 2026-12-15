@@ -14,8 +14,8 @@ export const FIXED_TOOLS = ['file_read', 'load_tool_docs', 'web_fetch'].map((nam
   input_schema: { type: 'object', properties: { arg: { type: 'string' } }, required: ['arg'] },
 }));
 
-/** What the next HTTP request is answered with. A text reply may carry its own `usage`, which the stub sends in place of the fixed one. */
-export type StubReply = { text: string; headers?: Record<string, string>; usage?: Record<string, unknown> } | { toolCall: { name: string; args: string } } | { toolCalls: Array<{ name: string; args: string; id?: string }> }
+/** What the next HTTP request is answered with. A text reply may carry its own `usage`, which the stub sends in place of the fixed one, and `pieces`, the text cut into the stream pieces it is sent as. */
+export type StubReply = { text: string; pieces?: string[]; headers?: Record<string, string>; usage?: Record<string, unknown> } | { toolCall: { name: string; args: string } } | { toolCalls: Array<{ name: string; args: string; id?: string }> }
   | { status: number; message?: string; headers?: Record<string, string> } | { cut: string } | { refused: true }
   | { unfinished: string } | { errorLine: string };
 
@@ -69,12 +69,12 @@ function answer(res: http.ServerResponse, url: string, reply: StubReply): void {
   }
   if (url.startsWith('/api/chat')) {
     res.writeHead(200, { 'content-type': 'application/x-ndjson' });
-    res.write(`${JSON.stringify({ message: { role: 'assistant', content: 'text' in reply ? reply.text : '' } })}\n`);
+    for (const piece of 'pieces' in reply && reply.pieces ? reply.pieces : ['text' in reply ? reply.text : '']) res.write(`${JSON.stringify({ message: { role: 'assistant', content: piece } })}\n`);
     res.end(`${JSON.stringify({ done: true, done_reason: 'stop', prompt_eval_count: 3, eval_count: 4 })}\n`);
     return;
   }
   res.writeHead(200, { 'content-type': 'text/event-stream' });
-  if ('text' in reply) res.write(chunk({ content: reply.text }));
+  if ('text' in reply) for (const piece of reply.pieces ?? [reply.text]) res.write(chunk({ content: piece }));
   else {
     const calls = 'toolCalls' in reply ? reply.toolCalls : [reply.toolCall];
     res.write(chunk({ tool_calls: calls.map((c, index) => ({ index, id: c.id ?? `call_${index}`, type: 'function', function: { name: c.name, arguments: c.args } })) }));
