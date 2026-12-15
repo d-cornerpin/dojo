@@ -591,8 +591,9 @@ export function renderCounterpartyHeader(
     return (
       `## What triggered this turn\n` +
       `This turn was started because a promise you recorded came due: the [SOURCE: PROMISE DUE] line ` +
-      `names it, when you made it and the time it named. It is still open. Decide what to do now; to come ` +
-      `back to it later, record the promise again with a time; when it is kept, close it.`
+      `names it, when you made it and the time it named. It is still open. Decide what to do now: this is ` +
+      `the one time it brings you back by itself. When it is kept, close it; if it cannot be settled now, ` +
+      `tell ${getOwnerName()} where it stands and what it waits on.`
     );
   }
   // A look is the owner's own switched-on sweep, not an event that arrived: name it as such.

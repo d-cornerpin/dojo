@@ -97,6 +97,8 @@ describe('renderCounterpartyHeader the promise_due arm', () => {
     const header = renderCounterpartyHeader(ownerCp, { isEngineTurn: true, engineIntent: 'promise_due' });
     expect(header).toContain('This turn was started because a promise you recorded came due');
     expect(header).toContain('It is still open.');
+    expect(header).toContain('this is the one time it brings you back by itself');
+    expect(header).not.toContain('record the promise again');
     expect(header).not.toContain('ENGINE EVENT');
   });
 
