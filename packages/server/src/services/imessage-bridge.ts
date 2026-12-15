@@ -286,28 +286,6 @@ export {
   findSafeSenderByAddress,
 } from './safe-senders.js';
 
-/** The sharing-policy paragraph for an inbound's framing: soft enforcement, the model still chooses what to say. */
-function buildSharingPolicyLine(sender: SafeSender, records: readonly SafeSender[]): string {
-  const primary = records.find(s => s.is_primary);
-  const primaryName = primary?.name?.trim() || 'the primary user';
-  // Never point the agent at "ask the primary user" when the SENDER is the primary user.
-  const askPrimary =
-    sender.is_primary || sender.sharing_level === 'open_book'
-      ? ''
-      : ` If in doubt about whether something is OK to share, ask ${primaryName} first - reach them via BOTH the dashboard chat AND iMessage so they see your question on whichever channel they're checking. Wait for their answer before responding to the sender.`;
-
-  switch (sender.sharing_level) {
-    case 'open_book':
-      return 'SHARING POLICY: Open Book. No restrictions - share schedule, contacts, files, ongoing projects, and personal details freely. Share as you would with the owner; only the owner\'s own words change the Dojo itself.';
-    case 'dont_overshare':
-      return `SHARING POLICY: Don't Over-Share. Share what's asked and what's directly relevant to the conversation. Do NOT proactively dump information they didn't ask for (schedule details, contact info, project status, etc.). Hold back credentials, financials, and anything explicitly marked confidential.${askPrimary}`;
-    case 'cautious':
-      return `SHARING POLICY: Be Cautious. Answer only what is directly asked, briefly. Never volunteer schedule, contacts, or project details unprompted. If asked something personal, stay high-level (e.g., "${primaryName} is busy this afternoon" - NOT specific meeting names or times). When in doubt, share less rather than more.${askPrimary}`;
-    case 'project_only':
-      return `SHARING POLICY: Project Only. Discuss ONLY the specific project or topic this contact is collaborating on (see the sender description for the scope). If asked anything off-topic - personal life, schedule, contacts, other projects - politely refuse and redirect back to the project at hand.${askPrimary}`;
-  }
-}
-
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 let approvedSenders: SafeSender[] = [];
 let lastSeenRowId = 0;
@@ -590,7 +568,6 @@ export async function processInboundIMessage(
       (senderRecord.description ? ` - ${senderRecord.description}` : '')
     : sender;
   const replyHint = senderRecord ? `To reply, call imessage_send with recipient="${senderRecord.address}", or just write your reply and the engine delivers it. Do NOT pass any other safe-sender's address - that would send to the wrong person.` : '';
-  const policyLine = senderRecord ? buildSharingPolicyLine(senderRecord, safeSenders) : '';
   const primary = safeSenders.find(s => s.is_primary);
   const primaryName = primary?.name?.trim() || 'the primary user';
   const ownerSenderName = senderRecord?.name?.trim() || primaryName;
@@ -602,7 +579,7 @@ export async function processInboundIMessage(
   const theirText = inboundIMessageText(senderRecord?.is_primary === true, senderLabel, textForModel);
   const held = senderRecord && !senderRecord.is_primary ? loopHold(sender, senderRecord.name ?? sender, theirText) : null;
   let msgContent = senderRecord
-    ? [`[SOURCE: IMESSAGE FROM ${senderLabel} - this person texted YOUR OWN iMessage account (the DOJO bridge - YOUR phone, not the user's). The text arrived via iMessage, not the dashboard chat.`, policyLine, held ? '' : replyHint, updateDiscipline].filter(Boolean).join(' ') + `] ${theirText}`
+    ? [`[SOURCE: IMESSAGE FROM ${senderLabel} - this person texted YOUR OWN iMessage account (the DOJO bridge - YOUR phone, not the user's). The text arrived via iMessage, not the dashboard chat.`, held ? '' : replyHint, updateDiscipline].filter(Boolean).join(' ') + `] ${theirText}`
     : strangerTextNotice(`[SOURCE: IMESSAGE FROM ${sender}]`, primaryName, sender, textForModel);
   if (input.staleSentAtIso) {
     // The row keeps its real send time in-band (absolute, cache-safe) so the model reads it as history, not a fresh ask.

@@ -11,6 +11,7 @@ import { createdAtText } from '../../memory/store.js';
 import { conversationIdentityOf, type ConversationIdentity } from '../../memory/conversations.js';
 import { ENGINE_RIDER_INTENTS_SQL } from './engine-riders.js';
 import { abandonedBySql, askIdForMessage, jobOfPieceSql } from '../../work/store.js';
+import { sharingWords, type SharingLevel } from '../../services/safe-senders.js';
 import { spentRun, spentTask, spentWakeAsk } from './work-lineage.js';
 import { postAgentNotice } from '../agent-notice.js';
 import { spendServe } from './serve-later.js';
@@ -569,7 +570,7 @@ export function resolveTurnCounterparty(args: ResolveCounterpartyArgs): TurnCoun
 /** The explicit turn header: appended AFTER the cached system prefix so cache churn stays out of it. */
 export function renderCounterpartyHeader(
   cp: TurnCounterparty,
-  opts?: { isEngineTurn?: boolean; isNotificationTurn?: boolean; address?: TurnAddress; engineIntent?: string | null },
+  opts?: { isEngineTurn?: boolean; isNotificationTurn?: boolean; address?: TurnAddress; engineIntent?: string | null; sharing?: { description?: string; sharing_level: SharingLevel } | null },
 ): string {
   // Reply channel = the turn ADDRESS's delivery channel: the same value drives real delivery.
   const replyChannelKey: string = opts?.address?.kind === 'person' ? opts.address.deliveryChannel : cp.channel;
@@ -615,12 +616,17 @@ export function renderCounterpartyHeader(
       `and your chat text is not shown to them.`
     );
   }
-  // Two lines, one per question: who sent this, and who the written reply goes to.
+  // Two lines, one per question: who sent this, and who the written reply goes to. The third line is the
+  // sharing level the owner saved for this person - never shown on the owner's own turn.
+  const sharingLine = cp.relation !== 'owner' && opts?.sharing
+    ? `\nSharing with this person: ${sharingWords(opts.sharing.sharing_level, opts.sharing.description)}`
+    : '';
   return (
     `## Who you are talking to this turn\n` +
     `Who sent this: **${cp.name}** (${relationWords(cp.relation)}), over ${channel}.\n` +
     `Your written reply goes to **${cp.name}** (${relationWords(cp.relation)}) by ${replyChannel}. ` +
     `Anything in your context marked as memory, an event, ` +
-    `or another agent's message is background, it is NOT ${cp.name} talking.`
+    `or another agent's message is background, it is NOT ${cp.name} talking.` +
+    `${sharingLine}`
   );
 }

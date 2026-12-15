@@ -16,6 +16,22 @@ export type SharingLevel = 'open_book' | 'dont_overshare' | 'cautious' | 'projec
 
 export const SHARING_LEVELS: readonly SharingLevel[] = ['open_book', 'dont_overshare', 'cautious', 'project_only'] as const;
 
+/** The ONE place a saved sharing level is worded for the model; every caller's turn header uses it. */
+export function sharingWords(level: SharingLevel, description?: string): string {
+  switch (level) {
+    case 'open_book':
+      return 'Open Book: you may share freely.';
+    case 'dont_overshare':
+      return "Don't Over-Share: share what is asked and what is directly relevant; do not volunteer the rest. Hold back credentials, financials, and anything explicitly marked confidential.";
+    case 'cautious':
+      return 'Be Cautious: answer only what is asked, briefly; stay high-level about anything personal.';
+    case 'project_only':
+      return description
+        ? `Project Only (${description}): speak only about that project.`
+        : 'Project Only: speak only about the project you work on together.';
+  }
+}
+
 export interface SafeSender {
   address: string;
   name: string;

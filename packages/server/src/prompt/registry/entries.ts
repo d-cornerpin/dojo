@@ -7,6 +7,7 @@ import { SystemSlot, MessageSlot, type SystemInjection, type MessageInjection, t
 import { renderCounterpartyHeader } from '../../agent/v2/counterparty.js';
 import { deliveryLabel, renderTailRestatement } from '../../agent/v2/turn-address.js';
 import { isIMBridgeRunning } from '../../services/imessage-bridge.js';
+import { turnSharing } from '../../services/channel-safe-senders.js';
 import {
   renderTimeHeader,
   renderCurrentTimeMessage,
@@ -217,6 +218,7 @@ function renderTurnContext(ctx: AssemblyContext): EngineMessage | null {
       isNotificationTurn: tc.isNotificationTurn,
       engineIntent: tc.engineIntent,
       address: tc.address,
+      sharing: ctx.isPrimary ? turnSharing(ctx.agentId) : null,
     }));
   }
   if (tc?.counterparty && tc.counterparty.kind !== 'agent' && !tc.isEngineTurn && !tc.isNotificationTurn && isPresenceCheck(ctx.lastUserMessageContent)) parts.push(PRESENCE_HINT);
