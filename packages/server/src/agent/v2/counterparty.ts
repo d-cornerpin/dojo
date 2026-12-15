@@ -580,9 +580,9 @@ export function renderCounterpartyHeader(
   if (opts?.isNotificationTurn) {
     return (
       `## What triggered this turn\n` +
-      `This turn was triggered by a mailbox/channel notification, NOT a person messaging ` +
-      `you. Do NOT greet or message the user unless the item genuinely matters to them ` +
-      `right now; if there is nothing to surface, end with [no-reply].`
+      `This turn was triggered by something that reached ${getOwnerName()}'s channels ` +
+      `(a mail in their mailbox, a voicemail), NOT a person messaging you. ` +
+      `Your written reply goes to the dashboard chat.`
     );
   }
   // The agent's OWN commitment coming back: the general engine wording does not say it is still open.
@@ -615,23 +615,12 @@ export function renderCounterpartyHeader(
       `and your chat text is not shown to them.`
     );
   }
-  // Close-the-loop advice, non-owner human turns only: a promised follow-up commits to an action
-  // the engine cannot detect. Advice only; absent for the owner, so no system-prompt bloat.
-  const closeTheLoop =
-    cp.relation !== 'owner'
-      ? ` Close-the-loop: if your reply promises to follow up with ${getOwnerName()} ` +
-        `(e.g. "I'll ask/tell/check with them"), actually do it THIS turn, create a ` +
-        `reminder or send ${getOwnerName()} a note. Your written reply goes to ${cp.name}, not ${getOwnerName()}, ` +
-        `so reach ${getOwnerName()} with an explicit send that names ${getOwnerName()} as the recipient. ` +
-        `A promise to a contact isn't kept until you act on it.`
-      : '';
   // Two lines, one per question: who sent this, and who the written reply goes to.
   return (
     `## Who you are talking to this turn\n` +
     `Who sent this: **${cp.name}** (${relationWords(cp.relation)}), over ${channel}.\n` +
     `Your written reply goes to **${cp.name}** (${relationWords(cp.relation)}) by ${replyChannel}. ` +
     `Anything in your context marked as memory, an event, ` +
-    `or another agent's message is background, it is NOT ${cp.name} talking.` +
-    closeTheLoop
+    `or another agent's message is background, it is NOT ${cp.name} talking.`
   );
 }

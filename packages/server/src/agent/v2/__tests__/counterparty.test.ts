@@ -69,16 +69,26 @@ const ownerCp: TurnCounterparty = {
 describe('RC-5.2 renderCounterpartyHeader notification variant', () => {
   it('renders the notification framing and REPLACES the owner-on-dashboard header', () => {
     const header = renderCounterpartyHeader(ownerCp, { isNotificationTurn: true });
-    expect(header).toMatch(/triggered by a mailbox\/channel notification/i);
+    expect(header).toMatch(/something that reached .* channels/);
     expect(header).toMatch(/NOT a person messaging you/i);
-    expect(header).toMatch(/\[no-reply\]/);
+    expect(header).toMatch(/dashboard chat/);
+    expect(header).not.toMatch(/no-reply/);
     // The owner-conversation framing must NOT appear on a notification turn.
     expect(header).not.toMatch(/Your reply goes back to them/);
   });
 
   it('the notification variant takes precedence over the engine variant', () => {
     const header = renderCounterpartyHeader(ownerCp, { isNotificationTurn: true, isEngineTurn: true });
-    expect(header).toMatch(/triggered by a mailbox\/channel notification/i);
+    expect(header).toMatch(/something that reached .* channels/);
+  });
+
+  it('a contact turn header carries no close-the-loop advice', () => {
+    const contactCp: TurnCounterparty = {
+      kind: 'user', name: 'Coordinator', relation: 'known_contact', channel: 'imessage',
+      senderId: '+15550001111', threadId: null, senderIsAgent: false,
+    };
+    const header = renderCounterpartyHeader(contactCp);
+    expect(header).not.toContain('Close-the-loop');
   });
 });
 

@@ -77,14 +77,13 @@ describe('replay of #28: a contact texts, the job needs the owner told, both are
     expect(address.name).toBe(CONTACT_ADDRESS);   // a contact with no saved name is named by their address
     expect(address.deliveryChannel).toBe('imessage');
 
-    // 2. What the agent reads: ONE block, the contact by iMessage, with the owner reachable by an explicit send.
+    // 2. What the agent reads: ONE block, the contact by iMessage.
     const ctx = buildAssemblyContext(AGENT, 'm-1', { counterparty, address, isEngineTurn: false, isNotificationTurn: false, isA2ATurn: false, latestUserSource: null, othersWaiting: 1 } as never);
     const entry = getMessageEntries().find((e) => e.id === 'msg.turn-context')!;
     const block = (entry.render as (c: unknown) => { content: string })(ctx).content;
     expect(block).toContain(`Your written reply goes to **${CONTACT_ADDRESS}**`);
     expect(block).toContain('by iMessage');
     expect(block).toContain('Reply destination: iMessage to ' + CONTACT_ADDRESS);
-    expect(block).toContain('explicit send that names Owner Example as the recipient');
     expect(block).not.toMatch(/dashboard chat|sole routing authority/);
 
     // 3. The agent tries to text the owner and forgets the recipient: the call does not run, and it is told who this turn is talking to.

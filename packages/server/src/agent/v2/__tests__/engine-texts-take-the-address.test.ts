@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import '../../../prompt/registry/entries.js';
 import { getMessageEntries } from '../../../prompt/registry/registry.js';
-import { renderCounterpartyHeader, type TurnCounterparty } from '../counterparty.js';
+import { type TurnCounterparty } from '../counterparty.js';
 import { compileSteerText } from '../../../work/join-drive.js';
 import { compileAskerFromMeta } from '../../../work/compile-asker.js';
 import { startAckSteerText, START_ACK_STEER_TEXT } from '../steps/assemble/start-ack-door.js';
@@ -11,15 +11,6 @@ import { computeTurnAddress, deliveryLabel } from '../turn-address.js';
 const contact: TurnCounterparty = { kind: 'user', name: 'Patron Example', relation: 'known_contact', channel: 'imessage', senderId: '+12025550100', threadId: null, senderIsAgent: false };
 const owner: TurnCounterparty = { kind: 'user', name: 'Owner Example', relation: 'owner', channel: 'dashboard', senderId: null, threadId: null, senderIsAgent: false };
 const addrOf = (cp: TurnCounterparty, inbound: 'imessage' | 'dashboard') => computeTurnAddress({ autoRoutes: true, counterparty: cp, isEngineTurn: false, isNotificationTurn: false, inboundChannel: inbound, inboundContext: null });
-
-describe('the header\'s close-the-loop line says HOW to reach the owner', () => {
-  it('on a contact turn the written reply goes to the contact, so the owner is reached by an explicit send that names them', () => {
-    const h = renderCounterpartyHeader(contact, { address: addrOf(contact, 'imessage') });
-    expect(h).toContain('Your written reply goes to Patron Example, not');
-    expect(h).toContain('explicit send that names');
-    expect(h).not.toMatch(/or send .* a note, a promise/);
-  });
-});
 
 describe('the compile steer names the person who asked', () => {
   const base = { kind: 'compile' as const, asker: null, helper: 'Helper', request: 'plan the trip', files: [], pieces: ['Piece 1: "x"', 'Piece 2: "y"'], back: 2, calledOff: [] as string[] };
