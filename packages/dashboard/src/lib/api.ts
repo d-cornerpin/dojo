@@ -38,6 +38,7 @@ import type {
   InterAgentMessage,
   AccessGrants,
   ImportedFact,
+  CostSummary,
 } from '@dojo/shared';
 
 // ── THE TRANSPORT LIVES NEXT DOOR ──
@@ -1566,13 +1567,7 @@ export const setCanvasStatus = (agentId: string, status: 'open' | 'collapsed') =
 
 export const getCostSummary = async (
   period: string,
-): Promise<ApiResponse<{
-  totalSpend: number;
-  dailyAvg: number;
-  byModel: Array<{ modelId: string; modelName: string; spend: number }>;
-  byAgent: Array<{ agentId: string; agentName: string; spend: number }>;
-  byTier: Array<{ tier: string; count: number; percentage: number }>;
-}>> => {
+): Promise<ApiResponse<CostSummary>> => {
   return request(`/costs/summary?period=${encodeURIComponent(period)}`);
 };
 

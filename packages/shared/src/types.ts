@@ -388,3 +388,16 @@ export interface Task {
   /** The hand-in waiting for a decision: its outcome, note and each proof item as one line. */
   handIn?: { outcome: 'finished' | 'cant_be_done'; note: string; proof: string[] } | null;
 }
+
+/** How much of what the agents on paid models sent was read from the provider's cache, as one percentage
+ *  for the period, with the misses counted by cause: a pause over 5 minutes, a model change, a cause not recorded. */
+export interface CacheShare { share: number; misses: { pause: number; model: number; other: number } }
+
+export interface CostSummary {
+  totalSpend: number;
+  dailyAvg: number;
+  byModel: Array<{ modelId: string; modelName: string; totalCost: number; requestCount: number }>;
+  byAgent: Array<{ agentId: string; agentName: string; totalCost: number; requestCount: number }>;
+  byTier: Array<{ tier: string; totalCost: number; requestCount: number }>;
+  cacheShare: CacheShare | null;
+}

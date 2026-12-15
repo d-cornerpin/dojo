@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import type { WsEvent } from '@dojo/shared';
+import type { CostSummary, WsEvent } from '@dojo/shared';
 import * as api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { formatDate } from '../lib/dates';
@@ -7,14 +7,6 @@ import { useGuardedLoad } from '../lib/load-guard';
 import { formatUsd } from '../lib/money';
 
 type Period = '24h' | '7d' | '30d' | 'all';
-
-interface CostSummary {
-  totalSpend: number;
-  dailyAvg: number;
-  byModel: Array<Record<string, unknown>>;
-  byAgent: Array<Record<string, unknown>>;
-  byTier: Array<Record<string, unknown> & { tier: string }>;
-}
 
 interface BudgetData {
   global: { limitUsd: number; spentUsd: number } | null;
@@ -33,8 +25,6 @@ interface AgentOption {
 }
 
 const num = (v: unknown): number => (typeof v === 'number' ? v : 0);
-const str = (v: unknown): string => (typeof v === 'string' ? v : '');
-const spendOf = (r: Record<string, unknown>): number => num(r.spend ?? r.totalCost ?? 0);
 
 // ── Spend breakdown rows (.brow shape) ──
 
@@ -475,7 +465,7 @@ export const Costs = () => {
       ]);
       if (mine !== latestLoad.current) return;
       if (summaryRes.ok) {
-        setSummary(summaryRes.data as CostSummary);
+        setSummary(summaryRes.data);
         setLoadError(null);
       } else {
         // A failed answer must not leave the old period's figures under the new tab.
@@ -527,10 +517,10 @@ export const Costs = () => {
   }, [subscribe, loadData]);
 
   const mostExpensiveModel = summary?.byModel?.length
-    ? summary.byModel.reduce((a, b) => (spendOf(a) > spendOf(b) ? a : b))
+    ? summary.byModel.reduce((a, b) => (a.totalCost > b.totalCost ? a : b))
     : null;
   const mostExpensiveAgent = summary?.byAgent?.length
-    ? summary.byAgent.reduce((a, b) => (spendOf(a) > spendOf(b) ? a : b))
+    ? summary.byAgent.reduce((a, b) => (a.totalCost > b.totalCost ? a : b))
     : null;
 
   if (loading) return <div className="loading-state">Loading...</div>;
@@ -542,26 +532,36 @@ export const Costs = () => {
   const budgetPct = budgetLimit > 0 ? Math.min((budgetSpent / budgetLimit) * 100, 100) : 0;
 
   const topModelName = mostExpensiveModel
-    ? str(mostExpensiveModel.modelName) || str(mostExpensiveModel.modelId) || '--'
+    ? mostExpensiveModel.modelName || mostExpensiveModel.modelId || '--'
     : '--';
   const topAgentName = mostExpensiveAgent
-    ? str(mostExpensiveAgent.agentName) || str(mostExpensiveAgent.agentId) || '--'
+    ? mostExpensiveAgent.agentName || mostExpensiveAgent.agentId || '--'
     : '--';
 
   const modelRows = (summary?.byModel ?? []).map((m) => ({
-    label: str(m.modelName) || str(m.modelId) || 'Unknown',
-    value: spendOf(m),
+    label: m.modelName || m.modelId || 'Unknown',
+    value: m.totalCost,
   }));
   const agentRows = (summary?.byAgent ?? []).map((a) => ({
-    label: str(a.agentName) || str(a.agentId) || 'Unknown',
-    value: spendOf(a),
+    label: a.agentName || a.agentId || 'Unknown',
+    value: a.totalCost,
   }));
   const tierRows = (summary?.byTier ?? []).map((t) => ({
     label: t.tier ? t.tier.charAt(0).toUpperCase() + t.tier.slice(1) : t.tier,
-    value: spendOf(t),
+    value: t.totalCost,
   }));
 
   const usd = (v: number) => formatUsd(v);
+
+  const cacheShare = summary?.cacheShare ?? null;
+  // The miss reasons in fixed order; only counts above zero get a line.
+  const cacheMissLines: Array<[number, string]> = cacheShare
+    ? [
+        [cacheShare.misses.pause, 'A first message after a pause of more than 5 minutes sends the whole conversation again without the cache'],
+        [cacheShare.misses.model, 'After a model change'],
+        [cacheShare.misses.other, 'Cause not recorded (often changed instructions or tools)'],
+      ]
+    : [];
 
   return (
     <>
@@ -604,12 +604,12 @@ export const Costs = () => {
         <div className="tile anim" style={{ '--ci': '100ms' } as React.CSSProperties}>
           <div className="stat__label">Top Model</div>
           <div className="stat__value" title={topModelName}>{topModelName}</div>
-          {mostExpensiveModel && <div className="stat__sub">{usd(spendOf(mostExpensiveModel))}</div>}
+          {mostExpensiveModel && <div className="stat__sub">{usd(mostExpensiveModel.totalCost)}</div>}
         </div>
         <div className="tile anim" style={{ '--ci': '130ms' } as React.CSSProperties}>
           <div className="stat__label">Top Agent</div>
           <div className="stat__value" title={topAgentName}>{topAgentName}</div>
-          {mostExpensiveAgent && <div className="stat__sub">{usd(spendOf(mostExpensiveAgent))}</div>}
+          {mostExpensiveAgent && <div className="stat__sub">{usd(mostExpensiveAgent.totalCost)}</div>}
         </div>
         <div className="tile anim" style={{ '--ci': '160ms' } as React.CSSProperties}>
           <div className="stat__label">Budget</div>
@@ -640,6 +640,15 @@ export const Costs = () => {
           <div className="scard__title">Spend by Tier</div>
           <BrowList rows={tierRows} barClass="is-dim" formatVal={usd} />
         </div>
+        {cacheShare && (
+          <div className="tile anim" style={{ '--ci': '280ms' } as React.CSSProperties}>
+            <div className="scard__title">Cache share</div>
+            <div className="stat__value">{Math.round(cacheShare.share * 100)}%</div>
+            {cacheMissLines.map(([n, why]) => n > 0 && (
+              <p className="text-tertiary" style={{ fontSize: 12 }} key={why}>{why}: {n} times.</p>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Budget configuration */}

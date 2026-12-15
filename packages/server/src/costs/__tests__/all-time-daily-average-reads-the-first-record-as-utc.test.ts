@@ -82,6 +82,9 @@ beforeAll(() => {
       output_tokens INTEGER,
       cost_usd REAL,
       request_type TEXT,
+      cache_read_tokens INTEGER,
+      cache_creation_tokens INTEGER,
+      call_purpose TEXT,
       created_at TEXT
     );
     CREATE TABLE models (id TEXT PRIMARY KEY, name TEXT);

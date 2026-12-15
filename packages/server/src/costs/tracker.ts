@@ -1,6 +1,7 @@
 // Cost calculation and recording.
 
 import { v4 as uuidv4 } from 'uuid';
+import type { CostSummary } from '@dojo/shared';
 import { getDb } from '../db/connection.js';
 import { turnContext } from '../agent/turn-context.js';
 import { LOCAL_PROVIDER_TYPES } from '../agent/stream-patience.js';
@@ -9,6 +10,7 @@ import { checkAlertsAfterCost } from './budget.js';
 import { recalibrateFromLedgerRow } from './ledger-calibration.js';
 import { CHARS_PER_TOKEN } from '../memory/budget.js';
 import { invalidateDailySpendCache } from './spend.js';
+import { cacheShare } from './cache-share.js';
 
 const logger = createLogger('costs');
 
@@ -289,15 +291,7 @@ export function recordCost(params: RecordCostParams): void {
 }
 
 
-export interface CostSummary {
-  totalSpend: number;
-  dailyAvg: number;
-  byModel: Array<{ modelId: string; modelName: string; totalCost: number; requestCount: number }>;
-  byAgent: Array<{ agentId: string; agentName: string; totalCost: number; requestCount: number }>;
-  byTier: Array<{ tier: string; totalCost: number; requestCount: number }>;
-}
-
-function periodToSql(period: '24h' | '7d' | '30d' | 'all'): string {
+export function periodToSql(period: '24h' | '7d' | '30d' | 'all'): string {
   switch (period) {
     case '24h': return "AND created_at >= datetime('now', '-1 day')";
     case '7d': return "AND created_at >= datetime('now', '-7 days')";
@@ -370,6 +364,7 @@ export function getCostSummary(period: '24h' | '7d' | '30d' | 'all'): CostSummar
     byModel,
     byAgent,
     byTier,
+    cacheShare: cacheShare(period),
   };
 }
 
