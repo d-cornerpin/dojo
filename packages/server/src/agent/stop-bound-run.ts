@@ -28,6 +28,8 @@ export interface BoundRunOptions {
   readonly agentId?: string;
   /** Written to the program's stdin (then closed); without it stdin is not opened. */
   readonly input?: string;
+  /** Laid over the server's environment for the child; without it the child inherits the server's environment. */
+  readonly env?: Record<string, string>;
   readonly maxBuffer?: number;
 }
 
@@ -38,7 +40,7 @@ export function runBoundToTheStop(program: string, argv: readonly string[], opts
     if (stop?.already === true) { stop.dispose(); reject(Object.assign(new Error(`${program}: not started, the agent was stopped`), { neverStarted: true })); return; }
     let child: ChildProcess;
     try {
-      child = spawn(program, [...argv], { detached: true, stdio: [opts.input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
+      child = spawn(program, [...argv], { detached: true, stdio: [opts.input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], ...(opts.env === undefined ? {} : { env: { ...process.env, ...opts.env } }) });
     } catch (err) { stop?.dispose(); reject(err); return; }   // the waiter is not left behind
     const cutByStop = opts.agentId === undefined ? null : endsWithTheStop(opts.agentId, child);
     let cut = false;

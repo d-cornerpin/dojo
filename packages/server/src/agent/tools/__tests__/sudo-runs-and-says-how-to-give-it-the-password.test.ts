@@ -34,10 +34,10 @@ describe('sudo runs and says how to give it the password', () => {
   it('a sudo line runs, and the result says how to use the saved Mac password', async () => {
     const out = await text(MAIN, 'shell', { script: 'sudo ls /var/root' });
     expect(ran('sudo')).toContain('ls /var/root');
-    expect(out).toContain("printf '%s\\n' '{{cred:mac.password}}' | sudo -S <the command>");
+    expect(out).toContain("printf '%s\\n' \"{{cred:mac.password}}\" | sudo -S <the command>");
   });
   it('the saved password typed in by the Dojo works and never shows', async () => {
-    const out = await text(MAIN, 'shell', { script: "printf '%s\\n' '{{cred:mac.password}}' | sudo -S ls" });
+    const out = await text(MAIN, 'shell', { script: "printf '%s\\n' \"{{cred:mac.password}}\" | sudo -S ls" });
     expect(out).toContain('ran as root');
     const audit = JSON.stringify(getDb().prepare("SELECT target, detail FROM audit_log WHERE target LIKE '%sudo -S ls%'").all());
     const lines = readLogFiles().join('').split('\n').filter((l) => l.includes('sudo -S ls'));
@@ -48,7 +48,7 @@ describe('sudo runs and says how to give it the password', () => {
   it('a sudo line from exec is told to run the piped line with the shell tool', async () => {
     const out = await text(MAIN, 'exec', { argv: ['sudo', 'ls', '/var/root'] });
     expect(out).toContain('shell tool');
-    expect(out).toContain("printf '%s\\n' '{{cred:mac.password}}' | sudo -S <the command>");
+    expect(out).toContain("printf '%s\\n' \"{{cred:mac.password}}\" | sudo -S <the command>");
   });
   it('sudo -n and the admin dialog are no longer refused before running', async () => {
     expect(await text(MAIN, 'shell', { script: 'sudo -n true' })).not.toContain('Not run');

@@ -94,6 +94,14 @@ const FILLED: Readonly<Record<string, readonly string[]>> = {
   web_fetch: ['url'], web_browse: ['url', 'text'], keyboard_type: ['text'],
 };
 
+// How a name reads to a child process that takes its value from its own environment instead of the text it runs.
+const REFERENCE: Readonly<Record<string, ((n: number) => string) | undefined>> = {
+  shell: (n) => `\${DOJO_CRED_${n}}`,
+  applescript_run: (n) => `(system attribute "DOJO_CRED_${n}")`,
+};
+// A name with one pair of matching quotes directly round it, which the run form drops so the reference stands alone.
+const QUOTED_NAME = new RegExp(`(['"]?)(${CREDENTIAL_NAME.source})\\1`, 'g');
+
 /** Why a name went unfilled; `site` (the login's saved site, null when it has none) only for an off-site address. */
 type MissingName = { service: string; field: string; site?: string | null };
 
@@ -102,13 +110,16 @@ function hostOf(address: string): string {
   try { return new URL(address).hostname.toLowerCase(); } catch { return ''; }
 }
 
-/** These arguments with every saved-login name in a FILLED argument replaced by its value, which joins `values`.
- *  Records nothing, so a judge (the destructive hold) can look without touching the scrub set. `missing` is the
- *  first name left unfilled (no login answers it, or an address off the login's own site); then nothing is filled
- *  and the arguments come back as written. */
+/** These arguments with every saved-login name in a FILLED argument replaced by its value, which joins `values`; `run`
+ *  and `env` are the same arguments for a child process that reads a name from its own environment instead of the text
+ *  (`env` is nothing at all when no name was filled, so the child inherits the server's environment as it did).
+ *  Records nothing, so a judge (the destructive hold) can look without touching the scrub set. `missing` is the first
+ *  name left unfilled (no login answers it, or an address off the login's own site); then nothing is filled. */
 export function filledCredentialArgs(agentId: string, toolName: string, args: Record<string, unknown>):
-  { args: Record<string, unknown>; missing: MissingName | null; values: string[] } {
+  { args: Record<string, unknown>; run: Record<string, unknown>; env: Record<string, string> | undefined; missing: MissingName | null; values: string[] } {
   const runArgs = new Set(FILLED[toolName] ?? []);
+  const spell = REFERENCE[toolName];
+  const given = new Map<string, string>();
   const values: string[] = [];
   let missing: MissingName | null = null;
   const fill = (v: unknown, boundHost: ((filled: string) => string) | undefined): unknown => {
@@ -126,8 +137,10 @@ export function filledCredentialArgs(agentId: string, toolName: string, args: Re
             return name;
           }
         }
-        values.push(typeof value === 'string' ? value : JSON.stringify(value));
-        return values[values.length - 1];
+        const text = typeof value === 'string' ? value : JSON.stringify(value);
+        values.push(text);
+        if (spell) given.set(name, text);
+        return text;
       });
     }
     if (Array.isArray(v)) return v.map((x) => fill(x, boundHost));
@@ -141,18 +154,25 @@ export function filledCredentialArgs(agentId: string, toolName: string, args: Re
     return undefined;
   };
   const out = Object.fromEntries(Object.entries(args).map(([k, v]) => [k, runArgs.has(k) ? fill(v, boundHostFor(k)) : v]));
-  return missing ? { args, missing, values: [] } : { args: values.length > 0 ? out : args, missing: null, values };
+  if (missing || values.length === 0) return { args, run: args, env: undefined, missing, values: [] };
+  // One number per name, counted from 1 in the order the names first appear; the same name twice takes one number.
+  const order = [...given.keys()];
+  const env = Object.fromEntries([...given].map(([, text], i) => [`DOJO_CRED_${i + 1}`, text]));
+  const run = spell ? Object.fromEntries(Object.entries(args).map(([k, v]) => [k,
+    runArgs.has(k) && typeof v === 'string' ? v.replace(QUOTED_NAME, (_all, _quotes: string, name: string) => spell(order.indexOf(name) + 1)) : v])) : out;
+  return { args: out, run, env, missing: null, values };
 }
 
 /** The args a call runs with: each saved-login name in a FILLED argument becomes its value, which joins the values
- *  blanked wherever the engine writes text out. `missing` is the first name left unfilled, because no saved login
- *  answers it or because the address, or the page a call types into, is not on the login's own site; then nothing is filled. */
+ *  blanked wherever the engine writes text out, and `run` and `env` are what the child process gets when a tool reads
+ *  its value from its own environment. `missing` is the first name left unfilled, because no saved login answers it or
+ *  because the address, or the page a call types into, is not on the login's own site; then nothing is filled. */
 export function fillCredentialNames(agentId: string, toolName: string, args: Record<string, unknown>):
-  { args: Record<string, unknown>; missing: MissingName | null; release: () => void } {
+  { args: Record<string, unknown>; run: Record<string, unknown>; env: Record<string, string> | undefined; missing: MissingName | null; release: () => void } {
   const filled = filledCredentialArgs(agentId, toolName, args);
-  if (filled.missing) return { args, missing: filled.missing, release: () => {} };
+  if (filled.missing) return { args, run: args, env: undefined, missing: filled.missing, release: () => {} };
   noteHandedCredentialValues(agentId, filled.values);
-  return { args: filled.args, missing: null, release: noteFilledValues(agentId, filled.values) };
+  return { args: filled.args, run: filled.run, env: filled.env, missing: null, release: noteFilledValues(agentId, filled.values) };
 }
 
 /** Register declared secret values for the value scrub before any persist, index or broadcast; idempotent. */

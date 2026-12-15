@@ -147,7 +147,7 @@ async function executeToolInner(agentId: string, toolCall: ToolCall): Promise<To
         isError = true;
         errorCode = recheck.errorCode;
       } else {
-        const outcome = await handler({ agentId, name, args: filled.args, callId: id, toolCall });
+        const outcome = await handler({ agentId, name, args: filled.run, env: filled.env, callId: id, toolCall });
         content = outcome.content;
         isError = outcome.isError;
         if (outcome.errorCode) errorCode = outcome.errorCode;

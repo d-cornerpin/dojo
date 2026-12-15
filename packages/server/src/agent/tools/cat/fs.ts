@@ -68,7 +68,7 @@ async function executeArgv(agentId: string, args: Record<string, unknown>, asWri
  * Semantics match `execFile('/bin/zsh', ['-c', script])` byte for byte; the
  * script arrives as one named argument and the audit row carries it all.
  */
-async function executeShellScript(agentId: string, args: Record<string, unknown>, asWritten: Record<string, unknown>): Promise<string> {
+async function executeShellScript(agentId: string, args: Record<string, unknown>, asWritten: Record<string, unknown>, env?: Record<string, string>): Promise<string> {
   const script = typeof args.script === 'string' ? args.script : '';
   if (script.trim().length === 0) {
     return 'Error: shell requires a non-empty `script` string, e.g. shell({script:"ls -la | wc -l"}).';
@@ -87,6 +87,7 @@ async function executeShellScript(agentId: string, args: Record<string, unknown>
     personFirst: personFirstFor(agentId, `shell script "${typeof asWritten.script === 'string' ? asWritten.script : ''}"`),
     background: args.background === true,
     wakeOn: wakeOnFor(args),
+    ...(env ? { env } : {}),
   });
 }
 
@@ -662,10 +663,10 @@ export const fsHandlers: ToolHandlerMap = {
     return { content, isError };
   },
 
-  async "shell"({ agentId, args, toolCall }) {
+  async "shell"({ agentId, args, toolCall, env }) {
     let content = '';
     let isError = false;
-    content = await executeShellScript(agentId, args, toolCall?.arguments ?? args);
+    content = await executeShellScript(agentId, args, toolCall?.arguments ?? args, env);
     isError = content.startsWith('Error');
     return { content, isError };
   },

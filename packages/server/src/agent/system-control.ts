@@ -211,7 +211,7 @@ const APPLESCRIPT_CEILING_MS = 5 * 60_000;
 
 export async function applescriptRun(
   agentId: string,
-  args: { script: string },
+  args: { script: string; env?: Record<string, string> },
 ): Promise<string> {
   const { script } = args;
 
@@ -229,6 +229,7 @@ export async function applescriptRun(
       timeout: APPLESCRIPT_CEILING_MS,
       input: script,
       maxBuffer: 1024 * 1024,
+      ...(args.env === undefined ? {} : { env: args.env }),
     });
 
     return result.trim() || '(AppleScript completed with no output)';

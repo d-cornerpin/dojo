@@ -20,7 +20,7 @@ export const credentialsToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'credential_get',
-    description: 'Look up a saved credential by service name. Returns a name for each field, {{cred:<service>.<field>}}, never the value: put the name where the value goes in a shell, exec, applescript_run, web_fetch or typing call and the Dojo fills it in as it runs. A web address takes a name only when it is on the login\'s saved `site`. Every read is audit-logged.',
+    description: 'Look up a saved credential by service name. Returns a name for each field, {{cred:<service>.<field>}}, never the value: put the name where the value goes in a shell, exec, applescript_run, web_fetch or typing call and the Dojo fills it in as it runs. In a shell or applescript_run call, write the name as a word of its own, quoted or not, never inside a longer quoted string, where it is not filled. A web address takes a name only when it is on the login\'s saved `site`. Every read is audit-logged.',
     effects: [{ kind: 'secrets', from: 'derived:the encrypted credential store' }],
     // `site` is a field of the saved login's payload, named to say where a name fills.
     advertisedNotDeclared: {

@@ -9,9 +9,9 @@ export type { ChildRunFailure };
 /** Capability-gated spawn; rejects with an `execFile`-shaped error, one failure shape for callers. */
 export async function runWithIdleBound(
   file: string, argv: readonly string[],
-  opts: { idleMs: number; ceilingMs?: number; cwd?: string; onSpawn?: (pid: number) => void; onLine?: (line: string) => void },
+  opts: { idleMs: number; ceilingMs?: number; cwd?: string; env?: Record<string, string>; onSpawn?: (pid: number) => void; onLine?: (line: string) => void },
 ): Promise<{ stdout: string; stderr: string }> {
-  const child = spawnAuthorized(file, argv, opts.cwd ? { cwd: opts.cwd } : undefined);
+  const child = spawnAuthorized(file, argv, opts.cwd || opts.env ? { cwd: opts.cwd, env: opts.env } : undefined);
   if (child.pid !== undefined) opts.onSpawn?.(child.pid);   // the handle the hand-off needs
   // A line watcher: each complete line as it is written, without ending the command; the idle bound's listeners stay.
   if (opts.onLine) {

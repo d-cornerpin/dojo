@@ -62,10 +62,10 @@ export const hidHandlers: ToolHandlerMap = {
     return { content, isError };
   },
 
-  async "applescript_run"({ agentId, args }) {
+  async "applescript_run"({ agentId, args, env }) {
     let content = '';
     let isError = false;
-    content = redactText(await applescriptRun(agentId, { script: args.script as string }), [agentId], namedFileSecrets(args.script as string));
+    content = redactText(await applescriptRun(agentId, { script: args.script as string, env }), [agentId], namedFileSecrets(args.script as string));
     isError = content.startsWith('AppleScript error');
     return { content, isError };
   },

@@ -8,6 +8,8 @@ export interface ToolHandlerContext {
   args: Record<string, unknown>;
   callId: string;
   toolCall: ToolCall;
+  /** Extra environment values for the child process, set by the saved-login fill. */
+  env?: Record<string, string>;
 }
 
 /** What a handler returns: a value, never a ToolResult or early return, so the result cap and audit run. */
