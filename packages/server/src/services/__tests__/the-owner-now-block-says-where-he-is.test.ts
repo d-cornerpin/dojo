@@ -22,8 +22,10 @@ const cal = vi.hoisted(() => ({ items: [] as unknown[], sources: [] as unknown[]
 vi.mock('../../tools/unified-read.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), calendarItems: async () => ({ items: cal.items, failures: cal.failures, sources: cal.sources, emptySurfaces: [] }) }));
 
 import { runMigrations } from '../../db/migrations.js';
-import { REAPER_KINDS } from '../../work/work-reaper.js';
-import { refreshOwnerSnapshot } from '../owner-now.js';
+import { ownerNow, refreshOwnerSnapshot } from '../owner-now.js';
+import { openTurnContext, endTurnContext } from '../../agent/turn-context.js';
+import { clearPlatformConfigCache } from '../../config/platform.js';
+import { insertMessage } from '../../memory/message-store.js';
 
 interface Snapshot {
   readAt: number;
@@ -40,9 +42,18 @@ function snapshot(): Snapshot | undefined {
 
 const REVIEW = { title: 'Quarterly review', startISO: '2026-12-10T16:00:00.000Z', endISO: '2026-12-10T17:00:00.000Z', allDay: false, when: '', sources: [] };
 
+const setConfig = (key: string, value: string): void => {
+  mockDb.current!.prepare('INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)').run(key, value);
+};
+
 beforeEach(() => {
   mockDb.current = new Database(':memory:');
   runMigrations(mockDb.current);
+  // The main agent the block is read for, and the owner name its sentences are built from.
+  mockDb.current.prepare(`INSERT INTO agents (id, name) VALUES ('primary', 'Agent')`).run();
+  setConfig('primary_agent_id', 'primary');
+  setConfig('owner_name', 'Owner');
+  clearPlatformConfigCache();
   live.bridge = false;
   live.readable = true;
   live.tunnel = { status: 'inactive', url: null };
@@ -98,9 +109,159 @@ describe('refreshOwnerSnapshot', () => {
     expect(added).toEqual(['owner_calendar']);
   });
 
-  it('the reaper runs the read every half hour, started and not awaited', () => {
+  it('the reaper runs the read every half hour, started and not awaited', async () => {
+    // Read here, not imported at the top: the reaper drags the whole product graph in around this file's
+    // iMessage mocks, and the capability registry would then bind the real bridge instead of the mock, which
+    // takes the owner's iMessage door away from every other case in this file.
+    const { REAPER_KINDS } = await import('../../work/work-reaper.js');
     const kind = REAPER_KINDS.find((k) => k.id === 'owner-calendar');
     expect(kind?.everyMs).toBe(1_800_000);
     expect(kind?.kicked).toBe(true);
+  });
+});
+
+describe('ownerNow', () => {
+  const MIN = 60_000;
+  const NOW = Date.parse('2026-12-10T16:20:00.000Z');
+
+  const OWNER = { address: '+15550009999', name: 'Owner', is_primary: true, sharing_level: 'open_book' };
+  const COORDINATOR = { address: '+15550001111', name: 'Coordinator', is_primary: false, sharing_level: 'cautious' };
+  const CONTACT = { kind: 'person', isOwner: false, senderId: '+15550001111', inboundChannel: 'imessage', name: 'Coordinator' };
+
+  /** The calendar as the background read stores it, `over` rewriting what a case cares about. */
+  const storeCalendar = (over: Partial<Snapshot> = {}): void => {
+    setConfig('owner_calendar', JSON.stringify({
+      readAt: NOW - 5 * MIN, connected: true, failed: false,
+      items: [{ key: `quarterly review|${REVIEW.startISO}`, title: REVIEW.title, startISO: REVIEW.startISO, endISO: REVIEW.endISO, allDay: REVIEW.allDay }],
+      ...over,
+    }));
+  };
+
+  /** A message the owner wrote, with its time set by hand. */
+  const ownerRow = (words: string, atMs: number): void => {
+    const id = insertMessage({
+      agentId: 'primary', role: 'user', content: words, channel: 'imessage', senderId: '+15550009999', authorized: true,
+      inboundMeta: JSON.stringify({ channel: 'imessage', authorized: true, sender: '+15550009999', relation: 'owner' }),
+    }).id;
+    mockDb.current!.prepare('UPDATE messages SET created_at = ? WHERE id = ?').run(atMs, id);
+  };
+
+  const imessageList = (...contacts: unknown[]): void => {
+    setConfig('imessage_approved_senders', JSON.stringify([OWNER, ...contacts]));
+    live.bridge = true;
+  };
+
+  /** Out, the switch on, the owner on iMessage, his calendar read five minutes ago, and one message from him. */
+  const theBox = (): void => {
+    setConfig('initiative', 'on');
+    setConfig('user_presence', 'away');
+    imessageList();
+    storeCalendar();
+    ownerRow('in a review, back at noon', NOW - 40 * MIN);
+  };
+
+  const calendarLine = (text: string): string => text.split('\n').find((l) => l.startsWith('Calendar')) ?? '';
+  /** The lines under the doors header: the door list, and after it whatever the doors as a whole say. */
+  const afterDoors = (text: string): string[] => {
+    const lines = text.split('\n');
+    return lines.slice(lines.findIndex((l) => l.startsWith('Doors that exist')) + 1);
+  };
+  const onDoor = (text: string, start: string): boolean =>
+    afterDoors(text).some((l) => l.startsWith(start));
+
+  /** What only the owner's own block may say: his calendar by title, his own words, and what he said about being told. */
+  const saysEverything = (text: string): void => {
+    expect(text).toContain('Out: not looking at the dashboard.');
+    expect(text).toContain('Acting on your own: on.');
+    expect(calendarLine(text)).toContain('Calendar now: Quarterly review until');
+    expect(text).toContain('in a review, back at noon');
+    expect(text).toContain('- I am busy until 4 today');
+    expect(onDoor(text, '- iMessage text: imessage_send to +15550009999')).toBe(true);
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-10T16:20:00Z'));
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('an Out owner gets where he is, the switch, his calendar, his last words, and his doors', () => {
+    theBox();
+    saysEverything(ownerNow(['I am busy until 4 today']));
+  });
+
+  it('a calendar read three hours ago says nothing about now', () => {
+    theBox();
+    storeCalendar({ readAt: NOW - 180 * MIN });
+    const text = ownerNow(['I am busy until 4 today']);
+    expect(calendarLine(text)).toBe('Calendar: not read.');
+    expect(text).not.toContain('Quarterly review');
+  });
+
+  it('a calendar an account could not be read on says so on its line, and a whole read says nothing of it', () => {
+    theBox();
+    storeCalendar({ failed: true });
+    const failed = calendarLine(ownerNow([]));
+    expect(failed).toContain('Calendar now: Quarterly review until');
+    expect(failed.endsWith('one calendar could not be read).')).toBe(true);
+
+    storeCalendar({ failed: false });
+    const whole = ownerNow([]);
+    expect(calendarLine(whole)).toContain('Calendar now: Quarterly review until');
+    expect(whole).not.toContain('could not be read');
+  });
+
+  it('nothing said about being told leaves that section out', () => {
+    theBox();
+    expect(ownerNow([])).not.toContain('Said about being told');
+  });
+
+  it("a Be Cautious contact's turn gets when and where only: no title, no quoted words, no stated preference", () => {
+    theBox();
+    imessageList(COORDINATOR);
+    const ctx = openTurnContext('primary');
+    ctx.address = CONTACT as never;
+    try {
+      const text = ownerNow(['I am busy until 4 today']);
+      expect(calendarLine(text)).toContain('Calendar now: busy until');
+      expect(text).not.toContain('Quarterly review');
+      expect(text).toContain('Last wrote');
+      expect(text).not.toContain('in a review, back at noon');
+      expect(text).not.toContain('I am busy until 4');
+      expect(text).toContain('Out: not looking at the dashboard.');
+      expect(text).toContain('Acting on your own: on.');
+      expect(onDoor(text, '- iMessage text: imessage_send to +15550009999')).toBe(true);
+    } finally {
+      endTurnContext('primary');
+    }
+  });
+
+  it('the same contact saved as Open Book gets the whole block', () => {
+    theBox();
+    imessageList({ ...COORDINATOR, sharing_level: 'open_book' });
+    const ctx = openTurnContext('primary');
+    ctx.address = CONTACT as never;
+    try {
+      saysEverything(ownerNow(['I am busy until 4 today']));
+    } finally {
+      endTurnContext('primary');
+    }
+  });
+
+  it('with the switch off the block says whose switch it is and names the dashboard as its only door', () => {
+    theBox();
+    setConfig('initiative', 'off');
+    const text = ownerNow(['I am busy until 4 today']);
+    expect(text).toContain("Acting on your own: off (the owner's switch). Tell Owner on the dashboard; your promises bring you back only when someone writes, so promise people an answer once Owner has replied, not a time.");
+    expect(text).not.toContain('Acting on your own: on.');
+    expect(afterDoors(text)).toEqual(['- Dashboard: write it as your reply; carries anything. Owner is Out and not looking at it.']);
+  });
+
+  it('a box that reaches him nowhere away from the Dojo says that last', () => {
+    setConfig('initiative', 'on');
+    expect(afterDoors(ownerNow([]))).toEqual([
+      '- Dashboard: write it as your reply; carries anything.',
+      'Nothing reaches Owner away from the Dojo on this box.',
+    ]);
   });
 });

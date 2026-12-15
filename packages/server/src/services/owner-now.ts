@@ -5,12 +5,12 @@ import { getChannelCapabilities } from './capability-registry.js';
 import { getPresence } from './presence.js';
 import { addressesMatch, ownerIMessageRecord, ownerIMessageRecords } from './safe-senders.js';
 import { normalisePhone, resolveRecipient } from '../twilio/approved-number.js';
-import { getTeamsSafeSenders, getTwilioVoiceSafeCallers, getTwilioSmsSafeSenders } from './channel-safe-senders.js';
+import { getTeamsSafeSenders, getTwilioVoiceSafeCallers, getTwilioSmsSafeSenders, turnSharing } from './channel-safe-senders.js';
 import { ownerMailboxes } from './owner-mailboxes.js';
 import { isOwnerOn } from './owner-on.js';
 import { ROW_COLS, ownerWords, ownerWroteAfter } from '../tracker/owner-words.js';
 import { renderInstant } from '../memory/message-stamp.js';
-import { getPrimaryAgentId } from '../config/platform.js';
+import { getOwnerName, getPrimaryAgentId } from '../config/platform.js';
 import { setConfigValue } from '../config/config-value.js';
 import { currentAddress } from '../agent/v2/turn-address.js';
 
@@ -224,4 +224,72 @@ export async function refreshOwnerSnapshot(): Promise<void> {
     title: it.title, startISO: it.startISO, endISO: it.endISO, allDay: it.allDay,
   }));
   setConfigValue('owner_calendar', JSON.stringify({ readAt: Date.now(), connected: r.sources.length > 0, failed: r.failures.length > 0, items }));
+}
+
+/** The one answer to "does the owner's block take its when-and-where form": this turn serves a contact saved
+ *  below Open Book, so it may learn WHEN he is reachable and WHERE, never WHAT he has on or what he wrote. */
+function limited(): boolean {
+  const level = turnSharing(getPrimaryAgentId());
+  return level !== null && level.sharing_level !== 'open_book';
+}
+
+/** A stored calendar read older than this is no answer about now. */
+const CAL_FRESH_MS = 2 * 3_600_000;
+
+/** The calendar row as `refreshOwnerSnapshot` stores it. */
+interface StoredSnapshot {
+  readAt: number;
+  connected: boolean;
+  failed?: boolean;
+  items: Array<{ title: string; startISO: string; endISO?: string; allDay: boolean }>;
+}
+
+/** What is on now and what comes next, from the stored read alone. A limited block names no title: it says that
+ *  he is busy and when, never what for. */
+function calendarLine(now: number, lim: boolean): string {
+  let snap: StoredSnapshot | null = null;
+  try {
+    const row = getDb().prepare(`SELECT value FROM config WHERE key = 'owner_calendar'`).get() as { value: string } | undefined;
+    snap = JSON.parse(row?.value ?? '') as StoredSnapshot;
+  } catch { /* no row, or a row that is not a stored snapshot */ }
+  if (snap === null || typeof snap.readAt !== 'number' || now - snap.readAt > CAL_FRESH_MS) return 'Calendar: not read.';
+  if (!snap.connected) return 'Calendar: not connected.';
+  const items = (Array.isArray(snap.items) ? snap.items : [])
+    .map((it) => ({ title: it.title, allDay: it.allDay, start: Date.parse(it.startISO), end: Date.parse(it.endISO ?? '') }));
+  const on = items.find((it) => !it.allDay && it.start <= now && now < it.end);
+  const next = items.filter((it) => it.start > now).sort((a, b) => a.start - b.start)[0];
+  const a = on === undefined ? 'free' : `${lim ? 'busy' : on.title} until ${renderInstant(on.end)}`;
+  const b = next === undefined ? 'nothing in the next 7 days'
+    : lim ? `busy from ${renderInstant(next.start)}` : `${next.title} at ${renderInstant(next.start)}`;
+  return `Calendar now: ${a}; next: ${b} (read ${Math.floor((now - snap.readAt) / 60_000)} min ago`
+    + `${snap.failed ? '; one calendar could not be read' : ''}).`;
+}
+
+/** The block the main agent reads before it weighs whether and how to reach him: stored facts only, never a wait,
+ *  a network call or a search of its own. `saidAboutBeingTold` is what this turn's one memory search found. */
+export function ownerNow(saidAboutBeingTold: readonly string[]): string {
+  const lim = limited();
+  const owner = getOwnerName();
+  const on = initiativeOn();
+  const lines: string[] = [
+    getPresence() === 'in_dojo' ? 'In the Dojo.' : 'Out: not looking at the dashboard.',
+    on ? 'Acting on your own: on.'
+      : `Acting on your own: off (the owner's switch). Tell ${owner} on the dashboard; your promises bring you back `
+        + `only when someone writes, so promise people an answer once ${owner} has replied, not a time.`,
+    calendarLine(Date.now(), lim),
+  ];
+  // His own words are his alone: a limited block says that he wrote, and on which door, never what he wrote.
+  for (const r of ownerWroteAfter(getPrimaryAgentId(), 0, { limit: 3, newestFirst: true })) {
+    lines.push(lim
+      ? `Last wrote ${renderInstant(r.atMs)} by ${r.channel}.`
+      : `Last wrote ${renderInstant(r.atMs)} by ${r.channel}: "${r.words.replace(/\s+/g, ' ').slice(0, 160)}"`);
+  }
+  if (!lim && saidAboutBeingTold.length > 0) lines.push('Said about being told:', ...saidAboutBeingTold.map((s) => `- ${s}`));
+  const doors = ownerDoors();
+  lines.push(`Doors that exist and reach ${owner}:`, ...doors.map((d) => {
+    const reached = d.door === 'dashboard' && !d.reachesNow ? ` ${owner} is Out and not looking at it.` : '';
+    return `- ${d.label}: ${d.how}; carries ${d.carries}${d.history ? `; ${d.history}` : ''}.${reached}`;
+  }));
+  if (on && doors.length === 1) lines.push(`Nothing reaches ${owner} away from the Dojo on this box.`);
+  return lines.join('\n');
 }
