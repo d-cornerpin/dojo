@@ -149,6 +149,8 @@ describe('T54 — CONTROL: bookkeeping filtering is otherwise unmoved', () => {
     // `continue_repeating` lifts the engine's repeat stop on the agent's own call: a Meta tool like
     // `load_tool_docs`, on the record as a tool call with its reason, and no chip for the owner.
     'continue_repeating',
+    // Saves a OneDrive file and says where, like teams_download_attachment: the path is the whole answer.
+    'onedrive_download',
   ];
 
   // Names that are not hidden; the test below subtracts them from the pin, each with a reason.

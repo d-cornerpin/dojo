@@ -184,7 +184,7 @@ export const TOOL_CATEGORIES: Array<{ label: string; tools: string[] }> = [
   },
   {
     label: 'OneDrive',
-    tools: ['onedrive_list', 'onedrive_read', 'onedrive_search', 'onedrive_upload', 'onedrive_upload_batch', 'onedrive_share', 'onedrive_create_folder', 'onedrive_delete', 'onedrive_move', 'onedrive_list_shared', 'onedrive_list_drives', 'onedrive_versions_list', 'onedrive_versions_restore'],
+    tools: ['onedrive_list', 'onedrive_read', 'onedrive_search', 'onedrive_download', 'onedrive_upload', 'onedrive_upload_batch', 'onedrive_share', 'onedrive_create_folder', 'onedrive_delete', 'onedrive_move', 'onedrive_list_shared', 'onedrive_list_drives', 'onedrive_versions_list', 'onedrive_versions_restore'],
   },
   {
     label: 'OneNote',

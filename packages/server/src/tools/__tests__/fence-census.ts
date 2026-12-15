@@ -39,5 +39,6 @@ export const NOT_OUTSIDE_CONTENT: Readonly<Record<string, string>> = {
   gmail_read_attachment: 'saves the attachment and says where; its content is read with file_read, which fences a received file',
   outlook_download_attachment: 'saves the attachment and says where; its content is read with file_read, which fences a received file',
   teams_download_attachment: 'saves the attachment and says where; its content is read with file_read, which fences a received file',
+  onedrive_download: 'saves the file and says where; its content is read with file_read, which fences a received file',
   slides_get_slides: 'slide ids and positions only, no text', slides_get_elements: 'element ids, types and geometry only, no text',
 };

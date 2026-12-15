@@ -39,5 +39,6 @@ export function saveReceivedAttachment(agentId: string, fileName: string, bytes:
   const isImage = ['.png', '.jpg', '.jpeg', '.gif', '.webp'].includes(ext);
   if (isAudio || isVideo) return { outPath, hint: `Use transcribe_audio with path="${outPath}" to get the spoken content as text.` };
   if (isImage) return { outPath, hint: `Use show_to_user with this path to attach the image to your reply, or screen_screenshot / vision tools to interpret it.` };
+  if (ext === '.docx' || ext === '.xlsx') return { outPath, hint: `Use the Office tools on this file with path="${outPath}": office_read_word_document / office_get_spreadsheet_range to read it, the office edit tools to change it.` };
   return { outPath, hint: `Use file_read or show_to_user with this path.` };
 }

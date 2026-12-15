@@ -20,7 +20,7 @@ import {
   ATTACHMENTS_ROOT_FOLDER,
 } from '../services/email-attachments.js';
 import type { AccountSlot } from './auth.js';
-import { SIMPLE_UPLOAD_MAX_BYTES, uploadDriveFile } from './onedrive-chunk.js';
+import { SIMPLE_UPLOAD_MAX_BYTES, downloadDriveFile, uploadDriveFile } from './onedrive-chunk.js';
 import { moveToFolder } from './outlook-conversation.js';
 import { CALENDAR_NOTHING_TO_CHANGE } from '../agent/tools/nothing-to-change.js';
 import { sendsAs } from '../agent/tools/sends-as.js';
@@ -282,6 +282,20 @@ export const microsoftWriteToolDefinitions: ToolDefinition[] = [
         save_path: { type: 'string', description: 'Local path to save the file (defaults to ~/.dojo/uploads/<agent>/{filename})' },
       },
       required: ['chat_id', 'message_id', 'attachment_id'],
+    },
+  },
+  {
+    name: 'onedrive_download',
+    description: 'Save any OneDrive file (PDF, picture, Word, Excel, any type) onto this Mac so file_read and the local tools can work on it. Reads from the account\'s own drive, or from the shared drive or SharePoint library named by drive_id. For a Word or Excel file others may be editing at the same moment, edit it in place with the Office tools and file_id instead of downloading a copy.',
+    effects: [{ kind: 'fs_write', from: 'args.save_path' }],
+    input_schema: {
+      type: 'object',
+      properties: {
+        file_id: { type: 'string', description: 'OneDrive file ID (from onedrive_list or onedrive_search)' },
+        drive_id: { type: 'string', description: 'Drive the file lives on. Defaults to your personal OneDrive.' },
+        save_path: { type: 'string', description: 'Local path to save the file (defaults to ~/.dojo/uploads/<agent>/{filename})' },
+      },
+      required: ['file_id'],
     },
   },
   {
@@ -1224,6 +1238,33 @@ export async function executeMicrosoftWriteTool(
       const sizeMB = Math.round(fileSize / 1024 / 1024 * 10) / 10;
       const sizeNote = fileSize > SIMPLE_UPLOAD_MAX_BYTES ? ` (${sizeMB}MB)` : '';
       return `File uploaded to OneDrive: ${item.name ?? fileName}${sizeNote}${item.id ? ` (ID: ${item.id})` : ''}${item.webUrl ? `\nLink: ${item.webUrl}` : ''}`;
+    }
+
+    case 'onedrive_download': {
+      const rawId = args.file_id as string;
+      const driveId = args.drive_id as string | undefined;
+      const prefix = drivePrefix(driveId);
+
+      // The name, size and parent folder come from the item itself: the saved name and the
+      // "put the changed copy back" note both work without a second listing.
+      const meta = await msGraphRead(
+        `${prefix}items/${encodeURIComponent(rawId)}?$select=name,size,folder,parentReference`,
+        agentId, agentName, 'onedrive_download', { fileId: rawId, driveId }, slot,
+      );
+      if (!meta.ok) return `Error reading file metadata: ${meta.error}`;
+      const item = meta.data as { name?: string; size?: number; folder?: unknown; parentReference?: { id?: string } };
+      if (item?.folder) return `Error: "${item.name ?? rawId}" is a folder, not a file. Use onedrive_list to see what is inside.`;
+
+      const fileName = safeAttachmentName(item?.name, `onedrive-${rawId.slice(0, 12)}.bin`);
+      const token = await (await import('./auth.js')).getValidAccessTokenForAccount(slot);
+      if (!token) return 'Error: not authenticated with Microsoft.';
+      const got = await downloadDriveFile(agentId, token, prefix, rawId, item?.size);
+      if (!got.ok) return `Error downloading "${fileName}" from OneDrive: HTTP ${got.status}${got.detail ? ` ${got.detail}` : ''}`;
+
+      const { outPath, hint } = saveReceivedAttachment(agentId, fileName, got.bytes, args.save_path as string | undefined);
+      const parent = item?.parentReference?.id;
+      const putBack = `To put a changed copy back: onedrive_upload(file_path="${outPath}", name="${fileName}"${parent ? `, folder_id="${parent}"` : ''}${driveId ? `, drive_id="${driveId}"` : ''}).`;
+      return `"${fileName}" saved to ${outPath} (${Math.round(got.bytes.length / 1024)}KB). ${hint} ${putBack}`;
     }
 
     case 'teams_create_chat': {
