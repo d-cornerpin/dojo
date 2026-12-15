@@ -400,4 +400,6 @@ export interface CostSummary {
   byAgent: Array<{ agentId: string; agentName: string; totalCost: number; requestCount: number }>;
   byTier: Array<{ tier: string; totalCost: number; requestCount: number }>;
   cacheShare: CacheShare | null;
+  /** What the free models' tokens would have cost at list price on the paid model used most in the period; null when nothing says so. */
+  localWork: { usd: number; priceModelName: string } | null;
 }

@@ -71,7 +71,8 @@ const PREV_TZ = process.env.TZ;
 beforeAll(() => {
   const d = new Database(':memory:');
   mockDb.current = d;
-  // The summary joins cost_records to models and agents; empty join targets suffice.
+  // The summary joins cost_records to models and agents and reads the model price columns;
+  // empty join targets suffice.
   d.exec(`
     CREATE TABLE cost_records (
       id TEXT PRIMARY KEY,
@@ -87,7 +88,7 @@ beforeAll(() => {
       call_purpose TEXT,
       created_at TEXT
     );
-    CREATE TABLE models (id TEXT PRIMARY KEY, name TEXT);
+    CREATE TABLE models (id TEXT PRIMARY KEY, name TEXT, input_cost_per_m REAL, output_cost_per_m REAL);
     CREATE TABLE agents (id TEXT PRIMARY KEY, name TEXT);
   `);
   // One first record, 25 hours before the fake now, written the way the writer writes it:

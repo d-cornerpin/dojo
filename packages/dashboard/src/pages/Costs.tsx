@@ -554,6 +554,7 @@ export const Costs = () => {
   const usd = (v: number) => formatUsd(v);
 
   const cacheShare = summary?.cacheShare ?? null;
+  const localWork = summary?.localWork ?? null;
   // The miss reasons in fixed order; only counts above zero get a line.
   const cacheMissLines: Array<[number, string]> = cacheShare
     ? [
@@ -624,6 +625,13 @@ export const Costs = () => {
             <div className="stat__value">No limit</div>
           )}
         </div>
+        {localWork && (
+          <div className="tile anim" style={{ '--ci': '190ms' } as React.CSSProperties}>
+            <div className="stat__label">Local work</div>
+            <div className="stat__value">{usd(localWork.usd)}</div>
+            <div className="stat__sub">{`at ${localWork.priceModelName}'s rate`}</div>
+          </div>
+        )}
       </div>
 
       {/* Spend breakdown cards */}

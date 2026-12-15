@@ -11,6 +11,7 @@ import { recalibrateFromLedgerRow } from './ledger-calibration.js';
 import { CHARS_PER_TOKEN } from '../memory/budget.js';
 import { invalidateDailySpendCache } from './spend.js';
 import { cacheShare } from './cache-share.js';
+import { localWork } from './local-work.js';
 
 const logger = createLogger('costs');
 
@@ -365,6 +366,7 @@ export function getCostSummary(period: '24h' | '7d' | '30d' | 'all'): CostSummar
     byAgent,
     byTier,
     cacheShare: cacheShare(period),
+    localWork: localWork(period),
   };
 }
 
