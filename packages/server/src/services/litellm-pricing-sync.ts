@@ -7,6 +7,7 @@
 import { getDb } from '../db/connection.js';
 import { setConfigValue } from '../config/config-value.js';
 import { createLogger } from '../logger.js';
+import { apiRootIsBareHost } from '../agent/model-contract.js';
 import { LIST_PRICE_SET, LIST_CACHE_PRICE_SET, LIST_PRICE_CHANGES } from './price-per-million.js';
 
 const logger = createLogger('litellm-pricing-sync');
@@ -45,8 +46,7 @@ function acceptedLiteLlmProvidersForRow(
   if (providerType === 'anthropic') return ['anthropic'];
   if (providerType === 'openai') return ['openai'];
   if (providerType === 'openai-compatible') {
-    const lower = (providerBaseUrl ?? '').toLowerCase();
-    if (lower.includes('deepseek.com')) return ['deepseek'];
+    if (apiRootIsBareHost(providerBaseUrl)) return ['deepseek'];
     // OpenRouter is skipped: its live /v1/models pricing is synced by the sibling `pricing-sync.ts`, and two
     // sources must not write the same rows.
     return null;

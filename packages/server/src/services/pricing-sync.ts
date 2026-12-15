@@ -12,7 +12,7 @@ import { createLogger } from '../logger.js';
 import { getProviderCredential } from '../config/loader.js';
 import { resolveOpenAIBaseUrl } from '../agent/model.js';
 import { LIST_PRICE_SET, LIST_CACHE_PRICE_SET, LIST_PRICE_CHANGES, parsePrice } from './price-per-million.js';
-import { speaksGeminiApi } from '../agent/model-contract.js';
+import { apiRootIsBareHost, speaksGeminiApi } from '../agent/model-contract.js';
 
 const logger = createLogger('pricing-sync');
 
@@ -36,12 +36,6 @@ interface OpenAiCompatibleModelResponse {
   data?: ProviderModelEntry[];
 }
 
-// DeepSeek's /models returns no pricing, so it is skipped; same detection as gateway/routes/config.ts.
-function isDeepSeekBaseUrl(baseUrl: string | null): boolean {
-  if (!baseUrl) return false;
-  return baseUrl.toLowerCase().includes('deepseek.com');
-}
-
 /**
  * Where this provider's model catalog is, by the one rule the model client uses (`resolveOpenAIBaseUrl`,
  * `agent/model.ts`): bare-host providers keep their root, everyone else gets `/v1`, and a base URL that
@@ -60,7 +54,7 @@ export function providerModelsUrl(baseUrl: string): string {
 
 async function syncOpenAiCompatibleProvider(provider: ProviderRow): Promise<{ updated: number; skipped: boolean }> {
   // Google's picture rows are priced from the abilities table when added; its API has no price list.
-  if (isDeepSeekBaseUrl(provider.base_url) || speaksGeminiApi({ type: provider.type, behavesLike: provider.behaves_like })) {
+  if (apiRootIsBareHost(provider.base_url) || speaksGeminiApi({ type: provider.type, behavesLike: provider.behaves_like })) {
     return { updated: 0, skipped: true };
   }
 

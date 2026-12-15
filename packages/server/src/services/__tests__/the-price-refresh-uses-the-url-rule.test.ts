@@ -165,6 +165,14 @@ describe('T77b — the boot price refresh resolves the models URL the one way', 
     expectPriced('deepseek', 0, 0);
   });
 
+  // A proxy whose path merely spells the name is a different host, so it is refreshed like any other.
+  it('a base URL that only CONTAINS the DeepSeek host is not taken for it', async () => {
+    seedProvider('lookalike', `${stubRoot}/deepseek.com/v1`);
+    await syncAllProviderPricing();
+
+    expect(hits.length).toBeGreaterThan(0);
+  });
+
   it('CONTROL — the URL rule is the client\'s own, not a second copy of it', () => {
     for (const base of [
       'https://openrouter.ai/api',
