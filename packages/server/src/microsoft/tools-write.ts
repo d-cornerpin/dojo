@@ -20,7 +20,7 @@ import {
   ATTACHMENTS_ROOT_FOLDER,
 } from '../services/email-attachments.js';
 import type { AccountSlot } from './auth.js';
-import { ONEDRIVE_CHUNK_BYTES } from './onedrive-chunk.js';
+import { ONEDRIVE_CHUNK_BYTES, SIMPLE_UPLOAD_MAX_BYTES, uploadDriveFile } from './onedrive-chunk.js';
 import { moveToFolder } from './outlook-conversation.js';
 import { homeDir } from '../home.js';
 import { canonicalizeAgentPath } from '../agent/path-resolve.js';
@@ -1270,89 +1270,17 @@ export async function executeMicrosoftWriteTool(
       const fs = await import('node:fs');
       if (!fs.existsSync(filePath)) return `Error: File not found at ${filePath}`;
 
-      const stat = fs.statSync(filePath);
-      const fileSize = stat.size;
+      const fileSize = fs.statSync(filePath).size;
+
       const token = await (await import('./auth.js')).getValidAccessTokenForAccount(slot);
       if (!token) return 'Error: Not authenticated with Microsoft';
 
-      const itemPath = folderId
-        ? `${prefix}items/${encodeURIComponent(folderId)}:/${encodeURIComponent(fileName)}`
-        : `${prefix}root:/${encodeURIComponent(fileName)}`;
-
-      try {
-        // Small files (≤4MB): simple PUT upload
-        if (fileSize <= 4 * 1024 * 1024) {
-          const content = fs.readFileSync(filePath);
-          const resp = await graphFetch(agentId, `https://graph.microsoft.com/v1.0/${itemPath}:/content`, {
-            method: 'PUT',
-            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/octet-stream' },
-            body: content,
-            signal: AbortSignal.timeout(60_000),
-          });
-          if (!resp.ok) {
-            const err = await resp.text();
-            return `Error uploading to OneDrive: ${err.slice(0, 200)}`;
-          }
-          const data = await resp.json() as { id?: string; name?: string; webUrl?: string };
-          return `File uploaded to OneDrive: ${data.name ?? fileName}${data.id ? ` (ID: ${data.id})` : ''}${data.webUrl ? `\nLink: ${data.webUrl}` : ''}`;
-        }
-
-        // Large files: resumable upload session
-        const sessionResp = await graphFetch(agentId, `https://graph.microsoft.com/v1.0/${itemPath}:/createUploadSession`, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ item: { '@microsoft.graph.conflictBehavior': 'replace', name: fileName } }),
-          signal: AbortSignal.timeout(30_000),
-        });
-        if (!sessionResp.ok) {
-          const err = await sessionResp.text();
-          return `Error creating upload session: ${err.slice(0, 200)}`;
-        }
-        const session = await sessionResp.json() as { uploadUrl?: string };
-        if (!session.uploadUrl) return 'Error: no upload URL returned from OneDrive';
-
-        // Upload in 320 KiB-multiple chunks
-        const fd = fs.openSync(filePath, 'r');
-        let offset = 0;
-        let finalData: { id?: string; name?: string; webUrl?: string } | null = null;
-
-        try {
-          while (offset < fileSize) {
-            const chunkSize = Math.min(ONEDRIVE_CHUNK_BYTES, fileSize - offset);
-            const chunk = Buffer.alloc(chunkSize);
-            fs.readSync(fd, chunk, 0, chunkSize, offset);
-
-            const chunkResp = await graphFetch(agentId, session.uploadUrl, {
-              method: 'PUT',
-              headers: {
-                'Content-Length': String(chunkSize),
-                'Content-Range': `bytes ${offset}-${offset + chunkSize - 1}/${fileSize}`,
-              },
-              body: chunk,
-              signal: AbortSignal.timeout(120_000),
-            });
-
-            if (!chunkResp.ok && chunkResp.status !== 202) {
-              const err = await chunkResp.text();
-              return `Error uploading chunk at offset ${offset}: ${err.slice(0, 200)}`;
-            }
-
-            if (chunkResp.status === 201 || chunkResp.status === 200) {
-              finalData = await chunkResp.json() as { id?: string; name?: string; webUrl?: string };
-            }
-
-            offset += chunkSize;
-          }
-        } finally {
-          fs.closeSync(fd);
-        }
-
-        if (!finalData) return 'Error: upload ended without OneDrive confirming the file';
-        const sizeMB = Math.round(fileSize / 1024 / 1024 * 10) / 10;
-        return `File uploaded to OneDrive: ${finalData?.name ?? fileName} (${sizeMB}MB)${finalData?.id ? ` (ID: ${finalData.id})` : ''}${finalData?.webUrl ? `\nLink: ${finalData.webUrl}` : ''}`;
-      } catch (err) {
-        return `Error uploading to OneDrive: ${err instanceof Error ? err.message : String(err)}`;
-      }
+      const result = await uploadDriveFile(agentId, token, prefix, folderId, fileName, filePath);
+      if (!result.ok) return result.error;
+      const item = result.item;
+      const sizeMB = Math.round(fileSize / 1024 / 1024 * 10) / 10;
+      const sizeNote = fileSize > SIMPLE_UPLOAD_MAX_BYTES ? ` (${sizeMB}MB)` : '';
+      return `File uploaded to OneDrive: ${item.name ?? fileName}${sizeNote}${item.id ? ` (ID: ${item.id})` : ''}${item.webUrl ? `\nLink: ${item.webUrl}` : ''}`;
     }
 
     case 'teams_create_chat': {

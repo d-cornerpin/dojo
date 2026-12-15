@@ -1,3 +1,90 @@
-// Graph upload sessions: every fragment except the last must be a multiple of 320 KiB
-// (327,680 bytes), per "Upload large files with an upload session" in the Graph docs.
+// The one place bytes go up to OneDrive: one PUT when the file fits in it, an upload session otherwise.
+// Every fragment of a session except the last must be a multiple of 320 KiB (327,680 bytes), per
+// "Upload large files with an upload session" in the Graph docs.
+
+import * as fs from 'node:fs';
+import { graphFetch } from './client.js';
+
 export const ONEDRIVE_CHUNK_BYTES = 320 * 1024 * 12; // 3,932,160
+export const SIMPLE_UPLOAD_MAX_BYTES = 4 * 1024 * 1024; // at most this, the file goes up in one PUT
+
+export interface DriveUploadItem { id?: string; name?: string; webUrl?: string }
+export type DriveUploadResult = { ok: true; item: DriveUploadItem } | { ok: false; error: string };
+
+// Read one piece of a file from disk so a big file is never held whole.
+function readSlice(filePath: string, offset: number, size: number): Buffer {
+  const fd = fs.openSync(filePath, 'r');
+  try {
+    const buf = Buffer.alloc(size);
+    fs.readSync(fd, buf, 0, size, offset);
+    return buf;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/** Send the file to `<itemPath>:/content` in one PUT, or through an upload session in 320 KiB-multiple
+ *  pieces when it does not fit in one. A Buffer source carries the bytes; a string source is a local
+ *  path whose pieces are read from disk. `prefix` is what drivePrefix returns. */
+export async function uploadDriveFile(
+  agentId: string, token: string, prefix: string, folderId: string | undefined,
+  fileName: string, source: Buffer | string, contentType = 'application/octet-stream',
+): Promise<DriveUploadResult> {
+  const itemPath = folderId
+    ? `${prefix}items/${encodeURIComponent(folderId)}:/${encodeURIComponent(fileName)}`
+    : `${prefix}root:/${encodeURIComponent(fileName)}`;
+  const fileSize = Buffer.isBuffer(source) ? source.length : fs.statSync(source).size;
+  try {
+    if (fileSize <= SIMPLE_UPLOAD_MAX_BYTES) {
+      const body = Buffer.isBuffer(source) ? source : fs.readFileSync(source);
+      // The one-PUT deadline grows with the body: 60s base plus 30s per MB, at most 5 minutes.
+      const deadline = Math.min(60_000 + Math.ceil(fileSize / (1024 * 1024)) * 30_000, 5 * 60_000);
+      const resp = await graphFetch(agentId, `https://graph.microsoft.com/v1.0/${itemPath}:/content`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': contentType },
+        body,
+        signal: AbortSignal.timeout(deadline),
+      });
+      if (!resp.ok) return { ok: false, error: `Error uploading to OneDrive: ${(await resp.text()).slice(0, 200)}` };
+      return { ok: true, item: await resp.json() as DriveUploadItem };
+    }
+    const sessionResp = await graphFetch(agentId, `https://graph.microsoft.com/v1.0/${itemPath}:/createUploadSession`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ item: { '@microsoft.graph.conflictBehavior': 'replace', name: fileName } }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!sessionResp.ok) return { ok: false, error: `Error creating upload session: ${(await sessionResp.text()).slice(0, 200)}` };
+    const session = await sessionResp.json() as { uploadUrl?: string };
+    if (!session.uploadUrl) return { ok: false, error: 'Error: no upload URL returned from OneDrive' };
+
+    let offset = 0;
+    let finalData: DriveUploadItem | null = null;
+    while (offset < fileSize) {
+      const chunkSize = Math.min(ONEDRIVE_CHUNK_BYTES, fileSize - offset);
+      const chunk = Buffer.isBuffer(source)
+        ? source.subarray(offset, offset + chunkSize)
+        : readSlice(source, offset, chunkSize);
+      const chunkResp = await graphFetch(agentId, session.uploadUrl, {
+        method: 'PUT',
+        headers: {
+          'Content-Length': String(chunkSize),
+          'Content-Range': `bytes ${offset}-${offset + chunkSize - 1}/${fileSize}`,
+        },
+        body: chunk,
+        signal: AbortSignal.timeout(120_000),
+      });
+      if (!chunkResp.ok && chunkResp.status !== 202) {
+        return { ok: false, error: `Error uploading chunk at offset ${offset}: ${(await chunkResp.text()).slice(0, 200)}` };
+      }
+      if (chunkResp.status === 201 || chunkResp.status === 200) {
+        finalData = await chunkResp.json() as DriveUploadItem;
+      }
+      offset += chunkSize;
+    }
+    if (!finalData) return { ok: false, error: 'Error: upload ended without OneDrive confirming the file' };
+    return { ok: true, item: finalData };
+  } catch (err) {
+    return { ok: false, error: `Error uploading to OneDrive: ${err instanceof Error ? err.message : String(err)}` };
+  }
+}
