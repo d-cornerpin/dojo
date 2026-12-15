@@ -285,7 +285,7 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
         <ReachManifestItems state={legacy} onChange={setLegacy} editable={manifestEditable} note={manifestNote} />
         <Item
           name="Use stored keys & logins"
-          help="Read, add, change and delete anything in your key store."
+          help="Read, add, change and delete anything in your key store. It can also run sudo with your saved Mac password."
           risk
           control={(
             <Toggle
