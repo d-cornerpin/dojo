@@ -4,7 +4,7 @@
 // dimensions in inches times 1440.
 
 import { describe, it, expect } from 'vitest';
-import { PAGE_SIZES_DXA } from '../tools-office.js';
+import { PAGE_SIZES_DXA } from '../office-word.js';
 
 const DXA_PER_INCH = 1440;
 

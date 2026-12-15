@@ -3,9 +3,8 @@ import {
   colLettersToIndex,
   columnIndexToLetter,
   parseA1Range,
-  smartenQuotes,
-  contentWidthDxa,
 } from '../tools-office.js';
+import { contentWidthDxa, smartenQuotes } from '../office-word.js';
 import { splitDocumentXml, xmlEscape } from '../office-xml-edit.js';
 
 describe('colLettersToIndex — A1 column letters to a 1-based index', () => {
