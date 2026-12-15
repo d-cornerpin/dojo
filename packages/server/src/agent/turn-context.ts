@@ -56,6 +56,9 @@ export interface TurnContext {
 
   phoneStreamFlushedAny: boolean;
 
+  // What each streamed sentence came to: the promises `queueAgentSay` returned, read once at the turn's end.
+  phoneStreamSaid: Promise<boolean>[];
+
   phoneStreamCallSid: string | null;
 
   // execute latches the flag, callLLM reads it and writes the grace: one mechanism across two spans.
@@ -137,6 +140,7 @@ export function openTurnContext(agentId: string): TurnContext {
     startAckTimer: null,
     phoneStreamBuffer: new StreamingSpeechBuffer(),
     phoneStreamFlushedAny: false,
+    phoneStreamSaid: [],
     phoneStreamCallSid: null,
     toolPhaseEndedByRepeats: false,
     mediaWordsStepOwed: false,

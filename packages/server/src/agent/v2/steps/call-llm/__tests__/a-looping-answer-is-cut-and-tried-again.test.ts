@@ -130,6 +130,7 @@ const inputs = (opts: { isAutoRouted?: boolean; onCall?: boolean; forceReply?: b
   const turnCtx = {
     phoneStreamBuffer: new StreamingSpeechBuffer(),
     phoneStreamFlushedAny: false,
+    phoneStreamSaid: [],
     phoneStreamCallSid: opts.onCall ? 'CA-test' : null,
     forceReplyPending: opts.forceReply ?? false,
   } as unknown as ModelCallInputs['turnCtx'];

@@ -163,15 +163,15 @@ export async function callWithRetryAndFallback(
               // Set before the async enqueue, or the turn-end check could read false and replay the reply.
               // Safe: `ended` is a one-way latch, so a session live at turn end was live when parts queued.
               turnCtx.phoneStreamFlushedAny = true;
-              void (async () => {
+              // The sentence is handed over without waiting; the turn's end reads what each came to.
+              turnCtx.phoneStreamSaid.push((async () => {
                 try {
                   const { getCallSession } = await import('../../../../twilio/call-session.js');
                   const session = getCallSession(turnCtx.phoneStreamCallSid as string);
-                  if (!session || session.isEnded() || abortController.signal.aborted) return;
-                  // Enqueue only; the session's single-flight drain worker synthesises in order.
-                  void session.queueAgentSay(part);
-                } catch { /* best effort; one-shot fallback runs at turn end */ }
-              })();
+                  if (!session || session.isEnded() || abortController.signal.aborted) return false;
+                  return await session.queueAgentSay(part);
+                } catch { return false; /* best effort; one-shot fallback runs at turn end */ }
+              })());
             }
           }
         },
@@ -219,7 +219,7 @@ export async function callWithRetryAndFallback(
             attempt, modelId, reason: cls ?? code,
           }, agentId);
           // Phone: the retry speaks from the first word, so the abandoned attempt's unspoken fragment goes.
-          if (turnCtx.phoneStreamCallSid) { turnCtx.phoneStreamBuffer.takeRaw(); turnCtx.phoneStreamFlushedAny = false; }
+          if (turnCtx.phoneStreamCallSid) { turnCtx.phoneStreamBuffer.takeRaw(); turnCtx.phoneStreamFlushedAny = false; turnCtx.phoneStreamSaid.length = 0; }
           continue;
         }
         revertTriggerStampOnAbort(); // model call failed with no answer, re-arm the ask
@@ -319,7 +319,7 @@ export async function callWithRetryAndFallback(
       }, agentId);
       // Phone: drop the failed stream's unsent tail and the streamed latch before the fallback. A rare
       // duplicate (partial plus full one-shot) beats a caller without the answer; queued audio stays.
-      if (turnCtx.phoneStreamCallSid) { turnCtx.phoneStreamBuffer.takeRaw(); turnCtx.phoneStreamFlushedAny = false; }
+      if (turnCtx.phoneStreamCallSid) { turnCtx.phoneStreamBuffer.takeRaw(); turnCtx.phoneStreamFlushedAny = false; turnCtx.phoneStreamSaid.length = 0; }
       modelId = fallback.modelId;
       state = advance(state, { modelId });
     } finally {

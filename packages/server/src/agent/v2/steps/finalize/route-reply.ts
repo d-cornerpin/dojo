@@ -175,15 +175,18 @@ async function speakOnCall(state: AgentTurnState & { lastAssistantTextForIM: str
       tellAgentReplyHeld(agentId, 'phone', 'the call has ended');
     } else if (turnCtx.phoneStreamFlushedAny) {
       const tail = redactHandedCredentials(agentId, turnCtx.phoneStreamBuffer.takeRaw()).trim();
-      // One reply is one outbound row, however many sentences it is spoken in.
-      const heard = !tail || await withOutboundAsync(
+      // The turn's end waits for the sentences it handed over: the reply is heard only when one was queued,
+      // the tail included. One reply is one outbound row, however many sentences it is spoken in.
+      const answers: Promise<boolean>[] = [...turnCtx.phoneStreamSaid];
+      if (tail) answers.push(withOutboundAsync(
         {
           agentId, tool: 'auto-route', channel: 'phone',
           recipientId: inbound.phoneFromNumber ?? null,
           conversationId: turnCtx.root?.conversationId ?? null,
         },
         () => session.queueAgentSay(tail),
-      );
+      ));
+      const heard = (await Promise.all(answers)).some(Boolean);
       persistRoutingMarker(pill(heard));
       logger.info('v2.9.23: routed reply via phone TTS (streamed)', {
         agentId,

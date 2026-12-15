@@ -207,7 +207,7 @@ describe('T65b — the phone buffer is cleared on the idle retry', () => {
   let currentTurnCtx: { phoneStreamBuffer: StreamingSpeechBuffer; phoneStreamFlushedAny: boolean; phoneStreamCallSid: string | null } | null = null;
 
   const inputs = (phoneStreamCallSid: string | null = 'CA-test'): ModelCallInputs => {
-    const turnCtx = { phoneStreamBuffer: new StreamingSpeechBuffer(), phoneStreamFlushedAny: false, phoneStreamCallSid } as unknown as ModelCallInputs['turnCtx'];
+    const turnCtx = { phoneStreamBuffer: new StreamingSpeechBuffer(), phoneStreamFlushedAny: false, phoneStreamSaid: [], phoneStreamCallSid } as unknown as ModelCallInputs['turnCtx'];
     currentTurnCtx = turnCtx as unknown as typeof currentTurnCtx;
     return {
       agentId: 'courier',

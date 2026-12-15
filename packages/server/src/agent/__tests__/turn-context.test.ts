@@ -34,6 +34,7 @@ const THE_DRIVER_CARRIES = [
   'startAckTimer',
   'phoneStreamBuffer',
   'phoneStreamFlushedAny',
+  'phoneStreamSaid',
   'phoneStreamCallSid',
   'toolPhaseEndedByRepeats',
   'repeatGraceCalls',
