@@ -1,11 +1,12 @@
-// Administrator rights (sudo, doas, su, osascript admin) belong to the main agent alone; every other
-// agent is refused. The parser finds what a privileged line runs, so the floor and secrets scan see it.
+// Administrator rights (sudo, doas, su, osascript admin): for the main agent and for holders of the saved-logins
+// grant; others refused. The parser finds what a privileged line runs, so the floor and secrets scan see it.
 
 import { isPrimaryAgent } from '../../config/platform.js';
+import { holdsCredentialGrant } from '../access/read.js';
 import { INERT_PROGRAMS, SHELL_INTERPRETERS, commandWords, execSimpleCommands } from '../exec-grammar.js';
 // types.js is a leaf; proc.ts imports THIS module, so the verdict helpers come from the leaf, not proc.
 import { allow, deny, type Verdict } from './types.js';
-import { SUDO_NOT_PRIMARY_REASON } from './sudo-copy.js';
+import { SUDO_NOT_GRANTED_REASON } from './sudo-copy.js';
 
 // Options that CONSUME the next argument; a missed one leaves its value as the inner command.
 const SUDO_OPTS_WITH_VALUE: ReadonlySet<string> = new Set([
@@ -133,9 +134,10 @@ export function privilegeTokenIsQuotedData(raw: string, segments: readonly strin
   });
 }
 
-/** The role wall: administrator rights for the main agent, a refusal for every other agent. */
+/** The wall: administrator rights for the main agent and for agents holding the saved-logins grant; others refused. */
 export function authorizePrivilege(agentId: string): Verdict {
-  return isPrimaryAgent(agentId) ? allow('sudo-primary') : deny('sudo-not-primary', SUDO_NOT_PRIMARY_REASON);
+  if (isPrimaryAgent(agentId)) return allow('sudo-primary');
+  return holdsCredentialGrant(agentId) ? allow('sudo-saved-logins') : deny('sudo-not-granted', SUDO_NOT_GRANTED_REASON);
 }
 
 /** Strip sudo and its options to the command it would run; crude by design, recursing on nested `sudo`. */

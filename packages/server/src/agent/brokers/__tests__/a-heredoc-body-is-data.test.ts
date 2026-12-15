@@ -11,6 +11,10 @@ vi.mock('../../../config/platform.js', async (orig) => ({
   ...(await orig<typeof import('../../../config/platform.js')>()),
   isPrimaryAgent: (id: string) => id === 'agent-all',
 }));
+vi.mock('../../access/read.js', async (orig) => ({
+  ...(await orig<typeof import('../../access/read.js')>()),
+  holdsCredentialGrant: () => false,
+}));
 
 const { authorizeExecShapedCall } = await import('../exec-seam.js');
 const { grantForManifest } = await import('../grants.js');
@@ -66,7 +70,7 @@ describe('a heredoc body is data', () => {
     expect(authorizeExecShapedCall(curl, 'shell', "cat > /tmp/n.md <<'EOF'\ncurl http://example.com\nEOF").allowed).toBe(true);
   });
 
-  it('a sudo body a line can run is refused to a non-primary agent', () => {
+  it('a sudo body a line can run is refused to an agent without the saved-logins grant', () => {
     for (const line of [...runners('sudo -n true'), "cat > /tmp/s.sh <<'EOF'\nsudo -n true\nEOF\nsh /tmp/s.sh", 'rg --pre sudo x /tmp/s.sh']) {
       expect(authorizeExecShapedCall(worker, 'shell', line).allowed, line).toBe(false);
     }

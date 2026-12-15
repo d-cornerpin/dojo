@@ -7,11 +7,11 @@ export const SUDO_UNPLACEABLE_REASON =
   + 'cannot be read is not run as root. Write the privileged command as its own plain line so the '
   + 'floor and your grants can both see it.';
 
-/** The role wall: only the primary ever gets sudo; no setting reaches it, so it speaks as the floor. */
-export const SUDO_NOT_PRIMARY_REASON =
-  'Global deny: sudo is reserved to the primary agent and no permission setting changes that. This '
-  + 'is a role boundary, not a grant you can be given. If the work genuinely needs administrator '
-  + 'rights, hand it to the primary agent (send_to_agent) and let it decide.';
+/** The privilege wall: an agent without the saved-logins grant never runs administrator rights. */
+export const SUDO_NOT_GRANTED_REASON =
+  'Permission denied: administrator rights (sudo, doas, su, an AppleScript with administrator privileges) are for '
+  + 'the primary agent and for agents holding the saved-logins grant; this agent does not hold it. Ask the primary '
+  + 'agent to grant saved logins, or hand the work to the primary agent (send_to_agent).';
 
 /** sudo's own words when it wanted a password and had none (sudo 1.8 and 1.9). */
 export const SUDO_WANTS_PASSWORD = /sudo: a password is required|a terminal is required to read the password/;

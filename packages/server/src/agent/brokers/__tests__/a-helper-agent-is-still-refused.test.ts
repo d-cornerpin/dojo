@@ -1,5 +1,5 @@
-// The limits the main agent no longer has still bind every other agent, however the line is spelled. A
-// recursive read of the home folder is not among them: what it prints is blanked.
+// The limits the main agent no longer has still bind every helper that holds no saved-logins grant, however
+// the line is spelled. A recursive read of the home folder is not among them: what it prints is blanked.
 
 import { describe, it, expect, vi } from 'vitest';
 
@@ -7,6 +7,10 @@ const PRIMARY = 'primary-agent';
 vi.mock('../../../config/platform.js', async (orig) => ({
   ...(await orig<typeof import('../../../config/platform.js')>()),
   isPrimaryAgent: (id: string) => id === PRIMARY,
+}));
+vi.mock('../../access/read.js', async (orig) => ({
+  ...(await orig<typeof import('../../access/read.js')>()),
+  holdsCredentialGrant: () => false,
 }));
 
 const { authorizeExecShapedCall } = await import('../exec-seam.js');

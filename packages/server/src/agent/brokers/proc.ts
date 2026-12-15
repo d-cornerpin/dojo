@@ -1,6 +1,6 @@
 // THE PROCESS BROKER: the exec permission checks, asked of a resolved command. Refusals: a line naming
 // a hidden file (`shellLineNamesHidden`), then the global exec deny on the WHOLE line before any construct
-// is unpacked (so it cannot hide in a for header; sudo is the main agent's alone, not a floor item).
+// is unpacked (so it cannot hide in a for header; administrator rights are the wall's question, not a floor item).
 // Refusal text rides verbatim on the verdict; the loop reads the errorCode, never this text. Control
 // is grammar, not a program: authority runs per simple command, refusal names it; a line naming
 // no command is checked whole. Grammar widens; authority does not.
@@ -94,8 +94,16 @@ function authorizeOneCommand(grant: Grant, command: string, kind: 'proc' | 'shel
   const globals = globalExecDeny(trimmed, !isPrimaryAgent(grant.agentId));
   if (globals) return globals;
 
-  // SUDO: the main agent's alone; the floor already read the inner command.
-  if (isSudoLine(trimmed)) return authorizePrivilege(grant.agentId);
+  // SUDO: the wall ends refused lines and the main agent's; a granted helper's line goes on to its own rows below,
+  // and the floor reads what it runs first: `sudo rm -rf /` is still the floor's `rm -rf /`.
+  if (isSudoLine(trimmed)) {
+    const wall = authorizePrivilege(grant.agentId);
+    if (!wall.allowed || isPrimaryAgent(grant.agentId)) return wall;
+    for (const inner of privilegedInnerCommands(trimmed)) {
+      const denied = globalExecDeny(inner, true);
+      if (denied) return denied;
+    }
+  }
 
   const baseCommand = trimmed.split(/\s+/)[0];
   const verdict = evaluateRules(grant, kind, (pattern, mode) =>

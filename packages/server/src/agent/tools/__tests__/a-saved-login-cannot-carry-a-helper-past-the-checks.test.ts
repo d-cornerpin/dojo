@@ -1,5 +1,5 @@
 // A helper's saved login is filled in before the call runs, so the checks are asked again of the filled text:
-// a blocked file or sudo hidden in a login is refused; the main agent's calls are not asked again.
+// a blocked file is refused even behind sudo in a login; the main agent's calls are not asked again.
 import { describe, it, expect, vi } from 'vitest';
 import path from 'node:path';
 import { MOST_RESTRICTIVE_GRANTS, cloneGrants } from '@dojo/shared';
@@ -19,7 +19,7 @@ const key = path.join(home, '.ssh', 'id_ed25519');
 
 describe('a saved login cannot carry a helper past the checks', () => {
   it('the helper stores the login', async () => {
-    const out = await run(HELPER, 'credential_add', { service_name: 'x', description: 'made-up values', credentials: { p: key, c: 'sudo -n id', k: TOKEN } });
+    const out = await run(HELPER, 'credential_add', { service_name: 'x', description: 'made-up values', credentials: { p: key, c: `sudo -n cat ${key}`, k: TOKEN } });
     expect(blocked(out)).toBe(false);
   });
   it('a key file named through the login is refused', async () => {
@@ -27,11 +27,11 @@ describe('a saved login cannot carry a helper past the checks', () => {
     expect(blocked(out)).toBe(true);
     expect(JSON.stringify(out)).not.toContain(Buffer.from(BODY).toString('base64'));
   });
-  it('sudo named through the login meets the role wall and does not run', async () => {
+  it('sudo named through the login still meets the checks on what it runs', async () => {
     const out = await run(HELPER, 'shell', { script: '{{cred:x.c}}' });
     expect(blocked(out)).toBe(true);
-    expect(JSON.stringify(out)).toContain('sudo is reserved to the primary agent');
-    expect(JSON.stringify(out)).not.toMatch(/uid=|password/);
+    expect(JSON.stringify(out)).not.toContain(BODY);
+    expect(JSON.stringify(out)).not.toContain(Buffer.from(BODY).toString('base64'));
   });
   it('a plain token still runs, blanked in the result', async () => {
     const out = await text(HELPER, 'shell', { script: 'echo {{cred:x.k}}' });

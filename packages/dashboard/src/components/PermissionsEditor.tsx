@@ -203,7 +203,7 @@ export const PermissionsEditor = ({ state, onChange, compact }: PermissionsEdito
                 placeholder="rm -rf *, sudo *, ..."
                 className="glass-input w-full font-mono"
               />
-              <p className="text-[10px] text-ui/25 mt-0.5">Every agent but the main one is always refused rm -rf /, sudo and chmod 777.</p>
+              <p className="text-[10px] text-ui/25 mt-0.5">Every agent but the main one is always refused rm -rf / and chmod 777; sudo only when it holds saved logins and its commands allow it.</p>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
