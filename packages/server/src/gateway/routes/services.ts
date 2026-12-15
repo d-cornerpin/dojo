@@ -57,6 +57,9 @@ import { clearOn } from '../../memory/writer.js';
 import { routeFailure } from './route-failure.js';
 import { homeDir } from '../../home.js';
 import { listChannelStatuses, listIntegrationStatuses } from '../../services/capability-registry.js';
+import { initiativeOn } from '../../services/owner-now.js';
+import { raised } from '../../services/raise/raises.js';
+import { getPrimaryAgentId } from '../../config/platform.js';
 
 const logger = createLogger('services-routes');
 const servicesRouter = new Hono();
@@ -295,6 +298,31 @@ servicesRouter.get('/reach', (c) => {
     return c.json({ ok: true, data: { channels: listChannelStatuses(), integrations: listIntegrationStatuses() } });
   } catch (err) {
     return routeFailure(c, logger, err, { status: 500 });
+  }
+});
+
+// GET /raised (the switch's card: the owner's switch, what the agent brought him lately, and what his looks cost)
+servicesRouter.get('/raised', (c) => {
+  try {
+    const primary = getPrimaryAgentId();
+    const entries = raised(primary, Date.now() - 30 * 86_400_000, 10);
+    // One query names the turns of the week that served a look or a promise follow-up, and one sums exactly those turns.
+    const turns = (getDb().prepare(
+      `SELECT DISTINCT served_by_turn AS turn FROM messages
+        WHERE agent_id = ? AND lane = 'events' AND origin_intent IN ('look', 'look_work', 'promise_due')
+          AND served_by_turn IS NOT NULL AND created_at >= ?`,
+    ).all(primary, Date.now() - 7 * 86_400_000) as Array<{ turn: number }>).map((row) => row.turn);
+    const sums = turns.length === 0
+      ? { inputTokens: 0, outputTokens: 0, costUsd: 0 }
+      : (getDb().prepare(
+          `SELECT COALESCE(SUM(COALESCE(input_tokens, 0) + COALESCE(cache_read_tokens, 0) + COALESCE(cache_creation_tokens, 0)), 0) AS inputTokens,
+                  COALESCE(SUM(COALESCE(output_tokens, 0)), 0) AS outputTokens,
+                  COALESCE(SUM(COALESCE(cost_usd, 0)), 0) AS costUsd
+             FROM cost_records WHERE agent_id = ? AND turn_number IN (${turns.map(() => '?').join(', ')})`,
+        ).get(primary, ...turns) as { inputTokens: number; outputTokens: number; costUsd: number });
+    return c.json({ ok: true, data: { on: initiativeOn(), raised: entries, looks: { count: turns.length, ...sums } } });
+  } catch (err) {
+    return routeFailure(c, logger, err, { status: 500, message: 'could not read what was raised' });
   }
 });
 
