@@ -6,7 +6,13 @@
 import { getDb } from '../../db/connection.js';
 import { setConfigValue } from '../../config/config-value.js';
 
-export interface Cursors { msgSeq: number; vaultAt: string; vaultId: string }
+export interface Cursors {
+  msgSeq: number; vaultAt: string; vaultId: string;
+  // The keys of the owner's calendar the last look saw, or null while it has never been read at all.
+  calendarKeys: string[] | null;
+  workClosedAt: number; workId: string;
+  contactAt: string; contactId: string;
+}
 
 export interface LookState {
   armed: boolean;
@@ -17,9 +23,15 @@ export interface LookState {
   inFlight: { cursors: Cursors; labels: Record<string, string>; rereads: string[]; freshEyes?: true } | null;
 }
 
+/** Every cursor there is, at the value a look that read nothing holds. */
+const blankCursors = (): Cursors => ({
+  msgSeq: 0, vaultAt: '', vaultId: '', calendarKeys: null,
+  workClosedAt: 0, workId: '', contactAt: '', contactId: '',
+});
+
 /** The look as it is before the switch is ever turned on: off, and nothing read yet. */
 const blank = (): LookState => ({
-  armed: false, cursors: { msgSeq: 0, vaultAt: '', vaultId: '' }, lastLookAt: 0, lastFreshEyesAt: 0, inFlight: null,
+  armed: false, cursors: blankCursors(), lastLookAt: 0, lastFreshEyesAt: 0, inFlight: null,
 });
 
 export function readLookState(): LookState {
@@ -29,7 +41,12 @@ export function readLookState(): LookState {
     const s = row ? JSON.parse(row.value) as Partial<LookState> : blank();
     // A state saved before re-reads carries an in-flight look with no re-read list: it re-reads nothing.
     if (s.inFlight && !Array.isArray(s.inFlight.rereads)) s.inFlight = { ...s.inFlight, rereads: [] };
-    return { ...blank(), ...s };
+    const state = { ...blank(), ...s };
+    // A cursor saved before a field existed holds none of it: each field missing reads as its blank value, so
+    // no reader ever weighs an undefined one.
+    state.cursors = { ...blankCursors(), ...state.cursors };
+    if (state.inFlight) state.inFlight = { ...state.inFlight, cursors: { ...blankCursors(), ...state.inFlight.cursors } };
+    return state;
   } catch {
     return blank();
   }

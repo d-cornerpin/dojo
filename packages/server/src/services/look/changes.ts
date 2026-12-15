@@ -1,13 +1,15 @@
-// What reached the main agent since the last look, without starting a turn for any of it. Three kinds of row
-// count as a change: a person's message that opened no request of its own, a helper's final words that started
-// no turn, and a memory made since, each replacement beside the words it replaced. A message the owner said
-// never to raise is left out and counted. Everything else is examined once and passed, because a row the
-// engine already answered is not news. Each source gets one statement and one window: at most `WINDOW_ROWS`
-// rows are read there and at most `MAX_CHANGES` are handed on, so the cursor can always catch up.
+// What reached the main agent since the last look, without starting a turn for any of it. The rows that count
+// as a change: a person's message that opened no request of its own, a helper's final words that started no
+// turn, a memory made since (each replacement beside the words it replaced), a piece of work closed, and a
+// contact touched. A message the owner said never to raise is left out and counted. Everything else is
+// examined once and passed, because a row the engine already answered is not news. Each source gets one
+// statement and one window: at most `WINDOW_ROWS` rows are read there and at most `MAX_CHANGES` are handed on,
+// so the cursor can always catch up. Beside the rows, the owner's stored calendar read is compared with the
+// read the last look saw, so a plan that came or went is a change too.
 
 import { FINAL_REPLY_SQL, fenceExternal } from '@dojo/shared';
 import { getDb } from '../../db/connection.js';
-import { getPrimaryAgentId } from '../../config/platform.js';
+import { getOwnerName, getPrimaryAgentId } from '../../config/platform.js';
 import { personWords } from '../../tracker/owner-words.js';
 import { neverCovering } from '../raise/raises.js';
 import { renderInstant } from '../../memory/message-stamp.js';
@@ -103,7 +105,133 @@ function memoryChanges(free: number, cursors: Cursors): { rows: Array<MemoryRow 
   };
 }
 
-/** Messages first, then the memories in what the 25 leave free, each change in the order it arrived.
+/** A stored calendar read older than this is no answer about the owner's plans. */
+const CAL_FRESH_MS = 2 * 3_600_000;
+
+/** A stored event as the reaper writes it: `key` is the title's stored form, a `|`, then the instant it starts. */
+interface CalItem { key: string; title: string; startISO: string }
+
+/** The owner's calendar read from its stored row alone. No row, a row that is no snapshot, a read too old to be
+ *  about now, nothing connected, or an account that could not be read this pass: null, because an incomplete
+ *  read must never be taken for a cancelled event. */
+function storedCalendar(now: number): CalItem[] | null {
+  try {
+    const row = getDb().prepare(`SELECT value FROM config WHERE key = 'owner_calendar'`).get() as { value: string } | undefined;
+    const snap = JSON.parse(row?.value ?? '') as { readAt?: unknown; connected?: unknown; failed?: unknown; items?: unknown };
+    if (typeof snap.readAt !== 'number' || now - snap.readAt > CAL_FRESH_MS) return null;
+    if (snap.connected !== true || snap.failed === true || !Array.isArray(snap.items)) return null;
+    return snap.items.flatMap((it) => {
+      const e = it as Partial<CalItem>;
+      return typeof e.key === 'string' && typeof e.title === 'string' && typeof e.startISO === 'string'
+        ? [{ key: e.key, title: e.title, startISO: e.startISO }]
+        : [];
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** When the event a key names starts: the instant written behind its last `|`. */
+const keyStart = (key: string): number => Date.parse(key.slice(key.lastIndexOf('|') + 1));
+
+/** What the read holds that the recorded keys do not, then what the recorded keys hold that the read no longer
+ *  does while the event is still ahead, as many as are free; the first read records the calendar, showing nothing.
+ *  The keys handed on keep everything still ahead, give up what was shown as gone and take what was shown as
+ *  new, so a change that found no room waits for the next look instead of being lost. */
+function calendarChanges(free: number, calendarKeys: string[] | null): { changes: Change[]; calendarKeys: string[] | null } {
+  const now = Date.now();
+  const items = free === 0 ? null : storedCalendar(now);
+  if (items === null) return { changes: [], calendarKeys };
+  if (calendarKeys === null) return { changes: [], calendarKeys: items.map((it) => it.key) };
+  const read = new Set(items.map((it) => it.key));
+  const seen = new Set(calendarKeys);
+  const joined = items.filter((it) => !seen.has(it.key)).slice(0, free);
+  const gone = calendarKeys.filter((k) => !read.has(k) && keyStart(k) > now).slice(0, free - joined.length);
+  const shownGone = new Set(gone);
+  return {
+    changes: [
+      ...joined.map((it) => ({
+        label: '', ref: `cal:${it.key}`, at: Date.parse(it.startISO), query: it.title,
+        line: `${renderInstant(it.startISO)} new on the calendar: ${it.title}`,
+      })),
+      ...gone.map((key) => {
+        const title = key.slice(0, key.lastIndexOf('|'));
+        const at = keyStart(key);
+        return {
+          label: '', ref: `cal:${key}`, at, query: title,
+          line: `gone from the calendar: ${title} (was ${renderInstant(at)})`,
+        };
+      }),
+    ],
+    calendarKeys: [...calendarKeys.filter((k) => keyStart(k) > now && !shownGone.has(k)), ...joined.map((it) => it.key)],
+  };
+}
+
+interface WorkRow { id: string; kind: string; state: string; title: string | null; closed_at: number; result_delivery_id: string | null }
+
+/** What the work statement hands back: the closures of the window that are shown, each carrying the window's
+ *  end. The driver row the join keeps when no row of the window is shown has no `id`. */
+type WorkReadRow = Omit<WorkRow, 'id'> & { id: string | null; window_at: number | null; window_id: string | null };
+
+/** The window: the main agent's next `WINDOW_ROWS` closed rows past the pair (closed_at, id), where the leading
+ *  `>=` is what gives the closed_at index its starting point; then the task and project rows among them, in
+ *  that order. The window's end is joined in, so it is reported even when no row of the window is shown. */
+const WORK_SQL = `
+  WITH w AS (
+    SELECT id, kind, state, title, closed_at, result_delivery_id
+    FROM work
+    WHERE agent_id = @agent AND closed_at >= @workClosedAt
+          AND (closed_at > @workClosedAt OR (closed_at = @workClosedAt AND id > @workId))
+    ORDER BY closed_at, id LIMIT ${WINDOW_ROWS}
+  )
+  SELECT w.id, w.kind, w.state, w.title, w.closed_at, w.result_delivery_id, ends.window_at, ends.window_id
+  FROM (SELECT (SELECT closed_at FROM w ORDER BY closed_at DESC, id DESC LIMIT 1) AS window_at,
+               (SELECT id FROM w ORDER BY closed_at DESC, id DESC LIMIT 1) AS window_id) ends
+  LEFT JOIN w ON w.kind IN ('task', 'project')
+  ORDER BY w.closed_at, w.id
+  LIMIT @free`;
+
+/** The closures past the pair-cursor, oldest first, and the cursor the next look starts from: the pair of the
+ *  last shown row when `free` came back, otherwise the window's own end; an empty window leaves it standing. */
+function workChanges(free: number, cursors: Cursors): { rows: WorkRow[]; workClosedAt: number; workId: string } {
+  if (free === 0) return { rows: [], workClosedAt: cursors.workClosedAt, workId: cursors.workId };
+  const read = getDb().prepare(WORK_SQL)
+    .all({ agent: getPrimaryAgentId(), workClosedAt: cursors.workClosedAt, workId: cursors.workId, free }) as WorkReadRow[];
+  const rows = read.filter((r): r is WorkReadRow & { id: string } => r.id !== null);
+  const last = rows.length === free ? rows[rows.length - 1] : null;
+  return {
+    rows,
+    workClosedAt: last === null ? (read[0].window_at ?? cursors.workClosedAt) : last.closed_at,
+    workId: last === null ? (read[0].window_id ?? cursors.workId) : last.id,
+  };
+}
+
+interface ContactRow {
+  id: string; display_name: string; company: string | null; role: string | null;
+  created_at: string; updated_at: string; at_ms: number;
+}
+
+/** The statement for the contacts touched since the pair (updated_at, id), oldest touch first; the leading `>=`
+ *  lets the updated_at index start at the cursor. A touch the creation stamp agrees with made the contact. */
+const CONTACTS_SQL = `
+  SELECT id, display_name, company, role, created_at, updated_at, unixepoch(updated_at) * 1000 AS at_ms
+  FROM contacts
+  WHERE updated_at >= @contactAt AND (updated_at > @contactAt OR (updated_at = @contactAt AND id > @contactId))
+  ORDER BY updated_at, id
+  LIMIT @free`;
+
+/** The touched contacts and the cursor the next look starts from: the pair of the last row read, unchanged
+ *  when none. */
+function contactChanges(free: number, cursors: Cursors): { rows: ContactRow[]; contactAt: string; contactId: string } {
+  if (free === 0) return { rows: [], contactAt: cursors.contactAt, contactId: cursors.contactId };
+  const rows = getDb().prepare(CONTACTS_SQL)
+    .all({ contactAt: cursors.contactAt, contactId: cursors.contactId, free }) as ContactRow[];
+  const last = rows[rows.length - 1];
+  return { rows, contactAt: last?.updated_at ?? cursors.contactAt, contactId: last?.id ?? cursors.contactId };
+}
+
+/** Messages first, then the memories, the calendar, the closed work and the touched contacts in what the 25
+ *  leave free, each change in the order it arrived.
  *  `leftOut` counts the messages the owner had said never to raise: their rows are behind the cursor already,
  *  so the next look never examines them again. Labels go on last, so what is shown is numbered without a gap. */
 export async function changesSince(cursors: Cursors): Promise<{ changes: Change[]; cursors: Cursors; leftOut: number }> {
@@ -118,6 +246,11 @@ export async function changesSince(cursors: Cursors): Promise<{ changes: Change[
     return { person, change: { label: '', ref: `msg:${row.id}`, at: row.sent_at, line, query } };
   });
   const memories = memoryChanges(MAX_CHANGES - pending.length, cursors);
+  const afterMemories = MAX_CHANGES - pending.length - memories.rows.length;
+  const calendar = calendarChanges(afterMemories, cursors.calendarKeys);
+  const afterCalendar = afterMemories - calendar.changes.length;
+  const work = workChanges(afterCalendar, cursors);
+  const contacts = contactChanges(afterCalendar - work.rows.length, cursors);
   const primary = getPrimaryAgentId();
   const changes: Change[] = [];
   let leftOut = 0;
@@ -131,10 +264,26 @@ export async function changesSince(cursors: Cursors): Promise<{ changes: Change[
       ? `${renderInstant(row.created_at)} new memory [${row.type}]: ${row.content.slice(0, 300)}`
       : `${renderInstant(row.created_at)} a memory was replaced: ${row.old.slice(0, 200)}; now: ${row.content.slice(0, 200)}`,
   })));
+  changes.push(...calendar.changes);
+  changes.push(...work.rows.map((row) => ({
+    label: '', ref: `work:${row.id}`, at: row.closed_at, query: row.title ?? '',
+    line: `${renderInstant(row.closed_at)} ${row.kind} ${row.state}: ${row.title}`
+      + (row.result_delivery_id === null ? '' : ` (already reported to ${getOwnerName()})`),
+  })));
+  changes.push(...contacts.rows.map((row) => {
+    const whom = `${row.display_name}${row.company === null ? '' : `, ${row.company}`}${row.role === null ? '' : `, ${row.role}`}`;
+    return {
+      label: '', ref: `contact:${row.id}`, at: row.at_ms, query: whom,
+      line: `${renderInstant(row.updated_at)} contact ${row.created_at === row.updated_at ? 'new' : 'changed'}: ${whom}`,
+    };
+  }));
   changes.forEach((c, i) => { c.label = `c${i + 1}`; c.line = `[${c.label}] ${c.line}`; });
   return {
     changes,
-    cursors: { ...cursors, msgSeq: lastSeq, vaultAt: memories.vaultAt, vaultId: memories.vaultId },
+    cursors: {
+      ...cursors, msgSeq: lastSeq, vaultAt: memories.vaultAt, vaultId: memories.vaultId, calendarKeys: calendar.calendarKeys,
+      workClosedAt: work.workClosedAt, workId: work.workId, contactAt: contacts.contactAt, contactId: contacts.contactId,
+    },
     leftOut,
   };
 }

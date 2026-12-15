@@ -176,7 +176,11 @@ export async function lookDue(now: number): Promise<boolean> {
     // The switch was only just thrown: a report filed before it is not this look's morning-after report.
     saveLookState({
       armed: true, lastLookAt: now, lastFreshEyesAt: now, inFlight: null,
-      cursors: { msgSeq: newestMessageSeq(primary) ?? 0, vaultAt: sqlUtcStamp(new Date(now)), vaultId: '' },
+      cursors: {
+        msgSeq: newestMessageSeq(primary) ?? 0, vaultAt: sqlUtcStamp(new Date(now)), vaultId: '',
+        // The calendar is recorded by the first look, never compared with anything; the rest starts from now.
+        calendarKeys: null, workClosedAt: now, workId: '', contactAt: sqlUtcStamp(new Date(now)), contactId: '',
+      },
     });
     return false;
   }

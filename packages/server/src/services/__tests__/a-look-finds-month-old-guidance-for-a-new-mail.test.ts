@@ -46,7 +46,10 @@ import { recordMail } from '../mail-record.js';
 import type { Cursors } from '../look/state.js';
 import type { MailAccountView, MailItem } from '../mail-watcher.js';
 
-const FRESH: Cursors = { msgSeq: 0, vaultAt: '', vaultId: '' };
+const FRESH: Cursors = {
+  msgSeq: 0, vaultAt: '', vaultId: '', calendarKeys: null,
+  workClosedAt: 0, workId: '', contactAt: '', contactId: '',
+};
 const db = (): Database.Database => mockDb.current!;
 /** An unapproved mail: a sender the Dojo does not know, recorded but owed no request. */
 const mail = (subject: string, snippet: string, sender = 'neighbour@example.com') =>
