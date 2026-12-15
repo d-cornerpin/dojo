@@ -13,7 +13,7 @@ import { settingsPath } from '@dojo/shared';
 import { isWorkVerb } from '../tools/work-verbs.js';
 import { getAgentGoogleAccessLevel } from '../google/auth.js';
 import { getAgentMicrosoftAccessLevel, getMsAccountType, getMicrosoftWorkspaceConfig } from '../microsoft/auth.js';
-import { getChannelCapabilities, listIntegrationStatuses } from '../services/capability-registry.js';
+import { listIntegrationStatuses } from '../services/capability-registry.js';
 import { assembleGroupContext as _assembleGroupContext } from '../agent/groups.js';
 import { mayUseTechnique } from '../agent/access/read.js';
 import { getModelCapabilities } from '../services/capabilities.js';
@@ -671,69 +671,6 @@ export function resolveTtsEngine(turnContext: PromptTurnContext | undefined): 'l
   return turnContext?.ttsEngine ?? loadVoiceSettings().ttsEngine;
 }
 
-/** Channel landscape for non-dashboard triggers, from the same getters the access banners use. */
-function buildMyChannelsSummary(
-  inboundChannel: 'imessage' | 'teams' | 'email' | 'sms' | 'phone',
-  ownerName: string,
-): string {
-  const lines: string[] = [];
-
-  // Facts come from the capability registry shared with `channel_inspect`; this function only renders.
-  const caps = getChannelCapabilities();
-
-  // Agent and user mailboxes are labelled distinctly (the user's is the source of 'not addressed to you' traffic);
-  // sorted so the rendered list is deterministic.
-  const mailboxes = [...caps.mailboxes].sort((a, b) => `${a.slot}:${a.address ?? ''}`.localeCompare(`${b.slot}:${b.address ?? ''}`));
-  for (const mb of mailboxes) {
-    if (!mb.address) continue;
-    const providerLabel = mb.provider === 'gmail' ? 'Gmail' : 'Outlook';
-    const label = mb.slot === 'agent' ? 'agent mailbox' : `${ownerName}'s personal mailbox`;
-    const mbCaps: string[] = [];
-    if (mb.monitorInbound) mbCaps.push('monitor inbound');
-    if (mb.sendOutbound) mbCaps.push('send outbound');
-    lines.push(`- ${providerLabel} \`${mb.address}\` (${label}) - ${mbCaps.join(' + ') || 'no email capabilities active'}`);
-  }
-
-  if (caps.imessage.configured) {
-    lines.push(`- iMessage - reachable.`);
-  }
-
-  if (caps.teams.available) {
-    lines.push(`- Teams - reachable.`);
-  }
-
-  if (caps.twilio.configured && caps.twilio.enabled) {
-    const numbers = caps.twilio.numbers.length === 0
-      ? '(no numbers configured)'
-      : caps.twilio.numbers.map(n => n.number).join(', ');
-    if (caps.twilio.smsEnabled) {
-      lines.push(`- Twilio SMS (\`${numbers}\`) - reachable.`);
-    }
-    if (caps.twilio.voiceEnabled) {
-      lines.push(`- Twilio Voice (\`${numbers}\`) - reachable. \`voice_call\` initiates a phone call; inbound calls handled per the unknown-caller policy. Real-time STT + TTS over the call.`);
-    }
-  }
-
-  if (lines.length === 0) {
-    return '';
-  }
-
-  const triggerLabel = inboundChannel === 'email' ? 'inbound email'
-    : inboundChannel === 'imessage' ? 'inbound iMessage'
-    : inboundChannel === 'sms' ? 'inbound SMS'
-    : inboundChannel === 'phone' ? 'live phone call'
-    : 'inbound Teams message';
-
-  // Describes the channel landscape; it issues no routing: the per-turn [Reply destination] tag owns the route,
-  // and Message Sources owns surface-vs-ignore per source.
-  return (
-    `[Channel landscape - this turn was triggered by ${triggerLabel}]\n` +
-    `${ownerName} is the owner of these channels. Inbound traffic on ${ownerName}'s mailboxes is addressed to ${ownerName}, NOT to you; the Message Sources section defines when to surface it. Who your reply goes to, and on which channel, is stated in the [Turn context] note near the end of the conversation.\n\n` +
-    `Channels active right now:\n${lines.join('\n')}\n\n` +
-    `If you need richer detail (safe senders, recent traffic, quotas, connection health), call \`channel_inspect\`.`
-  );
-}
-
 /**
  * Carries no date: a date rolls at midnight and, as the first system slot, would invalidate the cached prefix.
  * The date is rendered by `renderCurrentTimeMessage` in the volatile tail. check-cache-prefix.mjs normalizes
@@ -1094,17 +1031,6 @@ export function renderReplyDestination(
     return `[Reply destination: voice (spoken aloud), ${recipient} is talking to you out loud, so reply out loud. Write what you want SPOKEN: conversational, no markdown, no headers, no bullet lists; your text is read back via TTS. This stays a voice conversation, do NOT switch to texting them. Use [no-reply] if there is nothing to say.]`;
   }
   return `[Reply destination: dashboard chat, normal voice, markdown ok. Use [no-reply] if nothing worth sending.]`;
-}
-
-/** The `channel-landscape` slot (primary, non-dashboard inbound): who owns which channel; no routing. */
-export function renderChannelLandscape(inboundChannel: ReplyDestination | null): string | null {
-  if (inboundChannel === 'imessage' || inboundChannel === 'teams' || inboundChannel === 'email' || inboundChannel === 'sms' || inboundChannel === 'phone') {
-    try {
-      const summary = buildMyChannelsSummary(inboundChannel, getOwnerName());
-      return summary || null;
-    } catch { /* channel config getters not available, proceed without summary */ }
-  }
-  return null;
 }
 
 /** The `phone-conduct` slot: live-call behavior; null unless the inbound is a call, which skips voice conduct. */

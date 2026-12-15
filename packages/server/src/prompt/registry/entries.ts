@@ -28,7 +28,6 @@ import {
   renderIntegrationReconnect,
   renderEquippedTechniques,
   renderReplyDestination,
-  renderChannelLandscape,
   renderPhoneConduct,
   renderVoiceConduct,
 } from '../assembler.js';
@@ -205,7 +204,7 @@ const SYSTEM_ENTRIES: SystemInjection[] = [
 
 // Message-side entries
 // The per-turn volatile routing/presence context as ONE near-tail engine message: counterparty header,
-// reply-destination tag (from the turn's address), channel landscape, phone and voice conduct,
+// reply-destination tag (from the turn's address), phone and voice conduct,
 // integration-reconnect lines, iMessage bridge state and the waiting/conversational hints. It changes
 // turn to turn, so keeping it out of the system prefix lets the prefix cache across those changes.
 function renderTurnContext(ctx: AssemblyContext): EngineMessage | null {
@@ -224,8 +223,6 @@ function renderTurnContext(ctx: AssemblyContext): EngineMessage | null {
   if (tc?.counterparty && tc.counterparty.kind !== 'agent' && !tc.isEngineTurn && !tc.isNotificationTurn && isPresenceCheck(ctx.lastUserMessageContent)) parts.push(PRESENCE_HINT);
   const rd = renderReplyDestination(ctx.replyDestination, ctx.smsFromNumber, ctx.phoneFromNumber, ctx.replyRecipientName);
   if (rd) parts.push(rd);
-  const cl = renderChannelLandscape(ctx.inboundChannel);
-  if (cl) parts.push(cl);
   const pc = renderPhoneConduct(ctx.inboundChannel, ctx.lastUserContent, ctx.turnContext);
   if (pc) parts.push(pc);
   // Voice-mode conduct; renderVoiceConduct returns null on phone turns, so it never doubles phone conduct.
@@ -318,7 +315,7 @@ const MESSAGE_ENTRIES: MessageInjection[] = [
     id: 'msg.turn-context',
     target: 'messages',
     slot: MessageSlot.TurnContext,
-    reason: 'The per-turn routing and presence block (reply destination, channel landscape, phone and voice conduct, counterparty header, iMessage bridge state, waiting hints) as one near-tail message, so its changes never touch the cached prefix.',
+    reason: 'The per-turn routing and presence block (reply destination, phone and voice conduct, counterparty header, iMessage bridge state, waiting hints) as one near-tail message, so its changes never touch the cached prefix.',
     render: (ctx) => renderTurnContext(ctx),
   },
   {

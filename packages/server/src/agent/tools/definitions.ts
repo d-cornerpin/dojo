@@ -2641,7 +2641,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'channel_inspect',
-    description: 'Snapshot of every communication channel you have active right now: which mailboxes you monitor, which you can send from, which the owner uses personally, iMessage/Teams reachability, safe-sender counts, account types. Call this when you need to answer "what mailbox should I send from?" or "do I have access to <channel>?" or when the per-turn [Channel landscape] block from a non-dashboard trigger isn\'t enough detail. Cheap, no args. On dashboard turns the landscape block is omitted to save tokens, so this is the way to look up the same info on demand.',
+    description: 'Snapshot of every communication channel you have active right now: which mailboxes you monitor, which you can send from, which the owner uses personally, iMessage/Teams reachability, safe-sender counts, account types. Call this when you need to answer "what mailbox should I send from?" or "do I have access to <channel>?" and the doors listed for the owner are not enough detail. Cheap, no args.',
     effects: [],
     input_schema: { type: 'object', properties: {}, required: [] },
     concurrency: 'safe',
