@@ -13,7 +13,7 @@ import { DEFAULT_SOUL_MD as DEFAULT_SOUL, DEFAULT_USER_MD as DEFAULT_USER } from
 import { getOllamaModelInfo } from '../../services/ollama.js';
 import { STANDARD_DECISION_MODEL, STANDARD_ROW_STAYS, isStandardModelRow } from '../../services/local-standard.js';
 import type { Provider, Model, ThinkingLevel } from '@dojo/shared';
-import { contractForModel, speaksGeminiApi } from '../../agent/model-contract.js';
+import { apiRootIsBareHost, contractForModel, speaksGeminiApi } from '../../agent/model-contract.js';
 import { checkGoogleKey, listGoogleImageModels } from '../../services/image-gemini.js';
 import { noteRouteFailure, routeFailure } from './route-failure.js';
 import { renameAgent, roleNameKeyToIdKey } from '../../prompt/agent-rename.js';
@@ -175,21 +175,9 @@ const DEEPSEEK_MODELS = [
   },
 ];
 
-const DEEPSEEK_HOSTS = ['api.deepseek.com', 'deepseek.com'];
-
 // IDs DeepSeek's /models endpoint still lists but that we do not seed: they are deprecated and map
 // internally to v4-flash, so seeding them would only duplicate entries on the Models page.
 const DEEPSEEK_DEPRECATED_IDS = new Set(['deepseek-chat', 'deepseek-reasoner']);
-
-function isDeepSeekProvider(baseUrl: string | null | undefined): boolean {
-  if (!baseUrl) return false;
-  try {
-    const host = new URL(baseUrl).hostname.toLowerCase();
-    return DEEPSEEK_HOSTS.some((h) => host === h || host.endsWith('.' + h));
-  } catch {
-    return false;
-  }
-}
 
 /**
  * Where an OpenAI-compatible provider's API actually is, by the one rule the model client uses
@@ -552,7 +540,7 @@ configRouter.post('/providers', async (c) => {
   // Auto-insert DeepSeek models when the provider is openai-compatible AND the baseUrl points at
   // api.deepseek.com: the hardcoded reference catalog (metadata /models does not return: window, max
   // output, capabilities, costs) plus a live /models fetch for IDs we do not know yet.
-  if (type === 'openai-compatible' && isDeepSeekProvider(baseUrl)) {
+  if (type === 'openai-compatible' && apiRootIsBareHost(baseUrl)) {
     await seedDeepSeekModels(db, id, baseUrl, credential);
   }
 
@@ -838,8 +826,7 @@ configRouter.post('/providers/:id/validate', async (c) => {
       // bulk-inserted; users add them via the UI. Exception: DeepSeek (and other first-class presets) get
       // their default catalog auto-inserted on validation, as a backfill.
       const baseUrl = (provider.baseUrl || 'https://openrouter.ai/api').replace(/\/+$/, '');
-      const isDeepSeek = isDeepSeekProvider(baseUrl);
-      if (isDeepSeek) {
+      if (apiRootIsBareHost(baseUrl)) {
         await seedDeepSeekModels(db, id, baseUrl, credential ?? undefined);
       }
       logger.info('Provider validation: checking OpenAI-compatible API', { providerId: id, baseUrl });
