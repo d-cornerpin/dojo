@@ -368,7 +368,6 @@ describe('T65b — the one-retry grant becomes reachable for a mid-stream stall'
     messageId: 'msg-1',
     messages: [{ role: 'user', content: 'Is it done?' }],
     systemPrompt: 'You are a local model.',
-    useTools: false,
     isAutoRouted: false,
     isA2ATurn: false,
     excludedModels: [],

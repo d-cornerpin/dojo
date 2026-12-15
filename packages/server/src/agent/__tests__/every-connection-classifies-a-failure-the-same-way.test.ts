@@ -75,7 +75,6 @@ describe('a fixed model re-dials the answer Ollama hung up, not the fault it nam
     messageId: 'msg-1',
     messages: [{ role: 'user', content: 'Is it done?' }],
     systemPrompt: 'You are a local model.',
-    useTools: false,
     isAutoRouted: false,
     isA2ATurn: false,
     excludedModels: [],
