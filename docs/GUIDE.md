@@ -15,6 +15,7 @@ The page where you make, change, stop and remove agents.
 - "+ Recruit Agent" makes a new agent. "+ Form Squad" makes a group of agents.
 - Click an agent to open its page: its personality, its model, and its Access panel, which sets what it can do, reach, speak with, know and manage.
 - "Agent Threads" shows the messages the agent received from other agents and from the Dojo itself.
+- On an agent's page, the "So far" card counts what it has done and "Export conversation" saves its chat to a file. On the Access panel, "What would happen if it tried this?" says whether one action would run, wait for approval or be refused. An agent's card shows the face you pick for it.
 
 To make your agent's personality shorter and plainer, send it: "Read your personality file and rewrite it shorter and plainer. Keep my Rules section word for word. Show me the new text before you save it."
 
@@ -24,16 +25,18 @@ The messages that pass between agents, and from the Dojo to an agent, for the ag
 
 ## Vault
 
-What the Dojo remembers, in tabs: Entries (the memories, which you can read and change), DAG (how conversations are summarized), Dreams, Forensic (search through everything said), Contacts and Credentials.
+What the Dojo remembers, in tabs: Entries (the memories, which you can read and change), Recently hidden, DAG (how conversations are summarized), Dreams, Forensic (search through everything said), Contacts and Credentials.
 - Read, edit or delete a memory under Entries.
 - Look up an old conversation under Forensic.
 - Keep saved logins under Credentials.
+- Press "Bring back" under Recently hidden to restore a hidden memory. On Entries, "Keep" marks a memory the agent guessed as one you stand behind, and the type filter "Not yet kept by you" lists those. "Show older" loads more memories, and "Bring in memories" reads pasted notes into facts.
 
 ## Techniques
 
 Reusable know-how you teach an agent.
 - Start a new technique and a trainer talks you through it.
 - Open a technique to read, edit or publish it.
+- Pin a technique with the "Pinned" switch on its card.
 
 ## Tracker
 
@@ -41,6 +44,7 @@ The task board: projects, tasks and schedules.
 - "+ Create Project" and "+ Create Task" add work for the agents.
 - Open a task to see its progress, change who owns it, or edit its schedule.
 - Move a card between columns to change its state.
+- "+ Create Task" has a "Start from" row: each button fills in a starter routine.
 
 ## Files
 
@@ -61,6 +65,7 @@ The condition of the Dojo.
 - See whether everything is running, and read the log.
 - Approve a repair when the Dojo asks.
 - Send a test iMessage to check the connection.
+- "While you were away" lists what the agents did on their own in the last 7 days.
 
 ## Settings
 
@@ -74,6 +79,7 @@ The Dojo's own machinery.
 - Ollama (Local Models): the free models that run on this Mac.
 - Dojo Capacity: how many models run at once.
 - Web Search Provider: which search service the agents use.
+- Tour: the "How the Dojo works" card reopens the short tour.
 
 ### Settings → Providers
 
@@ -122,6 +128,7 @@ How people reach your agent, and how the agent reaches your accounts.
 - Agent's Google Accounts and User's Google Accounts, and the Microsoft accounts: connect mail, calendar and files.
 - Connect a Google or Microsoft account from the dashboard on the Mac that runs the Dojo. Once connected, it works from anywhere.
 - Each channel has a list of who may use it. The agent replies by itself only to people on the list. A message from anyone else still reaches the agent, without attachments and without an automatic reply, and the agent decides whether to tell you.
+- The first card, "Your agent acts on its own", is off until you turn it on. On, the agent looks over what changed by itself and comes back to what it promised.
 
 ### Settings → Integrations
 
@@ -143,6 +150,7 @@ How the agent sounds and listens.
 
 - Software Update: check for a new version and read what changed before you update. Choose the Stable or the Preflight (early test) channel.
 - Previous Releases: go back to an older version if an update does not suit you.
+- "What's new" shows what changed in the version you have now. When an update waits for a quiet moment, "Update now" applies it.
 
 ## How do I
 
