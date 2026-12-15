@@ -76,6 +76,17 @@ describe('the Vitals page shows what ran while you were away', () => {
     expect(await screen.findByText('finished'), 'how it ended is shown').toBeTruthy();
   });
 
+  it('a turn that called no tool still has its five cells, the ended word last', async () => {
+    mocked().getUnattendedWork.mockResolvedValue({ ok: true, data: { turns: [{ ...oneTurn, tools: [] }] } } as never);
+    await renderVitals();
+
+    const ended = await screen.findByText('finished');
+    const row = ended.parentElement;
+    expect(row?.children, 'the row is five cells wide').toHaveLength(5);
+    expect(row?.lastElementChild, 'the ended word is the last cell').toBe(ended);
+    expect(screen.queryByText(/Did:/), 'nothing claims a tool ran').toBeNull();
+  });
+
   it('an empty list reads as nothing ran, not as a failure', async () => {
     mocked().getUnattendedWork.mockResolvedValue({ ok: true, data: { turns: [] } } as never);
     await renderVitals();

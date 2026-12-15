@@ -30,11 +30,8 @@ export const UnattendedWork = () => {
                   <span className="v" style={{ maxWidth: 'none' }}>{formatDate(turn.startedAt)}</span>
                   <span className="v" style={{ maxWidth: 'none' }}>{turn.agentName}</span>
                   <span className="k" style={{ color: 'var(--dojo3-ink-2)' }}>Started by: {turn.origin}</span>
-                  {turn.tools.length > 0 && (
-                    <span className="k" style={{ color: 'var(--dojo3-ink-2)' }}>
-                      Did: {turn.tools.map(toolFriendlyLabel).join(', ')}
-                    </span>
-                  )}
+                  {/* Always a cell, so the ended word stays the last column whether tools ran or not. */}
+                  <span className="k" style={{ color: 'var(--dojo3-ink-2)' }}>{turn.tools.length > 0 ? `Did: ${turn.tools.map(toolFriendlyLabel).join(', ')}` : ''}</span>
                   <span className="k" style={{ color: 'var(--dojo3-ink-2)' }}>{turn.ended}</span>
                 </div>
               </div>
