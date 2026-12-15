@@ -12,7 +12,7 @@ import { executeGmailLabel } from './gmail-label.js';
 import { BATCH_MODIFY_IDS } from './gmail-limits.js';
 import { writeToolReceipt } from '../receipts/store.js';
 import { platformSendHeaderLines } from '../services/platform-sends.js';
-import { safeAttachmentName } from '../services/safe-attachment-name.js';
+import { safeAttachmentName, saveReceivedAttachment } from '../services/safe-attachment-name.js';
 import {
   type LocalAttachment,
   readLocalAttachments,
@@ -22,8 +22,6 @@ import {
   ATTACHMENTS_ROOT_FOLDER,
 } from '../services/email-attachments.js';
 import type { AccountSlot } from './auth.js';
-import { homeDir } from '../home.js';
-import { canonicalizeAgentPath } from '../agent/path-resolve.js';
 import { CALENDAR_NOTHING_TO_CHANGE } from '../agent/tools/nothing-to-change.js';
 import { GMAIL_BASE } from './gmail-search.js';
 import { invitesGuests, sendsAs } from '../agent/tools/sends-as.js';
@@ -1377,30 +1375,11 @@ export async function executeGoogleWriteTool(
       const att = result.data as { size?: number; data?: string };
       if (!att?.data) return 'Error: attachment has no downloadable data (may be inline or removed).';
 
-      const fs = await import('node:fs');
-      const nodePath = await import('node:path');
-
       // The name usually copies the sender's file name, so it is reduced to
       // one path component: `../../x` must not move the save out of the uploads dir.
       const filenameArg = safeAttachmentName(args.filename as string | undefined, `attachment-${attachmentId.slice(0, 12)}.bin`);
-      const defaultDir = nodePath.join(homeDir(), '.dojo', 'uploads', agentId);
-      fs.mkdirSync(defaultDir, { recursive: true });
-      const outPath = args.save_path ? canonicalizeAgentPath(args.save_path as string) : nodePath.join(defaultDir, filenameArg);
-
       const content = Buffer.from(att.data, 'base64url');
-      fs.writeFileSync(outPath, content);
-      const ext = nodePath.extname(outPath).toLowerCase();
-      const isAudio = ['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.opus', '.flac', '.webm'].includes(ext);
-      const isVideo = ['.mp4', '.mov', '.mkv', '.avi'].includes(ext);
-      const isImage = ['.png', '.jpg', '.jpeg', '.gif', '.webp'].includes(ext);
-      let hint: string;
-      if (isAudio || isVideo) {
-        hint = `Use transcribe_audio with path="${outPath}" to get the spoken content as text.`;
-      } else if (isImage) {
-        hint = `Use show_to_user with this path to attach the image to your reply, or screen_screenshot / vision tools to interpret it.`;
-      } else {
-        hint = `Use file_read or show_to_user with this path.`;
-      }
+      const { outPath, hint } = saveReceivedAttachment(agentId, filenameArg, content, args.save_path as string | undefined);
       return `Attachment saved to ${outPath} (${Math.round(content.length / 1024)}KB). ${hint}`;
     }
 

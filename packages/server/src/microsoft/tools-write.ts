@@ -10,7 +10,7 @@ import { graphSendHeaders, recordPlatformSend } from '../services/platform-sends
 import { toRfc3339WithOffset } from '../services/rfc3339-offset.js';
 import { sendMarkedDraft, draftRecipientsNote, draftRecipientsForReceipt } from './send-as-draft.js';
 import { getPrimaryAgentName } from '../config/platform.js';
-import { safeAttachmentName } from '../services/safe-attachment-name.js';
+import { safeAttachmentName, saveReceivedAttachment } from '../services/safe-attachment-name.js';
 import {
   type LocalAttachment,
   readLocalAttachments,
@@ -22,8 +22,6 @@ import {
 import type { AccountSlot } from './auth.js';
 import { ONEDRIVE_CHUNK_BYTES, SIMPLE_UPLOAD_MAX_BYTES, uploadDriveFile } from './onedrive-chunk.js';
 import { moveToFolder } from './outlook-conversation.js';
-import { homeDir } from '../home.js';
-import { canonicalizeAgentPath } from '../agent/path-resolve.js';
 import { CALENDAR_NOTHING_TO_CHANGE } from '../agent/tools/nothing-to-change.js';
 import { sendsAs } from '../agent/tools/sends-as.js';
 
@@ -1458,32 +1456,11 @@ export async function executeMicrosoftWriteTool(
       const att = result.data as { name?: string; contentType?: string; contentBytes?: string; size?: number };
       if (!att?.contentBytes) return 'Error: attachment has no downloadable content (may be an inline image or reference attachment)';
 
-      const fs = await import('node:fs');
-      const nodePath = await import('node:path');
-
       // The name comes from the sender, so it is reduced to one path
       // component: `../../x` must not move the save out of the uploads dir.
       const fileName = safeAttachmentName(att.name, 'attachment');
-      // Default save location is the agent's uploads dir (its own artifact dir, in the file_read
-      // grant), so transcribe_audio can read an audio attachment by path with no extra move step.
-      const defaultDir = nodePath.join(homeDir(), '.dojo', 'uploads', agentId);
-      fs.mkdirSync(defaultDir, { recursive: true });
-      const outPath = args.save_path ? canonicalizeAgentPath(args.save_path as string) : nodePath.join(defaultDir, fileName);
       const content = Buffer.from(att.contentBytes, 'base64');
-      fs.writeFileSync(outPath, content);
-
-      const ext = nodePath.extname(outPath).toLowerCase();
-      const isAudio = ['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.opus', '.flac', '.webm'].includes(ext);
-      const isVideo = ['.mp4', '.mov', '.mkv', '.avi'].includes(ext);
-      const isImage = ['.png', '.jpg', '.jpeg', '.gif', '.webp'].includes(ext);
-      let hint: string;
-      if (isAudio || isVideo) {
-        hint = `Use transcribe_audio with path="${outPath}" to get the spoken content as text.`;
-      } else if (isImage) {
-        hint = `Use show_to_user with this path to attach the image to your reply, or screen_screenshot / vision tools to interpret it.`;
-      } else {
-        hint = `Use file_read or show_to_user with this path.`;
-      }
+      const { outPath, hint } = saveReceivedAttachment(agentId, fileName, content, args.save_path as string | undefined);
       return `Attachment "${fileName}" saved to ${outPath} (${Math.round(content.length / 1024)}KB). ${hint}`;
     }
 
@@ -1522,9 +1499,6 @@ export async function executeMicrosoftWriteTool(
       //    the access token directly.
       const token = await (await import('./auth.js')).getValidAccessTokenForAccount(slot);
       if (!token) return 'Error: not authenticated with Microsoft.';
-
-      const fs = await import('node:fs');
-      const nodePath = await import('node:path');
 
       const isSharePointReference =
         (att.contentType ?? '').toLowerCase() === 'reference' ||
@@ -1583,24 +1557,7 @@ export async function executeMicrosoftWriteTool(
       //    transcribe_audio can read the path directly without a move.
       // Sender-chosen name, reduced to one path component (see Outlook above).
       const fileName = safeAttachmentName(att.name, `teams-attachment-${attachmentId.slice(0, 12)}.bin`);
-      const defaultDir = nodePath.join(homeDir(), '.dojo', 'uploads', agentId);
-      fs.mkdirSync(defaultDir, { recursive: true });
-      const outPath = args.save_path ? canonicalizeAgentPath(args.save_path as string) : nodePath.join(defaultDir, fileName);
-      fs.writeFileSync(outPath, bytes);
-
-      // 4. Type-aware follow-up hint. Same shape as Gmail / Outlook.
-      const ext = nodePath.extname(outPath).toLowerCase();
-      const isAudio = ['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.opus', '.flac', '.webm'].includes(ext);
-      const isVideo = ['.mp4', '.mov', '.mkv', '.avi'].includes(ext);
-      const isImage = ['.png', '.jpg', '.jpeg', '.gif', '.webp'].includes(ext);
-      let hint: string;
-      if (isAudio || isVideo) {
-        hint = `Use transcribe_audio with path="${outPath}" to get the spoken content as text.`;
-      } else if (isImage) {
-        hint = `Use show_to_user with this path to attach the image to your reply, or screen_screenshot / vision tools to interpret it.`;
-      } else {
-        hint = `Use file_read or show_to_user with this path.`;
-      }
+      const { outPath, hint } = saveReceivedAttachment(agentId, fileName, bytes, args.save_path as string | undefined);
       return `Teams attachment "${fileName}" saved to ${outPath} (${Math.round(bytes.length / 1024)}KB). ${hint}`;
     }
 
