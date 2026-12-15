@@ -11,7 +11,7 @@
 @font-face { font-family: 'Instrument Sans'; font-style: italic; font-weight: 400 600; font-display: swap; src: url('/fonts/instrument-sans-latin-wght-italic.woff2') format('woff2'); }
 
 /* ════════════════════════════════════════
-   DOJO — Glassmorphism Design System
+   DOJO: Glassmorphism Design System
    Inspired by vivid frosted glass aesthetics
    ════════════════════════════════════════ */
 
@@ -73,7 +73,7 @@
     --text-secondary: rgb(var(--ui-on-base-ch) / 0.55);
     --text-tertiary: rgb(var(--ui-on-base-ch) / 0.30);
 
-    /* ── Agent avatar accent palette — cycled by hash ── */
+    /* ── Agent avatar accent palette: cycled by hash ── */
     --agent-color-1: var(--cp-amber);
     --agent-color-2: var(--cp-teal);
     --agent-color-3: var(--cp-blue);
@@ -163,7 +163,7 @@
 @layer components {
 
   /* ════════════════════════════════════════
-     GLASS CARD — transparent + blur + glossy edge
+     GLASS CARD: transparent + blur + glossy edge
      The inset box-shadow creates the glossy top highlight.
      ════════════════════════════════════════ */
 
@@ -187,7 +187,7 @@
     box-shadow: inset 0 1px 0 rgb(var(--ui-on-base-ch) / 0.05);
   }
 
-  /* Glass panel — used for side panels, detail drawers, etc. */
+  /* Glass panel: used for side panels, detail drawers, etc. */
   .glass-panel {
     background: var(--glass-bg);
     backdrop-filter: blur(30px);
@@ -207,7 +207,7 @@
   }
 
   /* ════════════════════════════════════════
-     FORM INPUTS — glass styled
+     FORM INPUTS: glass styled
      ════════════════════════════════════════ */
 
   .glass-input {
@@ -383,7 +383,7 @@
      UTILITIES
      ════════════════════════════════════════ */
 
-  /* Text color utilities — use these instead of inline style={{ color: 'var(--text-*)' }} */
+  /* Text color utilities: use these instead of inline style={{ color: 'var(--text-*)' }} */
   .text-secondary { color: var(--text-secondary); }
   .text-tertiary  { color: var(--text-tertiary); }
 
@@ -399,7 +399,7 @@
      STANDARDIZED UI UTILITIES
      ════════════════════════════════════════ */
 
-  /* Form labels — consistent across all forms */
+  /* Form labels: consistent across all forms */
   .form-label {
     display: block;
     font-size: 12px;
@@ -445,7 +445,7 @@
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgb(var(--ui-on-base-ch) / 0.1);
   }
 
-  /* Toggle switch — matched to the dojo3 `.switch` so every toggle in the app
+  /* Toggle switch: matched to the dojo3 `.switch` so every toggle in the app
      is uniform (same 38x22 size, same gold on-state). `flex-shrink: 0` keeps it
      from squishing into an oval inside a tight label/value row on mobile. */
   .toggle-switch {
@@ -516,7 +516,7 @@
 }
 
 /* ════════════════════════════════════════
-   ACTIVE WORK INDICATOR — rotating border glow
+   ACTIVE WORK INDICATOR: rotating border glow
    Technique: oversized conic-gradient rotates behind the card,
    clipped by overflow:hidden. An inner ::after fills the card
    interior, so only the thin rotating edge is visible.
@@ -610,7 +610,7 @@
 /* Color variants */
 .card-glow-amber  { --glow-color: var(--cp-amber); }
 
-/* Error state — coral pulse */
+/* Error state: coral pulse */
 .card-error-glow {
   position: absolute;
   inset: -3px;
@@ -659,7 +659,7 @@
   /* Glass cards: tighter padding */
   .glass-card { padding: 12px; }
 
-  /* Touch-friendly: ensure minimum tap targets. Toggle switches are excluded —
+  /* Touch-friendly: ensure minimum tap targets. Toggle switches are excluded:
      they have a fixed designed height (22px); a 36px min-height stretched them
      into a too-tall oval with the knob mis-positioned. */
   button:not(.switch):not(.toggle-switch), a, select, input[type="checkbox"] {
@@ -768,7 +768,7 @@
 .dojo3-stage.is-resizing .dojo3-dock,
 .dojo3-stage.is-resizing .dojo3-stage__main { transition: none; }
 /* While dragging the grabber, let the pointer pass THROUGH the dock's iframe
-   (and any content) so the drag never gets swallowed by an embedded frame —
+   (and any content) so the drag never gets swallowed by an embedded frame:
    the cursor can move freely over the dock without losing pointermove/up. */
 .dojo3-stage.is-resizing iframe,
 .dojo3-stage.is-resizing .dojo3-dock__body { pointer-events: none; }
@@ -1049,7 +1049,7 @@
   height: 70px;
 }
 
-/* Mobile bottom-edge grabber — hidden on desktop (the side grabber is used). */
+/* Mobile bottom-edge grabber, hidden on desktop (the side grabber is used). */
 .dojo3-dock-resizer--bottom { display: none; }
 
 /* Re-open handle: shown on the RIGHT edge of the screen when the canvas is
@@ -1071,7 +1071,7 @@
   background: transparent;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  /* Let vertical scroll gestures pass THROUGH the handle to the chat — a tap
+  /* Let vertical scroll gestures pass THROUGH the handle to the chat: a tap
      still re-opens the canvas, but a swipe scrolls the conversation. Without
      this the handle (a button) swallowed the swipe and the chat couldn't be
      scrolled while collapsed, especially with the top-centered mobile handle. */
@@ -1533,7 +1533,7 @@
 .dojo3-stage.dojo3-setup {
   position: fixed;
   inset: 0;
-  /* fixed-px orb metrics — the engine reads these via parseFloat, so a
+  /* fixed-px orb metrics: the engine reads these via parseFloat, so a
      clamp()/calc() would parse to NaN and park the orb at the top. */
   --dojo3-orb-top: 40px;
   --dojo3-orb-size: 104px;
@@ -1669,7 +1669,7 @@
 }
 .dojo3-setup__back:hover:not(:disabled) { color: var(--dojo3-ink); }
 
-/* the soft champagne "Show me around" button on the final step — clearly a
+/* the soft champagne "Show me around" button on the final step, clearly a
    secondary action that doesn't compete with the champagne "Enter" in the nav */
 .dojo3-setup .dojo3-tut-open,
 .dojo3-setup .dojo3-tut-open:hover {
@@ -2110,8 +2110,8 @@
   position: absolute;
   /* full page height, like the chat: content flows top-to-bottom and fades
      at BOTH ends rather than cropping in a fixed box. The page is the active
-     "3rd layer": it sits ABOVE the orb (z3) and composer (z4) — which drop
-     back and blur while a page is open — but below the wordmark/notes (z8)
+     "3rd layer": it sits ABOVE the orb (z3) and composer (z4), which drop
+     back and blur while a page is open, but below the wordmark/notes (z8)
      and modals (z50). */
   top: 0;
   bottom: 0;
@@ -2247,7 +2247,7 @@
    above the composer when the user has scrolled up off the bottom; clicking it
    (or scrolling back down) re-pins the view to the newest messages. Rendered as
    a child of .dojo3-chat (position:absolute; inset:0), so bottom is measured from
-   the stage bottom — clears the composer (bottom:22px, ~70px tall). */
+   the stage bottom: clears the composer (bottom:22px, ~70px tall). */
 .dojo3-jump-latest {
   position: absolute;
   bottom: 106px;
@@ -2288,7 +2288,7 @@
   to   { opacity: 1; transform: translateX(-50%) translateY(0); }
 }
 /* ============================================================
-   DOJO3 COMPOSER — bespoke glass pill flanked by two orbit
+   DOJO3 COMPOSER: bespoke glass pill flanked by two orbit
    lenses. Ported from the v3 prototype, scoped under
    .dojo3-stage and remapped onto the --dojo3-* design tokens.
    The .composer positions itself absolutely within the stage.
@@ -2427,7 +2427,7 @@
 .dojo3-stage .composer__btn--send svg,
 .dojo3-stage .composer__btn--stop svg { display: block; }
 
-/* live voice (mic) — lit champagne while a session is running */
+/* live voice (mic): lit champagne while a session is running */
 .dojo3-stage #voiceBtn.is-live {
   color: #fffaf0;
   background:
@@ -2437,7 +2437,7 @@
 }
 .dojo3-stage #voiceBtn.is-muted { color: #a8674f; }
 
-/* SEND — champagne filled when there's something to send, faded when empty */
+/* SEND: champagne filled when there's something to send, faded when empty */
 .dojo3-stage .composer__btn--send {
   color: #4a3a26;
   background:
@@ -2457,7 +2457,7 @@
 }
 .dojo3-stage .composer__btn--send:disabled:hover { background: transparent; color: var(--dojo3-ink-4); }
 
-/* STOP — coral filled while the agent is working */
+/* STOP: coral filled while the agent is working */
 .dojo3-stage .composer__btn--stop {
   color: #fff;
   background:
@@ -2563,11 +2563,11 @@
    placeholder) and CSS can't reliably re-seat it. So hide the native caret
    while the field is empty and render our own centered one (.composer__caret,
    below); once the user types, :placeholder-shown is false and the native
-   caret — which already sits correctly with the text — returns. */
+   caret, which already sits correctly with the text, returns. */
 .dojo3-stage .composer__input:placeholder-shown { caret-color: transparent; }
 .dojo3-stage .composer__caret {
   flex: 0 0 auto;
-  /* sit on the FIRST line (top), not the layer's vertical centre — otherwise a
+  /* sit on the FIRST line (top), not the layer's vertical centre: otherwise a
      taller (multi-line) box drops the caret onto the second line, away from the
      placeholder/first character */
   align-self: flex-start;
@@ -2891,10 +2891,10 @@
   }
   .dojo3-panel {
     /* The panel is the FRONT layer on mobile and the orb + composer are blurred
-       behind it — so there's no reason to reserve their space. Reclaim nearly
+       behind it, so there's no reason to reserve their space. Reclaim nearly
        the whole screen: a thin top strip (just enough for the floating close,
        which would otherwise collide with the page header's action buttons) and
-       a small bottom margin. Was top ~170px / bottom 96px — a lot of dead space. */
+       a small bottom margin. Was top ~170px / bottom 96px, a lot of dead space. */
     top: 50px;
     bottom: 14px;
     width: calc(100vw - 18px);
@@ -3152,13 +3152,13 @@
 .dojo3-stage .btn--primary:hover { color: #fffaf0; box-shadow: inset 0 1px 0 rgba(255,255,255,.65), inset 0 -6px 10px -4px rgba(146,96,34,.35), 0 14px 26px -10px rgba(160,110,44,.55), 0 0 20px -2px rgba(238,188,110,.6); }
 .dojo3-stage .btn--sm { height: 28px; padding: 0 12px; font-size: 11px; }
 .dojo3-stage .btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
-/* Destructive action — keeps the glass-pill silhouette of .btn but tints the
+/* Destructive action: keeps the glass-pill silhouette of .btn but tints the
    label coral, matching the subtle "Disconnect / Remove / Delete" intent
    rather than a loud filled-red button. */
 .dojo3-stage .btn--danger { color: var(--cp-coral); }
 .dojo3-stage .btn--danger:hover { color: var(--cp-coral); box-shadow: inset 0 1px 0 rgba(255,255,255,.85), 0 12px 24px -10px rgba(108,80,42,.45), 0 0 16px -4px rgb(var(--cp-coral-ch) / 0.45); }
 
-/* The wrapper is a pure CSS scope, not a layout box — display:contents makes
+/* The wrapper is a pure CSS scope, not a layout box: display:contents makes
    it generate no box, so the page lays out exactly as it did before the
    wrapper was added, while .settings-page still works as an ancestor selector. */
 .dojo3-stage .settings-page { display: contents; }
@@ -3167,7 +3167,7 @@
    Every button inside the Settings page (.settings-page wrapper) is forced
    onto the .btn design system, even when authored with the legacy glass-btn-*
    classes or ad-hoc Tailwind. New buttons added to settings inherit the pill
-   silhouette automatically — DON'T hand-roll button CSS here: use `btn` /
+   silhouette automatically. DON'T hand-roll button CSS here: use `btn` /
    `btn--primary` / `btn--sm` / `btn--danger`, or a `glass-btn-*` class and it
    gets normalized. The (0,3,0) selector outranks inline utilities (px-*,
    rounded-*, text-*), so per-button overrides can't drift the look. */
@@ -3392,7 +3392,7 @@
    row is keyboard-reachable and screen-reader-correct, wearing the same
    amber-on-glass the .switch and .radio-card wear. The box is drawn rather
    than tinted so an interactive thing LOOKS interactive at rest, not only on
-   hover — the owner's standing note. */
+   hover (the owner's standing note). */
 .dojo3-stage .acx { max-width: 56rem; }
 .dojo3-stage .acx-presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
 
@@ -3471,7 +3471,7 @@
    under a `false` switch now rather than drawn at 45% and disabled, so there is
    nothing left to dim. */
 /* The card's own header row: title (plus description or the folded summary) on
-   the left, the collapse chevron on the right — the same arrangement the three
+   the left, the collapse chevron on the right: the same arrangement the three
    channel panels use, which is where this idiom already lived. */
 .dojo3-stage .acx-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .dojo3-stage .acx-head__body { min-width: 0; }

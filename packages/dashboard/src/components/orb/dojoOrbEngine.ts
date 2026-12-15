@@ -159,7 +159,7 @@ uniform float u_wobSpeed;
 uniform float u_swirl;       /* internal caustic motion */
 uniform float u_squish;      /* anisotropic squash amount */
 uniform float u_warmth;      /* 0 cool pearl .. 1 warm amber */
-uniform float u_hueShift;    /* radians — rotates the whole orb toward the active agent's hue (0 = signature champagne) */
+uniform float u_hueShift;    /* radians: rotates the whole orb toward the active agent's hue (0 = signature champagne) */
 uniform float u_alert;       /* 0 none .. 0.5 warning(amber) .. 1 error(red): a held alert tint over the whole orb, independent of hue */
 uniform float u_ring;        /* rim ring brightness */
 uniform float u_streak;      /* equator streak brightness */
@@ -169,7 +169,7 @@ uniform float u_disp;        /* chromatic dispersion strength */
 uniform float u_lens;        /* rim lensing mix */
 uniform vec3  u_ripple;      /* x: age s, y: angle, z: amp */
 uniform float u_haze;        /* atmosphere strength multiplier */
-uniform float u_atmos;       /* outside cast-light (halo/flare/bloom) scale — dimmed on small screens so the orb doesn't wash out the chat */
+uniform float u_atmos;       /* outside cast-light (halo/flare/bloom) scale, dimmed on small screens so the orb doesn't wash out the chat */
 uniform float u_vsquash;     /* vertical stretch(+)/squash(-), volume kept */
 uniform float u_flash;       /* momentary light pulse 0..~1 */
 uniform float u_anger;       /* 0..1 hot red shift */
@@ -603,7 +603,7 @@ void main(){
       }
     }
 
-    /* the bright cast light (halo, lens-flare wings, bloom) — scaled by
+    /* the bright cast light (halo, lens-flare wings, bloom), scaled by
        u_atmos so it doesn't blow out the chat on a narrow screen */
     vec3 add = (warmHi*(halo + oRing)
              + vec3(1.0,0.93,0.80)*wispGlint) * u_atmos;
@@ -702,7 +702,7 @@ void main(){
   /* Per-agent hue: rotate the whole orb (body, glow, refraction) around the
      luma axis toward the active agent's color. u_hueShift = 0 keeps the
      signature champagne. Rotation preserves brightness, so the carefully-tuned
-     shading/refraction structure survives — only the chroma turns. */
+     shading/refraction structure survives: only the chroma turns. */
   if (abs(u_hueShift) > 0.001) {
     const vec3 kAxis = vec3(0.57735026919);
     float ch = cos(u_hueShift), sh = sin(u_hueShift);
