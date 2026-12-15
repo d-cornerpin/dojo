@@ -18,7 +18,7 @@ vi.mock('../../../../../db/connection.js', () => ({
 }));
 vi.mock('../../../../../gateway/ws.js', () => ({ broadcast: vi.fn() }));
 vi.mock('../../call-llm/receipt.js', () => ({ writeContextReceipt: () => undefined }));
-vi.mock('../../../runtime.js', () => ({ enforceModelCapabilities: async () => ({ useTools: true }) }));
+vi.mock('../../../runtime.js', () => ({ enforceModelCapabilities: async () => undefined }));
 vi.mock('../../../../../memory/vector-search.js', () => ({ vectorSearchMany: async () => [{}], vectorSearch: async () => [{ sourceId: 't-summary', similarity: matchScore.value }] }));
 vi.mock('../../../../../memory/integration-status-lane.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../../memory/integration-status-lane.js')>()),

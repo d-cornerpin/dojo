@@ -13,7 +13,7 @@ vi.mock('../../../../../db/connection.js', () => ({
 }));
 vi.mock('../../../../../gateway/ws.js', () => ({ broadcast: () => undefined }));
 vi.mock('../../../receipt.js', () => ({ writeContextReceipt: () => undefined }));
-vi.mock('../../../../runtime.js', () => ({ enforceModelCapabilities: async () => ({ useTools: true }) }));
+vi.mock('../../../../runtime.js', () => ({ enforceModelCapabilities: async () => undefined }));
 
 import { runMigrations } from '../../../../../db/migrations.js';
 import { advance, initState, type AgentTurnState } from '../../../state.js';

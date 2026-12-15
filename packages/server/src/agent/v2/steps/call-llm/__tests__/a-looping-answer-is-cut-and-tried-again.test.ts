@@ -141,7 +141,6 @@ const inputs = (opts: { isAutoRouted?: boolean; onCall?: boolean; forceReply?: b
     messageId: 'msg-1',
     messages: [{ role: 'user', content: 'Is it done?' }] as ModelCallInputs['messages'],
     systemPrompt: 'You are a local model.',
-    useTools: false,
     isAutoRouted: opts.isAutoRouted ?? false,
     isA2ATurn: false,
     excludedModels: opts.excludedModels ?? [],

@@ -110,7 +110,6 @@ const inputs = (onCall = false): ModelCallInputs => ({
   messageId: 'msg-1',
   messages: [{ role: 'user', content: 'Is it done?' }] as ModelCallInputs['messages'],
   systemPrompt: 'You are a local model.',
-  useTools: false,
   isAutoRouted: false,
   isA2ATurn: false,
   excludedModels: [],
