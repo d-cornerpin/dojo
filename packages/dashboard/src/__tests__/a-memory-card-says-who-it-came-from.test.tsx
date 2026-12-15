@@ -45,7 +45,7 @@ describe('a memory card says plainly who it came from', () => {
   });
 
   it('the owner\'s hand-written memory reads "You wrote this"', () => {
-    mount(mk({ agentId: 'manual', agentName: null }));
+    mount(mk({ agentId: 'manual', agentName: 'Dashboard', source: 'manual' }));
     expect(screen.getByText('You wrote this')).toBeTruthy();
   });
 
@@ -72,7 +72,7 @@ describe('a memory card says plainly who it came from', () => {
   it('no card shows the word "system" or a raw source value', () => {
     const entries = [
       mk({ source: 'owner' }),
-      mk({ agentId: 'manual', agentName: null }),
+      mk({ agentId: 'manual', agentName: 'Dashboard', source: 'manual' }),
       mk({ source: 'outside' }),
       mk({ source: 'squad_share' }),
       mk({ source: 'agent' }),

@@ -65,8 +65,17 @@ describe('a guessed fact shows Keep', () => {
   });
 
   it('a memory the owner wrote by hand shows no Keep', () => {
-    mountOpen(mk({ agentId: 'manual', agentName: null }));
+    mountOpen(mk({ agentId: 'manual', agentName: 'Dashboard', source: 'manual' }));
     expect(screen.queryByRole('button', { name: 'Keep' })).toBeNull();
+  });
+
+  it('a memory an agent rewrote after reading outside reads "an agent noted this after reading something from outside" and shows Keep', async () => {
+    const onUpdated = mountOpen(mk({ agentId: 'manual', agentName: null, source: 'outside' }));
+    expect(screen.getByText('an agent noted this after reading something from outside')).toBeTruthy();
+    expect(buttonNames()).toEqual(['Keep', 'Edit', 'Pin', 'Permanent', 'Obsolete', 'Delete']);
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    await waitFor(() => expect(mocked().updateVaultEntry).toHaveBeenCalledWith('entry-1', { keep: true }));
+    await waitFor(() => expect(onUpdated).toHaveBeenCalled());
   });
 
   // The permissive factory would hand VaultStats an empty list as its stats object;

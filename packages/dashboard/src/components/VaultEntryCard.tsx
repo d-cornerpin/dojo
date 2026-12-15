@@ -40,12 +40,13 @@ function formatCitation(citation: string | null): string | null {
   }
 }
 
-// The owner already stands behind a memory they kept, rewrote or wrote by hand.
-const isOwners = (entry: VaultEntry) => entry.source === 'owner' || entry.agentId === 'manual';
+// Whether the owner stands behind a memory is the source's answer, not the author's.
+const isOwners = (entry: VaultEntry) => entry.source === 'owner' || entry.source === 'manual';
 
 // The one person-facing label of a memory's origin. First match wins.
 function whoSaved(entry: VaultEntry): string {
-  const name = entry.agentName ?? 'an agent';
+  // A row whose author is `manual` carries no agent's name, or the old "Dashboard".
+  const name = entry.agentId === 'manual' ? 'an agent' : entry.agentName ?? 'an agent';
   if (isOwners(entry)) return entry.source === 'owner' ? 'From you' : 'You wrote this';
   if (entry.source === 'outside') return `${name} noted this after reading something from outside`;
   if (entry.source === 'squad_share') return `Shared by ${name} with its group`;
