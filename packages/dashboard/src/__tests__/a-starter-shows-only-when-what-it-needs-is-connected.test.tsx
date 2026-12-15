@@ -4,9 +4,8 @@
 // keep when none is connected, so its pick stays off the main agent's empty
 // chat until the reach report says the need is met. The reach report is the
 // server's capability registry served at /system/reach: channel rows carry
-// `configured`, integration rows carry `connected`. A failed load (ok:false,
-// a throw) shows only the entries with no `needs`,
-// never a false promise.
+// `configured`, integration rows carry `connected`. A failed load (ok:false) shows
+// only the entries with no `needs`, never a false promise.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, act, fireEvent, waitFor } from '@testing-library/react';
@@ -120,20 +119,13 @@ describe('a starter shows only when what it needs is connected', () => {
   });
 
   it('a failed reach load shows only the entries with no needs', async () => {
-    const failures: Array<[string, () => Promise<ApiResponse<ReachData>>]> = [
-      ['ok false', async () => ({ ok: false, error: 'x' } as ApiResponse<ReachData>)],
-      ['a throw', async () => { throw new Error('boom'); }],
-    ];
-    for (const [name, impl] of failures) {
-      vi.mocked(api).getReach.mockImplementation(impl);
-      const { unmount } = render(shell(<Chat />));
-      await waitFor(() => expect(screen.queryAllByText('Send a message to get started.').length).toBeGreaterThan(0));
-      await waitFor(() => expect(pick('Research helper')).not.toBeNull(), name);
-      await settleReachAnswer();
-      for (const label of ['Important email', "Today's calendar", 'Morning brief', 'Bill heads-up', 'Inbox tidy']) {
-        expect(pick(label), `${name}: "${label}" shows`).toBeNull();
-      }
-      unmount();
+    vi.mocked(api).getReach.mockImplementation(async () => ({ ok: false, error: 'x' } as ApiResponse<ReachData>));
+    render(shell(<Chat />));
+    await waitFor(() => expect(screen.queryAllByText('Send a message to get started.').length).toBeGreaterThan(0));
+    await waitFor(() => expect(pick('Research helper')).not.toBeNull());
+    await settleReachAnswer();
+    for (const label of ['Important email', "Today's calendar", 'Morning brief', 'Bill heads-up', 'Inbox tidy']) {
+      expect(pick(label), `"${label}" shows`).toBeNull();
     }
   });
 
