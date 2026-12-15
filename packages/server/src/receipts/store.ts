@@ -18,30 +18,6 @@ const logger = createLogger('receipts');
 export type ReceiptTier = 1 | 2 | 3;
 export type ReceiptBasis = 'provider-id' | 'refetch' | 'http-status' | 'exit-code';
 
-// Receipt tiers: 1 provider id in hand, 2 read-only re-fetch (bodiless 202), 3 unverifiable.
-// Hand-picked per provider; executors pass an explicit tier, so this map gates nothing live.
-export const RECEIPT_TOOLS: Record<string, ReceiptTier> = {
-  gmail_send: 1, gmail_reply: 1, gmail_forward: 1,
-  calendar_create: 1, calendar_update: 1,
-  sms_send: 1, voice_call: 1,
-  teams_send_message: 1, teams_send_channel_message: 1,
-  outlook_send: 2, outlook_reply: 2, outlook_forward: 2,
-  imessage_send: 3,
-  send_to_agent: 1, broadcast_to_group: 1,
-};
-
-/**
- * Comms-to-people tools (sensei-policy SEND_TO_PEOPLE) that need no tier. Every member must be in
- * RECEIPT_TOOLS or here with a reason. Keys are exact tool names or trailing-`*` prefix globs.
- */
-export const RECEIPT_EXEMPT: Readonly<Record<string, string>> = {
-  // User-slot sends write their receipt under the base tool name (google/ and microsoft/ tools-write).
-  'user_*': 'user-slot send shares the base tool executor + writes its receipt under the base name',
-  'imessage_list_contacts': 'contact read, not a send',
-  'voice_call_end': 'call lifecycle, not a message delivery',
-  'voice_call_status': 'call status read, not a message delivery',
-};
-
 export interface WriteReceiptParams {
   agentId: string;
   tool: string;                 // canonical tool name

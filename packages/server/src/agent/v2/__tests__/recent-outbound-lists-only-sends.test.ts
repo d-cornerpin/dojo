@@ -1,7 +1,7 @@
 // ════════════════════════════════════════════════════════════════════════════════════════
 // THE RECENT-OUTBOUND READERS LIST SENDS TO PEOPLE, NOT EVERY RECEIPTED SIDE EFFECT.
 //
-// tool_receipts is the receipt ledger for ALL side-effecting tools (store.ts RECEIPT_TOOLS),
+// tool_receipts is the receipt ledger for ALL side-effecting tools,
 // including calendar_create/calendar_update — writes to a calendar, not messages to a person.
 // The two ledger readers here answer "what did the agent send, to whom": the RECENT OUTBOUND
 // block names each row by channel + recipient, and a calendar row (recipient null, unknown

@@ -9,7 +9,6 @@ import { STRUCTURING_OPS } from '../../agent/v2/classifiers/hoarding.js';
 import { canonicalToolSignature } from '../../agent/v2/classifiers/loop.js';
 import { WORK_OP_CONCURRENCY } from '../../agent/v2/classifiers/concurrency.js';
 import { isWorkOp } from '../work-verbs.js';
-import { RECEIPT_TOOLS, RECEIPT_EXEMPT } from '../../receipts/store.js';
 import { SEND_TO_PEOPLE, USER_TWINNED_SEND_PREFIXES } from '../../agent/sensei-policy.js';
 import { SEND_TO_PEOPLE_NA } from './send-to-people-na.js';
 
@@ -26,7 +25,6 @@ function isRealTool(name: string): boolean {
 const HAND_LISTS: Array<{ label: string; names: string[] }> = [
   { label: 'hoarding.STRUCTURING_OPS', names: [...STRUCTURING_OPS] },
   { label: 'concurrency.WORK_OP_CONCURRENCY (keys)', names: Object.keys(WORK_OP_CONCURRENCY) },
-  { label: 'receipts.RECEIPT_TOOLS (keys)', names: Object.keys(RECEIPT_TOOLS) },
   { label: 'sensei.SEND_TO_PEOPLE', names: [...SEND_TO_PEOPLE] },
 ];
 
@@ -145,50 +143,27 @@ describe('tool-list conformance — SEND_TO_PEOPLE is registry-exhaustive (anti-
   });
 });
 
-describe('tool-list conformance — RECEIPT_TOOLS covers the whole comms-send surface (anti-omission)', () => {
-  // A comms send without a tier or an exemption is a silent gap in delivery verification.
-  it('every SEND_TO_PEOPLE member has a receipt tier or an exemption reason', () => {
-    const owing = SEND_TO_PEOPLE.filter(
-      (n) => !(n in RECEIPT_TOOLS) && !matchesLedger(n, RECEIPT_EXEMPT),
-    );
-    expect(
-      owing,
-      `\nCHANNEL-SEND TOOL(S) with no receipt tier or exemption: ${owing.join(', ')}\n` +
-      `Add a tier to RECEIPT_TOOLS (how the send is verified: provider-id=1, refetch=2, ` +
-      `exit-code=3) OR a reason to RECEIPT_EXEMPT, both in packages/server/src/receipts/store.ts. ` +
-      `Without one, the dev harness can't synthesize this send's receipt and the receipt ` +
-      `gate goes untested for it.`,
-    ).toEqual([]);
-  });
-
-  it('RECEIPT_TOOLS keys and RECEIPT_EXEMPT exact entries are real tools', () => {
-    const deadTier = Object.keys(RECEIPT_TOOLS).filter((n) => !isRealTool(n));
-    const deadExempt = Object.keys(RECEIPT_EXEMPT).filter((p) => !p.endsWith('*') && !isRealTool(p));
-    expect(deadTier, `RECEIPT_TOOLS keys not real tools: ${deadTier.join(', ')}`).toEqual([]);
-    expect(deadExempt, `RECEIPT_EXEMPT exact entries not real tools: ${deadExempt.join(', ')}`).toEqual([]);
-  });
-  // canonicalToolSignature keeps every argument key, for every tool and its user_ twin.
-  it('⚠ THE LOOP SIGNATURE DROPS NO ARGUMENT, FOR ANY TOOL OR ITS user_ TWIN', () => {
-    const args: Record<string, unknown> = {
-      // Prose-style argument names plus ordinary ones, so every key kind is covered.
-      caption: 'c', message: 'm', content: 'k', text: 't', payload: 'p',
-      summary: 's', description: 'd', query: 'q', reason: 'r', note: 'n',
-      notes: 'nn', change_summary: 'cs', instructions: 'i',
-      prompt: 'pr', path: '/x', max_results: 40,
-    };
-    const keys = Object.keys(args);
-    const everyName = [...REGISTRY, ...[...REGISTRY].map((n) => `user_${n}`)];
-    expect(everyName.length).toBeGreaterThan(200);
-    const dropped: string[] = [];
-    for (const name of everyName) {
-      const sig = canonicalToolSignature(name, args);
-      for (const k of keys) if (!sig.includes(`"${k}":`)) dropped.push(`${name}.${k}`);
-    }
-    expect(
-      dropped.slice(0, 20),
-      `loop signature dropped argument(s): ${dropped.slice(0, 20).join(', ')}${dropped.length > 20 ? ` (+${dropped.length - 20} more)` : ''}. ` +
-      `Distinct calls then collapse to one signature, the gate refuses real work, and its message asserts ` +
-      `"you already have the result from the first call" — which is only true when the match is full-args identity.`,
-    ).toEqual([]);
-  });
+// canonicalToolSignature keeps every argument key, for every tool and its user_ twin.
+it('⚠ THE LOOP SIGNATURE DROPS NO ARGUMENT, FOR ANY TOOL OR ITS user_ TWIN', () => {
+  const args: Record<string, unknown> = {
+    // Prose-style argument names plus ordinary ones, so every key kind is covered.
+    caption: 'c', message: 'm', content: 'k', text: 't', payload: 'p',
+    summary: 's', description: 'd', query: 'q', reason: 'r', note: 'n',
+    notes: 'nn', change_summary: 'cs', instructions: 'i',
+    prompt: 'pr', path: '/x', max_results: 40,
+  };
+  const keys = Object.keys(args);
+  const everyName = [...REGISTRY, ...[...REGISTRY].map((n) => `user_${n}`)];
+  expect(everyName.length).toBeGreaterThan(200);
+  const dropped: string[] = [];
+  for (const name of everyName) {
+    const sig = canonicalToolSignature(name, args);
+    for (const k of keys) if (!sig.includes(`"${k}":`)) dropped.push(`${name}.${k}`);
+  }
+  expect(
+    dropped.slice(0, 20),
+    `loop signature dropped argument(s): ${dropped.slice(0, 20).join(', ')}${dropped.length > 20 ? ` (+${dropped.length - 20} more)` : ''}. ` +
+    `Distinct calls then collapse to one signature, the gate refuses real work, and its message asserts ` +
+    `"you already have the result from the first call" — which is only true when the match is full-args identity.`,
+  ).toEqual([]);
 });
