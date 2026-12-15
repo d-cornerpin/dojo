@@ -214,7 +214,10 @@ export interface ModelCallParams {
    *  utility dial; see `utility-dial.ts`. */
   utilityTargetTokens?: number | null;
   /** Re-fit for a DIFFERENT model before dialing (the redirect picks an unsized-for one); `null` = fits. */
-  refitFor?: (modelId: string) => Promise<{ messages: ModelCallParams['messages']; systemPrompt: string } | null>;
+  refitFor?: (modelId: string) => Promise<{ messages: ModelCallParams['messages']; systemPrompt: string; stableUntil?: number } | null>;
+  /** How many leading messages are the conversation region that stays the same across this turn's
+   *  calls; absent on a utility call, which gets no message mark. */
+  stableUntil?: number;
   /** When fired the SDK call aborts and callModel throws (the runtime's stop button). */
   abortSignal?: AbortSignal;
   /** Best-effort utility call with a fallback; downgrades the provider-failure log from ERROR to WARN. */
@@ -1226,6 +1229,7 @@ export async function buildOpenAIMessages(
   messages: Array<{ role: 'user' | 'assistant'; content: string | Anthropic.ContentBlockParam[]; reasoningContent?: string }>,
   agentId: string,
   contract: ModelContract,
+  stableUntil?: number,
 ): Promise<OpenAI.ChatCompletionMessageParam[]> {
   // OpenAI & DeepSeek auto-cache a stable system prefix with NO markup, so they get a plain string.
   // OpenRouter needs an explicit marker; which one a provider is lives in the contract field.
@@ -1234,7 +1238,10 @@ export async function buildOpenAIMessages(
     : { role: 'system', content: systemPrompt }) as OpenAI.ChatCompletionMessageParam;
   const openaiMessages: OpenAI.ChatCompletionMessageParam[] = [systemMessage];
 
-  for (const m of messages) {
+  let regionEnd = -1;
+  for (const [i, m] of messages.entries()) {
+    // Where the volatile part starts, the message built just before it closes the stable region.
+    if (i === stableUntil) regionEnd = openaiMessages.length - 1;
     if (m.role === 'user') {
       if (typeof m.content === 'string') {
         openaiMessages.push({ role: 'user', content: m.content });
@@ -1451,6 +1458,12 @@ export async function buildOpenAIMessages(
     }
   }
 
+  // The conversation's two marks, only for a provider that asks for them spelled out; after the loop,
+  // so every built message of the stable region is counted and the region's index is final.
+  if (contract.systemPromptCacheMarker === 'explicit-ephemeral' && stableUntil !== undefined) {
+    markForCache(openaiMessages, [stableUntil >= 1 ? (regionEnd < 0 ? openaiMessages.length - 1 : regionEnd) : -1, openaiMessages.length - 1], { type: 'ephemeral' });
+  }
+
   return openaiMessages;
 }
 
@@ -1574,7 +1587,7 @@ async function callOpenAIModel(
       },
     }));
   }
-  const openaiMessages = await buildOpenAIMessages(toolsByText ? systemPrompt + formatToolsForPrompt(filtered) : systemPrompt, messages, agentId, contract);
+  const openaiMessages = await buildOpenAIMessages(toolsByText ? systemPrompt + formatToolsForPrompt(filtered) : systemPrompt, messages, agentId, contract, params.stableUntil);
 
   // o-series models take `max_completion_tokens`, the rest take `max_tokens`.
   const isReasoningModel = modelInfo.apiModelId.match(/^o[1-4]/);
@@ -1683,7 +1696,7 @@ async function callOpenAIModel(
     let fullReasoning = '';
     const toolCalls: ToolCall[] = [];
     const toolCallAccumulator = new Map<number, { id: string; name: string; args: string }>();
-    let realUsage: (OpenAI.CompletionUsage & { prompt_cache_hit_tokens?: number; prompt_cache_miss_tokens?: number }) | undefined;
+    let realUsage: (OpenAI.CompletionUsage & { prompt_cache_hit_tokens?: number; prompt_cache_miss_tokens?: number; prompt_tokens_details?: { cache_write_tokens?: number } }) | undefined;
 
     // The provider's terminal reason, kept: it arrives on the last content chunk, before the usage chunk.
     let providerFinishReason: string | null = null;
@@ -1801,6 +1814,7 @@ async function callOpenAIModel(
     let outputTokens: number;
     let uncachedInputTokens: number;
     let cacheReadTokens: number | undefined;
+    let cacheCreationTokens: number | undefined;
     // Flipped true only by the no-usage branch below; `false` claims "this came off a usage block".
     let inputTokensEstimated = false;
     if (realUsage) {
@@ -1809,9 +1823,16 @@ async function callOpenAIModel(
       // DeepSeek reports miss directly (prompt = hit + miss); OpenAI reports
       // cached_tokens as a subset of prompt_tokens, so subtract for uncached.
       const missTokens = realUsage.prompt_cache_miss_tokens;
+      const writeTokens = realUsage.prompt_tokens_details?.cache_write_tokens;
       cacheReadTokens = cachedTokens;
       inputTokens = promptTokens;
       uncachedInputTokens = typeof missTokens === 'number' ? missTokens : Math.max(0, promptTokens - cachedTokens);
+      // A write the provider bills at the write price (OpenRouter's explicit marks) leaves the plain
+      // input below, so recordCost prices it instead of billing it twice at 1x.
+      if (typeof writeTokens === 'number' && writeTokens > 0) {
+        cacheCreationTokens = writeTokens;
+        uncachedInputTokens = Math.max(0, uncachedInputTokens - writeTokens);
+      }
       outputTokens = realUsage.completion_tokens ?? 0;
       logger.info('prompt cache usage', {
         provider: modelInfo.providerType,
@@ -1841,6 +1862,7 @@ async function callOpenAIModel(
       // The purpose on its OWN axis; `requestType` above, ?? chain included, is byte-unchanged.
       callPurpose: purpose,
       cacheReadTokens,
+      cacheCreationTokens,
       // The post-trim estimate, i.e. the one describing the request that actually went out.
       estimatedInputTokens: finalInputEstimate,
       // The divisor THIS estimate used; `chars = estimate x divisor` recovers the count, per-request.
@@ -2145,6 +2167,22 @@ async function dialRequiringReply(params: ModelCallParams): Promise<ModelCallRes
 const refusedTheForm = (err: AgentError): boolean => err.provider?.class === 'bad_request'
   && (err.provider.status === 400 || err.provider.status === 422) && !isContextOverflowError(err.message);
 
+const hasBlocks = (m?: { content?: unknown }): boolean =>
+  (typeof m?.content === 'string' && m.content.length > 0) || (Array.isArray(m?.content) && m.content.length > 0);
+
+/** Marks the last block of each named message for the provider's cache. Copies first: the append-only turn shares objects. */
+function markForCache(messages: Array<{ content?: unknown }>, indexes: number[], mark: { type: 'ephemeral'; ttl?: '1h' }): void {
+  for (const i of new Set(indexes)) {
+    let at = Math.min(i, messages.length - 1);
+    while (at >= 0 && !hasBlocks(messages[at])) at--;
+    if (i < 0 || at < 0) continue;
+    const m = messages[at];
+    const blocks = typeof m.content === 'string' ? [{ type: 'text', text: m.content }] : [...(m.content as object[])];
+    blocks[blocks.length - 1] = { ...blocks[blocks.length - 1], cache_control: mark };
+    messages[at] = { ...m, content: blocks };
+  }
+}
+
 async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
   const { agentId, modelId, messages, systemPrompt, tools = true, onChunk, routerTier, purpose } = params;
 
@@ -2233,9 +2271,9 @@ async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
 
   // OAuth requires the system parameter as an array with this passphrase as its first block.
   const OAUTH_SYSTEM_PASSPHRASE = 'You are Claude Code, Anthropic\'s official CLI for Claude.';
-  // Prompt caching: the system prompt is a large, mostly-stable prefix, so its final block carries
-  // cache_control and Anthropic reuses the prefill across turns; the OAuth passphrase block stays
-  // unmarked so the breakpoint sits on the real prompt. Sub-minimum blocks ignore the marker.
+  // Prompt caching: four marks end the mostly-stable prefixes whose prefill is reused across this
+  // turn's calls: the last always-loaded tool, the instructions, the stable conversation region, this
+  // request's last block. The OAuth passphrase block stays unmarked; sub-minimum blocks ignore them.
   const CACHE_EPHEMERAL = { type: 'ephemeral' as const };
   const systemParam: Anthropic.TextBlockParam[] = isOAuth
     ? [
@@ -2298,6 +2336,13 @@ async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
     : OUTPUT_FLOOR_TOKENS;
   const anthropicAvailable = Math.max(anthropicFloor, modelInfo.contextWindow - inputEstimate - 500);
   const anthropicMaxTokens = Math.min(modelInfo.maxOutputTokens, anthropicAvailable);
+
+  // The conversation's two marks, put after the orphan repair above: it strips blocks and drops whole
+  // messages, so indexes read before it can point at the wrong place.
+  if (params.stableUntil !== undefined) {
+    const region = params.stableUntil >= 1 && params.stableUntil <= anthropicMessages.length ? params.stableUntil - 1 : -1;
+    markForCache(anthropicMessages, [region, anthropicMessages.length - 1], CACHE_EPHEMERAL);
+  }
 
   const requestParams: Anthropic.MessageCreateParams = {
     model: modelInfo.apiModelId,

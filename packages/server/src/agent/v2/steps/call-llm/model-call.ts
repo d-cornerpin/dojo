@@ -48,6 +48,8 @@ export interface ModelCallInputs {
   readonly assemblyTurnContext: PromptTurnContext;
   /** The FIRST attempt sends this (append-only); a retry, fallback or re-fit sends `messages`. */
   readonly firstSend?: ModelMessage[];
+  /** The stable region of `firstSend`. */
+  readonly firstSendStableUntil?: number;
 }
 
 /** Either the turn is abandoned, or a result and the (possibly fallen-back) model id. */
@@ -116,12 +118,13 @@ export async function callWithRetryAndFallback(
         agentId,
         modelId,
         messages: attempt === 0 && input.firstSend ? input.firstSend : messages,
+        stableUntil: attempt === 0 && input.firstSend ? input.firstSendStableUntil : volatileFrom,
         systemPrompt,
         // The budget redirect inside `callModel` dials a free model this array was not sized for; re-fit it.
         refitFor: async (pick) => {
           const r = await reassembleForFitIfNeeded({ agentId, modelId: pick, messages, systemPrompt, volatileFrom, assemblyTurnContext });
           if (r) forgetTurnArray(turnCtx);
-          return r ? { messages: r.messages, systemPrompt: r.systemPrompt } : null;
+          return r ? { messages: r.messages, systemPrompt: r.systemPrompt, stableUntil: r.volatileFrom } : null;
         },
         outputRoomAsk: state.outputTokensEscalated,
         purpose: 'agent_turn',

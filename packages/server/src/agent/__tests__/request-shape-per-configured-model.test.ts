@@ -115,4 +115,40 @@ describe('HL1 — the request shape is byte-identical per configured model', () 
       .toEqual([{ type: 'text', text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } }]);
     expect(byLabel.get('deepseek-v4-flash (thinking on)')!.messages[0].content).toBe(SYSTEM_PROMPT);
   });
+
+  it('a stable region marks its end and the last message only where the provider asks for it', async () => {
+    const builtWithRegion = async (label: string): Promise<Array<Record<string, unknown>>> => {
+      const entry = ROSTER.find((e) => e.label === label)!;
+      const contract = contractForModel(entry);
+      return await buildOpenAIMessages(SYSTEM_PROMPT, FIXTURE_MESSAGES, 'test-agent', contract, 5) as unknown as Array<Record<string, unknown>>;
+    };
+
+    // Fixture messages 0 to 4 end on the built tool result of call_1: the region's last built message.
+    const minimax = await builtWithRegion('openrouter minimax/minimax-m2.7 (thinking capable)');
+    const regionEnd = minimax.find((m) => m.role === 'tool');
+    expect(regionEnd).toMatchObject({ role: 'tool', tool_call_id: 'call_1' });
+    const endBlocks = regionEnd!.content as Array<Record<string, unknown>>;
+    expect(endBlocks[endBlocks.length - 1]).toMatchObject({ type: 'text', cache_control: { type: 'ephemeral' } });
+    const lastBlocks = minimax[minimax.length - 1]!.content as Array<Record<string, unknown>>;
+    expect(lastBlocks[lastBlocks.length - 1]).toMatchObject({ type: 'text', cache_control: { type: 'ephemeral' } });
+    expect(minimax.slice(1).filter((m) => JSON.stringify(m).includes('cache_control'))).toHaveLength(2);
+
+    const deepseek = await builtWithRegion('deepseek-v4-flash (thinking on)');
+    expect(JSON.stringify(deepseek)).not.toContain('cache_control');
+  });
+
+  it('a stable region ending on a tool-call-only assistant marks the message before it', async () => {
+    const entry = ROSTER.find((e) => e.label === 'openrouter minimax/minimax-m2.7 (thinking capable)')!;
+    const contract = contractForModel(entry);
+    // Built fixture 5 (tool_use-only) has null content, so the region mark walks back to the message before.
+    const built = await buildOpenAIMessages(SYSTEM_PROMPT, FIXTURE_MESSAGES, 'test-agent', contract, 6) as unknown as Array<Record<string, unknown>>;
+
+    const regionEnd = built.find((m) => m.role === 'tool' && m.tool_call_id === 'call_1');
+    const endBlocks = regionEnd!.content as Array<Record<string, unknown>>;
+    expect(endBlocks[endBlocks.length - 1]).toMatchObject({ type: 'text', cache_control: { type: 'ephemeral' } });
+    const toolCallOnly = built[built.indexOf(regionEnd!) + 1];
+    expect(toolCallOnly).toMatchObject({ role: 'assistant', content: null });
+    expect(JSON.stringify(toolCallOnly)).not.toContain('cache_control');
+    expect(built.slice(1).filter((m) => JSON.stringify(m).includes('cache_control'))).toHaveLength(2);
+  });
 });

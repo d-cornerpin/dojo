@@ -100,7 +100,7 @@ export async function runCallLLM(stateIn: AgentTurnState, ctxIn: CallLLMContext)
     agentId, turnCtx, turnNumber, messageId, messages, systemPrompt,
     isAutoRouted, isA2ATurn, excludedModels,
     revertTriggerStampOnAbort, assembled: ctx, routerTier, counterparty,
-    volatileFrom, assemblyTurnContext, firstSend: injected.messages,
+    volatileFrom, assemblyTurnContext, firstSend: injected.messages, firstSendStableUntil: injected.volatileFrom,
   });
   if (called.abandoned) return called.abandoned as CallLLMOutcome;
   state = called.state;

@@ -71,7 +71,7 @@ function modelChangeSinceLastReply(agentId: string, modelId: string): { from: st
 export async function injectAndRecord(
   stateIn: AgentTurnState,
   input: PreCallInjectionInputs,
-): Promise<{ state: AgentTurnState; messages: ModelMessage[] }> {
+): Promise<{ state: AgentTurnState; messages: ModelMessage[]; volatileFrom: number }> {
   const { agentId, turnNumber, modelId, messages, systemPrompt, ctx, mctx, volatileFrom, counterparty, steerAwaitingConfirm, turnCtx } = input;
   let state = stateIn;
   // Captions or strips images the model cannot see.
@@ -238,5 +238,5 @@ export async function injectAndRecord(
     reserveTokens: ctx.reserveTokens,
   });
 
-  return { state, messages: sent.messages };
+  return { state, messages: sent.messages, volatileFrom: sent.volatileFrom };
 }
