@@ -653,7 +653,7 @@ export const Costs = () => {
             <div className="scard__title">Cache share</div>
             <div className="stat__value">{Math.round(cacheShare.share * 100)}%</div>
             {cacheMissLines.map(([n, why]) => n > 0 && (
-              <p className="text-tertiary" style={{ fontSize: 12 }} key={why}>{why}: {n} times.</p>
+              <p className="text-tertiary" style={{ fontSize: 12 }} key={why}>{why}: {n} {n === 1 ? 'time' : 'times'}.</p>
             ))}
           </div>
         )}

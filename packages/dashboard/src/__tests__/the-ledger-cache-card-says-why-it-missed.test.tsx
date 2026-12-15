@@ -55,6 +55,16 @@ describe('the ledger cache card says why it missed', () => {
     expect(screen.getByText(/pause of more than 5 minutes/).textContent).toContain('14 times');
   });
 
+  it('says "time" not "times" when a cause happened once', async () => {
+    mocked().getCostSummary.mockResolvedValue(summaryWithCache({
+      share: 0.5, misses: { pause: 0, model: 1, other: 0 },
+    }));
+    await renderCosts();
+
+    expect(screen.getByText('After a model change: 1 time.')).toBeTruthy();
+    expect(screen.queryByText(/1 times/)).toBeNull();
+  });
+
   it('shows only the percentage when every miss count is zero', async () => {
     mocked().getCostSummary.mockResolvedValue(summaryWithCache({
       share: 0.5, misses: { pause: 0, model: 0, other: 0 },
