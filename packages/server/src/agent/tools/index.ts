@@ -93,7 +93,7 @@ async function executeToolInner(agentId: string, toolCall: ToolCall): Promise<To
 
   let content: string = '';
   let isError = false;
-  // The guard branches assign and `break`, so this holds "the platform refused" until the return.
+  // The structural reason the call failed, put on the result only when it is an error.
   let errorCode: ToolErrorCode | undefined;
   let missedFile: true | undefined;
 
