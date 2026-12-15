@@ -2,7 +2,7 @@
 // Watches are read on the scheduler tick's chain, once when set up, and (words) on each inbound message.
 
 import { v4 as uuidv4 } from 'uuid';
-import { outsideSpan, stripOutsideMarks, stripInboundChannelMarker, type InboundMeta } from '@dojo/shared';
+import { fenceExternal, stripOutsideMarks, stripInboundChannelMarker, type InboundMeta } from '@dojo/shared';
 import { getDb } from '../db/connection.js';
 import { armDormant } from '../work/next-run.js';
 import { patchWork } from '../work/tracker-store.js';
@@ -11,6 +11,7 @@ import { exitStatusOf } from '../work/command-status.js';
 import { tsToMs, scheduleRow, taskScope } from '../work/tracker-view.js';
 import { fencedWords } from '../tracker/owner-words.js';
 import { nameOf } from '../healer/owner-notices.js';
+import { KIND_OF } from '../tools/inbound-fences.js';
 import { calculateNextRun, scheduledTaskFromRow } from './engine.js';
 import { maskClock } from '../agent/v2/repeat-rule.js';
 
@@ -79,11 +80,12 @@ export function armWordCues(messageId: string, meta: InboundMeta): void {
     // The message's own words, never the platform's lines around them, plus who sent it.
     const words = fencedWords(msg.content) ?? stripInboundChannelMarker(msg.content);
     const haystack = `${words} ${meta.senderName ?? ''} ${meta.sender ?? ''}`;
-    const quote = outsideSpan(words.replace(/\s+/g, ' ').trim().slice(0, 200));
+    const from = meta.senderName ?? meta.sender ?? 'someone';
+    const quote = fenceExternal(KIND_OF[meta.channel] ?? 'text message', from, words.replace(/\s+/g, ' ').trim().slice(0, 200));
     for (const cue of cues) {
       const parsed = parseWatch(JSON.parse(cue.watch_json));
       if (parsed.ok && parsed.watch.kind === 'words' && parsed.watch.words.some((p) => hasPhrase(haystack, p))) {
-        armNow(cue.id, `It came up in a message from ${meta.senderName ?? meta.sender ?? 'someone'}: ${quote}`);
+        armNow(cue.id, `It came up in a message from ${from}:\n${quote}`);
       }
     }
   } catch { /* a cue that cannot be matched never stops the inbound record */ }
@@ -106,7 +108,7 @@ export async function checkWatch(row: Record<string, unknown>): Promise<{ fire: 
   const w = parsed.watch;
   const holder = String(row.assigned_to);
   // A page is outside text and is fenced; a command's output is the agent's own.
-  if (w.kind === 'page') return compareRead(row, seen, await readPage(holder, w.url), outsideSpan);
+  if (w.kind === 'page') return compareRead(row, seen, await readPage(holder, w.url), (diff) => fenceExternal('web page', w.url, diff));
   if (w.kind === 'command') return compareRead(row, seen, await readCommand(holder, w.script), (d) => d);
   return readCalendar(holder, w as Extract<Watch, { kind: 'calendar' }>, seen);
 }
@@ -129,7 +131,7 @@ async function readCalendar(holder: string, w: Extract<Watch, { kind: 'calendar'
     .filter((c) => !seen.fired?.includes(c.key))
     .sort((a, b) => a.ft - b.ft)[0];
   if (next && next.ft <= now + 30_000) {
-    return { fire: `The meeting "${next.item.title}" starts ${next.item.when}.`, seen: { fired: [...(seen.fired ?? []), next.key].slice(-50), at: now } };
+    return { fire: `The meeting ${fenceExternal('calendar event', 'the calendar', `"${next.item.title}" starts ${next.item.when}.`)}`, seen: { fired: [...(seen.fired ?? []), next.key].slice(-50), at: now } };
   }
   return { rearmAt: Math.min(next?.ft ?? Infinity, now + CALENDAR_LOOK_MS), seen: { ...seen, error: undefined, at: now } };
 }

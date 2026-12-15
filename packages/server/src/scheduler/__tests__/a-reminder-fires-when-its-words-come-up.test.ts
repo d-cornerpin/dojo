@@ -48,7 +48,12 @@ describe('a reminder fires when its words come up', () => {
     await mail('landlord@example.com', 'Hi, the rent is due on Friday.');
     expect(box.runsOf(id)).toBe(1);
     const trigger = box.triggers().at(-1)!;
-    expect(trigger).toContain(`It came up in a message from landlord@example.com: ${OUTSIDE_OPEN}Hi, the rent is due on Friday.${OUTSIDE_CLOSE}`);
+    const fenced = trigger.match(/\[EXTERNAL email ([0-9a-f]{8}) from landlord@example\.com:[^\]]*\]\n([\s\S]*?)\n\[END EXTERNAL email \1\]/);
+    expect(fenced, trigger).not.toBeNull();
+    expect(fenced![2]).toContain('Hi, the rent is due on Friday.');
+    expect(trigger.indexOf('It came up in a message from')).toBeLessThan(fenced!.index);
+    expect(trigger).not.toContain(OUTSIDE_OPEN);
+    expect(trigger).not.toContain(OUTSIDE_CLOSE);
 
     await mail('landlord@example.com', 'One more thing about the keys.');
     expect(box.runsOf(id)).toBe(1);

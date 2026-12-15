@@ -53,7 +53,10 @@ describe('a calendar watch runs before each matching meeting', () => {
 
     await checkAt('2026-03-02T09:40:00Z');
     expect(box.runsOf(id)).toBe(1);
-    expect(box.triggers().at(-1)).toContain('The meeting "Board review"');
+    const fired = box.triggers().at(-1)!;
+    const fenced = fired.match(/\[EXTERNAL calendar event ([0-9a-f]{8}) from the calendar:[^\]]*\]\n([\s\S]*?)\n\[END EXTERNAL calendar event \1\]/);
+    expect(fenced, fired).not.toBeNull();
+    expect(fenced![2]).toContain('Board review');
     await onTaskRunComplete(id, 'complete', 'sent the notes');
     expect(row(id).schedule_status).toBe('waiting');
     expect(row(id).next_run_at).not.toBeNull();

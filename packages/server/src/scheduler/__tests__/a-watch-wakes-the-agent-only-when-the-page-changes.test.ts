@@ -63,7 +63,12 @@ describe('a watch wakes the agent only when the page changes', () => {
     await check();
     expect(box.runsOf(id)).toBe(1);
     const trigger = box.triggers().at(-1)!;
-    expect(trigger).toContain(`What changed since the last check:\n${OUTSIDE_OPEN}- Price $19\n+ Price $17${OUTSIDE_CLOSE}`);
+    const fenced = trigger.match(/\[EXTERNAL web page ([0-9a-f]{8}) from http:\/\/example\.com\/price:[^\]]*\]\n([\s\S]*?)\n\[END EXTERNAL web page \1\]/);
+    expect(fenced, trigger).not.toBeNull();
+    expect(fenced![2]).toContain('- Price $19');
+    expect(fenced![2]).toContain('+ Price $17');
+    expect(trigger).not.toContain(OUTSIDE_OPEN);
+    expect(trigger).not.toContain(OUTSIDE_CLOSE);
     await onTaskRunComplete(id, 'complete', 'told the owner');
 
     await check();
