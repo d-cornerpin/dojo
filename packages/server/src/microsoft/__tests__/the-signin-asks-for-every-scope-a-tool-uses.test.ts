@@ -40,9 +40,10 @@ const RULES: Array<{ test: (c: Call) => boolean; scopes: string[] }> = [
   { test: (c) => /^me\/onenote(\/|$)/.test(c.shape), scopes: ['Notes.ReadWrite'] },
 ];
 
-/** Plausible arguments from a tool's own schema, so it gets as far as its Graph call. */
+/** Plausible arguments from a tool's own schema, so it gets as far as its Graph call. Keys naming a local path are
+ * dropped: a relative one would make the tool write inside the package folder; omitted, it saves in the home this run owns. */
 function argsFor(schema: { properties?: Record<string, { type?: string; enum?: unknown[] }> } | undefined): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(schema?.properties ?? {}).filter(([k]) => !/^(account|file_path|local_path|paths?)$/.test(k)).map(([k, p]) => [k,
+  return Object.fromEntries(Object.entries(schema?.properties ?? {}).filter(([k]) => !/^(account|paths?)$|_path$/.test(k)).map(([k, p]) => [k,
     p.enum ? p.enum[0] : p.type === 'number' || p.type === 'integer' ? 1 : p.type === 'boolean' ? false : p.type === 'array' ? [] : p.type === 'object' ? {}
       : /email|^to$|^cc$|recipient|attendee/.test(k) ? 'someone@example.com' : /time|date|^start|^end/.test(k) ? '2026-01-01T10:00:00Z' : 'x1']));
 }
