@@ -547,9 +547,12 @@ function buildContentLanes(
           return all.map((m) => shown.get(m.id) ?? m);
         };
         let served = servedOf(kept);
-        if (served.length > 0) {
+        // A shorter tail puts more served rows out of view, so re-fit while the tail keeps shortening and still costs over.
+        while (served.length > 0) {
+          const prev = kept.length;
           kept = budgetFreshTail(p.rows, Math.max(0, maxTokens - rowTokens(served)), tailTrimBlockGroups(freshTailCount));
           served = servedOf(kept);
+          if (kept.length >= prev || rowTokens(kept) + rowTokens(served) <= maxTokens) break;
         }
         const dropped = Math.max(0, p.rows.length - kept.length);
         // `kept` is a suffix of `rows` (whole groups off the front), so the front cut ends just before it.
