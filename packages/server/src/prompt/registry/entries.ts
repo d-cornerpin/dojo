@@ -8,6 +8,8 @@ import { renderCounterpartyHeader } from '../../agent/v2/counterparty.js';
 import { deliveryLabel, renderTailRestatement } from '../../agent/v2/turn-address.js';
 import { isIMBridgeRunning } from '../../services/imessage-bridge.js';
 import { turnSharing } from '../../services/channel-safe-senders.js';
+import { ownerNow } from '../../services/owner-now.js';
+import { raisedLines } from '../../services/raise/raises.js';
 import {
   renderTimeHeader,
   renderCurrentTimeMessage,
@@ -230,11 +232,33 @@ function renderTurnContext(ctx: AssemblyContext): EngineMessage | null {
   if (vc) parts.push(vc);
   // Integration-reconnect breadcrumbs (0+ parts); renderIntegrationReconnect keeps its own non-PM gate.
   for (const ir of renderIntegrationReconnect(ctx.agentId)) parts.push(ir);
-  // Live iMessage bridge state; primary only.
+  // The owner's situation, what the agent raised lately, and the bridge line; primary only.
   if (ctx.isPrimary) {
-    let bridgeOn = false;
-    try { bridgeOn = isIMBridgeRunning(); } catch { /* default off */ }
-    parts.push(`iMessage bridge: ${bridgeOn ? 'on' : 'off'}`);
+    const owner = ctx.ownerName;
+    const addr = tc?.address;
+    const serves = addr ? (addr.kind === 'person' ? !addr.isOwner : addr.kind !== 'agent') : false;
+    if (serves) {
+      let nowBlock: string | null = null;
+      try { nowBlock = ownerNow(ctx.ownerWishes ?? []); } catch { /* leave the block out */ }
+      if (nowBlock !== null) parts.push(`[${owner} now]\n${nowBlock}`);
+    }
+    let belowOpenBook = false;
+    try {
+      const sh = turnSharing(ctx.agentId);
+      belowOpenBook = sh !== null && sh.sharing_level !== 'open_book';
+    } catch {
+      belowOpenBook = true; // read failed: leave the list out
+    }
+    if (!belowOpenBook) {
+      let lines: string[] = [];
+      try { lines = raisedLines(ctx.agentId, Date.now() - 24 * 3_600_000, 5); } catch { lines = []; }
+      if (lines.length > 0) parts.push(`[What you brought ${owner} lately]\n${lines.map((l) => `- ${l}`).join('\n')}`);
+    }
+    if (addr?.kind === 'person' && addr.isOwner) {
+      let bridgeOn = false;
+      try { bridgeOn = isIMBridgeRunning(); } catch { /* default off */ }
+      parts.push(`iMessage bridge: ${bridgeOn ? 'on' : 'off'}`);
+    }
   }
   // othersWaiting head-of-line hint.
   if (tc?.counterparty?.kind === 'user' && (tc.othersWaiting ?? 0) > 0) {
