@@ -19,7 +19,7 @@ import { ROW_COLS, normalizeQuote, ownerSaidSince, ownerWroteAfter, ownerWords }
 import { recordVaultUse } from '../../vault/store.js';
 import { readLookState } from '../look/state.js';
 import { getPresence } from '../presence.js';
-import { initiativeOn, LEDGER_CHANNEL, ownerDoors, replyGoesElsewhere, unpromptedSendsToOwner, type Door } from '../owner-now.js';
+import { initiativeOn, LEDGER_CHANNEL, ownerDoors, replyGoesElsewhere, sendReachedOwner, unpromptedSendsToOwner, type Door } from '../owner-now.js';
 import { sharingFor } from '../channel-safe-senders.js';
 import { isOwnerOn } from '../owner-on.js';
 
@@ -55,17 +55,19 @@ function askOnce(agentId: string, key: string): boolean {
 /** Two raise topics this alike are the same thing. */
 export const SAME_TOPIC = 0.85;
 
-/** The ONE answer to "did this recorded tell reach the owner": a delivery of its turn on the door's ledger channel,
- *  or, on the dashboard, the turn's own answer row of the assistant standing in a dashboard conversation. It is read
- *  when asked and nothing stores it; a turn of its own it cannot name, or a failed read, answers no. */
+/** The ONE answer to "did this recorded tell reach the owner": a delivered row of its turn on the door's ledger
+ *  channel that reached him, or, on the dashboard, the turn's own answer row of the assistant standing in a
+ *  dashboard conversation. Nothing stores it; a turn of its own it cannot name, or a failed read, answers no. */
 function wasSent(agentId: string, row: { channel: string; turnNumber: number | null }): boolean {
   if (row.turnNumber === null) return false;
   try {
     const db = getDb();
     const ledger = LEDGER_CHANNEL[row.channel as Door['door']];
-    if (db.prepare(
-      `SELECT 1 FROM deliveries WHERE agent_id = ? AND turn_number = ? AND outcome = 'delivered' AND channel = ? LIMIT 1`,
-    ).get(agentId, row.turnNumber, ledger)) return true;
+    // Few rows per turn: on a contact's turn the contact's own delivered reply shares the turn with a tell.
+    const toHim = sendReachedOwner();
+    if ((db.prepare(
+      `SELECT recipient_id AS recipientId FROM deliveries WHERE agent_id = ? AND turn_number = ? AND outcome = 'delivered' AND channel = ? LIMIT 50`,
+    ).all(agentId, row.turnNumber, ledger) as Array<{ recipientId: string | null }>).some((r) => toHim(ledger, r.recipientId))) return true;
     // Off the dashboard only that ledger row counts: what left the turn by another door is not this tell's doing.
     if (row.channel !== 'dashboard') return false;
     return !!db.prepare(
