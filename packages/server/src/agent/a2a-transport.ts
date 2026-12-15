@@ -59,10 +59,9 @@ import { resolveRecipientDisplay } from '../contacts/resolve-recipient.js';
 import { compileAskerFromMeta } from '../work/compile-asker.js';
 import { deliveryLabel } from './v2/turn-address.js';
 import type { ReplyDestination } from './v2/reply-destination.js';
-import { homeDir } from '../home.js';
 import { cosineSimilarity } from '../vault/bounded-reads.js';
 import { servedRequestThreadFrom } from './a2a-own-turn.js';
-import { storedUpload, buildContentWithAttachments, type UploadedFile } from '../gateway/upload-store.js';
+import { agentUploadDir, copyUpload, storedUpload, buildContentWithAttachments, type UploadedFile } from '../gateway/upload-store.js';
 import { guessMimeType } from '../services/email-attachments.js';
 
 
@@ -531,10 +530,8 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
       const fs = await import('node:fs');
       const path = await import('node:path');
 
-      const recipientDir = path.join(homeDir(), '.dojo', 'uploads', target.id);
-      if (!fs.existsSync(recipientDir)) {
-        fs.mkdirSync(recipientDir, { recursive: true });
-      }
+      const recipientDir = agentUploadDir(target.id);
+      if (!recipientDir) throw new Error('recipient upload folder escapes the upload root');
 
       for (const srcPath of envelope.attachPaths) {
         if (!fs.existsSync(srcPath)) {
@@ -548,22 +545,20 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
           continue;
         }
 
-        // A file the caller already placed in the recipient's dir is used as-is, never re-copied.
-        const srcDir = path.dirname(srcPath);
-        const alreadyInRecipientDir = path.resolve(srcDir) === path.resolve(recipientDir);
-
-        let destPath: string;
-        if (alreadyInRecipientDir) {
-          destPath = srcPath;
-        } else {
-          const safeName = path.basename(srcPath).replace(/[^a-zA-Z0-9._-]/g, '_');
-          const storedName = `a2a_${Date.now()}_${uuidv4().slice(0, 8)}_${safeName}`;
-          destPath = path.join(recipientDir, storedName);
-          fs.copyFileSync(srcPath, destPath);
-        }
-
+        const name = path.basename(srcPath);
         // What kind of file this is is answered in one place, for every door that stores a file.
-        attachmentsList.push({ fileId: uuidv4(), ...storedUpload(destPath, path.basename(srcPath), guessMimeType(path.basename(srcPath))) });
+        const mimeType = guessMimeType(name);
+        // A file the caller already placed in the recipient's dir is used as-is, never re-copied.
+        if (path.resolve(path.dirname(srcPath)) === path.resolve(recipientDir)) {
+          attachmentsList.push({ fileId: uuidv4(), ...storedUpload(srcPath, name, mimeType) });
+          continue;
+        }
+        const saved = copyUpload(target.id, srcPath, name, mimeType);
+        if (!saved) {
+          logger.warn('A2A attachment could not be stored, skipping', { srcPath });
+          continue;
+        }
+        attachmentsList.push(saved);
       }
     } catch (err) {
       logger.warn('A2A attachment processing failed', {

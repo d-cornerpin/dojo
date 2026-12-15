@@ -9,7 +9,7 @@ import { inlineHtmlAssets, canvasMayRead, DISPLAY_CSP } from '../../services/can
 import { renderOfficeToHtml, isOfficeRenderable } from '../../services/office-render.js';
 import { routeFailure } from './route-failure.js';
 import { insideFolder } from '../../techniques/technique-folder.js';
-import { UPLOAD_DIR, agentUploadDir, ensureUploadDir, saveUpload, storedUpload, type UploadedFile } from '../upload-store.js';
+import { UPLOAD_DIR, agentUploadDir, storeUnder, saveUpload, storedUpload, type UploadedFile } from '../upload-store.js';
 import { isHeic } from '../../agent/image-prep.js';
 
 const logger = createLogger('upload');
@@ -140,13 +140,9 @@ uploadRouter.post('/start/:agentId', async (c) => {
   reapStaleChunkSessions();
 
   const uploadId = uuidv4();
-  const dir = ensureUploadDir(agentId);
-  if (!dir) return c.json({ ok: false, error: 'invalid path' }, 400);
-  const safeFilename = body.filename.replace(/[^a-zA-Z0-9._-]/g, '_');
-  const partPath = path.join(dir, `${Date.now()}_${safeFilename}.part`);
-
-  // Open and immediately close so the file exists on disk for appends.
-  fs.writeFileSync(partPath, '');
+  // The store picks the name and opens the empty .part file so appends have something to write to; a taken name takes the next number.
+  const partPath = storeUnder(agentId, `${body.filename}.part`, (p) => fs.writeFileSync(p, '', { flag: 'wx' }));
+  if (!partPath) return c.json({ ok: false, error: 'invalid path' }, 400);
 
   chunkSessions.set(uploadId, {
     agentId,
