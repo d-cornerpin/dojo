@@ -413,7 +413,7 @@ export function renderRecallLane(ctx: RecallLaneContext): LaneRender<RecallLaneP
       const note = formatSourceNote(e.source ?? '').replace(/^, /, '');
       const line = e.matter === undefined
         ? `- [vault:${e.type}] ${oneLine(`${source} ${note ? `[${note}] ` : ''}${e.content}`).slice(0, vaultChars())}`
-        : `- (same matter: ${e.matter}) ${oneLine(e.content)}`.slice(0, siblingChars());
+        : `- (same matter: ${e.matter}) ${note ? `[${note}] ` : ''}${oneLine(e.content)}`.slice(0, siblingChars());
       const full = verdict.kind === 'unresolvable' ? `${line} ${UNRESOLVED_OBLIGATION_MARK}` : line;
       if (e.matter === undefined) vault.push({ id: e.id, line: full });
       else siblings.push(full);
