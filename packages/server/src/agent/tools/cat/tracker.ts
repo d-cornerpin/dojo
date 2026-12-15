@@ -24,10 +24,15 @@ import { getDb } from '../../../db/connection.js';
 import { turnContext } from '../../turn-context.js';
 import { checkRequired, friendlyDbError, pauseActionMissing } from '../../tool-helpers.js';
 import { terminalDeliveryForTurn } from '../../v2/answered-edge.js';
+import { serveLater } from '../../v2/serve-later.js';
 import { openCommitment, resolveCommitment, dismissCommitment, findObligationByTypedId } from '../../../work/store.js';
+import { tsToMs } from '../../../work/tracker-view.js';
 import { callOff } from '../../../work/call-off.js';
 import { moveAssignee } from '../../../work/row-authority.js';
 import { inheritedAskDoor } from '../../../work/inherited-backlog.js';
+import { initiativeOn } from '../../../services/owner-now.js';
+import { renderInstant } from '../../../memory/message-stamp.js';
+import { getOwnerName } from '../../../config/platform.js';
 import { resolveTaskId, resolveProjectId, formatResolveError } from '../../../tracker/schema.js';
 import { WORK_EDITABLE_TASK_FIELDS } from '../../work-verb-schema.js';
 import { handIn, judgedForItsRun } from '../../../work/done/hand-in.js';
@@ -117,6 +122,11 @@ function resolveAnyBoardId(raw: string, agentId: string): { ok: true; id: string
   if (t.ok) return t;
   const p = resolveProjectId(raw, agentId);
   return p.ok ? p : { ok: false, text: formatResolveError('task', raw, t) };
+}
+
+/** The ONE place a promise's time is set: it lives on the promise's own row, and the one owed clock fires it. */
+function promiseDueAt(workId: string, at: number): void {
+  serveLater({ kind: 'task', id: workId }, at, 'a promise with a time');
 }
 
 const tableOfHandlers: ToolHandlerMap = {
@@ -415,7 +425,23 @@ const tableOfHandlers: ToolHandlerMap = {
       isError = true;
       return { content, isError };
     }
-    content = `[OK] Recorded: ${(args.description as string).trim()} (id ${coId}). It stays open until you deliver it or drop it.`;
+    const coWhen = typeof args.when === 'string' ? args.when.trim() : '';
+    const coToday = `[OK] Recorded: ${(args.description as string).trim()} (id ${coId}). It stays open until you deliver it or drop it.`;
+    if (coWhen === '') { content = coToday; return { content, isError }; }
+    if (!initiativeOn()) {
+      content = `Recorded. The owner's switch for acting on your own is off, so this will not bring you back at that time; it stays in your open work. Tell the person you will come back to them once ${getOwnerName()} has answered, not at a set time. id ${coId}.`;
+      return { content, isError };
+    }
+    const coAt = tsToMs(coWhen);
+    if (coAt === null) {
+      content = `${coToday} The time "${coWhen}" could not be read, so this promise has no time. To give it one, call work_open again in this turn with the same description and when as "YYYY-MM-DDThh:mm".`;
+    } else if (coAt <= Date.now()) {
+      promiseDueAt(coId, coAt);
+      content = `${coToday} The time ${renderInstant(coAt)} has already passed, so it comes back to you soon after this turn ends, if it is still open.`;
+    } else {
+      promiseDueAt(coId, coAt);
+      content = `${coToday} It comes back to you at ${renderInstant(coAt)} if it is still open.`;
+    }
     return { content, isError };
   },
 

@@ -28,6 +28,16 @@ describe('a reset session is a clean start, not a recovery', () => {
     expect(dueOf(HELPER).now).toBe(false);
   });
 
+  it('a promise with a time keeps its time', async () => {
+    const at = Date.now() + 2 * 86_400_000;
+    testDb().prepare(`INSERT INTO work (id, kind, agent_id, requester, requester_id, root_kind, root_id, state, intent, wakes,
+        closes_thread, title, next_attempt_at, opened_at, updated_at)
+      VALUES ('cmt:test', 'commitment', ?, 'agent', ?, 'commitment', 'turn:1', 'open', 'commitment', 0, 0, 'call back', ?, ?, ?)`)
+      .run(HELPER, HELPER, at, Date.now(), Date.now());
+    expect((await resetSession(HELPER, { callerAgentId: null, ownerRequested: true })).ok).toBe(true);
+    expect(testDb().prepare('SELECT next_attempt_at AS due FROM work WHERE id = ?').get('cmt:test')).toEqual({ due: at });
+  });
+
   it('another agent resets a paused agent: it goes idle and its attempts stand', async () => {
     testDb().prepare("UPDATE agents SET status = 'paused', recovery_attempts = 3 WHERE id = ?").run(HELPER);
     const r = await resetSession(HELPER, { callerAgentId: ASKER });

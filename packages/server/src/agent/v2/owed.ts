@@ -4,7 +4,8 @@ import { A2A_THREAD_SHORT_LENGTH, FINAL_REPLY_SQL, FINAL_REPLY_INTENTS } from '@
 import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
 import { broadcast } from '../../gateway/ws.js';
-import { repliedOnThread } from '../../memory/message-store.js';
+import { insertEngineEventIfAbsent, repliedOnThread } from '../../memory/message-store.js';
+import { renderInstant } from '../../memory/message-stamp.js';
 import { workingExpr } from '../../work/terminal-states.js';
 import { originOfTasks, type JobOrigin } from '../../work/job-origin.js';
 import { activeRuns, isRunUnwinding } from '../shared-state.js';
@@ -13,7 +14,9 @@ import { parkedJobs } from '../live-work.js';
 import { askIdForMessage, helperWorksOnSql, openPieceOnSql } from '../../work/store.js';
 import { jobHeldAt } from '../../work/ask-settlement.js';
 import { requestsTakenUpBy } from '../../work/task-turns.js';
+import { listActiveCallSessions } from '../../twilio/call-session.js';
 import { nextReplyDueAt, deliverDueReplies } from './channel-sender.js';
+import { serveLater } from './serve-later.js';
 import {
   getWaitingHumanConversations, getPendingEngineEvent, getNextEngineEventRetryAt, findUnservedTerminalWake, askRoot,
   TERMINAL_WAKE_WINDOW_MS, RESULT_FOR_ENDED_REQUEST, LIVE_ENGINE_EVENT_WHERE,
@@ -154,6 +157,8 @@ const isFor = (i: OwedItem, w: OwedWork): boolean => (!!w.taskId && (i.event?.ta
 /** Open promises whose time has come and whose engine event is not live: soonest first, at most 20. An event a turn
  *  took up or a failed delivery charged costs the promise one of its three; one that died unserved costs it nothing. */
 function promiseDues(agentId: string): Array<{ id: string; due: number; events: number }> {
+  // A promise waits while a call with its own agent is live; that call's end re-arms this clock.
+  if (listActiveCallSessions().some((c) => c.agentId === agentId)) return [];
   return getDb().prepare(`
     SELECT w.id AS id, w.next_attempt_at AS due,
            (SELECT COUNT(*) FROM messages e WHERE e.origin_intent = 'promise_due' AND e.task_id = w.id
@@ -164,6 +169,48 @@ function promiseDues(agentId: string): Array<{ id: string; due: number; events: 
                         AND ${LIVE_ENGINE_EVENT_WHERE})
      ORDER BY w.next_attempt_at ASC LIMIT 20`)
     .all(agentId) as Array<{ id: string; due: number; events: number }>;
+}
+
+/** How many events one time of a promise may write. After the third its time is let go and the promise stays open work. */
+const PROMISE_EVENTS_MAX = 3;
+
+/** THE ONE WRITER of a due promise's engine event, called by the clock right before it wakes the agent: the SOONEST due
+ *  promise gets one event (one per wake), and one that spent its three loses its time and stays open work. The event's id
+ *  carries the fire's time, so a promise whose earlier event died gets a fresh one; the `due` it reads is its own time. */
+function writePromisesDue(agentId: string, initiative: boolean): void {
+  const now = Date.now();
+  let wrote = false;
+  for (const p of promiseDues(agentId)) {
+    if (p.due > now) continue;
+    // With the owner's switch off the time is let go and the promise stays open work; switching on later replays nothing.
+    if (!initiative) { serveLater({ kind: 'task', id: p.id }, null, 'the owner switch is off'); continue; }
+    if (p.events >= PROMISE_EVENTS_MAX) {
+      serveLater({ kind: 'task', id: p.id }, null, 'its due event failed three times');
+      logger.warn('a promise came due three times without its turn finishing; its time is cleared and it stays open',
+        { agentId, workId: p.id }, agentId);
+      continue;
+    }
+    if (wrote) continue;   // one event per wake; the rest are owed again at the next fire
+    const row = getDb().prepare('SELECT title, opened_at, root_id FROM work WHERE id = ?')
+      .get(p.id) as { title: string; opened_at: number; root_id: string } | undefined;
+    if (!row) continue;
+    // The request it grew out of: a commitment's own root_kind is always 'commitment', and a `turn:` root is no request.
+    const ask = row.root_id && !row.root_id.startsWith('turn:') ? row.root_id : null;
+    try {
+      insertEngineEventIfAbsent({
+        agentId,
+        id: `promise-${p.id}-${now}`,
+        content: `[SOURCE: PROMISE DUE] ${row.title} (made ${renderInstant(row.opened_at)}, due ${renderInstant(p.due)})`,
+        originIntent: 'promise_due',
+        work: { taskId: p.id, runId: null, rootKind: ask ? 'ask' : null, rootId: ask },
+      });
+      wrote = true;   // only a written event spends the wake's one; a failed insert leaves it to the next promise
+    } catch (err) {
+      logger.warn('owed clock: a due promise could not be written; its time is cleared', { agentId, workId: p.id, error: String(err) }, agentId);
+      // Its own guard: a row that cannot be written must not stay due and spin the clock.
+      try { serveLater({ kind: 'task', id: p.id }, null, 'its due event could not be written'); } catch { /* the clock reads nothing for it */ }
+    }
+  }
 }
 
 /** Is anything owed now (with `work`, only its task's events and parked job or its thread's request), and the next due time. */
@@ -281,6 +328,7 @@ async function fire(): Promise<void> {
   try {
     await deliverDueReplies(Date.now());
     const { getAgentRuntime } = await import('../runtime.js');
+    const { initiativeOn } = await import('../../services/owner-now.js');
     let n = 0;
     for (const id of clockAgents()) {
       try {
@@ -290,6 +338,14 @@ async function fire(): Promise<void> {
         const t = setTimeout(() => {
           wakeScheduled.delete(id);
           if (isRunUnwinding(id)) return;   // a run live or in its exit tail: its own end arms the clock again
+          // Only what this wake is about to serve: with anything else owed the promise waits behind it. A throw here
+          // must not reach the process's uncaught handler (a timer callback's throw exits), so it wakes as today.
+          try {
+            if (nextOwed(id, Date.now(), { pure: true }).length === 0) writePromisesDue(id, initiativeOn());
+            if (!dueOf(id).now) return;   // a promise whose time just went leaves nothing owed: no empty wake
+          } catch (err) {
+            logger.warn('owed clock: the due promises could not be written', { agentId: id, error: String(err) }, id);
+          }
           logger.info('owed clock: waking an agent that is owed something', { agentId: id });
           void getAgentRuntime().handleMessage(id, '').catch((err: unknown) =>
             logger.error('owed clock: the wake failed', { agentId: id, error: String(err) }, id));

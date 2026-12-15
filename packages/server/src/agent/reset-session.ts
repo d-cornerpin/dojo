@@ -62,7 +62,7 @@ export async function resetSession(targetId: string, opts: ResetSessionOptions):
     .run(boundary, boundary, targetId);
   rehomeUnclaimedEngineEvents(targetId, boundary);
   if (!live) pendingWakeups.delete(targetId);
-  for (const { id } of db.prepare("SELECT id FROM work WHERE agent_id = ? AND kind <> 'ask' AND next_attempt_at IS NOT NULL").all(targetId) as Array<{ id: string }>) serveLater({ kind: 'task', id }, null, 'a reset session has no job to continue');
+  for (const { id } of db.prepare("SELECT id FROM work WHERE agent_id = ? AND kind NOT IN ('ask', 'commitment') AND next_attempt_at IS NOT NULL").all(targetId) as Array<{ id: string }>) serveLater({ kind: 'task', id }, null, 'a reset session has no job to continue');
 
   // created_at is stamped at insert, at or after `boundary`, so both rows land inside the new session.
   for (const content of [NEW_SESSION_DIVIDER, buildSessionResetMessage(targetId)]) {

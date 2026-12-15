@@ -72,12 +72,13 @@ export class CallSession {
   readonly direction: 'inbound' | 'outbound';
   readonly fromNumber: string;
   readonly toNumber: string;
+  /** The agent this call is with: whose turns and promises the call holds. */
+  readonly agentId: string | null;
   private send: (msg: string) => void;
 
   private readonly logRowId: string;
   private started = false;
   private ended = false;
-  private agentId: string | null = null;
   private startedAt = Date.now();
   private maxDurationTimer: ReturnType<typeof setTimeout> | null = null;
   // Per-call utterance counter: gives each utterance its own external message id (CA123:1, CA123:2, ...),
@@ -616,6 +617,8 @@ export class CallSession {
   end(reason: string): void {
     if (this.ended) return;
     this.ended = true;
+    // Re-arm the one owed clock, dynamically to avoid a cycle; a failure here only means the promise waits for the next arm.
+    void import('../agent/v2/owed.js').then((m) => m.armOwedClock()).catch(() => {});
     if (this.maxDurationTimer) {
       clearTimeout(this.maxDurationTimer);
       this.maxDurationTimer = null;
@@ -780,11 +783,12 @@ export function endCallSession(callSid: string, reason: string): void {
   sessionsByCallSid.delete(callSid);
 }
 
-export function listActiveCallSessions(): Array<{ callSid: string; direction: string; fromNumber: string; toNumber: string }> {
+export function listActiveCallSessions(): Array<{ callSid: string; direction: string; fromNumber: string; toNumber: string; agentId: string | null }> {
   return [...sessionsByCallSid.values()].filter(s => !s.isEnded()).map(s => ({
     callSid: s.callSid,
     direction: s.direction,
     fromNumber: s.fromNumber,
     toNumber: s.toNumber,
+    agentId: s.agentId,
   }));
 }

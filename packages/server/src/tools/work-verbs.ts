@@ -206,7 +206,7 @@ export const WORK_OP_READS: Readonly<Record<WorkOp, readonly string[]>> = {
     'repeat_end_type', 'repeat_end_value', 'anchor_time', 'local_timezone', 'allow_duplicate', 'watch'],
   'work_open:reminder': ['kind', 'what', 'when', 'anchor_time', 'local_timezone', 'repeat_interval', 'repeat_unit',
     'repeat_days_of_week', 'repeat_end_type', 'repeat_end_value', 'watch'],
-  'work_open:commitment': ['kind', 'description'],
+  'work_open:commitment': ['kind', 'description', 'when'],
   'work_update:status': ['action', 'task_id', 'status', 'notes', 'resume_at', 'priority', 'reason', 'user_quote'],
   'work_update:hand_in': ['action', 'task_id', 'project_id', 'outcome', 'proof', 'note', 'status', 'notes', 'reason'],
   'work_update:edit': ['action', 'task_id', 'project_id', ...EDITABLE_FIELDS,
