@@ -32,7 +32,7 @@ import { formatTimeForAgent } from '../services/format-time.js';
 import { writeTaskLog, listTaskLog } from '../tracker/task-log.js';
 import { nameOf } from '../healer/owner-notices.js';
 import { occurrenceOwesDeliverable } from '../work/deliverable-declaration.js';
-import { calculateNextRun, normalizeDbTimestamp, scheduledTaskFromRow, parseDaysOfWeek } from './engine.js';
+import { calculateNextRun, normalizeDbTimestamp, scheduleEnded, scheduledTaskFromRow, parseDaysOfWeek } from './engine.js';
 import { getAgentRuntime } from '../agent/runtime.js';
 import { engineMayWake } from '../agent/agent-status.js';
 import { postAgentNotice } from '../agent/agent-notice.js';
@@ -408,11 +408,11 @@ export async function onTaskRunComplete(taskId: string, status: string, summary:
       ? storedNext
       : calculateNextRun(scheduledTask);
   }
-  // A dormant watch has no next time between runs; a calendar watch's next read re-arms itself.
+  // A dormant watch has no next time between runs; a calendar watch whose schedule has not ended re-arms its next read.
   const watch = task.watch_json ? parseWatch(JSON.parse(String(task.watch_json))) : null;
-  if (watch?.ok) nextRun = DORMANT.has(watch.watch.kind) ? null : watch.watch.kind === 'calendar' ? now : nextRun;
-  const endsByCount = task.repeat_end_type === 'after_count' && Number(task.run_count) >= Number(task.repeat_end_value);
-  const livesOn = !!nextRun || (!!task.watch_json && !endsByCount);
+  const ended = scheduleEnded(scheduledTask);
+  if (watch?.ok) nextRun = DORMANT.has(watch.watch.kind) ? null : watch.watch.kind === 'calendar' && !ended ? now : nextRun;
+  const livesOn = !!nextRun || (!!task.watch_json && !ended);
   const nextText = nextRun ?? 'when its watch fires';
 
   // The run is handed in for its worker: a run of a live schedule with scope `run` (the next run is never

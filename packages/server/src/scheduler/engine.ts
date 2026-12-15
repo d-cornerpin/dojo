@@ -201,28 +201,8 @@ export function calculateNextRun(task: ScheduledTask, timeZone?: string, nowMs =
     return task.run_count === 0 ? task.scheduled_start : null;
   }
 
-  if (task.repeat_end_type === 'after_count' && task.repeat_end_value) {
-    const maxRuns = parseInt(task.repeat_end_value, 10);
-    if (!isNaN(maxRuns) && task.run_count >= maxRuns) return null;
-  }
-  let endMs: number | null = null;
-  if (task.repeat_end_type === 'on_date' && task.repeat_end_value) {
-    // Resolve the end boundary in the box timezone. A date-only value (what the dashboard date picker
-    // sends) means through the end of that local day (23:59:59); a value carrying a time of day is an
-    // explicit instant, normalized like scheduled_start and anchor_time, with no end-of-day rounding.
-    const rawEnd = task.repeat_end_value.trim();
-    const parsedEnd = /^\d{4}-\d{2}-\d{2}$/.test(rawEnd)
-      ? wallToInstant({
-          year: Number(rawEnd.slice(0, 4)),
-          month: Number(rawEnd.slice(5, 7)),
-          day: Number(rawEnd.slice(8, 10)),
-          hour: 23, minute: 59, second: 59,
-        }, tz).getTime()
-      : new Date(normalizeDbTimestamp(rawEnd)).getTime();
-    if (!isNaN(parsedEnd)) endMs = parsedEnd;
-    if (!isNaN(parsedEnd) && nowMs >= parsedEnd) return null;
-  }
-  const pastEnd = (iso: string): boolean => endMs !== null && new Date(iso).getTime() > endMs;
+  if (scheduleEnded(task, tz, nowMs)) return null;
+  const pastEnd = (iso: string): boolean => scheduleEnded(task, tz, new Date(iso).getTime());
 
   // First run is scheduled_start itself, except a specific_days or weekdays start on a disallowed day,
   // which moves to the next allowed day at the same wall time.
@@ -321,6 +301,32 @@ export function calculateNextRun(task: ScheduledTask, timeZone?: string, nowMs =
 
   const candidateIso = candidate.toISOString();
   return pastEnd(candidateIso) ? null : candidateIso;
+}
+
+/** Has this schedule ended by `nowMs`: its run count reached (`after_count`), or its end instant passed
+ * (`on_date`). The end resolves in the row's zone, an explicit argument winning over it: a date-only end
+ * value (what the dashboard date picker sends) means through the end of that local day (23:59:59), and a
+ * value carrying a time of day is an explicit instant, normalized like scheduled_start and anchor_time,
+ * with no end-of-day rounding. */
+export function scheduleEnded(task: ScheduledTask, timeZone?: string, nowMs = Date.now()): boolean {
+  if (task.repeat_end_type === 'after_count' && task.repeat_end_value) {
+    const maxRuns = parseInt(task.repeat_end_value, 10);
+    return !isNaN(maxRuns) && task.run_count >= maxRuns;
+  }
+  if (task.repeat_end_type === 'on_date' && task.repeat_end_value) {
+    const tz = timeZone ?? task.tz ?? getBoxTimeZone();
+    const rawEnd = task.repeat_end_value.trim();
+    const endMs = /^\d{4}-\d{2}-\d{2}$/.test(rawEnd)
+      ? wallToInstant({
+          year: Number(rawEnd.slice(0, 4)),
+          month: Number(rawEnd.slice(5, 7)),
+          day: Number(rawEnd.slice(8, 10)),
+          hour: 23, minute: 59, second: 59,
+        }, tz).getTime()
+      : new Date(normalizeDbTimestamp(rawEnd)).getTime();
+    return !isNaN(endMs) && nowMs > endMs;
+  }
+  return false;
 }
 
 /** Parse a day-of-week CSV like "1,3" into a Set (0=Sun..6=Sat); null when empty or without a valid entry. */
