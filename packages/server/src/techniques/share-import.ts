@@ -51,9 +51,12 @@ export interface ImportResult {
 
 type Zip = Awaited<ReturnType<typeof unzipper.Open.buffer>>;
 
+/** Compressing a folder on a Mac adds copies under __MACOSX/ and .DS_Store files for its file details; neither is part of the skill. */
+const isMacSidecar = (p: string): boolean => p.startsWith('__MACOSX/') || p.split('/').pop() === '.DS_Store';
+
 /** A plain skill folder: SKILL.md at the root, or in the one top folder every file shares. Null when there is none. */
 async function readSkillFolder(zip: Zip): Promise<{ manifest: ImportedManifest; mapPath: (p: string) => string | null } | null> {
-  const files = zip.files.filter((f) => f.type !== 'Directory');
+  const files = zip.files.filter((f) => f.type !== 'Directory' && !isMacSidecar(f.path));
   const top = files[0]?.path.split('/')[0];
   const prefix = !files.some((f) => f.path === 'SKILL.md') && files.every((f) => f.path.startsWith(`${top}/`)) ? `${top}/` : '';
   const entry = files.find((f) => f.path === `${prefix}SKILL.md`);
@@ -66,7 +69,7 @@ async function readSkillFolder(zip: Zip): Promise<{ manifest: ImportedManifest; 
   if (typeof name !== 'string' || !name.trim()) throw new Error('A skill folder needs a name in its SKILL.md header; nothing was imported.');
   return {
     manifest: { format: 'skill-folder', version: 1, technique: { id: slugifyTechniqueName(name), name, description: typeof description === 'string' ? description : null, tags: [], version: 1, author_agent_name: null }, exported_at: new Date().toISOString(), placeholders: [] },
-    mapPath: (p) => { const rel = p.slice(prefix.length); return rel === 'SKILL.md' ? 'TECHNIQUE.md' : rel || null; },
+    mapPath: (p) => { if (isMacSidecar(p)) return null; const rel = p.slice(prefix.length); return rel === 'SKILL.md' ? 'TECHNIQUE.md' : rel || null; },
   };
 }
 
