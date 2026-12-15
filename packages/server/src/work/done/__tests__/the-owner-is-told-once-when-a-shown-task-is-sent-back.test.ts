@@ -49,6 +49,16 @@ describe('the owner is told once when a shown task is sent back', () => {
     expect(told()).toHaveLength(1);
   });
 
+  it('a hand-in the owner could read, sent back by the owner himself: nothing told', async () => {
+    freshBoard();
+    await handedIn();
+    const r = decide({ workId: TASK, deciderAgentId: null, verdict: 'send_back', reason: 'The totals page is missing' });
+    expect(r.kind).toBe('decided');
+    expect(stateOf()).toBe('sent_back');
+    await vi.dynamicImportSettled();
+    expect(told()).toHaveLength(0);
+  });
+
   it('a hand-in with no owner-readable delivery, sent back: nothing told', async () => {
     freshBoard();
     doneDb().prepare("INSERT INTO audit_log (id, agent_id, action_type, target, result) VALUES (?, ?, 'exec', ?, 'success')")
