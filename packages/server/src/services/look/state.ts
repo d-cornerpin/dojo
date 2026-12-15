@@ -12,7 +12,7 @@ export interface LookState {
   armed: boolean;
   cursors: Cursors;
   lastLookAt: number;
-  inFlight: { cursors: Cursors; labels: Record<string, string> } | null;
+  inFlight: { cursors: Cursors; labels: Record<string, string>; rereads: string[] } | null;
 }
 
 /** The look as it is before the switch is ever turned on: off, and nothing read yet. */
@@ -23,7 +23,10 @@ const blank = (): LookState => ({
 export function readLookState(): LookState {
   try {
     const row = getDb().prepare(`SELECT value FROM config WHERE key = 'look_state'`).get() as { value: string } | undefined;
-    return row ? JSON.parse(row.value) as LookState : blank();
+    const s = row ? JSON.parse(row.value) as LookState : blank();
+    // A state saved before re-reads carries an in-flight look with no re-read list: it re-reads nothing.
+    if (s.inFlight && !Array.isArray(s.inFlight.rereads)) s.inFlight = { ...s.inFlight, rereads: [] };
+    return s;
   } catch {
     return blank();
   }

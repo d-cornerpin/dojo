@@ -14,19 +14,53 @@ import { nextOwed, armOwedClock } from '../../agent/v2/owed.js';
 import { LIVE_ENGINE_EVENT_WHERE } from '../../agent/v2/counterparty.js';
 import { sweepByRowid, insertEngineEventIfAbsent } from '../../memory/message-store.js';
 import { raisedLines, toldOnDashboard } from '../raise/raises.js';
-import { sqlUtcStamp } from '../../vault/store.js';
+import { semanticSearch, sqlUtcStamp } from '../../vault/store.js';
 import { changesSince, type Change } from './changes.js';
 import { readLookState, saveLookState } from './state.js';
 
 const MAX_RELATED = 20;
 
-export async function relatedLines(primary: string, changes: Change[]): Promise<{ lines: string[]; labels: Record<string, string> }> {
-  const queries: Array<{ text: string; embedding: Float32Array | null }> = [];
-  for (const c of changes) {
-    let embedding: Float32Array | null = null;
-    try { embedding = await generateEmbedding(c.query, { agentId: primary }); } catch { embedding = null; }
-    queries.push({ text: c.query, embedding });
+/** One of the older memories a look re-reads, kept with the date its line will show. */
+export interface Reread { id: string; type: string; content: string; createdAt: string }
+
+// The re-read picks ride the page's one search: the vault is searched once with what is going on now, and the
+// one read of the hits keeps a memory younger than a week out, and one re-read inside two weeks out as well.
+// Never re-read comes first, then whoever waited longest. A re-read is not a use, so nothing else is touched.
+async function rereadSlice(k: number, liveSeed: string): Promise<Reread[]> {
+  if (liveSeed === '') return [];
+  let found: Array<{ id: string; type: string; content: string }> = [];
+  try {
+    found = await semanticSearch(liveSeed, { agentId: getPrimaryAgentId(), personalOnly: true, limit: 30, minSimilarity: 0.45 });
+  } catch {
+    return [];
   }
+  if (found.length === 0) return [];
+  const ids = found.map((e) => e.id);
+  const waited = getDb().prepare(
+    `SELECT id, created_at, looked_at FROM vault_entries
+      WHERE id IN (${ids.map(() => '?').join(',')})
+        AND created_at <= datetime('now', '-7 days')
+        AND (looked_at IS NULL OR looked_at <= datetime('now', '-14 days'))
+      ORDER BY looked_at IS NULL DESC, looked_at ASC LIMIT ?`,
+  ).all(...ids, k) as Array<{ id: string; created_at: string }>;
+  const bodies = new Map(found.map((e) => [e.id, e] as const));
+  return waited.flatMap((w) => {
+    const e = bodies.get(w.id);
+    return e ? [{ id: w.id, type: e.type, content: e.content, createdAt: w.created_at }] : [];
+  });
+}
+
+export async function relatedLines(primary: string, changes: Change[], picks: Reread[] = []): Promise<{ lines: string[]; labels: Record<string, string> }> {
+  const queries: Array<{ text: string; embedding: Float32Array | null }> = [];
+  for (const text of [...changes.map((c) => c.query), ...picks.map((p) => p.content)]) {
+    let embedding: Float32Array | null = null;
+    try { embedding = await generateEmbedding(text, { agentId: primary }); } catch { embedding = null; }
+    queries.push({ text, embedding });
+  }
+  // Each brought-back line names its source: a change's own label, or the re-read it rode on. A pick is never
+  // listed as a neighbour, neither of itself nor of another pick.
+  const heads = [...changes.map((c) => c.label), ...picks.map((_, i) => `r${i + 1}`)];
+  const pickIds = new Set(picks.map((p) => p.id));
   const excludeIds = new Set(changes.map((c) => c.ref).filter((r) => r.startsWith('msg:')).map((r) => r.slice('msg:'.length)));
   const answers = await retrieveByMeaning(primary, queries, {
     kinds: ['message', 'summary'], includeVault: true, includeArchives: true,
@@ -52,7 +86,7 @@ export async function relatedLines(primary: string, changes: Change[]): Promise<
   const seen = new Set<string>();
   let n = 0;
   for (const [i, answer] of answers.entries()) {
-    const forChange = changes[i]?.label ?? '';
+    const forHead = heads[i] ?? '';
     for (const hit of answer.msgHits) {
       const m = messages.get(hit.sourceId);
       if (!m || seen.has(`msg:${hit.sourceId}`)) continue;
@@ -64,7 +98,7 @@ export async function relatedLines(primary: string, changes: Change[]): Promise<
       }
       seen.add(`msg:${hit.sourceId}`);
       n += 1;
-      lines.push(`[m${n}] (for ${forChange}) ${renderInstant(m.createdAt)}, ${conversationLabel(m.conversationId) ?? m.role}: "${text.slice(0, 300)}"`);
+      lines.push(`[m${n}] (for ${forHead}) ${renderInstant(m.createdAt)}, ${conversationLabel(m.conversationId) ?? m.role}: "${text.slice(0, 300)}"`);
       labels[`m${n}`] = `msg:${hit.sourceId}`;
     }
     for (const hit of answer.summaryHits) {
@@ -72,20 +106,20 @@ export async function relatedLines(primary: string, changes: Change[]): Promise<
       if (!s || seen.has(`sum:${hit.sourceId}`)) continue;
       seen.add(`sum:${hit.sourceId}`);
       n += 1;
-      lines.push(`[m${n}] (for ${forChange}) summary of ${renderInstant(s.created_at)}: ${s.content.slice(0, 300)}`);
+      lines.push(`[m${n}] (for ${forHead}) summary of ${renderInstant(s.created_at)}: ${s.content.slice(0, 300)}`);
     }
     for (const hit of answer.vaultHits) {
-      if (seen.has(`vault:${hit.id}`)) continue;
+      if (pickIds.has(hit.id) || seen.has(`vault:${hit.id}`)) continue;
       seen.add(`vault:${hit.id}`);
       n += 1;
       lines.push(hit.matter !== undefined
-        ? `[m${n}] (for ${forChange}) (same matter: ${hit.matter}) ${hit.content.slice(0, 200)}`
-        : `[m${n}] (for ${forChange}) memory [${hit.type}] of ${renderInstant(times.get(hit.id) ?? null)}: ${hit.content.slice(0, 300)}`);
+        ? `[m${n}] (for ${forHead}) (same matter: ${hit.matter}) ${hit.content.slice(0, 200)}`
+        : `[m${n}] (for ${forHead}) memory [${hit.type}] of ${renderInstant(times.get(hit.id) ?? null)}: ${hit.content.slice(0, 300)}`);
       labels[`m${n}`] = `vault:${hit.id}`;
     }
     for (const line of answer.bridgeLines) {
       n += 1;
-      lines.push(`[m${n}] (for ${forChange}) ${line}`);
+      lines.push(`[m${n}] (for ${forHead}) ${line}`);
     }
     if (lines.length >= MAX_RELATED) break;
   }
@@ -145,6 +179,23 @@ export async function lookDue(now: number): Promise<boolean> {
 // A section with nothing in it says so, so a thin look still reads as a whole page.
 const section = (lines: readonly string[]): string[] => (lines.length === 0 ? ['(nothing)'] : [...lines]);
 
+// The stored calendar read, taken by the look alone to seed its re-reads: the titles of items starting within
+// the next three days. A missing or unreadable row simply seeds nothing.
+function upcomingCalendarTitles(now: number): string[] {
+  try {
+    const row = getDb().prepare(`SELECT value FROM config WHERE key = 'owner_calendar'`).get() as { value: string } | undefined;
+    const snap = JSON.parse(row?.value ?? '') as { items?: Array<{ title?: unknown; startISO?: unknown }> };
+    const until = now + 3 * 86_400_000;
+    return (Array.isArray(snap.items) ? snap.items : []).flatMap((it) => {
+      const start = typeof it.startISO === 'string' ? Date.parse(it.startISO) : NaN;
+      const title = typeof it.title === 'string' ? it.title : '';
+      return title !== '' && start >= now && start < until ? [title] : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
 export async function writeLook(now: number): Promise<boolean> {
   // Owed nothing is asked again here: a person may have written between the wake and the page.
   if (!owesNothing(now)) return false;
@@ -153,7 +204,15 @@ export async function writeLook(now: number): Promise<boolean> {
   const { changes, cursors, leftOut } = await changesSince(state.cursors);
   // Nothing changed: a page would be a paid turn for nothing, so no state moves and nothing is written.
   if (changes.length === 0) return false;
-  const related = await relatedLines(primary, changes);
+  // What is going on now, as one text: open work's titles, what starts in the next three days, and this page's
+  // own change lines. A long page cannot tip the seed past its bound.
+  const openWork = getDb().prepare(
+    `SELECT title FROM work WHERE agent_id = ? AND kind IN ('task', 'project') AND closed_at IS NULL ORDER BY updated_at DESC LIMIT 30`,
+  ).all(primary) as Array<{ title: string }>;
+  const liveSeed = [...openWork.map((w) => w.title), ...upcomingCalendarTitles(now), ...changes.map((c) => c.line)]
+    .join('\n').slice(0, 2000);
+  const picks = await rereadSlice(3, liveSeed);
+  const related = await relatedLines(primary, changes, picks);
   const owner = getOwnerName();
   const page = [
     `[SOURCE: LOOK, your own look at what changed; not a message from ${owner}]`,
@@ -166,11 +225,14 @@ export async function writeLook(now: number): Promise<boolean> {
     ...(leftOut > 0 ? [`(${leftOut} left out: ${owner} said not to raise them.)`] : []),
     'Older things these brought back:',
     ...section(related.lines),
+    'Taking another look:',
+    ...section(picks.map((p, i) => `[r${i + 1}] memory [${p.type}] of ${renderInstant(p.createdAt)}: ${p.content.slice(0, 300)}`)),
   ].join('\n');
   // The page's own labels name each change and each line it brought back; the state's cursors stand where they were.
   const labels: Record<string, string> = { ...related.labels };
   for (const c of changes) labels[c.label] = c.ref;
-  saveLookState({ ...state, lastLookAt: now, inFlight: { cursors, labels } });
+  picks.forEach((p, i) => { labels[`r${i + 1}`] = `vault:${p.id}`; });
+  saveLookState({ ...state, lastLookAt: now, inFlight: { cursors, labels, rereads: picks.map((p) => p.id) } });
   insertEngineEventIfAbsent({ agentId: primary, id: `look-${now}`, content: page, originIntent: 'look', work: null });
   armOwedClock();
   return true;
@@ -210,6 +272,11 @@ export function settleLook(agentId: string, turnNumber: number, triggerId: strin
   }
   // Finished promotes the in-flight cursors to the standing ones; cut short, the standing ones wait.
   const state = readLookState();
+  // A re-read is not a use: a finished look only notes that it looked, touching nothing else on the rows.
+  const rereads = finished ? state.inFlight?.rereads ?? [] : [];
+  if (rereads.length > 0) {
+    db.prepare(`UPDATE vault_entries SET looked_at = datetime('now') WHERE id IN (${rereads.map(() => '?').join(',')})`).run(...rereads);
+  }
   saveLookState({
     ...state,
     cursors: finished && state.inFlight ? state.inFlight.cursors : state.cursors,
