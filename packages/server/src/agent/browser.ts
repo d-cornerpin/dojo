@@ -86,6 +86,14 @@ export class BrowserSession {
     }
   }
 
+  /** Drop the session's browser, page and visible flag, but only while `browser` is still the live one. */
+  private forget(browser: Browser): void {
+    if (this.browser !== browser) return;
+    this.browser = null;
+    this.page = null;
+    this.visible = false;
+  }
+
   private async launchPage(opts: { headless?: boolean; storageState?: StorageState } = {}): Promise<Page> {
     // Launch new browser
     const headless = opts.headless ?? true;
@@ -95,14 +103,10 @@ export class BrowserSession {
       args: ['--disable-gpu', '--no-sandbox'],
     });
 
-    // A stale disconnect must not blank a newer session: clear only if this is still the live browser.
+    // A stale disconnect must not blank a newer session: forget only if this is still the live browser.
     browser.on('disconnected', () => {
       logger.info('Browser disconnected', {}, this.agentId);
-      if (this.browser === browser) {
-        this.browser = null;
-        this.page = null;
-        this.visible = false;
-      }
+      this.forget(browser);
     });
 
     try {
@@ -112,6 +116,9 @@ export class BrowserSession {
         storageState: opts.storageState,
       });
       const page = await context.newPage();
+      // A closed page (the owner shut its window, or it crashed) takes its browser with it, so the
+      // next action finds no page and opens a fresh one instead of failing on the dead one.
+      page.on?.('close', () => { this.forget(browser); void browser.close().catch(() => {}); });
       this.browser = browser;
       this.page = page;
       this.visible = !headless;
