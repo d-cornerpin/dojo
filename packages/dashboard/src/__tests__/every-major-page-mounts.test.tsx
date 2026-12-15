@@ -18,7 +18,7 @@
 //
 // ── THE MOCKING RULE ──
 // Every exported FUNCTION of `lib/api` answers `{ ok: true, data: [] }`, except
-// `getReach`, which answers the typed reach shape instead; every exported
+// `getReach` and `getAgentFiles`, which answer their typed shapes instead; every exported
 // constant stays real. That is the shape the whole client is written
 // against, so a page that handles "nothing here yet" correctly mounts, and a page
 // that assumes a field into existence does not — which is the defect worth

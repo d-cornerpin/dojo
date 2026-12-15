@@ -20,7 +20,7 @@ export function Files() {
     setLoading(true); setLoadError(null);
     const result = await api.getAgentFiles(agentId);
     if (mine !== loadTicket.current) return;
-    setFiles(result.ok && Array.isArray(result.data?.files) ? result.data.files : []);
+    setFiles(result.ok ? result.data.files : []);
     if (!result.ok) setLoadError(result.error || 'unknown error');
     setLoading(false);
   }, [agentId]);

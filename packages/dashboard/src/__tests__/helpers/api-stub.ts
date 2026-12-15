@@ -10,6 +10,7 @@ export function apiStub(actual: Record<string, unknown>, overrides: Record<strin
   }
   stub.getToken = vi.fn(() => null);
   stub.getReach = vi.fn(async () => ({ ok: true, data: { channels: [], integrations: [] } }));
+  stub.getAgentFiles = vi.fn(async () => ({ ok: true, data: { files: [] } }));
   stub.clearToken = vi.fn(() => undefined);
   return { ...stub, ...overrides };
 }

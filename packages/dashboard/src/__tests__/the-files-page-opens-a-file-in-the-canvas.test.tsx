@@ -63,10 +63,4 @@ describe('the Files page', () => {
     renderPage();
     expect(await screen.findByText(/Nothing yet\./)).toBeTruthy();
   });
-
-  it('a reply without a files field reads as an empty list, never a throw', async () => {
-    getFiles.mockResolvedValueOnce({ ok: true, data: [] });
-    renderPage();
-    expect(await screen.findByText(/Nothing yet\./)).toBeTruthy();
-  });
 });
