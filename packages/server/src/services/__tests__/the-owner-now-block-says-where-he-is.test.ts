@@ -21,8 +21,13 @@ vi.mock('../../twilio/auth.js', async (orig) => ({ ...(await orig<Record<string,
 const cal = vi.hoisted(() => ({ items: [] as unknown[], sources: [] as unknown[], failures: [] as unknown[] }));
 vi.mock('../../tools/unified-read.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), calendarItems: async () => ({ items: cal.items, failures: cal.failures, sources: cal.sources, emptySurfaces: [] }) }));
 
+const wishes = vi.hoisted(() => ({ hits: [] as unknown[], hang: false, calls: 0 }));
+vi.mock('../../vault/store.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), semanticSearch: async () => { wishes.calls++; return wishes.hang ? new Promise(() => {}) : wishes.hits; } }));
+const embeds = vi.hoisted(() => ({ calls: 0 }));
+vi.mock('../../memory/embeddings.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), generateEmbedding: async () => { embeds.calls++; return new Float32Array([1, 0]); } }));
+
 import { runMigrations } from '../../db/migrations.js';
-import { ownerNow, refreshOwnerSnapshot } from '../owner-now.js';
+import { ownerNow, refreshOwnerSnapshot, saidAboutBeingTold } from '../owner-now.js';
 import { openTurnContext, endTurnContext } from '../../agent/turn-context.js';
 import { clearPlatformConfigCache } from '../../config/platform.js';
 import { insertMessage } from '../../memory/message-store.js';
@@ -61,6 +66,10 @@ beforeEach(() => {
   cal.items = [];
   cal.sources = [];
   cal.failures = [];
+  wishes.hits = [];
+  wishes.hang = false;
+  wishes.calls = 0;
+  embeds.calls = 0;
 });
 afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 
@@ -263,5 +272,115 @@ describe('ownerNow', () => {
       '- Dashboard: write it as your reply; carries anything.',
       'Nothing reaches Owner away from the Dojo on this box.',
     ]);
+  });
+});
+
+describe('saidAboutBeingTold', () => {
+  const NOW = Date.parse('2026-12-10T16:20:00.000Z');
+  const DAY = 86_400_000;
+
+  const OPEN = { address: '+15550001111', name: 'Coordinator', is_primary: false, sharing_level: 'open_book' };
+  const CAUTIOUS = { ...OPEN, sharing_level: 'cautious' };
+  const CONTACT = { kind: 'person', isOwner: false, senderId: '+15550001111', inboundChannel: 'imessage', name: 'Coordinator' };
+  const OWNER_TURN = { kind: 'person', isOwner: true, name: 'Owner' };
+
+  /** A remembered wish, its age set by hand. */
+  const hit = (id: string, content: string, source: string, daysAgo: number): unknown => ({
+    id, content, source, similarity: 0.9,
+    createdAt: new Date(NOW - daysAgo * DAY).toISOString(),
+  });
+
+  /** One read of the wishes on an open-book contact's turn against the primary agent. */
+  const fromOpenContact = async (): Promise<string[]> => {
+    setConfig('imessage_approved_senders', JSON.stringify([OPEN]));
+    const ctx = openTurnContext('primary');
+    ctx.address = CONTACT as never;
+    try {
+      return await saidAboutBeingTold('primary');
+    } finally {
+      endTurnContext('primary');
+    }
+  };
+
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('what he said this week comes before what he said long ago, newest first', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(NOW));
+    wishes.hits = [
+      hit('h-old', 'Text me only about storms', 'agent', 30),
+      hit('h-new', 'I am busy until 4 today', 'agent', 1),
+    ];
+    expect(await fromOpenContact()).toEqual(['I am busy until 4 today', 'Text me only about storms']);
+  });
+
+  it('a line the owner himself wrote says so, the way the recall lane says it', async () => {
+    wishes.hits = [hit('h1', 'Text me only after 6', 'owner', 1)];
+    expect(await fromOpenContact()).toEqual(['(from the owner) Text me only after 6']);
+  });
+
+  it('the question is embedded once, not once per turn', async () => {
+    wishes.hits = [hit('h1', 'I am busy until 4 today', 'agent', 1)];
+    const before = embeds.calls;
+    await fromOpenContact();
+    const afterFirst = embeds.calls;
+    await fromOpenContact();
+    expect(afterFirst).toBeGreaterThanOrEqual(before);
+    expect(embeds.calls).toBe(afterFirst);
+  });
+
+  it('a different embedding model rebuilds the question vector once', async () => {
+    wishes.hits = [hit('h1', 'I am busy until 4 today', 'agent', 1)];
+    await fromOpenContact();
+    const afterFirst = embeds.calls;
+    setConfig('embedding_config', '{"provider":"ollama","model":"other-embed-text"}');
+    await fromOpenContact();
+    expect(embeds.calls).toBe(afterFirst + 1);
+  });
+
+  it('a search still running when the deadline passes returns nothing at once', async () => {
+    wishes.hang = true;
+    vi.useFakeTimers();
+    setConfig('imessage_approved_senders', JSON.stringify([OPEN]));
+    const ctx = openTurnContext('primary');
+    ctx.address = CONTACT as never;
+    try {
+      const pending = saidAboutBeingTold('primary');
+      await vi.advanceTimersByTimeAsync(300);
+      expect(await pending).toEqual([]);
+    } finally {
+      endTurnContext('primary');
+    }
+  });
+
+  it("the owner's own turn reads nothing: he wrote the words himself", async () => {
+    wishes.hits = [hit('h1', 'Text me only after 6', 'owner', 1)];
+    const ctx = openTurnContext('primary');
+    ctx.address = OWNER_TURN as never;
+    try {
+      expect(await saidAboutBeingTold('primary')).toEqual([]);
+    } finally {
+      endTurnContext('primary');
+    }
+    expect(wishes.calls).toBe(0);
+  });
+
+  it('a Be Cautious contact reads nothing at all', async () => {
+    wishes.hits = [hit('h1', 'Text me only after 6', 'owner', 1)];
+    setConfig('imessage_approved_senders', JSON.stringify([CAUTIOUS]));
+    const ctx = openTurnContext('primary');
+    ctx.address = CONTACT as never;
+    try {
+      expect(await saidAboutBeingTold('primary')).toEqual([]);
+    } finally {
+      endTurnContext('primary');
+    }
+    expect(wishes.calls).toBe(0);
+  });
+
+  it('another agent gets nothing', async () => {
+    wishes.hits = [hit('h1', 'Text me only after 6', 'owner', 1)];
+    expect(await saidAboutBeingTold('someone-else')).toEqual([]);
+    expect(wishes.calls).toBe(0);
   });
 });

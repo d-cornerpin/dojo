@@ -13,6 +13,10 @@ import { renderInstant } from '../memory/message-stamp.js';
 import { getOwnerName, getPrimaryAgentId } from '../config/platform.js';
 import { setConfigValue } from '../config/config-value.js';
 import { currentAddress } from '../agent/v2/turn-address.js';
+import { semanticSearch } from '../vault/store.js';
+import { formatSourceNote } from '../vault/entry-source.js';
+import { generateEmbedding } from '../memory/embeddings.js';
+import { embeddingModelKey } from '../memory/embedding-model.js';
 
 /** The one answer to "may the main agent act on its own"; written only by the switch on the Channels tab. */
 export function initiativeOn(): boolean {
@@ -263,6 +267,61 @@ function calendarLine(now: number, lim: boolean): string {
     : lim ? `busy from ${renderInstant(next.start)}` : `${next.title} at ${renderInstant(next.start)}`;
   return `Calendar now: ${a}; next: ${b} (read ${Math.floor((now - snap.readAt) / 60_000)} min ago`
     + `${snap.failed ? '; one calendar could not be read' : ''}).`;
+}
+
+/** The one question the owner's wishes are searched under; its vector is made once per process. */
+const OWNER_WISHES_QUERY = 'what the owner wants to be told about, how and when, and when they said they are busy or unavailable';
+/** Short enough that a call's first model request is not delayed; the search runs beside the recall search. */
+const OWNER_WISHES_DEADLINE_MS = 300;
+
+/** The fixed question's vector once per process and per embedding model: a vector of the old model must never
+ *  be compared with the new model's vault vectors. A failed build is cleared, so the next turn retries. */
+let wishesVector: { key: string; promise: Promise<Float32Array> } | null = null;
+
+function wishesVectorOnce(): Promise<Float32Array> {
+  const key = embeddingModelKey();
+  if (!wishesVector || wishesVector.key !== key) {
+    const entry = { key, promise: generateEmbedding(OWNER_WISHES_QUERY) };
+    wishesVector = entry;
+    entry.promise.catch(() => { if (wishesVector === entry) wishesVector = null; });
+  }
+  return wishesVector.promise;
+}
+
+/** What the owner said about being told, read for this turn by one bounded search of the vault beside the
+ *  recall search; a miss of the deadline shows no lines and never holds the turn. Never throws. */
+export async function saidAboutBeingTold(agentId: string): Promise<string[]> {
+  if (agentId !== getPrimaryAgentId()) return [];
+  const addr = currentAddress(agentId);
+  if (addr?.kind === 'person' && addr.isOwner) return [];
+  if (limited()) return [];
+  const work = (async () => {
+    const queryEmbedding = await wishesVectorOnce();
+    return semanticSearch(OWNER_WISHES_QUERY, { queryEmbedding, agentId, personalOnly: true, limit: 6, minSimilarity: 0.45 });
+  })();
+  work.catch(() => { /* the late throw of a race the deadline already won */ });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const hits = await Promise.race([work, new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), OWNER_WISHES_DEADLINE_MS);
+      timer.unref(); // a wait no turn is taking must never keep the process alive
+    })]);
+    if (hits === null) return []; // the deadline won: this turn shows no wishes and is not held
+    const now = Date.now();
+    const weekAgo = now - 7 * 86_400_000;
+    const fresh = hits.filter((h) => Date.parse(h.createdAt) >= weekAgo);
+    const older = hits.filter((h) => Date.parse(h.createdAt) < weekAgo);
+    return [...fresh.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)), ...older]
+      .slice(0, 3)
+      .map((h) => {
+        const note = formatSourceNote(h.source ?? '').replace(/^, /, '');
+        return `${note ? `(${note}) ` : ''}${h.content.slice(0, 200)}`.trim();
+      });
+  } catch {
+    return []; // embedder, search or vault gone: the turn goes on with no lines
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** The block the main agent reads before it weighs whether and how to reach him: stored facts only, never a wait,
