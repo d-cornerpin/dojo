@@ -183,7 +183,6 @@ export async function checkRaise(agentId: string, args: Record<string, unknown>)
   const doors = ownerDoors();
   const door = doors.find((d) => d.door === args.channel);
   if (!door) {
-    if (!initiativeOn()) return { content: `Recorded nothing: the owner's switch for acting on your own is off, so tell ${getOwnerName()} on the dashboard: raise with channel dashboard and your words in message.`, isError: false };
     const wanted = typeof args.channel === 'string' && args.channel ? args.channel : '(no channel)';
     return { content: `Recorded nothing: ${wanted} is not set up on this box; these are: ${doors.map((d) => d.door).join(', ')}.`, isError: false };
   }

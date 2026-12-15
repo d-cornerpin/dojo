@@ -257,17 +257,19 @@ describe('ownerNow', () => {
     }
   });
 
-  it('with the switch off the block says whose switch it is and names the dashboard as its only door', () => {
+  it('with the switch off the block says whose switch it is and still names the doors that exist', () => {
     theBox();
     setConfig('initiative', 'off');
     const text = ownerNow(['I am busy until 4 today']);
-    expect(text).toContain("Acting on your own: off (the owner's switch). Tell Owner on the dashboard; your promises bring you back only when someone writes, so promise people an answer once Owner has replied, not a time.");
+    expect(text).toContain("Acting on your own: off (the owner's switch). Your promises bring you back only when someone writes, so promise people an answer once Owner has replied, not a time.");
     expect(text).not.toContain('Acting on your own: on.');
-    expect(afterDoors(text)).toEqual(['- Dashboard: write it as your reply; carries anything. Owner is Out and not looking at it.']);
+    expect(afterDoors(text)).toEqual([
+      '- Dashboard: write it as your reply; carries anything. Owner is Out and not looking at it.',
+      '- iMessage text: imessage_send to +15550009999; carries text and files.',
+    ]);
   });
 
   it('a box that reaches him nowhere away from the Dojo says that last', () => {
-    setConfig('initiative', 'on');
     expect(afterDoors(ownerNow([]))).toEqual([
       '- Dashboard: write it as your reply; carries anything.',
       'Nothing reaches Owner away from the Dojo on this box.',

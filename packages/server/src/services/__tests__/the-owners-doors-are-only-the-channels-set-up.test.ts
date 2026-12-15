@@ -1,6 +1,6 @@
 // The owner's doors name only channels that are set up AND working right now: iMessage is live when the
 // bridge runs and the phone is readable, voice is live when a number exists and the outside address is up;
-// with the initiative switch off the list names the dashboard only.
+// the owner's switch never cuts a door, so the list is the same with it on or off.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
@@ -154,9 +154,9 @@ describe("the owner's doors", () => {
     expect(doors.map((d) => d.door)).not.toContain('sms');
   });
 
-  it('the switch off names the dashboard only', () => {
+  it('the switch off still names the doors that exist', () => {
     ownerOnIMessage(); phoneServiceOn();
-    expect(ownerDoors().map((d) => d.door)).toEqual(['dashboard']);
+    expect(ownerDoors().map((d) => d.door)).toEqual(['dashboard', 'imessage', 'sms', 'call']);
   });
 
   it('an Out owner is not reachable at the dashboard right now', () => {
@@ -207,9 +207,9 @@ describe("the owner's doors", () => {
     expect(ownerDoors().map((d) => d.door)).not.toContain('teams');
   });
 
-  it('the whole box with the switch off names the dashboard only', () => {
+  it('the whole box with the switch off still names the six doors that exist', () => {
     everythingBox();
-    expect(ownerDoors().map((d) => d.door)).toEqual(['dashboard']);
+    expect(ownerDoors().map((d) => d.door)).toEqual(['dashboard', 'imessage', 'sms', 'call', 'email', 'teams']);
   });
 });
 

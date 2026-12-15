@@ -164,15 +164,15 @@ describe('a tell names only doors that exist', () => {
     expect(raiseRows()).toMatchObject([{ state: 'told', channel: 'dashboard' }]);
   });
 
-  it('with the owner switch off an iMessage tell records nothing', async () => {
+  it('with the owner switch off an iMessage tell is still recorded', async () => {
     iMessageBox();
     openTurn(3);
     const answer = await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'imessage', why: 'costly' });
     expect(answer).toEqual({
-      content: `Recorded nothing: the owner's switch for acting on your own is off, so tell ${getOwnerName()} on the dashboard: raise with channel dashboard and your words in message.`,
+      content: 'Recorded; nothing has been sent yet. Send it now with imessage_send to +15550009999.',
       isError: false,
     });
-    expect(raiseRows()).toEqual([]);
+    expect(raiseRows()).toMatchObject([{ agent_id: MAIN, state: 'told', channel: 'imessage', why: 'costly', turn_number: 3 }]);
   });
 
   it('the tool door records a tell and says nothing has been sent yet', async () => {
@@ -183,11 +183,11 @@ describe('a tell names only doors that exist', () => {
       .toBe('Recorded; nothing has been sent yet. Send it now with imessage_send to +15550009999.');
   });
 
-  it('with the owner switch off the door tells on the dashboard and leaves the send alone', async () => {
+  it('with the owner switch off the door records the tell and leaves the send alone', async () => {
     iMessageBox();
     openTurn(7);
     expect(await text(MAIN, 'raise', { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'imessage', why: 'costly' })).toBe(
-      `Recorded nothing: the owner's switch for acting on your own is off, so tell ${getOwnerName()} on the dashboard: raise with channel dashboard and your words in message.`,
+      'Recorded; nothing has been sent yet. Send it now with imessage_send to +15550009999.',
     );
     const sent = await text(MAIN, 'imessage_send', { recipient: '+15550009999', message: 'hello' });
     expect(sent).not.toContain('raise');

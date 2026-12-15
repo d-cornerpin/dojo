@@ -101,7 +101,6 @@ export function ownerDoors(): Door[] {
     reachesNow: getPresence() === 'in_dojo',
     history: '',
   }];
-  if (!initiativeOn()) return doors;
 
   const caps = getChannelCapabilities();
   const owner = ownerIMessageRecord();
@@ -333,7 +332,7 @@ export function ownerNow(saidAboutBeingTold: readonly string[]): string {
   const lines: string[] = [
     getPresence() === 'in_dojo' ? 'In the Dojo.' : 'Out: not looking at the dashboard.',
     on ? 'Acting on your own: on.'
-      : `Acting on your own: off (the owner's switch). Tell ${owner} on the dashboard; your promises bring you back `
+      : `Acting on your own: off (the owner's switch). Your promises bring you back `
         + `only when someone writes, so promise people an answer once ${owner} has replied, not a time.`,
     calendarLine(Date.now(), lim),
   ];
@@ -349,6 +348,6 @@ export function ownerNow(saidAboutBeingTold: readonly string[]): string {
     const reached = d.door === 'dashboard' && !d.reachesNow ? ` ${owner} is Out and not looking at it.` : '';
     return `- ${d.label}: ${d.how}; carries ${d.carries}${d.history ? `; ${d.history}` : ''}.${reached}`;
   }));
-  if (on && doors.length === 1) lines.push(`Nothing reaches ${owner} away from the Dojo on this box.`);
+  if (doors.length === 1) lines.push(`Nothing reaches ${owner} away from the Dojo on this box.`);
   return lines.join('\n');
 }

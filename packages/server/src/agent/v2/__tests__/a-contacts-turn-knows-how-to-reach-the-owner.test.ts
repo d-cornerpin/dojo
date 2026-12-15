@@ -216,12 +216,12 @@ describe('a turn that serves someone else knows the owner and what was raised', 
     expect(text).not.toContain('iMessage bridge:');
   });
 
-  it('with the switch off the block says he turned it off, keeps one door, and still names the contact', () => {
+  it('with the switch off the block says he turned it off, still names the doors that exist, and still names the contact', () => {
     iMessageBox();
     setConfig('initiative', 'off');
     const text = turnText(COORDINATOR, COORDINATOR_ADDRESS);
     expect(text).toContain('Acting on your own: off (the owner\'s switch).');
-    expect(text.match(/- (Dashboard|iMessage text|Mail|Phone call):/g)).toHaveLength(1);
+    expect(text).toContain('- iMessage text:');
     expect(text).toContain('Sharing with this person:');
   });
 
