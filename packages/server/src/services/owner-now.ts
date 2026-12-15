@@ -46,6 +46,29 @@ type LedgerRow = UnpromptedSend & Parameters<typeof ownerWords>[0] & {
   sendChannel: string; recipientId: string | null; sourceId: string | null;
 };
 
+/** His number: the first iMessage address that is a phone, else the starred caller of the voice list. */
+function ownerNumber(): string | null {
+  const phone = ownerIMessageRecords().find((r) => normalisePhone(r.address) !== null);
+  const caller = getTwilioVoiceSafeCallers().find((s) => s.is_primary);
+  return phone?.address ?? caller?.address ?? null;
+}
+
+/** The starred Teams sender's chat, or null when no sender is starred or none of his rows names a chat. */
+function ownerChat(): string | null {
+  const sender = getTeamsSafeSenders().find((s) => s.is_primary);
+  return sender ? ownerTeamsChat(sender.address) : null;
+}
+
+/** The ONE answer to "did this ledger row reach the owner": a dashboard row (it needs no recipient), a recipient
+ *  `isOwnerOn` calls his, or his own Teams chat and phone number, found as the doors find them, once per read. */
+export function sendReachedOwner(): (channel: string, recipient: string | null) => boolean {
+  const hisNumber = ownerNumber();
+  const hisChat = ownerChat();
+  return (channel, recipient) => channel === 'dashboard' || (recipient !== null && (isOwnerOn(channel, recipient)
+    || (channel === 'teams' && hisChat !== null && addressesMatch(recipient, hisChat))
+    || ((channel === 'phone' || channel === 'sms') && hisNumber !== null && addressesMatch(recipient, hisNumber))));
+}
+
 /** The ONE reader of "what did the main agent send the owner in turns that did not serve him": his own rows since
  *  `sinceMs`, newest first, at most 200. A turn served him when its source row is his own words. */
 export function unpromptedSendsToOwner(sinceMs: number): UnpromptedSend[] {
@@ -61,11 +84,10 @@ export function unpromptedSendsToOwner(sinceMs: number): UnpromptedSend[] {
         ORDER BY d.created_at DESC, d.rowid DESC LIMIT 200`,
     ).all(getPrimaryAgentId(), sinceMs) as LedgerRow[];
     const sends: UnpromptedSend[] = [];
+    const toHim = sendReachedOwner();
     for (const r of rows) {
       if (r.sourceId !== null && ownerWords(r, 0) !== null) continue;   // that turn answered his own message
-      // The dashboard needs no recipient; every other channel's row must name him, and a row naming nobody is not his.
-      const toHim = r.sendChannel === 'dashboard' || (r.recipientId !== null && isOwnerOn(r.sendChannel, r.recipientId));
-      if (!toHim) continue;
+      if (!toHim(r.sendChannel, r.recipientId)) continue;
       sends.push({ id: r.id, turnNumber: r.turnNumber, tool: r.tool, channel: r.sendChannel, outcome: r.outcome, atMs: r.atMs });
     }
     return sends;
@@ -111,10 +133,7 @@ export function ownerDoors(): Door[] {
     });
   }
 
-  // His number: the first iMessage address that is a phone, else the starred caller of the voice list.
-  const phone = ownerIMessageRecords().find((r) => normalisePhone(r.address) !== null);
-  const caller = getTwilioVoiceSafeCallers().find((s) => s.is_primary);
-  const hisNumber = phone?.address ?? caller?.address ?? null;
+  const hisNumber = ownerNumber();
   if (hisNumber === null) { fillDoorHistories(doors); return doors; }
 
   // The same check twilio/sms-outbound.ts makes before it sends: the number must be on the sms list or be the owner's.
@@ -142,8 +161,7 @@ export function ownerDoors(): Door[] {
     });
   }
 
-  const teamsOwner = caps.teams.available ? getTeamsSafeSenders().find((s) => s.is_primary) : undefined;
-  const teamsChat = teamsOwner ? ownerTeamsChat(teamsOwner.address) : null;
+  const teamsChat = caps.teams.available ? ownerChat() : null;
   if (teamsChat) {
     doors.push({
       door: 'teams', label: 'Teams message', how: `teams_send_message to chat ${teamsChat}`,
