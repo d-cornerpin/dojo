@@ -595,6 +595,13 @@ export function renderCounterpartyHeader(
       `back to it later, record the promise again with a time; when it is kept, close it.`
     );
   }
+  // A look is the owner's own switched-on sweep, not an event that arrived: name it as such.
+  if (opts?.isEngineTurn && opts.engineIntent === 'look') {
+    return (
+      `## What triggered this turn\n` +
+      `This turn is a LOOK the owner switched on, NOT a person messaging you.`
+    );
+  }
   // An engine turn synthesizes a user-shaped counterparty; without this it claimed a person was
   // talking. Render the engine variant; no spontaneous owner texts unless the event is for delivery.
   if (opts?.isEngineTurn) {

@@ -78,7 +78,7 @@ afterEach(() => {
 const entry = getMessageEntries().find((e) => e.id === 'msg.turn-context')!;
 
 /** The rendered turn context for a turn, with the live turn carrying the same address. */
-function turnText(cp: Record<string, unknown> | null, address: Record<string, unknown>, opts: { ownerWishes?: string[]; isNotificationTurn?: boolean } = {}): string {
+function turnText(cp: Record<string, unknown> | null, address: Record<string, unknown>, opts: { ownerWishes?: string[]; isNotificationTurn?: boolean; isEngineTurn?: boolean; engineIntent?: string } = {}): string {
   openTurnContext('primary').address = address as never;
   const ctx = {
     agentId: 'primary',
@@ -90,7 +90,10 @@ function turnText(cp: Record<string, unknown> | null, address: Record<string, un
     replyDestination: null,
     db: mockDb.current,
     ...(opts.ownerWishes ? { ownerWishes: opts.ownerWishes } : {}),
-    turnContext: { counterparty: cp, address, isEngineTurn: false, isNotificationTurn: opts.isNotificationTurn ?? false },
+    turnContext: {
+      counterparty: cp, address, isEngineTurn: opts.isEngineTurn ?? false, isNotificationTurn: opts.isNotificationTurn ?? false,
+      ...(opts.engineIntent ? { engineIntent: opts.engineIntent } : {}),
+    },
   };
   return JSON.stringify((entry.render as (c: unknown) => unknown)(ctx) ?? '');
 }
@@ -198,6 +201,7 @@ describe('a turn that serves someone else knows the owner and what was raised', 
   const PEER = { kind: 'agent', name: 'peer-agent', relation: 'agent', channel: 'a2a', senderId: 'peer-agent', threadId: null, senderIsAgent: false };
   const PEER_ADDRESS = { kind: 'agent', isOwner: false, senderId: 'peer-agent', inboundChannel: 'a2a', name: 'peer-agent', deliveryChannel: 'dashboard' };
   const NOTICE_ADDRESS = { kind: 'notification', isOwner: false, senderId: null, inboundChannel: 'email', name: '' };
+  const ENGINE_ADDRESS = { kind: 'engine', isOwner: false, senderId: null, inboundChannel: 'dashboard', name: '' };
 
   it('a contact turn says where the owner is, what his calendar says now, which door reaches him, and what he said about being told', () => {
     iMessageBox();
@@ -266,5 +270,20 @@ describe('a turn that serves someone else knows the owner and what was raised', 
     const own = turnText(OWNER, OWNER_ADDRESS);
     expect(own).toContain(`[What you brought ${getOwnerName()} lately]`);
     expect(own).toContain('sent with imessage_send, no raise recorded.');
+  });
+
+  it('a look turn carries neither the owner-now block nor what was brought lately', () => {
+    iMessageBox();
+    toldRaise('r1', 'Shoot moved up to 12 March');
+    const text = turnText(null, ENGINE_ADDRESS, { isEngineTurn: true, engineIntent: 'look' });
+    expect(text).not.toContain(`[${getOwnerName()} now]`);
+    expect(text).not.toContain('What you brought');
+    expect(text).not.toContain('Shoot moved up to 12 March');
+  });
+
+  it('a scheduler engine turn still carries the owner-now block', () => {
+    iMessageBox();
+    const text = turnText(null, ENGINE_ADDRESS, { isEngineTurn: true, engineIntent: 'scheduler' });
+    expect(text).toContain(`[${getOwnerName()} now]`);
   });
 });

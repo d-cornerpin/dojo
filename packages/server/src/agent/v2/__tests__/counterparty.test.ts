@@ -106,6 +106,20 @@ describe('renderCounterpartyHeader the promise_due arm', () => {
   });
 });
 
+describe('renderCounterpartyHeader the look arm', () => {
+  it('an engine turn with the look intent says it is a look the owner switched on, not the general engine framing', () => {
+    const header = renderCounterpartyHeader(ownerCp, { isEngineTurn: true, engineIntent: 'look' });
+    expect(header).toContain('This turn is a LOOK the owner switched on');
+    expect(header).toContain('NOT a person messaging you');
+    expect(header).not.toContain('ENGINE EVENT');
+  });
+
+  it('a scheduler engine turn keeps the general engine framing', () => {
+    const header = renderCounterpartyHeader(ownerCp, { isEngineTurn: true, engineIntent: 'scheduler' });
+    expect(header).toContain('ENGINE EVENT');
+  });
+});
+
 describe('RC-10 renderCounterpartyHeader renders the resolved reply destination', () => {
   it('an owner dashboard turn promoted to iMessage tells the model iMessage, not dashboard', () => {
     const address = { kind: 'person', deliveryChannel: 'imessage' } as never;

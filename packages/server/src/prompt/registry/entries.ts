@@ -237,7 +237,9 @@ function renderTurnContext(ctx: AssemblyContext): EngineMessage | null {
     const owner = ctx.ownerName;
     const addr = tc?.address;
     const serves = addr ? (addr.kind === 'person' ? !addr.isOwner : addr.kind !== 'agent') : false;
-    if (serves) {
+    // A look's own page already holds the owner's situation and what was brought, so its turn skips both blocks.
+    const lookTurn = tc?.engineIntent === 'look';
+    if (serves && !lookTurn) {
       let nowBlock: string | null = null;
       try { nowBlock = ownerNow(ctx.ownerWishes ?? []); } catch { /* leave the block out */ }
       if (nowBlock !== null) parts.push(`[${owner} now]\n${nowBlock}`);
@@ -249,7 +251,7 @@ function renderTurnContext(ctx: AssemblyContext): EngineMessage | null {
     } catch {
       belowOpenBook = true; // read failed: leave the list out
     }
-    if (!belowOpenBook) {
+    if (!belowOpenBook && !lookTurn) {
       let lines: string[] = [];
       try { lines = raisedLines(ctx.agentId, Date.now() - 24 * 3_600_000, 5); } catch { lines = []; }
       if (lines.length > 0) parts.push(`[What you brought ${owner} lately]\n${lines.map((l) => `- ${l}`).join('\n')}`);

@@ -5,6 +5,9 @@ import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('../../../../../gateway/ws.js', () => ({ broadcast: () => {} }));
 
+const told = vi.hoisted(() => ({ value: false }));
+vi.mock('../../../../../services/raise/raises.js', () => ({ toldOnDashboard: () => told.value }));
+
 import { advance, initState, type AgentTurnState } from '../../../state.js';
 import type { PostCallClassifyContext, PostCallScratch } from '../index.js';
 import { runTurnClassification } from '../turn-classification.js';
@@ -57,5 +60,15 @@ describe('a due promise\'s dashboard reply is shown', () => {
 
   it('a scheduler engine turn is still a deliberate surface', () => {
     expect(surfaced('scheduler')).toBe(true);
+  });
+
+  it('a look turn that recorded a dashboard raise is a deliberate surface', () => {
+    told.value = true;
+    expect(surfaced('look')).toBe(true);
+  });
+
+  it('a look turn that recorded no dashboard raise is not a deliberate surface', () => {
+    told.value = false;
+    expect(surfaced('look')).toBe(false);
   });
 });

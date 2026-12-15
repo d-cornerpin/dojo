@@ -2,6 +2,7 @@
 
 import { broadcast } from '../../../../gateway/ws.js';
 import { createLogger } from '../../../../logger.js';
+import { toldOnDashboard } from '../../../../services/raise/raises.js';
 import { type AgentTurnState } from '../../state.js';
 import { sanitizeAssistantText } from '../../classifiers/output.js';
 import { proceed, type StepOutcome } from '../step-outcome.js';
@@ -28,7 +29,9 @@ export function runTurnClassification(
   // Read the pending engine event too: in a race mostRecentInbound is the human who out-raced it.
   const deliberateSurfaceTurn =
     SURFACED_INTENTS.has(mostRecentInbound?.origin_intent ?? '') ||
-    (isEngineTurn && SURFACED_INTENTS.has(pendingEngineEvent?.originIntent ?? ''));
+    (isEngineTurn && SURFACED_INTENTS.has(pendingEngineEvent?.originIntent ?? '')) ||
+    // A look surfaces only what it actually told the owner on the dashboard that turn.
+    (isEngineTurn && pendingEngineEvent?.originIntent === 'look' && toldOnDashboard(agentId, turnNumber));
 
   // A user-less turn that messages an agent is coordination, never text for the owner.
   const spontaneousA2ATurn =

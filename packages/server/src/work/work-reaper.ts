@@ -146,6 +146,17 @@ export const REAPER_KINDS: readonly ReaperKind[] = [
       await refreshOwnerSnapshot();
     },
   },
+  {
+    // The owner's switched-on look; kicked so a wake it starts never holds up the tick. Its due decider lives in look/look.ts.
+    id: 'look',
+    everyMs: 60_000,
+    wakes: true,
+    kicked: true,
+    run: async () => {
+      const { kickLook } = await import('../services/look/look.js');
+      await kickLook();
+    },
+  },
 ];
 
 
