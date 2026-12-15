@@ -6,6 +6,7 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import { homeDir } from '../../home.js';
 import { textInMessagesSince } from '../imessage-sent-check.js';
+import { fakeMessagesDb } from './helpers/fake-messages-db.js';
 
 const chatPath = path.join(homeDir(), 'Library', 'Messages', 'chat.db');
 const PERSON = '+15550001111';
@@ -15,20 +16,11 @@ const sinceMs = 1734000000000;
 const appleNs = (unixMs: number): number => (unixMs - 978307200000) * 1e6;
 
 const buildDb = (): void => {
-  fs.mkdirSync(path.dirname(chatPath), { recursive: true });
-  const db = new Database(chatPath);
-  db.exec(`
-    CREATE TABLE message(ROWID INTEGER PRIMARY KEY, text TEXT, is_from_me INTEGER, date INTEGER);
-    CREATE TABLE chat(ROWID INTEGER PRIMARY KEY, chat_identifier TEXT);
-    CREATE TABLE chat_message_join(chat_id INTEGER, message_id INTEGER);
-  `);
-  db.prepare('INSERT INTO chat VALUES (1, ?)').run(PERSON);
-  db.prepare('INSERT INTO chat VALUES (2, ?)').run(OTHER);
-  db.close();
+  fakeMessagesDb(chatPath, [PERSON, OTHER]).close();
 };
 const addRow = (rowid: number, text: string, isFromMe: number, chatId: number, dateMs: number): void => {
   const db = new Database(chatPath);
-  db.prepare('INSERT INTO message VALUES (?, ?, ?, ?)').run(rowid, text, isFromMe, appleNs(dateMs));
+  db.prepare('INSERT INTO message (ROWID, text, is_from_me, date) VALUES (?, ?, ?, ?)').run(rowid, text, isFromMe, appleNs(dateMs));
   db.prepare('INSERT INTO chat_message_join VALUES (?, ?)').run(chatId, rowid);
   db.close();
 };
