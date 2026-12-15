@@ -343,7 +343,7 @@ describe('the receipt attributes the lane to itself, measured', () => {
       status: 'empty' as const, reason: 'post-budget lane did not fire on this turn',
     });
     writeContextReceipt({
-      agentId: AGENT, modelId: 'm', turnNumber: 1, loopCount: 1, useTools: true,
+      agentId: AGENT, modelId: 'm', turnNumber: 1, loopCount: 1,
       systemPrompt: 'sys',
       messages: [
         { role: 'user', content: 'the live conversation' },
