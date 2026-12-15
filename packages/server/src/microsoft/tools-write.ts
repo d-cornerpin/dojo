@@ -20,7 +20,7 @@ import {
   ATTACHMENTS_ROOT_FOLDER,
 } from '../services/email-attachments.js';
 import type { AccountSlot } from './auth.js';
-import { ONEDRIVE_CHUNK_BYTES, SIMPLE_UPLOAD_MAX_BYTES, uploadDriveFile } from './onedrive-chunk.js';
+import { SIMPLE_UPLOAD_MAX_BYTES, uploadDriveFile } from './onedrive-chunk.js';
 import { moveToFolder } from './outlook-conversation.js';
 import { CALENDAR_NOTHING_TO_CHANGE } from '../agent/tools/nothing-to-change.js';
 import { sendsAs } from '../agent/tools/sends-as.js';
@@ -772,66 +772,11 @@ async function uploadAttachmentToOneDrive(
   if (!monthFolder.ok) return { ok: false, error: `couldn't prepare OneDrive month folder: ${monthFolder.error}` };
 
   // Upload. Files we route here are >3MB; some may be ≤4MB (the simple-PUT
-  // boundary) and some larger. Use the same branch logic as onedrive_upload.
-  const itemPath = `me/drive/items/${encodeURIComponent(monthFolder.id)}:/${encodeURIComponent(att.name)}`;
-  type DriveItem = { id?: string; name?: string; webUrl?: string };
-  let uploadedItem: DriveItem | null = null;
-
-  try {
-    if (att.size <= 4 * 1024 * 1024) {
-      const resp = await graphFetch(agentId, `https://graph.microsoft.com/v1.0/${itemPath}:/content`, {
-        method: 'PUT',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': att.mimeType },
-        body: att.content,
-        signal: AbortSignal.timeout(60_000),
-      });
-      if (!resp.ok) {
-        const err = await resp.text();
-        return { ok: false, error: `upload failed: ${err.slice(0, 200)}` };
-      }
-      uploadedItem = await resp.json() as DriveItem;
-    } else {
-      const sessionResp = await graphFetch(agentId, `https://graph.microsoft.com/v1.0/${itemPath}:/createUploadSession`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ item: { '@microsoft.graph.conflictBehavior': 'replace', name: att.name } }),
-        signal: AbortSignal.timeout(30_000),
-      });
-      if (!sessionResp.ok) {
-        const err = await sessionResp.text();
-        return { ok: false, error: `upload session error: ${err.slice(0, 200)}` };
-      }
-      const session = await sessionResp.json() as { uploadUrl?: string };
-      if (!session.uploadUrl) return { ok: false, error: 'OneDrive returned no upload URL' };
-
-      let offset = 0;
-      while (offset < att.size) {
-        const chunkSize = Math.min(ONEDRIVE_CHUNK_BYTES, att.size - offset);
-        const chunk = att.content.subarray(offset, offset + chunkSize);
-        const chunkResp = await graphFetch(agentId, session.uploadUrl, {
-          method: 'PUT',
-          headers: {
-            'Content-Length': String(chunkSize),
-            'Content-Range': `bytes ${offset}-${offset + chunkSize - 1}/${att.size}`,
-          },
-          body: chunk,
-          signal: AbortSignal.timeout(120_000),
-        });
-        if (!chunkResp.ok && chunkResp.status !== 202) {
-          const err = await chunkResp.text();
-          return { ok: false, error: `chunk upload failed at offset ${offset}: ${err.slice(0, 200)}` };
-        }
-        if (chunkResp.status === 201 || chunkResp.status === 200) {
-          uploadedItem = await chunkResp.json() as DriveItem;
-        }
-        offset += chunkSize;
-      }
-    }
-  } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
-  }
-
-  if (!uploadedItem?.id) return { ok: false, error: 'upload completed but Graph returned no item ID' };
+  // boundary) and some larger. uploadDriveFile picks the branch by size.
+  const upload = await uploadDriveFile(agentId, token, drivePrefix(undefined), monthFolder.id, att.name, att.content, att.mimeType);
+  if (!upload.ok) return { ok: false, error: `upload failed: ${upload.error}` };
+  const uploadedItem = upload.item;
+  if (!uploadedItem.id) return { ok: false, error: 'upload completed but Graph returned no item ID' };
 
   // Create an anonymous view link.
   try {
@@ -1685,79 +1630,17 @@ export async function executeMicrosoftWriteTool(
 
       type UploadResult = { path: string; ok: boolean; message: string };
 
-      async function uploadOne(filePath: string): Promise<UploadResult> {
+      const uploadOne = async (filePath: string): Promise<UploadResult> => {
         if (!fs.existsSync(filePath)) return { path: filePath, ok: false, message: 'File not found' };
 
         const fileName = filePath.split('/').pop() ?? 'upload';
-        const stat = fs.statSync(filePath);
-        const fileSize = stat.size;
+        const fileSize = fs.statSync(filePath).size;
 
-        const itemPath = folderId
-          ? `${prefix}items/${encodeURIComponent(folderId)}:/${encodeURIComponent(fileName)}`
-          : `${prefix}root:/${encodeURIComponent(fileName)}`;
-
-        try {
-          if (fileSize <= 4 * 1024 * 1024) {
-            // Small file: simple PUT
-            const content = fs.readFileSync(filePath);
-            const resp = await graphFetch(agentId, `https://graph.microsoft.com/v1.0/${itemPath}:/content`, {
-              method: 'PUT',
-              headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/octet-stream' },
-              body: content,
-              signal: AbortSignal.timeout(60_000),
-            });
-            if (!resp.ok) {
-              const err = await resp.text();
-              return { path: filePath, ok: false, message: err.slice(0, 150) };
-            }
-            return { path: filePath, ok: true, message: fileName };
-          }
-
-          // Large file: resumable upload session
-          const sessionResp = await graphFetch(agentId, `https://graph.microsoft.com/v1.0/${itemPath}:/createUploadSession`, {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ item: { '@microsoft.graph.conflictBehavior': 'replace', name: fileName } }),
-            signal: AbortSignal.timeout(30_000),
-          });
-          if (!sessionResp.ok) {
-            return { path: filePath, ok: false, message: `Session error: ${(await sessionResp.text()).slice(0, 100)}` };
-          }
-          const session = await sessionResp.json() as { uploadUrl?: string };
-          if (!session.uploadUrl) return { path: filePath, ok: false, message: 'No upload URL returned' };
-
-          const fd = fs.openSync(filePath, 'r');
-          let offset = 0, confirmed = false;
-          try {
-            while (offset < fileSize) {
-              const chunkSize = Math.min(ONEDRIVE_CHUNK_BYTES, fileSize - offset);
-              const chunk = Buffer.alloc(chunkSize);
-              fs.readSync(fd, chunk, 0, chunkSize, offset);
-              const chunkResp = await graphFetch(agentId, session.uploadUrl, {
-                method: 'PUT',
-                headers: {
-                  'Content-Length': String(chunkSize),
-                  'Content-Range': `bytes ${offset}-${offset + chunkSize - 1}/${fileSize}`,
-                },
-                body: chunk,
-                signal: AbortSignal.timeout(120_000),
-              });
-              if (!chunkResp.ok && chunkResp.status !== 202) {
-                return { path: filePath, ok: false, message: `Chunk error at ${offset}: ${(await chunkResp.text()).slice(0, 100)}` };
-              }
-              if (chunkResp.status === 201 || chunkResp.status === 200) confirmed = true;
-              offset += chunkSize;
-            }
-          } finally {
-            fs.closeSync(fd);
-          }
-          if (!confirmed) return { path: filePath, ok: false, message: 'upload ended without OneDrive confirming the file' };
-          return { path: filePath, ok: true, message: `${fileName} (${Math.round(fileSize / 1024 / 1024 * 10) / 10}MB)` };
-
-        } catch (err) {
-          return { path: filePath, ok: false, message: err instanceof Error ? err.message : String(err) };
-        }
-      }
+        const result = await uploadDriveFile(agentId, token, prefix, folderId, fileName, filePath);
+        if (!result.ok) return { path: filePath, ok: false, message: result.error };
+        const sizeNote = fileSize > SIMPLE_UPLOAD_MAX_BYTES ? ` (${Math.round(fileSize / 1024 / 1024 * 10) / 10}MB)` : '';
+        return { path: filePath, ok: true, message: `${fileName}${sizeNote}` };
+      };
 
       // Upload in batches of 5 to avoid overwhelming the Graph API
       const results: UploadResult[] = [];

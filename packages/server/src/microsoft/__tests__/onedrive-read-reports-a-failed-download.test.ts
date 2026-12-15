@@ -53,7 +53,7 @@ describe('onedrive_read — a failed text download says so instead of blaming th
   });
 
   it('an ok download returns the file text', async () => {
-    vi.mocked(graphFetch).mockResolvedValue({ ok: true, status: 200, text: async () => 'buy milk' } as never);
+    vi.mocked(graphFetch).mockResolvedValue({ ok: true, status: 200, arrayBuffer: async () => new TextEncoder().encode('buy milk').buffer } as never);
     const out = await read();
     expect(out).toContain('buy milk');
     expect(out).not.toContain('Binary file');

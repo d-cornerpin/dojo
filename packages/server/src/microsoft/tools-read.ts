@@ -9,6 +9,7 @@ import { applyTextPagination } from '../agent/tools/pagination.js';
 import { stripHtmlTags } from '../agent/html-text.js';
 import { readAllPages, teamsBodyShown, type TeamsMessage } from './graph-pages.js';
 import { msGraphRead, calendarPrefix, drivePrefix, graphFetch } from './client.js';
+import { downloadDriveFile } from './onedrive-chunk.js';
 import { conversationLine } from './outlook-conversation.js';
 
 /** A list with no size of its own is read to its end, up to this many items. */
@@ -998,15 +999,11 @@ export async function executeMicrosoftReadTool(
         try {
           const token = await (await import('./auth.js')).getValidAccessTokenForAccount(slot);
           if (!token) return `Error reading ${outsideSpan(metaData.name)}: not authenticated with Microsoft.`;
-          const resp = await graphFetch(agentId, `https://graph.microsoft.com/v1.0/${prefix}items/${fileId}/content`, {
-            headers: { Authorization: `Bearer ${token}` },
-            signal: AbortSignal.timeout(30000),
-          });
-          if (!resp.ok) {
-            const detail = await resp.text().catch(() => '');
-            return `Error reading ${outsideSpan(metaData.name)}: OneDrive answered HTTP ${resp.status}.${detail ? ` ${outsideSpan(detail.slice(0, 200))}` : ''}`;
+          const got = await downloadDriveFile(agentId, token, prefix, args.file_id as string, metaData.size);
+          if (!got.ok) {
+            return `Error reading ${outsideSpan(metaData.name)}: OneDrive answered HTTP ${got.status}.${got.detail ? ` ${outsideSpan(got.detail)}` : ''}`;
           }
-          const text = await resp.text();
+          const text = got.bytes.toString();
           const paged = applyTextPagination(
             text,
             'onedrive_read',

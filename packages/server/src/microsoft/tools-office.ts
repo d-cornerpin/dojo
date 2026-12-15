@@ -15,6 +15,8 @@ import { homeDir } from '../home.js';
 const logger = createLogger('office-tools');
 
 import { graphFetch, GRAPH_BASE } from './graph-fetch.js';
+import { drivePrefix } from './client.js';
+import { downloadDriveFile, uploadDriveFile } from './onedrive-chunk.js';
 import { outsideSpan } from '../tools/external-content.js';
 import { odataQuoted } from './tools-read.js';
 import { registerConcurrency } from '../agent/v2/classifiers/concurrency.js';
@@ -22,20 +24,6 @@ import { registerConcurrency } from '../agent/v2/classifiers/concurrency.js';
 // Shared edit helpers. .docx and .pptx are ZIP archives of XML: download the bytes, unzip with JSZip, modify
 // the XML, re-zip and PUT back to the same OneDrive path (keeps the file_id).
 // .xlsx uses the Graph Workbook API for true in-place cell editing instead.
-
-// Both Office wire legs size their own deadlines (the same resolver shape as google/client.ts
-// timeoutForBody and graphTimeoutForBody). An abort on the write-back leg discards all completed edit work
-// (download, unzip, edits) and can leave a partial PUT, so that deadline is sized from the re-zipped body,
-// not a flat bound.
-const OFFICE_BASE_TIMEOUT_MS = 30_000;
-const OFFICE_WRITE_BASE_TIMEOUT_MS = 60_000;
-const OFFICE_MAX_TIMEOUT_MS = 5 * 60_000;
-
-function officeTimeoutForBytes(baseMs: number, bytes: number | undefined): number {
-  if (!bytes || bytes <= 0) return baseMs;
-  const scaled = baseMs + Math.ceil(bytes / (1024 * 1024)) * 30_000;
-  return Math.min(scaled, OFFICE_MAX_TIMEOUT_MS);
-}
 
 /** The Microsoft account an Office call works on: the one `account` names (either kind), else the agent's first connected one. */
 function officeAccount(args: Record<string, unknown>): { id: string | null } | { error: string } {
@@ -57,14 +45,10 @@ async function officeToken(accountId: string | null): Promise<string | null> {
 async function downloadFileBytes(fileId: string, accountId: string | null, agentId: string): Promise<Buffer> {
   const token = await officeToken(accountId);
   if (!token) throw new Error('Not authenticated with Microsoft');
-  const resp = await graphFetch(agentId, `${GRAPH_BASE}/me/drive/items/${encodeURIComponent(fileId)}/content`, {
-    headers: { Authorization: `Bearer ${token}` },
-    // The response size is unknown until the headers arrive, so the download keeps the base timeout.
-    signal: AbortSignal.timeout(OFFICE_BASE_TIMEOUT_MS),
-  });
-  if (!resp.ok) throw new Error(`Download failed: HTTP ${resp.status}`);
-  const ab = await resp.arrayBuffer();
-  return Buffer.from(ab);
+  // The response size is unknown here, so the download keeps the base deadline of the one OneDrive GET.
+  const got = await downloadDriveFile(agentId, token, drivePrefix(undefined), fileId);
+  if (!got.ok) throw new Error(`Download failed: HTTP ${got.status}`);
+  return got.bytes;
 }
 
 async function getFileMeta(fileId: string, accountId: string | null, agentId: string): Promise<{ name: string; parentId?: string }> {
@@ -1296,26 +1280,9 @@ async function uploadToOneDrive(
   const token = await officeToken(accountId);
   if (!token) throw new Error('Not authenticated with Microsoft');
 
-  const encodedName = encodeURIComponent(filename);
-  const endpoint = folderId
-    ? `${GRAPH_BASE}/me/drive/items/${encodeURIComponent(folderId)}:/${encodedName}:/content`
-    : `${GRAPH_BASE}/me/drive/root:/${encodedName}:/content`;
-
-  const resp = await graphFetch(agentId, endpoint, {
-    method: 'PUT',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': mimeType },
-    body: buffer,
-    // The re-zipped document is in hand, so its measured size sizes the deadline.
-    signal: AbortSignal.timeout(officeTimeoutForBytes(OFFICE_WRITE_BASE_TIMEOUT_MS, buffer.byteLength)),
-  });
-
-  if (!resp.ok) {
-    const err = await resp.text();
-    throw new Error(`Upload failed (${resp.status}): ${err.slice(0, 200)}`);
-  }
-
-  const data = await resp.json() as { id: string; name: string; webUrl: string };
-  return { id: data.id, name: data.name, webUrl: data.webUrl };
+  const upload = await uploadDriveFile(agentId, token, drivePrefix(undefined), folderId, filename, buffer, mimeType);
+  if (!upload.ok) throw new Error(`Upload failed: ${upload.error}`);
+  return { id: upload.item.id ?? '', name: upload.item.name ?? filename, webUrl: upload.item.webUrl ?? '' };
 }
 
 // ── Word Document Generation ──

@@ -53,7 +53,7 @@ afterEach(() => {
 describe('downloads use the resolved account token', () => {
   it('onedrive_read downloads content with the resolved user account token', async () => {
     vi.mocked(msGraphRead).mockResolvedValue(ok({ id: 'f1', name: 'a.txt', size: 5, file: { mimeType: 'text/plain' } }));
-    vi.mocked(graphFetch).mockResolvedValue({ ok: true, text: async () => 'file text' } as never);
+    vi.mocked(graphFetch).mockResolvedValue({ ok: true, arrayBuffer: async () => new TextEncoder().encode('file text').buffer } as never);
     const out = await executeMicrosoftReadTool('user_onedrive_read', { file_id: 'f1' }, 'agent-1', 'Agent One');
     const init = vi.mocked(graphFetch).mock.calls[0][2] as RequestInit;
     const headers = init.headers as Record<string, string>;

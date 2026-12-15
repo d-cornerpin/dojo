@@ -1,4 +1,5 @@
-// The one place bytes go up to OneDrive: one PUT when the file fits in it, an upload session otherwise.
+// The one place bytes travel between this Mac and OneDrive: an upload is one PUT when the file fits in
+// it, an upload session otherwise; a download is one GET.
 // Every fragment of a session except the last must be a multiple of 320 KiB (327,680 bytes), per
 // "Upload large files with an upload session" in the Graph docs.
 
@@ -25,9 +26,10 @@ function readSlice(filePath: string, offset: number, size: number): Buffer {
 
 /** Send the file to `<itemPath>:/content` in one PUT, or through an upload session in 320 KiB-multiple
  *  pieces when it does not fit in one. A Buffer source carries the bytes; a string source is a local
- *  path whose pieces are read from disk. `prefix` is what drivePrefix returns. */
+ *  path whose pieces are read from disk. `prefix` is what drivePrefix returns. `agentId` may be
+ *  undefined (plumbing, no stop), as in graphFetch. */
 export async function uploadDriveFile(
-  agentId: string, token: string, prefix: string, folderId: string | undefined,
+  agentId: string | undefined, token: string, prefix: string, folderId: string | undefined,
   fileName: string, source: Buffer | string, contentType = 'application/octet-stream',
 ): Promise<DriveUploadResult> {
   const itemPath = folderId
@@ -87,4 +89,24 @@ export async function uploadDriveFile(
   } catch (err) {
     return { ok: false, error: `Error uploading to OneDrive: ${err instanceof Error ? err.message : String(err)}` };
   }
+}
+
+export type DriveDownloadResult = { ok: true; bytes: Buffer } | { ok: false; status: number; detail: string };
+
+/** Pull the bytes of `<prefix>items/<itemId>/content` down in one GET. `prefix` is what drivePrefix returns.
+ *  A failed answer carries its status and the first 200 characters of its text. `sizeInBytes` is the item's
+ *  size when the caller already knows it. `agentId` may be undefined (plumbing, no stop), as in graphFetch. */
+export async function downloadDriveFile(
+  agentId: string | undefined, token: string, prefix: string, itemId: string, sizeInBytes?: number,
+): Promise<DriveDownloadResult> {
+  // The one-GET deadline follows the upload rule from a 30s base: 30s per MB when the size is known, at most 5 minutes.
+  const deadline = sizeInBytes
+    ? Math.min(30_000 + Math.ceil(sizeInBytes / (1024 * 1024)) * 30_000, 5 * 60_000)
+    : 30_000;
+  const resp = await graphFetch(agentId, `https://graph.microsoft.com/v1.0/${prefix}items/${encodeURIComponent(itemId)}/content`, {
+    headers: { Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(deadline),
+  });
+  if (!resp.ok) return { ok: false, status: resp.status, detail: (await resp.text().catch(() => '')).slice(0, 200) };
+  return { ok: true, bytes: Buffer.from(await resp.arrayBuffer()) };
 }
