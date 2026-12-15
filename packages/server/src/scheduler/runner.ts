@@ -14,7 +14,7 @@ import { engineHandIn } from '../work/done/hand-in.js';
 import { latestHandIn } from '../work/done/record.js';
 import { clearHold, heldExpr } from '../work/done/hold.js';
 import { setNextRun, clearLiveSchedule } from '../work/next-run.js';
-import { checkWatch, parseWatch, DORMANT } from './watch.js';
+import { checkWatch, parseWatch, stopEndedWatch, DORMANT } from './watch.js';
 import { noteUnsettled } from '../work/store.js';
 import { RUN_STATUS_INCOMPLETE } from '../work/measure-close-gate.js';
 import {
@@ -214,7 +214,9 @@ async function runWatch(taskId: string): Promise<void> {
   if (!row || row.schedule_status !== 'waiting') return;
   const r = await checkWatch(row);
   if ('rearmAt' in r) {
-    noteUnsettled(setNextRun(taskId, { at: r.rearmAt, alongside: { watch_seen: JSON.stringify(r.seen) }, reason: 'watch: nothing to act on' }),
+    // A null re-arm means the end passed between two checks: close the schedule instead of waiting with no time.
+    if (r.rearmAt === null) stopEndedWatch(taskId, r.seen);
+    else noteUnsettled(setNextRun(taskId, { at: r.rearmAt, alongside: { watch_seen: JSON.stringify(r.seen) }, reason: 'watch: nothing to act on' }),
       'scheduler: watch re-armed', { taskId });
     if (r.seen.error) tellRoutineFailing(taskId);
     return;

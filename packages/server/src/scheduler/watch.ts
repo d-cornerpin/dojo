@@ -4,7 +4,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { fenceExternal, stripOutsideMarks, stripInboundChannelMarker, type InboundMeta } from '@dojo/shared';
 import { getDb } from '../db/connection.js';
-import { armDormant } from '../work/next-run.js';
+import { armDormant, clearLiveSchedule } from '../work/next-run.js';
 import { patchWork } from '../work/tracker-store.js';
 import { noteUnsettled } from '../work/store.js';
 import { exitStatusOf } from '../work/command-status.js';
@@ -12,7 +12,8 @@ import { tsToMs, scheduleRow, taskScope } from '../work/tracker-view.js';
 import { fencedWords } from '../tracker/owner-words.js';
 import { nameOf } from '../healer/owner-notices.js';
 import { KIND_OF } from '../tools/inbound-fences.js';
-import { calculateNextRun, scheduledTaskFromRow } from './engine.js';
+import { writeTaskLog } from '../tracker/task-log.js';
+import { calculateNextRun, scheduleEnded, scheduledTaskFromRow, type ScheduledTask } from './engine.js';
 import { maskClock } from '../agent/v2/repeat-rule.js';
 
 export type Watch =
@@ -66,6 +67,21 @@ export function armNow(taskId: string, pending: string): boolean {
   return armDormant(taskId, Date.now(), JSON.stringify({ pending, at: Date.now() }));
 }
 
+/** Stop a watch whose schedule has ended: keep what it last checked, disarm through the one writer, and say so on the trail. */
+export function stopEndedWatch(taskId: string, seen?: Seen): void {
+  if (seen) noteUnsettled(patchWork(taskId, { watch_seen: JSON.stringify(seen) }), 'scheduler: watch check kept', { taskId });
+  if (!clearLiveSchedule(taskId)) return;
+  writeTaskLog({ taskId, fromEntity: 'engine', entryKind: 'auto_sweep', actionTaken: "the watch's schedule ended", reason: 'the schedule had no next check left, so it is closed' });
+}
+
+/** True when the schedule was still live at its start and has ended since: the watch must not start another run.
+ * An end already past at the start leaves the watch its one promised run: that schedule never began, so it cannot have run out. */
+function endedWhileLive(t: ScheduledTask): boolean {
+  if (!scheduleEnded(t)) return false;
+  const born = tsToMs(t.scheduled_start);
+  return born === null || !scheduleEnded(t, undefined, born);
+}
+
 /** A phrase matches when each of its words is in the text as a whole word, any case. */
 const hasPhrase = (text: string, phrase: string): boolean => phrase.split(/\s+/).filter(Boolean).every((w) =>
   new RegExp(`(?<![\\p{L}\\p{N}_])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_])`, 'iu').test(text));
@@ -87,7 +103,10 @@ export function armWordCues(messageId: string, meta: InboundMeta): void {
     for (const cue of cues) {
       const parsed = parseWatch(JSON.parse(cue.watch_json));
       if (parsed.ok && parsed.watch.kind === 'words' && parsed.watch.words.some((p) => hasPhrase(haystack, p))) {
-        armNow(cue.id, `It came up in a message from ${from}:\n${quote}`);
+        // A cue whose live schedule ran out is closed, not armed: it never starts another run.
+        const task = scheduleRow(cue.id);
+        if (task && endedWhileLive(scheduledTaskFromRow(task))) stopEndedWatch(cue.id);
+        else armNow(cue.id, `It came up in a message from ${from}:\n${quote}`);
       }
     }
   } catch { /* a cue that cannot be matched never stops the inbound record */ }
