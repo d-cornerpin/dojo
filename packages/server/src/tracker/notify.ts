@@ -8,6 +8,7 @@ import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
 import { getAgentRuntime } from '../agent/runtime.js';
+import { engineMayWake } from '../agent/agent-status.js';
 import { insertEngineEvent } from '../memory/message-store.js';
 import { isDreamerAgent, isPrimaryAgent } from '../config/platform.js';
 import { assignmentMeasureLine } from '../work/measure-view.js';
@@ -26,8 +27,7 @@ export interface AssignmentNotificationParams {
   priority?: string | null;
 }
 
-// The assignee is always a different agent from the creator, so the wake in
-// `injectTaskAssignmentNotification` is the delivery: no param may switch it off.
+// The assignee is always a different agent from the creator: no param may switch the notification off.
 
 export interface AssignmentNotificationResult {
   ok: boolean;
@@ -112,9 +112,8 @@ export function injectTaskAssignmentNotification(
       },
     });
 
-    // Unconditional: the wake IS the delivery.
-    const runtime = getAgentRuntime();
-    runtime.handleMessage(assignedAgentId, content).catch((err) => {
+    // The event saved above is the delivery; a stopped agent gets it from the owed clock when it is idle again.
+    if (engineMayWake(assignedAgentId)) getAgentRuntime().handleMessage(assignedAgentId, content).catch((err) => {
       logger.error('Task assignment notification: handleMessage failed', {
         taskId, assignedAgentId,
         error: err instanceof Error ? err.message : String(err),

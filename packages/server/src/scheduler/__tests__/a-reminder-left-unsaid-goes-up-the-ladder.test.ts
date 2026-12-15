@@ -11,6 +11,7 @@ vi.mock('../../agent/model.js', async (orig) => ({
 const box = await import('./helpers/missed-runs-box.js');
 const { cleanupStaleRuns } = await import('../runner.js');
 const { runLadder } = await import('../../work/done/ladder.js');
+const { activeRuns } = await import('../../agent/shared-state.js');
 
 // The fake clock starts at the real minute: rows SQLite stamps itself carry its own clock, which must not run ahead.
 const T0 = Math.floor(Date.now() / 60_000) * 60_000;
@@ -37,7 +38,9 @@ describe('a reminder left unsaid', () => {
     box.at(at(5.5));
     await box.checkScheduledTasks();
     const turnEnded = () => box.db().prepare('SELECT 1 FROM turns WHERE ended_at IS NOT NULL').get();
-    await vi.waitFor(() => expect(turnEnded()).toBeTruthy(), { timeout: 10_000 });
+    // The turns row is stamped mid-teardown, but the run holds activeRuns until its finally returns, and the
+    // ladder's busy gate reads that release. Wait for the release, not the stamp.
+    await vi.waitFor(() => expect(turnEnded() && !activeRuns.has(box.MAIN)).toBeTruthy(), { timeout: 10_000 });
     expect(callModel.mock.calls.at(-1)![0].forceReply).toBe(true);
     expect(cards()).toBe(0);
 

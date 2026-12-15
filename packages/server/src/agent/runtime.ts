@@ -17,7 +17,7 @@ import { insertMessageIfAbsent, sweepByRowid } from '../memory/message-store.js'
 import { tagMessageLane } from '../memory/message-lane-tag.js';
 import { rectifyAttachment, type AttachmentInput } from './input-rectification.js';
 import { runV2Turn } from './v2/loop.js';
-import { writeAgentStatus } from './agent-status.js';
+import { engineMayWake, writeAgentStatus } from './agent-status.js';
 import { STOPPED_RUN_UNWIND_MINUTES } from './stuck-thresholds.js';
 import { handBackOrphansOf } from '../work/orphaned-claims.js';
 import { callOff, OWNER } from '../work/call-off.js';
@@ -457,11 +457,6 @@ export function preemptAgentForUrgentMessage(agentId: string): boolean {
   return true;
 }
 
-// Self re-runs must NOT resume 'terminated'/'paused'/'error'; inbound, dashboard resume and injury-wake may.
-function isSelfResumeBlockedStatus(status: string | undefined): boolean {
-  return status === 'terminated' || status === 'paused' || status === 'error';
-}
-
 // Declines only when the marker names the agent's latest turn (recordInjury is the only writer, so any
 // other turn number is stale); acting on the marker consumes it.
 function turnJustEndedOnDeclaredPatience(agentId: string): boolean {
@@ -603,12 +598,8 @@ class AgentRuntime {
             return;
           }
           // Skip a wake queued before termination: complete_task then a stale wake would revive it.
-          const status = (getDb()
-            .prepare('SELECT status FROM agents WHERE id = ?')
-            .get(agentId) as { status?: string } | undefined)?.status;
-          // Never self-resume a blocked status: the message stays persisted for the next inbound or resume.
-          if (isSelfResumeBlockedStatus(status)) {
-            logger.info('Skipping queued wakeup, agent is in a stop state', { agentId, status }, agentId);
+          // The decline logs once; the message stays persisted for the next inbound or the owed clock.
+          if (!engineMayWake(agentId)) {
             declineQueuedWaiters(agentId);
             return;
           }

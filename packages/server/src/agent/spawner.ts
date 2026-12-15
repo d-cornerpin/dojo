@@ -17,7 +17,7 @@ import { validateAlwaysLoadedTools } from './always-loaded-tools.js';
 import { isPrimaryAgent, getPrimaryAgentId } from '../config/platform.js';
 import { postAgentNotice } from './agent-notice.js';
 import { tipOnce } from '../healer/owner-notices.js';
-import { writeAgentStatus } from './agent-status.js';
+import { engineMayWake, writeAgentStatus } from './agent-status.js';
 import { notifyHelperEnded } from '../work/task-ended.js';
 import { taskScope, STATE_TO_STATUS_SQL } from '../work/tracker-view.js';
 import { setHold, heldExpr } from '../work/done/hold.js';
@@ -741,7 +741,7 @@ export function fireSpawnTimeoutDecision(agentId: string): void {
   });
 
   // One-shot wake so the creator's model sees the notice this turn.
-  if (busy) try {
+  if (busy && engineMayWake(recipientId)) try {
     getAgentRuntime().handleMessage(recipientId, '[spawn: timeout decision pending]').catch((err) => {
       logger.warn('fireSpawnTimeoutDecision: creator wake failed', { agentId, recipientId, error: err instanceof Error ? err.message : String(err) }, agentId);
     });
@@ -778,7 +778,7 @@ export function fireSpawnTimeoutUndecided(agentId: string): void {
     intent: 'spawn_timeout_undecided',
     brief: `Sub-agent "${agent.name}" (id ${agentId.slice(0, 8)}) passed its timeout about 15 minutes ago and its creator still hasn't decided whether to extend or stop it. It ${helperStateWords(agent.status, workerBusy(agentId, {}))}. Resolve it with spawn_timeout_decision, or the owner can dismiss it from the dashboard.`,
   });
-  try {
+  if (engineMayWake(primaryId)) try {
     getAgentRuntime().handleMessage(primaryId, '[spawn: timeout still undecided]').catch(() => { /* stored, read next turn */ });
   } catch { /* runtime not ready */ }
 

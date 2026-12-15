@@ -121,3 +121,17 @@ export function setAgentStatus(
     }, agentId);
   }
 }
+
+export function mayEngineStartTurn(status: string | undefined): boolean {
+  return status !== 'paused' && status !== 'error' && status !== 'terminated';
+}
+
+/** Answers for `agentId` from its stored status; a decline writes this one log line and nothing else. */
+export function engineMayWake(agentId: string): boolean {
+  const status = (getDb()
+    .prepare('SELECT status FROM agents WHERE id = ?')
+    .get(agentId) as { status?: string } | undefined)?.status;
+  if (mayEngineStartTurn(status)) return true;
+  logger.info('Engine wake declined: the agent is in a stop state', { agentId, status }, agentId);
+  return false;
+}

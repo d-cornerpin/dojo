@@ -13,6 +13,7 @@ import { postAgentNotice } from './agent-notice.js';
 import { createLogger } from '../logger.js';
 import { broadcast } from '../gateway/ws.js';
 import { getAgentRuntime, stopAgent } from './runtime.js';
+import { mayEngineStartTurn } from './agent-status.js';
 import {
   deliveredResult, insertMessageIfAbsent, insertEngineEventIfAbsent, type EngineEventWork,
 } from '../memory/message-store.js';
@@ -661,8 +662,8 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
   // ── 13. Route based on requires_response ──
   if (forEndedRequest) logger.info('A2A delivery: a message on a request that was called off; stored, no wake', { targetId: target.id, threadId });
   else if (requiresResponse) {
-    // Wake-block is paused-only: re-waking an error agent is safe; paused is the error-loop signal, which the main agent and the Healer may lift.
-    const targetIsLockedOut = target.status === 'paused';
+    // The shared stop-state answer; the main agent and the Healer keep their own door open below.
+    const targetIsLockedOut = !mayEngineStartTurn(target.status);
     let senderCanWakeLockedOut = envelope.fromAgent === 'system';
     if (!senderCanWakeLockedOut && targetIsLockedOut) {
       try {
@@ -672,12 +673,12 @@ export async function deliverA2AMessage(envelope: A2ADeliveryOptions): Promise<A
     }
 
     if (targetIsLockedOut && !senderCanWakeLockedOut) {
-      logger.info('A2A delivery: skipping handleMessage for paused agent (error loop)', {
+      logger.info('A2A delivery: the engine wake declined for a stopped target', {
         targetId: target.id,
         targetStatus: target.status,
         from: envelope.fromAgent,
       });
-      // The message is persisted and broadcast; only the wake is skipped for a paused target.
+      // The message is persisted and broadcast; only the wake is skipped for a stopped target.
     } else {
       // No preempt: an aborted turn already committed its side effects but never marked its work
       // served, so the restart would redo them. Delivery gives this inbound its own turn.

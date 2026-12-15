@@ -8,6 +8,7 @@ import { createLogger } from '../logger.js';
 import { getDb } from '../db/connection.js';
 import { turnContext } from './turn-context.js';
 import { postAgentNotice } from './agent-notice.js';
+import { engineMayWake } from './agent-status.js';
 
 const logger = createLogger('wake-with-notice');
 
@@ -28,7 +29,7 @@ export async function tellAgentAndWake(opts: { agentId: string; from: string; br
       insertEngineEventIfAbsent({ id: uuidv4(), agentId: opts.agentId, content, sourceAgentId: null, originIntent: 'delivery_failure_owed', work: null });
     }
     const { getAgentRuntime } = await import('./runtime.js');
-    getAgentRuntime().handleMessage(opts.agentId, '').catch((err) => {
+    if (engineMayWake(opts.agentId)) getAgentRuntime().handleMessage(opts.agentId, '').catch((err) => {
       logger.warn('wake after a failure notice failed (the notice stays queued)', { error: err instanceof Error ? err.message : String(err) }, opts.agentId);
     });
   } catch (err) {

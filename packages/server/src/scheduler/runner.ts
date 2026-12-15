@@ -34,6 +34,7 @@ import { nameOf } from '../healer/owner-notices.js';
 import { occurrenceOwesDeliverable } from '../work/deliverable-declaration.js';
 import { calculateNextRun, normalizeDbTimestamp, scheduledTaskFromRow, parseDaysOfWeek } from './engine.js';
 import { getAgentRuntime } from '../agent/runtime.js';
+import { engineMayWake } from '../agent/agent-status.js';
 import { postAgentNotice } from '../agent/agent-notice.js';
 import { insertEngineEventIfAbsent } from '../memory/message-store.js';
 import { getPrimaryAgentId } from '../config/platform.js';
@@ -329,8 +330,8 @@ async function fireOccurrence(taskRow: Record<string, unknown>, nowMs: number, m
     work: { taskId, runId, rootKind: 'occurrence', rootId: runId },
   });
 
-  const runtime = getAgentRuntime();
-  runtime.handleMessage(assignedAgent, message).catch(err => {
+  // A declined wake changes nothing else: the event saved above waits for the owed clock, like any pending event.
+  if (engineMayWake(assignedAgent)) getAgentRuntime().handleMessage(assignedAgent, message).catch(err => {
     logger.error('Scheduler: failed to trigger agent', {
       taskId, runId, assignedAgent,
       error: err instanceof Error ? err.message : String(err),
