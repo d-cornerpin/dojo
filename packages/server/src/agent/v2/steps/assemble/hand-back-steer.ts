@@ -16,7 +16,7 @@ import { broadcast } from '../../../../gateway/ws.js';
 export function withHandBackFacts(state: AgentTurnState, turnCtx: TurnContext, agentId: string, turnNumber: number): AgentTurnState {
   const root = turnCtx.root;
   const askId = root?.kind === 'ask' && root.id ? askIdForMessage(root.id) : null;
-  // The newest put-back of each request shown, every piece quoted whole.
+  // The newest put-back of each request shown, each piece whole when it fits, else as its pointer view.
   const inView = askId && turnCtx.convKey ? assembledContextAsks(agentId, turnCtx.convKey, turnCtx.pickupSeq ?? 0).map((a) => a.workId) : [];
   const orders = (askId ? [askId, ...inView.filter((id) => id !== askId)] : []).flatMap((id) => { const o = joinOrderFor(id); return o ? [{ askId: id, ...o }] : []; });
   const key = orders.length > 0 ? orders.map((o) => o.putBackId).join(',') : undefined;   // a latch only; nothing parses it

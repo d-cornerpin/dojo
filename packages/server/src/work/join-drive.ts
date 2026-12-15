@@ -29,7 +29,7 @@ export function pieceView(agentId: string, body: string, deliveryId: string | nu
 }
 
 /** The order: an opening by kind counting only what came back, what the owner called off, the person's request
- *  whole, the files, and every piece whole. The engine counts structure and never judges the pieces. */
+ *  whole, the files, and every piece whole when it fits, else as its pointer view. The engine never judges pieces. */
 export function compileSteerText(p: {
   kind: PutBackKind; asker: CompileAsker | null; helper: string; request: string; files: string[]; pieces: string[]; back: number; calledOff: string[];
 }): string {
