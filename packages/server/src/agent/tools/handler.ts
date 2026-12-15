@@ -3,7 +3,7 @@ import type { ToolCall, ToolErrorCode } from '@dojo/shared';
 
 export interface ToolHandlerContext {
   agentId: string;
-  /** `name` is post-alias, `args` repaired and validated; `toolCall` only feeds the vision side channel. */
+  /** `name` is post-alias, `args` repaired and validated; `toolCall` is the call as written (saved-login names unfilled), for the picture side channel and the `exec`/`shell` command label. */
   name: string;
   args: Record<string, unknown>;
   callId: string;
