@@ -72,6 +72,8 @@ const hasPhrase = (text: string, phrase: string): boolean => phrase.split(/\s+/)
 
 /** Arm each waiting words cue of the message's agent whose words came up in that message; never throws. */
 export function armWordCues(messageId: string, meta: InboundMeta): void {
+  // A cue means "when someone else brings it up", so the owner's own words never arm one.
+  if (meta.relation === 'owner') return;
   try {
     const msg = getDb().prepare('SELECT agent_id, content FROM messages WHERE id = ?').get(messageId) as { agent_id: string; content: string } | undefined;
     if (!msg) return;
