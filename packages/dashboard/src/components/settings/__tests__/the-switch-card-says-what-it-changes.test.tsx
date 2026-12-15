@@ -24,7 +24,7 @@ describe('the switch card', () => {
     api.getRaised.mockResolvedValue({ ok: true, data: quiet });
     render(<LooksSettings />);
     await waitFor(() => expect(screen.getByText('Your agent acts on its own')).toBeTruthy());
-    expect(screen.getByText(/Off: your agent still connects/)).toBeTruthy();
+    expect(screen.getByText(/it still texts or calls you when someone else's conversation needs you/)).toBeTruthy();
     expect((screen.getByRole('checkbox', { name: 'On' }) as HTMLInputElement).checked).toBe(false);
     expect(screen.getByText('Nothing yet.')).toBeTruthy();
     expect(screen.getByText('Last 7 days: 0 looks and follow-ups, 0 tokens read, $0.00.')).toBeTruthy();

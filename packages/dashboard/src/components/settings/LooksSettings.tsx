@@ -25,7 +25,7 @@ export const LooksSettings = () => {
     <div className="tile space-y-4">
       <div>
         <div className="scard__title">Your agent acts on its own</div>
-        <div className="scard__desc">Off: your agent still connects what reaches it to what it knows, looks things up and answers people well, but tells you only here on the dashboard, and never starts anything by itself. On: it reaches you where it judges best among the channels you have set up, comes back by itself to what it promised at the time it set, and every 45 minutes at most while you are active looks over what changed (mail, messages, your calendar, tasks and its memory) and what that brings back from earlier. Each look is a short turn of your agent&apos;s model; what looks and follow-ups cost shows below.</div>
+        <div className="scard__desc">Off: your agent starts nothing on its own, no looks and no coming back by itself for a promise; it still texts or calls you when someone else&apos;s conversation needs you. On: it reaches you where it judges best among the channels you have set up, comes back by itself to what it promised at the time it set, and every 45 minutes at most while you are active looks over what changed (mail, messages, your calendar, tasks and its memory) and what that brings back from earlier. Each look is a short turn of your agent&apos;s model; what looks and follow-ups cost shows below.</div>
       </div>
       <div className="flex items-center justify-between">
         <label htmlFor="initiative-on" className="text-sm text-ui/70">On</label>
