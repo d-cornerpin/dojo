@@ -64,13 +64,13 @@ describe('the To Do tools are filed under Microsoft', () => {
   it('an agent granted the group can call them after the chain relabels the stored grant', () => {
     insertAgentHoldingOldLabel('worker');
     // The stored grant names a group the index no longer has, so the call is refused until the chain
-    // relabels it: that refusal is what 922 exists to undo.
+    // relabels it: that refusal is what 926 exists to undo.
     expect(storedCategories('worker')).toEqual([OLD_LABEL, 'Gmail']);
     expect(toolCategoryGranted('worker', 'tasks_create')).toBe(false);
 
     // A database at the previous version, so the chain runs the new step: the way
     // `migration-171-report-read-indexes.test.ts` rehearses a migration.
-    db().prepare("DELETE FROM _migrations WHERE name = '922_todo_tools_filed_under_microsoft.sql'").run();
+    db().prepare("DELETE FROM _migrations WHERE name = '926_todo_tools_filed_under_microsoft.sql'").run();
     runMigrations();
     forgetAccessGrants();
 
