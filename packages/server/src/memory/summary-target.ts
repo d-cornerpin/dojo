@@ -23,7 +23,7 @@ const NOTE_TAG = /<\/?summary\b[^>]*>/g;
 const EDGE = /^[\s"'`()[\]{}<>,.;:!?*]+|[\s"'`()[\]{}<>,.;:!?*]+$/g;
 // Dates, clock times and ranges of either are not counted as facts: a merge rewrites them into one range.
 const DT = String.raw`(?:\d{4}-\d{2}-\d{2}(?:[t ][\d:.]+z?)?|\d{1,2}:\d{2}(?::\d{2})?(?:am|pm)?)`;
-const DATE_OR_TIME = new RegExp(String.raw`^(?:${DT}(?:[–—-]${DT})?|\d{1,2}(?:st|nd|rd|th)?|(?:19|20)\d{2})$`, 'i');
+const DATE_OR_TIME = new RegExp(String.raw`^(?:${DT}(?:[–\u2014-]${DT})?|\d{1,2}(?:st|nd|rd|th)?|(?:19|20)\d{2})$`, 'i');
 
 export function summaryFacts(text: string): string[] {
   const body = text.replace(ROW_TAG, ' ').replace(NOTE_TAG, ' ');

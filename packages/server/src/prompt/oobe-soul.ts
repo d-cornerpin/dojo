@@ -20,7 +20,7 @@ export const OOBE_STYLE_GUIDES: Readonly<Record<string, string>> = {
 
 // A guide an earlier version shipped: a restyle strips it like a current one. A reworded guide's old text joins it.
 export const PAST_STYLE_GUIDES: readonly string[] = [
-  '- Be direct and concise. Skip filler.\n- Match the user\'s energy — casual is fine, don\'t be overly formal.',
+  '- Be direct and concise. Skip filler.\n- Match the user\'s energy \u2014 casual is fine, don\'t be overly formal.',
 ];
 const KNOWN_GUIDES = [...Object.values(OOBE_STYLE_GUIDES), ...PAST_STYLE_GUIDES];
 // The shipped soul heading: a rename in `templates.ts` silently no-ops the insertion (the test checks it).

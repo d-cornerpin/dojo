@@ -28,7 +28,7 @@ interface Pending {
 const WORKER_SOURCE = `
   const { parentPort, workerData } = require('node:worker_threads');
   // ⚠ AN ABSOLUTE PATH, RESOLVED ON THE MAIN THREAD (I3). An eval worker has no file of its own, so
-  // its bare \`require('better-sqlite3')\` resolves from process.cwd() — which is the platform
+  // its bare \`require('better-sqlite3')\` resolves from process.cwd(), which is the platform
   // directory in production and verified to be \`Cannot find module\` from, say, \`/\`. The parent
   // knows exactly where the module is; passing the path removes the question entirely.
   const Database = require(workerData.betterSqlitePath);

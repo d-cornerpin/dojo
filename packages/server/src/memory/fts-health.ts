@@ -152,8 +152,8 @@ const REPAIR_WORKER_SOURCE = `
   const Database = require(workerData.betterSqlitePath);
   const started = Date.now();
   // ⚠ THE STOP IS POLLED, NOT DELIVERED BY A LISTENER, AND THAT IS NOT A STYLE CHOICE.
-  // The populate loop below is SYNCHRONOUS — it has to be, it is a run of prepared statements inside
-  // one transaction — so this thread's event loop never gets a turn while it runs and a
+  // The populate loop below is SYNCHRONOUS, it has to be, it is a run of prepared statements inside
+  // one transaction, so this thread's event loop never gets a turn while it runs and a
   // \`parentPort.on('message')\` handler CANNOT FIRE. My first cut used one, and the flag the
   // boundary check reads could never change: the only thing that ever ended a cancelled repair was
   // the backstop \`terminate()\`, i.e. the interruptibility this fix exists to add was dead behind

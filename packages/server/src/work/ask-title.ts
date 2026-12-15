@@ -46,7 +46,7 @@ const ASK_TITLE_CONTEXT_PER_MESSAGE = 280;
 export function acceptModelTitle(agentId: string, raw: string | null | undefined): string | null {
   if (typeof raw !== 'string') return null;
   let t = raw.split('\n').map((l) => l.trim()).find((l) => l.length > 0) ?? '';
-  t = t.replace(/^title\s*[:\-—]\s*/i, '');
+  t = t.replace(/^title\s*[:\-\u2014]\s*/i, '');
   t = t.replace(/^["'`“”‘’]+/, '').replace(/["'`“”‘’]+$/, '');
   t = t.replace(/\s+/g, ' ').trim();
 
