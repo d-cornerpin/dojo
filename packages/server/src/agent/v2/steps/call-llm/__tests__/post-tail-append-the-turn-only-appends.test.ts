@@ -45,7 +45,7 @@ vi.mock('../../../../tools/index.js', async () => {
   return { ...actual, executeTool: async (...a: unknown[]) => classifyToolResult(await executeToolSpy(...a)), getFilteredTools: () => [] };
 });
 vi.mock('../../../../runtime.js', () => ({
-  injectAttachmentBlocks: vi.fn(), enforceModelCapabilities: () => ({ useTools: true }),
+  injectAttachmentBlocks: vi.fn(), enforceModelCapabilities: () => undefined,
   getAgentRuntime: () => ({ handleMessage: async () => undefined }), clearConsumedOneShotFlags: vi.fn(),
 }));
 vi.mock('../../../../pending-attachments.js', async () => {

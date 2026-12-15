@@ -216,7 +216,6 @@ describe('T65b — the phone buffer is cleared on the idle retry', () => {
       messageId: 'msg-1',
       messages: [{ role: 'user', content: 'Is it done?' }],
       systemPrompt: 'You are a local model.',
-      useTools: false,
       isAutoRouted: false,
       isA2ATurn: false,
       excludedModels: [],
