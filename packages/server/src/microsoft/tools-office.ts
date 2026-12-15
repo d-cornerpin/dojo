@@ -25,16 +25,18 @@ import { registerConcurrency } from '../agent/v2/classifiers/concurrency.js';
 // the XML, re-zip and PUT back to the same OneDrive path (keeps the file_id).
 // .xlsx uses the Graph Workbook API for true in-place cell editing instead.
 
-/** The Microsoft account an Office call works on: the one `account` names (either kind), else the agent's first connected one. */
-function officeAccount(args: Record<string, unknown>): { id: string | null } | { error: string } {
+/** The Microsoft account an Office call works on (the one `account` names, either kind, else the agent's
+ *  first connected one) and the drive its files live on: `drive_id`'s drive, else the account's own OneDrive. */
+function officeAccount(args: Record<string, unknown>): { id: string | null; drive: string } | { error: string } {
   const connected = listMicrosoftAccounts().filter((a) => a.connected);
   const named = typeof args.account === 'string' ? args.account.trim() : '';
+  const drive = drivePrefix((typeof args.drive_id === 'string' ? args.drive_id.trim() : '') || undefined);
   if (named) {
     const hit = connected.find((a) => (a.email ?? '').toLowerCase() === named.toLowerCase());
-    if (hit) return { id: hit.id };
+    if (hit) return { id: hit.id, drive };
     return { error: `No connected Microsoft account matches "${named}". Connected: ${connected.map((a) => a.email ?? a.id).join(', ') || 'none'}.` };
   }
-  return { id: connected.find((a) => a.kind === 'agent')?.id ?? null };
+  return { id: connected.find((a) => a.kind === 'agent')?.id ?? null, drive };
 }
 
 /** The account's token, or null when no account is in use or it cannot sign in. */
@@ -42,24 +44,29 @@ async function officeToken(accountId: string | null): Promise<string | null> {
   return accountId ? getValidAccessTokenForAccount(accountId) : null;
 }
 
-async function downloadFileBytes(fileId: string, accountId: string | null, agentId: string): Promise<Buffer> {
+async function downloadFileBytes(fileId: string, accountId: string | null, agentId: string, drive: string): Promise<Buffer> {
   const token = await officeToken(accountId);
   if (!token) throw new Error('Not authenticated with Microsoft');
   // The response size is unknown here, so the download keeps the base deadline of the one OneDrive GET.
-  const got = await downloadDriveFile(agentId, token, drivePrefix(undefined), fileId);
+  const got = await downloadDriveFile(agentId, token, drive, fileId);
   if (!got.ok) throw new Error(`Download failed: HTTP ${got.status}`);
   return got.bytes;
 }
 
-async function getFileMeta(fileId: string, accountId: string | null, agentId: string): Promise<{ name: string; parentId?: string }> {
+async function getFileMeta(fileId: string, accountId: string | null, agentId: string, drive: string): Promise<{ name: string; parentId?: string }> {
   const token = await officeToken(accountId);
   if (!token) throw new Error('Not authenticated with Microsoft');
-  const resp = await graphFetch(agentId, `${GRAPH_BASE}/me/drive/items/${encodeURIComponent(fileId)}?$select=name,parentReference`, {
+  const resp = await graphFetch(agentId, `${GRAPH_BASE}/${drive}items/${encodeURIComponent(fileId)}?$select=name,parentReference`, {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (!resp.ok) throw new Error(`Meta fetch failed: HTTP ${resp.status}`);
   const data = await resp.json() as { name: string; parentReference?: { id?: string } };
   return { name: data.name, parentId: data.parentReference?.id };
+}
+
+/** The Workbook API base URL of an item on a drive: every Excel call builds its URL on this. */
+function workbookBase(fileId: string, drive: string): string {
+  return `${GRAPH_BASE}/${drive}items/${encodeURIComponent(fileId)}/workbook`;
 }
 
 // The Word edit tools run against OneDrive file_ids, or against a LOCAL .docx when Microsoft is not
@@ -77,7 +84,7 @@ interface OfficeEditTarget {
 
 async function resolveOfficeEditTarget(
   args: Record<string, unknown>,
-  ext: '.docx' | '.xlsx', accountId: string | null, agentId: string,
+  ext: '.docx' | '.xlsx', accountId: string | null, agentId: string, drive: string,
 ): Promise<OfficeEditTarget | string> {
   const fileId = typeof args.file_id === 'string' && args.file_id.trim() ? args.file_id.trim() : undefined;
   // A file_id that is really a filesystem path (starts with / or ~) is local. The one predicate lives in
@@ -101,14 +108,14 @@ async function resolveOfficeEditTarget(
   }
 
   if (fileId) {
-    const meta = await getFileMeta(fileId, accountId, agentId);
+    const meta = await getFileMeta(fileId, accountId, agentId, drive);
     return {
       isLocal: false,
       name: meta.name,
       handle: fileId,
-      read: async () => downloadFileBytes(fileId, accountId, agentId),
+      read: async () => downloadFileBytes(fileId, accountId, agentId, drive),
       writeBack: async (buf, mimeType) => {
-        const r = await uploadToOneDrive(buf, meta.name, mimeType, meta.parentId, accountId, agentId);
+        const r = await uploadToOneDrive(buf, meta.name, mimeType, meta.parentId, accountId, agentId, drive);
         return { name: r.name, ref: `File ID: ${r.id}\nOpen: ${r.webUrl}` };
       },
     };
@@ -1013,7 +1020,8 @@ export const officeToolDefinitions: ToolDefinition[] = [
   },
 ];
 
-// Register each Office tool's run class with the partitioner, and let every one work on a named Microsoft account (omitted, it is the agent's own).
+// Register each Office tool's run class with the partitioner, and let every one work on a named Microsoft
+// account (omitted: the agent's own) and on the drive the file is on (omitted: the account's own OneDrive).
 for (const def of officeToolDefinitions) {
   if (def.concurrency) registerConcurrency(def.name, def.concurrency);
   const schema = def.input_schema as { properties?: Record<string, unknown> };
@@ -1021,6 +1029,12 @@ for (const def of officeToolDefinitions) {
     schema.properties.account = {
       type: 'string',
       description: "Which connected Microsoft account's OneDrive to work on, by its email address (the agent's own or the user's). Omit to use the agent's own account.",
+    };
+  }
+  if (schema.properties && !schema.properties.drive_id) {
+    schema.properties.drive_id = {
+      type: 'string',
+      description: 'Which drive the file is on: the drive_id from onedrive_list_shared, onedrive_list_drives or sharepoint_list_drives (a shared drive or a SharePoint library). Omit for the account\'s own OneDrive. Editing in place keeps the changes others make to the file at the same moment.',
     };
   }
 }
@@ -1225,6 +1239,7 @@ async function saveOfficeBuffer(
   folderId: string | undefined,
   kind: 'word' | 'excel' | 'powerpoint',
   accountId: string | null,
+  drive: string,
 ): Promise<string> {
   // OneDrive is the destination only for the primary agent: mutating the connected Microsoft account is
   // primary-only, while a local office doc is a file on disk allowed for any agent under its file_write
@@ -1232,7 +1247,7 @@ async function saveOfficeBuffer(
   // it upstream.
   const { getPrimaryAgentId } = await import('../config/platform.js');
   if (accountId !== null && agentId === getPrimaryAgentId()) {
-    const result = await uploadToOneDrive(buffer, filename, mimeType, folderId, accountId, agentId);
+    const result = await uploadToOneDrive(buffer, filename, mimeType, folderId, accountId, agentId, drive);
     const kindLabel = kind === 'word' ? 'Word document' : kind === 'excel' ? 'Excel spreadsheet' : 'PowerPoint presentation';
     return `${kindLabel} "${result.name}" created on OneDrive.\nFile ID: ${result.id}\nOpen: ${result.webUrl}`;
   }
@@ -1275,12 +1290,12 @@ async function uploadToOneDrive(
   buffer: Buffer,
   filename: string,
   mimeType: string,
-  folderId: string | undefined, accountId: string | null, agentId: string,
+  folderId: string | undefined, accountId: string | null, agentId: string, drive: string,
 ): Promise<{ id: string; name: string; webUrl: string }> {
   const token = await officeToken(accountId);
   if (!token) throw new Error('Not authenticated with Microsoft');
 
-  const upload = await uploadDriveFile(agentId, token, drivePrefix(undefined), folderId, filename, buffer, mimeType);
+  const upload = await uploadDriveFile(agentId, token, drive, folderId, filename, buffer, mimeType);
   if (!upload.ok) throw new Error(`Upload failed: ${upload.error}`);
   return { id: upload.item.id ?? '', name: upload.item.name ?? filename, webUrl: upload.item.webUrl ?? '' };
 }
@@ -2489,6 +2504,7 @@ export async function executeOfficeTool(
   const account = officeAccount(args);
   if ('error' in account) return `Error: ${account.error}`;
   const accountId = account.id;
+  const drive = account.drive;
 
   switch (name) {
     case 'office_create_word_document': {
@@ -2515,7 +2531,7 @@ export async function executeOfficeTool(
           revision_author: args.revision_author as string | undefined,
         };
         const buffer = await generateWordBuffer(blocks, docOptions);
-        const summary = await saveOfficeBuffer(buffer, filename, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', agentId, folderId, 'word', accountId);
+        const summary = await saveOfficeBuffer(buffer, filename, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', agentId, folderId, 'word', accountId, drive);
         logMicrosoftActivity({ agentId, agentName, action: 'office_create_word_document', actionType: 'write', details: JSON.stringify({ filename }), apiEndpoint: 'drive/upload', success: true });
         return summary;
       } catch (err) {
@@ -2525,7 +2541,7 @@ export async function executeOfficeTool(
 
     case 'office_append_to_word_document': {
       try {
-        const target = await resolveOfficeEditTarget(args, '.docx', accountId, agentId);
+        const target = await resolveOfficeEditTarget(args, '.docx', accountId, agentId, drive);
         if (typeof target === 'string') return target;
         const blocks = args.content as ContentBlock[];
 
@@ -2550,7 +2566,7 @@ export async function executeOfficeTool(
 
     case 'office_get_word_document_outline': {
       try {
-        const target = await resolveOfficeEditTarget(args, '.docx', accountId, agentId);
+        const target = await resolveOfficeEditTarget(args, '.docx', accountId, agentId, drive);
         if (typeof target === 'string') return target;
         const buf = await target.read();
         const zip = await JSZip.loadAsync(buf);
@@ -2580,7 +2596,7 @@ export async function executeOfficeTool(
 
     case 'office_read_word_document': {
       try {
-        const target = await resolveOfficeEditTarget(args, '.docx', accountId, agentId);
+        const target = await resolveOfficeEditTarget(args, '.docx', accountId, agentId, drive);
         if (typeof target === 'string') return target;
         const offset = Math.max(0, Math.floor((args.offset as number | undefined) ?? 0));
         const limit = Math.min(500, Math.max(1, Math.floor((args.limit as number | undefined) ?? 200)));
@@ -2669,7 +2685,7 @@ export async function executeOfficeTool(
 
     case 'office_replace_in_word_document': {
       try {
-        const target = await resolveOfficeEditTarget(args, '.docx', accountId, agentId);
+        const target = await resolveOfficeEditTarget(args, '.docx', accountId, agentId, drive);
         if (typeof target === 'string') return target;
         const find = args.find as string;
         const replace = args.replace as string;
@@ -2695,7 +2711,7 @@ export async function executeOfficeTool(
 
     case 'office_insert_in_word_document': {
       try {
-        const target = await resolveOfficeEditTarget(args, '.docx', accountId, agentId);
+        const target = await resolveOfficeEditTarget(args, '.docx', accountId, agentId, drive);
         if (typeof target === 'string') return target;
         const position = args.position as number;
         const blocks = args.content as ContentBlock[];
@@ -2727,7 +2743,7 @@ export async function executeOfficeTool(
 
     case 'office_delete_block_in_word_document': {
       try {
-        const target = await resolveOfficeEditTarget(args, '.docx', accountId, agentId);
+        const target = await resolveOfficeEditTarget(args, '.docx', accountId, agentId, drive);
         if (typeof target === 'string') return target;
         const start = args.start as number;
         const count = (args.count as number | undefined) ?? 1;
@@ -2790,21 +2806,21 @@ export async function executeOfficeTool(
         let url: string;
         if (sheetName) {
           if (range) {
-            url = `${GRAPH_BASE}/me/drive/items/${encodeURIComponent(fileId)}/workbook/${sheetSegment}/range(address='${encodeURIComponent(range)}')`;
+            url = `${workbookBase(fileId, drive)}/${sheetSegment}/range(address='${encodeURIComponent(range)}')`;
           } else {
-            url = `${GRAPH_BASE}/me/drive/items/${encodeURIComponent(fileId)}/workbook/${sheetSegment}/usedRange`;
+            url = `${workbookBase(fileId, drive)}/${sheetSegment}/usedRange`;
           }
         } else {
           // Get the first sheet via listing then read
-          const listResp = await graphFetch(agentId, `${GRAPH_BASE}/me/drive/items/${encodeURIComponent(fileId)}/workbook/worksheets`, { headers: { Authorization: `Bearer ${token}` } });
+          const listResp = await graphFetch(agentId, `${workbookBase(fileId, drive)}/worksheets`, { headers: { Authorization: `Bearer ${token}` } });
           if (!listResp.ok) return `Error listing worksheets: HTTP ${listResp.status}`;
           const listData = await listResp.json() as { value?: Array<{ name: string }> };
           const firstSheet = listData.value?.[0]?.name;
           if (!firstSheet) return 'Error: workbook has no worksheets';
           const seg = `worksheets('${odataQuoted(firstSheet)}')`;
           url = range
-            ? `${GRAPH_BASE}/me/drive/items/${encodeURIComponent(fileId)}/workbook/${seg}/range(address='${encodeURIComponent(range)}')`
-            : `${GRAPH_BASE}/me/drive/items/${encodeURIComponent(fileId)}/workbook/${seg}/usedRange`;
+            ? `${workbookBase(fileId, drive)}/${seg}/range(address='${encodeURIComponent(range)}')`
+            : `${workbookBase(fileId, drive)}/${seg}/usedRange`;
         }
         const resp = await graphFetch(agentId, url, { headers: { Authorization: `Bearer ${token}` } });
         if (!resp.ok) return `Error reading range: HTTP ${resp.status} ${(await resp.text()).slice(0, 300)}`;
@@ -2850,13 +2866,13 @@ export async function executeOfficeTool(
 
         let resolvedSheet = sheetName;
         if (!resolvedSheet) {
-          const listResp = await graphFetch(agentId, `${GRAPH_BASE}/me/drive/items/${encodeURIComponent(fileId)}/workbook/worksheets`, { headers: { Authorization: `Bearer ${token}` } });
+          const listResp = await graphFetch(agentId, `${workbookBase(fileId, drive)}/worksheets`, { headers: { Authorization: `Bearer ${token}` } });
           if (!listResp.ok) return `Error listing worksheets: HTTP ${listResp.status}`;
           const listData = await listResp.json() as { value?: Array<{ name: string }> };
           resolvedSheet = listData.value?.[0]?.name;
           if (!resolvedSheet) return 'Error: workbook has no worksheets';
         }
-        const url = `${GRAPH_BASE}/me/drive/items/${encodeURIComponent(fileId)}/workbook/worksheets('${odataQuoted(resolvedSheet)}')/range(address='${encodeURIComponent(range)}')`;
+        const url = `${workbookBase(fileId, drive)}/worksheets('${odataQuoted(resolvedSheet)}')/range(address='${encodeURIComponent(range)}')`;
         const resp = await graphFetch(agentId, url, {
           method: 'PATCH',
           headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -2864,7 +2880,7 @@ export async function executeOfficeTool(
         });
         if (!resp.ok) return `Error writing range: HTTP ${resp.status} ${(await resp.text()).slice(0, 300)}`;
         logMicrosoftActivity({ agentId, agentName, action: 'office_write_spreadsheet_range', actionType: 'write', details: JSON.stringify({ fileId, sheetName: resolvedSheet, range, rowCount: values.length }), apiEndpoint: 'workbook/range', success: true });
-        const meta = await getFileMeta(fileId, accountId, agentId);
+        const meta = await getFileMeta(fileId, accountId, agentId, drive);
         return `Wrote ${values.length} row(s) to ${resolvedSheet}!${range} in "${meta.name}".\nFile ID: ${fileId}`;
       } catch (err) {
         return `Error writing range: ${err instanceof Error ? err.message : String(err)}`;
@@ -2895,7 +2911,7 @@ export async function executeOfficeTool(
 
         let resolvedSheet = sheetName;
         if (!resolvedSheet) {
-          const listResp = await graphFetch(agentId, `${GRAPH_BASE}/me/drive/items/${encodeURIComponent(fileId)}/workbook/worksheets`, { headers: { Authorization: `Bearer ${token}` } });
+          const listResp = await graphFetch(agentId, `${workbookBase(fileId, drive)}/worksheets`, { headers: { Authorization: `Bearer ${token}` } });
           if (!listResp.ok) return `Error listing worksheets: HTTP ${listResp.status}`;
           const listData = await listResp.json() as { value?: Array<{ name: string }> };
           resolvedSheet = listData.value?.[0]?.name;
@@ -2903,14 +2919,14 @@ export async function executeOfficeTool(
         }
 
         // Find the next empty row: read usedRange.address to get the bottom-right cell.
-        const usedResp = await graphFetch(agentId, `${GRAPH_BASE}/me/drive/items/${encodeURIComponent(fileId)}/workbook/worksheets('${odataQuoted(resolvedSheet)}')/usedRange?$select=address,rowIndex,rowCount,columnCount`, { headers: { Authorization: `Bearer ${token}` } });
+        const usedResp = await graphFetch(agentId, `${workbookBase(fileId, drive)}/worksheets('${odataQuoted(resolvedSheet)}')/usedRange?$select=address,rowIndex,rowCount,columnCount`, { headers: { Authorization: `Bearer ${token}` } });
         if (!usedResp.ok) return `Error appending rows: the sheet's used range could not be read (HTTP ${usedResp.status}), so no rows were written.`;
         const usedData = await usedResp.json() as { rowIndex?: number; rowCount?: number };
         const firstAppendRow = (usedData.rowIndex ?? 0) + (usedData.rowCount ?? 0) + 1;
         const colCount = (rows[0] as unknown[]).length;
         const endCol = columnIndexToLetter(colCount - 1);
         const range = `A${firstAppendRow}:${endCol}${firstAppendRow + rows.length - 1}`;
-        const url = `${GRAPH_BASE}/me/drive/items/${encodeURIComponent(fileId)}/workbook/worksheets('${odataQuoted(resolvedSheet)}')/range(address='${encodeURIComponent(range)}')`;
+        const url = `${workbookBase(fileId, drive)}/worksheets('${odataQuoted(resolvedSheet)}')/range(address='${encodeURIComponent(range)}')`;
         const resp = await graphFetch(agentId, url, {
           method: 'PATCH',
           headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -2918,7 +2934,7 @@ export async function executeOfficeTool(
         });
         if (!resp.ok) return `Error appending rows: HTTP ${resp.status} ${(await resp.text()).slice(0, 300)}`;
         logMicrosoftActivity({ agentId, agentName, action: 'office_append_spreadsheet_rows', actionType: 'write', details: JSON.stringify({ fileId, sheetName: resolvedSheet, rowCount: rows.length, range }), apiEndpoint: 'workbook/range', success: true });
-        const meta = await getFileMeta(fileId, accountId, agentId);
+        const meta = await getFileMeta(fileId, accountId, agentId, drive);
         return `Appended ${rows.length} row(s) to ${resolvedSheet} at ${range} in "${meta.name}".\nFile ID: ${fileId}`;
       } catch (err) {
         return `Error appending rows: ${err instanceof Error ? err.message : String(err)}`;
@@ -2943,7 +2959,7 @@ export async function executeOfficeTool(
         const fileId = args.file_id as string;
         const token = await officeToken(accountId);
         if (!token) return 'Error: Not authenticated with Microsoft';
-        const resp = await graphFetch(agentId, `${GRAPH_BASE}/me/drive/items/${encodeURIComponent(fileId)}/workbook/worksheets/add`, {
+        const resp = await graphFetch(agentId, `${workbookBase(fileId, drive)}/worksheets/add`, {
           method: 'POST',
           headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({ name: sheetName }),
@@ -2976,7 +2992,7 @@ export async function executeOfficeTool(
         const fileId = args.file_id as string;
         const token = await officeToken(accountId);
         if (!token) return 'Error: Not authenticated with Microsoft';
-        const resp = await graphFetch(agentId, `${GRAPH_BASE}/me/drive/items/${encodeURIComponent(fileId)}/workbook/worksheets('${odataQuoted(sheetName)}')`, {
+        const resp = await graphFetch(agentId, `${workbookBase(fileId, drive)}/worksheets('${odataQuoted(sheetName)}')`, {
           method: 'DELETE',
           headers: { Authorization: `Bearer ${token}` },
         });
@@ -3024,7 +3040,7 @@ export async function executeOfficeTool(
         }
 
         const buffer = await generateExcelBuffer(sheets);
-        const summary = await saveOfficeBuffer(buffer, filename, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', agentId, folderId, 'excel', accountId);
+        const summary = await saveOfficeBuffer(buffer, filename, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', agentId, folderId, 'excel', accountId, drive);
         logMicrosoftActivity({ agentId, agentName, action: 'office_create_spreadsheet', actionType: 'write', details: JSON.stringify({ filename, sheetCount: sheets.length }), apiEndpoint: 'drive/upload', success: true });
         return summary;
       } catch (err) {
@@ -3035,7 +3051,7 @@ export async function executeOfficeTool(
     case 'office_get_presentation_outline': {
       try {
         const fileId = args.file_id as string;
-        const buf = await downloadFileBytes(fileId, accountId, agentId);
+        const buf = await downloadFileBytes(fileId, accountId, agentId, drive);
         const zip = await JSZip.loadAsync(buf);
         const order = await getSlideOrder(zip);
         const outline: Array<{ index: number; title: string }> = [];
@@ -3044,7 +3060,7 @@ export async function executeOfficeTool(
           const title = file ? slideTitleFromXml(await file.async('string')) : '[unreadable]';
           outline.push({ index: i, title: title || '[untitled]' });
         }
-        const meta = await getFileMeta(fileId, accountId, agentId);
+        const meta = await getFileMeta(fileId, accountId, agentId, drive);
         logMicrosoftActivity({ agentId, agentName, action: 'office_get_presentation_outline', actionType: 'read', details: JSON.stringify({ fileId, slideCount: outline.length }), apiEndpoint: 'drive/download', success: true });
         return outsideSpan(JSON.stringify({ file: meta.name, file_id: fileId, slides: outline }));
       } catch (err) {
@@ -3058,10 +3074,10 @@ export async function executeOfficeTool(
         const offset = Math.max(0, Math.floor((args.offset as number | undefined) ?? 0));
         const limit = Math.min(200, Math.max(1, Math.floor((args.limit as number | undefined) ?? 50)));
         const format = (args.format as string | undefined) === 'json' ? 'json' : 'text';
-        const buf = await downloadFileBytes(fileId, accountId, agentId);
+        const buf = await downloadFileBytes(fileId, accountId, agentId, drive);
         const zip = await JSZip.loadAsync(buf);
         const order = await getSlideOrder(zip);
-        const meta = await getFileMeta(fileId, accountId, agentId);
+        const meta = await getFileMeta(fileId, accountId, agentId, drive);
         const totalSlides = order.length;
         const slice = order.slice(offset, offset + limit);
 
@@ -3120,7 +3136,7 @@ export async function executeOfficeTool(
         const find = args.find as string;
         const replace = args.replace as string;
         if (!find) return 'Error: find cannot be empty';
-        const buf = await downloadFileBytes(fileId, accountId, agentId);
+        const buf = await downloadFileBytes(fileId, accountId, agentId, drive);
         const zip = await JSZip.loadAsync(buf);
         const order = await getSlideOrder(zip);
         let totalReplacements = 0;
@@ -3138,8 +3154,8 @@ export async function executeOfficeTool(
           return `No matches for "${find}" found in any slide. Note: find/replace only matches text within a single formatted run.`;
         }
         const updatedBuffer = Buffer.from(await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
-        const meta = await getFileMeta(fileId, accountId, agentId);
-        const result = await uploadToOneDrive(updatedBuffer, meta.name, 'application/vnd.openxmlformats-officedocument.presentationml.presentation', meta.parentId, accountId, agentId);
+        const meta = await getFileMeta(fileId, accountId, agentId, drive);
+        const result = await uploadToOneDrive(updatedBuffer, meta.name, 'application/vnd.openxmlformats-officedocument.presentationml.presentation', meta.parentId, accountId, agentId, drive);
         logMicrosoftActivity({ agentId, agentName, action: 'office_replace_in_presentation', actionType: 'write', details: JSON.stringify({ fileId, replacements: totalReplacements }), apiEndpoint: 'drive/upload', success: true });
         return `Replaced ${totalReplacements} occurrence(s) of "${find}" across ${order.length} slide(s) in "${result.name}".\nFile ID: ${result.id}\nOpen: ${result.webUrl}`;
       } catch (err) {
@@ -3151,7 +3167,7 @@ export async function executeOfficeTool(
       try {
         const fileId = args.file_id as string;
         const position = args.position as number;
-        const buf = await downloadFileBytes(fileId, accountId, agentId);
+        const buf = await downloadFileBytes(fileId, accountId, agentId, drive);
         const zip = await JSZip.loadAsync(buf);
         const order = await getSlideOrder(zip);
         if (position < 0 || position >= order.length) {
@@ -3194,8 +3210,8 @@ export async function executeOfficeTool(
         }
 
         const updatedBuffer = Buffer.from(await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
-        const meta = await getFileMeta(fileId, accountId, agentId);
-        const result = await uploadToOneDrive(updatedBuffer, meta.name, 'application/vnd.openxmlformats-officedocument.presentationml.presentation', meta.parentId, accountId, agentId);
+        const meta = await getFileMeta(fileId, accountId, agentId, drive);
+        const result = await uploadToOneDrive(updatedBuffer, meta.name, 'application/vnd.openxmlformats-officedocument.presentationml.presentation', meta.parentId, accountId, agentId, drive);
         logMicrosoftActivity({ agentId, agentName, action: 'office_delete_slide', actionType: 'write', details: JSON.stringify({ fileId, position }), apiEndpoint: 'drive/upload', success: true });
         return `Deleted slide at position ${position} from "${result.name}". ${order.length - 1} slide(s) remain.\nFile ID: ${result.id}\nOpen: ${result.webUrl}`;
       } catch (err) {
@@ -3210,7 +3226,7 @@ export async function executeOfficeTool(
         const title = args.title as string;
         const body = (args.body as string | undefined) ?? '';
 
-        const buf = await downloadFileBytes(fileId, accountId, agentId);
+        const buf = await downloadFileBytes(fileId, accountId, agentId, drive);
         const zip = await JSZip.loadAsync(buf);
         const order = await getSlideOrder(zip);
         if (position < 0 || position > order.length) {
@@ -3319,8 +3335,8 @@ export async function executeOfficeTool(
         }
 
         const updatedBuffer = Buffer.from(await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
-        const meta = await getFileMeta(fileId, accountId, agentId);
-        const result = await uploadToOneDrive(updatedBuffer, meta.name, 'application/vnd.openxmlformats-officedocument.presentationml.presentation', meta.parentId, accountId, agentId);
+        const meta = await getFileMeta(fileId, accountId, agentId, drive);
+        const result = await uploadToOneDrive(updatedBuffer, meta.name, 'application/vnd.openxmlformats-officedocument.presentationml.presentation', meta.parentId, accountId, agentId, drive);
         logMicrosoftActivity({ agentId, agentName, action: 'office_insert_slide', actionType: 'write', details: JSON.stringify({ fileId, position }), apiEndpoint: 'drive/upload', success: true });
         return `Inserted slide at position ${position} in "${result.name}". ${order.length + 1} slide(s) total.\nFile ID: ${result.id}\nOpen: ${result.webUrl}`;
       } catch (err) {
@@ -3337,7 +3353,7 @@ export async function executeOfficeTool(
         const pptxOptions: PptxOptions = { theme: args.theme as PptxTheme | undefined };
 
         const buffer = await generatePptxBuffer(slides, pptxOptions);
-        const summary = await saveOfficeBuffer(buffer, filename, 'application/vnd.openxmlformats-officedocument.presentationml.presentation', agentId, folderId, 'powerpoint', accountId);
+        const summary = await saveOfficeBuffer(buffer, filename, 'application/vnd.openxmlformats-officedocument.presentationml.presentation', agentId, folderId, 'powerpoint', accountId, drive);
         logMicrosoftActivity({ agentId, agentName, action: 'office_create_presentation', actionType: 'write', details: JSON.stringify({ filename, slideCount: slides.length }), apiEndpoint: 'drive/upload', success: true });
         return summary;
       } catch (err) {
