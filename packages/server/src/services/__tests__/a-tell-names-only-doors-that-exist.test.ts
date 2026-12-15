@@ -1,5 +1,6 @@
 // A tell records on a door the box has and on no other: an unlisted channel answers with the doors that do
 // exist, and a recorded tell says plainly that nothing has been sent yet and names the way to send it.
+// `raisedLines` renders the record of what the agent brought the owner and what he wrote since.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { fenceExternal } from '@dojo/shared';
 
@@ -15,7 +16,7 @@ const { scratchDojo, MAIN, HELPER } = await import('../../agent/tools/__tests__/
 const { text, run, blocked } = await scratchDojo('raise');
 const { toolResultOf } = await import('../../agent/tool-outcome.js');
 const { getDb } = await import('../../db/connection.js');
-const { checkRaise } = await import('../raise/raises.js');
+const { checkRaise, raised, raisedLines } = await import('../raise/raises.js');
 const { openTurnContext, endTurnContext, turnContext } = await import('../../agent/turn-context.js');
 const { createEntry } = await import('../../vault/store.js');
 const { getOwnerName } = await import('../../config/platform.js');
@@ -89,6 +90,15 @@ const claimAsk = (askId: string, turnNumber: number): void => {
 const askState = (askId: string): string | undefined =>
   (getDb().prepare(`SELECT state FROM work WHERE kind = 'ask' AND root_id = ?`).get(askId) as { state: string } | undefined)?.state;
 const deliveryRows = (): Array<Record<string, unknown>> => getDb().prepare('SELECT * FROM deliveries').all() as Array<Record<string, unknown>>;
+/** The owner writing, a step later than any raise written in the same second. */
+const ownerWrite = (words: string): string => {
+  const id = insertMessage({
+    agentId: MAIN, role: 'user', content: words, channel: 'dashboard', senderId: 'owner', authorized: true,
+    inboundMeta: JSON.stringify({ channel: 'dashboard', accountKind: 'agent', authorized: true, relation: 'owner' }),
+  } as never).id;
+  getDb().prepare('UPDATE messages SET created_at = created_at + 2000 WHERE id = ?').run(id);
+  return id;
+};
 
 /** The words for the owner, and the sentences a dashboard tell answers with. */
 const FOR_OWNER = 'Firm wants the shoot moved up to 12 March.';
@@ -345,5 +355,122 @@ describe('a dashboard tell when the owner is Out', () => {
     const answer = await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'dashboard', why: 'the firm asked', message: FOR_OWNER });
     expect(answer).toEqual({ content: posted(), isError: false });
     expect(askState(askId)).not.toBe('done');
+  });
+});
+
+describe('what the agent brought him and why is read in one place', () => {
+  const DAY = 86_400_000;
+  /** The ledger saw an iMessage send leave this turn. */
+  const ledgerRow = (id: string, turnNumber: number): void => {
+    getDb().prepare(
+      `INSERT INTO deliveries (id, agent_id, turn_number, tool, channel, recipient_id, outcome)
+       VALUES (?, ?, ?, 'imessage_send', 'imessage', '+15550009999', 'delivered')`,
+    ).run(id, MAIN, turnNumber);
+  };
+
+  it('a tell with no send is one line that says it was recorded and not sent', async () => {
+    switchOn(); iMessageBox();
+    openTurn(5);
+    await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'imessage', why: 'costly' });
+    const lines = raisedLines(MAIN, Date.now() - DAY, 5);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain(' by imessage: Shoot moved up to 12 March. Why: costly.');
+    expect(lines[0]).toContain('Recorded, not sent.');
+    expect(lines[0]).toContain('No word from him since.');
+  });
+
+  it('the ledger row of that turn lifts the not-sent words', async () => {
+    switchOn(); iMessageBox();
+    openTurn(5);
+    await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'imessage', why: 'costly' });
+    expect(raisedLines(MAIN, Date.now() - DAY, 5)[0]).toContain('not sent');
+    ledgerRow('d1', 5);
+    const line = raisedLines(MAIN, Date.now() - DAY, 5)[0];
+    expect(line).not.toContain('not sent');
+    expect(line).toContain('Why: costly.');
+  });
+
+  it('his own words written after the tell end the line', async () => {
+    switchOn(); iMessageBox();
+    openTurn(5);
+    await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'imessage', why: 'costly' });
+    ledgerRow('d1', 5);
+    ownerWrite('keep the 20th');
+    expect(raisedLines(MAIN, Date.now() - DAY, 5)[0]).toContain('He wrote: "keep the 20th".');
+  });
+
+  it('a delivered send no tell accounts for is a second line, and the tell does not count it twice', async () => {
+    switchOn(); iMessageBox();
+    openTurn(5);
+    await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'imessage', why: 'costly' });
+    ledgerRow('d1', 5);
+    openTurn(6);
+    ledgerRow('d2', 6);
+    const lines = raisedLines(MAIN, Date.now() - DAY, 5);
+    expect(lines).toHaveLength(2);
+    const tell = lines.find((l) => l.includes('Shoot moved up to 12 March'));
+    expect(tell).toBeDefined();
+    expect(tell).not.toContain('not sent');
+    expect(lines.find((l) => l.includes(' by imessage: sent with imessage_send, no raise recorded.'))).toBeDefined();
+  });
+
+  it('the turn that carries the tell as its answer is not read as not sent, and one that does not is', async () => {
+    switchOn(); iMessageBox();
+    openTurn(7);
+    await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'dashboard', why: 'costly' });
+    const dash = conversationFor({ agentId: MAIN, tool: 'raise', channel: 'dashboard', outcome: 'delivered' }) as string;
+    const answer = insertMessage({
+      agentId: MAIN, role: 'assistant', content: 'The shoot moved up to 12 March.', conversationId: dash, turnNumber: 7,
+    }).id;
+    getDb().prepare('UPDATE turns SET answer_message_id = ? WHERE agent_id = ? AND turn_number = 7').run(answer, MAIN);
+    openTurn(8);
+    await checkRaise(MAIN, { topic: 'Dentist cleaning moved to 9', decision: 'tell', channel: 'dashboard', why: 'he asked' });
+    const lines = raisedLines(MAIN, Date.now() - DAY, 5);
+    expect(lines).toHaveLength(2);
+    expect(lines.find((l) => l.includes('Shoot moved up to 12 March'))).not.toContain('not sent');
+    expect(lines.find((l) => l.includes('Dentist cleaning moved to 9'))).toContain('Recorded, not sent.');
+  });
+
+  it('on his own turn his door standing under the answer does not make the tell sent', async () => {
+    switchOn(); iMessageBox();
+    openTurn(9);
+    const ownerConv = resolveOrCreateConversation(MAIN, {
+      channel: 'imessage', provider: 'imessage', counterpartyId: '+15550009999', counterpartyName: 'Owner', threadRoot: null,
+    }) as string;
+    const src = insertMessage({
+      agentId: MAIN, role: 'user', conversationId: ownerConv, turnNumber: 9,
+      content: 'ok', channel: 'imessage', senderId: '+15550009999', authorized: true,
+      inboundMeta: JSON.stringify({ channel: 'imessage', authorized: true, sender: '+15550009999', relation: 'owner' }),
+    } as never).id;
+    getDb().prepare('UPDATE turns SET source_message_id = ? WHERE agent_id = ? AND turn_number = 9').run(src, MAIN);
+    await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'dashboard', why: 'costly' });
+    const answer = insertMessage({
+      agentId: MAIN, role: 'assistant', content: 'The shoot moved up to 12 March.', conversationId: ownerConv, turnNumber: 9,
+    }).id;
+    getDb().prepare('UPDATE turns SET answer_message_id = ? WHERE agent_id = ? AND turn_number = 9').run(answer, MAIN);
+    const tell = raisedLines(MAIN, Date.now() - DAY, 5).find((l) => l.includes('Shoot moved up to 12 March'));
+    expect(tell).toBeDefined();
+    expect(tell).toContain('Recorded, not sent.');
+  });
+
+  it('the same entries come back as objects, newest first', async () => {
+    switchOn(); iMessageBox();
+    openTurn(5);
+    await checkRaise(MAIN, { topic: 'Shoot moved up to 12 March', decision: 'tell', channel: 'imessage', why: 'costly' });
+    ledgerRow('d1', 5);
+    openTurn(6);
+    ledgerRow('d2', 6);
+    ownerWrite('keep the 20th');
+    const entries = raised(MAIN, Date.now() - DAY, 5);
+    expect(entries).toHaveLength(2);
+    expect(entries[0].atMs).toBeGreaterThanOrEqual(entries[1].atMs);
+    const tell = entries.find((e) => e.topic !== null);
+    expect(tell).toMatchObject({
+      channel: 'imessage', topic: 'Shoot moved up to 12 March', why: 'costly', sent: true, tool: null, reply: 'keep the 20th',
+    });
+    const send = entries.find((e) => e.tool !== null);
+    expect(send).toMatchObject({
+      channel: 'imessage', topic: null, why: null, sent: true, tool: 'imessage_send', reply: 'keep the 20th',
+    });
   });
 });

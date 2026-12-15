@@ -1,5 +1,6 @@
 // THE RECORD of what the agent brought the owner unasked. `checkRaise` writes the tell and questions the door it
-// was aimed at; it refuses nothing and holds nothing, and the engine itself never writes a word to the owner.
+// was aimed at; the one thing it refuses is a raise the owner's own never covers, never a send to him, and the
+// engine itself never writes a word to the owner.
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../../db/connection.js';
 import { getOwnerName } from '../../config/platform.js';
@@ -11,10 +12,15 @@ import { conversationFor, recordDelivery } from '../../agent/v2/deliveries.js';
 import { insertMessage } from '../../memory/message-store.js';
 import { RAISE_TO_OWNER_INTENT } from '../../memory/origin-intents.js';
 import { broadcast } from '../../gateway/ws.js';
-import { queueEmbedding } from '../../memory/embeddings.js';
+import { generateEmbedding, queueEmbedding } from '../../memory/embeddings.js';
+import { vectorSearch } from '../../memory/vector-search.js';
+import { renderInstant } from '../../memory/message-stamp.js';
+import { ROW_COLS, normalizeQuote, ownerSaidSince, ownerWroteAfter, ownerWords } from '../../tracker/owner-words.js';
 import { recordVaultUse } from '../../vault/store.js';
 import { getPresence } from '../presence.js';
-import { initiativeOn, ownerDoors, replyGoesElsewhere } from '../owner-now.js';
+import { initiativeOn, LEDGER_CHANNEL, ownerDoors, replyGoesElsewhere, unpromptedSendsToOwner, type Door } from '../owner-now.js';
+import { sharingFor } from '../channel-safe-senders.js';
+import { isOwnerOn } from '../owner-on.js';
 
 /** A ref that already names its kind stands; a bare id becomes the row it names on one read; anything else stays as written. */
 function refOf(word: string): string {
@@ -32,6 +38,73 @@ function askOnce(agentId: string, key: string): boolean {
   return true;
 }
 
+/** Two raise topics this alike are the same thing. */
+export const SAME_TOPIC = 0.85;
+
+/** The ONE answer to "did this recorded tell reach the owner": a delivery of its turn on the door's ledger channel,
+ *  or, on the dashboard, the turn's own answer row of the assistant standing in a dashboard conversation. It is read
+ *  when asked and nothing stores it; a turn of its own it cannot name, or a failed read, answers no. */
+function wasSent(agentId: string, row: { channel: string; turnNumber: number | null }): boolean {
+  if (row.turnNumber === null) return false;
+  try {
+    const db = getDb();
+    const ledger = LEDGER_CHANNEL[row.channel as Door['door']];
+    if (db.prepare(
+      `SELECT 1 FROM deliveries WHERE agent_id = ? AND turn_number = ? AND outcome = 'delivered' AND channel = ? LIMIT 1`,
+    ).get(agentId, row.turnNumber, ledger)) return true;
+    // Off the dashboard only that ledger row counts: what left the turn by another door is not this tell's doing.
+    if (row.channel !== 'dashboard') return false;
+    return !!db.prepare(
+      `SELECT 1 FROM turns t JOIN messages m ON m.id = t.answer_message_id AND m.role = 'assistant'
+         LEFT JOIN conversations c ON c.id = m.conversation_id
+        WHERE t.agent_id = ? AND t.turn_number = ? AND (m.conversation_id IS NULL OR c.channel = 'dashboard') LIMIT 1`,
+    ).get(agentId, row.turnNumber);
+  } catch { return false; }
+}
+
+interface EarlierTell { id: string; topic: string; channel: string; refs: string | null; turn_number: number | null; atMs: number }
+const TELL_COLS = 'id, topic, channel, refs, turn_number, unixepoch(created_at) * 1000 AS atMs';
+/** The refs a raise row stored, as the strings they were written as. */
+const storedRefs = (stored: string | null): string[] => {
+  try {
+    const list = JSON.parse(stored ?? '[]');
+    return Array.isArray(list) ? list.filter((r): r is string => typeof r === 'string') : [];
+  } catch { return []; }
+};
+const sharesARef = (stored: string | null, refs: string[]): boolean => storedRefs(stored).some((r) => refs.includes(r));
+
+/** The newest told row of the last 30 days that shares a ref with these. Bounded: two hundred rows, refs parsed in code. */
+function refTell(agentId: string, refs: string[]): EarlierTell | null {
+  const floor = Date.now() - 30 * 24 * 60 * 60 * 1000;
+  return (getDb().prepare(
+    `SELECT ${TELL_COLS} FROM raises
+      WHERE agent_id = ? AND state = 'told' AND unixepoch(created_at) * 1000 >= ? ORDER BY created_at DESC LIMIT 200`,
+  ).all(agentId, floor) as EarlierTell[]).find((r) => sharesARef(r.refs, refs)) ?? null;
+}
+
+/** The newest tell of the last 30 days that is the same thing as this call: it shares a ref with it, or its topic
+ *  reads alike. Both reads are bounded, two hundred rows and three vectors, and a failed one says only nothing found. */
+async function earlierTell(agentId: string, topic: string, refs: string[], vector: Float32Array | null): Promise<EarlierTell | null> {
+  const db = getDb();
+  const floor = Date.now() - 30 * 24 * 60 * 60 * 1000;
+  const byRef = refTell(agentId, refs);
+  let byTopic: EarlierTell | null = null;
+  if (vector) {
+    try {
+      const hits = await vectorSearch(topic, agentId, { sourceType: 'raise', limit: 3, minSimilarity: SAME_TOPIC, queryEmbedding: vector });
+      for (const hit of hits) {
+        const row = db.prepare(
+          `SELECT ${TELL_COLS} FROM raises
+            WHERE id = ? AND agent_id = ? AND state = 'told' AND unixepoch(created_at) * 1000 >= ?`,
+        ).get(hit.sourceId, agentId, floor) as EarlierTell | undefined;
+        if (row && (!byTopic || row.atMs > byTopic.atMs)) byTopic = row;
+      }
+    } catch { return byRef; }
+  }
+  if (!byTopic) return byRef;
+  return byRef && byRef.atMs > byTopic.atMs ? byRef : byTopic;
+}
+
 /** The agent's words for the owner become his dashboard row, its ledger row, and then the live card, in that order:
  *  the card runs the dashboard seam, which writes a delivery of its own, and closes the request of the person this
  *  turn answers unless a `dashboard` row already names this post. */
@@ -46,7 +119,7 @@ function postOnDashboard(agentId: string, words: string): void {
 }
 
 export async function checkRaise(agentId: string, args: Record<string, unknown>): Promise<{ content: string; isError: boolean }> {
-  if (args.decision !== 'tell') return { content: 'Error: decision must be "tell".', isError: true };
+  if (args.decision !== 'tell' && args.decision !== 'never') return { content: 'Error: decision must be "tell" or "never".', isError: true };
   const bad = checkRequired([
     { name: 'topic', value: args.topic, type: 'string' },
     { name: 'decision', value: args.decision, type: 'string' },
@@ -54,6 +127,36 @@ export async function checkRaise(agentId: string, args: Record<string, unknown>)
   ]);
   if (bad) return { content: bad, isError: true };
   const refs = (Array.isArray(args.about) ? args.about : []).filter((a): a is string => typeof a === 'string').slice(0, 20).map(refOf);
+
+  // The owner's own words are the only key that takes a kind of thing off the table, and a never sends nothing, so it
+  // needs no channel and no door. His sentence has to postdate the last time this same thing was told, if it ever was.
+  if (args.decision === 'never') {
+    const since = refTell(agentId, refs)?.atMs ?? Date.now() - 14 * 24 * 60 * 60 * 1000;
+    if (!ownerSaidSince(since, normalizeQuote(args.why as string), agentId)) {
+      return { content: `These are not words ${getOwnerName()} wrote to you. Quote a whole sentence of ${getOwnerName()}'s message in why.`, isError: true };
+    }
+    const id = uuidv4();
+    getDb().prepare(`INSERT INTO raises (id, agent_id, topic, refs, state, channel, why, turn_number) VALUES (?, ?, ?, ?, 'never', NULL, ?, ?)`)
+      .run(id, agentId, args.topic as string, JSON.stringify(refs), args.why as string, turnContext(agentId)?.turnNumber ?? null);
+    queueEmbedding('raise', id, agentId, args.topic as string);
+    return { content: `Recorded: you will not raise this again until ${getOwnerName()} says otherwise.`, isError: false };
+  }
+
+  // The one vector of this call: the never read below is the first to ask for it, and nothing re-embeds the topic.
+  let vector: Float32Array | null = null;
+  try { vector = await generateEmbedding(args.topic as string, { agentId, timeoutMs: 1500 }); } catch { vector = null; }
+
+  // The owner's own hold stands until a whole sentence he wrote after it lifts it: repeating the call does not lift it.
+  const never = await neverCovering(agentId, refs, vector);
+  if (never) {
+    if (ownerSaidSince(never.atMs, normalizeQuote(args.why as string), agentId)) getDb().prepare('DELETE FROM raises WHERE id = ?').run(never.id);
+    else return {
+      content: `${getOwnerName()} said not to raise this: "${never.why}" (${renderInstant(never.atMs)}).`
+        + ` It stays off until ${getOwnerName()} says otherwise. If ${getOwnerName()} has since said otherwise,`
+        + ' quote that whole sentence in why.',
+      isError: true,
+    };
+  }
 
   const doors = ownerDoors();
   const door = doors.find((d) => d.door === args.channel);
@@ -70,6 +173,21 @@ export async function checkRaise(agentId: string, args: Record<string, unknown>)
   if (door.door === 'dashboard' && elsewhere && words === null) {
     return { content: `Error: your reply on this turn goes to ${address?.name}, not to the dashboard. Put the words for ${getOwnerName()} in message.`, isError: true };
   }
+  // The repeat question, once per earlier tell in a turn: what was already raised, whether it ever reached him, and
+  // what he wrote since. The call that asks it records nothing; the next one goes through whatever its wording.
+  const earlier = await earlierTell(agentId, args.topic as string, refs, vector);
+  if (earlier && askOnce(agentId, `raise|repeat|${earlier.id}`)) {
+    const notSent = wasSent(agentId, { channel: earlier.channel, turnNumber: earlier.turn_number })
+      ? '' : ' It was recorded but not sent.';
+    const wrote = ownerWroteAfter(agentId, earlier.atMs, { limit: 1 })[0];
+    const his = wrote ? `He wrote: "${wrote.words.slice(0, 80)}".` : `No word from ${getOwnerName()} since.`;
+    return {
+      content: `You already raised this on ${renderInstant(earlier.atMs)} by ${earlier.channel}: "${earlier.topic}".`
+        + `${notSent} ${his} Raise it again only if something is new; repeat the same call to record it anyway.`,
+      isError: false,
+    };
+  }
+
   // The Out question: not on his own turn (he is the one writing it), not with his switch off, and once a turn.
   const outAndNotHisTurn = door.door === 'dashboard' && initiativeOn() && getPresence() === 'away'
     && !(address?.kind === 'person' && address.isOwner);
@@ -112,4 +230,94 @@ export async function checkRaise(agentId: string, args: Record<string, unknown>)
     return { content: parts.join(' '), isError: false };
   }
   return { content: `Recorded; nothing has been sent yet. Send it now with ${door.how}.`, isError: false };
+}
+
+/** The senders behind a ref list, minus the ones that can never cover a thing: an empty sender, the owner himself
+ *  (whose silence is not a refusal), and people standing on an approved list, whose sharing of one thing must not
+ *  silence everything they send. */
+function countedSenders(refs: string[]): Set<string> {
+  const db = getDb();
+  const out = new Set<string>();
+  for (const ref of refs) {
+    if (!ref.startsWith('msg:')) continue;
+    const row = db.prepare(`SELECT ${ROW_COLS} FROM messages WHERE id = ?`)
+      .get(ref.slice('msg:'.length)) as Parameters<typeof ownerWords>[0] | undefined;
+    const sender = row?.sender_id ?? '';
+    // The owner is judged by what the row IS, not by the address column: his own words are never a refusal.
+    if (!row || !sender || ownerWords(row, 0) !== null || isOwnerOn(row.channel, sender)) continue;
+    if (sharingFor(row.channel, sender) !== null) continue;
+    out.add(sender);
+  }
+  return out;
+}
+
+/** The ONE answer to "did the owner say not to raise this": the newest never row of this agent that either shares a
+ *  counted sender with these refs or whose topic reads at least SAME_TOPIC like the given one. Bounded: a hundred
+ *  rows and a hundred vectors; a failed vector read says only nothing found. */
+export async function neverCovering(agentId: string, refs: string[], topicVector: Float32Array | null): Promise<{ id: string; why: string; atMs: number } | null> {
+  const rows = getDb().prepare(
+    `SELECT id, refs, why, unixepoch(created_at) * 1000 AS atMs FROM raises
+      WHERE agent_id = ? AND state = 'never' ORDER BY created_at DESC LIMIT 100`,
+  ).all(agentId) as Array<{ id: string; refs: string | null; why: string | null; atMs: number }>;
+  let alike: Set<string> | null = null;
+  if (topicVector && rows.length > 0) {
+    try {
+      const hits = await vectorSearch('', agentId, { sourceType: 'raise', limit: 100, minSimilarity: SAME_TOPIC, queryEmbedding: topicVector });
+      alike = new Set(hits.map((h) => h.sourceId));
+    } catch { alike = null; }
+  }
+  const mine = countedSenders(refs);
+  for (const row of rows) {
+    const covers = alike?.has(row.id) === true
+      || (mine.size > 0 && [...countedSenders(storedRefs(row.refs))].some((s) => mine.has(s)));
+    if (covers) return { id: row.id, why: row.why ?? '', atMs: row.atMs };
+  }
+  return null;
+}
+
+/** One entry of the record of what the agent brought the owner: a told row, or a delivered send no told row names. */
+export interface Raised {
+  atMs: number;
+  channel: string;
+  topic: string | null;
+  why: string | null;
+  sent: boolean;
+  tool: string | null;
+  reply: string | null;
+}
+
+/** The ONE reader of what the agent brought the owner: his told rows since `sinceMs` newest first, plus every
+ *  delivered send of `unpromptedSendsToOwner` no told row of the same turn number and door accounts for, cut to
+ *  `limit`; `sent` is `wasSent`'s answer, and `reply` the first eighty characters of his first message after each.
+ *  Nothing here stores anything. */
+export function raised(agentId: string, sinceMs: number, limit: number): Raised[] {
+  const rows = getDb().prepare(
+    `SELECT topic, channel, why, turn_number AS turnNumber, unixepoch(created_at) * 1000 AS atMs
+       FROM raises
+      WHERE agent_id = ? AND state = 'told' AND unixepoch(created_at) * 1000 >= ?
+      ORDER BY created_at DESC LIMIT ?`,
+  ).all(agentId, sinceMs, limit) as Array<{ topic: string; channel: string; why: string | null; turnNumber: number | null; atMs: number }>;
+  // A send of a turn whose tell named this same door is that tell's own send, not a second thing brought to him.
+  const told = new Set(rows.map((r) => `${r.turnNumber}|${LEDGER_CHANNEL[r.channel as Door['door']]}`));
+  const sends = unpromptedSendsToOwner(sinceMs)
+    .filter((s) => s.outcome === 'delivered' && !told.has(`${s.turnNumber}|${s.channel}`))
+    .map((s): Raised => ({ atMs: s.atMs, channel: s.channel, topic: null, why: null, sent: true, tool: s.tool, reply: null }));
+  const entries = rows
+    .map((r): Raised => ({ atMs: r.atMs, channel: r.channel, topic: r.topic, why: r.why, sent: wasSent(agentId, r), tool: null, reply: null }))
+    .concat(sends)
+    .sort((a, b) => b.atMs - a.atMs)
+    .slice(0, limit);
+  return entries.map((e) => ({ ...e, reply: ownerWroteAfter(agentId, e.atMs, { limit: 1 })[0]?.words.slice(0, 80) ?? null }));
+}
+
+/** The ONE renderer of that record: the tell's own words and why, whether it reached him, and his first words since. */
+export function raisedLines(agentId: string, sinceMs: number, limit: number): string[] {
+  return raised(agentId, sinceMs, limit).map((r) => {
+    const head = r.tool === null
+      ? `${renderInstant(r.atMs)} by ${r.channel}: ${r.topic}. Why: ${r.why}.`
+      : `${renderInstant(r.atMs)} by ${r.channel}: sent with ${r.tool}, no raise recorded.`;
+    const sent = r.sent ? '' : ' Recorded, not sent.';
+    const his = r.reply === null ? ' No word from him since.' : ` He wrote: "${r.reply}".`;
+    return `${head}${sent}${his}`;
+  });
 }

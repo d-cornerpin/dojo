@@ -82,7 +82,7 @@ export interface Door {
 }
 
 /** How each door's sends appear in the ledger: the call door sends on `phone`. */
-const LEDGER_CHANNEL: Record<Door['door'], string> = {
+export const LEDGER_CHANNEL: Record<Door['door'], string> = {
   dashboard: 'dashboard', imessage: 'imessage', sms: 'sms', call: 'phone', email: 'email', teams: 'teams',
 };
 const HISTORY_WINDOW_MS = 14 * 86_400_000;   // how far back a door looks for its sends
