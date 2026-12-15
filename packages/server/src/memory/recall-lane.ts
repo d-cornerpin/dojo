@@ -34,6 +34,7 @@ import { turnBoundary } from '../agent/turn-state.js';
 import { turnContext } from '../agent/turn-context.js';
 import { currentAddress } from '../agent/v2/turn-address.js';
 import { answeredMessageId, servedIds } from './served-ask.js';
+import { CALL_CANDIDATE_ROWS } from './search-bounds.js';
 import { anchoredWords } from '../services/channel-safe-senders.js';
 
 const logger = createLogger('recall-lane');
@@ -698,10 +699,14 @@ export async function buildRecallLaneMessage(
     return cached.blocks;
   }
 
+  // A live call waits for an answer, not for a cold embedder: the question goes out under a short deadline and
+  // the search scores a smaller window than a dashboard turn's.
+  const onCall = currentAddress(agentId)?.inboundChannel === 'phone';
+
   let queryEmbedding: Float32Array | null = null;
   try {
     const { generateEmbedding } = await import('./embeddings.js');
-    queryEmbedding = await generateEmbedding(queryText, { agentId });
+    queryEmbedding = await generateEmbedding(queryText, { agentId, ...(onCall ? { timeoutMs: 1500 } : {}) });
   } catch (err) {
     if (Date.now() - lastEmbedDegradeWarnAt > 300_000) {
       lastEmbedDegradeWarnAt = Date.now();
@@ -725,6 +730,7 @@ export async function buildRecallLaneMessage(
     const [{ msgHits, summaryHits, vaultHits, bridgeLines }] = await retrieveByMeaning(
       agentId, [{ text: queryText, embedding: queryEmbedding }], {
         kinds: projectOnly ? ['message'] : ['message', 'summary'], includeVault, includeArchives: includeVault, excludeIds,
+        ...(onCall ? { candidateRows: CALL_CANDIDATE_ROWS } : {}),
         perQuery: {
           message: laneLimit(RECALL_LANE_ID, 'retrieval', 'messageLimit'),
           summary: laneLimit(RECALL_LANE_ID, 'retrieval', 'summaryLimit'),
