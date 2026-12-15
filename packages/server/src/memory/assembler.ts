@@ -10,6 +10,7 @@ import { repairToolPairing, type PairedMessage } from '../agent/tool-pairing.js'
 import { measureAgentToolPayloadTokens } from '../tools/tool-docs.js';
 import { fenceExternal } from '../tools/external-content.js';
 import { stableFenceCode } from '../tools/inbound-fences.js';
+import { formatSourceNote } from '../vault/entry-source.js';
 import { getRecentMessages, getMessagesByIds, shownOnlyAsGist } from './store.js';
 import {
   eventAddressee, labelRows, labelText, lastViewedTriggerSeq, renderRowLabel, withSubjectKinds,
@@ -483,7 +484,7 @@ function buildContentLanes(
             const alreadyIncluded = new Set(pinned.entryIds);
             const fresh = sessionCtx.filter((e) => !alreadyIncluded.has(e.id));
             if (fresh.length > 0) {
-              const lines = fresh.map((e) => `[${e.type}] ${e.content}`);
+              const lines = fresh.map((e) => `[${e.type}${formatSourceNote(e.source)}] ${e.content}`);
               sections.push(
                 `═══ SESSION CONTEXT (vault entries tagged session_context) ═══\n${lines.join('\n\n')}\n═══ END SESSION CONTEXT ═══`,
               );
