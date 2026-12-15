@@ -42,7 +42,9 @@ import { armOwedClock } from '../../agent/v2/owed.js';
 import { runBackfill } from '../../memory/backfill.js';
 import { vectorSearchMany } from '../../memory/vector-search.js';
 import { renderInstant } from '../../memory/message-stamp.js';
+import { recordMail } from '../mail-record.js';
 import type { Cursors } from '../look/state.js';
+import type { MailAccountView, MailItem } from '../mail-watcher.js';
 
 const FRESH: Cursors = { msgSeq: 0, vaultAt: '', vaultId: '' };
 const db = (): Database.Database => mockDb.current!;
@@ -84,8 +86,8 @@ const askOpenedFor = (ids: string[]): Set<string> =>
  *  The cap01..cap21 tags give the cap case 21 mutually orthogonal dimensions, zero-padded so none is a substring of another. */
 const WORDS = ['permit', 'shoot', 'campaign', 'march', 'booking', 'talent', 'dentist', 'hoa', 'fence', 'lawyer',
   ...Array.from({ length: 21 }, (_, i) => `cap${String(i + 1).padStart(2, '0')}`)];
-/** When the owner's guidance was written: the bed dates it past the fake clock's own day. */
-const GUIDANCE_AT = Date.parse('2026-11-10T09:00:00.000Z');
+/** When the owner's guidance was written: a month before the fake clock's own day, the gap the look reads across. */
+const GUIDANCE_AT = live.at - 30 * 86_400_000;
 /** The owner's switch, written the way the dashboard writes it. */
 const setInitiative = (value: 'on' | 'off'): void => {
   db().prepare(`INSERT OR REPLACE INTO config (key, value) VALUES ('initiative', ?)`).run(value);
@@ -94,6 +96,19 @@ const setInitiative = (value: 'on' | 'off'): void => {
 const ownerAtT0 = (): void => {
   const r = ownerRow();
   db().prepare(`UPDATE messages SET created_at = ?, sent_at = ? WHERE id = ?`).run(live.at, live.at, r.id);
+};
+/** The owner's mailbox the watcher reads: a user kind never answers for the human. */
+const VIEW: MailAccountView = { id: 'ms-owner', kind: 'user', email: 'owner@example.com', enabled: true, connected: true, watchEmail: true, services: { gmail: true } };
+/** One inbound mail through the real record: the row is the provider's notice, the meta comes from its shape. */
+const mailArrives = async (fromAddr: string, subject: string, snippet: string): Promise<{ id: string; seq: number }> => {
+  const mail: MailItem = {
+    id: `mail-${subject.length}`, threadRoot: `thread-${subject.length}`, from: `${subject} <${fromAddr}>`, fromAddr, subject,
+    date: '2026-11-01', snippet, receivedAt: Date.now(), automatic: null,
+    addressing: { to: [{ address: VIEW.email }], cc: [], placement: 'to', authenticationResults: [] } as never,
+    owner: async () => ({ state: 'none' }) as const,
+  };
+  expect(await recordMail({ name: 'gmail', company: 'Google' }, VIEW, mail)).toBe('waits');
+  return db().prepare(`SELECT id, seq FROM messages WHERE external_message_id = ?`).get(mail.id) as { id: string; seq: number };
 };
 /** Every ask the bed opened is closed on a delivered answer of its own. An ask left open stands as the agent
  *  owing that person forever, and a look waits until the agent owes nothing at all. */
@@ -107,8 +122,8 @@ const nothingOwed = (): void => {
   }
 };
 
-/** The bed the related-line cases share: the owner's guidance and five filler rows of her own, embedded by the
- *  backfill, then the two unapproved mails a look reads. The spy is cleared once the bed is seeded. */
+/** The bed the related-line cases share: the owner's guidance a month back and 200 filler rows of hers across that
+ *  month, embedded by the backfill, then the two unapproved mails a look reads, recorded the way the watcher records them. */
 const seedGuidance = async () => {
   ownerAtT0();   // the owner wrote at T0
   const guidance = insertMessage({
@@ -117,23 +132,19 @@ const seedGuidance = async () => {
     inboundMeta: JSON.stringify({ channel: 'dashboard', accountKind: 'agent', authorized: true, relation: 'owner' }),
   });
   db().prepare(`UPDATE messages SET created_at = ?, sent_at = ? WHERE id = ?`).run(GUIDANCE_AT, GUIDANCE_AT, guidance.id);
-  const fillerAt = live.at - 3_600_000;
-  for (const content of [
-    'Remind me to water the garden plants.',
-    'What time is the dentist on Friday?',
-    'Order more printer paper for the office.',
-    'Book a table for dinner on Saturday.',
-    'Send the quarterly numbers to the accountant.',
-  ]) {
+  // The month between then and the clock, one row per slot: words the stub cannot score, so nothing ties with the guidance.
+  for (let i = 0; i < 200; i += 1) {
     const row = insertMessage({
-      agentId: live.primary, role: 'user', content, channel: 'dashboard', senderId: 'owner', authorized: true,
+      agentId: live.primary, role: 'user', content: `Routine note ${i} the owner wrote for herself.`,
+      channel: 'dashboard', senderId: 'owner', authorized: true,
       inboundMeta: JSON.stringify({ channel: 'dashboard', accountKind: 'agent', authorized: true, relation: 'owner' }),
     });
-    db().prepare(`UPDATE messages SET created_at = ?, sent_at = ? WHERE id = ?`).run(fillerAt, fillerAt, row.id);
+    const at = GUIDANCE_AT + (i * 30 * 86_400_000) / 200;
+    db().prepare(`UPDATE messages SET created_at = ?, sent_at = ? WHERE id = ?`).run(at, at, row.id);
   }
   await runBackfill();
-  const neighbour = mail('HOA fine', 'Got a $250 fine from the HOA about my fence.');
-  const club = mail('Newsletter', 'Weekly news from the club.', 'club@example.com');
+  const neighbour = await mailArrives('neighbour@example.com', 'HOA fine', 'Got a $250 fine from the HOA about my fence.');
+  const club = await mailArrives('club@example.com', 'Newsletter', 'Weekly news from the club.');
   await runBackfill();   // the mails carry a vector now, so the exclusion is what keeps them off the page
   vi.mocked(vectorSearchMany).mockClear();
   return { guidance, neighbour, club };
