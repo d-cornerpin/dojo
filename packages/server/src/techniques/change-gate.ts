@@ -6,12 +6,15 @@ import { getDb } from '../db/connection.js';
 import { identicalCallSignature } from '../agent/v2/repeat-rule.js';
 import { ownerAskedInThisTurn } from '../work/row-authority.js';
 import { getTechnique, resolveTechniqueRef } from './technique-dir.js';
+import { authorizeTechniqueMutation } from './tools.js';
 
 const CHECKED = new Set(['update_technique', 'delete_technique', 'publish_technique']);
 
 export function techniqueChangeGate(agentId: string, tool: string, args: Record<string, unknown>, refusedOnceSigs: Set<string>): string | null {
   const name = tool.replace(/^user_/, '');
   if (!CHECKED.has(name)) return null;
+  // A caller barred from changing techniques at all must read the executor's own refusal, not this gate's advice.
+  if (authorizeTechniqueMutation(agentId, (getDb().prepare('SELECT classification FROM agents WHERE id = ?').get(agentId) as { classification: string } | undefined)?.classification ?? 'apprentice', name)) return null;
   const ref = resolveTechniqueRef(String(args.name ?? ''));
   const technique = ref.ok ? getTechnique(ref.id) : null;
   if (!technique) return null;
