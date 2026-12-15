@@ -10,7 +10,8 @@ vi.mock('../../services/presence.js', () => ({ getPresence: () => (presence.away
 const texts = vi.hoisted(() => ({ sent: [] as string[] }));
 vi.mock('../../services/imessage-bridge.js', () => ({
   getDefaultSender: () => 'owner-number',
-  sendIMessage: async (_to: string, text: string) => { texts.sent.push(text); return true; },
+  sendIMessageText: async (_to: string, text: string) => { texts.sent.push(text); return 'sent' as const; },
+  toldOutcome: (came: string) => (came === 'sent' || came === 'timed-out' ? came : 'failed'),
 }));
 vi.mock('../../agent/dojo-voice.js', () => ({ tellAgentWhatDojoSent: () => undefined }));
 const ran = vi.hoisted(() => ({ calls: [] as Array<{ name: string; arguments: unknown }> }));

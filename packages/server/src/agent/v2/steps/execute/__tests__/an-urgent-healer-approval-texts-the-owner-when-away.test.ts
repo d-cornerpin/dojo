@@ -13,7 +13,8 @@ vi.mock('../../../../../config/platform.js', async (orig) => ({
 vi.mock('../../../../../services/presence.js', () => ({ getPresence: () => kit.presence, isImessageConfigured: () => true }));
 vi.mock('../../../../../services/imessage-bridge.js', () => ({
   getDefaultSender: () => 'owner@example.com',
-  sendIMessage: async (_to: string, text: string) => { kit.sends.push(text); return true; },
+  sendIMessageText: async (_to: string, text: string) => { kit.sends.push(text); return 'sent' as const; },
+  toldOutcome: (came: string) => (came === 'sent' || came === 'timed-out' ? came : 'failed'),
 }));
 
 import { runMigrations } from '../../../../../db/migrations.js';

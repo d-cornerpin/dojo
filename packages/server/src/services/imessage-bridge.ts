@@ -9,7 +9,7 @@ import { broadcast } from '../gateway/ws.js';
 import { getPrimaryAgentId } from '../config/platform.js';
 import { resolveOrCreateConversation } from '../memory/conversations.js';
 import { handleIMCommand } from './imessage-commands.js';
-import { dojoVoice, tellAgentWhatDojoSent, tellAgentOwnerAlertSent } from '../agent/dojo-voice.js';
+import { dojoVoice, tellAgentWhatDojoSent, tellAgentOwnerAlertSent, type ToldSendOutcome } from '../agent/dojo-voice.js';
 import { getAgentRuntime } from '../agent/runtime.js';
 import { activeRuns, agentStartTimes } from '../agent/shared-state.js';
 import { turnContext } from '../agent/turn-context.js';
@@ -373,10 +373,10 @@ async function sendBusyLine(
     if (realAnswerInConversationSince(agentId, conversationId, sqlTime(turnStartedAt)) !== null) return;
     const sent = await withOutboundAsyncIfAbsent(
       { agentId, tool: 'busy-ack', channel: 'imessage', recipientId: sender },
-      () => sendIMessage(sender, line.text),
-    ).then((ok) => ok === true, () => false);
+      () => sendIMessageText(sender, line.text),
+    ).then(toldOutcome, () => 'failed' as const);
     // The log names the sender by kind, never the address, and only for a line that actually went.
-    if (sent) logger.info('Busy-ack sent: inbound iMessage queued behind a running turn', { agentId, to: recipientKind(sender) });
+    if (sent === 'sent') logger.info('Busy-ack sent: inbound iMessage queued behind a running turn', { agentId, to: recipientKind(sender) });
     await tellAgentWhatDojoSent({ agentId, recipient: sender, text: line.text, inAgentVoice: line.inAgentVoice, why: 'because your turn was still running when their text arrived', sent });
   } finally {
     senderLine.writing = false;
@@ -508,8 +508,8 @@ export async function processInboundIMessage(
   if (cleanedText && !input.staleSentAtIso) {
     const commandResponse = await handleIMCommand(cleanedText, sender, input.sentAtMs);
     if (commandResponse) {
-      const sentOk = await sendIMessage(sender, commandResponse);
-      tellAgentWhatDojoSent({ agentId: primaryId, recipient: sender, text: commandResponse, why: 'in reply to the text command they sent', sent: sentOk === true });
+      const sent = toldOutcome(await sendIMessageText(sender, commandResponse));
+      tellAgentWhatDojoSent({ agentId: primaryId, recipient: sender, text: commandResponse, why: 'in reply to the text command they sent', sent });
       return { outcome: 'command', reply: commandResponse, messageId: null };
     }
   }
@@ -1155,6 +1155,9 @@ const STOP_DETAIL = {
 /** Was this send ended (or never begun) by the owner's Stop? Then nothing is retried another way. */
 const byTheStop = (err: unknown): 'cut' | 'not-started' | null => (wasCutByTheStop(err) ? 'cut' : wasNeverStarted(err) ? 'not-started' : null);
 const stopOrFail = (result: SendResult, failed: string): string => (result === 'cut' || result === 'not-started' ? STOP_DETAIL[result] : result === 'timed-out' ? 'the iMessage helper timed out; the text was not sent again (it may already have gone)' : failed);
+/** How a send is TOLD, beside how the door RECORDS it: only a timed-out send is an unconfirmed one, so it alone
+ *  leaves the "they did not get it" claim off; a Stop-cut text is still told as not gone. */
+export const toldOutcome = (result: SendResult): ToldSendOutcome => (result === 'sent' || result === 'timed-out' ? result : 'failed');
 
 // ONE SEND AT A TIME, IN THE ORDER ASKED: two owner notices seconds apart must not reach the phone out of order.
 // Every exported send takes its turn here; a send made INSIDE a send (a part of a send with files) runs in its parent's
@@ -1315,8 +1318,9 @@ async function sendIMessageWithAttachmentInner(recipient: string, filePath: stri
   }
 }
 
-/** What a text with files came to; `fileWhy` is why a file did not go. */
-export interface AttachmentsSent { ok: boolean; sentFiles: string[]; failedFiles: string[]; textSent: boolean; fileWhy: string | null }
+/** What a text with files came to; `fileWhy` is why a file did not go, `textTimedOut` that the text's helper stopped
+ *  answering, so the text may already have gone and was not sent a second way. */
+export interface AttachmentsSent { ok: boolean; sentFiles: string[]; failedFiles: string[]; textSent: boolean; textTimedOut: boolean; fileWhy: string | null }
 
 /** The agent's own send of a text with files: one door, so one row with the one verdict of `sendWordsThenFiles`. */
 export function sendIMessageWithAttachments(
@@ -1329,7 +1333,14 @@ export function sendIMessageWithAttachments(
     { agentId: PLATFORM_SENDER, tool: 'imessage-attachment-door', channel: 'imessage', recipientId: recipient },
     async () => {
       const adopted = { id: uuidv4(), agentId: opts.agentId ?? PLATFORM_SENDER, channel: 'imessage' as const };
-      const words = text.trim() || filePaths.length === 0 ? async () => ({ ok: await sendIMessage(recipient, text, opts) }) : null;
+      // The text's own result, read apart from the send's one verdict: a helper that stopped answering may already
+      // have handed the text to Messages, and the caller must be told that rather than "nothing went out".
+      let textTimedOut = false;
+      const words = text.trim() || filePaths.length === 0 ? async () => {
+        const came = await sendIMessageText(recipient, text, opts);
+        textTimedOut = came === 'timed-out';
+        return { ok: came === 'sent' };
+      } : null;
       const sent = await (await import('../agent/v2/channel-sender.js')).sendWordsThenFiles(adopted, recipient, filePaths, words, opts);
       const failedFiles = sent.words?.delivered === false ? [...filePaths] : sent.missed.map((m) => m.file);
       recordedId(recordAtDoor({
@@ -1338,7 +1349,7 @@ export function sendIMessageWithAttachments(
       }), 'imessage: send with files', { to: recipientKind(recipient), ok: sent.delivered });
       return {
         ok: sent.delivered && failedFiles.length === 0, sentFiles: filePaths.filter((f) => !failedFiles.includes(f)), failedFiles,
-        textSent: sent.words?.delivered === true, fileWhy: sent.missed.at(-1)?.why ?? null,
+        textSent: sent.words?.delivered === true, textTimedOut, fileWhy: sent.missed.at(-1)?.why ?? null,
       };
     },
   ));
@@ -1402,14 +1413,11 @@ export async function sendAlert(message: string, urgency: 'info' | 'warning' | '
     const recipient = getDefaultSender();
     // An alert reaches a real person's phone: it is a PLATFORM outbound, not an agent's, so the door opens its OWN
     // scope (never the `IfAbsent` form, which would fold a notice fired inside an agent's send into that send's row).
-    const sent = recipient !== null && await withOutboundAsync(
+    const sent: ToldSendOutcome = recipient === null ? 'failed' : await withOutboundAsync(
       { agentId: PLATFORM_SENDER, tool: 'alert', channel: 'imessage', recipientId: recipient },
-      async () => {
-        const ok = await sendIMessage(recipient, fullMessage);
-        return tellAgentOwnerAlertSent(opts.agentId, fullMessage, ok);   // the agent is told what went out
-      },
+      async () => tellAgentOwnerAlertSent(opts.agentId, fullMessage, toldOutcome(await sendIMessageText(recipient, fullMessage))),   // the agent is told what went out
     );
-    if (!sent) ownerNoticeLog.warn(scrubbed, { urgency, phone: recipient ? 'the phone send failed' : 'no phone channel set up' });
+    if (sent !== 'sent') ownerNoticeLog.warn(scrubbed, { urgency, phone: recipient ? 'the phone send failed' : 'no phone channel set up' });
   } catch (err) {
     logger.error('Failed to send alert', {
       error: err instanceof Error ? err.message : String(err),

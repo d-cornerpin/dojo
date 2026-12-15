@@ -275,13 +275,13 @@ async function sendHealerApprovalRequestOverIMessage(proposalId: string, what: s
     // A platform outbound, not an agent's: the healer speaks for the box.
     const sent = await withOutboundAsyncIfAbsent(
       { agentId: PLATFORM_SENDER, tool: 'healer-approval', channel: 'imessage', recipientId: owner },
-      () => bridge.sendIMessage(owner, text),
-    );
+      () => bridge.sendIMessageText(owner, text),
+    ).then(bridge.toldOutcome, () => 'failed' as const);
     {
       const mainAgent = getPrimaryAgentId();
-      if (mainAgent) tellAgentWhatDojoSent({ agentId: mainAgent, recipient: 'the owner (by iMessage)', text, sent: !!sent, why: 'to ask the owner to approve a change the Healer wants to make' });
+      if (mainAgent) tellAgentWhatDojoSent({ agentId: mainAgent, recipient: 'the owner (by iMessage)', text, sent, why: 'to ask the owner to approve a change the Healer wants to make' });
     }
-    if (!sent) {
+    if (sent !== 'sent') {
       logger.error('healer approval-routing: iMessage approval send failed; approval stays in Vitals', {
         proposalId,
       });

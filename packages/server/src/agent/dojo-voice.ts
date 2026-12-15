@@ -1,5 +1,5 @@
 // Both halves of the labelled-engine rule live here: the label, and telling the agent what the Dojo sent.
-// Call only AFTER the send, pass sent:false when it failed; best effort, never throws, never starts a turn.
+// Call only AFTER the send, passing how it came to; best effort, never throws, never starts a turn.
 // The label lives in leaf dojo-voice-label.ts: it imports nothing, so words-only modules can label text.
 
 import { postAgentNotice } from './agent-notice.js';
@@ -11,26 +11,32 @@ import { renderInstant } from '../memory/message-stamp.js';
 
 export { DOJO_VOICE_PREFIX, dojoVoice } from './dojo-voice-label.js';
 
-export function tellAgentWhatDojoSent(opts: { agentId: string; recipient: string; text: string; why: string; sent?: boolean; inAgentVoice?: boolean }): void {
+/** How a send someone is told about came to. `timed-out` is not a failure: the text may already have gone, and nothing was sent again. */
+export type ToldSendOutcome = 'sent' | 'failed' | 'timed-out';
+
+export function tellAgentWhatDojoSent(opts: { agentId: string; recipient: string; text: string; why: string; sent?: ToldSendOutcome; inAgentVoice?: boolean }): void {
   try {
     postAgentNotice({
       toAgentId: opts.agentId,
       fromName: 'Dojo message sent',
-      brief: opts.sent === false
+      brief: opts.sent === 'failed'
         ? `The Dojo itself (not you) tried to text ${opts.recipient} this, ${opts.why}, but the send FAILED and they did NOT get it: "${opts.text}". ` +
           `If they need to know, tell them in your own words.`
-        : opts.inAgentVoice
-          // A holding line the Dojo's small writer wrote in the agent's voice: it went in the agent's name, so the agent owns it.
-          ? `The Dojo sent ${opts.recipient} this text in your name, in your voice, because you were busy with your job when their text arrived: "${opts.text}". Answer their message yourself on your turn; do not repeat this line or say it again in other words.`
-          : `The Dojo itself (not you) sent ${opts.recipient} this text, ${opts.why}: "${opts.text}". ` +
-        `It was labelled as the Dojo. Do not repeat it or claim it as your own words; if the person needs more, follow up in your own words.`,
+        : opts.sent === 'timed-out'
+          // The same words the door wrote on its own row: an unconfirmed send is never a send that certainly did not go.
+          ? `The Dojo itself (not you) tried to text ${opts.recipient} this, ${opts.why}: "${opts.text}". The send was not confirmed and was not sent again: it may already have gone. Check Messages, or ask them, before sending the same words again.`
+          : opts.inAgentVoice
+            // A holding line the Dojo's small writer wrote in the agent's voice: it went in the agent's name, so the agent owns it.
+            ? `The Dojo sent ${opts.recipient} this text in your name, in your voice, because you were busy with your job when their text arrived: "${opts.text}". Answer their message yourself on your turn; do not repeat this line or say it again in other words.`
+            : `The Dojo itself (not you) sent ${opts.recipient} this text, ${opts.why}: "${opts.text}". ` +
+            `It was labelled as the Dojo. Do not repeat it or claim it as your own words; if the person needs more, follow up in your own words.`,
       intent: 'dojo_message_sent',
       selfIntro: false,
     });
   } catch { /* awareness note is best-effort */ }
 }
 
-export function tellAgentOwnerAlertSent(aboutAgentId: string | undefined, text: string, sent: boolean): boolean {
+export function tellAgentOwnerAlertSent(aboutAgentId: string | undefined, text: string, sent: ToldSendOutcome): ToldSendOutcome {
   const agentId = aboutAgentId ?? getPrimaryAgentId();
   if (agentId) tellAgentWhatDojoSent({ agentId, recipient: 'the owner (by iMessage)', text, sent, why: aboutAgentId ? 'because it was about you and you could not say it yourself' : 'as a platform notice' });
   return sent;

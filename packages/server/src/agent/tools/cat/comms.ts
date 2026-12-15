@@ -538,8 +538,12 @@ export const commsHandlers: ToolHandlerMap = {
     const result = await sendIMessageWithAttachments(recipient, words, attachmentPaths, { agentId });
     if (!result.ok && result.sentFiles.length === 0 && !result.textSent) {
       const route = routedReplyWords(agentId);
-      content =
-        (result.fileWhy ? `iMessage NOT sent - nothing went out. The file was not sent: ${result.fileWhy}. `
+      // A send whose helper stopped answering is not a send that certainly failed: saying nothing went out would
+      // push the agent to text the same words a second time. The words the turn's reply would add all claim the
+      // text did not go, so this answer stands on its own.
+      content = result.textTimedOut
+        ? 'iMessage NOT confirmed - the send ended at its time limit and was not sent again, so the text may already have gone. Check Messages, or ask the user, before sending the same words again.'
+        : (result.fileWhy ? `iMessage NOT sent - nothing went out. The file was not sent: ${result.fileWhy}. `
           : 'iMessage NOT sent - nothing went out. Either neither the imsg CLI nor AppleScript could deliver it, or the owner pressed Stop. ') +
         (route ? `${route.failed}` : 'Tell the user the message did not go through, and respond in the dashboard chat instead.') +
         (result.fileWhy ? '' : ' The user can check System Settings - Privacy & Security - Automation to grant Messages access if AppleScript is the issue.');
