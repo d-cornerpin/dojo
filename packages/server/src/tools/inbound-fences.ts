@@ -7,6 +7,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 import type { InboundMeta } from '@dojo/shared';
 import { fenceExternal, fenceAttachment, fenceMarkedSpan, stripOutsideMarks, fenceRanges, type ExternalKind } from './external-content.js';
 import { turnContext } from '../agent/turn-context.js';
+import { AGENT_MAILBOX_READ_TOOLS, USER_MAILBOX_READ_TOOLS } from '../agent/tools/provider/mailbox-banner.js';
 import { getDb } from '../db/connection.js';
 import { isOwnerIMessageRecipient } from '../services/safe-senders.js';
 import { isPrimaryAgent, isSystemServiceAgent } from '../config/platform.js';
@@ -291,7 +292,7 @@ export function readsOutsideText(name: string, args: Record<string, unknown>): b
 }
 
 /** Whether the agent's open turn read outside text: its trigger row carries a fence, or one of its stored
- *  steps is a registered read. One bounded query by agent and turn (the idx_messages_agent_turn index);
+ *  steps is a registered read or a mailbox read. One bounded query by agent and turn (the idx_messages_agent_turn index);
  *  rows that fail to parse are skipped. */
 export function turnReadOutsideText(agentId: string): boolean {
   const ctx = turnContext(agentId);
@@ -311,7 +312,9 @@ export function turnReadOutsideText(agentId: string): boolean {
     if (!Array.isArray(blocks)) continue;
     for (const block of blocks) {
       const b = block as { type?: string; name?: string; input?: Record<string, unknown> } | null;
-      if (b?.type === 'tool_use' && typeof b.name === 'string' && readsOutsideText(b.name, b.input ?? {})) return true;
+      // A mailbox read is fenced by the banner's own sets, not OUTSIDE_READS, so it counts here too.
+      if (b?.type === 'tool_use' && typeof b.name === 'string'
+        && (readsOutsideText(b.name, b.input ?? {}) || AGENT_MAILBOX_READ_TOOLS.has(b.name) || USER_MAILBOX_READ_TOOLS.has(b.name))) return true;
     }
   }
   return false;

@@ -62,6 +62,17 @@ describe('a memory saved after reading outside text says so', () => {
     expect(section).toContain('saved after reading outside text');
   });
 
+  it('a stored user_gmail_read step of the turn labels the save', async () => {
+    const ctx = openTurnContext(MAIN);
+    ctx.turnNumber = 7;
+    ctx.triggerMessageId = storeTrigger(MAIN, 'please read my mail about the coat');
+    storeAssistantBlocks(MAIN, 7, [{ type: 'tool_use', name: 'user_gmail_read', input: { message_id: 'm-1' } }]);
+    const saved = await call(MAIN, 'vault_remember', { content: 'the sender wants the coat price by friday', type: 'fact' });
+    endTurnContext(MAIN);
+    expect(saved.isError).toBe(false);
+    expect(storedSource(MAIN)).toBe('outside');
+  });
+
   it('a verbatim save in an owner turn that read a web page is stored as outside', async () => {
     const ctx = openTurnContext(MAIN);
     ctx.turnNumber = 7;
