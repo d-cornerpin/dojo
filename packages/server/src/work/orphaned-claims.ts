@@ -7,6 +7,7 @@
 // it closed and then delegated under it -> handed back through the authority.
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
+import { serveLater } from '../agent/v2/serve-later.js';
 import { REPLY_IN_FLIGHT, handBackAsk, settleAsk } from './ask-settlement.js';
 import { abandonUnservableAsks } from './store.js';
 import { recordHandBack } from './hand-back-facts.js';
@@ -89,8 +90,25 @@ export function reconcileOrphanedClaims(scope: { agentId?: string; inheritedBack
     if (s.verdict === 'held' || s.verdict === 'reopened') handedBack++;
   }
 
-  if (reArmed > 0 || closed > 0 || handedBack > 0 || parked > 0) {
-    logger.warn('reconciliation of orphaned ask claims', { agentId: agent, reArmed, closed, handedBack, parked });
+  // A dead due turn that already acted must not wake again for the same time: the fresh wake would repeat its
+  // effect. The time ends as `promiseTurnFinished` ends it and the promise stays open work; one that acted none keeps it.
+  const dues = db.prepare(`
+    SELECT w.id AS id
+      FROM work w
+      JOIN messages m ON m.task_id = w.id AND m.origin_intent = 'promise_due'
+      JOIN turns t ON t.agent_id = m.agent_id AND t.turn_number = m.served_by_turn
+     WHERE w.kind = 'commitment' AND w.state = 'open' AND w.next_attempt_at IS NOT NULL
+       AND (? IS NULL OR w.agent_id = ?) AND ${DEAD_TURN} AND COALESCE(t.effectful_calls, 0) > 0
+     GROUP BY w.id
+  `).all(agent, agent) as Array<{ id: string }>;
+  let dueTimesEnded = 0;
+  for (const p of dues) {
+    serveLater({ kind: 'task', id: p.id }, null, 'its due turn died after acting');
+    dueTimesEnded++;
+  }
+
+  if (reArmed > 0 || closed > 0 || handedBack > 0 || parked > 0 || dueTimesEnded > 0) {
+    logger.warn('reconciliation of orphaned claims', { agentId: agent, reArmed, closed, handedBack, parked, dueTimesEnded });
   }
   return { reArmed, closed, handedBack, parked };
 }
