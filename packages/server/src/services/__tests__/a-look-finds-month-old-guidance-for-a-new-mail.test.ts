@@ -1,7 +1,8 @@
-// What the look reads since the last one, and only that: a person's message that opened no request, and a
-// helper's final words that started no turn, one list in seq order. Rows that opened a request are examined
-// once and passed, and no call examines more than its window. The last block is the page's related lines:
-// what the new mails find of the owner's own guidance, in one pass for all of them.
+// What the look reads since the last one, and only that: a person's message that opened no request, a
+// helper's final words that started no turn, and the memories made since, one ordered list. Rows that opened
+// a request are examined once and passed, a message the owner said never to raise is left out and counted,
+// and no call examines more than its window. The last block is the page's related lines: what the new mails
+// find of the owner's own guidance, in one pass for all of them.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -30,6 +31,7 @@ vi.mock('../../memory/vector-search.js', async (orig) => { const m = await orig<
 
 import { runMigrations } from '../../db/migrations.js';
 import { insertMessage } from '../../memory/message-store.js';
+import { createEntry } from '../../vault/store.js';
 import { clearPlatformConfigCache } from '../../config/platform.js';
 import { changesSince } from '../look/changes.js';
 import { relatedLines } from '../look/look.js';
@@ -62,6 +64,14 @@ const helperWords = () => insertMessage({
   agentId: live.primary, role: 'user', lane: 'a2a', sourceAgentId: 'helper-1', a2aThreadId: 'thread-1',
   a2aIntent: 'ANSWER', content: 'The permit form is filed.',
 });
+/** A known neighbour's mail: authorized, so it opened a request of its own and is no change of a look. */
+const knownMail = (sender = 'neighbour@example.com') => insertMessage({
+  agentId: live.primary, role: 'user', channel: 'email', senderId: sender, authorized: true,
+  content: 'Could you forward the invoice when it lands.',
+  inboundMeta: JSON.stringify({ channel: 'email', accountKind: 'user', authorized: true, sender }),
+});
+/** A time SQLite reports in its own text form: the faked JS clock does not reach SQLite's `now`. */
+const sqlTime = (mods: string): string => (db().prepare(`SELECT datetime('now', ?) AS t`).get(mods) as { t: string }).t;
 /** Every ask the store opened for these rows, as a set of the message ids that opened one. */
 const askOpenedFor = (ids: string[]): Set<string> =>
   new Set((db().prepare(`SELECT root_id FROM work WHERE root_kind = 'ask' AND root_id IN (${ids.map(() => '?').join(',')})`)
@@ -195,6 +205,101 @@ describe('what a look reads since the last one', () => {
     const second = await changesSince(first.cursors);
     expect(second.changes).toHaveLength(1);
     expect(second.changes[0].ref).toBe(`msg:${m.id}`);
+  });
+});
+
+describe('what the look finds of the memories made since', () => {
+  it('a memory created now is a change', async () => {
+    const m = await createEntry({ agentId: live.primary, type: 'fact', content: 'The library card renews every two years.' });
+    const r = await changesSince(FRESH);
+    expect(r.changes).toHaveLength(1);
+    expect(r.changes[0].ref).toBe(`vault:${m.id}`);
+    expect(r.changes[0].line).toContain('new memory [fact]');
+    expect(r.changes[0].line).toContain('The library card renews every two years.');
+  });
+
+  it('a replaced memory is shown once, from its new row, beside the words it replaced', async () => {
+    const older = await createEntry({ agentId: live.primary, type: 'fact', content: 'The shoot permit is for March 20.' });
+    db().prepare('UPDATE vault_entries SET created_at = ? WHERE id = ?').run(sqlTime('-2 days'), older.id);
+    const newer = await createEntry({ agentId: live.primary, type: 'fact', content: 'The shoot permit is for March 12.' });
+    db().prepare('UPDATE vault_entries SET is_obsolete = 1, superseded_by = ? WHERE id = ?').run(newer.id, older.id);
+    const r = await changesSince({ ...FRESH, vaultAt: sqlTime('-1 day') });
+    expect(r.changes.map((c) => c.ref)).toEqual([`vault:${newer.id}`]);
+    expect(r.changes[0].line).toContain('a memory was replaced: The shoot permit is for March 20.');
+    expect(r.changes[0].line).toContain('now: The shoot permit is for March 12.');
+  });
+
+  it('two replaced memories in one call each carry their own old and new words, from one lookup', async () => {
+    const olderOne = await createEntry({ agentId: live.primary, type: 'fact', content: 'The dentist is on Tuesday.' });
+    const olderTwo = await createEntry({ agentId: live.primary, type: 'fact', content: 'The HOA meeting was last week.' });
+    for (const id of [olderOne.id, olderTwo.id]) {
+      db().prepare('UPDATE vault_entries SET created_at = ? WHERE id = ?').run(sqlTime('-2 days'), id);
+    }
+    const newerOne = await createEntry({ agentId: live.primary, type: 'fact', content: 'The dentist is on Friday.' });
+    const newerTwo = await createEntry({ agentId: live.primary, type: 'fact', content: 'The HOA meeting is next week.' });
+    for (const [newer, older] of [[newerOne, olderOne], [newerTwo, olderTwo]] as const) {
+      db().prepare('UPDATE vault_entries SET is_obsolete = 1, superseded_by = ? WHERE id = ?').run(newer.id, older.id);
+    }
+    const prepares = vi.spyOn(db(), 'prepare');
+    const r = await changesSince({ ...FRESH, vaultAt: sqlTime('-1 day') });
+    expect(prepares.mock.calls.filter((c) => String(c[0]).includes('superseded_by IN ('))).toHaveLength(1);
+    const lines = new Map(r.changes.map((c) => [c.ref, c.line]));
+    expect([...lines.keys()].sort()).toEqual([`vault:${newerOne.id}`, `vault:${newerTwo.id}`].sort());
+    expect(lines.get(`vault:${newerOne.id}`)).toContain('a memory was replaced: The dentist is on Tuesday.');
+    expect(lines.get(`vault:${newerOne.id}`)).toContain('now: The dentist is on Friday.');
+    expect(lines.get(`vault:${newerTwo.id}`)).toContain('a memory was replaced: The HOA meeting was last week.');
+    expect(lines.get(`vault:${newerTwo.id}`)).toContain('now: The HOA meeting is next week.');
+  });
+
+  it('two memories sharing one second split across calls on their ids', async () => {
+    for (let i = 0; i < 24; i += 1) mail(`Notice ${i}`, `Snippet ${i}`);
+    const one = await createEntry({ agentId: live.primary, type: 'fact', content: 'The fence was painted brown last spring.' });
+    const two = await createEntry({ agentId: live.primary, type: 'fact', content: 'The lawyer keeps the deed papers.' });
+    for (const id of [one.id, two.id]) {
+      db().prepare(`UPDATE vault_entries SET created_at = '2026-12-10 12:00:00' WHERE id = ?`).run(id);
+    }
+    const first = await changesSince(FRESH);
+    expect(first.changes).toHaveLength(25);
+    expect(first.changes[24].ref).toMatch(/^vault:/);
+    const second = await changesSince(first.cursors);
+    expect(second.changes).toHaveLength(1);
+    expect([`vault:${one.id}`, `vault:${two.id}`]).toContain(second.changes[0].ref);
+    expect(second.changes[0].ref).not.toBe(first.changes[24].ref);
+  });
+
+  it('a window of hidden memories shows nothing and moves the cursor past five hundred', async () => {
+    const hiddenAt = sqlTime('-1 hour');
+    const insert = db().prepare('INSERT INTO vault_entries (id, agent_id, content, is_obsolete, created_at) VALUES (?, ?, ?, 1, ?)');
+    for (let i = 1; i <= 520; i += 1) {
+      insert.run(`hidden-${String(i).padStart(3, '0')}`, live.primary, `A memory hidden for other reasons ${i}.`, hiddenAt);
+    }
+    const kept = await createEntry({ agentId: live.primary, type: 'fact', content: 'The dentist appointment moved to Thursday.' });
+    const first = await changesSince({ ...FRESH, vaultAt: sqlTime('-2 hour') });
+    expect(first.changes).toEqual([]);
+    expect(first.cursors.vaultAt).toBe(hiddenAt);
+    expect(first.cursors.vaultId).toBe('hidden-500');
+    const second = await changesSince(first.cursors);
+    expect(second.changes).toHaveLength(1);
+    expect(second.changes[0].ref).toBe(`vault:${kept.id}`);
+    expect(second.changes[0].line).toContain('new memory [fact]');
+  });
+});
+
+describe("what the look leaves out of the owner's 'do not raise this'", () => {
+  it('a covered mail is left out and counted, the rest are labelled from c1, and it is never examined again', async () => {
+    const known = knownMail();
+    db().prepare(`INSERT INTO raises (id, agent_id, topic, refs, state, why) VALUES ('never-1', ?, 'x', ?, 'never', 'stop')`)
+      .run(live.primary, JSON.stringify([`msg:${known.id}`]));
+    mail('Another letter', 'The neighbour writes again about the fence.');
+    const club = mail('Newsletter', 'Weekly news from the club.', 'club@example.com');
+    const first = await changesSince(FRESH);
+    expect(first.leftOut).toBe(1);
+    expect(first.changes.map((c) => c.ref)).toEqual([`msg:${club.id}`]);
+    expect(first.changes[0].label).toBe('c1');
+    expect(first.changes[0].line).toContain('[c1]');
+    const second = await changesSince(first.cursors);
+    expect(second.changes).toEqual([]);
+    expect(second.leftOut).toBe(0);
   });
 });
 
