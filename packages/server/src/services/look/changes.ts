@@ -12,6 +12,7 @@ import { getDb } from '../../db/connection.js';
 import { getOwnerName, getPrimaryAgentId } from '../../config/platform.js';
 import { personWords } from '../../tracker/owner-words.js';
 import { neverCovering } from '../raise/raises.js';
+import { sendReachedOwner } from '../owner-now.js';
 import { renderInstant } from '../../memory/message-stamp.js';
 import type { Cursors } from './state.js';
 
@@ -167,7 +168,10 @@ function calendarChanges(free: number, calendarKeys: string[] | null): { changes
   };
 }
 
-interface WorkRow { id: string; kind: string; state: string; title: string | null; closed_at: number; result_delivery_id: string | null }
+interface WorkRow {
+  id: string; kind: string; state: string; title: string | null; closed_at: number;
+  result_channel: string | null; result_recipient: string | null;
+}
 
 /** What the work statement hands back: the closures of the window that are shown, each carrying the window's
  *  end. The driver row the join keeps when no row of the window is shown has no `id`. */
@@ -175,7 +179,8 @@ type WorkReadRow = Omit<WorkRow, 'id'> & { id: string | null; window_at: number 
 
 /** The window: the main agent's next `WINDOW_ROWS` closed rows past the pair (closed_at, id), where the leading
  *  `>=` is what gives the closed_at index its starting point; then the task and project rows among them, in
- *  that order. The window's end is joined in, so it is reported even when no row of the window is shown. */
+ *  that order, each joined to the delivery it closed on. The window's end is joined in, so it is reported even
+ *  when no row of the window is shown. */
 const WORK_SQL = `
   WITH w AS (
     SELECT id, kind, state, title, closed_at, result_delivery_id
@@ -184,10 +189,12 @@ const WORK_SQL = `
           AND (closed_at > @workClosedAt OR (closed_at = @workClosedAt AND id > @workId))
     ORDER BY closed_at, id LIMIT ${WINDOW_ROWS}
   )
-  SELECT w.id, w.kind, w.state, w.title, w.closed_at, w.result_delivery_id, ends.window_at, ends.window_id
+  SELECT w.id, w.kind, w.state, w.title, w.closed_at, d.channel AS result_channel, d.recipient_id AS result_recipient,
+         ends.window_at, ends.window_id
   FROM (SELECT (SELECT closed_at FROM w ORDER BY closed_at DESC, id DESC LIMIT 1) AS window_at,
                (SELECT id FROM w ORDER BY closed_at DESC, id DESC LIMIT 1) AS window_id) ends
   LEFT JOIN w ON w.kind IN ('task', 'project')
+  LEFT JOIN deliveries d ON d.id = w.result_delivery_id
   ORDER BY w.closed_at, w.id
   LIMIT @free`;
 
@@ -265,10 +272,12 @@ export async function changesSince(cursors: Cursors): Promise<{ changes: Change[
       : `${renderInstant(row.created_at)} a memory was replaced: ${row.old.slice(0, 200)}; now: ${row.content.slice(0, 200)}`,
   })));
   changes.push(...calendar.changes);
+  const toHim = sendReachedOwner();
   changes.push(...work.rows.map((row) => ({
     label: '', ref: `work:${row.id}`, at: row.closed_at, query: row.title ?? '',
     line: `${renderInstant(row.closed_at)} ${row.kind} ${row.state}: ${row.title}`
-      + (row.result_delivery_id === null ? '' : ` (already reported to ${getOwnerName()})`),
+      + (row.result_channel !== null && toHim(row.result_channel, row.result_recipient)
+        ? ` (already reported to ${getOwnerName()})` : ''),
   })));
   changes.push(...contacts.rows.map((row) => {
     const whom = `${row.display_name}${row.company === null ? '' : `, ${row.company}`}${row.role === null ? '' : `, ${row.role}`}`;

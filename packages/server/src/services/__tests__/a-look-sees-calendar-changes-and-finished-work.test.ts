@@ -72,10 +72,10 @@ const mail = (subject: string, snippet: string): void => {
 };
 
 /** A `done` row must name the delivery it closed with, as the spine's own CHECK demands; the delivery rides
- *  an `a2a` channel so seeding a closed row never inflates the door's people-reaching count. */
+ *  the `dashboard` channel, so a closed task reads as a result the owner was already told about. */
 const seedDelivery = (id: string): void => {
   db().prepare(`INSERT INTO deliveries (id, agent_id, tool, channel, outcome, created_at)
-                VALUES (?, ?, 'chat', 'a2a', 'delivered', datetime('now'))`).run(id, live.primary);
+                VALUES (?, ?, 'chat', 'dashboard', 'delivered', datetime('now'))`).run(id, live.primary);
 };
 /** A closed task of the main agent with its own title; `done` rides a delivery, `failed` rides none. */
 const seedTask = (id: string, state: 'done' | 'failed', closedAt: number): void => {
