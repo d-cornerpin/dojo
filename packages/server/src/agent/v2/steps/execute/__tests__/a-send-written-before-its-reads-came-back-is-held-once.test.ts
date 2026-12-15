@@ -1,27 +1,18 @@
 // A helper's send to a person, or its hand-in, that the model asked for in the same answer as reads before it is held
-// once with the reason; the same call then goes. The main agent is not held.
+// once with the reason; the same call then goes. The main agent is not held. The shared set-up lives in ./helpers/stop-scenario.ts.
 import { describe, it, expect, vi } from 'vitest';
 import type { ToolCall } from '@dojo/shared';
-import { advance, initState } from '../../../state.js';
-import { runExecute, EXECUTE_PHASE, type ExecuteContext } from '../index.js';
+import { runExecute } from '../index.js';
 import '../../../../tools/definitions.js';   // registers which tools are reads
+import { ctxFor, executeToolSpy, freshState } from './helpers/stop-scenario.js';
 
-vi.mock('../../../../tools/index.js', async () => {
-  const actual = await vi.importActual<typeof import('../../../../tools/index.js')>('../../../../tools/index.js');
-  const { classifyToolResult } = await vi.importActual<typeof import('../../../../tool-outcome.js')>('../../../../tool-outcome.js');
-  // Every call that reaches the tool door "runs": its result names its own call id.
-  const executeTool = async (_agentId: string, tc: ToolCall) => classifyToolResult({ toolCallId: tc.id, name: tc.name, content: `ran ${tc.id}`, isError: false });
-  return { ...actual, executeTool, getFilteredTools: () => [] };
-});
-vi.mock('../../../../../gateway/ws.js', () => ({ broadcast: () => {} }));
-vi.mock('../../../permissions.js', () => ({ getAgentPermissions: () => ({}) }));
-vi.mock('../../../../../services/presence.js', () => ({ getPresence: () => 'away' }));
-vi.mock('../../attempt-record.js', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), recordToolOutcome: () => 0 }));
-
-const emptyStmt = { all: () => [], get: () => undefined, run: () => ({ changes: 0 }) };
-const fakeDb = { prepare: () => emptyStmt, exec: () => undefined,
-  transaction: (fn: (...a: unknown[]) => unknown) => (...a: unknown[]) => fn(...a) } as unknown as ExecuteContext['db'];
-vi.mock('../../../../../db/connection.js', () => ({ getDb: () => fakeDb }));
+vi.mock('../../../../../db/connection.js', async () => (await import('./helpers/stop-scenario.js')).connectionMock());
+vi.mock('../../../../../gateway/ws.js', async () => (await import('./helpers/stop-scenario.js')).broadcastMock());
+vi.mock('../../../permissions.js', async () => (await import('./helpers/stop-scenario.js')).permissionsMock());
+vi.mock('../../../../../services/presence.js', async () => (await import('./helpers/stop-scenario.js')).presenceMock());
+vi.mock('../../../../tools/index.js', async () => (await import('./helpers/stop-scenario.js')).toolsMock(await vi.importActual('../../../../tools/index.js')));
+vi.mock('../../attempt-record.js', async (orig) => (await import('./helpers/stop-scenario.js')).attemptRecordMock(await orig()));
+vi.mock('../../../loop.js', async () => (await import('./helpers/stop-scenario.js')).loopMock());
 
 const HELPER = 'reads-first-helper';
 const MAIN = 'primary';   // the main agent's id when the config table names none
@@ -29,22 +20,12 @@ let made = 0;
 const call = (name: string, args: Record<string, unknown>): ToolCall => ({ id: `tc-${made += 1}`, name, arguments: args });
 const search = (): ToolCall => call('web_search', { query: `question ${made}` });
 const text = (): ToolCall => call('imessage_send', { recipient: '+13035550111', message: 'The shop opens at nine.' });
+// Every call that reaches the tool door "runs": its result names its own call id.
+executeToolSpy.mockImplementation(async (_a: string, tc: ToolCall) => ({ toolCallId: tc.id, name: tc.name, content: `ran ${tc.id}`, isError: false }));
 
 /** One model answer run through the execute step: each call's result text, by call id. */
 async function answer(agentId: string, toolCalls: ToolCall[], seen = new Set<string>()): Promise<Map<string, string>> {
-  const state = advance(initState({ agentId, turnNumber: 7, lastUserMessageContent: null } as never), { phase: EXECUTE_PHASE, loopCount: 2 });
-  const out = await runExecute(state, {
-    agentId, turnNumber: 7, db: fakeDb,
-    turnCtx: { agentId, convKey: 'ck-1', conversationId: 'conv-1', servedWork: undefined, toolPhaseEndedByRepeats: false, anyToolStartedThisTurn: false, refusedOnceSigs: seen },
-    agent: { id: agentId, name: null }, counterparty: { kind: 'user', relation: 'owner', channel: 'dashboard' },
-    chosenConvKey: 'ck-1', hasUnansweredUser: true, triggerRow: null, triggerWorkId: null, triggerConversationId: null,
-    turnStartedAt: new Date().toISOString(), persistRoutingMarker: () => undefined,
-    engineStartAckDeliveredThisTurn: false, deferredDeliveredByAck: false,
-    startAckArmed: false, startAckArmedAtMs: Date.now(), fireStartAckIfOwed: async () => undefined,
-    result: { content: '', toolCalls, inputTokens: 10, outputTokens: 5, stopReason: 'tool_use' },
-    messageId: 'msg-1', persistedContent: null, interAgentTurn: false, hasXmlFallbackTools: false,
-    effectiveModelIdForPersist: 'test-model', engineStartAckAfterMs: 20000,
-  } as unknown as ExecuteContext);
+  const out = await runExecute(freshState(agentId), ctxFor(agentId, toolCalls, seen));
   return new Map(out.state.toolResults.map((r) => [r.toolCallId, r.content]));
 }
 

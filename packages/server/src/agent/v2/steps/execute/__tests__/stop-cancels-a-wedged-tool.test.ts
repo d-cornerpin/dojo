@@ -1,135 +1,29 @@
-// ════════════════════════════════════════
-// t203 (B6) — STOP ENDS A TURN WHOSE TOOL CALL IS STUCK.
-//
-// THE DEFECT, re-derived from the code at the base: `stopAgent` raises the fence and aborts
-// what is in the abort registry. The executor reads the fence only BETWEEN calls and batches,
-// and in between it does `await runOne(tc)` / `await Promise.all(batch.calls.map(runOne))`,
-// and `runOne` awaits `executeTool` with no race of its own. A tool that registered nothing
-// (a shell command, a hung child process, a send blocked somewhere) held the turn until it
-// returned on its own; the owner's button did nothing he could see.
-//
-// THE OWNER'S RULING (v3.4 decision 5): the turn ends NOW, an action already in flight is
-// cancelled where the service allows it, and the owner is told the outcome plainly.
-//
-// These clauses drive the REAL stop door (`stopAgent`) against the REAL executor step, with
-// the tool door replaced by one that never answers.
-// ════════════════════════════════════════
+// Stop ends a turn whose tool call never answers: the turn ends now, cancelled, and the turn
+// record says the owner stopped it. The shared set-up lives in ./helpers/stop-scenario.ts.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { ToolCall } from '@dojo/shared';
-import { advance, initState, type AgentTurnState } from '../../../state.js';
-import { runExecute, EXECUTE_PHASE, type ExecuteContext, type ExecuteOutcome } from '../index.js';
-import { stopAgent } from '../../../../runtime.js';
+import { runExecute, type ExecuteOutcome } from '../index.js';
 import { stopWaiterCount } from '../../../../stop-waiters.js';
 import * as shared from '../../../../shared-state.js';
+import {
+  broadcasts, call, ctxFor, executeToolSpy, freshState, pressStop, recordToolOutcomeSpy,
+  resetStopScenario, tick, TOO_LONG, wedged, within,
+} from './helpers/stop-scenario.js';
 
-const executeToolSpy = vi.fn();
-vi.mock('../../../../tools/index.js', async () => {
-  const actual = await vi.importActual<typeof import('../../../../tools/index.js')>('../../../../tools/index.js');
-  const { classifyToolResult } = await vi.importActual<typeof import('../../../../tool-outcome.js')>('../../../../tool-outcome.js');
-  return {
-    ...actual,
-    executeTool: async (...a: unknown[]) => classifyToolResult(await executeToolSpy(...(a as []))),
-    getFilteredTools: () => [],
-  };
-});
-const broadcasts: Array<Record<string, unknown>> = [];
-vi.mock('../../../../../gateway/ws.js', () => ({ broadcast: (ev: Record<string, unknown>) => { broadcasts.push(ev); } }));
-vi.mock('../../../permissions.js', () => ({ getAgentPermissions: () => ({}) }));
-vi.mock('../../../../../services/presence.js', () => ({ getPresence: () => 'away' }));
-const recordToolOutcomeSpy = vi.fn(() => 0);
-vi.mock('../../attempt-record.js', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  recordToolOutcome: (...a: unknown[]) => recordToolOutcomeSpy(...(a as [])),
-}));
+vi.mock('../../../../../db/connection.js', async () => (await import('./helpers/stop-scenario.js')).connectionMock());
+vi.mock('../../../../../gateway/ws.js', async () => (await import('./helpers/stop-scenario.js')).broadcastMock());
+vi.mock('../../../permissions.js', async () => (await import('./helpers/stop-scenario.js')).permissionsMock());
+vi.mock('../../../../../services/presence.js', async () => (await import('./helpers/stop-scenario.js')).presenceMock());
+vi.mock('../../../../tools/index.js', async () => (await import('./helpers/stop-scenario.js')).toolsMock(await vi.importActual('../../../../tools/index.js')));
+vi.mock('../../attempt-record.js', async (orig) => (await import('./helpers/stop-scenario.js')).attemptRecordMock(await orig()));
 // Importing the stop door must not pull the turn driver (it has a module-init cycle).
-vi.mock('../../../loop.js', () => ({ runV2Turn: vi.fn(async () => undefined) }));
-
-const emptyStmt = { all: () => [], get: () => undefined, run: () => ({ changes: 0 }) };
-const fakeDb = {
-  prepare: () => emptyStmt,
-  exec: () => undefined,
-  transaction: (fn: (...a: unknown[]) => unknown) => (...a: unknown[]) => fn(...a),
-} as unknown as ExecuteContext['db'];
-vi.mock('../../../../../db/connection.js', () => ({ getDb: () => fakeDb }));
+vi.mock('../../../loop.js', async () => (await import('./helpers/stop-scenario.js')).loopMock());
 
 const AGENT = 't203-agent';
 
-function ctxFor(toolCalls: ToolCall[]): ExecuteContext {
-  return {
-    agentId: AGENT,
-    turnCtx: {
-      agentId: AGENT, convKey: 'ck-1', conversationId: 'conv-1', servedWork: undefined,
-      toolPhaseEndedByRepeats: false, anyToolStartedThisTurn: false,
-      startAckSteerRequested: false, 
-      refusedOnceSigs: new Set<string>(),
-    } as unknown as ExecuteContext['turnCtx'],
-    turnNumber: 7,
-    db: fakeDb,
-    agent: { id: AGENT, name: null } as unknown as ExecuteContext['agent'],
-    counterparty: { kind: 'user', relation: 'owner', channel: 'dashboard' } as unknown as ExecuteContext['counterparty'],
-    chosenConvKey: 'ck-1',
-    hasUnansweredUser: true,
-    triggerRow: null,
-    triggerWorkId: null,
-    triggerConversationId: null,
-    turnStartedAt: new Date().toISOString(),
-    persistRoutingMarker: vi.fn(),
-    engineStartAckDeliveredThisTurn: false,
-    deferredDeliveredByAck: false,
-    startAckArmed: false,
-    startAckArmedAtMs: Date.now(),
-    fireStartAckIfOwed: vi.fn(async () => undefined),
-    result: { content: '', toolCalls, inputTokens: 10, outputTokens: 5, stopReason: 'tool_use' } as unknown as ExecuteContext['result'],
-    messageId: 'msg-1',
-    persistedContent: null,
-    interAgentTurn: false,
-    hasXmlFallbackTools: false,
-    effectiveModelIdForPersist: 'test-model',
-    engineBlockEscapeHatch: '[escape hatch]',
-    engineStartAckAfterMs: 20000,
-  } as ExecuteContext;
-}
-
-const freshState = (): AgentTurnState =>
-  advance(initState(AGENT, 'test-model'), { phase: EXECUTE_PHASE, loopCount: 2 });
-
-const call = (name: string, args: Record<string, unknown> = {}, id = `tc-${name}-${Math.random()}`): ToolCall =>
-  ({ id, name, arguments: args } as ToolCall);
-
-/** A tool that never answers. The settle handle lets a clause finish it LATE, after the stop. */
-function wedged(): { promise: Promise<unknown>; settle: (r: unknown) => void } {
-  let settle!: (r: unknown) => void;
-  const promise = new Promise<unknown>((r) => { settle = r; });
-  return { promise, settle };
-}
-
-const TOO_LONG = Symbol('the turn did not end');
-/** The turn, or TOO_LONG if it is still holding after a wait the owner would call "now". */
-async function within(ms: number, p: Promise<ExecuteOutcome>): Promise<ExecuteOutcome | typeof TOO_LONG> {
-  return Promise.race([p, new Promise<typeof TOO_LONG>((r) => setTimeout(() => r(TOO_LONG), ms))]);
-}
-
-const tick = (ms = 20): Promise<void> => new Promise((r) => setTimeout(r, ms));
-
-async function pressStop(): Promise<void> {
-  shared.activeRuns.add(AGENT); // a run is in flight: the stop raises the run's fence
-  stopAgent(AGENT);
-}
-
-beforeEach(() => {
-  vi.clearAllMocks();
-  broadcasts.length = 0;
-  recordToolOutcomeSpy.mockReturnValue(0);
-});
-
-afterEach(() => {
-  shared.stoppedAgents.clear();
-  shared.stopFencedRuns.clear();
-  shared.activeRuns.clear();
-  shared.pendingWakeups.clear();
-  shared.activeAbortControllers.clear();
-});
+beforeEach(resetStopScenario);
+afterEach(resetStopScenario);
 
 describe('t203: Stop ends a turn whose tool call is stuck', () => {
   it('THE RED: a tool that never answers — Stop ends the turn now, Cancelled, and the turn says the owner stopped it', async () => {
@@ -137,9 +31,9 @@ describe('t203: Stop ends a turn whose tool call is stuck', () => {
     executeToolSpy.mockImplementation(() => hang.promise);
     const tc = call('shell', { script: 'sleep 600' });
 
-    const turn = runExecute(freshState(), ctxFor([tc]));
+    const turn = runExecute(freshState(AGENT), ctxFor(AGENT, [tc]));
     await tick();
-    await pressStop();
+    await pressStop(AGENT);
 
     const out = await within(1500, turn);
     expect(out, 'the turn is still holding on the stuck tool after Stop').not.toBe(TOO_LONG);
@@ -163,9 +57,9 @@ describe('t203: Stop ends a turn whose tool call is stuck', () => {
     const done = call('file_read', { path: 'a.txt' });
     const stuck = call('web_search', { query: 'q' });
 
-    const turn = runExecute(freshState(), ctxFor([done, stuck]));
+    const turn = runExecute(freshState(AGENT), ctxFor(AGENT, [done, stuck]));
     await tick();
-    await pressStop();
+    await pressStop(AGENT);
 
     const out = await within(1500, turn);
     expect(out).not.toBe(TOO_LONG);
@@ -183,9 +77,9 @@ describe('t203: Stop ends a turn whose tool call is stuck', () => {
     executeToolSpy.mockImplementation(() => hang.promise);
     const tc = call('file_write', { path: 'x.txt', content: 'y' });
 
-    const turn = runExecute(freshState(), ctxFor([tc]));
+    const turn = runExecute(freshState(AGENT), ctxFor(AGENT, [tc]));
     await tick();
-    await pressStop();
+    await pressStop(AGENT);
     const o = (await within(1500, turn)) as ExecuteOutcome;
     expect(o).not.toBe(TOO_LONG);
 
@@ -204,9 +98,9 @@ describe('t203: Stop ends a turn whose tool call is stuck', () => {
     executeToolSpy.mockImplementation(() => hang.promise);
     const tc = call('gmail_send', { to: 'someone@example.com', subject: 's', body: 'b' });
 
-    const turn = runExecute(freshState(), ctxFor([tc]));
+    const turn = runExecute(freshState(AGENT), ctxFor(AGENT, [tc]));
     await tick();
-    await pressStop();
+    await pressStop(AGENT);
     const o = (await within(1500, turn)) as ExecuteOutcome;
     expect(o).not.toBe(TOO_LONG);
     const slot = o.state.toolResults.find((r) => r.toolCallId === tc.id);
@@ -228,9 +122,9 @@ describe('t203: Stop ends a turn whose tool call is stuck', () => {
     executeToolSpy.mockImplementation(() => hang.promise);
     const tc = call('sms_send', { to: '+12025550112', body: 'b' });
 
-    const turn = runExecute(freshState(), ctxFor([tc]));
+    const turn = runExecute(freshState(AGENT), ctxFor(AGENT, [tc]));
     await tick();
-    await pressStop();
+    await pressStop(AGENT);
     await within(1500, turn);
 
     hang.settle({ toolCallId: tc.id, name: tc.name, content: 'Error: Twilio network error: aborted', isError: true });
@@ -245,7 +139,7 @@ describe('t203: Stop ends a turn whose tool call is stuck', () => {
     executeToolSpy.mockImplementation(async (_a: string, tc: ToolCall) =>
       ({ toolCallId: tc.id, name: tc.name, content: 'ran', isError: false }));
     shared.stoppedAgents.add(AGENT);
-    const out = await runExecute(freshState(), ctxFor([call('shell', { script: 'echo hi' })]));
+    const out = await runExecute(freshState(AGENT), ctxFor(AGENT, [call('shell', { script: 'echo hi' })]));
     expect(out.directive).toBe('exit');
     expect(executeToolSpy).not.toHaveBeenCalled();
   });
@@ -253,7 +147,7 @@ describe('t203: Stop ends a turn whose tool call is stuck', () => {
   it('a tool that finishes normally with no stop is untouched (no race artefacts)', async () => {
     executeToolSpy.mockImplementation(async (_a: string, tc: ToolCall) =>
       ({ toolCallId: tc.id, name: tc.name, content: 'ok', isError: false }));
-    const out = await runExecute(freshState(), ctxFor([call('file_read', { path: 'a.txt' })]));
+    const out = await runExecute(freshState(AGENT), ctxFor(AGENT, [call('file_read', { path: 'a.txt' })]));
     expect(out.directive).toBe('proceed');
     expect(out.state.engineCutExit).toBeNull();
     expect(stopWaiterCount(AGENT)).toBe(0);
