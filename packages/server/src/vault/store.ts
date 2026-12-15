@@ -531,7 +531,7 @@ export interface ListEntriesOptions {
   includeObsolete?: boolean;
   /** Only memories hidden within that many days, newest change first. */
   hiddenWithinDays?: number;
-  /** Only memories the owner has not stood behind: not authored by him, and not already 'owner'. */
+  /** Only memories the owner has not stood behind: source neither 'owner' nor 'manual'. */
   notFromOwner?: boolean;
   /**
    * Namespace filter. null/omitted = personal vault (`namespace IS NULL`); 'squad:<group_id>' = that
@@ -563,9 +563,8 @@ function buildListQuery(options?: ListEntriesOptions): VaultLikeScanQuery & { se
     params.push(options.type);
   }
   if (options?.notFromOwner) {
-    // The owner's own scope is his writing; the source says whether he stood behind a memory at all.
-    conditions.push(`source <> 'owner' AND agent_id <> ?`);
-    params.push(OWNER_VAULT_AGENT_ID);
+    // The source alone says it; 'manual' marks the owner's own hand-written words.
+    conditions.push(`source <> 'owner' AND source <> 'manual'`);
   }
   if (options?.agentId) {
     if (options.includeOwnerScope) {

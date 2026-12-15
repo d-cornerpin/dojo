@@ -93,6 +93,13 @@ describe('a memory the owner has not kept', () => {
     expect(ids).not.toContain(own);
   });
 
+  it('an agent\'s rewrite of one of his memories is listed; his hand-written dashboard memory is not', async () => {
+    const rewritten = seed('owner-rewritten', { source: 'agent', agentId: 'manual' });
+    seed('owner-hand-written', { source: 'manual', agentId: 'manual' });
+    const ids = (await listing('/entries?notFromOwner=1')).map((e) => e.id);
+    expect(ids).toEqual([rewritten]);
+  });
+
   it('an agent still finds a memory that was never kept', () => {
     seed('never-kept');
     const found = listEntries({ search: 'the fact of never-kept', agentId: SENSEI, includeOwnerScope: true });
