@@ -694,7 +694,7 @@ export const EMAIL_SEARCH_TOOL: ToolDefinition = {
       },
       days: {
         type: 'number',
-        description: 'How far back to search, in days (default 30). Applied as a per-mailbox recency bound.',
+        description: 'How far back to search, in days (default 30); 0 searches the whole mailbox. Applied as a per-mailbox recency bound.',
       },
       limit: {
         type: 'number',

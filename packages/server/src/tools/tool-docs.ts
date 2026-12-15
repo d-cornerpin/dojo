@@ -64,6 +64,10 @@ export const PRIMARY_AGENT_ALWAYS_LOADED = [
   'contact_remember',
   'contact_get',
   'dojo_inspect',
+  // A lookup and the record of a tell are one call away on any model, as `work_open` is.
+  'email_search',
+  'history_search',
+  'raise',
 ];
 
 // PM agent: tracker-focused; edit tools are pre-loaded because the engine fires rename requests at it.
