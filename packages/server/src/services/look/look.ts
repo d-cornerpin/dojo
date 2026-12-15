@@ -5,7 +5,7 @@ import { getDb } from '../../db/connection.js';
 import { generateEmbedding } from '../../memory/embeddings.js';
 import { retrieveByMeaning } from '../../memory/recall-lane.js';
 import { getMessagesByIds, newestMessageSeq } from '../../memory/store.js';
-import { renderInstant } from '../../memory/message-stamp.js';
+import { normalizeCreatedAtUtc, renderInstant } from '../../memory/message-stamp.js';
 import { conversationLabel } from '../../memory/party-label.js';
 import { personWords, ownerWroteAfter } from '../../tracker/owner-words.js';
 import { getPrimaryAgentId, getOwnerName } from '../../config/platform.js';
@@ -14,9 +14,9 @@ import { nextOwed, armOwedClock } from '../../agent/v2/owed.js';
 import { LIVE_ENGINE_EVENT_WHERE } from '../../agent/v2/counterparty.js';
 import { sweepByRowid, insertEngineEventIfAbsent } from '../../memory/message-store.js';
 import { raisedLines, toldOnDashboard } from '../raise/raises.js';
-import { semanticSearch, sqlUtcStamp } from '../../vault/store.js';
+import { getLatestDreamReport, semanticSearch, sqlUtcStamp } from '../../vault/store.js';
 import { changesSince, type Change } from './changes.js';
-import { readLookState, saveLookState } from './state.js';
+import { readLookState, saveLookState, type LookState } from './state.js';
 
 const MAX_RELATED = 20;
 
@@ -147,6 +147,17 @@ function owesNothing(now: number): boolean {
   try { return nextOwed(getPrimaryAgentId(), now, { pure: true }).length === 0; } catch { return false; }
 }
 
+// The morning after the nightly keeper: fresh eyes waits for the owner, so the report must be newer than the
+// fresh-eyes look it last started, and the owner must have written since the report itself, not at 3 a.m.
+function freshEyesDue(state: LookState): boolean {
+  const report = getLatestDreamReport();
+  if (!report) return false;
+  const stamp = normalizeCreatedAtUtc(report.createdAt);
+  const reportAt = stamp === null ? Number.NaN : Date.parse(stamp);
+  if (!(reportAt > state.lastFreshEyesAt)) return false;
+  return ownerWroteAfter(getPrimaryAgentId(), reportAt, { limit: 1, newestFirst: true }).length > 0;
+}
+
 export async function lookDue(now: number): Promise<boolean> {
   const primary = getPrimaryAgentId();
   const state = readLookState();
@@ -162,8 +173,9 @@ export async function lookDue(now: number): Promise<boolean> {
     return false;
   }
   if (!state.armed) {
+    // The switch was only just thrown: a report filed before it is not this look's morning-after report.
     saveLookState({
-      armed: true, lastLookAt: now, inFlight: null,
+      armed: true, lastLookAt: now, lastFreshEyesAt: now, inFlight: null,
       cursors: { msgSeq: newestMessageSeq(primary) ?? 0, vaultAt: sqlUtcStamp(new Date(now)), vaultId: '' },
     });
     return false;
@@ -171,6 +183,8 @@ export async function lookDue(now: number): Promise<boolean> {
   if ((getDb().prepare('SELECT status FROM agents WHERE id = ?').get(primary) as { status: string } | undefined)?.status !== 'idle') return false;
   if (!owesNothing(now)) return false;
   if (getDb().prepare(`SELECT 1 FROM messages WHERE agent_id = ? AND origin_intent = 'look' AND ${LIVE_ENGINE_EVENT_WHERE} LIMIT 1`).get(primary)) return false;
+  // An outside start: the morning-after look waits for neither the gap nor a change.
+  if (freshEyesDue(state)) return true;
   if (now - state.lastLookAt < lookGap(now)) return false;
   return (await changesSince(state.cursors)).changes.length > 0;
 }
@@ -202,8 +216,10 @@ export async function writeLook(now: number): Promise<boolean> {
   const primary = getPrimaryAgentId();
   const state = readLookState();
   const { changes, cursors, leftOut } = await changesSince(state.cursors);
+  const freshEyes = freshEyesDue(state);
   // Nothing changed: a page would be a paid turn for nothing, so no state moves and nothing is written.
-  if (changes.length === 0) return false;
+  // A fresh-eyes look is the exception: its re-reads are its reason, and it is written without a change.
+  if (changes.length === 0 && !freshEyes) return false;
   // What is going on now, as one text: open work's titles, what starts in the next three days, and this page's
   // own change lines. A long page cannot tip the seed past its bound.
   const openWork = getDb().prepare(
@@ -211,7 +227,7 @@ export async function writeLook(now: number): Promise<boolean> {
   ).all(primary) as Array<{ title: string }>;
   const liveSeed = [...openWork.map((w) => w.title), ...upcomingCalendarTitles(now), ...changes.map((c) => c.line)]
     .join('\n').slice(0, 2000);
-  const picks = await rereadSlice(3, liveSeed);
+  const picks = await rereadSlice(freshEyes ? 8 : 3, liveSeed);
   const related = await relatedLines(primary, changes, picks);
   const owner = getOwnerName();
   const page = [
@@ -221,7 +237,7 @@ export async function writeLook(now: number): Promise<boolean> {
     `Brought to ${owner} before (14 days):`,
     ...section(raisedLines(primary, now - 14 * 86_400_000, 10).map((l) => `- ${l}`)),
     'What changed since your last look:',
-    ...changes.map((c) => c.line),
+    ...section(changes.map((c) => c.line)),
     ...(leftOut > 0 ? [`(${leftOut} left out: ${owner} said not to raise them.)`] : []),
     'Older things these brought back:',
     ...section(related.lines),
@@ -232,7 +248,13 @@ export async function writeLook(now: number): Promise<boolean> {
   const labels: Record<string, string> = { ...related.labels };
   for (const c of changes) labels[c.label] = c.ref;
   picks.forEach((p, i) => { labels[`r${i + 1}`] = `vault:${p.id}`; });
-  saveLookState({ ...state, lastLookAt: now, inFlight: { cursors, labels, rereads: picks.map((p) => p.id) } });
+  // A fresh-eyes look is spent when it is written, not when it ends: it waits for no gap, so one whose turn was
+  // cut short must not be written again before the next report.
+  saveLookState({
+    ...state, lastLookAt: now,
+    ...(freshEyes ? { lastFreshEyesAt: now } : {}),
+    inFlight: { cursors, labels, rereads: picks.map((p) => p.id), ...(freshEyes ? { freshEyes: true } : {}) },
+  });
   insertEngineEventIfAbsent({ agentId: primary, id: `look-${now}`, content: page, originIntent: 'look', work: null });
   armOwedClock();
   return true;
