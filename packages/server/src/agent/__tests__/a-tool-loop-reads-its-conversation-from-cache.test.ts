@@ -45,6 +45,30 @@ const request = (i: number): Request => wire.anthropic[i] as Request;
 const markedIndexes = (req: Request): number[] =>
   req.messages.map((m, i) => (marksIn(JSON.stringify(m)) > 0 ? i : -1)).filter((i) => i >= 0);
 
+/** The main agent's id, set the way the settings route sets it, with the config cache made cold. */
+const setPrimary = async (agentId: string): Promise<void> => {
+  db.current!.prepare(`INSERT INTO config (key, value, updated_at) VALUES ('primary_agent_id', ?, datetime('now'))
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(agentId);
+  (await import('../../config/platform.js')).clearPlatformConfigCache();
+};
+
+/** Every cache mark's life in the i-th Anthropic request, in the request's real order: tools, system, messages. */
+const ttlsInOrder = (i: number): Array<'1h' | undefined> => {
+  const req = wire.anthropic[i] as { tools?: unknown; system?: unknown; messages: unknown };
+  const ttls: Array<'1h' | undefined> = [];
+  const walk = (v: unknown): void => {
+    if (Array.isArray(v)) { for (const x of v) walk(x); return; }
+    if (v && typeof v === 'object') {
+      for (const [k, x] of Object.entries(v)) {
+        if (k === 'cache_control') ttls.push((x as { ttl?: '1h' }).ttl);
+        else walk(x);
+      }
+    }
+  };
+  walk(req.tools); walk(req.system); walk(req.messages);
+  return ttls;
+};
+
 describe('a tool loop reads its conversation from cache', () => {
   it('a stable region of three marks its end and the last block of the request', async () => {
     await call(3);
@@ -112,5 +136,18 @@ describe('a tool loop reads its conversation from cache', () => {
     expect(row.input_tokens).toBe(800);
     expect(row.cache_read_tokens).toBe(200);
     expect(row.cache_creation_tokens).toBeNull();
+  });
+
+  it('the main agent keeps its stable marks for an hour and the last block for five minutes', async () => {
+    await setPrimary('a-anthropic');
+    await call(3);
+    // tools, instructions, the stable region: an hour; the request's last block: the shorter life.
+    expect(ttlsInOrder(0)).toEqual(['1h', '1h', '1h', undefined]);
+  });
+
+  it('another agent carries no one-hour mark anywhere in its request', async () => {
+    await setPrimary('a-openai');
+    await call(3);
+    expect(ttlsInOrder(0)).toEqual([undefined, undefined, undefined, undefined]);
   });
 });

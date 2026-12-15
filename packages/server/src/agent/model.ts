@@ -4,6 +4,7 @@ import { Agent } from 'undici';
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
 import { getProviderCredential } from '../config/loader.js';
+import { isPrimaryAgent } from '../config/platform.js';
 import { createLogger } from '../logger.js';
 import { extractTextToolCalls, formatToolsForPrompt } from './text-tool-fallback.js';
 import { thinkTagSplitter, type Split } from './think-tags.js';
@@ -2275,12 +2276,14 @@ async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
   // turn's calls: the last always-loaded tool, the instructions, the stable conversation region, this
   // request's last block. The OAuth passphrase block stays unmarked; sub-minimum blocks ignore them.
   const CACHE_EPHEMERAL = { type: 'ephemeral' as const };
+  // The main agent's stable parts stay an hour (the owner returns after a pause); longer-lived marks come before shorter ones, so the last block keeps five minutes.
+  const CACHE_LONG = isPrimaryAgent(agentId) ? { type: 'ephemeral' as const, ttl: '1h' as const } : CACHE_EPHEMERAL;
   const systemParam: Anthropic.TextBlockParam[] = isOAuth
     ? [
         { type: 'text' as const, text: OAUTH_SYSTEM_PASSPHRASE },
-        { type: 'text' as const, text: systemPrompt, cache_control: CACHE_EPHEMERAL },
+        { type: 'text' as const, text: systemPrompt, cache_control: CACHE_LONG },
       ]
-    : [{ type: 'text' as const, text: systemPrompt, cache_control: CACHE_EPHEMERAL }];
+    : [{ type: 'text' as const, text: systemPrompt, cache_control: CACHE_LONG }];
 
   // Two-phase tool loading: only always-loaded + session-loaded tools are sent.
   let filteredTools: ToolDefinition[] = [];
@@ -2341,7 +2344,8 @@ async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
   // messages, so indexes read before it can point at the wrong place.
   if (params.stableUntil !== undefined) {
     const region = params.stableUntil >= 1 && params.stableUntil <= anthropicMessages.length ? params.stableUntil - 1 : -1;
-    markForCache(anthropicMessages, [region, anthropicMessages.length - 1], CACHE_EPHEMERAL);
+    markForCache(anthropicMessages, [region], CACHE_LONG);
+    markForCache(anthropicMessages, [anthropicMessages.length - 1], CACHE_EPHEMERAL);
   }
 
   const requestParams: Anthropic.MessageCreateParams = {
@@ -2356,7 +2360,7 @@ async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
       description: t.description,
       input_schema: t.input_schema as Anthropic.Tool['input_schema'],
       ...(i === (toolCacheBreakpoint >= 0 ? toolCacheBreakpoint : arr.length - 1)
-        ? { cache_control: CACHE_EPHEMERAL }
+        ? { cache_control: CACHE_LONG }
         : {}),
     })) } : {}),
   };
@@ -2468,6 +2472,7 @@ async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
       callPurpose: purpose,
       cacheReadTokens,
       cacheCreationTokens,
+      cacheCreation1hTokens: finalMessage.usage.cache_creation?.ephemeral_1h_input_tokens ?? undefined,
       // The sum this transport actually sends, beside what the provider charged: this keeps the
       // estimator's divisor checkable (`memory/budget.ts`); nothing here decides a trim.
       estimatedInputTokens: inputEstimate,
