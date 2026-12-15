@@ -3,7 +3,7 @@
 // text &lt; (not <).
 
 import { describe, it, expect } from 'vitest';
-import { paragraphPreview, extractTableText, extractSlideText } from '../tools-office.js';
+import { paragraphPreview, extractTableText, extractSlideText } from '../office-xml-edit.js';
 
 describe('paragraphPreview — entities in the text', () => {
   it('decodes every stored entity in the run', () => {

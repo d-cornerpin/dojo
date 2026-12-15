@@ -5,7 +5,7 @@
 // text box, a content control, a bookmark.
 
 import { describe, it, expect } from 'vitest';
-import { parseBodyBlocks } from '../tools-office.js';
+import { parseBodyBlocks } from '../office-xml-edit.js';
 
 const A = '<w:p><w:r><w:t>A</w:t></w:r></w:p>';
 const B = '<w:p><w:r><w:t>B</w:t></w:r></w:p>';

@@ -3,7 +3,7 @@
 // typed, and an unmatched node is kept byte-for-byte.
 
 import { describe, it, expect } from 'vitest';
-import { replaceTextInDocumentXml, replaceTextInSlideXml } from '../tools-office.js';
+import { replaceTextInDocumentXml, replaceTextInSlideXml } from '../office-xml-edit.js';
 
 const D = '<w:p><w:r><w:t xml:space="preserve">Founder &amp; Sons said 5 &lt; 6</w:t></w:r></w:p>';
 
