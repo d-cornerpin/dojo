@@ -16,6 +16,8 @@ import { persistEngineSteer } from '../../engine-steer.js';
 import { jobTaskOf } from './job-turn-end.js';
 import { noteDeliveryHeld, tasksOwingADelivery } from '../../../../tracker/owed-delivery.js';
 import { recordOwedInterruptSubjects } from '../../../../work/ask-settlement.js';
+import { isPrimaryAgent } from '../../../../config/platform.js';
+import { initiativeOn } from '../../../../services/owner-now.js';
 import type { PostCallClassifyContext, PostCallScratch } from './index.js';
 
 const logger = createLogger('v2-loop');
@@ -125,12 +127,14 @@ export function runCloseoutFloors(
   }
 
   // Proactive-send backoff: past the threshold of consecutive unprompted settled-wake replies, the next stays in
-  // chat and is not pushed. Deliberate surfaces are exempt, and so is a turn working a task that owes its owner
-  // a delivery (`tracker/owed-delivery.ts`): the owner asked for that line.
+  // chat and is not pushed. The main agent with the owner's switch on is not held and not counted. Deliberate
+  // surfaces are exempt, and so is a turn working a task that owes its owner a delivery
+  // (`tracker/owed-delivery.ts`): the owner asked for that line.
   if (
     settledContextWakeTurn &&
     !deliberateSurfaceTurn &&
     !interAgentTurn &&
+    !(isPrimaryAgent(agentId) && initiativeOn()) &&
     result.toolCalls.length === 0 &&
     persistedContent && persistedContent.trim().length > 0
   ) {
