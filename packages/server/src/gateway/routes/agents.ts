@@ -33,7 +33,7 @@ import { auditLog } from '../../agent/tools/util.js';
 import { parkedCauseOf } from '../../agent/v2/honest-stop-lock.js';
 import { SilentWindowMinutesSchema } from '../../config/schema.js';
 import { refuseAgentModel } from '../../agent/main-model-floor.js';
-import { rowToModel } from './config.js';
+import { rowToModel } from './model-rows.js';
 
 const logger = createLogger('agents-routes');
 
