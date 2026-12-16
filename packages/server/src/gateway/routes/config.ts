@@ -7,16 +7,17 @@ import { getDb } from '../../db/connection.js';
 import { getProviderCredential, setProviderCredential, clearSecretsCache, getSearchApiKey, getSearchProvider, setSearchConfig } from '../../config/loader.js';
 import { clearClientCache, THINKING_OUTPUT_FLOOR_TOKENS } from '../../agent/model.js';
 import { clearOn, ownModel } from '../../memory/writer.js';
-import { CreateProviderSchema, EditProviderSchema, EnableModelsSchema, ProviderPatienceSchema, ProviderPrefillThroughputSchema } from '../../config/schema.js';
+import { CreateProviderSchema, EditProviderSchema, ProviderPatienceSchema, ProviderPrefillThroughputSchema } from '../../config/schema.js';
 import { createLogger } from '../../logger.js';
 import { DEFAULT_SOUL_MD as DEFAULT_SOUL, DEFAULT_USER_MD as DEFAULT_USER } from '../../prompt/templates.js';
 import { getOllamaModelInfo } from '../../services/ollama.js';
-import { STANDARD_DECISION_MODEL, STANDARD_ROW_STAYS, isStandardModelRow } from '../../services/local-standard.js';
-import type { Provider, Model } from '@dojo/shared';
+import { STANDARD_DECISION_MODEL, isStandardModelRow } from '../../services/local-standard.js';
+import type { Provider } from '@dojo/shared';
 import { apiRootIsBareHost, speaksGeminiApi } from '../../agent/model-contract.js';
 import { checkGoogleKey, listGoogleImageModels } from '../../services/image-gemini.js';
 import { noteRouteFailure, routeFailure } from './route-failure.js';
 import { rowToProvider, rowToModel, thinkingLevelsForRow } from './model-rows.js';
+import { modelsRouter, agentsOnModel, forgetModelReferences } from './models.js';
 import { ANTHROPIC_MODELS_FALLBACK, OPENAI_MODELS, seedDeepSeekModels, fetchAnthropicModels, openAiCompatibleApiRoot, openAiCompatibleAuthHeaders } from './provider-catalogs.js';
 import { renameAgent, roleNameKeyToIdKey } from '../../prompt/agent-rename.js';
 import { homeDir } from '../../home.js';
@@ -39,38 +40,6 @@ import { TERMINAL_JOB_STATUS_SQL } from '../../services/media-job-status.js';
 import { setConfigValue } from '../../config/config-value.js';
 import { bumpToolConfigGeneration } from '../../agent/tool-config-generation.js';
 
-
-interface ModelUsage {
-  modelId: string;
-  modelName: string;
-  usedBy: Array<{ type: 'agent' | 'pm_model' | 'dreamer_model'; id: string; name: string }>;
-}
-
-function getModelUsage(modelId: string): ModelUsage {
-  const db = getDb();
-  const model = db.prepare('SELECT id, name FROM models WHERE id = ?').get(modelId) as { id: string; name: string } | undefined;
-  const usedBy: ModelUsage['usedBy'] = [];
-
-  const agents = db.prepare(
-    "SELECT id, name FROM agents WHERE model_id = ? AND status != 'terminated'"
-  ).all(modelId) as Array<{ id: string; name: string }>;
-  for (const a of agents) {
-    usedBy.push({ type: 'agent', id: a.id, name: a.name });
-  }
-
-  const pmModel = db.prepare("SELECT value FROM config WHERE key = 'pm_agent_model'").get() as { value: string } | undefined;
-  if (pmModel?.value === modelId) {
-    usedBy.push({ type: 'pm_model', id: 'pm_agent_model', name: 'PM Agent Default Model' });
-  }
-
-  const dreamerModel = db.prepare("SELECT value FROM config WHERE key = 'dreaming_model_id'").get() as { value: string } | undefined;
-  if (dreamerModel?.value === modelId) {
-    usedBy.push({ type: 'dreamer_model', id: 'dreaming_model_id', name: 'Dreamer Model' });
-  }
-
-  return { modelId, modelName: model?.name ?? modelId, usedBy };
-}
-
 const logger = createLogger('config-routes');
 
 const configRouter = new Hono();
@@ -82,6 +51,7 @@ for (const doors of ['/providers/*', '/models/*']) configRouter.use(doors, async
   if (c.req.method !== 'GET' && c.res.ok) await (await import('../../agent/v2/honest-stop-lock.js')).noteModelsChanged();
 });
 
+configRouter.route('/', modelsRouter);
 
 // GET /providers
 configRouter.get('/providers', (c) => {
@@ -249,21 +219,6 @@ configRouter.post('/providers', async (c) => {
 
   return c.json({ ok: true, data: rowToProvider(row) }, 201);
 });
-
-/**
- * Remove every reference the rest of the DB still holds to a model: the router tier rows it
- * sits in and the config keys that can point at it. Shared by the provider delete (which
- * forgets several models at once, with FKs off) and the single-model delete, so the two
- * forget-lists cannot drift.
- */
-function forgetModelReferences(modelId: string): void {
-  const db = getDb();
-  db.prepare('DELETE FROM router_tier_models WHERE model_id = ?').run(modelId);
-  for (const key of LOCAL_MODEL_SETTING_KEYS) {
-    db.prepare('DELETE FROM config WHERE key = ? AND value = ?').run(key, modelId);
-  }
-  bumpToolConfigGeneration();
-}
 
 // DELETE /providers/:id
 configRouter.delete('/providers/:id', async (c) => {
@@ -611,17 +566,6 @@ configRouter.post('/providers/:id/validate', async (c) => {
   }
 });
 
-
-// GET /models (all enabled models)
-configRouter.get('/models', (c) => {
-  const db = getDb();
-  // Each model row brings its provider in the same read, so the list costs one query whatever its length.
-  const rows = db.prepare(`SELECT models.*, p.id AS joined_provider_id, p.base_url AS joined_provider_base_url, p.behaves_like AS joined_provider_behaves_like
-    FROM models LEFT JOIN providers p ON p.id = models.provider_id WHERE models.id != 'auto' ORDER BY models.name`).all() as Array<Record<string, unknown>>;
-  const models: Model[] = rows.map(rowToModel);
-
-  return c.json({ ok: true, data: models });
-});
 
 // GET /generation-jobs?status=active: list run-once media generation jobs
 // (image / audio / music). MERGED with video_jobs so the orb can
@@ -1174,41 +1118,6 @@ configRouter.patch('/providers/:id/prefill-throughput', async (c) => {
   return c.json({ ok: true, data: rowToProvider(row) });
 });
 
-/** The live agents whose main model this is. */
-function agentsOnModel(modelId: string): Array<{ id: string; name: string }> {
-  return getDb().prepare("SELECT id, name FROM agents WHERE model_id = ? AND status != 'terminated'").all(modelId) as Array<{ id: string; name: string }>;
-}
-
-// DELETE /models/:id: remove a model from the DB. Checks for active usage
-// by agents first and refuses (409) while a live agent uses it. Removes from router tiers,
-// clears config references (PM model, dreamer model).
-configRouter.delete('/models/:id', async (c) => {
-  const id = c.req.param('id');
-  const db = getDb();
-
-  const model = db.prepare('SELECT id, name, api_model_id FROM models WHERE id = ?').get(id) as
-    | { id: string; name: string; api_model_id: string }
-    | undefined;
-  if (!model) return c.json({ ok: false, error: 'Model not found' }, 404);
-  if (isStandardModelRow(id)) return c.json({ ok: false, error: STANDARD_ROW_STAYS }, 409);
-
-  const agents = agentsOnModel(id);
-  if (agents.length > 0) {
-    const names = agents.map(a => a.name).join(', ');
-    return c.json({
-      ok: false,
-      error: `Cannot delete, model is in use by: ${names}. Change their model first.`,
-    }, 409);
-  }
-
-  forgetModelReferences(id);
-
-  db.prepare('DELETE FROM models WHERE id = ?').run(id);
-  logger.info('Model deleted', { modelId: id, name: model.name, apiModelId: model.api_model_id });
-
-  return c.json({ ok: true });
-});
-
 // PUT /models/:id/capabilities: write capabilities directly. Used by
 // the dashboard's Edit Capabilities UI when a probe missed a model's
 // true capabilities (e.g. OpenRouter not advertising an audio-output
@@ -1602,91 +1511,6 @@ configRouter.put('/models/:id/pricing', async (c) => {
   const row = db.prepare('SELECT * FROM models WHERE id = ?').get(id) as Record<string, unknown>;
   return c.json({ ok: true, data: rowToModel(row) });
 });
-
-// POST /models/enable
-configRouter.post('/models/enable', async (c) => {
-  const body = await c.req.json().catch(() => null);
-  const parsed = EnableModelsSchema.safeParse(body);
-  if (!parsed.success) {
-    return c.json({ ok: false, error: 'modelIds array required' }, 400);
-  }
-
-  const db = getDb();
-  const { modelIds } = parsed.data;
-
-  const updateStmt = db.prepare(`
-    UPDATE models SET is_enabled = 1, updated_at = datetime('now') WHERE id = ?
-  `);
-
-  const enableMany = db.transaction((ids: string[]) => {
-    for (const id of ids) {
-      updateStmt.run(id);
-    }
-  });
-
-  enableMany(modelIds);
-  logger.info('Models enabled', { count: modelIds.length });
-
-  // If the platform now has exactly one enabled vision-capable model and no fallback is configured,
-  // set it, so the Settings > Models warning does not linger.
-  try {
-    const { autoConfigureFallbackVisionModelIfObvious } = await import('../../services/vision-model.js');
-    autoConfigureFallbackVisionModelIfObvious();
-  } catch { /* best-effort */ }
-
-  return c.json({ ok: true, data: { enabled: modelIds.length } });
-});
-
-// POST /models/check-usage: check which agents use these models before disabling/deleting
-configRouter.post('/models/check-usage', async (c) => {
-  const body = await c.req.json().catch(() => null);
-  const parsed = EnableModelsSchema.safeParse(body);
-  if (!parsed.success) return c.json({ ok: false, error: 'modelIds array required' }, 400);
-
-  const usages = parsed.data.modelIds.map(id => getModelUsage(id)).filter(u => u.usedBy.length > 0);
-  return c.json({ ok: true, data: { usages } });
-});
-
-// POST /models/disable
-configRouter.post('/models/disable', async (c) => {
-  const body = await c.req.json().catch(() => null);
-  const parsed = EnableModelsSchema.safeParse(body);
-  if (!parsed.success) {
-    return c.json({ ok: false, error: 'modelIds array required' }, 400);
-  }
-
-  const db = getDb();
-  // The Dojo's own pair is hard-wired: it leaves the batch, and a batch of only the pair is refused.
-  const modelIds = parsed.data.modelIds.filter((id) => !isStandardModelRow(id));
-  if (modelIds.length === 0) return c.json({ ok: false, error: STANDARD_ROW_STAYS }, 409);
-
-  // Live agents on these models move to the cheapest model that can run them; with none, nothing is switched off.
-  const moveTo = await cheapestAgentModel(modelIds);
-  const stranded = moveTo ? [] : modelIds.flatMap((mid) => agentsOnModel(mid).map((a) => a.name));
-  if (stranded.length > 0) {
-    return c.json({ ok: false, error: `Nothing was switched off: ${stranded.join(', ')} would be left with no model to run on. Switch on another model that can run an agent first, then try again.` }, 409);
-  }
-
-  const updateStmt = db.prepare(`
-    UPDATE models SET is_enabled = 0, updated_at = datetime('now') WHERE id = ?
-  `);
-
-  const disableMany = db.transaction((ids: string[]) => {
-    for (const id of ids) {
-      updateStmt.run(id);
-    }
-  });
-
-  disableMany(modelIds);
-
-  const moved = await reassignAffectedAgents(modelIds, moveTo);
-
-  logger.info('Models disabled', { count: modelIds.length, ...moved });
-
-  return c.json({ ok: true, data: { disabled: modelIds.length, ...moved } });
-});
-
-
 
 // GET /settings/:key
 configRouter.get('/settings/:key', (c) => {
