@@ -692,14 +692,14 @@ setInterval(() => {
 // THE LAST NET: Node's default for both handlers is print-and-exit. Staying up is deliberate: the
 // alternative to a degraded watchdog is NO watchdog; everything durable is rewritten every cycle.
 process.on('uncaughtException', (err) => {
-  log('error', 'Uncaught exception — the watchdog is staying up and continuing to watch', {
+  log('error', 'Uncaught exception: the watchdog is staying up and continuing to watch', {
     error: err instanceof Error ? err.message : String(err),
     stack: err instanceof Error ? err.stack : undefined,
   });
 });
 
 process.on('unhandledRejection', (reason) => {
-  log('error', 'Unhandled promise rejection — the watchdog is staying up and continuing to watch', {
+  log('error', 'Unhandled promise rejection: the watchdog is staying up and continuing to watch', {
     error: reason instanceof Error ? reason.message : String(reason),
     stack: reason instanceof Error ? reason.stack : undefined,
   });
