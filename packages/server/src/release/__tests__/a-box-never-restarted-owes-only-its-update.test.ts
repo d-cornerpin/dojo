@@ -13,8 +13,6 @@ vi.mock('../../db/connection.js', () => ({
   },
 }));
 
-const reconcile = vi.hoisted(() => ({ run: vi.fn() }));
-vi.mock('../../tracker/version-gap-reconcile.js', () => ({ runVersionGapReconcile: reconcile.run }));
 vi.mock('../../work/inherited-backlog.js', () => ({ completedInheritedBacklogPass: () => ({ at: 'boot', examined: 0, parked: 0, completed: true }) }));
 
 import { runReleaseSteps, RELEASE_STEPS, RELEASE_STEPS_VERSION_KEY } from '../release-steps.js';
@@ -35,8 +33,6 @@ beforeEach(() => {
   mockDb.current.exec('CREATE TABLE config (key TEXT PRIMARY KEY, value TEXT, updated_at TEXT)');
   mockDb.current.exec('CREATE TABLE audit_log (target TEXT, result TEXT, detail TEXT, created_at TEXT)');
   mockDb.current.exec('CREATE TABLE agents (id TEXT PRIMARY KEY, name TEXT, status TEXT DEFAULT \'idle\', tools_policy TEXT, permissions TEXT, updated_at TEXT)');
-  reconcile.run.mockReset();
-  reconcile.run.mockResolvedValue({ projectsExamined: 0, tasksExamined: 0, findings: [], repaired: 0 });
 });
 afterEach(() => {
   fs.rmSync(UPDATE_STATE_PATH, { force: true });

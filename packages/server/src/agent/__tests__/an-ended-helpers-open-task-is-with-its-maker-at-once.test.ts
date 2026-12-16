@@ -9,7 +9,6 @@ vi.mock('../../vault/archive.js', async (orig) => ({ ...(await orig<Record<strin
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
 
 import { terminateAgent } from '../spawner.js';
-import { scanVersionGap } from '../../tracker/version-gap-reconcile.js';
 import { doneDb } from '../../work/done/__tests__/helpers/done-db.js';
 import { freshBoard, MAIN, WORKER as HELPER, TASK } from '../../work/done/__tests__/helpers/decision-world.js';
 
@@ -34,6 +33,5 @@ describe("an ended helper's open task is with its maker at once", () => {
       expect(row(id)).toEqual({ agent_id: MAIN, assignee_agent: MAIN, hold_kind: 'paused' });
       expect(moved(id)).toBe(1);
     }
-    expect(scanVersionGap().findings.filter((f) => f.subject === 'task')).toEqual([]);
   });
 });

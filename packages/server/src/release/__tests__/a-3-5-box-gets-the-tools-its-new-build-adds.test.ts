@@ -11,8 +11,6 @@ vi.mock('../../db/connection.js', () => ({
   },
 }));
 
-const reconcile = vi.hoisted(() => ({ run: vi.fn() }));
-vi.mock('../../tracker/version-gap-reconcile.js', () => ({ runVersionGapReconcile: reconcile.run }));
 vi.mock('../../work/inherited-backlog.js', () => ({ completedInheritedBacklogPass: () => ({ at: 'boot', examined: 0, parked: 0, completed: true }) }));
 
 import { runReleaseSteps, RELEASE_STEPS_VERSION_KEY } from '../release-steps.js';
@@ -34,8 +32,6 @@ beforeEach(() => {
   mockDb.current.prepare('INSERT INTO config (key, value) VALUES (?, ?)').run(RELEASE_STEPS_VERSION_KEY, '3.5.3');
   mockDb.current.prepare('INSERT INTO agents (id, name, tools_policy) VALUES (?, ?, ?)')
     .run('dreamer', 'dreamer', JSON.stringify({ allow: BEFORE, deny: [] }));
-  reconcile.run.mockReset();
-  reconcile.run.mockResolvedValue({ projectsExamined: 0, tasksExamined: 0, findings: [], repaired: 0 });
 });
 afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 

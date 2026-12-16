@@ -32,16 +32,6 @@ export interface ReleaseStep {
 /** The declared set. A new one-shot pass joins this list rather than the boot file. */
 export const RELEASE_STEPS: readonly ReleaseStep[] = [
   {
-    id: 'version-gap-reconcile',
-    // `0.0.0` means any box that has ever run any version.
-    sinceVersion: '0.0.0',
-    run: async () => {
-      const { runVersionGapReconcile } = await import('../tracker/version-gap-reconcile.js');
-      const r = await runVersionGapReconcile();
-      return { examined: r.projectsExamined + r.tasksExamined, flagged: r.findings.length, repaired: r.repaired };
-    },
-  },
-  {
     id: 'orphaned-ask-backlog',
     // Below every 3.5.0 prerelease (`-0` sorts lowest): any box last run on an older build owes it. The boot
     // reconcile parks the inherited backlog while this step is owed; this entry is that pass's marker and report.
