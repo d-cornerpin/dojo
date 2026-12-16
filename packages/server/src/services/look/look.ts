@@ -9,7 +9,7 @@ import { normalizeCreatedAtUtc, renderInstant } from '../../memory/message-stamp
 import { conversationLabel } from '../../memory/party-label.js';
 import { personWords, ownerWroteAfter } from '../../tracker/owner-words.js';
 import { getPrimaryAgentId, getOwnerName } from '../../config/platform.js';
-import { initiativeOn, ownerNow, saidAboutBeingTold } from '../owner-now.js';
+import { initiativeOn, ownerNow, saidAboutBeingTold, storedSnapshot } from '../owner-now.js';
 import { nextOwed, armOwedClock } from '../../agent/v2/owed.js';
 import { LIVE_ENGINE_EVENT_WHERE } from '../../agent/v2/counterparty.js';
 import { sweepByRowid, insertEngineEventIfAbsent } from '../../memory/message-store.js';
@@ -206,20 +206,15 @@ export async function lookDue(now: number): Promise<boolean> {
 const section = (lines: readonly string[]): string[] => (lines.length === 0 ? ['(nothing)'] : [...lines]);
 
 // The stored calendar read, taken by the look alone to seed its re-reads: the titles of items starting within
-// the next three days. A missing or unreadable row simply seeds nothing.
+// the next three days. A missing or stale read seeds nothing, as the reader answers everywhere.
 function upcomingCalendarTitles(now: number): string[] {
-  try {
-    const row = getDb().prepare(`SELECT value FROM config WHERE key = 'owner_calendar'`).get() as { value: string } | undefined;
-    const snap = JSON.parse(row?.value ?? '') as { items?: Array<{ title?: unknown; startISO?: unknown }> };
-    const until = now + 3 * 86_400_000;
-    return (Array.isArray(snap.items) ? snap.items : []).flatMap((it) => {
-      const start = typeof it.startISO === 'string' ? Date.parse(it.startISO) : NaN;
-      const title = typeof it.title === 'string' ? it.title : '';
-      return title !== '' && start >= now && start < until ? [title] : [];
-    });
-  } catch {
-    return [];
-  }
+  const snap = storedSnapshot(now);
+  if (snap === null) return [];
+  const until = now + 3 * 86_400_000;
+  return (Array.isArray(snap.items) ? snap.items : []).flatMap((it) => {
+    const start = Date.parse(it.startISO);
+    return it.title !== '' && start >= now && start < until ? [it.title] : [];
+  });
 }
 
 export async function writeLook(now: number): Promise<boolean> {
