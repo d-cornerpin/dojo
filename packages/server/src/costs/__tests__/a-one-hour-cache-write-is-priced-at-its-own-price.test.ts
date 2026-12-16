@@ -1,6 +1,6 @@
 // The part of a written cache that a provider keeps for an hour costs more than the five-minute part.
 // This pins the split in recordCost: the one-hour part is charged at the model row's
-// cache_write_1h_cost_per_m when it has one, else at the five-minute write price; the rest of the
+// cache_write_1h_cost_per_m when it has one, else at twice the input price; the rest of the
 // written tokens are always charged at the five-minute write price.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -38,10 +38,10 @@ afterEach(() => {
   mockDb.current = null;
 });
 
-/** One model row priced 10 per million input, 12 per million five-minute cache write, carrying this
- *  row's one-hour write price (null when the row has none); one recordCost of 1M written cache
- *  tokens of which `oneHour` are written for an hour; what the newest cost_records row charged. */
-function chargeOneHourWrite(oneHourPrice: number | null, oneHour: number | undefined): number {
+/** One model row priced 10 per million input, `fiveMinPrice` per million five-minute cache write, carrying
+ *  this row's one-hour write price (a null price means the row has none); one recordCost of 1M written
+ *  cache tokens of which `oneHour` are written for an hour; what the newest cost_records row charged. */
+function chargeOneHourWrite(oneHourPrice: number | null, oneHour: number | undefined, fiveMinPrice: number | null = 12): number {
   mockDb.current!.prepare(`
     INSERT INTO providers (id, name, type, base_url, auth_type, is_validated, created_at, updated_at)
     VALUES ('p', 'P', 'anthropic', NULL, 'api_key', 1, datetime('now'), datetime('now'))
@@ -49,8 +49,8 @@ function chargeOneHourWrite(oneHourPrice: number | null, oneHour: number | undef
   mockDb.current!.prepare(`
     INSERT INTO models (id, provider_id, name, api_model_id, input_cost_per_m, output_cost_per_m,
                        cache_write_cost_per_m, cache_write_1h_cost_per_m, is_enabled, created_at, updated_at)
-    VALUES ('m', 'p', 'Model', 'claude-test', 10, 30, 12, ?, 1, datetime('now'), datetime('now'))
-  `).run(oneHourPrice);
+    VALUES ('m', 'p', 'Model', 'claude-test', 10, 30, ?, ?, 1, datetime('now'), datetime('now'))
+  `).run(fiveMinPrice, oneHourPrice);
   recordCost({
     agentId: 'a', modelId: 'm', providerId: 'p',
     inputTokens: 0, outputTokens: 0,
@@ -64,8 +64,12 @@ describe('a one-hour cache write is priced at its own price', () => {
     expect(chargeOneHourWrite(20, 400_000)).toBeCloseTo(0.4 * 20 + 0.6 * 12, 9);
   });
 
-  it('a row without a one-hour price charges every written token at the five-minute price', () => {
-    expect(chargeOneHourWrite(null, 400_000)).toBeCloseTo(12, 9);
+  it('a row without a one-hour price charges the one-hour part at twice the input price', () => {
+    expect(chargeOneHourWrite(null, 400_000)).toBeCloseTo(0.4 * 20 + 0.6 * 12, 9);
+  });
+
+  it('a row without any cache price charges the one-hour part at 2x and the rest at 1.25x the input price', () => {
+    expect(chargeOneHourWrite(null, 400_000, null)).toBeCloseTo(0.4 * 20 + 0.6 * 12.5, 9);
   });
 
   it('a call that names no one-hour part charges every written token at the five-minute price', () => {

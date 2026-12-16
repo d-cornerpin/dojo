@@ -49,7 +49,7 @@ export interface RecordCostParams {
   cacheReadTokens?: number;
   cacheCreationTokens?: number;
   // The part of cacheCreationTokens that was written for an hour, charged at the row's own one-hour
-  // write price when it has one, else at the five-minute write price.
+  // write price when it has one, else at twice the input price.
   cacheCreation1hTokens?: number;
   /** What the estimator said this call's input would cost, beside what the provider charged. Undefined where
    *  no estimate is computed (ollama, agent-sdk), stored NULL and never 0, which would read as a perfect
@@ -187,15 +187,15 @@ export function recordCost(params: RecordCostParams): void {
       costMode = pricing.unit;
     } else {
       // Token math with prompt-cache tiers: each cache cost uses the model's own cache price when the row has
-      // one, else 0.1x (read) or 1.25x (write) its input price; absent fields cost zero.
+      // one, else a multiple of its input price: 0.1x read, 1.25x five-minute write, 2x one-hour write.
       const inRate = pricing.inputCostPerM / 1_000_000;
       const inputCost = inputTokens * inRate;
       const cacheReadCost = (cacheReadTokens ?? 0) * (pricing.cacheReadCostPerM ?? 0.1 * pricing.inputCostPerM) / 1_000_000;
       // Written tokens price in two parts: the part written for an hour at the row's one-hour write
-      // price (else the five-minute price), the rest at the five-minute write price.
+      // price (else 2x its input price), the rest at the five-minute write price.
       const w5 = pricing.cacheWriteCostPerM ?? 1.25 * pricing.inputCostPerM;
       const written1h = Math.min(cacheCreation1hTokens ?? 0, cacheCreationTokens ?? 0);
-      const cacheCreationCost = (written1h * (pricing.cacheWrite1hCostPerM ?? w5) + ((cacheCreationTokens ?? 0) - written1h) * w5) / 1_000_000;
+      const cacheCreationCost = (written1h * (pricing.cacheWrite1hCostPerM ?? 2 * pricing.inputCostPerM) + ((cacheCreationTokens ?? 0) - written1h) * w5) / 1_000_000;
       const textOut = textOutputPerM === undefined ? 0 : textOutputTokens ?? 0;
       const outputCost = ((outputTokens - textOut) * pricing.outputCostPerM + textOut * (textOutputPerM ?? 0)) / 1_000_000;
       costUsd = inputCost + cacheReadCost + cacheCreationCost + outputCost;
