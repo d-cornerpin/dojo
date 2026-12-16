@@ -9,6 +9,7 @@ import {
 import { getPinnedEntries, getSessionContextEntries, discardConversation } from '../../../vault/store.js';
 import { isDreamerAgent, isPrimaryAgent } from '../../../config/platform.js';
 import { recordLesson, LessonRefused } from '../../../vault/lessons-store.js';
+import { formatSourceNote } from '../../../vault/entry-source.js';
 import { auditLog, toolsLogger as logger } from '../util.js';
 import type { ToolHandlerMap } from '../handler.js';
 
@@ -57,7 +58,7 @@ export const vaultHandlers: ToolHandlerMap = {
         if (e.isPermanent) flags.push('permanent');
         if (e.tags?.includes('session_context')) flags.push('session_context');
         const flagStr = flags.length > 0 ? ` {${flags.join(',')}}` : '';
-        return `[${e.type}]${flagStr} ${e.content}\n  ID: ${e.id}`;
+        return `[${e.type}${formatSourceNote(e.source)}]${flagStr} ${e.content}\n  ID: ${e.id}`;
       });
       return { content: `Vault snapshot (${merged.length} entries):\n\n${lines.join('\n\n')}`, isError: false };
     } catch (err) {

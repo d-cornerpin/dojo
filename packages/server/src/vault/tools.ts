@@ -473,7 +473,7 @@ export function executeVaultExpand(
   }
 
   return (
-    `[${entry.type}]${flagStr}\n` +
+    `[${entry.type}${formatSourceNote(entry.source)}]${flagStr}\n` +
     `ID: ${entry.id}\n` +
     `Created: ${entry.createdAt}\n` +
     (entry.tags && entry.tags.length > 0 ? `Tags: ${entry.tags.join(', ')}\n` : '') +

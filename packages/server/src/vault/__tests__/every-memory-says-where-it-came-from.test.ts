@@ -75,6 +75,37 @@ describe('every memory says where it came from', () => {
     expect(found.content).toContain('[fact, from the nightly review]');
   });
 
+  it('a Dreamer entry read with vault_get says where it came from', async () => {
+    doneDb().prepare('INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)').run('dreamer_agent_id', 'courier');
+    clearPlatformConfigCache();
+    const res = await call('courier', 'vault_remember', { content: 'the shed holds the winter tyres', type: 'fact' });
+    expect(res.isError).toBe(false);
+    const id = doneDb().prepare('SELECT id FROM vault_entries ORDER BY rowid DESC LIMIT 1').get() as { id: string };
+    const read = await call('courier', 'vault_get', { entry_id: id.id });
+    expect(read.isError).toBe(false);
+    expect(read.content).toContain('[fact, from the nightly review]');
+  });
+
+  it("an 'agent' entry read with vault_get says no source words", async () => {
+    const mk = (content: string) =>
+      createEntry({ agentId: MAIN, agentName: 'Steward', type: 'fact', content, tags: [], isPinned: false, isPermanent: false, source: 'agent' });
+    const e = await mk('the loft holds the decorations');
+    const read = await call(MAIN, 'vault_get', { entry_id: e.id });
+    expect(read.isError).toBe(false);
+    expect(read.content).toContain('[fact]');
+    expect(read.content).not.toContain('[fact,');
+  });
+
+  it('a pinned Dreamer entry in the vault_refresh snapshot says where it came from', async () => {
+    doneDb().prepare('INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)').run('dreamer_agent_id', 'courier');
+    clearPlatformConfigCache();
+    const res = await call('courier', 'vault_remember', { content: 'the shed holds the winter tyres', type: 'fact', pin: true });
+    expect(res.isError).toBe(false);
+    const refresh = await call('courier', 'vault_refresh', {});
+    expect(refresh.isError).toBe(false);
+    expect(refresh.content).toContain('[fact, from the nightly review]');
+  });
+
   it("an 'agent' entry and an 'extraction' entry render with no source words in both places", async () => {
     const mk = (source: string, content: string) =>
       createEntry({ agentId: MAIN, agentName: 'Steward', type: 'fact', content, tags: [], isPinned: true, isPermanent: false, source });
