@@ -44,13 +44,13 @@ vi.mock('../../../db/connection.js', () => ({
   }),
 }));
 
-// t277: THE WRITER'S TOOL-LIST HELPERS ARE STUBBED BECAUSE EVERY CLAUSE HERE SENDS `useTools: false`.
+// THE WRITER'S TOOL-LIST HELPERS ARE STUBBED.
 // `receipt.ts` imports `getFilteredTools` (the whole tool-surface graph: definitions, google,
 // microsoft, plaud, credentials...) only to name the tools a call was built with. Each clause needs
 // a FRESH `receipt.js` (the announce latch and counters are module state, by design), so each one
 // re-imported that whole graph inside its own 30 s budget: ~1.3 s idle, 13 s for the first clause
-// on a loaded box, a timeout when several suites ran at once. The clauses never reach
-// `toolNameLists`, so the stub changes nothing they observe and the fresh import is now small.
+// on a loaded box, a timeout when several suites ran at once. No clause asserts on the receipt's
+// `tools` field, so the stub changes nothing they observe and the fresh import is now small.
 vi.mock('../../tools/surface.js', () => ({ getFilteredTools: () => [] }));
 vi.mock('../../../tools/tool-docs.js', () => ({
   filterToolsForApiCall: () => [],
@@ -137,8 +137,7 @@ describe('T67 — an ENABLED writer that writes nothing is a warning, not a debu
 
     mod.writeContextReceipt({
       agentId: 'harnessbot', modelId: 'm', turnNumber: 1, loopCount: 1,
-      systemPrompt: 'you are a bot', messages: [{ role: 'user', content: 'hi' }], useTools: false,
-    });
+      systemPrompt: 'you are a bot', messages: [{ role: 'user', content: 'hi' }],    });
     await new Promise((r) => setTimeout(r, 10));
 
     expect(lossLines()).toHaveLength(1);
@@ -153,8 +152,7 @@ describe('T67 — an ENABLED writer that writes nothing is a warning, not a debu
     vi.spyOn(fs.promises, 'mkdir').mockRejectedValue(new Error('disk gone'));
     expect(() => mod.writeContextReceipt({
       agentId: 'harnessbot', modelId: 'm', turnNumber: 1, loopCount: 1,
-      systemPrompt: 's', messages: [{ role: 'user', content: 'hi' }], useTools: false,
-    })).not.toThrow();
+      systemPrompt: 's', messages: [{ role: 'user', content: 'hi' }],    })).not.toThrow();
   });
 
   it('CONTROL: with the instrument OFF nothing is attempted and nothing is said — off is not a fault', async () => {
@@ -163,8 +161,7 @@ describe('T67 — an ENABLED writer that writes nothing is a warning, not a debu
     const mkdir = vi.spyOn(fs.promises, 'mkdir');
     mod.writeContextReceipt({
       agentId: 'harnessbot', modelId: 'm', turnNumber: 1, loopCount: 1,
-      systemPrompt: 's', messages: [{ role: 'user', content: 'hi' }], useTools: false,
-    });
+      systemPrompt: 's', messages: [{ role: 'user', content: 'hi' }],    });
     await new Promise((r) => setTimeout(r, 10));
     expect(mkdir).not.toHaveBeenCalled();
     expect(lossLines()).toHaveLength(0);
@@ -178,8 +175,7 @@ describe('a receipt file is never visible half-written', () => {
     const written = vi.spyOn(fs.promises, 'writeFile');
     mod.writeContextReceipt({
       agentId: 'wholebot', modelId: 'm', turnNumber: 1, loopCount: 1,
-      systemPrompt: 's', messages: [{ role: 'user', content: 'hi' }], useTools: false,
-    });
+      systemPrompt: 's', messages: [{ role: 'user', content: 'hi' }],    });
     await vi.waitFor(() => expect(written).toHaveBeenCalled());
     const dir = path.dirname(String(written.mock.calls[0][0]));
     expect(String(written.mock.calls[0][0]).endsWith('.json'), 'a reader lists *.json: nothing is written under that name').toBe(false);
@@ -200,8 +196,7 @@ describe('the receipt sweep', () => {
     for (let i = 0; i < 20; i++) {
       mod.writeContextReceipt({
         agentId: 'sweepbot', modelId: 'm', turnNumber: 1, loopCount: i,
-        systemPrompt: 's', messages: [{ role: 'user', content: 'hi' }], useTools: false,
-      });
+        systemPrompt: 's', messages: [{ role: 'user', content: 'hi' }],      });
     }
     await vi.waitFor(() => expect(fs.existsSync(path.join(dir, '1-t1-i1.json.tmp'))).toBe(false));
   });

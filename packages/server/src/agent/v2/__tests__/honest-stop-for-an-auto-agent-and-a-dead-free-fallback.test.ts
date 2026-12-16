@@ -43,7 +43,7 @@ const removeCapabilitySpy = vi.fn();
 const recordErrorMock = vi.fn(() => false);
 const drainPendingAttachmentsSpy = vi.fn(() => []);
 const clearConsumedOneShotFlagsSpy = vi.fn();
-const enforceModelCapabilitiesSpy = vi.fn(() => ({ useTools: true }));
+const enforceModelCapabilitiesSpy = vi.fn(() => undefined);
 const recordCostSpy = vi.fn();
 const queueEmbeddingSpy = vi.fn();
 const sendIMessageSpy = vi.fn();
@@ -452,7 +452,6 @@ beforeEach(async () => {
     systemPrompt: '<system prompt>',
     messages: [{ role: 'user', content: 'Is the north dock open today?' }] as Array<Record<string, unknown>>,
   }));
-  enforceModelCapabilitiesSpy.mockImplementation(() => ({ useTools: true }));
   isContextOverflowErrorMock.mockImplementation(() => false);
   recordErrorMock.mockImplementation(() => false);
   toolPayload.tokens = 2_000;

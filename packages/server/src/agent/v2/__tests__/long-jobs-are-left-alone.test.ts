@@ -48,7 +48,7 @@ const removeCapabilitySpy = vi.fn();
 const recordErrorMock = vi.fn(() => false);
 const drainPendingAttachmentsSpy = vi.fn(() => []);
 const clearConsumedOneShotFlagsSpy = vi.fn();
-const enforceModelCapabilitiesSpy = vi.fn(() => ({ useTools: true }));
+const enforceModelCapabilitiesSpy = vi.fn(() => undefined);
 const recordCostSpy = vi.fn();
 const queueEmbeddingSpy = vi.fn();
 const sendIMessageSpy = vi.fn();
@@ -444,7 +444,6 @@ beforeEach(() => {
   }
   callModelSpy.mockReset();
   executeToolSpy.mockReset();
-  enforceModelCapabilitiesSpy.mockImplementation(() => ({ useTools: true }));
   isContextOverflowErrorMock.mockImplementation(() => false);
   recordErrorMock.mockImplementation(() => false);
   stoppedAgents.clear();

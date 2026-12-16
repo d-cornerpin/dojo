@@ -32,7 +32,7 @@ vi.mock('../../tools/index.js', async () => {
   };
 });
 vi.mock('../../runtime.js', () => ({
-  injectAttachmentBlocks: vi.fn(), enforceModelCapabilities: () => ({ useTools: true }),
+  injectAttachmentBlocks: vi.fn(), enforceModelCapabilities: () => undefined,
   getAgentRuntime: () => ({ handleMessage: async () => undefined }), clearConsumedOneShotFlags: vi.fn(),
 }));
 vi.mock('../../../memory/assembler.js', () => ({

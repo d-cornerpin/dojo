@@ -35,7 +35,7 @@ async function writeOne(messageEntryIds: Array<string | null>, volatileFrom: num
   process.env.DOJO_HOME = scratch;
   process.env.DOJO_RECEIPT_MODE = 'meta';
   writeContextReceipt({
-    agentId: AGENT, modelId: 'm', turnNumber: 1, loopCount: 2, useTools: true, systemPrompt: 'sys',
+    agentId: AGENT, modelId: 'm', turnNumber: 1, loopCount: 2, systemPrompt: 'sys',
     messages: messageEntryIds.map((_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: `m${i} ${'x'.repeat(400)}` })),
     messageEntryIds, volatileFrom,
     allocation: {
