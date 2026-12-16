@@ -164,14 +164,14 @@ export async function lookDue(now: number): Promise<boolean> {
   const primary = getPrimaryAgentId();
   const state = readLookState();
   if (!initiativeOn()) {
-    // Retiring not-started looks runs once, on the tick the switch goes off, not every minute.
+    // Retiring not-started looks and saving the disarmed state run once, on the tick the switch goes off, not every minute.
     if (state.armed) {
       const rows = getDb().prepare(
         `SELECT seq FROM messages WHERE agent_id = ? AND origin_intent = 'look' AND served_by_turn IS NULL AND swept_at IS NULL LIMIT 20`,
       ).all(primary) as Array<{ seq: number }>;
       for (const r of rows) sweepByRowid({ rowid: r.seq, agentId: primary, requireUnclaimed: true });
+      saveLookState({ ...state, armed: false });
     }
-    saveLookState({ ...state, armed: false });
     return false;
   }
   if (!state.armed) {

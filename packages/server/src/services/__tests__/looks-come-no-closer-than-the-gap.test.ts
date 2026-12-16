@@ -158,6 +158,12 @@ describe('the look bed', () => {
     expect(await lookDue(T0 + 3 * HOUR)).toBe(false);
   });
 
+  it('switched off from the start: two calls write no look state', async () => {
+    expect(await lookDue(T0)).toBe(false);
+    expect(await lookDue(T0 + 60_000)).toBe(false);
+    expect(db().prepare(`SELECT 1 FROM config WHERE key = 'look_state'`).get(), 'never armed: nothing saved').toBeUndefined();
+  });
+
   it('the owner wrote at the arming: not due at 44 minutes, due at 46', async () => {
     await arm();
     ownerWroteAt(T0);
