@@ -194,7 +194,11 @@ export async function lookDue(now: number): Promise<boolean> {
   // An outside start: the morning-after look waits for neither the gap nor a change.
   if (freshEyesDue(state)) return true;
   if (now - state.lastLookAt < lookGap(now)) return false;
-  return (await changesSince(state.cursors)).changes.length > 0;
+  // No news, but the read passed the rows it examined: those cursors are saved, only when they moved, so an idle bed still writes nothing.
+  const read = await changesSince(state.cursors);
+  if (read.changes.length > 0) return true;
+  if (JSON.stringify(read.cursors) !== JSON.stringify(state.cursors)) saveLookState({ ...state, cursors: read.cursors });
+  return false;
 }
 
 // The page itself: who the owner is, what he can see now, what was raised before, what changed and what that brought back.

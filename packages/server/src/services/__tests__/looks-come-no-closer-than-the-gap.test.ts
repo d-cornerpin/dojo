@@ -171,6 +171,17 @@ describe('the look bed', () => {
     expect(await lookDue(T0 + 2 * HOUR)).toBe(false);
   });
 
+  it('520 ordinary rows are passed, and the mail that follows them is seen', async () => {
+    await arm();
+    for (let i = 0; i < 520; i += 1) {
+      insertMessage({ agentId: live.primary, role: 'assistant', content: `ordinary reply ${i}`, channel: 'dashboard' });
+    }
+    // The one read holds at most 500 rows: this first call sees no change and must still pass the rows it examined.
+    expect(await lookDue(T0 + MAX + 60_000), '520 ordinary rows hold no change').toBe(false);
+    change();
+    expect(await lookDue(T0 + MAX + 2 * 60_000), 'the next read starts past the passed rows and sees the mail').toBe(true);
+  });
+
   it('eight hours of silence makes a four hour gap, and that gap is the wait', async () => {
     ownerWroteAt(T0 - 8 * HOUR);
     expect(lookGap(T0)).toBe(4 * HOUR);
