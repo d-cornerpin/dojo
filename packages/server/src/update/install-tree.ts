@@ -26,6 +26,10 @@ export const SWAP_LOCK = 'rollback.lock';
 
 export type InstallStep = 'deps-cloned' | 'deps-installed' | 'verified' | 'marked' | 'aside' | 'swapped';
 
+/** The oldest live version an update goes straight from: 4.0 dropped the repairs for older boxes,
+ *  which must take the latest 3.5 release first. Not the marker question (`FIRST_MARKED_VERSION`). */
+const OLDEST_STRAIGHT_UPDATE_FROM = '3.1.17';
+
 /** npm is bounded by SILENCE, not a flat total, so a slow but moving install finishes. */
 const INSTALL_IDLE_MS = 120_000;
 export const INSTALL_CEILING_MS = 30 * 60_000;
@@ -197,6 +201,12 @@ export async function installPlatformTree(a: InstallTreeArgs): Promise<InstallTr
     logger.warn('install refused before the swap; the live tree is untouched', { message });
     return { ok: false, message };
   };
+
+  // A box older than 3.1.17 (or one whose version cannot be read) must take the latest 3.5 release
+  // first: 4.0 no longer carries the repairs such a box would need on the way. A first install is never refused.
+  if (fs.existsSync(platformDir) && (live === null || compareVersions(live, OLDEST_STRAIGHT_UPDATE_FROM) < 0)) {
+    return fail(`This Dojo (${live ?? 'its version could not be read'}) is too old to update straight to ${a.targetVersion}. Update to the latest 3.5 release first, then update again. ${kept}`);
+  }
 
   const release = acquireSwapLock(a.dojoDir);
   if (typeof release !== 'function') return fail(`The update could not start: ${release.busy}. ${kept}`);

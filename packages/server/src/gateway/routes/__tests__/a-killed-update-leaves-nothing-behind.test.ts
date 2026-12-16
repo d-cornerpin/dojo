@@ -154,7 +154,7 @@ describe('a killed update leaves nothing behind', () => {
     const dojo = makeBox('child');
     const live = path.join(dojo, 'platform');
     fs.mkdirSync(path.join(live, 'node_modules', 'some-dep'), { recursive: true });
-    fs.writeFileSync(path.join(live, 'package.json'), JSON.stringify({ version: '2.0.0' }));
+    fs.writeFileSync(path.join(live, 'package.json'), JSON.stringify({ version: '3.1.17' }));
     fs.writeFileSync(path.join(live, 'node_modules', 'some-dep', 'index.js'), '');
     const staged = path.join(dojo, 'platform.staging-abc-9');
     fs.mkdirSync(path.join(staged, 'packages', 'server', 'dist'), { recursive: true });
@@ -176,7 +176,7 @@ describe('a killed update leaves nothing behind', () => {
       dojoDir: dojo,
       stagedDir: staged,
       targetVersion: '3.0.0',
-      previousVersion: '2.0.0',
+      previousVersion: '3.1.17',
       runInstall: async () => {},
     });
     expect(res.ok).toBe(true);
