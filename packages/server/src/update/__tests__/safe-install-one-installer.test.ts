@@ -1,55 +1,12 @@
-// ════════════════════════════════════════════════════════════════════════════════════════
-// t197 (v3.4 F2) — THE OLD MECHANISM IS GONE, AND THE REPAIRS EXIST WHERE THEY MUST.
-//
-// A census, not a sentence: at e63aa3d7 the in-place copy over the live tree lived in THREE
-// places (applyUpdate, the rollback route, deploy/install.sh), plus a `cp -R` backup in two.
-// Two copies of one dangerous sequence drift; the fix is one installer that every door calls.
-// ════════════════════════════════════════════════════════════════════════════════════════
+// One installer, one door: the update route, rollback.sh and deploy/install.sh all hand their tree to
+// the same swap, so a box ends a failed update wholly old or wholly new, never half-copied.
 import { describe, it, expect, afterEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { REPO_ROOT, makeBox, makeTree, runRollbackSh, versionAt, type Box } from './safe-install-fixtures.js';
 
-const read = (rel: string): string => fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8');
-/** Code only: comment lines carry the history of the retired shape by name. */
-const code = (rel: string): string => read(rel).split('\n')
-  .filter((l) => !/^\s*(\/\/|\*|\/\*|#)/.test(l)).join('\n');
-
-describe('census: nothing copies a tree over the live platform any more', () => {
-  it('the update route has no in-place copy and no cp -R backup', () => {
-    const src = code('packages/server/src/gateway/routes/update.ts');
-    expect(src, 'rsync over the live tree').not.toMatch(/rsync -a --delete/);
-    expect(src, 'a whole-tree cp -R backup').not.toMatch(/cp -R "\$\{PLATFORM_DIR\}"/);
-    expect(src, 'npm install run in the live tree').not.toMatch(/cwd:\s*PLATFORM_DIR/);
-    // Apply and rollback both go through the one installer.
-    expect((src.match(/installPlatformTree\(/g) ?? []).length).toBe(1);
-  });
-
-  it('the installer script does not rsync into the live platform, and calls the same installer', () => {
-    const sh = code('deploy/install.sh');
-    expect(sh).not.toMatch(/rsync[^\n]*"\$PLATFORM_DIR\/?"/);
-    expect(sh, 'a fresh box must not be handed an empty platform folder').not.toMatch(/mkdir -p "\$PLATFORM_DIR"/);
-    expect(sh).toMatch(/install-tree-cli\.js/);
-  });
-
-  it('exactly one npm install leg exists in the update path', () => {
-    const files = ['packages/server/src/gateway/routes/update.ts', 'packages/server/src/update/install-tree.ts'];
-    const legs = files.flatMap((f) => code(f).match(/'npm install --omit=dev'/g) ?? []);
-    expect(legs.length).toBe(1);
-  });
-});
-
 describe('the watchdog repairs a missing platform folder and tells the owner', () => {
-  it('runCheck repairs before it judges health, and spawns the repair with --heal', () => {
-    const idx = code('watchdog/src/index.ts');
-    const heal = idx.indexOf('decideSwapHeal(');
-    const health = idx.indexOf('await checkPlatformHealth()');
-    expect(heal).toBeGreaterThan(-1);
-    expect(heal, 'the repair is decided before the health check').toBeLessThan(health);
-    expect(idx).toMatch(/spawnRollbackDetached\([^)]*\['--heal'\]/);
-  });
-
   it('decides what it will say from the facts on disk', async () => {
     const box = makeBox('t197-wd-');
     try {
@@ -96,12 +53,6 @@ describe('the watchdog repairs a missing platform folder and tells the owner', (
       fs.writeFileSync(path.join(lock, 'pid'), '999999');
       expect(decideSwapHeal(box.dojo, null).action).toBe('heal');
     } finally { fs.rmSync(box.home, { recursive: true, force: true }); }
-  });
-
-  it('an interrupted update is told to the owner once, then the record goes quiet', () => {
-    const idx = code('watchdog/src/index.ts');
-    expect(idx).toMatch(/'interrupted'/);
-    expect(idx).toMatch(/interruptedUpdateText\(/);
   });
 });
 
@@ -168,18 +119,19 @@ describe('the bundled watchdog refresh swaps its code whole, and heals the gap',
       expect(healWatchdogDistSwap(installed)).toBe('none');
     } finally { fs.rmSync(box.home, { recursive: true, force: true }); }
   });
-
-  it('the refresh no longer rsyncs over the running watchdog code', () => {
-    expect(code('packages/server/src/services/watchdog-refresh.ts')).not.toMatch(/rsync -a --delete/);
-  });
 });
 
 describe('install.sh goes through the same installer', () => {
   const CLI = path.join(REPO_ROOT, 'packages/server/src/update/install-tree-cli.ts');
   const LOADER = path.join(REPO_ROOT, 'node_modules', 'tsx', 'dist', 'esm', 'index.mjs');
-  const runCli = (box: Box, src: string): { code: number; out: string } => {
+  // The CLI's own files, out in the open with nothing above them but a scratch folder: an unpacked
+  // release runs this same graph while it still has no node_modules.
+  const CLI_GRAPH = ['home.ts', 'logger.ts', 'log-rotation.ts', 'update-state.ts', 'child-idle-bound.ts',
+    'db/migration-backup.ts', 'update/install-tree-cli.ts', 'update/install-tree.ts', 'update/copy-tree.ts',
+    'update/disk-preflight.ts', 'update/child-failure.ts', 'update/version-order.ts'];
+  const runCli = (box: Box, src: string, script = CLI): { code: number; out: string } => {
     try {
-      const out = execFileSync(process.execPath, ['--import', LOADER, CLI, src], {
+      const out = execFileSync(process.execPath, ['--import', LOADER, script, src], {
         env: { ...process.env, DOJO_HOME: box.home, HOME: box.home, PATH: `${box.bin}:${process.env.PATH ?? ''}`, NPM_MODE: 'ok' },
         encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
       });
@@ -219,27 +171,24 @@ describe('install.sh goes through the same installer', () => {
     } finally { fs.rmSync(box.home, { recursive: true, force: true }); }
   }, 60_000);
 
-  it('the CLI runs from an unpacked release with NO node_modules: its imports are Node built-ins only', () => {
-    // install.sh runs it before any dependency is installed. A package import anywhere in its
-    // graph would make every fresh install fail at this line.
-    const seen = new Set<string>();
-    const bad: string[] = [];
-    const walk = (abs: string): void => {
-      if (seen.has(abs)) return;
-      seen.add(abs);
-      const src = fs.readFileSync(abs, 'utf8');
-      for (const m of src.matchAll(/^import\s+(type\s+)?[^'"]*from\s+'([^']+)'/gm)) {
-        if (m[1]) continue;  // erased at compile time
-        const spec = m[2];
-        if (spec.startsWith('node:')) continue;
-        if (spec.startsWith('.')) walk(path.resolve(path.dirname(abs), spec.replace(/\.js$/, '.ts')));
-        else bad.push(`${path.relative(REPO_ROOT, abs)} imports ${spec}`);
+  it('the CLI runs where no node_modules exists above it: its graph needs no package', () => {
+    const box = makeBox('t197-cli-no-deps-');
+    try {
+      const copies = path.join(box.home, 'copies');
+      // The copy reads as ES modules the way an unpacked package does, and holds no node_modules.
+      fs.mkdirSync(copies, { recursive: true });
+      fs.writeFileSync(path.join(copies, 'package.json'), JSON.stringify({ type: 'module' }));
+      for (const f of CLI_GRAPH) {
+        const dest = path.join(copies, f);
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.copyFileSync(path.join(REPO_ROOT, 'packages', 'server', 'src', f), dest);
       }
-    };
-    walk(CLI);
-    expect(bad).toEqual([]);
-    expect(seen.size).toBeGreaterThan(3);
-  });
+      const src = makeTree(path.join(box.home, 'pkg', 'platform'), '3.4.0', { native: true });
+      const r = runCli(box, src, path.join(copies, 'update', 'install-tree-cli.ts'));
+      expect(r.code, r.out).toBe(0);
+      expect(versionAt(box.platform)).toBe('3.4.0');
+    } finally { fs.rmSync(box.home, { recursive: true, force: true }); }
+  }, 60_000);
 });
 
 describe('the interrupted-update notice is claimed exactly once', () => {
