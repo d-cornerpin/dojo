@@ -28,7 +28,7 @@ export function isLocalOllamaBaseUrl(baseUrl: string | null | undefined): boolea
 const logger = createLogger('num-ctx-calc');
 
 // Floor and ceiling: 2048 is the smallest useful chat window; 2M matches the cap of the
-// PATCH /models/:id/num-ctx route in gateway/routes/config.ts.
+// PATCH /models/:id/num-ctx route in gateway/routes/model-settings.ts.
 export const MIN_RECOMMENDED_NUM_CTX = 2048;
 const MAX_RECOMMENDED_NUM_CTX = 2_097_152;
 
