@@ -125,7 +125,6 @@ function ctxFor(): ModelCallInputs {
     messageId: 'msg-hook-a',
     messages: [{ role: 'user', content: 'set up billing' }] as unknown as ModelCallInputs['messages'],
     systemPrompt: 'system',
-    useTools: true,
     isAutoRouted: true,
     isA2ATurn: false,
     excludedModels: [],

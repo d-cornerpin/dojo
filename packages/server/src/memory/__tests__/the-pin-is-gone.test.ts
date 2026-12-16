@@ -64,7 +64,7 @@ vi.mock('../summarize.js', async (orig) => ({
   }),
 }));
 vi.mock('../../agent/runtime.js', () => ({
-  injectAttachmentBlocks: vi.fn(), enforceModelCapabilities: () => ({ useTools: true }),
+  injectAttachmentBlocks: vi.fn(), enforceModelCapabilities: () => undefined,
   getAgentRuntime: () => ({ handleMessage: async () => undefined }), clearConsumedOneShotFlags: vi.fn(),
 }));
 vi.mock('../../agent/pending-attachments.js', async () => {
