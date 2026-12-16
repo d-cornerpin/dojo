@@ -30,7 +30,7 @@ import { runMigrations } from '../../db/migrations.js';
 import { insertMessage } from '../../memory/message-store.js';
 import { createEntry, sqlUtcStamp } from '../../vault/store.js';
 import { clearPlatformConfigCache } from '../../config/platform.js';
-import { readLookState, saveLookState, type LookState } from '../look/state.js';
+import { readLookState, saveLookState } from '../look/state.js';
 import { kickLook, lookDue, settleLook } from '../look/look.js';
 
 const db = (): Database.Database => mockDb.current!;
@@ -77,9 +77,6 @@ const nothingOwed = (): void => {
         result_delivery_id = ? WHERE id = ?`).run(`del:${a.id}`, a.id);
   }
 };
-/** The origin_intent of one message row: null when the row carries none. */
-const intentOf = (id: string): string | null =>
-  (db().prepare(`SELECT origin_intent FROM messages WHERE id = ?`).get(id) as { origin_intent: string | null } | undefined)?.origin_intent ?? null;
 /** The switch on and the state armed at T0, before a change exists: the first look never replays history. */
 const armed = async (): Promise<void> => {
   setInitiative('on');
@@ -220,22 +217,6 @@ describe('another look re-reads the older memories that relate to now', () => {
     const { permit } = await settledLook('preempt');
     const looked = (db().prepare(`SELECT looked_at FROM vault_entries WHERE id = ?`).get(permit) as { looked_at: string | null }).looked_at;
     expect(looked, 'nothing was re-read').toBeNull();
-  });
-
-  it('an in-flight state saved by an older build re-reads nothing and still settles', async () => {
-    await armed();
-    await seed();
-    vi.setSystemTime(live.at + 50 * 60_000);
-    await kickLook();
-    const st = readLookState();
-    const inFlight = st.inFlight!;
-    // What a build before re-reads wrote: the same flight, its inFlight holding no re-read list at all.
-    saveLookState({ ...st, inFlight: { cursors: inFlight.cursors, labels: inFlight.labels } as unknown as LookState['inFlight'] });
-    expect(readLookState().inFlight?.rereads).toEqual([]);
-    const lookId = lookTurn('no_reply_intended');
-    settleLook(live.primary, 12, lookId);
-    expect(intentOf(lookId)).toBe('look_work');
-    expect(readLookState().inFlight).toBeNull();
   });
 });
 

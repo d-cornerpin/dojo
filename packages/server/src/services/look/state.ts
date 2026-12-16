@@ -37,16 +37,8 @@ const blank = (): LookState => ({
 export function readLookState(): LookState {
   try {
     const row = getDb().prepare(`SELECT value FROM config WHERE key = 'look_state'`).get() as { value: string } | undefined;
-    // A row saved by an older build is read as a partial state; whatever it never held takes its blank value.
-    const s = row ? JSON.parse(row.value) as Partial<LookState> : blank();
-    // A state saved before re-reads carries an in-flight look with no re-read list: it re-reads nothing.
-    if (s.inFlight && !Array.isArray(s.inFlight.rereads)) s.inFlight = { ...s.inFlight, rereads: [] };
-    const state = { ...blank(), ...s };
-    // A cursor saved before a field existed holds none of it: each field missing reads as its blank value, so
-    // no reader ever weighs an undefined one.
-    state.cursors = { ...blankCursors(), ...state.cursors };
-    if (state.inFlight) state.inFlight = { ...state.inFlight, cursors: { ...blankCursors(), ...state.inFlight.cursors } };
-    return state;
+    // No row, or one that will not parse, is the blank state; a row is the blank with its own fields laid over it.
+    return row ? { ...blank(), ...JSON.parse(row.value) as Partial<LookState> } : blank();
   } catch {
     return blank();
   }

@@ -16,7 +16,7 @@ import { sendReachedOwner, storedSnapshot } from '../owner-now.js';
 import { renderInstant } from '../../memory/message-stamp.js';
 import type { Cursors } from './state.js';
 
-export interface Change { label: string; ref: string; at: number; line: string; query: string }
+export interface Change { label: string; ref: string; line: string; query: string }
 
 const MAX_CHANGES = 25;
 const WINDOW_ROWS = 500;
@@ -59,7 +59,7 @@ function messageChanges(fromSeq: number, limit: number): { rows: ChangeRow[]; la
   return { rows, lastSeq: rows.length === limit ? rows[rows.length - 1].seq : read[0].window_last };
 }
 
-interface MemoryRow { id: string; type: string; content: string; created_at: string; at_ms: number }
+interface MemoryRow { id: string; type: string; content: string; created_at: string }
 
 /** What the memory statement hands back: the memories past the pair-cursor that live or were replaced, each
  *  carrying the window's end. The driver row the join keeps when no row of the window qualifies has no `id`. */
@@ -75,7 +75,7 @@ const MEMORIES_SQL = `
     WHERE agent_id = @agent AND created_at >= @vaultAt AND (created_at > @vaultAt OR (created_at = @vaultAt AND id > @vaultId))
     ORDER BY created_at, id LIMIT ${WINDOW_ROWS}
   )
-  SELECT w.id, w.type, w.content, w.created_at, unixepoch(w.created_at) * 1000 AS at_ms, ends.window_at, ends.window_id
+  SELECT w.id, w.type, w.content, w.created_at, ends.window_at, ends.window_id
   FROM (SELECT (SELECT created_at FROM w ORDER BY created_at DESC, id DESC LIMIT 1) AS window_at,
                (SELECT id FROM w ORDER BY created_at DESC, id DESC LIMIT 1) AS window_id) ends
   LEFT JOIN w ON (w.is_obsolete = 0 OR w.superseded_by IS NOT NULL)
@@ -143,14 +143,14 @@ function calendarChanges(free: number, calendarKeys: string[] | null): { changes
   return {
     changes: [
       ...joined.map((it) => ({
-        label: '', ref: `cal:${it.key}`, at: Date.parse(it.startISO), query: it.title,
+        label: '', ref: `cal:${it.key}`, query: it.title,
         line: `${renderInstant(it.startISO)} new on the calendar: ${it.title}`,
       })),
       ...gone.map((key) => {
         const title = key.slice(0, key.lastIndexOf('|'));
         const at = keyStart(key);
         return {
-          label: '', ref: `cal:${key}`, at, query: title,
+          label: '', ref: `cal:${key}`, query: title,
           line: `gone from the calendar: ${title} (was ${renderInstant(at)})`,
         };
       }),
@@ -206,13 +206,13 @@ function workChanges(free: number, cursors: Cursors): { rows: WorkRow[]; workClo
 
 interface ContactRow {
   id: string; display_name: string; company: string | null; role: string | null;
-  created_at: string; updated_at: string; at_ms: number;
+  created_at: string; updated_at: string;
 }
 
 /** The statement for the contacts touched since the pair (updated_at, id), oldest touch first; the leading `>=`
  *  lets the updated_at index start at the cursor. A touch the creation stamp agrees with made the contact. */
 const CONTACTS_SQL = `
-  SELECT id, display_name, company, role, created_at, updated_at, unixepoch(updated_at) * 1000 AS at_ms
+  SELECT id, display_name, company, role, created_at, updated_at
   FROM contacts
   WHERE updated_at >= @contactAt AND (updated_at > @contactAt OR (updated_at = @contactAt AND id > @contactId))
   ORDER BY updated_at, id
@@ -241,7 +241,7 @@ export async function changesSince(cursors: Cursors): Promise<{ changes: Change[
     const line = person
       ? `${renderInstant(row.sent_at)} by ${row.channel} from ${from}, started no turn:\n${fenceExternal(row.channel === 'email' ? 'email' : 'text message', from, query)}`
       : `${renderInstant(row.sent_at)} a helper's result, started no turn: ${row.content.slice(0, 300)}`;
-    return { person, change: { label: '', ref: `msg:${row.id}`, at: row.sent_at, line, query } };
+    return { person, change: { label: '', ref: `msg:${row.id}`, line, query } };
   });
   const memories = memoryChanges(MAX_CHANGES - pending.length, cursors);
   const afterMemories = MAX_CHANGES - pending.length - memories.rows.length;
@@ -257,7 +257,7 @@ export async function changesSince(cursors: Cursors): Promise<{ changes: Change[
     else changes.push(p.change);
   }
   changes.push(...memories.rows.map((row) => ({
-    label: '', ref: `vault:${row.id}`, at: row.at_ms, query: row.content,
+    label: '', ref: `vault:${row.id}`, query: row.content,
     line: row.old === null
       ? `${renderInstant(row.created_at)} new memory [${row.type}]: ${row.content.slice(0, 300)}`
       : `${renderInstant(row.created_at)} a memory was replaced: ${row.old.slice(0, 200)}; now: ${row.content.slice(0, 200)}`,
@@ -265,7 +265,7 @@ export async function changesSince(cursors: Cursors): Promise<{ changes: Change[
   changes.push(...calendar.changes);
   const toHim = sendReachedOwner();
   changes.push(...work.rows.map((row) => ({
-    label: '', ref: `work:${row.id}`, at: row.closed_at, query: row.title ?? '',
+    label: '', ref: `work:${row.id}`, query: row.title ?? '',
     line: `${renderInstant(row.closed_at)} ${row.kind} ${row.state}: ${row.title}`
       + (row.result_channel !== null && toHim(row.result_channel, row.result_recipient)
         ? ` (already reported to ${getOwnerName()})` : ''),
@@ -273,7 +273,7 @@ export async function changesSince(cursors: Cursors): Promise<{ changes: Change[
   changes.push(...contacts.rows.map((row) => {
     const whom = `${row.display_name}${row.company === null ? '' : `, ${row.company}`}${row.role === null ? '' : `, ${row.role}`}`;
     return {
-      label: '', ref: `contact:${row.id}`, at: row.at_ms, query: whom,
+      label: '', ref: `contact:${row.id}`, query: whom,
       line: `${renderInstant(row.updated_at)} contact ${row.created_at === row.updated_at ? 'new' : 'changed'}: ${whom}`,
     };
   }));
