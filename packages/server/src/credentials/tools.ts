@@ -173,8 +173,8 @@ export async function executeCredentialTool(
         }
         payload = { ...saved, site };
         siteOnly = true;
-        // A login's first site destroys nothing; moving a site that is already saved replaces one.
-        overwrite ||= typeof saved?.site !== 'string';
+        // A login's first site, or its own site again, destroys nothing; moving it to another site replaces one.
+        overwrite ||= typeof saved?.site !== 'string' || saved.site === site;
       }
       if (!payload) {
         return 'Error: pass either a credentials object (e.g. {"api_key": "..."} or {"api_key": "...", "secret": "..."}) or the `site` this login is saved for. Pass a string value as {"value": "..."} if the service needs just one opaque token.';
