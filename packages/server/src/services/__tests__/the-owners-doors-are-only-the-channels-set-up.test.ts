@@ -15,17 +15,10 @@ const live = vi.hoisted(() => ({
   bridge: false, readable: true as boolean | null, tunnel: { status: 'inactive', url: null as string | null },
   twilio: { configured: false, enabled: false, smsEnabled: false, voiceEnabled: false, accountSid: null, defaultFromNumber: null, voiceMaxMinutesPerCall: 30, voiceUnknownCallerAction: 'reject', voiceVoicemailGreeting: '', numbers: [] as Array<{ number: string; label: string | null; isDefault: boolean; smsEnabled: boolean; voiceEnabled: boolean }> },
 }));
-// Every read of the owner's messages is counted, so a test can say a door render reads them ONCE.
-const reads = vi.hoisted(() => ({ calls: 0 }));
 vi.mock('../imessage-bridge.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), isIMBridgeRunning: () => live.bridge }));
 vi.mock('../imessage-health.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), messagesReadNow: () => live.readable, imsgMayControl: () => true }));
 vi.mock('../tunnel.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), getTunnelStatus: () => ({ enabled: true, mode: 'quick', status: live.tunnel.status, url: live.tunnel.url, error: null, startedAt: null, cloudflaredInstalled: true }), outsideBase: () => (live.tunnel.status === 'active' && live.tunnel.url ? live.tunnel.url : null) }));
 vi.mock('../../twilio/auth.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), getTwilioConfig: () => live.twilio }));
-vi.mock('../../tracker/owner-words.js', async (orig) => {
-  const real = await orig<Record<string, unknown>>();
-  const wroteAfter = real.ownerWroteAfter as (...a: unknown[]) => unknown;
-  return { ...real, ownerWroteAfter: (...a: unknown[]) => { reads.calls++; return wroteAfter(...a); } };
-});
 
 import { runMigrations } from '../../db/migrations.js';
 import { getChannelCapabilities } from '../capability-registry.js';
@@ -312,32 +305,7 @@ describe("the doors' history of sends he did not ask for", () => {
        VALUES (?, 'primary', ?, 'imessage_send', 'imessage', '+15550009999', ?, ?)`,
     ).run(id, turnNumber, outcome, utc(atMs));
   };
-  const hisRow = (atMs: number): string => {
-    const id = insertMessage({
-      agentId: 'primary', role: 'user', content: 'ok', channel: 'imessage', senderId: '+15550009999', authorized: true,
-      inboundMeta: JSON.stringify({ channel: 'imessage', authorized: true, sender: '+15550009999', relation: 'owner' }),
-    }).id;
-    mockDb.current!.prepare('UPDATE messages SET created_at = ? WHERE id = ?').run(atMs, id);
-    return id;
-  };
-  const noticeAt = (atMs: number): void => {
-    const id = insertMessage({
-      agentId: 'primary', role: 'user', content: 'a deal closed', channel: 'email', senderId: 'deals@example.com',
-      inboundMeta: JSON.stringify({ channel: 'email', sender: 'deals@example.com' }),
-    }).id;
-    mockDb.current!.prepare('UPDATE messages SET created_at = ? WHERE id = ?').run(atMs, id);
-  };
   const history = (door: string): string => ownerDoors().find((d) => d.door === door)?.history ?? '';
-
-  it('two unprompted sends, one of them answered, give the count and the answer time', () => {
-    ownerOnIMessage(); switchOn();
-    const now = Date.now();
-    turn(1, null);
-    send('d1', 1, now - 3 * HOUR);
-    send('d2', 1, now - 1 * HOUR);
-    hisRow(now - 3 * HOUR + 20 * MIN);
-    expect(history('imessage')).toBe('he answered 1 of 2 in about 20 minutes');
-  });
 
   it('a newer failed send names its instant instead', () => {
     ownerOnIMessage(); switchOn();
@@ -345,31 +313,16 @@ describe("the doors' history of sends he did not ask for", () => {
     turn(1, null);
     send('d1', 1, now - 3 * HOUR);
     send('d2', 1, now - 1 * HOUR);
-    hisRow(now - 3 * HOUR + 20 * MIN);
     send('d3', 1, now - 30 * MIN, 'failed');
     expect(history('imessage')).toMatch(/^last send to him failed at /);
   });
 
-  it('a send that answered his own message is not counted', () => {
+  it('two delivered sends with no failed one leave the door history empty', () => {
     ownerOnIMessage(); switchOn();
     const now = Date.now();
     turn(1, null);
     send('d1', 1, now - 3 * HOUR);
-    const asked = hisRow(now - 2 * HOUR);
-    turn(2, asked);
-    send('d2', 2, now - 100 * MIN);
-    expect(history('imessage')).toBe('he answered 1 of 1 in about 60 minutes');
-  });
-
-  it('one door render reads his messages once, however many sends and notices arrived', () => {
-    ownerOnIMessage(); switchOn();
-    const newest = Date.now() - 11 * HOUR;
-    turn(1, null);
-    for (let i = 0; i < 50; i++) send(`d${i}`, 1, newest - (49 - i) * HOUR);
-    hisRow(newest + 20 * MIN);
-    for (let i = 0; i < 600; i++) noticeAt(newest + MIN);
-    const before = reads.calls;
-    expect(history('imessage')).toBe('he answered 1 of 50 in about 20 minutes');
-    expect(reads.calls - before).toBe(1);
+    send('d2', 1, now - 1 * HOUR);
+    expect(history('imessage')).toBe('');
   });
 });

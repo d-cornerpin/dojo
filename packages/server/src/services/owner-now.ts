@@ -108,8 +108,6 @@ export const LEDGER_CHANNEL: Record<Door['door'], string> = {
   dashboard: 'dashboard', imessage: 'imessage', sms: 'sms', call: 'phone', email: 'email', teams: 'teams',
 };
 const HISTORY_WINDOW_MS = 14 * 86_400_000;   // how far back a door looks for its sends
-const ANSWER_WINDOW_MS = 2 * 3_600_000;      // his later words after this are not an answer to the send
-const HIS_ROWS_MAX = 2000;                   // a read that came back this full may have run on
 
 /** Every door that reaches the owner, in a fixed order; each is a stored fact, and it refuses no tool. */
 export function ownerDoors(): Door[] {
@@ -172,46 +170,16 @@ export function ownerDoors(): Door[] {
   return doors;
 }
 
-/** Every door's history of the sends he did not ask for, read from the ledger now. His messages are read ONCE for
- *  all the doors together, and not at all when no door has a delivered send to match them against. */
+/** Every door's history read from the ledger now: a door whose newest unprompted send failed names that send;
+ *  every other door says nothing. */
 function fillDoorHistories(doors: Door[]): void {
   const wanted = new Set(doors.map((d) => LEDGER_CHANNEL[d.door]));
-  const byChannel = new Map<string, UnpromptedSend[]>();      // newest first, as the reader gives them
+  const histories = new Map<string, string>();    // set once per channel, from its newest row; the reader gives them newest first
   for (const r of unpromptedSendsToOwner(Date.now() - HISTORY_WINDOW_MS)) {
-    if (!wanted.has(r.channel)) continue;
-    const list = byChannel.get(r.channel);
-    if (list) list.push(r); else byChannel.set(r.channel, [r]);
-  }
-  const histories = new Map<string, string>();
-  const delivered = new Map<string, UnpromptedSend[]>();
-  for (const [channel, list] of byChannel) {
-    // A send that failed is the fact about this door; his answer times would bury it.
-    if (list[0].outcome === 'failed') histories.set(channel, `last send to him failed at ${renderInstant(list[0].atMs)}`);
-    else delivered.set(channel, list.filter((r) => r.outcome === 'delivered'));
-  }
-  if (delivered.size > 0) {
-    const oldest = Math.min(...[...delivered.values()].flat().map((r) => r.atMs));
-    const wrote = ownerWroteAfter(getPrimaryAgentId(), oldest, { limit: HIS_ROWS_MAX });
-    for (const [channel, list] of delivered) histories.set(channel, answeredHistory(list, wrote));
+    if (!wanted.has(r.channel) || histories.has(r.channel)) continue;
+    histories.set(r.channel, r.outcome === 'failed' ? `last send to him failed at ${renderInstant(r.atMs)}` : '');
   }
   for (const d of doors) d.history = histories.get(LEDGER_CHANNEL[d.door]) ?? '';
-}
-
-/** `he answered A of N in about M minutes` for the newest-first delivered `sends`: N the ones the one read covers,
- *  A those a message of his followed inside two hours, M the middle of those answer times. `wrote` is oldest first. */
-function answeredHistory(sends: UnpromptedSend[], wrote: Array<{ atMs: number }>): string {
-  // A read that came back full may have run on, so a send newer than the last row read says nothing yet.
-  const counted = wrote.length === HIS_ROWS_MAX ? sends.filter((s) => s.atMs <= wrote[wrote.length - 1].atMs) : sends;
-  let answered = 0;
-  const gaps: number[] = [];
-  let i = 0;                        // the sends a message can answer form a suffix of `counted`, which is newest first
-  for (const msg of wrote) {        // each of his messages answers the newest send it follows, and none before that one
-    while (i < counted.length && counted[i].atMs > msg.atMs) i++;
-    if (i < counted.length && msg.atMs - counted[i].atMs <= ANSWER_WINDOW_MS) { gaps.push(msg.atMs - counted[i].atMs); answered++; i++; }
-  }
-  if (answered === 0) return `he answered 0 of ${counted.length}`;
-  gaps.sort((a, b) => a - b);
-  return `he answered ${answered} of ${counted.length} in about ${Math.round(gaps[(gaps.length - 1) >> 1] / 60_000)} minutes`;
 }
 
 /** The chat to write him on: the newest of his stored rows to the main agent on Teams that names a chat. */
