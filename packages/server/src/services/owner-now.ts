@@ -230,18 +230,25 @@ interface StoredSnapshot {
   readAt: number;
   connected: boolean;
   failed?: boolean;
-  items: Array<{ title: string; startISO: string; endISO?: string; allDay: boolean }>;
+  items: Array<{ key: string; title: string; startISO: string; endISO?: string; allDay: boolean }>;
+}
+
+/** The ONE reader of the owner's stored calendar row: the snapshot as `refreshOwnerSnapshot` wrote it, or null
+ *  when there is no row, the row is no snapshot, or the read is too old to be about now. */
+export function storedSnapshot(now: number): StoredSnapshot | null {
+  try {
+    const row = getDb().prepare(`SELECT value FROM config WHERE key = 'owner_calendar'`).get() as { value: string } | undefined;
+    const snap = JSON.parse(row?.value ?? '') as Partial<StoredSnapshot>;
+    if (typeof snap.readAt !== 'number' || now - snap.readAt > CAL_FRESH_MS) return null;
+    return snap as StoredSnapshot;
+  } catch { /* no row, or a row that is not a stored snapshot */ return null; }
 }
 
 /** What is on now and what comes next, from the stored read alone. A limited block names no title: it says that
  *  he is busy and when, never what for. */
 function calendarLine(now: number, lim: boolean): string {
-  let snap: StoredSnapshot | null = null;
-  try {
-    const row = getDb().prepare(`SELECT value FROM config WHERE key = 'owner_calendar'`).get() as { value: string } | undefined;
-    snap = JSON.parse(row?.value ?? '') as StoredSnapshot;
-  } catch { /* no row, or a row that is not a stored snapshot */ }
-  if (snap === null || typeof snap.readAt !== 'number' || now - snap.readAt > CAL_FRESH_MS) return 'Calendar: not read.';
+  const snap = storedSnapshot(now);
+  if (snap === null) return 'Calendar: not read.';
   if (!snap.connected) return 'Calendar: not connected.';
   const items = (Array.isArray(snap.items) ? snap.items : [])
     .map((it) => ({ title: it.title, allDay: it.allDay, start: Date.parse(it.startISO), end: Date.parse(it.endISO ?? '') }));

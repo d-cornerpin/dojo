@@ -12,7 +12,7 @@ import { getDb } from '../../db/connection.js';
 import { getOwnerName, getPrimaryAgentId } from '../../config/platform.js';
 import { personWords } from '../../tracker/owner-words.js';
 import { neverCovering } from '../raise/raises.js';
-import { sendReachedOwner } from '../owner-now.js';
+import { sendReachedOwner, storedSnapshot } from '../owner-now.js';
 import { renderInstant } from '../../memory/message-stamp.js';
 import type { Cursors } from './state.js';
 
@@ -106,9 +106,6 @@ function memoryChanges(free: number, cursors: Cursors): { rows: Array<MemoryRow 
   };
 }
 
-/** A stored calendar read older than this is no answer about the owner's plans. */
-const CAL_FRESH_MS = 2 * 3_600_000;
-
 /** A stored event as the reaper writes it: `key` is the title's stored form, a `|`, then the instant it starts. */
 interface CalItem { key: string; title: string; startISO: string }
 
@@ -116,20 +113,13 @@ interface CalItem { key: string; title: string; startISO: string }
  *  about now, nothing connected, or an account that could not be read this pass: null, because an incomplete
  *  read must never be taken for a cancelled event. */
 function storedCalendar(now: number): CalItem[] | null {
-  try {
-    const row = getDb().prepare(`SELECT value FROM config WHERE key = 'owner_calendar'`).get() as { value: string } | undefined;
-    const snap = JSON.parse(row?.value ?? '') as { readAt?: unknown; connected?: unknown; failed?: unknown; items?: unknown };
-    if (typeof snap.readAt !== 'number' || now - snap.readAt > CAL_FRESH_MS) return null;
-    if (snap.connected !== true || snap.failed === true || !Array.isArray(snap.items)) return null;
-    return snap.items.flatMap((it) => {
-      const e = it as Partial<CalItem>;
-      return typeof e.key === 'string' && typeof e.title === 'string' && typeof e.startISO === 'string'
-        ? [{ key: e.key, title: e.title, startISO: e.startISO }]
-        : [];
-    });
-  } catch {
-    return null;
-  }
+  const snap = storedSnapshot(now);
+  if (snap === null || snap.connected !== true || snap.failed === true || !Array.isArray(snap.items)) return null;
+  return snap.items.flatMap((it) => (
+    typeof it.key === 'string' && typeof it.title === 'string' && typeof it.startISO === 'string'
+      ? [{ key: it.key, title: it.title, startISO: it.startISO }]
+      : []
+  ));
 }
 
 /** When the event a key names starts: the instant written behind its last `|`. */
