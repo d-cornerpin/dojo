@@ -455,10 +455,6 @@ async function main(): Promise<void> {
           error: err instanceof Error ? err.message : String(err),
         });
       }
-
-      // One-shot scan of timezone workarounds for a dropped `anchor_time`; never rewrites a schedule.
-      const { runAnchorCompensationPass } = await import('./scheduler/anchor-compensation.js');
-      runAnchorCompensationPass();
     }
   }
 
