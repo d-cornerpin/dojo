@@ -108,7 +108,6 @@ function ctxFor(overrides: Partial<ModelCallInputs> = {}): ModelCallInputs {
     messageId: 'msg-1',
     messages: [{ role: 'user', content: SIXTY_K_TOKEN_BLOB }] as unknown as ModelCallInputs['messages'],
     systemPrompt: `you are courier`,
-    useTools: true,
     isAutoRouted: true,
     isA2ATurn: false,
     excludedModels: [],

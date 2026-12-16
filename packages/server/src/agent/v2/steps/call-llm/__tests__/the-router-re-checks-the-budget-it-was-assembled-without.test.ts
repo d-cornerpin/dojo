@@ -54,7 +54,7 @@ vi.mock('../../../outbound-ledger.js', async (importOriginal) => ({
 vi.mock('../../../../../memory/deliveries-lane.js', () => ({ renderDeliveriesLaneMessage: () => null }));
 vi.mock('../../../../../work/obligations.js', () => ({ buildOpenWorkInjection: () => null }));
 vi.mock('../../../receipt.js', () => ({ writeContextReceipt: () => undefined }));
-vi.mock('../../../../runtime.js', () => ({ enforceModelCapabilities: async () => ({ useTools: true }) }));
+vi.mock('../../../../runtime.js', () => ({ enforceModelCapabilities: async () => undefined }));
 vi.mock('../../../../../tools/tool-docs.js', () => ({ measureAgentToolPayloadTokens: async () => 0 }));
 
 // The router is a DOOR: the auto-routed arms exist to prove THIS file's re-check, not to
