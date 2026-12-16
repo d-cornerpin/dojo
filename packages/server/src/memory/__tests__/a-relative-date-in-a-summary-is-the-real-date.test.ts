@@ -61,6 +61,27 @@ describe('a relative date in a summary is the real date', () => {
     expect(input).toContain('next Friday (2026-12-11 or 2026-12-18)');
   });
 
+  it('"on Monday" said on a Wednesday can mean the Monday before or the one after, so both days are written', () => {
+    const input = buildLeafSummaryInput([
+      row('user', 'I called the plumber on Monday.', '2026-12-16T20:00:00Z'),
+    ]);
+    expect(input).toContain('on Monday (2026-12-14 or 2026-12-21)');
+  });
+
+  it('"this Friday" said on a Wednesday carries the Friday before and the Friday after', () => {
+    const input = buildLeafSummaryInput([
+      row('user', 'this Friday works for me.', '2026-12-16T20:00:00Z'),
+    ]);
+    expect(input).toContain('this Friday (2026-12-11 or 2026-12-18)');
+  });
+
+  it('"on Wednesday" said on that Wednesday carries the day itself and the next', () => {
+    const input = buildLeafSummaryInput([
+      row('user', 'on Wednesday the shop was closed.', '2026-12-16T20:00:00Z'),
+    ]);
+    expect(input).toContain('on Wednesday (2026-12-16 or 2026-12-23)');
+  });
+
   it('"tomorrow" is the local day after the row, not the UTC one', () => {
     const input = buildLeafSummaryInput([
       row('user', 'I will send the deck tomorrow.', '2026-12-14T07:30:00Z'),
@@ -92,6 +113,8 @@ const MODEL = 'test-summary-dates-writer';
 /** The Sunday 2026-12-13 row and the Wednesday 2026-12-09 row, as the summariser is handed them. */
 const SUNDAY_INPUT = buildLeafSummaryInput([row('user', "let's meet next Friday to go over the Q1 numbers", '2026-12-13T23:31:00Z')]);
 const WEDNESDAY_INPUT = buildLeafSummaryInput([row('user', "let's meet next Friday to go over the Q1 numbers", '2026-12-09T20:00:00Z')]);
+/** The Wednesday 2026-12-16 plumber row, as the summariser is handed it. */
+const PLUMBER_INPUT = buildLeafSummaryInput([row('user', 'I called the plumber on Monday.', '2026-12-16T20:00:00Z')]);
 
 describe('the engine settles the written summary against the dates in its input', () => {
   /** The text `generateSummary` keeps after a writer that answered exactly `written`. */
@@ -128,5 +151,11 @@ describe('the engine settles the written summary against the dates in its input'
   it('a phrase the input dates two ways carries both days', async () => {
     const text = await kept('next Friday', WEDNESDAY_INPUT);
     expect(text).toContain('next Friday (2026-12-11 or 2026-12-18)');
+  });
+
+  it('the model’s right day beside an ambiguous “on Monday” becomes both days, never a lone later one', async () => {
+    const text = await kept('called the plumber on Monday (2026-12-14).', PLUMBER_INPUT);
+    expect(text).toContain('on Monday (2026-12-14 or 2026-12-21)');
+    expect(text).not.toContain('on Monday (2026-12-21)');
   });
 });

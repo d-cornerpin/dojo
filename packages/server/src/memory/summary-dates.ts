@@ -25,8 +25,8 @@ export const removeEnginedDates = (text: string): string => text.replace(new Reg
 // its span whole, so a phrase inside is never touched; group 1 is a phrase, group 2 any bracket beside it.
 const WRITTEN_PHRASE_RE = new RegExp(String.raw`\(word for word: "[^"]*"(?: history_get id=[^)]*)?\)|\b(${PHRASES})\b(?: \(([^()]*)\))?`, 'gi');
 
-/** `text` with each phrase above followed by the day it meant: `(YYYY-MM-DD)`, or both days when "next <weekday>"
- *  still falls in D's own Monday-to-Sunday week. An instant that cannot be read leaves `text` unchanged. */
+/** `text` with each phrase above followed by the day it meant: `(YYYY-MM-DD)`, or both days when the phrase can
+ *  mean two. An instant that cannot be read leaves `text` unchanged. */
 export function writeRealDatesForSummary(text: string, createdAt: string): string {
   const instant = new Date(normalizeCreatedAtUtc(createdAt) ?? Number.NaN);
   if (Number.isNaN(instant.getTime())) return text;
@@ -63,7 +63,9 @@ function shiftsFor(phrase: string, day: Date): number[] {
   const ahead = (WEEKDAYS.indexOf(phrase.slice(phrase.lastIndexOf(' ') + 1)) - day.getDay() + 7) % 7 || 7;
   if (phrase.startsWith('last')) return [-((7 - ahead) % 7 || 7)];            // the most recent such day before D
   // "next <weekday>" still inside D's own Monday-to-Sunday week can mean this week's day or next week's.
-  return phrase.startsWith('next') && (day.getDay() + 6) % 7 + ahead <= 6 ? [ahead, ahead + 7] : [ahead];
+  if (phrase.startsWith('next')) return (day.getDay() + 6) % 7 + ahead <= 6 ? [ahead, ahead + 7] : [ahead];
+  // a bare, "on" or "this" weekday does not say which side of D it fell on, so the day on or before D pairs with the next.
+  return [-((7 - ahead) % 7), ahead];
 }
 
 /** D moved by `n` days and printed `YYYY-MM-DD` from local getters, so a daylight-saving day keeps its own date. */
