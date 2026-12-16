@@ -18,6 +18,13 @@ export function isOfferedTool(offered: ReadonlySet<string>, name: string): boole
   return false;
 }
 
+/** What a call's arguments are, from the value its text parsed to: a plain object is kept, `null` means no arguments, any other value is unreadable arguments. */
+export function toolCallArguments(parsed: unknown, raw: string): Record<string, unknown> {
+  if (parsed === null) return {};
+  if (typeof parsed === 'object' && !Array.isArray(parsed)) return parsed as Record<string, unknown>;
+  return { __malformed_args: raw.slice(0, 500) };
+}
+
 /** The one reader of the `<tool_call>` form; unreadable arguments carry `__malformed_args`, which the tool door refuses. */
 export function parseToolCallsFromText(text: string, offered: ReadonlySet<string>, idPrefix: string): { cleanText: string; toolCalls: ToolCall[] } {
   const toolCalls: ToolCall[] = [];
@@ -27,7 +34,7 @@ export function parseToolCallsFromText(text: string, offered: ReadonlySet<string
     if (!isOfferedTool(offered, name)) continue;
     const raw = m[2].trim();
     let args: Record<string, unknown>;
-    try { args = JSON.parse(raw); } catch {
+    try { args = toolCallArguments(JSON.parse(raw), raw); } catch {
       logger.warn('Failed to parse tool call arguments', { name, rawLength: raw.length });
       args = { __malformed_args: raw.slice(0, 500) };
     }

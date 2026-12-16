@@ -6,7 +6,7 @@ import { getDb } from '../db/connection.js';
 import { getProviderCredential } from '../config/loader.js';
 import { isPrimaryAgent } from '../config/platform.js';
 import { createLogger } from '../logger.js';
-import { extractTextToolCalls, formatToolsForPrompt } from './text-tool-fallback.js';
+import { extractTextToolCalls, formatToolsForPrompt, toolCallArguments } from './text-tool-fallback.js';
 import { thinkTagSplitter, type Split } from './think-tags.js';
 import { isContextOverflowError } from './context-overflow.js';
 import { AgentError } from './errors.js';
@@ -1024,12 +1024,12 @@ async function callOllamaModel(
               parsedArgs = rawArgs as Record<string, unknown>;
             } else if (typeof rawArgs === 'string') {
               try {
-                parsedArgs = JSON.parse(rawArgs);
+                parsedArgs = toolCallArguments(JSON.parse(rawArgs), rawArgs);
               } catch {
                 // Structured repair before rejecting (control chars in long args on floor models).
                 const repaired = repairToolCallArgs(rawArgs);
                 if (repaired !== null) {
-                  parsedArgs = repaired;
+                  parsedArgs = toolCallArguments(repaired, rawArgs);
                   logger.info('Repaired malformed tool call JSON arguments', {
                     toolName: tc.function?.name,
                   }, agentId);
@@ -1776,11 +1776,11 @@ async function callOpenAIModel(
       let malformedArgs = false;
       if (acc.args && acc.args.trim().length > 0) {
         try {
-          parsedArgs = JSON.parse(acc.args);
+          parsedArgs = toolCallArguments(JSON.parse(acc.args), acc.args);
         } catch {
           const repaired = repairToolCallArgs(acc.args);
           if (repaired !== null) {
-            parsedArgs = repaired;
+            parsedArgs = toolCallArguments(repaired, acc.args);
             logger.info('Repaired malformed tool call JSON arguments', {
               toolName: acc.name,
             }, agentId);
