@@ -396,9 +396,11 @@ function hiddenFrom(entry: { agentId: string; namespace: string | null }, caller
 
 // The refusal line for vault_update and vault_forget, or null when the caller may change the entry. The Dreamer also
 // reaches the main agent's entries, except any entry holding the owner's own words.
-function changeRefusal(entry: { id: string; agentId: string; namespace: string | null; source: string }, callerAgentId: string): string | null {
+function changeRefusal(entry: { id: string; agentId: string; namespace: string | null; source: string; isPermanent: boolean }, callerAgentId: string): string | null {
   const dreamer = isDreamerAgent(callerAgentId);
-  if (dreamer && (entry.source === 'owner' || entry.agentId === OWNER_VAULT_AGENT_ID)) {
+  // A permanent main-agent entry is the owner's word-for-word rule: 3.5 wrote `source: 'agent'` for it, so its
+  // permanence is the only mark left that these are the owner's own words.
+  if (dreamer && (entry.source === 'owner' || entry.agentId === OWNER_VAULT_AGENT_ID || (isPrimaryAgent(entry.agentId) && entry.isPermanent))) {
     return `Entry "${entry.id}" holds the owner's own words and stays as it is.`;
   }
   if (dreamer && isPrimaryAgent(entry.agentId)) return null;

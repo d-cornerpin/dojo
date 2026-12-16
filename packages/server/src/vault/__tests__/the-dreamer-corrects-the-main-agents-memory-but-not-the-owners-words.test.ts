@@ -22,8 +22,8 @@ import { executeVaultUpdate, executeVaultForget } from '../tools.js';
 const OLD = 'the spare key is in the blue binder';
 const NEW = 'the spare key is in the red binder';
 
-async function seed(agentId: string, source: string): Promise<string> {
-  const e = await createEntry({ agentId, agentName: agentId, type: 'fact', content: OLD, tags: [], isPinned: false, isPermanent: false, source });
+async function seed(agentId: string, source: string, permanent = false): Promise<string> {
+  const e = await createEntry({ agentId, agentName: agentId, type: 'fact', content: OLD, tags: [], isPinned: permanent, isPermanent: permanent, source });
   return e.id;
 }
 
@@ -64,6 +64,18 @@ describe('the Dreamer corrects the main agent\'s memory but not the owner\'s wor
     ['an entry the owner typed himself', OWNER_VAULT_AGENT_ID, 'owner'],
   ])('refuses %s, truthfully, and leaves it as it is', async (_name, agentId, source) => {
     const id = await seed(agentId, source);
+    const update = await executeVaultUpdate('dreamer', { entry_id: id, new_content: NEW, reason: 'it moved' });
+    const forget = executeVaultForget('dreamer', { entry_id: id, reason: 'wrong' });
+    for (const out of [update, forget]) {
+      expect(out).toContain("owner's own words");
+      expect(out).not.toContain('not found');
+    }
+    expect(getEntry(id)!.content).toBe(OLD);
+    expect(getEntry(id)!.isObsolete).toBe(false);
+  });
+
+  it('refuses the Dreamer a main-agent entry saved word-for-word and permanent before 4.0', async () => {
+    const id = await seed('main-agent', 'agent', true);
     const update = await executeVaultUpdate('dreamer', { entry_id: id, new_content: NEW, reason: 'it moved' });
     const forget = executeVaultForget('dreamer', { entry_id: id, reason: 'wrong' });
     for (const out of [update, forget]) {
