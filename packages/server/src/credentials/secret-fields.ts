@@ -132,7 +132,8 @@ export function filledCredentialArgs(agentId: string, toolName: string, args: Re
         if (boundHost) {
           const site = typeof cred?.credentials.site === 'string' ? cred.credentials.site : null;
           const host = boundHost(v);
-          if (!site || (host !== site.toLowerCase() && !host.endsWith(`.${site.toLowerCase()}`))) {
+          const want = site ? hostOf(site) || site.toLowerCase() : '';
+          if (!want || (host !== want && !host.endsWith(`.${want}`))) {
             missing ??= { service, field, site };
             return name;
           }

@@ -137,7 +137,10 @@ async function executeToolInner(agentId: string, toolCall: ToolCall): Promise<To
       if (filled.missing) {
         const m = filled.missing;
         content = m.site !== undefined
-          ? `The saved login "${m.service}" ${m.site === null ? 'has no site saved' : `is saved for the site "${m.site}"`} and is filled only into an address on that site. Nothing was run.`
+          ? m.site === null
+            // Only a login with no site is one call from being saved; moving a saved site stays the overwrite step.
+            ? `The saved login "${m.service}" has no site saved and is filled only into an address on that site. credential_update(service_name="${m.service}", site="<host>") saves the site and keeps the saved values, where <host> is the site this login belongs to. Nothing was run.`
+            : `The saved login "${m.service}" is saved for the site "${m.site}" and is filled only into an address on that site. Nothing was run.`
           : `No saved login "${m.service}" has a field "${m.field}". credential_list shows the saved logins, and credential_get gives their names. Nothing was run.`;
         isError = true;
         errorCode = 'INVALID_ARGS';
