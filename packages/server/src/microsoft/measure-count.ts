@@ -3,7 +3,7 @@
 // A failed page is a reading that could not be made, never a partial count.
 import { resolveMicrosoftAccountForRead } from './accounts.js';
 import { readAllPages } from './graph-pages.js';
-import { escapeGraphSearch } from './tools-read.js';
+import { escapeGraphSearch } from './odata.js';
 
 const PAGE = 1000;
 

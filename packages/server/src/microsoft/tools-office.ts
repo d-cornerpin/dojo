@@ -12,10 +12,10 @@ import JSZip from 'jszip';
 import { homeDir } from '../home.js';
 
 import { graphFetch, GRAPH_BASE } from './graph-fetch.js';
+import { odataQuoted } from './odata.js';
 import { drivePrefix } from './client.js';
 import { downloadDriveFile, uploadDriveFile } from './onedrive-chunk.js';
 import { outsideSpan } from '../tools/external-content.js';
-import { odataQuoted } from './tools-read.js';
 import { splitDocumentXml, parseBodyBlocks, paragraphPreview, extractTableText, extractSlideText, rewriteDocumentXml, xmlEscape, replaceTextInDocumentXml, replaceTextInSlideXml, getSlideOrder, slideTitleFromXml } from './office-xml-edit.js';
 import { blocksToBodyInnerXml, generateWordBuffer, type ContentBlock, type WordDocOptions } from './office-word.js';
 import { generateExcelBuffer, type ExcelSheetSpec } from './office-excel.js';

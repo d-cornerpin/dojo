@@ -9,6 +9,7 @@ import { applyTextPagination } from '../agent/tools/pagination.js';
 import { stripHtmlTags } from '../agent/html-text.js';
 import { readAllPages, teamsBodyShown, type TeamsMessage } from './graph-pages.js';
 import { msGraphRead, calendarPrefix, drivePrefix, graphFetch } from './client.js';
+import { escapeGraphSearch, odataQuoted } from './odata.js';
 import { downloadDriveFile } from './onedrive-chunk.js';
 import { conversationLine } from './outlook-conversation.js';
 
@@ -637,21 +638,6 @@ export async function fetchAgendaItemsForAccountMs(
     };
   });
   return { ok: true, items };
-}
-
-/**
- * Escape a query for Graph's OData `$search="..."` quoted string. An unescaped `"` closes the wrapper
- * early, so subject:"Weekly Brief - Monday" leaves a bare `-` as an invalid NOT operator. Backslash-escape
- * `\` first (so the added escapes are not re-escaped), then `"`. Runs before encodeURIComponent so both
- * survive it.
- */
-export function escapeGraphSearch(q: string): string {
-  return q.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-}
-
-/** A value placed inside a single-quoted OData string: the apostrophe is written twice, then the text is URL-encoded. */
-export function odataQuoted(value: string): string {
-  return encodeURIComponent(value.replace(/'/g, "''"));
 }
 
 /**
