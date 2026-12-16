@@ -3,7 +3,7 @@
 // passive sync the dashboard prices drift from upstream, while the router and cost tracker use the stale values.
 //
 // COALESCE-preserve: a price the API returns updates the row; a row the API omits keeps what it had, so a
-// transient gap never wipes known data. The validate endpoint in gateway/routes/config.ts writes through this writer too.
+// transient gap never wipes known data. The validate endpoint in gateway/routes/provider-validate.ts writes through this writer too.
 //
 // Not synced: Anthropic (static name-to-cost map), OpenAI and DeepSeek (/models returns no pricing), Ollama (local).
 
