@@ -94,11 +94,13 @@ const workChanges = (changes: Array<{ ref: string; line: string }>): Array<{ ref
 const contactChanges = (changes: Array<{ ref: string; line: string }>): Array<{ ref: string; line: string }> =>
   changes.filter((c) => c.ref.startsWith('contact:'));
 
-/** Three events a day or more ahead of the clock, and one that started that morning and is over with. */
+/** Three events a day or more ahead of the clock, one that started that morning and is over with, and one that
+ *  started that morning and is still under way. */
 const DENTIST: CalEvent = { key: 'dentist|2026-12-11T09:00:00.000Z', title: 'Dentist', startISO: '2026-12-11T09:00:00.000Z' };
 const GYM: CalEvent = { key: 'gym|2026-12-12T18:00:00.000Z', title: 'Gym', startISO: '2026-12-12T18:00:00.000Z' };
 const PICKUP: CalEvent = { key: 'pickup|2026-12-13T07:30:00.000Z', title: 'Pickup', startISO: '2026-12-13T07:30:00.000Z' };
 const STANDUP: CalEvent = { key: 'standup|2026-12-10T09:00:00.000Z', title: 'Standup', startISO: '2026-12-10T09:00:00.000Z' };
+const HOLIDAY: CalEvent = { key: 'holiday|2026-12-10T00:00:00.000Z', title: 'Holiday', startISO: '2026-12-10T00:00:00.000Z' };
 
 beforeEach(() => {
   const d = new Database(':memory:');
@@ -153,6 +155,15 @@ describe('what a look sees of the owner\'s calendar', () => {
     const r = await changesSince(holding(STANDUP.key, GYM.key));
     expect(calChanges(r.changes)).toEqual([]);
     expect(r.cursors.calendarKeys).toEqual([GYM.key]);
+  });
+
+  it('an event that started earlier the same day is not new again on the next look', async () => {
+    storeSnapshot([HOLIDAY, GYM]);
+    const first = await changesSince(holding(HOLIDAY.key, GYM.key));
+    expect(calChanges(first.changes)).toEqual([]);
+    const second = await changesSince(first.cursors);
+    expect(calChanges(second.changes)).toEqual([]);
+    expect(second.cursors.calendarKeys).toEqual([HOLIDAY.key, GYM.key]);
   });
 
   it('a read three hours old says nothing and moves nothing', async () => {

@@ -137,8 +137,9 @@ const keyStart = (key: string): number => Date.parse(key.slice(key.lastIndexOf('
 
 /** What the read holds that the recorded keys do not, then what the recorded keys hold that the read no longer
  *  does while the event is still ahead, as many as are free; the first read records the calendar, showing nothing.
- *  The keys handed on keep everything still ahead, give up what was shown as gone and take what was shown as
- *  new, so a change that found no room waits for the next look instead of being lost. */
+ *  The keys handed on keep what the read still holds and everything else still ahead, give up what was shown as
+ *  gone and take what was shown as new, so a change that found no room waits for the next look instead of being
+ *  lost. */
 function calendarChanges(free: number, calendarKeys: string[] | null): { changes: Change[]; calendarKeys: string[] | null } {
   const now = Date.now();
   const items = free === 0 ? null : storedCalendar(now);
@@ -164,7 +165,7 @@ function calendarChanges(free: number, calendarKeys: string[] | null): { changes
         };
       }),
     ],
-    calendarKeys: [...calendarKeys.filter((k) => keyStart(k) > now && !shownGone.has(k)), ...joined.map((it) => it.key)],
+    calendarKeys: [...calendarKeys.filter((k) => read.has(k) || (keyStart(k) > now && !shownGone.has(k))), ...joined.map((it) => it.key)],
   };
 }
 
