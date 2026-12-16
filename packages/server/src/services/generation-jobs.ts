@@ -146,7 +146,7 @@ export function setSucceeded(jobId: string, f: SucceededFields): boolean {
 /**
  * CAS transition to `cancelled`, the terminal state a user stop produces. Separate from `setFailed` on purpose:
  * `failed` writes an error and makes the caller post a failure message, none of which is true of a job the owner
- * deliberately stopped. The manual cancel routes (`gateway/routes/config.ts`) write the same state.
+ * deliberately stopped.
  */
 export function setCancelled(jobId: string): boolean {
   // Fenced on 'not already finished' so a stop can cut ANY open row, while a terminal row is never re-opened.

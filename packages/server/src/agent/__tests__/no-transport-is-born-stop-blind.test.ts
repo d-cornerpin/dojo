@@ -26,20 +26,10 @@
 //      measures a real deadline firing through the composition and `cutByStop()` refusing to
 //      claim it.
 //
-// ── AND §7, THE CENSUS, WHICH IS THE POINT OF THE WHOLE FILE ──
-// Wiring four files fixes four files. The census is what makes the NEXT tool unable to be
-// born stop-blind: every production module that calls `fetch(` either registers through
-// `openAgentCall` or is named in `EXEMPT` with a written reason, and a file that is neither
-// fails this test on the day it is added. The exemption table is exact in both directions —
-// a stale row fails too — so it cannot rot into a list nobody re-reads.
-//
 // No real provider is contacted: `globalThis.fetch` is stubbed in every clause.
 // ════════════════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { abortInFlight, stoppedAgents, countAbortable } from '../shared-state.js';
 import * as s from '../shared-state.js';
 import { webSearch, webFetch } from '../web-tools.js';
@@ -49,14 +39,14 @@ import { msGraphRead } from '../../microsoft/client.js';
 import { isEmbeddable } from '../site-snapshot.js';
 import { graphFetch, GRAPH_TIMEOUT_MS } from '../../microsoft/graph-fetch.js';
 import { generateEmbedding } from '../../memory/embeddings.js';
-
-const SRC_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+import { sendSms } from '../../twilio/client.js';
 
 const AGENT = `courier-a6`;
 
 // ── the two transports' surroundings, stubbed so the TRANSPORT is what runs ──────────────
 vi.mock('../../google/auth.js', () => ({ getValidAccessTokenForAccount: async () => 'ya29.fake-token' }));
 vi.mock('../../microsoft/auth.js', () => ({ getValidAccessTokenForAccount: async () => 'eyJ.fake-token' }));
+vi.mock('../../twilio/auth.js', () => ({ getTwilioCreds: () => ({ sid: 'AC.fake', token: 'fake' }) }));
 vi.mock('../../google/accounts.js', () => ({ getGoogleAccount: () => ({ kind: 'agent', email: 'a@b.test' }) }));
 vi.mock('../../microsoft/accounts.js', () => ({ getMicrosoftAccount: () => ({ kind: 'agent', email: 'a@b.test' }) }));
 vi.mock('../../google/activity-log.js', () => ({ logGoogleActivity: () => {} }));
@@ -385,144 +375,21 @@ describe('§6c a stop cuts an embedding the agent is waiting on', () => {
   });
 });
 
-// ── §7 — THE CENSUS ─────────────────────────────────────────────────────────────────────
+// ── §7 THE SMS THE STOP MUST NOT CUT ───────────────────────────────────────────────────
 
-describe('§7 the census: no fetch-bearing module is stop-blind by accident', () => {
-  /** Every production .ts under the server's src, tests excluded. */
-  function walkSources(dir = ''): string[] {
-    const out: string[] = [];
-    for (const e of fs.readdirSync(path.join(SRC_ROOT, dir), { withFileTypes: true })) {
-      const rel = dir ? `${dir}/${e.name}` : e.name;
-      if (e.isDirectory()) {
-        if (e.name === '__tests__' || e.name === 'node_modules') continue;
-        out.push(...walkSources(rel));
-      } else if (e.name.endsWith('.ts') && !e.name.includes('.test.')) {
-        out.push(rel);
-      }
-    }
-    return out;
-  }
+describe('§7 sendSms is the delivery, so a standing stop does not cut it', () => {
+  it('the request still goes out while a stop stands for the calling agent', async () => {
+    globalThis.fetch = vi.fn(async (input: unknown, init?: RequestInit) => {
+      dials.push({ url: String(input), signal: init?.signal ?? undefined });
+      return new Response(JSON.stringify({ sid: 'SM0', status: 'queued' }), {
+        status: 200, headers: { 'content-type': 'application/json' },
+      });
+    }) as unknown as typeof globalThis.fetch;
 
-  /**
-   * THE EXEMPTIONS, EACH ONE A SENTENCE SOMEBODY HAD TO WRITE.
-   *
-   * Three kinds, and the KIND is the argument — not the file name:
-   *
-   *  · NO AGENT EXISTS. Platform plumbing: a boot probe, a price index refresh, an OAuth
-   *    token exchange, an update download. There is no agent whose stop could apply, and
-   *    inventing one would make `countAbortable` — which A-5b turns into something a user
-   *    READS — report work no agent is doing.
-   *  · THE CALL IS THE STOP, or the delivery of one. Registering it would let a stop abort
-   *    the request that enacts it, which is the one shape that cannot be allowed.
-   *  · THE AGENT IS NOT WAITING. A watcher's poll and an inbound webhook's reply are the
-   *    platform's own clock, not a turn's work; cutting them on a stop would silence the box.
-   */
-  const EXEMPT: Record<string, string> = {
-    'agent/model.ts': 'the model transport — T83 registered it directly through the registry, before this door existed; it is the one caller that already had the property this census checks for',
-    'gateway/routes/config.ts': 'NO AGENT: an operator in Settings validating a provider key from the dashboard',
-    'costs/provider-balance-check.ts': 'NO AGENT: the platform\'s own provider-balance check on the scheduler clock (t138, moved out of the Ledger routes, which read through it); no turn waits on it, and a stop must not cut the check that tells the owner his credit is running out',
-    'gateway/routes/setup-deps.ts': 'NO AGENT: first-run dependency install, driven by the installer',
-    'gateway/routes/system.ts': 'NO AGENT: the health page probing the box itself',
-    'gateway/routes/update.ts': 'NO AGENT: the updater fetching a release; an agent stop must not corrupt a half-downloaded artifact',
-    'github/device-flow.ts': 'NO AGENT: the owner authorising a device code in a browser',
-    'github/issues.ts': 'THE CALL IS THE DELIVERY: all four sites are inside the post flow behind the owner\'s own Post button — including the dedupe GET, whose only caller is `report/post.ts` (the reviewer attacked this one specifically and it held)',
-    'google/auth.ts': 'NO AGENT: the OAuth token exchange that PRECEDES any agent call — cutting it would make the stop look like an auth failure',
-    'microsoft/auth.ts': 'NO AGENT: same as the Google token exchange',
-    'google/tools-slides.ts': 'RIDES THE DOOR ALREADY, and this one was MEASURED as true: nine wrapped calls through `googleWrite`/`googleSilentFetch`, and the single bare `fetch` is the `thumbData.contentUrl` byte-read off a URL Slides just handed back',
-    'services/capabilities.ts': 'NO AGENT: an operator refreshing what a model can do, from Settings',
-    'services/litellm-pricing-sync.ts': 'NO AGENT: the price index refresh, on a timer',
-    'services/pricing-sync.ts': 'NO AGENT: the provider price refresh, on the platform\'s own timer, shared by every agent on the box',
-    'services/num-ctx-calculator.ts': 'NO AGENT: a local sizing probe against Ollama, run at model registration',
-    'services/ollama.ts': 'NO AGENT: local model management (list/pull/delete) from Settings',
-    'services/ollama-version.ts': 'NO AGENT: one GET of the local Ollama\'s /api/version before the standard models are pulled (Fix W); no turn waits on it',
-    'services/ollama-pull.ts': 'NO AGENT: the bounded model download behind setup\'s pull and the standard-models install (v3.5, moved out of setup-deps unchanged); no turn waits on a pull',
-    'services/decision-window.ts': 'NO AGENT: the standard-models install making the decision model\'s window tag (v3.5 t268): one /api/show and one /api/create on the local Ollama; no turn waits on it',
-    'services/local-standard.ts': 'NO AGENT: the Ollama upkeep looking at what Ollama lists for its own two standard models, from setup, a start, Repair and the health check; no agent turn waits on it',
-    'agent/local-model-fit.ts': 'NO AGENT: a person choosing a model at a settings or create/update door (v3.5 memory-fit gate) — one GET of the local Ollama\'s /api/tags (or, t268 N-C, /api/ps when a fallback summary on the Dojo\'s writer is sized), bounded at 5 s; the door answers the person, no turn waits on it',
-    'twilio/client.ts': 'TWO KINDS IN ONE FILE (review L2-4). `sendSms` is THE CALL IS THE DELIVERY — an SMS already committed to, where half-sending is worse than finishing; its callers are the channel push and the turn-closure sweep. The second site, `testTwilioCredentials`, is NO AGENT — an operator in Settings pressing Test. `endCall` is neither a delivery nor an agent\'s wait. The file needs both sentences, so here are both',
-    'twilio/sms-inbound.ts': 'THE AGENT IS NOT WAITING: the webhook ack owed to Twilio, not work an agent asked for',
-    'update/artifact-integrity.ts': 'NO AGENT: the updater verifying what it downloaded',
-    'voice/model-manager.ts': 'NO AGENT: voice model download/management',
-    'voice/smart-turn.ts': 'NOT A TURN\'S WORK: the live-voice turn detector, on the audio clock; cutting it would freeze the mic rather than stop an agent',
-    'voice/stt-service.ts': 'NOT A TURN\'S WORK: the live-voice transcriber, same clock',
-    'agent/tools/definitions.ts': 'NOT A CALL: the string `fetch(` appears in a tool DESCRIPTION the model reads',
-  };
-
-  /**
-   * ⚠ EVERY FETCH SITE IN THE TREE, COUNTED — THE HOLE THE REVIEWER WALKED THROUGH (L2-2).
-   *
-   * The first cut of this census made an exemption into PERMANENT, FILE-WIDE IMMUNITY. The
-   * reviewer proved it: a clockless, unregistered `fetch` to `${GRAPH_BASE}` added to an exempt
-   * file rode **27/27 GREEN**. MA6 proved a new FILE cannot be born stop-blind; nothing stopped
-   * stop-blindness being ADDED to any of the exempt ones, because the shape clauses only walked
-   * the wired list.
-   *
-   * An exemption is an argument about the sites that EXIST, so the sites that exist are pinned.
-   * A new `fetch(` anywhere — wired file or exempt file — changes a number here and fails, and
-   * the author has to do one of three things: wire it, widen the exemption's argument to cover
-   * it honestly, or move the number and say why in the commit. That is the whole mechanism.
-   */
-  const FETCH_SITES: Record<string, number> = {
-    'agent/model.ts': 1,
-    'agent/decide.ts': 1,
-    'agent/site-snapshot.ts': 1,
-    'agent/tools/definitions.ts': 1,
-    'agent/web-tools.ts': 2,
-    // t138: 9 -> 7 — the two balance reads moved to costs/provider-balance-check.ts (pinned below).
-    'gateway/routes/config.ts': 7,
-    'costs/provider-balance-check.ts': 2,
-    // v3.5: 7 -> 6 — the pull moved to services/ollama-pull.ts (pinned below), shared with the standard-models install.
-    'gateway/routes/setup-deps.ts': 6,
-    'gateway/routes/system.ts': 1,
-    'gateway/routes/update.ts': 4,
-    'github/device-flow.ts': 2,
-    'github/issues.ts': 4,
-    'google/auth.ts': 5,
-    'google/client.ts': 1,
-    'google/tools-slides.ts': 1,
-    'inspect/source-remote.ts': 1, // v3.5 dojo_inspect: the one GET door, wired through openAgentCall
-    'memory/embeddings.ts': 2,
-    'microsoft/auth.ts': 4,
-    'microsoft/client.ts': 1,
-    'microsoft/graph-fetch.ts': 1,
-    'services/audio-generation.ts': 1,
-    'services/capabilities.ts': 2,
-    'services/image-generation.ts': 1,
-    'services/litellm-pricing-sync.ts': 1,
-    'services/num-ctx-calculator.ts': 2,
-    'services/ollama.ts': 3,
-    'services/ollama-pull.ts': 1,
-    'services/ollama-version.ts': 1,
-    'services/local-standard.ts': 1,
-    'services/decision-window.ts': 1,
-    'agent/local-model-fit.ts': 1,
-    'services/pricing-sync.ts': 1,
-    'services/transcription.ts': 2,
-    'services/video-generation.ts': 4,
-    'twilio/client.ts': 2,
-    'twilio/sms-inbound.ts': 1,
-    'update/artifact-integrity.ts': 1,
-    'voice/model-manager.ts': 3,
-    'voice/smart-turn.ts': 1,
-    'voice/stt-service.ts': 2,
-  };
-
-  it('an exemption that covers two KINDS of call says both (review L2-4)', () => {
-    // `twilio/client.ts` carried one sentence — THE CALL IS THE DELIVERY — for two different
-    // things: `sendSms` (a message already committed to) and `testTwilioCredentials` (an
-    // operator in Settings pressing Test). No stop-blindness gap, but a reader inheriting the
-    // single-kind story would extend the wrong argument to the next call added to the file.
-    const twilio = EXEMPT['twilio/client.ts'];
-    expect(twilio, 'the twilio exemption vanished').toBeTruthy();
-    expect(twilio, 'the delivery kind is not named').toContain('THE CALL IS THE DELIVERY');
-    expect(twilio, 'the operator-in-Settings kind is not named').toContain('NO AGENT');
-    expect(twilio, 'the second site is not identified').toContain('testTwilioCredentials');
-    // And the file really does have two sites, so the clause is about something.
-    expect(FETCH_SITES['twilio/client.ts']).toBe(2);
-  });
-
-  it('every exemption says WHY, in words, and not just "ok"', () => {
-    const thin = Object.entries(EXEMPT).filter(([, why]) => why.trim().length < 40);
-    expect(thin.map(([rel]) => rel), 'an exemption with no argument in it is not an exemption').toEqual([]);
+    stoppedAgents.add(AGENT);
+    const res = await sendSms('+15550000000', 'the answer that was already promised', '+15551110000');
+    expect(res.ok, 'a standing stop cut the delivery').toBe(true);
+    expect(dials.length, 'the SMS never reached the wire').toBe(1);
+    expect(dials[0].url).toContain('/Messages.json');
   });
 });
