@@ -114,7 +114,7 @@ describe('a purpose pick sends its sentence to the main agent', () => {
     await act(async () => { fireEvent.click(morningBrief); });
     expect(api.sendMessage).toHaveBeenCalledWith(
       AGENT,
-      'Write my morning brief and send it to me. every weekday at 7:30 am. Set it up as a scheduled job.',
+      'Write my morning brief and send it to me. Set it up as a scheduled job that runs every weekday at 7:30 am.',
       undefined,
     );
   });

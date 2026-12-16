@@ -64,7 +64,7 @@ describe('a starter routine starts at its next time', () => {
 
   it('says the plain words after the description, and only when there are words', () => {
     expect(starterSentence(byLabel('Morning brief')))
-      .toBe('Write my morning brief and send it to me. every weekday at 7:30 am. Set it up as a scheduled job.');
+      .toBe('Write my morning brief and send it to me. Set it up as a scheduled job that runs every weekday at 7:30 am.');
     const noWhen: StarterRoutine = { label: 'x', title: 'x', description: 'Just this.' };
     expect(starterSentence(noWhen)).toBe('Just this.');
   });

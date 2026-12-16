@@ -84,9 +84,9 @@ function fitsRule(sch: NonNullable<StarterRoutine['schedule']>, d: Date): boolea
   return sch.repeatUnit === 'weekdays' ? d.getDay() >= 1 && d.getDay() <= 5 : !days || days.size === 0 || days.has(d.getDay());
 }
 
-/** The words a chat pick sends: the description plus the plain-words time when there is one. */
+/** The words a chat pick sends: the description, plus the plain-words time when there is one. */
 export function starterSentence(s: StarterRoutine): string {
-  return s.when ? `${s.description} ${s.when}. Set it up as a scheduled job.` : s.description;
+  return s.when ? `${s.description} Set it up as a scheduled job that runs ${s.when}.` : s.description;
 }
 
 /** The next local moment after `now` that has the starter's time of day and fits its rule. */
