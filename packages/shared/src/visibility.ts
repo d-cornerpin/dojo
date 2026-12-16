@@ -66,18 +66,18 @@ export const HIDDEN_USER_CONTENT_PREFIXES: readonly string[] = [
 export { ENGINE_INJECTION_PREFIXES };
 
 // Engine-written assistant text, hidden in regular mode. Exact strings only: a bare "I'm sorry" would hide
-// real replies. The em-dash there is data.
+// real replies. That marker is written with an escape because stored rows carry the long dash.
 export const ASSISTANT_FALLBACK_PREFIXES: readonly string[] = [
   'I got stuck on that',
-  "I'm sorry — I'm having trouble",
+  "I'm sorry \u2014 I'm having trouble",
   'Understood, I have reviewed the continuity brief',
   'Understood, I have reviewed my background context',
 ];
 
 // The literal the engine persists when the agent ends a turn silently. Writer and readers import this one
-// constant; never spell the string elsewhere (the em-dash is data).
+// constant; never spell the string elsewhere (written with an escape: stored rows carry the long dash).
 export const NO_REPLY_CLOSED_MARKER =
-  '[Agent ended turn without replying — conversation closed]';
+  '[Agent ended turn without replying \u2014 conversation closed]';
 
 // The `[no-reply]` sentinel the AGENT emits: whole message, tail, or mid-text, markdown wrappers tolerated.
 const NO_REPLY_SENTINEL_BODY = String.raw`[\`*_]*\s*\[no[-_]?reply\]\s*[\`*_]*`;
@@ -239,7 +239,7 @@ export function withRoutingState(label: string, kind: RoutingState, reason?: str
 
 export function cleanSenderLabel(raw: string | null | undefined): string | null {
   if (!raw) return null;
-  const cut = raw.split(/[(,—]|\s-\s/)[0]?.trim();
+  const cut = raw.split(/[(,\u2014]|\s-\s/)[0]?.trim();
   return cut && cut.length > 0 ? cut : null;
 }
 

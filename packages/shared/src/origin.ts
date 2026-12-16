@@ -82,7 +82,7 @@ function relationFromMeta(meta: InboundMeta): Relation {
 
 /** Pull a coarse engine event type out of a legacy `[SOURCE: …]` / `[System: …]` marker. */
 function engineIntent(trimmed: string): string {
-  const m = /^\[(?:SOURCE:\s*)?([A-Za-z][A-Za-z -]+?)[\]:—(]/.exec(trimmed);
+  const m = /^\[(?:SOURCE:\s*)?([A-Za-z][A-Za-z -]+?)[\]:\u2014(]/.exec(trimmed);
   return m ? m[1].trim().toLowerCase().replace(/\s+/g, '_') : 'system';
 }
 
