@@ -1,5 +1,4 @@
-// The first helper an agent makes and the first technique saved each tell the owner a tip, once; an agent the
-// dashboard inserts itself tells none.
+// The first technique saved tells the owner a tip, once; an agent the dashboard inserts itself tells none.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,7 +17,6 @@ vi.mock('../../config/platform.js', async (orig) => ({
 vi.mock('../../memory/embeddings.js', () => ({ refreshEmbedding: vi.fn() }));
 
 import { runMigrations } from '../../db/migrations.js';
-import { spawnAgent } from '../../agent/spawner.js';
 import { TECHNIQUES_DIR } from '../../techniques/store.js';
 import { executeSaveTechnique } from '../../techniques/tools.js';
 import { createTechnique } from '../../techniques/store.js';
@@ -50,13 +48,6 @@ const technique = (name: string) => {
 };
 
 describe('the first helper and the first technique', () => {
-  it('the first spawned helper gives one tip naming it; the second gives none', async () => {
-    await spawnAgent({ parentId: 'main', name: 'Clerk', systemPrompt: 'File receipts.' });
-    await spawnAgent({ parentId: 'main', name: 'Sorter', systemPrompt: 'Sort files.' });
-    expect(tips('tip:helper')).toHaveLength(1);
-    expect(tips('tip:helper')[0].error).toContain('Clerk');
-  });
-
   it('the first saved technique gives one tip naming it; the second gives none', () => {
     technique('tip-weekly-review');
     technique('tip-monthly-review');

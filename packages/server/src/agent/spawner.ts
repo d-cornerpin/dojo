@@ -16,7 +16,6 @@ import { inheritedCreatorKind } from './created-by-kind.js';
 import { validateAlwaysLoadedTools } from './always-loaded-tools.js';
 import { isPrimaryAgent, getPrimaryAgentId } from '../config/platform.js';
 import { postAgentNotice } from './agent-notice.js';
-import { tipOnce } from '../healer/owner-notices.js';
 import { engineMayWake, writeAgentStatus } from './agent-status.js';
 import { notifyHelperEnded } from '../work/task-ended.js';
 import { taskScope, STATE_TO_STATUS_SQL } from '../work/tracker-view.js';
@@ -277,7 +276,6 @@ export async function spawnAgent(params: SpawnParams): Promise<{ agentId: string
     JSON.stringify(equippedTechniques),
     taskId ?? null,
   );
-  try { tipOnce('helper', name); } catch { /* a tip never fails the work */ }
 
   // THE FLOOR for all three callers: the handler owns the good message and refuses before any row.
   const declared = validateAlwaysLoadedTools(alwaysLoadedTools);

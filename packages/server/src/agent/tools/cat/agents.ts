@@ -45,6 +45,7 @@ import { getAgentPermissions } from '../../permissions.js';
 import { validateManifest } from '../../scope.js';
 import { isNoWakeIntent, deliverA2AMessage, deliverA2AMessage as deliverBc, type A2AIntent } from '../../a2a-transport.js';
 import { onAgentRecovered } from '../../../healer/injury-recovery.js';
+import { tipOnce } from '../../../healer/owner-notices.js';
 import { resolveTaskId, getTask, formatResolveError } from '../../../tracker/schema.js';
 import { moveAssignee, ownerAskedInThisTurn, planSpawnTask, type SpawnTaskPlan } from '../../../work/row-authority.js';
 import { setAgentModel } from '../../model-switch.js';
@@ -551,6 +552,8 @@ export const agentsHandlers: ToolHandlerMap = {
         equippedTechniques: args.techniques as string[] | undefined,
         alwaysLoadedTools: declared.names,
       });
+      // Only this door is an agent making a helper, so the owner's one helper tip is told here and nowhere else.
+      try { tipOnce('helper', result.name); } catch { /* a tip never fails the work */ }
       // The task half of the choice, now the agent exists: a transfer logs cause and actor
       // on the task's log; a failed transfer is SAID, never swallowed. A keep logs the helper.
       let reassignNote = '';
