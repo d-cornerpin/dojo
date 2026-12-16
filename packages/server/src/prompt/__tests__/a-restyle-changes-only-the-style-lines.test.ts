@@ -79,4 +79,11 @@ describe('a restyle changes only the style lines', () => {
     expect(onDisk()).toBe(DEFAULT_SOUL_MD.replace('\n## Rules\n', `${OOBE_STYLE_GUIDES.casual}\n\n## Rules\n`));
     expect(out.soul).toBe(onDisk());
   });
+  it('(i) an edited soul with no known guide re-run with only a rule gains no style lines', () => {
+    put(DEFAULT_SOUL_MD.replace('## Core Traits\n', '## Core Traits\n- My own line.\n'));
+    writeOobeSoul({ rules: 'Use metric units.' }, true, true);
+    for (const guide of Object.values(OOBE_STYLE_GUIDES)) for (const line of guide.split('\n')) expect(onDisk()).not.toContain(line);
+    expect(onDisk()).toContain('- My own line.');
+    expect(onDisk().endsWith('Use metric units.\n')).toBe(true);
+  });
 });
