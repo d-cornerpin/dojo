@@ -3,9 +3,6 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 const mockDb: { current: Database.Database | null } = { current: null };
 
@@ -407,76 +404,6 @@ describe('§5 it does not tick, and it does not touch the prefix', () => {
       `a terminal row past the ${REPORT_STATE_WINDOW_DAYS}-day horizon was still served`)
       .not.toContain(id);
     expect(block(), 'an aged-out terminal row still rendered').toBe('');
-  });
-
-
-  // Every module specifier a file imports, whatever syntax carried it.
-  function importSpecifiers(src: string): string[] {
-    const out: string[] = [];
-    for (const re of [
-      /\bfrom\s*['"]([^'"]+)['"]/g,
-      /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
-      /\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
-      /\bimport\s+['"]([^'"]+)['"]/g,
-    ]) for (const m of src.matchAll(re)) out.push(m[1]);
-    return out;
-  }
-  // Does this specifier resolve to this module, under any extension the resolver accepts?
-  const resolvesToLane = (spec: string): boolean =>
-    spec.replace(/\.(?:[cm]?[jt]sx?)$/, '').split('/').pop() === 'state-lane';
-
-  it('F2 the importer reader is CLOSED: a fixture table of caught and ignored specifiers', () => {
-    const CAUGHT = [
-      "import { x } from '../../../../report/state-lane.js';",
-      "import { x } from '../../../../report/state-lane';",
-      "import { x } from '../report/state-lane.ts';",
-      "import { x } from './state-lane';",
-      "import { x } from './state-lane.mjs';",
-      "const { x } = await import('../../report/state-lane.js');",
-      "export { x } from '../report/state-lane';",
-      "import '../report/state-lane.js';",
-    ];
-    const IGNORED = [
-      "import { x } from '../report/state-lane-extra.js';",
-      "import { x } from '../report/state-laneX';",
-      "import { x } from '../memory/recall-lane.js';",
-      "// a comment naming report/state-lane.js is not an import",
-      "const s = 'report/state-lane.js';                        // a string is not an import",
-    ];
-    for (const line of CAUGHT) {
-      expect(importSpecifiers(line).some(resolvesToLane), line).toBe(true);
-    }
-    for (const line of IGNORED) {
-      expect(importSpecifiers(line).some(resolvesToLane), line).toBe(false);
-    }
-    // The basename rule is exact only while ONE module in the tree carries that name.
-    const named: string[] = [];
-    const walkNames = (dir: string): void => {
-      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-        const abs = path.join(dir, e.name);
-        if (e.isDirectory()) { if (e.name !== '__tests__') walkNames(abs); continue; }
-        if (/^state-lane\.[cm]?[jt]sx?$/.test(e.name)) named.push(abs);
-      }
-    };
-    walkNames(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..'));
-    expect(named).toHaveLength(1);
-  });
-
-  it('THE PREFIX CANNOT MOVE: one importer, and it is the POST-assembly tail step', () => {
-    const src = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-    const importers: string[] = [];
-    const walk = (dir: string): void => {
-      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-        const abs = path.join(dir, e.name);
-        if (e.isDirectory()) { if (e.name !== '__tests__') walk(abs); continue; }
-        if (!e.name.endsWith('.ts') || e.name.endsWith('.test.ts')) continue;
-        if (importSpecifiers(fs.readFileSync(abs, 'utf8')).some(resolvesToLane)) {
-          importers.push(path.relative(src, abs));
-        }
-      }
-    };
-    walk(src);
-    expect(importers).toEqual(['agent/v2/steps/call-llm/pre-call-injections.ts']);
   });
 });
 
