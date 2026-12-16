@@ -2,7 +2,7 @@
 // prefix, and the context receipt. The tail is ordered most-stable-first because a provider's prefix cache
 // breaks at the first differing token; `memory/__tests__/the-tail-holds-still.test.ts` judges the order.
 
-import type { ModelCallParams } from '../../../model.js';
+import { walledBudgetCheck, type ModelCallParams } from '../../../model.js';
 
 type ModelMessage = ModelCallParams['messages'][number];
 import { advance, type AgentTurnState } from '../../state.js';
@@ -60,6 +60,9 @@ function modelChangeSinceLastReply(agentId: string, modelId: string): { from: st
       "SELECT model_id FROM cost_records WHERE agent_id = ? AND call_purpose = 'agent_turn' AND latency_ms IS NOT NULL ORDER BY created_at DESC, rowid DESC LIMIT 1",
     ).get(agentId) as { model_id: string } | undefined;
     if (!last || last.model_id === modelId) return null;
+    // The day's wall sends a paid call to a free model instead: the agent never sees the paid one, so there is no change.
+    const providerType = (db.prepare('SELECT p.type FROM models m JOIN providers p ON p.id = m.provider_id WHERE m.id = ?').get(modelId) as { type: string } | undefined)?.type;
+    if (walledBudgetCheck(agentId, providerType ?? '')) return null;
     const nameOf = (id: string): string =>
       (db.prepare('SELECT COALESCE((SELECT name FROM models WHERE id = ?), ?) AS name').get(id, id) as { name: string }).name;
     return { from: nameOf(last.model_id), to: nameOf(modelId) };

@@ -17,6 +17,7 @@ vi.mock('../../../../runtime.js', () => ({ enforceModelCapabilities: async () =>
 
 import { runMigrations } from '../../../../../db/migrations.js';
 import { recordCost } from '../../../../../costs/tracker.js';
+import { invalidateDailySpendCache } from '../../../../../costs/spend.js';
 import { advance, initState, type AgentTurnState } from '../../../state.js';
 import { injectAndRecord, type PreCallInjectionInputs } from '../pre-call-injections.js';
 
@@ -46,18 +47,27 @@ const reply = (modelId: string, finished = true): void => recordCost({
 const text = (m: { content: unknown }): string => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content));
 const notes = (msgs: Array<{ content: unknown }>): string[] => msgs.map(text).filter((t) => t.includes(NOTE));
 
-function seedModel(id: string, name: string): void {
+function seedModel(id: string, name: string, providerType = 'openai-compatible'): void {
   const d = mockDb.current!;
   d.prepare(`INSERT OR IGNORE INTO providers (id, name, type, base_url, auth_type, behaves_like, is_validated, created_at, updated_at)
-    VALUES ('p-compatible', 'compatible', 'openai-compatible', 'http://localhost/v1', 'none', NULL, 1, datetime('now'), datetime('now'))`).run();
+    VALUES (?, ?, ?, 'http://localhost/v1', 'none', NULL, 1, datetime('now'), datetime('now'))`).run(`p-${providerType}`, providerType, providerType);
   d.prepare(`INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, max_output_tokens, thinking_enabled, is_enabled, created_at, updated_at)
-    VALUES (?, 'p-compatible', ?, ?, '["text","tools","thinking"]', 65536, 4096, 1, 1, datetime('now'), datetime('now'))`).run(id, name, id);
+    VALUES (?, ?, ?, ?, '["text","tools","thinking"]', 65536, 4096, 1, 1, datetime('now'), datetime('now'))`).run(id, `p-${providerType}`, name, id);
+}
+
+/** The day's limit and what this agent's ledger has already spent against it. */
+function setDailyBudget(limitUsd: number, spentUsd: number): void {
+  mockDb.current!.prepare(`UPDATE budgets SET limit_usd = ? WHERE id = 'global_daily'`).run(limitUsd);
+  if (spentUsd > 0) {
+    recordCost({ agentId: AGENT, modelId: CALL_MODEL, providerId: 'p-openai', inputTokens: 0, outputTokens: 0, costUsd: spentUsd });
+  }
 }
 
 beforeEach(() => {
   mockDb.current = new Database(':memory:');
   runMigrations();
   mockDb.current.prepare(`INSERT INTO agents (id, name, status, session_started_at) VALUES (?, 'Worker', 'idle', '1970-01-01')`).run(AGENT);
+  invalidateDailySpendCache();
 });
 afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 
@@ -102,5 +112,22 @@ describe('the agent is told when its model changed', () => {
     reply('model-a');
     const [line] = notes((await injectAndRecord(freshState(), inputsFor())).messages);
     expect(line).toContain('from Model A');
+  });
+
+  it('the spent day sends this paid call to a free model: no line', async () => {
+    seedModel(CALL_MODEL, CALL_MODEL);
+    seedModel('m-free', 'Free Local', 'ollama');
+    setDailyBudget(25, 30);
+    reply('m-free');
+    expect(notes((await injectAndRecord(freshState(), inputsFor())).messages)).toHaveLength(0);
+  });
+
+  it('the same set-up with the day unspent still gets the line', async () => {
+    seedModel(CALL_MODEL, CALL_MODEL);
+    seedModel('m-free', 'Free Local', 'ollama');
+    setDailyBudget(25, 0);
+    reply('m-free');
+    const [line] = notes((await injectAndRecord(freshState(), inputsFor())).messages);
+    expect(line).toContain('your model changed from Free Local');
   });
 });

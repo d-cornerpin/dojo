@@ -28,7 +28,7 @@ import { resolveProviderStopReason } from './provider-stop-reason.js';
 import { collectMessageLaneIds } from '../memory/message-lane-tag.js';
 import { recordCost } from '../costs/tracker.js';
 import { measuredDivisorsFor } from '../costs/estimator-divisors.js';
-import { checkBudget, WALL_ESTIMATE_USD } from '../costs/budget.js';
+import { checkBudget, WALL_ESTIMATE_USD, type BudgetCheckResult } from '../costs/budget.js';
 import { updateRateLimits } from '../router/rate-limits.js';
 import { routerWindowTokens } from '../router/router-window.js';
 import { recordProviderSuccess } from '../gateway/routes/services.js';
@@ -2184,6 +2184,13 @@ function markForCache(messages: Array<{ content?: unknown }>, indexes: number[],
   }
 }
 
+/** The failed check when the day's wall keeps this call off its model, nothing otherwise: a local provider never is. */
+export function walledBudgetCheck(agentId: string, providerType: string): BudgetCheckResult | null {
+  if (LOCAL_PROVIDER_TYPES.has(providerType)) return null;
+  const check = checkBudget(agentId, WALL_ESTIMATE_USD);
+  return check.allowed ? null : check;
+}
+
 async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
   const { agentId, modelId, messages, systemPrompt, tools = true, onChunk, routerTier, purpose } = params;
 
@@ -2231,21 +2238,19 @@ async function dialModel(params: ModelCallParams): Promise<ModelCallResult> {
   if (purpose === 'agent_turn') { const t = turnContext(agentId); if (t) t.dialledModelId = modelId; }
 
   // The daily cap runs above the transport dispatch, so every paid transport is guarded identically.
-  // Free local providers are exempt by type; budget_fallback recursion skips it, a re-run would loop.
-  if (!LOCAL_PROVIDER_TYPES.has(modelInfo.providerType) && routerTier !== 'budget_fallback') {
-    const budgetCheck = checkBudget(agentId, WALL_ESTIMATE_USD);
-    if (!budgetCheck.allowed) {
-      if (budgetCheck.freeModelFallback) {
-        // Free models are tried until one answers; the redirect is announced once, after it has.
-        return redirectToAFreeModel(params, budgetCheck, callModel);
-      }
-
-      const blockMsg = budgetCheck.reason ?? `Daily budget limit reached ($${budgetCheck.dailySpend?.toFixed(2)} spent of $${budgetCheck.dailyLimit?.toFixed(2)} limit). No free models available.`;
-      throw new AgentError(blockMsg, agentId, {
-        code: 'BUDGET_EXCEEDED',
-        retryable: false,
-      });
+  // budget_fallback recursion skips it, a re-run would loop; the wall's answer is the one every payer reads.
+  const walled = routerTier !== 'budget_fallback' ? walledBudgetCheck(agentId, modelInfo.providerType) : null;
+  if (walled) {
+    if (walled.freeModelFallback) {
+      // Free models are tried until one answers; the redirect is announced once, after it has.
+      return redirectToAFreeModel(params, walled, callModel);
     }
+
+    const blockMsg = walled.reason ?? `Daily budget limit reached ($${walled.dailySpend?.toFixed(2)} spent of $${walled.dailyLimit?.toFixed(2)} limit). No free models available.`;
+    throw new AgentError(blockMsg, agentId, {
+      code: 'BUDGET_EXCEEDED',
+      retryable: false,
+    });
   }
 
   if (modelInfo.providerType === 'ollama') {
