@@ -54,4 +54,12 @@ describe('The Security tab lists where data can leave this Mac', () => {
     await screen.findByText('Where your data can leave this Mac');
     expect(screen.queryByText('Nothing leaves this Mac right now.')).toBeNull();
   });
+
+  it('⚠ a refused read says the list could not be loaded, not that nothing leaves', async () => {
+    mocked().getDataExits.mockResolvedValue({ ok: false, error: 'Server error' } as never);
+    render(<SecurityTab />);
+
+    expect(await screen.findByText('The list could not be loaded.')).toBeTruthy();
+    expect(screen.queryByText('Nothing leaves this Mac right now.')).toBeNull();
+  });
 });
