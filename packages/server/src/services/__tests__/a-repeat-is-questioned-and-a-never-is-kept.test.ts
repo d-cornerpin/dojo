@@ -249,17 +249,18 @@ describe('a repeat is questioned', () => {
     expect(raiseRows()).toHaveLength(1);
   });
 
-  it('the read of the last 30 days stops at two hundred rows and the answer still comes', async () => {
+  it('a tell older than the newest two hundred is not read for the repeat question', async () => {
     switchOn(); iMessageBox();
+    const ref = refRow();
     const ins = getDb().prepare(
       `INSERT INTO raises (id, agent_id, topic, refs, state, channel, why, turn_number, created_at)
-       VALUES (?, ?, ?, '[]', 'told', 'dashboard', 'older', NULL, datetime('now', '-1 day'))`,
+       VALUES (?, ?, ?, ?, 'told', 'dashboard', 'older', NULL, datetime('now', ?))`,
     );
     getDb().transaction(() => {
-      for (let i = 0; i < 201; i++) ins.run(`old-${i}`, MAIN, `Old raise number ${i} about the yard`);
+      for (let i = 0; i < 200; i++) ins.run(`old-${i}`, MAIN, `Old raise number ${i} about the yard`, '[]', '-1 day');
+      ins.run('oldest', MAIN, 'The doorbell battery was bought', JSON.stringify([`msg:${ref}`]), '-2 days');
     })();
     openTurn(1);
-    const ref = refRow();
     expect(await tell({ topic: 'A doorbell battery has to be bought', why: 'the shop called', about: [ref] })).toBe(RECORDED);
     expect(raiseRows()).toHaveLength(202);
   });
