@@ -71,7 +71,7 @@ cleanup() {
   return $code
 }
 trap cleanup EXIT
-trap 'echo "" >&2; echo "interrupted — cleaning up" >&2; exit 130' INT TERM
+trap 'echo "" >&2; echo "interrupted, cleaning up" >&2; exit 130' INT TERM
 
 fail() { echo "" >&2; echo "❌ $*" >&2; exit 1; }
 step() { echo ""; echo "▶ $*"; }
@@ -211,7 +211,7 @@ echo "  ✓ server, shared, dashboard typecheck clean"
 # The release record holds what the report tier printed. Copied into deploy/dist at the end.
 RELEASE_RECORD="$(mktemp)"
 {
-  echo "# Release record — $CHANNEL_LABEL"
+  echo "# Release record: $CHANNEL_LABEL"
   echo ""
   echo "- cut at: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "- branch: $BRANCH"
@@ -340,7 +340,7 @@ fi
   tail -20 "$SMOKE_DOJO_LOG" 2>/dev/null
   fail "Smoke boot: packaged build did not answer /api/health on :$SMOKE_PORT within 60s. NOT publishing."
 }
-echo "  ✓ packaged build boots and answers on :$SMOKE_PORT — import graph resolves, migrations run, listener up"
+echo "  ✓ packaged build boots and answers on :$SMOKE_PORT: import graph resolves, migrations run, listener up"
 
 # ── The post-smoke manifest rows: asked of the packaged build just booted ──
 # Each passes a flag that turns its offline skip into a failure, so a release
@@ -392,14 +392,14 @@ echo "  📄 release record: $RECORD_OUT"
 
 # ── Dry run stops here ──
 if [ "$DRY_RUN" = "1" ]; then
-  step "DRY RUN — reverting the version bump; not committing, pushing, or releasing"
+  step "DRY RUN: reverting the version bump; not committing, pushing, or releasing"
   git checkout -- package.json package-lock.json
   echo "  Would next: commit, tag $TAG, push $BRANCH + tag, create $([ "$PREFLIGHT" = "1" ] && echo 'PRE-')release $TAG with all three assets, then verify."
   echo ""
   if [ "$WOULD_REFUSE" = "1" ]; then
     fail "Dry run: every blocking gate is green, but the real run would be REFUSED ($NOTES_REFUSAL)"
   fi
-  echo "✅ Dry run OK — every blocking gate green, report tier recorded. Re-run without --dry-run to release for real."
+  echo "✅ Dry run OK: every blocking gate green, report tier recorded. Re-run without --dry-run to release for real."
   exit 0
 fi
 
@@ -452,9 +452,9 @@ step "Verifying the published release"
 VERIFY_ARGS=("$VERSION")
 [ "$PREFLIGHT" = "1" ] && VERIFY_ARGS+=(--preflight)
 if ! bash "$SCRIPT_DIR/verify-release.sh" ${VERIFY_ARGS[@]+"${VERIFY_ARGS[@]}"}; then
-  fail "Release $TAG was published but FAILED verification (see above). The self-update is NOT safe yet — fix the assets before announcing."
+  fail "Release $TAG was published but FAILED verification (see above). The self-update is NOT safe yet. fix the assets before announcing."
 fi
 
 echo ""
-echo "✅ Released $TAG — assets present, latest-release + self-update path verified."
+echo "✅ Released $TAG: assets present, latest-release + self-update path verified."
 echo "   https://github.com/$REPO/releases/tag/$TAG"
