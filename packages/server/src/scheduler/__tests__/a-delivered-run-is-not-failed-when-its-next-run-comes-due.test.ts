@@ -13,7 +13,6 @@ afterAll(() => box.closeBox());
 const runs = (task: string) => db().prepare(
   "SELECT id, state, result_delivery_id FROM work WHERE kind = 'occurrence' AND parent_id = ? ORDER BY sequence",
 ).all(task) as Array<{ id: string; state: string; result_delivery_id: string | null }>;
-const taskState = (task: string): string => (db().prepare('SELECT state FROM work WHERE id = ?').get(task) as { state: string }).state;
 
 describe('a delivered run is not failed when its next run comes due', () => {
   it('a run that delivered its line without a hand-in is closed done on that line', async () => {
@@ -46,7 +45,7 @@ describe('a delivered run is not failed when its next run comes due', () => {
     await vi.dynamicImportSettled();
     expect(runs(task)[0]?.state).toBe('done');
     expect(runs(task)[1]?.state).toBe('open');
-    expect(decidedBy(task) !== null || taskState(task) !== 'handed_in').toBe(true);
+    expect(decidedBy(task)).toBe('engine');
     await vi.dynamicImportSettled();
     expect(runs(task)[1]?.state).toBe('open');
     expect(db().prepare("SELECT 1 FROM work_events WHERE kind = 'floor_ghosted' AND work_id = ?").get(runs(task)[1]?.id)).toBeUndefined();
