@@ -1,5 +1,4 @@
-// THE DASHBOARD'S ONE NETWORK DOOR: fetch is called in exactly one place here, in `throughTheDoor`,
-// and `src/__tests__/the-dashboard-has-one-network-door.test.ts` reds on a second site either way.
+// THE DASHBOARD'S ONE NETWORK DOOR: fetch is called in exactly one place here, in `throughTheDoor`.
 // `api.ts` is a catalogue; its size ratchet pushes policy like this into leaf files. It re-exports
 // this, so `lib/api` stays the import and `vi.mock('../lib/api')` the one mock seam for the package.
 

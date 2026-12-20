@@ -5,8 +5,7 @@
 
 import { MicVAD } from '@ricky0123/vad-web';
 import * as ortEnv from 'onnxruntime-web';
-import { fetchUrl } from '../api';
-import { getToken } from '../door';
+import { fetchUrl, getToken } from '../api';
 
 export type VoiceState =
   | 'idle'
