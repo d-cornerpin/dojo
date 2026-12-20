@@ -3,7 +3,7 @@
 import { getDb } from '../db/connection.js';
 import { withUnit } from '../db/unit.js';
 import { resolveCompletedJoin } from '../agent/a2a-transport.js';
-import { askIdForMessage, isTerminal, jobOfPieceSql, settlePieceWithoutResult, transition, type Actor, type PieceSettleResult } from './store.js';
+import { abandonedBySql, askIdForMessage, isTerminal, jobOfPieceSql, settlePieceWithoutResult, transition, type Actor, type PieceSettleResult } from './store.js';
 import { decide, endCardsOf, refused, type DecideResult } from './done/decide.js';
 import { cardOfSql, requestParts } from './ask-settlement.js';
 import { clearReferencesToWork } from './work-refs.js';
@@ -71,7 +71,8 @@ export function takeBack(agentId: string, messageId: string): 'taken-back' | 'st
       .get(messageId, agentId) as { role: string; lane: string } | undefined;
     if (!m || m.role !== 'user' || m.lane !== 'owner') return 'not-found';
     const askId = askIdForMessage(messageId);
-    const w = getDb().prepare('SELECT state FROM work WHERE id = ?').get(askId) as { state: string } | undefined;
+    const w = getDb().prepare(`SELECT state, ${abandonedBySql('work', 'owner')} AS his FROM work WHERE id = ?`).get(askId) as { state: string; his: number } | undefined;
+    if (w?.state === 'abandoned' && w.his) return 'taken-back';
     if (!w || w.state !== 'open') return 'started';
     return callOff(askId, OWNER, 'taken back by the owner before the agent started on it').kind === 'decided'
       ? 'taken-back' : 'started';

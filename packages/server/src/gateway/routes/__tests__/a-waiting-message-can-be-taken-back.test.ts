@@ -54,16 +54,14 @@ describe('a waiting message can be taken back', () => {
     expect(pendingWakeups.has('main')).toBe(false);
   });
 
-  it('a second press says the agent has already started on it', async () => {
+  it('a second press answers taken back again', async () => {
     const res = await submitUserMessage('main', 'hello');
     expect((await takeBack('main', res.messageId!)).status).toBe(200);
 
     const second = await takeBack('main', res.messageId!);
-    expect(second.status).toBe(409);
-    expect(await second.json()).toEqual({
-      ok: false,
-      error: 'The agent has already started on this message, so it can no longer be taken back.',
-    });
+    expect(second.status).toBe(200);
+    expect(await second.json()).toEqual({ ok: true, data: { messageId: res.messageId } });
+    expect(askState(res.messageId!)).toBe('abandoned');
   });
 
   it('a message the agent has claimed says started and is not marked', async () => {
