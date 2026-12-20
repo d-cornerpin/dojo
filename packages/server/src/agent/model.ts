@@ -1954,13 +1954,7 @@ async function callAnthropicSdkModel(
 
   const { callAnthropicViaSdk, AgentSdkVisionUnsupportedError, AgentSdkPatienceExceededError } = await import('../providers/anthropic-sdk.js');
 
-  let toolDefs: ToolDefinition[] = [];
-  if (tools) {
-    const allPermitted = getFilteredTools(agentId);
-    const { filterToolsForApiCall, getAgentAlwaysLoadedTools } = await import('../tools/tool-docs.js');
-    const alwaysLoaded = getAgentAlwaysLoadedTools(agentId);
-    toolDefs = filterToolsForApiCall(agentId, allPermitted, alwaysLoaded);
-  }
+  const { filtered: toolDefs } = await requestTools(agentId, tools, modelInfo.capabilities);
 
   // All transports obey `resolveStreamPatience`; a hung call must not hold the compaction lock.
   // `query()` yields a message per chunk, so both bounds apply as inter-read gaps.

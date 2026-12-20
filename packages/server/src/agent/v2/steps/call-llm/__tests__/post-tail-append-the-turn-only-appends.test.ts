@@ -108,6 +108,7 @@ import { runMigrations } from '../../../../../db/migrations.js';
 import { submitUserMessage } from '../../../../../gateway/routes/chat.js';
 import { createTask } from '../../../../../tracker/schema.js';
 import { decide } from '../../../../../work/done/decide.js';
+import { EMPTIED_LABEL } from '../append-only-turn.js';
 
 const AGENT = 'primary';
 const TASKS_HEAD = '═══ YOUR ACTIVE TASKS';
@@ -256,7 +257,8 @@ describe('decision 37 — within one turn, the array only grows', () => {
     );
     expect(JSON.stringify(b.slice(0, a.length))).toBe(JSON.stringify(a));
     expect(taskListAt(a)).toHaveLength(1);
-    const notice = b.slice(a.length).map(textOf).find((t) => t.includes('no longer applies'));
+    // The snapshot's own wording also says "no longer applies", so the notice is found by its label.
+    const notice = b.slice(a.length).map(textOf).find((t) => t.startsWith(EMPTIED_LABEL));
     expect(notice, 'the emptied list is superseded in words').toBeTruthy();
     expectLabelShape(notice!.split('\n')[0]);
     expect(notice!.split('\n')[1]).toContain(TASKS_HEAD);
