@@ -16,6 +16,7 @@ vi.mock('../../gateway/ws.js', async () => (await import('./helpers/recovery-doo
 vi.mock('../../agent/runtime.js', async () => (await import('./helpers/recovery-door.js')).runtimeMock());
 vi.mock('../../agent/a2a-transport.js', async () => (await import('./helpers/recovery-door.js')).a2aTransportMock());
 vi.mock('node:child_process', async (orig) => (await import('./helpers/recovery-door.js')).childProcessMock(await orig()));
+vi.mock('../../services/imessage-run.js', async (orig) => (await import('./helpers/recovery-door.js')).imessageRunMock(await orig()));
 
 import { broadcasts, transport } from './helpers/recovery-door.js';
 
@@ -116,6 +117,8 @@ const ownerTexts = async (): Promise<number> => {
     "SELECT COUNT(*) AS n FROM deliveries WHERE agent_id = 'platform' AND tool = 'alert' AND recipient_id = ?",
   ).get(OWNER) as { n: number }).n;
 };
+/** The phone sends (the bridge's own `--check-imsg` probe is not a send). */
+const sent = (): string[] => transport.filter((t) => t.includes('"send"'));
 const cards = (): string[] => broadcasts
   .filter((b) => b.type === 'chat:error' && b.agentId === 'platform' && b.severity !== 'info')
   .map((b) => String(b.error));
@@ -173,6 +176,7 @@ describe('C — a 402 on a pinned model is the platform\'s honest BROKEN path, n
       expect(agent.status).toBe('error');
       expect(agent.last_error).toMatch(/^\[quota_exhausted\]/);
       expect(await ownerTexts()).toBe(1);
+      expect(sent()).toHaveLength(1);
       expect(cards()).toHaveLength(1);
       const said = db().prepare("SELECT content FROM messages WHERE agent_id = ? AND content LIKE '%rate limit%'").all(AGENT);
       expect(said).toHaveLength(0);
@@ -219,6 +223,7 @@ describe('ROUND 2 — only out-of-credit is `quota`; a per-window "quota exceede
     expect(agent.last_error ?? '').not.toMatch(/quota_exhausted/);
     expect((db().prepare('SELECT broken_notice AS n FROM agents WHERE id = ?').get(AGENT) as { n: string | null }).n).toBeNull();
     expect(await ownerTexts()).toBe(0);
+    expect(sent()).toHaveLength(0);
     expect(cards()).toHaveLength(0);
   });
 
@@ -236,6 +241,7 @@ describe('ROUND 2 — only out-of-credit is `quota`; a per-window "quota exceede
     await recover(err);
     expect((db().prepare('SELECT status FROM agents WHERE id = ?').get(AGENT) as { status: string }).status).toBe('error');
     expect(await ownerTexts()).toBe(1);
+    expect(sent()).toHaveLength(1);
     expect(cards()).toHaveLength(1);
   });
 

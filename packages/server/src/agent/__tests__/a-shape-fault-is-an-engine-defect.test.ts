@@ -14,6 +14,7 @@ vi.mock('node:child_process', async (importOriginal) => {
   const record = (): string => '';
   return { ...orig, default: { ...orig, execSync: record, execFileSync: record }, execSync: record, execFileSync: record };
 });
+vi.mock('../../services/imessage-run.js', async (orig) => (await import('./helpers/recovery-door.js')).imessageRunMock(await orig()));
 
 import { db, openRecoveryDb, closeRecoveryDb } from './helpers/recovery-door.js';
 
