@@ -87,6 +87,14 @@ describe('a finished task is reported only when its result reached the owner', (
     expect(line.endsWith(`(already reported to ${getOwnerName()})`)).toBe(true);
   });
 
+  it('a task closed on an imessage to the owner\'s own number says the owner was already told', async () => {
+    db().prepare(`INSERT OR REPLACE INTO config (key, value) VALUES ('imessage_approved_senders', ?)`)
+      .run(JSON.stringify([{ address: '+15550100', name: 'Owner', is_primary: true }]));
+    seedTask('mine', 'imessage', '+15550100');
+    const line = workLine((await changesSince(FRESH)).changes);
+    expect(line.endsWith(`(already reported to ${getOwnerName()})`)).toBe(true);
+  });
+
   it('a task closed on an imessage to a contact number says nothing was reported', async () => {
     seedTask('text', 'imessage', '+15550142');
     const r = await changesSince(FRESH);

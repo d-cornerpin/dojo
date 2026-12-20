@@ -332,11 +332,9 @@ describe('saidAboutBeingTold', () => {
 
   it('the question is embedded once, not once per turn', async () => {
     wishes.hits = [hit('h1', 'I am busy until 4 today', 'agent', 1)];
-    const before = embeds.calls;
     await fromOpenContact();
     const afterFirst = embeds.calls;
     await fromOpenContact();
-    expect(afterFirst).toBeGreaterThanOrEqual(before);
     expect(embeds.calls).toBe(afterFirst);
   });
 

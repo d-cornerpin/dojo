@@ -253,6 +253,14 @@ describe('what a look sees of finished work and new contacts', () => {
     expect(contact.line).toContain('contact new: New Person, Film Office');
   });
 
+  it('a contact touched after it was made is a changed contact, listed once', async () => {
+    db().prepare(`INSERT INTO contacts (id, display_name, created_at, updated_at)
+                  VALUES ('ct-2', 'Known Person', '2026-12-01 09:00:00', '2026-12-09 09:00:00')`).run();
+    const first = await changesSince(FRESH);
+    expect(contactChanges(first.changes).map((c) => c.line)).toEqual([expect.stringContaining('contact changed: Known Person')]);
+    expect(contactChanges((await changesSince(first.cursors)).changes)).toHaveLength(0);
+  });
+
   it('thirty closed tasks drain across two calls with nothing lost', async () => {
     for (let i = 0; i < 30; i += 1) seedTask(`t${i}`, 'done', live.at - 30_000 + i * 1000);
     const first = await changesSince(FRESH);
