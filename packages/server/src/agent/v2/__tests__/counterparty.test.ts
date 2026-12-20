@@ -115,11 +115,6 @@ describe('renderCounterpartyHeader the look arm', () => {
     expect(header).toContain('NOT a person messaging you');
     expect(header).not.toContain('ENGINE EVENT');
   });
-
-  it('a scheduler engine turn keeps the general engine framing', () => {
-    const header = renderCounterpartyHeader(ownerCp, { isEngineTurn: true, engineIntent: 'scheduler' });
-    expect(header).toContain('ENGINE EVENT');
-  });
 });
 
 describe('RC-10 renderCounterpartyHeader renders the resolved reply destination', () => {

@@ -613,7 +613,6 @@ describe('a promise with a time brings the agent back to decide again', () => {
     const events = dueEvents(id);
     expect(events).toHaveLength(2);                   // one fresh event for the same time, the old one kept
     expect(events[1].served).not.toBeNull();          // and the fresh one is taken up
-    expect(events[1].served).not.toBeNull();          // and the fresh one is taken up
 
     await oneFire();
     expect(dueEvents(id)).toHaveLength(2);            // it fires again once, not again every minute
