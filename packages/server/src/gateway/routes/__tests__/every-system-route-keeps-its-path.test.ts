@@ -5,8 +5,8 @@
 // the two routers must not change any path a client calls.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { Hono } from 'hono';
 import Database from 'better-sqlite3';
+import jwt from 'jsonwebtoken';
 
 const mockDb: { current: Database.Database | null } = { current: null };
 vi.mock('../../../db/connection.js', async () => {
@@ -21,6 +21,10 @@ vi.mock('../../../db/connection.js', async () => {
     getDbPath: () => p.join((process.env.DOJO_TEST_HOME_ROOT || os.tmpdir()), 'dojo-system-route-paths', 'dojo.db'),
   };
 });
+vi.mock('../../../config/loader.js', async (orig) => ({
+  ...(await orig<typeof import('../../../config/loader.js')>()),
+  getJwtSecret: () => 'test-secret',
+}));
 vi.mock('../../ws.js', () => ({
   broadcast: vi.fn(),
   stampPersistedRow: (e: unknown) => e,
@@ -36,13 +40,10 @@ vi.mock('../../../services/outlook-watcher.js', () => ({ getOutlookWatcherStatus
 vi.mock('../../../services/teams-watcher.js', () => ({ getTeamsWatcherStatus }));
 
 import { runMigrations } from '../../../db/migrations.js';
-import { servicesRouter } from '../services.js';
-import { systemRouter } from '../system.js';
+import { createServer } from '../../server.js';
 
-// Mounted exactly as gateway/server.ts does.
-const app = new Hono();
-app.route('/api/system', servicesRouter);
-app.route('/api', systemRouter);
+const { app } = createServer();
+const auth = { authorization: `Bearer ${jwt.sign({ userId: 'owner' }, 'test-secret')}` };
 
 beforeEach(() => {
   mockDb.current?.close();
@@ -56,13 +57,13 @@ afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 
 describe('every /system url keeps its path through the mounted routers', () => {
   it('answers GET /api/system/logs', async () => {
-    const res = await app.request('/api/system/logs');
+    const res = await app.request('/api/system/logs', { headers: auth });
     expect(res.status).toBe(200);
     expect(((await res.json()) as { ok: boolean }).ok).toBe(true);
   });
 
   it('answers GET /api/system/watchers', async () => {
-    const res = await app.request('/api/system/watchers');
+    const res = await app.request('/api/system/watchers', { headers: auth });
     expect(res.status).toBe(200);
     expect(((await res.json()) as { ok: boolean }).ok).toBe(true);
   });
@@ -72,7 +73,7 @@ describe('every /system url keeps its path through the mounted routers', () => {
     expect(res.status).toBe(200);
   });
 
-  it('lists POST /restart on servicesRouter without calling it', () => {
-    expect(servicesRouter.routes.some((r) => r.method === 'POST' && r.path === '/restart')).toBe(true);
+  it('lists POST /api/system/restart on the real app without calling it', () => {
+    expect(app.routes.some((r) => r.method === 'POST' && r.path === '/api/system/restart')).toBe(true);
   });
 });
