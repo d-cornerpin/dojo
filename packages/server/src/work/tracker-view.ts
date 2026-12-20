@@ -122,7 +122,7 @@ export const workingTaskOrder = (a: string): string =>
   + `CASE WHEN ${a}.step_number IS NULL THEN 1 ELSE 0 END ASC, ${a}.step_number ASC, ${a}.rowid DESC`;
 
 export const WORK_EVENT = {
-  /** The owner was asked about this row (the stall ladder's card). Payload: `{ thread_id }`. */
+  /** The owner was asked about this row (the stall ladder's card). Payload: `{ card }` (whether his card stood after the ask). */
   validationEscalated: 'validation_escalated',
   /** Written by no code now; a box upgraded from an older build can hold these, and the revert count reads past the last one. */
   revertReset: 'revert_reset',

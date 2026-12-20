@@ -132,7 +132,7 @@ export async function checkScheduledTasks(): Promise<void> {
     WHERE ${taskScope('t')} AND t.repeat_interval IS NOT NULL AND t.schedule_status = 'running'
       AND t.next_run_at IS NOT NULL AND t.next_run_at <= ? AND t.is_paused = 0 AND NOT ${heldByOwnerSql('t')}
   `).all(nowMs) as Array<{ id: string }>;
-  const ready = new Map(runsReadyToCloseOnDelivery().map((r) => [r.taskId, r]));
+  const ready = new Map(overdueOpen.length ? runsReadyToCloseOnDelivery().map((r) => [r.taskId, r] as const) : []);
   for (const row of overdueOpen) {
     if (runServedByOpenTurn(row.id)) continue;
     const r = ready.get(row.id);
