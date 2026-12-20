@@ -22,8 +22,8 @@ export function refreshMenuBarApp(newApp: string, appsDir = '/Applications'): vo
       logger.info('Menu bar app was not replaced during the update', { appsDir });
       return;
     }
-    execFileSync('ditto', [newApp, fresh]);
     try {
+      execFileSync('ditto', [newApp, fresh]);
       // A rename onto a non-empty folder fails, so the old app moves aside before the new one takes its place.
       fs.renameSync(installed, stale);
       fs.renameSync(fresh, installed);
