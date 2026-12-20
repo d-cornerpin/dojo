@@ -19,11 +19,11 @@ vi.mock('../../../gateway/ws.js', async () => (await import('../../__tests__/hel
 vi.mock('../../runtime.js', async () => (await import('../../__tests__/helpers/recovery-door.js')).runtimeMock());
 vi.mock('../../a2a-transport.js', async () => (await import('../../__tests__/helpers/recovery-door.js')).a2aTransportMock());
 vi.mock('node:child_process', async (orig) => (await import('../../__tests__/helpers/recovery-door.js')).childProcessMock(await orig()));
-vi.mock('../../services/imessage-run.js', async (orig) => (await import('../../__tests__/helpers/recovery-door.js')).imessageRunMock(await orig()));
+vi.mock('../../../services/imessage-run.js', async (orig) => (await import('../../__tests__/helpers/recovery-door.js')).imessageRunMock(await orig()));
 
 // The injury hook is the alarm this behaviour forbids on a lost network: the spy records every ring.
 const onAgentInjuredSpy = vi.fn();
-vi.mock('../../healer/injury-recovery.js', async (importOriginal) => ({
+vi.mock('../../../healer/injury-recovery.js', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   onAgentInjured: (...args: unknown[]) => onAgentInjuredSpy(...args),
 }));
@@ -138,6 +138,14 @@ describe('a lost network through the recovery door: the request waits, nobody is
     await failedCall(id, transportFailure(id, 'ENOTFOUND', 'getaddrinfo ENOTFOUND api.example.com'), true, cut);
 
     expect(turnCtx.retryAt).toBeNull(); // the old path runs
+  });
+
+  it('an error that is not a lost network does ring the injury hook', async () => {
+    const id = freshAgent();
+    openTurnContext(id);
+    await failedCall(id, new AgentError('Something broke inside the model call', id, { code: 'MODEL_CALL_FAILED', retryable: false }));
+
+    expect(onAgentInjuredSpy).toHaveBeenCalled();
   });
 
   it('a rate limit still waits on the provider reset', async () => {
