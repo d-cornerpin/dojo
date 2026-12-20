@@ -63,7 +63,7 @@ interface MemoryRow { id: string; type: string; content: string; created_at: str
 
 /** What the memory statement hands back: the memories past the pair-cursor that live or were replaced, each
  *  carrying the window's end. The driver row the join keeps when no row of the window qualifies has no `id`. */
-type MemoryReadRow = Omit<MemoryRow, 'id'> & { id: string | null; window_at: string | null; window_id: string | null };
+type MemoryReadRow = Omit<MemoryRow, 'id'> & { id: string | null; superseded_by: string | null; window_at: string | null; window_id: string | null };
 
 /** The window: the next `WINDOW_ROWS` memories past the pair (time, id), by creation order alone, then the ones
  *  that live and the ones replaced later, oldest first. A memory hidden for another reason is examined once and
@@ -75,7 +75,7 @@ const MEMORIES_SQL = `
     WHERE agent_id = @agent AND created_at >= @vaultAt AND (created_at > @vaultAt OR (created_at = @vaultAt AND id > @vaultId))
     ORDER BY created_at, id LIMIT ${WINDOW_ROWS}
   )
-  SELECT w.id, w.type, w.content, w.created_at, ends.window_at, ends.window_id
+  SELECT w.id, w.type, w.content, w.superseded_by, w.created_at, ends.window_at, ends.window_id
   FROM (SELECT (SELECT created_at FROM w ORDER BY created_at DESC, id DESC LIMIT 1) AS window_at,
                (SELECT id FROM w ORDER BY created_at DESC, id DESC LIMIT 1) AS window_id) ends
   LEFT JOIN w ON (w.is_obsolete = 0 OR w.superseded_by IS NOT NULL)
@@ -90,17 +90,17 @@ function memoryChanges(free: number, cursors: Cursors): { rows: Array<MemoryRow 
   const read = getDb().prepare(MEMORIES_SQL)
     .all({ agent: getPrimaryAgentId(), vaultAt: cursors.vaultAt, vaultId: cursors.vaultId, free }) as MemoryReadRow[];
   const rows = read.filter((r): r is MemoryReadRow & { id: string } => r.id !== null);
+  const ids = new Set(rows.map((r) => r.id));
   const oldWords = new Map<string, string>();
   if (rows.length > 0) {
-    const ids = rows.map((r) => r.id);
     const found = getDb().prepare(
-      `SELECT superseded_by, content FROM vault_entries WHERE superseded_by IN (${ids.map(() => '?').join(',')})`,
+      `SELECT superseded_by, content FROM vault_entries WHERE superseded_by IN (${[...ids].map(() => '?').join(',')})`,
     ).all(...ids) as Array<{ superseded_by: string; content: string }>;
     for (const r of found) if (!oldWords.has(r.superseded_by)) oldWords.set(r.superseded_by, r.content);
   }
   const last = rows.length === free ? rows[rows.length - 1] : null;
   return {
-    rows: rows.map((r) => ({ ...r, old: oldWords.get(r.id) ?? null })),
+    rows: rows.filter((r) => !ids.has(r.superseded_by ?? '')).map((r) => ({ ...r, old: oldWords.get(r.id) ?? null })),
     vaultAt: last === null ? (read[0].window_at ?? cursors.vaultAt) : last.created_at,
     vaultId: last === null ? (read[0].window_id ?? cursors.vaultId) : last.id,
   };
