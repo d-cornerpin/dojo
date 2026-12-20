@@ -23,9 +23,9 @@ import '../built-in-tools.js';
 const ALL = RELEASE_STEPS.map((s) => s.id);
 const marker = () => (mockDb.current!.prepare('SELECT value FROM config WHERE key = ?')
   .get(RELEASE_STEPS_VERSION_KEY) as { value: string } | undefined)?.value;
-const updateRecord = (previousVersion: string): void => {
+const updateRecord = (previousVersion: string, targetVersion = '9.9.9'): void => {
   fs.mkdirSync(path.dirname(UPDATE_STATE_PATH), { recursive: true });
-  fs.writeFileSync(UPDATE_STATE_PATH, JSON.stringify({ phase: 'healthy', previousVersion, targetVersion: '9.9.9' }));
+  fs.writeFileSync(UPDATE_STATE_PATH, JSON.stringify({ phase: 'healthy', previousVersion, targetVersion }));
 };
 
 beforeEach(() => {
@@ -50,6 +50,13 @@ describe('a box never restarted since setup owes only its update', () => {
   });
 
   it('no marker and no update record: every step runs', async () => {
+    const report = await runReleaseSteps({ currentVersion: '9.9.9' });
+    expect(report.from).toBeNull();
+    expect(report.ran.map((r) => r.id)).toEqual(ALL);
+  });
+
+  it('no marker, an update record for another version: it is not read and every step runs', async () => {
+    updateRecord('3.5.0', '9.9.8');
     const report = await runReleaseSteps({ currentVersion: '9.9.9' });
     expect(report.from).toBeNull();
     expect(report.ran.map((r) => r.id)).toEqual(ALL);
