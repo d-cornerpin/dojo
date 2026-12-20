@@ -73,7 +73,6 @@ vi.mock('../../../router/semantic.js', () => ({ startEmbedderWarmer: () => {} })
 vi.mock('../../../vault/maintenance.js', () => ({
   ensureDreamerAgentRunning: () => { ensured.push('dreamer'); },
   scheduleDreamingCycle: () => {},
-  bootstrapOwnerProfile: () => {},
 }));
 vi.mock('../../../agent/groups.js', () => ({ ensureSystemGroup: () => {} }));
 

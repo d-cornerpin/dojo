@@ -1,5 +1,5 @@
 // An iPhone file has the same writer as an upload: a picture and a voice memo texted over iMessage land in the
-// agent's upload folder under the store's own name, and fetching the same attachments again never lands twice.
+// agent's upload folder under the store's own name, and fetching the same attachments again saves them again under the next free names (the same writer).
 
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import fs from 'node:fs';

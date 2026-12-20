@@ -42,7 +42,7 @@ afterEach(() => {
   clearPlatformConfigCache();
 });
 
-describe('the main agent forgets a memory the Dreamer wrote', () => {
+describe('the main agent reaches every memory', () => {
   it('the main agent forgets a memory the Dreamer wrote', async () => {
     const id = await seed('dreamer', 'the spare key is in the blue binder');
     const out = executeVaultForget('main-agent', { entry_id: id, reason: 'out of date' });
