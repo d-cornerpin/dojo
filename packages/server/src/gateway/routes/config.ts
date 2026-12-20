@@ -1,34 +1,24 @@
 import { Hono } from 'hono';
-import * as fs from 'node:fs';
-import * as path from 'node:path';
 import { getDb } from '../../db/connection.js';
-import { getProviderCredential, setProviderCredential, clearSecretsCache, getSearchApiKey, getSearchProvider, setSearchConfig } from '../../config/loader.js';
-import { clearClientCache } from '../../agent/model.js';
+import { clearSecretsCache, getSearchApiKey, getSearchProvider, setSearchConfig } from '../../config/loader.js';
 import { ownModel } from '../../memory/writer.js';
-import { EditProviderSchema, ProviderPatienceSchema, ProviderPrefillThroughputSchema } from '../../config/schema.js';
 import { createLogger } from '../../logger.js';
-import { DEFAULT_SOUL_MD as DEFAULT_SOUL, DEFAULT_USER_MD as DEFAULT_USER } from '../../prompt/templates.js';
-import { noteRouteFailure, routeFailure } from './route-failure.js';
-import { rowToProvider } from './model-rows.js';
+import { noteRouteFailure } from './route-failure.js';
 import { modelsRouter } from './models.js';
 import { modelSettingsRouter } from './model-settings.js';
 import { providerValidateRouter } from './provider-validate.js';
 import { providerBrowseRouter } from './provider-browse.js';
 import { providersRouter } from './providers.js';
+import { providerEditRouter } from './provider-edit.js';
+import { providerBalancesRouter } from './provider-balances.js';
+import { identityRouter } from './identity.js';
 import { renameAgent, roleNameKeyToIdKey } from '../../prompt/agent-rename.js';
-import { homeDir } from '../../home.js';
-import { findOpenRouterProvider, findDeepSeekProvider, readOpenRouterCredits, readDeepSeekBalance } from '../../costs/provider-balance-check.js';
 import { dismissOwnerNotice, ownerToldOf } from '../../healer/owner-notices.js';
 import { servedOwnerNotices } from '../../healer/owner-notice-kinds.js';
-import { writeOobeSoul } from '../../prompt/soul-rerun.js';
-import { isPastFirstRun } from '../../config/setup-state.js';
 import { refuseUnfitLocalModel } from '../../agent/local-model-fit.js';
 import { refuseAgentModel, MAIN_MODEL_SETTING_KEYS, LOCAL_MODEL_SETTING_KEYS } from '../../agent/main-model-floor.js';
 import { setAgentModel, modelKeyAgentId } from '../../agent/model-switch.js';
 import { refuseBadClockTime, CLOCK_TIME_SETTING_KEYS } from '../../config/clock-time.js';
-import { refuseStaleWholeDocument } from './whole-document-guard.js';
-import { readUserProfile, readUserProfileForEditor, writeUserProfile, composeUserProfile, userProfileIsEngineSeeded } from '../../prompt/user-profile.js';
-import { ownerMailboxes } from '../../services/owner-mailboxes.js';
 import { whereDataLeaves } from '../../services/capability-registry.js';
 import { TERMINAL_JOB_STATUS_SQL } from '../../services/media-job-status.js';
 import { setConfigValue } from '../../config/config-value.js';
@@ -49,6 +39,9 @@ configRouter.route('/', modelSettingsRouter);
 configRouter.route('/', providerValidateRouter);
 configRouter.route('/', providerBrowseRouter);
 configRouter.route('/', providersRouter);
+configRouter.route('/', providerEditRouter);
+configRouter.route('/', providerBalancesRouter);
+configRouter.route('/', identityRouter);
 
 // GET /generation-jobs?status=active: list run-once media generation jobs
 // (image / audio / music). MERGED with video_jobs so the orb can
@@ -118,248 +111,6 @@ configRouter.post('/pricing-sync/run', async (c) => {
   const { syncLitellmPricing } = await import('../../services/litellm-pricing-sync.js');
   const status = await syncLitellmPricing();
   return c.json({ ok: true, data: status });
-});
-
-// PATCH /providers/:id: edit a provider that already exists. Body: any of
-// { name, baseUrl, behavesLike, credential }; ONLY what the body names is changed (an absent field
-// is not a request).
-//
-// A re-POST over the existing id is a full replace of the identity fields and would clear a dialect
-// declaration, patience pair or base URL by omission; this door cannot. It is one of the narrow doors
-// (`host-ram`, `response-patience`, this) that each own their own properties; patience stays at its
-// own door and the dashboard's one Save calls both.
-//
-// `type`, `id` and `authType` are refused by name: they identify what the provider IS (the id is the
-// key `models.provider_id`, `~/.dojo/secrets.yaml` and every cache resolve through), so delete and
-// re-add is the correct move and the message says so.
-configRouter.patch('/providers/:id', async (c) => {
-  const id = c.req.param('id');
-  const body = await c.req.json().catch(() => null);
-
-  const raw = (body ?? {}) as Record<string, unknown>;
-  const identity = ['type', 'id', 'authType'].filter(k => k in raw);
-  if (identity.length > 0) {
-    return c.json({
-      ok: false,
-      error: `A provider's ${identity.join(', ')} cannot be edited, a provider that speaks a different API, or authenticates a different way, is a different provider. Delete this one and add it again. This door edits name, baseUrl, behavesLike and credential.`,
-    }, 400);
-  }
-
-  // The patience pair has its own door. Named here rather than left to `.strict()`, whose
-  // "Unrecognized key(s)" does not tell a caller where the right door is.
-  const patience = ['firstChunkTimeoutMs', 'streamIdleTimeoutMs'].filter(k => k in raw);
-  if (patience.length > 0) {
-    return c.json({
-      ok: false,
-      error: `${patience.join(' and ')} belong to PATCH /providers/:id/response-patience, which is where this provider's streaming bounds are set`,
-    }, 400);
-  }
-
-  // Same reasoning: `prefillTokensPerSec` has its own narrow PATCH.
-  if ('prefillTokensPerSec' in raw) {
-    return c.json({
-      ok: false,
-      error: 'prefillTokensPerSec belongs to PATCH /providers/:id/prefill-throughput, which is where this provider\'s declared prefill speed is set',
-    }, 400);
-  }
-
-  const parsed = EditProviderSchema.safeParse(body);
-  if (!parsed.success) {
-    return c.json({ ok: false, error: parsed.error.issues.map(i => i.message).join(', ') }, 400);
-  }
-
-  // The engine's own sentinel: `GET /providers` filters it out of the list, but nothing refused it at
-  // a write door, and this door rewrites identity with the router's 'auto' pointer hanging off that row.
-  if (id === '__system__') {
-    return c.json({ ok: false, error: 'The System provider is part of the engine and cannot be edited' }, 400);
-  }
-
-  const db = getDb();
-  const existing = db.prepare('SELECT * FROM providers WHERE id = ?').get(id) as Record<string, unknown> | undefined;
-  if (!existing) return c.json({ ok: false, error: 'Provider not found' }, 404);
-
-  const { name, baseUrl, behavesLike, credential } = parsed.data;
-  // A blank key is an untouched password field, not an erasure.
-  const rotatedCredential = credential?.trim() ? credential.trim() : null;
-
-  const nextName = name === undefined ? existing.name : name;
-  const nextBaseUrl = baseUrl === undefined ? existing.base_url ?? null : baseUrl;
-  const nextBehavesLike = behavesLike === undefined ? existing.behaves_like ?? null : behavesLike;
-
-  // `is_validated` is a claim about a CONNECTION: this base URL, with this key, answered. A
-  // rename does not touch that, and neither does declaring a dialect (nothing in the validate
-  // route reads `behaves_like`). Resetting on those would teach the owner to ignore the badge.
-  const baseUrlChanged = nextBaseUrl !== (existing.base_url ?? null);
-  const connectionChanged = baseUrlChanged || rotatedCredential !== null;
-
-  if (rotatedCredential) {
-    logger.info('Rotating provider credential', {
-      providerId: id,
-      credentialLength: rotatedCredential.length, // never log secret bytes
-    });
-    // The existing store, and the provider's OWN auth type picks the slot, so an OAuth
-    // provider's token does not land in the api_key field and read back as the wrong kind.
-    setProviderCredential(id, rotatedCredential, existing.auth_type === 'oauth' ? 'oauth' : 'api_key');
-  }
-
-  db.prepare(`
-    UPDATE providers SET name = ?, base_url = ?, behaves_like = ?,
-      is_validated = ?, validated_at = ?, updated_at = datetime('now')
-    WHERE id = ?
-  `).run(
-    nextName, nextBaseUrl, nextBehavesLike,
-    connectionChanged ? 0 : existing.is_validated,
-    connectionChanged ? null : existing.validated_at,
-    id,
-  );
-
-  // The stale client: `getOpenAIClient` caches on `${providerId}:${baseUrl}` and closes over the
-  // credential it read at build time, and `setProviderCredential` records its own mtime so the loader's
-  // changed-file invalidation (config/loader.ts) does not fire for our own write. Without this line a
-  // rotated key leaves the cache key unchanged and every later call sends the replaced key.
-  // Test: `agent/__tests__/an-edited-provider-is-the-one-that-gets-called.test.ts`.
-  if (connectionChanged) clearClientCache(id);
-
-  const row = db.prepare('SELECT * FROM providers WHERE id = ?').get(id) as Record<string, unknown>;
-  logger.info('Provider edited', {
-    providerId: id,
-    changed: Object.keys(parsed.data).filter(k => k !== 'credential'),
-    credentialRotated: rotatedCredential !== null,
-    connectionChanged,
-  });
-
-  // `revalidationRequired` is the caller's cue to run `POST /providers/:id/validate`. Kept as two calls
-  // rather than validating here: a DB write door that makes a network call to a possibly unreachable
-  // local box would hold the user's Save hostage until that box times out.
-  return c.json({ ok: true, data: rowToProvider(row), revalidationRequired: connectionChanged });
-});
-
-// PATCH /providers/:id/host-ram: set or clear the manually-entered RAM
-// (in GB) for a remote Ollama provider. Body: { ramGb: number | null }.
-// On success, every model belonging to this provider is re-run through
-// the num_ctx calculator so the Settings UI sees fresh recommendations
-// immediately after the user enters a RAM value. Only meaningful for
-// provider type 'ollama', the server accepts and stores the value for
-// any provider type but the calculator only reads it from Ollama rows.
-configRouter.patch('/providers/:id/host-ram', async (c) => {
-  const id = c.req.param('id');
-  const body = await c.req.json().catch(() => null);
-  if (!body || !('ramGb' in body)) {
-    return c.json({ ok: false, error: 'Request body must include a `ramGb` field (number or null)' }, 400);
-  }
-
-  const ramGb = body.ramGb;
-  if (ramGb !== null) {
-    if (typeof ramGb !== 'number' || !Number.isInteger(ramGb)) {
-      return c.json({ ok: false, error: '`ramGb` must be an integer (in GB) or null' }, 400);
-    }
-    if (ramGb < 1 || ramGb > 2048) {
-      return c.json({ ok: false, error: '`ramGb` must be between 1 and 2048' }, 400);
-    }
-  }
-
-  const db = getDb();
-  const existing = db.prepare('SELECT id FROM providers WHERE id = ?').get(id);
-  if (!existing) return c.json({ ok: false, error: 'Provider not found' }, 404);
-
-  db.prepare("UPDATE providers SET host_ram_gb = ?, updated_at = datetime('now') WHERE id = ?")
-    .run(ramGb, id);
-
-  // Recompute num_ctx for every model belonging to this provider so the
-  // dashboard reflects the new RAM immediately.
-  let recomputeSummary: { probed: number; populated: number } = { probed: 0, populated: 0 };
-  try {
-    const { recomputeAllModelsForProvider } = await import('../../services/num-ctx-calculator.js');
-    recomputeSummary = await recomputeAllModelsForProvider(id);
-  } catch (err) {
-    logger.warn('host-ram update: recompute failed', {
-      providerId: id,
-      error: err instanceof Error ? err.message : String(err),
-    });
-  }
-
-  const row = db.prepare('SELECT * FROM providers WHERE id = ?').get(id) as Record<string, unknown>;
-  logger.info('Provider host_ram_gb updated', { providerId: id, ramGb, recomputeSummary });
-  return c.json({ ok: true, data: rowToProvider(row), recomputed: recomputeSummary });
-});
-
-// PATCH /providers/:id/response-patience: set or clear how long this provider's streaming
-// calls may wait, in milliseconds. Body: { firstChunkTimeoutMs?: number | null,
-// streamIdleTimeoutMs?: number | null }. Null on a field means "use the standard bound".
-//
-// Its own narrow door, not a re-POST, because `POST /providers` over an existing id full-replaces the
-// identity fields and a timeout edit must not rewrite a base URL. It changes these two columns only.
-configRouter.patch('/providers/:id/response-patience', async (c) => {
-  const id = c.req.param('id');
-  const body = await c.req.json().catch(() => null);
-  const parsed = ProviderPatienceSchema.safeParse(body);
-  if (!parsed.success) {
-    return c.json({ ok: false, error: parsed.error.issues.map(i => i.message).join(', ') }, 400);
-  }
-
-  const db = getDb();
-  const existing = db.prepare('SELECT * FROM providers WHERE id = ?').get(id) as Record<string, unknown> | undefined;
-  if (!existing) return c.json({ ok: false, error: 'Provider not found' }, 404);
-
-  // A field the body did not name keeps its stored value; a field named as null is cleared.
-  // Those are different requests and the schema's `.optional().nullable()` is what keeps them
-  // distinguishable, collapsing them would make "set the first bound" silently clear the
-  // second.
-  const nextFirst = parsed.data.firstChunkTimeoutMs === undefined
-    ? existing.first_chunk_timeout_ms ?? null
-    : parsed.data.firstChunkTimeoutMs;
-  const nextIdle = parsed.data.streamIdleTimeoutMs === undefined
-    ? existing.stream_idle_timeout_ms ?? null
-    : parsed.data.streamIdleTimeoutMs;
-
-  db.prepare("UPDATE providers SET first_chunk_timeout_ms = ?, stream_idle_timeout_ms = ?, updated_at = datetime('now') WHERE id = ?")
-    .run(nextFirst, nextIdle, id);
-
-  // The HTTP client's own clock derives from these columns (a declaration past the standing 300 s gets
-  // an undici dispatcher built to carry it), so a cached client would keep the old patience until a
-  // restart. Invalidate it, as the edit door does for a rotated credential.
-  clearClientCache(id);
-
-  const row = db.prepare('SELECT * FROM providers WHERE id = ?').get(id) as Record<string, unknown>;
-  logger.info('Provider response patience updated', {
-    providerId: id, firstChunkTimeoutMs: nextFirst, streamIdleTimeoutMs: nextIdle,
-  });
-  return c.json({ ok: true, data: rowToProvider(row) });
-});
-
-// PATCH /providers/:id/prefill-throughput: set or clear how many tokens per second this provider's
-// owner says it chews through a prompt at. Body: { prefillTokensPerSec: number | null }. Null clears
-// it to "undeclared", which turns `resolveDoomCeiling` (and the pre-dial gate it feeds) off for this
-// provider.
-//
-// Same narrow-door shape as the patience door; it changes this one column only.
-configRouter.patch('/providers/:id/prefill-throughput', async (c) => {
-  const id = c.req.param('id');
-  const body = await c.req.json().catch(() => null);
-  const parsed = ProviderPrefillThroughputSchema.safeParse(body);
-  if (!parsed.success) {
-    return c.json({ ok: false, error: parsed.error.issues.map(i => i.message).join(', ') }, 400);
-  }
-
-  const db = getDb();
-  const existing = db.prepare('SELECT * FROM providers WHERE id = ?').get(id) as Record<string, unknown> | undefined;
-  if (!existing) return c.json({ ok: false, error: 'Provider not found' }, 404);
-
-  // Undefined never reaches here (the schema's `.refine()` requires the field); the ternary matches
-  // the patience door so both handlers read as one idiom.
-  const nextThroughput = parsed.data.prefillTokensPerSec === undefined
-    ? existing.prefill_tokens_per_sec ?? null
-    : parsed.data.prefillTokensPerSec;
-
-  db.prepare("UPDATE providers SET prefill_tokens_per_sec = ?, updated_at = datetime('now') WHERE id = ?")
-    .run(nextThroughput, id);
-
-  // No client cache to invalidate here, unlike the patience door: this column never shapes an HTTP
-  // client. It is read fresh off the row at the one place that checks it (`agent/model.ts`'s pre-dial
-  // gate, via `resolveDoomCeiling`), so an edit takes effect on the provider's very next call.
-  const row = db.prepare('SELECT * FROM providers WHERE id = ?').get(id) as Record<string, unknown>;
-  logger.info('Provider prefill throughput updated', { providerId: id, prefillTokensPerSec: nextThroughput });
-  return c.json({ ok: true, data: rowToProvider(row) });
 });
 
 // GET /settings/:key
@@ -496,113 +247,6 @@ configRouter.put('/settings/:key', async (c) => {
   return c.json({ ok: true, data: { key, value: body.value } });
 });
 
-const PROMPTS_DIR = path.join(homeDir(), '.dojo', 'prompts');
-
-const IDENTITY_FILES: Record<string, { filename: string; defaultContent: string }> = {
-  soul: { filename: 'SOUL.md', defaultContent: DEFAULT_SOUL },
-  user: { filename: 'USER.md', defaultContent: DEFAULT_USER },
-  'SOUL.md': { filename: 'SOUL.md', defaultContent: DEFAULT_SOUL },
-  'USER.md': { filename: 'USER.md', defaultContent: DEFAULT_USER },
-};
-
-// GET /identity/:file
-configRouter.get('/identity/:file', (c) => {
-  const fileKey = c.req.param('file');
-  const entry = IDENTITY_FILES[fileKey];
-  if (!entry) {
-    return c.json({ ok: false, error: `Unknown identity file: ${fileKey}` }, 400);
-  }
-
-  // USER.md goes through its one source of truth; the route neither computes the path nor composes the default.
-  if (entry.filename === 'USER.md') {
-    try {
-      return c.json({ ok: true, data: { content: readUserProfileForEditor(), mailboxes: ownerMailboxes() } });
-    } catch (err) {
-      noteRouteFailure(c, logger, err);
-      return c.json({ ok: false, error: 'Your profile could not be read. Try again.' }, 500);   // never the shipped default
-    }
-  }
-
-  const filePath = path.join(PROMPTS_DIR, entry.filename);
-  let content: string;
-  try {
-    content = fs.readFileSync(filePath, 'utf-8');
-  } catch {
-    content = entry.defaultContent;
-  }
-
-  return c.json({ ok: true, data: { content } });
-});
-
-// PUT /identity/:file
-configRouter.put('/identity/:file', async (c) => {
-  const fileKey = c.req.param('file');
-  const entry = IDENTITY_FILES[fileKey];
-  if (!entry) {
-    return c.json({ ok: false, error: `Unknown identity file: ${fileKey}` }, 400);
-  }
-
-  const body = await c.req.json().catch(() => null);
-  if (!body || typeof body.content !== 'string') {
-    return c.json({ ok: false, error: 'content string is required' }, 400);
-  }
-
-  // Saved whole: it must be built on the text the page read (`base`), and a blank is never silently saved over a real one.
-  {
-    let current: string;
-    try {
-      current = entry.filename === 'USER.md'
-        ? readUserProfileForEditor()
-        : (() => { const f = path.join(PROMPTS_DIR, entry.filename); return fs.existsSync(f) ? fs.readFileSync(f, 'utf-8') : entry.defaultContent; })();
-    } catch (err) {
-      noteRouteFailure(c, logger, err);
-      return c.json({ ok: false, error: 'The saved document could not be read, so nothing was changed. Try again.' }, 500);
-    }
-    const refusal = refuseStaleWholeDocument('document', body.content, body.base, current);
-    if (refusal) return c.json({ ok: false, error: refusal.error, current: refusal.current }, refusal.status);
-  }
-
-  // The dashboard edit door for USER.md, the same door the OOBE writes through.
-  if (entry.filename === 'USER.md') {
-    writeUserProfile(body.content, 'dashboard');
-    return c.json({ ok: true, data: { message: 'Updated' } });
-  }
-
-  const filePath = path.join(PROMPTS_DIR, entry.filename);
-  fs.mkdirSync(PROMPTS_DIR, { recursive: true });
-  fs.writeFileSync(filePath, body.content, 'utf-8');
-
-  logger.info('Identity file updated', { file: fileKey });
-  return c.json({ ok: true, data: { message: 'Updated' } });
-});
-
-// POST /identity/generate
-configRouter.post('/identity/generate', async (c) => {
-  const body = await c.req.json().catch(() => null);
-  if (!body) {
-    return c.json({ ok: false, error: 'Request body required' }, 400);
-  }
-
-  // The OOBE substitutes into the shipped defaults and composes nothing: both composers live beside the
-  // text they seed from (`prompt/oobe-soul.ts`, `prompt/user-profile.ts`) and the writes go through the
-  // one soul door and the one profile door.
-  const { communicationStyle, rules = '', userName = '', userRole = '', userPreferences = '' } = body;
-
-  const { soul, noRules } = writeOobeSoul({ communicationStyle, rules }, isPastFirstRun(), body.restyle === true);
-
-  // Only while no human has written in it: a guard of "absent, or under 20 characters" cannot tell the
-  // engine's own ~600-byte seed from an owner's profile.
-  if (userProfileIsEngineSeeded()) {
-    writeUserProfile(composeUserProfile({ userName, userRole, userPreferences }), 'oobe');
-  }
-  // The response is what is on disk, not what we composed: the guard above declines to overwrite a
-  // profile a person wrote, so echoing the composed text would claim the owner's words were replaced.
-  const user = readUserProfile();
-
-  logger.info('Identity files generated', { style: communicationStyle, namedOwner: !!String(userName).trim() });
-  return c.json({ ok: true, data: { soul, user, soulHasNoRules: noRules } });
-});
-
 
 // Read-only: every place the owner's data can leave this Mac right now.
 configRouter.get('/data-exits', (c) => c.json({ ok: true, data: whereDataLeaves() }));
@@ -706,98 +350,6 @@ configRouter.post('/owner-notices/dismiss', async (c) => {
   const hit = ownerToldOf(body.cardKey);
   if (hit) dismissOwnerNotice(body.cardKey);
   return c.json({ ok: true, data: { dismissed: hit ? 1 : 0 } });
-});
-
-// GET /api/config/openrouter/credits: fetch OpenRouter account balance. READ ONLY: the warning-threshold
-// check is the background check in `costs/provider-balance-check.ts`, on the scheduler's clock; this
-// route reads through the same reader and decides nothing.
-configRouter.get('/openrouter/credits', async (c) => {
-  const provider = findOpenRouterProvider();
-  if (!provider) {
-    return c.json({ ok: false, error: 'No OpenRouter provider configured' }, 404);
-  }
-
-  const credential = getProviderCredential(provider.id);
-  if (!credential) {
-    return c.json({ ok: false, error: 'No API key found for OpenRouter provider' }, 400);
-  }
-
-  try {
-    const read = await readOpenRouterCredits(credential);
-    if (!read.ok) return c.json({ ok: false, error: read.error }, 502);
-    return c.json({ ok: true, data: read.data });
-  } catch (err) {
-    return routeFailure(c, logger, err, { status: 500 });
-  }
-});
-
-// GET /api/config/openrouter/threshold: get saved warning threshold
-configRouter.get('/openrouter/threshold', (c) => {
-  const db = getDb();
-  const row = db.prepare("SELECT value FROM config WHERE key = 'openrouter_warning_threshold'").get() as { value: string } | undefined;
-  return c.json({ ok: true, data: { value: row?.value ?? '' } });
-});
-
-// DeepSeek balance + warning threshold, mirroring the OpenRouter pattern. DeepSeek exposes account
-// balance at https://api.deepseek.com/user/balance (balance_infos[]: currency, total_balance,
-// granted_balance, topped_up_balance).
-
-// GET /api/config/deepseek/balance: fetch DeepSeek account balance
-//
-// READ ONLY, like the OpenRouter route above: the threshold check is the background check.
-configRouter.get('/deepseek/balance', async (c) => {
-  const provider = findDeepSeekProvider();
-  if (!provider) {
-    return c.json({ ok: false, error: 'No DeepSeek provider configured' }, 404);
-  }
-
-  const credential = getProviderCredential(provider.id);
-  if (!credential) {
-    return c.json({ ok: false, error: 'No API key found for DeepSeek provider' }, 400);
-  }
-
-  try {
-    const read = await readDeepSeekBalance(credential);
-    if (!read.ok) return c.json({ ok: false, error: read.error }, 502);
-    return c.json({ ok: true, data: read.data });
-  } catch (err) {
-    return routeFailure(c, logger, err, { status: 500 });
-  }
-});
-
-// GET /api/config/deepseek/threshold: get saved warning threshold
-configRouter.get('/deepseek/threshold', (c) => {
-  const db = getDb();
-  const row = db.prepare("SELECT value FROM config WHERE key = 'deepseek_warning_threshold'").get() as { value: string } | undefined;
-  return c.json({ ok: true, data: { value: row?.value ?? '' } });
-});
-
-// POST /api/config/deepseek/threshold: save warning threshold
-configRouter.post('/deepseek/threshold', async (c) => {
-  const body = await c.req.json().catch(() => null);
-  if (!body || typeof body.threshold !== 'number') {
-    return c.json({ ok: false, error: 'threshold (number) is required' }, 400);
-  }
-  if (!Number.isFinite(body.threshold) || body.threshold < 0) {
-    return c.json({ ok: false, error: 'threshold must be zero or more' }, 400);
-  }
-  setConfigValue('deepseek_warning_threshold', String(body.threshold));
-  // The latch is NOT reset here: the background check re-arms on its own when the balance sits above the
-  // new line, and a balance still under it after a threshold edit is not a new crossing.
-  return c.json({ ok: true });
-});
-
-// POST /api/config/openrouter/threshold: save warning threshold
-configRouter.post('/openrouter/threshold', async (c) => {
-  const body = await c.req.json().catch(() => null);
-  if (!body || typeof body.threshold !== 'number') {
-    return c.json({ ok: false, error: 'threshold (number) is required' }, 400);
-  }
-  if (!Number.isFinite(body.threshold) || body.threshold < 0) {
-    return c.json({ ok: false, error: 'threshold must be zero or more' }, 400);
-  }
-  setConfigValue('openrouter_warning_threshold', String(body.threshold));
-  return c.json({ ok: true });
 });
 
 export { configRouter };
