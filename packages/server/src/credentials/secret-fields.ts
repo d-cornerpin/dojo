@@ -94,13 +94,32 @@ const FILLED: Readonly<Record<string, readonly string[]>> = {
   web_fetch: ['url'], web_browse: ['url', 'text'], keyboard_type: ['text'],
 };
 
-// How a name reads to a child process that takes its value from its own environment instead of the text it runs.
-const REFERENCE: Readonly<Record<string, ((n: number) => string) | undefined>> = {
-  shell: (n) => `\${DOJO_CRED_${n}}`,
-  applescript_run: (n) => `(system attribute "DOJO_CRED_${n}")`,
+// How a name reads to a child process that takes its value from its own environment instead of the text it runs:
+// `quotes` open a string in that language, `comment` begins a comment when it starts a word, and `spell`
+// writes the reference inside the one left `open` ('' for none).
+type Reference = { quotes: string; comment?: string; spell: (n: number, open: string) => string };
+const REFERENCE: Readonly<Record<string, Reference | undefined>> = {
+  shell: { quotes: `'"`, comment: '#', spell: (n, open) => (open === "'" ? `'"\${DOJO_CRED_${n}}"'` : `\${DOJO_CRED_${n}}`) },
+  applescript_run: { quotes: '"', spell: (n, open) => (open ? `" & ` : '') + `(system attribute "DOJO_CRED_${n}")` + (open ? ` & "` : '') },
 };
 // A name with one pair of matching quotes directly round it, which the run form drops so the reference stands alone.
 const QUOTED_NAME = new RegExp(`(['"]?)(${CREDENTIAL_NAME.source})\\1`, 'g');
+
+/** The quote of `ref.quotes` still open at the end of `text`, '' when none is; a backslash outside single quotes
+ *  escapes, and outside quotes a comment that starts a word is skipped to the end of its line. */
+function openQuote(text: string, ref: Reference): string {
+  let open = '';
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '\\' && open !== "'") i++;
+    else if (text[i] === open) open = '';
+    else if (!open && text[i] === ref.comment && /^$|[\s;|&(]/.test(text[i - 1] ?? '')) {
+      i = text.indexOf('\n', i);
+      if (i < 0) break;
+    }
+    else if (!open && ref.quotes.includes(text[i])) open = text[i];
+  }
+  return open;
+}
 
 /** Why a name went unfilled; `site` (the login's saved site, null when it has none) only for an off-site address. */
 type MissingName = { service: string; field: string; site?: string | null };
@@ -118,7 +137,7 @@ function hostOf(address: string): string {
 export function filledCredentialArgs(agentId: string, toolName: string, args: Record<string, unknown>):
   { args: Record<string, unknown>; run: Record<string, unknown>; env: Record<string, string> | undefined; missing: MissingName | null; values: string[] } {
   const runArgs = new Set(FILLED[toolName] ?? []);
-  const spell = REFERENCE[toolName];
+  const ref = REFERENCE[toolName];
   const given = new Map<string, string>();
   const values: string[] = [];
   let missing: MissingName | null = null;
@@ -140,7 +159,7 @@ export function filledCredentialArgs(agentId: string, toolName: string, args: Re
         }
         const text = typeof value === 'string' ? value : JSON.stringify(value);
         values.push(text);
-        if (spell) given.set(name, text);
+        if (ref) given.set(name, text);
         return text;
       });
     }
@@ -159,8 +178,12 @@ export function filledCredentialArgs(agentId: string, toolName: string, args: Re
   // One number per name, counted from 1 in the order the names first appear; the same name twice takes one number.
   const order = [...given.keys()];
   const env = Object.fromEntries([...given].map(([, text], i) => [`DOJO_CRED_${i + 1}`, text]));
-  const run = spell ? Object.fromEntries(Object.entries(args).map(([k, v]) => [k,
-    runArgs.has(k) && typeof v === 'string' ? v.replace(QUOTED_NAME, (_all, _quotes: string, name: string) => spell(order.indexOf(name) + 1)) : v])) : out;
+  // Quotes that open and close round the name alone are dropped; any other quote stays and the name is spelled inside it.
+  const run = ref ? Object.fromEntries(Object.entries(args).map(([k, v]) => [k, runArgs.has(k) && typeof v === 'string'
+    ? v.replace(QUOTED_NAME, (_all, q: string, name: string, _service, _field, at: number) => {
+      const n = order.indexOf(name) + 1, open = openQuote(v.slice(0, at), ref);
+      return q && !open ? ref.spell(n, '') : q + ref.spell(n, open) + q;
+    }) : v])) : out;
   return { args: out, run, env, missing: null, values };
 }
 
