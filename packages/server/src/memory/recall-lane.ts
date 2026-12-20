@@ -379,12 +379,13 @@ export function renderRecallLane(ctx: RecallLaneContext): LaneRender<RecallLaneP
       line: `- ${recordedInstant(row.created_at)}${party ? ` (${party})` : ''} ${row.role}: ${previewRecalled(text)}`,
     });
   }
-  // Recalled summaries share the message lines' cap, so the lane's worst case is unchanged.
+  // Recalled summaries share the message lines' cap, so the lane's worst case is unchanged. A summary is dated by
+  // the newest message it covers, in the messages' `at` form, so the order holds whenever it was written.
   for (const h of ctx.summaryHits ?? []) {
     if (msgCandidates.length >= msgRowCap()) break;
-    const s = db.prepare('SELECT content, created_at FROM summaries WHERE id = ? AND agent_id = ?')
-      .get(h.sourceId, ctx.agentId) as { content: string; created_at: string } | undefined;
-    if (s) msgCandidates.push({ at: s.created_at, line: `- ${recordedInstant(s.created_at)} summary: ${oneLine(s.content).slice(0, askChars())}` });
+    const s = db.prepare('SELECT content, COALESCE(datetime(latest_at), created_at) AS at FROM summaries WHERE id = ? AND agent_id = ?')
+      .get(h.sourceId, ctx.agentId) as { content: string; at: string } | undefined;
+    if (s) msgCandidates.push({ at: s.at, line: `- ${recordedInstant(s.at)} summary: ${oneLine(s.content).slice(0, askChars())}` });
   }
   msgCandidates.sort((a, b) => a.at.localeCompare(b.at));
 
