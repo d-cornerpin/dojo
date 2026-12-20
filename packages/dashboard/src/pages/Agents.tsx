@@ -43,13 +43,12 @@ const CreateAgentModal = ({
   const [initialAccess] = useState(() => readLegacyAccess(DEFAULT_SUBAGENT_PERMISSIONS, undefined, false, null));
   const [access, setAccess] = useState(initialAccess);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [equippedTechniques, setEquippedTechniques] = useState<string[]>([]);
+  const toast = useToast();
 
   const handleCreate = async () => {
     if (!name.trim() || !systemPrompt.trim()) return;
     setSaving(true);
-    setError(null);
 
     const createData: Record<string, unknown> = {
       name: name.trim(),
@@ -67,7 +66,7 @@ const CreateAgentModal = ({
       onCreate();
       onClose();
     } else {
-      setError(result.error);
+      toast.error(result.error ?? 'The agent could not be created.');
     }
     setSaving(false);
   };
@@ -82,12 +81,6 @@ const CreateAgentModal = ({
       closeOnBackdrop={false}
     >
         <h3 className="text-lg font-semibold text-ui mb-4">Recruit Agent</h3>
-
-        {error && (
-          <div className="alert-banner alert-error mb-4">
-            {error}
-          </div>
-        )}
 
         <div className="space-y-4">
           <div>
