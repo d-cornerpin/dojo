@@ -1,4 +1,4 @@
-// THE OWNER CAN CHANGE A MEMORY'S WORDS — the vault card only offered Pin,
+// THE OWNER CAN CHANGE A MEMORY'S WORDS: the vault card only offered Pin,
 // Permanent, Obsolete and Delete, so a wrong memory could be hidden or deleted
 // but never corrected, even though `PUT /vault/entries/:id` accepts new words.
 // This file drives the Edit box on the expanded card: Save stores, a refused
@@ -7,8 +7,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
-// The permissive factory the smoke floor uses — every exported FUNCTION answers
-// `{ ok: true, data: [] }`, every exported constant stays real — so the card
+// The permissive factory the smoke floor uses: every exported FUNCTION answers
+// `{ ok: true, data: [] }`, every exported constant stays real, so the card
 // mounts on its own terms and the doors this file is about are the only overrides.
 vi.mock('../lib/api', async () => {
   const { apiStub } = await import('./helpers/api-stub');

@@ -1,4 +1,4 @@
-// EACH MEMORY CARD SAYS PLAINLY WHO IT CAME FROM — the meta row in
+// EACH MEMORY CARD SAYS PLAINLY WHO IT CAME FROM: the meta row in
 // `VaultEntryCard.tsx` showed a raw agent name (or the word "system") beside a
 // raw source word like "agent". The owner reads a sentence instead: "From you",
 // "You wrote this", "<name> noted this after reading something from outside",

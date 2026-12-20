@@ -32,7 +32,7 @@ import { RightDockProvider } from '../components/RightDockProvider';
 import { TechniqueSessionProvider } from '../components/TechniqueSessionProvider';
 import { OrbProvider } from '../components/orb/OrbProvider';
 
-/** The shell App.tsx puts every page inside — same nesting as the smoke floor. */
+/** The shell App.tsx puts every page inside: same nesting as the smoke floor. */
 const shell = (page: ReactElement) => (
   <MemoryRouter>
     <AuthProvider>

@@ -66,7 +66,7 @@ describe('the ledger shows what local work would have cost', () => {
     expect(screen.queryByText('Local work')).toBeNull();
 
     first.unmount();
-    // A summary with no localWork field at all — an older server.
+    // A summary with no localWork field at all: an older server.
     mocked().getCostSummary.mockResolvedValue({
       ok: true,
       data: { totalSpend: 99, dailyAvg: 3, byModel: [], byAgent: [], byTier: [] },

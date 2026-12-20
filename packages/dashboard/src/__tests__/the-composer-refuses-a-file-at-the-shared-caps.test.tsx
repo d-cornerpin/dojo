@@ -40,7 +40,7 @@ function fileOf(name: string, type: string, size: number): File {
   return file;
 }
 
-/** Hand the composer's own hidden picker a selection — the same door its
+/** Hand the composer's own hidden picker a selection: the same door its
  *  attach button clicks (`fileInputRef.current.click()`), and the same one a
  *  drag-and-drop feeds through `addFiles`. */
 function chooseFiles(view: RenderResult, ...files: File[]): void {
@@ -49,8 +49,8 @@ function chooseFiles(view: RenderResult, ...files: File[]): void {
   fireEvent.change(input);
 }
 
-/* The composer cross-fades two layers — thumbs for text mode, chips for file
-   mode — and BOTH are in the DOM; CSS picks which one you see. So "is it
+/* The composer cross-fades two layers: thumbs for text mode, chips for file
+   mode, and BOTH are in the DOM; CSS picks which one you see. So "is it
    staged?" counts what either layer carries rather than one of them. */
 const stagedFor = (name: string) => screen.queryAllByRole('button', { name: `Remove ${name}` });
 
