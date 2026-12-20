@@ -1,4 +1,4 @@
-// A TEXT DURING A LONG JOB GETS ONE HOLDING LINE IN THE AGENT'S VOICE — or the fixed engine line.
+// A TEXT DURING A LONG JOB GETS ONE HOLDING LINE IN THE AGENT'S VOICE, or the fixed engine line.
 //
 // The local writer says in its own words what it is busy with and that the text will be read when it
 // can. An answer that breaks the rules (a number nobody gave it, the engine's own name, no first
