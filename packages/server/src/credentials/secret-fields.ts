@@ -106,6 +106,12 @@ const REFERENCE: Readonly<Record<string, Reference | undefined>> = {
 // A name with one pair of matching quotes directly round it, which the run form drops unless it is the `kept` quote.
 const QUOTED_NAME = new RegExp(`(['"]?)(${CREDENTIAL_NAME.source})\\1`, 'g');
 
+/** True while an arithmetic `((` is still open before `i` on its line, so a `<<` there is a shift, not a here-document. */
+const arithmeticOpen = (text: string, i: number): boolean => {
+  const line = text.slice(text.lastIndexOf('\n', i - 1) + 1, i);
+  return (line.match(/\(\(/g) || []).length > (line.match(/\)\)/g) || []).length;
+};
+
 /** The quote of `ref.quotes` still open at the end of `text`, '' when none is; a backslash outside single quotes
  *  escapes, and outside quotes a comment that starts a word is skipped to the end of its line and a here-document's
  *  body, plain text in which no quote opens, is skipped to its closing line; `text` ending inside a body gives '<<',
@@ -126,7 +132,7 @@ function openQuote(text: string, ref: Reference): string {
       i = text.indexOf('\n', i) - 1;
       if (i < 0) break;
     }
-    else if (text[i] === '<' && text[i - 1] !== '<' && (doc = ref.heredoc?.exec(text.slice(i)))) {
+    else if (text[i] === '<' && text[i - 1] !== '<' && !arithmeticOpen(text, i) && (doc = ref.heredoc?.exec(text.slice(i)))) {
       body = new RegExp(`^${doc[1] ? '\\t*' : ''}${doc[4]}$`, 'm');
       inBody = doc[2] || doc[3] ? "<<'" : '<<';
       i += doc[0].length - 1;
