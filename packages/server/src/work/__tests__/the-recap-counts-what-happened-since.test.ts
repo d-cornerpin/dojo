@@ -11,7 +11,7 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: () => undefined, stampPersist
 
 import { runMigrations } from '../../db/migrations.js';
 import { recapSince } from '../recap.js';
-import { tellOwner } from '../../healer/owner-notices.js';
+import { tellOwner, tipOnce } from '../../healer/owner-notices.js';
 import { servicesRouter } from '../../gateway/routes/services.js';
 import { T0, at, sqlTime } from '../../inspect/__tests__/seed.js';
 
@@ -68,6 +68,14 @@ describe('recapSince, the quiet recap of what happened since', () => {
     const recap = recapSince(at(0));
     expect(recap).toContain('1 piece of work ran without you (Vitals, While you were away)');
     expect(recap).toContain('1 card is waiting for you.');
+  });
+
+  it('does not count a card that only informs as waiting for the owner', () => {
+    tipOnce('schedule', 'Morning digest');
+    turn({ turnNumber: 1, startedAt: at(1) });
+    const recap = recapSince(at(0));
+    expect(recap).toContain('1 piece of work ran without you');
+    expect(recap).not.toContain('waiting for you');
   });
 });
 
