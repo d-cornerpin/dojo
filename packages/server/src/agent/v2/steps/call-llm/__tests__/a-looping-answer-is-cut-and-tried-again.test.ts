@@ -103,7 +103,7 @@ const seedTier = (): void => {
   db.prepare(`INSERT INTO providers (id, name, type, base_url, auth_type) VALUES ('cloud', 'Cloud', 'openai', 'http://localhost:8080/v1', 'api_key')`).run();
   const insertModel = db.prepare(`
     INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, is_enabled, created_at, updated_at)
-    VALUES (?, 'cloud', ?, ?, '["tools","text"]', 32768, 1, datetime('now'), datetime('now'))
+    VALUES (?, 'cloud', ?, ?, '["tools","text"]', 65536, 1, datetime('now'), datetime('now'))
   `);
   insertModel.run(FIRST_MODEL, FIRST_MODEL, FIRST_MODEL);
   insertModel.run(SECOND_MODEL, SECOND_MODEL, SECOND_MODEL);
