@@ -71,6 +71,7 @@ const TRUTH_GUARD_SET: TruthGuard[] = [
         agentId, turnNumber,
         claimsSend: { thirdParty: replyClaim(ctx, 'claims_sent_to_third_party'), counterparty: replyClaim(ctx, 'claims_sent_to_counterparty') },
         counterpartyId: counterparty.kind === 'user' ? counterparty.senderId : null,
+        counterpartyIsOwner: counterparty.kind === 'user' && counterparty.relation === 'owner',
         request: turnCtx.root?.kind === 'ask' ? turnCtx.root.id : null,
         turnStartedMs: tsToMs(ctx.turnStartedAt) ?? Date.now(),
       });

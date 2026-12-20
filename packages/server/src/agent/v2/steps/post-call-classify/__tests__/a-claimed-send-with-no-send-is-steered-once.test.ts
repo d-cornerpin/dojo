@@ -70,7 +70,8 @@ describe('a claimed send with no send is steered once', () => {
   });
 
   it('a claimed send to the person being replied to and an email to them: none', async () => {
-    sent(OWNER, 'delivered', '+1 minute', 'gmail_send', 'email');
+    (kit.db as Database.Database).prepare("INSERT INTO google_accounts (id, kind, position, email, connected) VALUES ('g-user', 'user', 0, 'owner@example.com', 1)").run();
+    sent('owner@example.com', 'delivered', '+1 minute', 'gmail_send', 'email');
     modelSays({ claims_sent_to_counterparty: true });
     expect(steered(await endTurn(CLAIM, [], undefined, {}, byText))).not.toContain('ungrounded-claim');
   });
