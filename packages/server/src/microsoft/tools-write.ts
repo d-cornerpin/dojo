@@ -286,7 +286,7 @@ export const microsoftWriteToolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'onedrive_download',
-    description: 'Save any OneDrive file (PDF, picture, Word, Excel, any type) onto this Mac so file_read and the local tools can work on it. Reads from the account\'s own drive, or from the shared drive or SharePoint library named by drive_id. For a Word or Excel file others may be editing at the same moment, edit it in place with the Office tools and file_id instead of downloading a copy.',
+    description: 'Save any OneDrive file (PDF, picture, Word, Excel, any type) onto this Mac so file_read and the local tools can work on it. Reads from the account\'s own drive, or from the shared drive or SharePoint library named by drive_id. To change a Word, Excel or PowerPoint file, use the Office tools with file_id (and drive_id) instead of downloading a copy.',
     effects: [{ kind: 'fs_write', from: 'args.save_path' }],
     input_schema: {
       type: 'object',

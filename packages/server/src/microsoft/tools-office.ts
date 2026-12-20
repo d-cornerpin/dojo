@@ -791,7 +791,7 @@ for (const def of officeToolDefinitions) {
   if (schema.properties && !schema.properties.drive_id) {
     schema.properties.drive_id = {
       type: 'string',
-      description: 'Which drive the file is on: the drive_id from onedrive_list_shared, onedrive_list_drives or sharepoint_list_drives (a shared drive or a SharePoint library). Omit for the account\'s own OneDrive. Editing in place keeps the changes others make to the file at the same moment.',
+      description: 'Which drive the file is on: the drive_id from onedrive_list_shared, onedrive_list_drives or sharepoint_list_drives (a shared drive or a SharePoint library). Omit for the account\'s own OneDrive. Pass it with file_id: the tool reads and saves the file on that drive for you, so you need not download a copy.',
     };
   }
 }
