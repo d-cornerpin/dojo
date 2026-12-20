@@ -8,10 +8,11 @@ vi.mock('../lib/api', async () => {
   const { apiStub } = await import('./helpers/api-stub');
   return apiStub(await vi.importActual<Record<string, unknown>>('../lib/api'));
 });
-vi.mock('../hooks/useToast', async () => {
-  const { fakeToast } = await import('./helpers/frames');
-  const t = fakeToast();
-  return { useToast: () => t.value, ToastProvider: ({ children }: { children: ReactElement }) => children };
+const toast = vi.hoisted(() => ({ calls: [] as Array<{ level: string; message: string }> }));
+vi.mock('../hooks/useToast', () => {
+  const record = (level: string) => (message: string) => { toast.calls.push({ level, message }); };
+  const value = { toasts: [], addToast: () => {}, addActionToast: () => {}, removeToast: () => {}, removeToastByKey: () => {}, info: record('info'), success: record('success'), warning: record('warning'), error: record('error') };
+  return { useToast: () => value, ToastProvider: ({ children }: { children: ReactElement }) => children };
 });
 
 import * as api from '../lib/api';
@@ -21,6 +22,7 @@ const SENTENCE = 'local-9b needs about 11.3 GB of memory to run with its 32K-tok
 const model = (id: string, caps: string[], notForAgents: string | null = null) => ({ id, name: id, apiModelId: id, providerId: 'p', capabilities: caps, isEnabled: true, inputCostPerM: 0, outputCostPerM: 0, notForAgents, notAChatModel: notForAgents === 'not a chat model' }) as never;
 
 beforeEach(() => {
+  toast.calls.length = 0;
   vi.mocked(api.getSetting).mockResolvedValue({ ok: true, data: { value: '' } } as never);
   vi.mocked(api.getModels).mockResolvedValue({ ok: true, data: [model('local-9b', ['chat']), model('decider', ['decision'], 'not a chat model')] } as never);
   vi.mocked(api.getAgent).mockResolvedValue({ ok: true, data: { modelId: null } } as never);
@@ -37,6 +39,7 @@ describe('the primary agent has no model', () => {
     expect(offered).toContain('local-9b');
     expect(offered).not.toContain('decider');
     fireEvent.change(picker, { target: { value: 'local-9b' } });
-    await waitFor(() => expect(screen.getByText(SENTENCE)).toBeTruthy());
+    await waitFor(() => expect(toast.calls).toContainEqual({ level: 'error', message: SENTENCE }));
+    expect(screen.queryByText(SENTENCE)).toBeNull();
   });
 });

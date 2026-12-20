@@ -562,7 +562,6 @@ export const ModelsTab = () => {
   const [primaryModelId, setPrimaryModelId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [settingModel, setSettingModel] = useState(false);
-  const [primaryError, setPrimaryError] = useState<string | null>(null);   // the server's refusal, shown
 
   const [primaryAgentId, setPrimaryAgentId] = useState('primary');
   // False until both look-ups (which agent is primary, and its model) have answered.
@@ -624,7 +623,7 @@ export const ModelsTab = () => {
   const handleSetPrimaryModel = async (modelId: string) => {
     setSettingModel(true);
     const result = await api.setAgentModel(primaryAgentId, modelId);
-    if (result.ok) { setPrimaryModelId(modelId); setPrimaryError(null); } else setPrimaryError(result.error);
+    if (result.ok) setPrimaryModelId(modelId); else toast.error(result.error ?? 'The model could not be set.');
     setSettingModel(false);
   };
 
@@ -657,7 +656,6 @@ export const ModelsTab = () => {
           </select>
         </div>
       )}
-      {primaryError && <div className="alert-banner alert-error">{primaryError}</div>}
 
       {providers.length === 0 ? (
         <p className="text-ui/40 text-sm">No providers configured. Add one in the Providers tab first.</p>
