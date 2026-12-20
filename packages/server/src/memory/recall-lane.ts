@@ -481,7 +481,7 @@ export const truncateRecallLane: Lane<RecallLaneContext, RecallLanePayload>['tru
     if (r) return r;
   }
   while (state.msgLines.length > 0) {
-    state.msgLines = state.msgLines.slice(0, -1);
+    state.msgLines = state.msgLines.slice(1);
     const r = attempt(state);
     if (r) return r;
   }
@@ -576,7 +576,9 @@ const EMPTY_BLOCKS: RecallLaneBlocks = { commitments: null, recall: null, vaultI
 
 // Derived-data cache only (loss = recompute), keyed by agent, vault flag, conversation and sharing scope and
 // validated by query text, so N tool iterations of one turn run the vector search (and one query embed) at most once.
-const recallCache = new Map<string, { at: number; queryText: string; blocks: RecallLaneBlocks }>();
+// It holds the search's answer, never the render: the snapshot and the lines are read from the database each call.
+type RecallAnswer = Awaited<ReturnType<typeof retrieveByMeaning>>[number];
+const recallCache = new Map<string, { at: number; queryText: string; answer: RecallAnswer }>();
 
 // Warn at most once per outage window when the query embed is unavailable and we degrade to FTS.
 let lastEmbedDegradeWarnAt = 0;
@@ -708,16 +710,14 @@ export async function buildRecallLaneMessage(
   const scope = projectOnly ? `po:${sharing.description ?? ''}` : '-';
   const cacheKey = `${agentId}::${includeVault ? 'v' : 'm'}::${conversationId ?? '-'}::${scope}`;
   const cached = recallCache.get(cacheKey);
-  if (cached && cached.queryText === queryText && Date.now() - cached.at < RELEVANT_MEMORY_CACHE_MS) {
-    return cached.blocks;
-  }
+  const fresh = cached && cached.queryText === queryText && Date.now() - cached.at < RELEVANT_MEMORY_CACHE_MS;
 
   // A live call waits for an answer, not for a cold embedder: the question goes out under a short deadline and
   // the search scores a smaller window than a dashboard turn's.
   const onCall = currentAddress(agentId)?.inboundChannel === 'phone';
 
   let queryEmbedding: Float32Array | null = null;
-  try {
+  if (!fresh) try {
     const { generateEmbedding } = await import('./embeddings.js');
     queryEmbedding = await generateEmbedding(queryText, { agentId, ...(onCall ? { timeoutMs: 1500 } : {}) });
   } catch (err) {
@@ -740,7 +740,7 @@ export async function buildRecallLaneMessage(
         : [],
     );
 
-    const [{ msgHits, summaryHits, vaultHits, bridgeLines }] = await retrieveByMeaning(
+    const answer = fresh ? cached.answer : (await retrieveByMeaning(
       agentId, [{ text: queryText, embedding: queryEmbedding }], {
         kinds: projectOnly ? ['message'] : ['message', 'summary'], includeVault, includeArchives: includeVault, excludeIds,
         ...(onCall ? { candidateRows: CALL_CANDIDATE_ROWS } : {}),
@@ -749,7 +749,9 @@ export async function buildRecallLaneMessage(
           summary: laneLimit(RECALL_LANE_ID, 'retrieval', 'summaryLimit'),
           vault: laneLimit(RECALL_LANE_ID, 'retrieval', 'vaultLimit'),
         },
-      });
+      }))[0];
+    if (!fresh) recallCache.set(cacheKey, { at: Date.now(), queryText, answer });
+    const { msgHits, summaryHits, vaultHits, bridgeLines } = answer;
 
     const render = renderRecallLane({
       agentId, includeVault, excludeIds, msgHits, summaryHits, vaultHits, alreadyAnsweredAskIds, bridgeLines, conversationId, projectOnly,
@@ -766,6 +768,5 @@ export async function buildRecallLaneMessage(
     }, agentId);
   }
 
-  recallCache.set(cacheKey, { at: Date.now(), queryText, blocks });
   return blocks;
 }
