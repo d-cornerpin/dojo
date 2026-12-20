@@ -751,6 +751,25 @@ export async function buildNativeOllamaMessages(
   return native;
 }
 
+/** The tools a request carries: two-phase loading sends only always-loaded and session-loaded tools. A model whose
+ *  known abilities lack tools reads them in its instructions (`toolsByText`); else they travel as function tools. */
+async function requestTools(agentId: string, tools: boolean, capabilities: string[]): Promise<{
+  filtered: ToolDefinition[];
+  toolsByText: boolean;
+  wireTools: Array<{ type: 'function'; function: { name: string; description: string; parameters: Record<string, unknown> } }> | undefined;
+}> {
+  let filtered: ToolDefinition[] = [];
+  if (tools) {
+    const { filterToolsForApiCall, getAgentAlwaysLoadedTools } = await import('../tools/tool-docs.js');
+    filtered = filterToolsForApiCall(agentId, getFilteredTools(agentId), getAgentAlwaysLoadedTools(agentId));
+  }
+  const toolsByText = tools && capabilities.length > 0 && !capabilities.includes('tools');
+  const wireTools = !toolsByText && filtered.length > 0
+    ? filtered.map(t => ({ type: 'function' as const, function: { name: t.name, description: t.description, parameters: t.input_schema as Record<string, unknown> } }))
+    : undefined;
+  return { filtered, toolsByText, wireTools };
+}
+
 async function callOllamaModel(
   params: ModelCallParams,
   modelInfo: { providerId: string; apiModelId: string; contextWindow: number; maxOutputTokens: number; providerType: string; providerBaseUrl: string | null; thinkingEnabled: boolean; capabilities: string[]; numCtxOverride: number | null; numCtxRecommended: number | null; firstChunkTimeoutMs: number | null; streamIdleTimeoutMs: number | null; prefillTokensPerSec: number | null },
@@ -759,30 +778,7 @@ async function callOllamaModel(
   const baseUrl = (modelInfo.providerBaseUrl ?? 'http://localhost:11434').replace(/\/+$/, '');
   const ollamaModelName = modelInfo.apiModelId;
 
-  // Ollama-shape tools; two-phase loading: only always-loaded + session-loaded tools reach the model.
-  let nativeTools: Array<{
-    type: 'function';
-    function: { name: string; description: string; parameters: Record<string, unknown> };
-  }> | undefined = undefined;
-  let filtered: ToolDefinition[] = [];
-  if (tools) {
-    const allPermitted = getFilteredTools(agentId);
-    const { filterToolsForApiCall, getAgentAlwaysLoadedTools } = await import('../tools/tool-docs.js');
-    const alwaysLoaded = getAgentAlwaysLoadedTools(agentId);
-    filtered = filterToolsForApiCall(agentId, allPermitted, alwaysLoaded);
-  }
-  // A model whose known abilities lack tools gets the tool list in its instructions and answers with text calls.
-  const toolsByText = !!tools && modelInfo.capabilities.length > 0 && !modelInfo.capabilities.includes('tools');
-  if (!toolsByText && filtered.length > 0) {
-    nativeTools = filtered.map(t => ({
-      type: 'function' as const,
-      function: {
-        name: t.name,
-        description: t.description,
-        parameters: t.input_schema as Record<string, unknown>,
-      },
-    }));
-  }
+  const { filtered, toolsByText, wireTools: nativeTools } = await requestTools(agentId, tools, modelInfo.capabilities);
   const nativeMessages = await buildNativeOllamaMessages(toolsByText ? systemPrompt + formatToolsForPrompt(filtered) : systemPrompt, messages, agentId);
 
   // One resolver, `resolveNumCtx`, shared by the wire and the engine's context budget; see its doc.
@@ -1568,26 +1564,7 @@ async function callOpenAIModel(
   // Which knobs a provider needs is the contract's business, not a name check.
   const contract = contractForModel(modelInfo);
 
-  let openaiTools: OpenAI.ChatCompletionTool[] | undefined = undefined;
-  let filtered: ToolDefinition[] = [];
-  if (tools) {
-    const allPermitted = getFilteredTools(agentId);
-    const { filterToolsForApiCall, getAgentAlwaysLoadedTools } = await import('../tools/tool-docs.js');
-    const alwaysLoaded = getAgentAlwaysLoadedTools(agentId);
-    filtered = filterToolsForApiCall(agentId, allPermitted, alwaysLoaded);
-  }
-  // A model whose known abilities lack tools gets the tool list in its instructions and answers with text calls.
-  const toolsByText = !!tools && modelInfo.capabilities.length > 0 && !modelInfo.capabilities.includes('tools');
-  if (tools && !toolsByText) {
-    openaiTools = filtered.map(t => ({
-      type: 'function' as const,
-      function: {
-        name: t.name,
-        description: t.description,
-        parameters: t.input_schema as Record<string, unknown>,
-      },
-    }));
-  }
+  const { filtered, toolsByText, wireTools: openaiTools } = await requestTools(agentId, tools, modelInfo.capabilities);
   const openaiMessages = await buildOpenAIMessages(toolsByText ? systemPrompt + formatToolsForPrompt(filtered) : systemPrompt, messages, agentId, contract, params.stableUntil);
 
   // o-series models take `max_completion_tokens`, the rest take `max_tokens`.
