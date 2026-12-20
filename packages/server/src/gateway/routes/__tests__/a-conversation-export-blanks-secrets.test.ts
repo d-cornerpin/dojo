@@ -46,6 +46,7 @@ beforeEach(() => {
   row.run('m4', AGENT, 'assistant', 'an engine note', at + 3000, 'owner', 'engine-note', null, 1);
   row.run('m6', AGENT, 'user', '[SOURCE: IMESSAGE FROM Example Contact]\nsee you at noon', at + 5000, 'owner', 'user-text', null, 2);
   row.run('m5', AGENT, 'user', `other agent said ${KEY}`, at + 4000, 'a2a', 'user-text', 'ag-other', 1);
+  row.run('m7', AGENT, 'user', 'look at this\n\n[Image attached: cat.png (10 bytes), fileId: f-1]\nPath: /tmp/example/1_cat.png\nIf your model supports vision, look at it.', at + 6000, 'owner', 'user-text', null, 3);
 });
 afterEach(() => { vi.restoreAllMocks(); mockDb.current?.close(); mockDb.current = null; });
 
@@ -57,7 +58,7 @@ it('exports the owner conversation as plain text with the key blanked', async ()
 
   const body = await res.text();
   const lines = body.split('\n');
-  expect(lines).toHaveLength(3);
+  expect(lines).toHaveLength(4);
   expect(lines[0]).toMatch(/^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}\] You: my key is /);
   expect(lines[1]).toMatch(/^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}\] Helper Bot: Thanks, noted\.$/);
   expect(body).not.toContain(KEY);
@@ -67,6 +68,9 @@ it('exports the owner conversation as plain text with the key blanked', async ()
   expect(lines[2]).toMatch(/^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}\] Example Contact: see you at noon$/);
   expect(body).not.toContain('You: see you');
   expect(body).not.toContain('other agent said');
+  expect(lines[3]).toMatch(/You: look at this$/);
+  expect(body).not.toContain('attached:');
+  expect(body).not.toContain('/tmp/example');
 });
 
 it('refuses to export a conversation the owner does not have', async () => {

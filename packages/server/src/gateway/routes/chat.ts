@@ -16,7 +16,7 @@ import { resetSession } from '../../agent/reset-session.js';
 import { broadcast } from '../ws.js';
 import { buildContentWithAttachments, type UploadedFile } from '../upload-store.js';
 import type { Message } from '@dojo/shared';
-import { deriveOrigin, legacyOriginInputs, parseInboundChannel, stripMoodMarker, stripSourceEnvelope } from '@dojo/shared';
+import { deriveOrigin, legacyOriginInputs, parseInboundChannel, stripAttachmentTags, stripMoodMarker, stripSourceEnvelope } from '@dojo/shared';
 import { redactText } from '../../inspect/redact.js';
 import { invalidBody } from './route-failure.js';
 
@@ -249,7 +249,7 @@ chatRouter.get('/:agentId/export.txt', (c) => {
       AND display_kind IN ('user-text', 'agent-text')
     ORDER BY rowid
   `).iterate(agentId) as IterableIterator<{ role: string; content: string; created_at: number }>) {
-    const text = redactText(stripSourceEnvelope(stripMoodMarker(row.content)), [agentId]);
+    const text = redactText(stripAttachmentTags(stripSourceEnvelope(stripMoodMarker(row.content))), [agentId]);
     const who = row.role === 'user' ? parseInboundChannel(row.content)?.sender ?? 'You' : agent.name;
     lines.push(`[${localStamp(new Date(row.created_at))}] ${who}: ${text}`);
   }
