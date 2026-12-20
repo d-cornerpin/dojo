@@ -21,9 +21,9 @@ vi.mock('../../../../tools/index.js', async () => {
   };
 });
 vi.mock('../../../../../gateway/ws.js', () => ({ broadcast: () => {} }));
-vi.mock('../../../permissions.js', () => ({ getAgentPermissions: () => ({}) }));
+vi.mock('../../../../permissions.js', () => ({ getAgentPermissions: () => ({}) }));
 vi.mock('../../../../../services/presence.js', () => ({ getPresence: () => 'away' }));
-vi.mock('../../attempt-record.js', async (importOriginal) => ({
+vi.mock('../../../attempt-record.js', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   recordToolOutcome: () => 0,
 }));

@@ -31,7 +31,7 @@ vi.mock('../../../../../memory/embeddings.js', () => ({
 }));
 vi.mock('../../../../../gateway/ws.js', () => ({ broadcast: () => { /* not exercised */ } }));
 vi.mock('../../../../../tools/tool-docs.js', () => ({ measureAgentToolPayloadTokens: async () => 1000 }));
-vi.mock('../../../permissions.js', () => ({ getAgentPermissions: () => ({}) }));
+vi.mock('../../../../permissions.js', () => ({ getAgentPermissions: () => ({}) }));
 vi.mock('../../../../../services/presence.js', () => ({ getPresence: () => 'away' }));
 vi.mock('../../../loop.js', () => ({ runV2Turn: vi.fn(async () => undefined) }));
 

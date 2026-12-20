@@ -54,10 +54,10 @@ vi.mock('../../../../tools/index.js', async () => {
 });
 const broadcastSpy = vi.fn();
 vi.mock('../../../../../gateway/ws.js', () => ({ broadcast: (...a: unknown[]) => broadcastSpy(...(a as [])) }));
-vi.mock('../../../permissions.js', () => ({ getAgentPermissions: () => ({}) }));
+vi.mock('../../../../permissions.js', () => ({ getAgentPermissions: () => ({}) }));
 vi.mock('../../../../../services/presence.js', () => ({ getPresence: () => 'away' }));
 const recordToolOutcomeSpy = vi.fn(() => 0);
-vi.mock('../../attempt-record.js', async (importOriginal) => ({
+vi.mock('../../../attempt-record.js', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   recordToolOutcome: (...a: unknown[]) => recordToolOutcomeSpy(...(a as [])),
 }));
@@ -152,6 +152,7 @@ describe('PHASE-6 CUT 7: the `execute` step\'s contract', () => {
     // And the same results are on the state the driver assigns, which is what the
     // next model call reads.
     expect(out.state.toolResults).toHaveLength(1);
+    expect(recordToolOutcomeSpy).toHaveBeenCalled();
   });
 
   it('THE STEP NEVER WRITES `phase` — on the proceed arm, on an exit arm, and nowhere in its source', async () => {
