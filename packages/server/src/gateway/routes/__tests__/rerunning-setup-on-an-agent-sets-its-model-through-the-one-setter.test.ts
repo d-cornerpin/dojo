@@ -21,6 +21,9 @@ vi.mock('../../../config/platform.js', () => ({
   getTrainerAgentId: () => null,
   isTrainerAgent: () => false,
 }));
+// The look at a parked turn that a model change asks for: watched here.
+const looked = vi.hoisted(() => vi.fn(async (_agentId?: string) => undefined));
+vi.mock('../../../agent/v2/honest-stop-lock.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), noteModelsChanged: looked }));
 
 import { runMigrations } from '../../../db/migrations.js';
 import { setupDepsRouter } from '../setup-deps.js';
@@ -43,13 +46,12 @@ beforeEach(() => {
 afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 
 describe('re-running setup on an existing agent', () => {
-  it('moves it to the new model and writes no line to the chat', async () => {
+  it('moves it to the new model through the one setter', async () => {
     const res = await setupDepsRouter.request('/provision-agent', {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: 'first', name: 'First', modelId: 'two' }),
     });
     expect(res.status).toBe(200);
     expect(db().prepare("SELECT model_id FROM agents WHERE id = 'first'").get()).toEqual({ model_id: 'two' });
-    const noted = db().prepare("SELECT COUNT(*) AS n FROM messages WHERE agent_id = 'first' AND role = 'system' AND content LIKE '[System: Model just changed.%'").get() as { n: number };
-    expect(noted.n).toBe(0);
+    expect(looked.mock.calls).toEqual([['first']]);
   });
 });

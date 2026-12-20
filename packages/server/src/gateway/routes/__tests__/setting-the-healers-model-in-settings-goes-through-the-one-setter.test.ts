@@ -12,6 +12,9 @@ vi.mock('../../../agent/runtime.js', () => ({
   injectAttachmentBlocks: vi.fn(),
   getAgentRuntime: () => ({ handleMessage: vi.fn(async () => {}) }),
 }));
+// The look at a parked turn that every model change asks for: watched here.
+const looked = vi.hoisted(() => vi.fn(async (_agentId?: string) => undefined));
+vi.mock('../../../agent/v2/honest-stop-lock.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), noteModelsChanged: looked }));
 
 import { runMigrations } from '../../../db/migrations.js';
 import { healerRouter } from '../healer.js';
@@ -43,10 +46,9 @@ const modelOf = (id: string): string | null =>
 const json = (method: string, body: unknown): RequestInit => ({
   method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
 });
-const notes = (id: string): number =>
-  (db().prepare("SELECT COUNT(*) AS n FROM messages WHERE agent_id = ? AND role = 'system' AND content LIKE '[System: Model just changed.%'").get(id) as { n: number }).n;
 
 beforeEach(async () => {
+  looked.mockClear();
   const d = new Database(':memory:');
   d.pragma('foreign_keys = ON');
   mockDb.current = d;
@@ -78,39 +80,40 @@ describe('one model setter writes the row and the parked-turn look for every mod
     const res = await configRouter.request('/settings/healer_model_id', json('PUT', { value: 'big2' }));
     expect(res.status).toBe(200);
     expect(modelOf('healer-agent')).toBe('big2');
-    expect(notes('healer-agent')).toBe(0);
+    expect(looked.mock.calls).toEqual([['healer-agent']]);
   });
 
   it('the Healer door moves the Healer', async () => {
     const res = await healerRouter.request('/config', json('POST', { modelId: 'big2' }));
     expect(res.status).toBe(200);
     expect(modelOf('healer-agent')).toBe('big2');
-    expect(notes('healer-agent')).toBe(0);
+    expect(looked.mock.calls).toEqual([['healer-agent']]);
   });
 
   it('the Dreamer door moves the Dreamer', async () => {
     const res = await vaultRouter.request('/dream/config', json('PUT', { modelId: 'big2' }));
     expect(res.status).toBe(200);
     expect(modelOf('dreamer-agent')).toBe('big2');
-    expect(notes('dreamer-agent')).toBe(0);
+    expect(looked.mock.calls).toEqual([['dreamer-agent']]);
   });
 
   it('the project manager setting moves the project manager', async () => {
     const res = await configRouter.request('/settings/pm_agent_model', json('PUT', { value: 'big2' }));
     expect(res.status).toBe(200);
     expect(modelOf('pm-agent')).toBe('big2');
-    expect(notes('pm-agent')).toBe(0);
+    expect(looked.mock.calls).toEqual([['pm-agent']]);
   });
 
-  it('re-saving the same model writes no note', async () => {
+  it('re-saving the same model asks for no second look', async () => {
     const res = await configRouter.request('/settings/healer_model_id', json('PUT', { value: 'big' }));
     expect(res.status).toBe(200);
-    expect(notes('healer-agent')).toBe(0);
+    expect(looked).not.toHaveBeenCalled();
   });
 
   it('an empty value moves no agent', async () => {
     const res = await configRouter.request('/settings/healer_model_id', json('PUT', { value: '' }));
     expect(res.status).toBe(200);
     expect(modelOf('healer-agent')).toBe('big');
+    expect(looked).not.toHaveBeenCalled();
   });
 });
