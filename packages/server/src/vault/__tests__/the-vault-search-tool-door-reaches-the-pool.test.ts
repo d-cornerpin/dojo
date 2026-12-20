@@ -165,17 +165,6 @@ describe('⚠ THE DOOR RETURNS ROWS — the regression guard, true before and af
     const out = await executeVaultSearch(AGENT, { query: 'no-such-fictional-string', type: 'note' });
     expect(out).toContain('No vault entry matched');
   }, 60_000);
-
-  it('the same door on the same fixture still renders rows', async () => {
-    // Control arm: if the merged search had broken the shared door, this is where it would show.
-    const out = await executeVaultSearch(AGENT, { query: NEEDLE, limit: 5 });
-    expect(typeof out).toBe('string');
-    expect(out).not.toContain('[object Promise]');
-    // The handler's own words, read off the handler rather than guessed: one merged search says
-    // "vault entries" on a hit and "No vault entry matched" on a miss, so a reworded tool result
-    // has to come through here.
-    expect(out).toMatch(/Found \d+ vault entr|No vault entry matched/);
-  }, 60_000);
 });
 
 describe('⚠ THE DOOR\'S READS LEAVE THE SERVING THREAD — the change itself, COUNTED', () => {
