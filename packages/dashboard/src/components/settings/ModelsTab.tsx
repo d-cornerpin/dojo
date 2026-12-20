@@ -595,7 +595,7 @@ export const ModelsTab = () => {
         if (!window.confirm(`Could not check which agents use this model (${usage.error}). Turn it off anyway?`)) return;
       } else if (usage.data.usages.length > 0) {
         const affected = usage.data.usages[0].usedBy.map(u => u.name).join(', ');
-        if (!window.confirm(`This model is currently used by: ${affected}.\n\nDisabling it moves them to another model of 32K or more. Continue?`)) {
+        if (!window.confirm(`This model is currently used by: ${affected}.\n\nDisabling it moves them to another model of 64K or more. Continue?`)) {
           return;
         }
       }
