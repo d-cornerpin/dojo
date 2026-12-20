@@ -22,7 +22,7 @@ import {
   estimateTokens, contextWindowPolicy, assertSystemPromptFits, SystemPromptTooLargeError,
   SUMMARY_SHARE, storedRowCost,
 } from './budget.js';
-import { readCall, toolResultView } from './tool-result-view.js';
+import { readCall, toolResultView, POINTER_LABEL_ROOM_CHARS } from './tool-result-view.js';
 import { overRoomRowView } from './kept-row-view.js';
 import { chargeTurnAttachments } from './turn-attachments.js';
 import { noteWindowHolds, reportStarvedWindow } from './window-starvation-card.js';
@@ -537,14 +537,21 @@ function buildContentLanes(
         // The served owner message is never out of view: if the trim took it (or it sits behind the boundary) it is
         // re-emitted and its cost (attachments via `p.charge`) comes off the rest's room. Served rows share that room:
         // the message the turn answers first, then newest first; what no longer fits shrinks to its kept-row pointer,
-        // whose room is set aside up front so the later pointers never push the lane past its grant.
+        // whose room is set aside up front so the later pointers never push the lane past its grant. When the answered
+        // message would not fit whole beside the others' standard pointers, the others take their smallest pointer.
         const servedOf = (rows: Message[]): Message[] => {
           const all = (p.charge ?? ((r: Message[]) => r))(servedRowsOutOfView(p.agentId, [...rows, ...(p.inEvents ?? [])]));
           const answered = answeredMessageId(p.agentId);
           const order = [...all].reverse().sort((a, b) => Number(b.id === answered) - Number(a.id === answered));
-          const least = order.map((m) => rowTokens([overRoomRowView(m, 0)]));
-          let room = maxTokens - least.reduce((a, b) => a + b, 0);
-          const shown = new Map(order.map((m, i) => { room += least[i]; const v = overRoomRowView(m, room); room = Math.max(0, room - rowTokens([v])); return [m.id, v] as const; }));
+          const fit = (othersChars?: number): Message[] => {
+            const view = (m: Message, room: number, i: number): Message => overRoomRowView(m, room, i > 0 ? othersChars : undefined);
+            const least = order.map((m, i) => rowTokens([view(m, 0, i)]));
+            let room = maxTokens - least.reduce((a, b) => a + b, 0);
+            return order.map((m, i) => { room += least[i]; const v = view(m, room, i); room = Math.max(0, room - rowTokens([v])); return v; });
+          };
+          const standard = fit();
+          const shrunk = order[0]?.id === answered && standard[0] !== order[0] ? fit(2 * POINTER_LABEL_ROOM_CHARS) : standard;
+          const shown = new Map((shrunk[0] === order[0] ? shrunk : standard).map((v) => [v.id, v] as const));
           return all.map((m) => shown.get(m.id) ?? m);
         };
         let served = servedOf(kept);

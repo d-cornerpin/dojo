@@ -36,13 +36,14 @@ export function contentBlocksOf(content: string): StoredBlock[] | null {
   return parsed.every(isBlock) ? parsed : null;
 }
 
-export function overRoomRowView(msg: Message, roomTokens: number): Message {
+/** `viewChars` bounds a plain text row's pointer view; the smallest asked for is a start of `POINTER_LABEL_ROOM_CHARS` characters and the label. */
+export function overRoomRowView(msg: Message, roomTokens: number, viewChars = POINTER_VIEW_CHARS): Message {
   if (msg.role === 'tool' || typeof msg.content !== 'string' || storedRowCost(msg) <= roomTokens) return msg;
   const blocks = contentBlocksOf(msg.content);
   if (blocks) return structuredRowView(msg, blocks, roomTokens);
-  // A row no longer than the standard pointer is shown whole: its pointer would cost as much and show less.
-  if (msg.content.length <= POINTER_VIEW_CHARS) return msg;
-  return pointered(msg, toolResultView(msg.content, keptRowHandle(msg.id), POINTER_VIEW_CHARS, 'message'));
+  // A row no longer than its pointer view is shown whole: its pointer would cost as much and show less.
+  if (msg.content.length <= viewChars) return msg;
+  return pointered(msg, toolResultView(msg.content, keptRowHandle(msg.id), viewChars, 'message'));
 }
 
 /**

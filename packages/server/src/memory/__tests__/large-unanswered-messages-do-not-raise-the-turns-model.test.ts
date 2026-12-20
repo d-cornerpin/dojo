@@ -63,7 +63,7 @@ async function servedBehindTheFold(sizes: number[], window = 64_000): Promise<{ 
 
 describe('large unanswered messages do not raise the turn\'s model', () => {
   // The newest ask gets room before the older ones: an older one goes whole only when every newer one is whole too.
-  for (const [window, newestWhole] of [[64_000, null], [66_000, null], [68_000, null], [70_000, null], [80_000, true]] as const) {
+  for (const [window, newestWhole] of [[56_000, null], [60_000, null], [64_000, null], [66_000, null], [68_000, null], [70_000, null], [80_000, true]] as const) {
     it(`four large open asks behind the fold at a ${window} window: within the room, the trigger whole, a newer ask whole before an older one`, async () => {
       const { wire, spent, budget } = await servedBehindTheFold([580, 580, 580, 580], window);
       expect(spent, 'the assembly fits its budget').toBeLessThanOrEqual(budget);
@@ -72,7 +72,10 @@ describe('large unanswered messages do not raise the turn\'s model', () => {
       for (const id of ['ask-1', 'ask-2', 'ask-3']) {
         if (olderWhole) expect(whole(wire, id), `${id} shrinks while an older ask is whole`).toBe(true);
         else if (whole(wire, id)) olderWhole = true;
-        else expect(wire, `${id} is shown by its kept-row pointer`).toContain(`msg:${id}`);
+        else {
+          expect(wire, `${id} is shown by its kept-row pointer`).toContain(`msg:${id}`);
+          expect(wire, `${id} is shown by its start`).toContain(`ASK-${id.at(-1)} ${LINE}`);
+        }
       }
       if (newestWhole !== null) expect(whole(wire, 'ask-3'), 'the newest is whole, as pinned at this end').toBe(newestWhole);
     });
