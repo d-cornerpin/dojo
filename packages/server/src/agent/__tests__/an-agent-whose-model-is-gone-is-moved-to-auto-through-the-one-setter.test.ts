@@ -39,7 +39,7 @@ describe('an agent whose model is gone is moved to auto through the one setter',
   it('the row says auto, and its parked turn is looked at again', async () => {
     runStartupRecoverySweep();
     expect(mockDb.current!.prepare('SELECT model_id FROM agents WHERE id = ?').get(AGENT)).toEqual({ model_id: 'auto' });
-    expect(mockDb.current!.prepare("SELECT COUNT(*) AS n FROM messages WHERE agent_id = ? AND role = 'system' AND content LIKE '%Model just changed%'").get(AGENT)).toEqual({ n: 0 });
+    expect(mockDb.current!.prepare("SELECT COUNT(*) AS n FROM messages WHERE agent_id = ? AND role = 'system'").get(AGENT)).toEqual({ n: 0 });
     await vi.waitFor(() => expect(looked).toEqual([AGENT]));
   });
 });
