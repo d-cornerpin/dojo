@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import type { ReactElement } from 'react';
 
 const fns = vi.hoisted(() => ({ getModels: vi.fn(), getDreamingConfig: vi.fn(), updateDreamingConfig: vi.fn(), getSetting: vi.fn(), getAgent: vi.fn() }));
 vi.mock('../lib/api', async () => {
@@ -7,6 +8,11 @@ vi.mock('../lib/api', async () => {
   return { ...actual, ...fns };
 });
 vi.mock('../hooks/useWebSocket', () => ({ useWebSocket: () => ({ subscribe: () => () => {} }) }));
+vi.mock('../hooks/useToast', async () => {
+  const { fakeToast } = await import('./helpers/frames');
+  const t = fakeToast();
+  return { useToast: () => t.value, ToastProvider: ({ children }: { children: ReactElement }) => children };
+});
 
 import { DreamerStep, PMAgentStep, PrimaryAgentStep } from '../pages/Setup';
 

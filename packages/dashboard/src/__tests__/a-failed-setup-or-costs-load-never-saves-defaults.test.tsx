@@ -3,6 +3,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import type { ReactElement } from 'react';
 
 const fns = vi.hoisted(() => ({
   getSetting: vi.fn(), setSetting: vi.fn(), getModels: vi.fn(), getDreamingConfig: vi.fn(), updateDreamingConfig: vi.fn(),
@@ -13,6 +14,11 @@ vi.mock('../lib/api', async () => {
   return { ...actual, ...fns };
 });
 vi.mock('../hooks/useWebSocket', () => ({ useWebSocket: () => ({ subscribe: () => () => {} }) }));
+vi.mock('../hooks/useToast', async () => {
+  const { fakeToast } = await import('./helpers/frames');
+  const t = fakeToast();
+  return { useToast: () => t.value, ToastProvider: ({ children }: { children: ReactElement }) => children };
+});
 
 import { PMAgentStep, DreamerStep, IMessageStep } from '../pages/Setup';
 import { OpenRouterBudget, DeepSeekBudget } from '../pages/Costs';

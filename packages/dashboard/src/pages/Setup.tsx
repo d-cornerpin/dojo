@@ -10,6 +10,8 @@ import { VoiceSetupStep } from '../components/VoiceSetupStep';
 import { OrbProvider, useDojoOrb } from '../components/orb/OrbProvider';
 import { DojoOrb } from '../components/orb/DojoOrb';
 import { WebSocketProvider } from '../hooks/useWebSocket';
+import { ToastProvider, useToast } from '../hooks/useToast';
+import { Dojo3Notifications } from '../components/Dojo3Notifications';
 import { DojoTutorial } from '../components/DojoTutorial';
 import { YourProfileStep } from './SetupProfileStep';
 import { formatCost } from '../lib/model-cost';
@@ -52,11 +54,13 @@ const STEP_LABELS: Record<Step, string> = {
 // same way Login does for the orb. The WebSocketProvider is needed because the
 // voice step subscribes to live model-download progress over the socket.
 export const Setup = () => (
-  <OrbProvider>
-    <WebSocketProvider>
-      <SetupWizard />
-    </WebSocketProvider>
-  </OrbProvider>
+  <ToastProvider>
+    <OrbProvider>
+      <WebSocketProvider>
+        <SetupWizard />
+      </WebSocketProvider>
+    </OrbProvider>
+  </ToastProvider>
 );
 
 const SetupWizard = () => {
@@ -151,6 +155,7 @@ const SetupWizard = () => {
       <div className="dojo3-stage__main">
         <div className="dojo3-backdrop" aria-hidden="true" />
         <DojoOrb stageRef={stageRef} />
+        <Dojo3Notifications />
         <div className="dojo3-setup__layout">
           {/* Fixed chrome: the orb (above), the DOJO wordmark, the progress, and
               the step label all stay put; only the card below scrolls */}
@@ -648,6 +653,7 @@ export const ModelsStep = () => {
 // ── Primary Agent ──
 
 export const PrimaryAgentStep = ({ onReady }: { onReady?: (ready: boolean) => void }) => {
+  const toast = useToast();
   const [agentName, setAgentName] = useState('');
   const [models, setModels] = useState<Model[]>([]);
   const [selectedModel, setSelectedModel] = useState('');
@@ -708,7 +714,7 @@ export const PrimaryAgentStep = ({ onReady }: { onReady?: (ready: boolean) => vo
       body: JSON.stringify({ id: primaryId, name: agentName.trim(), modelId: selectedModel || undefined, classification: 'sensei', primary: true }),
     });
 
-    if (!provisionResult.ok) { setError(provisionResult.error ?? 'Failed to create agent'); return; }
+    if (!provisionResult.ok) { toast.error(provisionResult.error ?? 'The agent could not be created.'); return; }
     for (const [key, value] of [['primary_agent_name', agentName.trim()], ['primary_agent_id', provisionResult.data?.id || primaryId]]) {
       const res = await api.setSetting(key, value);
       if (!res.ok) { setError(res.error ?? 'Failed to save the agent settings'); return; }
@@ -809,11 +815,11 @@ export const PrimaryAgentStep = ({ onReady }: { onReady?: (ready: boolean) => vo
 // ── Project Manager ──
 
 export const PMAgentStep = ({ onReady }: { onReady?: (ready: boolean) => void }) => {
+  const toast = useToast();
   const [pmName, setPmName] = useState('');
   const [models, setModels] = useState<Model[]>([]);
   const [selectedModel, setSelectedModel] = useState('');
   const [saved, setSaved] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const [loadFailed, setLoadFailed] = useState(false);
   const [loadTry, setLoadTry] = useState(0);
@@ -846,7 +852,7 @@ export const PMAgentStep = ({ onReady }: { onReady?: (ready: boolean) => void })
 
   const handleSave = async () => {
     const refused = await saveRoleAgent('pm', pmName, selectedModel);   // the server's sentence, never "saved"
-    setError(refused);
+    if (refused) toast.error(refused);
     setSaved(!refused);
   };
 
@@ -891,7 +897,6 @@ export const PMAgentStep = ({ onReady }: { onReady?: (ready: boolean) => void })
           {`${pmName} will manage your projects!`}
         </div>
       )}
-      {error && <div className="alert-banner alert-error">{error}</div>}
 
       <button onClick={handleSave} disabled={saved || !pmName.trim()}
         className={`px-4 py-2 text-ui text-sm font-medium rounded-lg transition-colors ${
@@ -905,12 +910,12 @@ export const PMAgentStep = ({ onReady }: { onReady?: (ready: boolean) => void })
 
 // ── Trainer Agent ──
 
-const TrainerAgentStep = ({ onReady }: { onReady?: (ready: boolean) => void }) => {
+export const TrainerAgentStep = ({ onReady }: { onReady?: (ready: boolean) => void }) => {
+  const toast = useToast();
   const [trainerName, setTrainerName] = useState('');
   const [models, setModels] = useState<Model[]>([]);
   const [selectedModel, setSelectedModel] = useState('');
   const [saved, setSaved] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const [loadFailed, setLoadFailed] = useState(false);
   const [loadTry, setLoadTry] = useState(0);
@@ -942,7 +947,7 @@ const TrainerAgentStep = ({ onReady }: { onReady?: (ready: boolean) => void }) =
 
   const handleSave = async () => {
     const refused = await saveRoleAgent('trainer', trainerName, selectedModel);
-    setError(refused);
+    if (refused) toast.error(refused);
     setSaved(!refused);
   };
 
@@ -987,7 +992,6 @@ const TrainerAgentStep = ({ onReady }: { onReady?: (ready: boolean) => void }) =
           {`${trainerName} will train your dojo's techniques!`}
         </div>
       )}
-      {error && <div className="alert-banner alert-error">{error}</div>}
 
       <button onClick={handleSave} disabled={saved || !trainerName.trim()}
         className={`px-4 py-2 text-ui text-sm font-medium rounded-lg transition-colors ${
@@ -1002,11 +1006,11 @@ const TrainerAgentStep = ({ onReady }: { onReady?: (ready: boolean) => void }) =
 // ── Dreamer ──
 
 export const DreamerStep = ({ onReady }: { onReady?: (ready: boolean) => void }) => {
+  const toast = useToast();
   const [models, setModels] = useState<Model[]>([]);
   const [selectedModel, setSelectedModel] = useState('');
   const [dreamTime, setDreamTime] = useState('03:00');
   const [saved, setSaved] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const [loadFailed, setLoadFailed] = useState(false);
   const [loadTry, setLoadTry] = useState(0);
@@ -1039,7 +1043,7 @@ export const DreamerStep = ({ onReady }: { onReady?: (ready: boolean) => void })
 
   const handleSave = async () => {
     const r = await api.updateDreamingConfig({ modelId: selectedModel || undefined, dreamTime });
-    setError(r.ok ? null : r.error);   // the server's refusal, never "saved"
+    if (!r.ok) toast.error(r.error ?? 'The Dreamer settings could not be saved.');   // the server's refusal, never "saved"
     setSaved(r.ok);
   };
 
@@ -1097,7 +1101,6 @@ export const DreamerStep = ({ onReady }: { onReady?: (ready: boolean) => void })
           The Dreamer will process conversations every night at {dreamTime}.
         </div>
       )}
-      {error && <div className="alert-banner alert-error">{error}</div>}
 
       <button onClick={handleSave} disabled={saved}
         className={`px-4 py-2 text-ui text-sm font-medium rounded-lg transition-colors ${

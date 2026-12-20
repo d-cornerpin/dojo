@@ -8,6 +8,7 @@ import { formatDate } from '../../lib/dates';
 import { HealerCard } from './CapabilityModelCards';
 import { isListedAgentModel } from '../../lib/role-models';
 import { useGuardedLoad } from '../../lib/load-guard';
+import { useToast } from '../../hooks/useToast';
 import { AgentModelOption } from '../AgentModelOption';
 
 type DreamingConfig = Awaited<ReturnType<typeof api.getDreamingConfig>> extends infer R ? (R extends { ok: true; data: infer D } ? D : never) : never;
@@ -29,12 +30,12 @@ export const DreamingTab = () => {
 };
 
 const DreamingEditor = ({ initial }: { initial: DreamingConfig }) => {
+  const toast = useToast();
   const [models, setModels] = useState<Model[]>([]);
   const [dreamModelId, setDreamModelId] = useState(initial.modelId ?? '');
   const [dreamTime, setDreamTime] = useState(initial.dreamTime);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);   // the server's refusal, shown
   const [lastDream, setLastDream] = useState<api.DreamReport | null>(null);
   const [running, setRunning] = useState(false);
   const [runStatus, setRunStatus] = useState<{ kind: 'ok' | 'err' | 'idle'; message: string }>({ kind: 'idle', message: '' });
@@ -54,7 +55,7 @@ const DreamingEditor = ({ initial }: { initial: DreamingConfig }) => {
       modelId: dreamModelId || undefined,
       dreamTime,
     });
-    setSaveError(result.ok ? null : result.error);
+    if (!result.ok) toast.error(result.error ?? 'The Dreaming settings could not be saved.');
     if (result.ok) {
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
@@ -138,7 +139,6 @@ const DreamingEditor = ({ initial }: { initial: DreamingConfig }) => {
           {runStatus.kind === 'ok' && <span className="text-xs text-cp-teal">{runStatus.message}</span>}
           {runStatus.kind === 'err' && <span className="text-xs text-cp-coral">{runStatus.message}</span>}
         </div>
-        {saveError && <div className="alert-banner alert-error">{saveError}</div>}
 
         {/* Last dream report: inside the Dreamer panel, not its own card. */}
         {lastDream && (

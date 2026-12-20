@@ -29,10 +29,11 @@ vi.mock('../lib/api', async () => {
   const { apiStub } = await import('./helpers/api-stub');
   return apiStub(await vi.importActual<Record<string, unknown>>('../lib/api'));
 });
-vi.mock('../hooks/useToast', async () => {
-  const { fakeToast } = await import('./helpers/frames');
-  const t = fakeToast();
-  return { useToast: () => t.value, ToastProvider: ({ children }: { children: ReactElement }) => children };
+const toast = vi.hoisted(() => ({ calls: [] as Array<{ level: string; message: string }> }));
+vi.mock('../hooks/useToast', () => {
+  const record = (level: string) => (message: string) => { toast.calls.push({ level, message }); };
+  const value = { toasts: [], addToast: () => {}, addActionToast: () => {}, removeToast: () => {}, removeToastByKey: () => {}, info: record('info'), success: record('success'), warning: record('warning'), error: record('error') };
+  return { useToast: () => value, ToastProvider: ({ children }: { children: ReactElement }) => children };
 });
 
 import * as api from '../lib/api';
@@ -45,6 +46,7 @@ const model = (id: string, cost: number | null, caps: string[] = ['chat'], notFo
 const MODELS = [model('local-9b', 0), model('decider', 0, ['decision'], 'not a chat model'), model('cloud-small', 0.25), model('cloud-big', 3)];
 
 beforeEach(() => {
+  toast.calls.length = 0;
   server.puts.length = 0;
   server.refused = new Set(['local-9b']);
   vi.mocked(api.getModels).mockResolvedValue({ ok: true, data: MODELS } as never);
@@ -79,7 +81,7 @@ describe('the setup PM step', () => {
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Tracker' } });
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'local-9b' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(screen.getByText(SENTENCE)).toBeTruthy());
+    await waitFor(() => expect(toast.calls).toContainEqual({ level: 'error', message: SENTENCE }));
     expect(screen.queryByText(/will manage your projects/)).toBeNull();
   });
 });
@@ -90,7 +92,7 @@ describe('the Dreamer: setup step and Settings tab', () => {
     render(<DreamerStep />);
     await waitFor(() => expect(screen.getAllByRole('combobox').length).toBeGreaterThan(0));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(screen.getByText(SENTENCE)).toBeTruthy());
+    await waitFor(() => expect(toast.calls).toContainEqual({ level: 'error', message: SENTENCE }));
     expect(screen.queryByText(/will process conversations every night/)).toBeNull();
   });
   it('the Dreaming tab shows the refusal and no "Saved!"', async () => {
@@ -98,7 +100,8 @@ describe('the Dreamer: setup step and Settings tab', () => {
     render(<DreamingTab />);
     await waitFor(() => expect(screen.getAllByRole('button', { name: 'Save' }).length).toBeGreaterThan(0));
     fireEvent.click(screen.getAllByRole('button', { name: 'Save' })[0]);   // the Dreamer's own (the Healer card follows)
-    await waitFor(() => expect(screen.getByText(SENTENCE)).toBeTruthy());
+    await waitFor(() => expect(toast.calls).toContainEqual({ level: 'error', message: SENTENCE }));
+    expect(screen.queryByText(SENTENCE)).toBeNull();
     expect(screen.queryByText('Saved!')).toBeNull();
   });
 });

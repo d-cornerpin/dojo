@@ -2,6 +2,7 @@
 // the server accepted it, with the id the server answered with (the primary is never found by name).
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import type { ReactElement } from 'react';
 
 const state = vi.hoisted(() => ({
   provision: { ok: false, error: 'refused' } as { ok: boolean; error?: string; data?: unknown },
@@ -17,6 +18,12 @@ vi.mock('../lib/api', async () => {
     setSetting: vi.fn(async (k: string, v: string) => { state.settingWrites.push([k, v]); return { ok: true, data: { key: k, value: v } }; }),
     generateIdentity: vi.fn(async () => state.identity),
   });
+});
+const toast = vi.hoisted(() => ({ calls: [] as Array<{ level: string; message: string }> }));
+vi.mock('../hooks/useToast', () => {
+  const record = (level: string) => (message: string) => { toast.calls.push({ level, message }); };
+  const value = { toasts: [], addToast: () => {}, addActionToast: () => {}, removeToast: () => {}, removeToastByKey: () => {}, info: record('info'), success: record('success'), warning: record('warning'), error: record('error') };
+  return { useToast: () => value, ToastProvider: ({ children }: { children: ReactElement }) => children };
 });
 
 import { PrimaryAgentStep } from '../pages/Setup';
@@ -34,7 +41,7 @@ describe('PrimaryAgentStep', () => {
   it('a refused provision writes no primary_agent_id and shows the error, not "configured"', async () => {
     state.provision = { ok: false, error: 'refused' };
     await run();
-    await screen.findByText('refused');
+    await waitFor(() => expect(toast.calls).toContainEqual({ level: 'error', message: 'refused' }));
     expect(state.settingWrites.some(([k]) => k === 'primary_agent_id')).toBe(false);
     expect(screen.queryByText(/is configured!/)).toBeNull();
   });

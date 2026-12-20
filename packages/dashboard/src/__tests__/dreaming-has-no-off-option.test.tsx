@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import type { ReactElement } from 'react';
 
 vi.mock('../lib/api', () => ({
   getDreamingConfig: vi.fn(),
@@ -9,6 +10,11 @@ vi.mock('../lib/api', () => ({
   triggerDream: vi.fn(),
 }));
 vi.mock('../components/settings/CapabilityModelCards', () => ({ HealerCard: () => null }));
+vi.mock('../hooks/useToast', async () => {
+  const { fakeToast } = await import('./helpers/frames');
+  const t = fakeToast();
+  return { useToast: () => t.value, ToastProvider: ({ children }: { children: ReactElement }) => children };
+});
 
 import * as api from '../lib/api';
 import { DreamingTab } from '../components/settings/DreamingTab';
