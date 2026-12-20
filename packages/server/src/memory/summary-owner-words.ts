@@ -7,7 +7,7 @@ import { getDb } from '../db/connection.js';
 import { messageIdAtSeq } from './served-ask.js';
 import { getMessagesByIds } from './store.js';
 import { scrubTechniqueContentForSummary } from './compaction.js';
-import { ownerQuoteSpan, removeEnginedDates } from './summary-dates.js';
+import { QUOTED_WORDS, ownerQuoteSpan } from './summary-dates.js';
 import { contentBlocksOf, keptRowText } from './kept-row-view.js';
 import { charBoundary } from './tool-result-view.js';
 import { redactText } from '../inspect/redact.js';
@@ -16,7 +16,7 @@ import { isStandingInstruction } from '../vault/entry-source.js';
 export const OWNER_WORDS_MARK = '(word for word: "';
 
 /** A quote an earlier summary already carried; group 1 is the words. */
-const QUOTE = new RegExp(ownerQuoteSpan('(.*?)'), 'g');
+const QUOTE = new RegExp(ownerQuoteSpan(`(${QUOTED_WORDS})`), 'g');
 /** The model's cite: any word before the colon (`said:#12`, or a weak model's `cmt:#12`); the digits capture. */
 const CITE = /\b[a-z]+:#(\d+)/g;
 
@@ -58,8 +58,9 @@ export function pasteOwnerWords(text: string, input: string, agentId: string, fr
   // Each row the input cites (`said:#N`, not the prefix of a longer number), read once: his finished quote, or null.
   const cited = new Map([...input.matchAll(/said:#(\d+)/g)].map((m) => [m[1], ownerWordsQuote(agentId, parseInt(m[1], 10))]));
   const owned = [...cited.values()].filter((q): q is string => q !== null);
-  const grounded = removeEnginedDates(input);
-  const holds = (words: string) => (fromMessages ? owned.some((q) => q.includes(words)) : grounded.includes(words));
+  // His quotes in the input: the cited owner rows, or in a merge the quotes the earlier summaries already carried.
+  const sources = fromMessages ? owned : [...input.matchAll(QUOTE)].map((m) => m[0]);
+  const holds = (words: string) => sources.some((q) => q.includes(words));
   // Pass 1: a quote whose words were never the owner's goes, the line stays.
   const checked = rewriteSpans(text, QUOTE, (m) => (holds(m[1]) ? m[0] : null));
   // Pass 2: a cite counts only when the input cites the same row.
@@ -69,6 +70,6 @@ export function pasteOwnerWords(text: string, input: string, agentId: string, fr
   let out = pasted;
   const add = (label: string, quote: string) => { if (!out.includes(quote)) out += `\n${label}${quote}`; };
   for (const quote of owned) if (isStandingInstruction(quote)) add(`The owner's standing instruction `, quote);
-  if (!fromMessages) for (const m of input.matchAll(QUOTE)) add(`The owner's words `, m[0]);
+  if (!fromMessages) for (const quote of sources) add(`The owner's words `, quote);
   return out;
 }

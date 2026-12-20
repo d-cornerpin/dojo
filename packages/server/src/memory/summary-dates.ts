@@ -21,14 +21,14 @@ const RELATIVE_DATE_RE = new RegExp(String.raw`\b${PHRASES}\b(?!\s*\(\d)`, 'gi')
 const ENGINED_BRACKET = String.raw` \((\d{4}-\d{2}-\d{2}(?: or \d{4}-\d{2}-\d{2})?)\)`;
 // A phrase carrying the engine's form in the input: group 1 the phrase, group 2 the day(s) inside.
 const ENGINED_DATE_RE = new RegExp(String.raw`\b(${PHRASES})\b${ENGINED_BRACKET}`, 'gi');
-/** The input as its rows were spoken: the engine's own date brackets removed, so a quote of the words still grounds. */
-export const removeEnginedDates = (text: string): string => text.replace(new RegExp(ENGINED_BRACKET, 'g'), '');
 /** The owner's pasted words (`summary-owner-words.ts`): the mark, then `words` (which may hold double quotes) up to
  *  the first `")` or `" history_get id=<id>)`. */
 export const ownerQuoteSpan = (words: string): string => String.raw`\(word for word: "${words}"(?: history_get id=[^)]*)?\)`;
+/** The words of one span: never the mark itself, so a quote the model left open cannot run into the next one. */
+export const QUOTED_WORDS = String.raw`(?:(?!\(word for word: ").)*?`;
 // One pass over a written summary: the quote alternative swallows the owner's words whole, so a phrase inside is
 // never touched; group 1 is a phrase, group 2 any bracket beside it.
-const WRITTEN_PHRASE_RE = new RegExp(String.raw`${ownerQuoteSpan('.*?')}|\b(${PHRASES})\b(?: \(([^()]*)\))?`, 'gi');
+const WRITTEN_PHRASE_RE = new RegExp(String.raw`${ownerQuoteSpan(QUOTED_WORDS)}|\b(${PHRASES})\b(?: \(([^()]*)\))?`, 'gi');
 
 /** `text` with each phrase above followed by the day it meant: `(YYYY-MM-DD)`, or both days when the phrase can
  *  mean two. An instant that cannot be read leaves `text` unchanged. */
