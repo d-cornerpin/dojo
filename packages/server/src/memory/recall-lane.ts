@@ -34,7 +34,7 @@ import { turnBoundary } from '../agent/turn-state.js';
 import { turnContext } from '../agent/turn-context.js';
 import { currentAddress } from '../agent/v2/turn-address.js';
 import { answeredMessageId, servedIds } from './served-ask.js';
-import { CALL_CANDIDATE_ROWS } from './search-bounds.js';
+import { CALL_CANDIDATE_ROWS, agentMessagesFloor } from './search-bounds.js';
 import { anchoredWords } from '../services/channel-safe-senders.js';
 
 const logger = createLogger('recall-lane');
@@ -586,10 +586,11 @@ function ftsMessageHits(query: string, agentId: string, limit: number): RecallHi
     const db = getDb();
     const safe = ftsSafeQuery(query, laneLimit(RECALL_LANE_ID, 'chars', 'queryWords'));
     if (!safe) return [];
+    // Only the agent's newest rows are ranked (a floor of 0 reads them all); the match stays the outer loop.
     const rows = db.prepare(
-      `SELECT m.id FROM messages_fts fts JOIN messages m ON m.rowid = fts.rowid
-        WHERE messages_fts MATCH ? AND m.agent_id = ? ORDER BY rank LIMIT ?`,
-    ).all(safe, agentId, limit) as Array<{ id: string }>;
+      `SELECT m.id FROM messages_fts fts CROSS JOIN messages m ON m.rowid = fts.rowid
+        WHERE messages_fts MATCH ? AND m.agent_id = ? AND fts.rowid > ? ORDER BY rank LIMIT ?`,
+    ).all(safe, agentId, agentMessagesFloor(db, agentId), limit) as Array<{ id: string }>;
     return rows.map((r) => ({ sourceId: r.id }));
   } catch {
     return [];
