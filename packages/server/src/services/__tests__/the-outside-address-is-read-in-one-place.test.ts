@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
+vi.mock('../../gateway/ws.js', () => ({ broadcast: vi.fn(), stampPersistedRow: (e: unknown) => e }));
 
 const outside = vi.hoisted(() => ({ base: null as string | null }));
 vi.mock('../tunnel.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), outsideBase: () => outside.base }));
@@ -15,6 +15,7 @@ const MAIN = 'agent-main';
 const home = fs.mkdtempSync(path.join(process.env.DOJO_TEST_HOME_ROOT || os.tmpdir(), 'outside-base-'));
 vi.stubEnv('DOJO_HOME', home);
 
+const socket = await import('../../gateway/ws.js');
 const connection = await import('../../db/connection.js');
 const migrations = await import('../../db/migrations.js');
 const platform = await import('../../config/platform.js');
@@ -41,6 +42,7 @@ afterAll(() => {
 
 describe('the outside address is read in one place', () => {
   it('while a tunnel runs, the link opens at the tunnel address', async () => {
+    expect(vi.isMockFunction(socket.broadcast)).toBe(true);
     outside.base = 'https://dojo.example.com';
     const r = toolResultOf(await executeTool(MAIN, { id: 'call-share', name: 'share_file', arguments: { path: file } }));
     expect(r.isError).toBe(false);
