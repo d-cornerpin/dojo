@@ -29,7 +29,7 @@ export function cacheShare(period: '24h' | '7d' | '30d' | 'all'): CacheShare | n
     FROM cost_records
     WHERE call_purpose = 'agent_turn' AND cache_read_tokens IS NOT NULL ${periodToSql(period)}
     ORDER BY agent_id, created_at, rowid
-  `).all() as CacheRow[];
+  `).iterate() as Iterable<CacheRow>;
 
   // A free model's rows say nothing about paid cache use; ask each distinct model once.
   const freeVerdicts = new Map<string, boolean>();

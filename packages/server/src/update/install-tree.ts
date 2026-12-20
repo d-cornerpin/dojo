@@ -152,12 +152,6 @@ export async function verifyStagedTree(dir: string, targetVersion: string): Prom
   return null;
 }
 
-function stamp(): string {
-  const d = new Date();
-  const p = (n: number): string => String(n).padStart(2, '0');
-  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
-}
-
 /**
  * Settle a 'pending-update' its installer did not live to finish: the live tree is wholly one side, so
  * the marker becomes booting-new (staged tree consumed), booting-restore when the swap went to an older
@@ -231,8 +225,7 @@ export async function installPlatformTree(a: InstallTreeArgs): Promise<InstallTr
 
     // ── 2. SWAP. Recorded first, so a crash between the renames can be finished. ──
     const liveExists = fs.existsSync(platformDir);
-    const aside = live ? path.join(a.dojoDir, `platform.backup-${live}`)
-      : path.join(a.dojoDir, `platform.failed-unknown-${stamp()}`);
+    const aside = path.join(a.dojoDir, `platform.backup-${live}`); // used only when a live tree exists, and then its version is known
     if (liveExists && fs.existsSync(aside)) await execFileAsync('rm', ['-rf', aside]);
     if (live) {
       markPendingUpdate({ targetVersion: a.targetVersion, previousVersion: a.previousVersion ?? live, backupDir: aside, stagingDir: a.stagedDir });

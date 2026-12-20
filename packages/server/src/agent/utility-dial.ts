@@ -43,8 +43,7 @@ const DIALS: Readonly<Record<UtilityPurpose, UtilityDial>> = {
 // these, so a new purpose needs one edit here, never a second hand-written list.
 export const UTILITY_PURPOSES = Object.keys(DIALS) as readonly UtilityPurpose[];
 
-// Unknown purpose returns null: the call stays EXACTLY as today, never silently capped, because
-// tools===false is also true of a real agent turn on a toolless model (runtime.ts gate).
+// Unknown purpose returns null: the call stays EXACTLY as today, never silently capped.
 export function utilityDial(purpose: string | null | undefined): UtilityDial | null {
   if (typeof purpose !== 'string' || purpose.length === 0) return null;
   return Object.prototype.hasOwnProperty.call(DIALS, purpose)
