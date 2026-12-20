@@ -38,8 +38,6 @@ const DEEPSEEK_HOSTS = ['api.deepseek.com', 'deepseek.com'];
 
 const DEEPSEEK_MAX_OUTPUT_TOKENS = 384_000;
 
-const OPENROUTER_MARKER = 'openrouter.ai';
-
 const ANSWERS_IN_REASONING_MODELS = /deepseek/i;
 
 function hostMatches(baseUrl: string | null | undefined, hosts: string[]): boolean {
@@ -55,6 +53,11 @@ function hostMatches(baseUrl: string | null | undefined, hosts: string[]): boole
 /** Bare-host answer, exported because base-URL resolution happens before any model is in hand. */
 export function apiRootIsBareHost(baseUrl: string | null | undefined): boolean {
   return hostMatches(baseUrl, DEEPSEEK_HOSTS);
+}
+
+/** OpenRouter's own host or a subdomain of it, never a path that spells it. */
+export function isOpenRouterHost(baseUrl: string | null | undefined): boolean {
+  return hostMatches(baseUrl, ['openrouter.ai']);
 }
 
 const BASE_CONTRACT: ModelContract = {
@@ -158,7 +161,7 @@ export function contractForModel(modelInfo: {
   if (declared) return profileContract(declared, facts);
 
   if (facts.apiRootIsBareHost) return profileContract('deepseek-native', facts);
-  if ((baseUrl ?? '').toLowerCase().includes(OPENROUTER_MARKER)) return profileContract('openrouter-proxy', facts);
+  if (isOpenRouterHost(baseUrl)) return profileContract('openrouter-proxy', facts);
   // Only OpenAI's own API documents the cache routing key; declared profiles return earlier and never send it.
   return { ...profileContract('generic-openai-compatible', facts), promptCacheKey: modelInfo.providerType === 'openai' };
 }

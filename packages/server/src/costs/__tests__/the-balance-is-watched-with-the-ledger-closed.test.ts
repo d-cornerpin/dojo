@@ -218,6 +218,16 @@ describe('the Ledger page only READS now', () => {
     expect((await route('GET', '/deepseek/balance')).status).toBe(404);
     expect(fetchCalls.filter((u) => u.includes('deepseek.com'))).toHaveLength(0);
   });
+
+  it('a provider whose address only spells OpenRouter in its path is not asked for the credits', async () => {
+    mockDb.current!.prepare(`DELETE FROM providers WHERE id = 'or'`).run();
+    mockDb.current!.prepare(`INSERT INTO providers (id, name, type, base_url, auth_type, is_validated, created_at, updated_at)
+             VALUES ('px', 'Proxy', 'openai-compatible', 'https://proxy.example.com/openrouter/v1', 'api_key', 1, datetime('now'), datetime('now'))`).run();
+    (await import('../../config/loader.js')).setProviderCredential('px', 'sk-test-proxy');
+    const { route } = await boot();
+    expect((await route('GET', '/openrouter/credits')).status).toBe(404);
+    expect(fetchCalls.filter((u) => u.includes('openrouter.ai'))).toHaveLength(0);
+  });
 });
 
 describe('once per real crossing', () => {

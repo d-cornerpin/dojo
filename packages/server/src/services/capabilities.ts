@@ -7,7 +7,7 @@
 import { createLogger } from '../logger.js';
 import { getDb } from '../db/connection.js';
 import { getProviderCredential } from '../config/loader.js';
-import { speaksGeminiApi } from '../agent/model-contract.js';
+import { isOpenRouterHost, speaksGeminiApi } from '../agent/model-contract.js';
 import { isImageModelId } from './image-abilities.js';
 import { getPrimaryAgentId } from '../config/platform.js';
 import { isStopFenced } from '../agent/shared-state.js';
@@ -309,11 +309,6 @@ async function probeOpenRouter(baseUrl: string, providerId: string, apiModelId: 
 
 // ── Dispatcher ──
 
-function isOpenRouter(baseUrl: string | null): boolean {
-  if (!baseUrl) return false;
-  return baseUrl.toLowerCase().includes('openrouter.ai');
-}
-
 export async function probeModelCapabilities(input: ProbeInput): Promise<Capability[]> {
   const { providerId, providerType, providerBaseUrl, apiModelId } = input;
 
@@ -335,7 +330,7 @@ export async function probeModelCapabilities(input: ProbeInput): Promise<Capabil
         if (speaksGeminiApi({ type: providerType, behavesLike: input.providerBehavesLike })) {
           return isImageModelId(apiModelId) ? ['image_generation'] : [];
         }
-        if (isOpenRouter(providerBaseUrl)) {
+        if (isOpenRouterHost(providerBaseUrl)) {
           return await probeOpenRouter(providerBaseUrl!, providerId, apiModelId);
         }
         // Generic OpenAI-compatible (MiniMax, Together, etc.): no probe.
@@ -474,7 +469,7 @@ export async function probeByCall(modelId: string): Promise<'tools' | 'text' | '
   const p = getDb().prepare(`
     SELECT p.type, p.base_url, p.behaves_like FROM models m JOIN providers p ON p.id = m.provider_id WHERE m.id = ?
   `).get(modelId) as { type: string; base_url: string | null; behaves_like: string | null } | undefined;
-  if (!p || p.type !== 'openai-compatible' || isOpenRouter(p.base_url)
+  if (!p || p.type !== 'openai-compatible' || isOpenRouterHost(p.base_url)
     || speaksGeminiApi({ type: p.type, behavesLike: p.behaves_like })) return null;
   const main = getPrimaryAgentId();
   // Never spend past the day's limit, and never measure the free stand-in the wall would redirect to.

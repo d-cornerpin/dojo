@@ -7,7 +7,7 @@
 // later on a low account is told once.
 
 import { getDb } from '../db/connection.js';
-import { apiRootIsBareHost } from '../agent/model-contract.js';
+import { apiRootIsBareHost, isOpenRouterHost } from '../agent/model-contract.js';
 import { setConfigValue } from '../config/config-value.js';
 import { createLogger } from '../logger.js';
 import { getProviderCredential } from '../config/loader.js';
@@ -34,9 +34,9 @@ export interface DeepSeekBalance {
 
 /** The OpenRouter account, if one is configured: an openai-compatible provider on its URL. */
 export function findOpenRouterProvider(): { id: string } | undefined {
-  return getDb().prepare(
-    "SELECT id FROM providers WHERE type = 'openai-compatible' AND base_url LIKE '%openrouter%'",
-  ).get() as { id: string } | undefined;
+  const rows = getDb().prepare("SELECT id, base_url FROM providers WHERE type = 'openai-compatible'")
+    .all() as { id: string; base_url: string | null }[];
+  return rows.find((r) => isOpenRouterHost(r.base_url));
 }
 
 /** The DeepSeek account, if one is configured. */

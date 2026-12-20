@@ -7,7 +7,8 @@ import { speaksGeminiApi } from '../../agent/model-contract.js';
 import { listGoogleImageModels } from '../../services/image-gemini.js';
 import { routeFailure } from './route-failure.js';
 import { rowToProvider, rowToModel } from './model-rows.js';
-import { openAiCompatibleApiRoot, openAiCompatibleAuthHeaders } from './provider-catalogs.js';
+import { openAiCompatibleAuthHeaders } from './provider-catalogs.js';
+import { providerModelsUrl } from '../../services/pricing-sync.js';
 
 const logger = createLogger('config-routes');
 
@@ -44,16 +45,7 @@ providerBrowseRouter.get('/providers/:id/browse-models', async (c) => {
   };
 
   const baseUrl = (provider.baseUrl || 'https://openrouter.ai/api').replace(/\/+$/, '');
-  const apiRoot = openAiCompatibleApiRoot(baseUrl);
-
-  // OpenRouter's /v1/models defaults to output_modalities=text, so image /
-  // video / audio-only generators (flux, seedance, etc.) are absent unless we
-  // ask for them explicitly. Request the full modality union so the catalog
-  // search can surface media-generation models, not just chat/LLMs. Harmless
-  // for plain OpenAI-compatible providers, but only OpenRouter honours it.
-  const modelsUrl = baseUrl.includes('openrouter.ai')
-    ? `${apiRoot}/models?output_modalities=text,image,audio,video`
-    : `${apiRoot}/models`;
+  const modelsUrl = providerModelsUrl(baseUrl);
 
   try {
     if (speaksGeminiApi(provider)) {

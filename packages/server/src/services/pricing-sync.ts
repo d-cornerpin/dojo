@@ -12,7 +12,7 @@ import { createLogger } from '../logger.js';
 import { getProviderCredential } from '../config/loader.js';
 import { resolveOpenAIBaseUrl } from '../agent/model.js';
 import { LIST_PRICE_SET, LIST_CACHE_PRICE_SET, LIST_PRICE_CHANGES, parsePrice } from './price-per-million.js';
-import { apiRootIsBareHost, speaksGeminiApi } from '../agent/model-contract.js';
+import { apiRootIsBareHost, isOpenRouterHost, speaksGeminiApi } from '../agent/model-contract.js';
 
 const logger = createLogger('pricing-sync');
 
@@ -47,7 +47,7 @@ interface OpenAiCompatibleModelResponse {
  */
 export function providerModelsUrl(baseUrl: string): string {
   const root = resolveOpenAIBaseUrl(baseUrl) ?? baseUrl.replace(/\/+$/, '');
-  return root.includes('openrouter.ai')
+  return isOpenRouterHost(root)
     ? `${root}/models?output_modalities=text,image,audio,video`
     : `${root}/models`;
 }
