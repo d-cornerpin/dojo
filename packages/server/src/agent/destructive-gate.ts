@@ -27,7 +27,7 @@ import { denyRuleFor, shellLineNamesHidden } from './brokers/deny.js';
 import { resolveCommandArg, type ResolvedPath } from './brokers/resolve.js';
 import { canonicalizeAgentPath } from './path-resolve.js';
 import { resolveAgentRef } from './tool-helpers.js';
-import { callerFileEffects } from './tools/gates.js';
+import { callerEffects } from './tools/gates.js';
 import { firstRefusal } from './tools/call-checks.js';
 import { filledCredentialArgs } from '../credentials/secret-fields.js';
 import { callerPaths } from './effects/scopes.js';
@@ -101,7 +101,7 @@ export function isDestructiveCall(
 
 /** Every path this call writes that its caller named, resolved: what the one file check asked. */
 function callerWrites(toolName: string, args: Record<string, unknown>): ResolvedPath[] {
-  return callerFileEffects(toolName, 'fs_write').flatMap((e) => callerPaths(e, args)).flatMap((r) => (r.ok ? [r.value] : []));
+  return callerEffects(toolName, 'fs_write').flatMap((e) => callerPaths(e, args)).flatMap((r) => (r.ok ? [r.value] : []));
 }
 
 /** What a main-agent call would destroy, or null: the one question its warn-once hurdle asks. */

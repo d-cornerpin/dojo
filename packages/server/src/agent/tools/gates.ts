@@ -66,7 +66,7 @@ const FS_ROWS: ReadonlyArray<readonly [FsEffect, string]> = [['fs_read', '1'], [
 const PLATFORM_RECORDS: ReadonlySet<string> = new Set(['technique_dir', 'attachment_row']);
 
 /** The effects the file and network checks ask, for every tool: each `args.` path or address the caller names. */
-export function callerFileEffects(name: string, kind: FsEffect | 'net'): ToolEffect[] {
+export function callerEffects(name: string, kind: FsEffect | 'net'): ToolEffect[] {
   return (effectsFor(name) ?? []).filter((e) => e.kind === kind && e.from.startsWith(EFFECT_FROM_ARGS)
     && !(e.via && PLATFORM_RECORDS.has(e.via)));
 }
@@ -79,7 +79,7 @@ export function gatesForCall(name: string, args: Record<string, unknown>): ToolG
   const gates: ToolGate[] = [];
 
   for (const [effect, row] of FS_ROWS) {
-    const effects = callerFileEffects(name, effect);
+    const effects = callerEffects(name, effect);
     if (effects.length > 0) gates.push({ kind: 'fs', effect, effects, row });
   }
   if (name === 'exec') gates.push({ kind: 'proc', row: '3' });
@@ -128,7 +128,7 @@ export function gatesForCall(name: string, args: Record<string, unknown>): ToolG
   }
   if (name === 'web_browse') gates.push({ kind: 'system_control', category: 'web_browse', row: '14a' });
   // Every address a tool declares is asked for a helper; web_fetch's check binds the main agent too, as it always has.
-  const net = callerFileEffects(name, 'net');
+  const net = callerEffects(name, 'net');
   if (net.some((e) => argValues(args, e.from).some((v) => v != null))) {
     gates.push(name === 'web_fetch' ? { kind: 'net', effects: net, row: '5' } : { kind: 'net', effects: net, subAgentsOnly: true, row: '14b' });
   }

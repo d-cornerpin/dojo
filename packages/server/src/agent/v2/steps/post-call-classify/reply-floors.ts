@@ -16,7 +16,7 @@ import { askReplyClaims, replyClaim } from '../../reply-claims.js';
 import { tsToMs } from '../../../../work/tracker-view.js';
 import { findToolResult } from '../../../../memory/kept-results.js';
 import { SMS_PART_CHARS } from '../../../../twilio/client.js';
-import { callerFileEffects } from '../../../tools/gates.js';
+import { callerEffects } from '../../../tools/gates.js';
 import { repairArgTypes } from '../../../tools/validate-args.js';
 import { toolDefinitionsByName } from '../../../tools/definitions.js';
 import { isBareNoReplySentinel } from '@dojo/shared';
@@ -118,7 +118,7 @@ const TRUTH_GUARD_SET: TruthGuard[] = [
       const rejected = vaultRemembers.filter((r) => r.isError).length;
       const succeeded = vaultRemembers.filter((r) => !r.isError).length;
       const writes = state.toolResults.filter((r) => typeof r.arguments?.path === 'string'
-        && callerFileEffects(r.name, 'fs_write').some((e) => e.from === 'args.path'));
+        && callerEffects(r.name, 'fs_write').some((e) => e.from === 'args.path'));
       const failed = [...new Map(writes.filter((r, i) => r.isError && !writes.slice(i + 1).some((l) => !l.isError
         && l.arguments!.path === r.arguments!.path && repairArgTypes(toolDefinitionsByName().get(l.name), l.arguments!).dry_run !== true)).map((r) => [String(r.arguments!.path), r])).values()];
       const vault = succeeded === 0 && rejected >= 1;
