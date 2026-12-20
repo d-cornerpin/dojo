@@ -57,6 +57,8 @@ function toolNamesByTurn(rows: ToolRow[]): Map<string, string[]> {
   return names;
 }
 
+export const UNATTENDED_LIMIT = 200;
+
 export function unattendedWork(sinceMs: number): UnattendedTurn[] {
   const rows = getReadOnlyDb().prepare(`
     SELECT t.agent_id AS agentId, a.name AS agentName, t.turn_number AS turnNumber,
@@ -71,7 +73,7 @@ export function unattendedWork(sinceMs: number): UnattendedTurn[] {
        AND COALESCE(m.channel, '') NOT IN ('dashboard', 'voice')
        AND (t.effectful_calls > 0 OR t.answered = 1)
      ORDER BY t.started_at DESC
-     LIMIT 200
+     LIMIT ${UNATTENDED_LIMIT}
   `).all(sinceMs) as TurnRow[];
   const pairs = rows.map(() => '(?, ?)').join(', ');
   const toolRows = rows.length === 0 ? [] : getReadOnlyDb().prepare(
