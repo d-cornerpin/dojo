@@ -48,13 +48,7 @@
       "table": "messages",
       "column": "root_id",
       "definedIn": "packages/server/src/db/migrations/112_origin_spine.sql",
-      "why": "Origin spine: the root of the causal chain, so 'who ultimately asked for this' stops being re-derived from prose. RE-MEASURED 2026-07-28 at 41fcabb: WRITTEN now (the T4 writer module stamps it; loop.ts:1560, scheduler/runner.ts:791, tracker/notify.ts:175 supply a work referent), still read by nothing. Every other root_id in server source belongs to a DIFFERENT table (destructive_approvals, audit_log, deliveries, turns, tool_receipts, router_log).",
-      "zeroReader": {
-        "kind": "owed",
-        "owner": "UNASSIGNED \u2014 flagged to the owner at the PHASE-1 exit",
-        "date": "2026-07-28",
-        "reason": "No plan document names a reader for messages.root_id. PHASE-2 is the candidate because it builds work.root_kind/root_id with origin REQUIRED (PHASE-2.md:49), but that is a DIFFERENT table and inheriting the assignment would be inventing one (#14). Phase 1 acquired the writer and not the reader; the read side needs an owner named out loud before it can be closed."
-      }
+      "why": "Origin spine: the root of the causal chain, so 'who ultimately asked for this' stops being re-derived from prose. RE-MEASURED 2026-07-28 at 41fcabb: WRITTEN now (the T4 writer module stamps it; loop.ts:1560, scheduler/runner.ts:791, tracker/notify.ts:175 supply a work referent), still read by nothing. Every other root_id in server source belongs to a DIFFERENT table (destructive_approvals, audit_log, deliveries, turns, tool_receipts, router_log)."
     },
     {
       "id": "messages.task_id",
@@ -98,13 +92,7 @@
       "table": "turns",
       "column": "lane",
       "definedIn": "packages/server/src/db/migrations/123_voice_identity.sql",
-      "why": "The typed spoken-stream lane on the turn record (voice | phone | null). Written by agent/v2/turn-record.ts:34 on every turn open; re-measured 2026-07-28 at 41fcabb, no reader, so continuation context still cannot ask the record 'was this turn spoken?'. NOTE for anyone reading the gate output: this is turns.lane, NOT messages.lane \u2014 messages.lane is the Phase-1 cutover column and has nine readers.",
-      "zeroReader": {
-        "kind": "owed",
-        "owner": "SWEEP-B",
-        "date": "2026-07-28",
-        "reason": "SWEEP-B.md:14 names it explicitly ('turns.lane now read by the engine') as part of re-pinning the mig-123 consumers post-Arc-1."
-      }
+      "why": "The typed spoken-stream lane on the turn record (voice | phone | null). Written by agent/v2/turn-record.ts:34 on every turn open; re-measured 2026-07-28 at 41fcabb, no reader, so continuation context still cannot ask the record 'was this turn spoken?'. NOTE for anyone reading the gate output: this is turns.lane, NOT messages.lane \u2014 messages.lane is the Phase-1 cutover column and has nine readers."
     },
     {
       "id": "deliveries.receipt_id",
@@ -119,13 +107,7 @@
       "kind": "type",
       "identifier": "TurnPhase",
       "definedIn": "packages/server/src/agent/v2/state.ts",
-      "why": "The engine's declared nine-phase skeleton as a type. Re-measured 2026-07-28 at 41fcabb: no file outside its own defining module mentions it \u2014 the skeleton is declared and unused, which is exactly what Phase 6 exists to fix.",
-      "zeroReader": {
-        "kind": "owed",
-        "owner": "PHASE-6",
-        "date": "2026-07-28",
-        "reason": "PHASE-6.md:26 Step 3 ('TurnPhase becomes load-bearing: the driver advances it') and DOJO-OVERHAUL-PLAN.md:141 makes it a Phase-6 EXIT GATE. Untouched by Phase 1."
-      }
+      "why": "The engine's declared nine-phase skeleton as a type. Re-measured 2026-07-28 at 41fcabb: no file outside its own defining module mentions it \u2014 the skeleton is declared and unused, which is exactly what Phase 6 exists to fix."
     },
     {
       "id": "messages.seq",
@@ -165,13 +147,7 @@
       "table": "messages",
       "column": "authorized",
       "definedIn": "packages/server/src/db/migrations/127_unified_messages.sql",
-      "why": "The producer's own sender-authorization verdict, recorded on the row at ingest instead of being re-derived downstream from inbound_meta prose (OR4). WRITTEN as designed \u2014 six real producers supply it (routes/chat.ts:145, routes/twilio.ts:268/:279, gmail-watcher.ts:417/:438, outlook-watcher.ts:358, imessage-bridge.ts:1161/:1203). THE READ SIDE DID NOT ARRIVE: measured 2026-07-28 at 41fcabb, the waiting-set gate still asks deriveOrigin(), which computes `authorized` from inbound_meta JSON (shared/src/origin.ts:116,:210) and not from this column. The manifest previously said 'readers arrive with T4/T6'; T4/T6 moved the WRITERS.",
-      "zeroReader": {
-        "kind": "owed",
-        "owner": "SWEEP-A",
-        "date": "2026-07-28",
-        "reason": "SWEEP-A.md:15-16 is the read side by name: ingestInbound() returns {channel, sender, relation, authorized, lane, ...}, 'the persisted row carries all of it', and deriveOrigin 'collapses to a pure row->shape projection with no prose fallback and no authorized:true default'. SWEEP-A.md:38 makes emptying the Phase-1 authorized/channel burn-down allowlist its exit gate. Until then the fact is on the row AND still derived from prose \u2014 two mechanisms, which is the disease; recorded at the exit rather than left to be discovered."
-      }
+      "why": "The producer's own sender-authorization verdict, recorded on the row at ingest instead of being re-derived downstream from inbound_meta prose (OR4). WRITTEN as designed \u2014 six real producers supply it (routes/chat.ts:145, routes/twilio.ts:268/:279, gmail-watcher.ts:417/:438, outlook-watcher.ts:358, imessage-bridge.ts:1161/:1203). THE READ SIDE DID NOT ARRIVE: measured 2026-07-28 at 41fcabb, the waiting-set gate still asks deriveOrigin(), which computes `authorized` from inbound_meta JSON (shared/src/origin.ts:116,:210) and not from this column. The manifest previously said 'readers arrive with T4/T6'; T4/T6 moved the WRITERS."
     },
     {
       "id": "messages.channel",
@@ -187,13 +163,7 @@
       "table": "messages",
       "column": "sender_id",
       "definedIn": "packages/server/src/db/migrations/127_unified_messages.sql",
-      "why": "Who sent it, on the row, so sender identity is not re-parsed from content or inbound_meta. WRITTEN by real producers (routes/chat.ts:144, routes/twilio.ts:267, gmail-watcher.ts:437). Measured 2026-07-28 at 41fcabb: no production SQL reads the column back \u2014 sender identity still comes from deriveOrigin()'s inbound_meta parse, same shape as messages.authorized.",
-      "zeroReader": {
-        "kind": "owed",
-        "owner": "SWEEP-A",
-        "date": "2026-07-28",
-        "reason": "Same clause as messages.authorized: SWEEP-A.md:15-16 makes the persisted row the source and retires resolveFromProse behind a one-shot backfill. The two columns close together or not at all."
-      }
+      "why": "Who sent it, on the row, so sender identity is not re-parsed from content or inbound_meta. WRITTEN by real producers (routes/chat.ts:144, routes/twilio.ts:267, gmail-watcher.ts:437). Measured 2026-07-28 at 41fcabb: no production SQL reads the column back \u2014 sender identity still comes from deriveOrigin()'s inbound_meta parse, same shape as messages.authorized."
     },
     {
       "id": "messages.group_id",
@@ -253,13 +223,7 @@
       "table": "turns",
       "column": "exit_reason",
       "definedIn": "packages/server/src/db/migrations/135_work_spine.sql",
-      "why": "WHY a turn ended: a 17-value CHECKed enum, counted off DOJO-REBUILD-MAP.md:650-653 (research 19 s1c says 18 and is wrong). Half of the old `outcome` column, which conflated 'why did it end' with 'has the person heard from us' and made the second fact something ~29 sites re-derived from nine other variables. Written by agent/v2/turn-record.ts finalizeTurn + markTurnDied.",
-      "zeroReader": {
-        "kind": "owed",
-        "owner": "PHASE-2 T6",
-        "date": "2026-07-28",
-        "reason": "T6's C1 cluster deletes the PROSE classification of a closeout (CLOSEOUT_PHRASE / CLOSEOUT_WHOLE_RE and their consumer, PHASE-2.md PINNED s11). The structural fact that replaces it is exactly 'how did this turn end', which is this column \u2014 so the task that removes the prose reader is the task that owes the column reader. Stated as an assignment with its reasoning so it can be challenged rather than inherited (#14): if T6 concludes the honest reader belongs elsewhere, it moves the owner and says why."
-      }
+      "why": "WHY a turn ended: a 17-value CHECKed enum, counted off DOJO-REBUILD-MAP.md:650-653 (research 19 s1c says 18 and is wrong). Half of the old `outcome` column, which conflated 'why did it end' with 'has the person heard from us' and made the second fact something ~29 sites re-derived from nine other variables. Written by agent/v2/turn-record.ts finalizeTurn + markTurnDied."
     },
     {
       "id": "turns.answered",
@@ -539,13 +503,7 @@
       "table": "work",
       "column": "tz",
       "definedIn": "packages/server/src/db/migrations/135_work_spine.sql",
-      "why": "THE SCHEDULE AXIS's per-row timezone. Declared by 135:60 (and carried in the backfill lists at :278/:355 and 135b:62) as the successor half of `schedule_json`/`tz`/`anchor_local`/`sequence`, and it is the ONLY member of that group with neither a reader nor a writer. Re-derived at PHASE-6 T0A (2026-08-04, `d716172`): `git grep -n '\\btz\\b' -- packages/server/src | grep -v __tests__ | grep -v migrations/` = 85 hit lines, every one a LOCAL VARIABLE or a comment and not one of them this column; `WorkPatch` declares no `tz` key, so no write path can reach it. Timezone is entirely process-global today \u2014 `getBoxTimeZone()` at scheduler/engine.ts:50-52 \u2014 and `calculateNextRun`'s optional `timeZone` parameter is passed by NONE of its 12 production call sites (`git grep -n 'calculateNextRun(' -- packages/server/src | grep -v __tests__` = 13 lines, 12 calls + the definition).",
-      "zeroReader": {
-        "kind": "owed",
-        "owner": "SWEEP-F (background services \u2014 'the scheduler owns its clock', 00-EXECUTION-ROADMAP.md Arc 2 row F)",
-        "date": "2026-08-04",
-        "reason": "PHASE-6 T0A Step 5 decided this in writing and did NOT wire it. Wiring `work.tz` is a PRODUCT change, not a seam fix: it would make one task's schedule interpretable in a zone other than the box's, which nothing today asks for, and it would need a declared, forwarded, advertised parameter on both work verbs \u2014 the surface T0C owns. Deleting it is refused outright: an absence is a question, not a verdict (#15), and the orphan gate carried NO disposition for it before this entry, so it was an invisible absence rather than a watched one. This entry converts it into a watched debt. The column is the natural home for a per-task timezone the moment the scheduler stops being single-zone, which is exactly Sweep F's scope."
-      }
+      "why": "THE SCHEDULE AXIS's per-row timezone. Declared by 135:60 (and carried in the backfill lists at :278/:355 and 135b:62) as the successor half of `schedule_json`/`tz`/`anchor_local`/`sequence`, and it is the ONLY member of that group with neither a reader nor a writer. Re-derived at PHASE-6 T0A (2026-08-04, `d716172`): `git grep -n '\\btz\\b' -- packages/server/src | grep -v __tests__ | grep -v migrations/` = 85 hit lines, every one a LOCAL VARIABLE or a comment and not one of them this column; `WorkPatch` declares no `tz` key, so no write path can reach it. Timezone is entirely process-global today \u2014 `getBoxTimeZone()` at scheduler/engine.ts:50-52 \u2014 and `calculateNextRun`'s optional `timeZone` parameter is passed by NONE of its 12 production call sites (`git grep -n 'calculateNextRun(' -- packages/server/src | grep -v __tests__` = 13 lines, 12 calls + the definition)."
     },
     {
       "id": "work.is_paused",
