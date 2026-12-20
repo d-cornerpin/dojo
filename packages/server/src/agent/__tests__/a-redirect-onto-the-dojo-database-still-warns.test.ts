@@ -1,5 +1,5 @@
-// The main agent is never blocked, only warned: a shell line that writes the Dojo's own database through a
-// redirect still raises the warn-once hurdle, whether the operator stands apart or is joined to the path.
+// The destructive-command check names a shell line that writes the Dojo's own database through a redirect,
+// whether the operator stands apart or is joined to the path, so the warn-once hurdle is raised for it.
 
 import { describe, it, expect, vi } from 'vitest';
 
