@@ -2,6 +2,7 @@
 
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
+import { PURGED_SUMMARY_TEXT } from './dag.js';
 import { storeEmbedding } from './embeddings.js';
 import { embeddingModelKey } from './embedding-model.js';
 import { EMBEDDING_SOURCE_TABLES, type EmbeddingSourceType } from './embedding-sources.js';
@@ -29,7 +30,7 @@ const LONG_ENOUGH = (t: string, column = 'content'): string => `length(trim(${t}
 // Per kind: the columns to read, the extra WHERE condition (empty for kinds that add none) and the order.
 const BACKFILL_READS: Record<EmbeddingSourceType, { columns: string; extra: string; newestFirst: boolean }> = {
   message: { columns: 'm.id, m.agent_id, m.content, m.channel, m.inbound_meta, m.sender_id', extra: LONG_ENOUGH('m'), newestFirst: true },
-  summary: { columns: 's.id, s.agent_id, s.content', extra: `s.kind != 'uncondensed' AND ${LONG_ENOUGH('s')}`, newestFirst: false },
+  summary: { columns: 's.id, s.agent_id, s.content', extra: `s.kind != 'uncondensed' AND s.content != '${PURGED_SUMMARY_TEXT}' AND ${LONG_ENOUGH('s')}`, newestFirst: false },
   // Techniques read the intent surface only, since recall matches the ask against what a technique is for.
   technique: { columns: 't.id, t.name, t.description, t.tags', extra: '', newestFirst: false },
   // A raise is matched by its topic alone, and read last: a raise written now is embedded where it is written.
