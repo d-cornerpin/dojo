@@ -235,6 +235,8 @@ export async function writeLook(now: number): Promise<boolean> {
   const liveSeed = [...openWork.map((w) => w.title), ...upcomingCalendarTitles(now), ...changes.map((c) => c.line)]
     .join('\n').slice(0, 2000);
   const picks = await rereadSlice(freshEyes ? 8 : 3, liveSeed);
+  // A fresh-eyes look with no change and nothing to re-read has no page to write; it is still spent for this report.
+  if (changes.length === 0 && picks.length === 0) { saveLookState({ ...state, lastFreshEyesAt: now }); return false; }
   const related = await relatedLines(primary, changes, picks);
   const owner = getOwnerName();
   const page = [
