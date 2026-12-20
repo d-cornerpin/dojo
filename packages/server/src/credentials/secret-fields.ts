@@ -96,11 +96,11 @@ const FILLED: Readonly<Record<string, readonly string[]>> = {
 
 // How a name reads to a child process that takes its value from its own environment instead of the text it runs:
 // `quotes` open a string in that language, `comment` begins a comment when it starts a word, `kept` is the quote
-// whose pair round a name alone stays, `heredoc` matches a here-document operator (its dash and closing word), and
-// `spell` writes the reference inside the one left `open` ('' for none).
+// whose pair round a name alone stays, `heredoc` matches a here-document operator (its dash, quoting and closing
+// word), and `spell` writes the reference inside the one left `open` ('' for none).
 type Reference = { quotes: string; comment?: string; kept?: string; heredoc?: RegExp; spell: (n: number, open: string) => string };
 const REFERENCE: Readonly<Record<string, Reference | undefined>> = {
-  shell: { quotes: `'"`, comment: '#', kept: '"', heredoc: /^<<(-?)[ \t]*(['"]?)([A-Za-z_]\w*)\2/, spell: (n, open) => (open === "'" ? `'"\${DOJO_CRED_${n}}"'` : `\${DOJO_CRED_${n}}`) },
+  shell: { quotes: `'"`, comment: '#', kept: '"', heredoc: /^<<(-?)[ \t]*(\\?)(['"]?)([A-Za-z_]\w*)\3/, spell: (n, open) => (open === "'" ? `'"\${DOJO_CRED_${n}}"'` : `\${DOJO_CRED_${n}}`) },
   applescript_run: { quotes: '"', spell: (n, open) => (open ? `" & ` : '') + `(system attribute "DOJO_CRED_${n}")` + (open ? ` & "` : '') },
 };
 // A name with one pair of matching quotes directly round it, which the run form drops unless it is the `kept` quote.
@@ -108,16 +108,17 @@ const QUOTED_NAME = new RegExp(`(['"]?)(${CREDENTIAL_NAME.source})\\1`, 'g');
 
 /** The quote of `ref.quotes` still open at the end of `text`, '' when none is; a backslash outside single quotes
  *  escapes, and outside quotes a comment that starts a word is skipped to the end of its line and a here-document's
- *  body, plain text in which no quote opens, is skipped to its closing line. */
+ *  body, plain text in which no quote opens, is skipped to its closing line; `text` ending inside a body gives '<<',
+ *  or "<<'" when its closing word was quoted, so nothing in it expands. */
 function openQuote(text: string, ref: Reference): string {
-  let open = '', body: RegExp | undefined, doc: RegExpExecArray | null | undefined;
+  let open = '', body: RegExp | undefined, inBody = '', doc: RegExpExecArray | null | undefined;
   for (let i = 0; i < text.length; i++) {
     if (text[i] === '\\' && open !== "'") i++;
     else if (text[i] === open) open = '';
     else if (open) continue;
     else if (text[i] === '\n' && body) {
       const end = body.exec(text.slice(i + 1));
-      if (!end) return '';
+      if (!end) return inBody;
       i += end.index + end[0].length;
       body = undefined;
     }
@@ -126,7 +127,8 @@ function openQuote(text: string, ref: Reference): string {
       if (i < 0) break;
     }
     else if (text[i] === '<' && text[i - 1] !== '<' && (doc = ref.heredoc?.exec(text.slice(i)))) {
-      body = new RegExp(`^${doc[1] ? '\\t*' : ''}${doc[3]}$`, 'm');
+      body = new RegExp(`^${doc[1] ? '\\t*' : ''}${doc[4]}$`, 'm');
+      inBody = doc[2] || doc[3] ? "<<'" : '<<';
       i += doc[0].length - 1;
     }
     else if (ref.quotes.includes(text[i])) open = text[i];
@@ -135,7 +137,7 @@ function openQuote(text: string, ref: Reference): string {
 }
 
 /** Why a name went unfilled; `site` (the login's saved site, null when it has none) only for an off-site address. */
-type MissingName = { service: string; field: string; site?: string | null };
+type MissingName = { service: string; field: string; site?: string | null; heredoc?: true };
 
 /** The host of an address, lowercased; an address that does not parse has no host. */
 function hostOf(address: string): string {
@@ -145,9 +147,10 @@ function hostOf(address: string): string {
 /** These arguments with every saved-login name in a FILLED argument replaced by its value, which joins `values`; `run`
  *  and `env` are the same arguments for a child process that reads a name from its own environment instead of the text
  *  (`env` is nothing at all when no name was filled, so the child inherits the server's environment as it did).
- *  Records nothing, so a judge (the destructive hold) can look without touching the scrub set. `missing` is the first
- *  name left unfilled (no login answers it, or an address off the login's own site); then nothing is filled. */
-export function filledCredentialArgs(agentId: string, toolName: string, args: Record<string, unknown>):
+ *  Touches no scrub set, and with `count` false counts no use of a login, so a judge (the destructive hold) can look.
+ *  `missing` is the first name left unfilled (no login answers it, or an address off the login's own site); then
+ *  nothing is filled. */
+export function filledCredentialArgs(agentId: string, toolName: string, args: Record<string, unknown>, look: { count?: boolean } = {}):
   { args: Record<string, unknown>; run: Record<string, unknown>; env: Record<string, string> | undefined; missing: MissingName | null; values: string[] } {
   const runArgs = new Set(FILLED[toolName] ?? []);
   const ref = REFERENCE[toolName];
@@ -157,7 +160,7 @@ export function filledCredentialArgs(agentId: string, toolName: string, args: Re
   const fill = (v: unknown, boundHost: ((filled: string) => string) | undefined): unknown => {
     if (typeof v === 'string') {
       return v.replace(CREDENTIAL_NAME, (name, service: string, field: string) => {
-        const cred = getCredentialByService(service, agentId);
+        const cred = getCredentialByService(service, agentId, look);
         const value = cred?.credentials[field];
         if (value === undefined) { missing ??= { service, field }; return name; }
         // A site-bound name fills only on the login's own `site` host, so no page can draw it off elsewhere.
@@ -193,10 +196,12 @@ export function filledCredentialArgs(agentId: string, toolName: string, args: Re
   const env = Object.fromEntries([...given].map(([, text], i) => [`DOJO_CRED_${i + 1}`, text]));
   // Quotes round the name alone are dropped, but for the kept quote; any other quote stays and the name is spelled inside it.
   const run = ref ? Object.fromEntries(Object.entries(args).map(([k, v]) => [k, runArgs.has(k) && typeof v === 'string'
-    ? v.replace(QUOTED_NAME, (_all, q: string, name: string, _service, _field, at: number) => {
+    ? v.replace(QUOTED_NAME, (all, q: string, name: string, service: string, field: string, at: number) => {
       const n = order.indexOf(name) + 1, open = openQuote(v.slice(0, at), ref);
+      if (open === "<<'") { missing ??= { service, field, heredoc: true }; return all; }
       return q && !open && q !== ref.kept ? ref.spell(n, '') : q + ref.spell(n, open) + q;
     }) : v])) : out;
+  if (missing) return { args, run: args, env: undefined, missing, values: [] };
   return { args: out, run, env, missing: null, values };
 }
 

@@ -192,10 +192,11 @@ export function listCredentials(): CredentialRecord[] {
   return rows.map(rowToRecord);
 }
 
-/** Get a credential record + decrypted value. Bumps last_accessed_at + access_count. */
+/** Get a credential record + decrypted value. Bumps last_accessed_at + access_count unless `count` is false. */
 export function getCredentialByService(
   serviceName: string,
   accessingAgentId: string | null,
+  { count = true }: { count?: boolean } = {},
 ): CredentialRecordWithValue | null {
   const row = getDb().prepare(
     `SELECT id, service_name, description, encrypted_credentials, iv, auth_tag,
@@ -226,7 +227,7 @@ export function getCredentialByService(
 
   // Bump access tracking. Done in a separate UPDATE so the decrypt path
   // stays fast on hot reads.
-  getDb().prepare(
+  if (count) getDb().prepare(
     `UPDATE agent_credentials
      SET last_accessed_at = datetime('now'),
          last_accessed_by_agent_id = ?,

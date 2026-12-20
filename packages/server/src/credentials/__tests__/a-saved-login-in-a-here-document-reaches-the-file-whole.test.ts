@@ -33,6 +33,20 @@ describe('a saved login in a here-document reaches the file whole', () => {
     expect(await printed('apostrophe', body)).toBe(`[${SPACED}]`);
   });
 
+  it('a name in an unquoted here-document keeps the quotes written round it, either kind', async () => {
+    const body = `cat > a.txt <<EOF\nit's password="{{cred:u.pw}}" again='{{cred:u.pw}}'\nEOF\ncat a.txt`;
+    expect(await printed('kept', body)).toBe(`it's password="${SPACED}" again='${SPACED}'\n`);
+  });
+
+  it('a name in a quoted here-document is not filled: the call says why and runs nothing', async () => {
+    for (const [i, word] of [`'EOF'`, `"EOF"`, `\\EOF`].entries()) {
+      const file = path.join(dojo.home, `literal-${i}.txt`);
+      const said = await dojo.text(MAIN, 'shell', { script: `cat > "${file}" <<${word}\npassword={{cred:u.pw}}\nEOF` });
+      expect(said).toContain('quoted here-document');
+      expect(fs.existsSync(file)).toBe(false);
+    }
+  });
+
   it('a bare name in the script itself still reaches the command whole', async () => {
     expect(await printed('bare', `printf '[%s]' {{cred:u.pw}}`)).toBe(`[${SPACED}]`);
   });

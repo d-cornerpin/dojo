@@ -136,7 +136,9 @@ async function executeToolInner(agentId: string, toolCall: ToolCall): Promise<To
       const recheck = filled.args !== args && !isPrimaryAgent(agentId) ? (await firstRefusal(agentId, name, filled.args)).refusal : null;
       if (filled.missing) {
         const m = filled.missing;
-        content = m.site !== undefined
+        content = m.heredoc
+          ? `The saved login "${m.service}" cannot be filled inside a quoted here-document (<<'EOF', <<"EOF" or <<\\EOF), where the shell expands nothing. Use an unquoted one (<<EOF) or printf. Nothing was run.`
+          : m.site !== undefined
           ? m.site === null
             // Only a login with no site is one call from being saved; moving a saved site stays the overwrite step.
             ? `The saved login "${m.service}" has no site saved and is filled only into an address on that site. credential_update(service_name="${m.service}", site="<host>") saves the site and keeps the saved values, where <host> is the site this login belongs to. Nothing was run.`

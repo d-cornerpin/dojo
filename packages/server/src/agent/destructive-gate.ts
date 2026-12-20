@@ -156,7 +156,7 @@ export function manifestPermitsDestructiveCall(
  *  Saved-login names are judged as the values they fill; a name no login answers fills nothing, so the written text stands. */
 export async function holdKindFor(agentId: string, toolName: string, args: Record<string, unknown>): Promise<string | null> {
   if (isPrimaryAgent(agentId)) return null;
-  const run = filledCredentialArgs(agentId, toolName, args).args;
+  const run = filledCredentialArgs(agentId, toolName, args, { count: false }).args;
   const kind = isDestructiveCall(toolName, run, agentId);
   if (!kind || !manifestPermitsDestructiveCall(agentId, toolName, run)) return null;
   if ((await firstRefusal(agentId, toolName, args)).refusal) return null;
