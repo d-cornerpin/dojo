@@ -1,24 +1,5 @@
-// ════════════════════════════════════════════════════════════════════════════════════
-// UX-REPAIR / T77b — THE BOOT PRICE REFRESH POINTS AT THE SAME PLACE THE CHAT CALL DOES.
-//
-// T63 deleted the hand-rolled `${baseUrl}/v1/models` from the two config routes and made
-// `resolveOpenAIBaseUrl` (agent/model.ts) the single answer for where an OpenAI-compatible
-// provider's API is. It missed a third copy: `services/pricing-sync.ts` still built the URL
-// by hand, so the boot refresh — which runs against EVERY validated openai-compatible
-// provider — asked a base URL that already ends in `/v1` for `…/v1/v1/models` and took a 404.
-// That is the owner's local DS4 log: the provider validates and chats fine through the door
-// T63 fixed, and the price sync alone reports the box broken.
-//
-// The census that came with the fix, recorded so nobody re-runs it:
-//   • `services/capabilities.ts` (`buildOpenRouterModelsEndpoint`) DOES NOT FIRE. Its only
-//     caller is `probeOpenRouter`, reached only behind `isOpenRouter(providerBaseUrl)`; a
-//     local install falls to the generic `return []` and builds no URL at all.
-//   • `services/litellm-pricing-sync.ts` DOES NOT FIRE. It fetches one fixed GitHub raw JSON
-//     URL and never touches a provider base URL; a non-DeepSeek openai-compatible row is
-//     refused by `acceptedLiteLlmProvidersForRow` before any fetch.
-//
-// Controls below hold the two shapes that already worked BYTE-IDENTICAL.
-// ════════════════════════════════════════════════════════════════════════════════════
+// The boot price refresh finds a provider's model list at the address the chat call uses, so a
+// base URL that already ends in /v1 is not doubled.
 import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import http from 'node:http';
@@ -124,8 +105,8 @@ afterEach(() => {
   mockDb.current = null;
 });
 
-describe('T77b — the boot price refresh resolves the models URL the one way', () => {
-  it('THE DEFECT — a base URL that already ends in /v1 is not doubled', async () => {
+describe('T77b: the boot price refresh resolves the models URL the one way', () => {
+  it('THE DEFECT: a base URL that already ends in /v1 is not doubled', async () => {
     seedProvider('local-ds4', `${stubRoot}/v1`);
     await syncAllProviderPricing();
 
@@ -150,14 +131,14 @@ describe('T77b — the boot price refresh resolves the models URL the one way', 
 
   // ── CONTROLS: the two shapes that already worked, byte for byte ──
 
-  it('CONTROL — the OpenRouter URL is byte-identical to what the hand-build produced', () => {
+  it('CONTROL: the OpenRouter URL is byte-identical to what the hand-build produced', () => {
     expect(providerModelsUrl('https://openrouter.ai/api'))
       .toBe('https://openrouter.ai/api/v1/models?output_modalities=text,image,audio,video');
     // the modality union rides only OpenRouter, exactly as before
     expect(providerModelsUrl('http://localhost:8000/v1')).toBe('http://localhost:8000/v1/models');
   });
 
-  it('CONTROL — cloud DeepSeek is still skipped before any URL is built', async () => {
+  it('CONTROL: cloud DeepSeek is still skipped before any URL is built', async () => {
     seedProvider('deepseek', 'https://api.deepseek.com');
     await syncAllProviderPricing();
 
@@ -173,7 +154,7 @@ describe('T77b — the boot price refresh resolves the models URL the one way', 
     expect(hits.length).toBeGreaterThan(0);
   });
 
-  it('CONTROL — the URL rule is the client\'s own, not a second copy of it', () => {
+  it('CONTROL: the URL rule is the client\'s own, not a second copy of it', () => {
     for (const base of [
       'https://openrouter.ai/api',
       'http://localhost:8000/v1',
@@ -185,7 +166,7 @@ describe('T77b — the boot price refresh resolves the models URL the one way', 
     }
   });
 
-  it('CONTROL — a non-openai-compatible provider is untouched', async () => {
+  it('CONTROL: a non-openai-compatible provider is untouched', async () => {
     mockDb.current!.prepare(`
       INSERT INTO providers (id, name, type, base_url, auth_type, is_validated, created_at, updated_at)
       VALUES ('anthropic', 'Anthropic', 'anthropic', NULL, 'api_key', 1, datetime('now'), datetime('now'))

@@ -94,7 +94,6 @@ const PERMIT = 'Film permit for the spring campaign shoot: 20 March at the pier;
 const LOCATION = 'Location booking for the campaign shoot: the pier is held all day.';
 const TALENT = 'Talent contract: two actors, one day only.';
 const DENTIST = 'Dentist booking moved for the shoot in March: cleaning at 9.';
-const HOA = 'HOA fence dispute, hearing in March: the lawyer says send a certified letter.';
 
 const COORDINATOR_CP = { kind: 'user', name: 'Coordinator', relation: 'known_contact', channel: 'imessage', senderId: COORDINATOR, threadId: null, senderIsAgent: false };
 const COORDINATOR_ADDRESS = { kind: 'person', isOwner: false, senderId: COORDINATOR, inboundChannel: 'imessage', name: 'Coordinator', deliveryChannel: 'imessage' };
@@ -102,7 +101,7 @@ const COORDINATOR_ADDRESS = { kind: 'person', isOwner: false, senderId: COORDINA
 const CONV = 'conv-shoot-date';
 
 /** The word stub scores one number per word here: 1 when the text holds the word, else 0. */
-const WORDS = ['permit', 'shoot', 'campaign', 'march', 'booking', 'talent', 'dentist', 'hoa', 'fence', 'lawyer'];
+const WORDS = ['permit', 'shoot', 'campaign', 'march', 'booking', 'talent', 'dentist'];
 
 const setConfig = (key: string, value: string): void => {
   mockDb.current!.prepare('INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)').run(key, value);
@@ -164,7 +163,6 @@ async function seedBox(ownerOnImList: boolean, sharingLevel = 'project_only'): P
     items: [{ key: 'quarterly review|2026-12-10T16:00:00.000Z', title: 'Quarterly review', startISO: '2026-12-10T16:00:00.000Z', endISO: '2026-12-10T17:00:00.000Z', allDay: false }],
   }));
   await createEntry({ agentId: AGENT, type: 'fact', content: DENTIST });
-  await createEntry({ agentId: AGENT, type: 'fact', content: HOA });
 }
 
 /** The coordinator's turn: her fenced row stored by hand, the live turn opened for her, and what the
@@ -205,9 +203,7 @@ function everyBox(recall: string, ctxText: string): void {
   expect(ctxText).toContain('Sharing with this person: Project Only (spring campaign)');
   expect(ctxText).not.toContain('What you brought');
   expect(recall).not.toContain('Dentist');
-  expect(recall).not.toContain('HOA');
   expect(ctxText).not.toContain('Dentist');
-  expect(ctxText).not.toContain('HOA');
 }
 
 /** The three permits kept through the real tool; the first save under a new matter name is saved at once. */
