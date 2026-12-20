@@ -12,7 +12,6 @@ import { apiRootIsBareHost, speaksGeminiApi } from '../../agent/model-contract.j
 import { checkGoogleKey } from '../../services/image-gemini.js';
 import { rowToProvider } from './model-rows.js';
 import { OPENAI_MODELS, seedDeepSeekModels, fetchAnthropicModels, openAiCompatibleApiRoot, openAiCompatibleAuthHeaders } from './provider-catalogs.js';
-import { LIST_PRICE_SET } from '../../services/price-per-million.js';
 import { writeListPrices, type ProviderModelEntry } from '../../services/pricing-sync.js';
 
 const logger = createLogger('config-routes');
@@ -143,16 +142,14 @@ providerValidateRouter.post('/providers/:id/validate', async (c) => {
       });
       logger.info('Provider validation: Anthropic API call succeeded', { providerId: id });
 
-      // Sync model metadata (max_output_tokens, context_window, pricing) from the API.
-      // Pricing fields use COALESCE so a temporary gap in the API response
-      // doesn't wipe out known prices.
+      // Sync model metadata (max_output_tokens, context_window) from the API. An existing row's price
+      // belongs to the price list sync; only a new row starts with the family figure.
       try {
         const freshModels = await fetchAnthropicModels(client);
         const updateModel = db.prepare(`
           UPDATE models SET
             max_output_tokens = COALESCE(?, max_output_tokens),
             context_window = COALESCE(?, context_window),
-            ${LIST_PRICE_SET},
             updated_at = datetime('now')
           WHERE provider_id = ? AND api_model_id = ?
         `);
@@ -163,7 +160,7 @@ providerValidateRouter.post('/providers/:id/validate', async (c) => {
         for (const m of freshModels) {
           const existing = db.prepare('SELECT id FROM models WHERE provider_id = ? AND api_model_id = ?').get(id, m.apiModelId);
           if (existing) {
-            updateModel.run(m.maxOutputTokens, m.contextWindow, m.inputCostPerM ?? null, m.outputCostPerM ?? null, id, m.apiModelId);
+            updateModel.run(m.maxOutputTokens, m.contextWindow, id, m.apiModelId);
           } else {
             insertModel.run(uuidv4(), id, m.name, m.apiModelId, JSON.stringify(m.capabilities), m.contextWindow, m.maxOutputTokens, m.inputCostPerM, m.outputCostPerM);
           }
