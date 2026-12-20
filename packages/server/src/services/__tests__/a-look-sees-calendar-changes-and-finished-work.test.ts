@@ -48,10 +48,11 @@ const db = (): Database.Database => mockDb.current!;
 interface CalEvent { key: string; title: string; startISO: string }
 /** The owner's calendar read, stored by hand the way the reaper stores it: `ageMs` old, and `failed` when an
  *  account could not be read this pass. A read that failed says nothing about what is missing from it. */
+const DAY = 86_400_000;
 const storeSnapshot = (items: CalEvent[], ageMs = 0, failed = false): void => {
   db().prepare(`INSERT OR REPLACE INTO config (key, value) VALUES ('owner_calendar', ?)`).run(
     JSON.stringify({
-      readAt: live.at - ageMs, connected: true, failed,
+      readAt: live.at - ageMs, until: live.at - ageMs + 7 * DAY, connected: true, failed,
       items: items.map((it) => ({ ...it, endISO: it.startISO, allDay: false })),
     }),
   );
@@ -191,6 +192,33 @@ describe('what a look sees of the owner\'s calendar', () => {
     expect(calChanges(second.changes).map((c) => c.ref))
       .toEqual([`cal:${PICKUP.key}`, `cal:${DENTIST.key}`]);
     expect(second.cursors.calendarKeys).toEqual([GYM.key, PICKUP.key]);
+  });
+
+  const inDays = (days: number, title: string): CalEvent => {
+    const startISO = new Date(live.at + days * DAY).toISOString();
+    return { key: `${title.toLowerCase()}|${startISO}`, title, startISO };
+  };
+  const reaching = (calendarKeys: string[]): Cursors => ({ ...FRESH, calendarKeys, calendarUntil: live.at + 6 * DAY });
+
+  it('an event that only came inside the seven days is recorded, not shown as new', async () => {
+    const weekly = inDays(7, 'Weekly review');
+    storeSnapshot([DENTIST, GYM, weekly]);
+    const r = await changesSince(reaching([DENTIST.key, GYM.key]));
+    expect(calChanges(r.changes)).toEqual([]);
+    expect(r.cursors.calendarKeys).toContain(weekly.key);
+    expect(r.cursors.calendarUntil).toBe(live.at + 7 * DAY);
+  });
+
+  it('an event inside the reach the last look saw is new', async () => {
+    const soon = inDays(2, 'Soon');
+    storeSnapshot([DENTIST, GYM, soon]);
+    const r = await changesSince(reaching([DENTIST.key, GYM.key]));
+    expect(calChanges(r.changes).map((c) => c.ref)).toEqual([`cal:${soon.key}`]);
+  });
+
+  it('the first read records how far it reaches', async () => {
+    storeSnapshot([DENTIST, GYM]);
+    expect((await changesSince(FRESH)).cursors.calendarUntil).toBe(live.at + 7 * DAY);
   });
 });
 

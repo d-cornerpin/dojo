@@ -111,15 +111,16 @@ interface CalItem { key: string; title: string; startISO: string }
 
 /** The owner's calendar read from its stored row alone. No row, a row that is no snapshot, a read too old to be
  *  about now, nothing connected, or an account that could not be read this pass: null, because an incomplete
- *  read must never be taken for a cancelled event. */
-function storedCalendar(now: number): CalItem[] | null {
+ *  read must never be taken for a cancelled event. `until` is how far ahead the read reaches. */
+function storedCalendar(now: number): { items: CalItem[]; until?: number } | null {
   const snap = storedSnapshot(now);
   if (snap === null || snap.connected !== true || snap.failed === true || !Array.isArray(snap.items)) return null;
-  return snap.items.flatMap((it) => (
+  const items = snap.items.flatMap((it) => (
     typeof it.key === 'string' && typeof it.title === 'string' && typeof it.startISO === 'string'
       ? [{ key: it.key, title: it.title, startISO: it.startISO }]
       : []
   ));
+  return { items, until: snap.until };
 }
 
 /** When the event a key names starts: the instant written behind its last `|`. */
@@ -129,16 +130,21 @@ const keyStart = (key: string): number => Date.parse(key.slice(key.lastIndexOf('
  *  does while the event is still ahead, as many as are free; the first read records the calendar, showing nothing.
  *  The keys handed on keep what the read still holds and everything else still ahead, give up what was shown as
  *  gone and take what was shown as new, so a change that found no room waits for the next look instead of being
- *  lost. */
-function calendarChanges(free: number, calendarKeys: string[] | null): { changes: Change[]; calendarKeys: string[] | null } {
+ *  lost. An unrecorded event starting at or past the reach the keys were last compared with was out of sight of
+ *  the last look, not added: its key is recorded without a line. */
+function calendarChanges(free: number, calendarKeys: string[] | null, calendarUntil: number | undefined): { changes: Change[]; calendarKeys: string[] | null; calendarUntil: number | undefined } {
   const now = Date.now();
-  const items = free === 0 ? null : storedCalendar(now);
-  if (items === null) return { changes: [], calendarKeys };
-  if (calendarKeys === null) return { changes: [], calendarKeys: items.map((it) => it.key) };
-  const read = new Set(items.map((it) => it.key));
+  const read = free === 0 ? null : storedCalendar(now);
+  if (read === null) return { changes: [], calendarKeys, calendarUntil };
+  const { items, until } = read;
+  if (calendarKeys === null) return { changes: [], calendarKeys: items.map((it) => it.key), calendarUntil: until };
+  const inRead = new Set(items.map((it) => it.key));
   const seen = new Set(calendarKeys);
-  const joined = items.filter((it) => !seen.has(it.key)).slice(0, free);
-  const gone = calendarKeys.filter((k) => !read.has(k) && keyStart(k) > now).slice(0, free - joined.length);
+  const unseen = items.filter((it) => !seen.has(it.key));
+  const isNew = (it: CalItem): boolean => calendarUntil === undefined || Date.parse(it.startISO) < calendarUntil;
+  const joined = unseen.filter(isNew).slice(0, free);
+  const beyond = unseen.filter((it) => !isNew(it));
+  const gone = calendarKeys.filter((k) => !inRead.has(k) && keyStart(k) > now).slice(0, free - joined.length);
   const shownGone = new Set(gone);
   return {
     changes: [
@@ -155,7 +161,8 @@ function calendarChanges(free: number, calendarKeys: string[] | null): { changes
         };
       }),
     ],
-    calendarKeys: [...calendarKeys.filter((k) => read.has(k) || (keyStart(k) > now && !shownGone.has(k))), ...joined.map((it) => it.key)],
+    calendarKeys: [...calendarKeys.filter((k) => inRead.has(k) || (keyStart(k) > now && !shownGone.has(k))), ...[...joined, ...beyond].map((it) => it.key)],
+    calendarUntil: until,
   };
 }
 
@@ -245,7 +252,7 @@ export async function changesSince(cursors: Cursors): Promise<{ changes: Change[
   });
   const memories = memoryChanges(MAX_CHANGES - pending.length, cursors);
   const afterMemories = MAX_CHANGES - pending.length - memories.rows.length;
-  const calendar = calendarChanges(afterMemories, cursors.calendarKeys);
+  const calendar = calendarChanges(afterMemories, cursors.calendarKeys, cursors.calendarUntil);
   const afterCalendar = afterMemories - calendar.changes.length;
   const work = workChanges(afterCalendar, cursors);
   const contacts = contactChanges(afterCalendar - work.rows.length, cursors);
@@ -281,7 +288,7 @@ export async function changesSince(cursors: Cursors): Promise<{ changes: Change[
   return {
     changes,
     cursors: {
-      ...cursors, msgSeq: lastSeq, vaultAt: memories.vaultAt, vaultId: memories.vaultId, calendarKeys: calendar.calendarKeys,
+      ...cursors, msgSeq: lastSeq, vaultAt: memories.vaultAt, vaultId: memories.vaultId, calendarKeys: calendar.calendarKeys, calendarUntil: calendar.calendarUntil,
       workClosedAt: work.workClosedAt, workId: work.workId, contactAt: contacts.contactAt, contactId: contacts.contactId,
     },
     leftOut,

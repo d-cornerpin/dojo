@@ -10,6 +10,8 @@ export interface Cursors {
   msgSeq: number; vaultAt: string; vaultId: string;
   // The keys of the owner's calendar the last look saw, or null while it has never been read at all.
   calendarKeys: string[] | null;
+  // How far ahead the read reached that those keys were compared with; unbounded while unknown.
+  calendarUntil?: number;
   workClosedAt: number; workId: string;
   contactAt: string; contactId: string;
 }

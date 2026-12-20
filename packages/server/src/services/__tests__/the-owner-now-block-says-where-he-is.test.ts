@@ -36,6 +36,7 @@ interface Snapshot {
   readAt: number;
   connected: boolean;
   failed: boolean;
+  until?: number;
   items: Array<{ key: string; title: string; startISO: string; endISO?: string; allDay: boolean }>;
 }
 
@@ -88,6 +89,14 @@ describe('refreshOwnerSnapshot', () => {
       endISO: '2026-12-10T17:00:00.000Z',
       allDay: false,
     }]);
+  });
+
+  it('the stored read says how far ahead it reaches: seven days after it was read', async () => {
+    cal.sources = [{}];
+    cal.items = [REVIEW];
+    await refreshOwnerSnapshot();
+    const s = snapshot();
+    expect(s?.until).toBe(s!.readAt + 7 * 86_400_000);
   });
 
   it('an account that could not be read marks the snapshot failed, so a missing event is not a cancellation', async () => {
