@@ -14,7 +14,7 @@ vi.mock('../../../gateway/ws.js', async () => (await import('../../__tests__/hel
 vi.mock('../../runtime.js', async () => (await import('../../__tests__/helpers/recovery-door.js')).runtimeMock());
 vi.mock('../../a2a-transport.js', async () => (await import('../../__tests__/helpers/recovery-door.js')).a2aTransportMock());
 vi.mock('node:child_process', async (orig) => (await import('../../__tests__/helpers/recovery-door.js')).childProcessMock(await orig()));
-vi.mock('../../services/imessage-run.js', async (orig) => (await import('../../__tests__/helpers/recovery-door.js')).imessageRunMock(await orig()));
+vi.mock('../../../services/imessage-run.js', async (orig) => (await import('../../__tests__/helpers/recovery-door.js')).imessageRunMock(await orig()));
 
 // The empty-response ladder asks its model contract for the silent-retry budget; this suite says 0.
 let CONTRACT: ModelContract;
@@ -23,7 +23,7 @@ vi.mock('../../model.js', async (importOriginal) => ({
   contractForConfiguredModel: () => CONTRACT,
 }));
 
-import { broadcasts, db, openRecoveryDb, closeRecoveryDb } from '../../__tests__/helpers/recovery-door.js';
+import { broadcasts, db, transport, openRecoveryDb, closeRecoveryDb } from '../../__tests__/helpers/recovery-door.js';
 
 // Each clause boots the real module graph and runs the full migration chain; an import cost, not
 // a timing assertion. Nothing here measures time.
@@ -114,6 +114,7 @@ describe('a person waiting: every failure line says his message was kept', () =>
     await failedCall(id, OUT_OF_CREDIT, true);
     expect(lastToast(id)).toContain(messageKeptWords('after-fix'));
     expect(lastSystemNote(id)).toContain(messageKeptWords('after-fix'));
+    expect(transport.some((run) => run.includes('send') && run.includes('owner@example.test'))).toBe(true);
   });
 
   it('a key that stopped working (401): the toast and the history note both say the message waits for his fix', async () => {

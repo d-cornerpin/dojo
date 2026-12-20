@@ -9,6 +9,8 @@
 //   vi.mock('../../a2a-transport.js', async () => (await import(H)).a2aTransportMock());
 //   vi.mock('node:child_process', async (orig) => (await import(H)).childProcessMock(await orig()));
 //   vi.mock('../../services/imessage-run.js', async (orig) => (await import(H)).imessageRunMock(await orig()));
+//
+// The paths above are right for a test in src/agent/__tests__/; a test in a deeper folder adds one `../` per level.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
