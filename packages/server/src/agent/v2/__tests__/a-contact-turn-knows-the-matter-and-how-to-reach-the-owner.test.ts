@@ -93,7 +93,7 @@ const MATTER = 'spring campaign shoot';
 const PERMIT = 'Film permit for the spring campaign shoot: 20 March at the pier; a date change costs $2,400.';
 const LOCATION = 'Location booking for the campaign shoot: the pier is held all day.';
 const TALENT = 'Talent contract: two actors, one day only.';
-const DENTIST = 'Dentist booking in March: cleaning at 9.';
+const DENTIST = 'Dentist booking moved for the shoot in March: cleaning at 9.';
 const HOA = 'HOA fence dispute, hearing in March: the lawyer says send a certified letter.';
 
 const COORDINATOR_CP = { kind: 'user', name: 'Coordinator', relation: 'known_contact', channel: 'imessage', senderId: COORDINATOR, threadId: null, senderIsAgent: false };
@@ -153,12 +153,12 @@ const entry = getMessageEntries().find((e) => e.id === 'msg.turn-context')!;
 /** One box: the initiative switch on, the owner Out, his calendar read five minutes ago with one event
  *  until 17:00, the clock held at 16:20 so every age and instant is exact, the saved iMessage list (the
  *  owner's own record only on the iMessage-only box), and the two memories that belong to no project. */
-async function seedBox(ownerOnImList: boolean): Promise<void> {
+async function seedBox(ownerOnImList: boolean, sharingLevel = 'project_only'): Promise<void> {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(NOW));
   setConfig('initiative', 'on');
   setConfig('user_presence', 'away');
-  setConfig('imessage_approved_senders', JSON.stringify(ownerOnImList ? [OWNER_IM, COORDINATOR_IM] : [COORDINATOR_IM]));
+  setConfig('imessage_approved_senders', JSON.stringify(ownerOnImList ? [OWNER_IM, { ...COORDINATOR_IM, sharing_level: sharingLevel }] : [{ ...COORDINATOR_IM, sharing_level: sharingLevel }]));
   setConfig('owner_calendar', JSON.stringify({
     readAt: NOW - 5 * MIN, connected: true, failed: false,
     items: [{ key: 'quarterly review|2026-12-10T16:00:00.000Z', title: 'Quarterly review', startISO: '2026-12-10T16:00:00.000Z', endISO: '2026-12-10T17:00:00.000Z', allDay: false }],
@@ -271,6 +271,14 @@ describe('a contact turn knows the matter and how to reach the owner', () => {
     expect(recall).not.toContain('Talent contract');
     expect(ctxText).toContain('- iMessage text:');
     everyBox(recall, ctxText);
+  });
+
+  it('saved at Open Book, the same contact gets the dentist line back, so Project Only is what keeps it out', async () => {
+    await seedBox(true, 'open_book');
+    live.bridge = true;
+    await keepPermits();
+    const { recall } = await coordinatorTurn('the client wants the shoot moved up to March 12 (box open book)');
+    expect(recall).toContain('Dentist');
   });
 
   it('on the mail and dashboard box, a month-old waiting mail comes back and the mail door is named', async () => {
