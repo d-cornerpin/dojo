@@ -202,8 +202,8 @@ export async function installPlatformTree(a: InstallTreeArgs): Promise<InstallTr
     return { ok: false, message };
   };
 
-  // A box older than 3.1.17 (or one whose version cannot be read) must take the latest 3.5 release
-  // first: 4.0 no longer carries the repairs such a box would need on the way. A first install is never refused.
+  // Guards the 4.0 installer and updates run by a box already on 4.0: a box older than 3.1.17 (or one whose
+  // version cannot be read) must update to the latest 3.5 first. An older box's own updater never reaches it; a first install is never refused.
   if (fs.existsSync(platformDir) && (live === null || compareVersions(live, OLDEST_STRAIGHT_UPDATE_FROM) < 0)) {
     return fail(`This Dojo (${live ?? 'its version could not be read'}) is too old to update straight to ${a.targetVersion}. Update to the latest 3.5 release first, then update again. ${kept}`);
   }

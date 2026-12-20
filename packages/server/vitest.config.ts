@@ -46,13 +46,13 @@ export default defineConfig({
     // Until now this suite ran on vitest's DEFAULT 5,000ms per-test budget — a number nobody
     // in this repository ever chose, sized for tests that do arithmetic. These tests compile
     // module graphs, run migrations and walk the whole source tree inside the measured window.
-    // MEASURED on this box: 20 full-suite runs at v3.2.0 produced 14 clause failures across
-    // SEVEN files, every one of them `Test timed out in 5000ms`, all inside 2 of the 20 runs —
+    // MEASURED on this box: 20 full-suite runs at v3.2.0 produced 12 clause failures across
+    // SIX files, every one of them `Test timed out in 5000ms`, all inside 2 of the 20 runs —
     // the box had a slow patch and the whole family went together:
     //
     //   credentials/a-credential-is-never-silently-overwritten  (3)  <- the ledgered one
-    //   tracker/version-gap-reconcile (2) · migration/manifest-version (2)
-    //   memory/prefix-lane-conformance (2) · agent/the-stop-button-stops-the-agent (2)
+    //   migration/manifest-version (2) · memory/prefix-lane-conformance (2)
+    //   agent/the-stop-button-stops-the-agent (2)
     //   agent/child-scope (2) · agent/a-declared-patience-turn-end-does-not-auto-redial (1)
     //
     // Not one of those is a product defect and not one is a slow test: the credential clause
