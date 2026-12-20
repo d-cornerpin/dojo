@@ -50,7 +50,6 @@ vi.mock('../../agent/tools/index.js', async () => {
       if (tc?.name?.startsWith('work_') || tc?.name === 'send_to_agent') return (actual.executeTool as (...x: unknown[]) => Promise<unknown>)(...a);
       return classifyToolResult(await executeToolSpy(...a));
     },
-    getFilteredTools: () => [],
   };
 });
 // The note a forced condense writes: the summarizer's own door, answered by script. It names the job
@@ -97,8 +96,8 @@ vi.mock('../../config/platform.js', () => ({
   isTrainerAgent: (id: string) => id === 'trainer',
   getHealerAgentId: () => 'healer', getHealerAgentName: () => 'Healer', isHealerAgent: (id: string) => id === 'healer',
   getDreamerAgentId: () => 'dreamer', getDreamerAgentName: () => 'Dreamer', isDreamerAgent: (id: string) => id === 'dreamer',
-  HOUSEHOLD_AGENT_IDS_KEY: 'household_agent_ids', getHouseholdAgentIds: () => [],
-  isPermanentAgent: (id: string) => id === 'primary' || id === 'dreamer', isSystemServiceAgent: () => false,
+  getHouseholdAgentIds: () => [],
+  isSystemServiceAgent: () => false,
   getSystemServiceAgentIds: () => [], getDashboardHiddenAgentIds: () => new Set<string>(), isDashboardHiddenAgent: () => false,
 }));
 vi.mock('../../agent/spawner.js', () => ({ checkTimeouts: vi.fn() }));
@@ -106,14 +105,13 @@ vi.mock('../../healer/injury-recovery.js', () => ({ onAgentInjured: vi.fn(), onA
 vi.mock('../../vault/maintenance.js', () => ({ isContextOverflowError: () => false, recoverDreamerFromContextOverflow: async () => false }));
 vi.mock('../../services/capabilities.js', () => ({ removeCapability: vi.fn(), getModelCapabilities: () => ['tools'] }));
 vi.mock('../../services/presence.js', () => ({
-  getPresence: () => 'present', maybeForwardToImessage: vi.fn(), isImessageConfigured: () => false,
-  isImessageEnabled: () => false, setPresence: vi.fn(),
+  getPresence: () => 'present', isImessageConfigured: () => false, setPresence: vi.fn(),
 }));
 vi.mock('../../router/scorer.js', () => ({ scoreQuery: () => ({ tier: 'standard', scores: [], rawScore: 0, confidence: 0.5, latencyMs: 0 }) }));
 vi.mock('../../router/selector.js', () => ({ selectModel: vi.fn(), logRouterDecision: vi.fn(), getSystemModel: () => null }));
 vi.mock('../../logger.js', () => ({
   createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
-  setLogLevel: vi.fn(), setLogBroadcast: vi.fn(), readLogEntries: () => [],
+  setLogBroadcast: vi.fn(), readLogEntries: () => [],
 }));
 import { runV2Turn } from '../../agent/v2/loop.js';
 import { runMigrations } from '../../db/migrations.js';

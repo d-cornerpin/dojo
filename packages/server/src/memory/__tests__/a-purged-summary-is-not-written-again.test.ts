@@ -111,6 +111,7 @@ describe('a summary the owner purges is not written again', () => {
       `SELECT DISTINCT summary_id FROM summary_messages WHERE message_id IN (${messageIds.map(() => '?').join(',')})`,
     ).all(...messageIds) as Array<{ summary_id: string }>).map((r) => r.summary_id);
     expect(holders).toEqual([summaryId]);
+    expect(writer.calls).toBe(1);
   });
 
   it('the stored vector goes with the words', async () => {

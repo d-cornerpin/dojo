@@ -234,7 +234,7 @@ describe('a summary span keeps a call with its answer', () => {
 
   it('a front that lands on a plain row stays there', () => {
     const { person, answer } = storeSixty(2 * BLOCK - 1);
-    // Reading the newest 21 rows covers 8,400 tokens, so the front is the 21st row: a plain row with no call open.
+    // Reading the newest 21 rows covers 8,400 tokens and the 20 older rows are left out (OFFSET 20), so the front is a plain row with no call open.
     const plain = (db().prepare('SELECT seq FROM messages ORDER BY seq LIMIT 1 OFFSET 20').get() as { seq: number }).seq;
     const horizon = freshTailHorizon(AGENT, POLICY, 8_400);
     expect(horizon.keepFromSeq).toBe(plain);
