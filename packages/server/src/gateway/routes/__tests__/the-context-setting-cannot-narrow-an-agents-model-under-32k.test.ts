@@ -1,4 +1,4 @@
-// Lowering a model's context setting under the 32K floor is refused, with the floor's own sentence,
+// Lowering a model's context setting under the 64K floor is refused, with the floor's own sentence,
 // while an agent runs on it; the same change on a model no agent uses is accepted.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -31,7 +31,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); mockDb.current?.close(); mockDb.current = null; });
 
-describe("the context setting cannot narrow an agent's model under 32K", () => {
+describe("the context setting cannot narrow an agent's model under 64K", () => {
   it('a model an agent runs on: refused with the plain reason, and the row is never written', async () => {
     db().prepare("UPDATE models SET updated_at = '2000-01-01 00:00:00' WHERE id = 'in-use'").run();
     const res = await setNumCtx('in-use', 8_192);
@@ -42,7 +42,7 @@ describe("the context setting cannot narrow an agent's model under 32K", () => {
   });
 
   it('the same model at or above the floor, and a model no agent uses, are accepted', async () => {
-    expect((await setNumCtx('in-use', 32_768)).status).toBe(200);
+    expect((await setNumCtx('in-use', 65_536)).status).toBe(200);
     expect((await setNumCtx('spare', 8_192)).status).toBe(200);
     expect(overrideOf('spare')).toBe(8_192);
     expect((await setNumCtx('in-use', 8_192)).status).toBe(409);

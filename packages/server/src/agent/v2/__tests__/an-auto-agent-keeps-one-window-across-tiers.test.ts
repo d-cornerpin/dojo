@@ -101,7 +101,7 @@ function seed(configured: string): void {
                 VALUES ('prov', 'P', 'anthropic', 'agent-sdk', 1, datetime('now'), datetime('now'))`).run();
   const model = db().prepare(`INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, max_output_tokens, is_enabled, input_cost_per_m, output_cost_per_m, created_at, updated_at)
     VALUES (?, 'prov', ?, ?, '["text","tools"]', ?, 4096, 1, 0, 0, datetime('now'), datetime('now'))`);
-  model.run(LIGHT, 'Dock Light', 'light', 32_000);
+  model.run(LIGHT, 'Dock Light', 'light', 64_000);
   model.run(STANDARD, 'Dock Standard', 'standard', 128_000);
   model.run(HEAVY, 'Dock Heavy', 'heavy', 200_000);
   model.run(TINY, 'Dock Tiny', 'tiny', 16_000);
@@ -169,12 +169,12 @@ beforeEach(async () => {
 afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 
 describe('N42: an auto-routed agent keeps one window across tiers', () => {
-  it('a heavy turn then a light turn: both sized for the 32K floor, the same budget, nothing new out of view on the switch', async () => {
+  it('a heavy turn then a light turn: both sized for the 64K floor, the same budget, nothing new out of view on the switch', async () => {
     seed('auto');
     await oneTurn('auto', 'heavy');
     await oneTurn('auto', 'light');
     expect(dialed, 'the router still picks by tier (cheap picks stay cheap)').toEqual([HEAVY, LIGHT]);
-    expect(turns.map((t) => t.window), 'every pick runs at the router window: the smallest tier model').toEqual([32_000, 32_000]);
+    expect(turns.map((t) => t.window), 'every pick runs at the router window: the smallest tier model').toEqual([64_000, 64_000]);
     expect(turns[1].budget, 'the same budget on both turns').toBe(turns[0].budget);
     expect(turns[1].outOfView, 'the switch to the light pick takes nothing new out of view').toBe(turns[0].outOfView);
   });
@@ -187,18 +187,18 @@ describe('N42: an auto-routed agent keeps one window across tiers', () => {
     expect(turns.map((t) => t.window)).toEqual([20_000, 20_000]);
   });
 
-  it('a setting of 500K is clamped to the 32K floor (the slider\'s own top)', async () => {
+  it('a setting of 500K is clamped to the 64K floor (the slider\'s own top)', async () => {
     seed('auto');
     setting(500_000);
     await oneTurn('auto', 'heavy');
-    expect(turns.map((t) => t.window)).toEqual([32_000]);
+    expect(turns.map((t) => t.window)).toEqual([64_000]);
   });
 
-  it('a 16K model assigned to the light tier is too small for agents: the window stays at the 32K floor', async () => {
+  it('a 16K model assigned to the light tier is too small for agents: the window stays at the 64K floor', async () => {
     seed('auto');
     db().prepare('INSERT INTO router_tier_models (tier_id, model_id, priority) VALUES (?, ?, ?)').run('light', TINY, 1);
     await oneTurn('auto', 'heavy');
-    expect(turns.map((t) => t.window)).toEqual([32_000]);
+    expect(turns.map((t) => t.window)).toEqual([64_000]);
   });
 
   it('CONTROL: an agent with a fixed model is sized by its own model, as before', async () => {

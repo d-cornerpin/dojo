@@ -923,7 +923,7 @@ export const agentsHandlers: ToolHandlerMap = {
       const changes: string[] = [];
       let finalName = target.name;
 
-      // Model resolved and the 32K floor checked FIRST, so a refusal leaves the edit unwritten.
+      // Model resolved and the 64K floor checked FIRST, so a refusal leaves the edit unwritten.
       let resolvedModel: { id: string; name: string; is_enabled: number } | undefined;
       if (typeof newModelId === 'string' && newModelId !== 'auto') {
         // Resolve forgivingly: id, then case-insensitive name/api_model_id, then a unique

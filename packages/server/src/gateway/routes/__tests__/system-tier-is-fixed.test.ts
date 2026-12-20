@@ -29,8 +29,8 @@ beforeEach(() => {
   mockDb.current = new Database(':memory:');
   runMigrations(mockDb.current);
   db().prepare("INSERT INTO providers (id, name, type, base_url, auth_type, is_validated) VALUES ('ollama-local', 'Ollama', 'ollama', 'http://localhost:11434', 'none', 1)").run();
-  db().prepare("INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, is_enabled) VALUES ('m-local-a', 'ollama-local', 'A', 'a:1', '[\"chat\"]', 32768, 1)").run();
-  db().prepare("INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, is_enabled) VALUES ('m-local-b', 'ollama-local', 'B', 'b:1', '[\"chat\"]', 32768, 1)").run();
+  db().prepare("INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, is_enabled) VALUES ('m-local-a', 'ollama-local', 'A', 'a:1', '[\"chat\"]', 64000, 1)").run();
+  db().prepare("INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, is_enabled) VALUES ('m-local-b', 'ollama-local', 'B', 'b:1', '[\"chat\"]', 64000, 1)").run();
   db().prepare("INSERT INTO router_tier_models (tier_id, model_id, priority) VALUES ('system', 'm-local-a', 0)").run();
 });
 afterEach(() => { vi.unstubAllGlobals(); mockDb.current?.close(); mockDb.current = null; });

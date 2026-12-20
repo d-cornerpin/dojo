@@ -1,7 +1,7 @@
 // ════════════════════════════════════════════════════════════════════════════════════════
-// t209 — the 32K main-model floor (owner decision 13) at the doors t202 left open:
+// t209 — the 64K main-model floor (owner decision 13) at the doors t202 left open:
 // the update_agent and spawn tools, and the healer, vault (dreamer), PM and trainer
-// model setters. Each must refuse a model under 32K as an agent's MAIN model, in plain words,
+// model setters. Each must refuse a model under 64K as an agent's MAIN model, in plain words,
 // before writing anything. Re-saving the model an agent is already on is never refused, and a
 // helper-only dial (a model with no window, auto) stays allowed.
 // ════════════════════════════════════════════════════════════════════════════════════════
@@ -98,9 +98,9 @@ afterEach(() => {
   mockDb.current = null;
 });
 
-const PLAIN = /32K/;
+const PLAIN = /64K/;
 
-describe('the service-agent model setters refuse a model under 32K', () => {
+describe('the service-agent model setters refuse a model under 64K', () => {
   it('healer route: refused, nothing written', async () => {
     const res = await healerRouter.request('/config', json('POST', { modelId: 'tiny' }));
     expect(res.status).toBe(400);
@@ -141,7 +141,7 @@ describe('the service-agent model setters refuse a model under 32K', () => {
   });
 });
 
-describe('the update_agent tool refuses a model under 32K', () => {
+describe('the update_agent tool refuses a model under 64K', () => {
   it('refused before the rename; the agent keeps its model and its name', async () => {
     seedAgent('worker', 'big', 'main-agent');
     const out = await agentsHandlers['update_agent']!({
@@ -163,7 +163,7 @@ describe('the update_agent tool refuses a model under 32K', () => {
   });
 });
 
-describe('the spawn door refuses a model under 32K, the main agent included', () => {
+describe('the spawn door refuses a model under 64K, the main agent included', () => {
   it('the main agent\'s spawn on a small model is refused with the floor\'s words and writes no child', async () => {
     const before = db().prepare('SELECT COUNT(*) AS n FROM agents').get();
     await expect(spawnAgent({
@@ -186,7 +186,7 @@ describe('a small model cannot come back through a re-save of its setting', () =
     expect(modelOf('healer-agent')).toBe('big');
   });
 
-  it('narrowing a window under 32K through the limits route is refused while an agent runs on the model, and nothing is written', async () => {
+  it('narrowing a window under 64K through the limits route is refused while an agent runs on the model, and nothing is written', async () => {
     const res = await configRouter.request('/models/big/limits', json('PATCH', { contextWindow: 8_192 }));
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ ok: false, error: expect.stringMatching(PLAIN) });
@@ -196,7 +196,7 @@ describe('a small model cannot come back through a re-save of its setting', () =
 });
 
 describe('a model deleted from under agents is replaced by one that passes the floor', () => {
-  it('the cheapest replacement is skipped when it is under 32K', async () => {
+  it('the cheapest replacement is skipped when it is under 64K', async () => {
     db().prepare("UPDATE models SET input_cost_per_m = 0 WHERE id = 'tiny'").run();
     db().prepare("UPDATE models SET input_cost_per_m = 5 WHERE id = 'big'").run();
     db().prepare("UPDATE models SET input_cost_per_m = 99 WHERE id = 'unknown'").run();

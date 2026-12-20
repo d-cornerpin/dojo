@@ -61,7 +61,7 @@ beforeEach(() => {
   db().prepare(`INSERT INTO providers (id, name, type, auth_type, is_validated, created_at, updated_at)
     VALUES ('prov', 'P', 'anthropic', 'agent-sdk', 1, datetime('now'), datetime('now')),
            ('prov-down', 'Down', 'openai-compatible', 'api_key', 0, datetime('now'), datetime('now'))`).run();
-  model('m-light', 'Light 32K', 32_000);
+  model('m-light', 'Light 64K', 64_000);
   model('m-standard', 'Standard 128K', 128_000);
   model('m-heavy', 'Heavy 200K', 200_000);
   assign('light', 'm-light');
@@ -72,13 +72,13 @@ afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 
 describe('the floor', () => {
   it('is the smallest window among the light, standard and heavy models, with that model\'s name', () => {
-    expect(routerWindowFloor()).toMatchObject({ tokens: 32_000, modelName: 'Light 32K' });
+    expect(routerWindowFloor()).toMatchObject({ tokens: 64_000, modelName: 'Light 64K' });
   });
 
   it('the system tier is not counted: it dials titles and classifiers, never an agent\'s conversation', () => {
     model('m-system', 'System 8K', 8_000);
     assign('system', 'm-system');
-    expect(routerWindowFloor()?.tokens).toBe(32_000);
+    expect(routerWindowFloor()?.tokens).toBe(64_000);
   });
 
   it('every assigned model counts, a provider that is down included, so the figure does not jump when one trips', () => {
@@ -92,7 +92,7 @@ describe('the floor', () => {
     model('m-off', 'Disabled 8K', 8_000);
     db().prepare('UPDATE models SET is_enabled = 0 WHERE id = ?').run('m-off');
     assign('light', 'm-off', 1);
-    expect(routerWindowFloor()).toMatchObject({ tokens: 32_000, modelName: 'Light 32K' });
+    expect(routerWindowFloor()).toMatchObject({ tokens: 64_000, modelName: 'Light 64K' });
   });
 
   it('with no model on the three tiers there is no floor', () => {
@@ -104,7 +104,7 @@ describe('the floor', () => {
 
 describe('the router window', () => {
   it('unset: the floor', () => {
-    expect(routerWindowTokens()).toBe(32_000);
+    expect(routerWindowTokens()).toBe(64_000);
   });
   it('set below the floor: the setting', () => {
     setting('20000');
@@ -112,7 +112,7 @@ describe('the router window', () => {
   });
   it('set above the floor: the floor (the slider\'s own top)', () => {
     setting('500000');
-    expect(routerWindowTokens()).toBe(32_000);
+    expect(routerWindowTokens()).toBe(64_000);
   });
   it('a smaller model joins a tier: the window follows the new floor', () => {
     db().prepare("DELETE FROM router_tier_models WHERE model_id = 'm-light'").run();
@@ -124,7 +124,7 @@ describe('the router window', () => {
   it('a setting that is not a positive whole number is not a setting', () => {
     for (const bad of ['', 'abc', '-5', '0', '12.5']) {
       setting(bad);
-      expect(routerWindowTokens(), bad).toBe(32_000);
+      expect(routerWindowTokens(), bad).toBe(64_000);
     }
   });
   it('the auto row\'s window (what the dashboard and the opening turn report) IS the router window', () => {
@@ -137,7 +137,7 @@ describe('the router window', () => {
 describe('an agent turn\'s window', () => {
   it('auto-routed: the router window, whichever tier model was picked', () => {
     agent('a-auto', 'Dock Desk', 'auto');
-    expect(['m-light', 'm-standard', 'm-heavy', '__auto__'].map((m) => agentTurnWindow('a-auto', m))).toEqual([32_000, 32_000, 32_000, 32_000]);
+    expect(['m-light', 'm-standard', 'm-heavy', '__auto__'].map((m) => agentTurnWindow('a-auto', m))).toEqual([64_000, 64_000, 64_000, 64_000]);
   });
   it('auto-routed, dialed on a model smaller than the router window (one the router reaches outside its tiers): that model\'s own window', () => {
     agent('a-auto', 'Dock Desk', 'auto');
@@ -159,7 +159,7 @@ describe('the Router tab\'s report', () => {
     tools.byAgent = { 'a-small': 1_000, 'a-big': 9_000, 'a-fixed': 50_000 };
     setting('24000');
     const r = await routerWindowReport();
-    expect(r).toMatchObject({ tokens: 24_000, floorTokens: 32_000, floorModelName: 'Light 32K', minAgentName: 'Yard Planner' });
+    expect(r).toMatchObject({ tokens: 24_000, floorTokens: 64_000, floorModelName: 'Light 64K', minAgentName: 'Yard Planner' });
     expect(r!.minTokens, 'instructions plus the 9K tool payload').toBeGreaterThan(9_000);
     expect(r!.minTokens, 'a fixed-model agent does not set the low end').toBeLessThan(50_000);
   });
@@ -198,6 +198,6 @@ describe('GET /router/config', () => {
     const body = await res.json() as { ok: boolean; data: { tiers: unknown[]; window: Record<string, unknown> | null } };
     expect(body.ok).toBe(true);
     expect(body.data.tiers.length).toBeGreaterThan(0);
-    expect(body.data.window).toMatchObject({ tokens: 32_000, floorTokens: 32_000, floorModelName: 'Light 32K', minAgentName: 'Dock Desk' });
+    expect(body.data.window).toMatchObject({ tokens: 64_000, floorTokens: 64_000, floorModelName: 'Light 64K', minAgentName: 'Dock Desk' });
   });
 });

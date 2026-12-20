@@ -1,6 +1,6 @@
 // When no router pick can hold the agent, name the cause from the router's own filters
 // (`routedSkipReasons`), after a refused pick limited to the models that would hold it. The spending limit, no
-// model that fits, or only models under the 32K floor is an honest stop thrown to the lock (`agent/v2/honest-stop.ts`);
+// model that fits, or only models under the 64K floor is an honest stop thrown to the lock (`agent/v2/honest-stop.ts`);
 // a transient cause is told to the owner here and returned, so the `assemble` step ends the turn with the agent idle.
 // The "cannot hold a conversation" card shows only when no model of the agent's own can hold it.
 
@@ -26,7 +26,7 @@ const CAUSE: Record<RoutedSkip, string> = {
   provider_down: 'the provider of the models it could use is not answering (check it in Settings → Providers)',
   excluded: 'the models it could use failed earlier in this turn. Send the message again in a few minutes',
   capability: 'the only models it could use cannot use tools',
-  too_small: 'the only models left have a memory window under 32K, too small for an agent. Add a bigger model to the router',
+  too_small: 'the only models left have a memory window under 64K, too small for an agent. Add a bigger model to the router',
 };
 
 /** Why no routed pick holds the agent: a transient cause is told and returned, an honest stop thrown. */

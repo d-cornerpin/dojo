@@ -27,7 +27,7 @@ export interface FitVerdict {
 /** Sizes are spoken the way Ollama lists them: decimal GB. A box's RAM the way the Mac does (16 GB). */
 const gb = (bytes: number): string => (Math.max(0, bytes) / 1e9).toFixed(1);
 const macGb = (bytes: number): string => `${Math.round(bytes / 1024 ** 3)}`;
-const kTokens = (t: number): string => `${Math.round(t / 1000)}K`;   // as the 32K floor's own sentence counts
+const kTokens = (t: number): string => `${Math.round(t / 1000)}K`;   // as the 64K floor's own sentence counts
 
 export const decisionModelWords = (name: string): string =>
   `${name} is the Dojo's decision model: it answers the Dojo's own yes/no questions and cannot run an agent or write. Choose another model.`;
@@ -58,7 +58,7 @@ async function contextFor(row: Row, use: ModelUse): Promise<number> {
   const configured = resolveNumCtx({ numCtxOverride: row.num_ctx_override, numCtxRecommended: row.num_ctx_recommended }).effective;
   if (use === 'job') return writerJobWindowTokens(configured ?? null);
   // The engine sends `num_ctx` = override, else the recommendation, capped by the model's own window;
-  // with none configured, Ollama's default still owes the 32K floor, so the floor is what it costs.
+  // with none configured, Ollama's default still owes the 64K floor, so the floor is what it costs.
   const window = configured && row.context_window && row.context_window > 0 ? effectiveContextWindow(row.context_window, configured) : configured ?? 0;
   return Math.max(MAIN_MODEL_MIN_WINDOW, window);
 }
@@ -131,7 +131,7 @@ function markUnchecked(modelId: string, use: ModelUse): void {
 }
 
 /** The refusal for SELECTING `modelId`, or null when it may be saved: re-saving what the door
- *  already holds is not a change. `otherRefusal` (the 32K floor) comes AFTER the fit and BEFORE
+ *  already holds is not a change. `otherRefusal` (the 64K floor) comes AFTER the fit and BEFORE
  *  marking: the refusal names the true reason, nothing is told about a pick that is refused. */
 export async function refuseUnfitLocalModel(
   modelId: string | null | undefined,

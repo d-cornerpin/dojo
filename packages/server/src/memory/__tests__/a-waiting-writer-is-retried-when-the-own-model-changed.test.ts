@@ -108,7 +108,7 @@ beforeEach(() => {
     VALUES (?, ?, ?, ?, ?, ?, 4096, ?, 1)`);
   model.run(OWN, 'p-own', 'Own', 'own', '["text","tools"]', 32_000, 3);
   model.run(NEXT, 'p-next', 'Next', 'next', '["text","tools"]', 32_000, 1);
-  model.run(ALT, 'p-alt', 'Alt', 'alt', '["text","tools"]', 32_000, 2);
+  model.run(ALT, 'p-alt', 'Alt', 'alt', '["text","tools"]', 64_000, 2);
   model.run(WRITER, 'ollama-local', STANDARD_WRITER_MODEL.tag, STANDARD_WRITER_MODEL.tag, '["chat"]', 262_144, 0);
   model.run('m-decision', 'ollama-local', STANDARD_DECISION_MODEL.tag, STANDARD_DECISION_MODEL.tag, '["decision"]', 262_144, 0);
   const agent = db().prepare("INSERT INTO agents (id, name, status, model_id, config) VALUES (?, 'A worker agent', 'idle', ?, '{}')");

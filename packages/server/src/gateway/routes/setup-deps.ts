@@ -19,7 +19,7 @@ import { isVersionRefusal, plainPullError } from '../../services/ollama-version.
 import { attachIdleBound } from '../../child-idle-bound.js';
 import { automationPermissionStatus } from './automation-probe.js';
 import { getOllamaModelInfo } from '../../services/ollama.js';
-// The 32K floor for an agent's MAIN model.
+// The 64K floor for an agent's MAIN model.
 import { refuseAgentModel, refuseNonChatModel, refuseSmallMainModel } from '../../agent/main-model-floor.js';
 import { localModelFit } from '../../agent/local-model-fit.js';
 import { setAgentModel } from '../../agent/model-switch.js';
@@ -444,7 +444,7 @@ setupDepsRouter.post('/provision-agent', async (c) => {
   const clash = caseVariantClash(name, existing ? id : undefined);
   if (clash) return c.json({ ok: false, error: caseVariantClashMessage(clash.name) }, 400);
 
-  // The 32K floor for an agent's MAIN model, asked before anything is written; re-running setup on the model
+  // The 64K floor for an agent's MAIN model, asked before anything is written; re-running setup on the model
   // an existing agent already has is never refused. A local model that will not fit in memory is refused the
   // same way.
   const refused = await refuseAgentModel(modelId, existing?.model_id);

@@ -1,4 +1,4 @@
-// When every tier model is under the 32K floor, an auto agent's turn is not run: the owner is told once, with
+// When every tier model is under the 64K floor, an auto agent's turn is not run: the owner is told once, with
 // the true fix (add a bigger model to the router), and the kept request is served again when one joins.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
@@ -67,7 +67,7 @@ describe('a router of only small models holds the request until a bigger one joi
     expect(await aTurn()).toBe(true);
     const told = cards.filter((c) => c.type === 'chat:error').map((c) => c.error);
     expect(told, 'the agent\'s card and the owner\'s card, once').toHaveLength(2);
-    for (const words of told) expect(words).toMatch(/the router has no model with a memory window of 32K or more.*Add one to the router/);
+    for (const words of told) expect(words).toMatch(/the router has no model with a memory window of 64K or more.*Add one to the router/);
     expect(db().prepare('SELECT status FROM agents WHERE id = ?').get(AGENT)).toEqual({ status: 'paused' });
 
     await noteModelsChanged();

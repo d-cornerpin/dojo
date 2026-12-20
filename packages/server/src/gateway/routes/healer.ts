@@ -30,7 +30,7 @@ healerRouter.post('/config', async (c) => {
   const body = await c.req.json().catch(() => null);
   if (!body) return c.json({ ok: false, error: 'Invalid request body' }, 400);
 
-  // Refuse before any write: memory fit first, then the 32K main-model floor, so the refusal names the true reason.
+  // Refuse before any write: memory fit first, then the 64K main-model floor, so the refusal names the true reason.
   const { getHealerAgentId } = await import('../../config/platform.js');
   const newModel = typeof body.modelId === 'string' ? body.modelId : null;
   const current = ownModel(getHealerAgentId());

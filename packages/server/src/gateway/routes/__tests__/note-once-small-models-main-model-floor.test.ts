@@ -1,7 +1,7 @@
 // ════════════════════════════════════════════════════════════════════════════════════════
-// t202 D10 — A MODEL UNDER 32K TOKENS IS NOT AN AGENT'S MAIN MODEL.
+// t202 D10 — A MODEL UNDER 64K TOKENS IS NOT AN AGENT'S MAIN MODEL.
 //
-// Owner ruling (v3.4 decision 13): refuse a model whose memory window is under 32K tokens as
+// Owner ruling (v3.4 decision 13): refuse a model whose memory window is under 64K tokens as
 // an agent's MAIN model, with a plain explanation. It is the owner's own exception to the
 // no-hard-limits rule. Helper jobs (titles, summaries, utility dials) are not agents' main
 // models and are untouched; this file drives only the doors that set an agent's main model:
@@ -94,7 +94,8 @@ beforeEach(() => {
             datetime('now'), datetime('now'))
   `).run();
   seedModel('big', 128_000);
-  seedModel('edge', 32_000);
+  seedModel('edge', 64_000);
+  seedModel('mid', 48_000);
   seedModel('tiny', 8_192);
   seedModel('unknown', null);
 });
@@ -104,7 +105,7 @@ afterEach(() => {
   mockDb.current = null;
 });
 
-const PLAIN = /32K/;
+const PLAIN = /64K/;
 
 describe('PATCH /agents/:id/model — the model picker on the agent card', () => {
   it('refuses a 8K model, in plain words, and leaves the agent on its model', async () => {
@@ -118,7 +119,15 @@ describe('PATCH /agents/:id/model — the model picker on the agent card', () =>
     expect(modelOf('a1')).toBe('big');
   });
 
-  it('allows exactly 32K, a larger window and a model that declared no window', async () => {
+  it('refuses a model that sits just under the floor, and leaves the agent on its model', async () => {
+    seedAgent('a1', 'big');
+    const res = await agentsRouter.request('/a1/model', json('PATCH', { modelId: 'mid' }));
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toMatch(PLAIN);
+    expect(modelOf('a1')).toBe('big');
+  });
+
+  it('allows exactly 64K, a larger window and a model that declared no window', async () => {
     seedAgent('a1', 'big');
     for (const m of ['edge', 'big', 'unknown']) {
       const res = await agentsRouter.request('/a1/model', json('PATCH', { modelId: m }));

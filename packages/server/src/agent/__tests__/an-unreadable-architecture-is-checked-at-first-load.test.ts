@@ -98,7 +98,7 @@ async function openOn(total: number): Promise<number> {
   return total - pickDesktopReserve(total) - ENGINE_RESERVE_BYTES - EMBEDDER
     - STANDARD_DECISION_MODEL.bytes - STANDARD_WRITER_MODEL.bytes - writerWorking;
 }
-const AT_32K = 32_000;
+const AT_64K = 64_000;
 
 describe('the third case Ollama cannot size: the architecture that sizes the working memory is unreadable', () => {
   const uncheckedVerdict = (v: Awaited<ReturnType<typeof localModelFit>>): void => {
@@ -122,9 +122,9 @@ describe('the third case Ollama cannot size: the architecture that sizes the wor
     delete ollama.show['qwen3.5:9b'];
     expect(await refuseUnfitLocalModel('m-9b', null)).toBeNull();
     expect(!!db().prepare("SELECT 1 FROM healer_state WHERE scope = 'local_fit_unchecked' AND key = 'agent:m-9b'").get()).toBe(true);
-    // (4) at its first load /api/show now answers (full arch(36)): the model needs ~11.3 GB, the 16 GB box has less open.
+    // (4) at its first load /api/show now answers (full arch(36)): the model needs ~16.0 GB, the 16 GB box has less open.
     ollama.show['qwen3.5:9b'] = arch(36);
-    await expect(refuseUncheckedAtFirstLoad('m-9b')).rejects.toThrow(/^qwen3\.5:9b needs about 11\.3 GB of memory/);
+    await expect(refuseUncheckedAtFirstLoad('m-9b')).rejects.toThrow(/^qwen3\.5:9b needs about 16\.0 GB of memory/);
   });
 
   it('control: with a readable architecture the verdict is the one it always was — judged, never marked', async () => {
@@ -133,6 +133,6 @@ describe('the third case Ollama cannot size: the architecture that sizes the wor
     expect(v!.unchecked).toBeUndefined();
     expect(v!.fits).toBe(false);
     expect(v!.openBytes).toBe(open);
-    expect(v!.needBytes).toBe(6_600_000_000 + kvPerToken(36) * AT_32K);
+    expect(v!.needBytes).toBe(6_600_000_000 + kvPerToken(36) * AT_64K);
   });
 });

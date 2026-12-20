@@ -1,4 +1,4 @@
-// A model under a 32K memory window cannot be an agent's MAIN model: the doors that set it refuse
+// A model under a 64K memory window cannot be an agent's MAIN model: the doors that set it refuse
 // it plainly. Helper jobs untouched; unknown windows and the auto-router pass (unknown is not small).
 
 import { getDb } from '../db/connection.js';
@@ -13,8 +13,8 @@ import { standingSkip } from '../router/standing-filters.js';
 import type { TierModelRow } from '../router/tier-chain.js';
 const logger = createLogger('main-model-floor');
 
-/** The floor, in tokens. "32K" models are advertised as 32,000 or 32,768; both pass. */
-export const MAIN_MODEL_MIN_WINDOW = 32_000;
+/** The floor, in tokens. "64K" models are advertised as 64,000 or 65,536; both pass. */
+export const MAIN_MODEL_MIN_WINDOW = 64_000;
 
 interface WindowRow {
   name: string;
@@ -50,7 +50,7 @@ function kLabel(tokens: number): string {
 
 export function smallMainModelMessage(name: string, window: number): string {
   return `${name} has a memory window of about ${kLabel(window)} tokens, which is too small for an agent's main model. `
-    + 'An agent needs at least 32K to hold a conversation together with its tools and instructions. '
+    + 'An agent needs at least 64K to hold a conversation together with its tools and instructions. '
     + 'Choose a model with a bigger window for this agent; small models can still do helper jobs such as titles and summaries.';
 }
 
@@ -137,7 +137,7 @@ export async function refuseAgentModel(modelId: string | null | undefined, curre
 }
 
 /** Enabled models that can run an agent now, cheapest first, outside `exclude`: a chat model that passes the filters
- *  a real turn applies to every candidate (the 32K floor, an open provider breaker, the tools capability, a rate
+ *  a real turn applies to every candidate (the 64K floor, an open provider breaker, the tools capability, a rate
  *  limit). Never the router sentinel and never the Dojo's own small writer model. */
 export function agentModelCandidates(exclude: readonly string[] = []): string[] {
   const rows = getDb().prepare(

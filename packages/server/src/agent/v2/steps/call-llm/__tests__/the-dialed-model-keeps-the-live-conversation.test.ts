@@ -73,9 +73,9 @@ vi.mock('../../../../../memory/assembler.js', async (importOriginal) => {
 
 /** The agent's tool payload, as the budget measures it. A fixed number so the arithmetic in
  *  this file is derivable by hand; `filterToolsForApiCall` is the transport's own list. */
-// Every window below is a small box's shape plus 32,000, and the tools carry 0.96 × 32,000 more, so each fit
-// is the small box's while every model clears the 32K floor (the names keep the small box's sizes).
-const TOOL_PAYLOAD_TOKENS = 32_720;
+// Every window below is a small box's shape plus 64,000, and the tools carry 0.96 × 64,000 more, so each fit
+// is the small box's while every model clears the 64K floor (the names keep the small box's sizes).
+const TOOL_PAYLOAD_TOKENS = 63_440;
 vi.mock('../../../../../tools/tool-docs.js', async () => {
   const actual = await vi.importActual<typeof import('../../../../../tools/tool-docs.js')>('../../../../../tools/tool-docs.js');
   return {
@@ -127,10 +127,10 @@ const AGENT = 'agent-t140-routed';
 /** Two routed models, both far below the 200K stand-in — the reporting box's shape. */
 const HEAVY = 'm-routed-heavy';
 const LIGHT = 'm-routed-light';
-const HEAVY_WINDOW = 64_768;
+const HEAVY_WINDOW = 96_768;
 /** Small enough that an array sized for the heavy pick cannot reach it unchanged:
  *  floor(0.96 × 16,384) − (2,000 tools + 4,096 output) leaves ~9.6K for a ~6K system prompt. */
-const LIGHT_WINDOW = 48_384;
+const LIGHT_WINDOW = 80_384;
 
 /** Fictional bodies (G1). Each row carries a marker so a request can be searched for it. */
 const ASK = 'Please keep counting the crates on the north dock and tell me the running total.';
@@ -141,7 +141,7 @@ const REPLY = 'Counted another stack on the north dock; the running total is wri
 /** A model that cannot hold this agent's system prompt and tools at all (not in a tier: a
  *  fallback pick or a mis-set override can still name it). */
 const TINY = 'm-too-small';
-const TINY_WINDOW = 40_192;
+const TINY_WINDOW = 72_192;
 /** A roomy model the router never picks: an array assembled for it is the shape of a stale
  *  array reaching a smaller pick's boundary unchanged — the backstop case. */
 const ROOMY = 'm-roomy-unrouted';
@@ -526,8 +526,8 @@ describe('t140 round 2 — I1c: the selector judges each candidate against its o
     seedConversation(250);
     // 14K holds the system prompt and tools (so only the SELECTOR's window check can pass it
     // over), but not this turn as built; 64K holds the turn as built.
-    addModel('m-routed-14k', 46_336);
-    addModel('m-routed-64k', 97_536);
+    addModel('m-routed-14k', 78_336);
+    addModel('m-routed-64k', 129_536);
     lightTierIs('m-routed-14k', 'm-routed-64k');
     provider.failNext = 1;
     const out = await dialStep(HEAVY);

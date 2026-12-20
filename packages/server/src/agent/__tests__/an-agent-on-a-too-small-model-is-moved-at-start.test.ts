@@ -1,4 +1,4 @@
-// At start every live agent on a model known to be under the 32K floor moves to the cheapest big-enough model that is
+// At start every live agent on a model known to be under the 64K floor moves to the cheapest big-enough model that is
 // switched on, and the owner gets ONE card naming them; with no such model nothing moves and the card says who is stuck.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -46,6 +46,17 @@ beforeEach(() => {
 afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 
 describe('an agent on a too-small model, at start', () => {
+  it('a model just under the floor is moved off, and an agent already on a model that reaches it stays', async () => {
+    seedModel('mid', 48_000, 1, 9);
+    seedModel('ok', 64_000, 1, 2);
+    seedAgent('under', 'mid');
+    seedAgent('at', 'ok');
+    await moveAgentsOffSmallModels();
+    expect([modelOf('under'), modelOf('at')]).toEqual(['ok', 'ok']);
+    expect(frames).toHaveLength(1);
+    expect(frames[0].error).toMatch(/under \(from Model mid\) to Model ok/);
+  });
+
   it('a helper and the main agent are moved to the cheapest big-enough model, and one card names both', async () => {
     seedModel('pricey', 128_000, 1, 9);
     seedModel('cheap', 64_000, 1, 2);

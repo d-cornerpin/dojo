@@ -60,7 +60,8 @@ vi.mock('../../../../../memory/assembler.js', async (importOriginal) => {
   };
 });
 
-const TOOL_PAYLOAD_TOKENS = 30_000;
+/** Tools plus the output half must overrun 0.96 x 64,000, so a model at the floor is too small here. */
+const TOOL_PAYLOAD_TOKENS = 60_000;
 vi.mock('../../../../../tools/tool-docs.js', async () => {
   const actual = await vi.importActual<typeof import('../../../../../tools/tool-docs.js')>('../../../../../tools/tool-docs.js');
   return { ...actual, measureAgentToolPayloadTokens: async () => TOOL_PAYLOAD_TOKENS, filterToolsForApiCall: () => [], getAgentAlwaysLoadedTools: () => [] };
@@ -82,8 +83,8 @@ import { reassembleForFitIfNeeded } from '../reassemble-for-fit.js';
 import type { PromptTurnContext } from '../../../../../prompt/assembler.js';
 
 const ROOMY = 'm-roomy-200k';
-const TINY = 'm-tiny-32k';
-const TINY_WINDOW = 32_000;
+const TINY = 'm-tiny-64k';
+const TINY_WINDOW = 64_000;
 /** A long identifier: the runtime section of a prompt built for it is several tokens longer than one
  *  built for `'__auto__'` — the few tokens round 3's pre-check could not see. */
 const EDGE = `m-edge-${'northdock'.repeat(12)}`;
@@ -161,7 +162,7 @@ describe('t140 round 5 (a) — the fit pre-check measures the prompt the assembl
     const AGENT = 'agent-edge';
     seedAgent(AGENT, 'auto');
     seedConversation(AGENT, 40);
-    seedModel(EDGE, 32_000);
+    seedModel(EDGE, 64_000);
     // Find a window for EDGE whose budget holds the '__auto__' prompt but not EDGE's own prompt.
     const inHand = estimateTokens((await assembleContext(AGENT, '__auto__', turnCtx)).systemPrompt);
     const own = systemTokensFor(AGENT, EDGE);

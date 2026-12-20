@@ -4,7 +4,7 @@
 // to fit the local model they are selecting then they can."
 //
 // FIX ROUND 1 (orchestrator rulings): the need is sized at the context the model will ACTUALLY run — an
-// agent at its window, never under the 32K floor — and the room the Dojo's writer keeps for its largest
+// agent at its window, never under the 64K floor — and the room the Dojo's writer keeps for its largest
 // summary job is never handed to an agent model. Sizes are decimal GB, as Ollama lists them. A model Ollama
 // cannot size now is ALLOWED, the owner is told why, and it is judged when it first loads. The Dojo's
 // decision model is never a choice. Ollama is a scripted fetch; nothing real is asked.
@@ -104,40 +104,40 @@ async function openOn(total: number): Promise<number> {
   return total - pickDesktopReserve(total) - ENGINE_RESERVE_BYTES - EMBEDDER
     - STANDARD_DECISION_MODEL.bytes - STANDARD_WRITER_MODEL.bytes - writerWorking;
 }
-const AT_32K = 32_000;
+const AT_64K = 64_000;
 
 describe('the arithmetic (figures for the owner)', () => {
   // t268 fix round 1 (I-2, edited): the writer reserves only its system jobs unless it is the Summarization pick, so
   // 16 GB now has ~2.4 GB open (it had none) — still too little for the smallest local agent model here (2.9 GB).
   it('16 GB: the pair and the writer\'s working memory leave no room for a local agent model', async () => {
     const open = await openOn(16 * GIB);
-    expect(open).toBeLessThan(800_000_000 + kvPerToken(16) * AT_32K);
+    expect(open).toBeLessThan(800_000_000 + kvPerToken(16) * AT_64K);
     for (const id of ['m-9b', 'm-2b', 'm-1b']) expect((await localModelFit(id))!.fits).toBe(false);
     const v = await localModelFit('m-9b');
-    expect(v!.contextTokens).toBe(AT_32K);
-    expect(v!.needBytes).toBe(6_600_000_000 + kvPerToken(36) * AT_32K);
+    expect(v!.contextTokens).toBe(AT_64K);
+    expect(v!.needBytes).toBe(6_600_000_000 + kvPerToken(36) * AT_64K);
     expect(v!.message).toBe(
-      'qwen3.5:9b needs about 11.3 GB of memory to run with its 32K-token window (6.6 GB of weights and 4.7 GB of working memory). '
+      'qwen3.5:9b needs about 16.0 GB of memory to run with its 64K-token window (6.6 GB of weights and 9.4 GB of working memory). '
       + "This box has 16 GB; after the desktop, the engine, the embedder, the Dojo's own two models and the working memory they "
       + `keep for summaries, about ${(open / 1e9).toFixed(1)} GB is open. Choose a smaller local model or a cloud model.`,
     );
     expect(await refuseUnfitLocalModel('m-9b')).toBe(v!.message);
   });
 
-  it('32 GB: each agent\'s own model writing summaries, the 9B fits at 32K; with an agent whose own model is the writer only the 2B does', async () => {
+  it('32 GB: at the 64K window the 9B no longer fits, and with an agent whose own model is the writer only the 2B does', async () => {
     totalRam = 32 * GIB;
     const open = await openOn(32 * GIB);
     const v9 = await localModelFit('m-9b');
     const v2 = await localModelFit('m-2b');
     expect(v9!.openBytes).toBe(open);
-    expect(v9!.fits).toBe(true);   // t268 fix round 1 (I-2, edited: it was refused while the summary room was always reserved)
+    expect(v9!.fits).toBe(false);   // its working memory at the 64K window alone outgrows what is open on 32 GB
     db().prepare("INSERT INTO agents (id, name, model_id, status, config) VALUES ('ag-writer', 'Writer', 'm-writer', 'idle', '{}')").run();   // v3.5 field fix 3: no Settings pick; an agent whose own model is the writer assigns its summaries to it
     expect((await localModelFit('m-9b'))!.fits).toBe(false);
     expect(v2!.fits).toBe(true);
-    expect(v2!.needBytes).toBe(2_700_000_000 + kvPerToken(28) * AT_32K);
+    expect(v2!.needBytes).toBe(2_700_000_000 + kvPerToken(28) * AT_64K);
   });
 
-  it('an agent is sized at the window the engine actually sends (its recommendation), not under 32K', async () => {
+  it('an agent is sized at the window the engine actually sends (its recommendation), not under 64K', async () => {
     totalRam = 32 * GIB;
     db().prepare("UPDATE models SET num_ctx_recommended = 65536 WHERE id = 'm-2b'").run();
     expect((await localModelFit('m-2b'))!.contextTokens).toBe(65536);
@@ -161,7 +161,7 @@ describe('N1 (fix round 2): the Dojo\'s writer is never charged twice', () => {
   it('as an agent it needs only the KV beyond the room already reserved for its jobs', async () => {
     totalRam = 32 * GIB;
     const room = await writerReservedWindowTokens(null);   // t268 (I-2, edited): the room its jobs reserve now
-    expect((await localModelFit('m-writer'))!.needBytes).toBe(kvPerToken(36) * Math.max(0, AT_32K - room));
+    expect((await localModelFit('m-writer'))!.needBytes).toBe(kvPerToken(36) * Math.max(0, AT_64K - room));
   });
 
   it('a pick of the writer made while Ollama was down never makes its summary calls fail', async () => {
@@ -225,7 +225,7 @@ describe('RULING: what Ollama cannot size now is allowed, told, and judged at it
     expect(standingOwnerNotices().map((c) => c.words)).not.toContain(WORDS('not-pulled:3b'));
   });
 
-  it('N7: a pick the door then refuses (the 32K floor) is neither marked nor told', async () => {
+  it('N7: a pick the door then refuses (the 64K floor) is neither marked nor told', async () => {
     ollama.up = false;
     expect(await refuseUnfitLocalModel('m-9b', null, 'agent', () => 'too small')).toBe('too small');
     expect(frames.list).toEqual([]);
@@ -237,7 +237,7 @@ describe('RULING: what Ollama cannot size now is allowed, told, and judged at it
     await refuseUnfitLocalModel('m-9b');
     inUse('m-9b');
     ollama.up = true;
-    await expect(refuseUncheckedAtFirstLoad('m-9b')).rejects.toThrow(/^qwen3\.5:9b needs about 11\.3 GB of memory/);
+    await expect(refuseUncheckedAtFirstLoad('m-9b')).rejects.toThrow(/^qwen3\.5:9b needs about 16\.0 GB of memory/);
     await expect(refuseUncheckedAtFirstLoad('m-9b')).rejects.toThrow(/needs about/);
     expect(standingOwnerNotices().map((c) => c.words)).not.toContain(WORDS('qwen3.5:9b'));
   });
@@ -276,7 +276,7 @@ describe('the doors answer with the sentence (no new UX: the 400 message is the 
   it('a router tier refuses an unfit local model and the decision model, and keeps one already in it', async () => {
     const res = await put('/router/tiers/light/models', { models: [{ modelId: 'm-9b', priority: 0 }] });
     expect(res.status).toBe(400);
-    expect(((await res.json()) as { error: string }).error).toMatch(/^qwen3\.5:9b needs about 11\.3 GB of memory/);
+    expect(((await res.json()) as { error: string }).error).toMatch(/^qwen3\.5:9b needs about 16\.0 GB of memory/);
     expect((await put('/router/tiers/light/models', { models: [{ modelId: 'm-decision', priority: 0 }] })).status).toBe(400);
     db().prepare("INSERT INTO router_tier_models (tier_id, model_id, priority) VALUES ('light', 'm-9b', 0)").run();
     expect((await put('/router/tiers/light/models', { models: [{ modelId: 'm-9b', priority: 0 }, { modelId: 'm-cloud', priority: 1 }] })).status).toBe(200);

@@ -159,7 +159,7 @@ configRouter.put('/settings/:key', async (c) => {
     }
   }
 
-  // The 32K main-model floor for a service agent's MAIN model, and the memory fit for every local-model
+  // The 64K main-model floor for a service agent's MAIN model, and the memory fit for every local-model
   // key. Refused before any write; re-saving the stored value never is.
   if (LOCAL_MODEL_SETTING_KEYS.includes(key)) {
     const agentKey = MAIN_MODEL_SETTING_KEYS.includes(key);   // judged against what its agent runs on, not the stored setting

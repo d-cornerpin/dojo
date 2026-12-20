@@ -181,7 +181,7 @@ vaultRouter.get('/dream/config', (c) => {
 
 vaultRouter.put('/dream/config', async (c) => {
   const body = await c.req.json();
-  // 32K main-model floor: this is the dreamer's MAIN model; refuse before any write.
+  // 64K main-model floor: this is the dreamer's MAIN model; refuse before any write.
   const { getDreamerAgentId } = await import('../../config/platform.js');
   // Then the memory fit: a local model that will not fit in this box's memory is refused too.
   const newModel = typeof body.modelId === 'string' ? body.modelId : null;

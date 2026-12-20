@@ -58,7 +58,7 @@ export const stuckWords = (name: string): string =>
 /** An agent parked because none of its models can hold it; ends when the agent is released. */
 export const noFitWords = (name: string): string =>
   `${name} can't run: none of its models can hold its instructions and tools. On the Agents page, open ${name} and pick a bigger model for it, or give it fewer tools, and it will answer your message.`;
-export const NO_BIG_ROUTER_MODEL = 'the router has no model with a memory window of 32K or more, the least an agent needs. Add one to the router in Settings and it will answer';
+export const NO_BIG_ROUTER_MODEL = 'the router has no model with a memory window of 64K or more, the least an agent needs. Add one to the router in Settings and it will answer';
 /** A task the stall ladder brought to the owner (`work/done/ladder.ts`): one card per task until he writes. */
 export const stallKey = (workId: string): string => `stall:${workId}`;
 const STALL_TRIED: Record<string, string> = {

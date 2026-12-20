@@ -1,7 +1,7 @@
 // ════════════════════════════════════════════════════════════════════════════════════════
 // Rulings audit #14 (M5). The owner: "Block below 32K, say why" / "anything under 32k simply wouldn't be selectable for
 // an agent." Every fixed-model door held the floor, but the router's tiers took an 8K model, and every automatic agent
-// then ran at that model's window. Now: an agent tier refuses a model ADDED under 32K with the floor's own sentence.
+// then ran at that model's window. Now: an agent tier refuses a model ADDED under 64K with the floor's own sentence.
 // A small model already on a tier is kept, as at every other main-model door (re-saving is never refused); the router
 // window's own honest stop and card (N42) already name it as the cause when it is too small for an agent.
 // ════════════════════════════════════════════════════════════════════════════════════════
@@ -41,7 +41,7 @@ const put = (tier: string, ids: string[]): Promise<Response> => Promise.resolve(
   method: 'PUT', body: JSON.stringify({ models: ids.map((modelId, priority) => ({ modelId, priority })) }), headers: { 'content-type': 'application/json' },
 }));
 
-describe('an agent tier takes no model under the 32K floor', () => {
+describe('an agent tier takes no model under the 64K floor', () => {
   it('adding an 8K model to the light tier is refused with the floor\'s own sentence; nothing is written', async () => {
     const res = await put('light', ['big', 'small']);
     expect(res.status).toBe(400);
@@ -49,7 +49,7 @@ describe('an agent tier takes no model under the 32K floor', () => {
     expect(db().prepare("SELECT model_id FROM router_tier_models WHERE tier_id = 'light'").all()).toEqual([]);
   });
 
-  it('a big model narrowed under 32K by its num_ctx is refused too', async () => {
+  it('a big model narrowed under 64K by its num_ctx is refused too', async () => {
     expect((await put('standard', ['narrowed'])).status).toBe(400);
   });
 
@@ -58,7 +58,7 @@ describe('an agent tier takes no model under the 32K floor', () => {
     expect((await put('light', ['small', 'big'])).status).toBe(200);
   });
 
-  it('CONTROL: a model at or over 32K is accepted', async () => {
+  it('CONTROL: a model at or over 64K is accepted', async () => {
     expect((await put('heavy', ['big'])).status).toBe(200);
   });
 });
