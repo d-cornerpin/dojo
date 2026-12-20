@@ -1,4 +1,4 @@
-// A named local model too big for this Mac's memory refuses a helper's spawn and only warns the main agent's;
+// A spawn on a named local model too big for this Mac's memory is refused for a helper and for the main agent alike;
 // a model under the 32K floor is refused for both.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -39,8 +39,8 @@ beforeEach(() => {
 afterEach(() => { mockDb.current?.close(); mockDb.current = null; primary.id = 'parent'; });
 
 describe('a spawn on a model too big for memory', () => {
-  it('the main agent spawns, warned', async () => {
-    expect((await spawn('m-huge')).warnings.join(' ')).toMatch(/more memory/);
+  it("the main agent's spawn is refused too", async () => {
+    await expect(spawn('m-huge')).rejects.toThrow(/more memory/);
   });
   it("a helper's spawn is refused", async () => {
     primary.id = 'someone-else';
