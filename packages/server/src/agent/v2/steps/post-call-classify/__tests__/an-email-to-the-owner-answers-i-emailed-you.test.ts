@@ -51,8 +51,8 @@ describe('an email to the owner answers "I emailed you"', () => {
     expect(await claimSteers(fromOwner)).toBe(1);
   });
 
-  it('a contact who is not the owner and an email to an address that is nobody\'s: one steer', async () => {
-    emailed('nobody@example.com');
+  it('a contact who is not the owner and an email to the owner\'s mailbox: one steer', async () => {
+    emailed('owner@example.com');
     modelSays({ claims_sent_to_counterparty: true });
     expect(await claimSteers(fromContact)).toBe(1);
   });

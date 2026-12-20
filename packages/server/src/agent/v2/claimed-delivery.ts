@@ -5,7 +5,7 @@
 
 import { channelOfSendTool } from '@dojo/shared';
 import { getDb } from '../../db/connection.js';
-import { recipientIdsMatch } from '../recipient-identity.js';
+import { recipientIdsMatch, resolveCanonicalRecipientId } from '../recipient-identity.js';
 import { isOwnerOn } from '../../services/owner-on.js';
 import { askIdForMessage } from '../../work/store.js';
 import { sqlTime } from '../../work/tracker-view.js';
@@ -44,9 +44,13 @@ export function decideClaimedSend(i: ClaimedSendInput): ClaimedSend | null {
   ).all(i.agentId, sqlTime((opened ?? i.turnStartedMs) - 86_400_000)) as Array<{ id: string; tool: string; outcome: string; channel: string; recipient_id: string | null; turn_number: number | null; created_at: string }>;
   const toThem = (r: { channel: string; recipient_id: string | null }): boolean => !!(i.counterpartyId && r.recipient_id
     && (recipientIdsMatch(r.recipient_id, i.counterpartyId) || (i.counterpartyIsOwner && isOwnerOn(r.channel, r.recipient_id))));
+  // For their own claim a row counts unless it is known to be someone else's: their other address may be in no store.
+  const theirs = resolveCanonicalRecipientId(i.counterpartyId);
+  const someoneElse = (r: { channel: string; recipient_id: string | null }): boolean => (resolveCanonicalRecipientId(r.recipient_id) ?? theirs) !== theirs
+    || (!i.counterpartyIsOwner && !!r.recipient_id && isOwnerOn(r.channel, r.recipient_id));
   const unmet = [
     i.claimsSend.thirdParty === true && all.filter((r) => !toThem(r)),
-    i.claimsSend.counterparty === true && i.counterpartyId !== null && all.filter((r) => toThem(r) && isSendTool(r.tool)),
+    i.claimsSend.counterparty === true && i.counterpartyId !== null && all.filter((r) => (toThem(r) || (r.channel !== 'a2a' && !someoneElse(r))) && isSendTool(r.tool)),
   ].find((rows) => rows && !rows.some((r) => (r.outcome === 'delivered' || r.outcome === 'pending') && r.created_at >= since));
   if (!unmet) return null;
   const failed = unmet.find((r) => r.outcome !== 'pending' && i.turnNumber !== null && r.turn_number === i.turnNumber);
