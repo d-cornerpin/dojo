@@ -7,6 +7,7 @@
 // later on a low account is told once.
 
 import { getDb } from '../db/connection.js';
+import { apiRootIsBareHost } from '../agent/model-contract.js';
 import { setConfigValue } from '../config/config-value.js';
 import { createLogger } from '../logger.js';
 import { getProviderCredential } from '../config/loader.js';
@@ -40,9 +41,9 @@ export function findOpenRouterProvider(): { id: string } | undefined {
 
 /** The DeepSeek account, if one is configured. */
 export function findDeepSeekProvider(): { id: string } | undefined {
-  return getDb().prepare(
-    "SELECT id FROM providers WHERE type = 'openai-compatible' AND base_url LIKE '%deepseek.com%'",
-  ).get() as { id: string } | undefined;
+  const rows = getDb().prepare("SELECT id, base_url FROM providers WHERE type = 'openai-compatible'")
+    .all() as { id: string; base_url: string | null }[];
+  return rows.find((r) => apiRootIsBareHost(r.base_url));
 }
 
 /** Ask OpenRouter for the account's credits. Throws only if the request itself fails. */

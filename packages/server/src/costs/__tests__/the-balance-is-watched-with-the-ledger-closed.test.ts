@@ -208,6 +208,16 @@ describe('the Ledger page only READS now', () => {
     expect(latch('openrouter'), 'the route writes no latch').toBeNull();
     expect(ownerTexts()).toHaveLength(0);
   });
+
+  it('a provider whose address only spells the DeepSeek host is not asked for the balance', async () => {
+    mockDb.current!.prepare(`DELETE FROM providers WHERE id = 'ds'`).run();
+    mockDb.current!.prepare(`INSERT INTO providers (id, name, type, base_url, auth_type, is_validated, created_at, updated_at)
+             VALUES ('px', 'Proxy', 'openai-compatible', 'https://proxy.example.com/deepseek.com/v1', 'api_key', 1, datetime('now'), datetime('now'))`).run();
+    (await import('../../config/loader.js')).setProviderCredential('px', 'sk-test-proxy');
+    const { route } = await boot();
+    expect((await route('GET', '/deepseek/balance')).status).toBe(404);
+    expect(fetchCalls.filter((u) => u.includes('deepseek.com'))).toHaveLength(0);
+  });
 });
 
 describe('once per real crossing', () => {
