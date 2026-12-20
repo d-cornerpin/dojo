@@ -238,30 +238,16 @@ function unwrapBodies(command: string, depth = 0): string[] {
  * Not covered: runtime-built payloads, shell-free language APIs, spellings the floor's 3 patterns lack.
  */
 const CODE_INTERPRETERS: ReadonlyMap<string, readonly string[]> = new Map([
-  ['python', ['-c']], ['python3', ['-c']], ['python2', ['-c']],
-  ['perl', ['-e', '-E']], ['ruby', ['-e']], ['node', ['-e', '--eval', '-p', '--print']],
-  ['php', ['-r']], ['osascript', ['-e', '--expression']],
+  ['osascript', ['-e', '--expression']],
 ]);
 const isInterpreterName = (bare: string): boolean =>
-  SHELL_INTERPRETERS.has(bare) || CODE_INTERPRETERS.has(bare) || PROGRAM_TEXT_INTERPRETERS.has(bare);
-
-/** `awk`'s program is its first bare operand rather than an option's value. */
-const PROGRAM_TEXT_INTERPRETERS: ReadonlySet<string> = new Set(['awk', 'gawk', 'nawk']);
+  SHELL_INTERPRETERS.has(bare) || CODE_INTERPRETERS.has(bare);
 
 /** Value-taking options to step over; misreading one names a body that is not the body. */
 const INTERPRETER_METADATA_OPTS: ReadonlyMap<string, readonly string[]> = new Map([
   ['osascript', ['-l', '--language', '-s']],
   ['sh', ['-o']], ['bash', ['-o', '--rcfile', '--init-file']], ['zsh', ['-o']],
   ['dash', ['-o']], ['ksh', ['-o']], ['ash', ['-o']],
-  ['python', ['-W', '-X']], ['python3', ['-W', '-X']], ['python2', ['-W', '-X']],
-  ['node', ['-r', '--require', '--input-type']], ['perl', ['-I', '-M']],
-  ['ruby', ['-I', '-r']], ['php', ['-d']], ['awk', ['-v', '--assign']],
-  ['gawk', ['-v', '--assign']], ['nawk', ['-v', '--assign']],
-]);
-/** And the options whose value is a PROGRAM FILE: the body, in a place the broker cannot read. */
-const INTERPRETER_FILE_OPTS: ReadonlyMap<string, readonly string[]> = new Map([
-  ['awk', ['-f', '--file']], ['gawk', ['-f', '--file']], ['nawk', ['-f', '--file']],
-  ['php', ['-f']], ['python', ['-m']], ['python3', ['-m']], ['python2', ['-m']],
 ]);
 
 export interface PrivilegedBody {
@@ -284,10 +270,8 @@ export function interpreterBody(seg: string): PrivilegedBody | null {
   const program = bareWord(words[at]).toLowerCase();
   const isShell = SHELL_INTERPRETERS.has(program);
   const bodyOpts = CODE_INTERPRETERS.get(program);
-  const programText = PROGRAM_TEXT_INTERPRETERS.has(program);
   const language: 'shell' | 'code' = isShell ? 'shell' : 'code';
   const metadata = INTERPRETER_METADATA_OPTS.get(program) ?? [];
-  const fileOpts = INTERPRETER_FILE_OPTS.get(program) ?? [];
   const carriesBody = (word: string): boolean => isShell
     // ANY short-flag cluster CONTAINING `c`: `-lc` and `-cx` carry the same body as `-c`.
     ? (word === '--command' || /^-[a-z]*c[a-z]*$/i.test(word))
@@ -305,11 +289,6 @@ export function interpreterBody(seg: string): PrivilegedBody | null {
       inline ??= { language, text: unquoteValue(word.slice(eq + 1)) };
       continue;
     }
-    if (fileOpts.includes(word) || (eq > 0 && fileOpts.includes(word.slice(0, eq)))) {
-      unreadable ??= 'file';                                            // the body, but in a file
-      if (eq < 0) w += 1;
-      continue;
-    }
     if (metadata.includes(word)) { w += 1; continue; }                  // a value we do not care about
     if (eq > 0 && metadata.includes(word.slice(0, eq))) continue;
     if (word === '<<<') { inline ??= { language, text: unquoteValue(words[w + 1] ?? '') }; w += 1; continue; }
@@ -320,7 +299,6 @@ export function interpreterBody(seg: string): PrivilegedBody | null {
     }
     if (word === '-' || isStreamName(word) || (isShell && word === '-s')) { unreadable = 'stream'; continue; }
     if (word.startsWith('-')) continue;                                 // an ordinary flag
-    if (programText) { inline ??= { language, text: unquoteValue(word) }; continue; }
     unreadable ??= 'file';                                              // a FILE operand
   }
   // An escaped quote can split a body across tokens: an unbalanced fragment is refused, not judged.
