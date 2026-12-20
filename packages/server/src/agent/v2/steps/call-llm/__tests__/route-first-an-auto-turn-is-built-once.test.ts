@@ -89,7 +89,7 @@ import { getContextWindow } from '../../../../model.js';
 import * as coldImport1 from '../../../../../router/rate-limits.js';
 
 const AGENT = 'agent-t212-dock-desk';
-const SMALL = 'm-t212-small-32k';
+const SMALL = 'm-t212-small-64k';
 const LARGE = 'm-t212-large-200k';
 const ASK = 'Which bay is free for the next crate?';
 const db = (): Database.Database => mockDb.current!;
@@ -99,7 +99,7 @@ function seed(configured: string): void {
                 VALUES ('prov', 'P', 'anthropic', 'agent-sdk', 1, datetime('now'), datetime('now'))`).run();
   const model = db().prepare(`INSERT INTO models (id, provider_id, name, api_model_id, capabilities, context_window, max_output_tokens, is_enabled, input_cost_per_m, output_cost_per_m, created_at, updated_at)
     VALUES (?, 'prov', ?, ?, '["text","tools"]', ?, 4096, 1, 0, 0, datetime('now'), datetime('now'))`);
-  model.run(SMALL, 'Small', 'small', 32_000);
+  model.run(SMALL, 'Small', 'small', 64_000);
   model.run(LARGE, 'Large', 'large', 200_000);
   const tier = db().prepare('INSERT INTO router_tier_models (tier_id, model_id, priority) VALUES (?, ?, 0)');
   tier.run('light', SMALL);
