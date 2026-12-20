@@ -16,7 +16,7 @@ import { resetSession } from '../../agent/reset-session.js';
 import { broadcast } from '../ws.js';
 import { buildContentWithAttachments, type UploadedFile } from '../upload-store.js';
 import type { Message } from '@dojo/shared';
-import { deriveOrigin, legacyOriginInputs, parseInboundChannel, stripAttachmentTags, stripMoodMarker, stripSourceEnvelope } from '@dojo/shared';
+import { deriveOrigin, legacyOriginInputs, parseInboundChannel, stripAttachmentTags, stripMoodMarker, stripSourceEnvelope, unfenceExternal } from '@dojo/shared';
 import { redactText } from '../../inspect/redact.js';
 import { invalidBody } from './route-failure.js';
 
@@ -231,8 +231,9 @@ function localStamp(d: Date): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-// GET /:agentId/export.txt: the owner's conversation with one agent, as a plain text download. It holds
-// only his traffic, secrets blanked, and reads the rows one at a time (a long history is 20 MB).
+// GET /:agentId/export.txt: the owner's conversation with one agent, as a plain text download. It holds the
+// owner lane (his messages, the agent's answers and what contacts wrote to the agent), secrets blanked, and
+// reads the rows one at a time (a long history is 20 MB).
 chatRouter.get('/:agentId/export.txt', (c) => {
   const agentId = c.req.param('agentId');
   const db = getDb();
@@ -249,7 +250,7 @@ chatRouter.get('/:agentId/export.txt', (c) => {
       AND display_kind IN ('user-text', 'agent-text')
     ORDER BY rowid
   `).iterate(agentId) as IterableIterator<{ role: string; content: string; created_at: number }>) {
-    const text = redactText(stripAttachmentTags(stripSourceEnvelope(stripMoodMarker(row.content))), [agentId]);
+    const text = redactText(unfenceExternal(stripAttachmentTags(stripSourceEnvelope(stripMoodMarker(row.content)))), [agentId]);
     const who = row.role === 'user' ? parseInboundChannel(row.content)?.sender ?? 'You' : agent.name;
     lines.push(`[${localStamp(new Date(row.created_at))}] ${who}: ${text}`);
   }

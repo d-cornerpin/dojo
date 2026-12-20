@@ -25,6 +25,7 @@ vi.mock('../../ws.js', () => ({
 
 import { runMigrations } from '../../../db/migrations.js';
 import { chatRouter } from '../chat.js';
+import { fenceExternal } from '../../../tools/external-content.js';
 
 const AGENT = 'ag-helper';
 const KEY = `sk-ant-${'abcdefghijklmnopqrstuvwxyz'.slice(0, 26)}abcd`;
@@ -77,4 +78,14 @@ it('refuses to export a conversation the owner does not have', async () => {
   const res = await chatRouter.request('/no-such-agent/export.txt');
   expect(res.status).toBe(404);
   expect(await res.json()).toEqual({ ok: false, error: 'Agent not found' });
+});
+
+it('shows a contact\'s words without the fence the model reads', async () => {
+  mockDb.current!.prepare(`
+    INSERT INTO messages (id, agent_id, role, content, created_at, lane, display_kind, source_agent_id, turn_number)
+    VALUES ('m8', ?, 'user', ?, ?, 'owner', 'user-text', NULL, 4)
+  `).run(AGENT, fenceExternal('text message', 'Example Contact', 'see you at noon'), Date.UTC(2026, 10, 11, 9, 40));
+  const body = await (await chatRouter.request(`/${AGENT}/export.txt`)).text();
+  expect(body.split('\n').at(-1)).toMatch(/: see you at noon$/);
+  expect(body).not.toContain('EXTERNAL');
 });
