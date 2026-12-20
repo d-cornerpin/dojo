@@ -79,7 +79,7 @@ function readModelTime(text: string, tz?: unknown): { ok: true; ms: number } | {
   return { ok: true, ms };
 }
 
-const modelTimeMs = (v: unknown): number | null => { const r = isSet(v) ? readModelTime(String(v)) : null; return r?.ok ? r.ms : null; };
+export const modelTimeMs = (v: unknown): number | null => { const r = isSet(v) ? readModelTime(String(v)) : null; return r?.ok ? r.ms : null; };
 /** A time `scheduleError` accepted, as the ISO instant it means. */
 const modelTimeIso = (v: string, tz?: unknown): string => { const r = readModelTime(v, tz); return r.ok ? new Date(r.ms).toISOString() : v; };
 const zoneArg = (args: Record<string, unknown>): string | undefined => {

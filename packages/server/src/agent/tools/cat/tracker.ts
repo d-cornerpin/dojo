@@ -26,7 +26,6 @@ import { checkRequired, friendlyDbError, pauseActionMissing } from '../../tool-h
 import { terminalDeliveryForTurn } from '../../v2/answered-edge.js';
 import { serveLater } from '../../v2/serve-later.js';
 import { openCommitment, resolveCommitment, dismissCommitment, findObligationByTypedId } from '../../../work/store.js';
-import { tsToMs } from '../../../work/tracker-view.js';
 import { callOff } from '../../../work/call-off.js';
 import { moveAssignee } from '../../../work/row-authority.js';
 import { inheritedAskDoor } from '../../../work/inherited-backlog.js';
@@ -46,7 +45,7 @@ import {
   trackerCreateProject, trackerCreateTask, reminderCreate, groupMember, trackerUpdateStatus,
   trackerAddNotes, trackerEditTask, trackerEditProject, trackerGetStatus,
   trackerListActive, trackerActivity, activityWindowStart,
-  trackerPauseSchedule, trackerResumeSchedule, trackerRunNow, trackerRetask,
+  trackerPauseSchedule, trackerResumeSchedule, trackerRunNow, trackerRetask, modelTimeMs,
 } from '../../../tracker/tools.js';
 import { numberArg } from '../pagination.js';
 import { readMeasureArg, remeasureTask, editWithMeasure } from './measure-door.js';   // DONE IS MEASURED
@@ -448,7 +447,7 @@ const tableOfHandlers: ToolHandlerMap = {
         + ' coming due, and a promise brings you back by itself once, so one recorded in this turn sets no wake-up.';
       return { content, isError };
     }
-    const coAt = tsToMs(coWhen);
+    const coAt = modelTimeMs(coWhen);
     if (coAt === null) {
       content = `${coToday} The time "${coWhen}" could not be read, so this promise has no time. To give it one, call work_open again in this turn with the same description and when as "YYYY-MM-DDThh:mm".`;
     } else if (coAt <= Date.now()) {
