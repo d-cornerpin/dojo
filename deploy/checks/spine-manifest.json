@@ -237,7 +237,7 @@
       "table": "messages",
       "column": "sent_at",
       "definedIn": "packages/server/src/db/migrations/127_unified_messages.sql",
-      "why": "Epoch-ms send time, the first spine column on this table to use the Part III time representation. Distinct from created_at (row-write time) so a delayed or retried send stops being indistinguishable from a fresh one. IT IS READ, and the gate cannot see it: message-store.ts projects it through the SELECT_COLS fragment constant (:117) at four sites (:344, :379, :435, :445) into StoredMessage.sentAt (:124). The gate requires the table name and the column name in the SAME string literal, and an interpolated `${SELECT_COLS}` is replaced by a placeholder before matching \u2014 the documented false-positive class, in the form T10 met from the other side (WAITING_COLS). Waived rather than dispositioned, because a waiver is exactly the claim being made: there IS a reader."
+      "why": "Epoch-ms send time, the first spine column on this table to use the Part III time representation. Distinct from created_at (row-write time) so a delayed or retried send stops being indistinguishable from a fresh one. IT IS READ, and the gate cannot see it: message-store.ts projects it through the SELECT_COLS fragment constant (:117) at four sites (:344, :379, :435, :445) into StoredMessage.sentAt (:124). The gate requires the table name and the column name in the SAME string literal, and an interpolated `${SELECT_COLS}` is replaced by a placeholder before matching \u2014 the documented false-positive class, in the form T10 met from the other side (WAITING_COLS)."
     },
     {
       "id": "agents.created_by_kind",
@@ -747,11 +747,5 @@
       "disposition": "Stays, a log read by the look and the raise door, never a second tracker."
     }
   ],
-  "waivers": [
-    {
-      "entry": "messages.sent_at",
-      "reason": "FALSE POSITIVE, measured: the column IS read. memory/message-store.ts builds its projection from the SELECT_COLS fragment constant (:116-118) and interpolates it into four `SELECT ${SELECT_COLS} FROM messages` statements (:344, :379, :435, :445), landing in StoredMessage.sentAt (:124). The heuristic requires table and column inside ONE string literal and blanks `${...}` before matching, so a shared column list is invisible to it \u2014 the documented false-positive class (the same shape T10 hit from the other side with counterparty.ts's WAITING_COLS). RIDER, stated because it is the weaker half of the truth: the SQL reads it, but nothing downstream CONSUMES StoredMessage.sentAt yet. This gate asks about SQL readers; the consumption question is Sweep E's with the rest of the wire shape.",
-      "date": "2026-07-28"
-    }
-  ]
+  "waivers": []
 }
