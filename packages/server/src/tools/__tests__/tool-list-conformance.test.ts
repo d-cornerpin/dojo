@@ -28,7 +28,7 @@ const HAND_LISTS: Array<{ label: string; names: string[] }> = [
   { label: 'sensei.SEND_TO_PEOPLE', names: [...SEND_TO_PEOPLE] },
 ];
 
-describe('tool-list conformance — surviving hand lists reference real tools', () => {
+describe('tool-list conformance: surviving hand lists reference real tools', () => {
   it('the registry is populated (guards against an empty/partial categories import)', () => {
     expect(REGISTRY.size).toBeGreaterThan(100);
   });
@@ -41,7 +41,7 @@ describe('tool-list conformance — surviving hand lists reference real tools', 
   }
 });
 
-describe('tool-list conformance — coverage-critical derived predicates', () => {
+describe('tool-list conformance: coverage-critical derived predicates', () => {
   const EFFECTFUL_CANARY = [
     'calendar_create',
     'calendar_create_ms',
@@ -78,7 +78,7 @@ describe('tool-list conformance — coverage-critical derived predicates', () =>
 
 });
 
-describe('tool-list conformance — SEND_TO_PEOPLE covers every channel send (security surface)', () => {
+describe('tool-list conformance: SEND_TO_PEOPLE covers every channel send (security surface)', () => {
   const sendTools = [...REGISTRY].filter((n) => channelOfSendTool(n) !== null).sort();
 
   it('there is at least one channel-send tool to check', () => {
@@ -104,7 +104,7 @@ function matchesLedger(name: string, ledger: Readonly<Record<string, string>>): 
   return false;
 }
 
-describe('tool-list conformance — SEND_TO_PEOPLE is registry-exhaustive (anti-omission)', () => {
+describe('tool-list conformance: SEND_TO_PEOPLE is registry-exhaustive (anti-omission)', () => {
   const send = new Set(SEND_TO_PEOPLE);
   const baseTools = [...REGISTRY];
 
@@ -112,7 +112,7 @@ describe('tool-list conformance — SEND_TO_PEOPLE is registry-exhaustive (anti-
     const unclassified = baseTools.filter((n) => !send.has(n) && !matchesLedger(n, SEND_TO_PEOPLE_NA));
     expect(
       unclassified,
-      `\nUNCLASSIFIED TOOL(S) — no comms decision: ${unclassified.join(', ')}\n` +
+      `\nUNCLASSIFIED TOOL(S): no comms decision: ${unclassified.join(', ')}\n` +
       `Each must be added to PEOPLE_TOOLS (if it reaches a person on an owner channel: ` +
       `email / Teams / SMS / iMessage / voice) in packages/shared/src/visibility.ts, OR to the ` +
       `SEND_TO_PEOPLE_NA ledger with a one-line reason in packages/server/src/tools/__tests__/send-to-people-na.ts. ` +
@@ -164,6 +164,6 @@ it('⚠ THE LOOP SIGNATURE DROPS NO ARGUMENT, FOR ANY TOOL OR ITS user_ TWIN', (
     dropped.slice(0, 20),
     `loop signature dropped argument(s): ${dropped.slice(0, 20).join(', ')}${dropped.length > 20 ? ` (+${dropped.length - 20} more)` : ''}. ` +
     `Distinct calls then collapse to one signature, the gate refuses real work, and its message asserts ` +
-    `"you already have the result from the first call" — which is only true when the match is full-args identity.`,
+    `"you already have the result from the first call", which is only true when the match is full-args identity.`,
   ).toEqual([]);
 });

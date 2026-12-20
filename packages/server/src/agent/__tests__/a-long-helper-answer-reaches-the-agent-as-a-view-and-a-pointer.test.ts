@@ -105,7 +105,7 @@ async function boot(): Promise<void> {
   ).run(CONV, AGENT);
 }
 
-/** An owner message through the real writer — which also opens the ask row, as in production. */
+/** An owner message through the real writer, which also opens the ask row, as in production. */
 async function ownerSays(msgId: string, text: string): Promise<void> {
   insertMessage({
     id: msgId, agentId: AGENT, role: 'user', content: text, channel: 'dashboard', senderId: 'owner',

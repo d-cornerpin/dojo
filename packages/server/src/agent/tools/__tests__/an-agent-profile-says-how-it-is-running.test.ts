@@ -1,4 +1,4 @@
-// "Why does my agent seem worse?" — how full the agent's window is, kept where the gate measures it.
+// "Why does my agent seem worse?": how full the agent's window is, kept where the gate measures it.
 
 import { describe, it, expect, beforeAll, vi } from 'vitest';
 import { scratchDojo, MAIN, HELPER } from './scratch-dojo.js';
