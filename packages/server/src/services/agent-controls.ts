@@ -9,7 +9,8 @@ import { setConfiguredImageGenModelId } from './image-gen-model.js';
 import { setConfiguredVideoGenModelId } from './video-gen-model.js';
 import { setConfiguredAudioGenModelId } from './audio-gen-model.js';
 import { setConfiguredMusicGenModelId } from './music-gen-model.js';
-import { setConfiguredFallbackVisionModelId } from './vision-model.js';
+import { setConfiguredFallbackVisionModelId, getConfiguredFallbackVisionModelId } from './vision-model.js';
+import { refuseUnfitLocalModel } from '../agent/local-model-fit.js';
 import { setConfiguredTranscriptionModelId, LOCAL_TRANSCRIPTION_IDS } from './transcription-model.js';
 import { listVoices } from '../voice/tts-service.js';
 import { isHumeConfigured, listHumeVoices } from '../voice/hume-engine.js';
@@ -74,7 +75,7 @@ export interface SetCapabilityModelResult {
 /**
  * Validate, then set the platform-wide model for a capability. On failure the message lists the valid options.
  */
-export function setCapabilityModel(slot: CapabilitySlot, modelId: string): SetCapabilityModelResult {
+export async function setCapabilityModel(slot: CapabilitySlot, modelId: string): Promise<SetCapabilityModelResult> {
   const target = TARGETS[slot];
   if (!target) {
     return { ok: false, message: `Unknown capability "${slot}". Valid: ${CAPABILITY_SLOTS.join(', ')}.` };
@@ -120,6 +121,11 @@ export function setCapabilityModel(slot: CapabilitySlot, modelId: string): SetCa
     return { ok: false, message: `Model "${row.name}" (${row.id}) isn't marked as ${target.label}-capable. Pick one of:\n${optionList}` };
   }
 
+  // The only slot whose model runs on this box: judged by the memory-fit door Settings uses, as the job it is.
+  if (slot === 'vision') {
+    const unfit = await refuseUnfitLocalModel(row.id, getConfiguredFallbackVisionModelId(), 'job');
+    if (unfit) return { ok: false, message: unfit };
+  }
   target.set(row.id);
   return { ok: true, message: `Set the ${target.label} model to "${row.name}" (${row.id}).` };
 }

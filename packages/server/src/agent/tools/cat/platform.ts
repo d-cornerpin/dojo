@@ -92,7 +92,7 @@ export const platformHandlers: ToolHandlerMap = {
 
   async set_capability_model({ args }) {
     const { setCapabilityModel } = await import('../../../services/agent-controls.js');
-    const capResult = setCapabilityModel(
+    const capResult = await setCapabilityModel(
       args.capability as Parameters<typeof setCapabilityModel>[0],
       args.model_id as string,
     );
