@@ -53,7 +53,7 @@ export function thinkTagSplitter() {
     let final = out;
     CLOSE.lastIndex = 0;
     const last = phase === 'closed' ? undefined : [...out.matchAll(CLOSE)].at(-1);
-    if (last) { thinking = out.slice(0, last.index); final = out.slice(last.index + last[0].length).trimStart(); }
+    if (last && !/<think(?:ing)?>/.test(out.slice(0, last.index))) { thinking = out.slice(0, last.index); final = out.slice(last.index + last[0].length).trimStart(); }
     return { text, thinking, answer: final };
   }
 

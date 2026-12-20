@@ -83,6 +83,13 @@ describe('one reply never changes how the next is split', () => {
 });
 
 describe('the OpenAI-style connection', () => {
+  it('stores an answer that quotes a whole tag pair, whole', async () => {
+    const reply = 'Here is the sample:\n' + OPEN + 'plan' + CLOSE + '\nPaste it into the file.';
+    const { result, streamed } = await callWith('compatible', reply);
+    expect(result.content).toBe(reply);
+    expect(streamed).toBe(reply);
+  });
+
   it('returns the answer alone, keeps the reasoning apart and never streams it', async () => {
     const { result, streamed } = await callWith('compatible', '<think>plan</think>Hello');
     expect(result.content).toBe('Hello');
