@@ -13,10 +13,21 @@ const frames = vi.hoisted(() => ({ list: [] as Array<{ type?: string }>, onFrame
 vi.mock('../../gateway/ws.js', () => ({ broadcast: (f: { type?: string }) => { frames.list.push(f); frames.onFrame?.(f); }, stampPersistedRow: (e: unknown) => e }));
 const live = vi.hoisted(() => ({ bridge: false }));
 vi.mock('../imessage-bridge.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), isIMBridgeRunning: () => live.bridge }));
+// The Messages program is a recording stand-in: no test here reaches the real one.
+const runMock = vi.hoisted(() => vi.fn(async (_program: string, _argv: readonly string[]) => ''));
+vi.mock('../imessage-run.js', async (orig) => ({
+  ...(await orig<typeof import('../imessage-run.js')>()),
+  getImsgPath: () => '/stand-in/imsg',
+  runMessagesProgram: runMock,
+}));
 vi.mock('../imessage-health.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), messagesReadNow: () => true, imsgMayControl: () => true }));
 // The capability registry is loaded here, before the tool graph: inside that graph the bridge's own imports pull the
 // registry in, and there a mock of the bridge does not reach it, so its imessage door would stay shut for good.
 await import('../capability-registry.js');
+// The send tool binds to the bridge module the registry's own imports loaded: its status is faked there.
+const realBridge = await vi.importActual<typeof import('../imessage-bridge.js')>('../imessage-bridge.js');
+const bridgeStatus = realBridge.getIMBridgeStatus;
+vi.spyOn(realBridge, 'getIMBridgeStatus').mockImplementation(() => ({ ...bridgeStatus(), running: live.bridge, enabled: live.bridge, connected: live.bridge }));
 const { scratchDojo, MAIN } = await import('../../agent/tools/__tests__/scratch-dojo.js');
 const { text } = await scratchDojo('raise');
 const { getDb } = await import('../../db/connection.js');
@@ -356,6 +367,9 @@ describe('a tell under a never', () => {
     ownerWrite(STOP_DEALS);
     expect(await never({ about: [first], topic: DEALS, why: STOP_DEALS })).toBe(RECORDED_NEVER);
     const sent = await text(MAIN, 'imessage_send', { recipient: '+15550009999', message: 'the deals shop has promotions again' });
+    expect(sent).not.toContain('NOT sent');
+    expect(runMock).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(runMock.mock.calls[0])).toContain('+15550009999');
     expect(sent).not.toContain('said not to raise this');
     expect(sent).not.toContain('quote that whole sentence');
   });
