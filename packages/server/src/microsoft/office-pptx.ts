@@ -210,7 +210,7 @@ function pptxShapeType(docx: any, kind: PptxShape['shape_type']): unknown { // e
 
 /** Render one PptxElement onto a slide; `s` is the pptxgenjs slide handle. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function renderPptxElement(PptxGenJS: any, s: any, el: PptxElement, theme: ResolvedTheme): void {
+function renderPptxElement(PptxGenJS: any, s: any, el: PptxElement, theme: ResolvedTheme, pictures: Pictures): void {
   switch (el.type) {
     case 'text': {
       const runs = pptxRuns(el.text, el.color ?? theme.text, el.font_face ?? theme.bodyFont);
@@ -250,7 +250,7 @@ function renderPptxElement(PptxGenJS: any, s: any, el: PptxElement, theme: Resol
     }
     case 'image': {
       const opts: Record<string, unknown> = { x: el.x, y: el.y, w: el.w, h: el.h };
-      if (el.path || el.url) Object.assign(opts, pptxPicture(el.path, el.url));
+      if (el.path || el.url) Object.assign(opts, pptxPicture(el.path, el.url, pictures));
       else if (el.data) opts.data = `data:image/png;base64,${el.data}`;
       if (el.alt) opts.altText = el.alt;
       if (el.sizing === 'contain') opts.sizing = { type: 'contain', w: el.w, h: el.h };
@@ -294,7 +294,7 @@ function renderPptxElement(PptxGenJS: any, s: any, el: PptxElement, theme: Resol
 
 /** Auto-place layout-driven content (title, body, ...) before free-form `elements[]` render on top. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function placeLayoutContent(PptxGenJS: any, s: any, slide: PptxSlide, theme: ResolvedTheme, slideW: number): void {
+function placeLayoutContent(PptxGenJS: any, s: any, slide: PptxSlide, theme: ResolvedTheme, slideW: number, pictures: Pictures): void {
   // The seven layouts each have a default content placement. Anything
   // the slide also supplies via `elements` gets rendered AFTER, on top.
   const layout = slide.layout ?? (slide.elements && slide.title === undefined ? 'blank' : 'content');
@@ -418,7 +418,7 @@ function placeLayoutContent(PptxGenJS: any, s: any, slide: PptxSlide, theme: Res
       }
       if (slide.image_path || slide.image_url) {
         s.addImage({
-          ...pptxPicture(slide.image_path, slide.image_url),
+          ...pptxPicture(slide.image_path, slide.image_url, pictures),
           x: 1, y: 1.2, w: slideW - 2, h: 4.5,
           sizing: { type: 'contain', w: slideW - 2, h: 4.5 },
         });
@@ -434,20 +434,40 @@ function placeLayoutContent(PptxGenJS: any, s: any, slide: PptxSlide, theme: Res
   }
 }
 
-/** A picture for the deck: a file on this Mac is read through the call's file capability and handed over as bytes,
- *  so a file the gate did not grant is never embedded; a web address is passed as is. */
-function pptxPicture(file?: string, url?: string): { data: string } | { path: string } {
-  if (!file) return { path: url ?? '' };
+type Pictures = Map<string, string>;
+
+/** A picture for the deck, always as bytes: a file on this Mac is read through the call's file capability, so a file
+ *  the gate did not grant is never embedded; a web address was downloaded by `downloadPictures`. */
+function pptxPicture(file: string | undefined, url: string | undefined, pictures: Pictures): { data: string } {
+  if (!file) return { data: pictures.get(url ?? '') ?? '' };
   const ext = path.extname(file).slice(1).toLowerCase() || 'png';
   return { data: `image/${ext === 'svg' ? 'svg+xml' : ext};base64,${effectFs.readFileSync(file).toString('base64')}` };
+}
+
+/** Each distinct picture address is fetched once, with a time limit; one that fails ends the call with its reason. */
+async function downloadPictures(addresses: string[]): Promise<Pictures> {
+  const pictures: Pictures = new Map();
+  for (const address of new Set(addresses)) {
+    try {
+      const res = await fetch(address, { signal: AbortSignal.timeout(20_000) });
+      if (!res.ok) throw new Error(`the answer was ${res.status}`);
+      const type = res.headers.get('content-type')?.split(';')[0].trim() || `image/${path.extname(new URL(address).pathname).slice(1).toLowerCase() || 'png'}`;
+      pictures.set(address, `${type};base64,${Buffer.from(await res.arrayBuffer()).toString('base64')}`);
+    } catch (err) {
+      throw new Error(`the picture at ${address} could not be downloaded: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  return pictures;
 }
 
 export async function generatePptxBuffer(
   slides: PptxSlide[],
   options: PptxOptions = {},
 ): Promise<Buffer> {
-  const notWeb = slides.flatMap((s) => [s.image_url, ...(s.elements ?? []).map((e) => (e.type === 'image' ? e.url : undefined))]).find((u) => u && !/^https?:\/\//.test(u));
+  const addresses = slides.flatMap((s) => [s.image_url, ...(s.elements ?? []).map((e) => (e.type === 'image' ? e.url : undefined))]).filter((u): u is string => !!u);
+  const notWeb = addresses.find((u) => !/^https?:\/\//.test(u));
   if (notWeb) throw new Error(`${notWeb} is not a web address (http:// or https://); pass a file on this Mac as path or image_path instead.`);
+  const pictures = await downloadPictures(addresses);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const pptxMod: any = await import('pptxgenjs');
   // pptxgenjs ships as a CJS module with a default export class. The
@@ -479,10 +499,10 @@ export async function generatePptxBuffer(
     } else if (theme.background && theme.background !== 'FFFFFF') {
       s.background = { color: theme.background };
     }
-    placeLayoutContent(PptxGenJS, s, slide, theme, slideW);
+    placeLayoutContent(PptxGenJS, s, slide, theme, slideW, pictures);
     if (slide.elements) {
       for (const el of slide.elements) {
-        renderPptxElement(PptxGenJS, s, el, theme);
+        renderPptxElement(PptxGenJS, s, el, theme, pictures);
       }
     }
     if (slide.notes) s.addNotes(slide.notes);

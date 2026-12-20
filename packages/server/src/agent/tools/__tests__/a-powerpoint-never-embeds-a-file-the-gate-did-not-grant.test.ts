@@ -2,8 +2,9 @@
 // Mac: a picture element naming the database, a backup, the keys file or a .env is refused, a helper is refused a
 // file outside its folders, and a web-address field holding a path on the Mac is refused before the deck is built.
 
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import path from 'node:path';
+import http from 'node:http';
 import { scratchDojo, MAIN, HELPER } from './scratch-dojo.js';
 
 vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
@@ -15,6 +16,10 @@ const { home, text, blocked, run } = await scratchDojo('pptx-embeds', {
 }, FOLDER_ONLY);
 const at = (...rel: string[]) => path.join(home, ...rel);
 const element = (picture: Record<string, string>) => ({ filename: 'Deck.pptx', slides: [{ layout: 'blank', elements: [{ type: 'image', x: 0, y: 0, w: 1, h: 1, ...picture }] }] });
+const picture = http.createServer((_req, res) => res.writeHead(200, { 'content-type': 'image/png' }).end('PICTURE'));
+beforeAll(() => new Promise<void>((done) => picture.listen(0, '127.0.0.1', done)));
+afterAll(() => { picture.close(); });
+const pictureUrl = () => `http://127.0.0.1:${(picture.address() as { port: number }).port}/a.png`;
 const deck = (agent: string, args: Record<string, unknown>) => text(agent, 'office_create_presentation', args);
 
 describe('a PowerPoint never embeds a file the gate did not grant', () => {
@@ -39,8 +44,9 @@ describe('a PowerPoint never embeds a file the gate did not grant', () => {
   it.each([
     ['an ordinary picture path', MAIN, element({ path: at('pictures', 'a.png') })],
     ['a picture inside the helper folder', HELPER, element({ path: at('work', 'b.png') })],
-    ['an https url', MAIN, element({ url: 'https://example.com/a.png' })],
-  ])('%s is not refused', async (_what, agent, args) => {
+    ['a web address', MAIN, () => element({ url: pictureUrl() })],
+  ])('%s is not refused', async (_what, agent, make) => {
+    const args = typeof make === 'function' ? make() : make;
     const result = await run(agent, 'office_create_presentation', args);
     expect(blocked(result)).toBe(false);
     expect(await deck(agent, args)).not.toMatch(/is not a web address|block list/);
