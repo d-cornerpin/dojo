@@ -40,15 +40,16 @@ export async function readImportedFacts(text: string): Promise<{ ok: true; facts
 }
 
 export async function saveImportedFacts(facts: ImportedFact[]): Promise<{ saved: number; skipped: number; known: number }> {
-  // The clock createEntry stamps created_at with; a returned row older than this was already in the vault.
+  // The clock createEntry stamps created_at with; a returned row older than this, or already returned in this import, was already in the vault.
   const startedAt = (getDb().prepare("SELECT datetime('now') AS now").get() as { now: string }).now;
   let saved = 0;
   let skipped = 0;
   let known = 0;
+  const returned = new Set<string>();
   for (const fact of facts) {
     try {
       const entry = await createEntry({ agentId: OWNER_VAULT_AGENT_ID, type: fact.type, content: fact.content, source: 'owner' });
-      if (entry.createdAt < startedAt) { known += 1; } else { saved += 1; }
+      if (entry.createdAt < startedAt || returned.has(entry.id)) { known += 1; } else { saved += 1; returned.add(entry.id); }
     } catch (err) {
       if (!(err instanceof CredentialContentError)) throw err;
       skipped += 1;

@@ -126,6 +126,20 @@ describe('memories brought in from another assistant', () => {
     expect(count()).toBe(2); // the re-save wrote nothing; only the new fact joined the vault
   });
 
+  it('a fact that matches one saved earlier in the same import is known, not saved twice', async () => {
+    seedAgent();
+    const same = new Float32Array(8); same[7] = 1;
+    vi.mocked(generateEmbedding).mockImplementationOnce(async () => same).mockImplementationOnce(async () => same);
+
+    const res = await post('/import/save', { facts: [
+      { type: 'fact', content: 'Likes tea' },
+      { type: 'fact', content: 'likes  tea' },
+    ] });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, data: { saved: 1, skipped: 0, known: 1 } });
+    expect(count()).toBe(1);
+  });
+
   it('a fact holding a key is skipped and counted, and the rest still save', async () => {
     seedAgent();
     const res = await post('/import/save', { facts: [
