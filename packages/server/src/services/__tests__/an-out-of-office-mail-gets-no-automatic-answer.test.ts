@@ -109,7 +109,10 @@ describe('the Outlook watcher reads the mark off its one listing', () => {
     expect(pollEndpoints, 'no per-message read').toHaveLength(1);
     expect(pollEndpoints[0]).toContain('mailFolders/inbox/messages');
     expect(pollEndpoints[0], 'the listing itself is asked for the automatic headers').toContain('internetMessageHeaders');
-    expect(w.rows('SELECT content FROM messages WHERE external_message_id = ?', 'ao1'), 'the mail was still stored').toHaveLength(1);
+    const rows = w.rows('SELECT content FROM messages WHERE external_message_id = ?', 'ao1');
+    expect(rows, 'the mail was still stored').toHaveLength(1);
+    expect(rows[0].content).toContain('marked as sent automatically');
+    expect(w.wake).not.toHaveBeenCalled();
   });
 });
 
