@@ -28,6 +28,8 @@ vi.mock('../../agent/model.js', () => ({
 
 import { runMigrations } from '../../db/migrations.js';
 import { buildLeafSummaryInput } from '../compaction.js';
+import { insertMessage } from '../message-store.js';
+import { getMessagesByIds } from '../store.js';
 import { generateSummary } from '../summarize.js';
 import type { Message } from '@dojo/shared';
 
@@ -143,8 +145,10 @@ describe('the engine settles the written summary against the dates in its input'
   });
 
   it('the phrase inside the owner’s word-for-word quote stays exactly as he wrote it', async () => {
+    insertMessage({ id: 'owner-1', agentId: AGENT, role: 'user', lane: 'owner', content: "let's meet next Friday", senderId: 'owner', channel: 'dashboard' });
+    const owner = { ...getMessagesByIds(['owner-1'])[0], createdAt: '2026-12-13T23:31:00Z' };
     const quote = '(word for word: "let\'s meet next Friday")';
-    const text = await kept(`He said ${quote}.`, SUNDAY_INPUT);
+    const text = await kept(`He said ${quote}.`, buildLeafSummaryInput([owner]));
     expect(text).toContain(quote);
   });
 

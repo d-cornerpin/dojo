@@ -7,7 +7,7 @@ import { getDb } from '../db/connection.js';
 import { messageIdAtSeq } from './served-ask.js';
 import { getMessagesByIds } from './store.js';
 import { scrubTechniqueContentForSummary } from './compaction.js';
-import { removeEnginedDates } from './summary-dates.js';
+import { ownerQuoteSpan, removeEnginedDates } from './summary-dates.js';
 import { contentBlocksOf, keptRowText } from './kept-row-view.js';
 import { charBoundary } from './tool-result-view.js';
 import { redactText } from '../inspect/redact.js';
@@ -15,8 +15,8 @@ import { isStandingInstruction } from '../vault/entry-source.js';
 
 export const OWNER_WORDS_MARK = '(word for word: "';
 
-/** A quote an earlier summary already carried: the mark, the words, then `")` or `" history_get id=<id>)`. */
-const QUOTE = /\(word for word: "([^"]*)"(?: history_get id=[^)]*)?\)/g;
+/** A quote an earlier summary already carried; group 1 is the words. */
+const QUOTE = new RegExp(ownerQuoteSpan('(.*?)'), 'g');
 /** The model's cite: any word before the colon (`said:#12`, or a weak model's `cmt:#12`); the digits capture. */
 const CITE = /\b[a-z]+:#(\d+)/g;
 
@@ -52,23 +52,23 @@ function ownerWordsQuote(agentId: string, seq: number): string | null {
   }
 }
 
-export function pasteOwnerWords(text: string, input: string, agentId: string): string {
+/** `fromMessages`: the input is stored messages (a first summary), where only the cited owner rows ground his words;
+ *  otherwise it is earlier summaries, whose quotes the engine pasted itself. */
+export function pasteOwnerWords(text: string, input: string, agentId: string, fromMessages = false): string {
+  // Each row the input cites (`said:#N`, not the prefix of a longer number), read once: his finished quote, or null.
+  const cited = new Map([...input.matchAll(/said:#(\d+)/g)].map((m) => [m[1], ownerWordsQuote(agentId, parseInt(m[1], 10))]));
+  const owned = [...cited.values()].filter((q): q is string => q !== null);
   const grounded = removeEnginedDates(input);
-  // Pass 1: a quote whose words the input does not hold was never the owner's; it goes, the line stays.
-  const checked = rewriteSpans(text, QUOTE, (m) => (grounded.includes(m[1]) ? m[0] : null));
-  // Pass 2: a cite counts only when the input holds `said:#N` on its own (not as a prefix of a longer number).
-  const pasted = rewriteSpans(checked, CITE, (m) => {
-    if (!new RegExp(`said:#${m[1]}(?!\\d)`).test(input)) return null;
-    return ownerWordsQuote(agentId, parseInt(m[1], 10));
-  });
+  const holds = (words: string) => (fromMessages ? owned.some((q) => q.includes(words)) : grounded.includes(words));
+  // Pass 1: a quote whose words were never the owner's goes, the line stays.
+  const checked = rewriteSpans(text, QUOTE, (m) => (holds(m[1]) ? m[0] : null));
+  // Pass 2: a cite counts only when the input cites the same row.
+  const pasted = rewriteSpans(checked, CITE, (m) => cited.get(m[1]) ?? null);
   // Pass 3: a model that cited nothing, or a merge that dropped a quote, must not lose his words: every standing
-  // instruction the input cites and every quote the input holds joins the summary on its own line when it lacks it.
+  // instruction the input cites, and in a merge every quote the input holds, joins the summary on its own line.
   let out = pasted;
   const add = (label: string, quote: string) => { if (!out.includes(quote)) out += `\n${label}${quote}`; };
-  for (const m of input.matchAll(/said:#(\d+)/g)) {
-    const quote = ownerWordsQuote(agentId, parseInt(m[1], 10));
-    if (quote !== null && isStandingInstruction(quote)) add(`The owner's standing instruction `, quote);
-  }
-  for (const m of input.matchAll(QUOTE)) add(`The owner's words `, m[0]);
+  for (const quote of owned) if (isStandingInstruction(quote)) add(`The owner's standing instruction `, quote);
+  if (!fromMessages) for (const m of input.matchAll(QUOTE)) add(`The owner's words `, m[0]);
   return out;
 }

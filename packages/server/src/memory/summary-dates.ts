@@ -21,9 +21,12 @@ const ENGINED_BRACKET = String.raw` \((\d{4}-\d{2}-\d{2}(?: or \d{4}-\d{2}-\d{2}
 const ENGINED_DATE_RE = new RegExp(String.raw`\b(${PHRASES})\b${ENGINED_BRACKET}`, 'gi');
 /** The input as its rows were spoken: the engine's own date brackets removed, so a quote of the words still grounds. */
 export const removeEnginedDates = (text: string): string => text.replace(new RegExp(ENGINED_BRACKET, 'g'), '');
-// One pass over a written summary: the quote alternative (the owner's words, `summary-owner-words.ts`) swallows
-// its span whole, so a phrase inside is never touched; group 1 is a phrase, group 2 any bracket beside it.
-const WRITTEN_PHRASE_RE = new RegExp(String.raw`\(word for word: "[^"]*"(?: history_get id=[^)]*)?\)|\b(${PHRASES})\b(?: \(([^()]*)\))?`, 'gi');
+/** The owner's pasted words (`summary-owner-words.ts`): the mark, then `words` (which may hold double quotes) up to
+ *  the first `")` or `" history_get id=<id>)`. */
+export const ownerQuoteSpan = (words: string): string => String.raw`\(word for word: "${words}"(?: history_get id=[^)]*)?\)`;
+// One pass over a written summary: the quote alternative swallows the owner's words whole, so a phrase inside is
+// never touched; group 1 is a phrase, group 2 any bracket beside it.
+const WRITTEN_PHRASE_RE = new RegExp(String.raw`${ownerQuoteSpan('.*?')}|\b(${PHRASES})\b(?: \(([^()]*)\))?`, 'gi');
 
 /** `text` with each phrase above followed by the day it meant: `(YYYY-MM-DD)`, or both days when the phrase can
  *  mean two. An instant that cannot be read leaves `text` unchanged. */
