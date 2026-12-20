@@ -49,7 +49,6 @@ vi.mock('../../db/connection.js', () => ({
     }),
   }),
 }));
-vi.mock('../../credentials/field-crypto.js', () => ({ decryptField: (v: unknown) => v, encryptField: (v: unknown) => v }));
 
 const { resolveGoogleAccountForTool, resolveGoogleAccountForRead } = await import('../accounts.js');
 
