@@ -10,7 +10,7 @@ import { conversationLabel } from '../../memory/party-label.js';
 import { personWords, ownerWroteAfter } from '../../tracker/owner-words.js';
 import { getPrimaryAgentId, getOwnerName } from '../../config/platform.js';
 import { initiativeOn, ownerNow, saidAboutBeingTold, storedSnapshot } from '../owner-now.js';
-import { nextOwed, armOwedClock } from '../../agent/v2/owed.js';
+import { dueOf, armOwedClock } from '../../agent/v2/owed.js';
 import { LIVE_ENGINE_EVENT_WHERE } from '../../agent/v2/counterparty.js';
 import { sweepByRowid, insertEngineEventIfAbsent } from '../../memory/message-store.js';
 import { listActiveCallSessions } from '../../twilio/call-session.js';
@@ -144,9 +144,10 @@ export function lookGap(now: number): number {
   return Math.min(MAX_GAP_MS, Math.max(MIN_GAP_MS, Math.floor((now - last) / 2)));
 }
 
-// A look is the lowest work there is, so it waits until the agent owes nothing at all: a helper's result about to get its own turn must not also be put on a look's page. A read that throws counts as owing.
+// A look is the lowest work there is, so it waits until the agent owes nothing at all, a promise whose time has come
+// included: the owed clock's own answer, before it writes that promise's event. A read that throws counts as owing.
 function owesNothing(now: number): boolean {
-  try { return nextOwed(getPrimaryAgentId(), now, { pure: true }).length === 0; } catch { return false; }
+  try { return !dueOf(getPrimaryAgentId(), now).now; } catch { return false; }
 }
 
 // The morning after the nightly keeper: fresh eyes waits for the owner, so the report must be newer than the

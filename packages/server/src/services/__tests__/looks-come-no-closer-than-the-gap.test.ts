@@ -115,17 +115,12 @@ const turnRow = (turnNumber: number, startedAtMs: number, endedAtMs: number | nu
     .run(live.primary, turnNumber, utcText(startedAtMs),
       endedAtMs === null ? null : utcText(endedAtMs), endedAtMs === null ? null : exitReason);
 };
-/** A promise whose time has come, and the event that was to wake the agent for it, already claimed by a turn. */
-const servedPromiseDue = (dueAt: number): void => {
+/** An open promise of the main agent at `dueAt`, whose event the owed clock has not written yet. */
+const promiseDue = (dueAt: number): void => {
   db().prepare(`INSERT INTO work (id, kind, agent_id, requester, root_kind, root_id, state, intent, wakes,
       closes_thread, opened_at, updated_at, next_attempt_at, closed_at)
     VALUES ('cmt:due', 'commitment', ?, 'owner', 'none', 'none', 'open', 'promise', 0, 0, ?, ?, ?, NULL)`)
     .run(live.primary, Date.now(), Date.now(), dueAt);
-  const ev = insertEngineEventIfAbsent({
-    agentId: live.primary, content: '[SOURCE: PROMISE DUE] x', originIntent: 'promise_due',
-    work: { taskId: 'cmt:due', runId: null, rootKind: null, rootId: null },
-  })!;
-  db().prepare('UPDATE messages SET served_by_turn = 1 WHERE seq = ?').run(ev.seq);
 };
 
 beforeEach(() => {
@@ -300,8 +295,9 @@ describe('the look bed', () => {
     await arm();
     ownerWroteAt(T0);
     change();
-    servedPromiseDue(T0 + 60_000);
-    expect(await lookDue(T0 + 10 * 60_000)).toBe(false);
-    expect(db().prepare(`SELECT seq FROM messages WHERE agent_id = ? AND origin_intent = 'look'`).all(live.primary)).toEqual([]);
+    promiseDue(T0 + 60_000);
+    expect(await lookDue(T0 + MIN + 60_000), 'past the gap, the due promise still goes first').toBe(false);
+    db().prepare(`UPDATE work SET next_attempt_at = NULL WHERE id = 'cmt:due'`).run();
+    expect(await lookDue(T0 + MIN + 60_000), 'with nothing owed the same look is due').toBe(true);
   });
 });
