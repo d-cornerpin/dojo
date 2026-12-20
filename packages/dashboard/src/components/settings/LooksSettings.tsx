@@ -9,16 +9,17 @@ const tokensRead = (n: number): string => (n >= 1_000_000 ? `${(n / 1_000_000).t
 export const LooksSettings = () => {
   const [enabled, setEnabled] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const [data, setData] = useState<{ raised: Raised[]; looks: Looks } | null>(null);
   const load = async (): Promise<void> => {
-    const [setting, raised] = await Promise.all([api.getSetting('initiative'), api.getRaised()]);
-    setEnabled(setting.ok && setting.data.value === 'on');
+    const raised = await api.getRaised();
     // An answer that is not what this card reads is a failed load, never an empty list.
-    if (raised.ok && Array.isArray(raised.data.raised) && raised.data.looks) { setData(raised.data); setFailed(false); } else { setData(null); setFailed(true); }
+    if (raised.ok && Array.isArray(raised.data.raised) && raised.data.looks) { setEnabled(raised.data.on); setData(raised.data); setFailed(false); } else { setData(null); setFailed(true); }
   };
   useEffect(() => { void load(); }, []);
   const toggle = async (on: boolean): Promise<void> => {
-    await api.setSetting('initiative', on ? 'on' : '');
+    const saved = await api.setSetting('initiative', on ? 'on' : '');
+    setSaveError(saved.ok ? '' : saved.error);
     await load();
   };
   return (
@@ -31,6 +32,7 @@ export const LooksSettings = () => {
         <label htmlFor="initiative-on" className="text-sm text-ui/70">On</label>
         <input id="initiative-on" type="checkbox" checked={enabled} disabled={!data && !failed} onChange={(e) => { void toggle(e.target.checked); }} />
       </div>
+      {saveError && <p role="alert" className="text-xs text-cp-coral">{saveError}</p>}
       {failed ? (
         <p className="text-xs text-cp-coral">Could not load this right now.</p>
       ) : data && (

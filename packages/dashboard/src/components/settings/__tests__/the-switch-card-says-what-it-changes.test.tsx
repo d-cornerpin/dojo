@@ -42,7 +42,7 @@ describe('the switch card', () => {
 
   it('with the switch already on, clearing it saves the empty string', async () => {
     api.getSetting.mockResolvedValue({ ok: true, data: { key: 'initiative', value: 'on' } });
-    api.getRaised.mockResolvedValue({ ok: true, data: quiet });
+    api.getRaised.mockResolvedValue({ ok: true, data: { ...quiet, on: true } });
     render(<LooksSettings />);
     const box = await screen.findByRole('checkbox', { name: 'On' });
     await waitFor(() => expect((box as HTMLInputElement).disabled).toBe(false));
