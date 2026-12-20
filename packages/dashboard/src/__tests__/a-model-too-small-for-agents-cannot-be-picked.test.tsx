@@ -1,8 +1,10 @@
 // A model the server marks too small for agents shows in an agent's model picker as unavailable, with the
 // reason, and cannot be chosen; a big enough model stays a normal choice. The server is a scripted `api`.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import type { ReactElement } from 'react';
+import type { AgentDetail } from '@dojo/shared';
 
 vi.mock('../lib/api', async () => {
   const { apiStub } = await import('./helpers/api-stub');
@@ -13,14 +15,26 @@ vi.mock('../hooks/useToast', async () => {
   const t = fakeToast();
   return { useToast: () => t.value, ToastProvider: ({ children }: { children: ReactElement }) => children };
 });
+vi.mock('../hooks/useWebSocket', async () => {
+  const { fakeUseWebSocket } = await import('./helpers/frames');
+  return { useWebSocket: fakeUseWebSocket, WebSocketProvider: ({ children }: { children: ReactElement }) => children };
+});
 
 import * as api from '../lib/api';
 import { PrimaryAgentStep } from '../pages/Setup';
 import { DreamingTab } from '../components/settings/DreamingTab';
 import { ModelsTab } from '../components/settings/ModelsTab';
+import { AgentCard } from '../components/AgentCard';
+import { ActiveAgentProvider } from '../components/ActiveAgentProvider';
+import { AuthProvider } from '../hooks/useAuth';
 
 const model = (id: string, tooSmall: boolean) =>
   ({ id, name: id, apiModelId: id, providerId: 'p', capabilities: ['chat'], isEnabled: true, inputCostPerM: 1, outputCostPerM: 1, notForAgents: tooSmall ? 'too small for an agent' : null }) as never;
+const cardAgent = (over: Partial<AgentDetail> = {}): AgentDetail => ({
+  id: 'a1', name: 'Kite', modelId: 'auto', status: 'idle', config: { orbHue: 172 }, agentType: 'standard', classification: 'ronin',
+  createdAt: '', updatedAt: '', model: null, messageCount: 0, uptime: 0, permissions: null, toolsPolicy: null, equippedTechniques: [],
+  ...over,
+} as unknown as AgentDetail);
 
 beforeEach(() => {
   vi.mocked(api.getModels).mockResolvedValue({ ok: true, data: [model('tiny-8k', true), model('roomy-200k', false)] } as never);
@@ -49,5 +63,25 @@ describe('a model too small for agents cannot be picked', () => {
     render(<ModelsTab />);
     await waitFor(() => expect(optionsNamed(/tiny-8k/)).toHaveLength(1));
     expect(optionsNamed(/tiny-8k.*\(too small for an agent\)/)[0].disabled).toBe(true);
+  });
+
+  it('an agent card greys by its own agent: the helper card picks a 32K model a main card cannot', async () => {
+    const tiny32k = [{ id: 'mid-40k', name: 'mid-40k', apiModelId: 'mid-40k', providerId: 'p', capabilities: ['chat'], isEnabled: true, inputCostPerM: 1, outputCostPerM: 1, notForAgents: 'too small for an agent', notForHelpers: null } as never];
+    render(
+      <MemoryRouter><AuthProvider><ActiveAgentProvider>
+        <AgentCard agent={cardAgent({ id: 'h1', isHelper: true })} models={tiny32k} providerNameById={{}} onModelChanged={() => undefined} index={0} />
+        <AgentCard agent={cardAgent({ id: 'm1' })} models={tiny32k} providerNameById={{}} onModelChanged={() => undefined} index={1} />
+      </ActiveAgentProvider></AuthProvider></MemoryRouter>,
+    );
+    fireEvent.click(screen.getAllByTitle('Change model')[0]);
+    const helperOptions = optionsNamed(/mid-40k/);
+    expect(helperOptions).toHaveLength(1);
+    expect(helperOptions[0].disabled).toBe(false);
+    expect(helperOptions[0].textContent).not.toMatch(/too small/);
+    fireEvent.click(screen.getByTitle('Change model'));
+    const mainOptions = optionsNamed(/mid-40k/);
+    expect(mainOptions).toHaveLength(1);
+    expect(mainOptions[0].disabled).toBe(true);
+    expect(mainOptions[0].textContent).toMatch(/too small for an agent/);
   });
 });

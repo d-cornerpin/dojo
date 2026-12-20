@@ -99,6 +99,7 @@ afterEach(() => {
 });
 
 const PLAIN = /64K/;
+const HELPER = /32K/;
 
 describe('the service-agent model setters refuse a model under 64K', () => {
   it('healer route: refused, nothing written', async () => {
@@ -148,7 +149,7 @@ describe('the update_agent tool refuses a model under 64K', () => {
       agentId: 'main-agent', args: { agent_id: 'worker', name: 'Renamed', model_id: 'tiny' },
     } as never);
     expect(out.isError).toBe(true);
-    expect(out.content).toMatch(PLAIN);
+    expect(out.content).toMatch(HELPER);
     expect(modelOf('worker')).toBe('big');
     expect((db().prepare('SELECT name FROM agents WHERE id = ?').get('worker') as { name: string }).name).toBe('worker');
   });
@@ -168,7 +169,7 @@ describe('the spawn door refuses a model under 64K, the main agent included', ()
     const before = db().prepare('SELECT COUNT(*) AS n FROM agents').get();
     await expect(spawnAgent({
       parentId: 'main-agent', name: 'kid', systemPrompt: 'x', modelId: 'tiny', timeout: 600,
-    } as never)).rejects.toThrow(PLAIN);
+    } as never)).rejects.toThrow(HELPER);
     expect(db().prepare('SELECT COUNT(*) AS n FROM agents').get()).toEqual(before);
   });
 

@@ -2,7 +2,7 @@ import type { Provider, Model, ThinkingLevel } from '@dojo/shared';
 import { getDb } from '../../db/connection.js';
 import { contextWindowFromRow } from '../../agent/model.js';
 import { contractForModel } from '../../agent/model-contract.js';
-import { notForAgentsReasonOf, refuseNonChatModelOf } from '../../agent/main-model-floor.js';
+import { HELPER_MIN_WINDOW, notForAgentsReasonOf, refuseNonChatModelOf } from '../../agent/main-model-floor.js';
 import { modelPriceUnknown } from '../../costs/tracker.js';
 
 export function rowToProvider(row: Record<string, unknown>): Provider {
@@ -139,6 +139,7 @@ export function rowToModel(row: Record<string, unknown>): Model {
     priceUnknown,
     isEnabled: Boolean(row.is_enabled),
     notForAgents: notForAgentsReasonOf(row),
+    notForHelpers: notForAgentsReasonOf(row, HELPER_MIN_WINDOW),
     notAChatModel: refuseNonChatModelOf(row) !== null,
     thinkingEnabled,
     thinkingLevel: row.thinking_level === 'low' || row.thinking_level === 'max' ? row.thinking_level : 'high',

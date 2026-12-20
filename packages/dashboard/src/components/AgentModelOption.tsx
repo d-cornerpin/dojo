@@ -1,1 +1,4 @@
-export const AgentModelOption = ({ model: m, label }: { model: { id: string; notForAgents?: string | null }; label: string }) => <option value={m.id} disabled={!!m.notForAgents}>{label}{m.notForAgents ? ` (${m.notForAgents})` : ''}</option>;
+export const AgentModelOption = ({ model: m, label, helper }: { model: { id: string; notForAgents?: string | null; notForHelpers?: string | null }; label: string; helper?: boolean }) => {
+  const reason = helper ? m.notForHelpers : m.notForAgents;
+  return <option value={m.id} disabled={!!reason}>{label}{reason ? ` (${reason})` : ''}</option>;
+};

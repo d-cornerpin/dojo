@@ -176,10 +176,10 @@ export async function spawnAgent(params: SpawnParams): Promise<{ agentId: string
   }
 
   const resolvedModelId = modelId === 'auto' ? 'auto' : (modelId ?? parent.model_id);
-  // A model that is not a chat model, is under the size floor, or is too big for memory refuses any parent's child. Loaded on demand.
-  const refusedModel = resolvedModelId ? await import('./main-model-floor.js').then((f) => f.refuseNonChatModel(resolvedModelId) ?? f.refuseSmallMainModel(resolvedModelId)) : null;
+  // A model that is not a chat model, is under the helper's size floor, or is too big for a helper's memory refuses any parent's child. Loaded on demand.
+  const refusedModel = resolvedModelId ? await import('./main-model-floor.js').then((f) => f.refuseNonChatModel(resolvedModelId) ?? f.refuseSmallMainModel(resolvedModelId, null, undefined, f.HELPER_MIN_WINDOW)) : null;
   if (refusedModel) throw new Error(`Spawn denied: ${refusedModel}`);
-  const unfit = modelId && modelId !== 'auto' ? await import('./local-model-fit.js').then((f) => f.refuseUnfitLocalModel(modelId, parent.model_id, 'agent')) : null;
+  const unfit = modelId && modelId !== 'auto' ? await import('./local-model-fit.js').then((f) => f.refuseUnfitLocalModel(modelId, parent.model_id, 'helper')) : null;
   if (unfit) throw new Error(`Spawn denied: ${unfit}`);
   if (!resolvedModelId) {
     throw new Error('No model specified and parent has no model configured');

@@ -65,7 +65,7 @@ import { writeGrants } from '../../access/materialize.js';
 import { ACCESS_CHANNELS, FINAL_REPLY_INTENTS, MOST_RESTRICTIVE_GRANTS, techniqueGrantOf } from '@dojo/shared';
 import type { AccessChannel, AccessGrants } from '@dojo/shared';
 import type { ToolHandlerMap } from '../handler.js';
-import { refuseAgentModel, windowOf, MAIN_MODEL_MIN_WINDOW } from '../../main-model-floor.js';
+import { refuseAgentModel, windowOf, floorFor } from '../../main-model-floor.js';
 import { getModelThinking } from '../../model.js';
 import { windowPercentShown } from '../../v2/steps/pre-call-gates/context-gates.js';
 import { CONTEXT_THRESHOLD } from '../../../memory/budget.js';
@@ -244,7 +244,7 @@ function howItIsRunning(agentId: string, modelId: string | null): string[] {
   const auto = !modelId || isAutoRouted(agentId);
   const w = modelId ? windowOf(modelId) : null;
   if (w) {
-    const tooSmall = w.window < MAIN_MODEL_MIN_WINDOW ? ', too small for a main agent' : '';
+    const tooSmall = w.window < floorFor(agentId) ? ', too small for this agent' : '';
     lines.push(`Model: ${w.name}, memory window about ${Math.round(w.window / 1000)}K tokens${tooSmall}`);
   } else if (auto) {
     lines.push('Model: auto-routed');
@@ -923,7 +923,7 @@ export const agentsHandlers: ToolHandlerMap = {
       const changes: string[] = [];
       let finalName = target.name;
 
-      // Model resolved and the 64K floor checked FIRST, so a refusal leaves the edit unwritten.
+      // Model resolved and this agent's floor checked FIRST, so a refusal leaves the edit unwritten.
       let resolvedModel: { id: string; name: string; is_enabled: number } | undefined;
       if (typeof newModelId === 'string' && newModelId !== 'auto') {
         // Resolve forgivingly: id, then case-insensitive name/api_model_id, then a unique
@@ -940,7 +940,7 @@ export const agentsHandlers: ToolHandlerMap = {
         if (!model) { content = `Error: no model matches "${newModelId}". Call list_models for valid names and ids.`; isError = true; return { content, isError }; }
         if (!model.is_enabled) { content = `Error: Model "${model.name}" is disabled. Enable it in Settings → Models first.`; isError = true; return { content, isError }; }
         resolvedModel = model;
-        const refused = await refuseAgentModel(model.id, target.model_id);
+        const refused = await refuseAgentModel(model.id, target.model_id, target.id);
         if (refused) { content = `Error: ${refused}`; isError = true; return { content, isError }; }
       }
 

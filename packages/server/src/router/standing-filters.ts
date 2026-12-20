@@ -33,7 +33,7 @@ export function standingSkip(model: TierModelRow, required: string[], agentId?: 
     }, agentId);
     return 'provider_down';
   }
-  if (required.includes('tools') && !passesMainModelFloor(model.model_id)) return 'too_small';   // an agent turn, never a helper job
+  if (required.includes('tools') && !passesMainModelFloor(model.model_id, agentId)) return 'too_small';   // an agent turn, judged at the agent's own floor
 
   if (required.length > 0) {
     const caps = getModelCapabilities(model.model_id);

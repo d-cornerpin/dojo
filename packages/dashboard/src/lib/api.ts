@@ -1699,6 +1699,7 @@ export const getAvailableRouterModels = async (): Promise<ApiResponse<Array<{
   provider_name: string;
   provider_type: string;
   notForAgents?: string | null;
+  notForHelpers?: string | null;
 }>>> => {
   return request('/router/available-models');
 };

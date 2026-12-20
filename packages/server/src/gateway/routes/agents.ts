@@ -32,7 +32,7 @@ import { writeGrants } from '../../agent/access/materialize.js';
 import { auditLog } from '../../agent/tools/util.js';
 import { parkedCauseOf } from '../../agent/v2/honest-stop-lock.js';
 import { SilentWindowMinutesSchema } from '../../config/schema.js';
-import { refuseAgentModel } from '../../agent/main-model-floor.js';
+import { floorFor, HELPER_MIN_WINDOW, refuseAgentModel } from '../../agent/main-model-floor.js';
 import { rowToModel } from './model-rows.js';
 
 const logger = createLogger('agents-routes');
@@ -91,7 +91,7 @@ agentsRouter.patch('/:id/model', async (c) => {
 
   const { modelId } = body;
 
-  const refused = await refuseAgentModel(modelId, agent.model_id);
+  const refused = await refuseAgentModel(modelId, agent.model_id, id);
   if (refused) return c.json({ ok: false, error: refused }, 400);
 
   if (modelId !== 'auto' && !db.prepare('SELECT 1 FROM models WHERE id = ? AND is_enabled = 1').get(modelId)) {
@@ -295,7 +295,7 @@ agentsRouter.put('/:id', async (c) => {
     return c.json({ ok: false, error: 'Request body required' }, 400);
   }
 
-  const refused = typeof body.modelId === 'string' ? await refuseAgentModel(body.modelId, agent.model_id) : null;   // before the rename
+  const refused = typeof body.modelId === 'string' ? await refuseAgentModel(body.modelId, agent.model_id, id) : null;   // before the rename
   if (refused) return c.json({ ok: false, error: refused }, 400);
 
   // A new name that differs from another live agent's only by capitals is refused with the other 400
@@ -587,6 +587,7 @@ function rowToAgentDetail(row: Record<string, unknown>, facts: RosterFacts = ros
     model,
     dreamerIgnore: row.dreamer_ignore === 1,
     silentWindowMinutes: (row.silent_window_minutes as number | null) ?? null,
+    isHelper: floorFor(agentId) === HELPER_MIN_WINDOW,
     // A read, never a writer: the live-work registry and open job rows, through `agent/live-work.ts`,
     // the one predicate the card and the stop route share.
     inFlight: liveWork(agentId),

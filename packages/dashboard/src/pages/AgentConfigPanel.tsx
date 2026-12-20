@@ -270,7 +270,7 @@ const ConfigBody = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: (
           >
             <option value="">No model selected</option>
             <option value="auto">Auto (Smart Router)</option>
-            {models.map((m) => <AgentModelOption key={m.id} model={m} label={`${m.name}${providerNameById[m.providerId] ? ` (${providerNameById[m.providerId]})` : ''}`} />)}
+            {models.map((m) => <AgentModelOption key={m.id} model={m} helper={agent.isHelper} label={`${m.name}${providerNameById[m.providerId] ? ` (${providerNameById[m.providerId]})` : ''}`} />)}
           </select>
           <button
             type="button"

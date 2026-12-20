@@ -54,6 +54,8 @@ export interface Model {
   isEnabled: boolean;
   // Why a picker cannot offer this model as an agent's model (a short sentence for display); null when it can.
   notForAgents?: string | null;
+  // The same answer read at the helper's smaller floor; a helper's own picker greys by this instead.
+  notForHelpers?: string | null;
   // True when the model is not a chat model at all (pictures, video, music, speech, embeddings, the decision model): pickers hide it, where a model that is only too small is shown greyed out.
   notAChatModel?: boolean;
   thinkingEnabled: boolean;
@@ -133,6 +135,8 @@ export interface AgentDetail extends Agent {
   dreamerIgnore?: boolean;
   /** Minutes of no movement at all before the owner is told this agent went silent; null = 2 h. */
   silentWindowMinutes?: number | null;
+  /** True when this agent's model is judged at the helper floor; its model picker greys by `notForHelpers`. */
+  isHelper?: boolean;
   /** Calls a stop would cut NOW, live off the abort registry. `background` outlives its turn, so an `idle` row
    *  can be stoppable; absent = no claim, not zero. See `stop-affordance.ts`. */
   inFlight?: { turn: number; background: number };

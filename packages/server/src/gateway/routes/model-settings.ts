@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
-import { refuseSmallMainModel, windowOf } from '../../agent/main-model-floor.js';
+import { floorFor, refuseSmallMainModel, windowOf } from '../../agent/main-model-floor.js';
 import { bumpToolConfigGeneration } from '../../agent/tool-config-generation.js';
 import { rowToModel, thinkingLevelsForRow } from './model-rows.js';
 import { agentsOnModel } from './models.js';
@@ -176,6 +176,13 @@ modelSettingsRouter.put('/models/:id/voice-catalog', async (c) => {
   return c.json({ ok: true, data: rowToModel(row) });
 });
 
+/** The floor a narrowing of this model's window is judged at: the highest floor of the live agents on it, so the
+ *  main floor applies whenever any of them is a main agent. Null when no agent runs on it, so it narrows freely. */
+function narrowingFloor(modelId: string): number | null {
+  const agents = agentsOnModel(modelId);
+  return agents.length === 0 ? null : Math.max(...agents.map((a) => floorFor(a.id)));
+}
+
 // PATCH /models/:id/num-ctx: set or clear the per-model Ollama num_ctx override
 // (null clears it; 512 to 2_097_152; only Ollama translates it at call time).
 modelSettingsRouter.patch('/models/:id/num-ctx', async (c) => {
@@ -196,9 +203,10 @@ modelSettingsRouter.patch('/models/:id/num-ctx', async (c) => {
   }
 
   const db = getDb();
-  // An agent's model may not be narrowed under the floor every door that sets a main model enforces.
+  // An agent's model may not be narrowed under that agent's own floor.
   const after = windowOf(id, override);
-  const narrowed = after && after.window < after.now && agentsOnModel(id).length > 0 ? refuseSmallMainModel(id, null, override) : null;
+  const floor = narrowingFloor(id);
+  const narrowed = after && after.window < after.now && floor !== null ? refuseSmallMainModel(id, null, override, floor) : null;
   if (narrowed) return c.json({ ok: false, error: narrowed }, 409);
   if (db.prepare("UPDATE models SET num_ctx_override = ?, updated_at = datetime('now') WHERE id = ?").run(override, id).changes === 0) {
     return c.json({ ok: false, error: 'Model not found' }, 404);
@@ -268,14 +276,15 @@ modelSettingsRouter.patch('/models/:id/limits', async (c) => {
     contextWindow: 'context_window',
   };
   const sets = updates.map(([name]) => `${COLUMN[name]} = ?`).join(', ');
-  // A window narrowed under the floor while agents run on the model is refused (as at num-ctx) and rolled back.
+  // A window narrowed under the running agents' floor is refused (as at num-ctx) and rolled back.
   const before = windowOf(id);
+  const floor = narrowingFloor(id);
   let narrowed: string | null = null;
   try {
     db.transaction(() => {
       db.prepare(`UPDATE models SET ${sets}, updated_at = datetime('now') WHERE id = ?`).run(...updates.map(([, v]) => v), id);
       const after = windowOf(id);
-      narrowed = before && after && after.window < before.window && agentsOnModel(id).length > 0 ? refuseSmallMainModel(id) : null;
+      narrowed = before && after && after.window < before.window && floor !== null ? refuseSmallMainModel(id, null, undefined, floor) : null;
       if (narrowed) throw new Error(narrowed);
     })();
   } catch (err) { if (!narrowed) throw err; }

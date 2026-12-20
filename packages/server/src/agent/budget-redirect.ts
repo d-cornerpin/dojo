@@ -53,7 +53,7 @@ export async function redirectToAFreeModel(
 ): Promise<ModelCallResult> {
   const { agentId } = params;
   const candidates = (check.freeModelFallbacks ?? (check.freeModelFallback ? [check.freeModelFallback] : []))
-    .filter((fb) => params.purpose !== 'agent_turn' || passesMainModelFloor(fb.modelId));   // helper jobs keep small models
+    .filter((fb) => params.purpose !== 'agent_turn' || passesMainModelFloor(fb.modelId, agentId));   // judged at the turn's own agent's floor
   let refusal: SystemPromptTooLargeError | null = null;
   let failure: unknown = null;
   for (const fb of candidates) {

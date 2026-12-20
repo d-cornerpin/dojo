@@ -31,13 +31,13 @@ afterEach(() => { mockDb.current?.close(); mockDb.current = null; primary.id = '
 
 describe('a child never inherits a model under 32K', () => {
   it('the spawn is refused and no child row is written', async () => {
-    await expect(spawnAgent({ parentId: 'parent', name: 'Helper', systemPrompt: 'Sort files.' } as never)).rejects.toThrow(/too small for an agent's main model/);
+    await expect(spawnAgent({ parentId: 'parent', name: 'Helper', systemPrompt: 'Sort files.' } as never)).rejects.toThrow(/too small for a helper's model/);
     expect(mockDb.current!.prepare("SELECT COUNT(*) AS n FROM agents WHERE id != 'parent'").get()).toEqual({ n: 0 });
   });
 
   it('the main agent is refused too', async () => {
     primary.id = 'parent';
-    await expect(spawnAgent({ parentId: 'parent', name: 'Helper', systemPrompt: 'Sort files.' } as never)).rejects.toThrow(/too small for an agent's main model/);
+    await expect(spawnAgent({ parentId: 'parent', name: 'Helper', systemPrompt: 'Sort files.' } as never)).rejects.toThrow(/too small for a helper's model/);
   });
 
   it('a big model named by the caller is accepted', async () => {

@@ -13,11 +13,11 @@ import { dojoWorkingBytes, writerJobWindowTokens, writerReservedWindowTokens } f
 import { kvBytesPerTokenOf } from '../services/kv-bytes.js';
 import { localOllamaProvider, STANDARD_DECISION_MODEL, STANDARD_WRITER_MODEL, STANDARD_TAGS } from '../services/local-standard.js';
 import { effectiveContextWindow, resolveNumCtx } from './model.js';
-import { MAIN_MODEL_MIN_WINDOW } from './main-model-floor.js';
+import { MAIN_MODEL_MIN_WINDOW, HELPER_MIN_WINDOW } from './main-model-floor.js';
 import { tellOwner, ownerConditionCleared, wordsOf, uncheckedFitWords } from '../healer/owner-notices.js';
 import { readEmbeddingConfig } from '../memory/embedding-model.js';
 
-export type ModelUse = 'agent' | 'job';
+export type ModelUse = 'agent' | 'job' | 'helper';
 export interface FitVerdict {
   fits: boolean; message: string | null; openBytes: number; needBytes: number; contextTokens: number;
   /** Ollama could not size it now: allowed, and checked when it first loads. */
@@ -58,9 +58,9 @@ async function contextFor(row: Row, use: ModelUse): Promise<number> {
   const configured = resolveNumCtx({ numCtxOverride: row.num_ctx_override, numCtxRecommended: row.num_ctx_recommended }).effective;
   if (use === 'job') return writerJobWindowTokens(configured ?? null);
   // The engine sends `num_ctx` = override, else the recommendation, capped by the model's own window;
-  // with none configured, Ollama's default still owes the 64K floor, so the floor is what it costs.
+  // with none configured, Ollama's default still owes the floor of the use, so the floor is what it costs.
   const window = configured && row.context_window && row.context_window > 0 ? effectiveContextWindow(row.context_window, configured) : configured ?? 0;
-  return Math.max(MAIN_MODEL_MIN_WINDOW, window);
+  return Math.max(use === 'helper' ? HELPER_MIN_WINDOW : MAIN_MODEL_MIN_WINDOW, window);
 }
 
 /** The verdict, or null when this gate does not judge it: cloud, `auto`, unknown row, no RAM entered. */
@@ -154,14 +154,14 @@ export async function refuseUnfitLocalModel(
 export async function refuseUncheckedAtFirstLoad(modelId: string): Promise<void> {
   let uses: ModelUse[] = [];
   try {
-    uses = (getDb().prepare('SELECT key FROM healer_state WHERE scope = ? AND key IN (?, ?)').all(UNCHECKED_SCOPE, `agent:${modelId}`, `job:${modelId}`) as Array<{ key: string }>)
+    uses = (getDb().prepare('SELECT key FROM healer_state WHERE scope = ? AND key IN (?, ?, ?)').all(UNCHECKED_SCOPE, `agent:${modelId}`, `helper:${modelId}`, `job:${modelId}`) as Array<{ key: string }>)
       .map((r) => r.key.split(':')[0] as ModelUse);
   } catch { return; }
   if (uses.length === 0) return;
-  const v = await localModelFit(modelId, uses.includes('agent') ? 'agent' : 'job');
+  const v = await localModelFit(modelId, uses.includes('agent') ? 'agent' : uses.includes('helper') ? 'helper' : 'job');
   if (!v || v.unchecked) return;
   ownerConditionCleared(fitUncheckedKey(modelId));   // checked now: the card leaves every dashboard
-  if (v.fits) { getDb().prepare('DELETE FROM healer_state WHERE scope = ? AND key IN (?, ?)').run(UNCHECKED_SCOPE, `agent:${modelId}`, `job:${modelId}`); return; }
+  if (v.fits) { getDb().prepare('DELETE FROM healer_state WHERE scope = ? AND key IN (?, ?, ?)').run(UNCHECKED_SCOPE, `agent:${modelId}`, `helper:${modelId}`, `job:${modelId}`); return; }
   throw new Error(v.message ?? 'This model does not fit in this box\'s memory.');
 }
 

@@ -294,7 +294,7 @@ export const AgentCard = ({ agent, models, providerNameById, onModelChanged, ind
                 style={{ height: 28, lineHeight: '26px', fontSize: 11, maxWidth: 170 }}
               >
                 <option value="auto">Auto (Smart Router)</option>
-                {models.map((m) => <AgentModelOption key={m.id} model={m} label={`${m.name}${providerNameById[m.providerId] ? ` (${providerNameById[m.providerId]})` : ''}`} />)}
+                {models.map((m) => <AgentModelOption key={m.id} model={m} helper={agent.isHelper} label={`${m.name}${providerNameById[m.providerId] ? ` (${providerNameById[m.providerId]})` : ''}`} />)}
               </select>
             </dd>
           ) : (
