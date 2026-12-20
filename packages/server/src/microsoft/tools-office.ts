@@ -684,11 +684,11 @@ export const officeToolDefinitions: ToolDefinition[] = [
       { kind: 'fs_write', from: 'derived:the calling agent uploads directory', scope: { at: 'tree', template: '~/.dojo/uploads/<agentId>' } },
       { kind: 'fs_read', from: 'args.slides[].image_path', leaves: true },
       { kind: 'fs_read', from: 'args.slides[].elements[].path', leaves: true },
+      { kind: 'net', from: 'args.slides[].image_url' },
+      { kind: 'net', from: 'args.slides[].elements[].url' },
     ],
     nonEffects: {
       filename: 'a bare NAME, not a path: the handler sanitises it and writes into the agent uploads directory, which the fs_write effect above declares (the OneDrive branch writes no file at all). Resolved as a path it would name a file in the server working directory that this tool never touches: the false resolution RULING P5-R15 ADDENDUM 2 named',
-      'slides[].image_url': 'an http or https address the deck builder fetches and embeds; any other value is refused before the deck is built',
-      'slides[].elements[].url': 'an http or https address the deck builder fetches and embeds; any other value is refused before the deck is built',
     },
     input_schema: {
       type: 'object',

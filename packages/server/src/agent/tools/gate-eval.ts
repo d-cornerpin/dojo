@@ -144,9 +144,9 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
     case 'net': {
       // A sub-agent-only net gate: the primary agent browses freely.
       if (gate.subAgentsOnly && isPrimaryAgent(agentId)) return skip(gate);
-      const from = declaredFrom(name, 'net');
-      if (!from) return skip(gate);
-      if (from.startsWith(EFFECT_FROM_FIXED)) {
+      const declared = (effectsFor(name) ?? []).filter((e) => e.kind === 'net').map((e) => e.from);
+      const [from] = declared;
+      if (from?.startsWith(EFFECT_FROM_FIXED)) {
         // `web_search` has NO url argument and reaches one fixed host: easy to lose.
         const host = from.slice(EFFECT_FROM_FIXED.length);
         return {
@@ -157,27 +157,18 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
           auditAs: name,
         };
       }
-      if (!from.startsWith(EFFECT_FROM_ARGS)) return skip(gate);
-      const [raw] = argValues(args, from);
-      const resolved = resolveUrlArg(raw);
-      if (!resolved.ok) {
-        if (resolved.code === 'not_present') return skip(gate);
-        // An unparseable url is not a permission refusal: bare `isError`, no audit row.
-        return {
-          gate,
-          verdict: deny('invalid-url', resolved.reason, `Invalid URL: ${String(raw)}`),
-          resource: null,
-          errorCode: null,
-          auditAs: '',
-        };
+      // Every address the caller names is asked, in order; the first refusal is the verdict.
+      for (const raw of declared.filter((f) => f.startsWith(EFFECT_FROM_ARGS)).flatMap((f) => argValues(args, f))) {
+        const resolved = resolveUrlArg(raw);
+        if (!resolved.ok) {
+          if (resolved.code === 'not_present') continue;
+          // An unparseable url is not a permission refusal: bare `isError`, no audit row.
+          return { gate, verdict: deny('invalid-url', resolved.reason, `Invalid URL: ${String(raw)}`), resource: null, errorCode: null, auditAs: '' };
+        }
+        const verdict = await authorizeNet(grantFor(agentId), resolved.value);
+        if (!verdict.allowed) return { gate, verdict, resource: resolved.value.href, errorCode: 'PERMISSION_DENIED', auditAs: name };
       }
-      return {
-        gate,
-        verdict: await authorizeNet(grantFor(agentId), resolved.value),
-        resource: resolved.value.href,
-        errorCode: 'PERMISSION_DENIED',
-        auditAs: name,
-      };
+      return skip(gate);
     }
 
     case 'spawn':

@@ -9,7 +9,7 @@ import { effectsFor } from './registry.js';
 import { CREDENTIAL_NAME } from '../../credentials/secret-values.js';
 import { getSmsReachability, describeSmsRecipients } from '../../services/capability-registry.js';
 import { toolCategoryLabels } from '../access/read.js';
-import { EFFECT_FROM_ARGS, type ToolEffect } from './types.js';
+import { EFFECT_FROM_ARGS, argValues, type ToolEffect } from './types.js';
 import type { AccessChannel } from '@dojo/shared';
 
 /** OWNER-FACING CONTROLS: the SAME set `getFilteredTools` strips the surface
@@ -129,6 +129,11 @@ export function gatesForCall(name: string, args: Record<string, unknown>): ToolG
   if (name === 'web_browse') {
     gates.push({ kind: 'system_control', category: 'web_browse', row: '14a' });
     if (args.action === 'navigate' && args.url) gates.push({ kind: 'net', subAgentsOnly: true, row: '14b' });
+  }
+  // The server fetches a deck's picture addresses itself, so a helper's are asked like any address it fetches.
+  if (name === 'office_create_presentation'
+    && (effectsFor(name) ?? []).some((e) => e.kind === 'net' && argValues(args, e.from).some((v) => v != null))) {
+    gates.push({ kind: 'net', subAgentsOnly: true, row: '14c' });
   }
   // applescript leaves this row to its own kind so the script text is audited.
   const controlCategory = SYSTEM_CONTROL_CATEGORY[name];
