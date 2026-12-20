@@ -16,7 +16,6 @@ vi.mock('../../../db/connection.js', () => ({
 // Stubbed: the real logger queues fs writes, and runMigrations logs enough to flood a worker.
 vi.mock('../../../logger.js', () => ({
   createLogger: () => ({ debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }),
-  setLogLevel: () => { /* no-op */ },
   setLogBroadcast: () => { /* no-op */ },
   readLogEntries: () => [],
 }));

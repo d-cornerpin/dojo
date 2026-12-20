@@ -21,7 +21,7 @@ vi.mock('../../db/connection.js', async () => {
 });
 vi.mock('../../logger.js', () => ({
   createLogger: () => ({ debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }),
-  setLogLevel: () => {}, setLogBroadcast: () => {}, readLogEntries: () => [],
+  setLogBroadcast: () => {}, readLogEntries: () => [],
 }));
 vi.mock('../../gateway/ws.js', () => ({ broadcast: vi.fn() }));
 vi.mock('../../memory/embeddings.js', () => ({

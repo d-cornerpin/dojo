@@ -12,7 +12,7 @@ vi.mock('../../db/connection.js', () => ({
 }));
 vi.mock('../../logger.js', () => ({
   createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
-  setLogLevel: vi.fn(), setLogBroadcast: vi.fn(), readLogEntries: () => [],
+  setLogBroadcast: vi.fn(), readLogEntries: () => [],
 }));
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => undefined }));
 

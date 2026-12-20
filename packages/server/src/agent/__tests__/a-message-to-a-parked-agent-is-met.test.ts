@@ -32,7 +32,6 @@ const imessageSpy = vi.fn();
 vi.mock('../../services/imessage-bridge.js', () => ({
   sendAlert: (...a: unknown[]) => sendAlertSpy(...a),
   sendIMessage: (...a: unknown[]) => imessageSpy(...a),
-  maybeForwardToImessage: (...a: unknown[]) => imessageSpy(...a),
 }));
 
 const AGENT = 'parked-desk';

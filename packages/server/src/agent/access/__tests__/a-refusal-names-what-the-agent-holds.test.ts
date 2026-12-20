@@ -15,7 +15,6 @@ vi.mock('../../../db/connection.js', () => ({
 // The real logger queues async file writes; the stub keeps those handles out of the worker.
 vi.mock('../../../logger.js', () => ({
   createLogger: () => ({ debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }),
-  setLogLevel: () => { /* no-op */ },
   setLogBroadcast: () => { /* no-op */ },
   readLogEntries: () => [],
 }));

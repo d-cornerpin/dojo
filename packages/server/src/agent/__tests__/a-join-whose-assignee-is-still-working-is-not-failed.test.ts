@@ -24,7 +24,6 @@ vi.mock('../../db/connection.js', async () => {
 const { broadcast } = vi.hoisted(() => ({ broadcast: vi.fn() }));
 vi.mock('../../logger.js', () => ({
   createLogger: () => ({ debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }),
-  setLogLevel: () => { /* no-op */ },
   setLogBroadcast: () => { /* no-op */ },
   readLogEntries: () => [],
 }));

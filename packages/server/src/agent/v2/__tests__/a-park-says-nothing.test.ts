@@ -273,7 +273,7 @@ vi.mock('../../../router/selector.js', () => ({
 // ~/.dojo/logs/dojo.log. This suite deliberately drives error paths
 // (injuries, 4xx/5xx classification), so without this mock every test run
 // pollutes the dev box's production log with fake failures. Mirrors the
-// real export surface (createLogger/setLogLevel/setLogBroadcast/readLogEntries).
+// real export surface (createLogger/setLogBroadcast/readLogEntries).
 // PHASE-6 T1: the warn channel is a SHARED spy rather than a fresh `vi.fn()` per
 // `createLogger()` call, because one clause needs to prove a swallow became loud —
 // a bare `catch {}` in teardown was replaced by a logged one, and an unobservable

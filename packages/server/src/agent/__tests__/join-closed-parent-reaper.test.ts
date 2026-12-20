@@ -64,7 +64,6 @@ const broadcast = vi.hoisted(() => vi.fn());
  */
 vi.mock('../../logger.js', () => ({
   createLogger: () => ({ debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }),
-  setLogLevel: () => { /* no-op */ },
   setLogBroadcast: () => { /* no-op */ },
   readLogEntries: () => [],
 }));
