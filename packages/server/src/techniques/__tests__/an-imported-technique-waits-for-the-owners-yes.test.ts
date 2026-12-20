@@ -71,7 +71,7 @@ function answering(words: string): void {
 async function publish(agentId: string, args: Record<string, unknown>): Promise<string> {
   const tc = { id: 'call-pub', name: 'publish_technique', arguments: args };
   const { refusal } = runRefusalGates(initState({ agentId, turnNumber: 1, lastUserMessageContent: null } as never) as never, tc as never,
-    { agentId, turnNumber: 1, turnCtx: {}, counterparty: null, refusedOnceSigs: new Set<string>(), result: { toolCalls: [tc] } } as never);
+    { agentId, turnNumber: 1, turnCtx: { refusedOnceSigs: new Set<string>() }, counterparty: null, result: { toolCalls: [tc] } } as never);
   return refusal ? refusal.content : (await techniqueHandlers.publish_technique({ agentId, args } as never)).content;
 }
 

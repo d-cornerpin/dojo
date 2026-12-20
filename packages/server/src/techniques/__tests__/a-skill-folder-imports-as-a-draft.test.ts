@@ -17,6 +17,7 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: vi.fn() }));
 vi.mock('../../memory/message-store.js', () => ({ insertMessage: vi.fn() }));
 vi.mock('../../memory/embeddings.js', () => ({ refreshEmbedding: vi.fn() }));
 
+import { runMigrations } from '../../db/migrations.js';
 import { importTechnique } from '../share-import.js';
 import { TECHNIQUES_DIR } from '../store.js';
 
@@ -25,13 +26,7 @@ const db = (): Database.Database => env.db as Database.Database;
 beforeEach(() => {
   fs.rmSync(path.join(env.home, '.dojo'), { recursive: true, force: true });
   env.db = new Database(':memory:');
-  db().exec(`
-    CREATE TABLE techniques (id TEXT PRIMARY KEY, name TEXT, description TEXT, state TEXT, author_agent_id TEXT,
-      author_agent_name TEXT, tags TEXT, directory_path TEXT, enabled INTEGER, version INTEGER, usage_count INTEGER,
-      build_project_id TEXT, build_squad_id TEXT, created_at TEXT, updated_at TEXT, published_at TEXT, imported_from TEXT);
-    CREATE TABLE technique_versions (id TEXT PRIMARY KEY, technique_id TEXT, version_number INTEGER, technique_md TEXT,
-      changed_by TEXT, change_summary TEXT, files_snapshot TEXT, created_at TEXT);
-  `);
+  runMigrations(db());
 });
 afterEach(() => { db().close(); });
 afterAll(() => { fs.rmSync(env.home, { recursive: true, force: true }); });
