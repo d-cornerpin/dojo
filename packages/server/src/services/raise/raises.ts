@@ -170,9 +170,8 @@ export async function checkRaise(agentId: string, args: Record<string, unknown>)
   let vector: Float32Array | null = null;
   try { vector = await generateEmbedding(args.topic as string, { agentId, timeoutMs: 1500 }); } catch { vector = null; }
 
-  // The owner's own hold stands until a whole sentence he wrote after it lifts it: repeating the call does not lift it.
-  const never = await neverCovering(agentId, refs, vector);
-  if (never) {
+  // The owner's own hold stands until a whole sentence he wrote after it lifts it, every hold that covers this: repeating the call does not.
+  for (let never = await neverCovering(agentId, refs, vector); never; never = await neverCovering(agentId, refs, vector)) {
     if (ownerSaidSince(never.atMs, normalizeQuote(args.why as string), agentId)) getDb().prepare('DELETE FROM raises WHERE id = ?').run(never.id);
     else return {
       content: `${getOwnerName()} said not to raise this: "${never.why}" (${renderInstant(never.atMs)}).`
