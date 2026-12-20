@@ -4,7 +4,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
-const api = vi.hoisted(() => ({ getSetting: vi.fn(), setSetting: vi.fn(), getRaised: vi.fn() }));
+const api = vi.hoisted(() => ({ setSetting: vi.fn(), getRaised: vi.fn() }));
 vi.mock('../../../lib/api', async (orig) => ({ ...(await orig<Record<string, unknown>>()), ...api }));
 
 import { LooksSettings } from '../LooksSettings';
@@ -12,7 +12,6 @@ import { LooksSettings } from '../LooksSettings';
 const quiet = { on: false, raised: [], looks: { count: 0, inputTokens: 0, outputTokens: 0, costUsd: 0 } };
 
 beforeEach(() => {
-  api.getSetting.mockReset();
   api.setSetting.mockReset();
   api.getRaised.mockReset();
   api.setSetting.mockResolvedValue({ ok: true, data: { key: 'initiative', value: 'on' } });
@@ -20,7 +19,6 @@ beforeEach(() => {
 
 describe('the switch card', () => {
   it('says what turning it on changes, and with nothing set and nothing raised shows the quiet defaults', async () => {
-    api.getSetting.mockResolvedValue({ ok: true, data: { key: 'initiative', value: null } });
     api.getRaised.mockResolvedValue({ ok: true, data: quiet });
     render(<LooksSettings />);
     await waitFor(() => expect(screen.getByText('Your agent acts on its own')).toBeTruthy());
@@ -31,7 +29,6 @@ describe('the switch card', () => {
   });
 
   it('ticking the checkbox saves initiative on', async () => {
-    api.getSetting.mockResolvedValue({ ok: true, data: { key: 'initiative', value: null } });
     api.getRaised.mockResolvedValue({ ok: true, data: quiet });
     render(<LooksSettings />);
     const box = await screen.findByRole('checkbox', { name: 'On' });
@@ -41,7 +38,6 @@ describe('the switch card', () => {
   });
 
   it('with the switch already on, clearing it saves the empty string', async () => {
-    api.getSetting.mockResolvedValue({ ok: true, data: { key: 'initiative', value: 'on' } });
     api.getRaised.mockResolvedValue({ ok: true, data: { ...quiet, on: true } });
     render(<LooksSettings />);
     const box = await screen.findByRole('checkbox', { name: 'On' });
@@ -52,7 +48,6 @@ describe('the switch card', () => {
   });
 
   it('lists what the agent brought, with the reason, the not-sent note and the owner reply', async () => {
-    api.getSetting.mockResolvedValue({ ok: true, data: { key: 'initiative', value: 'on' } });
     api.getRaised.mockResolvedValue({
       ok: true,
       data: {
@@ -69,7 +64,6 @@ describe('the switch card', () => {
   });
 
   it('reads a million-scale token count in the cost line', async () => {
-    api.getSetting.mockResolvedValue({ ok: true, data: { key: 'initiative', value: 'on' } });
     api.getRaised.mockResolvedValue({
       ok: true,
       data: { on: true, raised: [], looks: { count: 98, inputTokens: 7_400_000, outputTokens: 1, costUsd: 1.12 } },
@@ -78,11 +72,21 @@ describe('the switch card', () => {
     await waitFor(() => expect(screen.getByText('Last 7 days: 98 looks and follow-ups, 7.4 million tokens read, $1.12.')).toBeTruthy());
   });
 
-  it('a failed load leaves the switch usable and says so in place of the list and the cost line', async () => {
-    api.getSetting.mockResolvedValue({ ok: true, data: { key: 'initiative', value: null } });
+  it('a failed load says so and does not offer the switch it could not read', async () => {
     api.getRaised.mockResolvedValue({ ok: false, error: 'x' });
     render(<LooksSettings />);
     await waitFor(() => expect(screen.getByText('Could not load this right now.')).toBeTruthy());
-    expect((screen.getByRole('checkbox', { name: 'On' }) as HTMLInputElement).disabled).toBe(false);
+    expect((screen.getByRole('checkbox', { name: 'On' }) as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it('a failed re-read after a good one keeps the switch usable and as it was', async () => {
+    api.getRaised.mockResolvedValueOnce({ ok: true, data: { ...quiet, on: true } }).mockResolvedValue({ ok: false, error: 'x' });
+    render(<LooksSettings />);
+    const box = (await screen.findByRole('checkbox', { name: 'On' })) as HTMLInputElement;
+    await waitFor(() => expect(box.disabled).toBe(false));
+    fireEvent.click(box);
+    await waitFor(() => expect(screen.getByText('Could not load this right now.')).toBeTruthy());
+    expect(box.disabled).toBe(false);
+    expect(box.checked).toBe(true);
   });
 });

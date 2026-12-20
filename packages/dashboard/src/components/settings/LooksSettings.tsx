@@ -14,7 +14,7 @@ export const LooksSettings = () => {
   const load = async (): Promise<void> => {
     const raised = await api.getRaised();
     // An answer that is not what this card reads is a failed load, never an empty list.
-    if (raised.ok && Array.isArray(raised.data.raised) && raised.data.looks) { setEnabled(raised.data.on); setData(raised.data); setFailed(false); } else { setData(null); setFailed(true); }
+    if (raised.ok && Array.isArray(raised.data.raised) && raised.data.looks) { setEnabled(raised.data.on); setData(raised.data); setFailed(false); } else setFailed(true);
   };
   useEffect(() => { void load(); }, []);
   const toggle = async (on: boolean): Promise<void> => {
@@ -30,7 +30,7 @@ export const LooksSettings = () => {
       </div>
       <div className="flex items-center justify-between">
         <label htmlFor="initiative-on" className="text-sm text-ui/70">On</label>
-        <input id="initiative-on" type="checkbox" checked={enabled} disabled={!data && !failed} onChange={(e) => { void toggle(e.target.checked); }} />
+        <input id="initiative-on" type="checkbox" checked={enabled} disabled={!data} onChange={(e) => { void toggle(e.target.checked); }} />
       </div>
       {saveError && <p role="alert" className="text-xs text-cp-coral">{saveError}</p>}
       {failed ? (
