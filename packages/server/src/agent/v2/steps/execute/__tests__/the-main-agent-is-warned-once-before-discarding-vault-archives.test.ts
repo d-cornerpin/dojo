@@ -37,7 +37,7 @@ afterAll(() => {
 const call = { id: 'c1', name: 'vault_discard_archives', arguments: { archive_ids: ['archive-1'], reason: 'test chatter' } };
 const gate = (seen: Set<string>) =>
   runRefusalGates(initState({ agentId: MAIN, turnNumber: 1, lastUserMessageContent: null } as never) as never,
-    call as never, { agentId: MAIN, turnNumber: 1, turnCtx: { refusedOnceSigs: seen }, counterparty: null } as never, false).refusal;
+    call as never, { agentId: MAIN, turnNumber: 1, turnCtx: { refusedOnceSigs: seen }, counterparty: null, result: { toolCalls: [] } } as never, false).refusal;
 const archives = () => (connection.getDb().prepare('SELECT COUNT(*) AS n FROM vault_conversations WHERE is_processed = 0').get() as { n: number }).n;
 
 describe('the main agent is warned once before discarding vault archives', () => {

@@ -171,7 +171,7 @@ const SEND_HOLDS: readonly SendHold[] = [repeatSend, reminderLane, stopCut, read
 /** One refusal naming every reason that holds this call and has not been shown this turn; the identical call then goes. */
 function holdSendOnce(tc: ToolCall, ctx: ExecuteContext): PendingToolResult | null {
   // A twin written earlier in this same answer has not read the reason yet: the hold stays even when its key was added this answer.
-  const calls = ctx.result?.toolCalls ?? [];
+  const calls = ctx.result.toolCalls;
   const twin = calls.slice(0, Math.max(0, calls.findIndex((c) => c.id === tc.id)))
     .some((c) => identicalCallSignature(c.name, c.arguments) === identicalCallSignature(tc.name, tc.arguments));
   const held = SEND_HOLDS.map((hold) => hold(tc, ctx)).filter((h): h is { why: string; key: string } => h !== null && (twin || !ctx.turnCtx.refusedOnceSigs.has(h.key)));

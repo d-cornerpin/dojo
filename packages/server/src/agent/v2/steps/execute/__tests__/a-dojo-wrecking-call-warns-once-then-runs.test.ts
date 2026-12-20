@@ -47,7 +47,7 @@ beforeEach(() => {
 
 const gate = (agentId: string, call: { name: string; arguments: Record<string, unknown> }, seen: Set<string>) =>
   runRefusalGates(initState({ agentId, turnNumber: 1, lastUserMessageContent: null } as never) as never,
-    { id: 'c', ...call } as never, { agentId, turnNumber: 1, turnCtx: { refusedOnceSigs: seen }, counterparty: null } as never, false).refusal;
+    { id: 'c', ...call } as never, { agentId, turnNumber: 1, turnCtx: { refusedOnceSigs: seen }, counterparty: null, result: { toolCalls: [] } } as never, false).refusal;
 
 describe('a Dojo-wrecking call warns once, then runs', () => {
   it('the first attempt is a warning naming the loss; the identical repeat passes the gate', () => {

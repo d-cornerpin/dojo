@@ -27,7 +27,7 @@ const send = (args: Record<string, unknown>, seen: Set<string>): string | null =
   return runRefusalGates(
     initState({ agentId: AGENT, turnNumber: 2, lastUserMessageContent: null } as never) as never,
     { id: randomUUID(), name: 'send_to_agent', arguments: { agent: HELPER, ...args } } as never,
-    { agentId: AGENT, turnNumber: 2, turnCtx } as never).refusal?.content ?? null;
+    { agentId: AGENT, turnNumber: 2, turnCtx, result: { toolCalls: [] } } as never).refusal?.content ?? null;
 };
 
 describe('a never mind sent only to the helper is held once', () => {
