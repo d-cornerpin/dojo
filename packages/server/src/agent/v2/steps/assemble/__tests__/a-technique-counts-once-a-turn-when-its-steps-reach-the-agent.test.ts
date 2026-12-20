@@ -12,13 +12,14 @@ import { randomUUID } from 'node:crypto';
 const mockDb = { current: null as Database.Database | null };
 // The match score each case asks for: 0.5 is a weak match, 0.9 a strong one.
 const matchScore = vi.hoisted(() => ({ value: 0.5 }));
+const writeContextReceipt = vi.hoisted(() => vi.fn());
 vi.mock('../../../../../db/connection.js', () => ({
   getDb: () => { if (!mockDb.current) throw new Error('test DB not initialized'); return mockDb.current; },
   getDbPath: () => ':memory:',
 }));
 vi.mock('../../../../../gateway/ws.js', () => ({ broadcast: vi.fn() }));
-vi.mock('../../call-llm/receipt.js', () => ({ writeContextReceipt: () => undefined }));
-vi.mock('../../../runtime.js', () => ({ enforceModelCapabilities: async () => undefined }));
+vi.mock('../../../receipt.js', async (orig) => ({ ...(await orig<object>()), writeContextReceipt }));
+vi.mock('../../../../runtime.js', async (orig) => ({ ...(await orig<object>()), enforceModelCapabilities: async () => undefined }));
 vi.mock('../../../../../memory/vector-search.js', () => ({ vectorSearchMany: async () => [{}], vectorSearch: async () => [{ sourceId: 't-summary', similarity: matchScore.value }] }));
 vi.mock('../../../../../memory/integration-status-lane.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../../memory/integration-status-lane.js')>()),
@@ -126,6 +127,7 @@ describe('a technique counts once a turn when its steps reach the agent', () => 
     expect(mctx.techniqueStrong).toContain('--- TECHNIQUE: Weekly summary ---');
     mockDb.current!.prepare("DELETE FROM techniques WHERE id = 't-summary'").run();
     await expect(injectAndRecord(state, callInputs(messages, mctx))).resolves.toBeDefined();
+    expect(writeContextReceipt).toHaveBeenCalled();
     expect(usageRows()).toBe(0);
   });
 
