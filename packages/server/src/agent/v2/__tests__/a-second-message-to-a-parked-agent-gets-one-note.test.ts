@@ -99,7 +99,6 @@ vi.mock('../../tools/index.js', async () => {
     // `ToolResult`s (every `mockResolvedValue` below is unchanged) and the REAL classifier
     // wraps them, so these tests exercise the classification rather than stubbing past it.
     executeTool: async (...args: unknown[]) => classifyToolResult(await executeToolSpy(...args)),
-    getFilteredTools: () => [],
   };
 });
 
@@ -201,9 +200,7 @@ vi.mock('../../../config/platform.js', () => ({
   getDreamerAgentId: () => 'dreamer',
   getDreamerAgentName: () => 'Dreamer',
   isDreamerAgent: (id: string) => id === 'dreamer',
-  HOUSEHOLD_AGENT_IDS_KEY: 'household_agent_ids',
   getHouseholdAgentIds: () => [],
-  isPermanentAgent: (id: string) => id === 'primary' || id === 'dreamer',
   isSystemServiceAgent: () => false,
   getSystemServiceAgentIds: () => [],
   getDashboardHiddenAgentIds: () => new Set<string>(),
@@ -264,9 +261,7 @@ vi.mock('../../../services/capabilities.js', () => ({
 
 vi.mock('../../../services/presence.js', () => ({
   getPresence: () => 'present',
-  maybeForwardToImessage: vi.fn(),
   isImessageConfigured: () => false,
-  isImessageEnabled: () => false,
   setPresence: vi.fn(),
 }));
 
@@ -298,7 +293,6 @@ vi.mock('../../../logger.js', () => ({
     warn: (...args: unknown[]) => loggerWarnSpy(...args),
     error: (...args: unknown[]) => loggerErrorSpy(...args),
   }),
-  setLogLevel: vi.fn(),
   setLogBroadcast: vi.fn(),
   readLogEntries: () => [],
 }));

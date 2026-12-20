@@ -178,7 +178,7 @@ describe('a promise with a time', () => {
     expect(retireSpentEngineEvents(MAIN)).toBe(1);
   });
 
-  it('names its own asker, and the agent when no one asked', async () => {
+  it('names its own asker, and the owner for a promise made in his own turn with no ask', async () => {
     const contact = askOf('contact', CONTACT_ASK);
     contactPromise = await promiseMadeIn(1, CONTACT_ASK, { kind: 'ask', ...contact });
     ownerPromise = await promiseMadeIn(2, OWNER_ASK, { kind: 'ask', ...askOf('owner', OWNER_ASK) });

@@ -39,7 +39,6 @@ vi.mock('../../../memory/embeddings.js', () => ({
   queueEmbedding: () => { /* not exercised */ },
   storeEmbedding: async () => { /* not exercised */ },
   refreshEmbedding: () => { /* not exercised */ },
-  semanticTechniqueMatches: async () => [],
 }));
 
 vi.mock('../../../memory/vector-search.js', () => ({
