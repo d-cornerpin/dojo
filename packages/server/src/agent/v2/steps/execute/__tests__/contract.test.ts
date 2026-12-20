@@ -49,7 +49,6 @@ vi.mock('../../../../tools/index.js', async () => {
   return {
     ...actual,
     executeTool: async (...a: unknown[]) => classifyToolResult(await executeToolSpy(...(a as []))),
-    getFilteredTools: () => [],
   };
 });
 const broadcastSpy = vi.fn();

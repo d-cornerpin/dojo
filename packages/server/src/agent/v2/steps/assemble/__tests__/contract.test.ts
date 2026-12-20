@@ -74,7 +74,6 @@ vi.mock('../../../../../techniques/store.js', () => ({
 }));
 vi.mock('../../../../../memory/embeddings.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../../memory/embeddings.js')>()),
-  semanticTechniqueMatches: async () => [],
 }));
 // The registry is a DOOR: whether a given entry renders is the registry's business,
 // not this step's. The spy records WHAT was asked for and in WHICH order, which is

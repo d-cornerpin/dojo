@@ -33,7 +33,6 @@ export const loopMock = () => ({ runV2Turn: vi.fn(async () => undefined) });
 export const toolsMock = async (actual: Record<string, unknown>) => ({
   ...actual,
   executeTool: async (...a: unknown[]) => classifyToolResult(await executeToolSpy(...(a as []))),
-  getFilteredTools: () => [],
 });
 export const attemptRecordMock = (orig: Record<string, unknown>) => ({
   ...orig,

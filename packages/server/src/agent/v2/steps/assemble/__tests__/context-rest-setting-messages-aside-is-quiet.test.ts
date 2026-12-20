@@ -28,7 +28,6 @@ vi.mock('../../../../../techniques/store.js', () => ({
 }));
 vi.mock('../../../../../memory/embeddings.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../../memory/embeddings.js')>()),
-  semanticTechniqueMatches: async () => [],
 }));
 vi.mock('../../../../../prompt/registry/assembler.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../../prompt/registry/assembler.js')>()),

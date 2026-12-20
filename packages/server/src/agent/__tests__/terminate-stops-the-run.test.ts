@@ -43,7 +43,6 @@ vi.mock('../tools/index.js', async () => {
   return {
     ...actual,
     executeTool: async (...a: unknown[]) => classifyToolResult(await executeToolSpy(...a)),
-    getFilteredTools: () => [],
   };
 });
 // The dedup's embedding call is the long await inside the A2A door; a clause holds it open to end the sender there.
@@ -54,7 +53,7 @@ vi.mock('../../logger.js', () => ({
     warn: (msg: string, facts: unknown) => { warns.push({ msg, facts }); },
     error: vi.fn(),
   }),
-  setLogLevel: vi.fn(), setLogBroadcast: vi.fn(), readLogEntries: () => [],
+  setLogBroadcast: vi.fn(), readLogEntries: () => [],
 }));
 
 import { runMigrations } from '../../db/migrations.js';

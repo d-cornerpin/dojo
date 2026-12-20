@@ -50,7 +50,6 @@ vi.mock('../../../../../gateway/ws.js', () => ({ broadcast: () => undefined, sta
 vi.mock('../../../../../memory/embeddings.js', () => ({
   generateEmbedding: async () => new Float32Array([1, 0, 0, 0]),
   queueEmbedding: () => undefined, storeEmbedding: async () => undefined, refreshEmbedding: () => undefined,
-  semanticTechniqueMatches: async () => [],
 }));
 vi.mock('../../../../../memory/vector-search.js', () => ({ vectorSearchMany: async () => [{}], vectorSearch: async () => [] }));
 vi.mock('../../../../../techniques/store.js', () => ({
