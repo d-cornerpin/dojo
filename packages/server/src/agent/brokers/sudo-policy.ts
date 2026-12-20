@@ -311,101 +311,22 @@ export function interpreterBody(seg: string): PrivilegedBody | null {
 
 const unescape = (text: string): string => text.replace(/\\(.)/g, '$1');
 
-/** Payload reader ONLY: decodes `\xNN`, unicode and octal escapes; never the mask or the parity test. */
-const decodeCharEscapes = (s: string): string => s
-  .replace(/\\x([0-9a-fA-F]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)))
-  .replace(/\\u\{([0-9a-fA-F]{1,6})\}/g, (_, h: string) => String.fromCodePoint(parseInt(h, 16)))
-  .replace(/\\u([0-9a-fA-F]{4})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)))
-  .replace(/\\0([0-7]{1,3})/g, (_, o: string) => String.fromCharCode(parseInt(o, 8)))
-  .replace(/\\t/g, '\t');
-
 function quotesBalance(text: string): boolean {
-  // A quote operator that never closes counts too: the parity test cannot see one without a stray quote.
-  if (scanQuotedText(text).unclosed) return false;
   const bare = unescape(text);
   return (bare.split('"').length - 1) % 2 === 0 && (bare.split("'").length - 1) % 2 === 0;
 }
 
-/** All forms spelling a command as text: single, double, backtick (Perl/Ruby/PHP shell calls), q, %q. */
-const DELIMITER_PAIRS: ReadonlyMap<string, string> = new Map([['{', '}'], ['(', ')'], ['[', ']'], ['<', '>']]);
-
 const SIMPLE_SPAN_RE = /'([^']*)'|"([^"]*)"|`([^`]*)`/g;
 
-const Q_PAIRED_START_RE = /(?:\b(?:qq|qx|qw|q)|%[qQxXwWiI]?)\s*([{(\[<])/g;
-
-/** And on ANY OTHER delimiter, `qx#...#`: the letter is required, as a bare `%` is usually printf. */
-const Q_FREE_START_RE = /(?:\b(?:qq|qx|qw|q)|%[qQxXwWiI])\s*([^\w\s'"`{(\[<])/g;
-
-interface ScannedText {
-  readonly literals: string[];
-  readonly unclosed: boolean;
-}
-
-/** Escapes blanked, SAME LENGTH: the structure scan reads the MASK, the payload reader decodes. */
+/** Escapes blanked to same-length filler, so an escaped quote never closes a span. */
 function maskEscapes(text: string): string {
   return text.replace(/\\[\s\S]/g, (m) => 'X'.repeat(m.length));
 }
 
-/** Balanced scan over the MASK, bodies from the SOURCE: an escape must not forge a closer. */
-/** TWO READINGS UNIONED: a backslash has two owners (shell: spent; language: live); mask gives unclosed. */
-function scanQuotedText(text: string): ScannedText {
-  const masked = scanOneReading(text, maskEscapes(text));
-  const shellUnescaped = unescape(text);
-  const plain = scanOneReading(shellUnescaped, shellUnescaped);
-  return {
-    literals: [...new Set([...masked.literals, ...plain.literals])],
-    unclosed: masked.unclosed,
-  };
-}
-
-function scanOneReading(src: string, mask: string): ScannedText {
-  const literals: string[] = [];
-  let unclosed = false;
-  const add = (raw: string): void => {
-    const decoded = unescape(decodeCharEscapes(raw)).trim();
-    if (decoded.length > 0) literals.push(decoded);
-  };
-
-  const spans: Array<readonly [number, number]> = [];
-  for (const m of mask.matchAll(SIMPLE_SPAN_RE)) {
-    const from = (m.index ?? 0) + 1;
-    const to = (m.index ?? 0) + m[0].length - 1;
-    spans.push([from - 1, to]);
-    add(src.slice(from, to));
-  }
-  const insideSpan = (at: number): boolean => spans.some(([a, b]) => at > a && at < b);
-
-  for (const m of mask.matchAll(Q_PAIRED_START_RE)) {
-    if (insideSpan(m.index ?? 0)) continue;
-    const open = m[1];
-    const close = DELIMITER_PAIRS.get(open) as string;
-    const from = (m.index ?? 0) + m[0].length;
-    let depth = 1;
-    let at = from;
-    while (at < mask.length) {
-      if (mask[at] === open) depth += 1;
-      else if (mask[at] === close) { depth -= 1; if (depth === 0) break; }
-      at += 1;
-    }
-    if (depth > 0) { unclosed = true; add(src.slice(from)); continue; }
-    add(src.slice(from, at));
-    // The GREEDY reading too: an extra candidate can only ever refuse a floor pattern, never pass one.
-    const last = mask.lastIndexOf(close);
-    if (last > at) add(src.slice(from, last));
-  }
-
-  for (const m of mask.matchAll(Q_FREE_START_RE)) {
-    if (insideSpan(m.index ?? 0)) continue;
-    const open = m[1];
-    const from = (m.index ?? 0) + m[0].length;
-    const end = mask.indexOf(open, from);
-    if (end < 0) { unclosed = true; add(src.slice(from)); continue; }
-    add(src.slice(from, end));
-  }
-
-  return { literals, unclosed };
-}
-
+/** The single, double and backtick spans of a body, read twice: escapes live (AppleScript) and spent (shell). */
 function quotedLiterals(text: string): string[] {
-  return scanQuotedText(text).literals;
+  const live = [...maskEscapes(text).matchAll(SIMPLE_SPAN_RE)]
+    .map((m) => unescape(text.slice((m.index ?? 0) + 1, (m.index ?? 0) + m[0].length - 1)));
+  const spent = [...unescape(text).matchAll(SIMPLE_SPAN_RE)].map((m) => unescape(m[0].slice(1, -1)));
+  return [...new Set([...live, ...spent].map((l) => l.trim()).filter((l) => l.length > 0))];
 }

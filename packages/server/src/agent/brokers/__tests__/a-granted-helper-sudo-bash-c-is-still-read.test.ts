@@ -35,4 +35,17 @@ describe("a granted helper's sudo bash -c is still read", () => {
     expect(JSON.stringify(out)).toContain('Global deny');
     expect(ran()).toBe('');
   });
+  it('a quote carried between escaped quotes in a sudo osascript body does not hide the command', async () => {
+    const script = String.raw`sudo osascript -e 'do shell script "echo \"'\''\"; rm -rf /; echo \"'\''\""'`;
+    const out = await run(HELPER, 'shell', { script });
+    expect(blocked(out)).toBe(true);
+    expect(JSON.stringify(out)).toContain('Global deny');
+    expect(ran()).toBe('');
+  });
+  it('a backslash carried through an AppleScript string does not hide the command', async () => {
+    const out = await run(HELPER, 'shell', { script: String.raw`sudo osascript -e 'do shell script "r\\m -rf /"'` });
+    expect(blocked(out)).toBe(true);
+    expect(JSON.stringify(out)).toContain('Global deny');
+    expect(ran()).toBe('');
+  });
 });
