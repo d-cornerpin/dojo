@@ -92,7 +92,7 @@ export const UpdateTab = () => {
   const handleUpdateNow = async () => {
     const r = await api.updateNow();
     if (!r.ok) setError(r.error);
-    else if (!r.data.started) { setError('Nothing was waiting to install any more.'); setApplyWaits(false); }
+    else { setApplyWaits(false); if (!r.data.started) setError('Nothing was waiting to install any more.'); }
   };
 
   return (
