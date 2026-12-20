@@ -172,8 +172,8 @@ export function classifyRecoverableProviderError(
     };
   }
 
-  // A refusal that names tool_choice is about the required reply, which the model door answers with one plain try.
-  if (lower.includes('tool') && (lower.includes('not support') || lower.includes('unsupported')) && !lower.includes('tool_choice')) {
+  // Only a server saying it takes no tools at all; a refused parameter, schema or value is not that.
+  if (/(does not|doesn't) support (tools|tool use|tool calling|function calling)|tools are not supported|no endpoints found that support tool use/.test(lower)) {
     return { kind: 'tools_unsupported' };
   }
 
