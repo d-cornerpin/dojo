@@ -17,13 +17,13 @@ import { getAgentPermissions } from './manifest.js';
 import { grantForManifest } from './brokers/grants.js';
 import { authorizeFs } from './brokers/fs.js';
 import { EXEC_DOOR_ARG, authorizeExecShapedArgs, execCallText, execDoorFor } from './brokers/exec-seam.js';
-import { destroysDojoData, destroysDojoFiles, overwritesFile, writesCoreDojoRows } from './brokers/dojo-redirect.js';
+import { destroysDojoData, destroysDojoFiles, writesCoreDojoRows } from './brokers/dojo-redirect.js';
 import { floorReadings } from './brokers/proc.js';
 import { authorizeAppleScript, shellPayloads } from './brokers/applescript.js';
 import { wrappedProgramIndex } from './brokers/sudo-policy.js';
 import { commandWords } from './exec-grammar.js';
 import path from 'node:path';
-import { denyRuleFor, isLoginKeyFile, shellLineNamesHidden } from './brokers/deny.js';
+import { denyRuleFor, shellLineNamesHidden } from './brokers/deny.js';
 import { resolveCommandArg, type ResolvedPath } from './brokers/resolve.js';
 import { canonicalizeAgentPath } from './path-resolve.js';
 import { resolveAgentRef } from './tool-helpers.js';
@@ -91,12 +91,7 @@ export function isDestructiveCall(
   if (DELETING_TOOLS.has(toolName)) return 'delete call';
   if (shellLinesOf(toolName, args).some(runsDestroyer) || (text !== null && destroysDojoData(argv ?? text))) return 'destructive shell command';
   if (callerAgentId && isHealerAgent(callerAgentId) && text !== null && writesCoreDojoRows(argv ?? text)) return 'change to the Dojo\'s own records';
-  // A login key lets whoever holds it sign in to the Mac: a write onto one is held, whatever door writes it.
   const written = callerWrites(toolName, args);
-  if (written.some((p) => isLoginKeyFile(p.lexical) || isLoginKeyFile(p.real))
-    || (text !== null && overwritesFile(argv ?? text, (word) => isLoginKeyFile(canonicalizeAgentPath(word))))) {
-    return 'write to a login-key file';
-  }
   // The Healer holds primary-equivalent write, so a protected-identity-file write is destructive for it.
   if (callerAgentId && isHealerAgent(callerAgentId) && written.some((p) => isProtectedIdentityPath(p.lexical))) {
     return 'edit to an owner identity or config file';

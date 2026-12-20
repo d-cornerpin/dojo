@@ -265,8 +265,6 @@ export function isSensitivePath(absPath: string): boolean {
   return denyRuleFor(absPath, 'sensitive') !== null;
 }
 
-/** A file that lets someone sign in to this Mac: any file in ~/.ssh that is not a public key. */
-export const isLoginKeyFile = (absPath: string): boolean => inSshFolder(contextFor(absPath));
 const KEYS_ROW = DENY_RULES.find((r) => r.id === 'dojo-secrets-store') as DenyRule;
 
 /** The hidden locations a word may name as a folder: a line naming one is refused to every agent but the

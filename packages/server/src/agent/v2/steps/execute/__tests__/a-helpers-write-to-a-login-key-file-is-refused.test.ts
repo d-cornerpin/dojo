@@ -13,6 +13,7 @@ vi.mock('../../../../approval-decision.js', async (orig) => ({ ...(await orig<Re
 const MAIN = 'agent-main';
 const HELPER = 'agent-helper';
 const NARROW = 'agent-narrow';
+const HEALER = 'healer';
 const home = fs.mkdtempSync(path.join(process.env.DOJO_TEST_HOME_ROOT || os.tmpdir(), 'login-key-hold-'));
 vi.stubEnv('DOJO_HOME', home);
 const connection = await import('../../../../../db/connection.js');
@@ -31,6 +32,7 @@ beforeAll(() => {
   const add = db.prepare("INSERT INTO agents (id, name, status, config, classification, permissions, spawn_depth, created_by) VALUES (?, ?, 'idle', '{}', ?, ?, 1, 'agent-main')");
   add.run(MAIN, 'main', 'sensei', null);
   add.run(HELPER, 'helper', 'apprentice', wide);
+  add.run(HEALER, 'healer', 'apprentice', wide);
   add.run(NARROW, 'narrow', 'apprentice', JSON.stringify({ file_read: ['~/Projects/**'], file_write: ['~/Projects/**'], exec_allow: [], exec_deny: [], network_domains: 'none', max_processes: 1, can_spawn_agents: false, can_assign_permissions: false, system_control: [] }));
   db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('primary_agent_id', ?)").run(MAIN);
   platform.clearPlatformConfigCache();
@@ -70,6 +72,12 @@ describe("a helper's write to a login-key file is refused, and its ordinary writ
     const script = 'echo "ssh-ed25519 FAKEKEY" >> ~/.ssh/authorized_keys';
     expect(await dispatch(HELPER, 'shell', { script })).toBeNull();
     expect(toolWasBlocked(await executeTool(HELPER, { id: 'tc-redirect', name: 'shell', arguments: { script } }))).toBe(true);
+  });
+
+  it('the Healer is refused too', async () => {
+    const args = { path: keys, content: 'ssh-ed25519 FAKEKEY' };
+    expect(await dispatch(HEALER, 'file_write', args)).toBeNull();
+    expect(toolWasBlocked(await executeTool(HEALER, { id: 'tc-healer', name: 'file_write', arguments: args }))).toBe(true);
   });
 
   it('an ordinary write by the same helper is not held', async () => {
