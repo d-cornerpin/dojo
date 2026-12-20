@@ -476,10 +476,10 @@ describe('the search of a turn asks about the row that turn answers', () => {
   }).id;
 
   /** A call as the voice door stores it: the fenced utterance, the call's own lines after it. */
-  const callRow = (): string => insertMessage({
+  const callRow = (said = 'the client wants the shoot moved up'): string => insertMessage({
     agentId: AGENT, role: 'user', channel: 'phone', senderId: COORDINATOR, authorized: true,
     content: '[SOURCE: PHONE CALL FROM Coordinator]\n\n'
-      + callUtteranceText(COORDINATOR, 'Coordinator', 'the client wants the shoot moved up')
+      + callUtteranceText(COORDINATOR, 'Coordinator', said)
       + '\n\nCall SID: CA1\nTo: +15550003333\nDirection: inbound\nTheir Name: Coordinator\nPurpose: \nCallback: +15550003333',
   }).id;
 
@@ -506,8 +506,9 @@ describe('the search of a turn asks about the row that turn answers', () => {
   it('a call is searched by what was said on it', async () => {
     await plant();
     ownerAskedBefore();
-    const block = await recallOf(callRow(), { kind: 'person', isOwner: false, senderId: COORDINATOR, inboundChannel: 'phone', name: 'Coordinator' }, 'conv-words-call');
-    expect(block).toContain('Film permit');
+    const block = await recallOf(callRow('about the fence hearing, what did the lawyer say'), { kind: 'person', isOwner: false, senderId: COORDINATOR, inboundChannel: 'phone', name: 'Coordinator' }, 'conv-words-call');
+    expect(block).toContain('HOA');
+    expect(block).not.toContain('Dentist');
   });
 
   it('a notice turn is searched by the mail its notice brought', async () => {
@@ -539,10 +540,11 @@ describe('the search of a turn asks about the row that turn answers', () => {
     const rowId = insertMessage({
       agentId: AGENT, role: 'user', channel: 'phone', senderId: '+15550009999', authorized: true,
       content: '[SOURCE: PHONE CALL FROM Owner]\n\nHello?\n\nCall SID: CA1\nTo: +15550009999\n'
-        + 'Direction: outbound\nTheir Name: Owner\nPurpose: permit decision\nCallback: +15550003333',
+        + 'Direction: outbound\nTheir Name: Dentist\nPurpose: fence decision\nCallback: +15550003333',
     }).id;
     const block = await recallOf(rowId, { kind: 'person', isOwner: true, inboundChannel: 'phone' }, 'conv-words-owner-call');
-    expect(block).toContain('Film permit');
+    expect(block).toContain('HOA');
+    expect(block).not.toContain('Dentist');
   });
 
   it("the owner's own turn is searched by every row of his it serves", async () => {
