@@ -95,28 +95,41 @@ const FILLED: Readonly<Record<string, readonly string[]>> = {
 };
 
 // How a name reads to a child process that takes its value from its own environment instead of the text it runs:
-// `quotes` open a string in that language, `comment` begins a comment when it starts a word, and `spell`
-// writes the reference inside the one left `open` ('' for none).
-type Reference = { quotes: string; comment?: string; spell: (n: number, open: string) => string };
+// `quotes` open a string in that language, `comment` begins a comment when it starts a word, `kept` is the quote
+// whose pair round a name alone stays, `heredoc` matches a here-document operator (its dash and closing word), and
+// `spell` writes the reference inside the one left `open` ('' for none).
+type Reference = { quotes: string; comment?: string; kept?: string; heredoc?: RegExp; spell: (n: number, open: string) => string };
 const REFERENCE: Readonly<Record<string, Reference | undefined>> = {
-  shell: { quotes: `'"`, comment: '#', spell: (n, open) => (open === "'" ? `'"\${DOJO_CRED_${n}}"'` : `\${DOJO_CRED_${n}}`) },
+  shell: { quotes: `'"`, comment: '#', kept: '"', heredoc: /^<<(-?)[ \t]*(['"]?)([A-Za-z_]\w*)\2/, spell: (n, open) => (open === "'" ? `'"\${DOJO_CRED_${n}}"'` : `\${DOJO_CRED_${n}}`) },
   applescript_run: { quotes: '"', spell: (n, open) => (open ? `" & ` : '') + `(system attribute "DOJO_CRED_${n}")` + (open ? ` & "` : '') },
 };
-// A name with one pair of matching quotes directly round it, which the run form drops so the reference stands alone.
+// A name with one pair of matching quotes directly round it, which the run form drops unless it is the `kept` quote.
 const QUOTED_NAME = new RegExp(`(['"]?)(${CREDENTIAL_NAME.source})\\1`, 'g');
 
 /** The quote of `ref.quotes` still open at the end of `text`, '' when none is; a backslash outside single quotes
- *  escapes, and outside quotes a comment that starts a word is skipped to the end of its line. */
+ *  escapes, and outside quotes a comment that starts a word is skipped to the end of its line and a here-document's
+ *  body, plain text in which no quote opens, is skipped to its closing line. */
 function openQuote(text: string, ref: Reference): string {
-  let open = '';
+  let open = '', body: RegExp | undefined, doc: RegExpExecArray | null | undefined;
   for (let i = 0; i < text.length; i++) {
     if (text[i] === '\\' && open !== "'") i++;
     else if (text[i] === open) open = '';
-    else if (!open && text[i] === ref.comment && /^$|[\s;|&(]/.test(text[i - 1] ?? '')) {
-      i = text.indexOf('\n', i);
+    else if (open) continue;
+    else if (text[i] === '\n' && body) {
+      const end = body.exec(text.slice(i + 1));
+      if (!end) return '';
+      i += end.index + end[0].length;
+      body = undefined;
+    }
+    else if (text[i] === ref.comment && /^$|[\s;|&(]/.test(text[i - 1] ?? '')) {
+      i = text.indexOf('\n', i) - 1;
       if (i < 0) break;
     }
-    else if (!open && ref.quotes.includes(text[i])) open = text[i];
+    else if (text[i] === '<' && text[i - 1] !== '<' && (doc = ref.heredoc?.exec(text.slice(i)))) {
+      body = new RegExp(`^${doc[1] ? '\\t*' : ''}${doc[3]}$`, 'm');
+      i += doc[0].length - 1;
+    }
+    else if (ref.quotes.includes(text[i])) open = text[i];
   }
   return open;
 }
@@ -178,11 +191,11 @@ export function filledCredentialArgs(agentId: string, toolName: string, args: Re
   // One number per name, counted from 1 in the order the names first appear; the same name twice takes one number.
   const order = [...given.keys()];
   const env = Object.fromEntries([...given].map(([, text], i) => [`DOJO_CRED_${i + 1}`, text]));
-  // Quotes that open and close round the name alone are dropped; any other quote stays and the name is spelled inside it.
+  // Quotes round the name alone are dropped, but for the kept quote; any other quote stays and the name is spelled inside it.
   const run = ref ? Object.fromEntries(Object.entries(args).map(([k, v]) => [k, runArgs.has(k) && typeof v === 'string'
     ? v.replace(QUOTED_NAME, (_all, q: string, name: string, _service, _field, at: number) => {
       const n = order.indexOf(name) + 1, open = openQuote(v.slice(0, at), ref);
-      return q && !open ? ref.spell(n, '') : q + ref.spell(n, open) + q;
+      return q && !open && q !== ref.kept ? ref.spell(n, '') : q + ref.spell(n, open) + q;
     }) : v])) : out;
   return { args: out, run, env, missing: null, values };
 }
