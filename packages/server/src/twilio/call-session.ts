@@ -42,7 +42,6 @@ const VAD_FRAME_MS = 20;
 // 600 ms of silence ends an utterance: G.711 phone audio has clean phoneme boundaries. Raise it if
 // mid-sentence pauses cut off real speech.
 const VAD_SILENCE_MS_TO_END = 600;
-const VAD_MIN_SPEECH_MS = 250;     // Drop micro-utterances (button noise, breath).
 const VAD_ENERGY_THRESHOLD = 0.01; // RMS in [0,1].
 // ~200 ms of pre-onset context (10 frames) so STT does not get a half-clipped first word.
 const LOOKBACK_FRAMES = 10;
@@ -314,12 +313,8 @@ export class CallSession {
         callSid: this.callSid,
         sampleCount: buf.length,
         speechMs: speechMsCaptured,
-        meetsMin: buf.length / 16 >= VAD_MIN_SPEECH_MS,
       });
-      if (buf.length / 16 >= VAD_MIN_SPEECH_MS) {
-        // 16 samples/ms at 16 kHz.
-        await this.handleUtterance(buf, spokeOver);
-      } else this.resumeCancelledHangup();
+      await this.handleUtterance(buf, spokeOver);
     }
   }
 
@@ -376,11 +371,14 @@ export class CallSession {
     }
     this.transcript.push({ at: new Date().toISOString(), speaker: 'caller', text });
     logger.debug('Caller utterance', { callSid: this.callSid, text: text.slice(0, 200) });
-    // A goodbye hangup the caller's first sound cancelled is decided by these words: a bare
-    // acknowledgement re-arms it, anything else keeps the call open.
-    if (this.pendingHangupReason && !this.pendingHangupTimer) {
+    // A pending goodbye hang-up (its timer running again or cancelled by a sound) is decided by these words: a
+    // bare acknowledgement re-arms it, anything else keeps the call open.
+    if (this.pendingHangupReason) {
       if (isBackchannel(text)) { this.resumeCancelledHangup(); return; }
+      if (this.pendingHangupTimer) clearTimeout(this.pendingHangupTimer);
+      this.pendingHangupTimer = null;
       this.pendingHangupReason = null;
+      logger.info('Soft hangup cancelled by the caller\'s words', { callSid: this.callSid });
     }
     // A bare "ok" said while the agent was silent is not a request, unless the agent had just asked something.
     const lastSaid = [...this.transcript].reverse().find((t) => t.speaker === 'agent' && !t.text.startsWith('(not heard'))?.text ?? '';
