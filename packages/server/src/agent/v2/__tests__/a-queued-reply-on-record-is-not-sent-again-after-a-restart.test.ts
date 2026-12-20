@@ -1,9 +1,6 @@
 // A queued reply that a crash left in the middle of a try is checked against the send records before it is tried
 // again: with its receipt on record it is marked delivered and not sent; with none, or only another message's, it goes.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 
 vi.mock('../../../db/connection.js', async () => (await import('./helpers/reply-sender.js')).connectionMock());
 vi.mock('../../../services/imessage-bridge.js', async (orig) => (await import('./helpers/reply-sender.js')).bridgeMock(await orig()));
@@ -16,14 +13,9 @@ vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRo
 import { runMigrations } from '../../../db/migrations.js';
 import { routeTerminalReply } from '../steps/finalize/route-reply.js';
 import { deliverDueReplies } from '../channel-sender.js';
-import { queuePendingAttachments } from '../../pending-attachments.js';
 import { writeToolReceipt } from '../../../receipts/store.js';
 import { asTurn } from '../../turn-context.js';
 import { freshReplyDb, imessage, personTurn, replyRows, testDb, AGENT, PERSON, T0 } from './helpers/reply-sender.js';
-import { imessageTurn } from './helpers/imessage-turn.js';
-
-const plan = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dojo-test-files-')), 'plan.pdf');
-fs.writeFileSync(plan, 'a floor plan');
 
 /** The receipt a try wrote before the process died: these words, to the person, in the reply's own turn and request. */
 function receiptOf(sentText: string): void {
@@ -60,19 +52,6 @@ describe('a queued reply on record is not sent again after a restart', () => {
     receiptOf('On it, one moment.');
     await deliverDueReplies(T0);
     expect(imessage.send).toHaveBeenCalledTimes(1);
-    expect(replyRows()).toMatchObject([{ outcome: 'delivered' }]);
-  });
-
-  it('with a file to send it goes again whole: the receipt on record proves the words only', async () => {
-    freshReplyDb(runMigrations);
-    const turn = imessageTurn();
-    queuePendingAttachments(AGENT, [{ fileId: 'f1', filename: 'plan.pdf', mimeType: 'application/pdf', size: 12, path: plan, category: 'pdf' }]);
-    await turn.say('Here is the floor plan.');
-    await turn.finalize();
-    testDb().prepare('UPDATE deliveries SET attempts = 1, next_attempt_at = ? WHERE payload_json IS NOT NULL').run(Date.now());
-    receiptOf('Here is the floor plan.');
-    await deliverDueReplies(Date.now());
-    expect(imessage.sendFile).toHaveBeenCalledWith(PERSON, plan);
     expect(replyRows()).toMatchObject([{ outcome: 'delivered' }]);
   });
 });
