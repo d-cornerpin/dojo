@@ -85,8 +85,7 @@ function getAnthropicCost(modelId: string): { input: number; output: number } | 
 //   - Current models are `deepseek-v4-flash` and `deepseek-v4-pro`: 1M-token context, 384K max output,
 //     tool calling and a thinking-mode toggle; neither supports vision content blocks.
 //   - Thinking is a per-call toggle, not a separate model; v4-pro defaults to thinking-on.
-//   - Costs are the cache-miss rate. The cost tracker does not model cache hits, so this slightly
-//     over-records cost, which is the safe direction.
+//   - Costs are the cache-miss rate; the cost tracker prices cache reads by each model's own cache price.
 const DEEPSEEK_MODELS = [
   {
     name: 'DeepSeek V4 Flash',

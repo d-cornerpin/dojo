@@ -190,7 +190,7 @@ export async function lookDue(now: number): Promise<boolean> {
   // A look waits while a call with the main agent is live, as a promise does: the next tick after the call ends decides again.
   if (listActiveCallSessions().some((c) => c.agentId === primary)) return false;
   if (!owesNothing(now)) return false;
-  if (getDb().prepare(`SELECT 1 FROM messages WHERE agent_id = ? AND origin_intent = 'look' AND ${LIVE_ENGINE_EVENT_WHERE} LIMIT 1`).get(primary)) return false;
+  if (getDb().prepare(`SELECT 1 FROM messages WHERE agent_id = ? AND origin_intent = 'look' AND seq > ? AND ${LIVE_ENGINE_EVENT_WHERE} LIMIT 1`).get(primary, state.cursors.msgSeq)) return false;
   // An outside start: the morning-after look waits for neither the gap nor a change.
   if (freshEyesDue(state)) return true;
   if (now - state.lastLookAt < lookGap(now)) return false;

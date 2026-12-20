@@ -212,8 +212,8 @@ let cleanupState: CleanupState = {
 /**
  * What this platform answers when it cannot read its own version. Not `'0.0.0'`: that is valid semver, so it
  * would pass the honest-absence checks (reportVersion, issueLabelsFor, the telemetry whitelist, which
- * substitutes its own marker first) that a non-version sentinel trips. Free of `-` because parseVersion
- * reads the first `-` as a pre-release suffix. Ordering uses `versionIsOrderable`.
+ * substitutes its own marker first) that a non-version sentinel trips. Free of `-` because `parseVersion` of
+ * `update/version-order.ts` reads the first `-` as a pre-release suffix. Ordering uses `versionIsOrderable`.
  */
 export const VERSION_UNREADABLE = '<unreadable>';
 
@@ -286,7 +286,7 @@ export function isValidVersionTag(tag: string): boolean {
 export { compareVersions };
 
 /**
- * Can this module order this version at all? The clamp in parseVersion makes an unreadable version
+ * Can this module order this version at all? The clamp in `parseVersion` of `update/version-order.ts` makes an unreadable version
  * indistinguishable from `0.0.0` and a number has no room for "unknown", so each caller decides what unknown
  * means for its own door.
  */
