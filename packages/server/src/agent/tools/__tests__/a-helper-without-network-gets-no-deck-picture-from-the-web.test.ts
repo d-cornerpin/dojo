@@ -24,7 +24,7 @@ describe('a helper without network gets no deck picture from the web', () => {
     expect(blocked(await run(HELPER, 'office_create_presentation', secondSlideDeck()))).toBe(true);
   });
   it('the main agent builds the same deck', async () => {
-    expect(await text(MAIN, 'office_create_presentation', elementDeck())).not.toMatch(/Error creating presentation/);
-    expect(await text(MAIN, 'office_create_presentation', secondSlideDeck())).not.toMatch(/Error creating presentation/);
+    expect(await text(MAIN, 'office_create_presentation', elementDeck())).toMatch(/PowerPoint presentation created/);
+    expect(await text(MAIN, 'office_create_presentation', secondSlideDeck())).toMatch(/PowerPoint presentation created/);
   });
 });

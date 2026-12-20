@@ -27,7 +27,7 @@ describe('a PowerPoint picture address that does not answer', () => {
     const server = http.createServer((_req, res) => res.writeHead(200, { 'content-type': 'image/png' }).end('PICTURE'));
     const port = await listen(server);
     try {
-      expect(await deck(`http://127.0.0.1:${port}/a.png`)).not.toContain('Error creating presentation');
+      expect(await deck(`http://127.0.0.1:${port}/a.png`)).toContain('PowerPoint presentation created');
     } finally {
       server.close();
     }
