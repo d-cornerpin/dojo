@@ -493,7 +493,7 @@ export async function exchangeCodeForTokens(code: string, redirectUri: string, c
       connected: true,
       enabled: true,
       lastVerifiedAt: new Date().toISOString(),
-      ...(me?.id ? { graphUserId: me.id } : {}),
+      graphUserId: me?.id ?? null,
       ...(tid ? { tenantId: tid } : {}),
     });
     if (accountType === 'msa') setEnabledMsServicesForAccount(accountId, { teams: false });
