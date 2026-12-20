@@ -319,7 +319,7 @@ export class CallSession {
       if (buf.length / 16 >= VAD_MIN_SPEECH_MS) {
         // 16 samples/ms at 16 kHz.
         await this.handleUtterance(buf, spokeOver);
-      }
+      } else this.resumeCancelledHangup();
     }
   }
 
@@ -364,13 +364,14 @@ export class CallSession {
       void this.queueAgentSay('Sorry, I did not catch that.');
       return;
     }
-    if (!text) return;
+    if (!text) { this.resumeCancelledHangup(); return; }
     // The call may have ended while this was being transcribed: those words wake nothing.
     if (this.ended) return;
     // Only words said over the agent's own speech can be its voice back from the speaker: hence spokeOver.
     const dropWhy = isPhantom(text) ? 'phantom' : spokeOver && isEchoOf(text, this.agentLinesSinceCallerSpoke()) ? 'echo' : null;
     if (dropWhy) {
       logger.debug('Call utterance dropped', { callSid: this.callSid, reason: dropWhy });
+      this.resumeCancelledHangup();
       return;
     }
     this.transcript.push({ at: new Date().toISOString(), speaker: 'caller', text });
@@ -378,7 +379,7 @@ export class CallSession {
     // A goodbye hangup the caller's first sound cancelled is decided by these words: a bare
     // acknowledgement re-arms it, anything else keeps the call open.
     if (this.pendingHangupReason && !this.pendingHangupTimer) {
-      if (isBackchannel(text)) { this.requestSoftHangup(this.pendingHangupReason); return; }
+      if (isBackchannel(text)) { this.resumeCancelledHangup(); return; }
       this.pendingHangupReason = null;
     }
     // A bare "ok" said while the agent was silent is not a request, unless the agent had just asked something.
@@ -663,6 +664,11 @@ export class CallSession {
   }
 
   isEnded(): boolean { return this.ended; }
+
+  /** A goodbye hang-up a sound cancelled, when that sound said nothing to the agent, is scheduled again. */
+  private resumeCancelledHangup(): void {
+    if (this.pendingHangupReason && !this.pendingHangupTimer) this.requestSoftHangup(this.pendingHangupReason);
+  }
   isStarted(): boolean { return this.started; }
 
   /**
