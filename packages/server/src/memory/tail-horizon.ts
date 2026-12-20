@@ -6,7 +6,7 @@
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 import { CHARS_PER_TOKEN, storedRowCost, type ContextWindowPolicy } from './budget.js';
-import { getMessagesByIds } from './store.js';
+import { getMessagesByIds, IN_MAIN_VIEW } from './store.js';
 import type { Message } from '@dojo/shared';
 
 const logger = createLogger('memory-tail-horizon');
@@ -41,7 +41,8 @@ function readBoundary(agentId: string): BoundaryRow {
            (SELECT COUNT(*) FROM messages m, b
              WHERE m.agent_id = @agentId
                AND m.seq > (SELECT anchor FROM a)
-               AND (b.st IS NULL OR m.created_at >= unixepoch(b.st) * 1000)) AS rows_since
+               AND (b.st IS NULL OR m.created_at >= unixepoch(b.st) * 1000)
+               AND ${IN_MAIN_VIEW}) AS rows_since
   `).get({ agentId }) as BoundaryRow | undefined;
   return { anchor: row?.anchor ?? 0, rows_since: row?.rows_since ?? 0 };
 }
@@ -53,7 +54,7 @@ function newestRowsCovering(agentId: string, anchor: number, coverTokens: number
       LEFT JOIN agents a ON a.id = m.agent_id
      WHERE m.agent_id = @agentId
        AND m.seq > @anchor
-       AND (a.session_started_at IS NULL OR m.created_at >= unixepoch(a.session_started_at) * 1000)
+       AND (a.session_started_at IS NULL OR m.created_at >= unixepoch(a.session_started_at) * 1000) AND ${IN_MAIN_VIEW}
      ORDER BY m.seq DESC
   `).iterate({ agentId, anchor, cpt: CHARS_PER_TOKEN }) as IterableIterator<{ cost: number }>;
   let sum = 0;
@@ -73,7 +74,7 @@ function rowAfterSkip(agentId: string, anchor: number, skip: number): { seq: num
       LEFT JOIN agents a ON a.id = m.agent_id
      WHERE m.agent_id = @agentId
        AND m.seq > @anchor
-       AND (a.session_started_at IS NULL OR m.created_at >= unixepoch(a.session_started_at) * 1000)
+       AND (a.session_started_at IS NULL OR m.created_at >= unixepoch(a.session_started_at) * 1000) AND ${IN_MAIN_VIEW}
      ORDER BY m.seq ASC
      LIMIT 1 OFFSET @skip
   `).get({ agentId, anchor, skip }) as { seq: number; role: string } | undefined) ?? null;
@@ -89,18 +90,18 @@ function frontWindowIds(agentId: string, anchor: number, candidateSeq: number): 
     WITH lo AS (SELECT MAX(m.seq) AS seq
                   FROM messages m LEFT JOIN agents a ON a.id = m.agent_id
                  WHERE m.agent_id = @agentId AND m.seq > @anchor AND m.seq <= @candidateSeq AND m.role = 'assistant'
-                   AND (a.session_started_at IS NULL OR m.created_at >= unixepoch(a.session_started_at) * 1000)),
+                   AND (a.session_started_at IS NULL OR m.created_at >= unixepoch(a.session_started_at) * 1000) AND ${IN_MAIN_VIEW}),
          hi AS (SELECT COALESCE(MIN(m.seq), @candidateSeq) AS seq
                   FROM messages m LEFT JOIN agents a ON a.id = m.agent_id
                  WHERE m.agent_id = @agentId AND m.seq > @candidateSeq AND m.role IN ('assistant', 'tool')
-                   AND (a.session_started_at IS NULL OR m.created_at >= unixepoch(a.session_started_at) * 1000))
+                   AND (a.session_started_at IS NULL OR m.created_at >= unixepoch(a.session_started_at) * 1000) AND ${IN_MAIN_VIEW})
     SELECT m.id AS id
       FROM messages m
       LEFT JOIN agents a ON a.id = m.agent_id
       CROSS JOIN lo CROSS JOIN hi
      WHERE m.agent_id = @agentId
        AND m.seq > @anchor
-       AND (a.session_started_at IS NULL OR m.created_at >= unixepoch(a.session_started_at) * 1000)
+       AND (a.session_started_at IS NULL OR m.created_at >= unixepoch(a.session_started_at) * 1000) AND ${IN_MAIN_VIEW}
        AND m.seq >= lo.seq AND m.seq <= hi.seq
      ORDER BY m.seq ASC
      LIMIT @limit
@@ -310,6 +311,7 @@ export function rowsStrandedBelowBoundary(agentId: string, fromSeq: number): { a
       SELECT COUNT(*) AS n FROM messages m LEFT JOIN agents a ON a.id = m.agent_id
        WHERE m.agent_id = @agentId AND m.seq >= @fromSeq AND m.seq <= @anchor
          AND (a.session_started_at IS NULL OR m.created_at >= unixepoch(a.session_started_at) * 1000)
+         AND ${IN_MAIN_VIEW}
          AND NOT EXISTS (SELECT 1 FROM summary_messages sm WHERE sm.message_id = m.id)
     `).get({ agentId, fromSeq, anchor }) as { n: number } | undefined;
     return { anchor, stranded: row?.n ?? 0 };
