@@ -73,13 +73,16 @@ export function lineageVerdict(l: WorkLineage): LineageVerdict {
   return { judged, finished, rootSpent, taskSpent };
 }
 
-/** Turn root for an engine event: its run, the carried work of an `a2a_request` wake, else the event. */
+/** Turn root for an engine event: its run, the ask it carries (a due promise's or an `a2a_request` wake's), the a2a
+ *  or engine work an `a2a_request` wake carries, else the event. */
 export function engineEventRoot(ev: {
   id: string; runId: string | null; originIntent: string | null; rootKind: string | null; rootId: string | null;
 }): TurnRoot {
   if (ev.runId) return { kind: 'occurrence', id: ev.runId, sourceMessageId: null };
-  if (ev.originIntent === 'a2a_request' && ev.rootId && (ev.rootKind === 'ask' || ev.rootKind === 'a2a' || ev.rootKind === 'engine')) {
-    if (ev.rootKind !== 'ask') return { kind: ev.rootKind, id: ev.rootId, sourceMessageId: null };
+  if (ev.originIntent === 'a2a_request' && ev.rootId && (ev.rootKind === 'a2a' || ev.rootKind === 'engine')) {
+    return { kind: ev.rootKind, id: ev.rootId, sourceMessageId: null };
+  }
+  if (ev.rootKind === 'ask' && ev.rootId) {
     const ticket = getDb().prepare('SELECT conversation_id FROM work WHERE id = ?').get(askIdForMessage(ev.rootId)) as { conversation_id: string | null } | undefined;
     return { kind: 'ask', id: ev.rootId, sourceMessageId: ev.rootId, conversationId: ticket?.conversation_id ?? null };
   }

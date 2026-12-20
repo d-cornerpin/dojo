@@ -16,6 +16,8 @@ vi.mock('../../../db/connection.js', () => ({
   closeDb: vi.fn(),
 }));
 vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => undefined }));
+// The owed clock wakes the agent through the runtime; here the wake does nothing, so the due event stays to be read.
+vi.mock('../../runtime.js', () => ({ getAgentRuntime: () => ({ handleMessage: async () => 'ran' }) }));
 
 const live = vi.hoisted(() => ({ bridge: false }));
 vi.mock('../../../services/imessage-bridge.js', async (orig) => ({
@@ -36,8 +38,9 @@ vi.spyOn(bridgeReal, 'isIMBridgeRunning').mockImplementation(() => live.bridge);
 import { runMigrations } from '../../../db/migrations.js';
 import { openTurnContext, endTurnContext } from '../../turn-context.js';
 import { clearPlatformConfigCache, getOwnerName } from '../../../config/platform.js';
-import { insertEngineEventIfAbsent } from '../../../memory/message-store.js';
 import { renderInstant } from '../../../memory/message-stamp.js';
+import { armOwedClock } from '../owed.js';
+import { engineEventRoot } from '../work-lineage.js';
 import '../../../prompt/registry/entries.js';
 import { getMessageEntries } from '../../../prompt/registry/registry.js';
 
@@ -96,9 +99,15 @@ const ENGINE_CP = {
 };
 const ENGINE_ADDRESS = { kind: 'engine', isOwner: false, senderId: null, inboundChannel: 'dashboard', name: '', deliveryChannel: 'dashboard' };
 
-/** The rendered turn context of the turn the due event starts, on the live turn with the engine address. */
+/** The rendered turn context of the turn the due event starts, on the live turn with the engine address and the
+ *  root the engine gives that event. */
 function turnText(engineEventKeepFullId: string): string {
-  openTurnContext('primary').address = ENGINE_ADDRESS as never;
+  const ev = mockDb.current!.prepare(
+    'SELECT id, run_id AS runId, origin_intent AS originIntent, root_kind AS rootKind, root_id AS rootId FROM messages WHERE id = ?',
+  ).get(engineEventKeepFullId) as Parameters<typeof engineEventRoot>[0];
+  const bag = openTurnContext('primary');
+  bag.address = ENGINE_ADDRESS as never;
+  bag.root = engineEventRoot(ev);
   const ctx = {
     agentId: 'primary',
     isPrimary: true,
@@ -122,6 +131,7 @@ function turnText(engineEventKeepFullId: string): string {
 
 describe('a promise that came due brings the agent back to decide again', () => {
   afterEach(() => {
+    vi.clearAllTimers();
     vi.useRealTimers();
   });
 
@@ -129,10 +139,10 @@ describe('a promise that came due brings the agent back to decide again', () => 
   const sqlTime = (ms: number): string => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
 
   /** The box the promise fell due on: switch on, the owner Out with iMessage live, his calendar read five
-   *  minutes ago with the review that ended at noon, the 11:24 tell, the promise made at 11:24, and its due event. */
-  const seed = (): string => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date(NOW));
+   *  minutes ago with the review that ended at noon, the 11:24 tell, the promise made at 11:24 on the request `ask`
+   *  (none when absent), and the due event the owed clock writes for it. */
+  const seed = async (ask = 'turn:1'): Promise<string> => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: NOW });
     setConfig('initiative', 'on');
     setConfig('user_presence', 'away');
     setConfig('imessage_approved_senders', JSON.stringify([OWNER_IM, COORDINATOR_IM]));
@@ -157,43 +167,64 @@ describe('a promise that came due brings the agent back to decide again', () => 
     mockDb.current!.prepare(
       `INSERT INTO work (id, kind, agent_id, requester, requester_id, root_kind, root_id, state, intent, wakes,
           closes_thread, title, next_attempt_at, opened_at, updated_at)
-        VALUES ('cmt:shoot', 'commitment', 'primary', 'agent', 'primary', 'commitment', 'turn:1', 'open', 'commitment', 0, 0, ?, ?, ?, ?)`,
-    ).run(PROMISE, NOW, MADE, MADE);
-    const event = insertEngineEventIfAbsent({
-      agentId: 'primary',
-      content: `[SOURCE: PROMISE DUE] ${PROMISE} (made ${renderInstant(MADE)}, due ${renderInstant(NOW)})`,
-      originIntent: 'promise_due',
-      work: { taskId: 'cmt:shoot', runId: null, rootKind: null, rootId: null },
-    });
+        VALUES ('cmt:shoot', 'commitment', 'primary', 'agent', 'primary', 'commitment', ?, 'open', 'commitment', 0, 0, ?, ?, ?, ?)`,
+    ).run(ask, PROMISE, NOW, MADE, MADE);
+    armOwedClock();
+    await vi.advanceTimersByTimeAsync(1_500);   // one fire and its wake, never the next fire
+    const event = mockDb.current!.prepare("SELECT id FROM messages WHERE origin_intent = 'promise_due' AND task_id = 'cmt:shoot'")
+      .get() as { id: string } | undefined;
     return event!.id;
   };
 
-  it('names the promise that came due as the reason the turn started', () => {
-    const text = turnText(seed());
+  it('names the promise that came due as the reason the turn started', async () => {
+    const text = turnText(await seed());
     expect(text).toContain('This turn was started because a promise you recorded came due');
   });
 
-  it('shows the owner now: out, his review over, and iMessage a door that reaches him', () => {
-    const text = turnText(seed());
+  it('shows the owner now: out, his review over, and iMessage a door that reaches him', async () => {
+    const text = turnText(await seed());
     expect(text).toContain(`[${getOwnerName()} now]`);
     expect(text).toContain('Calendar now: free; next: nothing in the next 7 days (read 5 min ago).');
     expect(text).toContain('- iMessage text:');
   });
 
-  it('reminds the agent what it brought the owner at 11:24, and why it mattered', () => {
-    const text = turnText(seed());
+  it('reminds the agent what it brought the owner at 11:24, and why it mattered', async () => {
+    const text = turnText(await seed());
     expect(text).toContain(`[What you brought ${getOwnerName()} lately]`);
     expect(text).toContain(`${renderInstant(MADE)} by imessage: ${TOPIC}.`);
     expect(text).toContain('Why: Costly and must be filed today');
   });
 
-  it('on a dashboard-only box says that nothing reaches the owner away from the Dojo', () => {
-    const eventId = seed();
+  it('on a dashboard-only box says that nothing reaches the owner away from the Dojo', async () => {
+    const eventId = await seed();
     // The owner's iMessage account gone and the bridge down: the dashboard is the only door left.
     setConfig('imessage_approved_senders', JSON.stringify([COORDINATOR_IM]));
     live.bridge = false;
     const text = turnText(eventId);
     expect(text).toContain('Nothing reaches');
     expect(text).toContain('away from the Dojo on this box.');
+  });
+
+  it('the turn a promise made on a contact ask starts names the contact and holds their sharing level', async () => {
+    // The promise was made on the coordinator's ask, so its due turn reads the Sharing record saved for that contact.
+    const eventId = await seed('m-coord');
+    mockDb.current!.prepare(
+      `INSERT INTO messages (id, agent_id, role, content, channel, sender_id, created_at)
+       VALUES ('m-coord', 'primary', 'user', ?, 'imessage', ?, ?)`,
+    ).run('Where did the permit filing land?', COORDINATOR_IM.address, MADE);
+    const text = turnText(eventId);
+    expect(text).toContain('Coordinator');
+    expect(text).toContain('Sharing with this person: Project Only (spring campaign): speak only about that project.');
+  });
+
+  it('the turn a promise made on the owner dashboard request starts holds no sharing line', async () => {
+    const eventId = await seed('m-owner');
+    // The ask was the owner's own from the dashboard: no sender on any list, so no sharing line.
+    mockDb.current!.prepare(
+      `INSERT INTO messages (id, agent_id, role, content, channel, created_at)
+       VALUES ('m-owner', 'primary', 'user', ?, 'dashboard', ?)`,
+    ).run('Put the shoot on the calendar.', MADE);
+    const text = turnText(eventId);
+    expect(text).not.toContain('Sharing with this person');
   });
 });

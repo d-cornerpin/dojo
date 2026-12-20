@@ -570,12 +570,20 @@ export function resolveTurnCounterparty(args: ResolveCounterpartyArgs): TurnCoun
 /** The explicit turn header: appended AFTER the cached system prefix so cache churn stays out of it. */
 export function renderCounterpartyHeader(
   cp: TurnCounterparty,
-  opts?: { isEngineTurn?: boolean; isNotificationTurn?: boolean; address?: TurnAddress; engineIntent?: string | null; sharing?: { description?: string; sharing_level: SharingLevel } | null },
+  opts?: { isEngineTurn?: boolean; isNotificationTurn?: boolean; address?: TurnAddress; engineIntent?: string | null; sharing?: { name: string; description?: string; sharing_level: SharingLevel } | null },
 ): string {
   // Reply channel = the turn ADDRESS's delivery channel: the same value drives real delivery.
   const replyChannelKey: string = opts?.address?.kind === 'person' ? opts.address.deliveryChannel : cp.channel;
   const channel = deliveryLabel(cp.channel);
   const replyChannel = deliveryLabel(replyChannelKey);
+  // The sharing line is worded only by sharingWords and built once here. The person arm ends with it; the engine
+  // arms that serve a person's request end with it after saying whose request the turn serves. Null sharing: no arm changes.
+  const sharingLine = opts?.sharing
+    ? `\nSharing with this person: ${sharingWords(opts.sharing.sharing_level, opts.sharing.description)}`
+    : '';
+  const servingLine = opts?.sharing
+    ? `\nThis turn serves the request of **${opts.sharing.name}**.`
+    : '';
   // A notification-only wake has NO person on the other end: without this variant it fell through
   // to the owner-on-dashboard header, which the awareness lane contradicts. It REPLACES that framing.
   if (opts?.isNotificationTurn) {
@@ -593,7 +601,8 @@ export function renderCounterpartyHeader(
       `This turn was started because a promise you recorded came due: the [SOURCE: PROMISE DUE] line ` +
       `names it, when you made it and the time it named. It is still open. Decide what to do now: this is ` +
       `the one time it brings you back by itself. When it is kept, close it; if it cannot be settled now, ` +
-      `tell ${getOwnerName()} where it stands and what it waits on.`
+      `tell ${getOwnerName()} where it stands and what it waits on.` +
+      `${servingLine}${sharingLine}`
     );
   }
   // A look is the owner's own switched-on sweep, not an event that arrived: name it as such.
@@ -612,7 +621,8 @@ export function renderCounterpartyHeader(
       `notice), NOT a person messaging you. Do the work described in your directive. Do NOT address ` +
       `the user or send them a message unless the event is explicitly meant to be delivered to them ` +
       `(a reminder, a digest, a completion report). If there is nothing to tell the user, just do the ` +
-      `work, or reply with [no-reply].`
+      `work, or reply with [no-reply].` +
+      `${servingLine}${sharingLine}`
     );
   }
   if (cp.kind === 'agent') {
@@ -624,11 +634,6 @@ export function renderCounterpartyHeader(
       `and your chat text is not shown to them.`
     );
   }
-  // Two lines, one per question: who sent this, and who the written reply goes to. The third line is the
-  // sharing level the owner saved for this person - never shown on the owner's own turn.
-  const sharingLine = cp.relation !== 'owner' && opts?.sharing
-    ? `\nSharing with this person: ${sharingWords(opts.sharing.sharing_level, opts.sharing.description)}`
-    : '';
   return (
     `## Who you are talking to this turn\n` +
     `Who sent this: **${cp.name}** (${relationWords(cp.relation)}), over ${channel}.\n` +
