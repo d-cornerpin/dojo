@@ -126,6 +126,8 @@ export async function checkWatch(row: Record<string, unknown>): Promise<{ fire: 
   const seen = seenOf(row.watch_seen);
   const { kind } = parsed.watch;
   if (DORMANT.has(kind)) return { fire: seen.pending ?? '', seen: { ...seen, pending: undefined, at: Date.now() } };
+  // A schedule that ran out while live reads nothing more: no re-arm time closes the watch.
+  if (endedWhileLive(scheduledTaskFromRow(row))) return { rearmAt: null, seen };
   const w = parsed.watch;
   const holder = String(row.assigned_to);
   // A page is outside text and is fenced; a command's output is the agent's own.

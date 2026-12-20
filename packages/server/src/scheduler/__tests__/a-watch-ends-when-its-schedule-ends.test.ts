@@ -86,6 +86,26 @@ describe('a watch ends when its schedule ends', () => {
     expect(row(id).schedule_status).toBe('completed');
   });
 
+  it('a calendar watch whose end date has passed starts no run for a later meeting, and is closed', async () => {
+    cal = { ...cal, items: [] };
+    box.at('2026-03-02T09:30:00Z');
+    const made = await box.call('work_open', {
+      kind: 'task', title: 'Board notes, until the 2nd', goal: 'send me the notes',
+      watch: { kind: 'calendar', title: 'Board', minutesBefore: 20 },
+      repeat_end_type: 'on_date', repeat_end_value: '2026-03-02',
+    });
+    expect(made.isError, made.content).toBeFalsy();
+    const id = /task_id=([\w-]+)/.exec(made.content)![1]!;
+    await checkAt('2026-03-02T09:40:00Z');
+    expect(box.runsOf(id)).toBe(0);
+
+    cal = { ...cal, items: [meeting('Board review', '2026-03-05T10:00:00.000Z')] };
+    await checkAt('2026-03-05T09:45:00Z');
+    expect(box.runsOf(id)).toBe(0);
+    expect(row(id).schedule_status).toBe('completed');
+    expect(row(id).next_run_at).toBeNull();
+  });
+
   it('a calendar watch that never ends waits again with a next read after its run', async () => {
     cal = { ...cal, items: [meeting('Board review', '2026-03-02T10:00:00.000Z')] };
     box.at('2026-03-02T09:30:00Z');
