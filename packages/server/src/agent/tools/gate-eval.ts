@@ -144,8 +144,7 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
     case 'net': {
       // A sub-agent-only net gate: the primary agent browses freely.
       if (gate.subAgentsOnly && isPrimaryAgent(agentId)) return skip(gate);
-      const declared = (effectsFor(name) ?? []).filter((e) => e.kind === 'net').map((e) => e.from);
-      const [from] = declared;
+      const from = declaredFrom(name, 'net');
       if (from?.startsWith(EFFECT_FROM_FIXED)) {
         // `web_search` has NO url argument and reaches one fixed host: easy to lose.
         const host = from.slice(EFFECT_FROM_FIXED.length);
@@ -158,7 +157,7 @@ export async function evaluateGate(gate: ToolGate, ctx: GateContext): Promise<Ga
         };
       }
       // Every address the caller names is asked, in order; the first refusal is the verdict.
-      for (const raw of declared.filter((f) => f.startsWith(EFFECT_FROM_ARGS)).flatMap((f) => argValues(args, f))) {
+      for (const raw of gate.effects.flatMap((e) => argValues(args, e.from))) {
         const resolved = resolveUrlArg(raw);
         if (!resolved.ok) {
           if (resolved.code === 'not_present') continue;

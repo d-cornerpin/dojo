@@ -163,10 +163,10 @@ describe('the seventeen rows, one clause each', () => {
     expect(effectRows('web_browse', { action: 'navigate' })).toEqual(['14a']);
   });
 
-  it('row 14c: office_create_presentation: a sub-agent net gate only when the deck names a picture address', () => {
-    const g = covers('14c', rowsFor('office_create_presentation', { slides: [{}, { image_url: 'https://example.com/a.png' }] }));
+  it('row 14b on any tool: a sub-agent net gate only when the call names an address the tool declares', () => {
+    const g = covers('14b', rowsFor('office_create_presentation', { slides: [{}, { image_url: 'https://example.com/a.png' }] }));
     expect(g.kind === 'net' && g.subAgentsOnly).toBe(true);
-    expect(rowsFor('office_create_presentation', { slides: [{ title: 'x' }] }).some((x) => x.row === '14c')).toBe(false);
+    expect(rowsFor('office_create_presentation', { slides: [{ title: 'x' }] }).some((x) => x.row === '14b')).toBe(false);
   });
 
   it('row 15: the HID / screen family, with the CATEGORY derived', () => {
@@ -209,7 +209,7 @@ describe('the seventeen rows, one clause each', () => {
   // covered is only complete once every clause has run, and vitest shuffles
   afterAll(() => {
     expect([...covered].sort()).toEqual(
-      ['1', '10', '11', '12', '13', '14a', '14b', '14c', '15', '16', '17', '2', '3', '3s', '4', '5', '6', '7', '8', '9'],
+      ['1', '10', '11', '12', '13', '14a', '14b', '15', '16', '17', '2', '3', '3s', '4', '5', '6', '7', '8', '9'],
     );
   });
 });

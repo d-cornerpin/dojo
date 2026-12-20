@@ -35,7 +35,8 @@ export type ToolGate =
   | { readonly kind: 'proc'; readonly row: string }
   | { readonly kind: 'shell'; readonly row: string }
   | { readonly kind: 'applescript'; readonly row: string }
-  | { readonly kind: 'net'; readonly subAgentsOnly?: true; readonly row: string }
+  /** The declared `args.` addresses of the call; each value is asked. */
+  | { readonly kind: 'net'; readonly effects: readonly ToolEffect[]; readonly subAgentsOnly?: true; readonly row: string }
   | { readonly kind: 'spawn'; readonly row: string }
   | { readonly kind: 'primary_only'; readonly message: string; readonly row: string }
   | { readonly kind: 'owner_turn'; readonly row: string }
@@ -64,8 +65,8 @@ const FS_ROWS: ReadonlyArray<readonly [FsEffect, string]> = [['fs_read', '1'], [
 /** Ids the platform recorded name its own library or upload, not a folder the caller chose. */
 const PLATFORM_RECORDS: ReadonlySet<string> = new Set(['technique_dir', 'attachment_row']);
 
-/** The file effects the one file check asks, for every tool: each `args.` path the caller names. */
-export function callerFileEffects(name: string, kind: FsEffect): ToolEffect[] {
+/** The effects the file and network checks ask, for every tool: each `args.` path or address the caller names. */
+export function callerFileEffects(name: string, kind: FsEffect | 'net'): ToolEffect[] {
   return (effectsFor(name) ?? []).filter((e) => e.kind === kind && e.from.startsWith(EFFECT_FROM_ARGS)
     && !(e.via && PLATFORM_RECORDS.has(e.via)));
 }
@@ -84,8 +85,8 @@ export function gatesForCall(name: string, args: Record<string, unknown>): ToolG
   if (name === 'exec') gates.push({ kind: 'proc', row: '3' });
   if (name === 'shell') gates.push({ kind: 'shell', row: '3s' });
   if (name === 'spawn_agent') gates.push({ kind: 'spawn', row: '4' });
-  // web_search's net gate has no argument to key on: it is a fixed host.
-  if (name === 'web_fetch' || name === 'web_search') gates.push({ kind: 'net', row: name === 'web_fetch' ? '5' : '6' });
+  // web_search has no argument to key on: it reaches a fixed host.
+  if (name === 'web_search') gates.push({ kind: 'net', effects: [], row: '6' });
   // Guidance only: when SMS is live the refusal names it, so escalation targets a door that can open.
   if (IMESSAGE_PRIMARY_ONLY.has(name)) {
     const sms = getSmsReachability();
@@ -125,15 +126,11 @@ export function gatesForCall(name: string, args: Record<string, unknown>): ToolG
       message: `Permission denied: only the primary agent can call ${name}.`,
     });
   }
-  // Two gates on one tool: system_control always, plus net on the url for a sub-agent navigating.
-  if (name === 'web_browse') {
-    gates.push({ kind: 'system_control', category: 'web_browse', row: '14a' });
-    if (args.action === 'navigate' && args.url) gates.push({ kind: 'net', subAgentsOnly: true, row: '14b' });
-  }
-  // The server fetches a deck's picture addresses itself, so a helper's are asked like any address it fetches.
-  if (name === 'office_create_presentation'
-    && (effectsFor(name) ?? []).some((e) => e.kind === 'net' && argValues(args, e.from).some((v) => v != null))) {
-    gates.push({ kind: 'net', subAgentsOnly: true, row: '14c' });
+  if (name === 'web_browse') gates.push({ kind: 'system_control', category: 'web_browse', row: '14a' });
+  // Every address a tool declares is asked for a helper; web_fetch's check binds the main agent too, as it always has.
+  const net = callerFileEffects(name, 'net');
+  if (net.some((e) => argValues(args, e.from).some((v) => v != null))) {
+    gates.push(name === 'web_fetch' ? { kind: 'net', effects: net, row: '5' } : { kind: 'net', effects: net, subAgentsOnly: true, row: '14b' });
   }
   // applescript leaves this row to its own kind so the script text is audited.
   const controlCategory = SYSTEM_CONTROL_CATEGORY[name];
