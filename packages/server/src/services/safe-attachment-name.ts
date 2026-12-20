@@ -5,8 +5,8 @@
 // mail tool modules import it, not each other.
 
 import path from 'node:path';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { homeDir } from '../home.js';
+import { writeFileSync } from 'node:fs';
+import { ensureUploadDir, getFileCategory } from '../gateway/upload-store.js';
 import { canonicalizeAgentPath } from '../agent/path-resolve.js';
 
 /** Final path component of a sender-chosen name, control characters dropped; empty or `..` gives `fallback`. */
@@ -28,16 +28,15 @@ export function saveReceivedAttachment(agentId: string, fileName: string, bytes:
   } else {
     // The uploads dir is the agent's own artifact dir (in the file_read grant), so transcribe_audio can
     // read an audio attachment by path with no extra move step.
-    const uploadsDir = path.join(homeDir(), '.dojo', 'uploads', agentId);
-    mkdirSync(uploadsDir, { recursive: true });
+    const uploadsDir = ensureUploadDir(agentId);
+    if (!uploadsDir) throw new Error(`The agent id "${agentId}" names no upload folder`);
     outPath = path.join(uploadsDir, fileName);
   }
   writeFileSync(outPath, bytes);
   const ext = path.extname(outPath).toLowerCase();
-  const isAudio = ['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.opus', '.flac', '.webm'].includes(ext);
-  const isVideo = ['.mp4', '.mov', '.mkv', '.avi'].includes(ext);
+  const category = getFileCategory('', outPath);
   const isImage = ['.png', '.jpg', '.jpeg', '.gif', '.webp'].includes(ext);
-  if (isAudio || isVideo) return { outPath, hint: `Use transcribe_audio with path="${outPath}" to get the spoken content as text.` };
+  if (category === 'audio' || category === 'video') return { outPath, hint: `Use transcribe_audio with path="${outPath}" to get the spoken content as text.` };
   if (isImage) return { outPath, hint: `Use show_to_user with this path to attach the image to your reply, or screen_screenshot / vision tools to interpret it.` };
   if (ext === '.docx' || ext === '.xlsx') return { outPath, hint: `Use the Office tools on this file with path="${outPath}": office_read_word_document / office_get_spreadsheet_range to read it, the office edit tools to change it.` };
   return { outPath, hint: `Use file_read or show_to_user with this path.` };

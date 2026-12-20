@@ -57,12 +57,7 @@ interface IMessageAttachmentRow {
 const MAX_ATTACHMENT_RETRIES = 12;
 const deferredAttachmentRetries = new Map<number, number>();
 
-// Text-ish files under `INLINE_TEXT_MAX_BYTES` are inlined; the list is duplicated from `gateway/routes/upload.ts`.
-const INLINE_TEXT_EXTENSIONS = new Set([
-  '.txt', '.md', '.csv', '.json', '.xml', '.js', '.ts', '.py', '.html', '.css',
-  '.sh', '.yaml', '.yml', '.toml', '.env', '.tsx', '.jsx', '.sql', '.rs',
-  '.go', '.java', '.rb', '.php', '.swift', '.kt', '.c', '.cpp', '.h', '.log',
-]);
+// Text files under `INLINE_TEXT_MAX_BYTES` are inlined.
 const INLINE_TEXT_MAX_BYTES = 64 * 1024; // 64 KB per text file
 
 function formatBytes(n: number): string {
@@ -185,8 +180,7 @@ export function fetchImessageAttachments(
         continue;
       }
 
-      const looksLikeText = mimeType.startsWith('text/') || INLINE_TEXT_EXTENSIONS.has(ext);
-      if (looksLikeText) {
+      if (category === 'text') {
         if (srcSize > INLINE_TEXT_MAX_BYTES) {
           result.mentionedAttachments.push({
             name: displayName,
