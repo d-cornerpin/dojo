@@ -629,7 +629,8 @@ export class CallSession {
       this.ttsTimer = null;
     }
     this.dropQueuedSpeech();
-    this.dropUnplayed(reason === 'max_duration_reached' ? 'the call reached its time limit' : 'the caller hung up');
+    this.dropUnplayed(reason === 'max_duration_reached' ? 'the call reached its time limit'
+      : ['twilio_stop', 'ws_closed', 'completed', 'failed', 'no-answer', 'busy', 'canceled'].includes(reason) ? 'the caller hung up' : 'the call was ended after the goodbye');
     const durationSeconds = Math.round((Date.now() - this.startedAt) / 1000);
     const transcriptText = this.transcript.length === 0
       ? null
@@ -669,6 +670,7 @@ export class CallSession {
   private resumeCancelledHangup(): void {
     if (this.pendingHangupReason && !this.pendingHangupTimer) this.requestSoftHangup(this.pendingHangupReason);
   }
+
   isStarted(): boolean { return this.started; }
 
   /**
