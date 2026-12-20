@@ -1236,8 +1236,8 @@ export const triggerCompaction = async (
 
 // ── Tracker ──
 
-export const getProjects = async (): Promise<ApiResponse<ProjectsListResponse>> => {
-  return request<ProjectsListResponse>('/tracker/projects');
+export const getProjects = async (status?: string): Promise<ApiResponse<ProjectsListResponse>> => {
+  return request<ProjectsListResponse>(status ? `/tracker/projects?status=${encodeURIComponent(status)}` : '/tracker/projects');
 };
 
 export const getProject = async (id: string): Promise<ApiResponse<ProjectDetail>> => {

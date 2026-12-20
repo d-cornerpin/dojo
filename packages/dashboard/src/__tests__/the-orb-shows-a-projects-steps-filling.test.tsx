@@ -104,7 +104,7 @@ describe('the orb shows a project\'s steps filling', () => {
     render(<Probe />);
     await settle();
     expect(projectCalls()).toHaveLength(1);
-    projects.mockResolvedValue({ ok: true, data: [{ ...P1, status: 'complete' }] });
+    projects.mockImplementation(async (status?: string) => ({ ok: true, data: [{ ...P1, status: 'complete' }].filter((p) => !status || p.status === status) }));
     act(() => emitFrame('tracker:project_updated', {}));
     await settle();
     expect(state.orb.endTask).toHaveBeenCalled();

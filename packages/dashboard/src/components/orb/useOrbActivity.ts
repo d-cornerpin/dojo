@@ -59,9 +59,9 @@ export function useOrbActivity(viewedAgentId?: string): void {
   const latestProject = useRef(0);
   const loadProject = useCallback(async () => {
     const mine = ++latestProject.current;
-    const list = await getProjects();
+    const list = await getProjects('active');
     if (mine !== latestProject.current || !list.ok) return;
-    const p = list.data.filter((it) => it.status === 'active' && it.workerId === viewedRef.current)
+    const p = list.data.filter((it) => it.workerId === viewedRef.current)
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
     let next: { progress: number } | null = null;
     if (p) {
