@@ -49,14 +49,14 @@ vi.mock('../../db/connection.js', () => ({
       get: () => ({
         id: 'agent-under-test',
         name: 'Tester',
-        permissions: '{"file_read":"*","file_write":"*"}',
+        permissions: '{"file_read":"*","file_write":"*","network_domains":"*"}',
         spawn_depth: 1,
         created_by: 'agent-parent',
         group_id: null,
       }),
-      // The grant rows the same manifest projects to: read and write everywhere.
+      // The grant rows the same manifest projects to: read, write and network everywhere.
       all: () => (sql.includes('grant_rule')
-        ? ['fs_read', 'fs_write'].map((effect_kind) => ({ effect_kind, mode: 'allow', pattern: '*', source: 'manifest', manifest_fingerprint: '' }))
+        ? ['fs_read', 'fs_write', 'net'].map((effect_kind) => ({ effect_kind, mode: 'allow', pattern: '*', source: 'manifest', manifest_fingerprint: '' }))
         : []),
     }),
     exec: () => ({}),
