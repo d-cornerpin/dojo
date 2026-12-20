@@ -69,6 +69,28 @@ describe('unattendedWork, the work nobody watched', () => {
     expect(unattendedWork(at(0))).toEqual([]);
   });
 
+  it('leaves out a turn that started by voice', () => {
+    message('msg-voice', 'voice');
+    turn({ turnNumber: 1, rootKind: 'ask', rootId: 'msg-voice', sourceMessageId: 'msg-voice' });
+    expect(unattendedWork(at(0))).toEqual([]);
+  });
+
+  it('lists the newest turn first', () => {
+    turn({ turnNumber: 1, startedAt: at(2) });
+    turn({ turnNumber: 2, startedAt: at(5) });
+    turn({ turnNumber: 3, startedAt: at(3) });
+    expect(unattendedWork(at(0)).map((r) => r.turnNumber)).toEqual([2, 3, 1]);
+  });
+
+  it('words an agent or engine turn by its root, or by its kind when it has no root', () => {
+    turn({ turnNumber: 1, rootKind: 'a2a', rootId: 'r1' });
+    turn({ turnNumber: 2, kind: 'a2a' });
+    turn({ turnNumber: 3, rootKind: 'engine', rootId: 'r2' });
+    turn({ turnNumber: 4, kind: 'engine' });
+    const origins = Object.fromEntries(unattendedWork(at(0)).map((r) => [r.turnNumber, r.origin]));
+    expect(origins).toEqual({ 1: 'another agent', 2: 'another agent', 3: 'the Dojo itself', 4: 'the Dojo itself' });
+  });
+
   it('names the schedule that fired an occurrence turn', () => {
     db.prepare(`INSERT INTO work (id, kind, agent_id, assignee_agent, requester, root_kind, root_id,
         state, intent, wakes, closes_thread, title, opened_at, updated_at)
