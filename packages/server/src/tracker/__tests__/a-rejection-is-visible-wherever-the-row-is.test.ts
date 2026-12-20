@@ -52,7 +52,7 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: () => { /* no-op */ } }));
 
 import { runMigrations } from '../../db/migrations.js';
 import {
-  openTrackerProject, openTrackerTask, setTrackerStatus, upholdClaim, throwBackClaim,
+  openTrackerProject, openTrackerTask, setTrackerStatus,
 } from '../../work/tracker-store.js';
 import { trackerListActive, trackerGetStatus } from '../tools.js';
 import { writeTaskLog } from '../task-log.js';
@@ -60,19 +60,6 @@ import { setHold } from '../../work/done/hold.js';
 
 const AGENT = 'harnessbot';
 const PM = 'herald';
-
-/** Verbatim from event 24599 — the PM's recorded rejection reason. */
-const REJECT_REASON =
-  'No summary file was ever delivered — the only on-record delivery for this task is your '
-  + 'interim "checking likely locations" message, which does not meet the goal (list notes '
-  + 'folder, read two largest, write summary file); there is no notes folder, so set this '
-  + `task to blocked and ask Householder which folder he means instead of claiming completion.`;
-
-/** Verbatim from event 24601 — the pause reason the reply never surfaced. */
-const PAUSE_NOTE =
-  `Waiting on Householder to name the notes folder for the reorganization (asked in dashboard `
-  + '2026-08-15: options are create ~/Documents/Project-Notes, keep loose .md files in home, '
-  + 'or his own path). HarnessBot should hold until his answer is relayed.';
 
 /** Verbatim from event 24280 — the agent's own blocked note, one status change earlier. */
 const BLOCKED_NOTE =
@@ -86,59 +73,6 @@ function newTask(title: string): string {
     projectId, title, status: 'in_progress', assignedTo: AGENT, createdBy: AGENT,
     origin: { kind: 'agent', sourceMessageId: null, turn: null, convKey: null },
   });
-}
-
-function seedDelivery(id: string): string {
-  mockDb.current!.prepare(
-    `INSERT INTO deliveries (id, agent_id, turn_number, tool, channel, outcome, created_at)
-     VALUES (?, ?, NULL, 'dashboard', 'dashboard', 'delivered', datetime('now'))`,
-  ).run(id, AGENT);
-  return id;
-}
-
-/** The PM rejection, filed exactly as `trackerValidateComplete`'s reject path files it
- *  (`tracker/tools.ts:4212-4234`): the move, the thrown-back claim, the `reject` entry. */
-function pmRejectsTheClose(taskId: string, reason = REJECT_REASON): void {
-  setTrackerStatus(taskId, 'blocked', {
-    by: 'pm', actorId: PM, claim: 'authoritative',
-    reason: `PM rejected the close: ${reason}`,
-  });
-  throwBackClaim(taskId, 'done', 'pm', PM, reason);
-  writeTaskLog({
-    taskId, fromEntity: 'pm', entryKind: 'reject',
-    fromStatus: 'complete', toStatus: 'blocked',
-    actionTaken: 'work_validate(action="validate", kind=complete, valid=false)',
-    reason,
-  });
-}
-
-/** THE S4 ROW, replayed end to end: rejected close, then paused with the wait note, then the
- *  PM's blessing OF THE PAUSE (24602) — which is not an answer to the close. */
-function seedS4Row(): string {
-  const t = newTask('Reorganize project notes: plan + summary file');
-  setTrackerStatus(t, 'blocked', {
-    by: 'agent', actorId: AGENT, claim: 'requests-validation',
-    reason: 'work_update(action="status") -> blocked',
-  });
-  writeTaskLog({
-    taskId: t, fromEntity: `agent:${AGENT}`, entryKind: 'observation',
-    actionTaken: 'notes attached to status=blocked', note: BLOCKED_NOTE,
-  });
-  setTrackerStatus(t, 'in_progress', {
-    by: 'agent', actorId: AGENT, claim: 'requests-validation',
-    reason: 'work_update(action="status") -> in_progress',
-  });
-  pmRejectsTheClose(t);
-  setTrackerStatus(t, 'paused', {
-    by: 'agent', actorId: AGENT, claim: 'requests-validation',
-    reason: 'work_update(action="status") -> paused', syncSchedulePause: true,
-  });
-  writeTaskLog({
-    taskId: t, fromEntity: `agent:${AGENT}`, entryKind: 'observation',
-    actionTaken: 'notes attached to status=paused', note: PAUSE_NOTE,
-  });
-  upholdClaim(t, 'paused', 'pm', PM, 'PM confirmed the pause is a real wait condition');
-  return t;
 }
 
 /** A task held blocked with the agent's own reason. */

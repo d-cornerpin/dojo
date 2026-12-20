@@ -23,7 +23,7 @@ vi.mock('../../db/connection.js', async () => {
 });
 
 import { runMigrations } from '../../db/migrations.js';
-import { transition, rejectClaim, revertCount, isTerminal } from '../store.js';
+import { transition, isTerminal } from '../store.js';
 
 const AGENT = 'courier';
 const T = 1_700_000_000_000;

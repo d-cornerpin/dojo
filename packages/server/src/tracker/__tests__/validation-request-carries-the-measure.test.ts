@@ -20,7 +20,6 @@ vi.mock('../../agent/runtime.js', () => ({ getAgentRuntime: () => ({ handleMessa
 import { runMigrations } from '../../db/migrations.js';
 import { seedTrackerTask } from '../../work/__tests__/work-fixture.js';
 import { setMeasure, recordMeasured, recordTouched } from '../../work/ledger-store.js';
-import { recordNamedRemainder } from '../measure-gate.js';
 import { validationMeasureLines } from '../job-loop-facts.js';
 import { estimateTokens } from '../../memory/budget.js';
 import { renderInstant } from '../../memory/message-stamp.js';

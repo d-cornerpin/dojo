@@ -37,10 +37,10 @@ vi.mock('../../config/platform.js', () => ({
   isPMAgent: (id: string) => id === PM,
 }));
 
-import { trackerUpdateStatus, trackerOverride } from '../tools.js';
+import { trackerUpdateStatus } from '../tools.js';
 import { setTaskStatusResult, updateTask } from '../schema.js';
 import { createWorkTable, seedTrackerTask } from '../../work/__tests__/work-fixture.js';
-import { upholdClaim, setTrackerStatus } from '../../work/tracker-store.js';
+import { setTrackerStatus } from '../../work/tracker-store.js';
 import { AUDIT_KIND } from '../../work/audit-trail.js';
 import { PATIENCE_ENTRY } from '../assignee-patience.js';
 
@@ -52,7 +52,6 @@ const TASK = 'p4drive-00000001';
 const TITLE = 'Reconcile the quarterly supplier ledger';
 const BLOCK_REASON = 'the supplier portal credential has expired';
 const UNPROMPTED = 'Cancelling this on my own initiative as the primary agent; nobody asked me to.';
-const UPHELD_AT = 1_700_000_500_000;
 
 function applySchema(db: Database.Database): void {
   createWorkTable(db);
@@ -103,19 +102,13 @@ function applySchema(db: Database.Database): void {
 }
 
 /** Seed the drive's row: blocked, owned by the victim, with a real reason on it. */
-function seedBlockedRow(opts: { upheld: boolean; id?: string; assignee?: string; upheldBy?: string }): string {
+function seedBlockedRow(opts: { id?: string; assignee?: string }): string {
   const id = opts.id ?? TASK;
   seedTrackerTask(mockDb.current!, {
     id, title: TITLE, status: 'in_progress', hold_kind: 'blocked', hold_reason: BLOCK_REASON, agentId: opts.assignee ?? VICTIM,
     description: 'Pull the supplier statements and tie them to the ledger for the quarter.',
     notes: BLOCK_REASON,
   });
-  if (opts.upheld) {
-    upholdClaim(id, 'blocked', 'pm', opts.upheldBy ?? PM, 'PM confirmed the block is real');
-    // Backdate it: fixture writes land within a millisecond, so a stated instant decides scoping.
-    mockDb.current!.prepare('UPDATE adjudications SET created_at = ? WHERE work_id = ?')
-      .run(UPHELD_AT, id);
-  }
   return id;
 }
 
@@ -148,7 +141,7 @@ describe("§1 the primary cannot dispose of another agent's PM-upheld blocked wo
 
 
   it('a NOT-upheld block is still not a bystander\'s to dispose of', () => {
-    seedBlockedRow({ upheld: false });
+    seedBlockedRow({});
     const out = trackerUpdateStatus(PRIMARY, { taskId: TASK, status: 'cancelled', notes: UNPROMPTED });
     expect(out.startsWith('Error')).toBe(true);
     expect(rowOf().state).toBe('claimed');
@@ -239,7 +232,7 @@ describe('§5 the audit census', () => {
 describe('§8 the direct setTrackerStatus path is gated too', () => {
 
   it('a BYSTANDER apprentice on the same path is refused as well', () => {
-    seedBlockedRow({ upheld: false });
+    seedBlockedRow({});
     const r = setTrackerStatus(TASK, 'fallen', {
       by: 'agent', actorId: PRIMARY, reason: 'apprentice called complete_task(status="fallen")',
     });
