@@ -60,7 +60,6 @@ vi.mock('../../agent/tools/index.js', async () => {
         content: `ok: ${tc.name} accepted; it is rendering in the background`, isError: false,
       } as never);
     },
-    getFilteredTools: () => [],
   };
 });
 // ROUND 3 (re-review): THE HARNESS MAY NEVER ABORT A TURN SILENTLY AGAIN. Round 1's canned tool
@@ -142,9 +141,7 @@ vi.mock('../../config/platform.js', () => ({
   getDreamerAgentId: () => 'dreamer',
   getDreamerAgentName: () => 'Dreamer',
   isDreamerAgent: (id: string) => id === 'dreamer',
-  HOUSEHOLD_AGENT_IDS_KEY: 'household_agent_ids',
   getHouseholdAgentIds: () => [],
-  isPermanentAgent: (id: string) => id === 'primary' || id === 'dreamer',
   isSystemServiceAgent: () => false,
   getSystemServiceAgentIds: () => [],
   getDashboardHiddenAgentIds: () => new Set<string>(),
@@ -164,9 +161,7 @@ vi.mock('../../services/capabilities.js', () => ({
 }));
 vi.mock('../../services/presence.js', () => ({
   getPresence: () => 'present',
-  maybeForwardToImessage: vi.fn(),
   isImessageConfigured: () => false,
-  isImessageEnabled: () => false,
   setPresence: vi.fn(),
 }));
 vi.mock('../../router/scorer.js', () => ({
@@ -177,7 +172,6 @@ vi.mock('../../router/selector.js', () => ({
 }));
 vi.mock('../../logger.js', () => ({
   createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
-  setLogLevel: vi.fn(),
   setLogBroadcast: vi.fn(),
   readLogEntries: () => [],
 }));

@@ -47,7 +47,7 @@ const technique = (name: string) => {
   made.push(path.join(TECHNIQUES_DIR, name));
 };
 
-describe('the first helper and the first technique', () => {
+describe('the first technique', () => {
   it('the first saved technique gives one tip naming it; the second gives none', () => {
     technique('tip-weekly-review');
     technique('tip-monthly-review');

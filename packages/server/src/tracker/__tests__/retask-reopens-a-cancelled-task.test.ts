@@ -54,7 +54,6 @@ vi.mock('../../agent/a2a-transport.js', () => ({
     a2a.push(env);
     return { delivered: true, threadId: env.threadId ?? 't' };
   }),
-  makeThreadId: (seed: string) => `thread-${seed}`,
 }));
 vi.mock('../../agent/model.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../agent/model.js')>()),

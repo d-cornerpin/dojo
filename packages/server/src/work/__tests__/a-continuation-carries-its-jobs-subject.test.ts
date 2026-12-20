@@ -62,7 +62,6 @@ vi.mock('../../agent/tools/index.js', async () => {
         content: `page ${String(tc.arguments.path ?? tc.id)}: ${'ledger line '.repeat(world.pad)}`, isError: true,
       } as never);
     },
-    getFilteredTools: () => [],
   };
 });
 vi.mock('../../agent/runtime.js', () => ({
@@ -122,9 +121,7 @@ vi.mock('../../config/platform.js', () => ({
   getDreamerAgentId: () => 'dreamer',
   getDreamerAgentName: () => 'Dreamer',
   isDreamerAgent: (id: string) => id === 'dreamer',
-  HOUSEHOLD_AGENT_IDS_KEY: 'household_agent_ids',
   getHouseholdAgentIds: () => [],
-  isPermanentAgent: (id: string) => id === 'primary' || id === 'dreamer',
   isSystemServiceAgent: () => false,
   getSystemServiceAgentIds: () => [],
   getDashboardHiddenAgentIds: () => new Set<string>(),
@@ -144,9 +141,7 @@ vi.mock('../../services/capabilities.js', () => ({
 }));
 vi.mock('../../services/presence.js', () => ({
   getPresence: () => 'present',
-  maybeForwardToImessage: vi.fn(),
   isImessageConfigured: () => false,
-  isImessageEnabled: () => false,
   setPresence: vi.fn(),
 }));
 vi.mock('../../router/scorer.js', () => ({
@@ -157,7 +152,6 @@ vi.mock('../../router/selector.js', () => ({
 }));
 vi.mock('../../logger.js', () => ({
   createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: (...a: unknown[]) => loggerErrorSpy(...a) }),
-  setLogLevel: vi.fn(),
   setLogBroadcast: vi.fn(),
   readLogEntries: () => [],
 }));
