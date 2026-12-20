@@ -1,5 +1,5 @@
 // The lines the owner said about being told ride the assembled context out of `assembleContext`, on the
-// same road as the recall lane; nothing renders them on a turn yet, and a reader that throws costs only them.
+// same road as the recall lane; the block about the owner right now renders them, and a reader that throws costs only them.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -126,7 +126,7 @@ describe('the assembly carries what the owner said about being told', () => {
 
     const a = await assembleContext(AGENT, MODEL);
     expect(a.ownerWishes).toEqual(['- (from chat) I am busy until 4 today']);
-    // CARRIED only: the lines are not in the array yet, so nothing renders them.
+    // The lines ride out as `ownerWishes`; they are not part of `messages`.
     expect(textOf(a.messages)).not.toContain('I am busy until 4 today');
   });
 

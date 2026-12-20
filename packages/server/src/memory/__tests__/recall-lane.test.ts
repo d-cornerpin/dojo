@@ -457,7 +457,7 @@ describe('§5 answeredness is read, never sniffed', () => {
 });
 
 // ════════════════════════════════════════════════════════════════════════════════════════
-// §6 — THE SOURCE WORDS. A memory the Dreamer saved says so in its vault line; an 'agent'
+// §6 : THE SOURCE WORDS. A memory the Dreamer saved says so in its vault line; an 'agent'
 // memory and any older value render exactly what they render today. The words live INSIDE
 // the text sliced to vaultChars(), so the lane's worst case does not move.
 // ════════════════════════════════════════════════════════════════════════════════════════
