@@ -107,7 +107,7 @@ export function writtenIndices(segments: readonly (readonly Word[])[]): Readonly
   const words = segments.flat();
   for (const [i, w] of words.entries()) {
     const gt = w.value.lastIndexOf('>');
-    if (gt < 0) continue;
+    if (gt < 0 || w.quotedWhole) continue;   // a word quoted whole is text, never an operator
     // A word joined to its target writes itself; a bare operator writes the word after it, which a `>` set before a
     // `|` has left in the next segment. A target starting with `&` is a descriptor, not a path.
     const joined = w.value.slice(gt + 1);
