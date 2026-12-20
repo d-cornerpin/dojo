@@ -467,9 +467,9 @@ function rememberProcessedGuid(guid: string | null): void {
 
 /**
  * The single per-message inbound processor the poll loop calls for one incoming text.
- * Order: command intercept, else persist and dispatch to the primary agent. handleIMCommand owns the owner gate:
- * a non-owner's command text returns null and flows as chat; a real command is answered and the agent NOT woken.
- * `advanceRowId` (poll loop only) commits atomically with the INSERT; `wakeAgent` gates ONLY the runtime dispatch.
+ * Order: command intercept, else persist the text and report whether it wakes the agent (the poll sends the one wake).
+ * handleIMCommand owns the owner gate: a non-owner's command text returns null and flows as chat; a real command is
+ * answered and the agent NOT woken. `advanceRowId` (poll loop only) commits atomically with the INSERT.
  */
 export interface InboundIMessageInput {
   sender: string;
@@ -750,6 +750,9 @@ async function pollMessages(): Promise<void> {
     const chatDb = new Database(CHAT_DB_PATH, { readonly: true, fileMustExist: true });
     noteMessagesRead(true);
 
+    let woke = false;
+    // Per sender: the conversation and every text owed a busy line; sent after the pass, before the wake that may start a new turn.
+    const busyLines = new Map<string, { conversationId: string | null; texts: string[] }>();
     try {
       // Every text after the cursor is read, whoever sent it; a sender not approved at THIS moment is recorded as a
       // notice, never delivered, so a removed sender's texts never wake the agent later. No text filter: image-only rows hold U+FFFC.
@@ -790,9 +793,6 @@ async function pollMessages(): Promise<void> {
         persistRetries.delete(rowId);
       };
 
-      let woke = false;
-      // Per sender: the conversation and every text owed a busy line; sent after the pass, before the wake that may start a new turn.
-      const busyLines = new Map<string, { conversationId: string | null; texts: string[] }>();
       for (const msg of messages) {
         if (!pollTimer) {
           logger.info('iMessage poll cut short: the bridge was stopped mid-batch; remaining texts stay for the next start');
@@ -980,6 +980,7 @@ async function pollMessages(): Promise<void> {
           busyLines.set(sender, owed);
         }
       }
+    } finally {
       for (const [lineSender, owed] of busyLines) {
         try {
           maybeSendBusyAck(getPrimaryAgentId(), lineSender, owed.conversationId, owed.texts);
@@ -998,7 +999,6 @@ async function pollMessages(): Promise<void> {
           });
         });
       }
-    } finally {
       chatDb.close();
     }
   } catch (err) {
