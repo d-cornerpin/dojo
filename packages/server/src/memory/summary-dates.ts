@@ -12,7 +12,9 @@ const DAY_SHIFTS: Record<string, number> = { today: 0, tonight: 0, tomorrow: 1, 
 
 // Whole words, any case, over exactly the phrases above.
 const PHRASES = String.raw`(?:${keysLongestFirst(DAY_SHIFTS)}|in (?:\d+|${keysLongestFirst(NUMBER_WORDS)}) (?:days?|weeks?)`
-  + String.raw`|(?:last|next|this|on)? ?(?:${WEEKDAYS.join('|')}))`;
+  + String.raw`|(?:(?:last|next|this|on) )?(?:${WEEKDAYS.join('|')}))`;
+// A forward-looking word earlier in the same sentence: only then is "in <n> days" a day and not a length of time.
+const LOOKS_FORWARD_RE = /(?:\bwill|['’]ll|\bgoing to)\b[^.!?\n]*$/i;
 // The tail leaves a phrase that already carries a date (a bracket opening with a digit) alone.
 const RELATIVE_DATE_RE = new RegExp(String.raw`\b${PHRASES}\b(?!\s*\(\d)`, 'gi');
 // The bracket the engine writes beside a phrase: group 1 the day(s) inside; `ENGINED_DATE_RE` reuses it so the two cannot drift apart.
@@ -34,8 +36,8 @@ export function writeRealDatesForSummary(text: string, createdAt: string): strin
   const instant = new Date(normalizeCreatedAtUtc(createdAt) ?? Number.NaN);
   if (Number.isNaN(instant.getTime())) return text;
   const day = new Date(instant.getFullYear(), instant.getMonth(), instant.getDate());   // D, the message's local day
-  return text.replace(RELATIVE_DATE_RE, (phrase) => {
-    const shifts = shiftsFor(phrase.toLowerCase(), day);
+  return text.replace(RELATIVE_DATE_RE, (phrase, at: number) => {
+    const shifts = namesADay(phrase, at, text) ? shiftsFor(phrase.toLowerCase(), day) : [];
     return shifts.length === 0 ? phrase : `${phrase} (${shifts.map((n) => dayPart(day, n)).join(' or ')})`;
   });
 }
@@ -49,8 +51,8 @@ export function settleSummaryDates(summary: string, input: string): string {
     const phrase = m[1].toLowerCase();
     forms.set(phrase, forms.has(phrase) && forms.get(phrase) !== m[2] ? null : m[2]);
   }
-  return summary.replace(WRITTEN_PHRASE_RE, (span, phrase: string | undefined, bracket?: string) => {
-    const form = phrase === undefined ? undefined : forms.get(phrase.toLowerCase());   // a quote match: his words stay
+  return summary.replace(WRITTEN_PHRASE_RE, (span, phrase: string | undefined, bracket: string | undefined, at: number) => {
+    const form = phrase === undefined || !namesADay(phrase, at, summary) ? undefined : forms.get(phrase.toLowerCase());   // a quote or no day: left
     if (!form || bracket === form) return span;
     return bracket === undefined || (bracket.length <= 20 && /\d/.test(bracket)) ? `${phrase} (${form})` : span;
   });
@@ -69,6 +71,15 @@ function shiftsFor(phrase: string, day: Date): number[] {
   if (phrase.startsWith('next')) return (day.getDay() + 6) % 7 + ahead <= 6 ? [ahead, ahead + 7] : [ahead];
   // a bare, "on" or "this" weekday does not say which side of D it fell on, so the day on or before D pairs with the next.
   return [-((7 - ahead) % 7), ahead];
+}
+
+/** Whether the phrase at `at` in `text` names a day: "in <n> days" only after a forward-looking word in its
+ *  sentence; a weekday is part of a name when a capitalised word follows it, or precedes it bare. */
+function namesADay(phrase: string, at: number, text: string): boolean {
+  const before = text.slice(0, at);
+  if (/^in /i.test(phrase)) return LOOKS_FORWARD_RE.test(before);
+  if (phrase.toLowerCase() in DAY_SHIFTS) return true;
+  return !/^ (?!I\b)[A-Z]/.test(text.slice(at + phrase.length)) && !(!phrase.includes(' ') && /\b[A-Z]\w* $/.test(before));
 }
 
 /** D moved by `n` days and printed `YYYY-MM-DD` from local getters, so a daylight-saving day keeps its own date. */
