@@ -7,16 +7,16 @@ import { runExecute } from '../index.js';
 import * as shared from '../../../../shared-state.js';
 import { stopCutOutcome } from '../stop-race.js';
 import {
-  broadcasts, call, ctxFor, executeToolSpy, freshState, pressStop, resetStopScenario,
+  broadcasts, call, ctxFor, executeToolSpy, freshState, pressStop, recordToolOutcomeSpy, resetStopScenario,
   tick, TOO_LONG, wedged, within,
 } from './helpers/stop-scenario.js';
 
 vi.mock('../../../../../db/connection.js', async () => (await import('./helpers/stop-scenario.js')).connectionMock());
 vi.mock('../../../../../gateway/ws.js', async () => (await import('./helpers/stop-scenario.js')).broadcastMock());
-vi.mock('../../../permissions.js', async () => (await import('./helpers/stop-scenario.js')).permissionsMock());
+vi.mock('../../../../permissions.js', async () => (await import('./helpers/stop-scenario.js')).permissionsMock());
 vi.mock('../../../../../services/presence.js', async () => (await import('./helpers/stop-scenario.js')).presenceMock());
 vi.mock('../../../../tools/index.js', async () => (await import('./helpers/stop-scenario.js')).toolsMock(await vi.importActual('../../../../tools/index.js')));
-vi.mock('../../attempt-record.js', async (orig) => (await import('./helpers/stop-scenario.js')).attemptRecordMock(await orig()));
+vi.mock('../../../attempt-record.js', async (orig) => (await import('./helpers/stop-scenario.js')).attemptRecordMock(await orig()));
 // Importing the stop door must not pull the turn driver (it has a module-init cycle).
 vi.mock('../../../loop.js', async () => (await import('./helpers/stop-scenario.js')).loopMock());
 
@@ -94,6 +94,7 @@ describe('the exact message Stop cut is warned once before it goes again', () =>
     await land({ content: 'Email sent (id abc).', isError: false });
     nextTurn();
     expect(await send('gmail_send', { ...MAIL, body: 'another' })).toMatch(/^ran /);
+    expect(recordToolOutcomeSpy).toHaveBeenCalled();
     const held = await send('gmail_send', MAIL);
     expect(held).toBe(warned('it went, so this same call would send it a second time'));
     expect(held).toContain('second time');

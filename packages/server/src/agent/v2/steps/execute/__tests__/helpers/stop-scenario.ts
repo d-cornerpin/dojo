@@ -3,10 +3,10 @@
 //
 //   vi.mock('../../../../../db/connection.js', async () => (await import(S)).connectionMock());
 //   vi.mock('../../../../../gateway/ws.js', async () => (await import(S)).broadcastMock());
-//   vi.mock('../../../permissions.js', async () => (await import(S)).permissionsMock());
+//   vi.mock('../../../../permissions.js', async () => (await import(S)).permissionsMock());
 //   vi.mock('../../../../../services/presence.js', async () => (await import(S)).presenceMock());
 //   vi.mock('../../../../tools/index.js', async () => (await import(S)).toolsMock(await vi.importActual('../../../../tools/index.js')));
-//   vi.mock('../../attempt-record.js', async (orig) => (await import(S)).attemptRecordMock(await orig()));
+//   vi.mock('../../../attempt-record.js', async (orig) => (await import(S)).attemptRecordMock(await orig()));
 //   vi.mock('../../../loop.js', async () => (await import(S)).loopMock());
 import { vi } from 'vitest';
 import type { ToolCall } from '@dojo/shared';

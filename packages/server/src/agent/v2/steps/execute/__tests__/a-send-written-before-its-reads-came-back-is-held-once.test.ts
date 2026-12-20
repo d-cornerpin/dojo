@@ -8,10 +8,10 @@ import { ctxFor, executeToolSpy, freshState } from './helpers/stop-scenario.js';
 
 vi.mock('../../../../../db/connection.js', async () => (await import('./helpers/stop-scenario.js')).connectionMock());
 vi.mock('../../../../../gateway/ws.js', async () => (await import('./helpers/stop-scenario.js')).broadcastMock());
-vi.mock('../../../permissions.js', async () => (await import('./helpers/stop-scenario.js')).permissionsMock());
+vi.mock('../../../../permissions.js', async () => (await import('./helpers/stop-scenario.js')).permissionsMock());
 vi.mock('../../../../../services/presence.js', async () => (await import('./helpers/stop-scenario.js')).presenceMock());
 vi.mock('../../../../tools/index.js', async () => (await import('./helpers/stop-scenario.js')).toolsMock(await vi.importActual('../../../../tools/index.js')));
-vi.mock('../../attempt-record.js', async (orig) => (await import('./helpers/stop-scenario.js')).attemptRecordMock(await orig()));
+vi.mock('../../../attempt-record.js', async (orig) => (await import('./helpers/stop-scenario.js')).attemptRecordMock(await orig()));
 vi.mock('../../../loop.js', async () => (await import('./helpers/stop-scenario.js')).loopMock());
 
 const HELPER = 'reads-first-helper';
