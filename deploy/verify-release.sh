@@ -86,7 +86,7 @@ if [ "$PREFLIGHT" = "1" ]; then
   if [ "$IS_PRE" = "true" ]; then
     note "✓ $TAG is a pre-release (Preflight channel resolves it; Stable ignores it)"
   else
-    bad "$TAG is NOT marked pre-release — it would shadow Stable's releases/latest for everyone"
+    bad "$TAG is NOT marked pre-release: it would shadow Stable's releases/latest for everyone"
   fi
   # A preflight tag must rank above current stable, or every Preflight box takes stable instead.
   LATEST_STABLE="$(gh api "repos/$REPO/releases/latest" --jq '.tag_name' 2>/dev/null | sed 's/^v//' || true)"
@@ -146,15 +146,15 @@ MEAT="$(printf '%s\n' "$BODY" | grep -vE '^[[:space:]]*$|^\*\*Full Changelog\*\*
 if [ -n "$MEAT" ]; then
   note "✓ release notes present"
 else
-  bad "release has NO notes (empty body or only an auto changelog link) — add notes with: gh release edit $TAG --notes-file <file>"
+  bad "release has NO notes (empty body or only an auto changelog link): add notes with: gh release edit $TAG --notes-file <file>"
 fi
 
 echo ""
 if [ "$ok" = "1" ]; then
-  echo "✅ $TAG is a complete release — self-update will work."
+  echo "✅ $TAG is a complete release: self-update will work."
   exit 0
 else
-  echo "❌ $TAG is INCOMPLETE — self-update is broken until this is fixed."
+  echo "❌ $TAG is INCOMPLETE: self-update is broken until this is fixed."
   echo "   The manifest is written by release.sh:  ( cd deploy/dist && shasum -a 256 $ZIP_NAME > $SHA_NAME )"
   echo "   If assets are missing: npm run build:package && gh release upload $TAG \\"
   echo "             deploy/dist/$ZIP_NAME deploy/dist/$PKG_NAME deploy/dist/$SHA_NAME --repo $REPO --clobber"

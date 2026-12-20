@@ -103,12 +103,12 @@ describe() {
     mtime="$(stat -f '%Sm' -t '%Y-%m-%d %H:%M' "$f" 2>/dev/null)"
     OKFILE=0; CHAIN=""; HEAD=""
     if [ "${size:-0}" -eq 0 ]; then
-        DESC="$mtime   $(human "$size")   UNREADABLE — the file is empty"
+        DESC="$mtime   $(human "$size")   UNREADABLE: the file is empty"
         return
     fi
     chain="$(db_read "$f" 'SELECT COUNT(*) FROM _migrations;' 2>/dev/null)"
     if [ -z "$chain" ]; then
-        DESC="$mtime   $(human "$size")   UNREADABLE — not a usable Dojo database (corrupt, or not a database)"
+        DESC="$mtime   $(human "$size")   UNREADABLE: not a usable Dojo database (corrupt, or not a database)"
         return
     fi
     head="$(db_read "$f" "SELECT name FROM _migrations WHERE name NOT LIKE '9%' ORDER BY name DESC LIMIT 1;" 2>/dev/null)"
@@ -118,7 +118,7 @@ describe() {
 
 list_points() {
     echo ""
-    echo "🥋 DOJO — what your data can be put back to"
+    echo "🥋 DOJO: what your data can be put back to"
     echo "════════════════════════════════════════"
     echo ""
     local any=0
@@ -135,7 +135,7 @@ list_points() {
         echo ""
         echo "  Dojo writes one automatically just before an update changes your data,"
         echo "  into $AUTO_BACKUPS."
-        echo "  If that directory is empty, no update has changed your data on this box —"
+        echo "  If that directory is empty, no update has changed your data on this box,"
         echo "  or the backup could not be written at the time. The Update tab in Settings"
         echo "  says which."
         echo ""
@@ -160,7 +160,7 @@ fi
 # ════════ RESTORE ════════
 
 echo ""
-echo "🥋 DOJO — restoring your data"
+echo "🥋 DOJO: restoring your data"
 echo "════════════════════════════════════════"
 echo ""
 
@@ -288,7 +288,7 @@ if [ -f "$DB" ]; then
         [ "$(stat -f %z "$SAFETY" 2>/dev/null || echo -1)" = "$(stat -f %z "$DB" 2>/dev/null || echo -2)" ] || KEPT=0
         if [ -e "$DB-wal" ]; then cp -f "$DB-wal" "$SAFETY-wal" 2>/dev/null || KEPT=0; fi
         if [ -e "$DB-shm" ]; then cp -f "$DB-shm" "$SAFETY-shm" 2>/dev/null || KEPT=0; fi
-        [ "$KEPT" = 1 ] && echo "  (plain copy — this database could not be snapshotted, which is itself worth knowing)"
+        [ "$KEPT" = 1 ] && echo "  (plain copy: this database could not be snapshotted, which is itself worth knowing)"
     fi
     if [ "$KEPT" != 1 ] || [ ! -s "$SAFETY" ]; then
         rm -f "$SAFETY" "$SAFETY-wal" "$SAFETY-shm"
@@ -300,7 +300,7 @@ if [ -f "$DB" ]; then
     echo "  $SAFETY  ($(human "$(stat -f %z "$SAFETY")"))"
 else
     echo ""
-    echo "There is no current database at $DB — nothing to copy aside."
+    echo "There is no current database at $DB, nothing to copy aside."
 fi
 
 # ── 6. Replace ──
@@ -349,7 +349,7 @@ echo "  foreign_key_check  : $NEW_FK row(s)"
 
 if [ "$NEW_INTEGRITY" != "ok" ] || [ -z "$NEW_CHAIN" ]; then
     echo ""
-    echo "THE RESTORE DID NOT VERIFY — putting your database back as it was."
+    echo "THE RESTORE DID NOT VERIFY. Putting your database back as it was."
     if [ -n "$SAFETY" ] && [ -s "$SAFETY" ] && place_db "$SAFETY"; then
         echo "  Your previous database has been put back from $SAFETY"
     else

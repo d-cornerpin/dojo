@@ -38,7 +38,7 @@ if [[ -f "$ICON_PDF" ]]; then
     cp "$ICON_PDF" "$APP_DIR/Contents/Resources/dojologo.pdf"
     echo "   Icon included"
 else
-    echo "   ⚠️  dojologo.pdf not found — menu bar app will use the SF Symbol fallback"
+    echo "   ⚠️  dojologo.pdf not found, menu bar app will use the SF Symbol fallback"
 fi
 
 # Create Info.plist

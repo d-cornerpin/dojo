@@ -196,7 +196,7 @@ fi
 
 # README
 cat > "$DEST/README.md" << 'READMEEOF'
-# Agent D.O.J.O. — Delegated Operations & Job Orchestration
+# Agent D.O.J.O.: Delegated Operations & Job Orchestration
 
 ## Quick Start
 
@@ -222,11 +222,11 @@ cat > "$DEST/README.md" << 'READMEEOF'
 ## Data Location
 
 All data stored in `~/.dojo/`:
-- `data/dojo.db` — Database
-- `secrets.yaml` — API keys and the credential master key (plaintext, owner-only permissions — back it up as carefully as you would a password file)
-- `prompts/` — Customizable agent prompts
-- `techniques/` — Learned techniques
-- `logs/` — Application logs
+- `data/dojo.db`: Database
+- `secrets.yaml`: API keys and the credential master key (plaintext, owner-only permissions, back it up as carefully as you would a password file)
+- `prompts/`: Customizable agent prompts
+- `techniques/`: Learned techniques
+- `logs/`: Application logs
 READMEEOF
 
 chmod +x "$DEST/install.sh"

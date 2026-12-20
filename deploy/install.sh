@@ -43,7 +43,7 @@ if [[ $RAM_GB -lt 16 ]]; then
     echo
     [[ ! $REPLY =~ ^[Yy]$ ]] && exit 1
 fi
-echo "✅ macOS $(sw_vers -productVersion) — ${RAM_GB}GB RAM"
+echo "✅ macOS $(sw_vers -productVersion), ${RAM_GB}GB RAM"
 
 # ── Install Homebrew ──
 
@@ -52,7 +52,7 @@ if ! command -v brew &>/dev/null; then
     echo "📦 Installing Homebrew..."
     echo ""
     echo "   ⚠️  Homebrew may ask for your macOS password."
-    echo "   This is normal — type your password and press Enter."
+    echo "   This is normal: type your password and press Enter."
     echo "   (You won't see the characters as you type)"
     echo ""
     /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
@@ -127,7 +127,7 @@ else
         mkdir -p "$HOME/.npm-global"
         npm config set prefix "$HOME/.npm-global"
         export PATH="$HOME/.npm-global/bin:$PATH"
-        npm install -g @googleworkspace/cli 2>/dev/null || echo "⚠️  gws CLI install failed (optional — can be set up later)"
+        npm install -g @googleworkspace/cli 2>/dev/null || echo "⚠️  gws CLI install failed (optional, can be set up later)"
     fi
 fi
 

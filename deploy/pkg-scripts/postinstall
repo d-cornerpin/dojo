@@ -22,7 +22,7 @@ cat > "$LAUNCHER" << LAUNCHER
 #!/bin/bash
 clear
 echo ""
-echo "🥋 Agent D.O.J.O. — Installing..."
+echo "🥋 Agent D.O.J.O.: Installing..."
 echo ""
 cd $INSTALL_TEMP_Q && bash install.sh
 status=\$?

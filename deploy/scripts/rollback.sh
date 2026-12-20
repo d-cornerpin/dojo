@@ -264,7 +264,7 @@ if [ "$PRINT" = 1 ]; then
 fi
 
 if [ -z "$newest_backup" ]; then
-    echo "ERROR: No ${BACKUP_PREFIX}* directory found in $DOJO_DIR — nothing to roll back to."
+    echo "ERROR: No ${BACKUP_PREFIX}* directory found in $DOJO_DIR: nothing to roll back to."
     unchanged "there is no earlier version of Dojo on this Mac to go back to" "See ~/.dojo/scripts/IF-AN-UPDATE-FAILS.md."
     exit 1
 fi
@@ -290,7 +290,7 @@ if [ -f "$PLATFORM_DIR/package.json" ]; then
 fi
 
 echo "🥋 Rolling back DOJO: $cur_ver -> $target_ver"
-echo "   Restoring $(basename "$newest_backup") — $selection_reason."
+echo "   Restoring $(basename "$newest_backup"): $selection_reason."
 data_why="your data was changed by a version newer than $target_ver"
 [ "$last_step" = "(unreadable)" ] && data_why="the step your data is at could not be read"
 if [ "$data_ahead" = 1 ] && [ "$HEAL" = 1 ]; then

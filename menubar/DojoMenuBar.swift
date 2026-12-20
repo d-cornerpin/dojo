@@ -150,7 +150,7 @@ class DojoMenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     let uptime = info["uptime"] as? Int ?? 0
                     let uptimeStr = self.formatUptime(uptime)
 
-                    self.statusMenuItem.title = "🟢 Running — \(agents) agents, uptime \(uptimeStr)"
+                    self.statusMenuItem.title = "🟢 Running: \(agents) agents, uptime \(uptimeStr)"
 
                     if let button = self.statusItem.button {
                         button.appearsDisabled = false
