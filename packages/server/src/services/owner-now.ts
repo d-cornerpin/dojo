@@ -127,22 +127,21 @@ export function ownerDoors(): Door[] {
   if (caps.imessage.live && owner) {
     doors.push({
       door: 'imessage', label: 'iMessage text', how: `imessage_send to ${owner.address}`,
-      carries: 'text and files', reachesNow: true, history: '',
+      carries: caps.imessage.files ? 'text and files' : 'text only (files are not going out right now)',
+      reachesNow: true, history: '',
     });
   }
 
   const hisNumber = ownerNumber();
-  if (hisNumber === null) { fillDoorHistories(doors); return doors; }
-
   // The same check twilio/sms-outbound.ts makes before it sends: the number must be on the sms list or be the owner's.
-  if (caps.twilio.configured && caps.twilio.enabled && caps.twilio.smsEnabled
+  if (hisNumber !== null && caps.twilio.configured && caps.twilio.enabled && caps.twilio.smsEnabled
     && resolveRecipient(getTwilioSmsSafeSenders(), hisNumber)) {
     doors.push({
       door: 'sms', label: 'Text through the phone service', how: `sms_send to ${hisNumber}`,
       carries: 'up to 1,600 characters, no files', reachesNow: true, history: '',
     });
   }
-  if (caps.twilio.voiceLive) {
+  if (hisNumber !== null && caps.twilio.voiceLive) {
     doors.push({
       door: 'call', label: 'Phone call', how: `voice_call to ${hisNumber}`,
       carries: 'a live conversation, no files', reachesNow: true, history: '',
