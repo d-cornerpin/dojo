@@ -206,7 +206,7 @@ describe('the EVENTS mail gist is fenced as the outside text it is', () => {
     expect(f1, 'the mail gist must sit inside a real EXTERNAL fence').toBeDefined();
     const code = f1!.code;
     expect(f1!.kind).toBe('email');
-    expect(events1.slice(f1!.headStart, f1!.bodyStart - 1)).toBe(fenceHead('email', code, 'the mail named in this notice'));
+    expect(events1.slice(f1!.headStart, f1!.bodyStart - 1)).toBe(fenceHead('email', code, 'the sender named in this notice'));
     expect(events1.slice(f1!.bodyEnd, f1!.endEnd)).toBe(`\n[END EXTERNAL email ${code}]`);
 
     // (b) the bullet's own parts stay outside the fence, on the bullet's first line.

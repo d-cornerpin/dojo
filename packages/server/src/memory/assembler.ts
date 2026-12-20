@@ -9,7 +9,7 @@ import { agentTurnWindow } from '../router/router-window.js';
 import { repairToolPairing, type PairedMessage } from '../agent/tool-pairing.js';
 import { measureAgentToolPayloadTokens } from '../tools/tool-docs.js';
 import { fenceExternal } from '../tools/external-content.js';
-import { stableFenceCode } from '../tools/inbound-fences.js';
+import { stableFenceCode, KIND_OF } from '../tools/inbound-fences.js';
 import { formatSourceNote } from '../vault/entry-source.js';
 import { getRecentMessages, getMessagesByIds, shownOnlyAsGist } from './store.js';
 import {
@@ -1227,6 +1227,7 @@ export function renderEventsBlock(lines: string[]): string | null {
 }
 
 const EVENT_CUT_MARK = ' [cut short]';
+const NOTICE_SOURCE = 'the sender named in this notice';
 
 function renderEventsLane(agentId: string, awarenessEvents: Message[]): string | null {
   if (awarenessEvents.length === 0) return null;
@@ -1244,7 +1245,7 @@ function renderEventsLane(agentId: string, awarenessEvents: Message[]): string |
     // Every gist part is the sender's text, so it goes inside an EXTERNAL fence like other outside text.
     // 'events' is a place word no attachment fence uses, and the code repeats for the row on every turn (prompt cache).
     const gist = structured !== null
-      ? fenceExternal('email', 'the mail named in this notice', cut, { code: stableFenceCode(m.id, 'events') })
+      ? fenceExternal(KIND_OF[o?.channel ?? ''] ?? 'email', NOTICE_SOURCE, cut, { code: stableFenceCode(m.id, 'events') })
       : cut;
     return renderEventsBullet(m, status, gist);
   });
@@ -1266,8 +1267,9 @@ export function eventsLaneWorstCaseTokens(): number {
   const label = [`${'c'.repeat(24)} notice TO THE OWNER, from ${'s'.repeat(64)}`,
     `TO YOU, from ${'s'.repeat(64)}: ${'i'.repeat(32)}`].sort((x, y) => y.length - x.length)[0];
   const at = renderMessageTimeStamp('2026-09-30T23:41:59.999Z') ?? '';
-  // The structured gist now renders fenced; flood that form. Every code is 8 hex, so a placeholder is honest.
-  const fencedGist = fenceExternal('email', 'the mail named in this notice', 'g'.repeat(gistCap), { code: '00000000' });
+  // The structured gist renders fenced in its channel's kind; flood the widest. Every code is 8 hex, so a placeholder is honest.
+  const kind = Object.values(KIND_OF).reduce((x, y) => (y.length > x.length ? y : x));
+  const fencedGist = fenceExternal(kind, NOTICE_SOURCE, 'g'.repeat(gistCap), { code: '00000000' });
   const lines = Array.from({ length: rows }, () => `• HANDLED ${at}[${label}] ${fencedGist}`);
   eventsWorstCase = estimateTokens(renderEventsBlock(lines) ?? '');
   return eventsWorstCase;
