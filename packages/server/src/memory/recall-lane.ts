@@ -94,38 +94,49 @@ function deriveRecallQuery(agentId: string): string {
   } catch { /* an unreadable trigger row costs nothing: the owner's words answer instead */ }
   if (run.length > 10) return run.slice(0, laneLimit(RECALL_LANE_ID, 'chars', 'recallTail'));
   // The rows the turn answers are its subject: on a contact's turn that row is the ask the turn is rooted in, on a
-  // notice turn the notice row the turn record names, on the owner's own turn every row of his the turn serves, his
-  // own words included; a turn that answers no row of his own falls through. The words of the served rows
-  // carry the query, rather than the owner's newest row elsewhere.
+  // notice turn the notice row the turn record names, on the owner's own turn every row of his the turn serves. A
+  // contact's or notice's row speaks alone; on his own turn the served words the window below cannot read join it,
+  // so a short follow-up is searched with the ask before it.
   const address = currentAddress(agentId);
   const rootedInAsk = turnContext(agentId)?.root?.kind === 'ask';
   const own = address?.kind === 'person' && address.isOwner === true;
+  let served: Array<{ id: string; words: string }> = [];
   if (address && (own || (address.kind === 'person' && rootedInAsk) || address.kind === 'notification')) {
     try {
       // His own turn reads every row of his it serves; the other turns answer one row.
       const ids = own ? servedIds(agentId) : [answeredMessageId(agentId)].filter((id): id is string => !!id);
       if (ids.length > 0) {
         const rows = getDb().prepare(
-          `SELECT content, channel, inbound_meta, sender_id FROM messages
+          `SELECT id, content, channel, inbound_meta, sender_id FROM messages
             WHERE agent_id = ? AND id IN (${ids.map(() => '?').join(',')}) ORDER BY seq`,
         ).all(agentId, ...ids) as Array<{
-          content: string; channel: string | null; inbound_meta: string | null; sender_id: string | null;
+          id: string; content: string; channel: string | null; inbound_meta: string | null; sender_id: string | null;
         }>;
         // The anchor is the sender's project: it carries the person's own turn, but on the owner's turn it would
         // read his ask through a served contact's saved description, so there the rows answer by their plain words.
-        const spoken = rows.map((row) => oneLine(own ? personWords(row) : anchoredWords(row))).join('\n');
-        // Another person's row is read from its front; on his own turn his newest words are the subject, so a run
-        // of his rows keeps its end, the bound the rule below gives them.
+        const words = rows.map((row) => oneLine(own ? personWords(row) : anchoredWords(row)));
+        const spoken = words.join('\n');
+        // Another person's row is read from its front and speaks alone; his own newest rows come from the window
+        // below, so his turn hands on only what that rule cannot read.
         const head = laneLimit(RECALL_LANE_ID, 'chars', 'recallHead');
-        if (spoken.length > 10) return own ? spoken.slice(-head) : spoken.slice(0, head);
+        if (spoken.length > 10) {
+          if (!own) return spoken.slice(0, head);
+          served = rows.map((row, i) => ({ id: row.id, words: words[i] }));
+        }
       }
     } catch { /* an unreadable served row costs nothing: the recent rows answer as before */ }
   }
   let recent: ReturnType<typeof getRecentMessages> = [];
-  try { recent = getRecentMessages(agentId, laneLimit(RECALL_LANE_ID, 'rows', 'recallWindow')); } catch { return ''; }
-  const humanUser = recent
-    .filter((m) => m.role === 'user' && typeof m.content === 'string' && !isSyntheticRow(m.content))
-    .map((m) => m.content as string);
+  try {
+    recent = getRecentMessages(agentId, laneLimit(RECALL_LANE_ID, 'rows', 'recallWindow'));
+  } catch { /* an unreadable window costs nothing: the served words can still answer */ }
+  const windowRows = recent.filter((m) => m.role === 'user' && typeof m.content === 'string' && !isSyntheticRow(m.content));
+  // A served row the window does not carry (a channel row, or one fallen out of it) rides on after the window rows.
+  const inWindow = new Set(windowRows.map((m) => m.id));
+  const humanUser = [
+    ...windowRows.map((m) => m.content as string),
+    ...served.filter((row) => !inWindow.has(row.id)).map((row) => row.words),
+  ];
   const q = humanUser.join('\n').slice(-laneLimit(RECALL_LANE_ID, 'chars', 'recallHead'));
   if (q.trim().length > 10) return q;
   for (let i = recent.length - 1; i >= 0; i--) {
