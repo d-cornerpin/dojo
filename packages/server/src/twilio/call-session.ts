@@ -682,12 +682,11 @@ export class CallSession {
       this.pendingHangupReason = null;
       if (this.ended) return;
       logger.info('Soft hangup window elapsed; disconnecting', { callSid: this.callSid, reason: r });
-      // End via the module-level helper so the registry entry is cleared too.
+      // End via the module-level helper so the registry entry is cleared too, then hang up the line at Twilio.
       endCallSession(this.callSid, r);
+      void import('./client.js').then((m) => m.endCall(this.callSid)).catch((err) => logger.warn('Twilio hang-up after the goodbye failed', { callSid: this.callSid, error: err instanceof Error ? err.message : String(err) }));
     }, delayMs);
   }
-
-  hasPendingHangup(): boolean { return this.pendingHangupTimer !== null; }
 
   /**
    * Rebind the WS send-back: voice-stream.ts connects an outbound call's placeholder session (no-op

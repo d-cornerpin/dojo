@@ -100,15 +100,16 @@ describe('a bare ok after a cancelled goodbye hang-up', () => {
     const s = build();
     registerCallSession(s);
     cancelledAfterGoodbye(s);
-    expect(s.hasPendingHangup()).toBe(false);
+    expect(inside(s).pendingHangupTimer !== null).toBe(false);
     await callerSays(s, 'ok', true);
     expect(handleMessageMock).not.toHaveBeenCalled();
     expect(s.isEnded()).toBe(false);
     expect(inside(s).transcript.some((t) => t.speaker === 'caller' && t.text === 'ok')).toBe(true);
-    expect(s.hasPendingHangup()).toBe(true);
-    vi.advanceTimersByTime(6000);
+    expect(inside(s).pendingHangupTimer !== null).toBe(true);
+    await vi.advanceTimersByTimeAsync(6000);
     expect(s.isEnded()).toBe(true);
-    expect(endCallMock).not.toHaveBeenCalled();
+    expect(endCallMock).toHaveBeenCalledTimes(1);
+    expect(endCallMock).toHaveBeenCalledWith('CA888');
   });
 
   it('keeps the call open when the words are real', async () => {
@@ -117,7 +118,7 @@ describe('a bare ok after a cancelled goodbye hang-up', () => {
     cancelledAfterGoodbye(s);
     await callerSays(s, 'actually wait, one more thing', true);
     expect(handleMessageMock).toHaveBeenCalledTimes(1);
-    expect(s.hasPendingHangup()).toBe(false);
+    expect(inside(s).pendingHangupTimer !== null).toBe(false);
     vi.advanceTimersByTime(6000);
     expect(s.isEnded()).toBe(false);
     expect(endCallMock).not.toHaveBeenCalled();
@@ -132,7 +133,7 @@ describe('a bare ok after a cancelled goodbye hang-up', () => {
     inside(s).transcript.push({ at: new Date().toISOString(), speaker: 'agent', text: 'Sure, go ahead.' });
     await callerSays(s, 'ok');
     expect(handleMessageMock).toHaveBeenCalledTimes(1);
-    expect(s.hasPendingHangup()).toBe(false);
+    expect(inside(s).pendingHangupTimer !== null).toBe(false);
     vi.advanceTimersByTime(6000);
     expect(s.isEnded()).toBe(false);
   });

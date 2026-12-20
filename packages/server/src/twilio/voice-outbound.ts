@@ -118,18 +118,6 @@ export function executeVoiceCallEnd(input: { call_id?: string; reason?: string }
   // Soft hangup: defer the disconnect by 6 s so the caller's goodbye lands first; the caller speaking
   // again cancels it. Never hard-cut after the agent's last word.
   session.requestSoftHangup(input.reason ?? 'agent_ended');
-  // Tell Twilio to hang up after the same window, so its leg stays open during the closing ritual.
-  setTimeout(() => {
-    void (async () => {
-      try {
-        const { endCall } = await import('./client.js');
-        // A cancelled soft hangup (caller spoke) leaves the Twilio leg up too.
-        const cur = getCallSession(callSid);
-        if (cur && !cur.hasPendingHangup() && !cur.isEnded()) return;
-        await endCall(callSid);
-      } catch { /* best effort */ }
-    })();
-  }, 6000);
   return { ok: true, message: `Call ${callSid} closing: waiting ~6 s for caller goodbye before disconnecting.` };
 }
 
