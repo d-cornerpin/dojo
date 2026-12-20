@@ -156,7 +156,7 @@ export const UsageTab = ({ techniqueId }: { techniqueId: string }) => {
 
 // ── Versions Tab ──
 
-export const VersionsTab = ({ techniqueId }: { techniqueId: string }) => {
+export const VersionsTab = ({ techniqueId, onRestored }: { techniqueId: string; onRestored?: () => void }) => {
   const [versions, setVersions] = useState<VersionData[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedVersion, setSelectedVersion] = useState<VersionData | null>(null);
@@ -167,7 +167,7 @@ export const VersionsTab = ({ techniqueId }: { techniqueId: string }) => {
 
   const restore = async (n: number) => {
     const data = await api(`/${techniqueId}/versions/${n}/restore`, { method: 'POST' });
-    if (data.ok) setAttempt(a => a + 1);
+    if (data.ok) { setAttempt(a => a + 1); onRestored?.(); }
     else toast.error(data.error ?? 'The version could not be restored.');
   };
 

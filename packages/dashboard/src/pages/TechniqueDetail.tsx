@@ -179,7 +179,7 @@ export const TechniqueDetail = () => {
       {activeTab === 'instructions' && <InstructionsTab technique={technique} />}
       {activeTab === 'files' && <FilesTab technique={technique} />}
       {activeTab === 'usage' && <UsageTab techniqueId={technique.id} />}
-      {activeTab === 'versions' && <VersionsTab techniqueId={technique.id} />}
+      {activeTab === 'versions' && <VersionsTab techniqueId={technique.id} onRestored={load} />}
     </>
   );
 };
