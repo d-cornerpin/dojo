@@ -13,7 +13,6 @@ vi.mock('../client.js', () => ({
   drivePrefix: (id?: string) => (id ? `drives/${id}/` : 'me/drive/'),
 }));
 vi.mock('../auth.js', () => ({
-  getValidAccessToken: async () => 'AGENT-TOKEN',
   getValidAccessTokenForAccount: vi.fn(async (id: string): Promise<string | null> => `token-for-${id}`),
 }));
 vi.mock('../accounts.js', async () => {

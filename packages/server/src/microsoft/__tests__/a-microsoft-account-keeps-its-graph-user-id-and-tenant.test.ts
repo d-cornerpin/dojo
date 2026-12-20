@@ -1,5 +1,5 @@
 // A refresh fills in the Graph user id and tenant of its account: the tenant from the id token's tid, the
-// user id from a Graph /me read, and a stored pair stays put once the id is known.
+// user id from a Graph /me read. The user id stays once known; the tenant follows each refresh that names one.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 

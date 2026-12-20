@@ -1,4 +1,4 @@
-// An update never replaces the menu bar app, so no menu bar change since the owner's install ever reaches him.
+// An update puts the release's menu bar app in place and starts it again, so a menu bar change reaches the owner.
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
