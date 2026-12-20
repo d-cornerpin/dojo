@@ -1,5 +1,5 @@
 // ════════════════════════════════════════════════════════════════════════════════════════
-// t140 round 4 (fence extended to `gateway/routes/memory.ts`) — THE MANUAL SUMMARY WRITER AND
+// t140 round 4 (fence extended to `gateway/routes/memory.ts`): THE MANUAL SUMMARY WRITER AND
 // THE NOT-YET-CONDENSED NOTE.
 //
 // The memory route writes summaries by hand: `PUT /:agentId/summary/:summaryId` (an edit). Every
@@ -73,8 +73,8 @@ afterEach(() => {
   mockDb.current = null;
 });
 
-describe('t140 — the manual summary routes never pass a summary off as a placeholder note', () => {
-  it('an edit of a note is the owner\'s own words whatever they say — even the heading — and the replacement leaves it alone', async () => {
+describe('t140: the manual summary routes never pass a summary off as a placeholder note', () => {
+  it('an edit of a note is the owner\'s own words whatever they say, even the heading, and the replacement leaves it alone', async () => {
     const last = (db().prepare('SELECT MAX(seq) AS s FROM messages WHERE agent_id = ?').get(AGENT) as { s: number }).s;
     expect(writeUncondensedPlaceholders(AGENT, last - 2)).toBeGreaterThan(0);
     const id = (db().prepare('SELECT id FROM summaries WHERE agent_id = ?').get(AGENT) as { id: string }).id;

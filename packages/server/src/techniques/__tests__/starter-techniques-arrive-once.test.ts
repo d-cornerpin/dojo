@@ -96,7 +96,7 @@ describe('the starter techniques', () => {
     const shipped = fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../../templates/TECHNIQUE-daily-brief.md'), 'utf-8');
     expect(fs.readFileSync(path.join(t!.directoryPath, 'TECHNIQUE.md'), 'utf-8')).toBe(shipped);
     for (const s of ['Daily brief', 'calendar_agenda_ms', 'voice_call']) expect(shipped).toContain(s);
-    expect(shipped).not.toContain('—');
+    expect(shipped).not.toContain('\u2014');
     expect(shipped).not.toContain('~');
     expect(shipped).not.toContain('/Users/');
   });

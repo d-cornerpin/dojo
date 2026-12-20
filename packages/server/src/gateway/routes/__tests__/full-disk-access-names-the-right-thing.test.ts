@@ -66,7 +66,7 @@ describe('the words name the right target', () => {
 
   it('no long dash appears in any of the three FDA strings', () => {
     for (const s of [fullDiskAccessInstructions('/x/node'), fullDiskAccessWhy(), FULL_DISK_ACCESS_VERIFY]) {
-      expect(s).not.toContain('—');
+      expect(s).not.toContain('\u2014');
     }
   });
 });
