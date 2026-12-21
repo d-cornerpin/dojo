@@ -368,7 +368,7 @@ const HealerEditor = ({ models, config, refresh }: { models: Model[]; config: He
       setTimeout(() => setSaved(false), 2000);
       // reload so the provider-isolation banner reflects the new pick without a page refresh.
       await refresh();
-    } else toast.error(result.error ?? 'The Healer settings could not be saved.');   // e.g. the 32K floor or the memory fit
+    } else toast.error(result.error ?? 'The Healer settings could not be saved.');   // e.g. the 64K floor or the memory fit
     setSaving(false);
   };
 
