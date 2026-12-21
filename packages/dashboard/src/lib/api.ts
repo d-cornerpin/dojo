@@ -938,7 +938,7 @@ export const setSetting = async (
   });
 };
 
-export const getRaised = () => request<{ on: boolean; raised: Array<{ atMs: number; channel: string; topic: string | null; why: string | null; sent: boolean; tool: string | null; reply: string | null }>; looks: { count: number; inputTokens: number; outputTokens: number; costUsd: number } }>('/system/raised');
+export const getRaised = () => request<{ on: boolean; looks: { count: number; inputTokens: number; outputTokens: number; costUsd: number } }>('/system/raised');
 
 
 // ── Voice ──

@@ -1,4 +1,4 @@
-// ── Settings → The Dojo tab: the cards it stacks: the tour, agent limits, Ollama, remote access,
+// ── Settings → The Dojo tab: the cards it stacks: the switch, agent limits, Ollama, remote access,
 // search, migration, orb quality, server control. Also exports AgentSdkSetup for the provider form.
 
 import { useGuardedLoad } from '../../lib/load-guard';
@@ -9,6 +9,7 @@ import { RemoteAccessSettings } from './RemoteAccessSettings';
 import { MigrationExport } from '../MigrationExport';
 import { ImportWizard } from '../ImportWizard';
 import { StandardModels } from './StandardModels';
+import { LooksSettings } from './LooksSettings';
 import { TourCard } from './TourCard';
 import {
   getOrbQualityCached,
@@ -21,6 +22,7 @@ import {
 export const PlatformTab = () => {
   return (
     <div className="scards">
+      <LooksSettings />
       <AgentLimitsSettings />
       <OllamaSettings />
       <RemoteAccessSettings />

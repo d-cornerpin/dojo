@@ -7,7 +7,6 @@ import { GitHubSettings } from '../components/GitHubSettings';
 import { TwilioSettings } from '../components/TwilioSettings';
 import { ScreenShareSettings } from '../components/ScreenSharePanel';
 import { IMBridgeSettings } from '../components/settings/IMBridgeSettings';
-import { LooksSettings } from '../components/settings/LooksSettings';
 import { PlatformTab } from '../components/settings/PlatformTab';
 import { ProvidersTab } from '../components/settings/ProvidersTab';
 import { ModelsTab } from '../components/settings/ModelsTab';
@@ -115,7 +114,6 @@ export const Settings = () => {
             </div>
           )}
           <div className="scards">
-            <LooksSettings />
             <IMBridgeSettings />
             <TwilioSettings />
             <GoogleWorkspaceSettings />

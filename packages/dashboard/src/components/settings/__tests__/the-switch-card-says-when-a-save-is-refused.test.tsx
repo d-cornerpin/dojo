@@ -10,7 +10,7 @@ import { LooksSettings } from '../LooksSettings';
 
 beforeEach(() => {
   api.setSetting.mockReset();
-  api.getRaised.mockReset().mockResolvedValue({ ok: true, data: { on: false, raised: [], looks: { count: 0, inputTokens: 0, outputTokens: 0, costUsd: 0 } } });
+  api.getRaised.mockReset().mockResolvedValue({ ok: true, data: { on: false, looks: { count: 0, inputTokens: 0, outputTokens: 0, costUsd: 0 } } });
 });
 
 describe('the switch card', () => {
