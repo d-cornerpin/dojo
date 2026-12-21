@@ -617,7 +617,7 @@ export async function retrieveByMeaning(
   if (scoped && sharing.description) {
     try {
       const { generateEmbedding } = await import('./embeddings.js');
-      mustRelateTo = { vector: await generateEmbedding(sharing.description, { agentId }), line };
+      mustRelateTo = { vector: await generateEmbedding(sharing.description, { agentId }), line: laneLimit(RECALL_LANE_ID, 'retrieval', 'projectMinSimilarity') };
     } catch { /* nothing can be shown to relate to the project, so nothing is put forward */ }
   }
   const empty = { msgHits: [], summaryHits: [], vaultHits: [], bridgeLines: [] };

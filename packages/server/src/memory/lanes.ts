@@ -138,7 +138,7 @@ export const LANE_LIMITS: Record<string, LaneLimits> = {
     },
     retrieval: {
       messageLimit: 8, messageMinSimilarity: 0.35, ftsLimit: 8,
-      vaultLimit: 6, vaultMinSimilarity: 0.45, vaultEntryLimit: 6, summaryLimit: 2,
+      vaultLimit: 6, vaultMinSimilarity: 0.45, projectMinSimilarity: 0.45, vaultEntryLimit: 6, summaryLimit: 2,
     },
   },
 
