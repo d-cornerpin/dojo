@@ -18,7 +18,6 @@ import type {
   AgentDetailResponse,
   HealthResponse,
   LogsResponse,
-  UnattendedTurn,
   DagApiResponse,
   SummaryDetailResponse,
   SearchResultsResponse,
@@ -904,9 +903,6 @@ export const getLogs = async (
   const query = params.toString();
   return request<LogsResponse>(`/system/logs${query ? `?${query}` : ''}`);
 };
-
-export const getUnattendedWork = async (): Promise<ApiResponse<{ turns: UnattendedTurn[] }>> =>
-  request<{ turns: UnattendedTurn[] }>('/system/unattended');
 
 export const getRecap = async (since: number): Promise<ApiResponse<{ words: string | null }>> =>
   request<{ words: string | null }>(`/system/recap?since=${since}`);

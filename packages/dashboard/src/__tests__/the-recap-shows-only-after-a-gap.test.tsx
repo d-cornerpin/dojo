@@ -25,7 +25,7 @@ import { ReturnRecap } from '../components/ReturnRecap';
 
 const mocked = () => vi.mocked(api);
 
-const WORDS = 'While you were away, the Healer ran and two agents finished their work.';
+const WORDS = 'Since 9:00: $0.42 spent. 1 card is waiting for you.';
 
 beforeEach(() => {
   localStorage.clear();
