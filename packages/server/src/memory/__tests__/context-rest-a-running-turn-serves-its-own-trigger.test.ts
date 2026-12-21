@@ -29,7 +29,7 @@ vi.mock('../../logger.js', () => ({
     debug: vi.fn(), info: vi.fn(), warn: vi.fn(),
     error: (...args: unknown[]) => loggerErrorSpy(...args),
   }),
-  setLogLevel: vi.fn(), setLogBroadcast: vi.fn(), readLogEntries: () => [],
+  setLogBroadcast: vi.fn(), readLogEntries: () => [],
 }));
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => undefined }));
 

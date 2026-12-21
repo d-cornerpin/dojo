@@ -16,7 +16,7 @@ vi.mock('../../db/connection.js', () => ({
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => undefined }));
 vi.mock('../../logger.js', () => ({
   createLogger: () => ({ debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }),
-  setLogLevel: () => {}, setLogBroadcast: () => {}, readLogEntries: () => [],
+  setLogBroadcast: () => {}, readLogEntries: () => [],
 }));
 vi.mock('../../agent/a2a-notice.js', () => ({ deliverPlatformNotice: vi.fn(async () => undefined) }));
 

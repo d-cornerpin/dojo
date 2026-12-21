@@ -71,8 +71,8 @@ vi.mock('../../config/platform.js', () => ({
   isTrainerAgent: (id: string) => id === 'trainer',
   getHealerAgentId: () => 'healer', getHealerAgentName: () => 'Healer', isHealerAgent: (id: string) => id === 'healer',
   getDreamerAgentId: () => 'dreamer', getDreamerAgentName: () => 'Dreamer', isDreamerAgent: (id: string) => id === 'dreamer',
-  HOUSEHOLD_AGENT_IDS_KEY: 'household_agent_ids', getHouseholdAgentIds: () => [],
-  isPermanentAgent: (id: string) => id === 'primary' || id === 'dreamer', isSystemServiceAgent: () => false,
+  getHouseholdAgentIds: () => [],
+  isSystemServiceAgent: () => false,
   getSystemServiceAgentIds: () => [], getDashboardHiddenAgentIds: () => new Set<string>(), isDashboardHiddenAgent: () => false,
 }));
 vi.mock('../../agent/spawner.js', () => ({ checkTimeouts: vi.fn() }));
@@ -80,14 +80,13 @@ vi.mock('../../healer/injury-recovery.js', () => ({ onAgentInjured: vi.fn(), onA
 vi.mock('../../vault/maintenance.js', () => ({ isContextOverflowError: () => false, recoverDreamerFromContextOverflow: async () => false }));
 vi.mock('../../services/capabilities.js', () => ({ removeCapability: vi.fn(), getModelCapabilities: () => ['tools'] }));
 vi.mock('../../services/presence.js', () => ({
-  getPresence: () => 'present', maybeForwardToImessage: vi.fn(), isImessageConfigured: () => false,
-  isImessageEnabled: () => false, setPresence: vi.fn(),
+  getPresence: () => 'present', isImessageConfigured: () => false, setPresence: vi.fn(),
 }));
 vi.mock('../../router/scorer.js', () => ({ scoreQuery: () => ({ tier: 'standard', scores: [], rawScore: 0, confidence: 0.5, latencyMs: 0 }) }));
 vi.mock('../../router/selector.js', () => ({ selectModel: vi.fn(), logRouterDecision: vi.fn(), getSystemModel: () => null }));
 vi.mock('../../logger.js', () => ({
   createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
-  setLogLevel: vi.fn(), setLogBroadcast: vi.fn(), readLogEntries: () => [],
+  setLogBroadcast: vi.fn(), readLogEntries: () => [],
 }));
 vi.mock('../../google/client.js', () => ({ googleRead: (...a: unknown[]) => googleReadMock(...a) }));
 vi.mock('../../google/auth.js', async () => {

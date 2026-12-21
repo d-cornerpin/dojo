@@ -10,7 +10,6 @@ vi.mock('../../logger.js', () => {
   const noop = (): void => {};
   return {
     createLogger: () => ({ debug: noop, info: noop, warn: noop, error: noop }),
-    setLogLevel: noop,
     setLogBroadcast: noop,
     readLogEntries: (opts?: { limit?: number }) => logRows.slice(0, opts?.limit ?? 100),
   };

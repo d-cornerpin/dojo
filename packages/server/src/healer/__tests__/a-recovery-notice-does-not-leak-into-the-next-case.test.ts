@@ -40,7 +40,6 @@ vi.mock('../../db/connection.js', () => ({
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => undefined }));
 vi.mock('../../logger.js', () => ({
   createLogger: () => ({ debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }),
-  setLogLevel: () => {},
   setLogBroadcast: () => {},
   readLogEntries: () => [],
 }));

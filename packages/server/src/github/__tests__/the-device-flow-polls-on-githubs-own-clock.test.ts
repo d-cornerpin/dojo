@@ -79,7 +79,6 @@ vi.mock('../../logger.js', () => {
   };
   return {
     createLogger: () => ({ debug: rec('debug'), info: rec('info'), warn: rec('warn'), error: rec('error') }),
-    setLogLevel: () => {},
     setLogBroadcast: () => {},
     readLogEntries: () => [],
   };
