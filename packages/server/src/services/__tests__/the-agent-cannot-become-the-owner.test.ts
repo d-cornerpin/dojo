@@ -20,7 +20,7 @@ vi.mock('../../db/connection.js', () => ({
 }));
 vi.mock('../../logger.js', () => {
   const noop = (): void => {};
-  return { createLogger: () => ({ debug: noop, info: noop, warn: noop, error: noop }), setLogLevel: noop, setLogBroadcast: noop, readLogEntries: () => [] };
+  return { createLogger: () => ({ debug: noop, info: noop, warn: noop, error: noop }), setLogBroadcast: noop, readLogEntries: () => [] };
 });
 vi.mock('../imessage-bridge.js', async () => {
   const real = await vi.importActual<typeof import('../safe-senders.js')>('../safe-senders.js');

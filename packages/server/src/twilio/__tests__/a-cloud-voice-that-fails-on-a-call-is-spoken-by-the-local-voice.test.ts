@@ -56,7 +56,7 @@ vi.mock('../../db/connection.js', () => ({
 }));
 vi.mock('../../logger.js', () => {
   const noop = (): void => {};
-  return { createLogger: () => ({ debug: noop, info: noop, warn: noop, error: noop }), setLogLevel: noop, setLogBroadcast: noop, readLogEntries: () => [] };
+  return { createLogger: () => ({ debug: noop, info: noop, warn: noop, error: noop }), setLogBroadcast: noop, readLogEntries: () => [] };
 });
 vi.mock('../../voice/stt-service.js', () => ({
   ensureSttReady: async () => {}, transcribeBuffer: vi.fn(), DEFAULT_STT_MODEL_KEY: 'moonshine-base', parseSttModelKey: () => ({ kind: 'moonshine' }),

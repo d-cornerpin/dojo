@@ -43,7 +43,7 @@ vi.mock('../../config/platform.js', () => ({
 }));
 vi.mock('../../logger.js', () => ({
   createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
-  setLogLevel: vi.fn(), setLogBroadcast: vi.fn(), readLogEntries: () => [],
+  setLogBroadcast: vi.fn(), readLogEntries: () => [],
 }));
 // The real `fenceExternal` stamps a fresh random nonce per call (`newFenceCode`), so two separate
 // `mailNoticeContent` runs could never be byte-identical. Test 5 compares the watcher's notice to

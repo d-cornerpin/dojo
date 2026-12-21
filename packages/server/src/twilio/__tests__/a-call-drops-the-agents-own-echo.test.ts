@@ -13,7 +13,7 @@ vi.mock('../../logger.js', () => {
   const noop = (): void => {};
   return {
     createLogger: () => ({ debug: noop, info: noop, warn: noop, error: noop }),
-    setLogLevel: noop, setLogBroadcast: noop, readLogEntries: () => [],
+    setLogBroadcast: noop, readLogEntries: () => [],
   };
 });
 
