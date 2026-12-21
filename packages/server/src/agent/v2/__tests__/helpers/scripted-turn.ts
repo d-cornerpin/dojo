@@ -56,7 +56,7 @@ export const embeddingsMock = () => ({
   storeEmbedding: async () => {}, refreshEmbedding: () => {},
 });
 const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} };
-export const loggerMock = () => ({ createLogger: () => quiet, setLogLevel: () => {}, setLogBroadcast: () => {}, readLogEntries: () => [] });
+export const loggerMock = () => ({ createLogger: () => quiet, setLogBroadcast: () => {}, readLogEntries: () => [] });
 
 /** A fresh database holding the main agent on a scripted model; `migrate` is the real chain. */
 export function freshDesk(migrate: () => void): void {

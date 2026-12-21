@@ -32,7 +32,7 @@ vi.mock('../../../logger.js', () => {
   const rec = (level: string) => (msg: string, meta?: Record<string, unknown>) => { logLines.push({ level, msg, meta }); };
   return {
     createLogger: () => ({ debug: rec('debug'), info: rec('info'), warn: rec('warn'), error: rec('error') }),
-    setLogLevel: () => {}, setLogBroadcast: () => {}, readLogEntries: () => [],
+    setLogBroadcast: () => {}, readLogEntries: () => [],
   };
 });
 

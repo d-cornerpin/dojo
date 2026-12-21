@@ -46,7 +46,7 @@ vi.mock('../../../router/scorer.js', () => ({ scoreQuery: () => ({ tier: 'standa
 vi.mock('../../../router/selector.js', () => ({ selectModel: vi.fn(), logRouterDecision: vi.fn(), getSystemModel: () => null }));
 vi.mock('../../../logger.js', () => ({
   createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
-  setLogLevel: vi.fn(), setLogBroadcast: vi.fn(), readLogEntries: () => [],
+  setLogBroadcast: vi.fn(), readLogEntries: () => [],
 }));
 import { runV2Turn } from '../loop.js';
 import { runMigrations } from '../../../db/migrations.js';

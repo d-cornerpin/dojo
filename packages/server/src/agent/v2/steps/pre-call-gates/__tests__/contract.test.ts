@@ -88,7 +88,6 @@ const setTrackerStatusSpy = vi.fn(() => ({ kind: 'no_change' as const }));
 vi.mock('../../../../../work/tracker-store.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../../work/tracker-store.js')>()),
   setTrackerStatus: (...a: unknown[]) => setTrackerStatusSpy(...(a as [])),
-  upholdClaim: vi.fn(),
 }));
 
 // The checkpoint's tracker note, mocked so this contract test can assert THAT it was called
