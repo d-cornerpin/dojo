@@ -1,5 +1,5 @@
-// The quiet recap: one sentence words what ran without the owner since T, what it spent, and how
-// many action cards wait; when nothing happened there is nothing to say.
+// The quiet recap: one sentence words what was spent since T and how many action cards wait;
+// when nothing spent there is nothing to say.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
@@ -19,14 +19,6 @@ const WORKER = 'agent-worker';
 
 let db: Database.Database;
 
-function turn(s: { turnNumber: number; startedAt: number; sourceMessageId?: string | null }): void {
-  db.prepare(`INSERT INTO turns (agent_id, turn_number, kind, root_kind, root_id, source_message_id,
-      started_at, ended_at, exit_reason, answered, effectful_calls)
-    VALUES (?, ?, NULL, NULL, NULL, ?, ?, ?, 'answered', 1, 1)`).run(
-    WORKER, s.turnNumber, s.sourceMessageId ?? null, sqlTime(s.startedAt), sqlTime(s.startedAt + 60_000),
-  );
-}
-
 function costRecord(id: string, usd: number, atMs: number): void {
   db.prepare(`INSERT INTO cost_records (id, agent_id, model_id, provider_id, input_tokens, output_tokens,
       cost_usd, created_at)
@@ -41,14 +33,6 @@ beforeEach(() => {
 });
 
 describe('recapSince, the quiet recap of what happened since', () => {
-  it('leaves out a turn the owner started and a turn before the cutoff', () => {
-    db.prepare(`INSERT INTO messages (id, agent_id, lane, role, content, channel, created_at, sent_at)
-      VALUES ('msg-dash', ?, 'owner', 'user', 'a request', 'dashboard', ?, ?)`).run(WORKER, at(0), at(0));
-    turn({ turnNumber: 1, startedAt: at(1), sourceMessageId: 'msg-dash' });
-    turn({ turnNumber: 2, startedAt: at(-60) });
-    expect(recapSince(at(0))).toBeNull();
-  });
-
   it('spends only the rows after the cutoff', () => {
     costRecord('c-1', 0.30, at(1));
     costRecord('c-2', 0.12, at(2));
@@ -61,32 +45,32 @@ describe('recapSince, the quiet recap of what happened since', () => {
     expect(recapSince(at(0))).toBeNull();
   });
 
-  it('stays silent for a standing card alone and names it beside work', () => {
+  it('stays silent for a standing card alone and names it beside spend', () => {
     tellOwner(`stuck:${WORKER}`, 'an agent is stuck');
     expect(recapSince(at(0))).toBeNull();
-    turn({ turnNumber: 1, startedAt: at(1) });
+    costRecord('c-1', 0.30, at(1));
     const recap = recapSince(at(0));
-    expect(recap).toContain('1 piece of work ran without you (Vitals, While you were away)');
+    expect(recap).toContain('$0.30 spent');
     expect(recap).toContain('1 card is waiting for you.');
   });
 
   it('does not count a card that only informs as waiting for the owner', () => {
     tipOnce('schedule', 'Morning digest');
-    turn({ turnNumber: 1, startedAt: at(1) });
+    costRecord('c-1', 0.30, at(1));
     const recap = recapSince(at(0));
-    expect(recap).toContain('1 piece of work ran without you');
+    expect(recap).toContain('$0.30 spent');
     expect(recap).not.toContain('waiting for you');
   });
 });
 
 describe('the recap route answers with the words or a plain refusal', () => {
-  it('words what ran without the owner since the asked time', async () => {
-    turn({ turnNumber: 1, startedAt: at(1) });
+  it('words the spend since the asked time', async () => {
+    costRecord('c-1', 0.30, at(1));
     const body = (await (await servicesRouter.request(`/recap?since=${at(0)}`)).json()) as {
       ok: boolean; data?: { words: string | null };
     };
     expect(body.ok).toBe(true);
-    expect(body.data?.words).toContain('1 piece of work ran without you');
+    expect(body.data?.words).toContain('$0.30 spent');
     expect(body.data?.words).toMatch(/^Since /);
   });
 

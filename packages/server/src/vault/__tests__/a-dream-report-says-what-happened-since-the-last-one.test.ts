@@ -64,7 +64,6 @@ describe('a Dreams report says what happened since the last one', () => {
     await spawnNextDreamerBatch('primary');
     const [first, second] = newestReportText().split('\n');
     expect(first).toMatch(/^Since /);
-    expect(first).toContain('piece of work ran without you');
     expect(first).toContain('$0.50 spent');
     expect(second).toMatch(new RegExp(`^${RESUMED}`));
   });

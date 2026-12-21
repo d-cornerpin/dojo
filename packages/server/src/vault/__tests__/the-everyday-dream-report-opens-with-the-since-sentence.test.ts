@@ -86,7 +86,7 @@ describe('the everyday dream report opens with the since sentence', () => {
     await runFinishedCycle();
     const [first, second] = newestReportText().split('\n');
     expect(first).toMatch(/^Since /);
-    expect(first).toContain('piece of work ran without you');
+    expect(first).toContain('$0.50 spent');
     expect(second).toMatch(/^Dream cycle complete/);
     expect(second).not.toContain('mid-cycle restart');
   });
