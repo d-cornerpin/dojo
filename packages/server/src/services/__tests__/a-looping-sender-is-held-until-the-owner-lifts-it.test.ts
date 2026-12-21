@@ -23,7 +23,7 @@ vi.mock('../../agent/runtime.js', async (orig) => ({
 
 import { runMigrations } from '../../db/migrations.js';
 import { getDb } from '../../db/connection.js';
-import { dismissOwnerNotice, ownerToldOf, TOLD } from '../../healer/owner-notices.js';
+import { dismissOwnerNotice, ownerToldOf, toldWords, TOLD } from '../../healer/owner-notices.js';
 import { insertMessage } from '../../memory/message-store.js';
 import { getPrimaryAgentId } from '../../config/platform.js';
 import { processInboundIMessage } from '../imessage-bridge.js';
@@ -65,6 +65,7 @@ describe('a looping sender', () => {
       '[Held: Friend has sent the same message 4 times with no word from the owner in between, so this message did not wake you and gets no automatic answer. You can still answer it yourself.]',
     );
     expect(toldCards()).toBe(1);
+    expect(toldWords(CARD)).not.toContain('UTC');   // the card reads like a person reads a time
     loopHold(FRIEND, 'Friend', asFriend(text));   // a fifth call adds no second card
     expect(toldCards()).toBe(1);
   });

@@ -16,7 +16,7 @@ import { isOwnerIMessageRecipient } from './safe-senders.js';
 import { getPrimaryAgentId } from '../config/platform.js';
 import { PERSON_INBOUND, ROW_COLS, fencedWords, ownerWords, personWords } from '../tracker/owner-words.js';
 import { DISMISSED, ownerConditionCleared, ownerToldOf, tellOwner } from '../healer/owner-notices.js';
-import { renderInstant } from '../memory/message-stamp.js';
+import { renderClockTime } from '../memory/message-stamp.js';
 
 export type MailService = 'gmail' | 'outlook';
 
@@ -159,7 +159,7 @@ export function loopHold(address: string, name: string, content: string): string
     return null;
   }
   if (!ownerToldOf(key)) {
-    tellOwner(key, `${name} has sent your agent the same message ${count} times with no message from you in between, so since ${renderInstant(Date.now())} their messages wait for your agent's next turn and get no automatic answer. This usually means two automatic senders are answering each other. Dismiss this card to let them through, or send your agent any message.`);
+    tellOwner(key, `${name} has sent your agent the same message ${count} times with no message from you in between, so since ${renderClockTime(Date.now())} their messages wait for your agent's next turn and get no automatic answer. This usually means two automatic senders are answering each other. Dismiss this card to let them through, or send your agent any message.`);
   }
   return `[Held: ${name} has sent the same message ${count} times with no word from the owner in between, so this message did not wake you and gets no automatic answer. You can still answer it yourself.]`;
 }

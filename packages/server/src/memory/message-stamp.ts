@@ -51,10 +51,26 @@ export function renderInstant(createdAt: string | number | null | undefined): st
   return `${f.local.format(d)} ${utcOffset(d, f.offset)}`;
 }
 
+/** How a person reads a time: the local clock with no offset ("1:57 PM"), the month and day only when the day is
+ *  not today's, the year too only when it differs from now's. Null when unparseable, as `renderInstant`. */
+export function renderClockTime(createdAt: string | number | null | undefined, now: number = Date.now()): string | null {
+  if (!createdAt) return null;
+  const iso = normalizeCreatedAtUtc(createdAt);
+  if (iso === null) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const f = formatters();
+  const time = f.clock.format(d);
+  const part = (at: Date, type: string): string => f.local.formatToParts(at).find((p) => p.type === type)?.value ?? '';
+  const same = (type: string): boolean => part(d, type) === part(new Date(now), type);
+  if (same('year') && same('month') && same('day')) return time;
+  return `${part(d, 'month')} ${part(d, 'day')}${same('year') ? '' : `, ${part(d, 'year')}`}, ${time}`;
+}
+
 /** Building an Intl formatter costs about a hundred times a format call, and a turn renders hundreds of stamps:
- *  one pair per process timezone, rebuilt only when TZ changes. */
-let cached: { tz: string | undefined; local: Intl.DateTimeFormat; offset: Intl.DateTimeFormat } | null = null;
-function formatters(): { local: Intl.DateTimeFormat; offset: Intl.DateTimeFormat } {
+ *  one set per process timezone, rebuilt only when TZ changes. */
+let cached: { tz: string | undefined; local: Intl.DateTimeFormat; offset: Intl.DateTimeFormat; clock: Intl.DateTimeFormat } | null = null;
+function formatters(): { local: Intl.DateTimeFormat; offset: Intl.DateTimeFormat; clock: Intl.DateTimeFormat } {
   if (cached === null || cached.tz !== process.env.TZ) {
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     cached = {
@@ -63,6 +79,7 @@ function formatters(): { local: Intl.DateTimeFormat; offset: Intl.DateTimeFormat
         timeZone, year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true,
       }),
       offset: new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'longOffset' }),
+      clock: new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', minute: '2-digit', hour12: true }),
     };
   }
   return cached;
