@@ -9,7 +9,7 @@ vi.mock('../../../logger.js', () => {
   const rec = (level: string) => (msg: string) => { logLines.push({ level, msg }); };
   return {
     createLogger: () => ({ debug: rec('debug'), info: rec('info'), warn: rec('warn'), error: rec('error') }),
-    setLogLevel: () => {}, setLogBroadcast: () => {}, readLogEntries: () => [],
+    setLogBroadcast: () => {}, readLogEntries: () => [],
   };
 });
 vi.mock('../../../db/connection.js', async () => {

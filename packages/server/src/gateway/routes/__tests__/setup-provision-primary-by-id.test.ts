@@ -6,7 +6,7 @@ import Database from 'better-sqlite3';
 
 vi.mock('../../../logger.js', () => {
   const noop = (): void => {};
-  return { createLogger: () => ({ debug: noop, info: noop, warn: noop, error: noop }), setLogLevel: noop, setLogBroadcast: noop, readLogEntries: () => [] };
+  return { createLogger: () => ({ debug: noop, info: noop, warn: noop, error: noop }), setLogBroadcast: noop, readLogEntries: () => [] };
 });
 const mockDb: { current: Database.Database | null } = { current: null };
 vi.mock('../../../db/connection.js', async () => {

@@ -14,7 +14,7 @@ vi.mock('../../../prompt/user-profile.js', async () => {
 vi.mock('../../../db/connection.js', () => ({ getDb: () => { throw new Error('no db'); }, getDbPath: () => ':memory:' }));
 vi.mock('../../../logger.js', () => {
   const noop = (): void => {};
-  return { createLogger: () => ({ debug: noop, info: noop, warn: noop, error: noop }), setLogLevel: noop, setLogBroadcast: noop, readLogEntries: () => [] };
+  return { createLogger: () => ({ debug: noop, info: noop, warn: noop, error: noop }), setLogBroadcast: noop, readLogEntries: () => [] };
 });
 vi.mock('../../ws.js', () => ({ broadcast: vi.fn(), stampPersistedRow: (e: unknown) => e }));
 
