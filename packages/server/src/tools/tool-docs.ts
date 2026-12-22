@@ -4,7 +4,7 @@ import { createLogger } from '../logger.js';
 import { readToolDoc } from './tool-doc-read.js';
 import { resolveToolAlias } from './aliases.js';
 import {
-  LOAD_TOOL_DOCS_MAX_PER_CALL, evictionNote, forgetSessionLoadedTools, getSessionLoadedTools,
+  LOAD_TOOL_DOCS_MAX_PER_CALL, evictionNote, forgetSessionLoadedTools, getRequestLoadedTools,
   loadToolDocsOverflowRefusal, markToolsLoaded,
 } from './tool-session-set.js';
 import type { ToolDefinition } from '../agent/tools/types.js';
@@ -272,7 +272,7 @@ export function partitionToolsForApiCall(
   allPermittedTools: ToolDefinition[],
   alwaysLoaded: string[],
 ): PartitionedTools {
-  const loaded = getSessionLoadedTools(agentId);
+  const loaded = getRequestLoadedTools(agentId);
   const alwaysLoadedSet = new Set(alwaysLoaded);
   alwaysLoadedSet.add('load_tool_docs'); // Always include the meta-tool
 
@@ -288,8 +288,8 @@ export function partitionToolsForApiCall(
   }
   const head = headNames.map((n) => byName.get(n) as ToolDefinition);
 
-  // The tail: everything else the session loaded, in LOAD order (a JS Set keeps insertion order), so a
-  // later load never shifts the bytes of an earlier one and the provider's prefix cache holds.
+  // The tail: what `getRequestLoadedTools` carries (a call turn: only this turn's loads), in LOAD order
+  // (a JS Set keeps insertion order), so a later load never shifts earlier bytes and the cache holds.
   const tail = [...loaded]
     .filter((name) => !seen.has(name) && byName.has(name))
     .map((name) => byName.get(name) as ToolDefinition);

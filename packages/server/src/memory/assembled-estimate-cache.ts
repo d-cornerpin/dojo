@@ -5,7 +5,7 @@
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 import { getToolConfigGeneration } from '../agent/tool-config-generation.js';
-import { getSessionLoadedTools } from '../tools/tool-session-set.js';
+import { getRequestLoadedTools } from '../tools/tool-session-set.js';
 
 const logger = createLogger('assembled-estimate-cache');
 
@@ -59,14 +59,14 @@ export async function cachedAssembledEstimate(
 
 // Facts that move a tool surface: global config generation, the agent row's `updated_at` (stamp
 // read instead of a second copy of `computeAgentToolFingerprint`'s columns; over-invalidates, which
-// is safe), the session's loaded doc set, and the model id (the output cap travels with it).
+// is safe), the loaded doc set the request of now carries, and the model id (the cap travels with it).
 export function toolSurfaceKey(agentId: string, modelId: string | null | undefined): string {
   let stamp = '';
   try {
     stamp = (getDb().prepare('SELECT updated_at FROM agents WHERE id = ?')
       .get(agentId) as { updated_at?: string } | undefined)?.updated_at ?? '';
   } catch { stamp = ''; }
-  const loaded = [...getSessionLoadedTools(agentId)].sort().join(',');
+  const loaded = [...getRequestLoadedTools(agentId)].sort().join(',');
   return `${agentId}|${modelId ?? '-'}|${getToolConfigGeneration()}|${stamp}|${loaded}`;
 }
 

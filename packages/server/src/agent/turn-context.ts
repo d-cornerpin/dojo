@@ -118,6 +118,9 @@ export interface TurnContext {
 
   // Calls refused or questioned once this turn (the gates' warn-once); the identical repeat proceeds.
   refusedOnceSigs: Set<string>;
+
+  // Names loaded DURING this turn; a call turn's request carries only these (tool-session-set.ts).
+  toolsLoadedThisTurn: Set<string>;
 }
 
 // Keyed by agentId: peers read each other's bag (send_to_agent's busy check).
@@ -169,6 +172,7 @@ export function openTurnContext(agentId: string): TurnContext {
     pushHeld: null,
     state: null,
     refusedOnceSigs: new Set<string>(),
+    toolsLoadedThisTurn: new Set<string>(),
   };
   openContexts.set(agentId, ctx);
   return ctx;

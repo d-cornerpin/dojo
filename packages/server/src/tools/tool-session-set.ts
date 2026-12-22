@@ -5,6 +5,8 @@
 // churn); if every candidate is pinned the set stays over the ceiling. The caller reports evictions.
 
 import { getDb } from '../db/connection.js';
+import { turnContext } from '../agent/turn-context.js';
+import { onCall } from '../agent/v2/turn-address.js';
 
 export const LOAD_TOOL_DOCS_MAX_PER_CALL = 12;
 
@@ -17,6 +19,13 @@ const sessionLoadedTools: Map<string, Set<string>> = new Map();
 
 export function getSessionLoadedTools(agentId: string): Set<string> {
   return sessionLoadedTools.get(agentId) ?? new Set();
+}
+
+/** The loaded names the request of now carries: on a call turn, only those loaded during this turn. */
+export function getRequestLoadedTools(agentId: string): Set<string> {
+  const loaded = getSessionLoadedTools(agentId);
+  const thisTurn = onCall(agentId) ? turnContext(agentId)?.toolsLoadedThisTurn : undefined;
+  return thisTurn ? new Set([...loaded].filter((name) => thisTurn.has(name))) : loaded;
 }
 
 export function forgetSessionLoadedTools(agentId: string): void {
@@ -73,6 +82,7 @@ export function markToolsLoaded(agentId: string, toolNames: string[]): string[] 
   }
   for (const name of toolNames) {
     loaded.add(name);
+    turnContext(agentId)?.toolsLoadedThisTurn.add(name);
   }
   return evictToCeiling(agentId, loaded, new Set(toolNames));
 }

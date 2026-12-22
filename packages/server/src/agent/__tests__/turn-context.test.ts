@@ -61,6 +61,7 @@ const THE_DRIVER_CARRIES = [
   'pushHeld',
   'state',
   'refusedOnceSigs',
+  'toolsLoadedThisTurn',
 ];
 
 beforeEach(() => {
