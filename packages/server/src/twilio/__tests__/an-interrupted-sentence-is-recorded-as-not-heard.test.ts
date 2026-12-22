@@ -5,6 +5,8 @@ import { describe, it, expect, vi } from 'vitest';
 const runs: Array<{ sql: string; args: unknown[] }> = [];
 const delivered: string[] = [];
 const synthGate: { wait: Promise<void> | null } = { wait: null };
+// This test is about talking over the agent, so the interruption switch is saved on.
+const bargeRows = [{ key: 'voice.barge_in_enabled', value: 'true' }];
 
 vi.mock('../tts-bridge.js', () => ({
   synthesizeForTwilio: async (text: string) => {
@@ -14,14 +16,22 @@ vi.mock('../tts-bridge.js', () => ({
   },
 }));
 vi.mock('../../db/connection.js', () => ({
-  getDb: () => ({ prepare: (sql: string) => ({ run: (...args: unknown[]) => { runs.push({ sql, args }); return {}; } }) }),
+  getDb: () => ({ prepare: (sql: string) => ({
+    run: (...args: unknown[]) => { runs.push({ sql, args }); return {}; },
+    all: () => (sql.includes('FROM config') ? bargeRows : []),
+  }) }),
 }));
 vi.mock('../../logger.js', () => {
   const noop = (): void => {};
   return { createLogger: () => ({ debug: noop, info: noop, warn: noop, error: noop }) };
 });
-vi.mock('../../voice/stt-service.js', () => ({ ensureSttReady: async () => {}, transcribeBuffer: vi.fn() }));
-vi.mock('../../config/platform.js', () => ({ getPrimaryAgentId: () => 'agent-1', getOwnerName: () => 'Owner' }));
+vi.mock('../../voice/stt-service.js', () => ({
+  ensureSttReady: async () => {},
+  transcribeBuffer: vi.fn(),
+  DEFAULT_STT_MODEL_KEY: 'moonshine-base',
+  parseSttModelKey: (key: string) => ({ kind: key.startsWith('moonshine') ? 'moonshine' : 'whisper', size: 'base' }),
+}));
+vi.mock('../../config/platform.js', () => ({ getPrimaryAgentId: () => 'agent-1', getOwnerName: () => 'Owner', getPrimaryAgentName: () => 'the agent' }));
 vi.mock('../auth.js', () => ({ getTwilioConfig: () => ({ voiceMaxMinutesPerCall: 30 }) }));
 vi.mock('../../gateway/ws.js', () => ({ broadcast: vi.fn() }));
 vi.mock('../../agent/runtime.js', () => ({ getAgentRuntime: () => ({ handleMessage: async () => {} }) }));
@@ -66,7 +76,7 @@ describe('an interrupted sentence is recorded as not heard', () => {
     const s = call();
     await s.queueAgentSay('The first part is long.');
     await s.queueAgentSay('The second part never plays.');
-    await s.frame(loud);   // the caller starts talking
+    for (let i = 0; i < 10; i++) await s.frame(loud);   // the caller talks long enough to be speech
     s.end('completed');
     const lines = transcriptOf().split('\n');
     expect(lines.filter((l) => l.includes('not heard'))).toHaveLength(1);

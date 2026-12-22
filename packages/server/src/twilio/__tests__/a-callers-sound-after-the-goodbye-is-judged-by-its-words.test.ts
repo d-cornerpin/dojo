@@ -9,6 +9,8 @@ const stt = vi.hoisted(() => ({ text: '' }));
 vi.mock('../../voice/stt-service.js', () => ({
   ensureSttReady: async () => {},
   transcribeBuffer: async () => ({ text: stt.text }),
+  DEFAULT_STT_MODEL_KEY: 'moonshine-base',
+  parseSttModelKey: (key: string) => ({ kind: key.startsWith('moonshine') ? 'moonshine' : 'whisper', size: 'base' }),
 }));
 
 vi.mock('../../logger.js', () => {
@@ -20,7 +22,7 @@ vi.mock('../../logger.js', () => {
 });
 
 vi.mock('../../db/connection.js', () => ({
-  getDb: () => ({ prepare: vi.fn(() => ({ run: vi.fn() })) }),
+  getDb: () => ({ prepare: vi.fn(() => ({ run: vi.fn(), all: () => [] })) }),
   closeDb: vi.fn(),
   getDbPath: () => '',
 }));
@@ -28,6 +30,7 @@ vi.mock('../../db/connection.js', () => ({
 vi.mock('../../config/platform.js', () => ({
   getPrimaryAgentId: () => 'primary',
   getOwnerName: () => 'the owner',
+  getPrimaryAgentName: () => 'the agent',
 }));
 
 vi.mock('../auth.js', () => ({
@@ -68,10 +71,14 @@ const callAfterGoodbye = (): CallSession => {
 const silence = async (s: CallSession): Promise<void> => {
   for (let i = 0; i < 35; i++) await s.frame(quiet);
 };
+// A sound must last 200 ms to count as speech: 10 frames of it.
+const speak = async (s: CallSession): Promise<void> => {
+  for (let i = 0; i < 10; i++) await s.frame(loud);
+};
 // The caller makes one sound; its transcription is `text`.
 const callerSounds = async (s: CallSession, text: string): Promise<void> => {
   stt.text = text;
-  await s.frame(loud);
+  await speak(s);
   await silence(s);
 };
 
@@ -89,7 +96,7 @@ describe("a caller's sound after the goodbye", () => {
     const s = callAfterGoodbye();
     await vi.advanceTimersByTimeAsync(5000);
     stt.text = 'Thanks for watching.';
-    await s.frame(loud);
+    await speak(s);
     await vi.advanceTimersByTimeAsync(2000);
     expect(s.isEnded()).toBe(false);
     await silence(s);

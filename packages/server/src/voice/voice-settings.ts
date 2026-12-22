@@ -23,6 +23,8 @@ export interface VoiceSettings {
   cloudSpeed: number;
   /** How long a mid-thought pause is held before the words are sent. */
   turnPatience: 'quick' | 'normal' | 'patient';
+  /** Talking over the agent cuts its speech off, on dashboard voice and phone calls alike. */
+  bargeIn: boolean;
 }
 
 const speedOf = (value: string, fallback: number): number => {
@@ -33,13 +35,23 @@ const speedOf = (value: string, fallback: number): number => {
 // A call with no voice chosen speaks in this local voice; dashboard voice uses DEFAULT_VOICE.
 const PHONE_DEFAULT_VOICE = 'af_bella';
 
+// Smart Turn hold: when the model says the user is mid-thought, wait longer the less confident it is that
+// they are done (lower p), within a [min, max] range set by the `voice.vad_sensitivity` patience level; a
+// phone utterance ends after this range's min of silence. A continuation arriving in the hold merges and
+// re-runs the model; otherwise the held transcript submits.
+export const HOLD_RANGES: Record<'quick' | 'normal' | 'patient', { min: number; max: number }> = {
+  quick:   { min: 300,  max: 1000 },
+  normal:  { min: 700,  max: 2500 },
+  patient: { min: 1200, max: 4000 },
+};
+
 export function loadVoiceSettings(surface: 'dashboard' | 'phone' = 'dashboard'): VoiceSettings {
   const s: VoiceSettings = {
     voice: surface === 'phone' ? PHONE_DEFAULT_VOICE : DEFAULT_VOICE, speed: 1, sttModel: DEFAULT_STT_MODEL_KEY,
     wakeWordEnabled: false, wakePhrase: `hey ${getPrimaryAgentName().toLowerCase()}`, sleepPhrase: 'stop listening',
     ttsEngine: 'local', cloudVoice: '', cloudVoiceProvider: 'HUME_AI', cloudDescription: null, cloudSpeed: 1,
-    // The unset default matches the dashboard's initial 'quick'.
-    turnPatience: 'quick',
+    // The unset defaults match the dashboard's initial 'quick' and the switch's off state.
+    turnPatience: 'quick', bargeIn: false,
   };
   try {
     const rows = getDb().prepare("SELECT key, value FROM config WHERE key LIKE 'voice.%'").all() as Array<{ key: string; value: string }>;
@@ -59,6 +71,7 @@ export function loadVoiceSettings(surface: 'dashboard' | 'phone' = 'dashboard'):
       if (key === 'voice.cloud_voice_description' && value.trim()) s.cloudDescription = value.trim().slice(0, 500);
       if (key === 'voice.cloud_speed') s.cloudSpeed = speedOf(value, s.cloudSpeed);
       if (key === 'voice.vad_sensitivity' && (value === 'quick' || value === 'normal' || value === 'patient')) s.turnPatience = value;
+      if (key === 'voice.barge_in_enabled') s.bargeIn = value === 'true';
     }
   } catch { /* defaults */ }
   if (s.ttsEngine === 'cloud' && (!isHumeConfigured() || s.cloudVoice.length === 0)) s.ttsEngine = 'local';

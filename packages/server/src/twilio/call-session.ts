@@ -34,15 +34,15 @@ import { recordAtDoor, recordedId, recordHeld } from '../agent/v2/outbound.js';
 import { mayUseChannel } from '../agent/access/read.js';
 import { sanitizeForSpeech } from '../voice/text-sanitize.js';
 import { isBackchannel, isPhantom, isEchoOf, endsWithQuestion } from '../voice/backchannel.js';
+import { loadVoiceSettings, HOLD_RANGES, type VoiceSettings } from '../voice/voice-settings.js';
 
 const logger = createLogger('twilio-call-session');
 
 // Simple energy-based VAD constants. Tunable.
 const VAD_FRAME_MS = 20;
-// 600 ms of silence ends an utterance: G.711 phone audio has clean phoneme boundaries. Raise it if
-// mid-sentence pauses cut off real speech.
-const VAD_SILENCE_MS_TO_END = 600;
 const VAD_ENERGY_THRESHOLD = 0.01; // RMS in [0,1].
+// A sound is speech only once it has lasted this long: an echo burst off a speakerphone is shorter, a spoken "stop" longer.
+const MIN_SPEECH_MS = 200;
 // ~200 ms of pre-onset context (10 frames) so STT does not get a half-clipped first word.
 const LOOKBACK_FRAMES = 10;
 
@@ -89,6 +89,9 @@ export class CallSession {
   private hasSpeech = false;
   private silenceMs = 0;
   private speechMs = 0;
+  private speechConfirmed = false;
+  // The saved voice settings for the utterance being heard; read once at onset, not per frame.
+  private voiceSettings: VoiceSettings | null = null;
 
   private framesReceived = 0;
   private framesLogged = 0;
@@ -126,7 +129,7 @@ export class CallSession {
   // ritual can finish. Caller speech during the window cancels the hangup.
   private pendingHangupTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingHangupReason: string | null = null;
-  // The speech now being heard cut the agent off or cancelled a goodbye hang-up: it is always answered.
+  // The sound now being heard was heard over the agent's own audio, or cancelled a goodbye hang-up: it is always answered.
   private spokeOver = false;
 
   constructor(init: CallSessionInit) {
@@ -253,33 +256,45 @@ export class CallSession {
       this.silenceMs = 0;
       this.speechMs += VAD_FRAME_MS;
       if (!this.hasSpeech) {
+        // Onset starts buffering only: whether this sound really speaks, and what it may cut off, waits
+        // until it has lasted MIN_SPEECH_MS.
+        this.spokeOver = this.ttsQueue.length > 0 || this.ttsCarry.length > 0 || this.pendingSpeechTexts.length > 0;
+        this.voiceSettings = loadVoiceSettings('phone');
+        // Prepend the lookback ring (it already ends with the current frame) so the first phoneme is not clipped.
+        for (const c of this.lookbackRing) {
+          this.speechBuffer.push(c);
+          this.speechSamples += c.length;
+        }
+      }
+      this.hasSpeech = true;
+      // Only confirmed speech cuts the agent off, and only when Voice interruption is on; a shorter sound
+      // started nothing. Bumping the generation also drops any sentence already queued or mid-synthesis
+      // under the old one, so a stale sentence never plays after the caller spoke.
+      if (!this.speechConfirmed && this.voiceSettings && this.speechMs >= MIN_SPEECH_MS) {
+        this.speechConfirmed = true;
         logger.info('VAD: speech started', { callSid: this.callSid, energy: Number(energy.toFixed(4)) });
-        // Barge-in: the caller started talking, so flush queued outbound audio and pending sentences.
-        // Bumping the generation also drops any sentence already queued or mid-synthesis under the old one,
-        // so a stale sentence never plays after the caller spoke.
-        if (
-          this.ttsQueue.length > 0 ||
-          this.ttsCarry.length > 0 ||
-          this.pendingSpeechTexts.length > 0
-        ) {
+        const overAgent = this.ttsQueue.length > 0 || this.ttsCarry.length > 0 || this.pendingSpeechTexts.length > 0;
+        if (overAgent) {
           this.spokeOver = true;
-          const drained = this.ttsQueue.length;
-          const carryBytes = this.ttsCarry.length;
-          const droppedTexts = this.pendingSpeechTexts.length;
-          this.dropUnplayed('the caller spoke over it');
-          this.dropQueuedSpeech();
-          this.speechGeneration += 1;
-          if (this.ttsTimer) {
-            clearTimeout(this.ttsTimer);
-            this.ttsTimer = null;
+          if (this.voiceSettings.bargeIn) {
+            const drained = this.ttsQueue.length;
+            const carryBytes = this.ttsCarry.length;
+            const droppedTexts = this.pendingSpeechTexts.length;
+            this.dropUnplayed('the caller spoke over it');
+            this.dropQueuedSpeech();
+            this.speechGeneration += 1;
+            if (this.ttsTimer) {
+              clearTimeout(this.ttsTimer);
+              this.ttsTimer = null;
+            }
+            logger.info('Barge-in: yielded TTS to caller', {
+              callSid: this.callSid,
+              droppedChunks: drained,
+              droppedCarryBytes: carryBytes,
+              droppedPendingTexts: droppedTexts,
+              newGeneration: this.speechGeneration,
+            });
           }
-          logger.info('Barge-in: yielded TTS to caller', {
-            callSid: this.callSid,
-            droppedChunks: drained,
-            droppedCarryBytes: carryBytes,
-            droppedPendingTexts: droppedTexts,
-            newGeneration: this.speechGeneration,
-          });
         }
         // Soft hangup pending (agent said goodbye): caller speech means they are not done, so cancel it.
         if (this.pendingHangupTimer) {
@@ -290,25 +305,27 @@ export class CallSession {
             callSid: this.callSid, originalReason: this.pendingHangupReason,
           });
         }
-        // Onset: prepend the lookback ring (it already ends with the current frame) so the first
-        // phoneme is not clipped.
-        for (const c of this.lookbackRing) {
-          this.speechBuffer.push(c);
-          this.speechSamples += c.length;
-        }
       }
-      this.hasSpeech = true;
     } else {
       if (this.hasSpeech) this.silenceMs += VAD_FRAME_MS;
     }
 
-    if (this.hasSpeech && this.silenceMs >= VAD_SILENCE_MS_TO_END) {
+    // The turn ends after the pause the saved patience gives: quick 600 ms, patient 1500 ms. A sound not yet
+    // confirmed as speech is dropped after only MIN_SPEECH_MS of quiet, so separate short sounds never add up.
+    if (this.hasSpeech && this.voiceSettings && this.silenceMs >= (this.speechConfirmed ? 300 + HOLD_RANGES[this.voiceSettings.turnPatience].min : MIN_SPEECH_MS)) {
       const buf = this.flushBuffer();
       const spokeOver = this.spokeOver; this.spokeOver = false;
       const speechMsCaptured = this.speechMs;
       this.silenceMs = 0;
       this.hasSpeech = false;
       this.speechMs = 0;
+      this.speechConfirmed = false;
+      this.voiceSettings = null;
+      if (speechMsCaptured < MIN_SPEECH_MS) {
+        // Never confirmed as speech: it started nothing, so there is no text and nothing to resume.
+        logger.debug('VAD: dropped short sound', { callSid: this.callSid, speechMs: speechMsCaptured });
+        return;
+      }
       logger.info('VAD: utterance complete, flushing to STT', {
         callSid: this.callSid,
         sampleCount: buf.length,
@@ -362,7 +379,7 @@ export class CallSession {
     if (!text) { this.resumeCancelledHangup(); return; }
     // The call may have ended while this was being transcribed: those words wake nothing.
     if (this.ended) return;
-    // Only words said over the agent's own speech can be its voice back from the speaker: hence spokeOver.
+    // Only words heard over the agent's own audio can be its voice back from the speaker, cut off or not.
     const dropWhy = isPhantom(text) ? 'phantom' : spokeOver && isEchoOf(text, this.agentLinesSinceCallerSpoke()) ? 'echo' : null;
     if (dropWhy) {
       logger.debug('Call utterance dropped', { callSid: this.callSid, reason: dropWhy });

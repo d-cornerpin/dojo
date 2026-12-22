@@ -15,7 +15,7 @@ import { broadcast, onBroadcast } from '../gateway/ws.js';
 import { turnAnswersSpokenRequest } from '../memory/served-ask.js';
 import { submitUserMessage } from '../gateway/routes/chat.js';
 import { transcribeBuffer, pcmFloatToWav, ensureSttReady } from './stt-service.js';
-import { loadVoiceSettings, type VoiceSettings } from './voice-settings.js';
+import { loadVoiceSettings, HOLD_RANGES, type VoiceSettings } from './voice-settings.js';
 import { synthesizeClauseStream, createClauseQueue, DEFAULT_VOICE, loadKokoro, isKokoroLoaded } from './tts-service.js';
 import { recordAtDoor, recordedId } from '../agent/v2/outbound.js';
 import { checkCustomVoiceUsable } from './custom-voices.js';
@@ -511,15 +511,6 @@ export function transcribeBudgetMsFor(pcmLength: number, sampleRate: number): nu
     TRANSCRIBE_MAX_MS,
   );
 }
-
-// Smart Turn hold: when the model says the user is mid-thought, wait longer the less confident it is that
-// they are done (lower p), within a [min, max] range set by the `voice.vad_sensitivity` patience level. A
-// continuation arriving in the hold merges and re-runs the model; otherwise the held transcript submits.
-const HOLD_RANGES: Record<'quick' | 'normal' | 'patient', { min: number; max: number }> = {
-  quick:   { min: 300,  max: 1000 },
-  normal:  { min: 700,  max: 2500 },
-  patient: { min: 1200, max: 4000 },
-};
 
 function smartTurnHoldMs(pComplete: number, threshold: number, patience: VoiceSettings['turnPatience']): number {
   const { min, max } = HOLD_RANGES[patience];

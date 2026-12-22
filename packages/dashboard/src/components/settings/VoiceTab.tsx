@@ -828,9 +828,11 @@ export const VoiceTab = () => {
         </div>
         <p className="text-xs text-ui/40">
           When on, talking while the agent is speaking interrupts the reply so you can jump in
-          mid-sentence. Heads up: on phone speakers (and some laptops), the mic picks up the
-          agent's own voice and false-triggers the interrupt within a word or two. Works
-          reliably on headphones or with good speaker isolation. Off by default.
+          mid-sentence, on dashboard voice and phone calls alike. Heads up: on phone speakers
+          (and some laptops), the mic picks up the agent's own voice and can trigger the
+          interrupt. Works reliably on headphones or with good speaker isolation. When off,
+          what you say over the agent on a phone call is answered after its reply; on dashboard
+          voice, wait until it has finished. Off by default.
         </p>
         <label className="flex items-center gap-3 cursor-pointer">
           <input
