@@ -30,7 +30,7 @@ vi.mock('../../../memory/summarize.js', () => ({
 
 import { runMigrations } from '../../../db/migrations.js';
 import { insertMessage } from '../../../memory/message-store.js';
-import { findUnreadArchiveMessages, removeArchiveMessage, getUnfiledArchivesForAgent, markConversationProcessed } from '../../../vault/store.js';
+import { findUnreadArchiveMessages, removeArchiveMessage, getUnfiledArchivesForAgent, markConversationProcessed } from '../../../vault/archive-store.js';
 import { memoryRouter } from '../memory.js';
 
 const AGENT = 'agent-forensic-delete';

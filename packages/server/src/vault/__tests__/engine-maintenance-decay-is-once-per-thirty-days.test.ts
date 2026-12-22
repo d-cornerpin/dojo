@@ -41,6 +41,7 @@ const store = vi.hoisted(() => ({
   restoreCleanupHidesOnce: vi.fn(),
 }));
 vi.mock('../store.js', () => store);
+vi.mock('../archive-store.js', () => store);
 
 import { runEngineMaintenance } from '../maintenance.js';
 

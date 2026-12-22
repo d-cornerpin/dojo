@@ -11,7 +11,7 @@ vi.mock('../../config/platform.js', async (orig) => ({ ...(await orig<Record<str
 import { runMigrations } from '../../db/migrations.js';
 import { insertMessage } from '../../memory/message-store.js';
 import { archiveAgentConversation } from '../archive.js';
-import { discardConversation, bulkDiscardUnprocessedConversations } from '../store.js';
+import { discardConversation, bulkDiscardUnprocessedConversations } from '../archive-store.js';
 
 const AGENT = 'agent-discard';
 const say = (content: string): void => { insertMessage({ agentId: AGENT, role: 'user', content } as never); };

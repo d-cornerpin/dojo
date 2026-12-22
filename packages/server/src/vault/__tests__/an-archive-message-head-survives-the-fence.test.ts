@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import { wrapArchive, formatArchiveMessage } from '../maintenance.js';
 import { fenceRanges } from '../../tools/external-content.js';
-import type { VaultConversation } from '../store.js';
+import type { VaultConversation } from '../archive-store.js';
 
 const conv = { id: 'conv-1', agentId: 'a1', agentName: 'An agent', messages: '[]', messageCount: 3, tokenCount: 10,
   earliestAt: 'then', latestAt: 'now', isProcessed: false, processedAt: null, attempts: 0, poisoned: false, createdAt: 'then' } as unknown as VaultConversation;

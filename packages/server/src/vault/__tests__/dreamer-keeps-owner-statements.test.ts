@@ -54,6 +54,7 @@ const store = vi.hoisted(() => ({
   markConversationProcessed: vi.fn(),
 }));
 vi.mock('../store.js', () => store);
+vi.mock('../archive-store.js', () => store);
 
 import { preprocessMessages } from '../maintenance.js';
 

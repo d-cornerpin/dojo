@@ -24,17 +24,19 @@ import { isPlatformNoise as isSharedPlatformNoise } from '../memory/platform-noi
 import { insertMessageIfAbsent } from '../memory/message-store.js';
 import { v4 as uuidv4 } from 'uuid';
 import {
-  getConversation,
-  getUnprocessedConversations,
   getVaultStats,
   createDreamReport,
   getLatestDreamReport,
-  incrementArchiveAttempt,
-  markArchivePoisoned,
   sqlUtcStamp,
   restoreCleanupHidesOnce,
-  type VaultConversation,
 } from './store.js';
+import {
+  getConversation,
+  getUnprocessedConversations,
+  incrementArchiveAttempt,
+  markArchivePoisoned,
+  type VaultConversation,
+} from './archive-store.js';
 import { buildRoughTasksBatch, lessonsCensusSince, advanceLessonsCensus } from './rough-tasks-batch.js';
 import { homeDir } from '../home.js';
 import { obligationVerdict } from '../work/obligation-memory.js';
@@ -721,7 +723,7 @@ export async function runDreamingCycle(): Promise<{ dreamerId: string | null }> 
   }
 
   // Engine-side triage: auto-skip archives not worth a model token (tiny conversations, platform-noise-only).
-  const { markConversationProcessed } = await import('./store.js');
+  const { markConversationProcessed } = await import('./archive-store.js');
   const unprocessed: VaultConversation[] = [];
   let autoSkipped = 0;
   beginFillerPass();
@@ -964,7 +966,7 @@ async function wakeNextBatchFromDb(primaryId: string, state: PendingBatchState |
   // freezes the event loop. Walk the metadata ASC and load content per row, collecting non-trivial rows
   // until their raw token_count passes 2x the context window (a guaranteed superset of batches[0]); batch
   // composition is unchanged.
-  const { markConversationProcessed, getUnprocessedConversationMeta, getUnprocessedConversationById } = await import('./store.js');
+  const { markConversationProcessed, getUnprocessedConversationMeta, getUnprocessedConversationById } = await import('./archive-store.js');
   const queueMeta = getUnprocessedConversationMeta();
   if (queueMeta.length === 0) return false;
 
@@ -1482,7 +1484,7 @@ export async function runDreamerContinuationSweep(): Promise<void> {
     // If nothing non-trivial remains, a finalize crashed before clearing the marker: finalize now. This
     // runs on a 5-minute tick, so it must NEVER load the whole queue's message blobs: walk the metadata and
     // load ONE row at a time, stopping at the first non-trivial hit.
-    const { getUnprocessedConversationMeta, getUnprocessedConversationById } = await import('./store.js');
+    const { getUnprocessedConversationMeta, getUnprocessedConversationById } = await import('./archive-store.js');
     const remainingMeta = getUnprocessedConversationMeta();
     let nonTrivialFound = false;
     for (const meta of remainingMeta) {

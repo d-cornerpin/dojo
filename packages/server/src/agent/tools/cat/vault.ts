@@ -6,7 +6,8 @@
 import {
   executeVaultRemember, executeVaultSearch, executeVaultForget, executeVaultExpand, executeVaultUpdate,
 } from '../../../vault/tools.js';
-import { getPinnedEntries, getSessionContextEntries, discardConversation } from '../../../vault/store.js';
+import { getPinnedEntries, getSessionContextEntries } from '../../../vault/store.js';
+import { discardConversation } from '../../../vault/archive-store.js';
 import { isDreamerAgent, isPrimaryAgent } from '../../../config/platform.js';
 import { recordLesson, LessonRefused } from '../../../vault/lessons-store.js';
 import { formatSourceNote } from '../../../vault/entry-source.js';

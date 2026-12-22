@@ -21,7 +21,7 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
-import type { VaultConversation } from '../store.js';
+import type { VaultConversation } from '../archive-store.js';
 
 const mockDb = { current: null as Database.Database | null };
 
@@ -72,6 +72,7 @@ const store = vi.hoisted(() => ({
   markConversationProcessed: vi.fn(),
 }));
 vi.mock('../store.js', () => store);
+vi.mock('../archive-store.js', () => store);
 
 import { activeRuns, pendingWakeups } from '../../agent/shared-state.js';
 import {

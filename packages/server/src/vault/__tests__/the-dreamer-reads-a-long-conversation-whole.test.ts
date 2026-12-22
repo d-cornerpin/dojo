@@ -22,7 +22,7 @@ vi.mock('../../agent/session-forget.js', () => ({ forgetSessionScratch: vi.fn(as
 vi.mock('../../memory/shape-judgment.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), settleFiller: vi.fn(async () => undefined) }));
 
 import { runMigrations } from '../../db/migrations.js';
-import { archiveConversation } from '../store.js';
+import { archiveConversation } from '../archive-store.js';
 import { insertMessage } from '../../memory/message-store.js';
 import { runDreamingCycle } from '../maintenance.js';
 

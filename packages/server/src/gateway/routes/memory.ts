@@ -13,7 +13,8 @@ import { vectorSearch } from '../../memory/vector-search.js';
 import { taskScope, projectScope, msToText } from '../../work/tracker-view.js';
 import { detachChildren } from '../../work/tracker-store.js';
 import { deleteTrackerRow } from '../../work/call-off.js';
-import { deleteEntry, findUnreadArchiveMessages, removeArchiveMessage } from '../../vault/store.js';
+import { deleteEntry } from '../../vault/store.js';
+import { findUnreadArchiveMessages, removeArchiveMessage } from '../../vault/archive-store.js';
 import { routeFailure } from './route-failure.js';
 
 const logger = createLogger('memory-routes');

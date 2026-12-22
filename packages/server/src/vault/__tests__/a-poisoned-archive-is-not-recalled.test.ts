@@ -13,7 +13,7 @@ vi.mock('../../db/connection.js', () => ({
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
 
 import { runMigrations } from '../../db/migrations.js';
-import { getUnfiledArchivesForAgent } from '../store.js';
+import { getUnfiledArchivesForAgent } from '../archive-store.js';
 
 const AGENT = 'agent-archive';
 

@@ -10,7 +10,7 @@
 // capability->setter table at module top level, so a static import runs its
 // initialisation inside the toolbox graph; the lazy load defers that side effect.
 
-import { getUnprocessedConversationCount } from '../../../vault/store.js';
+import { getUnprocessedConversationCount } from '../../../vault/archive-store.js';
 import { runDreamingCycle } from '../../../vault/maintenance.js';
 import { buildChannelInspectReport } from '../../../services/channel-inspect.js';
 import { getUpdateCache, refreshUpdateCache, getUpdateChannel, getCurrentVersion, applyUpdate } from '../../../gateway/routes/update.js';

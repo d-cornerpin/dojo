@@ -4,10 +4,10 @@ import { estimateTokens } from '../memory/budget.js';
 import { getDreamerAgentId } from '../config/platform.js';
 import {
   getPinnedEntries,
-  getUnfiledArchivesForAgent,
   formatCitationSuffix,
   type VaultEntry,
 } from './store.js';
+import { getUnfiledArchivesForAgent } from './archive-store.js';
 import { formatSourceNote } from './entry-source.js';
 
 const logger = createLogger('vault-retrieval');

@@ -3,7 +3,7 @@
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
 import { rowToMessage, type MessageRow } from '../memory/store.js'; import { estimateTokens } from '../memory/budget.js';
-import { archiveConversation } from './store.js';
+import { archiveConversation } from './archive-store.js';
 import { isSystemServiceAgent, getSystemServiceAgentIds, getPrimaryAgentId } from '../config/platform.js';
 import { summaryPartyTag } from '../memory/party-label.js';
 import { clearCompactionBackoff } from '../memory/compaction-brakes.js';

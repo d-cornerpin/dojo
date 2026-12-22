@@ -23,7 +23,7 @@ vi.mock('../../agent/session-forget.js', () => ({ forgetSessionScratch: vi.fn(as
 vi.mock('../../memory/shape-judgment.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), settleFiller: vi.fn(async () => undefined) }));
 
 import { runMigrations } from '../../db/migrations.js';
-import { archiveConversation, markConversationProcessed } from '../store.js';
+import { archiveConversation, markConversationProcessed } from '../archive-store.js';
 import { runDreamingCycle, spawnNextDreamerBatch } from '../maintenance.js';
 
 const WORKER = 'agent-worker';

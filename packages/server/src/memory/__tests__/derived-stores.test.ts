@@ -50,7 +50,7 @@ import { createLeafSummary, getSummarySourceMessages } from '../dag.js';
 import { memoryGrep } from '../retrieval.js';
 import { vectorSearch } from '../vector-search.js';
 import { archiveAgentConversation, getArchiveHighWaterMark } from '../../vault/archive.js';
-import { archiveConversation } from '../../vault/store.js';
+import { archiveConversation } from '../../vault/archive-store.js';
 import { deleteAllForAgent } from '../message-store.js';
 
 const AGENT = 'agent-derived';
