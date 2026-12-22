@@ -58,7 +58,7 @@ const EXAMPLE_SLOTS: ReadonlyArray<{ file: string; anchor: RegExp; what: string;
     roles: 4,
   },
   {
-    file: 'packages/server/src/vault/maintenance.ts',
+    file: 'packages/server/src/vault/dream-batches.ts',
     anchor: /^Conversation attribution:/,
     what: 'the Dreamer cycle message\'s party-tag examples — the line the 2026-09-26 audit found',
     roles: 6,

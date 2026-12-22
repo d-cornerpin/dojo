@@ -62,7 +62,7 @@ function ownersLaterWords(task: FrictionTask): string[] {
   });
 }
 
-/** `budgetTokens`: what the Dreamer's batches may hold (maintenance.ts's one batch budget). */
+/** `budgetTokens`: what the Dreamer's batches may hold (dream-batches.ts's one batch budget). */
 export function buildRoughTasksBatch(sinceMs: number, budgetTokens: number): RoughTasksBatch | null {
   try {
     return buildBatch(sinceMs, budgetTokens);

@@ -3,7 +3,7 @@
 // system-role line still leads with SYSTEM, not (SYSTEM. A forged [System in the BODY is still defanged.
 
 import { describe, it, expect } from 'vitest';
-import { wrapArchive, formatArchiveMessage } from '../maintenance.js';
+import { wrapArchive, formatArchiveMessage } from '../dream-batches.js';
 import { fenceRanges } from '../../tools/external-content.js';
 import type { VaultConversation } from '../archive-store.js';
 

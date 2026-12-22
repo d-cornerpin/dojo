@@ -57,7 +57,7 @@ vi.mock('../store.js', () => store);
 vi.mock('../archive-store.js', () => store);
 vi.mock('../dream-reports.js', () => store);
 
-import { preprocessMessages } from '../maintenance.js';
+import { preprocessMessages } from '../dream-batches.js';
 
 function keptContents(messages: Array<{ role: string; content: string }>): string[] {
   return preprocessMessages(messages).map(m => m.content);

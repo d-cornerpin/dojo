@@ -15,7 +15,7 @@ import { getDb } from '../../db/connection.js';
 import { buildContent } from '../../twilio/sms-inbound.js';
 import { inboundIMessageText, callUtteranceText, teamsInboundContent, voicemailNoticeContent, fencedMailBlock, mailNoticeContent, a2aPayloadForModel } from '../inbound-fences.js';
 import { fenceRanges } from '../external-content.js';
-import { wrapArchive } from '../../vault/maintenance.js';
+import { wrapArchive } from '../../vault/dream-batches.js';
 import type { VaultConversation } from '../../vault/archive-store.js';
 
 const OWNER_PHONE = '+12025550197';
