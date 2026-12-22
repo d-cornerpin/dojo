@@ -109,6 +109,7 @@ describe('a starter fills the Create Task form', () => {
     expect((document.querySelector('input[type="number"]') as HTMLInputElement).value).toBe('30');
     expect((screen.getByPlaceholderText('What needs to be done...') as HTMLTextAreaElement).value)
       .toContain('assign this to an agent whose model runs on this Mac');
+    expect((screen.getByPlaceholderText('What needs to be done...') as HTMLTextAreaElement).value).toContain('uploads folder');
   });
 
   it('clicking Inbox tidy fills the description and the every-evening schedule', async () => {
