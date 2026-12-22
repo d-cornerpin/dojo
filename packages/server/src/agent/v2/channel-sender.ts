@@ -35,7 +35,7 @@ const WAITS_MS = [30_000, 120_000, 600_000, 1_800_000];
 const LEASE_MS = 600_000;
 /** A start line goes on its first try within this long of being written, or not at all. */
 const START_LINE_FRESH_MS = 60_000;
-/** What a timed-out iMessage send leaves on its row: the words may already have gone, so Messages is asked for them before they go again. */
+/** What a timed-out iMessage send writes on its row: the words may already have gone. */
 const IMESSAGE_TIMED_OUT = 'the iMessage helper timed out; the text may already have gone';
 
 /** A verdict with the kind of refusal the sender found before any send, which the owner and the agent are told. */
@@ -45,7 +45,6 @@ type Verdict = FoldedVerdict & { refusal?: RefusalKind; why?: string };
 interface QueuedRow {
   id: string; agent_id: string; tool: string; turn_number: number | null; root_kind: string | null; root_id: string | null;
   conversation_id: string | null; attempts: number; next_attempt_at: number; payload_json: string; created_at: string;
-  detail: string | null;
 }
 
 /** The address of a reply to a request, from its inbound record or the turn's inbound context (same keys). */
@@ -135,7 +134,7 @@ export async function deliverDueReplies(now: number): Promise<void> {
   const passStartedAt = Date.now();
   try {
     const rows = getDb().prepare(
-      `SELECT id, agent_id, tool, turn_number, root_kind, root_id, conversation_id, attempts, next_attempt_at, payload_json, created_at, detail
+      `SELECT id, agent_id, tool, turn_number, root_kind, root_id, conversation_id, attempts, next_attempt_at, payload_json, created_at
          FROM deliveries WHERE outcome = 'pending' AND payload_json IS NOT NULL ORDER BY rowid`,
     ).all() as QueuedRow[];
     const queues = new Map<string, QueuedRow[]>();
@@ -206,16 +205,18 @@ function sendAsItsTurn(row: QueuedRow, payload: Payload, to: string | null, word
     ? { kind: row.root_kind as TurnRoot['kind'], id: row.root_id, sourceMessageId: null, conversationId: row.conversation_id }
     : null;
   return asTurn(row.agent_id, { turnNumber: row.turn_number, root, convKey: null }, async (): Promise<Verdict> => {
-    // A timed-out send may already have gone: the words are asked for in Messages before they go again. With files
-    // the lookup proves the words only, so the row goes whole, as with the receipt check.
-    if (row.detail !== null && row.detail.includes(IMESSAGE_TIMED_OUT) && payload.address.channel === 'imessage' && !payload.files?.length && to !== null) {
+    // A send waits between its tries and Messages may hold the words during the wait, so every try after the first
+    // asks Messages for them before they go again. With files the lookup proves the words only, and the files go,
+    // as with the receipt check.
+    if (payload.address.channel === 'imessage' && row.attempts > 0 && wordsWent === null && to !== null) {
       const { stripSystemTags } = await import('../../services/imessage-bridge.js');
       const { textInMessagesSince } = await import('../../services/imessage-sent-check.js');
       const { writeToolReceipt } = await import('../../receipts/store.js');
       const body = stripSystemTags(payload.text);
-      if (textInMessagesSince(to, body, Date.parse(row.created_at.replace(' ', 'T') + 'Z'))) {
+      if (body && textInMessagesSince(to, body, Date.parse(row.created_at.replace(' ', 'T') + 'Z'))) {
         const receiptId = writeToolReceipt({ agentId: row.agent_id, tool: 'imessage_send', tier: 3, verified: false, basis: 'refetch', recipient: to, sentText: body, detail: { route: 'auto', textLength: body.length } });
-        return { delivered: true, final: true, detail: 'found in Messages; not sent again', receiptId };
+        if (!payload.files?.length) return { delivered: true, final: true, detail: 'found in Messages; not sent again', receiptId };
+        wordsWent = receiptId;
       }
     }
     const refused = await refusalOf(row.agent_id, payload.address, to);

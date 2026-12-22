@@ -54,13 +54,17 @@ const wordsMatch = (rawText: string): (row: SentRow) => boolean => {
   return (row) => (row.text !== null || row.attributedBody !== null) && messageWords(row.text, row.attributedBody) === words;
 };
 
+// The row test of the two yes-or-no questions: a row Messages marked with an error did not go, so its words or file
+// are sent again; a row not yet marked sent, with no error, still counts.
+const went = (row: SentRow): boolean => (row.error ?? 0) === 0;
+
 export function textInMessagesSince(recipient: string, rawText: string, sinceMs: number): boolean {
-  return sentSince(recipient, sinceMs, wordsMatch(rawText)).length > 0;
+  return sentSince(recipient, sinceMs, (row) => went(row) && wordsMatch(rawText)(row)).length > 0;
 }
 
 export function fileInMessagesSince(recipient: string, filePath: string, sinceMs: number): boolean {
   return sentSince(recipient, sinceMs, (row) =>
-    row.transferName?.normalize('NFC') === path.basename(filePath).normalize('NFC')).length > 0;
+    went(row) && row.transferName?.normalize('NFC') === path.basename(filePath).normalize('NFC')).length > 0;
 }
 
 /** What Messages did with these words anywhere on this Mac since T: the newest row of them has the last word. */

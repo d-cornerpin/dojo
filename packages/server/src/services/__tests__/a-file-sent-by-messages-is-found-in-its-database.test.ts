@@ -62,6 +62,14 @@ describe('a file sent by Messages is found in its database', () => {
     expect(fileInMessagesSince(PERSON, FILE, sinceMs)).toBe(false);
   });
 
+  it('a row Messages marked with an error is not "sent", its file goes again', () => {
+    addRow(1, NAME, 1, 1, sinceMs + 60000);
+    const db = new Database(chatPath);
+    db.prepare('UPDATE message SET error = 22 WHERE ROWID = 1').run();
+    db.close();
+    expect(fileInMessagesSince(PERSON, FILE, sinceMs)).toBe(false);
+  });
+
   it('with no chat.db file the answer is false and nothing throws', () => {
     fs.rmSync(chatPath, { force: true });
     expect(fileInMessagesSince(PERSON, FILE, sinceMs)).toBe(false);

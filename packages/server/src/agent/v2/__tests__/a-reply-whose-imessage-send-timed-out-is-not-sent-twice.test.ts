@@ -41,16 +41,6 @@ describe('a reply whose iMessage send timed out is not sent twice', () => {
     expect(receipts).toEqual([{ sent_text: 'see you at noon', basis: 'refetch', recipient: PERSON }]);
   });
 
-  it('is looked up when the timed-out words sit in a detail that carries the door crossing too', async () => {
-    imessage.timedOut = true;
-    await deliverDueReplies(T0);
-    testDb().prepare(
-      "UPDATE deliveries SET detail = 'the iMessage helper timed out; the text was not sent again (it may already have gone); the iMessage helper timed out; the text may already have gone' WHERE payload_json IS NOT NULL",
-    ).run();
-    await deliverDueReplies(T0 + 30_000);
-    expect(lookup).toHaveBeenCalledTimes(1);
-  });
-
   it('is sent again when Messages does not hold the words', async () => {
     imessage.timedOut = true;
     await deliverDueReplies(T0);
@@ -61,11 +51,11 @@ describe('a reply whose iMessage send timed out is not sent twice', () => {
     expect(replyRows()).toMatchObject([{ outcome: 'delivered' }]);
   });
 
-  it('is not looked up when the first try failed plainly', async () => {
+  it('is looked up when the first try failed plainly too, and sent again when Messages does not hold the words', async () => {
     imessage.send.mockResolvedValueOnce(false);
     await deliverDueReplies(T0);
     await deliverDueReplies(T0 + 30_000);
-    expect(lookup).not.toHaveBeenCalled();
+    expect(lookup).toHaveBeenCalledTimes(1);
     expect(imessage.send).toHaveBeenCalledTimes(2);
     expect(replyRows()).toMatchObject([{ outcome: 'delivered' }]);
   });

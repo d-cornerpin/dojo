@@ -54,6 +54,14 @@ describe('words sent by Messages are found in its database', () => {
     expect(textInMessagesSince(PERSON, WORDS, sinceMs)).toBe(false);
   });
 
+  it('a row Messages marked with an error is not "sent", its words go again', () => {
+    addRow(1, WORDS, 1, 1, sinceMs + 60000);
+    const db = new Database(chatPath);
+    db.prepare('UPDATE message SET error = 22 WHERE ROWID = 1').run();
+    db.close();
+    expect(textInMessagesSince(PERSON, WORDS, sinceMs)).toBe(false);
+  });
+
   it('with no chat.db file the answer is false and nothing throws', () => {
     fs.rmSync(chatPath, { force: true });
     expect(textInMessagesSince(PERSON, WORDS, sinceMs)).toBe(false);
