@@ -13,7 +13,7 @@ vi.mock('../../services/imessage-run.js', async (orig) => ({
 }));
 
 import { saveUpload } from '../upload-store.js';
-import { fetchImessageAttachments } from '../../services/imessage-bridge.js';
+import { fetchImessageAttachments } from '../../services/imessage-attachments.js';
 
 const SCRATCH = fs.mkdtempSync(path.join(os.tmpdir(), 'phone-media-'));
 let chatDb: Database.Database;

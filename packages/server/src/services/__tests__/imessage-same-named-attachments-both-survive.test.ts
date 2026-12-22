@@ -13,7 +13,7 @@ vi.mock('../imessage-run.js', async (orig) => ({
 }));
 
 import { homeDir } from '../../home.js';
-import { fetchImessageAttachments } from '../imessage-bridge.js';
+import { fetchImessageAttachments } from '../imessage-attachments.js';
 
 const SCRATCH = fs.mkdtempSync(path.join(os.tmpdir(), 'imsg-att-'));
 let chatDb: Database.Database;
