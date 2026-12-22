@@ -5,7 +5,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
 import { asTurn, turnStamp, type TurnRoot } from '../turn-context.js';
-import { resolveOrCreateConversation } from '../../memory/conversations.js';
+import { channelOfConversation, resolveOrCreateConversation } from '../../memory/conversations.js';
 import { noSuchWorkDetail } from '../../work/store.js';
 import { asksAnsweredBy, settleAsksForDelivery } from '../../work/ask-settlement.js';
 import { afterCommit, withUnit } from '../../db/unit.js';
@@ -194,17 +194,17 @@ export function queueReply(r: QueuedReply): { id: string; held: boolean } | null
   return { id, held };
 }
 
-/** The words this turn already queued to this conversation, in the order they were queued: a row that failed never
- *  reached the person. One answer to "have these words reached this person this turn?", read from the ledger. */
+/** The words this turn already sent to this conversation, queued or by the agent's own tool, in the order they went: a
+ *  failed row never reached the person; a row on another channel than its conversation's was not shown there. */
 export function wordsSentTo(agentId: string, turnNumber: number, conversationId: string | null): string[] {
   if (conversationId === null) return [];
   return getDb().prepare(
     `SELECT CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.text') END AS text
        FROM deliveries
       WHERE agent_id = @agentId AND turn_number = @turnNumber AND conversation_id = @conversationId
-        AND tool IN ('auto-route', 'engine-ack') AND outcome IN ('pending', 'delivered')
+        AND outcome IN ('pending', 'delivered') AND (@channel IS NULL OR channel = @channel)
       ORDER BY rowid`,
-  ).all({ agentId, turnNumber, conversationId })
+  ).all({ agentId, turnNumber, conversationId, channel: channelOfConversation(conversationId) })
     .map((row) => (row as { text: unknown }).text)
     .filter((text): text is string => typeof text === 'string');
 }
