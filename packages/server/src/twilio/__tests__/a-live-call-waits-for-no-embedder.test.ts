@@ -1,10 +1,9 @@
 // ════════════════════════════════════════════════════════════════════════════════════
-// A live phone call must not sit in silence while a local embedder wakes up.
-//
-// The recall lane of a call turn scores a smaller window of stored vectors and asks the embedder for the
-// question under a shorter deadline, so a cold or busy embedder costs the caller a moment instead of the
-// default half minute. The vault and its matter siblings are read as on any turn, and what was said on the
-// call still brings back the matter; a dashboard turn keeps the wide window and the default deadline.
+// A live phone call must not sit in silence while a local embedder wakes up, and now it cannot: a call turn
+// takes the call view (memory/pm-view.ts) — this call, the newest summary and the pinned memories — and
+// searches nothing. So a call turn asks nothing of the embedder and scores no stored vectors at all, and an
+// embedder that never answers costs the caller nothing at all. The dashboard turn keeps the ordinary recall:
+// one ask of the embedder, no shortened deadline, the wide window.
 //
 // The embedding backend is a stubbed `fetch` that answers by the words the text holds; nothing leaves the
 // process.
@@ -55,7 +54,6 @@ const MODEL = 'model-call';
 const windowNow = { value: 200000 };
 const CONTEXT_WINDOW = windowNow.value;
 const COORDINATOR = '+15550001111';
-const OWNER = '+15550009999';
 const MATTER = 'matter:spring campaign shoot';
 const PERMIT = 'Film permit for the spring campaign shoot: 20 March at the pier; a date change costs $2,400.';
 const LOCATION = 'Location booking for the campaign shoot: the pier is held all day.';
@@ -131,60 +129,41 @@ const callTurn = async (rowId: string): Promise<string> => {
   return text;
 };
 
-describe('the recall lane of a live call', () => {
-  it("the caller's words still bring back the matter", async () => {
-    const block = await callTurn(callRow('the client wants the shoot moved up to the twelfth'));
-    expect(block).toContain('Film permit');
-    expect(block).toContain('Location booking');
-    expect(block).toContain('Talent contract');
+describe('a live call waits for no embedder', () => {
+  it('a call turn asks nothing of the embedder and scores no stored vectors', async () => {
+    const rowId = callRow('the client wants the shoot moved up to the twelfth');
+    // Whatever the seeding left queued, the turn itself must ask for nothing.
+    searchSpy.mockClear();
+    embedSpy.mockClear();
+    const block = await callTurn(rowId);
+    expect(block).toBe('');
+    expect(embedSpy).not.toHaveBeenCalled();
+    expect(searchSpy).not.toHaveBeenCalled();
   });
 
-  it('a live call scores a smaller window of the stored vectors', async () => {
-    await callTurn(callRow('the client wants the shoot moved up to the twelfth case two'));
-    expect(searchSpy.mock.calls.at(-1)![2].candidateRows).toBe(20_000);
-  });
-
-  it('a live call asks the embedder with a shorter deadline; a dashboard turn keeps the default one', async () => {
-    await callTurn(callRow('the client wants the shoot moved up to the twelfth case three'));
-    const askedOnCall = embedSpy.mock.calls.filter(([text]) => text.includes('case three'));
-    expect(askedOnCall).toHaveLength(1);
-    expect(askedOnCall[0][1]).toMatchObject({ timeoutMs: 1500 });
-
-    const rowId = insertMessage({ agentId: AGENT, role: 'user', channel: 'dashboard', content: 'the shoot moved up to the twelfth case three dashboard' }).id;
-    const ctx = openTurnContext(AGENT);
-    ctx.address = { kind: 'person', isOwner: true, inboundChannel: 'dashboard' } as never;
-    ctx.root = { kind: 'ask', id: rowId, sourceMessageId: rowId, conversationId: null };
-    await assembleContext(AGENT, MODEL);
-    endTurnContext(AGENT);
-
-    const askedOnDashboard = embedSpy.mock.calls.filter(([text]) => text.includes('case three dashboard'));
-    expect(askedOnDashboard).toHaveLength(1);
-    expect(askedOnDashboard[0][1]?.timeoutMs).toBeUndefined();
-    expect(searchSpy.mock.calls.at(-1)![2].candidateRows).toBeUndefined();
-  });
-
-  it('an outbound call to the owner is searched by its purpose and still brings the matter back', async () => {
-    const rowId = insertMessage({
-      agentId: AGENT, role: 'user', channel: 'phone', senderId: OWNER, authorized: true,
-      content: '[SOURCE: PHONE CALL FROM Owner]\n\nHello?\n\nCall SID: CA1\nTo: +15550009999\n'
-        + 'Direction: outbound\nTheir Name: Owner\nPurpose: permit decision\nCallback: +15550003333',
-    }).id;
-    const ctx = openTurnContext(AGENT);
-    ctx.address = { kind: 'person', isOwner: true, inboundChannel: 'phone' } as never;
-    ctx.root = { kind: 'ask', id: rowId, sourceMessageId: rowId, conversationId: null };
-    const block = (await assembleContext(AGENT, MODEL)).recallLane ?? '';
-    endTurnContext(AGENT);
-    expect(block).toContain('Film permit');
-  });
-
-  it('an embedder that does not answer leaves the caller waiting seconds, not the default half minute', async () => {
-    // The embedder takes the request and never answers it: only the abort ends the wait.
+  it('an embedder that never answers costs a call turn nothing', async () => {
+    // The embedder takes the request and never answers it: a call turn that asked nothing never waits.
     vi.stubGlobal('fetch', (_u: string, init: { signal: AbortSignal }) =>
       new Promise((_res, rej) => init.signal.addEventListener('abort', () => rej(new Error('aborted')))));
     const rowId = callRow('the client wants the shoot moved up to the twelfth case five');
     const started = Date.now();
     const block = await callTurn(rowId);
-    expect(Date.now() - started).toBeLessThan(3000);
-    expect(block).not.toContain('Film permit');
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(block).toBe('');
   }, 10_000);
+
+  it('a dashboard turn keeps the ordinary recall: one ask of the embedder, no shorter deadline, the wide window', async () => {
+    const rowId = insertMessage({ agentId: AGENT, role: 'user', channel: 'dashboard', content: 'the shoot moved up to the twelfth case three dashboard' }).id;
+    const ctx = openTurnContext(AGENT);
+    ctx.address = { kind: 'person', isOwner: true, inboundChannel: 'dashboard' } as never;
+    ctx.root = { kind: 'ask', id: rowId, sourceMessageId: rowId, conversationId: null };
+    const block = (await assembleContext(AGENT, MODEL)).recallLane ?? '';
+    endTurnContext(AGENT);
+
+    const asked = embedSpy.mock.calls.filter(([text]) => text.includes('case three dashboard'));
+    expect(asked).toHaveLength(1);
+    expect(asked[0][1]?.timeoutMs).toBeUndefined();
+    expect(searchSpy.mock.calls.at(-1)![2].candidateRows).toBeUndefined();
+    expect(block).toContain('Film permit');
+  });
 });

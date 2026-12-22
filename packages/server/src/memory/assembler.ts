@@ -57,7 +57,7 @@ import { todaysBriefing } from './briefing.js';
 import { joinOrderFor } from '../agent/a2a-transport.js';
 import { askIdForMessage } from '../work/store.js';
 import { pinnedContextSection } from '../vault/retrieval.js';
-import { chosenView, type BoardViewParts, lookViewParts, pmViewParts } from './pm-view.js';
+import { callViewParts, chosenView, type BoardViewParts, lookViewParts, pmViewParts } from './pm-view.js';
 import { buildAssemblyContext, assembleSystemFromRegistry } from '../prompt/registry/assembler.js';
 import { MessageSlot, type AssemblyTurnState } from '../prompt/registry/types.js';
 import { turnBoundary } from '../agent/turn-state.js';
@@ -663,9 +663,9 @@ function tailRender(payload: TailPayload): LaneRender<TailPayload> {
   return { messages, tokens: rowTokens(payload.rows) + rowTokens(payload.served ?? []), payload };
 }
 
-/** The PM's view and the look's view (`memory/pm-view.ts`), fitted in trim priority: the present turn, the task's
- *  file, the pinned memories, then the conversation tail; a view's own rules are never left out. Nothing leaves it
- *  unsummarised: what is not shown stays stored. */
+/** The PM's view, the look's view and the call's view (`memory/pm-view.ts`), fitted in trim priority: the present
+ *  turn, the task's file, the pinned memories, the newest summary, then the conversation tail; a view's own rules
+ *  are never left out. Nothing leaves it unsummarised: what is not shown stays stored. */
 function assembleBoardView(a: {
   agentId: string; modelId: string; systemPrompt: string; systemTokens: number; turnContext?: PromptTurnContext;
   policy: ReturnType<typeof contextWindowPolicy>; contentBudget: number; offTheTop: number; dryRun: boolean;
@@ -681,10 +681,13 @@ function assembleBoardView(a: {
   left -= estimateTokens(file);
   const pinned = estimateTokens(v.pinned) <= left ? v.pinned : '';
   left -= estimateTokens(pinned);
+  const wantedSummary = v.summary ?? '';
+  const summary = estimateTokens(wantedSummary) <= left ? wantedSummary : '';
+  left -= estimateTokens(summary);
   const conversation = chargeTurnAttachments(agentId, a.modelId, v.tail, v.room);
   // What did not fit is said in one line after the conversation, never left out silently; its room is kept first.
   const leftOut = (older: boolean): string => {
-    const parts = [v.pinned && !pinned ? 'your pinned memories' : '', v.file && !file ? 'the file of this task' : '', older ? 'older messages of this conversation' : ''];
+    const parts = [v.pinned && !pinned ? 'your pinned memories' : '', v.summary && !summary ? 'your newest summary' : '', v.file && !file ? 'the file of this task' : '', older ? 'older messages of this conversation' : ''];
     return parts.some(Boolean) ? `(Left out of this view to fit: ${parts.filter(Boolean).join(', ')}. They are still stored.)` : '';
   };
   const tail = budgetFreshTail(conversation, Math.max(0, left - estimateTokens(leftOut(true))), block);
@@ -705,7 +708,7 @@ function assembleBoardView(a: {
   const text = (t: string, lane: string): LaneMessage[] =>
     (t ? [tagMessageLane({ role: 'user' as const, content: t }, lane)] : []);
   const messages = applyIntegrityPass(
-    [...text(pinned, 'lane.vault'), ...text(rules, 'lane.pm-tail'), ...past.messages, ...text(file, 'lane.pm-tail'), ...text(omitted, 'lane.pm-tail'), ...now.messages], agentId,
+    [...text(pinned, 'lane.vault'), ...text(summary, 'lane.summaries'), ...text(rules, 'lane.pm-tail'), ...past.messages, ...text(file, 'lane.pm-tail'), ...text(omitted, 'lane.pm-tail'), ...now.messages], agentId,
   );
   const spent = renderTokens(messages);
   const report: AllocationReport = {
@@ -784,8 +787,8 @@ async function assembleMessageContext(
   const view = chosenView(agentId, turnContext);
   if (view !== 'conversation') {
     const block = tailTrimBlockGroups(policy.freshTailCount);
-    const parts = view === 'look'
-      ? lookViewParts(agentId, turnContext, contentBudget, block)
+    const parts = view === 'call' ? await callViewParts(agentId, turnContext, contentBudget, block)
+      : view === 'look' ? lookViewParts(agentId, turnContext, contentBudget, block)
       : pmViewParts(agentId, turnContext, contentBudget, block);
     return assembleBoardView({ agentId, modelId, systemPrompt, systemTokens, turnContext, policy, contentBudget, offTheTop, dryRun: !!dryRun }, parts);
   }

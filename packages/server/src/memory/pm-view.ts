@@ -12,15 +12,19 @@ import { workFile } from '../work/project-file.js';
 import type { PromptTurnContext } from '../prompt/assembler.js';
 import { boardAgentRows } from './store.js';
 import { contextOverflowSince } from './compaction.js';
+import { onCall } from '../agent/v2/turn-address.js';
+import { getContextSummaries } from './dag.js';
+import { renderSummariesLane, truncateSummariesLane } from './summaries-lane.js';
 
 /** Which view the agent's context is built as: the PM's memory is its board, a look's turn is its own page,
- *  the rest are conversations. */
-export function chosenView(agentId: string, turnContext?: PromptTurnContext): 'conversation' | 'board' | 'look' {
+ *  a phone call's turn is the call itself, the rest are conversations. */
+export function chosenView(agentId: string, turnContext?: PromptTurnContext): 'conversation' | 'board' | 'look' | 'call' {
   if (isPMAgent(agentId)) return 'board';
-  return turnContext?.engineIntent === 'look' ? 'look' : 'conversation';
+  if (turnContext?.engineIntent === 'look') return 'look';
+  return onCall(agentId) ? 'call' : 'conversation';
 }
 
-export interface BoardViewParts { pinned: string; tail: Message[]; file: string; present: Message[]; room: number; rules?: string }
+export interface BoardViewParts { pinned: string; tail: Message[]; file: string; present: Message[]; room: number; rules?: string; summary?: string }
 
 /** The parts in trim priority, kept longest first: the present turn, the file, the pinned memories, the tail. */
 export function pmViewParts(
@@ -58,4 +62,28 @@ export function lookViewParts(
   const trigger = turnContext?.engineEventKeepFullId ?? live?.triggerMessageId ?? null;
   const { present } = boardAgentRows(agentId, block, live?.turnNumber ?? null, trigger);
   return { pinned: pinnedContextSection(agentId).section, tail: [], file: '', present, room: contentBudget, rules: lookRules() };
+}
+
+/** A call's view: its rules, its pinned memories, the newest summary of everything else and the rows of this call.
+ *  The other conversations stay stored, not in view. Async for the Project Only check the vault lane applies too. */
+export async function callViewParts(
+  agentId: string, turnContext: PromptTurnContext | undefined, contentBudget: number, block: number,
+): Promise<BoardViewParts> {
+  const live = liveTurnContext(agentId);
+  const trigger = turnContext?.engineEventKeepFullId ?? live?.triggerMessageId ?? null;
+  const { tail, present } = boardAgentRows(agentId, block, live?.turnNumber ?? null, trigger, live?.conversationId ?? null);
+  // A Project Only turn sees no standing pins: the same rule the vault lane applies.
+  const { turnSharing } = await import('../services/channel-safe-senders.js');
+  const pinned = turnSharing(agentId)?.sharing_level === 'project_only' ? '' : pinnedContextSection(agentId).section;
+  // The newest top-level note stands in for the other conversations, held to the share a task's file gets in the PM's view.
+  const share = Math.floor(contentBudget / 4);
+  const newest = getContextSummaries(agentId).at(-1);
+  const render = newest ? renderSummariesLane([newest], agentId, share) : null;
+  const kept = render ? truncateSummariesLane(render, share) : null;
+  const summary = (kept?.messages ?? []).map((m) => (typeof m.content === 'string' ? m.content : '')).join('\n');
+  return {
+    pinned, tail, file: '', present, room: contentBudget, summary,
+    rules: 'This is a phone call. This view holds this call, your newest summary and your pinned memories. '
+      + 'Your other conversations are stored: history_search or recall_recent_thread finds them when the caller asks.',
+  };
 }

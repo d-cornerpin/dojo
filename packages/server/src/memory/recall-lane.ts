@@ -34,7 +34,7 @@ import { turnBoundary } from '../agent/turn-state.js';
 import { turnContext } from '../agent/turn-context.js';
 import { currentAddress } from '../agent/v2/turn-address.js';
 import { answeredMessageId, servedIds } from './served-ask.js';
-import { CALL_CANDIDATE_ROWS, agentMessagesFloor } from './search-bounds.js';
+import { agentMessagesFloor } from './search-bounds.js';
 import { anchoredWords } from '../services/channel-safe-senders.js';
 
 const logger = createLogger('recall-lane');
@@ -607,7 +607,7 @@ export async function retrieveByMeaning(
   queries: Array<{ text: string; embedding: Float32Array | null }>,
   opts: {
     kinds: Array<'message' | 'summary'>; includeVault: boolean; includeArchives: boolean; excludeIds: Set<string>;
-    perQuery: { message: number; summary: number; vault: number }; candidateRows?: number;
+    perQuery: { message: number; summary: number; vault: number };
   },
 ): Promise<Array<{ msgHits: RecallHit[]; summaryHits: RecallHit[]; vaultHits: RecallVaultHit[]; bridgeLines: string[] }>> {
   const line = laneLimit(RECALL_LANE_ID, 'retrieval', 'messageMinSimilarity');
@@ -629,7 +629,6 @@ export async function retrieveByMeaning(
         kinds: opts.kinds,
         limit: { message: opts.perQuery.message, summary: opts.perQuery.summary },
         minSimilarity: line,
-        candidateRows: opts.candidateRows,
         mustRelateTo,
       })
     : [];
@@ -712,14 +711,10 @@ export async function buildRecallLaneMessage(
   const cached = recallCache.get(cacheKey);
   const fresh = cached && cached.queryText === queryText && Date.now() - cached.at < RELEVANT_MEMORY_CACHE_MS;
 
-  // A live call waits for an answer, not for a cold embedder: the question goes out under a short deadline and
-  // the search scores a smaller window than a dashboard turn's.
-  const onCall = currentAddress(agentId)?.inboundChannel === 'phone';
-
   let queryEmbedding: Float32Array | null = null;
   if (!fresh) try {
     const { generateEmbedding } = await import('./embeddings.js');
-    queryEmbedding = await generateEmbedding(queryText, { agentId, ...(onCall ? { timeoutMs: 1500 } : {}) });
+    queryEmbedding = await generateEmbedding(queryText, { agentId });
   } catch (err) {
     if (Date.now() - lastEmbedDegradeWarnAt > 300_000) {
       lastEmbedDegradeWarnAt = Date.now();
@@ -743,7 +738,6 @@ export async function buildRecallLaneMessage(
     const answer = fresh ? cached.answer : (await retrieveByMeaning(
       agentId, [{ text: queryText, embedding: queryEmbedding }], {
         kinds: projectOnly ? ['message'] : ['message', 'summary'], includeVault, includeArchives: includeVault, excludeIds,
-        ...(onCall ? { candidateRows: CALL_CANDIDATE_ROWS } : {}),
         perQuery: {
           message: laneLimit(RECALL_LANE_ID, 'retrieval', 'messageLimit'),
           summary: laneLimit(RECALL_LANE_ID, 'retrieval', 'summaryLimit'),

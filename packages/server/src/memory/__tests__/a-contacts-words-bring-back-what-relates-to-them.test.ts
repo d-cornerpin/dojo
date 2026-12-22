@@ -503,12 +503,12 @@ describe('the search of a turn asks about the row that turn answers', () => {
     expect(block).toContain('Film permit');
   });
 
-  it('a call is searched by what was said on it', async () => {
+  it('a call searches nothing: its view holds the call, not a recall', async () => {
     await plant();
     ownerAskedBefore();
     const block = await recallOf(callRow('about the fence hearing, what did the lawyer say'), { kind: 'person', isOwner: false, senderId: COORDINATOR, inboundChannel: 'phone', name: 'Coordinator' }, 'conv-words-call');
-    expect(block).toContain('HOA');
-    expect(block).not.toContain('Dentist');
+    // A phone turn takes the call view (memory/pm-view.ts); the search that ran on calls is gone.
+    expect(block).toBe('');
   });
 
   it('a notice turn is searched by the mail its notice brought', async () => {
@@ -535,7 +535,7 @@ describe('the search of a turn asks about the row that turn answers', () => {
     expect(block).toContain('HOA');
   });
 
-  it('an outbound call to the owner is searched by why the call was made', async () => {
+  it('an outbound call to the owner searches nothing either', async () => {
     await plant();
     const rowId = insertMessage({
       agentId: AGENT, role: 'user', channel: 'phone', senderId: '+15550009999', authorized: true,
@@ -543,8 +543,7 @@ describe('the search of a turn asks about the row that turn answers', () => {
         + 'Direction: outbound\nTheir Name: Dentist\nPurpose: fence decision\nCallback: +15550003333',
     }).id;
     const block = await recallOf(rowId, { kind: 'person', isOwner: true, inboundChannel: 'phone' }, 'conv-words-owner-call');
-    expect(block).toContain('HOA');
-    expect(block).not.toContain('Dentist');
+    expect(block).toBe('');
   });
 
   it("the owner's own turn is searched by every row of his it serves", async () => {

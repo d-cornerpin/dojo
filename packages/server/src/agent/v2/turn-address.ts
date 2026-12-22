@@ -135,6 +135,11 @@ export function currentAddress(agentId: string): TurnAddress | undefined {
   return turnContext(agentId)?.address;
 }
 
+/** Whether this turn came in on a live phone call. The one answer to that question. */
+export function onCall(agentId: string): boolean {
+  return currentAddress(agentId)?.inboundChannel === 'phone';
+}
+
 /** The delivery channel in words; the dashboard wording when there is no address. */
 export function replyChannelWords(addr: TurnAddress | undefined): string {
   return deliveryLabel(addr?.deliveryChannel ?? 'dashboard');

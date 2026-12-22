@@ -13,9 +13,6 @@ export const FTS_CANDIDATE_ROWS = 50_000;
 /** How many stored vectors one search by meaning may score. */
 export const EMBEDDING_CANDIDATE_ROWS = 100_000;
 
-/** How many message vectors one recall may score during a live call. */
-export const CALL_CANDIDATE_ROWS = 20_000;
-
 /** Rowids per LIKE chunk, newest first: each call is bounded and the budget can stop the walk partway. */
 export const LIKE_CHUNK_ROWS = 20_000;
 

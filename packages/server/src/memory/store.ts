@@ -157,14 +157,15 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** The view of an agent whose memory is its board (`memory/pm-view.ts`), oldest-first above the session boundary:
  *  its conversation, front moving in whole blocks (`block` to `2 * block - 1` rows), and the present turn. The
  *  conversation is read from the start of the day a week ago (or its last `block` rows if the week holds fewer), so
- *  the read stays level and its front moves once a day. */
+ *  the read stays level and its front moves once a day. Given `conversationId`, the tail stays inside that one
+ *  conversation: a call's view reads just its call. */
 export function boardAgentRows(
-  agentId: string, block: number, turnNumber: number | null, triggerId: string | null,
+  agentId: string, block: number, turnNumber: number | null, triggerId: string | null, conversationId?: string | null,
 ): { tail: Message[]; present: Message[] } {
   const db = getDb();
   const since = (Math.floor(Date.now() / DAY_MS) - 7) * DAY_MS;
-  const params = { agentId, turn: turnNumber, trigger: triggerId, boundary: sessionBoundaryText(agentId), since, block };
-  const where = `agent_id = @agentId AND ${CONVERSATION_ROW}
+  const params = { agentId, turn: turnNumber, trigger: triggerId, conv: conversationId ?? null, boundary: sessionBoundaryText(agentId), since, block, pickupSeq: pickupOf(agentId) };
+  const where = `agent_id = @agentId AND ${CONVERSATION_ROW} AND ${NOT_PICKED_UP} AND (@conv IS NULL OR conversation_id = @conv)
     AND seq >= MIN(COALESCE((SELECT MIN(seq) FROM messages WHERE agent_id = @agentId AND created_at >= @since), 9e18),
       COALESCE((SELECT seq FROM messages WHERE agent_id = @agentId AND ${CONVERSATION_ROW} ORDER BY seq DESC LIMIT 1 OFFSET @block - 1), 0))
     AND (@boundary IS NULL OR created_at >= (unixepoch(@boundary) * 1000))
