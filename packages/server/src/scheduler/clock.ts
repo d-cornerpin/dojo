@@ -3,7 +3,7 @@
 // in a `finally` so a throwing tick cannot wedge the clock.
 
 import { createLogger } from '../logger.js';
-import { renderInstant } from '../memory/message-stamp.js';
+import { renderClockTime } from '../memory/message-stamp.js';
 import { tellOwner } from '../healer/owner-notices.js';
 import { kickBalanceCheck, kickMemoryRecheck, kickLivenessSweep, backgroundChecksSettled } from './background-checks.js';
 
@@ -27,7 +27,7 @@ function noticeSleep(): void {
   const before = lastTick;
   lastTick = now;
   if (!before || (now.wall - before.wall) - Number((now.mono - before.mono) / 1_000_000n) < SLEPT_MS) return;
-  tellOwner('slept', `The Mac was asleep from ${renderInstant(before.wall)} to ${renderInstant(now.wall)}, so the Dojo did nothing in that time.`);
+  tellOwner('slept', `The Mac was asleep from ${renderClockTime(before.wall)} to ${renderClockTime(now.wall)}, so the Dojo did nothing in that time.`);
 }
 
 export function schedulerClockState(): {

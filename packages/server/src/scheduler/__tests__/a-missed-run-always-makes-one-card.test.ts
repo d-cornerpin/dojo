@@ -22,7 +22,7 @@ describe('a missed run always makes one card', () => {
     await box.checkScheduledTasks();
     expect(box.cardsOf(id)).toEqual([
       '"Checkup, missed 3 times last year" missed 7 scheduled runs because the Dojo was not running. '
-      + 'The Dojo ran the one due Mar 8, 2026, 10:00 PM UTC+00:00 now to catch up and skipped any older ones.',
+      + 'The Dojo ran the one due Mar 8, 10:00 PM now to catch up and skipped any older ones.',
     ]);
 
     await onTaskRunComplete(id, 'complete', 'the brief was sent');
@@ -100,7 +100,7 @@ describe('a missed run always makes one card', () => {
     expect(box.nextRunOf(id)).toBe(Date.parse('2026-03-09T07:00:00Z'));
     expect(box.cardsOf(id)).toEqual([
       '"Workday brief" missed 1 scheduled run because the Dojo was not running. '
-      + 'None was recent enough to run, so they were skipped. The next run is Mar 9, 2026, 07:00 AM UTC+00:00.',
+      + 'None was recent enough to run, so they were skipped. The next run is 7:00 AM.',
     ]);
   });
 });

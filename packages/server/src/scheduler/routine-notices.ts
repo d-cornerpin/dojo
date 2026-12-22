@@ -3,7 +3,7 @@
 import { createLogger } from '../logger.js';
 import { getDb } from '../db/connection.js';
 import { writeTaskLog } from '../tracker/task-log.js';
-import { renderInstant } from '../memory/message-stamp.js';
+import { renderClockTime, renderInstant } from '../memory/message-stamp.js';
 import { tellOwner, tellOwnerUntilHeWrites, ownerToldOf, ownerConditionCleared } from '../healer/owner-notices.js';
 
 const logger = createLogger('scheduler');
@@ -58,7 +58,7 @@ export function tellRoutineFailing(taskId: string): void {
   if (counted.n - counted.u > 0) parts.push(`${counted.n - counted.u} failed`);
   // A watch that cannot check has no failed run to count: its card is the check's error alone.
   const head = counted.n === 0 ? `"${title}" could not check: ${error}`
-    : `"${title}" has not finished its last ${counted.n} scheduled run${counted.n === 1 ? '' : 's'}, since ${renderInstant(counted.since)}: ${parts.join(', ')}${error ? ` and could not check: ${error}` : ''}`;
+    : `"${title}" has not finished its last ${counted.n} scheduled run${counted.n === 1 ? '' : 's'}, since ${renderClockTime(counted.since)}: ${parts.join(', ')}${error ? ` and could not check: ${error}` : ''}`;
   tellOwnerUntilHeWrites(`routine:${taskId}`,
     `${head}. ${task?.schedule_status === 'completed' ? 'It will not run again' : 'The schedule goes on'}. Open it on the Tracker page to fix it, pause it or stop it.`);
 }

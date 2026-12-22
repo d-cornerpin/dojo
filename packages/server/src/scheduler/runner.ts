@@ -41,7 +41,7 @@ import { getPrimaryAgentId } from '../config/platform.js';
 import { rehome, workerOfRecord } from '../work/row-authority.js';
 import { OWNER_ALERT_HEADS_UP_PREFIX } from '@dojo/shared';
 import { tipOnce } from '../healer/owner-notices.js';
-import { renderInstant } from '../memory/message-stamp.js';
+import { renderClockTime, renderInstant } from '../memory/message-stamp.js';
 import { tellMissedRuns, tellRoutineFailing, MISSED_COUNT_CAP, type Missed } from './routine-notices.js';
 import { PROCESS_STARTED_AT } from '../work/inherited-backlog.js';
 // The liveness fact every reaper guards on: a run that is still executing must never be force-failed.
@@ -180,7 +180,7 @@ export async function checkScheduledTasks(): Promise<void> {
     const missed = intervalMs && runCount > 0 && dueMs !== null && nowMs - dueMs > LATE_MS ? missedRuns(taskRow, nowMs, intervalMs) : null;
     if (missed && missed.recentMs === null) {
       const next = resumeSchedule(taskId, 'missed runs older than one interval; skipped to the next scheduled time');
-      tellMissedRuns(taskRow, nowMs, missed, `None was recent enough to run, so they were skipped. The next run is ${renderInstant(tsToMs(next)) ?? 'not set'}.`);
+      tellMissedRuns(taskRow, nowMs, missed, `None was recent enough to run, so they were skipped. The next run is ${renderClockTime(tsToMs(next)) ?? 'not set'}.`);
       continue;
     }
 
@@ -260,7 +260,7 @@ async function fireOccurrence(taskRow: Record<string, unknown>, nowMs: number, m
     logger.info('Scheduler: occurrence already claimed elsewhere, skipping', { taskId, occurrence: claimedOccurrence, sequence: runNumber });
     return;
   }
-  if (missed) tellMissedRuns(taskRow, nowMs, missed, `The Dojo ran the one due ${renderInstant(missed.recentMs)} now to catch up and skipped any older ones.`);
+  if (missed) tellMissedRuns(taskRow, nowMs, missed, `The Dojo ran the one due ${renderClockTime(missed.recentMs)} now to catch up and skipped any older ones.`);
   noteUnsettled(setTrackerStatus(taskId, 'in_progress', {
     by: 'scheduler', actorId: 'scheduler',
     reason: `scheduled occurrence ${claimedOccurrence} fired`,
