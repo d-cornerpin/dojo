@@ -9,7 +9,7 @@ import { HumeClient } from 'hume';
 import { getProviderCredential } from '../config/loader.js';
 import { createLogger } from '../logger.js';
 import { recordCost } from '../costs/tracker.js';
-import { pcmFloatToWav } from './tts-service.js';
+import { pcmFloatToWav } from './wav.js';
 
 // Hume's PCM output sample rate; pcmFloatToWav needs it for correct pitch.
 export const HUME_SAMPLE_RATE = 48_000;

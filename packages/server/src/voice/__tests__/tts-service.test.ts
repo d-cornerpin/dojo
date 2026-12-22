@@ -29,7 +29,8 @@ vi.mock('../custom-voices.js', () => ({
   installCustomVoicePatch: vi.fn(async () => undefined),
 }));
 
-import { pcmFloatToWav, ClauseQueue, createClauseQueue, listVoices } from '../tts-service.js';
+import { pcmFloatToWav } from '../wav.js';
+import { ClauseQueue, createClauseQueue, listVoices } from '../tts-service.js';
 
 beforeEach(() => {
   t.custom = [];

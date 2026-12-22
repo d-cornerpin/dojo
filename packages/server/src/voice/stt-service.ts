@@ -503,4 +503,4 @@ async function waitForServerReady(
   }
 }
 
-export { pcmFloatToWav } from './tts-service.js';
+export { pcmFloatToWav } from './wav.js';

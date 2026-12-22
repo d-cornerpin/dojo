@@ -35,6 +35,7 @@ import { mayUseChannel } from '../agent/access/read.js';
 import { sanitizeForSpeech } from '../voice/text-sanitize.js';
 import { isBackchannel, isPhantom, isEchoOf, endsWithQuestion } from '../voice/backchannel.js';
 import { loadVoiceSettings, HOLD_RANGES, type VoiceSettings } from '../voice/voice-settings.js';
+import { pcmFloatToWav } from '../voice/wav.js';
 
 const logger = createLogger('twilio-call-session');
 
@@ -358,7 +359,7 @@ export class CallSession {
     let text = '';
     const t0 = Date.now();
     try {
-      const wav = floatToWav(pcm16k, 16000);
+      const wav = pcmFloatToWav(pcm16k, 16000);
       // Caller audio is never written to disk: only the transcript is kept.
       const { transcribeBuffer } = await import('../voice/stt-service.js');
       const r = await transcribeBuffer(wav, { mime: 'audio/wav' });
@@ -728,34 +729,6 @@ function rms(samples: Float32Array): number {
   let sum = 0;
   for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
   return Math.sqrt(sum / samples.length);
-}
-
-/** Build a WAV buffer wrapping mono Float32 PCM at the given rate. */
-function floatToWav(pcm: Float32Array, sampleRate: number): Buffer {
-  const numSamples = pcm.length;
-  const byteRate = sampleRate * 2;
-  const dataSize = numSamples * 2;
-  const buffer = Buffer.alloc(44 + dataSize);
-  buffer.write('RIFF', 0);
-  buffer.writeUInt32LE(36 + dataSize, 4);
-  buffer.write('WAVE', 8);
-  buffer.write('fmt ', 12);
-  buffer.writeUInt32LE(16, 16);
-  buffer.writeUInt16LE(1, 20);          // PCM
-  buffer.writeUInt16LE(1, 22);          // mono
-  buffer.writeUInt32LE(sampleRate, 24);
-  buffer.writeUInt32LE(byteRate, 28);
-  buffer.writeUInt16LE(2, 32);          // block align
-  buffer.writeUInt16LE(16, 34);         // bits per sample
-  buffer.write('data', 36);
-  buffer.writeUInt32LE(dataSize, 40);
-  for (let i = 0; i < numSamples; i++) {
-    let v = Math.round(pcm[i] * 32768);
-    if (v > 32767) v = 32767;
-    if (v < -32768) v = -32768;
-    buffer.writeInt16LE(v, 44 + i * 2);
-  }
-  return buffer;
 }
 
 /** Friendly name from the Twilio voice safe-callers list, or null when not listed or the lookup fails. */
