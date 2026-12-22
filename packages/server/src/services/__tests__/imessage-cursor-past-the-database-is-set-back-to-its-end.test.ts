@@ -38,7 +38,7 @@ const stored = (needle: string): boolean =>
 const appleNow = (): number => (Date.now() - 978307200000) * 1e6;
 const addRow = (rowId: number, text: string, guid: string): void => {
   const chat = new Database(chatPath);
-  chat.prepare('INSERT INTO message VALUES (?, ?, 0, ?, 0, 0, 0, ?)').run(rowId, text, appleNow(), guid);
+  chat.prepare('INSERT INTO message (ROWID, text, is_from_me, date, cache_has_attachments, associated_message_type, item_type, guid) VALUES (?, ?, 0, ?, 0, 0, 0, ?)').run(rowId, text, appleNow(), guid);
   chat.prepare('INSERT INTO chat_message_join VALUES (1, ?)').run(rowId);
   chat.close();
 };
@@ -67,8 +67,8 @@ describe('a saved cursor past the database end is repaired', () => {
     fs.rmSync(chatPath, { force: true });
     const chat = fakeMessagesDb(chatPath, [SENDER]);
     const now = appleNow();
-    chat.prepare('INSERT INTO message VALUES (?, ?, 0, ?, 0, 0, 0, ?)').run(101, 'a-one', now, 'guid-c1-a');
-    chat.prepare('INSERT INTO message VALUES (?, ?, 0, ?, 0, 0, 0, ?)').run(102, 'a-two', now, 'guid-c1-b');
+    chat.prepare('INSERT INTO message (ROWID, text, is_from_me, date, cache_has_attachments, associated_message_type, item_type, guid) VALUES (?, ?, 0, ?, 0, 0, 0, ?)').run(101, 'a-one', now, 'guid-c1-a');
+    chat.prepare('INSERT INTO message (ROWID, text, is_from_me, date, cache_has_attachments, associated_message_type, item_type, guid) VALUES (?, ?, 0, ?, 0, 0, 0, ?)').run(102, 'a-two', now, 'guid-c1-b');
     chat.prepare('INSERT INTO chat_message_join VALUES (1, 101), (1, 102)').run();
     chat.close();
     startIMBridge(SENDER);
@@ -88,16 +88,16 @@ describe('a saved cursor past the database end is repaired', () => {
     fs.rmSync(chatPath, { force: true });
     const chat = fakeMessagesDb(chatPath, [SENDER]);
     const now = appleNow();
-    chat.prepare('INSERT INTO message VALUES (?, ?, 0, ?, 0, 0, 0, ?)').run(101, 'b-old-one', now, 'guid-c2-a');
-    chat.prepare('INSERT INTO message VALUES (?, ?, 0, ?, 0, 0, 0, ?)').run(102, 'b-old-two', now, 'guid-c2-b');
+    chat.prepare('INSERT INTO message (ROWID, text, is_from_me, date, cache_has_attachments, associated_message_type, item_type, guid) VALUES (?, ?, 0, ?, 0, 0, 0, ?)').run(101, 'b-old-one', now, 'guid-c2-a');
+    chat.prepare('INSERT INTO message (ROWID, text, is_from_me, date, cache_has_attachments, associated_message_type, item_type, guid) VALUES (?, ?, 0, ?, 0, 0, 0, ?)').run(102, 'b-old-two', now, 'guid-c2-b');
     chat.prepare('INSERT INTO chat_message_join VALUES (1, 101), (1, 102)').run();
     chat.close();
     startIMBridge(SENDER);
     // The database is replaced under the running bridge.
     fs.rmSync(chatPath, { force: true });
     const fresh = fakeMessagesDb(chatPath, [SENDER]);
-    fresh.prepare('INSERT INTO message VALUES (?, ?, 0, ?, 0, 0, 0, ?)').run(4, 'b-four', now, 'guid-c2-c');
-    fresh.prepare('INSERT INTO message VALUES (?, ?, 0, ?, 0, 0, 0, ?)').run(5, 'b-five', now, 'guid-c2-d');
+    fresh.prepare('INSERT INTO message (ROWID, text, is_from_me, date, cache_has_attachments, associated_message_type, item_type, guid) VALUES (?, ?, 0, ?, 0, 0, 0, ?)').run(4, 'b-four', now, 'guid-c2-c');
+    fresh.prepare('INSERT INTO message (ROWID, text, is_from_me, date, cache_has_attachments, associated_message_type, item_type, guid) VALUES (?, ?, 0, ?, 0, 0, 0, ?)').run(5, 'b-five', now, 'guid-c2-d');
     fresh.prepare('INSERT INTO chat_message_join VALUES (1, 4), (1, 5)').run();
     fresh.close();
     await until(() => cursor() === '5');
@@ -116,8 +116,8 @@ describe('a saved cursor past the database end is repaired', () => {
     fs.rmSync(chatPath, { force: true });
     const chat = fakeMessagesDb(chatPath, [SENDER]);
     const now = appleNow();
-    chat.prepare('INSERT INTO message VALUES (?, ?, 0, ?, 0, 0, 0, ?)').run(101, 'c-one', now, 'guid-c3-a');
-    chat.prepare('INSERT INTO message VALUES (?, ?, 0, ?, 0, 0, 0, ?)').run(102, 'c-two', now, 'guid-c3-b');
+    chat.prepare('INSERT INTO message (ROWID, text, is_from_me, date, cache_has_attachments, associated_message_type, item_type, guid) VALUES (?, ?, 0, ?, 0, 0, 0, ?)').run(101, 'c-one', now, 'guid-c3-a');
+    chat.prepare('INSERT INTO message (ROWID, text, is_from_me, date, cache_has_attachments, associated_message_type, item_type, guid) VALUES (?, ?, 0, ?, 0, 0, 0, ?)').run(102, 'c-two', now, 'guid-c3-b');
     chat.prepare('INSERT INTO chat_message_join VALUES (1, 101), (1, 102)').run();
     chat.close();
     startIMBridge(SENDER);
