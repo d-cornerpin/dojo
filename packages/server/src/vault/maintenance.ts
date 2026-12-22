@@ -501,8 +501,6 @@ function buildDreamerCycleMessage(
   batchIndex: number,
   totalBatches: number,
   stats: ReturnType<typeof getVaultStats>,
-  profilePath: string,
-  soulPath: string,
   allUnprocessed: VaultConversation[],
 ): string {
   const batchNote = totalBatches > 1
@@ -514,10 +512,6 @@ function buildDreamerCycleMessage(
   const archiveSummary = allUnprocessed.length > 0
     ? `\n\nQueue: ${allUnprocessed.length} archive(s), all included in the batch text below. Process every archive in the batch.`
     : '';
-
-  // File paths are not advertised in the header: it would cue the Dreamer to read USER.md/SOUL.md every
-  // batch. The SOUL prompt says where the files live and when to touch them.
-  void profilePath; void soulPath;
 
   return `═══ DREAM CYCLE ═══
 Vault state: ${stats.totalEntries} entries (${stats.pinnedCount} pinned, ${stats.permanentCount} permanent).${archiveSummary}${batchNote}
@@ -716,9 +710,6 @@ export async function runDreamingCycle(): Promise<{ dreamerId: string | null }> 
     return { dreamerId: null };
   }
 
-  const profilePath = path.join(homeDir(), '.dojo', 'prompts', 'USER.md');
-  const soulPath = path.join(homeDir(), '.dojo', 'prompts', 'SOUL.md');
-
   const maintenance = runEngineMaintenance();
   logger.info('Engine maintenance complete', maintenance);
 
@@ -813,7 +804,7 @@ export async function runDreamingCycle(): Promise<{ dreamerId: string | null }> 
     WHERE id = ?
   `).run(JSON.stringify(firstBatch.ids), dreamerId);
 
-  const cycleMessage = buildDreamerCycleMessage(firstBatch.text, 0, batches.length, stats, profilePath, soulPath, unprocessed);
+  const cycleMessage = buildDreamerCycleMessage(firstBatch.text, 0, batches.length, stats, unprocessed);
 
   // A nightly cycle is committing to a drain: open the cycle-in-flight marker (cleared at finalize).
   // Setting it here, reached only via runDreamingCycle, also heals a marker leaked by a crashed finalize.
@@ -1045,11 +1036,9 @@ async function wakeNextBatchFromDb(primaryId: string, state: PendingBatchState |
     });
   }
 
-  const profilePath = path.join(homeDir(), '.dojo', 'prompts', 'USER.md');
-  const soulPath = path.join(homeDir(), '.dojo', 'prompts', 'SOUL.md');
   // batchIndex 0 / totalBatches 1 keeps the "batch X of N" note off (N is not known statelessly).
   const cycleMessage = buildDreamerCycleMessage(
-    batch.text, 0, 1, stats, profilePath, soulPath, [],
+    batch.text, 0, 1, stats, [],
   );
   wakeupDreamer(cycleMessage);
   logger.info('Dreamer woken for next batch (stateless DB continuation)', {
@@ -1075,9 +1064,6 @@ export async function spawnNextDreamerBatch(primaryId: string): Promise<void> {
       archivesInBatch: batch.ids.length,
     });
 
-    const profilePath = path.join(homeDir(), '.dojo', 'prompts', 'USER.md');
-    const soulPath = path.join(homeDir(), '.dojo', 'prompts', 'SOUL.md');
-
     try {
       const dreamerId = getDreamerAgentId();
       const db = getDb();
@@ -1093,8 +1079,6 @@ export async function spawnNextDreamerBatch(primaryId: string): Promise<void> {
         nextIndex,
         state.batches.length,
         state.stats,
-        profilePath,
-        soulPath,
         [],
       );
 
@@ -1332,16 +1316,11 @@ export async function recoverDreamerFromContextOverflow(
     WHERE id = ?
   `).run(JSON.stringify(nextBatch.ids), dreamerAgentId);
 
-  const profilePath = path.join(homeDir(), '.dojo', 'prompts', 'USER.md');
-  const soulPath = path.join(homeDir(), '.dojo', 'prompts', 'SOUL.md');
-
   const recoveryMessage = buildDreamerCycleMessage(
     nextBatch.text,
     state.currentIndex,
     state.batches.length,
     state.stats,
-    profilePath,
-    soulPath,
     [],
   );
 
