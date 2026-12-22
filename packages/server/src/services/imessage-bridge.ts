@@ -39,6 +39,7 @@ import {
 } from './safe-senders.js';
 import { type UploadedFile, agentUploadDir, copyUpload, getFileCategory, missingMimeType, IMAGE_TYPES, PDF_TYPES } from '../gateway/upload-store.js';
 import { loopHold } from './channel-safe-senders.js';
+import { messageWords } from './imessage-words.js';
 
 // Attachments: each file joined to a chat.db message is copied into `~/.dojo/uploads/<agentId>/` (HEIC to JPEG)
 // as an `UploadedFile[]` in the shape the /upload route writes, so `injectAttachmentBlocks` reads it. Files that
@@ -753,7 +754,7 @@ async function pollMessages(): Promise<void> {
 
       // Also selects associated_message_type, item_type and guid, which the filters below use.
       const messages = chatDb.prepare(`
-        SELECT m.ROWID, m.text, m.is_from_me, m.date, m.cache_has_attachments,
+        SELECT m.ROWID, m.text, m.attributedBody, m.is_from_me, m.date, m.cache_has_attachments,
                COALESCE(m.associated_message_type, 0) AS associated_message_type,
                COALESCE(m.item_type, 0) AS item_type, m.guid, c.chat_identifier
         FROM message m
@@ -766,6 +767,7 @@ async function pollMessages(): Promise<void> {
       `).all(lastSeenRowId) as Array<{
         ROWID: number;
         text: string | null;
+        attributedBody: Buffer | null;
         is_from_me: number;
         date: number;
         cache_has_attachments: number;
@@ -805,6 +807,8 @@ async function pollMessages(): Promise<void> {
         // Offline replay is ingested as a note. An undeterminable age (null) is processed normally: dropping a real text is worse.
         const sentAtMs = appleMessageDateToUnixMs(msg.date);
         const isStaleReplay = sentAtMs !== null && Date.now() - sentAtMs > IMESSAGE_MAX_REPLAY_AGE_MS;
+        // Some texts carry their words only in the attributedBody blob (text NULL): decode once for the skips and the body.
+        const words = messageWords(msg.text, msg.attributedBody);
 
         // Contentless-artifact filter: tapbacks, edits, unsends and stickers (associated_message_type 2000-3007) and
         // group/system events (item_type != 0) carry nothing to read, and forwarding them makes a hollow envelope. Drop
@@ -825,7 +829,7 @@ async function pollMessages(): Promise<void> {
           advancePastRow(msg.ROWID);
           continue;
         }
-        if (stripAttachmentPlaceholder(msg.text) === '' && msg.cache_has_attachments === 0) {
+        if (stripAttachmentPlaceholder(words) === '' && msg.cache_has_attachments === 0) {
           logger.debug('iMessage skipped, empty text with no attachments (advancing cursor past it)', {
             rowid: msg.ROWID,
           });
@@ -885,7 +889,7 @@ async function pollMessages(): Promise<void> {
         const sender = msg.chat_identifier;
         const primaryId = getPrimaryAgentId();
 
-        const cleanedText = stripAttachmentPlaceholder(msg.text);
+        const cleanedText = stripAttachmentPlaceholder(words);
 
         // Each attachment is delivered as bytes (image, PDF, audio, video), inlined text, or mention-only metadata.
         const attachmentResult = approved ? fetchImessageAttachments(chatDb, msg.ROWID, primaryId)
