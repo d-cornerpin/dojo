@@ -40,7 +40,7 @@ import {
 import { type UploadedFile, agentUploadDir, copyUpload, getFileCategory, missingMimeType, IMAGE_TYPES, PDF_TYPES } from '../gateway/upload-store.js';
 import { loopHold } from './channel-safe-senders.js';
 import { messageWords } from './imessage-words.js';
-import { fileInMessagesSince, textInMessagesSince } from './imessage-sent-check.js';
+import { fileInMessagesSince, messagesVerdictSince, textInMessagesSince } from './imessage-sent-check.js';
 
 // Attachments: each file joined to a chat.db message is copied into `~/.dojo/uploads/<agentId>/` (HEIC to JPEG)
 // as an `UploadedFile[]` in the shape the /upload route writes, so `injectAttachmentBlocks` reads it. Files that
@@ -1154,7 +1154,7 @@ export function checkImsgHealth(): void {
     + 'Text goes through AppleScript; no file is sent until the start-up check has built imsg.');
 }
 
-/** What one send came to. `cut`: the owner's Stop ended it, and it may already have gone out. `timed-out`: the helper stopped answering, so the text may already have gone out. */
+/** What one send came to. `cut`: the owner's Stop ended it, and it may already have gone out. `timed-out`: the helper stopped answering, or Messages still holds the text, so it may already have gone out. */
 export type SendResult = 'sent' | 'failed' | 'cut' | 'not-started' | 'timed-out';
 const STOP_DETAIL = {
   cut: "cut off by the owner's Stop (it may already have gone out)",
@@ -1186,7 +1186,7 @@ function oneAtATime<T>(send: () => Promise<T>): Promise<T> {
  *  A platform send (an owner notice, the auto-route) names nobody and no Stop cuts it. */
 export interface SendOpts { agentId?: string }
 
-/** What the send came to: `sent` went; `timed-out` may already have gone and was not sent again; `cut`/`not-started` the owner's Stop ended; `failed` certainly did not go. */
+/** What the send came to: `sent` went; `timed-out` (the helper stopped answering, or Messages still holds the text) may already have gone and was not sent again; `cut`/`not-started` the owner's Stop ended; `failed` certainly did not go. */
 export const sendIMessageText = (recipient: string, rawText: string, opts: SendOpts = {}): Promise<SendResult> => oneAtATime(() => textDoor(recipient, rawText, opts));
 
 // Returns true only if the send succeeded, so imessage_send callers never report "sent" for a failure.
@@ -1195,7 +1195,7 @@ export async function sendIMessage(recipient: string, rawText: string, opts: Sen
 }
 
 async function textDoor(recipient: string, rawText: string, opts: SendOpts): Promise<SendResult> {
-  const result = await sendIMessageInner(recipient, rawText, opts);
+  const { result, why } = await sendIMessageInner(recipient, rawText, opts);
   // THE DOOR RECORDS: every iMessage the platform sends passes through here (auto-route, imessage_send, alerts,
   // busy-ack, first-run welcome, the healer's approval prompt, the A2A relay's owner hand-back); the ledger
   // outcome comes from what the transport actually returned.
@@ -1204,16 +1204,17 @@ async function textDoor(recipient: string, rawText: string, opts: SendOpts): Pro
     channel: 'imessage',
     tool: 'imessage-door',
     recipientId: recipient,
-    detail: result === 'sent' ? null : stopOrFail(result, 'every iMessage path failed (imsg CLI and AppleScript)'),
+    detail: result === 'sent' ? null : why ?? stopOrFail(result, 'every iMessage path failed (imsg CLI and AppleScript)'),
   }), 'imessage: door crossing', { to: recipientKind(recipient), ok: result === 'sent' });
   return result;
 }
 
-async function sendIMessageInner(recipient: string, rawText: string, opts: SendOpts): Promise<SendResult> {
+async function sendIMessageInner(recipient: string, rawText: string, opts: SendOpts): Promise<{ result: SendResult; why?: string }> {
   // Sanitize on ALL iMessage paths: strip markdown, literal \n and excess whitespace.
   const text = sanitizeForIMessage(rawText);
 
   try {
+    const sinceMs = Date.now(); // the row dated after this has the last word: an earlier try that failed cannot
     const imsg = getImsgPath();
     let via: 'imsg' | 'applescript' = 'applescript';
     if (imsg) {
@@ -1243,18 +1244,33 @@ async function sendIMessageInner(recipient: string, rawText: string, opts: SendO
       await sendViaAppleScript(recipient, text, opts);
     }
 
+    // The program leaves 0 when the words REACHED Messages, not when they went; the row Messages wrote says what it did.
+    let verdict = messagesVerdictSince(rawText, sinceMs);
+    for (let asked = 0; verdict.state === 'pending' && asked < 3; asked++) {
+      await new Promise<void>((wake) => setTimeout(wake, 1000)); // a second for Messages to decide on the row
+      verdict = messagesVerdictSince(rawText, sinceMs);
+    }
+    if (verdict.state === 'failed' || verdict.state === 'pending') {
+      // A row Messages still holds may yet go on a slow network: timed-out ("may already have gone"), not failed ("certainly did not").
+      const { result, why }: { result: SendResult; why: string } = verdict.state === 'failed'
+        ? { result: 'failed', why: `Messages did not send it (error ${verdict.error})` }
+        : { result: 'timed-out', why: 'Messages still holds it; it may yet go' };
+      logger.warn('Messages did not send the text', { why }); // no address, no text: just the fact and its code
+      return { result, why };
+    }
+    // `sent` and `unknown` both stand as sent: an unreadable database must never turn a good send into a failure.
     logger.info('iMessage sent', { to: recipientKind(recipient), textLength: text.length, via });
     // No `imessage:sent` broadcast: the dashboard sees delivery via the [SENT VIA IMESSAGE to <owner>] marker.
-    return 'sent';
+    return { result: 'sent' };
   } catch (err) {
     const stopped = byTheStop(err);
-    if (stopped) { logger.info('iMessage send ended by the owner\'s Stop', { to: recipientKind(recipient), stopped }); return stopped; }
+    if (stopped) { logger.info('iMessage send ended by the owner\'s Stop', { to: recipientKind(recipient), stopped }); return { result: stopped }; }
     logger.error('Failed to send iMessage', {
       error: err instanceof Error ? err.message : String(err),
       to: recipientKind(recipient),
     });
     // A timed-out helper may already have handed the text to Messages, so the send is not a plain failure.
-    return timedOut(err) ? 'timed-out' : 'failed';
+    return { result: timedOut(err) ? 'timed-out' : 'failed' };
   }
 }
 

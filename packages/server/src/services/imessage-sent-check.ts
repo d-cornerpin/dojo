@@ -1,5 +1,5 @@
-// Answers "did this Mac send X to this person since T": the words or the file must be in this person's chat,
-// in a row sent from this Mac, at or after the given time. Any error answers false: unknown is never "sent".
+// The two yes-or-no questions look in this person's chat, in a row sent from this Mac at or after the given time,
+// and answer false on any error; the verdict looks in any chat and answers `unknown` when nothing readable answers it.
 import Database from 'better-sqlite3';
 import path from 'node:path';
 import { CHAT_DB_PATH } from './imessage-health.js';
@@ -7,44 +7,67 @@ import { sanitizeForIMessage } from './imessage-sanitize.js';
 import { appleMessageDateToUnixMs } from './imessage-date.js';
 import { messageWords } from './imessage-words.js';
 
-type SentRow = { date: number; text: string | null; attributedBody: Buffer | null; transferName: string | null };
+type SentRow = {
+  date: number;
+  text: string | null;
+  attributedBody: Buffer | null;
+  transferName: string | null;
+  isSent: number | null;
+  error: number | null;
+};
 
-// The one look-up both questions share: the open, the chat join, the from-me filter and the date comparison;
-// each caller passes only how a row matches its send, the words or the attachment name.
-function sentSince(recipient: string, sinceMs: number, matches: (row: SentRow) => boolean): boolean {
+/** What Messages did with the newest row of these words since T: sent them, refused them with its error code,
+ *  still holds them, or nothing was readable (no row, or the database would not open). */
+export type MessagesVerdict = { state: 'sent' } | { state: 'pending' } | { state: 'failed'; error: number } | { state: 'unknown' };
+
+// The one look-up all three questions share: the open, the chat join, the from-me filter and the date comparison;
+// each caller passes only how a row matches its send. With no recipient the chat does not matter either; rows come back newest first.
+function sentSince(recipient: string | undefined, sinceMs: number, matches: (row: SentRow) => boolean): SentRow[] {
   let chatDb: Database.Database | undefined;
   try {
     chatDb = new Database(CHAT_DB_PATH, { readonly: true, fileMustExist: true });
     const rows = chatDb.prepare(`
-      SELECT m.date, m.text, m.attributedBody, a.transfer_name AS transferName
+      SELECT m.date, m.text, m.attributedBody, m.is_sent AS isSent, m.error, a.transfer_name AS transferName
       FROM message m
       JOIN chat_message_join cmj ON cmj.message_id = m.ROWID
       JOIN chat c ON c.ROWID = cmj.chat_id
       LEFT JOIN message_attachment_join maj ON maj.message_id = m.ROWID
       LEFT JOIN attachment a ON a.ROWID = maj.attachment_id
-      WHERE c.chat_identifier = ?
-        AND m.is_from_me = 1
+      WHERE m.is_from_me = 1${recipient === undefined ? '' : ' AND c.chat_identifier = ?'}
       ORDER BY m.date DESC
       LIMIT 200
-    `).all(recipient) as SentRow[];
-    return rows.some((row) => {
+    `).all(...(recipient === undefined ? [] : [recipient])) as SentRow[];
+    return rows.filter((row) => {
       const sentAtMs = appleMessageDateToUnixMs(row.date);
       return sentAtMs !== null && sentAtMs >= sinceMs && matches(row);
     });
   } catch {
-    return false;
+    return [];
   } finally {
     chatDb?.close();
   }
 }
 
-export function textInMessagesSince(recipient: string, rawText: string, sinceMs: number): boolean {
+// The row test for words: exactly these words, once sanitized.
+const wordsMatch = (rawText: string): (row: SentRow) => boolean => {
   const words = sanitizeForIMessage(rawText);
-  return sentSince(recipient, sinceMs, (row) =>
-    (row.text !== null || row.attributedBody !== null) && messageWords(row.text, row.attributedBody) === words);
+  return (row) => (row.text !== null || row.attributedBody !== null) && messageWords(row.text, row.attributedBody) === words;
+};
+
+export function textInMessagesSince(recipient: string, rawText: string, sinceMs: number): boolean {
+  return sentSince(recipient, sinceMs, wordsMatch(rawText)).length > 0;
 }
 
 export function fileInMessagesSince(recipient: string, filePath: string, sinceMs: number): boolean {
   return sentSince(recipient, sinceMs, (row) =>
-    row.transferName?.normalize('NFC') === path.basename(filePath).normalize('NFC'));
+    row.transferName?.normalize('NFC') === path.basename(filePath).normalize('NFC')).length > 0;
+}
+
+/** What Messages did with these words anywhere on this Mac since T: the newest row of them has the last word. */
+export function messagesVerdictSince(rawText: string, sinceMs: number): MessagesVerdict {
+  const row = sentSince(undefined, sinceMs, wordsMatch(rawText))[0];
+  if (!row) return { state: 'unknown' };
+  const error = row.error ?? 0;
+  if (error !== 0) return { state: 'failed', error };
+  return row.isSent === 1 ? { state: 'sent' } : { state: 'pending' };
 }
