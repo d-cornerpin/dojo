@@ -268,9 +268,15 @@ export const EFFECT_IMPORT_EXCLUSIONS = [
     residual: 'technique files an agent named earlier are touched on platform timing without a second check.',
   },
   {
+    file: 'services/imessage-attachments.ts',
+    klass: 'honest-label',
+    why: 'It copies the files of an inbound text into the agent\'s uploads folder on the bridge\'s own timing.',
+    residual: 'a file\'s name comes from the sender.',
+  },
+  {
     file: 'services/imessage-bridge.ts',
     klass: 'honest-label',
-    why: 'PART 4. The iMessage bridge runs as an inbound listener as well as an outbound send, and its attachment staging happens on the bridge\'s own timing.',
+    why: 'PART 4. The iMessage bridge runs as an inbound listener as well as an outbound send.',
     residual: 'an attachment an agent named in a send is staged outside that call\'s context.',
   },
   {
