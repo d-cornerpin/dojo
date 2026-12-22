@@ -13,7 +13,6 @@ import { getOllamaLock, getActiveOllamaModelsByProvider } from '../../services/o
 import { getPresence, setPresence, isImessageConfigured, type PresenceStatus } from '../../services/presence.js';
 import { getTunnelStatus, enableTunnel, disableTunnel, isCloudflaredInstalled, installCloudflared, setTunnelToken, setNamedTunnelUrl, type TunnelMode } from '../../services/tunnel.js';
 import { restartDojo } from './system.js';
-import { unattendedWork } from '../../inspect/unattended.js';
 import { recapSince } from '../../work/recap.js';
 import { renderInstant } from '../../memory/message-stamp.js';
 import type { LogEntry } from '@dojo/shared';
@@ -395,16 +394,6 @@ servicesRouter.get('/logs', (c) => {
   });
 
   return c.json({ ok: true, data: entries });
-});
-
-// GET /unattended: what an agent did in the last 7 days that the owner did not start at
-// the dashboard. The window is fixed here; the reader in inspect/unattended.js is the one home.
-servicesRouter.get('/unattended', (c) => {
-  try {
-    return c.json({ ok: true, data: { turns: unattendedWork(Date.now() - 7 * 86_400_000) } });
-  } catch (err) {
-    return routeFailure(c, logger, err, { status: 500 });
-  }
 });
 
 // GET /recap: the quiet words for what ran without the owner since T.
