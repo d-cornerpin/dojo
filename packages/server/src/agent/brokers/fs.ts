@@ -7,7 +7,7 @@ import path from 'node:path';
 import { isTrainerAgent, isHealerAgent, isPrimaryAgent } from '../../config/platform.js';
 import { dojoDir, homeDir, DOJO_SET_ASIDE } from '../../home.js';
 import { foldPath } from '../fs-case.js';
-import { isProtectedIdentityPath, statOf } from '../path-resolve.js';
+import { isProtectedIdentityPath, listInside, sameFile, statOf } from '../path-resolve.js';
 import { hasSquadWorkspaceAccess } from '../squad-workspace.js';
 import { denyRuleFor, tiersForKind, isSensitivePath, type DenyTier, type DenyViewer, type DenyViewerArg } from './deny.js';
 import { evaluateRules, matchPathPattern, type Grant } from './grants.js';
@@ -53,15 +53,20 @@ export function globalDeny(kind: FsKind, resource: ResolvedPath, viewer?: DenyVi
 }
 
 /** THE SHARE SURFACE, the one answer to "may this file leave the Mac": never a secret file, a file hidden from every
- *  agent (viewer 'main' leaves out rows binding only helpers), or any file directly in the data folder, by any name. */
+ *  agent (viewer 'main' leaves out rows binding only helpers), any file directly in the data folder, or a hard link to any of them. */
 export function shareDeny(resource: ResolvedPath, toolName: string): Verdict | null {
-  const isDir = statOf(resource.real)?.isDirectory();
+  const stat = statOf(resource.real);
+  const isDir = stat?.isDirectory();
   // Inside a set-aside Dojo folder a path also stands for its place in ~/.dojo; the uninstall copy holds the database at its top.
   const [top, ...rest] = path.relative(homeDir(), resource.real).split(path.sep);
   const setAside = top.replace(/^\./, '').startsWith(DOJO_SET_ASIDE) ? [dojoDir(...rest), dojoDir('data', ...rest)] : [];
+  // A hard link names protected bytes by a name no row can match, so ask identity instead: one inode with the keys
+  // file or with a file in the data folder is that same file under a second name, and the same refusal covers it.
+  const hardLinked = stat?.isFile() && stat.nlink > 1
+    && [dojoDir('secrets.yaml'), ...listInside(dojoDir('data'))].some((p) => sameFile(stat, statOf(p)));
   for (const candidate of new Set([resource.lexical, resource.real, ...setAside])) {
     const inDataFolder = !isDir && foldPath(path.dirname(candidate)) === foldPath(dojoDir('data'));
-    if (resource.realResolved && !inDataFolder && !isSensitivePath(candidate) && !denyRuleFor(candidate, 'global_read', 'main')) continue;
+    if (resource.realResolved && !hardLinked && !inDataFolder && !isSensitivePath(candidate) && !denyRuleFor(candidate, 'global_read', 'main')) continue;
     return deny(
       'sensitive-share',
       'sensitive path block list',

@@ -27,13 +27,17 @@ export function canonicalizeAgentPath(filePath: string): string {
   return path.resolve(expandTilde(filePath));
 }
 
+/** Whether two stats name the same file on disk: every name of a hard-linked file shares its dev and inode. */
+export const sameFile = (a: fs.Stats | null | undefined, b: fs.Stats | null | undefined): boolean =>
+  !!a && !!b && a.dev === b.dev && a.ino === b.ino;
+
 /** A real path inside the home, spelled the way the home is spelled: a second root, another letter or a linked
  *  home all name the same folder, and every deny row compares against the home as spelled. */
 function underHomeAsSpelled(real: string): string {
   const anchors = [dojoDir(), homeDir()].map((at) => ({ at, st: fs.statSync(at, { throwIfNoEntry: false }) }));
   for (let dir = real; dir !== path.dirname(dir); dir = path.dirname(dir)) {
     const st = fs.statSync(dir, { throwIfNoEntry: false });
-    const anchor = st && anchors.find((a) => a.st?.dev === st.dev && a.st.ino === st.ino);
+    const anchor = anchors.find((a) => sameFile(a.st, st));
     if (anchor) return path.join(anchor.at, path.relative(dir, real));
   }
   return real;
@@ -79,6 +83,11 @@ export function statOf(inputPath: string): fs.Stats | null {
     return null;
   }
 }
+
+/** The entries inside a directory by full path, empty when there is none: the leaf again, a caller off node:fs still needs what a folder holds. */
+export const listInside = (inputDir: string): string[] => {
+  try { const dir = resolveHomePath(inputDir); return fs.readdirSync(dir).map((name) => path.join(dir, name)); } catch { return []; }
+};
 
 /** A file's text when it is a regular file under `maxBytes`, else null: the fs leaf, for blanking what a command printed. */
 export function readSmallFile(inputPath: string, maxBytes: number): string | null {
