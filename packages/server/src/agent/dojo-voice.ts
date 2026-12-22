@@ -7,7 +7,7 @@ import { getPrimaryAgentId } from '../config/platform.js';
 import { getDb } from '../db/connection.js';
 import { NON_ANSWERING_DELIVERY_TOOLS } from '../work/ask-settlement.js';
 import { TOLD, ownerConditionCleared, ownerToldOf, tellOwner } from '../healer/owner-notices.js';
-import { renderInstant } from '../memory/message-stamp.js';
+import { renderClockTime } from '../memory/message-stamp.js';
 
 export { DOJO_VOICE_PREFIX, dojoVoice } from './dojo-voice-label.js';
 
@@ -73,7 +73,7 @@ export function tellOfUndeliveredReply(rowId: string, label: string, reason: str
   const { n } = db.prepare(`SELECT COUNT(*) AS n FROM deliveries WHERE agent_id = ? AND outcome = 'failed' AND payload_json IS NOT NULL
     AND tool NOT IN (${[...NON_ANSWERING_DELIVERY_TOOLS].map(() => '?').join(', ')}) AND (id = ? OR updated_at >= datetime(? / 1000 - 1, 'unixepoch'))`)
     .get(row.agent_id, ...NON_ANSWERING_DELIVERY_TOOLS, rowId, since) as { n: number };
-  tellOwner(key, `${n} ${n === 1 ? 'reply' : 'replies'} could not be delivered since ${renderInstant(since)}. `
+  tellOwner(key, `${n} ${n === 1 ? 'reply' : 'replies'} could not be delivered since ${renderClockTime(since)}. `
     + `Latest: ${label} (${reason}). ${n === 1 ? 'It is' : 'They are'} in the chat.`);
   postAgentNotice({
     toAgentId: row.agent_id, fromName: 'Dojo delivery', selfIntro: false,

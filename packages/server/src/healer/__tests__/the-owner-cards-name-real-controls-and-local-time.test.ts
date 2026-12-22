@@ -36,7 +36,7 @@ describe('the owner cards name real controls and local time', () => {
 
   it('the stall card gives the local time and names the Tracker page', () => {
     const words = wordsOf(stallKey('t1'));
-    expect(words).toMatch(/since [A-Z][a-z]{2} \d{1,2}, \d{4}, \d{2}:\d{2}/);
+    expect(words).toMatch(/since [A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2} (?:AM|PM)/);
     expect(words).not.toMatch(/since \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC/);
     expect(words).toContain('Open it on the Tracker page');
   });

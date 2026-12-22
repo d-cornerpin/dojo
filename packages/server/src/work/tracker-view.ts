@@ -101,7 +101,8 @@ export const heldByOwnerSql = (a: string): string => `(${a}.hold_kind IS NOT NUL
 export const holdWordsSql = (a: string): string => `CASE WHEN ${a}.hold_kind IS NULL THEN '' ELSE ${a}.hold_kind
   || CASE WHEN ${holdSetBySql(a)} = 'engine' THEN ' by the engine' WHEN ${heldByOwnerSql(a)} THEN ' by the owner' ELSE ' by its worker' END
   || ', waiting on: ' || rtrim(COALESCE(${a}.hold_reason, ''), '.') END`;
-export const holdWords = (r: { hold: string; until: number | null }): string => (r.hold && r.until ? `${r.hold}, until ${renderInstant(r.until)}` : r.hold);
+export const holdWords = (r: { hold: string; until: number | null }, timeWords: (until: number) => string | null = renderInstant): string =>
+  (r.hold && r.until ? `${r.hold}, until ${timeWords(r.until)}` : r.hold);
 
 /** epoch-ms -> the text `datetime('now')` writes: the inverse of `tsToMs`. */
 export const sqlTime = (ms: number): string => new Date(ms).toISOString().replace('T', ' ').slice(0, 19);

@@ -2,7 +2,7 @@
 
 import { getReadOnlyDb } from '../db/connection.js';
 import { standingOwnerNotices } from '../healer/owner-notice-kinds.js';
-import { renderInstant } from '../memory/message-stamp.js';
+import { renderClockTime } from '../memory/message-stamp.js';
 
 export function recapSince(sinceMs: number): string | null {
   // cost_records times are zoneless UTC text, so the cutoff converts in SQL.
@@ -12,5 +12,5 @@ export function recapSince(sinceMs: number): string | null {
   const cards = standingOwnerNotices().filter((n) => n.cardClass === 'action').length;
   if (spend < 0.01) return null;
   const waiting = cards > 0 ? ` ${cards === 1 ? '1 card is' : `${cards} cards are`} waiting for you.` : '';
-  return `Since ${renderInstant(sinceMs)}: $${spend.toFixed(2)} spent.${waiting}`;
+  return `Since ${renderClockTime(sinceMs)}: $${spend.toFixed(2)} spent.${waiting}`;
 }

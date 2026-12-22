@@ -8,7 +8,8 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: vi.fn(), stampPersistedRow: (
 
 import { runMigrations } from '../../db/migrations.js';
 import { seedTrackerTask } from '../../work/__tests__/work-fixture.js';
-import { renderInstant } from '../../memory/message-stamp.js';
+import { renderClockTime, renderInstant } from '../../memory/message-stamp.js';
+import { holdWords } from '../../work/tracker-view.js';
 import { wordsOf, stallKey } from '../owner-notices.js';
 
 const UNTIL = Date.parse('2026-12-01T17:30:00Z');
@@ -22,9 +23,13 @@ describe("a held card's end time is in local time", () => {
   });
   afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 
-  it('the stall card says until the local time', () => {
+  it('the stall card says until the time a person reads, with no offset', () => {
     const words = wordsOf(stallKey('t1'));
-    expect(words).toContain(`waiting on: the venue confirms, until ${renderInstant(UNTIL)}`);
-    expect(words).not.toMatch(/\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC/);
+    expect(words).toContain(`waiting on: the venue confirms, until ${renderClockTime(UNTIL)}`);
+    expect(words).not.toContain('UTC');
+  });
+
+  it('holdWords with no time function still words the end for the agent, with its offset', () => {
+    expect(holdWords({ hold: 'waiting on: the venue confirms', until: UNTIL })).toContain(`until ${renderInstant(UNTIL)}`);
   });
 });

@@ -60,7 +60,7 @@ describe('many undelivered replies make one card whose count rises', () => {
     await aReplyThatNeverGoes('the table is booked for eight');
     expect(cards()).toHaveLength(1);
     expect(cards()[0]).toMatchObject({ cardClass: 'action' });
-    expect(cards()[0].error).toMatch(new RegExp(`^1 reply could not be delivered since [A-Z][a-z]{2} \\d+, \\d{4}, .+\\. Latest: iMessage to \\${PERSON} \\(Messages could not send it\\)\\. It is in the chat\\.$`));
+    expect(cards()[0].error).toMatch(new RegExp(`^1 reply could not be delivered since \\d{1,2}:\\d{2} (?:AM|PM)\\. Latest: iMessage to \\${PERSON} \\(Messages could not send it\\)\\. It is in the chat\\.$`));
     expect(served()).toEqual([cards()[0].error]);
   });
 
