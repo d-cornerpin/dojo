@@ -7,6 +7,7 @@ import { withUnit } from '../db/unit.js';
 import { insertMessageIfAbsent, type NewMessage } from './message-store.js';
 import { MAX_SEARCH_WORDS, searchWords } from './fts-query.js';
 import { KEPT_ROW_PREFIX, KEPT_NOTE_PREFIX, argumentText, callInputText, contentBlocksOf, isMedia, keptRowText, oversizeMediaNote, pictureReferenceLine, viewPointeredRow, type StoredBlock } from './kept-row-view.js';
+import { isIdenticalResultPointer } from '../agent/v2/repeat-rule.js';
 
 export interface KeptWhole {
   toolUseId: string;
@@ -59,6 +60,8 @@ export function searchKeptResults(agentId: string, pattern: string, limit: numbe
 export interface FoundResult {
   content: string;
   toolName: string | null;
+  /** Never cut: the call that produced it showed all of this in its own answer. */
+  shownWhole?: true;
 }
 
 /** The text of a stored `tool_result` block: a string, or the text parts and picture references of a content array. */
@@ -101,7 +104,7 @@ export function findToolResult(agentId: string, toolUseId: string): FoundResult 
     const blocks = JSON.parse(row.content) as Array<{ type?: string; tool_use_id?: string; content?: unknown }>;
     const block = Array.isArray(blocks) ? blocks.find((b) => b?.type === 'tool_result' && b.tool_use_id === toolUseId) : undefined;
     const text = block ? blockText(block.content) : null;
-    return text === null ? null : { content: text, toolName: null };
+    return text === null ? null : { content: text, toolName: null, ...(isIdenticalResultPointer(text) ? {} : { shownWhole: true as const }) };
   } catch {
     return null;
   }

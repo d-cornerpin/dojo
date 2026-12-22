@@ -163,6 +163,11 @@ export function noteRepeatResult(agentId: string, turn: TurnContext, tool: strin
   return `\n\n[Engine: ${seenWords(key, n)}, so the engine has stopped this call; asking again will not change the answer. ${WAYS}]`;
 }
 
+// The pointer's fixed frame: the id of the call it names fills the first gap and appears again inside the read call.
+const POINTER_HEAD = '[Engine: the same result as your identical call ';
+const POINTER_MID = ' earlier; nothing changed. Read it again with ';
+const POINTER_TAIL = ' if you need it.]';
+
 /** The pointer for an exact repeat of a result already in the window (never a send or the read tool's own result),
  *  with the id of the call it names; records a first sight. */
 export function identicalResultPointer(agentId: string, turn: TurnContext, tool: string, args: unknown, callId: string, raw: string): { id: string; pointer: string } | null {
@@ -172,10 +177,16 @@ export function identicalResultPointer(agentId: string, turn: TurnContext, tool:
   const at = `${key}|${createHash('sha1').update(stripFenceCodes(raw)).digest('hex')}`;
   const seen = first[0].get(at) ?? first[1].get(at);
   if (!seen) { first[0].set(at, callId); return null; }
-  const pointer = `[Engine: the same result as your identical call ${seen} earlier; nothing changed. Read it again with ${readCall(seen)} if you need it.]`;
+  const pointer = `${POINTER_HEAD}${seen}${POINTER_MID}${readCall(seen)}${POINTER_TAIL}`;
   if (raw.length <= pointer.length) return null;
   markToolsLoaded(agentId, [RESULT_READ_TOOL]); // a reset may have dropped the read tool from the session's tools
   return { id: seen, pointer };
+}
+
+/** True for text shaped as one of these pointers, even with an engine note appended after it: the stand-in a
+ *  repeated call's row holds, not a copy of the result, which may have been cut when it was first shown. */
+export function isIdenticalResultPointer(text: string): boolean {
+  return text.startsWith(POINTER_HEAD) && text.includes(POINTER_MID) && text.includes(POINTER_TAIL);
 }
 
 /** The job's momentum this turn: work results new to the window, and the agent's choices to continue. */

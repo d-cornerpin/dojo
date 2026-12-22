@@ -194,7 +194,8 @@ export const resultReadHandlers: ToolHandlerMap = {
         isError: true, errorCode: 'NOT_FOUND',
       };
     }
-    const page = (): string => readResultPage(found.content, id, args);
+    const page = (): string => `${readResultPage(found.content, id, args)}${found.shownWhole
+      ? `\n[Call ${id} already showed this whole result in its own answer; it was never cut, so there is nothing more in it to read.]` : ''}`;
     if (typeof args.question !== 'string' || args.question.trim() === '') return { content: page(), isError: false };
     const asked = await askText(agentId, args.question.trim(), found.content, `Tool result ${id}`);
     return {
