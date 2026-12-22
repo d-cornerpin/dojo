@@ -309,7 +309,9 @@ export function Dojo3Composer({
       if (removed?.previewUrl) URL.revokeObjectURL(removed.previewUrl);
       return prev.filter((_, i) => i !== index);
     });
-  }, []);
+    // The setter belongs to the agent on screen: without it this keeps the one
+    // from the first render and the X writes to that agent's slot instead.
+  }, [setPendingFiles]);
 
   /* ---- auto-grow the message box ----
      The input word-wraps as a textarea; we grow its height to fit the text,
