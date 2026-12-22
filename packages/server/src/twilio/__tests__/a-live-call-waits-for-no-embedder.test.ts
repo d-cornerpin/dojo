@@ -1,9 +1,9 @@
 // ════════════════════════════════════════════════════════════════════════════════════
-// A live phone call must not sit in silence while a local embedder wakes up, and now it cannot: a call turn
-// takes the call view (memory/pm-view.ts) — this call, the newest summary and the pinned memories — and
-// searches nothing. So a call turn asks nothing of the embedder and scores no stored vectors at all, and an
-// embedder that never answers costs the caller nothing at all. The dashboard turn keeps the ordinary recall:
-// one ask of the embedder, no shortened deadline, the wide window.
+// A live phone call must not sit in silence while a local embedder wakes up, and a call turn never waits for
+// the embedder: it takes the call view (memory/pm-view.ts) [this call, the newest summary and the pinned
+// memories] and searches nothing. So a call turn asks nothing of the embedder and scores no stored vectors at
+// all, and an embedder that never answers costs the caller nothing at all. The dashboard turn keeps the
+// ordinary recall: one ask of the embedder, no shortened deadline, the wide window.
 //
 // The embedding backend is a stubbed `fetch` that answers by the words the text holds; nothing leaves the
 // process.

@@ -507,7 +507,7 @@ describe('the search of a turn asks about the row that turn answers', () => {
     await plant();
     ownerAskedBefore();
     const block = await recallOf(callRow('about the fence hearing, what did the lawyer say'), { kind: 'person', isOwner: false, senderId: COORDINATOR, inboundChannel: 'phone', name: 'Coordinator' }, 'conv-words-call');
-    // A phone turn takes the call view (memory/pm-view.ts); the search that ran on calls is gone.
+    // A phone turn takes the call view (memory/pm-view.ts), which runs no search.
     expect(block).toBe('');
   });
 
