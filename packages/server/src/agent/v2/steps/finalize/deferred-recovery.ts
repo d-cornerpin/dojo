@@ -7,6 +7,7 @@ import { createLogger } from '../../../../logger.js';
 import { insertMessageIfAbsent, retireById } from '../../../../memory/message-store.js';
 import { advance, type AgentTurnState } from '../../state.js';
 import { turnParkedTheJob } from '../../engine-exit.js';
+import { turnDeliveredToPerson } from '../../answered-edge.js';
 import type { FinalizeContext } from './index.js';
 
 const logger = createLogger('v2-loop');
@@ -24,7 +25,8 @@ export function recoverDeferredReply(state: AgentTurnState, ctx: FinalizeContext
       agentId, turnNumber,
     }, agentId);
   }
-  if (turnCtx.deferredUserReplyWithTools && !state.lastAssistantTextForIM && !continuing) {
+  if (turnCtx.deferredUserReplyWithTools && !state.lastAssistantTextForIM && !continuing
+    && !turnDeliveredToPerson(agentId, turnNumber, turnCtx.root?.conversationId ?? null)) {
     const recoveredId = uuidv4();
     try {
       insertMessageIfAbsent({

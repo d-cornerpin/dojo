@@ -10,10 +10,12 @@ import { redactDeclaredSecretArgs } from '../../../../credentials/secret-fields.
 import { estimateTokens } from '../../../../memory/budget.js';
 import { getFilteredTools } from '../../../tools/surface.js';
 import { recipientIdsMatch } from '../../../recipient-identity.js';
+import { settleSentFiles } from '../../../pending-attachments.js';
 import { failureNotes, recordToolOutcome } from '../../attempt-record.js';
 import { LOADING_RESULT_MIN_TOKENS, isLoadCountExemptRead, isStructuringTool } from '../../classifiers/hoarding.js';
 import { canonicalToolSignature } from '../../classifiers/loop.js';
 import { permissionAlternativeFinder } from '../../classifiers/permission.js';
+import { sendsToAnotherPerson } from '../../send-recipient.js';
 import { advance, type AgentTurnState } from '../../state.js';
 import { bumpEffectfulCalls } from '../../turn-record.js';
 import { createLogger } from '../../../../logger.js';
@@ -103,6 +105,11 @@ export async function recordToolResultEffects(
       // file has not fully answered them, so the closing reply still goes to them.
       const imArgRecip = tc.arguments?.to ?? tc.arguments?.recipient ?? tc.arguments?.handle;
       const toCp = !toolResult.missedFile && (cpRecip == null || imArgRecip == null || String(imArgRecip).trim() === '' || recipientIdsMatch(imArgRecip, cpRecip));
+      const sentFiles = Array.isArray(tc.arguments?.attachments)
+        ? (tc.arguments.attachments as unknown[]).filter((p): p is string => typeof p === 'string' && p.trim().length > 0)
+        : [];
+      // Files that left with this send are settled so a later drain does not hand the person the same file again.
+      if (toCp && !sendsToAnotherPerson(agentId, tc.name, tc.arguments) && sentFiles.length > 0) settleSentFiles(agentId, turnNumber, sentFiles);
       state = advance(state, {
         explicitSendThisTurn: { ...state.explicitSendThisTurn, imessage: true },
         repliedToCounterpartyThisTurn: { ...state.repliedToCounterpartyThisTurn, imessage: state.repliedToCounterpartyThisTurn.imessage || toCp },

@@ -23,12 +23,13 @@ export function modelSays(verdicts: Partial<Record<ReplyClaim, boolean>> | null)
 let n = 0;
 type ToolResult = AgentTurnState['toolResults'][number];
 
-/** One ending reply after the turn's earlier tool results (and steers already fired); `over` replaces context fields. */
+/** One ending reply after the turn's earlier tool results (and steers already fired), run on the turn's live state
+ *  when the caller brings one (its flags and fired steers carry in) or a fresh state otherwise; `over` replaces context fields. */
 export function endTurn(
   reply: string, toolResults: Array<Partial<ToolResult>> = [], steerQueue?: AgentTurnState['steerQueue'], turnCtx: Record<string, unknown> = {},
-  over: Record<string, unknown> = {},
+  over: Record<string, unknown> = {}, liveState?: AgentTurnState,
 ): Promise<PostCallClassifyOutcome> {
-  const base = initState({
+  const base = liveState ?? initState({
     agentId: 'courier', contextWindow: 128_000, isAutoRouted: false, configuredModelId: 'test-model', turnNumber: 7,
     triggeredByIMessage: false, triggeredByA2AReplyIntent: null, lastUserMessageContent: 'what is the answer?', lastUserMessageId: 'msg-user-1',
     inboundChannel: over.inboundChannel,

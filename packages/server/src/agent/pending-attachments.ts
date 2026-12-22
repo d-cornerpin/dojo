@@ -5,6 +5,8 @@
 // is durable turn_artifacts ROWS; a drain is an UPDATE of delivered_at, so
 // "was this surfaced" is exactly-once durable state. No filename dedup on purpose: delivered_at is the
 // once-only guarantee, and a file re-generated in a later turn surfaces again.
+import path from 'node:path';
+import { statSync } from 'node:fs';
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
@@ -191,5 +193,43 @@ export function drainTurnLinkArtifacts(agentId: string, turnNumber: number): Arr
       agentId, error: err instanceof Error ? err.message : String(err),
     }, agentId);
     return [];
+  }
+}
+
+/** Files already sent this turn with a send tool: mark their undelivered artifact rows delivered, so a
+ *  later drain does not hand the person the same file a second time. */
+export function settleSentFiles(agentId: string, turnNumber: number, sentPaths: string[]): void {
+  if (sentPaths.length === 0) return;
+  try {
+    const sizeOf = (f: string): number => { try { return statSync(f).size; } catch { return -1; } };
+    const sent = new Set(sentPaths);
+    const db = getDb();
+    const rows = db.prepare(
+      `SELECT id, kind, path, payload_json FROM turn_artifacts
+        WHERE agent_id = ? AND turn_number = ? AND delivered_at IS NULL AND kind IN ('attachment', 'link')`,
+    ).all(agentId, turnNumber) as Array<{ id: string; kind: string; path: string | null; payload_json: string | null }>;
+    // A link row's path is the sent file itself; an attachment row's path is an uploads copy, so its payload's
+    // filename and the file's live size are what name it.
+    const matched: string[] = [];
+    for (const r of rows) {
+      let hit = !!r.path && sent.has(r.path);
+      if (!hit && r.kind === 'attachment') {
+        try {
+          const p = JSON.parse(r.payload_json ?? '{}') as { filename?: string; size?: number };
+          hit = !!p.filename && typeof p.size === 'number'
+            && sentPaths.some((f) => path.basename(f) === p.filename && sizeOf(f) === p.size);
+        } catch { /* a corrupt row matches nothing */ }
+      }
+      if (hit) matched.push(r.id);
+    }
+    if (matched.length === 0) return;
+    const mark = db.prepare(
+      "UPDATE turn_artifacts SET delivered_at = datetime('now'), updated_at = datetime('now') WHERE id = ? AND delivered_at IS NULL",
+    );
+    db.transaction(() => { for (const id of matched) mark.run(id); })();
+  } catch (err) {
+    logger.warn('settleSentFiles failed (the file may surface again on a later drain)', {
+      agentId, error: err instanceof Error ? err.message : String(err),
+    }, agentId);
   }
 }

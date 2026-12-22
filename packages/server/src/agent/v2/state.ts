@@ -2,6 +2,7 @@
 
 import type { ToolCall, ToolErrorCode } from '@dojo/shared';
 import { emptySteerQueue, type SteerQueue } from './steer-queue.js';
+import type { ReplyDestination } from './reply-destination.js';
 // Type-only, so this module stays a leaf and turn-record.ts's database handle never becomes an edge.
 import type { TurnExitReason } from './turn-record.js';
 
@@ -138,7 +139,7 @@ export interface AgentTurnState {
   explicitSendThisTurn: { imessage?: boolean; teams?: boolean; email?: boolean; sms?: boolean; phone?: boolean };
   /** Channels where an explicit send went to THIS turn's counterparty. The end-of-turn auto-reply is
    *  suppressed on this, not on any send: a relay to someone else must not swallow the reply. */
-  repliedToCounterpartyThisTurn: { imessage?: boolean; teams?: boolean; email?: boolean; sms?: boolean; phone?: boolean };
+  repliedToCounterpartyThisTurn: Partial<Record<ReplyDestination, boolean>>;
   /** Tracker work opened or advanced (DISARMING_WORK_OPS, advancing status); reads and closes are not writes. */
   trackerWriteThisTurn: boolean;
   trackerStatusUpdatedThisTurn: boolean;

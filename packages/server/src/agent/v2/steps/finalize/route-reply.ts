@@ -134,9 +134,9 @@ async function sendOrHold(stateIn: AgentTurnState, ctx: FinalizeContext, r: Rout
       agentId, turnNumber, destination,
     }, agentId);
     tellAgentReplyHeld(agentId, destination, 'you have no permission to send on that channel');
-  } else if (destination === 'phone' && !state.repliedToCounterpartyThisTurn.phone && state.inboundContext?.phoneCallSid) {
+  } else if (destination === 'phone' && state.inboundContext?.phoneCallSid) {
     await speakOnCall(state, ctx);
-  } else if (isTextChannel(destination) && !state.repliedToCounterpartyThisTurn[destination]) {
+  } else if (isTextChannel(destination)) {
     if (!r.unsent && r.files.length === 0) return;
     // An iMessage reply goes to this turn's iMessage counterparty; with none, to the owner.
     const sender = counterparty.kind === 'user' && counterparty.channel === 'imessage' ? counterparty.senderId ?? undefined : undefined;

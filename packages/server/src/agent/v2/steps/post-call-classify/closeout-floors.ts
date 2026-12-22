@@ -84,14 +84,17 @@ export function runCloseoutFloors(
   // Tasks this turn works that still owe their owner a delivery, read once and only when asked.
   let owedMemo: string[] | null = null;
   const owed = (): string[] => (owedMemo ??= tasksOwingADelivery(agentId, state.turnStartMs, jobTaskOf(agentId, db)?.id ?? null));
-  // Redundant closeout: hold once on a whole repeat of the words this turn already texted the person, or a short closing line after a delivered answer.
+  // Redundant closeout: hold once on a whole repeat of the words this turn already texted the person, a short closing
+  // line after a delivered answer, or a reply on the channel one of this turn's send tools already reached them on.
   const wholeRepeat = persistedContent !== null
     && wordsNotYetSent(persistedContent, wordsSentTo(agentId, turnNumber, turnCtx.root?.conversationId ?? null)) === '';
+  const replyChannel = turnCtx.address?.deliveryChannel;
+  const sendReachedPerson = !!replyChannel && !!state.repliedToCounterpartyThisTurn[replyChannel];
   if (
     persistedContent &&
     result.toolCalls.length === 0 &&
     !state.toolResults.some((r) => r.missedFile) &&
-    (wholeRepeat
+    (wholeRepeat || sendReachedPerson
       || (persistedContent.trim().length <= REDUNDANT_CLOSEOUT_MAX_CHARS
         && turnDeliveredToPerson(agentId, turnNumber, turnCtx.root?.conversationId ?? null)))
   ) {
@@ -99,13 +102,17 @@ export function runCloseoutFloors(
     const heldState = wholeRepeat ? advance(state, { lastAssistantTextForIM: persistedContent }) : state;
     const firstSentence = wholeRepeat
       ? `this turn already texted the person "${quoteOf(persistedContent)}".`
-      : `this turn already delivered its answer to the person, and the line "${quoteOf(persistedContent)}" has not been sent.`;
+      : sendReachedPerson
+        ? 'this turn already sent the person a message with a send tool; if the reply holds anything they do not have yet, write that part again as the final reply and it is sent.'
+        : `this turn already delivered its answer to the person, and the line "${quoteOf(persistedContent)}" has not been sent.`;
     const held = holdAndSteer(heldState, { agentId, messageId, turnNumber, sc, db }, {
       floor: 'redundant-closeout', text: persistedContent,
       steer: `[Engine record: ${firstSentence} The reply you wrote has not been sent; `
         + 'a final reply of [no-reply] sends nothing, and anything new you write is sent.]',
     });
     if (held) {
+      // The line that rode a tool call is not promoted later: a final [no-reply] sends nothing.
+      turnCtx.deferredUserReplyWithTools = null;
       logger.info('v2: held a redundant closeout and told the agent (field fix 3 #11)', {
         agentId, turnNumber, loopCount: state.loopCount,
       }, agentId);
