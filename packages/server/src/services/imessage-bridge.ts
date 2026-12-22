@@ -28,7 +28,7 @@ import { recordAtDoor, withOutboundAsync, withOutboundAsyncIfAbsent, PLATFORM_SE
 import { BUSY_ACK_TEXT, holdingLine, jobFor } from '../agent/v2/holding-line.js';
 import { toldWords } from '../healer/owner-notices.js';
 import { runMessagesProgram, wasCutByTheStop, wasNeverStarted, timedOut, getImsgPath, IMSG_CANDIDATE_PATHS } from './imessage-run.js';
-import { CHAT_DB_PATH, imsgMayControl, messagesReadNow, noteImsgSend, noteMessagesRead } from './imessage-health.js';
+import { CHAT_DB_PATH, messagesReadNow, noteImsgSend, noteMessagesRead, runImsgSend } from './imessage-health.js';
 import { isHeic } from '../agent/image-prep.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { inboundIMessageText, strangerTextNotice } from '../tools/inbound-fences.js';
@@ -40,6 +40,7 @@ import {
 import { type UploadedFile, agentUploadDir, copyUpload, getFileCategory, missingMimeType, IMAGE_TYPES, PDF_TYPES } from '../gateway/upload-store.js';
 import { loopHold } from './channel-safe-senders.js';
 import { messageWords } from './imessage-words.js';
+import { textInMessagesSince } from './imessage-sent-check.js';
 
 // Attachments: each file joined to a chat.db message is copied into `~/.dojo/uploads/<agentId>/` (HEIC to JPEG)
 // as an `UploadedFile[]` in the shape the /upload route writes, so `injectAttachmentBlocks` reads it. Files that
@@ -1215,19 +1216,20 @@ async function sendIMessageInner(recipient: string, rawText: string, opts: SendO
   try {
     const imsg = getImsgPath();
     let via: 'imsg' | 'applescript' = 'applescript';
-    if (imsg && imsgMayControl()) {
+    if (imsg) {
       try {
         // The text is a raw argument (argv, never a shell line): a shell would expand $100 into
         // a variable ("00") and pass JSON-escaped \n sequences literally instead of as newlines.
-        await runMessagesProgram(imsg, ['send', '--to', recipient, '--text', text, '--service', 'imessage'], { timeout: 15000, agentId: opts.agentId });
+        // One retry rule for the whole text path (three tries, a minute's wait, a look into Messages between them).
+        await runImsgSend(
+          opts.agentId,
+          () => runMessagesProgram(imsg, ['send', '--to', recipient, '--text', text, '--service', 'imessage'], { timeout: 15000, agentId: opts.agentId }),
+          (sinceMs) => textInMessagesSince(recipient, rawText, sinceMs),
+        );
         via = 'imsg';
-        noteImsgSend(null);
       } catch (imsgErr) {
-        // A Stop is not a broken imsg: nothing is retried another way.
-        if (byTheStop(imsgErr)) throw imsgErr;
-        noteImsgSend(imsgErr);
-        // A timed-out imsg may already have handed the text to Messages: a second send could deliver it twice.
-        if (timedOut(imsgErr)) throw imsgErr;
+        // A Stop is not a broken imsg, and a timed-out text may already have handed itself to Messages: neither is retried another way.
+        if (byTheStop(imsgErr) || timedOut(imsgErr)) throw imsgErr;
         // imsg is present but FAILED (e.g. a raw binary crashes with SIGTRAP when its PhoneNumberKit bundle did not
         // ship alongside): text does not need imsg, so fall back to AppleScript instead of dropping the message.
         logger.warn('imsg send failed, falling back to AppleScript', {

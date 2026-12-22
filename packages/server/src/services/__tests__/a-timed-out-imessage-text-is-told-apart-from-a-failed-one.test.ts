@@ -1,5 +1,5 @@
 // A text whose imsg helper timed out is told apart from a text that certainly failed: the timed-out text may
-// already have gone, so the result says so and no second send is made. The script run is a stand-in.
+// already have gone, so the result says so, and it is tried again only after a minute's wait the fake clock moves.
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { promisify } from 'node:util';
 
@@ -34,8 +34,23 @@ describe('a timed-out imsg text is told apart from a failed one', () => {
     runMock.mockImplementation(async () => {
       throw Object.assign(new Error('/stand-in/imsg failed (timed out after 15000 ms)'), { timedOut: true });
     });
-    expect(await sendIMessageText(OWNER, 'hello')).toBe('timed-out');
-    expect(await sendIMessage(OWNER, 'hello')).toBe(false);
+    // Every minute's wait before a repeated try is a plain timer: the fake clock moves it, the telling stands.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const first = sendIMessageText(OWNER, 'hello');
+      await vi.advanceTimersByTimeAsync(1);      // the first try meets its bound and starts the wait
+      await vi.advanceTimersByTimeAsync(60_000); // the minute before the second try
+      await vi.advanceTimersByTimeAsync(60_000); // the minute before the third
+      expect(await first).toBe('timed-out');
+      const second = sendIMessage(OWNER, 'hello');
+      await vi.advanceTimersByTimeAsync(1);
+      await vi.advanceTimersByTimeAsync(60_000);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(await second).toBe(false);
+    } finally {
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    }
   });
 
   it('a helper that crashes falls back to AppleScript and gives sent', async () => {

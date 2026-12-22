@@ -78,15 +78,6 @@ describe('a helper stuck on macOS permission', () => {
     expect(notice()?.value).toContain('ends by itself');
   });
 
-  it('a text skips the held helper and still goes by AppleScript', async () => {
-    imsg.path = '/stand-in/imsg';
-    runMock.mockImplementation(async () => '');
-    const ok = await sendIMessage(OWNER, 'hello');
-    expect(ok).toBe(true);
-    expect(runMock.mock.calls.map((c) => c[0])).not.toContain('/stand-in/imsg');
-    expect(runMock.mock.calls.map((c) => c[0])).toContain('osascript');
-  });
-
   it('a file that goes clears the notice and the next text tries the helper again', async () => {
     imsg.path = '/stand-in/imsg';
     runMock.mockImplementation(async () => '');

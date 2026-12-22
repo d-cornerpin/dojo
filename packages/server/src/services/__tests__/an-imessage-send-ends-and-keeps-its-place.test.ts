@@ -29,7 +29,6 @@ import { stopWaiterCount } from '../../agent/stop-waiters.js';
 import { stoppedAgents } from '../../agent/shared-state.js';
 import { runMessagesProgram } from '../imessage-run.js';
 import { sendIMessage } from '../imessage-bridge.js';
-import { imsgRebuilt } from '../imessage-health.js';
 
 const AGENT = 'agent-e19b-r1';
 const OWNER = '+12025550198';
@@ -110,10 +109,29 @@ describe('E19b fix round 1 — an iMessage send ends, keeps its place, and says 
   it('a text whose imsg send timed out is not sent again by AppleScript', async () => {
     vi.stubEnv('PATH', `${path.join(SCRATCH, 'bin')}:${process.env.PATH}`);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    // Each hang try announces itself by pid, so the test can see the helper run again after every wait.
+    const pidsWritten = (): number => { try { return fs.readFileSync(PIDS, 'utf8').trim().split('\n').filter(Boolean).length; } catch { return 0; } };
+    const awaitPids = async (n: number): Promise<void> => {
+      for (let i = 0; i < 1_000 && pidsWritten() < n; i++) await new Promise<void>((r) => realSetTimeout(r, 10));
+      expect(pidsWritten(), `the stand-in announced try ${n}`).toBe(n);
+    };
+    // The bound and the minute's wait it arms are plain timers, but the stand-in's death lands on the real
+    // event loop before the wait is armed: step the fake clock in slices with the real loop between them, so
+    // a wait armed late still passes. Each pass moves one try's bound and the minute that follows it.
+    const tryEndsAndMinutePasses = async (): Promise<void> => {
+      for (let stepped = 0; stepped < 12; stepped++) {
+        await vi.advanceTimersByTimeAsync(10_000);
+        await new Promise<void>((r) => realSetTimeout(r, 10));
+      }
+    };
     try {
       const sent = sendIMessage(OWNER, 'hang here');
-      for (let i = 0; i < 1_000 && !fs.existsSync(PIDS); i++) await new Promise<void>((r) => realSetTimeout(r, 10));
-      await vi.advanceTimersByTimeAsync(15_000);
+      await awaitPids(1);                                  // the first try runs and hangs
+      await tryEndsAndMinutePasses();                      // its bound ends it: the text may already have gone
+      await awaitPids(2);                                  // Messages has not got it, so a second try runs
+      await tryEndsAndMinutePasses();                      // the second time-out, and the minute before a third
+      await awaitPids(3);
+      await tryEndsAndMinutePasses();                      // the third time-out: the owner is told once, and that is all
       expect(await sent).toBe(false);
       expect(fs.existsSync(LOG), 'AppleScript never ran').toBe(false);
     } finally {
@@ -124,7 +142,6 @@ describe('E19b fix round 1 — an iMessage send ends, keeps its place, and says 
   });
 
   it('a text whose imsg crashed at start is sent once by AppleScript', async () => {
-    imsgRebuilt();   // the timeout case above marked imsg as not in control
     vi.stubEnv('PATH', `${path.join(SCRATCH, 'bin')}:${process.env.PATH}`);
     try {
       expect(await sendIMessage(OWNER, 'crash here')).toBe(true);
