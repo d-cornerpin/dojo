@@ -9,9 +9,14 @@ import { redactHandedCredentials } from '../../../../credentials/secret-fields.j
 import { insertMessageIfAbsent, START_ACK_ORIGIN_INTENT } from '../../../../memory/message-store.js';
 import type { AgentTurnState } from '../../state.js';
 import { isRoutedHumanCounterparty } from '../../counterparty.js';
+import { persistEngineSteer } from '../../engine-steer.js';
+import { steerFired } from '../../steer-queue.js';
+import { wordsNotYetSent, wordsSentTo } from '../../deliveries.js';
+import { userWords } from '../../turn-address.js';
 import { outputPersistenceClassifier } from '../../classifiers/output.js';
 import { isRowLabelOnly, stripLeadingTimeStamp } from '../../../../memory/message-stamp.js';
 import { answersALiveAsk, deliverAsAnswerToLiveAsk } from './answer-to-a-live-ask.js';
+import { quoteOf } from './closeout-floors.js';
 import { DELIVERABLE_OWING_TASK_KINDS } from '../../../../work/deliverable-declaration.js';
 import { proceed, type StepOutcome } from '../step-outcome.js';
 import type { PostCallClassifyContext, PostCallScratch } from './index.js';
@@ -111,10 +116,10 @@ export async function runTerminalText(
     // Demote, don't discard: streamed narration becomes a model-invisible working note and the bubble converts
     // in place. The note is the owner's to read only when the turn serves a waiting person.
     if (!interAgentTurn && !deliveredAsStartLine && !deliveredAsAnswerToLiveAsk && !isRowLabelOnly(persistedContent)) {
+      // A routed-channel note was never delivered there, so it is internal (hidden by default).
+      const routedHumanChannel = isRoutedHumanCounterparty(counterparty);
       try {
         const noteId = uuidv4();
-        // A routed-channel note was never delivered there, so it is internal (hidden by default).
-        const routedHumanChannel = isRoutedHumanCounterparty(counterparty);
         const agentOnly = routedHumanChannel || !!turnCtx.servedJob || !(hasUnansweredUser || userDeliverableRunTurn);
         const notePrefix = agentOnly ? INTERNAL_WORKING_NOTE_PREFIX : WORKING_NOTE_PREFIX;
         // No origin stamp: an engine-stamped row would be inter-agent-shaped and belongs in the store.
@@ -132,6 +137,25 @@ export async function runTerminalText(
         });
         if (turnCtx.deferredUserReplyWithTools === persistedContent) turnCtx.deferredNoteId = noteId;
       } catch { /* cosmetic; never block the turn */ }
+      // The model reads its own words back and takes them as said; the person may never have received them.
+      // Tell the model that one fact and let it decide: the engine sends nothing itself, the ledger says what
+      // the person already has. The tell names one conversation: a turn with no row of its own has none to
+      // name, and nothing to say went missing. Ask the latch first: persistEngineSteer writes its row every call.
+      const conversationId = turnCtx.root?.conversationId ?? null;
+      const words = stripMoodMarker(persistedContent).trim();
+      if (
+        conversationId !== null && routedHumanChannel && hasUnansweredUser && !turnCtx.servedJob &&
+        !steerFired(state.steerQueue, 'words-not-sent') &&
+        wordsNotYetSent(words, wordsSentTo(agentId, turnNumber, conversationId)) !== ''
+      ) {
+        state = persistEngineSteer(state, {
+          agentId, turnNumber, atLoop: state.loopCount, floor: 'words-not-sent',
+          content: `[Engine record: "${quoteOf(words)}" beside the tool call stayed a working note; `
+            + `${userWords(turnCtx.address)} never received it. If it holds something they asked for and do not have yet, `
+            + 'put it in the final reply, or send it now with a send tool if they wanted it right away; '
+            + 'the same goes for later words beside a tool call. If it was only a working line, leave it out.]',
+        }, { broadcast });
+      }
     }
     persistedContent = null;
   }

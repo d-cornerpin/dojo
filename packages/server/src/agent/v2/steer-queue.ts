@@ -7,7 +7,7 @@ export type SteerFloorId =
   | 'ungrounded-claim' | 'delivery-denial' | 'failed-save-claim' | 'uncommitted-promise'
   | 'false-delivery-claim' | 'unsourced-quote' | 'handed-back-ask'
   | 'forced-reply' | 'delegation-exit'
-  | 'start-ack' | 'owed-interrupt' | 'promise-floor'
+  | 'start-ack' | 'words-not-sent' | 'owed-interrupt' | 'promise-floor'
   | 'a2a-missed-reply' | 'going-idle-in-progress'
   | 'output-grind' | 'empty-response' | 'dead-end' | 'add-notes-stop'
   | 'hoarding-advisory'
@@ -37,6 +37,7 @@ export const STEER_PRECEDENCE: readonly SteerFloorSpec[] = [
   { id: 'handed-back-ask',       priority: 24, why: 'a person waits on a request whose helpers answered, or a dead run handed back: what came back and what was done come before acting' },
 
   { id: 'start-ack',             priority: 25, why: 'the user has been waiting with no word this turn' },
+  { id: 'words-not-sent',        priority: 26, why: 'words written beside a tool call stayed a note the person never got' },
   { id: 'owed-interrupt',        priority: 27, why: 'a mid-turn human message may go unanswered' },
   { id: 'promise-floor',         priority: 28, why: 'the reply promised work the turn never did' },
 

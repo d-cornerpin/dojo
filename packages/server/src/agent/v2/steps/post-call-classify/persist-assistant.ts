@@ -169,11 +169,6 @@ export async function runPersistAssistant(
       reasoningContent: reasoningForStore ?? undefined,
       conversationId: chosenConversationId,
     }));
-    // Text riding with tool calls is still deliverable: keep the latest so the end-of-turn channel
-    // router has it even when the turn ends in [no-reply].
-    if (persistedContent && persistedContent.trim().length > 0) {
-      state = advance(state, { lastAssistantTextForIM: stripMoodMarker(persistedContent) });
-    }
   } else if (persistedContent) {
     if (interAgentTurn) {
       // Own inter-agent output never touches `messages`; the classifier normally nulls this text,

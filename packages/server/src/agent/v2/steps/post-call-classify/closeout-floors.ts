@@ -67,7 +67,7 @@ export function holdAndSteer(
   }, { broadcast }));
 }
 
-const quoteOf = (text: string): string => {
+export const quoteOf = (text: string): string => {
   const t = text.replace(/\s+/g, ' ').trim();
   return t.length > 120 ? `${t.slice(0, 120)}…` : t;
 };
