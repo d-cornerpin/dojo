@@ -544,9 +544,10 @@ export const commsHandlers: ToolHandlerMap = {
       content = result.textTimedOut
         ? 'iMessage NOT confirmed - the send ended at its time limit and was not sent again, so the text may already have gone. Check Messages, or ask the user, before sending the same words again.'
         : (result.fileWhy ? `iMessage NOT sent - nothing went out. The file was not sent: ${result.fileWhy}. `
+          : result.textWhy ? `iMessage NOT sent - nothing went out. The words were not sent: ${result.textWhy}. `
           : 'iMessage NOT sent - nothing went out. Either neither the imsg CLI nor AppleScript could deliver it, or the owner pressed Stop. ') +
         (route ? `${route.failed}` : 'Tell the user the message did not go through, and respond in the dashboard chat instead.') +
-        (result.fileWhy ? '' : ' The user can check System Settings - Privacy & Security - Automation to grant Messages access if AppleScript is the issue.');
+        (result.fileWhy || result.textWhy ? '' : ' The user can check System Settings - Privacy & Security - Automation to grant Messages access if AppleScript is the issue.');
       isError = true;
       auditLog(agentId, 'imessage_send', recipient, 'error', 'send returned false');
       return { content, isError };
@@ -654,8 +655,6 @@ export const commsHandlers: ToolHandlerMap = {
     }, agentId);
     content = result.message;
     isError = !result.ok;
-    // Mark explicit sms send so the auto-route at end-of-turn
-    // doesn't ALSO send the agent's terminal text.
     if (result.ok) {
       // The receipt writer emits the single provenance audit row (SID as provider id),
       // so don't double-write an audit row here. A 2xx with no SID cannot be confirmed.

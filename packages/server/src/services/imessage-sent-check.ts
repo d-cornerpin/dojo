@@ -1,5 +1,6 @@
 // The two yes-or-no questions look in this person's chat, in a row sent from this Mac at or after the given time,
-// and answer false on any error; the verdict looks in any chat and answers `unknown` when nothing readable answers it.
+// and answer false on any error; the two verdicts look in any chat, take the newest row that carries the words or
+// the file, and answer `unknown` when nothing readable answers it.
 import Database from 'better-sqlite3';
 import path from 'node:path';
 import { CHAT_DB_PATH } from './imessage-health.js';
@@ -16,11 +17,11 @@ type SentRow = {
   error: number | null;
 };
 
-/** What Messages did with the newest row of these words since T: sent them, refused them with its error code,
- *  still holds them, or nothing was readable (no row, or the database would not open). */
+/** What Messages did with the newest row of a send since T: sent it, refused it with its error code, still holds
+ *  it, or nothing was readable (no row, or the database would not open). */
 export type MessagesVerdict = { state: 'sent' } | { state: 'pending' } | { state: 'failed'; error: number } | { state: 'unknown' };
 
-// The one look-up all three questions share: the open, the chat join, the from-me filter and the date comparison;
+// The one look-up all four questions share: the open, the chat join, the from-me filter and the date comparison;
 // each caller passes only how a row matches its send. With no recipient the chat does not matter either; rows come back newest first.
 function sentSince(recipient: string | undefined, sinceMs: number, matches: (row: SentRow) => boolean): SentRow[] {
   let chatDb: Database.Database | undefined;
@@ -62,16 +63,31 @@ export function textInMessagesSince(recipient: string, rawText: string, sinceMs:
   return sentSince(recipient, sinceMs, (row) => went(row) && wordsMatch(rawText)(row)).length > 0;
 }
 
+// The row test for the file: the row carries exactly this file's name.
+const fileNameMatch = (filePath: string): (row: SentRow) => boolean => {
+  const name = path.basename(filePath).normalize('NFC');
+  return (row) => row.transferName?.normalize('NFC') === name;
+};
+
 export function fileInMessagesSince(recipient: string, filePath: string, sinceMs: number): boolean {
-  return sentSince(recipient, sinceMs, (row) =>
-    went(row) && row.transferName?.normalize('NFC') === path.basename(filePath).normalize('NFC')).length > 0;
+  return sentSince(recipient, sinceMs, (row) => went(row) && fileNameMatch(filePath)(row)).length > 0;
 }
 
-/** What Messages did with these words anywhere on this Mac since T: the newest row of them has the last word. */
-export function messagesVerdictSince(rawText: string, sinceMs: number): MessagesVerdict {
-  const row = sentSince(undefined, sinceMs, wordsMatch(rawText))[0];
+// The verdict step both verdict questions share: the newest row that matches the send has the last word.
+const verdictOfNewest = (matches: (row: SentRow) => boolean, sinceMs: number): MessagesVerdict => {
+  const row = sentSince(undefined, sinceMs, matches)[0];
   if (!row) return { state: 'unknown' };
   const error = row.error ?? 0;
   if (error !== 0) return { state: 'failed', error };
   return row.isSent === 1 ? { state: 'sent' } : { state: 'pending' };
+};
+
+/** What Messages did with these words anywhere on this Mac since T: the newest row of them has the last word. */
+export function messagesVerdictSince(rawText: string, sinceMs: number): MessagesVerdict {
+  return verdictOfNewest(wordsMatch(rawText), sinceMs);
+}
+
+/** What Messages did with this file anywhere on this Mac since T: the newest row carrying its name has the last word. */
+export function fileVerdictSince(filePath: string, sinceMs: number): MessagesVerdict {
+  return verdictOfNewest(fileNameMatch(filePath), sinceMs);
 }

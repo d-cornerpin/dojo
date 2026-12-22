@@ -23,7 +23,7 @@ import {
   type SafeSender, parseSafeSenders, findSafeSenderByAddress, ownerIMessageRecord, recipientKind,
 } from './safe-senders.js';
 import { messageWords } from './imessage-words.js';
-import { fileInMessagesSince, messagesVerdictSince, textInMessagesSince } from './imessage-sent-check.js';
+import { fileInMessagesSince, fileVerdictSince, messagesVerdictSince, textInMessagesSince, type MessagesVerdict } from './imessage-sent-check.js';
 import { stripAttachmentPlaceholder, isMessageAttachmentReady, fetchImessageAttachments, describeUnreadyAttachments } from './imessage-attachments.js';
 import { maybeSendBusyAck } from './imessage-busy-line.js';
 import { processInboundIMessage } from './imessage-inbound.js';
@@ -598,14 +598,14 @@ function oneAtATime<T>(send: () => Promise<T>): Promise<T> {
 export interface SendOpts { agentId?: string }
 
 /** What the send came to: `sent` went; `timed-out` (the helper stopped answering, or Messages still holds the text) may already have gone and was not sent again; `cut`/`not-started` the owner's Stop ended; `failed` certainly did not go. */
-export const sendIMessageText = (recipient: string, rawText: string, opts: SendOpts = {}): Promise<SendResult> => oneAtATime(() => textDoor(recipient, rawText, opts));
+export const sendIMessageText = (recipient: string, rawText: string, opts: SendOpts = {}): Promise<SendResult> => oneAtATime(async () => (await textDoor(recipient, rawText, opts)).result);
 
 // Returns true only if the send succeeded, so imessage_send callers never report "sent" for a failure.
 export async function sendIMessage(recipient: string, rawText: string, opts: SendOpts = {}): Promise<boolean> {
   return (await sendIMessageText(recipient, rawText, opts)) === 'sent';
 }
 
-async function textDoor(recipient: string, rawText: string, opts: SendOpts): Promise<SendResult> {
+async function textDoor(recipient: string, rawText: string, opts: SendOpts): Promise<{ result: SendResult; why?: string }> {
   const { result, why } = await sendIMessageInner(recipient, rawText, opts);
   // THE DOOR RECORDS: every iMessage the platform sends passes through here (auto-route, imessage_send, alerts,
   // busy-ack, first-run welcome, the healer's approval prompt, the A2A relay's owner hand-back); the ledger
@@ -617,7 +617,27 @@ async function textDoor(recipient: string, rawText: string, opts: SendOpts): Pro
     recipientId: recipient,
     detail: result === 'sent' ? null : why ?? stopOrFail(result, 'every iMessage path failed (imsg CLI and AppleScript)'),
   }), 'imessage: door crossing', { to: recipientKind(recipient), ok: result === 'sent' });
-  return result;
+  return { result, why };
+}
+
+// What Messages made of a send once it had the row: the short wait while the row is still pending, then the result
+// and the reason the answer tells; each path brings its own verdict.
+async function verdictAfterSend(ask: () => MessagesVerdict): Promise<{ result: SendResult; why?: string }> {
+  let verdict = ask();
+  for (let asked = 0; verdict.state === 'pending' && asked < 3; asked++) {
+    await new Promise<void>((wake) => setTimeout(wake, 1000)); // a second for Messages to decide on the row
+    verdict = ask();
+  }
+  if (verdict.state === 'failed' || verdict.state === 'pending') {
+    // A row Messages still holds may yet go on a slow network: timed-out ("may already have gone"), not failed ("certainly did not").
+    const { result, why }: { result: SendResult; why: string } = verdict.state === 'failed'
+      ? { result: 'failed', why: `Messages did not send it (error ${verdict.error})` }
+      : { result: 'timed-out', why: 'Messages still holds it; it may yet go' };
+    logger.warn('Messages did not send it', { why }); // no address, no text: just the fact and its code
+    return { result, why };
+  }
+  // `sent` and `unknown` both stand as sent: an unreadable database must never turn a good send into a failure.
+  return { result: 'sent' };
 }
 
 async function sendIMessageInner(recipient: string, rawText: string, opts: SendOpts): Promise<{ result: SendResult; why?: string }> {
@@ -656,20 +676,8 @@ async function sendIMessageInner(recipient: string, rawText: string, opts: SendO
     }
 
     // The program leaves 0 when the words REACHED Messages, not when they went; the row Messages wrote says what it did.
-    let verdict = messagesVerdictSince(rawText, sinceMs);
-    for (let asked = 0; verdict.state === 'pending' && asked < 3; asked++) {
-      await new Promise<void>((wake) => setTimeout(wake, 1000)); // a second for Messages to decide on the row
-      verdict = messagesVerdictSince(rawText, sinceMs);
-    }
-    if (verdict.state === 'failed' || verdict.state === 'pending') {
-      // A row Messages still holds may yet go on a slow network: timed-out ("may already have gone"), not failed ("certainly did not").
-      const { result, why }: { result: SendResult; why: string } = verdict.state === 'failed'
-        ? { result: 'failed', why: `Messages did not send it (error ${verdict.error})` }
-        : { result: 'timed-out', why: 'Messages still holds it; it may yet go' };
-      logger.warn('Messages did not send the text', { why }); // no address, no text: just the fact and its code
-      return { result, why };
-    }
-    // `sent` and `unknown` both stand as sent: an unreadable database must never turn a good send into a failure.
+    const verdict = await verdictAfterSend(() => messagesVerdictSince(rawText, sinceMs));
+    if (verdict.result !== 'sent') return verdict;
     logger.info('iMessage sent', { to: recipientKind(recipient), textLength: text.length, via });
     // No `imessage:sent` broadcast: the dashboard sees delivery via the [SENT VIA IMESSAGE to <owner>] marker.
     return { result: 'sent' };
@@ -741,12 +749,17 @@ async function sendIMessageWithAttachmentInner(recipient: string, filePath: stri
     return { result: 'failed', why: noHelper() };
   }
   try {
+    const sinceMs = Date.now(); // the row dated after this has the last word: an earlier try that failed cannot
     // Files take the same one retry rule as text: three tries, a minute's wait, and a look for the file in Messages between them.
     await runImsgSend(
       opts.agentId,
       () => runMessagesProgram(imsg, ['send', '--to', recipient, '--file', filePath, '--service', 'imessage'], { timeout: 30000, agentId: opts.agentId }),
       (sinceMs) => fileInMessagesSince(recipient, filePath, sinceMs),
     );
+    // The row Messages wrote for this file says what it did. A row still pending after the short wait stands as
+    // sent: a large file may still be uploading, and a second hand-over would send it twice.
+    const verdict = await verdictAfterSend(() => fileVerdictSince(filePath, sinceMs));
+    if (verdict.result === 'failed') return { result: 'failed', why: verdict.why };
     logger.info('iMessage attachment sent', { to: recipientKind(recipient), filePath, via: 'imsg' });
     return { result: 'sent' };
   } catch (err) {
@@ -758,9 +771,9 @@ async function sendIMessageWithAttachmentInner(recipient: string, filePath: stri
   }
 }
 
-/** What a text with files came to; `fileWhy` is why a file did not go, `textTimedOut` that the text's helper stopped
- *  answering, so the text may already have gone and was not sent a second way. */
-export interface AttachmentsSent { ok: boolean; sentFiles: string[]; failedFiles: string[]; textSent: boolean; textTimedOut: boolean; fileWhy: string | null }
+/** What a text with files came to; `fileWhy` is why a file did not go, `textWhy` why the words did not,
+ *  `textTimedOut` that the text's helper stopped answering, so the text may already have gone and was not sent a second way. */
+export interface AttachmentsSent { ok: boolean; sentFiles: string[]; failedFiles: string[]; textSent: boolean; textTimedOut: boolean; fileWhy: string | null; textWhy: string | null }
 
 /** The agent's own send of a text with files: one door, so one row with the one verdict of `sendWordsThenFiles`. */
 export function sendIMessageWithAttachments(
@@ -776,10 +789,13 @@ export function sendIMessageWithAttachments(
       // The text's own result, read apart from the send's one verdict: a helper that stopped answering may already
       // have handed the text to Messages, and the caller must be told that rather than "nothing went out".
       let textTimedOut = false;
+      let textWhy: string | null = null;
       const words = text.trim() || filePaths.length === 0 ? async () => {
-        const came = await sendIMessageText(recipient, text, opts);
-        textTimedOut = came === 'timed-out';
-        return { ok: came === 'sent' };
+        // The door is asked directly, inside this send's own turn: its reason belongs in the answer, not only in the ledger.
+        const came = await textDoor(recipient, text, opts);
+        textTimedOut = came.result === 'timed-out';
+        textWhy = came.result === 'failed' ? came.why ?? null : null;
+        return { ok: came.result === 'sent' };
       } : null;
       const sent = await (await import('../agent/v2/channel-sender.js')).sendWordsThenFiles(adopted, recipient, filePaths, words, opts);
       const failedFiles = sent.words?.delivered === false ? [...filePaths] : sent.missed.map((m) => m.file);
@@ -789,7 +805,7 @@ export function sendIMessageWithAttachments(
       }), 'imessage: send with files', { to: recipientKind(recipient), ok: sent.delivered });
       return {
         ok: sent.delivered && failedFiles.length === 0, sentFiles: filePaths.filter((f) => !failedFiles.includes(f)), failedFiles,
-        textSent: sent.words?.delivered === true, textTimedOut, fileWhy: sent.missed.at(-1)?.why ?? null,
+        textSent: sent.words?.delivered === true, textTimedOut, fileWhy: sent.missed.at(-1)?.why ?? null, textWhy,
       };
     },
   ));
