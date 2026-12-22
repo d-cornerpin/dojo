@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import * as api from '../../lib/api';
 import { useGuardedLoad } from '../../lib/load-guard';
 import { useAuth } from '../../hooks/useAuth';
+import { SudoCard } from './SudoCard';
 
 export const SecurityTab = () => {
   const { logout } = useAuth();
@@ -66,6 +67,7 @@ export const SecurityTab = () => {
         </ul>
       )}
     </div>
+    <SudoCard />
     <form onSubmit={handleSubmit} className="tile space-y-4 max-w-4xl">
       <div className="scard__title">Change Password</div>
 
