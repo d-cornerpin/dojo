@@ -57,7 +57,11 @@ const spoken = vi.hoisted(() => ({ queued: [] as string[], dropped: 0 }));
 const callSession: { current: { isEnded: () => boolean; queueAgentSay: (t: string) => void; dropQueuedSpeech: () => void } | null } = { current: null };
 vi.mock('../../../../../twilio/call-session.js', () => ({ getCallSession: () => callSession.current }));
 
-vi.mock('../../../../../credentials/secret-fields.js', () => ({ noteDeclaredSecretsFromToolCalls: () => undefined }));
+vi.mock('../../../../../credentials/secret-fields.js', () => ({
+  noteDeclaredSecretsFromToolCalls: () => undefined,
+  // The end-of-answer hand-over redacts each part on its way to the call; nothing is declared here.
+  redactHandedCredentials: (_id: string, text: string) => text,
+}));
 vi.mock('../../../../../tools/tool-docs.js', () => ({ measureAgentToolPayloadTokens: async () => 0 }));
 
 import { runMigrations } from '../../../../../db/migrations.js';

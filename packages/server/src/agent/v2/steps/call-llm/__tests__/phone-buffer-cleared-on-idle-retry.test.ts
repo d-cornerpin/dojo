@@ -14,7 +14,8 @@
 // same `vi.mock` blocks, the same stub HTTP servers, `seedOpenAI`, `script`, `requests` and
 // `HALF`/`REST`. `getCallSession` is dynamically imported in the flush path and wrapped in a
 // try/catch, so with no real session nothing is spoken — and `HALF` has no sentence end, so
-// nothing flushes anyway. The buffer is read directly after the call.
+// nothing flushes anyway. The buffer, and on a live session what the call was handed, are read
+// after the call.
 // ════════════════════════════════════════════════════════════════════════════════════════
 import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -203,8 +204,9 @@ afterEach(() => {
 // dynamically imported and wrapped in a try/catch, so with no real session nothing is spoken.
 // ════════════════════════════════════════════════════════════════════════════════════════
 describe('T65b — the phone buffer is cleared on the idle retry', () => {
-  /** The turnCtx the last `inputs()` call produced, so the cases can read the buffer after the call. */
-  let currentTurnCtx: { phoneStreamBuffer: StreamingSpeechBuffer; phoneStreamFlushedAny: boolean; phoneStreamCallSid: string | null } | null = null;
+  /** The turnCtx the last `inputs()` call produced, so the cases can read the buffer and the call's
+   *  hand-overs after the call. */
+  let currentTurnCtx: { phoneStreamBuffer: StreamingSpeechBuffer; phoneStreamFlushedAny: boolean; phoneStreamSaid: unknown[]; phoneStreamCallSid: string | null } | null = null;
 
   const inputs = (phoneStreamCallSid: string | null = 'CA-test'): ModelCallInputs => {
     const turnCtx = { phoneStreamBuffer: new StreamingSpeechBuffer(), phoneStreamFlushedAny: false, phoneStreamSaid: [], phoneStreamCallSid } as unknown as ModelCallInputs['turnCtx'];
@@ -226,9 +228,11 @@ describe('T65b — the phone buffer is cleared on the idle retry', () => {
     };
   };
 
-  it('stall then answer: the retried answer is the ONLY text left in the buffer', async () => {
+  it('stall then answer: the retried answer is the ONLY text the call was handed', async () => {
     script.openai = ['half-then-stall', 'complete'];
     seedOpenAI(6_000, 300);
+    spoken.length = 0;
+    callSession.current = { isEnded: () => false, queueAgentSay: (t) => { spoken.push(t); } };
     const outcome = await callWithRetryAndFallback(
       { modelId: 'm-local' } as unknown as AgentTurnState,
       'm-local',
@@ -238,9 +242,13 @@ describe('T65b — the phone buffer is cleared on the idle retry', () => {
     expect(requests.openai).toBe(2); // the grant was spent — at HEAD there is only ever one request
     expect(outcome.abandoned === undefined && outcome.result.content).toBe(HALF + REST);
     // The abandoned attempt's unfinished sentence must not survive into the retry. The retry
-    // streams the whole answer from the first word, so the buffer holds only what the second
-    // attempt left uncut: the clause past the comma floor, nothing of the stale first attempt.
-    expect(currentTurnCtx!.phoneStreamBuffer.takeRaw()).toBe('and the second half.');
+    // streams the whole answer from the first word, so the call is handed that answer whole and
+    // once: the clause the stream cut, then the rest when the answer ended, nothing of the stale
+    // first attempt, and nothing left in the buffer for the turn's end.
+    await Promise.all(currentTurnCtx!.phoneStreamSaid);
+    expect(spoken.join(' ')).toBe(HALF + REST);
+    expect(currentTurnCtx!.phoneStreamBuffer.takeRaw()).toBe('');
+    callSession.current = null;
   });
 
   it('and the first clause cut sets the flushed latch', async () => {

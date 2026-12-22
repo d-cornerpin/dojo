@@ -162,8 +162,9 @@ function tellAgentReplyHeld(agentId: string, destination: ReplyDestination, why:
   });
 }
 
-/** Speaks the reply on the active call. If streaming TTS already spoke the body, only the remaining tail is
- *  queued; otherwise the whole reply, so it is never silently dropped. */
+/** Speaks the reply on the active call. Streaming TTS already handed over the body and its last piece as
+ *  they ended; here the turn only waits for those parts. Otherwise the whole reply is queued, so it is
+ *  never silently dropped. */
 async function speakOnCall(state: AgentTurnState & { lastAssistantTextForIM: string }, ctx: FinalizeContext): Promise<void> {
   const { agentId, turnCtx, persistRoutingMarker } = ctx;
   const inbound = state.inboundContext!;
@@ -179,24 +180,13 @@ async function speakOnCall(state: AgentTurnState & { lastAssistantTextForIM: str
         'v2: phone reply held (call ended)', { agentId });
       tellAgentReplyHeld(agentId, 'phone', 'the call has ended');
     } else if (turnCtx.phoneStreamFlushedAny) {
-      const tail = redactHandedCredentials(agentId, turnCtx.phoneStreamBuffer.takeRaw()).trim();
-      // The turn's end waits for the sentences it handed over: the reply is heard only when one was queued,
-      // the tail included. One reply is one outbound row, however many sentences it is spoken in.
-      const answers: Promise<boolean>[] = [...turnCtx.phoneStreamSaid];
-      if (tail) answers.push(withOutboundAsync(
-        {
-          agentId, tool: 'auto-route', channel: 'phone',
-          recipientId: inbound.phoneFromNumber ?? null,
-          conversationId: turnCtx.root?.conversationId ?? null,
-        },
-        () => session.queueAgentSay(tail),
-      ));
-      const heard = (await Promise.all(answers)).some(Boolean);
+      // The turn's end waits for the parts it handed over as the answer ran: the reply is heard only when
+      // one was queued. One reply is one outbound row, however many parts it is spoken in.
+      const heard = (await Promise.all([...turnCtx.phoneStreamSaid])).some(Boolean);
       persistRoutingMarker(pill(heard));
       logger.info('v2.9.23: routed reply via phone TTS (streamed)', {
         agentId,
         callSid: inbound.phoneCallSid,
-        tailLength: tail.length,
         totalTextLength: replyOut.length,
       }, agentId);
     } else {

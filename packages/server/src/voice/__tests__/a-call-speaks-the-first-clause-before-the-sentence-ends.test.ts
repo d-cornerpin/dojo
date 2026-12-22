@@ -268,7 +268,9 @@ describe('a call hears the first clause while the sentence is still coming', () 
     const t = inputs();
     await callWithRetryAndFallback({ modelId: 'm-local' } as unknown as AgentTurnState, 'm-local', t);
     await Promise.all(t.turnCtx.phoneStreamSaid);
-    expect(spoken).toEqual(['Saved.']);
+    // The stamp part opens the answer; the short piece after it never reaches a clause cut, so it
+    // arrives when the answer ends rather than waiting for the turn's end.
+    expect(spoken).toEqual(['Saved.', 'All done.']);
     for (const part of spoken) expect(part).not.toMatch(/[[\]]|porch|UTC|draft/);
   });
 });

@@ -14,7 +14,8 @@ import { latchEngineCut } from '../../engine-exit.js';
 import { isOutputCut } from '../../classifiers/output.js';
 import { broadcast } from '../../../../gateway/ws.js';
 import { isStopFenced, preemptedAgents } from '../../../shared-state.js';
-import { noteDeclaredSecretsFromToolCalls } from '../../../../credentials/secret-fields.js';
+import { stripNoReplySentinel } from '@dojo/shared';
+import { noteDeclaredSecretsFromToolCalls, redactHandedCredentials } from '../../../../credentials/secret-fields.js';
 import { revetOpenAskTitles } from '../../../../work/ask-title.js';
 import { AgentError } from '../../../errors.js';
 import type { TurnContext } from '../../../turn-context.js';
@@ -110,6 +111,26 @@ export async function callWithRetryAndFallback(
         .then(({ getCallSession }) => getCallSession(turnCtx.phoneStreamCallSid as string)?.dropQueuedSpeech());
       abortController.abort();
     };
+    // One lookup of the call module serves every part of this attempt, so parts handed at once
+    // never race a mocked module with the real one.
+    let callModule: Promise<typeof import('../../../../twilio/call-session.js')> | undefined;
+    /** Hand one part of the answer to the live call without waiting; the turn's end reads what each came to. */
+    const handToCall = (raw: string): void => {
+      // An echoed time stamp opens the reply, so only the first spoken part carries it.
+      const part = (turnCtx.phoneStreamFlushedAny ? raw : stripLeadingTimeStamp(raw)).trim();
+      if (!part) return;
+      // Set before the async enqueue, or the turn-end check could read false and replay the reply.
+      // Safe: `ended` is a one-way latch, so a session live at turn end was live when parts queued.
+      turnCtx.phoneStreamFlushedAny = true;
+      turnCtx.phoneStreamSaid.push((async () => {
+        try {
+          const { getCallSession } = await (callModule ??= import('../../../../twilio/call-session.js'));
+          const session = getCallSession(turnCtx.phoneStreamCallSid as string);
+          if (!session || session.isEnded() || abortController.signal.aborted) return false;
+          return await session.queueAgentSay(part);
+        } catch { return false; /* best effort; one-shot fallback runs at turn end */ }
+      })());
+    };
     if (attempt > 0) forgetTurnArray(turnCtx);
 
     const forceReply = turnCtx.forceReplyPending;
@@ -156,26 +177,7 @@ export async function callWithRetryAndFallback(
           // Phone call: flush completed clauses to the call's TTS queue, so audio starts early. The buffer
           // cuts only where markdown is balanced; the call cleans each part at its own door.
           if (turnCtx.phoneStreamCallSid) {
-            const rawParts = turnCtx.phoneStreamBuffer.pushClausesRaw(chunk);
-            // One lookup of the call module serves every part cut from this chunk.
-            let callModule: Promise<typeof import('../../../../twilio/call-session.js')> | undefined;
-            for (const raw of rawParts) {
-              // An echoed time stamp opens the reply, so only the first spoken part carries it.
-              const part = (turnCtx.phoneStreamFlushedAny ? raw : stripLeadingTimeStamp(raw)).trim();
-              if (!part) continue;
-              // Set before the async enqueue, or the turn-end check could read false and replay the reply.
-              // Safe: `ended` is a one-way latch, so a session live at turn end was live when parts queued.
-              turnCtx.phoneStreamFlushedAny = true;
-              // The part is handed over without waiting; the turn's end reads what each came to.
-              turnCtx.phoneStreamSaid.push((async () => {
-                try {
-                  const { getCallSession } = await (callModule ??= import('../../../../twilio/call-session.js'));
-                  const session = getCallSession(turnCtx.phoneStreamCallSid as string);
-                  if (!session || session.isEnded() || abortController.signal.aborted) return false;
-                  return await session.queueAgentSay(part);
-                } catch { return false; /* best effort; one-shot fallback runs at turn end */ }
-              })());
-            }
+            for (const raw of turnCtx.phoneStreamBuffer.pushClausesRaw(chunk)) handToCall(raw);
           }
         },
         onReasoningChunk: (chunk) => {
@@ -194,6 +196,12 @@ export async function callWithRetryAndFallback(
       if (!loopCut && streamed && isLooped(result.content)) cutTheStream();
       const callArgumentText = result.toolCalls.map((call) => Object.values(call.arguments).filter((v) => typeof v === 'string').join('')).join('');
       if (loopCut || isLooped(result.content) || (isOutputCut(result.stopReason) && isLooped(callArgumentText))) throw loopCutAnswer();
+      // The last words wait for no one, as dashboard voice proves: the call hears the rest of the buffer the
+      // moment the answer ends, not at turn end behind the reply checks. A required reply was never streamed,
+      // so its own text is the rest; a turn that ends `[no-reply]` strips to nothing and keeps the latch down.
+      if (turnCtx.phoneStreamCallSid) {
+        handToCall(redactHandedCredentials(agentId, stripNoReplySentinel(streamed ? turnCtx.phoneStreamBuffer.takeRaw() : result.content)));
+      }
       break;
     } catch (err) {
 
