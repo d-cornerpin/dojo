@@ -23,7 +23,7 @@ const { recordError } = await import('../errors.js');
 const { tellAgentAndWake } = await import('../wake-with-notice.js');
 const { writeAgentStatus } = await import('../agent-status.js');
 const { getAgentRuntime } = await import('../runtime.js');
-const { processInboundIMessage } = await import('../../services/imessage-bridge.js');
+const { processInboundIMessage } = await import('../../services/imessage-inbound.js');
 
 beforeAll(() => box.openBox());
 afterAll(() => box.closeBox());

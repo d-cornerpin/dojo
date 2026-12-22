@@ -211,7 +211,7 @@ export function revetOpenAskTitles(agentId: string): number {
 // so the writer never imports the model layer. A message that opens no ask costs no model call.
 
 /** Name the ask via the system model; fire-and-forget, never throws. Exported for
- *  `services/imessage-bridge.ts`, which calls it after its own transaction commits. */
+ *  `services/imessage-inbound.ts`, which calls it after its own transaction commits. */
 export async function replaceAskTitleFromModel(m: NewMessage, messageId: string): Promise<void> {
   try {
     if (!wouldOpenAsk(m)) return;

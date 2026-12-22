@@ -26,7 +26,7 @@ import { getDb } from '../../db/connection.js';
 import { dismissOwnerNotice, ownerToldOf, toldWords, TOLD } from '../../healer/owner-notices.js';
 import { insertMessage } from '../../memory/message-store.js';
 import { getPrimaryAgentId } from '../../config/platform.js';
-import { processInboundIMessage } from '../imessage-bridge.js';
+import { processInboundIMessage } from '../imessage-inbound.js';
 import { loopHold } from '../channel-safe-senders.js';
 import { inboundIMessageText } from '../../tools/inbound-fences.js';
 

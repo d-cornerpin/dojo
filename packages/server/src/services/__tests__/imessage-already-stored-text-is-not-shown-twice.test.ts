@@ -26,7 +26,7 @@ vi.mock('../../agent/runtime.js', async (orig) => ({
 
 import { runMigrations } from '../../db/migrations.js';
 import { getDb } from '../../db/connection.js';
-import { processInboundIMessage } from '../imessage-bridge.js';
+import { processInboundIMessage } from '../imessage-inbound.js';
 
 const SENDER = '+12025550198';
 const storedRows = (guid: string): number =>

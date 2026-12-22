@@ -16,7 +16,7 @@ import { estimateTokens } from '../memory/budget.js';
 import { isUnpublishedImport } from '../techniques/technique-dir.js';
 import { homeDir } from '../home.js';
 
-/** An inbound iMessage (`services/imessage-bridge.ts`): a contact's text is addressed to the agent. */
+/** An inbound iMessage (`services/imessage-inbound.ts`): a contact's text is addressed to the agent. */
 export function inboundIMessageText(fromTheOwner: boolean, senderLabel: string, text: string): string {
   return fromTheOwner ? text : fenceExternal('text message', senderLabel, text, { addressedToAgent: true });
 }

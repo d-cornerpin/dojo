@@ -30,7 +30,8 @@ vi.mock('../../agent/runtime.js', async (orig) => ({
 import { runMigrations } from '../../db/migrations.js';
 import { getDb } from '../../db/connection.js';
 import { homeDir } from '../../home.js';
-import { processInboundIMessage, startIMBridge, stopIMBridge, type InboundIMessageOutcome } from '../imessage-bridge.js';
+import { startIMBridge, stopIMBridge } from '../imessage-bridge.js';
+import { processInboundIMessage, type InboundIMessageOutcome } from '../imessage-inbound.js';
 import { fakeMessagesDb } from './helpers/fake-messages-db.js';
 
 const OWNER = '+12025550198';

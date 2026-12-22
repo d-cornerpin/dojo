@@ -9,7 +9,7 @@ vi.mock('../../agent/agent-notice.js', () => ({ postAgentNotice: vi.fn() }));
 import { runMigrations } from '../../db/migrations.js';
 import { getDb } from '../../db/connection.js';
 import { getPrimaryAgentId } from '../../config/platform.js';
-import { processInboundIMessage } from '../imessage-bridge.js';
+import { processInboundIMessage } from '../imessage-inbound.js';
 
 const OWNER = '+12025550198';
 const OLD = 'Dojo: That command was sent more than 15 minutes ago, so it was not run. Send it again to run it.';

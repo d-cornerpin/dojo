@@ -11,7 +11,7 @@ import { getDb } from '../../db/connection.js';
 import { getPrimaryAgentId } from '../../config/platform.js';
 import { activeRuns, agentStartTimes } from '../../agent/shared-state.js';
 import { openTurnContext, endTurnContext } from '../../agent/turn-context.js';
-import { processInboundIMessage } from '../imessage-bridge.js';
+import { processInboundIMessage } from '../imessage-inbound.js';
 import { maybeSendBusyAck } from '../imessage-busy-line.js';
 
 const OWNER = '+12025550198';
