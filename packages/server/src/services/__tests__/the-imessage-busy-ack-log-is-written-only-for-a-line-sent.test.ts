@@ -24,7 +24,7 @@ import { runMigrations } from '../../db/migrations.js';
 import { getDb } from '../../db/connection.js';
 import { activeRuns, agentStartTimes } from '../../agent/shared-state.js';
 import { openTurnContext, endTurnContext } from '../../agent/turn-context.js';
-import { maybeSendBusyAck } from '../imessage-bridge.js';
+import { maybeSendBusyAck } from '../imessage-busy-line.js';
 
 const OWNER = '+12025550198';
 const AGENT = randomUUID();

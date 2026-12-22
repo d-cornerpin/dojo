@@ -30,7 +30,7 @@ vi.mock('../imessage-bridge.js', async (orig) => {
 import '../../agent/tools/cat/comms.js';
 import { executeTool, toolResultOf } from '../../agent/tools/index.js';
 import { runMigrations } from '../../db/migrations.js';
-import { maybeSendBusyAck } from '../imessage-bridge.js';
+import { maybeSendBusyAck } from '../imessage-busy-line.js';
 import { imsgRebuilt } from '../imessage-health.js';
 import { activeRuns, agentStartTimes } from '../../agent/shared-state.js';
 import { openTurnContext, endTurnContext } from '../../agent/turn-context.js';
