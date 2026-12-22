@@ -68,16 +68,6 @@ describe('a helper stuck on macOS permission', () => {
     expect(notice()?.value).toContain('ends by itself');
   });
 
-  it('a file that times out tells the same single notice', async () => {
-    imsg.path = '/stand-in/imsg';
-    runMock.mockImplementation(async () => {
-      throw new Error('/stand-in/imsg failed (timed out after 30000 ms)');
-    });
-    await sendIMessageWithAttachment(OWNER, file);
-    expect(notice()?.value).toContain('Automation');
-    expect(notice()?.value).toContain('ends by itself');
-  });
-
   it('a file that goes clears the notice and the next text tries the helper again', async () => {
     imsg.path = '/stand-in/imsg';
     runMock.mockImplementation(async () => '');
@@ -107,12 +97,23 @@ describe('a helper stuck on macOS permission', () => {
   it('a rebuild after a hang clears the notice and a second hang tells it again', async () => {
     imsg.path = '/stand-in/imsg';
     runMock.mockImplementation(async () => {
-      throw new Error('/stand-in/imsg failed (timed out after 30000 ms)');
+      throw Object.assign(new Error('/stand-in/imsg failed (timed out after 30000 ms)'), { timedOut: true });
     });
-    await sendIMessageWithAttachment(OWNER, file);
+    // A hang is three tries a minute apart; the fake clock lets both hangs run in a moment.
+    vi.useFakeTimers();
+    const first = sendIMessageWithAttachment(OWNER, file);
+    await vi.advanceTimersByTimeAsync(1);          // let the first try meet its bound and start the wait
+    await vi.advanceTimersByTimeAsync(60_000);     // the minute before the second try
+    await vi.advanceTimersByTimeAsync(60_000);     // and the minute before the third
+    await first;
     imsgRebuilt();
     expect(notice()).toBeUndefined();
-    await sendIMessageWithAttachment(OWNER, file);
+    const second = sendIMessageWithAttachment(OWNER, file);
+    await vi.advanceTimersByTimeAsync(1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.advanceTimersByTimeAsync(60_000);
+    await second;
+    vi.useRealTimers();
     expect(notice()?.value).toContain('Automation');
     expect(notice()?.value).toContain('ends by itself');
   });

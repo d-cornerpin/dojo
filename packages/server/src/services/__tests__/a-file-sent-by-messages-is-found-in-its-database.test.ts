@@ -37,6 +37,11 @@ describe('a file sent by Messages is found in its database', () => {
     expect(fileInMessagesSince(PERSON, FILE, sinceMs)).toBe(true);
   });
 
+  it('a stored name written with separate accents matches a path name of single signs', () => {
+    addRow(1, 're\u0301sume\u0301.pdf', 1, 1, sinceMs + 60000);
+    expect(fileInMessagesSince(PERSON, '/uploads/r\u00e9sum\u00e9.pdf', sinceMs)).toBe(true);
+  });
+
   it('the same row dated before sinceMs is not "sent"', () => {
     addRow(1, NAME, 1, 1, sinceMs - 60000);
     expect(fileInMessagesSince(PERSON, FILE, sinceMs)).toBe(false);

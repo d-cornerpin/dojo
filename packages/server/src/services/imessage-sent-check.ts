@@ -45,5 +45,6 @@ export function textInMessagesSince(recipient: string, rawText: string, sinceMs:
 }
 
 export function fileInMessagesSince(recipient: string, filePath: string, sinceMs: number): boolean {
-  return sentSince(recipient, sinceMs, (row) => row.transferName === path.basename(filePath));
+  return sentSince(recipient, sinceMs, (row) =>
+    row.transferName?.normalize('NFC') === path.basename(filePath).normalize('NFC'));
 }

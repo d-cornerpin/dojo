@@ -28,7 +28,7 @@ import { recordAtDoor, withOutboundAsync, withOutboundAsyncIfAbsent, PLATFORM_SE
 import { BUSY_ACK_TEXT, holdingLine, jobFor } from '../agent/v2/holding-line.js';
 import { toldWords } from '../healer/owner-notices.js';
 import { runMessagesProgram, wasCutByTheStop, wasNeverStarted, timedOut, getImsgPath, IMSG_CANDIDATE_PATHS } from './imessage-run.js';
-import { CHAT_DB_PATH, messagesReadNow, noteImsgSend, noteMessagesRead, runImsgSend } from './imessage-health.js';
+import { CHAT_DB_PATH, messagesReadNow, noteMessagesRead, runImsgSend } from './imessage-health.js';
 import { isHeic } from '../agent/image-prep.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { inboundIMessageText, strangerTextNotice } from '../tools/inbound-fences.js';
@@ -40,7 +40,7 @@ import {
 import { type UploadedFile, agentUploadDir, copyUpload, getFileCategory, missingMimeType, IMAGE_TYPES, PDF_TYPES } from '../gateway/upload-store.js';
 import { loopHold } from './channel-safe-senders.js';
 import { messageWords } from './imessage-words.js';
-import { textInMessagesSince } from './imessage-sent-check.js';
+import { fileInMessagesSince, textInMessagesSince } from './imessage-sent-check.js';
 
 // Attachments: each file joined to a chat.db message is copied into `~/.dojo/uploads/<agentId>/` (HEIC to JPEG)
 // as an `UploadedFile[]` in the shape the /upload route writes, so `injectAttachmentBlocks` reads it. Files that
@@ -1314,14 +1314,17 @@ async function sendIMessageWithAttachmentInner(recipient: string, filePath: stri
     return { result: 'failed', why: noHelper() };
   }
   try {
-    await runMessagesProgram(imsg, ['send', '--to', recipient, '--file', filePath, '--service', 'imessage'], { timeout: 30000, agentId: opts.agentId });
-    noteImsgSend(null);
+    // Files take the same one retry rule as text: three tries, a minute's wait, and a look for the file in Messages between them.
+    await runImsgSend(
+      opts.agentId,
+      () => runMessagesProgram(imsg, ['send', '--to', recipient, '--file', filePath, '--service', 'imessage'], { timeout: 30000, agentId: opts.agentId }),
+      (sinceMs) => fileInMessagesSince(recipient, filePath, sinceMs),
+    );
     logger.info('iMessage attachment sent', { to: recipientKind(recipient), filePath, via: 'imsg' });
     return { result: 'sent' };
   } catch (err) {
     const stopped = byTheStop(err);
     if (stopped) return { result: stopped };
-    noteImsgSend(err);
     const message = err instanceof Error ? err.message : String(err);
     logger.error('iMessage attachment send failed', { error: message.slice(0, 300), to: recipientKind(recipient), filePath });
     return { result: 'failed', why: `the imsg helper failed: ${message.split('\n')[0].slice(0, 200)}` };
