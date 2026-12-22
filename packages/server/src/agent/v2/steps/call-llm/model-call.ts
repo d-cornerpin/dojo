@@ -153,20 +153,23 @@ export async function callWithRetryAndFallback(
               done: false,
             });
           }
-          // Phone call: flush completed sentences to the call's TTS queue, so audio starts early. The buffer
-          // releases text only where markdown is balanced; the call cleans it at its own door.
+          // Phone call: flush completed clauses to the call's TTS queue, so audio starts early. The buffer
+          // cuts only where markdown is balanced; the call cleans each part at its own door.
           if (turnCtx.phoneStreamCallSid) {
-            const raw = turnCtx.phoneStreamBuffer.pushRaw(chunk);
-            // An echoed time stamp opens the reply, so only the first spoken part carries it.
-            const part = (turnCtx.phoneStreamFlushedAny ? raw : stripLeadingTimeStamp(raw)).trim();
-            if (part) {
+            const rawParts = turnCtx.phoneStreamBuffer.pushClausesRaw(chunk);
+            // One lookup of the call module serves every part cut from this chunk.
+            let callModule: Promise<typeof import('../../../../twilio/call-session.js')> | undefined;
+            for (const raw of rawParts) {
+              // An echoed time stamp opens the reply, so only the first spoken part carries it.
+              const part = (turnCtx.phoneStreamFlushedAny ? raw : stripLeadingTimeStamp(raw)).trim();
+              if (!part) continue;
               // Set before the async enqueue, or the turn-end check could read false and replay the reply.
               // Safe: `ended` is a one-way latch, so a session live at turn end was live when parts queued.
               turnCtx.phoneStreamFlushedAny = true;
-              // The sentence is handed over without waiting; the turn's end reads what each came to.
+              // The part is handed over without waiting; the turn's end reads what each came to.
               turnCtx.phoneStreamSaid.push((async () => {
                 try {
-                  const { getCallSession } = await import('../../../../twilio/call-session.js');
+                  const { getCallSession } = await (callModule ??= import('../../../../twilio/call-session.js'));
                   const session = getCallSession(turnCtx.phoneStreamCallSid as string);
                   if (!session || session.isEnded() || abortController.signal.aborted) return false;
                   return await session.queueAgentSay(part);

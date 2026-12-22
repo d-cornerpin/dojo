@@ -238,12 +238,12 @@ describe('T65b — the phone buffer is cleared on the idle retry', () => {
     expect(requests.openai).toBe(2); // the grant was spent — at HEAD there is only ever one request
     expect(outcome.abandoned === undefined && outcome.result.content).toBe(HALF + REST);
     // The abandoned attempt's unfinished sentence must not survive into the retry. The retry
-    // streams the whole answer from the first word, so the buffer holds the second attempt's
-    // text only. At HEAD it is HALF + HALF + REST — the stale fragment plus the new answer.
-    expect(currentTurnCtx!.phoneStreamBuffer.takeRaw()).toBe(HALF + REST);
+    // streams the whole answer from the first word, so the buffer holds only what the second
+    // attempt left uncut: the clause past the comma floor, nothing of the stale first attempt.
+    expect(currentTurnCtx!.phoneStreamBuffer.takeRaw()).toBe('and the second half.');
   });
 
-  it('and nothing was spoken, so the flushed latch stays false', async () => {
+  it('and the first clause cut sets the flushed latch', async () => {
     script.openai = ['half-then-stall', 'complete'];
     seedOpenAI(6_000, 300);
     await callWithRetryAndFallback(
@@ -251,9 +251,9 @@ describe('T65b — the phone buffer is cleared on the idle retry', () => {
       'm-local',
       inputs(),
     );
-    // HALF has no sentence end and REST ends the stream without trailing whitespace, so no
-    // flush ever fires — the latch must read false after the call, before and after the fix.
-    expect(currentTurnCtx!.phoneStreamFlushedAny).toBe(false);
+    // The comma before "and" gives a clause past the 30-char floor, so a part is handed over
+    // (no live session, so nothing is spoken) and the latch reads true after the call.
+    expect(currentTurnCtx!.phoneStreamFlushedAny).toBe(true);
   });
 
   it('CONTROL: without a phone call the callback never touches the buffer', async () => {

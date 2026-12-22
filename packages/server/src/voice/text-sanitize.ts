@@ -80,21 +80,28 @@ export class StreamingSpeechBuffer {
   private buffer = '';
 
   push(chunk: string): string {
-    const ready = this.pushRaw(chunk);
+    if (chunk) this.buffer += chunk;
+    const ready = this.takeSafe();
     return ready ? sanitizeForSpeech(ready) : '';
   }
 
-  /** As push, but the released text is returned uncleaned, for a caller that cleans at its own door. */
-  pushRaw(chunk: string): string {
-    if (chunk) this.buffer += chunk;
-    return this.takeSafe();
-  }
-
-  // Returns zero or more ready clauses, each at least `minLen` chars and ending at a sentence boundary, comma
-  // or pre-conjunction break. The rest (and any unbalanced markdown) stays buffered for a later push.
-  pushClauses(chunk: string, minLen: number = DEFAULT_CLAUSE_MIN_LEN): string[] {
+  // Returns zero or more ready clauses as they stand, uncleaned, each at least `minLen` chars and ending at a
+  // sentence boundary, comma or pre-conjunction break. The rest (and any unbalanced markdown) stays buffered.
+  pushClausesRaw(chunk: string, minLen: number = DEFAULT_CLAUSE_MIN_LEN): string[] {
     if (chunk) this.buffer += chunk;
     return this.takeClauses(minLen);
+  }
+
+  /** As pushClausesRaw, but each piece is cleaned, and a piece with nothing left to say is dropped. */
+  pushClauses(chunk: string, minLen: number = DEFAULT_CLAUSE_MIN_LEN): string[] {
+    const out: string[] = [];
+    for (const raw of this.pushClausesRaw(chunk, minLen)) {
+      const trimmed = raw.trim();
+      if (trimmed.length === 0) continue;
+      const sanitized = sanitizeForSpeech(trimmed).trim();
+      if (sanitized.length > 0) out.push(sanitized);
+    }
+    return out;
   }
 
   /** Take the raw text still held (a word, URL or marker split across chunks). */
@@ -115,23 +122,19 @@ export class StreamingSpeechBuffer {
     while (true) {
       const boundary = this.findClauseBoundary(consumed, minLen);
       if (boundary < 0) break;
-      const raw = this.buffer.slice(consumed, boundary);
+      out.push(this.buffer.slice(consumed, boundary));
       consumed = boundary;
-      const trimmed = raw.trim();
-      if (trimmed.length === 0) continue;
-      const sanitized = sanitizeForSpeech(trimmed);
-      if (sanitized.trim().length > 0) out.push(sanitized.trim());
     }
     if (consumed > 0) this.buffer = this.buffer.slice(consumed);
     return out;
   }
 
   // End-exclusive index of the next clause boundary at or after `start` (clause at least `minLen` chars and
-  // markdown balanced through it), or -1. Boundaries: sentence end, comma + whitespace, or whitespace
-  // before a conjunction (so the next clause starts with it).
+  // markdown balanced through it), or -1. An open `[` holds too, so an echoed time stamp or a link label with
+  // a comma in it is never cut in half. Boundaries: sentence end, comma + whitespace, whitespace before one.
   private findClauseBoundary(start: number, minLen: number): number {
     const buf = this.buffer;
-    const counts = { star2: 0, under2: 0, star1: 0, under1: 0, tick: 0, tick3: 0 };
+    const counts = { star2: 0, under2: 0, star1: 0, under1: 0, tick: 0, tick3: 0, bracket: 0 };
     for (let i = start; i < buf.length; i++) {
       const c = buf[i];
       if (c === '`' && buf[i + 1] === '`' && buf[i + 2] === '`') {
@@ -146,9 +149,11 @@ export class StreamingSpeechBuffer {
       if (c === '_' && (i === 0 || !/\w/.test(buf[i - 1])) && (i + 1 < buf.length && !/\s/.test(buf[i + 1]))) {
         counts.under1 ^= 1; continue;
       }
+      if (c === '[') { counts.bracket++; continue; }
+      if (c === ']') { if (counts.bracket > 0) counts.bracket--; continue; }
       const balanced = counts.star2 === 0 && counts.under2 === 0 &&
                        counts.star1 === 0 && counts.under1 === 0 &&
-                       counts.tick === 0 && counts.tick3 === 0;
+                       counts.tick === 0 && counts.tick3 === 0 && counts.bracket === 0;
       if (!balanced) continue;
 
       const lenSoFar = i + 1 - start;
