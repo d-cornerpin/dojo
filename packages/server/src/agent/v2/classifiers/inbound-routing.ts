@@ -52,7 +52,7 @@ const NOUN_AFTER = new Set([
 ]);
 const VERB_ENDINGS: ReadonlyArray<[RegExp, string]> = [[/s$/, ''], [/ed$/, ''], [/ed$/, 'e'], [/ing$/, ''], [/ing$/, 'e']];
 const isVerb = (word: string): boolean => ACTION_VERBS.has(word) || VERB_ENDINGS.some(([end, stem]) => end.test(word) && ACTION_VERBS.has(word.replace(end, stem)));
-function wordListSaysWork(message: string): boolean {
+export function wordListSaysWork(message: string): boolean {
   const lower = message.toLowerCase();
   const words = lower.replace(/[^a-z0-9\s'-]/g, ' ').split(/\s+/).filter(Boolean);
   const verbs = words.filter((w, i) => isVerb(w) && !NOUN_AFTER.has(words[i - 1] ?? '')).length;
