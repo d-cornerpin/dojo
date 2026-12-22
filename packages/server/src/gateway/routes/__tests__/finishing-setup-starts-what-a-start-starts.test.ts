@@ -53,8 +53,10 @@ vi.mock('../../../techniques/trainer-agent.js', () => ({ ensureTrainerAgentRunni
 vi.mock('../../../healer/healer-agent.js', () => ({ ensureHealerAgentRunning: () => { ensured.push('healer'); }, scheduleHealingCycle: () => { ensured.push('healing-cycle'); } }));
 vi.mock('../../../router/semantic.js', () => ({ startEmbedderWarmer: () => { ensured.push('warmer'); } }));
 vi.mock('../../../vault/maintenance.js', () => ({
-  ensureDreamerAgentRunning: () => { ensured.push('dreamer'); },
   scheduleDreamingCycle: () => {},
+}));
+vi.mock('../../../vault/dreamer-agent.js', () => ({
+  ensureDreamerAgentRunning: () => { ensured.push('dreamer'); },
 }));
 vi.mock('../../../agent/groups.js', () => ({ ensureSystemGroup: () => {} }));
 

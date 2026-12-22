@@ -5,7 +5,7 @@ import { getDb } from '../db/connection.js';
 import { getDreamerAgentId, getPMAgentId } from '../config/platform.js';
 import { forgetAccessGrants } from '../agent/access/read.js';
 import { canonicalizeToolsPolicy } from '../agent/access/tools-policy.js';
-import { DREAMER_TOOLS_POLICY } from '../vault/maintenance.js';
+import { DREAMER_TOOLS_POLICY } from '../vault/dreamer-agent.js';
 import { PM_ALLOWED_TOOLS } from '../tracker/pm-agent.js';
 import type { ReleaseStepOutcome } from './release-steps.js';
 

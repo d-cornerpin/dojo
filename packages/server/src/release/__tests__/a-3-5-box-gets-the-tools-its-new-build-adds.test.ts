@@ -14,7 +14,7 @@ vi.mock('../../db/connection.js', () => ({
 vi.mock('../../work/inherited-backlog.js', () => ({ completedInheritedBacklogPass: () => ({ at: 'boot', examined: 0, parked: 0, completed: true }) }));
 
 import { runReleaseSteps, RELEASE_STEPS_VERSION_KEY } from '../release-steps.js';
-import { DREAMER_TOOLS_POLICY } from '../../vault/maintenance.js';
+import { DREAMER_TOOLS_POLICY } from '../../vault/dreamer-agent.js';
 // The step's module graph is loaded at file load, not inside the first case.
 import '../built-in-tools.js';
 

@@ -15,7 +15,7 @@ import { clearPlatformConfigCache } from '../../config/platform.js';
 import { forgetAccessGrants } from '../../agent/access/read.js';
 import { getFilteredTools } from '../../agent/tools/surface.js';
 import { DEFAULT_ALWAYS_LOADED_TOOLS, getAgentAlwaysLoadedTools, partitionToolsForApiCall } from '../../tools/tool-docs.js';
-import { DREAMER_TOOLS_POLICY } from '../maintenance.js';
+import { DREAMER_TOOLS_POLICY } from '../dreamer-agent.js';
 
 const DREAMER = 'dreamer';
 const surface = (): string[] => getFilteredTools(DREAMER).map((t) => t.name);

@@ -10,7 +10,7 @@ const STARTS: Array<[string, () => Promise<void>]> = [
   ['Healer agent', async () => { (await import('../healer/healer-agent.js')).ensureHealerAgentRunning(); }],
   ['Healer cycle', async () => { (await import('../healer/healer-agent.js')).scheduleHealingCycle(); }],
   ['router keep-warm', async () => { (await import('../router/semantic.js')).startEmbedderWarmer(); }],
-  ['Dreamer agent', async () => { (await import('../vault/maintenance.js')).ensureDreamerAgentRunning(); }],
+  ['Dreamer agent', async () => { (await import('../vault/dreamer-agent.js')).ensureDreamerAgentRunning(); }],
 ];
 
 export async function startAfterSetup(): Promise<void> {

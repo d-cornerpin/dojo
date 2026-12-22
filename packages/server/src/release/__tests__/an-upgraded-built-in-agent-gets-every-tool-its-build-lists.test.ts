@@ -17,7 +17,7 @@ import { runMigrations } from '../../db/migrations.js';
 import { RELEASE_STEPS } from '../release-steps.js';
 import { forgetAccessGrants, getAccessGrants } from '../../agent/access/read.js';
 import { agentsRouter } from '../../gateway/routes/agents.js';
-import { DREAMER_TOOLS_POLICY } from '../../vault/maintenance.js';
+import { DREAMER_TOOLS_POLICY } from '../../vault/dreamer-agent.js';
 import { PM_ALLOWED_TOOLS } from '../../tracker/pm-agent.js';
 import { standingOwnerNotices } from '../../healer/owner-notice-kinds.js';
 
