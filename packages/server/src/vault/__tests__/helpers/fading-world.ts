@@ -4,7 +4,7 @@
 //   vi.mock('../../db/connection.js', async () => (await import('../../work/done/__tests__/helpers/done-db.js')).connectionMock());
 //   vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
 import { vi } from 'vitest';
-import { runEngineMaintenance } from '../../maintenance.js';
+import { runEngineMaintenance } from '../../memory-fading.js';
 import { freshBoard } from '../../../work/done/__tests__/helpers/decision-world.js';
 import { doneDb } from '../../../work/done/__tests__/helpers/done-db.js';
 

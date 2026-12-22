@@ -8,7 +8,7 @@ vi.mock('../../memory/embeddings.js', async (orig) => ({ ...(await orig<object>(
 vi.mock('../../agent/decision-hooks.js', async (orig) => ({ ...(await orig<object>()), judgment: async () => null }));   // no decision model
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
 
-import { runEngineMaintenance } from '../maintenance.js';
+import { runEngineMaintenance } from '../memory-fading.js';
 import { assembleContext } from '../../memory/assembler.js';
 import { freshBoard, call, PM, MAIN } from '../../work/done/__tests__/helpers/decision-world.js';
 import { doneDb } from '../../work/done/__tests__/helpers/done-db.js';

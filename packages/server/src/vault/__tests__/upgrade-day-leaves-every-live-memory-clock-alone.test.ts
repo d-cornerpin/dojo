@@ -8,7 +8,7 @@ vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: 
 import { freshVault, seedUpgradeDayVault, seedEntry, entry } from './helpers/fading-world.js';
 import { MAIN } from '../../work/done/__tests__/helpers/decision-world.js';
 import { markObsolete } from '../store.js';
-import { runEngineMaintenance } from '../maintenance.js';
+import { runEngineMaintenance } from '../memory-fading.js';
 
 afterEach(() => vi.useRealTimers());
 

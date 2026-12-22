@@ -10,7 +10,7 @@ import { freshVault, seedUpgradeDayVault, seedEntry, entry, stamp } from './help
 import { doneDb } from '../../work/done/__tests__/helpers/done-db.js';
 import { MAIN } from '../../work/done/__tests__/helpers/decision-world.js';
 import { markObsolete } from '../store.js';
-import { runEngineMaintenance } from '../maintenance.js';
+import { runEngineMaintenance } from '../memory-fading.js';
 
 afterEach(() => vi.useRealTimers());
 

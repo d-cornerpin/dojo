@@ -6,7 +6,7 @@ vi.mock('../../db/connection.js', async () => (await import('../../work/done/__t
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
 
 import { freshVault, seedEntry, entry } from './helpers/fading-world.js';
-import { runEngineMaintenance } from '../maintenance.js';
+import { runEngineMaintenance } from '../memory-fading.js';
 import { updateEntry } from '../store.js';
 import { MAIN } from '../../work/done/__tests__/helpers/decision-world.js';
 import { doneDb } from '../../work/done/__tests__/helpers/done-db.js';

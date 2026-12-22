@@ -28,7 +28,7 @@ import { runMigrations } from '../../db/migrations.js';
 import { vaultRouter } from '../../gateway/routes/vault.js';
 import { getEntry } from '../store.js';
 import { executeVaultForget } from '../tools.js';
-import { runEngineMaintenance } from '../maintenance.js';
+import { runEngineMaintenance } from '../memory-fading.js';
 
 const db = (): Database.Database => mockDb.current!;
 const SENSEI = 'sensei-one';

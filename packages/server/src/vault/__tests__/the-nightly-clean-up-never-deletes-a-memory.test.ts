@@ -27,24 +27,12 @@ vi.mock('../../agent/runtime.js', () => ({
 vi.mock('../../agent/v2/counterparty.js', () => ({ rehomeUnclaimedEngineEvents: vi.fn() }));
 
 const store = vi.hoisted(() => ({
-  getUnprocessedConversations: vi.fn(),
-  getUnprocessedConversationMeta: vi.fn(),
-  getUnprocessedConversationById: vi.fn(),
-  getUnprocessedConversationCount: vi.fn(),
-  getVaultStats: vi.fn(() => ({ totalEntries: 0, pinnedCount: 0, permanentCount: 0 })),
-  createDreamReport: vi.fn(),
-  getConversation: vi.fn(() => null),
-  incrementArchiveAttempt: vi.fn(() => 1),
-  markArchivePoisoned: vi.fn(),
-  markConversationProcessed: vi.fn(),
   sqlUtcStamp: (d: Date) => d.toISOString().slice(0, 19).replace('T', ' '),
   restoreCleanupHidesOnce: vi.fn(),
 }));
 vi.mock('../store.js', () => store);
-vi.mock('../archive-store.js', () => store);
-vi.mock('../dream-reports.js', () => store);
 
-import { runEngineMaintenance } from '../maintenance.js';
+import { runEngineMaintenance } from '../memory-fading.js';
 
 
 const DAY = 24 * 60 * 60 * 1000;
