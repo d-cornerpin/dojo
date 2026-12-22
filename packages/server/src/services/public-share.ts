@@ -35,19 +35,20 @@ function sanitizeFilename(name: string): string {
   return cleaned;
 }
 
-function copyDirRecursive(src: string, dest: string): void {
+function copyDirRecursive(src: string, dest: string, shareDir = dest): void {
   fs.mkdirSync(dest, { recursive: true });
+  const selfReals = new Set([OUT_DIR, shareDir].map((p) => resolveRealPathHardened(p).path));
   const entries = fs.readdirSync(src, { withFileTypes: true });
   for (const entry of entries) {
     const srcPath = path.join(src, entry.name);
     const destPath = path.join(dest, entry.name);
     // Each file that leaves is asked the share check where it really points (the gate saw only the folder's name),
-    // and the publish folder is never copied into itself.
-    if (!canvasMayRead(srcPath) || (entry.isDirectory() && resolveRealPathHardened(srcPath).path === resolveRealPathHardened(OUT_DIR).path)) {
+    // and neither the publish folder nor the folder this share writes into is ever copied into itself.
+    if (!canvasMayRead(srcPath) || (entry.isDirectory() && selfReals.has(resolveRealPathHardened(srcPath).path))) {
       logger.warn('Public share: skipped a hidden file inside the shared directory', { file: entry.name });
       continue;
     }
-    if (entry.isDirectory()) copyDirRecursive(srcPath, destPath);
+    if (entry.isDirectory()) copyDirRecursive(srcPath, destPath, shareDir);
     else if (entry.isFile()) fs.copyFileSync(srcPath, destPath);
     // skip symlinks/sockets/etc.
   }
@@ -295,7 +296,9 @@ export function createPublicShare(input: CreatePublicShareInput): PublicShareRes
       fs.copyFileSync(src, path.join(shareDir, entry));
     }
   } else if (stat.isDirectory()) {
-    copyDirRecursive(src, shareDir);
+    // A share that fails part-way is removed, never left half-published under the out folder.
+    const abandonShare = (err: unknown): never => { fs.rmSync(shareDir, { recursive: true, force: true }); throw err; };
+    try { copyDirRecursive(src, shareDir); } catch (err) { abandonShare(err); }
     if (input.entryFilename) {
       entry = sanitizeFilename(input.entryFilename);
     } else if (fs.existsSync(path.join(shareDir, 'index.html'))) {
@@ -308,7 +311,7 @@ export function createPublicShare(input: CreatePublicShareInput): PublicShareRes
     const empty = !fs.readdirSync(shareDir, { recursive: true, withFileTypes: true }).some((e) => e.isFile());
     const problem = empty ? `nothing in ${src} could be shared: every file in it is held back`
       : entry && !fs.existsSync(path.join(shareDir, entry)) ? `${entry} was not shared from ${src}` : '';
-    if (problem) { fs.rmSync(shareDir, { recursive: true, force: true }); throw new Error(problem); }
+    if (problem) abandonShare(new Error(problem));
   } else {
     throw new Error(`Unsupported source type (not a file or directory): ${src}`);
   }
