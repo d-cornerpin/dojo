@@ -19,7 +19,7 @@ import { createLogger } from '../../../../logger.js';
 import { getDb } from '../../../../db/connection.js';
 import { SENT_TEXT_MAX_CHARS } from '../../../../receipts/store.js';
 import { recipientIdsMatch } from '../../../recipient-identity.js';
-import { outboundChannelForTool, outboundRecipientForTool } from '../../outbound.js';
+import { outboundChannelForTool, outboundRecipientForTool, outboundWordsForTool } from '../../outbound.js';
 import { requestsTakenUpBy, servedBy, takenUp } from '../../../../work/task-turns.js';
 import { standing } from '../../work-lineage.js';
 import { renderInstant } from '../../../../memory/message-stamp.js';
@@ -127,15 +127,6 @@ const readsFirst: SendHold = (tc, ctx) => {
       : `It was written in the same step as ${n} reads whose results you had not seen yet; read those results above first.` };
 };
 
-/** Which arguments of a send hold words a person will read, by the tool's base name. A draft is not here: it may hold placeholders on purpose. */
-const OUTGOING_WORDS: Readonly<Record<string, readonly string[]>> = {
-  imessage_send: ['message'], sms_send: ['body'], voice_call: ['opening_message'],
-  gmail_send: ['subject', 'body'], outlook_send: ['subject', 'body'],
-  gmail_reply: ['body'], outlook_reply: ['body'], gmail_forward: ['body'], outlook_forward: ['body'],
-  teams_send_message: ['message'], teams_send_channel_message: ['message'],
-  calendar_create: ['title', 'summary', 'subject', 'description', 'location'],
-  calendar_create_ms: ['title', 'summary', 'subject', 'description', 'location'],
-};
 /** A template placeholder left in outgoing words. It carries the `g` flag: use it only with `String.prototype.match`, never `.test` or `.exec`. */
 const PLACEHOLDER = /\[(?:your|insert|enter|add|fill in|todo|tbd|placeholder|recipient)\b[^\]\n]{0,40}\](?!\()|\[(?:(?:first|last|full|client|customer|company|contact)\s+)?(?:name|company|date|time|address|email|phone(?: number)?|amount|price|link|url|signature|title|location)\](?!\()|\{\{[^{}\n]{1,40}\}\}/gi;
 
@@ -144,7 +135,7 @@ const placeholderLeft: SendHold = (tc, ctx) => {
   const tool = tc.name.replace(/^user_/, '');
   const args = (tc.arguments ?? {}) as Record<string, unknown>;
   if (isPrimaryAgent(ctx.agentId) || ((tool === 'calendar_create' || tool === 'calendar_create_ms') && sendsAs(tool, args) === null)) return null;
-  const words = (OUTGOING_WORDS[tool] ?? []).map((k) => args[k]).filter((v): v is string => typeof v === 'string').join('\n');
+  const words = outboundWordsForTool(tc.name, args);
   const found = [...new Set(words.match(PLACEHOLDER) ?? [])].slice(0, 3);
   if (found.length === 0) return null;
   const one = found.length === 1;

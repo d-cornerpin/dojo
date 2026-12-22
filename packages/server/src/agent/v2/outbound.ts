@@ -5,6 +5,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { channelOfSendTool, PLATFORM_SENDER, type WsEvent } from '@dojo/shared';
+import { redactHandedCredentials } from '../../credentials/secret-values.js';
 import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
 import { asTurn, turnStamp, type TurnStamp } from '../turn-context.js';
@@ -34,6 +35,8 @@ export interface OutboundIntent {
   /** Explicit conversation identity; omitted, `recordDelivery` resolves it from the channel and recipient. */
   conversationId?: string | null;
   messageId?: string | null;
+  /** The words the call carries for a person (`outboundWordsForTool`); a delivered send's row holds them. */
+  text?: string;
 }
 
 /** What a door observed. The door owns the outcome; the rest are fallbacks for what the scope did not declare. */
@@ -98,13 +101,35 @@ export function outboundRecipientForTool(
   return first('to', 'recipient');
 }
 
+/** Which arguments of a send hold words a person will read, by the tool's base name. A draft is not here: it may hold placeholders on purpose. */
+const OUTGOING_WORDS: Readonly<Record<string, readonly string[]>> = {
+  imessage_send: ['message'], sms_send: ['body'], voice_call: ['opening_message'],
+  gmail_send: ['subject', 'body'], outlook_send: ['subject', 'body'],
+  gmail_reply: ['body'], outlook_reply: ['body'], gmail_forward: ['body'], outlook_forward: ['body'],
+  teams_send_message: ['message'], teams_send_channel_message: ['message'],
+  calendar_create: ['title', 'summary', 'subject', 'description', 'location'],
+  calendar_create_ms: ['title', 'summary', 'subject', 'description', 'location'],
+};
+
+/** The words a send call carries for a person, joined for one look; '' when it names none. `user_` twins included. */
+export function outboundWordsForTool(
+  name: string, args: Record<string, unknown> | undefined,
+): string {
+  if (!args) return '';
+  const base = name.startsWith('user_') ? name.slice('user_'.length) : name;
+  return (OUTGOING_WORDS[base] ?? []).map((k) => args[k]).filter((v): v is string => typeof v === 'string').join('\n');
+}
+
 /** The whole declaration the tool-dispatch door opens a scope with, or null for a tool that reaches nobody. */
 export function outboundIntentForTool(
   agentId: string, name: string, args: Record<string, unknown> | undefined, conversationId: string | null,
 ): OutboundIntent | null {
   const channel = outboundChannelForTool(name);
   if (channel === null) return null;
-  return { agentId, tool: name, channel, recipientId: outboundRecipientForTool(name, args), conversationId };
+  return {
+    agentId, tool: name, channel, recipientId: outboundRecipientForTool(name, args), conversationId,
+    text: outboundWordsForTool(name, args),
+  };
 }
 
 const outboundContext = new AsyncLocalStorage<OutboundScope>();
@@ -155,6 +180,7 @@ function finish(scope: OutboundScope, said: { ok: boolean; final?: boolean; deta
 /** An ordinary send's one row: the declared identity first, what the doors saw for the rest. */
 function writeScopeRow(scope: OutboundScope, v: FoldedVerdict): void {
   const { intent: i, seen } = scope;
+  const outcome = v.delivered && scope.outcome !== null ? scope.outcome : 'failed';
   recordedId(asTurn(i.agentId, scope.stamp, () => recordDelivery({
     id: scope.deliveryId, agentId: i.agentId, tool: i.tool, channel: i.channel,
     recipientId: i.recipientId ?? seen.recipientId ?? null,
@@ -163,7 +189,9 @@ function writeScopeRow(scope: OutboundScope, v: FoldedVerdict): void {
     threadRoot: i.threadRoot ?? seen.threadRoot ?? null,
     messageId: i.messageId ?? seen.messageId ?? null,
     conversationId: i.conversationId ?? null, receiptId: v.receiptId,
-    outcome: v.delivered && scope.outcome !== null ? scope.outcome : 'failed', detail: v.detail,
+    outcome, detail: v.detail,
+    // Only a delivered row holds its words: other code reads a failed row with a payload as a queued reply that failed.
+    ...(outcome === 'delivered' && i.text?.trim() ? { payload: { text: redactHandedCredentials(i.agentId, i.text).trim() } } : {}),
   })), `${i.tool}: the send's row`, { agentId: i.agentId });
 }
 
