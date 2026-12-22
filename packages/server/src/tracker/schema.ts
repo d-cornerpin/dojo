@@ -392,17 +392,6 @@ export function closeProjectAndOpenTasks(params: {
   const tasksClosed = tasks.filter((t) => !isTerminalName(t.state) && isTerminalName(stateNow(t.id))).length;
   logger.info('Project bulk-closed by the owner', { projectId, tasksClosed, alreadyClosed, refused: unsettled.length, verdict });
 
-  for (const t of tasks) {
-    const updated = getTask(t.id);
-    if (updated) {
-      broadcast({ type: 'tracker:task_updated', data: updated });
-    }
-  }
-  const project = getProject(projectId);
-  if (project) {
-    broadcast({ type: 'tracker:project_updated', data: project });
-  }
-
   return { projectId, tasksClosed, alreadyClosed, refused: unsettled.length, unsettled, projectClosed: isTerminalName(stateNow(projectId)) };
 }
 
@@ -493,17 +482,23 @@ export function createTask(params: {
 }
 
 /**
- * Re-announce a row that a creation door settled after `createTask` broadcast it (a future `scheduled_start`,
- * `setNextRun`, a later goal patch): neither `setTrackerStatus` nor `setNextRun` broadcasts, since they are
- * work-store writers inside transactions. A no-op when `announced` (the view the creation frame carried)
- * already equals the stored row, so an unscheduled creation emits exactly ONE frame.
- * @returns true when a correcting frame was sent.
+ * Announce a work row: `tracker:task_updated` for a board task, `tracker:project_updated` for a project,
+ * nothing for work that is not a board row. `transition` calls this itself once its unit commits, so every
+ * mover announces itself. A creation door may pass `announced` (the view its creation frame carried, from
+ * `createTask`): a no-op when it already equals the stored row, so an unscheduled creation emits exactly
+ * ONE frame.
+ * @returns true when a frame was sent.
  */
-export function broadcastTaskSettled(taskId: string, announced: Task | null): boolean {
-  const settled = getTask(taskId);
-  if (!settled) return false;
-  if (announced && JSON.stringify(announced) === JSON.stringify(settled)) return false;
-  broadcast({ type: 'tracker:task_updated', data: settled });
+export function broadcastTaskSettled(id: string, announced: Task | null): boolean {
+  const settled = getTask(id);
+  if (settled) {
+    if (announced && JSON.stringify(announced) === JSON.stringify(settled)) return false;
+    broadcast({ type: 'tracker:task_updated', data: settled });
+    return true;
+  }
+  const settledProject = getProject(id);
+  if (!settledProject) return false;
+  broadcast({ type: 'tracker:project_updated', data: settledProject });
   return true;
 }
 
@@ -925,7 +920,6 @@ export function updateTask(id: string, updates: Partial<{
 export function setTaskStatusResult(id: string, status: TrackerStatus, input: SetStatusInput) {
   const r = setTrackerStatus(id, status, input);
   const task = getTask(id);
-  if (task) broadcast({ type: 'tracker:task_updated', data: task });
   return { result: r, task };
 }
 

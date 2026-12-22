@@ -15,7 +15,7 @@ import { latestHandIn } from '../work/done/record.js';
 import { clearHold, heldExpr } from '../work/done/hold.js';
 import { setNextRun, clearLiveSchedule } from '../work/next-run.js';
 import { checkWatch, parseWatch, stopEndedWatch, DORMANT } from './watch.js';
-import { noteUnsettled } from '../work/store.js';
+import { noteUnsettled, workSettled } from '../work/store.js';
 import { RUN_STATUS_INCOMPLETE } from '../work/measure-close-gate.js';
 import {
   claimOccurrence, settleOccurrence, occurrenceOf, inFlightOccurrence,
@@ -718,6 +718,7 @@ function recoverMissingNextRun(taskId: string): void {
     schedule_status: (task.schedule_status as string) ?? 'waiting',
   });
 
+  let moved = false;
   const nextRun = calculateNextRun(scheduledTask);
   if (nextRun) {
     noteUnsettled(setNextRun(taskId, {
@@ -725,23 +726,28 @@ function recoverMissingNextRun(taskId: string): void {
       reason: 'a recurring row carried its repeat config with no fire time; recomputed so it can be seen again',
     }), 'scheduler: missing next_run_at recovered', { taskId });
     if (task.status !== 'on_deck' && task.status !== 'in_progress') {
-      noteUnsettled(setTrackerStatus(taskId, 'on_deck', {
+      const hop = setTrackerStatus(taskId, 'on_deck', {
         by: 'scheduler', actorId: 'scheduler',
         reason: 'recovered a recurring task whose next run was missing',
-      }), 'scheduler: recovered a missing next run', { taskId });
+      });
+      moved = workSettled(hop);
+      noteUnsettled(hop, 'scheduler: recovered a missing next run', { taskId });
     }
     logger.warn('Scheduler: recovered recurring task with missing next_run_at', {
       taskId, title: task.title, nextRun,
     });
   } else {
-    engineHandIn(taskId, 'the schedule has no run left to fire: its repeat config yields no future occurrence', { scope: 'schedule', outcome: 'cant_be_done' });
+    moved = engineHandIn(taskId, 'the schedule has no run left to fire: its repeat config yields no future occurrence', { scope: 'schedule', outcome: 'cant_be_done' }).kind === 'handed_in';
     noteUnsettled(patchWork(taskId, { schedule_status: 'completed' }), 'scheduler: missing next_run_at had no future occurrence, schedule completed', { taskId });
     logger.warn('Scheduler: recurring task had no recoverable next run; handed in for its worker', { taskId, title: task.title });
   }
 
-  // Re-broadcast the fresh FULL task row (a partial payload would blow away the card's other fields).
-  const fresh = getTask(taskId);
-  if (fresh) broadcast({ type: 'tracker:task_updated', data: fresh });
+  // Only a move that did not settle leaves this as the row's one frame: a settled move announces the
+  // committed row itself through `transition`. Fresh FULL row (a partial payload would blow away the card's fields).
+  if (!moved) {
+    const fresh = getTask(taskId);
+    if (fresh) broadcast({ type: 'tracker:task_updated', data: fresh });
+  }
 }
 
 /**
@@ -757,26 +763,32 @@ export function forceResetStuckRecurringTask(taskId: string): void {
 
   const scheduledTask = scheduledTaskFromRow(task);
 
+  let moved = false;
   const nextRun = calculateNextRun(scheduledTask);
   if (nextRun) {
-    noteUnsettled(setTrackerStatus(taskId, 'on_deck', {
+    const hop = setTrackerStatus(taskId, 'on_deck', {
       by: 'scheduler', actorId: 'scheduler',
       reason: 'this run is failed; the schedule rejoins at its next occurrence',
-    }), 'scheduler: failed run rejoins at next occurrence', { taskId });
+    });
+    moved = workSettled(hop);
+    noteUnsettled(hop, 'scheduler: failed run rejoins at next occurrence', { taskId });
     noteUnsettled(setNextRun(taskId, {
       at: tsToMs(nextRun), alongside: { schedule_status: 'waiting' },
       reason: 'a structurally stuck recurring row was force-reset onto its next occurrence',
     }), 'scheduler: stuck recurring task reset onto its next occurrence', { taskId });
     logger.warn('Scheduler: force-reset stuck recurring task to on_deck/waiting', { taskId, title: task.title, nextRun });
   } else {
-    engineHandIn(taskId, 'the stuck recurring task has no future run left', { scope: 'schedule', outcome: 'cant_be_done' });
+    moved = engineHandIn(taskId, 'the stuck recurring task has no future run left', { scope: 'schedule', outcome: 'cant_be_done' }).kind === 'handed_in';
     if (task.schedule_status !== 'completed') noteUnsettled(patchWork(taskId, { schedule_status: 'completed' }), 'scheduler: stuck recurring task had no next occurrence, schedule completed', { taskId });
     logger.warn('Scheduler: force-reset stuck recurring task with no future runs; handed in for its worker', { taskId, title: task.title });
   }
 
-  // Re-broadcast the fresh FULL task row so the kanban card reflects the force-reset.
-  const fresh = getTask(taskId);
-  if (fresh) broadcast({ type: 'tracker:task_updated', data: fresh });
+  // Only a move that did not settle leaves this as the row's one frame: a settled move announces the
+  // committed row itself through `transition`. The fresh FULL row keeps the kanban card right.
+  if (!moved) {
+    const fresh = getTask(taskId);
+    if (fresh) broadcast({ type: 'tracker:task_updated', data: fresh });
+  }
 }
 
 // Finished tasks are never pruned: deleting work history needs the owner's say-so. The task list is paged.

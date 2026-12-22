@@ -289,6 +289,11 @@ export function transition(workId: string, input: TransitionInput): WorkOutcome 
       claim: input.claim ?? null,
       note: input.note ?? null,
     }, at);
+    // EFFECT: a row that moved here announces itself once the outer unit commits, so the dashboard reads the
+    // committed row; the doors that broadcast the move themselves before are no longer needed to.
+    afterCommit(() => void import('../tracker/schema.js')
+      .then((m) => m.broadcastTaskSettled(workId, null))
+      .catch((err: unknown) => logger.warn('a settled work row was not announced', { workId, error: String(err) })));
     // A piece called off takes its helper's job with it, in this unit (`work/done/decide.ts`).
     if (calledOff && row.root_kind === 'a2a_thread') notifyPieceEnded(workId, input.by === 'owner');
     // A request answered ends the engine's own records made for it, in this unit (`work/done/decide.ts`).

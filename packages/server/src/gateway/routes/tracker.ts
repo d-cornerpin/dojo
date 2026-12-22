@@ -181,7 +181,6 @@ trackerRouter.post('/tasks/:id/decision', async (c) => {
   }
   const r = verdict === 'cancel' ? callOff(resolved.id, OWNER, body.reason ?? '') : decide({ workId: resolved.id, deciderAgentId: null, verdict, reason: body.reason ?? '' });
   if (r.kind !== 'decided') return c.json({ ok: false, error: r.text }, 409);
-  broadcastTaskSettled(resolved.id, null);
   return c.json({ ok: true, data: { to: r.to, text: r.text } });
 });
 

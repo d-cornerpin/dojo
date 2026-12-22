@@ -1692,8 +1692,7 @@ export async function trackerRetask(
   if (!workSettled(sr.result)) return `Refused: the status of ${taskId} did not change (${sr.result.detail}).`;
   if (!sr.task) return `Error: task ${taskId} was deleted before retask could land.`;
 
-  const fresh = getTask(taskId);
-  if (fresh) broadcast({ type: 'tracker:task_updated', data: fresh });
+  const fresh = sr.task;
   const worker = fresh?.assignedTo ?? task.assigned_to;
 
   writeTaskLog({

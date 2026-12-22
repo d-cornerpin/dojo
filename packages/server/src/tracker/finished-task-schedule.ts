@@ -1,13 +1,11 @@
 // A schedule set on a FINISHED task. Every door that can arm one must first make the row live or refuse,
 // because the fire-time writer (`work/next-run.ts`) records a schedule armed on a settled row as ended.
 import { getDb } from '../db/connection.js';
-import { withUnit, afterCommit } from '../db/unit.js';
-import { broadcast } from '../gateway/ws.js';
+import { withUnit } from '../db/unit.js';
 import { isTerminalName } from '../work/terminal-states.js';
 import { setTrackerStatus } from '../work/tracker-store.js';
 import { workSettled, isStateConflict, type WorkOutcome, type WorkPatchOutcome } from '../work/store.js';
 import { stateToStatus } from '../work/tracker-view.js';
-import { getTask } from './schema.js';
 import { createLogger } from '../logger.js';
 
 const logger = createLogger('finished-task-schedule');
@@ -48,7 +46,6 @@ export function armScheduleOnOwnerSave(taskId: string, arm: () => WorkPatchOutco
       }
       const armed = arm();
       if (unsettled(armed)) throw new ReopenRefused(refusedWhy(armed));
-      if (finished) afterCommit(() => { const t = getTask(taskId); if (t) broadcast({ type: 'tracker:task_updated', data: t }); });
     });
   } catch (err) {
     if (err instanceof ReopenRefused) return finished ? `the task is finished and could not be reopened to take the new schedule: ${err.message}` : `the schedule could not be saved: ${err.message}`;

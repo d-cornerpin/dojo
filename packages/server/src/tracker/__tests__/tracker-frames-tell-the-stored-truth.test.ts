@@ -15,9 +15,9 @@
 // `createTask` (tracker/schema.ts) broadcasts the row it just inserted, and the row is
 // inserted `in_progress` with no schedule columns BY DESIGN — the caller applies the
 // schedule afterwards (`trackerCreateTask`: goal patch → `setTrackerStatus('on_deck')` →
-// `setNextRun(...)` → `declareDeliverableOnSchedule`). Neither `setTrackerStatus` nor
-// `setNextRun` broadcasts (verified by read: they are work-store writers that run inside
-// transactions), so the only frame for a brand-new scheduled row is the pre-settlement one.
+// `setNextRun(...)` → `declareDeliverableOnSchedule`). `setNextRun` does not broadcast (it is a column
+// patch), but `setTrackerStatus` moves the row through `transition()`, which announces the committed row
+// itself, so a brand-new scheduled row is announced, announced again on the move, corrected at the end.
 //
 // ── THE INVARIANT THESE CLAUSES PIN ──
 // THE LAST FRAME FOR A ROW EQUALS THE STORED ROW. Not "a frame is emitted", not "the
@@ -25,7 +25,7 @@
 // would find in the database. The fix follows the discipline the rest of the tracker
 // already uses (`updateTask`, `closeProject`, `tracker/tools.ts`: read the row back after
 // the writes and broadcast the FRESH row), and the no-spam bound is pinned too: an
-// unscheduled creation still emits exactly ONE frame, a settling creation exactly TWO.
+// unscheduled creation still emits exactly ONE frame, a settling creation exactly THREE.
 // ════════════════════════════════════════════════════════════════════════════
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -98,6 +98,11 @@ async function openThroughTheDoor(args: Record<string, unknown>, verb = 'work_op
 /** The frames for one task id, in order. */
 const framesFor = (id: string) =>
   frames.filter((f) => f.type === 'tracker:task_updated' && (f.data as { id?: string }).id === id);
+
+/** Frames registered at a commit land through a dynamic import: drain that chain (house idiom, no wall clock). */
+const settled = async (): Promise<void> => {
+  for (let i = 0; i < 6; i++) { await vi.dynamicImportSettled(); await new Promise((r) => setImmediate(r)); }
+};
 
 const idFromResult = (text: string): string => {
   const m = /task_id=([0-9a-f-]{36})/.exec(text) ?? /id=([0-9a-f-]{36})/.exec(text);
@@ -172,10 +177,11 @@ describe('T34 controls: no frame spam, and nothing else moves', () => {
     expect(framesFor(id)[0].data).toEqual(getTask(id));
   });
 
-  it('a SCHEDULED creation emits exactly TWO: the announcement and one settle frame', async () => {
+  it('a SCHEDULED creation emits exactly THREE: the announcement, the move, one settle frame', async () => {
     const when = new Date(Date.now() + 36 * 60 * 60 * 1000).toISOString();
     const id = idFromResult(await openThroughTheDoor({ what: 'call the vet', when }));
-    expect(framesFor(id).length, 'one settle frame, not a firehose').toBe(2);
+    await settled();
+    expect(framesFor(id).length, 'one frame per settlement step, not a firehose').toBe(3);
   });
 
   it('the settle frame is LAST, and the first frame is still the pre-settlement announcement', async () => {
