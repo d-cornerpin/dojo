@@ -5,7 +5,7 @@ const frames = vi.hoisted(() => ({ list: [] as Array<{ type?: string }>, onFrame
 vi.mock('../../gateway/ws.js', () => ({ broadcast: (f: { type?: string }) => { frames.list.push(f); frames.onFrame?.(f); }, stampPersistedRow: (e: unknown) => e }));
 const live = vi.hoisted(() => ({ bridge: false }));
 vi.mock('../imessage-bridge.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), isIMBridgeRunning: () => live.bridge }));
-vi.mock('../imessage-health.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), messagesReadNow: () => true, imsgMayControl: () => true }));
+vi.mock('../imessage-health.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), messagesReadNow: () => true }));
 await import('../capability-registry.js');
 const { scratchDojo, MAIN } = await import('../../agent/tools/__tests__/scratch-dojo.js');
 const { text } = await scratchDojo('raise');

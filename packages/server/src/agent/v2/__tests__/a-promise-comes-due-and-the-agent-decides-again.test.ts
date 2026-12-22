@@ -27,7 +27,6 @@ vi.mock('../../../services/imessage-bridge.js', async (orig) => ({
 vi.mock('../../../services/imessage-health.js', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   messagesReadNow: () => true,
-  imsgMayControl: () => true,
 }));
 
 // Deep callers (the door list behind the owner-now block) bind the real bridge module, and a module mock

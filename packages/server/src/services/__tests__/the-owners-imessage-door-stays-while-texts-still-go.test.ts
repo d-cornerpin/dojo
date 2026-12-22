@@ -1,4 +1,4 @@
-// The owner's iMessage door stays while texts still go: a helper that may not control Messages only stops files.
+// The owner's iMessage door is listed and carries text and files; an unreadable Messages database lists no door.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
@@ -9,9 +9,9 @@ vi.mock('../../db/connection.js', () => ({
 }));
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {} }));
 
-const live = vi.hoisted(() => ({ readable: true as boolean | null, mayControl: true }));
+const live = vi.hoisted(() => ({ readable: true as boolean | null }));
 vi.mock('../imessage-bridge.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), isIMBridgeRunning: () => true }));
-vi.mock('../imessage-health.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), messagesReadNow: () => live.readable, imsgMayControl: () => live.mayControl }));
+vi.mock('../imessage-health.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), messagesReadNow: () => live.readable }));
 vi.mock('../tunnel.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), getTunnelStatus: () => ({ enabled: true, mode: 'quick', status: 'inactive', url: null, error: null, startedAt: null, cloudflaredInstalled: true }), outsideBase: () => null }));
 vi.mock('../../twilio/auth.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), getTwilioConfig: () => ({ configured: false, enabled: false, smsEnabled: false, voiceEnabled: false, accountSid: null, defaultFromNumber: null, voiceMaxMinutesPerCall: 30, voiceUnknownCallerAction: 'reject', voiceVoicemailGreeting: '', numbers: [] }) }));
 
@@ -22,7 +22,6 @@ import { clearPlatformConfigCache } from '../../config/platform.js';
 
 beforeEach(() => {
   live.readable = true;
-  live.mayControl = true;
   mockDb.current = new Database(':memory:');
   runMigrations(mockDb.current);
   mockDb.current.prepare(`INSERT INTO agents (id, name) VALUES ('primary', 'Agent')`).run();
@@ -36,30 +35,14 @@ afterEach(() => { mockDb.current?.close(); mockDb.current = null; });
 const imessageDoor = () => ownerDoors().find((d) => d.door === 'imessage');
 
 describe("the owner's iMessage door stays while texts still go", () => {
-  it('a helper that may not control Messages leaves iMessage live and the door listed', () => {
-    live.mayControl = false;
-    expect(getChannelCapabilities().imessage.live).toBe(true);
+  it('the door is listed and carries text and files', () => {
     expect(imessageDoor()).toBeDefined();
-  });
-
-  it('that door says it carries text only', () => {
-    live.mayControl = false;
-    expect(getChannelCapabilities().imessage.files).toBe(false);
-    expect(imessageDoor()?.carries).toContain('text only');
-    expect(imessageDoor()?.carries).not.toContain('text and files');
-  });
-
-  it('a helper that may control Messages makes the door carry text and files', () => {
-    expect(getChannelCapabilities().imessage.files).toBe(true);
     expect(imessageDoor()?.carries).toBe('text and files');
   });
 
-  it('an unreadable Messages database lists no iMessage door, whatever the helper says', () => {
+  it('an unreadable Messages database lists no iMessage door', () => {
     live.readable = false;
-    for (const may of [true, false]) {
-      live.mayControl = may;
-      expect(getChannelCapabilities().imessage.live).toBe(false);
-      expect(imessageDoor()).toBeUndefined();
-    }
+    expect(getChannelCapabilities().imessage.live).toBe(false);
+    expect(imessageDoor()).toBeUndefined();
   });
 });

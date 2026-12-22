@@ -127,7 +127,7 @@ export function ownerDoors(): Door[] {
   if (caps.imessage.live && owner) {
     doors.push({
       door: 'imessage', label: 'iMessage text', how: `imessage_send to ${owner.address}`,
-      carries: caps.imessage.files ? 'text and files' : 'text only (files are not going out right now)',
+      carries: 'text and files',
       reachesNow: true, history: '',
     });
   }

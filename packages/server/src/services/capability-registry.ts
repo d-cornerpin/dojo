@@ -8,7 +8,7 @@ import { isAnyMicrosoftAccountConnected } from '../microsoft/auth.js';
 import { listMicrosoftAccounts } from '../microsoft/accounts.js';
 import { isImessageConfigured } from './presence.js';
 import { isIMBridgeRunning } from './imessage-bridge.js';
-import { messagesReadNow, imsgMayControl } from './imessage-health.js';
+import { messagesReadNow } from './imessage-health.js';
 import { getTwilioConfig } from '../twilio/auth.js';
 import { getPlaudStatus } from '../plaud/auth.js';
 import { githubStatus } from '../github/status.js';
@@ -32,9 +32,8 @@ export interface MailboxCapability {
 export interface ChannelCapabilities {
   /** Connected mailboxes only (disconnected slots are reported via listIntegrationStatuses). */
   mailboxes: MailboxCapability[];
-  /** `live`: configured, the bridge runs and the phone is readable, so texts go. `files`: the helper may control
-   *  Messages right now, so files go too. */
-  imessage: { configured: boolean; live: boolean; files: boolean };
+  /** `live`: configured, the bridge runs and the phone is readable, so texts go. */
+  imessage: { configured: boolean; live: boolean };
   /** Teams needs a connected Entra-ID (work/school) Microsoft account. */
   teams: { available: boolean };
   twilio: {
@@ -98,7 +97,7 @@ export function getChannelCapabilities(): ChannelCapabilities {
     };
   } catch { /* twilio not configured */ }
 
-  return { mailboxes, imessage: { configured: imessageConfigured, live: imessageLive, files: imessageLive && imsgMayControl() }, teams: { available: teamsAvailable }, twilio };
+  return { mailboxes, imessage: { configured: imessageConfigured, live: imessageLive }, teams: { available: teamsAvailable }, twilio };
 }
 
 // What a closed channel door may say next: the SMS fact lives here so the doors that offer it cannot drift,

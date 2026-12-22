@@ -7,7 +7,7 @@ const frames = vi.hoisted(() => ({ list: [] as Array<{ type?: string }>, onFrame
 vi.mock('../ws.js', () => ({ broadcast: (f: { type?: string }) => { frames.list.push(f); frames.onFrame?.(f); }, stampPersistedRow: (e: unknown) => e }));
 const live = vi.hoisted(() => ({ bridge: false }));
 vi.mock('../../services/imessage-bridge.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), isIMBridgeRunning: () => live.bridge }));
-vi.mock('../../services/imessage-health.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), messagesReadNow: () => true, imsgMayControl: () => true }));
+vi.mock('../../services/imessage-health.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), messagesReadNow: () => true }));
 // The capability registry is loaded here, before the tool graph: inside that graph the bridge's own imports pull the
 // registry in, and there a mock of the bridge does not reach it, so its imessage door would stay shut for good.
 await import('../../services/capability-registry.js');

@@ -20,7 +20,7 @@ vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => undefined }));
 
 const live = vi.hoisted(() => ({ bridge: false }));
 vi.mock('../../../services/imessage-bridge.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), isIMBridgeRunning: () => live.bridge }));
-vi.mock('../../../services/imessage-health.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), messagesReadNow: () => true, imsgMayControl: () => true }));
+vi.mock('../../../services/imessage-health.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), messagesReadNow: () => true }));
 
 // Deep callers (the registry's per-turn render, the door list) bind the real bridge module, and a
 // module mock alone does not answer them. Wire the same flag into the real export as well.
