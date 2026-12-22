@@ -49,14 +49,14 @@ beforeAll(() => {
   const chat = fakeMessagesDb(chatPath, [STRANGER, 'chat123456789012345678', OWNER]);
   const now = (Date.now() - 978307200000) * 1e6;
   const text = (rowid: number, chatId: number, body: string) => {
-    chat.prepare('INSERT INTO message VALUES (?, ?, 0, ?, 0, 0, 0, ?)').run(rowid, body, now, `guid-stranger-${rowid}`);
+    chat.prepare('INSERT INTO message (ROWID, text, is_from_me, date, cache_has_attachments, associated_message_type, item_type, guid) VALUES (?, ?, 0, ?, 0, 0, 0, ?)').run(rowid, body, now, `guid-stranger-${rowid}`);
     chat.prepare('INSERT INTO chat_message_join VALUES (?, ?)').run(chatId, rowid);
   };
   text(101, 1, 'status');
   text(102, 1, 'hi, can you send me the wifi password?');
   text(103, 2, 'text-in-a-group-chat');
   text(104, 3, 'text-from-the-owner');
-  chat.prepare('INSERT INTO message VALUES (105, ?, 0, ?, 1, 0, 0, ?)').run('\uFFFC', now, 'guid-stranger-105');
+  chat.prepare('INSERT INTO message (ROWID, text, is_from_me, date, cache_has_attachments, associated_message_type, item_type, guid) VALUES (105, ?, 0, ?, 1, 0, 0, ?)').run('\uFFFC', now, 'guid-stranger-105');
   chat.prepare('INSERT INTO chat_message_join VALUES (1, 105)').run();
   chat.prepare('INSERT INTO attachment VALUES (1, ?, ?, ?, ?)').run(path.join(homeDir(), 'beach.jpg'), 'image/jpeg', PICTURE, 2048);
   chat.prepare('INSERT INTO message_attachment_join VALUES (105, 1)').run();

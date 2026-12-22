@@ -52,7 +52,7 @@ beforeAll(() => {
   db.prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('imessage_last_rowid', '100')").run();
   const chat = fakeMessagesDb(chatPath, [SENDER]);
   const now = (Date.now() - 978307200000) * 1e6;
-  const ins = chat.prepare('INSERT INTO message VALUES (?, ?, 0, ?, 0, 0, 0, ?)');
+  const ins = chat.prepare('INSERT INTO message (ROWID, text, is_from_me, date, cache_has_attachments, associated_message_type, item_type, guid) VALUES (?, ?, 0, ?, 0, 0, 0, ?)');
   ins.run(101, 'one-mid-poll', now, 'guid-708-a');
   ins.run(102, 'two-mid-poll', now, 'guid-708-b');
   chat.prepare('INSERT INTO chat_message_join VALUES (1, 101), (1, 102)').run();

@@ -268,7 +268,7 @@ describe('what the bridge sends while the agent is deep in a job', () => {
       boxChats.set(address, chatId);
     }
     const row = ++boxRowSeq;
-    chat.prepare('INSERT INTO message VALUES (?, ?, 0, ?, 0, 0, 0, ?)')
+    chat.prepare('INSERT INTO message (ROWID, text, is_from_me, date, cache_has_attachments, associated_message_type, item_type, guid) VALUES (?, ?, 0, ?, 0, 0, 0, ?)')
       .run(row, body, (Date.now() - 978_307_200_000) * 1e6, `b5-${++guidSeq}`);
     chat.prepare('INSERT INTO chat_message_join VALUES (?, ?)').run(chatId, row);
     chat.close();

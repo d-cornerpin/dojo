@@ -50,7 +50,7 @@ function wakesFlag(result: InboundIMessageOutcome): boolean {
 /** A text row in the fake chat.db, written the way the Messages app writes one. */
 const insertRow = (rowid: number, chatId: number, body: string, guid: string): void => {
   const chat = new Database(chatPath);
-  chat.prepare('INSERT INTO message VALUES (?, ?, 0, ?, 0, 0, 0, ?)').run(rowid, body, (Date.now() - 978307200000) * 1e6, guid);
+  chat.prepare('INSERT INTO message (ROWID, text, is_from_me, date, cache_has_attachments, associated_message_type, item_type, guid) VALUES (?, ?, 0, ?, 0, 0, 0, ?)').run(rowid, body, (Date.now() - 978307200000) * 1e6, guid);
   chat.prepare('INSERT INTO chat_message_join VALUES (?, ?)').run(chatId, rowid);
   chat.close();
 };

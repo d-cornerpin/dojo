@@ -7,7 +7,7 @@ export function fakeMessagesDb(chatPath: string, chatIds: string[]): Database.Da
   fs.mkdirSync(path.dirname(chatPath), { recursive: true });
   const chat = new Database(chatPath);
   chat.exec(`
-    CREATE TABLE message(ROWID INTEGER PRIMARY KEY, text TEXT, is_from_me INTEGER, date INTEGER, cache_has_attachments INTEGER, associated_message_type INTEGER, item_type INTEGER, guid TEXT);
+    CREATE TABLE message(ROWID INTEGER PRIMARY KEY, text TEXT, attributedBody BLOB, is_from_me INTEGER, date INTEGER, cache_has_attachments INTEGER, associated_message_type INTEGER, item_type INTEGER, guid TEXT);
     CREATE TABLE chat(ROWID INTEGER PRIMARY KEY, chat_identifier TEXT);
     CREATE TABLE chat_message_join(chat_id INTEGER, message_id INTEGER);
     CREATE TABLE message_attachment_join(message_id INTEGER, attachment_id INTEGER);

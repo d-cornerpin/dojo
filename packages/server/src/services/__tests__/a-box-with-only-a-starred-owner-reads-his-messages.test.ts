@@ -64,7 +64,7 @@ describe('a box with only a starred owner reads his messages', () => {
     expect(r.ok).toBe(true);
     await new Promise((res) => setTimeout(res, 300));
     const chat = new Database(chatPath);
-    chat.prepare('INSERT INTO message VALUES (101, ?, 0, ?, 0, 0, 0, ?)').run('text-from-the-starred-owner', (Date.now() - 978307200000) * 1e6, 'guid-so-101');
+    chat.prepare('INSERT INTO message (ROWID, text, is_from_me, date, cache_has_attachments, associated_message_type, item_type, guid) VALUES (101, ?, 0, ?, 0, 0, 0, ?)').run('text-from-the-starred-owner', (Date.now() - 978307200000) * 1e6, 'guid-so-101');
     chat.prepare('INSERT INTO chat_message_join VALUES (1, 101)').run();
     chat.close();
     const end = Date.now() + 8000;

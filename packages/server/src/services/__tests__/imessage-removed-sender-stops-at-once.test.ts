@@ -42,7 +42,7 @@ async function until(cond: () => boolean, ms: number): Promise<void> {
 function addText(rowid: number, chatId: number, text: string): void {
   const chat = new Database(chatPath);
   const now = (Date.now() - 978307200000) * 1e6;
-  chat.prepare('INSERT INTO message VALUES (?, ?, 0, ?, 0, 0, 0, ?)').run(rowid, text, now, `guid-rm-${rowid}`);
+  chat.prepare('INSERT INTO message (ROWID, text, is_from_me, date, cache_has_attachments, associated_message_type, item_type, guid) VALUES (?, ?, 0, ?, 0, 0, 0, ?)').run(rowid, text, now, `guid-rm-${rowid}`);
   chat.prepare('INSERT INTO chat_message_join VALUES (?, ?)').run(chatId, rowid);
   chat.close();
 }
