@@ -11,7 +11,7 @@ export type SteerFloorId =
   | 'a2a-missed-reply' | 'going-idle-in-progress'
   | 'output-grind' | 'empty-response' | 'dead-end' | 'add-notes-stop'
   | 'hoarding-advisory'
-  | 'redundant-closeout' | 'near-duplicate-reply' | 'long-text-reply';
+  | 'redundant-closeout' | 'near-duplicate-reply' | 'long-text-reply' | 'inline-choices';
 
 export interface SteerFloorSpec {
   readonly id: SteerFloorId;
@@ -50,10 +50,11 @@ export const STEER_PRECEDENCE: readonly SteerFloorSpec[] = [
   // Priority 60 (compaction-recap, retired) is never reused.
   { id: 'add-notes-stop',        priority: 61, why: 'went quiet after a note with the task still open' },
 
-  // These three hold the reply once and state the fact; written again, the reply goes out.
+  // These four hold the reply once and state the fact; written again, the reply goes out.
   { id: 'redundant-closeout',    priority: 73, why: 'a short final line after this turn already delivered its answer' },
   { id: 'near-duplicate-reply',  priority: 74, why: 'a final reply matching one already sent' },
   { id: 'long-text-reply',       priority: 75, why: 'a reply to a text message longer than one long text' },
+  { id: 'inline-choices',        priority: 76, why: 'a reply asks the person to choose with the options run together in one sentence' },
   { id: 'hoarding-advisory',     priority: 90, why: 'advice only: it never blocks and says so' },
 ];
 

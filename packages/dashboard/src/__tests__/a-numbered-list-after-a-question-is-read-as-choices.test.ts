@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { offeredChoices } from '../lib/offered-choices';
+import { offeredChoices } from '@dojo/shared';
 
 describe('a numbered list after a question is read as choices', () => {
   it('reads the options of a numbered list that answers a question', () => {

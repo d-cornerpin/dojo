@@ -1,5 +1,6 @@
 // Floors that read the reply itself: the truth guards (the reply asserts X, the ledger says not-X),
-// the cross-turn near-duplicate hold, the long text reply hold, and the sub-agent exit latch.
+// the cross-turn near-duplicate hold, the long text reply hold, the inline choice question hold,
+// and the sub-agent exit latch.
 
 import { openBoardTitlesBefore } from '../../open-work-names.js';
 import { createLogger } from '../../../../logger.js';
@@ -19,8 +20,9 @@ import { SMS_PART_CHARS } from '../../../../twilio/client.js';
 import { callerEffects } from '../../../tools/gates.js';
 import { repairArgTypes } from '../../../tools/validate-args.js';
 import { toolDefinitionsByName } from '../../../tools/definitions.js';
-import { channelOfSendTool, classifyTool, isBareNoReplySentinel } from '@dojo/shared';
+import { channelOfSendTool, classifyTool, isBareNoReplySentinel, offeredChoices } from '@dojo/shared';
 import { fileHandoverWords } from '../../turn-address.js';
+import { CHOICES_RULE } from '../../../../prompt/assembler.js';
 import { proceed, type StepOutcome } from '../step-outcome.js';
 import { holdAndSteer } from './closeout-floors.js';
 import type { PostCallClassifyContext, PostCallScratch } from './index.js';
@@ -233,6 +235,16 @@ export const TRUTH_GUARDS: readonly TruthGuard[] = Object.freeze(
   TRUTH_GUARD_SET.sort((a, b) => steerPriority(a.floor) - steerPriority(b.floor)),
 );
 
+/** The first question sentence whose options run together in one sentence: three or more parts, comma
+ *  separated and ending "or" before the "?" ("X, Y, or Z?"). Null when no sentence asks that way. */
+function inlineChoiceQuestion(text: string): string | null {
+  const joined = text.split('\n').join(' ');
+  for (const sentence of joined.split(/(?<=[.!?])\s+/)) {
+    if (sentence.trimEnd().endsWith('?') && /[^,?\n]+(?:,[^,?\n]+)+,\s+or\s+[^,?\n]+\?/.test(sentence)) return sentence.trim();
+  }
+  return null;
+}
+
 /** The floors that read the reply's own words against the ledger. */
 export async function runReplyFloors(
   state: AgentTurnState,
@@ -304,6 +316,29 @@ export async function runReplyFloors(
     if (held) {
       logger.info('v2: held a long text reply and told the agent to put it in a file', { turnNumber }, agentId);
       return held;
+    }
+  }
+
+  // Inline choice question: a written reply that asks the person to choose with the options run together
+  // in one sentence is held once and told the rule. A spoken turn says its options aloud, so it is never held.
+  if (
+    persistedContent && !isBareNoReplySentinel(persistedContent) && result.toolCalls.length === 0
+    && ctx.counterparty.kind === 'user' && !interAgentTurn
+    && ctx.inboundChannel !== 'phone' && ctx.latestUserSource !== 'voice'
+    && offeredChoices(persistedContent) === null
+  ) {
+    const sentence = inlineChoiceQuestion(persistedContent);
+    if (sentence) {
+      const held = holdAndSteer(state, { agentId, messageId: ctx.messageId, turnNumber, sc, db: ctx.db }, {
+        floor: 'inline-choices', text: persistedContent,
+        steer: `[Engine: not sent yet] Your reply asks the person to choose and runs the options together in one sentence: `
+          + `"${sentence.length > 120 ? `${sentence.slice(0, 120)}…` : sentence}". The rule: ${CHOICES_RULE}. `
+          + 'Write the reply again in that form; written again as it is, it is sent as it is.',
+      });
+      if (held) {
+        logger.info('v2: held an inline choice question and told the agent the rule', { turnNumber }, agentId);
+        return held;
+      }
     }
   }
 

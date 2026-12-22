@@ -14,3 +14,4 @@ export * from './settings-map.js';
 export * from './vault-source.js';
 export * from './context-threshold.js';
 export * from './upload-caps.js';
+export * from './offered-choices.js';

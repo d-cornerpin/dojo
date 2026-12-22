@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import type { ToolTurnCall } from '../lib/tool-display';
 import { basedOnLine } from '../lib/tool-display';
 import { parseMessageContent } from '../lib/message-content';
-import { offeredChoices } from '../lib/offered-choices';
+import { offeredChoices } from '@dojo/shared';
 import { ChoiceChips } from './ChoiceChips';
 
 export interface AnswerFooterProps {
