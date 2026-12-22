@@ -140,9 +140,9 @@ export const EFFECT_IMPORT_EXCLUSIONS = [
     why: 'reads the platform\'s own resource counters from fixed paths.',
   },
   {
-    file: 'vault/maintenance.ts',
+    file: 'vault/first-run-profile.ts',
     klass: 'agent-triggered',
-    why: 'the encrypted vault\'s own files, at platform-named paths. The vault is the thing being protected; an agent naming its storage location is the shape this excludes.',
+    why: 'reads the owner\'s profile, one file at a path the platform names, once after setup.',
   },
   {
     file: 'voice/model-manager.ts',
