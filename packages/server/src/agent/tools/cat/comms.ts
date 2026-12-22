@@ -552,10 +552,6 @@ export const commsHandlers: ToolHandlerMap = {
       return { content, isError };
     }
 
-    // Double-send prevention is turn-state: the executor records this send and the
-    // end-of-turn auto-route checks it, so an explicit reply suppresses the engine's.
-
-
     // Loud recipient-switch note: an inbound-from-A, send-to-B switch must show in the log.
     const recipientLabel = recipientRecord
       ? `${recipientRecord.name} (${recipientRecord.address})`

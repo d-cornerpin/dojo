@@ -137,8 +137,7 @@ export interface AgentTurnState {
   surfacedReplyThisTurn: boolean;
   lastAssistantTextForIM: string | null;
   explicitSendThisTurn: { imessage?: boolean; teams?: boolean; email?: boolean; sms?: boolean; phone?: boolean };
-  /** Channels where an explicit send went to THIS turn's counterparty. The end-of-turn auto-reply is
-   *  suppressed on this, not on any send: a relay to someone else must not swallow the reply. */
+  /** Channels where a send tool reached THIS turn's person; the closeout check reads this. */
   repliedToCounterpartyThisTurn: Partial<Record<ReplyDestination, boolean>>;
   /** Tracker work opened or advanced (DISARMING_WORK_OPS, advancing status); reads and closes are not writes. */
   trackerWriteThisTurn: boolean;

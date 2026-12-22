@@ -96,7 +96,7 @@ export async function recordToolResultEffects(
     }
   }
 
-  // Track explicit channel sends so the end-of-turn reply resolver skips channels already handled.
+  // Track explicit channel sends; the closeout check reads whether one reached this turn's person.
   if (!toolResult.isError) {
     // Also whether it hit this turn's counterparty: a relay to a third party must not swallow the reply.
     if (tc.name === 'imessage_send') {

@@ -152,7 +152,7 @@ async function sendBusyLine(
 }
 
 // A reply goes to the sender of the message it answers, read from the turn's address (the one record of who the turn talks to).
-// `repliedToCounterpartyThisTurn` stops the end-of-turn auto-route after an explicit send; a turn with no person address resolves no recipient.
+// A turn with no person address resolves no recipient.
 
 /** The TURN's iMessage counterparty only, no last-inbound fallback; null means the caller must refuse to guess. */
 export function getTurnScopedImRecipient(agentId: string): string | null {
