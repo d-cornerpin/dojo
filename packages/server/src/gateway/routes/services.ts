@@ -58,7 +58,6 @@ import { routeFailure } from './route-failure.js';
 import { homeDir } from '../../home.js';
 import { listChannelStatuses, listIntegrationStatuses } from '../../services/capability-registry.js';
 import { initiativeOn } from '../../services/owner-now.js';
-import { raised } from '../../services/raise/raises.js';
 import { getPrimaryAgentId } from '../../config/platform.js';
 
 const logger = createLogger('services-routes');
@@ -301,11 +300,10 @@ servicesRouter.get('/reach', (c) => {
   }
 });
 
-// GET /raised (the switch's card: the owner's switch, what the agent brought him lately, and what his looks cost)
+// GET /raised (the switch's card: the owner's switch, and what his looks cost)
 servicesRouter.get('/raised', (c) => {
   try {
     const primary = getPrimaryAgentId();
-    const entries = raised(primary, Date.now() - 30 * 86_400_000, 10);
     // One query names the turns of the week that served a look or a promise follow-up, and one sums exactly those turns.
     const turns = (getDb().prepare(
       `SELECT DISTINCT served_by_turn AS turn FROM messages
@@ -320,7 +318,7 @@ servicesRouter.get('/raised', (c) => {
                   COALESCE(SUM(COALESCE(cost_usd, 0)), 0) AS costUsd
              FROM cost_records WHERE agent_id = ? AND turn_number IN (${turns.map(() => '?').join(', ')})`,
         ).get(primary, ...turns) as { inputTokens: number; outputTokens: number; costUsd: number });
-    return c.json({ ok: true, data: { on: initiativeOn(), raised: entries, looks: { count: turns.length, ...sums } } });
+    return c.json({ ok: true, data: { on: initiativeOn(), looks: { count: turns.length, ...sums } } });
   } catch (err) {
     return routeFailure(c, logger, err, { status: 500, message: 'could not read what was raised' });
   }
