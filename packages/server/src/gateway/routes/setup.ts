@@ -101,7 +101,7 @@ setupRouter.post('/complete', async (c) => {
   } catch { /* ignore */ }
 
   try {
-    const { runFirstRunProfileBootstrap } = await import('../../vault/maintenance.js');
+    const { runFirstRunProfileBootstrap } = await import('../../vault/first-run-profile.js');
     runFirstRunProfileBootstrap().catch(err => {
       logger.error('First-run profile bootstrap failed', {
         error: err instanceof Error ? err.message : String(err),
