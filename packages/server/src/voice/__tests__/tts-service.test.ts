@@ -1,28 +1,70 @@
 // TTS service (branch v35): WAV encoding, clause queue, voice list, model load/retry.
 import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest';
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
+import path from 'node:path';
 
 // The module does real work at import (it creates KOKORO_CACHE_DIR and sets
-// transformers settings), so we mock its four deps before importing it and
-// point the cache dir at a temp path that afterAll() removes.
+// transformers settings), so we mock its deps before importing it and
+// point the cache dir at a temp path that afterAll() removes. The model now
+// runs in a spawned child, so spawn is mocked with an EventEmitter that
+// answers ready (or a load error) right away.
 const t = vi.hoisted(() => ({
   dir: (process.env.TMPDIR ?? '/tmp') + '/tts-test-' + process.pid,
-  from: undefined as unknown,
+  generate: undefined as unknown,
   custom: [] as unknown[],
+  spawns: 0,
+  loadFails: false,
+  tokenizerFails: false,
+}));
+
+vi.mock('node:child_process', () => ({
+  spawn: () => {
+    t.spawns += 1;
+    const child = Object.assign(new EventEmitter(), {
+      // Like the real child.send: the callback fires with no error on success.
+      send: (_msg: unknown, cb?: (err?: Error) => void) => {
+        setImmediate(() => cb?.());
+        return true;
+      },
+      kill: () => true,
+      unref: () => {},
+    });
+    setImmediate(() => child.emit('message', t.loadFails ? { loadError: 'net' } : { ready: true }));
+    return child;
+  },
 }));
 
 vi.mock('kokoro-js', () => ({
-  KokoroTTS: {
-    from_pretrained: (...a: unknown[]) => (t.from as (...x: unknown[]) => unknown)(...a),
+  // The product builds the class with (model, tokenizer); generate is what the tests steer.
+  KokoroTTS: class {
+    generate: (...a: unknown[]) => unknown;
+    constructor(_model: unknown, _tokenizer: unknown) {
+      this.generate = (...a: unknown[]) => (t.generate as (...x: unknown[]) => unknown)(...a);
+    }
   },
   TextSplitterStream: class {},
 }));
-vi.mock('@huggingface/transformers', () => ({ env: {} }));
+vi.mock('@huggingface/transformers', () => ({
+  env: {},
+  AutoTokenizer: { from_pretrained: async () => { if (t.tokenizerFails) throw new Error('tokenizer.json unreadable'); return {}; } },
+  Tensor: class {
+    type: string;
+    data: unknown;
+    dims: number[];
+    constructor(type: string, data: unknown, dims: number[]) {
+      this.type = type;
+      this.data = data;
+      this.dims = dims;
+    }
+  },
+}));
 vi.mock('../model-manager.js', () => ({
   KOKORO_MODEL_ID: 'm',
   KOKORO_CACHE_DIR: t.dir,
   ensureKokoroFiles: vi.fn(),
   isKokoroFullyDownloaded: () => true,
+  kokoroLocalDir: () => path.join(t.dir, 'model'),
 }));
 vi.mock('../custom-voices.js', () => ({
   listCustomVoices: () => t.custom,
@@ -34,6 +76,9 @@ import { ClauseQueue, createClauseQueue, listVoices } from '../tts-service.js';
 
 beforeEach(() => {
   t.custom = [];
+  t.spawns = 0;
+  t.loadFails = false;
+  t.tokenizerFails = false;
 });
 
 afterAll(() => {
@@ -136,38 +181,46 @@ describe('listVoices', () => {
 
 describe('loadKokoro', () => {
   it('caches the loaded model across calls', async () => {
-    t.from = vi.fn(async () => ({ id: 'tts' }));
     vi.resetModules();
     const svc = await import('../tts-service.js');
     const a = svc.loadKokoro();
     const b = svc.loadKokoro();
     expect(a).toBe(b);
-    expect(t.from).toHaveBeenCalledTimes(1);
+    const tts = await a;
+    // One model child for both callers, and the instance answers like a KokoroTTS.
+    expect(t.spawns).toBe(1);
     expect(svc.isKokoroLoaded()).toBe(true);
-    await a;
+    expect(typeof tts.generate).toBe('function');
   });
 
   it('drops a failed load so the next call retries', async () => {
-    let calls = 0;
-    t.from = vi.fn(async () => {
-      calls += 1;
-      if (calls === 1) throw new Error('net');
-      return { id: 'tts2' };
-    });
+    t.loadFails = true;
     vi.resetModules();
     const svc = await import('../tts-service.js');
     await expect(svc.loadKokoro()).rejects.toThrow('net');
     await Promise.resolve();
     expect(svc.isKokoroLoaded()).toBe(false);
-    await expect(svc.loadKokoro()).resolves.toEqual({ id: 'tts2' });
-    expect(t.from).toHaveBeenCalledTimes(2);
+    t.loadFails = false;
+    await expect(svc.loadKokoro()).resolves.toBeTruthy();
+    expect(t.spawns).toBe(2);
+  });
+
+  it('a tokenizer that cannot be read starts no model process, and the next call loads', async () => {
+    t.tokenizerFails = true;
+    vi.resetModules();
+    const svc = await import('../tts-service.js');
+    await expect(svc.loadKokoro()).rejects.toThrow('tokenizer.json unreadable');
+    expect(t.spawns).toBe(0);
+    t.tokenizerFails = false;
+    await expect(svc.loadKokoro()).resolves.toBeTruthy();
+    expect(t.spawns).toBe(1);
   });
 });
 
 describe('synthesizeClauseStream', () => {
   it('yields one chunk per clause', async () => {
     const generate = vi.fn(async () => ({ audio: new Float32Array([0.1]), sampling_rate: 24000 }));
-    t.from = vi.fn(async () => ({ id: 'tts', generate }));
+    t.generate = generate;
     vi.resetModules();
     const svc = await import('../tts-service.js');
     const q = svc.createClauseQueue();
@@ -183,7 +236,7 @@ describe('synthesizeClauseStream', () => {
 
   it('yields nothing and never generates when aborted before iterating', async () => {
     const generate = vi.fn(async () => ({ audio: new Float32Array([0.1]), sampling_rate: 24000 }));
-    t.from = vi.fn(async () => ({ id: 'tts', generate }));
+    t.generate = generate;
     vi.resetModules();
     const svc = await import('../tts-service.js');
     const q = svc.createClauseQueue();

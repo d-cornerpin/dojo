@@ -1,10 +1,12 @@
 import { KokoroTTS } from 'kokoro-js';
-import { env as transformersEnv } from '@huggingface/transformers';
+import { AutoTokenizer, Tensor, env as transformersEnv } from '@huggingface/transformers';
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createLogger } from '../logger.js';
-import { KOKORO_MODEL_ID, KOKORO_CACHE_DIR, ensureKokoroFiles, isKokoroFullyDownloaded } from './model-manager.js';
+import { KOKORO_MODEL_ID, KOKORO_CACHE_DIR, ensureKokoroFiles, isKokoroFullyDownloaded, kokoroLocalDir } from './model-manager.js';
 import { listCustomVoices, installCustomVoicePatch } from './custom-voices.js';
 
 const logger = createLogger('voice-tts');
@@ -68,16 +70,101 @@ export type LoadProgress = {
 export type LoadProgressCallback = (p: LoadProgress) => void;
 
 let modelPromise: Promise<KokoroTTS> | null = null;
-let lastDtype: 'fp32' | 'fp16' | 'q8' | 'q4' | 'q4f16' = 'q8';
+
+// One small program: open the session once, answer ready (or its error), then answer each request with the
+// waveform samples or its error. It dies with the server: SIGKILL on disconnect. The replies go through
+// process.send with a callback, so a closed channel passes the error to the callback instead of throwing.
+const MODEL_CHILD_SOURCE = `
+// With -e there is no script path in argv, so the two parameters start at argv[1].
+const [ortPath, modelPath] = process.argv.slice(1);
+const { Tensor, InferenceSession } = require(ortPath);
+const reply = (msg) => { try { process.send(msg, () => {}); } catch { process.exit(0); } };
+let session;
+InferenceSession.create(modelPath).then(
+  (s) => { session = s; reply({ ready: true }); },
+  (err) => { reply({ loadError: String((err && err.message) || err) }); process.exit(1); }
+);
+process.on('message', (req) => {
+  // The feeds arrived as plain {type, data, dims}; the run wants real tensors.
+  const feeds = {};
+  for (const name of Object.keys(req.feeds)) {
+    const f = req.feeds[name];
+    feeds[name] = new Tensor(f.type, f.data, f.dims);
+  }
+  session.run(feeds).then(
+    (out) => reply({ id: req.id, samples: out.waveform.data }),
+    (err) => reply({ id: req.id, error: String((err && err.message) || err) })
+  );
+});
+process.on('disconnect', () => process.kill(process.pid, 'SIGKILL'));
+`;
+
+/**
+ * The model runs in its own process: onnxruntime-node runs the session synchronously inside its `run` (a
+ * sentence freezes the whole server behind it), and a worker thread shares one constructor across threads
+ * with the server's own onnxruntime models, which crashes the process. A failed run rejects its own call;
+ * the child ending rejects every waiting call and runs `onGone`, so the next sentence starts a new child.
+ */
+function startModelProcess(onGone: (reason: string) => void): Promise<(inputs: Record<string, Tensor>) => Promise<{ waveform: Tensor }>> {
+  return new Promise((resolve, reject) => {
+    const ortPath = createRequire(import.meta.url).resolve('onnxruntime-node');
+    const child = spawn(process.execPath, ['-e', MODEL_CHILD_SOURCE, ortPath, path.join(kokoroLocalDir(), 'onnx', 'model_quantized.onnx')], {
+      stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
+      serialization: 'advanced',
+    });
+    child.unref();
+    child.channel?.unref();
+    const waiting = new Map<number, { resolve: (s: Float32Array) => void; reject: (e: Error) => void }>();
+    let nextId = 0;
+    let state: 'loading' | 'ready' | 'gone' = 'loading';
+    const ended = (reason: string) => {
+      if (state === 'gone') return;
+      const wasReady = state === 'ready';
+      state = 'gone';
+      const err = new Error(`the local voice process ended (${reason})`);
+      for (const p of waiting.values()) p.reject(err);
+      waiting.clear();
+      if (wasReady) onGone(reason);
+      else reject(err);
+    };
+    child.once('error', (err) => ended(err.message));
+    child.once('close', (code, signal) => ended(signal ?? `code ${code}`));
+    child.on('message', (msg: { ready?: boolean; loadError?: string; id?: number; samples?: Float32Array; error?: string }) => {
+      if (msg.ready) {
+        state = 'ready';
+        resolve((inputs) => new Promise((res, rej) => {
+          const id = nextId++;
+          const feeds: Record<string, { type: string; data: Tensor['data']; dims: number[] }> = {};
+          for (const [name, t] of Object.entries(inputs)) feeds[name] = { type: t.type, data: t.data, dims: t.dims };
+          waiting.set(id, { resolve: (s) => res({ waveform: new Tensor('float32', s, [1, s.length]) }), reject: rej });
+          child.send({ id, feeds }, (err) => {
+            // Only when the channel itself failed: on success the callback fires with no error.
+            if (err && waiting.delete(id)) rej(new Error(`sending to the local voice process failed: ${err.message}`));
+          });
+        }));
+        return;
+      }
+      if (msg.loadError) {
+        if (state === 'loading') reject(new Error(msg.loadError));
+        state = 'gone';
+        child.kill('SIGKILL');
+        return;
+      }
+      if (msg.id === undefined) return;
+      const p = waiting.get(msg.id);
+      if (!p) return;
+      waiting.delete(msg.id);
+      if (msg.error) p.reject(new Error(msg.error));
+      else if (msg.samples) p.resolve(msg.samples);
+      else p.reject(new Error('the local voice process answered a request without samples'));
+    });
+  });
+}
 
 /** Load and cache the Kokoro model; `onProgress` is honored only on the first call. */
-export function loadKokoro(
-  onProgress?: LoadProgressCallback,
-  dtype: 'fp32' | 'fp16' | 'q8' | 'q4' | 'q4f16' = 'q8',
-): Promise<KokoroTTS> {
-  if (modelPromise && dtype === lastDtype) return modelPromise;
-  lastDtype = dtype;
-  logger.info('Loading Kokoro model', { modelId: KOKORO_MODEL_ID, dtype });
+export function loadKokoro(onProgress?: LoadProgressCallback): Promise<KokoroTTS> {
+  if (modelPromise) return modelPromise;
+  logger.info('Loading Kokoro model', { modelId: KOKORO_MODEL_ID });
 
   const promise = (async () => {
     // Download every required file first: with remote models off, a missing file would crash
@@ -96,10 +183,13 @@ export function loadKokoro(
         }
       });
     }
-    const tts = await KokoroTTS.from_pretrained(KOKORO_MODEL_ID, {
-      dtype,
-      device: 'cpu',
+    // The tokenizer and voice rules stay here; only the model run moves to the child.
+    const tokenizer = await AutoTokenizer.from_pretrained(KOKORO_MODEL_ID);
+    const model = await startModelProcess((reason) => {
+      logger.warn('Local voice process ended; the next sentence starts a new one', { reason });
+      if (modelPromise === promise) modelPromise = null;
     });
+    const tts = new KokoroTTS(model as never, tokenizer);
     // Teach the instance about imported custom voicepacks; built-in voices keep their original path.
     await installCustomVoicePatch(tts);
     return tts;
