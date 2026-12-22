@@ -49,6 +49,7 @@ const store = vi.hoisted(() => ({
 }));
 vi.mock('../store.js', () => store);
 vi.mock('../archive-store.js', () => store);
+vi.mock('../dream-reports.js', () => store);
 
 import { runEngineMaintenance } from '../maintenance.js';
 

@@ -17,9 +17,8 @@ import {
   restoreEntry,
   deleteEntry,
   getVaultStats,
-  getDreamReports,
-  getLatestDreamReport,
 } from '../../vault/store.js';
+import { getDreamReports, getLatestDreamReport } from '../../vault/dream-reports.js';
 import { bulkDiscardUnprocessedConversations } from '../../vault/archive-store.js';
 import { runDreamingCycle, getDreamingConfig, setDreamingConfig } from '../../vault/maintenance.js';
 import { readImportedFacts, saveImportedFacts } from '../../vault/import.js';

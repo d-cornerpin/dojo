@@ -25,11 +25,10 @@ import { insertMessageIfAbsent } from '../memory/message-store.js';
 import { v4 as uuidv4 } from 'uuid';
 import {
   getVaultStats,
-  createDreamReport,
-  getLatestDreamReport,
   sqlUtcStamp,
   restoreCleanupHidesOnce,
 } from './store.js';
+import { createDreamReport, getLatestDreamReport } from './dream-reports.js';
 import {
   getConversation,
   getUnprocessedConversations,

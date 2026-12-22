@@ -16,7 +16,8 @@ import { sweepByRowid, insertEngineEventIfAbsent } from '../../memory/message-st
 import { listActiveCallSessions } from '../../twilio/call-session.js';
 import { raisedLines, toldOnDashboard } from '../raise/raises.js';
 import { formatSourceNote } from '../../vault/entry-source.js';
-import { getLatestDreamReport, semanticSearch, sqlUtcStamp } from '../../vault/store.js';
+import { getLatestDreamReport } from '../../vault/dream-reports.js';
+import { semanticSearch, sqlUtcStamp } from '../../vault/store.js';
 import { changesSince, type Change } from './changes.js';
 import { readLookState, saveLookState, type LookState } from './state.js';
 
