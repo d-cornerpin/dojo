@@ -92,7 +92,7 @@ export function runTurnClosures(
       }, agentId);
     }
     // Queue the line for the person's text channel (a phone call hears it at once), best effort: it stands in chat
-    // regardless. A start line is never an answer; an early answer names its row so the turn's end does not resend it.
+    // regardless. A start line is never an answer.
     try {
       if (counterparty.kind !== 'user') return;
       // One channel guard for every arm: a withheld line costs the channel hop, never the line.
@@ -124,8 +124,7 @@ export function runTurnClosures(
       const address = replyAddressFor({ ...inbound, channel: counterparty.channel, sender: counterparty.senderId });
       if (!address) return;
       const startLine = originIntent === START_ACK_ORIGIN_INTENT;
-      const queued = await queueReply({ agentId, turnNumber, root: turnCtx.root ?? null, text, address, kind: startLine ? 'start-line' : 'reply' });
-      if (queued && !startLine) turnCtx.earlyAnswerRowId = queued.id;
+      await queueReply({ agentId, turnNumber, root: turnCtx.root ?? null, text, address, kind: startLine ? 'start-line' : 'reply' });
     } catch (err) {
       logger.warn('v2: engine user-ack channel delivery failed (non-fatal)', {
         agentId, error: err instanceof Error ? err.message : String(err),

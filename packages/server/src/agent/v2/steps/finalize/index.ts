@@ -39,9 +39,8 @@ export async function runFinalize(state: AgentTurnState, ctx: FinalizeContext): 
   const { agentId, db, stopStatusHeartbeat } = ctx;
 
   state = recoverDeferredReply(state, ctx);
-  const said = state.lastAssistantTextForIM ?? '';
   state = await surfaceStrandedAttachments(state, ctx);
-  state = await routeTerminalReply(state, ctx, said);
+  state = await routeTerminalReply(state, ctx);
   await scheduleCompletionReport(ctx);
 
   stopStatusHeartbeat(agentId);

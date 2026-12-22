@@ -173,8 +173,6 @@ export async function runPersistAssistant(
     // router has it even when the turn ends in [no-reply].
     if (persistedContent && persistedContent.trim().length > 0) {
       state = advance(state, { lastAssistantTextForIM: stripMoodMarker(persistedContent) });
-      // New words replace an early answer as the turn's reply, so the turn's end sends them.
-      turnCtx.earlyAnswerRowId = null;
     }
   } else if (persistedContent) {
     if (interAgentTurn) {
@@ -202,7 +200,6 @@ export async function runPersistAssistant(
     }
     if (persistedContent.trim().length > 0) {
       state = advance(state, { lastAssistantTextForIM: stripMoodMarker(persistedContent) });
-      turnCtx.earlyAnswerRowId = null;
       noteTerminalAnswer(messageId, 'a genuine terminal reply');
     }
     // Always send chat:message: the dashboard replaces the streamed bubble by id, correcting the raw

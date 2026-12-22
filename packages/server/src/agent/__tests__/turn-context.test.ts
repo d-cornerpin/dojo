@@ -50,7 +50,6 @@ const THE_DRIVER_CARRIES = [
   'anyToolStartedThisTurn',
   'engineStartAckDeliveredThisTurn',
   'deferredDeliveredByAck',
-  'earlyAnswerRowId',
   'replyFiles',
   'voiceFillerFired',
   'goingIdleDetectorRanThisTurn',

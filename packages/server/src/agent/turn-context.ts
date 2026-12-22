@@ -92,8 +92,6 @@ export interface TurnContext {
   engineStartAckDeliveredThisTurn: boolean;
   deferredDeliveredByAck: boolean;
 
-  /** The queued row of an answer delivered mid-turn; while set, the turn's end does not queue the same words. */
-  earlyAnswerRowId: string | null;
   /** Files shown with this turn's reply; finalize puts the real files (not chips) on the reply's row. */
   replyFiles: PendingAttachment[];
 
@@ -159,7 +157,6 @@ export function openTurnContext(agentId: string): TurnContext {
     inboundClassifiedAsWork: undefined,
     engineStartAckDeliveredThisTurn: false,
     deferredDeliveredByAck: false,
-    earlyAnswerRowId: null,
     replyFiles: [],
     voiceFillerFired: false,
     goingIdleDetectorRanThisTurn: false,

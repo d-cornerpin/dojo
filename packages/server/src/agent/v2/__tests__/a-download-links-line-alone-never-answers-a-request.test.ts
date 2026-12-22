@@ -7,19 +7,15 @@ vi.mock('../../../services/imessage-bridge.js', async (orig) => (await import('.
 vi.mock('../../../services/presence.js', () => ({ getPresence: () => 'in_dojo', isImessageConfigured: () => true }));
 vi.mock('../../../config/platform.js', async (orig) => ({ ...(await orig<Record<string, unknown>>()), isPrimaryAgent: () => true }));
 vi.mock('../../access/engine-route.js', () => ({ engineMayRouteTo: () => true, engineRouteRefusalReason: () => 'no grant' }));
-vi.mock('../steps/finalize/link-backstop.js', () => ({ appendUndeliveredLinks: async (s: { lastAssistantTextForIM: string }) => ({ ...s, lastAssistantTextForIM: `${s.lastAssistantTextForIM}\n\nDownload: https://example.com/menu.pdf` }) }));
 vi.mock('../../../gateway/ws.js', () => ({ broadcast: () => {}, stampPersistedRow: (e: unknown) => e }));
 
 import { runMigrations } from '../../../db/migrations.js';
 import { deliverDueReplies } from '../channel-sender.js';
 import { queueReply } from '../deliveries.js';
-import { freshReplyDb, imessage, replyRows, testDb, AGENT, PERSON } from './helpers/reply-sender.js';
+import { freshReplyDb, imessage, testDb, AGENT, PERSON } from './helpers/reply-sender.js';
 import { claimedAsk } from './helpers/owner-stop.js';
 import { CONV, askRow, turnRow } from './helpers/text-request.js';
-import { asTurn } from '../../turn-context.js';
-import { routeTerminalReply } from '../steps/finalize/route-reply.js';
 import { settleAsksAtTurnFinalize } from '../../../work/ask-settlement.js';
-import { personTurn } from './helpers/reply-sender.js';
 
 beforeEach(() => {
   freshReplyDb(runMigrations);
@@ -50,10 +46,8 @@ describe('a download links line alone never answers a request', () => {
     await earlyAnswerFailsForGood();
 
     endTurnRecord();
-    const [turnState, ctx] = personTurn('the table is booked', { channel: 'imessage' }, 1) as unknown as [never, { turnCtx: Record<string, unknown> }];
-    ctx.turnCtx.earlyAnswerRowId = replyRows()[0].id;
-    const root = { kind: 'ask' as const, id: 'ask-1', sourceMessageId: null, conversationId: CONV };
-    await asTurn(AGENT, { turnNumber: 1, root, convKey: null }, () => routeTerminalReply(turnState, ctx as never));
+    // The links line, queued on its own the way the turn's end queues it when the reply is only what the links add.
+    await queueReply({ agentId: AGENT, turnNumber: 1, root: { kind: 'ask', id: 'ask-1', sourceMessageId: null, conversationId: CONV }, text: 'Download: https://example.com/menu.pdf', address: { channel: 'imessage', to: PERSON }, kind: 'download-links' });
     settleAsksAtTurnFinalize({ agentId: AGENT, turnNumber: 1 });
     await deliverDueReplies(Date.now());
 

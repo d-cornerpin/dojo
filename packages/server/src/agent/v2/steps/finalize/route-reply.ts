@@ -11,7 +11,7 @@ import { outboundRoot, describeOutboundRoot } from '../../outbound-root.js';
 import { resolveDeliveryChannel } from '../../turn-address.js';
 import { steerFired } from '../../steer-queue.js';
 import { withOutboundAsync, recordHeld, recordedId } from '../../outbound.js';
-import { queueReply } from '../../deliveries.js';
+import { queueReply, wordsSentTo, wordsNotYetSent, promoteStartLineToAnswer } from '../../deliveries.js';
 import { replyAddressFor } from '../../channel-sender.js';
 import { engineMayRouteTo, engineRouteRefusalReason } from '../../../access/engine-route.js';
 import type { ReplyDestination } from '../../reply-destination.js';
@@ -22,12 +22,11 @@ import { postAgentNotice } from '../../../agent-notice.js';
 
 const logger = createLogger('v2-loop');
 
-/** Returns the state it advanced. `said` is the reply as it stood before finalize added to it: after an early
- *  answer, only what was added since (a caption, download links) is queued. */
+/** Returns the state it advanced. The words the person already has from this turn are read from the deliveries
+ *  ledger, so only what the reply adds to them is queued. */
 export async function routeTerminalReply(
   state: AgentTurnState,
   ctx: FinalizeContext,
-  said = state.lastAssistantTextForIM ?? '',
 ): Promise<AgentTurnState> {
   const { agentId, turnNumber, turnCtx, counterparty, chosenConvKey, settledContextWakeTurn, isEngineTurn } = ctx;
 
@@ -49,9 +48,15 @@ export async function routeTerminalReply(
       // Files go only by iMessage, so a turn with files and no words routes only there, as a reply with no text.
       if (!state.lastAssistantTextForIM && (destination !== 'imessage' || files.length === 0)) return state;
       if (state.lastAssistantTextForIM === null) state = advance(state, { lastAssistantTextForIM: '' });
+      const own = state.lastAssistantTextForIM!;
+      const sent = wordsSentTo(agentId, turnNumber, turnCtx.root?.conversationId ?? null);
+      // Whether the model's own words are a whole repeat, asked before finalize's links join them.
+      const wholeRepeat = own !== '' && wordsNotYetSent(own, sent) === '';
+      // Nothing else is queued, so the start line that carried those words is written as the answer itself.
+      if (wholeRepeat) promoteStartLineToAnswer(agentId, turnNumber, turnCtx.root?.conversationId ?? null);
       state = await appendUndeliveredLinks(state, ctx, destination, files);
-      // An answer already queued mid-turn is not queued again: only what finalize added to it follows it.
-      const linksOnly = state.lastAssistantTextForIM!.slice(said.trimEnd().length).trim();
+      // Words already texted this turn are not texted again: only what follows them is queued.
+      const unsent = wordsNotYetSent(state.lastAssistantTextForIM!, sent);
       // A user-facing CHANNEL PUSH needs an affirmative root (`outbound-root.ts`); with none it is held.
       // Only the push is withheld: the reply stays persisted and visible in the dashboard.
       const routeRoot = outboundRoot({
@@ -76,7 +81,7 @@ export async function routeTerminalReply(
         }, agentId);
       }
 
-      await sendOrHold(state, ctx, { destination, settledContextHold, routeRoot, imessageConfigured: isImessageConfigured(), linksOnly, files });
+      await sendOrHold(state, ctx, { destination, settledContextHold, routeRoot, imessageConfigured: isImessageConfigured(), unsent, wholeRepeat, files });
     } catch (err) {
       logger.warn('v2.7.23: reply-destination routing failed', {
         agentId,
@@ -93,7 +98,8 @@ interface RouteDecision {
   readonly settledContextHold: boolean;
   readonly routeRoot: ReturnType<typeof outboundRoot>;
   readonly imessageConfigured: boolean;
-  readonly linksOnly: string;
+  readonly unsent: string;
+  readonly wholeRepeat: boolean;
   readonly files: string[];
 }
 
@@ -131,14 +137,13 @@ async function sendOrHold(stateIn: AgentTurnState, ctx: FinalizeContext, r: Rout
   } else if (destination === 'phone' && !state.repliedToCounterpartyThisTurn.phone && state.inboundContext?.phoneCallSid) {
     await speakOnCall(state, ctx);
   } else if (isTextChannel(destination) && !state.repliedToCounterpartyThisTurn[destination]) {
-    const text = turnCtx.earlyAnswerRowId ? r.linksOnly : state.lastAssistantTextForIM;
-    if (!text && r.files.length === 0) return;
+    if (!r.unsent && r.files.length === 0) return;
     // An iMessage reply goes to this turn's iMessage counterparty; with none, to the owner.
     const sender = counterparty.kind === 'user' && counterparty.channel === 'imessage' ? counterparty.senderId ?? undefined : undefined;
     const address = destination === 'imessage' && !r.imessageConfigured
       ? null
       : replyAddressFor({ ...state.inboundContext, channel: destination, sender, relation: counterparty.kind === 'user' ? counterparty.relation : undefined });
-    const queued = address !== null && await queueReply({ agentId, turnNumber, root: turnCtx.root ?? null, text, address, files: r.files, kind: turnCtx.earlyAnswerRowId ? 'download-links' : 'reply' }) !== null;
+    const queued = address !== null && await queueReply({ agentId, turnNumber, root: turnCtx.root ?? null, text: r.unsent, address, files: r.files, kind: r.wholeRepeat ? 'download-links' : 'reply' }) !== null;
     if (!queued) {
       recordedId(recordHeld({ agentId, tool: 'auto-route', channel: destination, conversationId }, `no ${destination} address to reply to; the reply is in the dashboard chat`),
         'v2: auto-route held (no address)', { agentId, turnNumber, destination });

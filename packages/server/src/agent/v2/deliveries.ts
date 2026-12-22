@@ -194,6 +194,61 @@ export function queueReply(r: QueuedReply): { id: string; held: boolean } | null
   return { id, held };
 }
 
+/** The words this turn already queued to this conversation, in the order they were queued: a row that failed never
+ *  reached the person. One answer to "have these words reached this person this turn?", read from the ledger. */
+export function wordsSentTo(agentId: string, turnNumber: number, conversationId: string | null): string[] {
+  if (conversationId === null) return [];
+  return getDb().prepare(
+    `SELECT CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.text') END AS text
+       FROM deliveries
+      WHERE agent_id = @agentId AND turn_number = @turnNumber AND conversation_id = @conversationId
+        AND tool IN ('auto-route', 'engine-ack') AND outcome IN ('pending', 'delivered')
+      ORDER BY rowid`,
+  ).all({ agentId, turnNumber, conversationId })
+    .map((row) => (row as { text: unknown }).text)
+    .filter((text): text is string => typeof text === 'string');
+}
+
+/** The start line becomes the answer when the model's whole reply is those same words: its row is written as an
+ *  answering one, so the request it carried closes instead of being served again. */
+export function promoteStartLineToAnswer(agentId: string, turnNumber: number, conversationId: string | null): void {
+  if (conversationId === null) return;
+  getDb().prepare(
+    `UPDATE deliveries SET tool = 'auto-route', updated_at = datetime('now')
+      WHERE agent_id = @agentId AND turn_number = @turnNumber AND conversation_id = @conversationId
+        AND tool = 'engine-ack' AND outcome IN ('pending', 'delivered')`,
+  ).run({ agentId, turnNumber, conversationId });
+}
+
+/** The reply with its opening run of words the person already has dropped; the rest is trimmed but keeps the reply's
+ *  own words, so the engine only leaves words out and never rewrites them. */
+export function wordsNotYetSent(reply: string, sent: readonly string[]): string {
+  let rest = reply;
+  let dropped = false;
+  for (const text of sent) {
+    const cut = openingOf(rest, text);
+    if (cut === null) continue;
+    rest = rest.slice(cut).trimStart();
+    dropped = true;
+  }
+  return dropped ? rest : reply;
+}
+
+/** How far the words of `head` reach into the opening of `reply`, read past white space on either side, or null when
+ *  those words do not open it. */
+function openingOf(reply: string, head: string): number | null {
+  const words = head.trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return null;
+  let at = 0;
+  for (const word of words) {
+    while (at < reply.length && /\s/.test(reply[at])) at += 1;
+    if (!reply.startsWith(word, at)) return null;
+    at += word.length;
+    if (at < reply.length && !/\s/.test(reply[at])) return null;
+  }
+  return at;
+}
+
 export interface DoorVerdict {
   outcome: Exclude<DeliveryInput['outcome'], 'pending'>;
   detail?: string | null;
