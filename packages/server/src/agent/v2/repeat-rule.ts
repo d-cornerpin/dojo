@@ -22,6 +22,11 @@ const CLOCK = /\d{4}-\d\d-\d\d(T[\d:.]+Z?)?|\b\d{1,2}:\d\d(:\d\d)?(\s?[AP]M)?|\b
 /** The text with every clock-shaped run (dates, times, "3 minutes") replaced by '#': "the same apart from the clock". */
 export function maskClock(text: string): string { return text.replace(CLOCK, '#'); }
 
+// The fence's random code: after "EXTERNAL <kind> " (the head and the end line) and after "carries code ", nowhere else.
+const FENCE_CODE = /(?<=EXTERNAL [a-z]+(?: [a-z]+)* )[0-9a-f]{8}\b|(?<=carries code )[0-9a-f]{8}\b/g;
+/** The text with every fence code out: a code is fresh at each render, so it never makes an answer new. */
+const stripFenceCodes = (text: string): string => text.replace(FENCE_CODE, '');
+
 /** Per call, how many times each result came back. */
 type Counts = Map<string, Map<string, number>>;
 interface Window {
@@ -61,10 +66,10 @@ export function identicalCallSignature(tool: string, args: unknown): string {
   return `${tool}:${argsKey}`;
 }
 
-/** The result with clock-shaped text masked, so a time stamp never makes an answer new; counts and ids stay. */
+/** The result with clock-shaped text masked and fence codes out, so neither makes an answer new; counts and ids stay. */
 export function fingerprint(text: string, blocks?: unknown): string {
-  const masked = maskClock(text).replace(/\s+/g, ' ');
-  return createHash('sha1').update(masked + (blocks ? JSON.stringify(blocks) : '')).digest('hex').slice(0, 16);
+  const masked = maskClock(stripFenceCodes(text)).replace(/\s+/g, ' ');
+  return createHash('sha1').update(masked + (blocks ? stripFenceCodes(JSON.stringify(blocks)) : '')).digest('hex').slice(0, 16);
 }
 
 function keyOf(tool: string, args: unknown): string {
@@ -143,7 +148,7 @@ export function identicalResultPointer(agentId: string, turn: TurnContext, tool:
   const { first } = windowAt(agentId, turn);
   const key = keyOf(tool, args);
   if (isSend(key) || tool === RESULT_READ_TOOL) return null;
-  const at = `${key}|${createHash('sha1').update(raw).digest('hex')}`;
+  const at = `${key}|${createHash('sha1').update(stripFenceCodes(raw)).digest('hex')}`;
   const seen = first[0].get(at) ?? first[1].get(at);
   if (!seen) { first[0].set(at, callId); return null; }
   const pointer = `[Engine: the same result as your identical call ${seen} earlier; nothing changed. Read it again with ${readCall(seen)} if you need it.]`;

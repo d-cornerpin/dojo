@@ -131,12 +131,13 @@ export async function runOneToolCall(tc: ToolCall, ctx: ExecuteContext, sc: Exec
     if (!refusal && !isA2AReplyTool) {
       const blocks = (tc as unknown as Record<string, unknown>).__contentBlocks;
       const work = !toolResult.isError && tc.name !== LIFT_TOOL && !isTrackerFamilyCall(tc.name, tc.arguments);
-      const repeatNotice = noteRepeatResult(agentId, turnCtx, tc.name, tc.arguments, fingerprint(toolResult.content, blocks), work);
+      // The whole, not the view: a view names this call's own id, fresh every time, and would never match.
+      const shown = (toolResult as PendingToolResult).keptWhole ?? toolResult.content;
+      const repeatNotice = noteRepeatResult(agentId, turnCtx, tc.name, tc.arguments, fingerprint(shown, blocks), work);
       if (repeatNotice && typeof toolResult.content === 'string') {
         toolResult = { ...toolResult, content: toolResult.content + repeatNotice };
         markToolsLoaded(agentId, [LIFT_TOOL]);
       }
-      const shown = (toolResult as PendingToolResult).keptWhole ?? toolResult.content;
       // An empty answer stays whole: the dead-end check reads its words.
       const pointer = !repeatNotice && work && !blocks && !shown.includes(NO_RESULTS)
         ? identicalResultPointer(agentId, turnCtx, tc.name, tc.arguments, tc.id, shown) : null;
