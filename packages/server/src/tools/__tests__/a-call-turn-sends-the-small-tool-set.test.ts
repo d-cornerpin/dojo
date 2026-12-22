@@ -21,7 +21,9 @@ vi.mock('../tool-doc-read.js', () => ({
 }));
 
 import { markToolsLoaded, resetSessionToolSetsForTests } from '../tool-session-set.js';
-import { executeLoadToolDocs, partitionToolsForApiCall } from '../tool-docs.js';
+import {
+  executeLoadToolDocs, partitionToolsForApiCall, rehydrateSessionToolsFromHistory, resetRehydrationForTests,
+} from '../tool-docs.js';
 import { openTurnContext, endTurnContext } from '../../agent/turn-context.js';
 import { toolSurfaceKey } from '../../memory/assembled-estimate-cache.js';
 import type { TurnAddress } from '../../agent/v2/turn-address.js';
@@ -110,5 +112,28 @@ describe('a call turn sends the small tool set', () => {
     endTurnContext(AGENT);
 
     expect(callKey).not.toBe(dashboardKey);
+  });
+
+  it('a replay after a restart fills the session set, not the call turn that replays it', () => {
+    // An earlier `load_tool_docs` is on record, and the process is fresh: the session set starts empty.
+    mockDb.current!.prepare(
+      'INSERT INTO messages (id, agent_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)',
+    ).run('m_record', AGENT, 'assistant', JSON.stringify(
+      [{ type: 'tool_use', id: 'c_record', name: 'load_tool_docs', input: { tools: ['extra_one', 'extra_two'] } }],
+    ), 1_700_000_000_000);
+    resetSessionToolSetsForTests();
+    resetRehydrationForTests(AGENT);
+
+    // Preflight replays the record inside the turn; the replayed names are not loads of this turn,
+    // so the caller's request stays the head.
+    openTurnContext(AGENT).address = addressOn('phone');
+    rehydrateSessionToolsFromHistory(AGENT);
+    expect(requestNames()).toEqual(HEAD);
+    endTurnContext(AGENT);
+
+    // The replay landed in the session set: the next turn carries the replayed names.
+    openTurnContext(AGENT).address = addressOn('dashboard');
+    expect(requestNames()).toEqual([...HEAD, 'extra_one', 'extra_two']);
+    endTurnContext(AGENT);
   });
 });

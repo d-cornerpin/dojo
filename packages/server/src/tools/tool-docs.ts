@@ -239,7 +239,7 @@ export function rehydrateSessionToolsFromHistory(agentId: string, recentLimit = 
     }
 
     if (ordered.length > 0) {
-      markToolsLoaded(agentId, ordered);
+      markToolsLoaded(agentId, ordered, true);
       logger.info('Rehydrated session tool docs from history after restart', {
         agentId, count: ordered.length, fromLoadSequence: fromLoads,
       });

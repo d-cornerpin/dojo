@@ -74,7 +74,9 @@ function calledRecency(agentId: string): Recency {
   return { rank, currentTurn };
 }
 
-export function markToolsLoaded(agentId: string, toolNames: string[]): string[] {
+/** `replayed` names come from the restart replay (`rehydrateSessionToolsFromHistory`): they rebuild the
+ *  session set (same order, same ceiling) but were not loaded during this turn, so the turn set stays put. */
+export function markToolsLoaded(agentId: string, toolNames: string[], replayed = false): string[] {
   let loaded = sessionLoadedTools.get(agentId);
   if (!loaded) {
     loaded = new Set();
@@ -82,7 +84,7 @@ export function markToolsLoaded(agentId: string, toolNames: string[]): string[] 
   }
   for (const name of toolNames) {
     loaded.add(name);
-    turnContext(agentId)?.toolsLoadedThisTurn.add(name);
+    if (!replayed) turnContext(agentId)?.toolsLoadedThisTurn.add(name);
   }
   return evictToCeiling(agentId, loaded, new Set(toolNames));
 }
