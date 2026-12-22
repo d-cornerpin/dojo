@@ -775,6 +775,16 @@ async function pollMessages(): Promise<void> {
         chat_identifier: string;
       }>;
 
+      // A rebuilt or restored database can end below the saved cursor; land on its last row so the next poll reads above it.
+      if (messages.length === 0) {
+        const highestRowId = (chatDb.prepare('SELECT MAX(ROWID) as maxId FROM message').get() as { maxId: number | null } | undefined)?.maxId ?? 0;
+        if (lastSeenRowId > highestRowId) {
+          logger.warn('iMessage saved cursor past the database end, set back to it', { savedCursor: lastSeenRowId, highestRowId });
+          lastSeenRowId = highestRowId;
+          saveLastSeenRowId(highestRowId);
+        }
+      }
+
       // Advance-after-persist: a row's cursor advances in exactly one of two places: (a) a deliberate skip path
       // (empty reaction row, handled command, persist given up after retries) via advancePastRow, or
       // (b) the persist path, inside the SAME SQLite transaction as the message INSERT. A crash before the commit
