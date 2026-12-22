@@ -15,6 +15,7 @@ const LINES: ReadonlyMap<string, { yes: number; no: number }> = new Map([
   ['reply_claims/standing_promise', { yes: 0.7, no: 0.3 }],
   ['reply_claims/asserts_board_state', { yes: 0.7, no: 0.3 }],
   ['reply_claims/claims_promise_recorded', { yes: 0.7, no: 0.3 }],
+  ['reply_claims/claims_saved_or_written', { yes: 0.7, no: 0.3 }],
   ['reply_claims/promises_later_follow_up', { yes: 0.7, no: 0.3 }],
 ]);
 

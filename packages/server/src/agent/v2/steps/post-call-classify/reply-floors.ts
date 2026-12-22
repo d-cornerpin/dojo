@@ -19,7 +19,7 @@ import { SMS_PART_CHARS } from '../../../../twilio/client.js';
 import { callerEffects } from '../../../tools/gates.js';
 import { repairArgTypes } from '../../../tools/validate-args.js';
 import { toolDefinitionsByName } from '../../../tools/definitions.js';
-import { isBareNoReplySentinel } from '@dojo/shared';
+import { channelOfSendTool, classifyTool, isBareNoReplySentinel } from '@dojo/shared';
 import { fileHandoverWords } from '../../turn-address.js';
 import { proceed, type StepOutcome } from '../step-outcome.js';
 import { holdAndSteer } from './closeout-floors.js';
@@ -58,6 +58,22 @@ function quotedSpans(text: string): string[] {
     .flatMap((s) => s.split(/\[\.\.\.\]|\.\.\.|…/))
     .map((s) => norm(s).replace(/^[\s.,;:!?'"()-]+|[\s.,;:!?'"()-]+$/g, ''))
     .filter((s) => s.split(' ').length >= 8);
+}
+
+/** The saves the display classifier calls bookkeeping, so its class cannot see them: a memory, a contact, a technique. */
+const SAVES_BY_NAME: ReadonlySet<string> = new Set([
+  'vault_remember', 'vault_update', 'contact_remember', 'contact_update', 'save_technique', 'update_technique',
+]);
+
+/** Was anything saved this turn: a memory, a contact or a technique stored, or any writing tool that is not
+ *  a send. A read that fails counts as a save, so the floor never accuses on a missing answer. */
+function savedThisTurn(state: AgentTurnState, ctx: PostCallClassifyContext): boolean {
+  const saved = state.toolResults.some((r) => !r.isError && (SAVES_BY_NAME.has(r.name)
+    || (classifyTool(r.name, r.arguments) === 'effectful-action' && channelOfSendTool(r.name) === null)));
+  if (saved) return true;
+  try {
+    return !!ctx.db.prepare('SELECT 1 FROM vault_entries WHERE agent_id = ? AND created_at >= ? LIMIT 1').get(ctx.agentId, ctx.turnStartedAt);
+  } catch { return true; }
 }
 
 const TRUTH_GUARD_SET: TruthGuard[] = [
@@ -122,17 +138,27 @@ const TRUTH_GUARD_SET: TruthGuard[] = [
       const failed = [...new Map(writes.filter((r, i) => r.isError && !writes.slice(i + 1).some((l) => !l.isError
         && l.arguments!.path === r.arguments!.path && repairArgTypes(toolDefinitionsByName().get(l.name), l.arguments!).dry_run !== true)).map((r) => [String(r.arguments!.path), r])).values()];
       const vault = succeeded === 0 && rejected >= 1;
-      if (!vault && failed.length === 0) return null;
-      logger.info('v2 save-claim floor fired: a save or a file write failed this turn, re-entering', {
-        agentId, rejected, failedWrites: failed.length,
-      }, agentId);
-      const vaultLine = `All ${rejected} vault_remember call${rejected === 1 ? '' : 's'} this turn `
-        + `${rejected === 1 ? 'was' : 'were'} REJECTED and nothing was stored. Either retry with the correction the tool `
-        + `gave you, or tell the counterpart truthfully that it is not saved yet. Do not claim it was saved.`;
-      const fileLine = `${failed.length} file write${failed.length === 1 ? '' : 's'} this turn FAILED and nothing later fixed them: `
-        + `${failed.map((r) => `${r.arguments!.path} (${r.content.split('\n')[0].slice(0, 120)})`).join('; ')}. If your reply says the file is done or `
-        + `changed, correct it: retry with the fix the tool gave, or tell the counterpart plainly what was not written.`;
-      return { content: `[System: ${[vault ? vaultLine : '', failed.length > 0 ? fileLine : ''].filter(Boolean).join(' ')}]` };
+      const claimsSave = replyClaim(ctx, 'claims_saved_or_written') === true;
+      if (!vault && failed.length === 0 && !claimsSave) return null;
+      if (vault || failed.length > 0) {
+        logger.info('v2 save-claim floor fired: a save or a file write failed this turn, re-entering', {
+          agentId, rejected, failedWrites: failed.length,
+        }, agentId);
+        const vaultLine = `All ${rejected} vault_remember call${rejected === 1 ? '' : 's'} this turn `
+          + `${rejected === 1 ? 'was' : 'were'} REJECTED and nothing was stored. Either retry with the correction the tool `
+          + `gave you, or tell the counterpart truthfully that it is not saved yet. Do not claim it was saved.`;
+        const fileLine = `${failed.length} file write${failed.length === 1 ? '' : 's'} this turn FAILED and nothing later fixed them: `
+          + `${failed.map((r) => `${r.arguments!.path} (${r.content.split('\n')[0].slice(0, 120)})`).join('; ')}. If your reply says the file is done or `
+          + `changed, correct it: retry with the fix the tool gave, or tell the counterpart plainly what was not written.`;
+        return { content: `[System: ${[vault ? vaultLine : '', failed.length > 0 ? fileLine : ''].filter(Boolean).join(' ')}]` };
+      }
+      // The reply says something was saved or written, and this turn made none: a steer, never a block.
+      if (savedThisTurn(state, ctx)) return null;
+      logger.info('v2 save-claim floor fired: the reply claims a save this turn made none, re-entering', { agentId }, agentId);
+      return {
+        content: '[System: your reply says something was saved or written, and nothing was saved this turn. '
+          + 'If it was saved in an earlier turn, say so; otherwise save it now, or tell the person plainly that it is not saved.]',
+      };
     },
   },
 

@@ -101,12 +101,12 @@ describe('with no decision model, a schedule\'s declaration is the word list', (
 });
 
 describe('the reply claims are one request', () => {
-  it('one reply asks all seven questions in a single call', async () => {
+  it('one reply asks all eight questions in a single call', async () => {
     installDecisionModel(db());
     const calls = scriptDecisions(() => yes(0.97));
     await replyClaimSaid('only_promises_to_start');
     expect(calls).toHaveLength(1);
-    expect(calls[0].questions.sort()).toEqual(['asserts_board_state', 'claims_promise_recorded', 'claims_sent_to_counterparty', 'claims_sent_to_third_party', 'only_promises_to_start', 'promises_later_follow_up', 'standing_promise']);
+    expect(calls[0].questions.sort()).toEqual(['asserts_board_state', 'claims_promise_recorded', 'claims_saved_or_written', 'claims_sent_to_counterparty', 'claims_sent_to_third_party', 'only_promises_to_start', 'promises_later_follow_up', 'standing_promise']);
   });
 
   it('a turn that opened a work row is not asked about a standing promise or a later follow-up', async () => {
