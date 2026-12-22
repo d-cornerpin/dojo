@@ -12,6 +12,7 @@ vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
 
 import { runLadder } from '../ladder.js';
 import { runPMReview } from '../../../tracker/pm-agent.js';
+import { stallKey, toldAtMs } from '../../../healer/owner-notices.js';
 import { freshBoard, handedIn, eventCount, stateOf, ownerSays, relayAnswering, PM, MAIN, WORKER, TASK } from './helpers/decision-world.js';
 import { cards, resetLadderWorld, pmCanRun, anchorBack, MIN } from './helpers/ladder-world.js';
 import { doneDb } from './helpers/done-db.js';
@@ -37,11 +38,13 @@ describe('a relayed decision after a later daily record is accepted', () => {
   it('the day\'s second record does not take away the answer to the card on screen', async () => {
     await runLadder(Date.now() + 16 * MIN);
     expect(stallCards()).toHaveLength(1);
+    const toldAt = toldAtMs(stallKey(TASK));
     const said = yes();
     vi.advanceTimersByTime(DAY);
-    await runLadder(Date.now() + DAY + MIN);   // a day later, so the ladder writes the day's record and raises no card
+    await runLadder(Date.now() + DAY + MIN);   // a day later: the record is written; the card stands, asked at the same time
     expect(eventCount('validation_escalated')).toBe(2);
-    expect(stallCards()).toHaveLength(1);
+    expect(toldAt).not.toBeNull();
+    expect(toldAtMs(stallKey(TASK))).toBe(toldAt);
     expect((await relayAnswering(said, 'Yes, approve it.', 'approve', RELAY)).isError).toBe(false);
     expect(stateOf()).toBe('done');
   });
