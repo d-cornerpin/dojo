@@ -46,6 +46,11 @@ describe('the short closing line is held and the answer goes by iMessage', () =>
     expect(steerFired(out.state.steerQueue, 'redundant-closeout')).toBe(true);
     expect(sc.persistedContent).toBeNull();
     expect(askRow(ask).state).toBe('claimed');
+    const steerRow = testDb().prepare(
+      "SELECT content FROM messages WHERE agent_id = ? AND role = 'system' AND content LIKE '[Engine record:%'",
+    ).get(AGENT) as { content: string } | undefined;
+    expect(steerRow).toBeDefined();
+    expect(steerRow?.content).not.toContain('already texted the person');
 
     await routeTerminalReply(...personTurn(ANSWER, { channel: 'imessage' }, 7));
     await deliverDueReplies(Date.now());

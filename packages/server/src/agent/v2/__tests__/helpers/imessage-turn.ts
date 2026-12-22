@@ -6,6 +6,7 @@ import { initState, advance, type AgentTurnState } from '../../state.js';
 import { runTurnClosures } from '../../steps/preflight/turn-closures.js';
 import { runTerminalText } from '../../steps/post-call-classify/terminal-text.js';
 import { runPersistAssistant } from '../../steps/post-call-classify/persist-assistant.js';
+import { runCloseoutFloors } from '../../steps/post-call-classify/closeout-floors.js';
 import { routeTerminalReply } from '../../steps/finalize/route-reply.js';
 import { runFinalize } from '../../steps/finalize/index.js';
 import { testDb, AGENT, PERSON } from './reply-sender.js';
@@ -45,6 +46,11 @@ export function imessageTurn(turnNumber = 1) {
     say: async (text: string) => {
       const result = { content: text, toolCalls: [] as ToolCall[], stopReason: 'end_turn' };
       state = (await runPersistAssistant(state, { ...ctx, result } as never, { interAgentTurn: false, persistedContent: text } as never)).state;
+    },
+    /** The closeout floors run over `text` as the model's final words: a redundant reply is held once. */
+    closeout: (text: string) => {
+      const result = { content: text, toolCalls: [] as ToolCall[], stopReason: 'end_turn' };
+      state = runCloseoutFloors(state, { ...ctx, result } as never, { persistedContent: text, deliberateSurfaceTurn: false, interAgentTurn: false } as never).state;
     },
     /** The whole finalize step, as the turn's end runs it. */
     finalize: async () => { state = (await runFinalize(state, ctx as never)).state; },

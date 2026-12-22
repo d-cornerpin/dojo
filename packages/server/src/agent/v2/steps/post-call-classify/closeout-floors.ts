@@ -9,6 +9,7 @@ import { insertMessageIfAbsent } from '../../../../memory/message-store.js';
 import { isRowLabelOnly } from '../../../../memory/message-stamp.js';
 import { advance, type AgentTurnState } from '../../state.js';
 import { turnDeliveredToPerson } from '../../answered-edge.js';
+import { wordsSentTo, wordsNotYetSent } from '../../deliveries.js';
 import { PROACTIVE_SEND_DEMOTE_THRESHOLD, bumpProactiveSendStreak, getProactiveSendStreak } from '../../proactive-budget.js';
 import { continueLoop, proceed, type StepOutcome } from '../step-outcome.js';
 import { steerFired, type SteerFloorId } from '../../steer-queue.js';
@@ -22,7 +23,7 @@ import type { PostCallClassifyContext, PostCallScratch } from './index.js';
 
 const logger = createLogger('v2-loop');
 
-/** A length, never a reading of the text: anything longer is substantive and is never held. */
+/** A length, never a reading of the text: bounds the delivered-answer arm; a whole repeat of sent words is held at any length. */
 const REDUNDANT_CLOSEOUT_MAX_CHARS = 30;
 
 /** Demote, don't discard: persist the words as a `[working-note]` system row (outside model context) and
@@ -83,22 +84,29 @@ export function runCloseoutFloors(
   // Tasks this turn works that still owe their owner a delivery, read once and only when asked.
   let owedMemo: string[] | null = null;
   const owed = (): string[] => (owedMemo ??= tasksOwingADelivery(agentId, state.turnStartMs, jobTaskOf(agentId, db)?.id ?? null));
-  // Redundant closeout: a short line is held only when the delivery receipt shows this turn already gave
-  // this person its answer (a send that missed a file did not); the length cap keeps a second answer from being held.
+  // Redundant closeout: hold once on a whole repeat of the words this turn already texted the person, or a short closing line after a delivered answer.
+  const wholeRepeat = persistedContent !== null
+    && wordsNotYetSent(persistedContent, wordsSentTo(agentId, turnNumber, turnCtx.root?.conversationId ?? null)) === '';
   if (
     persistedContent &&
-    persistedContent.trim().length <= REDUNDANT_CLOSEOUT_MAX_CHARS &&
     result.toolCalls.length === 0 &&
     !state.toolResults.some((r) => r.missedFile) &&
-    turnDeliveredToPerson(agentId, turnNumber, turnCtx.root?.conversationId ?? null)
+    (wholeRepeat
+      || (persistedContent.trim().length <= REDUNDANT_CLOSEOUT_MAX_CHARS
+        && turnDeliveredToPerson(agentId, turnNumber, turnCtx.root?.conversationId ?? null)))
   ) {
-    const held = holdAndSteer(state, { agentId, messageId, turnNumber, sc, db }, {
+    // A hold returns before the persist step: carry the held words as the turn's iMessage text, so the end router still promotes and settles them.
+    const heldState = wholeRepeat ? advance(state, { lastAssistantTextForIM: persistedContent }) : state;
+    const firstSentence = wholeRepeat
+      ? `this turn already texted the person "${quoteOf(persistedContent)}".`
+      : `this turn already delivered its answer to the person, and the line "${quoteOf(persistedContent)}" has not been sent.`;
+    const held = holdAndSteer(heldState, { agentId, messageId, turnNumber, sc, db }, {
       floor: 'redundant-closeout', text: persistedContent,
-      steer: `[Engine record: this turn already delivered its answer to the person. Your line "${quoteOf(persistedContent)}" has not been sent; `
-        + 'written as your final reply again, it is sent as a further message. A final reply of [no-reply] sends nothing.]',
+      steer: `[Engine record: ${firstSentence} The reply you wrote has not been sent; `
+        + 'a final reply of [no-reply] sends nothing, and anything new you write is sent.]',
     });
     if (held) {
-      logger.info('v2: held a short closeout after a delivered answer and told the agent (field fix 3 #11)', {
+      logger.info('v2: held a redundant closeout and told the agent (field fix 3 #11)', {
         agentId, turnNumber, loopCount: state.loopCount,
       }, agentId);
       return held;
