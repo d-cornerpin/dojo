@@ -4,6 +4,7 @@
 // A send to an agent counts per recipient within the turn, whatever its wording; other calls count over two turns.
 
 import { createHash } from 'node:crypto';
+import type { ToolCall } from '@dojo/shared';
 import { createLogger } from '../../logger.js';
 import type { TurnContext } from '../turn-context.js';
 import { markToolsLoaded } from '../../tools/tool-session-set.js';
@@ -35,6 +36,7 @@ interface Window {
   before: Counts;
   now: Counts;
   first: [Map<string, string>, Map<string, string>];   // the first call id per exact result, this turn and the last
+  reads: [Map<string, Record<string, unknown>>, Map<string, Record<string, unknown>>];  // per read call id, the args it really read with
   stopAt: Map<string, number>;
   refused: Map<string, number>;
   fresh: number;
@@ -96,9 +98,28 @@ function windowAt(agentId: string, ref: TurnContext): Window {
   const next: Window = {
     ref, turn, before, now: new Map(), stopAt, refused: new Map(), fresh: 0,
     first: [new Map(), w?.turn === turn - 1 ? w.first[0] : new Map()],
+    reads: [new Map(), w?.turn === turn - 1 ? w.reads[0] : new Map()],
   };
   windows.set(agentId, next);
   return next;
+}
+
+// The keys of a read that name a place in the result; a blank search names none, as the reader treats it as absent.
+const READ_PLACES = ['from_line', 'to_line', 'offset', 'search'];
+const namesPlace = (at: Record<string, unknown>): boolean => READ_PLACES.some((k) => at[k] !== undefined && !(k === 'search' && String(at[k]).trim() === ''));
+
+/** The call to run: a read of a kept read's own result lands behind that read, so a chain of reads of any length
+ *  leads to the first result and the repeat rule counts it; other calls come back as they came, question reads unrecorded. */
+export function callToRun(agentId: string, turn: TurnContext, tc: ToolCall): ToolCall {
+  if (tc.name !== RESULT_READ_TOOL) return tc;
+  const w = windowAt(agentId, turn);
+  const at = (tc.arguments ?? {}) as Record<string, unknown>;
+  const behind = typeof at.id === 'string' ? w.reads[0].get(at.id) ?? w.reads[1].get(at.id) : undefined;
+  const place: Record<string, unknown> = {};
+  if (behind && !namesPlace(at)) for (const k of READ_PLACES) if (behind[k] !== undefined) place[k] = behind[k];
+  const call: ToolCall = behind ? { ...tc, arguments: { ...at, ...place, id: behind.id } } : tc;
+  if (typeof at.question !== 'string' || at.question.trim() === '') w.reads[0].set(tc.id, call.arguments);
+  return call;
 }
 
 /** The most times one result of this call came back in the window; a send counts within this turn only. */

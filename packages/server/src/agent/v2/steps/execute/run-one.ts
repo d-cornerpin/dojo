@@ -8,7 +8,7 @@ import { broadcast } from '../../../../gateway/ws.js';
 import { isPrimaryAgent } from '../../../../config/platform.js';
 import { NO_RESULTS, classifyToolResult } from '../../../tool-outcome.js';
 import { executeTool, toolResultOf } from '../../../tools/index.js';
-import { LIFT_TOOL, fingerprint, identicalCallSignature, identicalResultPointer, isSignatureTerminal, noteRepeatResult, repeatStopRefusal } from '../../repeat-rule.js';
+import { LIFT_TOOL, callToRun, fingerprint, identicalCallSignature, identicalResultPointer, isSignatureTerminal, noteRepeatResult, repeatStopRefusal } from '../../repeat-rule.js';
 import { markToolsLoaded } from '../../../../tools/tool-session-set.js';
 import { isTrackerFamilyCall } from '../../../../tools/work-verbs.js';
 import { createLogger } from '../../../../logger.js';
@@ -30,6 +30,8 @@ export async function runOneToolCall(tc: ToolCall, ctx: ExecuteContext, sc: Exec
     startAckArmed, startAckArmedAtMs, engineStartAckDeliveredThisTurn, fireStartAckIfOwed,
     engineStartAckAfterMs,
   } = ctx;
+  // A read of a read's own answer runs as a read of the result behind it, so a repeat chain counts as one call.
+  tc = callToRun(agentId, turnCtx, tc);
   const ENGINE_START_ACK_AFTER_MS = engineStartAckAfterMs;
   const onceGuardExecuted = sc.onceGuardExecuted;
   let { state } = sc;
