@@ -11,6 +11,7 @@ import { thinkTagSplitter, type Split } from './think-tags.js';
 import { isContextOverflowError } from './context-overflow.js';
 import { AgentError } from './errors.js';
 import { apiRootIsBareHost, contractForModel, contractForModelId, type ModelContract } from './model-contract.js';
+import { getModelCapabilities } from '../services/capabilities.js';
 import { classifyProviderError, classifyProviderErrorText, isRetryableProviderClass } from './provider-error.js';
 import {
   resolveStreamPatience, resolveTransportTimeouts, resolveDoomCeiling, doomGuardApplies, LOCAL_PROVIDER_TYPES,
@@ -436,7 +437,7 @@ function sanitizeOrphanToolBlocks(
 function getModelInfo(modelId: string): { providerId: string; apiModelId: string; contextWindow: number; maxOutputTokens: number; providerType: string; providerBaseUrl: string | null; providerAuthType: string; providerBehavesLike: string | null; firstChunkTimeoutMs: number | null; streamIdleTimeoutMs: number | null; prefillTokensPerSec: number | null; thinkingEnabled: boolean; thinkingLevel: string; capabilities: string[]; numCtxOverride: number | null; numCtxRecommended: number | null } {
   const db = getDb();
   const row = db.prepare(`
-    SELECT m.provider_id, m.api_model_id, m.context_window, m.max_output_tokens, m.thinking_enabled, m.thinking_level, m.num_ctx_override, m.num_ctx_recommended, m.capabilities, p.type as provider_type, p.base_url as provider_base_url, p.auth_type as provider_auth_type, p.behaves_like as provider_behaves_like, p.first_chunk_timeout_ms as provider_first_chunk_timeout_ms, p.stream_idle_timeout_ms as provider_stream_idle_timeout_ms, p.prefill_tokens_per_sec as provider_prefill_tokens_per_sec
+    SELECT m.provider_id, m.api_model_id, m.context_window, m.max_output_tokens, m.thinking_enabled, m.thinking_level, m.num_ctx_override, m.num_ctx_recommended, p.type as provider_type, p.base_url as provider_base_url, p.auth_type as provider_auth_type, p.behaves_like as provider_behaves_like, p.first_chunk_timeout_ms as provider_first_chunk_timeout_ms, p.stream_idle_timeout_ms as provider_stream_idle_timeout_ms, p.prefill_tokens_per_sec as provider_prefill_tokens_per_sec
     FROM models m
     JOIN providers p ON p.id = m.provider_id
     WHERE m.id = ?
@@ -449,7 +450,6 @@ function getModelInfo(modelId: string): { providerId: string; apiModelId: string
     thinking_level: string | null;
     num_ctx_override: number | null;
     num_ctx_recommended: number | null;
-    capabilities: string | null;
     provider_type: string;
     provider_base_url: string | null;
     provider_auth_type: string | null;
@@ -464,20 +464,6 @@ function getModelInfo(modelId: string): { providerId: string; apiModelId: string
       code: 'MODEL_NOT_FOUND',
       retryable: false,
     });
-  }
-
-  let capabilities: string[] = [];
-  if (row.capabilities) {
-    try {
-      const parsed = JSON.parse(row.capabilities);
-      if (Array.isArray(parsed)) {
-        capabilities = parsed.filter(c => typeof c === 'string');
-      }
-    } catch {
-      // Invalid JSON, treat as text-only for safety rather than enabling everything
-      logger.warn('Model has invalid capabilities JSON, defaulting to text-only', { modelId });
-      capabilities = ['text'];
-    }
   }
 
   return {
@@ -503,7 +489,7 @@ function getModelInfo(modelId: string): { providerId: string; apiModelId: string
       ? true
       : Boolean(row.thinking_enabled),
     thinkingLevel: row.thinking_level ?? 'high',
-    capabilities,
+    capabilities: getModelCapabilities(modelId),
     // Ollama num_ctx: runtime uses `override ?? recommended`; both null sends none (Modelfile default).
     numCtxOverride: typeof row.num_ctx_override === 'number' ? row.num_ctx_override : null,
     numCtxRecommended: typeof row.num_ctx_recommended === 'number' ? row.num_ctx_recommended : null,
