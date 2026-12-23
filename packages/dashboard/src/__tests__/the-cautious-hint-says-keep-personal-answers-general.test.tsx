@@ -20,8 +20,8 @@ describe('the Cautious hint', () => {
   it('says to answer only what is asked, briefly, and keep personal answers general', async () => {
     getSetting.mockResolvedValue({ ok: true, data: { key: 'k', value: STORED } });
     render(<ChannelSafeSenders configKey="gmail_approved_senders_acct1" channelLabel="Gmail" description="d" addressPlaceholder="name@x.test" />);
-    await screen.findByText('+ Add safe gmail sender');
-    const hint = screen.getByDisplayValue('Be Cautious').getAttribute('title') ?? '';
+    await screen.findByText('Add safe gmail sender');
+    const hint = screen.getByDisplayValue('Be Cautious').getAttribute('data-tip') ?? '';
     expect(hint).toMatch(/answer only what is asked/i);
     expect(hint).toMatch(/keep personal answers general/i);
   });

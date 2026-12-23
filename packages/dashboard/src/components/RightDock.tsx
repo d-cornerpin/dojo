@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import { Icon } from './ui';
 import { useRightDock, isMediaDock, type DockSpec } from './RightDockProvider';
-import { CanvasView, CloseIcon, RefreshIcon } from './CanvasView';
+import { CanvasView } from './CanvasView';
 import { ScreenShareViewer } from './ScreenShareViewer';
 
 /* The right-dock contents. Media docks (canvas/iframe) carry a refresh+close
@@ -39,9 +40,9 @@ export function RightDock({ dock }: { dock: DockSpec }) {
           type="button"
           className="dojo3-dock__shot-open"
           onClick={() => window.open(dock.sourceUrl, '_blank', 'noopener,noreferrer')}
-          title="Open the live site in a new browser window"
+          data-tip="Open the live site in a new browser window"
         >
-          Open in new window ↗
+          Open in new window <Icon name="external" small />
         </button>
       </div>
     );
@@ -53,25 +54,25 @@ export function RightDock({ dock }: { dock: DockSpec }) {
     <div className="dojo3-dock__inner">
       {media && (
         <header className="dojo3-dock__bar">
-          <span className="dojo3-dock__title" title={title}>{title}</span>
+          <span className="dojo3-dock__title" data-tip={title}>{title}</span>
           <div className="dojo3-dock__actions">
             <button
               type="button"
               className="dojo3-dock__btn"
               onClick={() => setRefreshKey((k) => k + 1)}
-              title="Refresh"
+              data-tip="Refresh"
               aria-label="Refresh"
             >
-              <RefreshIcon />
+              <Icon name="refresh" />
             </button>
             <button
               type="button"
               className="dojo3-dock__btn"
               onClick={close}
-              title="Close"
+              data-tip="Close"
               aria-label="Close"
             >
-              <CloseIcon />
+              <Icon name="x" />
             </button>
           </div>
         </header>

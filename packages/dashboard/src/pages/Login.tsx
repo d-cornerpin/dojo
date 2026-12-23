@@ -5,6 +5,7 @@ import * as api from '../lib/api';
 import { OrbProvider, useDojoOrb } from '../components/orb/OrbProvider';
 import { DojoOrb } from '../components/orb/DojoOrb';
 import type { OrbEmotionName } from '../components/orb/dojoOrbEngine';
+import { Button, Field, Note } from '../components/ui';
 
 /* Expressive, transient moods the idle orb drifts through while it waits at
    the gate (each eases back to rest after a few seconds). */
@@ -125,31 +126,20 @@ function LoginStage() {
 
         <div className="dojo3-login__center">
           <span className="dojo3-login__wordmark">DOJO</span>
-          <form onSubmit={handleSubmit} className="dojo3-login__card">
-            <div className="dojo3-login__group">
-              <label className="dojo3-login__label" htmlFor="password">
-                {isFirstRun ? 'Create password' : 'Password'}
-              </label>
+          <form onSubmit={handleSubmit} className="dojo3-login__card card">
+            <Field label={isFirstRun ? 'Create password' : 'Password'}>
               <input
-                id="password"
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 autoFocus
                 autoComplete={isFirstRun ? 'new-password' : 'current-password'}
-                className="dojo3-login__input"
               />
-            </div>
+            </Field>
             {error && (
-              <p className="dojo3-login__error" role="alert">{error}</p>
+              <Note kind="error">{error}</Note>
             )}
-            <button
-              type="submit"
-              disabled={isSubmitting || !password.trim()}
-              className="btn btn--primary dojo3-login__submit"
-            >
-              {isSubmitting ? 'Signing in…' : isFirstRun ? 'Set password' : 'Sign in'}
-            </button>
+            <Button kind="main" busy={isSubmitting} disabled={isSubmitting || !password.trim()} type="submit">{isFirstRun ? 'Set password' : 'Sign in'}</Button>
           </form>
         </div>
       </div>

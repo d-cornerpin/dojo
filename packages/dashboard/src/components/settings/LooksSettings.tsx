@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import * as api from '../../lib/api';
+import { Note, SwitchRow } from '../ui';
 
 type Looks = { count: number; inputTokens: number; outputTokens: number; costUsd: number };
 
@@ -22,20 +23,17 @@ export const LooksSettings = () => {
     await load();
   };
   return (
-    <div className="tile space-y-4">
+    <div className="card space-y-4">
       <div>
-        <div className="scard__title">Your agent acts on its own</div>
-        <div className="scard__desc">Off: your agent starts nothing on its own. On: it keeps promises when it said it would, and looks over what changed (mail, messages, calendar, tasks, its memory) while you are active, at most every 45 minutes. Either way, it still texts or calls you when someone else&apos;s conversation needs you. Each check is a short, paid turn of its model.</div>
+        <div className="t-title mb-1.5">Your agent acts on its own</div>
+        <div className="t-desc mb-3.5">Off: your agent starts nothing on its own. On: it keeps promises when it said it would, and looks over what changed (mail, messages, calendar, tasks, its memory) while you are active, at most every 45 minutes. Either way, it still texts or calls you when someone else&apos;s conversation needs you. Each check is a short, paid turn of its model.</div>
       </div>
-      <div className="srow justify-between">
-        <label htmlFor="initiative-on" className="text-sm">On</label>
-        <input id="initiative-on" type="checkbox" checked={enabled} disabled={!data} onChange={(e) => { void toggle(e.target.checked); }} />
-      </div>
-      {saveError && <p role="alert" className="note--bad">{saveError}</p>}
+      <SwitchRow name="On" on={enabled} disabled={!data} onChange={(on) => { void toggle(on); }} />
+      {saveError && <Note kind="error" className="mb-3">{saveError}</Note>}
       {failed ? (
-        <p className="note--bad">Could not load this right now.</p>
+        <Note kind="error" className="mb-3">Could not load this right now.</Note>
       ) : data && (
-        <p className="fhelp">{`Last 7 days: ${data.count} looks and follow-ups, ${tokensRead(data.inputTokens)} tokens read, $${data.costUsd.toFixed(2)}.`}</p>
+        <p className="t-desc mt-1.5">{`Last 7 days: ${data.count} looks and follow-ups, ${tokensRead(data.inputTokens)} tokens read, $${data.costUsd.toFixed(2)}.`}</p>
       )}
     </div>
   );

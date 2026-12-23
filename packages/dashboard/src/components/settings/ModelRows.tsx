@@ -5,8 +5,8 @@ import { useEffect, useState } from 'react';
 import type { Provider, Model, GenerationParamSpec, VoiceOption } from '@dojo/shared';
 import * as api from '../../lib/api';
 import { useToast } from '../../hooks/useToast';
-import { CollapseChevron } from '../CollapseToggle';
 import { UnsetWindowNote, contextInputId } from './UnsetWindowNote';
+import { Button, Choice, Field, Icon, Note, Row, Select, Switch, SwitchRow } from '../ui';
 
 
 export const ProviderModelGroup = ({
@@ -30,19 +30,8 @@ export const ProviderModelGroup = ({
   const enabledCount = models.filter(m => m.isEnabled).length;
 
   return (
-    <div className="tile overflow-hidden">
-      <button
-        onClick={() => setOpen(!open)}
-        className="w-full px-4 py-3 flex items-center justify-between text-sm font-medium text-ink-2 hover:bg-tint transition-colors"
-      >
-        <div className="flex items-center gap-2">
-          <span className="break-words min-w-0">{provider.name}</span>
-          <span className="text-xs text-ink-3">{enabledCount}/{models.length} on</span>
-        </div>
-        <CollapseChevron collapsed={!open} className="text-ink-3" />
-      </button>
-      {open && (
-        <div className="px-4 pb-4 space-y-2">
+    <div className="card overflow-hidden">
+      <Row name={provider.name} help={`${enabledCount}/${models.length} on`} open={open} onToggle={() => setOpen(!open)}>
           {provider.type === 'ollama' && (
             <OllamaHostRamRow provider={provider} onChange={onPricingChange} />
           )}
@@ -57,8 +46,7 @@ export const ProviderModelGroup = ({
             />
           ))}
           {browseSection}
-        </div>
-      )}
+        </Row>
     </div>
   );
 };
@@ -122,12 +110,12 @@ const OllamaHostRamRow = ({ provider, onChange }: { provider: Provider; onChange
   };
 
   if (isLocal) {
-    return <p className="fhelp">Memory: read from this Mac.</p>;
+    return <p className="t-desc mt-1.5">Memory: read from this Mac.</p>;
   }
 
   return (
-    <div className="glass-nested rounded-xl p-3 flex flex-wrap items-center gap-3 text-xs">
-      <label className="flabel" style={{ marginBottom: 0 }}>Memory (GB)</label>
+    <div className="well round-l p-3 flex flex-wrap items-center gap-3 t-desc">
+      <label className="t-field">Memory (GB)</label>
       <div className="w-24">
         <input
           type="number"
@@ -140,13 +128,13 @@ const OllamaHostRamRow = ({ provider, onChange }: { provider: Provider; onChange
           onChange={(e) => setRamInput(e.target.value)}
           onBlur={handleSave}
           disabled={saving}
-          className="finput disabled:opacity-60"
+          className="disabled:opacity-60"
         />
       </div>
-      {saved && <span className="fhelp">Saved</span>}
-      {error && <span className="note--bad">{error}</span>}
+      {saved && <span className="t-desc">Saved</span>}
+      {error && <Note kind="error">{error}</Note>}
       {!saved && !error && provider.hostRamGb === null && (
-        <span className="fhelp">Set it to get a suggested context size.</span>
+        <span className="t-desc">Set it to get a suggested context size.</span>
       )}
     </div>
   );
@@ -191,10 +179,10 @@ export const priceUnitsFor = (capabilities: ReadonlySet<string>): PricingUnit[] 
 
 const CapabilityBadges = ({ capabilities }: { capabilities: string[] }) => {
   const known = [...CAPABILITIES, EMBEDDING].filter(c => capabilities.includes(c.key));
-  if (known.length === 0) return <span className="fhelp">Abilities unknown</span>;
+  if (known.length === 0) return <span className="t-desc">Abilities unknown</span>;
   return (
     <div className="flex flex-wrap items-center gap-1">
-      {known.map(c => <span key={c.key} title={c.title} className="pill">{c.label}</span>)}
+      {known.map(c => <span key={c.key} data-tip={c.title} className="badge">{c.label}</span>)}
     </div>
   );
 };
@@ -408,14 +396,14 @@ export const ModelRow = ({
   };
 
   return (
-    <div className="tile">
+    <div className="card">
       <div className="flex items-start justify-between gap-3 mb-3">
         <div className="min-w-0 break-words">
-          <h3 className="scard__title">
+          <h3 className="t-title mb-1.5">
             {model.name}
-            {isPrimaryModel && <span className="fhelp"> (main agent&apos;s model)</span>}
+            {isPrimaryModel && <span className="t-desc"> (main agent&apos;s model)</span>}
           </h3>
-          <p className="fhelp">
+          <p className="t-desc mt-1.5">
             {model.apiModelId}
             {model.contextWindow ? ` | ${Math.round(model.contextWindow / 1000)}k context` : ''}
             <UnsetWindowNote model={model} />
@@ -435,20 +423,13 @@ export const ModelRow = ({
                       else next.add(cap.key);
                       setDraftCaps(next);
                     }}
-                    className={`btn btn--sm ${checked ? 'btn--primary' : ''}`}
+                    className={`btn btn--s ${checked ? 'btn--main' : ''}`}
                   >
                     {cap.label}
                   </button>
                 );
               })}
-              <button
-                type="button"
-                onClick={handleCapsSave}
-                disabled={savingCaps || !capsChanged}
-                className="btn btn--sm"
-              >
-                {savingCaps ? 'Saving...' : 'Save'}
-              </button>
+              <Button small busy={savingCaps} onClick={handleCapsSave} disabled={savingCaps || !capsChanged}>Save</Button>
               <button
                 type="button"
                 onClick={handleCapsCancel}
@@ -468,56 +449,32 @@ export const ModelRow = ({
                   setEditingCaps(true);
                 }}
                 className="link"
-                title="Fix what this model can do"
+                data-tip="Fix what this model can do"
               >
                 Edit
               </button>
             </div>
           )}
           {supportsThinking && (
-            <label
-              className="mt-2 inline-flex items-center gap-2 cursor-pointer select-none"
-              title="Off asks the model to answer without thinking first. Works with Ollama and OpenRouter models."
-            >
-              <input
-                type="checkbox"
-                checked={thinkingEnabled}
-                onChange={handleThinkingToggle}
-                className="h-3.5 w-3.5 rounded border-hair bg-tint cursor-pointer"
-              />
-              <span className="text-[11px] text-ink-2">Enable thinking</span>
-            </label>
+            <div data-tip="Off asks the model to answer without thinking first. Works with Ollama and OpenRouter models.">
+              <SwitchRow name="Enable thinking" on={thinkingEnabled} onChange={handleThinkingToggle} />
+            </div>
           )}
           {supportsThinking && thinkingLevels.length > 0 && (
-            <label
-              className="mt-2 ml-3 inline-flex items-center gap-2 select-none"
-              title="Low is quicker and cheaper. Max thinks longest."
-            >
-              <span className="text-[11px] text-ink-2">Thinking level</span>
-              <select
-                value={thinkingLevel}
-                disabled={!thinkingEnabled}
-                onChange={(e) => handleThinkingLevel(e.target.value)}
-                className="rounded border border-hair bg-tint px-1.5 py-0.5 text-[11px] text-ink-2 disabled:opacity-40"
-              >
+            <div data-tip="Low is quicker and cheaper. Max thinks longest.">
+              <Row name="Thinking level" control={(
+                <Select className="max-w-[140px]" aria-label="Thinking level" value={thinkingLevel} disabled={!thinkingEnabled} onChange={(e) => handleThinkingLevel(e.target.value)}>
                 {thinkingLevels.map((lv) => (
                   <option key={lv} value={lv}>{lv.charAt(0).toUpperCase() + lv.slice(1)}</option>
                 ))}
-              </select>
-            </label>
+              </Select>
+              )} />
+            </div>
           )}
         </div>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={model.isEnabled}
-            aria-label={`Use ${model.name}`}
-            onClick={onToggle}
-            className={`switch ${model.isEnabled ? 'is-on' : ''}`}
-          />
-          <button
-            onClick={async () => {
+          <Switch label={`Use ${model.name}`} on={model.isEnabled} onChange={onToggle} />
+          <Button kind="icon" small tip="Delete model" onClick={async () => {
               if (!confirm(`Delete "${model.name}"? It is removed from the Dojo.`)) return;
               const result = await api.deleteModel(model.id);
               if (result.ok) {
@@ -526,65 +483,44 @@ export const ModelRow = ({
               } else {
                 toast.error(result.error ?? 'Delete failed');
               }
-            }}
-            className="btn btn--sm btn--danger"
-            title="Delete model"
-            aria-label="Delete model"
-          >
-            ×
-          </button>
+            }}><Icon name="x" small /></Button>
         </div>
       </div>
 
       {showUnitToggle && (
         <div className="flex items-center gap-2 mb-2 flex-wrap">
-          <span className="flabel" style={{ marginBottom: 0 }}>Priced by</span>
-          <div className="tabs">
-            {availableUnits.map((unit) => (
-              <button
-                key={unit}
-                type="button"
-                aria-pressed={pricingUnit === unit}
-                onClick={() => handleUnitToggle(unit)}
-                className={`tab${pricingUnit === unit ? ' is-active' : ''}`}
-              >
-                {PRICE_UNITS[unit].label}
-              </button>
-            ))}
-          </div>
+          <span className="t-field">Priced by</span>
+          <Choice label="Priced by" value={pricingUnit} options={availableUnits.map((u) => ({ v: u, l: PRICE_UNITS[u].label }))} onChange={handleUnitToggle} />
         </div>
       )}
-      <div className="srow flex-wrap">
+      <div className="flex items-end gap-4 flex-wrap">
         {pricingUnit === 'token' ? (
           <>
-            <label className="flabel" style={{ marginBottom: 0 }}>Input $/M</label>
-            <input
-              type="number"
-              step="0.01"
-              min="0"
-              aria-label="Input $/M"
-              value={inputCost}
-              onChange={(e) => setInputCost(e.target.value)}
-              onBlur={() => hasChanges && handleSave()}
-              className="finput"
-            />
-            <label className="flabel" style={{ marginBottom: 0 }}>Output $/M</label>
-            <input
-              type="number"
-              step="0.01"
-              min="0"
-              aria-label="Output $/M"
-              value={outputCost}
-              onChange={(e) => setOutputCost(e.target.value)}
-              onBlur={() => hasChanges && handleSave()}
-              className="finput"
-            />
+            <Field label="Input $/M">
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                aria-label="Input $/M"
+                value={inputCost}
+                onChange={(e) => setInputCost(e.target.value)}
+                onBlur={() => hasChanges && handleSave()}
+              />
+            </Field>
+            <Field label="Output $/M">
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                aria-label="Output $/M"
+                value={outputCost}
+                onChange={(e) => setOutputCost(e.target.value)}
+                onBlur={() => hasChanges && handleSave()}
+              />
+            </Field>
           </>
         ) : (
-          <>
-            <label className="flabel" style={{ marginBottom: 0 }} title={PRICE_UNITS[pricingUnit].hint}>
-              {PRICE_UNITS[pricingUnit].inputLabel}
-            </label>
+          <Field label={<span data-tip={PRICE_UNITS[pricingUnit].hint}>{PRICE_UNITS[pricingUnit].inputLabel}</span>}>
             <input
               type="number"
               step="0.001"
@@ -594,60 +530,56 @@ export const ModelRow = ({
               onChange={(e) => setUnitCost(e.target.value)}
               onBlur={() => hasChanges && handleSave()}
               placeholder="unknown"
-              className="finput"
             />
-          </>
+          </Field>
         )}
         {hasChanges && (
-          <button type="button" onClick={handleSave} disabled={saving} className="btn btn--sm">
-            {saving ? 'Saving...' : 'Save'}
-          </button>
+          <Button small busy={saving} onClick={handleSave}>Save</Button>
         )}
-        {saved && <span className="fhelp">Saved</span>}
+        {saved && <span className="t-desc">Saved</span>}
       </div>
 
       {/* Price-unknown hint: no rate on file (NULL, not an explicit 0), so usage bills at $0
           and never counts toward the budget, keeping a paid model with a failed lookup visible. */}
       {model.priceUnknown && (
-        <p className="note--warn mt-2">
+        <Note kind="warn" className="mt-2 mb-3">
           Price unknown. Until you set one, it counts as $0 and not toward your budget.
-        </p>
+        </Note>
       )}
 
       {isOllama && (
         <div className="mt-3">
-          <div className="srow flex-wrap">
-            <label htmlFor={contextInputId(model.id)} className="flabel" style={{ marginBottom: 0 }}>
-              Context
-            </label>
-            <input
-              id={contextInputId(model.id)}
-              type="number"
-              step="1"
-              min="512"
-              max="2097152"
-              placeholder={model.numCtxRecommended === null ? 'default' : ''}
-              value={numCtxInput}
-              onChange={(e) => setNumCtxInput(e.target.value)}
-              onBlur={handleNumCtxSave}
-              disabled={ctxSaving}
-              className="finput disabled:opacity-60"
-            />
+          <div className="flex items-center gap-2 flex-wrap">
+            <Field label="Context">
+              <input
+                id={contextInputId(model.id)}
+                type="number"
+                step="1"
+                min="512"
+                max="2097152"
+                placeholder={model.numCtxRecommended === null ? 'default' : ''}
+                value={numCtxInput}
+                onChange={(e) => setNumCtxInput(e.target.value)}
+                onBlur={handleNumCtxSave}
+                disabled={ctxSaving}
+                className="disabled:opacity-60"
+              />
+            </Field>
             {model.numCtxRecommended !== null && (
               <button
                 type="button"
                 onClick={handleNumCtxReset}
                 disabled={ctxSaving || (model.numCtxOverride === null && numCtxInput === String(model.numCtxRecommended))}
                 className="link disabled:opacity-40"
-                title={`Use the suggested ${model.numCtxRecommended.toLocaleString()} tokens`}
+                data-tip={`Use the suggested ${model.numCtxRecommended.toLocaleString()} tokens`}
               >
                 reset
               </button>
             )}
-            {ctxSaved && <span className="fhelp">Saved</span>}
+            {ctxSaved && <span className="t-desc">Saved</span>}
           </div>
-          {ctxError && <p className="note--bad">{ctxError}</p>}
-          <p className="fhelp">
+          {ctxError && <Note kind="error" className="mb-3">{ctxError}</Note>}
+          <p className="t-desc mt-1.5">
             {model.numCtxOverride !== null
               ? 'Set by you.'
               : model.numCtxRecommended !== null
@@ -710,33 +642,22 @@ const ModelLimitsEditor = ({ model, onSaved, showContext }: { model: Model; onSa
 
   return (
     <div className="mt-3">
-      <div className="srow flex-wrap">
-        <label
-          className="flabel" style={{ marginBottom: 0 }}
-          title="The longest reply. Too low can leave a thinking model with an empty reply."
-        >
-          Max reply
-        </label>
-        <input
-          type="number"
-          step="1"
-          min="1"
-          placeholder="auto"
-          aria-label="Max reply in tokens"
-          value={maxOut}
-          onChange={(e) => setMaxOut(e.target.value)}
-          onBlur={() => save('maxOutputTokens', maxOut, model.maxOutputTokens)}
-          disabled={saving}
-          className="finput disabled:opacity-60"
-        />
-        {showContext && <>
-          <label
-            htmlFor={contextInputId(model.id)}
-            className="flabel" style={{ marginBottom: 0 }}
-            title="How much it can read at once. Match your server's setting."
-          >
-            Context
-          </label>
+      <div className="flex items-end gap-4 flex-wrap">
+        <Field label="Max reply">
+          <input
+            type="number"
+            step="1"
+            min="1"
+            placeholder="auto"
+            aria-label="Max reply in tokens"
+            value={maxOut}
+            onChange={(e) => setMaxOut(e.target.value)}
+            onBlur={() => save('maxOutputTokens', maxOut, model.maxOutputTokens)}
+            disabled={saving}
+            className="disabled:opacity-60"
+          />
+        </Field>
+        {showContext && <Field label={<span data-tip="How much it can read at once. Match your server's setting.">Context</span>}>
           <input
             type="number"
             step="1"
@@ -747,13 +668,13 @@ const ModelLimitsEditor = ({ model, onSaved, showContext }: { model: Model; onSa
             onChange={(e) => setCtx(e.target.value)}
             onBlur={() => save('contextWindow', ctx, model.contextWindow)}
             disabled={saving}
-            className="finput disabled:opacity-60"
+            className="disabled:opacity-60"
           />
-        </>}
-        {saved && <span className="fhelp">Saved</span>}
+        </Field>}
+        {saved && <span className="t-desc">Saved</span>}
       </div>
-      {error && <p className="note--bad">{error}</p>}
-      <p className="fhelp">In tokens. Blank is automatic.</p>
+      {error && <Note kind="error" className="mb-3">{error}</Note>}
+      <p className="t-desc mt-1.5">In tokens. Blank is automatic.</p>
     </div>
   );
 };
@@ -805,7 +726,7 @@ export const GenerationParamsEditor = ({ model, onSaved }: { model: Model; onSav
 
   if (!spec) {
     return (
-      <p className="fhelp">Video settings are not ready yet. Restart the Dojo, then edit them here.</p>
+      <p className="t-desc mt-1.5">Video settings are not ready yet. Restart the Dojo, then edit them here.</p>
     );
   }
 
@@ -870,15 +791,15 @@ export const GenerationParamsEditor = ({ model, onSaved }: { model: Model; onSav
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="text-[11px] text-ink-2 hover:text-ink transition-colors flex items-center gap-1"
-        title="The choices an agent has when it makes a video."
+        className="t-desc text-ink-2 hover:text-ink transition-colors flex items-center gap-1"
+        data-tip="The choices an agent has when it makes a video."
       >
-        <span>{open ? '▾' : '▸'}</span>
         Generation parameters
+        <Icon name={open ? 'down' : 'right'} small />
       </button>
       {open && (
         <div className="mt-2 space-y-2 overflow-x-auto">
-          <div className="grid grid-cols-[80px_1fr_52px_52px_64px_84px_70px] gap-1.5 text-[9px] uppercase tracking-wide text-ink-3 px-0.5">
+          <div className="grid grid-cols-[80px_1fr_52px_52px_64px_84px_70px] gap-1.5 t-label text-ink-3 px-0.5">
             <span>Param</span>
             <span>Allowed values</span>
             <span>Min</span>
@@ -891,12 +812,12 @@ export const GenerationParamsEditor = ({ model, onSaved }: { model: Model; onSav
             const d = draft[name];
             return (
               <div key={name} className="grid grid-cols-[80px_1fr_52px_52px_64px_84px_70px] gap-1.5 items-center">
-                <label className="inline-flex items-center gap-1 text-[11px] text-ink-2" title="Untick to leave this out of the request to the model.">
+                <label className="inline-flex items-center gap-1 t-desc text-ink-2" data-tip="Untick to leave this out of the request to the model.">
                   <input
                     type="checkbox"
                     checked={d.accepted}
                     onChange={(e) => setField(name, 'accepted', e.target.checked)}
-                    className="h-3 w-3 rounded border-hair bg-tint"
+                    className="h-3 w-3 round-s border-hair bg-tint"
                   />
                   <span className="break-all">{name}</span>
                 </label>
@@ -906,55 +827,49 @@ export const GenerationParamsEditor = ({ model, onSaved }: { model: Model; onSav
                   value={d.values}
                   onChange={(e) => setField(name, 'values', e.target.value)}
                   placeholder="comma-separated; blank uses min and max"
-                  className="glass-input text-[11px] font-mono"
+                  className="t-desc"
                 />
                 <input
                   type="text"
                   aria-label={`${name} min`}
                   value={d.min}
                   onChange={(e) => setField(name, 'min', e.target.value)}
-                  className="glass-input text-[11px] font-mono text-right"
+                  className="t-desc text-right"
                 />
                 <input
                   type="text"
                   aria-label={`${name} max`}
                   value={d.max}
                   onChange={(e) => setField(name, 'max', e.target.value)}
-                  className="glass-input text-[11px] font-mono text-right"
+                  className="t-desc text-right"
                 />
                 <input
                   type="text"
                   aria-label={`${name} default`}
                   value={d.default}
                   onChange={(e) => setField(name, 'default', e.target.value)}
-                  className="glass-input text-[11px] font-mono text-right"
+                  className="t-desc text-right"
                 />
                 <input
                   type="text"
                   aria-label={`${name} wireField`}
                   value={d.wireField}
                   onChange={(e) => setField(name, 'wireField', e.target.value)}
-                  className="glass-input text-[11px] font-mono"
+                  className="t-desc"
                 />
-                <select
-                  value={d.wireType}
-                  onChange={(e) => setField(name, 'wireType', e.target.value as 'string' | 'number')}
-                  className="glass-input text-[11px]"
-                >
+                <Select value={d.wireType} onChange={(e) => setField(name, 'wireType', e.target.value as 'string' | 'number')}>
                   <option value="string">string</option>
                   <option value="number">number</option>
-                </select>
+                </Select>
               </div>
             );
           })}
-          <div className="srow flex-wrap pt-1">
-            <button type="button" onClick={handleSave} disabled={saving} className="btn btn--sm">
-              {saving ? 'Saving...' : 'Save'}
-            </button>
+          <div className="flex items-center gap-2 flex-wrap pt-1">
+            <Button small busy={saving} onClick={handleSave}>Save</Button>
             <button type="button" onClick={handleReset} disabled={saving} className="link">
               reset to defaults
             </button>
-            {saved && <span className="fhelp">Saved</span>}
+            {saved && <span className="t-desc">Saved</span>}
           </div>
         </div>
       )}
@@ -983,7 +898,7 @@ export const VoiceCatalogEditor = ({ model, onSaved }: { model: Model; onSaved: 
 
   if (!catalog) {
     return (
-      <p className="fhelp">Voices are not ready yet. Restart the Dojo, then edit them here.</p>
+      <p className="t-desc mt-1.5">Voices are not ready yet. Restart the Dojo, then edit them here.</p>
     );
   }
 
@@ -1026,19 +941,18 @@ export const VoiceCatalogEditor = ({ model, onSaved }: { model: Model; onSaved: 
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="text-[11px] text-ink-2 hover:text-ink transition-colors flex items-center gap-1"
-        title="The voices your agent can choose from."
+        className="t-desc text-ink-2 hover:text-ink transition-colors flex items-center gap-1"
+        data-tip="The voices your agent can choose from."
       >
-        <span>{open ? '▾' : '▸'}</span>
         Voices ({draft.length})
+        <Icon name={open ? 'down' : 'right'} small />
       </button>
       {open && (
         <div className="mt-2 space-y-2">
-          <div className="grid grid-cols-[96px_1fr_84px_28px] gap-1.5 text-[9px] uppercase tracking-wide text-ink-3 px-0.5">
+          <div className="grid grid-cols-[96px_1fr_84px_28px] gap-1.5 t-label text-ink-3 px-0.5">
             <span>Voice id</span>
             <span>Character</span>
             <span>Gender</span>
-            <span></span>
           </div>
           {draft.map((v, i) => (
             <div key={i} className="grid grid-cols-[96px_1fr_84px_28px] gap-1.5 items-center">
@@ -1048,7 +962,7 @@ export const VoiceCatalogEditor = ({ model, onSaved }: { model: Model; onSaved: 
                 value={v.id}
                 onChange={(e) => setVoice(i, 'id', e.target.value)}
                 placeholder="onyx"
-                className="glass-input text-[11px] font-mono"
+                className="t-desc"
               />
               <input
                 type="text"
@@ -1056,26 +970,14 @@ export const VoiceCatalogEditor = ({ model, onSaved }: { model: Model; onSaved: 
                 value={v.description}
                 onChange={(e) => setVoice(i, 'description', e.target.value)}
                 placeholder="deep and authoritative"
-                className="glass-input text-[11px]"
+                className="t-desc"
               />
-              <select
-                value={v.gender}
-                onChange={(e) => setVoice(i, 'gender', e.target.value)}
-                className="glass-input text-[11px]"
-              >
+              <Select value={v.gender} onChange={(e) => setVoice(i, 'gender', e.target.value)}>
                 <option value="male">male</option>
                 <option value="female">female</option>
                 <option value="neutral">neutral</option>
-              </select>
-              <button
-                type="button"
-                onClick={() => removeVoice(i)}
-                className="btn btn--sm btn--danger"
-                title="Remove this voice"
-                aria-label="Remove this voice"
-              >
-                ×
-              </button>
+              </Select>
+              <Button kind="icon" small tip="Remove this voice" onClick={() => removeVoice(i)}><Icon name="x" small /></Button>
             </div>
           ))}
           <button
@@ -1085,14 +987,12 @@ export const VoiceCatalogEditor = ({ model, onSaved }: { model: Model; onSaved: 
           >
             + add voice
           </button>
-          <div className="srow flex-wrap pt-1">
-            <button type="button" onClick={handleSave} disabled={saving} className="btn btn--sm">
-              {saving ? 'Saving...' : 'Save'}
-            </button>
+          <div className="flex items-center gap-2 flex-wrap pt-1">
+            <Button small busy={saving} onClick={handleSave}>Save</Button>
             <button type="button" onClick={handleReset} disabled={saving} className="link">
               reset to defaults
             </button>
-            {saved && <span className="fhelp">Saved</span>}
+            {saved && <span className="t-desc">Saved</span>}
           </div>
         </div>
       )}

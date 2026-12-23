@@ -2,6 +2,7 @@ import { useState } from 'react';
 import * as api from '../lib/api';
 import { formatDate } from '../lib/dates';
 import { isEnterNotComposing } from '../lib/enter-key';
+import { Button, Note } from './ui';
 
 // The Forensic tab: exact-text search over every agent's memory, to delete a wrong string that
 // meaning-based search cannot find.
@@ -131,8 +132,8 @@ export const ForensicSearchPanel = () => {
     <div>
       <div className="space-y-3">
         <div>
-          <h3 className="scard__title">Exact text search</h3>
-          <p className="scard__desc">Finds exact words in every agent's memory, tracker and notes, so you can delete them. It also covers conversations the Dreamer has not read yet.</p>
+          <h3 className="t-title mb-1.5">Exact text search</h3>
+          <p className="t-desc mb-3.5">Finds exact words in every agent's memory, tracker and notes, so you can delete them. It also covers conversations the Dreamer has not read yet.</p>
         </div>
         <div className="flex items-center gap-2">
           <input
@@ -142,44 +143,35 @@ export const ForensicSearchPanel = () => {
             onKeyDown={(e) => isEnterNotComposing(e) && void handleSearch()}
             placeholder="Exact text"
             aria-label="Exact text"
-            className="field flex-1"
+            className="flex-1"
           />
-          <button
-            type="button"
-            className="btn btn--sm btn--primary"
-            onClick={() => { void handleSearch(); }}
-            disabled={searching || query.trim().length < 2}
-          >
-            {searching ? 'Searching...' : 'Search'}
-          </button>
+          <Button kind="main" small busy={searching} onClick={() => { void handleSearch(); }} disabled={searching || query.trim().length < 2}>Search</Button>
         </div>
-        {error && <div className="note--bad">{error}</div>}
+        {error && <Note kind="error" className="mb-3">{error}</Note>}
         {lastPurge && (
-          <div className="note--ok">
+          <Note kind="good" className="mb-3">
             Purged {lastPurge.deleted} of {lastPurge.total}.
             {lastPurge.failures.length > 0 && ` ${lastPurge.failures.length} failed.`}
-          </div>
+          </Note>
         )}
       </div>
 
       <div className="space-y-4">
-        {!searched && <p className="stub__line text-center py-12">Search to see what your agents have stored.</p>}
-        {searched && hits.length === 0 && <p className="stub__line text-center py-12">No matches for "{query}".</p>}
+        {!searched && <p className="text-center py-12">Search to see what your agents have stored.</p>}
+        {searched && hits.length === 0 && <p className="text-center py-12">No matches for "{query}".</p>}
         {hits.length > 0 && (
           <>
             <div className="toolbar">
-              <span className="fhelp">{hits.length} match{hits.length === 1 ? '' : 'es'}</span>
+              <span className="t-desc">{hits.length} match{hits.length === 1 ? '' : 'es'}</span>
               <button type="button" className="link" onClick={handleSelectAll}>Select all</button>
               <button type="button" className="link" onClick={handleSelectNone}>Clear</button>
               <div className="toolbar__spacer" />
-              <button type="button" className="btn btn--sm btn--danger" onClick={handlePurge} disabled={selected.size === 0 || purging}>
-                {purging ? 'Purging...' : `Purge ${selected.size} selected`}
-              </button>
+              <Button kind="danger" small busy={purging} onClick={handlePurge} disabled={selected.size === 0 || purging}>{`Purge ${selected.size} selected`}</Button>
             </div>
 
             {grouped.map(group => (
               <div key={group.kind} className="space-y-2">
-                <h4 className="flabel">
+                <h4 className="t-label mb-1.5">
                   {KIND_LABELS[group.kind]} ({group.rows.length})
                 </h4>
                 <div className="space-y-2">
@@ -189,7 +181,7 @@ export const ForensicSearchPanel = () => {
                     return (
                       <label
                         key={key}
-                        className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${
+                        className={`flex items-start gap-3 p-3 round-s border cursor-pointer transition-colors ${
                           isSelected
                             ? 'border-warn-line bg-warn-soft'
                             : 'border-hair bg-tint hover:bg-tint-2'
@@ -199,15 +191,15 @@ export const ForensicSearchPanel = () => {
                           type="checkbox"
                           checked={isSelected}
                           onChange={() => handleToggle(key)}
-                          className="mt-1 rounded border-hair bg-tint text-warn-ink focus:ring-warn focus:ring-offset-0"
+                          className="mt-1 round-s border-hair bg-tint text-warn-ink focus:ring-warn focus:ring-offset-0"
                         />
                         <div className="flex-1 min-w-0">
-                          <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <div className="flex flex-wrap items-center gap-2 t-desc">
                             {hit.title && <span className="text-ink-2 font-medium">{hit.title}</span>}
                             {hit.agentId && <span className="text-ink-3">{hit.agentId}</span>}
                             {hit.createdAt && <span className="text-ink-3">{formatDate(hit.createdAt)}</span>}
                           </div>
-                          <p className="text-xs text-ink-2 mt-1 break-words whitespace-pre-wrap">
+                          <p className="t-desc text-ink-2 mt-1 break-words whitespace-pre-wrap">
                             {hit.preview}
                           </p>
                         </div>

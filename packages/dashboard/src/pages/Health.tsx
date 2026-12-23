@@ -10,6 +10,7 @@ import { HealerVitals } from '../components/HealerVitals';
 import { WatcherCards } from '../components/WatcherCards';
 import { copyTextToClipboard } from '../lib/clipboard';
 import { PanelHead } from '../components/PanelHead';
+import { Button, Note, Select } from '../components/ui';
 
 // There is no server-push health feed, so a mount-time snapshot would go stale; we poll on this cadence.
 
@@ -32,10 +33,10 @@ const formatUptime = (seconds: number): string => {
 };
 
 const levelPill: Record<string, string> = {
-  debug: 'pill--norm',
-  info: 'pill--ok',
-  warn: 'pill--draft',
-  error: 'pill--down',
+  debug: '',
+  info: 'badge--good',
+  warn: 'badge--warn',
+  error: 'badge--error',
 };
 
 interface ProviderStatus {
@@ -80,8 +81,7 @@ const RemoteAccessCard = () => {
   const isStarting = tunnel.status === 'starting';
   const uptime = tunnel.startedAt ? Math.floor((Date.now() - tunnel.startedAt) / 60000) : 0;
   const statusLabel = isActive ? 'Active' : isStarting ? 'Starting' : 'Inactive';
-  const tileClass = isActive ? 'tile tile--ok' : isStarting ? 'tile' : 'tile tile--down';
-  const pillClass = isActive ? 'pill pill--ok' : isStarting ? 'pill pill--draft' : 'pill pill--down';
+  const pillClass = isActive ? 'badge badge--good' : isStarting ? 'badge badge--warn' : 'badge badge--error';
 
   const handleCopy = () => {
     if (!tunnel.url) return;
@@ -95,12 +95,12 @@ const RemoteAccessCard = () => {
   return (
     <section className="group">
       <div className="group__head">
-        <div><div className="group__title">Remote access</div></div>
+        <div><div className="t-title">Remote access</div></div>
       </div>
-      <div className={`${tileClass} anim`} style={{ ['--ci' as string]: '120ms', marginTop: 14 }}>
+      <div className="card anim" style={{ ['--ci' as string]: '120ms', marginTop: 14 }}>
         <div className="tech__head">
-          <span className={pillClass}><i className="dot" />{statusLabel}</span>
-          <span className="toolbar__label" style={{ paddingTop: 4 }}>
+          <span className={pillClass}>{statusLabel}</span>
+          <span className="t-label" style={{ paddingTop: 4 }}>
             {tunnel.mode === 'quick' ? 'Temporary address' : 'Your own address'}
           </span>
           <span className="toolbar__spacer" />
@@ -143,17 +143,17 @@ const GoogleWorkspaceCard = () => {
   return (
     <section className="group">
       <div className="group__head">
-        <div><div className="group__title">Google Workspace</div></div>
+        <div><div className="t-title">Google Workspace</div></div>
       </div>
-      <div className="tile tile--ok anim" style={{ ['--ci' as string]: '120ms', marginTop: 14 }}>
+      <div className="card anim" style={{ ['--ci' as string]: '120ms', marginTop: 14 }}>
         <div className="tech__head">
-          <span className="pill pill--ok"><i className="dot" />Connected</span>
+          <span className="badge badge--good">Connected</span>
           <span className="toolbar__spacer" />
           <span className="phead__meta break-all">{status.email}</span>
         </div>
         <div className="tagrow">
           {enabledServices.map(svc => (
-            <span key={svc} className="tag">{svc}</span>
+            <span key={svc} className="badge">{svc}</span>
           ))}
         </div>
         <div className="rows">
@@ -311,7 +311,7 @@ export const Health = () => {
     setSendingTest(false);
   };
 
-  if (loading) return <div className="stub"><p className="stub__line">Loading...</p></div>;
+  if (loading) return <div className="empty"><p>Loading...</p></div>;
 
   // The Mac's memory comes only from the resources read; the health read's figure is the Dojo's own heap.
   const memUsedMb = resources ? resources.memory.used : null;
@@ -337,37 +337,36 @@ export const Health = () => {
   return (
     <>
       <PanelHead title="Vitals" meta="System health">
-          <span className={`pill ${overallDown || unreachable ? 'pill--down' : 'pill--ok'}`}>
-            <i className="dot" />{overallLabel}
+          <span className={`badge ${overallDown || unreachable ? 'badge--error' : 'badge--good'}`}>{overallLabel}
           </span>
       </PanelHead>
 
       {pollFailed && health !== null && lastOk !== null && (
-        <div className="note--warn">Showing the last good reading from {formatTimeOnly(new Date(Number(lastOk)).toISOString())}; the latest check failed.</div>
+        <Note kind="warn" className="mb-3">Showing the last good reading from {formatTimeOnly(new Date(Number(lastOk)).toISOString())}; the latest check failed.</Note>
       )}
 
       {/* Stat tiles */}
       <div className="stats">
-        <div className="tile anim" style={{ ['--ci' as string]: '0ms' }}>
-          <div className="stat__label">Uptime</div>
+        <div className="card anim" style={{ ['--ci' as string]: '0ms' }}>
+          <div className="t-label mb-2">Uptime</div>
           <div className="stat__value">{health ? formatUptime(health.uptime) : '--'}</div>
         </div>
-        <div className="tile anim" style={{ ['--ci' as string]: '30ms' }}>
-          <div className="stat__label">Memory</div>
+        <div className="card anim" style={{ ['--ci' as string]: '30ms' }}>
+          <div className="t-label mb-2">Memory</div>
           <div className="stat__value">
             {memUsedMb != null && memTotalMb != null
               ? `${formatBytes(memUsedMb * 1024 * 1024)} / ${formatBytes(memTotalMb * 1024 * 1024)}`
               : '--'}
           </div>
         </div>
-        <div className="tile anim" style={{ ['--ci' as string]: '60ms' }}>
-          <div className="stat__label">Database</div>
-          <div className={`stat__value ${health?.db === 'ok' ? 'is-ok' : ''}`}>
+        <div className="card anim" style={{ ['--ci' as string]: '60ms' }}>
+          <div className="t-label mb-2">Database</div>
+          <div className={`stat__value ${health?.db === 'ok' ? 'text-good-ink' : ''}`}>
             {health?.db === 'ok' ? 'OK' : health ? 'Error' : '--'}
           </div>
         </div>
-        <div className="tile anim" style={{ ['--ci' as string]: '90ms' }}>
-          <div className="stat__label">Agents</div>
+        <div className="card anim" style={{ ['--ci' as string]: '90ms' }}>
+          <div className="t-label mb-2">Agents</div>
           <div className="stat__value">{health ? String(health.agents) : '--'}</div>
         </div>
       </div>
@@ -375,9 +374,9 @@ export const Health = () => {
       {/* Tool manuals, shown ONLY when something is missing. A complete set needs no row;
           the rule itself is silent both when nothing is missing and before boot has measured. */}
       {toolDocsWarning && (
-        <div className="note--warn" style={{ marginTop: 14 }}>
+        <Note kind="warn" className="mb-3">
           <strong>Tool manuals incomplete.</strong> {toolDocsWarning}
-        </div>
+        </Note>
       )}
 
       {/* Healer Vitals */}
@@ -389,9 +388,9 @@ export const Health = () => {
       {/* Resources */}
       <section className="group">
         <div className="group__head">
-          <div><div className="group__title">Resources</div></div>
+          <div><div className="t-title">Resources</div></div>
         </div>
-        <div className="tile anim" style={{ ['--ci' as string]: '90ms', marginTop: 14 }}>
+        <div className="card anim" style={{ ['--ci' as string]: '90ms', marginTop: 14 }}>
           <div className="rows" style={{ marginTop: 0 }}>
             <div>
               <span className="k">
@@ -443,21 +442,21 @@ export const Health = () => {
           )}
 
           {resources?.ollamaLock && resources.ollamaLock.queuedRequests > 0 && (
-            <div className="note--warn" style={{ marginTop: 12, marginBottom: 0 }}>
+            <Note kind="warn" className="mb-3">
               {resources.ollamaLock.queuedRequests} request{resources.ollamaLock.queuedRequests !== 1 ? 's' : ''} waiting
               {resources.ollamaLock.queuedModels.length > 0 && <> for {resources.ollamaLock.queuedModels.map(m => m.modelName).join(', ')}</>}
               . Using one local model would be faster.
-            </div>
+            </Note>
           )}
 
           {resources?.ollamaLock && resources.ollamaLock.sameModelWaiters > 0 && (
-            <div className="note--warn" style={{ marginTop: 12, marginBottom: 0 }}>
+            <Note kind="warn" className="mb-3">
               {resources.ollamaLock.sameModelWaiters} request{resources.ollamaLock.sameModelWaiters !== 1 ? 's' : ''} waiting their turn
               {resources.ollamaLock.sameModelWaitingModels.length > 0 && (
                 <> ({resources.ollamaLock.sameModelWaitingModels.map(m => `${m.modelName} · ${m.count}`).join(', ')})</>
               )}
               . A local model answers one at a time.
-            </div>
+            </Note>
           )}
         </div>
       </section>
@@ -465,7 +464,7 @@ export const Health = () => {
       {/* Provider Health */}
       <section className="group">
         <div className="group__head">
-          <div><div className="group__title">Provider health</div></div>
+          <div><div className="t-title">Provider health</div></div>
         </div>
         <ProviderHealth providers={providerStatuses} />
       </section>
@@ -479,16 +478,15 @@ export const Health = () => {
       {/* Watchdog + iMessage status */}
       <section className="group">
         <div className="group__head">
-          <div><div className="group__title">Watchdog &amp; iMessage</div></div>
+          <div><div className="t-title">Watchdog &amp; iMessage</div></div>
         </div>
         <div className="cards" style={{ marginTop: 14 }}>
           {/* Watchdog */}
-          <article className="tile">
+          <article className="card">
             <div className="tech__head">
-              <div className="tech__title">Watchdog</div>
+              <div className="t-title">Watchdog</div>
               {watchdog && (
-                <span className={`pill ${watchdog.running ? 'pill--ok' : 'pill--down'}`}>
-                  <i className="dot" />{watchdog.running ? 'Running' : 'Stopped'}
+                <span className={`badge ${watchdog.running ? 'badge--good' : 'badge--error'}`}>{watchdog.running ? 'Running' : 'Stopped'}
                 </span>
               )}
             </div>
@@ -510,12 +508,11 @@ export const Health = () => {
           </article>
 
           {/* iMessage bridge */}
-          <article className="tile">
+          <article className="card">
             <div className="tech__head">
-              <div className="tech__title">iMessage</div>
+              <div className="t-title">iMessage</div>
               {imBridge && (
-                <span className={`pill ${imBridge.connected ? 'pill--ok' : imBridge.enabled ? 'pill--draft' : 'pill--down'}`}>
-                  <i className="dot" />{imBridge.connected ? 'Connected' : imBridge.enabled ? 'Disconnected' : 'Off'}
+                <span className={`badge ${imBridge.connected ? 'badge--good' : imBridge.enabled ? 'badge--warn' : 'badge--error'}`}>{imBridge.connected ? 'Connected' : imBridge.enabled ? 'Disconnected' : 'Off'}
                 </span>
               )}
             </div>
@@ -531,7 +528,7 @@ export const Health = () => {
                       onChange={(e) => { setTestTo(e.target.value); setTestResult(null); }}
                       placeholder="To (phone or email)"
                       aria-label="Send the test to"
-                      className="field"
+
                       style={{ flex: '1 1 180px' }}
                     />
                     <input
@@ -540,18 +537,11 @@ export const Health = () => {
                       onChange={(e) => { setTestMsg(e.target.value); setTestResult(null); }}
                       placeholder="Test message..."
                       aria-label="Test message"
-                      className="field"
+
                       style={{ flex: '2 1 180px' }}
                     />
-                    <button
-                      type="button"
-                      onClick={handleSendTest}
-                      disabled={sendingTest || !testTo.trim() || !testMsg.trim()}
-                      className="btn btn--primary btn--sm"
-                    >
-                      {sendingTest ? 'Sending...' : 'Send'}
-                    </button>
-                    {testResult && <span className="text-xs" style={{ color: testResult.ok ? 'var(--good-ink)' : 'var(--error-ink)' }}>{testResult.text}</span>}
+                    <Button kind="main" small busy={sendingTest} onClick={handleSendTest} disabled={sendingTest || !testTo.trim() || !testMsg.trim()}>Send</Button>
+                    {testResult && <span className="t-desc" style={{ color: testResult.ok ? 'var(--good-ink)' : 'var(--error-ink)' }}>{testResult.text}</span>}
                   </div>
                 )}
               </>
@@ -565,41 +555,31 @@ export const Health = () => {
       {/* Logs */}
       <section className="group">
         <div className="group__head">
-          <div><div className="group__title">Logs</div></div>
+          <div><div className="t-title">Logs</div></div>
           <div className="group__side">
             <span>{filteredLogs.length} entries</span>
           </div>
         </div>
 
         <div className="toolbar" style={{ marginTop: 14, marginBottom: 0 }}>
-          <span className="toolbar__label">Level</span>
-          <select
-            aria-label="Level"
-            value={levelFilter}
-            onChange={(e) => setLevelFilter(e.target.value)}
-            className="field field--select"
-          >
+          <span className="t-label">Level</span>
+          <Select aria-label="Level" value={levelFilter} onChange={(e) => setLevelFilter(e.target.value)}>
             <option value="">All levels</option>
             <option value="debug">Debug</option>
             <option value="info">Info</option>
             <option value="warn">Warn</option>
             <option value="error">Error</option>
-          </select>
-          <span className="toolbar__label">Source</span>
-          <select
-            aria-label="Source"
-            value={componentFilter}
-            onChange={(e) => setComponentFilter(e.target.value)}
-            className="field field--select"
-          >
+          </Select>
+          <span className="t-label">Source</span>
+          <Select aria-label="Source" value={componentFilter} onChange={(e) => setComponentFilter(e.target.value)}>
             <option value="">All sources</option>
             {components.map((c) => (
               <option key={c} value={c}>{c}</option>
             ))}
-          </select>
+          </Select>
         </div>
 
-        <div className="tile" style={{ marginTop: 14, padding: 0, overflow: 'hidden' }}>
+        <div className="card" style={{ marginTop: 14, padding: 0, overflow: 'hidden' }}>
           <div style={{ maxHeight: 520, overflowY: 'auto' }}>
             {filteredLogs.length === 0 ? (
               <div style={{ padding: '32px 16px', textAlign: 'center' }}>
@@ -625,9 +605,9 @@ const LogRow = ({ log }: { log: LogEntry }) => {
     <div style={{ borderTop: '1px solid var(--hair)' }}>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1" style={{ padding: '8px 16px' }}>
         <span className="phead__meta whitespace-nowrap" style={{ minWidth: 150 }}>{formatDate(log.timestamp)}</span>
-        <span style={{ width: 58 }}><span className={`pill ${levelPill[log.level] ?? ''}`}>{log.level}</span></span>
+        <span style={{ width: 58 }}><span className={`badge ${levelPill[log.level] ?? ''}`}>{log.level}</span></span>
         <span className="phead__meta break-words" style={{ width: 120 }}>{log.component}</span>
-        <span className="flex-1 break-words text-ink-2 text-xs" style={{ minWidth: 200 }}>
+        <span className="flex-1 break-words text-ink-2 t-desc" style={{ minWidth: 200 }}>
           {log.message}
           {hasMeta && (
             <button type="button" className="link" style={{ marginLeft: 6 }} onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
@@ -641,7 +621,7 @@ const LogRow = ({ log }: { log: LogEntry }) => {
           style={{
             margin: 0,
             padding: '8px 16px 12px',
-            font: '500 11px/1.5 var(--dojo3-font-mono)',
+            font: 'var(--t-value)',
             color: 'var(--ink-3)',
             whiteSpace: 'pre-wrap',
             wordBreak: 'break-all',

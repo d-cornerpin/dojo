@@ -32,19 +32,19 @@ beforeEach(() => { toasts.calls.length = 0; });
 describe('a refused change in a model row', () => {
   it('a refused unit switch goes back to the unit the server kept and says why', async () => {
     renderRow();
-    const token = screen.getByRole('button', { name: 'Token' });
-    fireEvent.click(screen.getByRole('button', { name: 'Megapixel' }));
+    const token = screen.getByRole('radio', { name: 'Token' });
+    fireEvent.click(screen.getByRole('radio', { name: 'Megapixel' }));
     await waitFor(() => expect(toasts.calls.map((c) => c.message)).toContain('nope'));
-    expect(token.getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByRole('button', { name: 'Megapixel' }).getAttribute('aria-pressed')).toBe('false');
+    expect(token.getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('radio', { name: 'Megapixel' }).getAttribute('aria-checked')).toBe('false');
   });
   it('a refused thinking switch goes back and says why', async () => {
     renderRow();
-    const box = screen.getByRole('checkbox') as HTMLInputElement;
-    expect(box.checked).toBe(true);
+    const box = screen.getByRole('switch', { name: 'Enable thinking' });
+    expect(box.getAttribute('aria-checked')).toBe('true');
     fireEvent.click(box);
     await waitFor(() => expect(toasts.calls.map((c) => c.message)).toContain('nope'));
-    expect(box.checked).toBe(true);
+    expect(box.getAttribute('aria-checked')).toBe('true');
   });
   it('a refused price save says why', async () => {
     renderRow();

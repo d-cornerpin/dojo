@@ -6,7 +6,7 @@ import { readLegacyAccess } from '../lib/manifest-edits';
 
 const openAdvanced = () => {
   render(<PermissionsEditor state={readLegacyAccess(null, null, false, null)} onChange={() => {}} />);
-  fireEvent.click(screen.getByText('▸ Advanced'));
+  fireEvent.click(screen.getByText('Advanced'));
 };
 
 describe('the new-agent form says who may use sudo', () => {

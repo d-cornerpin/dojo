@@ -1,12 +1,8 @@
-// MODALSHELL: the one frame every pop-up window hangs from. It gives backdrop > panel, a
-// modal dialog role, the same close button at the top right, Escape closing the topmost window
-// only, focus entering on open and returning to the opener on close, Tab kept inside, and a place on
-// the stage, so it opens inside the screen wherever it is opened from. The LOOK stays a call-site matter:
-// class names pass through, and a backdrop click closes only when target !== currentTarget.
-
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { useEscape } from '../lib/escape';
+import { useEscape } from '../../lib/escape';
+import { Button } from './Button';
+import { Icon } from './Icon';
 
 /** What `Tab` may visit inside a panel: the standard focusable set. */
 const FOCUSABLE =
@@ -15,24 +11,10 @@ const FOCUSABLE =
 /** Where a window or a floating note is drawn: the stage, or the page when there is no stage. */
 export const stageRoot = (): Element => document.querySelector('.dojo3-stage') ?? document.body;
 
-export const ModalShell = ({
-  onClose,
-  children,
-  className,
-  backdropClassName,
-  panelClassName,
-  closeOnEscape = true,
-  closeOnBackdrop = true,
-  label,
-}: {
-  onClose: () => void;
-  children: ReactNode;
-  className?: string;
-  backdropClassName?: string;
-  panelClassName?: string;
-  closeOnEscape?: boolean;
-  closeOnBackdrop?: boolean;
-  label?: string;
+/** The one window that lies over the page: a title, the same close at its top right, Escape closing the topmost only,
+ *  focus going in on open and back to the opener on close, Tab kept inside. */
+export const Dialog = ({ title, size, locked = false, closeOnBackdrop = true, onClose, children }: {
+  title: string; size?: 'wide' | 'full'; locked?: boolean; closeOnBackdrop?: boolean; onClose: () => void; children: ReactNode;
 }) => {
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -44,7 +26,7 @@ export const ModalShell = ({
     const opener = document.activeElement as HTMLElement | null;
     // The close button comes first in the panel; the caret belongs in the window's own first control.
     const all = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE));
-    const first = all.find((el) => !el.classList.contains('modal-close')) ?? all[0] ?? panel;
+    const first = all.find((el) => !el.closest('.dialog__head')) ?? all[0] ?? panel;
     first.focus();
     // A first field that cannot take focus (e.g. a display:none file input)
     // would leave the window with nothing focused at all; the panel can.
@@ -55,7 +37,7 @@ export const ModalShell = ({
   }, []);
 
   // Always a layer of the one Escape: a window that may not close now still keeps Escape from what is behind it.
-  useEscape(true, () => { if (closeOnEscape) onClose(); });
+  useEscape(true, () => { if (!locked) onClose(); });
 
   // Keep Tab inside the panel. The page behind a modal is unreachable, so the
   // focus ring must not walk out of it from either end.
@@ -75,24 +57,22 @@ export const ModalShell = ({
   };
 
   // Drawn on the stage itself, never inside the thing that opened it: a parent that moves, clips or lays out in
-  // columns would carry the window off the screen. The stage keeps the theme's window styles.
+  // columns would carry the window off the screen.
   return createPortal(
-    <div
-      className={[className, backdropClassName].filter(Boolean).join(' ')}
-      onClick={(e) => {
-        if (closeOnBackdrop && e.target === e.currentTarget) onClose();
-      }}
-    >
+    <div className="dialog" onClick={(e) => { if (closeOnBackdrop && !locked && e.target === e.currentTarget) onClose(); }}>
       <div
         ref={panelRef}
         role="dialog"
         aria-modal="true"
-        aria-label={label}
+        aria-label={title}
         tabIndex={-1}
-        className={panelClassName}
+        className={`dialog__panel ${size ? `dialog__panel--${size}` : ''}`}
         onKeyDown={onPanelKeyDown}
       >
-        <button type="button" className="modal-close" onClick={onClose} disabled={!closeOnEscape} aria-label="Close">×</button>
+        <div className="dialog__head">
+          <h2 className="t-page">{title}</h2>
+          <Button kind="icon" tip="Close" onClick={onClose} disabled={locked}><Icon name="x" /></Button>
+        </div>
         {children}
       </div>
     </div>,

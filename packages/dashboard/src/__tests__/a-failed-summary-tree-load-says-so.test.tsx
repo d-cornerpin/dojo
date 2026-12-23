@@ -23,7 +23,7 @@ describe('a failed load of the summaries', () => {
     render(<ToastProvider><Memory /></ToastProvider>);
     fireEvent.click(screen.getByRole('tab', { name: /^Summaries$/ }));
 
-    expect((await screen.findByRole('alert')).textContent).toContain('Could not load summaries: offline. Nothing was changed.');
+    expect((await screen.findByRole('alert')).textContent).toContain('Could not load summaries: offline.');
     expect(screen.queryByText(/No .* yet/)).toBeNull();
 
     const before = vi.mocked(api.getMemoryDag).mock.calls.length;

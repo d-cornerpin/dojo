@@ -10,6 +10,7 @@ import { isListedAgentModel } from '../../lib/role-models';
 import { useGuardedLoad } from '../../lib/load-guard';
 import { useToast } from '../../hooks/useToast';
 import { AgentModelOption } from '../AgentModelOption';
+import { Button, Field, Loading, Note, Select } from '../ui';
 
 type DreamingConfig = Awaited<ReturnType<typeof api.getDreamingConfig>> extends infer R ? (R extends { ok: true; data: infer D } ? D : never) : never;
 
@@ -17,13 +18,13 @@ export const DreamingTab = () => {
   // The schedule is read before it is shown: a failed read must not appear as 03:00, because Save
   // writes whatever is on screen over the real schedule.
   const load = useGuardedLoad<DreamingConfig>('dreaming', () => api.getDreamingConfig());
-  if (load.status === 'loading') return <div className="tile loading-state">Loading...</div>;
+  if (load.status === 'loading') return <Loading className="card" />;
   if (load.status === 'failed') {
     return (
-      <div className="note--bad" role="alert">
+      <Note kind="error" className="mb-3">
         Could not load the dreaming settings, so it can&apos;t be changed right now. Nothing has been changed.{' '}
-        <button type="button" className="btn btn--sm" onClick={load.reload}>Retry</button>
-      </div>
+        <Button small onClick={load.reload}>Retry</Button>
+      </Note>
     );
   }
   return <DreamingEditor initial={load.data!} />;
@@ -80,57 +81,44 @@ const DreamingEditor = ({ initial }: { initial: DreamingConfig }) => {
 
   return (
     <div className="scards">
-      <div className="tile space-y-4">
+      <div className="card space-y-4">
         <div>
-          <div className="scard__title">Dreaming</div>
-          <p className="scard__desc">Turns each day&apos;s chats into long-term memory, overnight.</p>
+          <div className="t-title mb-1.5">Dreaming</div>
+          <p className="t-desc mb-3.5">Turns each day&apos;s chats into long-term memory, overnight.</p>
         </div>
 
-        <div>
-          <label className="flabel">Dreamer model</label>
-          <select
-            value={dreamModelId}
-            onChange={(e) => setDreamModelId(e.target.value)}
-            className="finput field--select"
-          >
+        <Field label="Dreamer model" help="A Standard tier model works well.">
+          <Select value={dreamModelId} onChange={(e) => setDreamModelId(e.target.value)}>
             <option value="">Auto (first Standard tier model)</option>
             {models.map((m) => <AgentModelOption key={m.id} model={m} label={`${m.name} (${m.apiModelId})`} />)}
-          </select>
-          <div className="fhelp">A Standard tier model works well.</div>
-        </div>
+          </Select>
+        </Field>
 
-        <div>
-          <label className="flabel">Dream time</label>
+        <Field label="Dream time" help="Default 3:00 AM.">
           <input
             type="time"
             value={dreamTime}
             onChange={(e) => setDreamTime(e.target.value)}
-            className="finput"
           />
-          <div className="fhelp">Default 3:00 AM.</div>
-        </div>
+        </Field>
 
-        <div className="srow pt-2 flex-wrap">
-          <button type="button" onClick={handleSave} disabled={saving} className="btn btn--primary btn--sm">
-            {saving ? 'Saving...' : 'Save'}
-          </button>
-          <button type="button" onClick={handleRunNow} disabled={running} className="btn btn--sm">
-            {running ? 'Starting...' : 'Run now'}
-          </button>
-          {saved && <span className="fhelp">Saved</span>}
+        <div className="flex items-center gap-2 pt-2 flex-wrap">
+          <Button kind="main" small busy={saving} onClick={handleSave}>Save</Button>
+          <Button small busy={running} onClick={handleRunNow}>Run now</Button>
+          {saved && <span className="t-desc">Saved</span>}
         </div>
-        {runStatus.kind === 'ok' && <p className="note--ok break-words">{runStatus.message}</p>}
-        {runStatus.kind === 'err' && <p className="note--bad break-words">{runStatus.message}</p>}
+        {runStatus.kind === 'ok' && <Note kind="good" className="mb-3">{runStatus.message}</Note>}
+        {runStatus.kind === 'err' && <Note kind="error" className="mb-3">{runStatus.message}</Note>}
 
         {/* Last dream report: inside the Dreamer panel, not its own card. */}
         {lastDream && (
           <div className="border-t border-hair pt-3 space-y-2">
-            <div className="flabel">Last dream</div>
-            <p className="fhelp">
+            <div className="t-label mb-1.5">Last dream</div>
+            <p className="t-desc mt-1.5">
               {formatDate(lastDream.createdAt)}
               {lastDream.durationMs && ` (${(lastDream.durationMs / 1000).toFixed(1)}s)`}
             </p>
-            <pre className="text-xs text-ink-2 whitespace-pre-wrap break-words font-mono bg-tint rounded p-2">
+            <pre className="t-body text-ink-2 whitespace-pre-wrap break-words bg-tint round-s p-2">
               {lastDream.reportText ?? 'No report text'}
             </pre>
           </div>

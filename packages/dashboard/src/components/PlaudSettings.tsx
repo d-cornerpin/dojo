@@ -3,7 +3,7 @@ import * as api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { useToast } from '../hooks/useToast';
 import { formatDateShort } from '../lib/dates';
-import { LoadFailedTile } from './LoadFailedTile';
+import { Button, LoadFailed, Note, Icon } from './ui';
 
 // Plaud: one account per Dojo. The sign-in may open a browser on the Mac, so the card says where it finishes and
 // keeps the link for another device. An expired login (`reauthRequired`) never shows as Connected.
@@ -12,20 +12,20 @@ import { LoadFailedTile } from './LoadFailedTile';
 const PlaudDisconnectedPanel = ({ status, onConnect }: { status: api.PlaudStatus; onConnect: () => void }) => (
     <>
       {status.reauthRequired && (
-        <div className="note--warn">
+        <Note kind="warn" className="mb-3">
           Your Plaud login has expired{status.email ? ` (${status.email})` : ''}. Your agents can&apos;t reach your
           recordings until you reconnect.
-        </div>
+        </Note>
       )}
-      <button type="button" onClick={onConnect} className="btn btn--primary btn--sm">
+      <Button kind="main" small onClick={onConnect}>
         {status.reauthRequired ? 'Reconnect Plaud' : 'Connect Plaud'}
-      </button>
-      <p className="fhelp">
+      </Button>
+      <p className="t-desc mt-1.5">
         The sign-in finishes on the Mac that runs the Dojo. On another device, use the link that appears.
       </p>
-      <p className="fhelp">
+      <p className="t-desc mt-1.5">
         No Plaud account?{' '}
-        <a href="https://www.plaud.ai/" target="_blank" rel="noopener noreferrer" className="link">Sign up at plaud.ai ↗</a>
+        <a href="https://www.plaud.ai/" target="_blank" rel="noopener noreferrer" className="link">Sign up at plaud.ai <Icon name="external" small /></a>
       </p>
     </>
 );
@@ -138,23 +138,23 @@ export const PlaudSettings = () => {
   };
 
   if (!status) {
-    if (loadError) return <LoadFailedTile title="Plaud" message="Could not load Plaud status" error={loadError} onRetry={loadStatus} />;
+    if (loadError) return <div className="card"><h3 className="t-title mb-1.5">Plaud</h3><LoadFailed what="Plaud status" error={loadError} onRetry={loadStatus} /></div>;
     return (
-      <div className="tile">
-        <h3 className="scard__title">Plaud</h3>
-        <p className="fhelp">Loading...</p>
+      <div className="card">
+        <h3 className="t-title mb-1.5">Plaud</h3>
+        <p className="t-desc mt-1.5">Loading...</p>
       </div>
     );
   }
 
   return (
-    <div className="tile space-y-3">
+    <div className="card space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="scard__title">Plaud</h3>
-        {status.connected && <span className="pill pill--ok"><i className="dot" />Connected</span>}
-        {status.reauthRequired && !connecting && <span className="badge badge--sensei">Login expired</span>}
+        <h3 className="t-title mb-1.5">Plaud</h3>
+        {status.connected && <span className="badge badge--good">Connected</span>}
+        {status.reauthRequired && !connecting && <span className="badge badge--on">Login expired</span>}
       </div>
-      <p className="scard__desc">Lets your agents read your Plaud recordings, transcripts and summaries.</p>
+      <p className="t-desc mb-3.5">Lets your agents read your Plaud recordings, transcripts and summaries.</p>
 
       {!status.connected && !connecting && (
         <PlaudDisconnectedPanel status={status} onConnect={handleConnect} />
@@ -164,28 +164,26 @@ export const PlaudSettings = () => {
         <div className="space-y-2">
           {authUrl ? (
             <>
-              <div className="note--info">
+              <Note className="mb-3">
                 <p>Open this link to sign in to Plaud:</p>
                 <a href={authUrl} target="_blank" rel="noreferrer" className="underline break-all">{authUrl}</a>
                 <p className="mt-2">A browser may already be open on the Mac; signing in there works too.</p>
-              </div>
-              <button type="button" onClick={handleCancel} className="btn btn--sm">Cancel</button>
+              </Note>
+              <Button small onClick={handleCancel}>Cancel</Button>
             </>
           ) : (
-            <p className="fhelp">Starting Plaud login...</p>
+            <p className="t-desc mt-1.5">Starting Plaud login...</p>
           )}
         </div>
       )}
 
       {status.connected && !connecting && (
         <>
-          <div className="text-sm text-ink break-words">
+          <div className="t-body text-ink break-words">
             Connected as <span className="font-medium">{status.email ?? '(unknown email)'}</span>
-            {status.connectedAt && <span className="fhelp ml-2">since {formatDateShort(status.connectedAt)}</span>}
+            {status.connectedAt && <span className="t-desc ml-2">since {formatDateShort(status.connectedAt)}</span>}
           </div>
-          <button type="button" onClick={handleDisconnect} disabled={disconnecting} className="btn btn--sm btn--danger">
-            {disconnecting ? 'Disconnecting...' : 'Disconnect'}
-          </button>
+          <Button kind="danger" small busy={disconnecting} onClick={handleDisconnect}>Disconnect</Button>
         </>
       )}
     </div>

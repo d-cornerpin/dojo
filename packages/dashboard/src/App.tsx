@@ -27,6 +27,7 @@ import { OrbProvider } from './components/orb/OrbProvider';
 import { ActiveAgentProvider } from './components/ActiveAgentProvider';
 import { RightDockProvider } from './components/RightDockProvider';
 import { TechniqueSessionProvider } from './components/TechniqueSessionProvider';
+import { Dots, Loading, Tip } from './components/ui';
 
 
 const RequireAuth = () => {
@@ -35,7 +36,7 @@ const RequireAuth = () => {
   if (isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="text-ink-2">{isWaiting ? 'Waiting for your Dojo...' : 'Loading...'}</div>
+        {isWaiting ? <p className="t-body text-ink-2">Waiting for your Dojo...</p> : <Loading />}
       </div>
     );
   }
@@ -68,7 +69,7 @@ const SetupGate = () => {
   if (!checked) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="text-ink-2">Loading...</div>
+        <Loading />
       </div>
     );
   }
@@ -147,13 +148,10 @@ const SystemRestartOverlay = () => {
       className="fixed inset-0 z-[9999] flex flex-col items-center justify-center gap-4"
       style={{ background: 'color-mix(in srgb, var(--screen) 88%, transparent)' }}
     >
-      <div className="glass-panel rounded-2xl px-8 py-6 flex flex-col items-center gap-3">
-        <svg width="28" height="28" className="animate-spin text-ink-2" viewBox="0 0 24 24" fill="none">
-          <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.25" strokeWidth="2.5" />
-          <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-        </svg>
-        <div className="text-sm font-medium text-ink">Restarting…</div>
-        <div className="text-xs text-ink-2">The dashboard will reconnect automatically once it's back up.</div>
+      <div className="card round-l px-8 py-6 flex flex-col items-center gap-3">
+        <Dots />
+        <div className="t-field text-ink">Restarting…</div>
+        <div className="t-desc text-ink-2">The dashboard will reconnect automatically once it's back up.</div>
       </div>
     </div>
   );
@@ -352,6 +350,7 @@ const NavigationHandler = () => {
 export const App = () => {
   return (
     <AuthProvider>
+      <Tip />
       <AppRoutes />
     </AuthProvider>
   );

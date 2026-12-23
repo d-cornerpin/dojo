@@ -5,6 +5,7 @@ import { formatRelative } from '../lib/dates';
 import { useToast } from '../hooks/useToast';
 import { requestRaw } from '../lib/api';
 import { downloadFilename, saveBlobAs } from '../lib/save-file';
+import { Button, Icon, Switch } from './ui';
 
 interface TechniqueData {
   id: string;
@@ -23,15 +24,14 @@ interface TechniqueData {
   pinned: boolean;
 }
 
-// State -> pill primitive. The prototype only shows Published/Draft, but the
-// data model carries more states; map each onto the closest .pill--* variant.
+// Which badge each state wears.
 const stateBadge: Record<string, { cls: string; label: string }> = {
-  published: { cls: 'pill--ok', label: 'Published' },
-  draft: { cls: 'pill--draft', label: 'Draft' },
-  review: { cls: 'pill--norm', label: 'Review' },
-  disabled: { cls: 'pill--down', label: 'Disabled' },
-  archived: { cls: 'pill--norm', label: 'Archived' },
-  needs_setup: { cls: 'pill--draft', label: 'Needs setup' },
+  published: { cls: 'badge--good', label: 'Published' },
+  draft: { cls: 'badge--warn', label: 'Draft' },
+  review: { cls: '', label: 'Review' },
+  disabled: { cls: 'badge--error', label: 'Disabled' },
+  archived: { cls: '', label: 'Archived' },
+  needs_setup: { cls: 'badge--warn', label: 'Needs setup' },
 };
 
 interface ExportResolution {
@@ -154,35 +154,14 @@ export const TechniqueCard = ({
   return (
     <article
       onClick={() => navigate(`/techniques/${technique.id}`)}
-      className="tile anim"
+      className="card anim"
       style={cardStyle}
     >
       <div className="tech__head">
-        <div className="tech__title">{technique.name}</div>
-        <button
-          type="button"
-          onClick={handleShare}
-          disabled={sharing}
-          title={sharing ? 'Packaging...' : 'Share (downloads a .dojo.zip file)'}
-          aria-label="Share technique"
-          className="link"
-          style={{ background: 'transparent', border: 0, flexShrink: 0, cursor: sharing ? 'wait' : 'pointer', opacity: sharing ? 0.5 : 1, display: 'inline-flex' }}
-        >
-          {sharing ? (
-            <svg width="14" height="14" className="animate-spin" viewBox="0 0 24 24" fill="none">
-              <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2" strokeOpacity="0.25" />
-              <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-            </svg>
-          ) : (
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7" />
-              <polyline points="16 6 12 2 8 6" />
-              <line x1="12" y1="2" x2="12" y2="15" />
-            </svg>
-          )}
-        </button>
-        <span className={`pill ${badge.cls}`}>{badge.label}</span>
-        {technique.importedFrom && <span className="pill pill--norm">Imported</span>}
+        <div className="t-title flex-1 basis-2/3">{technique.name}</div>
+        <Button kind="icon" small busy={sharing} tip="Share (downloads a .dojo.zip file)" aria-label="Share technique" onClick={handleShare}><Icon name="share" /></Button>
+        <span className={`badge ${badge.cls}`}>{badge.label}</span>
+        {technique.importedFrom && <span className="badge">Imported</span>}
       </div>
 
       <div className="tech__desc !block !overflow-visible break-words">{technique.description ?? 'No description'}</div>
@@ -190,9 +169,9 @@ export const TechniqueCard = ({
       {technique.tags.length > 0 && (
         <div className="tagrow">
           {technique.tags.slice(0, 4).map((tag) => (
-            <span key={tag} className="tag">{tag}</span>
+            <span key={tag} className="badge badge--own">{tag}</span>
           ))}
-          {overflow > 0 && <span className="tag">+{overflow}</span>}
+          {overflow > 0 && <span className="badge">+{overflow}</span>}
         </div>
       )}
 
@@ -205,24 +184,14 @@ export const TechniqueCard = ({
       {technique.state === 'published' && onChange && (
         <div className="tech__foot">
           <span>Enabled</span>
-          <button
-            type="button"
-            aria-label="Enabled"
-            onClick={(e) => { e.stopPropagation(); onChange(technique.id, { enabled: !technique.enabled }); }}
-            className={`switch ${technique.enabled ? 'is-on' : ''}`}
-          />
+          <Switch label="Enabled" on={technique.enabled} onChange={(on) => onChange(technique.id, { enabled: on })} />
         </div>
       )}
 
       {onChange && (
         <div className="tech__foot">
           <span>Pinned</span>
-          <button
-            type="button"
-            aria-label="Pinned"
-            onClick={(e) => { e.stopPropagation(); onChange(technique.id, { pinned: !technique.pinned }); }}
-            className={`switch ${technique.pinned ? 'is-on' : ''}`}
-          />
+          <Switch label="Pinned" on={technique.pinned} onChange={(on) => onChange(technique.id, { pinned: on })} />
         </div>
       )}
 

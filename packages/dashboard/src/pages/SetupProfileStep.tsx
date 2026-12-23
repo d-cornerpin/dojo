@@ -3,16 +3,10 @@
 
 import { useState, useEffect } from 'react';
 import * as api from '../lib/api';
+import { Button, Field, LoadFailed, Note } from '../components/ui';
 
 // The one "could not load" state for a wizard step (lib/load-guard.ts says why): a step whose saved
 // settings could not be read shows this, and no Save, so it cannot write defaults over the real ones.
-export const StepLoadFailed = ({ onRetry }: { onRetry: () => void }) => (
-  <div className="note--bad" role="alert">
-    Could not load your saved settings for this step, so it can&apos;t be changed right now. Nothing has been changed.{' '}
-    <button type="button" className="btn btn--sm" onClick={onRetry}>Retry</button>
-  </div>
-);
-
 export const YourProfileStep = ({ onReady }: { onReady?: (ready: boolean) => void }) => {
   const [userName, setUserName] = useState('');
   const [aboutYou, setAboutYou] = useState('');
@@ -61,31 +55,28 @@ export const YourProfileStep = ({ onReady }: { onReady?: (ready: boolean) => voi
     setSaved(true);
   };
 
-  if (loadFailed) return <StepLoadFailed onRetry={() => setLoadTry((n) => n + 1)} />;
+  if (loadFailed) return <LoadFailed what="your saved settings for this step" onRetry={() => setLoadTry((n) => n + 1)} />;
 
   return (
     <div className="space-y-4">
-      <p className="scard__desc">Tell your agents about you. You can change it in Settings, Profile.</p>
+      <p className="t-desc mb-3.5">Tell your agents about you. You can change it in Settings, Profile.</p>
 
-      <div>
-        <label className="flabel" htmlFor="profile-name">Your name</label>
+      <Field label="Your name">
         <input id="profile-name" type="text" value={userName} onChange={(e) => { setUserName(e.target.value); setSaved(false); }} placeholder="Your name"
-          className="finput" />
-      </div>
+        />
+      </Field>
 
-      <div>
-        <label className="flabel" htmlFor="profile-about">About you</label>
+      <Field label="About you" help="Your work, projects and how you like to be answered.">
         <textarea id="profile-about" value={aboutYou} onChange={(e) => { setAboutYou(e.target.value); setSaved(false); }} rows={5}
-          placeholder="I run a small tech company in City, State. I prefer concise, direct communication..."
-          className="glass-textarea w-full resize-none" />
-        <p className="fhelp">Your work, projects and how you like to be answered.</p>
-      </div>
+        placeholder="I run a small tech company in City, State. I prefer concise, direct communication..."
+        className="w-full resize-none" />
+      </Field>
 
-      {error && <div className="note--bad" role="alert">{error}</div>}
+      {error && <Note kind="error" className="mb-3">{error}</Note>}
 
-      <button onClick={handleSave} disabled={!userName.trim() || !aboutYou.trim() || saved} className="btn btn--primary">
-        {saved ? '\u2713 Profile saved' : 'Save profile'}
-      </button>
+      <Button kind="main" onClick={handleSave} disabled={!userName.trim() || !aboutYou.trim() || saved}>
+        {saved ? 'Profile saved' : 'Save profile'}
+      </Button>
     </div>
   );
 };

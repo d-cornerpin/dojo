@@ -12,9 +12,9 @@ import {
   FallbackVisionModelCard, ImageGenModelCard, VideoGenModelCard, AudioGenModelCard,
   MusicGenModelCard, TranscriptionModelCard,
 } from './CapabilityModelCards';
-import { ModalShell } from '../ModalShell';
 import { AgentModelOption } from '../AgentModelOption';
 import { isListedAgentModel } from '../../lib/role-models';
+import { Button, Choice, Dialog, Field, Loading, Note, Select, Icon } from '../ui';
 
 
 export const BrowseModels = ({ providerId, providerName, onModelAdded }: { providerId: string; providerName: string; onModelAdded: () => void }) => {
@@ -54,9 +54,9 @@ export const BrowseModels = ({ providerId, providerName, onModelAdded }: { provi
   };
 
   return (
-    <div className="tile space-y-3">
-      <h3 className="scard__title">Browse {providerName} models</h3>
-      <div className="srow">
+    <div className="card space-y-3">
+      <h3 className="t-title mb-1.5">Browse {providerName} models</h3>
+      <div className="flex items-center gap-2">
         <input
           type="text"
           value={query}
@@ -64,28 +64,21 @@ export const BrowseModels = ({ providerId, providerName, onModelAdded }: { provi
           onKeyDown={(e) => isEnterNotComposing(e) && handleSearch()}
           placeholder="Search models, e.g. llama"
           aria-label="Search models"
-          className="finput flex-1 min-w-0"
+          className="flex-1 min-w-0"
           style={{ width: 'auto' }}
         />
-        <button
-          type="button"
-          onClick={handleSearch}
-          disabled={searching || !query.trim()}
-          className="btn btn--sm shrink-0"
-        >
-          {searching ? 'Searching...' : 'Search'}
-        </button>
+        <Button small busy={searching} onClick={handleSearch} disabled={searching || !query.trim()} className="shrink-0">Search</Button>
       </div>
 
-      {searchError && <p className="note--bad break-words">{searchError}</p>}
+      {searchError && <Note kind="error" className="mb-3">{searchError}</Note>}
 
       {results.length > 0 && (
         <div className="space-y-1.5 max-h-[400px] overflow-y-auto">
           {results.map((model) => (
-            <div key={model.apiModelId} className="flex items-center justify-between gap-2 glass-nested p-2.5 rounded-lg">
+            <div key={model.apiModelId} className="flex items-center justify-between gap-2 well p-2.5 round-s">
               <div className="min-w-0 flex-1 break-words">
-                <div className="text-sm text-ink">{model.name}</div>
-                <div className="fhelp flex flex-wrap items-center gap-x-2">
+                <div className="t-body text-ink">{model.name}</div>
+                <div className="t-desc mt-1.5 flex flex-wrap items-center gap-x-2">
                   <span className="break-all">{model.apiModelId}</span>
                   {model.contextWindow && <span>{(model.contextWindow / 1000).toFixed(0)}k context</span>}
                   {model.maxOutputTokens && <span>{(model.maxOutputTokens / 1000).toFixed(0)}k reply</span>}
@@ -99,16 +92,16 @@ export const BrowseModels = ({ providerId, providerName, onModelAdded }: { provi
                   )}
                 </div>
               </div>
-              <button type="button" onClick={() => setPricingModalModel(model)} className="btn btn--sm shrink-0">
+              <Button small onClick={() => setPricingModalModel(model)} className="shrink-0">
                 Add
-              </button>
+              </Button>
             </div>
           ))}
         </div>
       )}
 
       {searched && results.length === 0 && !searching && !searchError && (
-        <p className="fhelp">No models match "{query}".</p>
+        <p className="t-desc mt-1.5">No models match "{query}".</p>
       )}
 
       {pricingModalModel && (
@@ -189,93 +182,60 @@ const AddModelPricingModal = ({
   };
 
   return (
-    <>
-      {/* The dim stays its own layer: the `.dojo3-stage` backdrop reset only ever
-          makes the backdrop transparent, so folding it in would dim nothing. */}
-      <div className="fixed inset-0 bg-veil" />
-      <ModalShell
-        onClose={onClose}
-        label="Add model"
-        backdropClassName="fixed inset-0 z-50 flex items-center justify-center p-4"
-        panelClassName="glass-modal-bg relative z-10 w-full max-w-md p-5 rounded-2xl"
-        closeOnEscape={!adding}
-        closeOnBackdrop={!adding}
-      >
-        <h3 className="scard__title">Add model</h3>
-        <p className="fhelp break-words">{model.name}</p>
-        <p className="fhelp break-all">{model.apiModelId}</p>
+    <Dialog title="Add model" size="wide" locked={adding} onClose={onClose}>
+      <p className="t-desc mt-1.5 break-words">{model.name}</p>
+      <p className="t-desc mt-1.5 break-all">{model.apiModelId}</p>
 
-        {priceAvailable ? (
-          <p className="fhelp mt-3">Price from the provider. Change it if needed.</p>
-        ) : (
-          <p className="note--warn mt-3">No price listed. Enter one, or leave blank to set it later.</p>
-        )}
+      {priceAvailable ? (
+        <p className="t-desc mt-3">Price from the provider. Change it if needed.</p>
+      ) : (
+        <Note kind="warn" className="mt-3 mb-3">No price listed. Enter one, or leave blank to set it later.</Note>
+      )}
 
-        <div className="mt-4">
-          <label className="flabel">Priced by</label>
-          <div className="tabs">
-            {(Object.keys(PRICE_UNITS) as PricingUnit[]).map((u) => (
-              <button
-                key={u}
-                type="button"
-                aria-pressed={unit === u}
-                onClick={() => setUnit(u)}
-                className={`tab${unit === u ? ' is-active' : ''}`}
-              >
-                {PRICE_UNITS[u].label}
-              </button>
-            ))}
-          </div>
-          <p className="fhelp">{PRICE_UNITS[unit].hint}</p>
-        </div>
+      <div className="mt-4">
+        <label className="t-field block mb-1.5">Priced by</label>
+        <Choice label="Priced by" value={unit} options={(Object.keys(PRICE_UNITS) as PricingUnit[]).map((u) => ({ v: u, l: PRICE_UNITS[u].label }))} onChange={setUnit} />
+        <p className="t-desc mt-1.5">{PRICE_UNITS[unit].hint}</p>
+      </div>
 
-        <div className="mt-4">
-          {unit === 'token' ? (
-            <div className="flex gap-2">
-              <div className="flex-1">
-                <label className="flabel">Input $/M</label>
-                <input
-                  type="number" min="0" step="any" value={inputPrice}
-                  onChange={(e) => setInputPrice(e.target.value)}
-                  placeholder="unknown"
-                  className="finput"
-                />
-              </div>
-              <div className="flex-1">
-                <label className="flabel">Output $/M</label>
-                <input
-                  type="number" min="0" step="any" value={outputPrice}
-                  onChange={(e) => setOutputPrice(e.target.value)}
-                  placeholder="unknown"
-                  className="finput"
-                />
-              </div>
-            </div>
-          ) : (
-            <div>
-              <label className="flabel">{PRICE_UNITS[unit].inputLabel}</label>
+      <div className="mt-4">
+        {unit === 'token' ? (
+          <div className="flex gap-2">
+            <Field label="Input $/M" className="flex-1">
               <input
-                type="number" min="0" step="any" value={unitPrice}
-                onChange={(e) => setUnitPrice(e.target.value)}
+                type="number" min="0" step="any" value={inputPrice}
+                onChange={(e) => setInputPrice(e.target.value)}
                 placeholder="unknown"
-                className="finput"
               />
-            </div>
-          )}
-        </div>
+            </Field>
+            <Field label="Output $/M" className="flex-1">
+              <input
+                type="number" min="0" step="any" value={outputPrice}
+                onChange={(e) => setOutputPrice(e.target.value)}
+                placeholder="unknown"
+              />
+            </Field>
+          </div>
+        ) : (
+          <Field label={PRICE_UNITS[unit].inputLabel}>
+            <input
+              type="number" min="0" step="any" value={unitPrice}
+              onChange={(e) => setUnitPrice(e.target.value)}
+              placeholder="unknown"
+            />
+          </Field>
+        )}
+      </div>
 
-        {error && <p className="note--bad mt-3">{error}</p>}
+      {error && <Note kind="error" className="mt-3 mb-3">{error}</Note>}
 
-        <div className="mt-5 flex justify-end gap-2">
-          <button type="button" onClick={onClose} disabled={adding} className="btn btn--sm">
-            Cancel
-          </button>
-          <button type="button" onClick={handleConfirm} disabled={adding} className="btn btn--sm btn--primary">
-            {adding ? 'Adding...' : 'Add model'}
-          </button>
-        </div>
-      </ModalShell>
-    </>
+      <div className="mt-5 flex justify-end gap-2">
+        <Button small onClick={onClose} disabled={adding}>
+          Cancel
+        </Button>
+        <Button kind="main" small busy={adding} onClick={handleConfirm}>Add model</Button>
+      </div>
+    </Dialog>
   );
 };
 
@@ -359,12 +319,12 @@ const ManualAddModel = ({ providerId, onModelAdded }: { providerId: string; onMo
   return (
     <div className="border-t border-hair pt-3 mt-3">
       <button type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded} className="link">
-        {expanded ? '▾' : '▸'} Add a model by its ID
+        Add a model by its ID <Icon name={expanded ? 'down' : 'right'} small />
       </button>
 
       {expanded && (
         <div className="mt-3 space-y-3">
-          <p className="fhelp">For a model the search does not list.</p>
+          <p className="t-desc mt-1.5">For a model the search does not list.</p>
 
           <input
             type="text"
@@ -372,7 +332,6 @@ const ManualAddModel = ({ providerId, onModelAdded }: { providerId: string; onMo
             onChange={(e) => setModelId(e.target.value)}
             placeholder="Model ID, exactly as the provider writes it"
             aria-label="Model ID"
-            className="finput"
           />
 
           <input
@@ -381,44 +340,18 @@ const ManualAddModel = ({ providerId, onModelAdded }: { providerId: string; onMo
             onChange={(e) => setDisplayName(e.target.value)}
             placeholder="Name (optional)"
             aria-label="Name"
-            className="finput"
           />
 
           <div>
-            <label className="flabel">What it can do</label>
-            <div className="flex flex-wrap gap-2">
-              {CAPABILITIES.map(cap => (
-                <button
-                  key={cap.key}
-                  type="button"
-                  aria-pressed={selectedCaps.has(cap.key)}
-                  onClick={() => toggleCap(cap.key)}
-                  title={cap.title}
-                  className={`btn btn--sm ${selectedCaps.has(cap.key) ? 'btn--primary' : ''}`}
-                >
-                  {cap.label}
-                </button>
-              ))}
-            </div>
+            <label className="t-field block mb-1.5">What it can do</label>
+            <Choice label="What it can do" value={[...selectedCaps]} options={CAPABILITIES.map((c) => ({ v: c.key, l: c.label, tip: c.title }))} onChange={toggleCap} />
           </div>
 
           <div>
             <div className="flex items-center justify-between mb-2 gap-2 flex-wrap">
-              <label className="flabel" style={{ marginBottom: 0 }}>Price (optional)</label>
+              <label className="t-field">Price (optional)</label>
               {availableUnits.length > 1 && (
-                <div className="tabs">
-                  {availableUnits.map((unit) => (
-                    <button
-                      key={unit}
-                      type="button"
-                      aria-pressed={pricingUnit === unit}
-                      onClick={() => setPricingUnit(unit)}
-                      className={`tab${pricingUnit === unit ? ' is-active' : ''}`}
-                    >
-                      {PRICE_UNITS[unit].label}
-                    </button>
-                  ))}
-                </div>
+                <Choice label="Priced by" value={pricingUnit} options={availableUnits.map((u) => ({ v: u, l: PRICE_UNITS[u].label }))} onChange={setPricingUnit} />
               )}
             </div>
             {pricingUnit === 'token' ? (
@@ -429,7 +362,6 @@ const ManualAddModel = ({ providerId, onModelAdded }: { providerId: string; onMo
                   onChange={(e) => setInputPrice(e.target.value)}
                   placeholder="Input $/M"
                   aria-label="Input $/M"
-                  className="finput"
                 />
                 <input
                   type="number" step="0.01" min="0"
@@ -437,7 +369,6 @@ const ManualAddModel = ({ providerId, onModelAdded }: { providerId: string; onMo
                   onChange={(e) => setOutputPrice(e.target.value)}
                   placeholder="Output $/M"
                   aria-label="Output $/M"
-                  className="finput"
                 />
               </div>
             ) : (
@@ -447,16 +378,13 @@ const ManualAddModel = ({ providerId, onModelAdded }: { providerId: string; onMo
                 onChange={(e) => setUnitPrice(e.target.value)}
                 placeholder={PRICE_UNITS[pricingUnit].inputLabel}
                 aria-label={PRICE_UNITS[pricingUnit].inputLabel}
-                className="finput"
               />
             )}
-            <p className="fhelp">{PRICE_UNITS[pricingUnit].hint}</p>
+            <p className="t-desc mt-1.5">{PRICE_UNITS[pricingUnit].hint}</p>
           </div>
 
-          <button type="button" onClick={handleAdd} disabled={adding || !modelId.trim()} className="btn btn--sm">
-            {adding ? 'Adding...' : 'Add model'}
-          </button>
-          {error && <p className="note--bad">{error}</p>}
+          <Button small busy={adding} onClick={handleAdd} disabled={adding || !modelId.trim()}>Add model</Button>
+          {error && <Note kind="error" className="mb-3">{error}</Note>}
         </div>
       )}
     </div>
@@ -535,34 +463,28 @@ export const ModelsTab = () => {
     setSettingModel(false);
   };
 
-  if (loading) return <div className="loading-state">Loading...</div>;
+  if (loading) return <Loading />;
 
   const enabledModels = models.filter((m) => m.isEnabled);
   const showWarning = primaryKnown && !primaryModelId && enabledModels.length > 0;
 
   return (
     <div className="space-y-3 max-w-4xl">
-      {!primaryKnown && <div className="note--warn">Could not read the main agent&apos;s model right now.</div>}
+      {!primaryKnown && <Note kind="warn" className="mb-3">Could not read the main agent&apos;s model right now.</Note>}
       {showWarning && (
-        <div className="note--warn flex flex-wrap items-center justify-between gap-3">
+        <Note kind="warn" className="mb-3">
           <p>Your main agent can&apos;t respond to messages without a model.</p>
-          <select
-            onChange={(e) => handleSetPrimaryModel(e.target.value)}
-            disabled={settingModel}
-            defaultValue=""
-            aria-label="Model for your main agent"
-            className="finput field--select"
-          >
+          <Select onChange={(e) => handleSetPrimaryModel(e.target.value)} disabled={settingModel} defaultValue="" aria-label="Model for your main agent">
             <option value="" disabled>
               {settingModel ? 'Setting...' : 'Set model'}
             </option>
             {enabledModels.filter(isListedAgentModel).map((m) => <AgentModelOption key={m.id} model={m} label={m.name} />)}
-          </select>
-        </div>
+          </Select>
+        </Note>
       )}
 
       {providers.length === 0 ? (
-        <p className="fhelp">No providers yet. Add one in the Providers tab.</p>
+        <p className="t-desc mt-1.5">No providers yet. Add one in the Providers tab.</p>
       ) : (
         providers.map(provider => {
           const providerModels = models

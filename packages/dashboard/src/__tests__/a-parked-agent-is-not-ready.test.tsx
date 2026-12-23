@@ -49,25 +49,25 @@ describe('t148 r3 — the status pill of a parked agent', () => {
     const pill = document.querySelector('.status') as HTMLElement;
     expect(pill.textContent).toContain('Paused');
     expect(pill.textContent).not.toContain('Ready');
-    expect(pill.getAttribute('title')).toBe(WORDS);
+    expect(pill.getAttribute('data-tip')).toBe(WORDS);
   });
 
   it('a no-fit park reads the same way', () => {
     show(agent('paused', 'None of this agent\'s models can hold its instructions and tools, so its turn was not run.'));
     const pill = document.querySelector('.status') as HTMLElement;
     expect(pill.textContent).toContain('Paused');
-    expect(pill.getAttribute('title')).toMatch(/^None of this agent's models/);
+    expect(pill.getAttribute('data-tip')).toMatch(/^None of this agent's models/);
   });
 
   it('CONTROLS: a ready agent still says Ready with no tooltip; an error-loop pause says Paused with no invented cause', () => {
     const { unmount } = show(agent('idle', null));
     expect((document.querySelector('.status') as HTMLElement).textContent).toContain('Ready');
-    expect((document.querySelector('.status') as HTMLElement).getAttribute('title')).toBeNull();
+    expect((document.querySelector('.status') as HTMLElement).getAttribute('data-tip')).toBeNull();
     unmount();
     show(agent('paused', null));
     const pill = document.querySelector('.status') as HTMLElement;
     expect(pill.textContent).toContain('Paused');
-    expect(pill.getAttribute('title')).toBeNull();
+    expect(pill.getAttribute('data-tip')).toBeNull();
     expect(screen.queryByText('Ready')).toBeNull();
   });
 });
@@ -87,11 +87,11 @@ describe('t148 r4 — the Agents page follows a park live', () => {
     expect(document.querySelector('.status')!.textContent).toContain('Ready');
 
     act(() => emitFrame('agent:status', { agentId: 'a1', status: 'paused', parkedCause: WORDS }));
-    await waitFor(() => expect(document.querySelector('.status')!.getAttribute('title')).toBe(WORDS));
+    await waitFor(() => expect(document.querySelector('.status')!.getAttribute('data-tip')).toBe(WORDS));
     expect(document.querySelector('.status')!.textContent).toContain('Paused');
 
     act(() => emitFrame('agent:status', { agentId: 'a1', status: 'idle' }));
     await waitFor(() => expect(document.querySelector('.status')!.textContent).toContain('Ready'));
-    expect(document.querySelector('.status')!.getAttribute('title')).toBeNull();
+    expect(document.querySelector('.status')!.getAttribute('data-tip')).toBeNull();
   });
 });

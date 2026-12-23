@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { request } from '../lib/api';
 import { automationInstructions, AUTOMATION_VERIFY } from '../lib/automation-permission';
 import { StandardModels } from './settings/StandardModels';
+import { Button, Note, Icon, Dots } from './ui';
 
 // Dependencies & Local Models: OOBE step.
 
@@ -41,29 +42,25 @@ const DepItem = ({ label, status, detail, error, onRetry }: {
   error?: string;
   onRetry?: () => void;
 }) => {
-  const icon = status === 'installed' ? '\u2705'
-    : status === 'installing' ? '\u{1F504}'
-    : status === 'checking' ? '\u23F3'
-    : status === 'failed' ? '\u274C'
-    : '\u2B1C';
 
   return (
     <div className="flex items-center justify-between gap-2 py-2.5">
       <div className="flex items-center gap-3 min-w-0">
-        <span className={`text-lg ${status === 'installing' ? 'animate-spin' : ''}`} aria-hidden="true">{icon}</span>
+        {status === 'installing' || status === 'checking' ? <Dots />
+          : <Icon name={status === 'installed' ? 'check' : status === 'failed' ? 'x' : 'minus'} className={status === 'installed' ? 'text-good' : status === 'failed' ? 'text-error' : 'text-ink-4'} />}
         <div className="min-w-0 break-words">
-          <span className="text-sm text-ink">{label}</span>
-          {detail && <p className="fhelp">{detail}</p>}
-          {error && <p className="note--bad">{error}</p>}
+          <span className="t-body text-ink">{label}</span>
+          {detail && <p className="t-desc mt-1.5">{detail}</p>}
+          {error && <Note kind="error" className="mb-3">{error}</Note>}
         </div>
       </div>
       <div className="flex items-center gap-2 shrink-0">
-        {status === 'installing' && <span className="fhelp animate-pulse">Installing...</span>}
-        {status === 'checking' && <span className="fhelp animate-pulse">Checking...</span>}
+        {status === 'installing' && <span className="t-desc animate-pulse">Installing...</span>}
+        {status === 'checking' && <span className="t-desc animate-pulse">Checking...</span>}
         {(status === 'failed' || status === 'not-installed') && onRetry && (
-          <button onClick={onRetry} className="btn btn--sm" aria-label={`${status === 'failed' ? 'Retry' : 'Install'} ${label}`}>
+          <Button small onClick={onRetry} aria-label={`${status === 'failed' ? 'Retry' : 'Install'} ${label}`}>
             {status === 'failed' ? 'Retry' : 'Install'}
-          </button>
+          </Button>
         )}
       </div>
     </div>
@@ -309,8 +306,8 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
   return (
     <div className="space-y-6">
       <div>
-        <h3 className="scard__title">What the Dojo needs</h3>
-        <div className="glass-nested rounded-xl p-4 divide-y divide-hair">
+        <h3 className="t-title mb-1.5">What the Dojo needs</h3>
+        <div className="well round-l p-4 divide-y divide-hair">
           <DepItem label="Node.js" status={deps.node} detail="Runs the Dojo" />
           <DepItem label="Homebrew" status={deps.brew} detail="Installs the other tools" />
           <DepItem
@@ -359,31 +356,31 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
 
         {hasFailed && (
           <div className="mt-3 flex items-center justify-between gap-2 px-1">
-            <span className="fhelp">Some installs failed.</span>
-            <button onClick={installAllMissing} disabled={allInstalling} className="btn btn--sm">
+            <span className="t-desc">Some installs failed.</span>
+            <Button small onClick={installAllMissing} disabled={allInstalling}>
               Retry all
-            </button>
+            </Button>
           </div>
         )}
 
-        {allInstalling && <div className="note--warn mt-3">Installing. This can take a few minutes.</div>}
+        {allInstalling && <Note kind="warn" className="mt-3 mb-3">Installing. This can take a few minutes.</Note>}
 
-        {requiredReady && <div className="note--ok mt-3">Ready. Go to the next step.</div>}
+        {requiredReady && <Note kind="good" className="mt-3 mb-3">Ready. Go to the next step.</Note>}
       </div>
 
       {phase === 'models' && deps.ollamaRunning && deps.nomic === 'installed' && (
         <div>
-          <h3 className="scard__title">Dojo's two models</h3>
-          <p className="scard__desc">
+          <h3 className="t-title mb-1.5">Dojo's two models</h3>
+          <p className="t-desc mb-3.5">
             The Dojo installs two small local models of its own: one answers its yes/no questions, the other writes
             titles, and memory summaries when an agent's own model cannot be reached. They download by themselves.
           </p>
-          <div className="glass-nested rounded-xl p-4 mb-5 border border-hair">
+          <div className="well round-l p-4 mb-5 border border-hair">
             <StandardModels repair />
           </div>
 
-          <h3 className="scard__title">Models for your agents</h3>
-          <p className="scard__desc">
+          <h3 className="t-title mb-1.5">Models for your agents</h3>
+          <p className="t-desc mb-3.5">
             Optional. Download a local model for your agents, or skip this and use cloud models.
           </p>
 
@@ -393,15 +390,9 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
               onChange={(e) => setManualModel(e.target.value)}
               placeholder="Model name, e.g. llama3.3"
               aria-label="Model name"
-              className="finput flex-1 min-w-0"
+              className="flex-1 min-w-0"
             />
-            <button
-              onClick={() => { if (manualModel.trim()) pullModel(manualModel.trim()); }}
-              disabled={!manualModel.trim() || pulling !== null}
-              className="btn shrink-0"
-            >
-              {pulling ? 'Downloading...' : 'Download'}
-            </button>
+            <Button busy={pulling !== null} onClick={() => { if (manualModel.trim()) pullModel(manualModel.trim()); }} disabled={!manualModel.trim() || pulling !== null} className="shrink-0">Download</Button>
           </div>
 
           {pulling && (() => {
@@ -415,7 +406,7 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
             const isVerifying = statusText.includes('verifying') || statusText.includes('writing');
 
             return (
-              <div className="note--warn mb-3">
+              <Note kind="warn" className="mb-3">
                 <div className="flex items-center justify-between gap-2 mb-2">
                   <span className="min-w-0 break-words">
                     {isVerifying ? 'Verifying' : 'Downloading'} {pulling}
@@ -425,8 +416,8 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
                   </span>
                 </div>
 
-                <div className="w-full h-2 rounded-full bg-tint overflow-hidden mb-1.5">
-                  <div className="h-full rounded-full bg-warn transition-all duration-300" style={{ width: `${pct ?? 0}%` }} />
+                <div className="w-full h-2 round bg-tint overflow-hidden mb-1.5">
+                  <div className="h-full round bg-warn transition-all duration-300" style={{ width: `${pct ?? 0}%` }} />
                 </div>
 
                 <div className="flex items-center justify-between gap-2">
@@ -438,27 +429,27 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
                 </div>
 
                 <p className="mt-1.5">Stay on this page, or the download stops.</p>
-              </div>
+              </Note>
             );
           })()}
 
           {pullError && (
-            <div className="note--bad mb-3">{pullError}</div>
+            <Note kind="error" className="mb-3">{pullError}</Note>
           )}
 
           {installedModels.length > 0 && (
             <div>
-              <h4 className="flabel">Installed models</h4>
-              <div className="glass-nested rounded-xl divide-y divide-hair">
+              <h4 className="t-label mb-1.5">Installed models</h4>
+              <div className="well round-l divide-y divide-hair">
                 {installedModels.map((m) => {
                   const sizeMb = Math.round(m.size / (1024 * 1024));
                   const isEmbedding = m.name.includes('nomic-embed') || m.name.includes('embed');
                   return (
                     <div key={m.name} className="flex items-center justify-between gap-2 px-4 py-2">
                       <div className="min-w-0 break-all">
-                        <span className="text-sm text-ink">{m.name}</span>
-                        <span className="fhelp ml-2">{sizeMb > 1024 ? `${(sizeMb / 1024).toFixed(1)}GB` : `${sizeMb}MB`}</span>
-                        {isEmbedding && <span className="fhelp ml-2">(for memory search)</span>}
+                        <span className="t-body text-ink">{m.name}</span>
+                        <span className="t-desc ml-2">{sizeMb > 1024 ? `${(sizeMb / 1024).toFixed(1)}GB` : `${sizeMb}MB`}</span>
+                        {isEmbedding && <span className="t-desc ml-2">(for memory search)</span>}
                       </div>
                       {!isEmbedding && !m.protected && (
                         <button onClick={() => removeModel(m.name)} className="link shrink-0" aria-label={`Remove ${m.name}`}>Remove</button>
@@ -537,59 +528,58 @@ export const SetupPermissions = () => {
 
   return (
     <div className="space-y-4">
-      <p className="scard__desc">
+      <p className="t-desc mb-3.5">
         These let your agents use your Mac. They are optional; you can grant them later in System Settings.
       </p>
 
-      <p className="fhelp">The Dojo runs as "node", so grant them to node, not Terminal.</p>
+      <p className="t-desc mt-1.5">The Dojo runs as "node", so grant them to node, not Terminal.</p>
 
-      <div className="glass-nested rounded-xl p-4 divide-y divide-hair">
+      <div className="well round-l p-4 divide-y divide-hair">
         {permItems.map((item) => {
           const status = permissions[item.key] ?? 'unknown';
-          const icon = status === 'granted' ? '\u2705' : status === 'denied' ? '\u274C' : '\u2753';
           const isExpanded = expandedHint === item.key;
 
           return (
             <div key={item.key} className="py-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-3 min-w-0">
-                  <span className="text-lg" aria-hidden="true">{icon}</span>
+                  <Icon name={status === 'granted' ? 'check' : status === 'denied' ? 'x' : 'info'} className={status === 'granted' ? 'text-good' : status === 'denied' ? 'text-error' : 'text-ink-4'} />
                   <div className="min-w-0 break-words">
-                    <span className="text-sm text-ink">{item.label}</span>
-                    <p className="fhelp">{item.description}</p>
+                    <span className="t-body text-ink">{item.label}</span>
+                    <p className="t-desc mt-1.5">{item.description}</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   {status === 'granted' ? (
-                    <span className="fhelp">Granted</span>
+                    <span className="t-desc">Granted</span>
                   ) : (
                     <>
                       <button onClick={() => setExpandedHint(isExpanded ? null : item.key)} className="link" aria-expanded={isExpanded}>
                         {isExpanded ? 'Hide help' : 'Help'}
                       </button>
-                      <button onClick={() => openSettings(item.apiKey)} className="btn btn--sm">
+                      <Button small onClick={() => openSettings(item.apiKey)}>
                         Open Settings
-                      </button>
+                      </Button>
                     </>
                   )}
                 </div>
               </div>
 
-              {isExpanded && status !== 'granted' && <div className="note--info mt-2 ml-9 break-words">{item.hint}</div>}
+              {isExpanded && status !== 'granted' && <Note className="mt-2 ml-9 mb-3">{item.hint}</Note>}
             </div>
           );
         })}
       </div>
 
-      {checking && <p className="fhelp animate-pulse">Checking...</p>}
+      {checking && <p className="t-desc mt-1.5 animate-pulse">Checking...</p>}
 
       <div className="flex items-center justify-between gap-2">
         <button onClick={checkPermissions} className="link">
           Check again
         </button>
-        {allGranted && <span className="fhelp">All permissions granted</span>}
+        {allGranted && <span className="t-desc">All permissions granted</span>}
         {!allGranted && !anyDenied && unprobeable > 0 && (
-          <span className="fhelp">
+          <span className="t-desc">
             Nothing is blocked. The Dojo cannot check {unprobeable === 1 ? 'one row' : `${unprobeable} rows`} from here; see Help.
           </span>
         )}

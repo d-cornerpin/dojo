@@ -7,6 +7,7 @@ import { DiskSpaceNotice } from '../DiskSpaceNotice';
 import { CanvasMarkdown } from '../CanvasMarkdown';
 import { formatDateShort } from '../../lib/dates';
 import { useRestartWait } from '../../lib/use-restart-wait';
+import { Button, Choice, Note } from '../ui';
 
 
 
@@ -97,133 +98,95 @@ export const UpdateTab = () => {
 
   return (
     <div className="scards">
-      <div className="tile space-y-4">
+      <div className="card space-y-4">
         <div>
-          <div className="scard__title">Updates</div>
+          <div className="t-title mb-1.5">Updates</div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-sm">Update channel</span>
-          <div className="flex gap-1">
-            <button
-              type="button"
-              disabled={switchingChannel}
-              onClick={() => switchChannel('stable')}
-              className={`btn btn--sm ${channel === 'stable' ? 'btn--primary' : ''}`}
-            >
-              Stable
-            </button>
-            <button
-              type="button"
-              disabled={switchingChannel}
-              onClick={() => switchChannel('preflight')}
-              className={`btn btn--sm ${channel === 'preflight' ? 'btn--primary' : ''}`}
-            >
-              Preflight
-            </button>
-          </div>
+          <span className="t-body">Update channel</span>
+          <Choice label="Update channel" value={channel} onChange={switchChannel} options={[{ v: 'stable', l: 'Stable', off: switchingChannel }, { v: 'preflight', l: 'Preflight', off: switchingChannel }]} />
         </div>
 
         {channel === 'preflight' && (
-          <div className="note--warn">
+          <Note kind="warn" className="mb-3">
             Preflight installs early test builds that may be unstable. Going back to Stable does not
             downgrade you; later updates come from Stable.
-          </div>
+          </Note>
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-sm">Current version</span>
-          <span className="text-sm font-mono break-all">{updateInfo?.currentVersion ?? '...'}</span>
+          <span className="t-body">Current version</span>
+          <span className="t-body break-words">{updateInfo?.currentVersion ?? '...'}</span>
         </div>
 
         {updateInfo?.latestVersion && (
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-sm">Latest version</span>
-            <span className="text-sm font-mono break-all">{updateInfo.latestVersion}</span>
+            <span className="t-body">Latest version</span>
+            <span className="t-body break-words">{updateInfo.latestVersion}</span>
           </div>
         )}
 
         {updateInfo && !updateInfo.updateAvailable && !updateInfo.error && (
-          <div className="note--ok">
+          <Note kind="good" className="mb-3">
             You're up to date.
-          </div>
+          </Note>
         )}
 
         {updateInfo?.updateAvailable && (
-          <div className="note--warn">
+          <Note kind="warn" className="mb-3">
             Update available: {updateInfo.latestVersion}
             {updateInfo.downloadSize && (
-              <span className="fhelp ml-2">
+              <span className="t-desc ml-2">
                 ({(updateInfo.downloadSize / 1024).toFixed(0)} KB)
               </span>
             )}
-          </div>
+          </Note>
         )}
 
         {/* Notes stay visible after installing: the newest release becomes what is installed. */}
         {updateInfo?.releaseNotes && (updateInfo.updateAvailable || updateInfo.latestVersion === updateInfo.currentVersion) && (
           <div>
-            <span className="flabel">{updateInfo.updateAvailable ? 'Release notes' : `What's new in ${updateInfo.currentVersion}`}</span>
-            <div className="mt-1 text-xs break-words max-h-60 overflow-y-auto">
+            <span className="t-label block mb-1.5">{updateInfo.updateAvailable ? 'Release notes' : `What's new in ${updateInfo.currentVersion}`}</span>
+            <div className="mt-1 t-desc break-words max-h-60 overflow-y-auto">
               <CanvasMarkdown content={updateInfo.releaseNotes} />
             </div>
           </div>
         )}
 
         {error && (
-          <div className="note--bad">
+          <Note kind="error" className="mb-3">
             {error}
-          </div>
+          </Note>
         )}
 
         {updateResult && (
-          <div className="note--info">
+          <Note className="mb-3">
             {updateResult}
-          </div>
+          </Note>
         )}
 
         {/* Pre-flight checks for the update about to run, above the record of the last one. */}
         <DiskSpaceNotice disk={updateInfo?.disk} />
         <DataBackupNotice backup={dbBackup} />
 
-        <div className="srow flex-wrap">
-          <button
-            type="button"
-            onClick={checkUpdates}
-            disabled={checking || updating}
-            className="btn btn--sm"
-          >
-            {checking ? 'Checking...' : 'Check for updates'}
-          </button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button small busy={checking} onClick={checkUpdates} disabled={checking || updating}>Check for updates</Button>
 
           {updateInfo?.updateAvailable && (
-            <button
-              type="button"
-              onClick={handleUpdate}
-              /* Never invite a click the platform is about to refuse with a 507. `measured === false`
-                 deliberately does not disable it: a disk we cannot read is not a disk we know is full. */
-              disabled={updating || updateInfo?.disk?.ok === false}
-              className="btn btn--primary btn--sm"
-              title={updateInfo?.disk?.ok === false
+            <Button kind="main" small busy={updating} tip={updateInfo?.disk?.ok === false
                 ? 'Not enough free disk space, see the warning above'
-                : undefined}
-            >
-              {updating ? 'Updating...' : 'Install update'}
-            </button>
+                : undefined} onClick={handleUpdate} disabled={updating || updateInfo?.disk?.ok === false}>Install update</Button>
           )}
 
           {applyWaits && (
-            <button
-              type="button"
-              onClick={handleUpdateNow}
-              className="btn btn--sm"
-            >
+            <Button small onClick={handleUpdateNow}>
               Update now
-            </button>
+            </Button>
           )}
         </div>
 
         {updating && (
-          <div className="fhelp">
+          <div className="t-desc mt-1.5">
             Downloading and installing. The Dojo restarts and this page reloads by itself.
             {restart.status && <div data-testid="restart-status">{restart.status}</div>}
           </div>
@@ -272,39 +235,37 @@ const RollbackSection = ({ currentVersion }: { currentVersion: string | null }) 
   };
 
   return (
-    <div className="tile space-y-3">
-      <div className="scard__title">Earlier versions</div>
-      <div className="scard__desc">Roll back to one if this version has problems.</div>
+    <div className="card space-y-3">
+      <div className="t-title mb-1.5">Earlier versions</div>
+      <div className="t-desc mb-3.5">Roll back to one if this version has problems.</div>
 
-      {loading && <p className="fhelp">Loading...</p>}
+      {loading && <p className="t-desc mt-1.5">Loading...</p>}
 
       {result && (
-        <div className="note--info">
+        <Note className="mb-3">
           {result}
           {restart.status && rollingBack && <div data-testid="restart-status">{restart.status}</div>}
-        </div>
+        </Note>
       )}
       {error && (
-        <div className="note--bad">
+        <Note kind="error" className="mb-3">
           {error}
-        </div>
+        </Note>
       )}
 
       <div className="space-y-1 max-h-[500px] overflow-y-auto">
         {releases.map(r => (
-          <div key={r.tag} className={`flex items-center justify-between gap-2 p-2.5 rounded-lg ${r.isCurrent ? '' : 'glass-nested'}`}>
+          <div key={r.tag} className={`flex items-center justify-between gap-2 p-2.5 round-s ${r.isCurrent ? '' : 'well'}`}>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm font-mono break-all">{r.version}</span>
-                {r.isCurrent && <span className="pill pill--norm">current</span>}
+                <span className="t-body break-words">{r.version}</span>
+                {r.isCurrent && <span className="badge">current</span>}
               </div>
-              <div className="fhelp break-words">{r.name} · {formatDateShort(r.publishedAt)}</div>
+              <div className="t-desc mt-1.5 break-words">{r.name} · {formatDateShort(r.publishedAt)}</div>
             </div>
 
             {!r.isCurrent && r.downloadUrl && (
-              <button type="button" onClick={() => handleRollback(r.tag, r.version)} disabled={!!rollingBack} className="btn btn--sm shrink-0">
-                {rollingBack === r.tag ? 'Rolling back...' : 'Roll back'}
-              </button>
+              <Button small busy={rollingBack === r.tag} onClick={() => handleRollback(r.tag, r.version)} disabled={!!rollingBack} className="shrink-0">Roll back</Button>
             )}
           </div>
         ))}

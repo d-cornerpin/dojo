@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { copyTextToClipboard } from '../lib/clipboard';
+import { Button } from './ui';
 
 // A report too long for the link: ONE click copies it and opens GitHub, then one paste finishes the job.
 // Both happen inside the same click (the copy starts first, the page opens without waiting for it) so the
@@ -13,14 +14,14 @@ export const CopyAndOpenButton = ({ text, url }: { text: string; url: string }) 
   };
   return (
     <div className="space-y-2">
-      <button className="px-3 py-1 text-xs rounded glass-btn-primary" onClick={() => { void go(); }}>
+      <Button kind="main" small onClick={() => { void go(); }}>
         Copy the report and open GitHub
-      </button>
-      {state === 'copied' && <p className="text-xs text-good-ink">The report is copied. Paste it into the new issue.</p>}
+      </Button>
+      {state === 'copied' && <p className="t-desc text-good-ink">The report is copied. Paste it into the new issue.</p>}
       {state === 'failed' && (
         <>
-          <p className="text-xs text-error-ink">Your browser would not copy it. Select the text below and copy it yourself.</p>
-          <textarea readOnly rows={6} value={text} className="glass-textarea w-full text-[11px]" onFocus={e => e.currentTarget.select()} />
+          <p className="t-desc text-error-ink">Your browser would not copy it. Select the text below and copy it yourself.</p>
+          <textarea readOnly rows={6} value={text} className="w-full t-desc" onFocus={e => e.currentTarget.select()} />
         </>
       )}
     </div>

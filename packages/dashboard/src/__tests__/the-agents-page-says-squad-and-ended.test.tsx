@@ -55,7 +55,7 @@ describe('the Agents page words', () => {
     vi.mocked(api.getAgents).mockResolvedValue({ ok: true, data: [] } as never);
     vi.mocked(api.getGroups).mockResolvedValue({ ok: true, data: [] } as never);
     page();
-    fireEvent.click(await screen.findByRole('button', { name: '+ Form squad' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Form squad' }));
     expect(screen.getByText('Squad name')).toBeTruthy();
     expect(screen.getByText(/A squad gathers agents around a shared purpose/)).toBeTruthy();
     expect(screen.queryByText(/injected/)).toBeNull();

@@ -46,8 +46,8 @@ describe('a refused workspace switch', () => {
     answers['/google/status'] = { ok: true, data: base([account('agent')]) };
     answers['/google/watch-email'] = { ok: false, error: 'toggle refused' };
     render(<GoogleWorkspaceSettings />);
-    fireEvent.click(await screen.findByLabelText(/Expand Agent's Google Accounts/));
-    fireEvent.click(await screen.findByRole('checkbox', { name: /Monitor incoming email/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Agent's Google Accounts/ }));
+    fireEvent.click(await screen.findByRole('switch', { name: /Monitor incoming email/ }));
     expect(await screen.findByText('toggle refused')).toBeTruthy();
   });
 
@@ -55,8 +55,8 @@ describe('a refused workspace switch', () => {
     answers['/google/status'] = { ok: true, data: base([account('user')]) };
     answers['/google/send-email'] = { ok: false, error: 'send refused' };
     render(<GoogleWorkspaceSettings />);
-    fireEvent.click(await screen.findByLabelText(/Expand User's Google Accounts/));
-    fireEvent.click(await screen.findByRole('checkbox', { name: /The agent may send as me/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /User's Google Accounts/ }));
+    fireEvent.click(await screen.findByRole('switch', { name: /The agent may send as me/ }));
     expect(await screen.findByText('send refused')).toBeTruthy();
   });
 
@@ -64,8 +64,8 @@ describe('a refused workspace switch', () => {
     answers['/microsoft/status'] = { ok: true, data: base([account('agent')]) };
     answers['/microsoft/watch-email'] = { ok: false, error: 'toggle refused' };
     render(<MicrosoftWorkspaceSettings />);
-    fireEvent.click(await screen.findByLabelText(/Expand Agent's Microsoft Accounts/));
-    fireEvent.click(await screen.findByRole('checkbox', { name: /Monitor incoming email/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Agent's Microsoft Accounts/ }));
+    fireEvent.click(await screen.findByRole('switch', { name: /Monitor incoming email/ }));
     expect(await screen.findByText('toggle refused')).toBeTruthy();
   });
 
@@ -74,7 +74,7 @@ describe('a refused workspace switch', () => {
     answers['/microsoft/disconnect'] = { ok: false, error: 'disconnect refused' };
     vi.stubGlobal('confirm', () => true);
     render(<MicrosoftWorkspaceSettings />);
-    fireEvent.click(await screen.findByLabelText(/Expand Agent's Microsoft Accounts/));
+    fireEvent.click(await screen.findByRole('button', { name: /Agent's Microsoft Accounts/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Disconnect' }));
     expect(await screen.findByText('disconnect refused')).toBeTruthy();
   });

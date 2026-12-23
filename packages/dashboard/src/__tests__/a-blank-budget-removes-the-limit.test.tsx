@@ -43,7 +43,7 @@ const renderCosts = async () => {
 
 const globalSave = () => {
   const input = screen.getByLabelText('Daily budget');
-  return within(input.closest('.srow') as HTMLElement).getByRole('button', { name: 'Save' });
+  return within(input.closest('.flex') as HTMLElement).getByRole('button', { name: 'Save' });
 };
 
 describe('a blank budget removes the limit', () => {

@@ -35,7 +35,12 @@ import * as api from '../lib/api';
 import * as toastMod from '../hooks/useToast';
 import { VoiceTab } from '../components/settings/VoiceTab';
 
-const sfxSwitch = async () => (await screen.findByLabelText(/play voice mode sound effects/i)) as HTMLInputElement;
+const sfxSwitch = () => screen.findByRole('switch', { name: /play voice mode sound effects/i });
+const isOn = (el: HTMLElement): boolean => {
+  const state = el.getAttribute('aria-checked');
+  expect(['true', 'false']).toContain(state);
+  return state === 'true';
+};
 
 beforeEach(() => {
   resetFrames();
@@ -48,23 +53,23 @@ describe('Voice settings and refused saves', () => {
     vi.mocked(api.setSetting).mockResolvedValue({ ok: false, error: 'disk full' } as never);
     render(<VoiceTab />);
     const box = await sfxSwitch();
-    const before = box.checked;
+    const before = isOn(box);
     fireEvent.click(box);
     const calls = (toastMod as unknown as { __calls: Array<{ level: string; message: string }> }).__calls;
     await waitFor(() => expect(calls.some((c) => c.level === 'error' && /was not saved: disk full/.test(c.message))).toBe(true));
-    expect(document.querySelector('.note--bad')).toBeNull();
-    await waitFor(() => expect(box.checked).toBe(before));
+    expect(document.querySelector('.note--error')).toBeNull();
+    await waitFor(() => expect(isOn(box)).toBe(before));
   });
 
   it('a saved toggle shows no error and keeps its new state', async () => {
     vi.mocked(api.setSetting).mockResolvedValue({ ok: true, data: {} } as never);
     render(<VoiceTab />);
     const box = await sfxSwitch();
-    const before = box.checked;
+    const before = isOn(box);
     fireEvent.click(box);
     await waitFor(() => expect(api.setSetting).toHaveBeenCalled());
     await screen.findAllByText('Saved');
     expect(screen.queryByText(/was not saved/)).toBeNull();
-    expect(box.checked).toBe(!before);
+    expect(isOn(box)).toBe(!before);
   });
 });

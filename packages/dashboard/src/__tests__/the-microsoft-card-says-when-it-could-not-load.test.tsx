@@ -16,7 +16,7 @@ import { MicrosoftWorkspaceSettings } from '../components/MicrosoftWorkspaceSett
 describe('the Microsoft card when its load fails', () => {
   it('says it could not load, offers Retry, and Retry shows the accounts', async () => {
     render(<MicrosoftWorkspaceSettings />);
-    await screen.findByText('Could not load your Microsoft accounts: box down');
+    await screen.findByText(/Could not load your Microsoft accounts: box down/);
     expect(screen.queryByText('Loading...')).toBeNull();
     status.answer = { ok: true, data: { clientId: 'x', accounts: [], maxPerKind: 5, lastActivity: null, todayActivity: { reads: 0, writes: 0 }, officeTools: { status: 'not_installed', error: null } } };
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));

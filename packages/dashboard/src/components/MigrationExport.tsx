@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { requestRaw } from '../lib/api';
 import { localDateStamp } from '../lib/dates';
 import { saveBlobAs } from '../lib/save-file';
-import { ModalShell } from './ModalShell';
+import { Button, Dialog, Field, Note, Icon } from './ui';
 
 export const MigrationExport = () => {
   const [showModal, setShowModal] = useState(false);
@@ -60,70 +60,56 @@ export const MigrationExport = () => {
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setShowModal(true)}
-        className="btn btn--primary"
-      >
+      <Button kind="main" onClick={() => setShowModal(true)}>
         Export Dojo
-      </button>
+      </Button>
 
       {showModal && (
-        <ModalShell
-          onClose={() => setShowModal(false)}
-          label="Export your Dojo"
-          backdropClassName="fixed inset-0 bg-veil flex items-center justify-center z-[100] p-4"
-          panelClassName="glass-modal-bg rounded-xl p-6 max-w-md w-full"
-          closeOnEscape={!exporting}
-          closeOnBackdrop={false}
-        >
-            <h2 className="scard__title">Export your Dojo</h2>
-            <p className="scard__desc">
+        <Dialog title="Export your Dojo" size="wide" locked={exporting} closeOnBackdrop={false} onClose={() => setShowModal(false)}>
+            <p className="t-desc mb-3.5">
               Saves your whole Dojo to one encrypted file. You need this password to open it on another Mac.
             </p>
 
             {!exporting ? (
               <form onSubmit={handleExport} className="space-y-3">
-                <div>
-                  <label className="flabel">Password</label>
-                  <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" className="finput" autoFocus />
-                </div>
-                <div>
-                  <label className="flabel">Confirm password</label>
-                  <input type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="finput" />
-                </div>
+                <Field label="Password">
+                  <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" autoFocus />
+                </Field>
+                <Field label="Confirm password">
+                  <input type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
+                </Field>
 
                 <button type="button" onClick={() => setShowDetails(!showDetails)} aria-expanded={showDetails} className="link">
-                  {showDetails ? '▾' : '▸'} What&apos;s included
+                  What&apos;s included <Icon name={showDetails ? 'down' : 'right'} small />
                 </button>
 
                 {showDetails && (
-                  <div className="fhelp">
+                  <div className="t-desc mt-1.5">
                     Your agents, memory, techniques, settings, and your API keys and account sign-ins (encrypted).
                     Logs and downloaded models are left out.
                   </div>
                 )}
 
-                {error && <p className="note--bad">{error}</p>}
+                {error && <Note kind="error" className="mb-3">{error}</Note>}
 
-                <div className="srow justify-end flex-wrap">
-                  <button type="button" onClick={() => { setShowModal(false); setPassword(''); setConfirmPassword(''); setError(null); }} className="btn">
+                <div className="flex items-center gap-2 justify-end flex-wrap">
+                  <Button onClick={() => { setShowModal(false); setPassword(''); setConfirmPassword(''); setError(null); }}>
                     Cancel
-                  </button>
-                  <button type="submit" disabled={!password || !confirmPassword} className="btn btn--primary">
+                  </Button>
+                  <Button kind="main" disabled={!password || !confirmPassword} type="submit">
                     Export
-                  </button>
+                  </Button>
                 </div>
               </form>
             ) : (
               <div className="space-y-3">
-                <div className="h-2 bg-tint-2 rounded-full overflow-hidden">
-                  <div className="h-full bg-busy-ink rounded-full animate-pulse" style={{ width: '60%' }} />
+                <div className="h-2 bg-tint-2 round overflow-hidden">
+                  <div className="h-full bg-busy-ink round animate-pulse" style={{ width: '60%' }} />
                 </div>
-                <p className="fhelp text-center">{stage}</p>
+                <p className="t-desc mt-1.5 text-center">{stage}</p>
               </div>
             )}
-        </ModalShell>
+        </Dialog>
       )}
     </>
   );

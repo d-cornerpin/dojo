@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import type { Summary } from '@dojo/shared';
 import { parseUtc } from '../lib/dates';
+import { Icon } from './ui';
 
 interface DagLink {
   summaryId: string;
@@ -46,7 +47,7 @@ const TreeNode = ({ summary, childrenMap, selectedId, onSelect, level }: TreeNod
   return (
     <div>
       <div
-        className={`dag-row flex items-start gap-2 px-2 py-1.5 rounded cursor-pointer transition-colors ${
+        className={`dag-row flex items-start gap-2 px-2 py-1.5 round-s cursor-pointer transition-colors ${
           isSelected
             ? 'bg-tint-2 ring-1 ring-busy'
             : 'hover:bg-tint'
@@ -65,15 +66,15 @@ const TreeNode = ({ summary, childrenMap, selectedId, onSelect, level }: TreeNod
             hasChildren ? 'hover:text-ink-2' : 'invisible'
           }`}
         >
-          {hasChildren ? (expanded ? '\u25BC' : '\u25B6') : ''}
+          {hasChildren && <Icon name={expanded ? 'down' : 'right'} small />}
         </button>
 
         <button type="button" className="flex-1 min-w-0 text-left" onClick={() => onSelect(summary.id)}>
           <span className="flex items-center gap-2">
-            <span className="tag flex-shrink-0" title={`Depth ${summary.depth}`}>d{summary.depth}</span>
-            <span className="text-xs text-ink-2 truncate" title={snippet}>{snippet}</span>
+            <span className="badge flex-shrink-0" data-tip={`Depth ${summary.depth}`}>d{summary.depth}</span>
+            <span className="t-desc text-ink-2 truncate" data-tip={snippet}>{snippet}</span>
           </span>
-          <span className="flex flex-wrap gap-3 mt-0.5 text-[10px] text-ink-3">
+          <span className="flex flex-wrap gap-3 mt-0.5 t-desc text-ink-3">
             <span>{formatTimeRange(summary.earliestAt, summary.latestAt)}</span>
             {summary.depth === 0 && <span>{summary.descendantCount} messages</span>}
           </span>
@@ -98,14 +99,6 @@ const TreeNode = ({ summary, childrenMap, selectedId, onSelect, level }: TreeNod
     </div>
   );
 };
-
-/** What the Vault shows in place of a list it could not load. */
-export const LoadFailed = ({ what, error, onRetry }: { what: string; error: string; onRetry: () => void }) => (
-  <div className="note--bad" role="alert">
-    Could not load {what}: {error}. Nothing was changed.{' '}
-    <button type="button" className="btn btn--sm" onClick={onRetry}>Retry</button>
-  </div>
-);
 
 export const DagTree = ({ summaries, links, selectedId, onSelect }: DagTreeProps) => {
   const { roots, childrenMap } = useMemo(() => {
@@ -139,7 +132,7 @@ export const DagTree = ({ summaries, links, selectedId, onSelect }: DagTreeProps
 
   if (summaries.length === 0) {
     return (
-      <p className="p-4 text-center fhelp">No summaries yet. They appear as conversations grow long.</p>
+      <p className="p-4 text-center t-desc">No summaries yet. They appear as conversations grow long.</p>
     );
   }
 

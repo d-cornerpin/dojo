@@ -23,15 +23,15 @@ describe('the switch card', () => {
     render(<LooksSettings />);
     await waitFor(() => expect(screen.getByText('Your agent acts on its own')).toBeTruthy());
     expect(screen.getByText(/it still texts or calls you when someone else's conversation needs you/)).toBeTruthy();
-    expect((screen.getByRole('checkbox', { name: 'On' }) as HTMLInputElement).checked).toBe(false);
+    expect(screen.getByRole('switch', { name: 'On' }).getAttribute('aria-checked')).toBe('false');
     expect(screen.getByText('Last 7 days: 0 looks and follow-ups, 0 tokens read, $0.00.')).toBeTruthy();
   });
 
-  it('ticking the checkbox saves initiative on', async () => {
+  it('the switch saves initiative on', async () => {
     api.getRaised.mockResolvedValue({ ok: true, data: quiet });
     render(<LooksSettings />);
-    const box = await screen.findByRole('checkbox', { name: 'On' });
-    await waitFor(() => expect((box as HTMLInputElement).disabled).toBe(false));
+    const box = await screen.findByRole('switch', { name: 'On' });
+    await waitFor(() => expect((box as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(box);
     await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith('initiative', 'on'));
   });
@@ -39,9 +39,9 @@ describe('the switch card', () => {
   it('with the switch already on, clearing it saves the empty string', async () => {
     api.getRaised.mockResolvedValue({ ok: true, data: { ...quiet, on: true } });
     render(<LooksSettings />);
-    const box = await screen.findByRole('checkbox', { name: 'On' });
-    await waitFor(() => expect((box as HTMLInputElement).disabled).toBe(false));
-    expect((box as HTMLInputElement).checked).toBe(true);
+    const box = await screen.findByRole('switch', { name: 'On' });
+    await waitFor(() => expect((box as HTMLButtonElement).disabled).toBe(false));
+    expect(box.getAttribute('aria-checked')).toBe('true');
     fireEvent.click(box);
     await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith('initiative', ''));
   });
@@ -59,17 +59,17 @@ describe('the switch card', () => {
     api.getRaised.mockResolvedValue({ ok: false, error: 'x' });
     render(<LooksSettings />);
     await waitFor(() => expect(screen.getByText('Could not load this right now.')).toBeTruthy());
-    expect((screen.getByRole('checkbox', { name: 'On' }) as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByRole('switch', { name: 'On' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('a failed re-read after a good one keeps the switch usable and as it was', async () => {
     api.getRaised.mockResolvedValueOnce({ ok: true, data: { ...quiet, on: true } }).mockResolvedValue({ ok: false, error: 'x' });
     render(<LooksSettings />);
-    const box = (await screen.findByRole('checkbox', { name: 'On' })) as HTMLInputElement;
+    const box = (await screen.findByRole('switch', { name: 'On' })) as HTMLButtonElement;
     await waitFor(() => expect(box.disabled).toBe(false));
     fireEvent.click(box);
     await waitFor(() => expect(screen.getByText('Could not load this right now.')).toBeTruthy());
     expect(box.disabled).toBe(false);
-    expect(box.checked).toBe(true);
+    expect(box.getAttribute('aria-checked')).toBe('true');
   });
 });

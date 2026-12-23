@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import * as api from '../lib/api';
 import { useToast } from '../hooks/useToast';
 import { formatDate } from '../lib/dates';
+import { Button, Field, Icon, Note } from './ui';
 
 // The Credentials tab: each saved login's name and use. Values stay hidden until "Show" asks the server.
 
@@ -84,11 +85,11 @@ export const CredentialsPanel = () => {
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <h3 className="scard__title">Credentials</h3>
-            <p className="scard__desc">Keys your agents use for other services. Encrypted, and never shown in memory search.</p>
+            <h3 className="t-title mb-1.5">Credentials</h3>
+            <p className="t-desc mb-3.5">Keys your agents use for other services. Encrypted, and never shown in memory search.</p>
           </div>
           {!showAdd && (
-            <button type="button" className="btn btn--sm btn--primary" onClick={() => setShowAdd(true)}>Add credential</button>
+            <Button kind="main" small onClick={() => setShowAdd(true)}>Add credential</Button>
           )}
         </div>
 
@@ -100,18 +101,18 @@ export const CredentialsPanel = () => {
           />
         )}
 
-        {loading && <p className="fhelp">Loading...</p>}
+        {loading && <p className="t-desc mt-1.5">Loading...</p>}
 
         {!loading && loadError && (
-          <div className="note--warn" role="alert">
+          <Note kind="warn" role="alert" className="mb-3">
             Could not load your saved logins, so they can&apos;t be shown right now. Nothing has been changed.{' '}
-            <button type="button" className="btn btn--sm" onClick={() => { void load(); }}>Retry</button>
-          </div>
+            <Button small onClick={() => { void load(); }}>Retry</Button>
+          </Note>
         )}
 
         {!loading && !loadError && credentials.length === 0 && !showAdd && (
-          <div className="stub">
-            <p className="stub__line">No credentials stored yet. Add one here, or an agent will when you give it a key.</p>
+          <div className="empty">
+            <p>No credentials stored yet. Add one here, or an agent will when you give it a key.</p>
           </div>
         )}
 
@@ -119,28 +120,26 @@ export const CredentialsPanel = () => {
           {credentials.map(c => {
             const isEditing = editing === c.id;
             return (
-              <div key={c.id} className="glass-nested rounded-xl p-3 space-y-2">
+              <div key={c.id} className="well round-l p-3 space-y-2">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-baseline gap-2">
-                      <span className="text-sm font-medium text-ink font-mono break-all">{c.service_name}</span>
-                      <span className="fhelp">used {c.access_count}×{c.last_accessed_at && `, last ${formatDate(c.last_accessed_at)}`}</span>
+                      <span className="t-body text-ink break-words">{c.service_name}</span>
+                      <span className="t-desc">used {c.access_count}×{c.last_accessed_at && `, last ${formatDate(c.last_accessed_at)}`}</span>
                     </div>
-                    {c.description && <p className="fhelp">{c.description}</p>}
+                    {c.description && <p className="t-desc mt-1.5">{c.description}</p>}
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <button type="button" className="btn btn--sm" onClick={() => handleReveal(c.id)} disabled={revealing === c.id}>
-                      {revealing === c.id ? '...' : revealed[c.id] ? 'Hide' : 'Show'}
-                    </button>
-                    <button type="button" className="btn btn--sm" onClick={() => handleEdit(c.id)} disabled={revealing === c.id}>
+                    <Button small busy={revealing === c.id} onClick={() => handleReveal(c.id)}>{revealed[c.id] ? 'Hide' : 'Show'}</Button>
+                    <Button small onClick={() => handleEdit(c.id)} disabled={revealing === c.id}>
                       {isEditing ? 'Cancel' : 'Edit'}
-                    </button>
-                    <button type="button" className="btn btn--sm btn--danger" onClick={() => handleDelete(c.id, c.service_name)}>Delete</button>
+                    </Button>
+                    <Button kind="danger" small onClick={() => handleDelete(c.id, c.service_name)}>Delete</Button>
                   </div>
                 </div>
 
                 {revealed[c.id] && (
-                  <div className="bg-tint rounded p-2 font-mono text-xs space-y-1">
+                  <div className="bg-tint round-s p-2 t-value space-y-1">
                     {Object.entries(revealed[c.id]).map(([k, v]) => (
                       <div key={k}>
                         <span className="text-ink-3">{k}:</span>{' '}
@@ -228,31 +227,28 @@ const CredentialEditForm = ({ mode, initial, credentialId, onSaved, onCancel }: 
   };
 
   return (
-    <div className="glass-nested rounded-xl p-3 space-y-3">
+    <div className="well round-l p-3 space-y-3">
       {mode === 'create' && (
-        <label className="block">
-          <span className="flabel">Service name</span>
+        <Field label="Service name">
           <input
             type="text"
             value={serviceName}
             onChange={(e) => setServiceName(e.target.value)}
             placeholder="e.g. openweather"
-            className="finput font-mono"
+            className="t-value"
           />
-        </label>
+        </Field>
       )}
-      <label className="block">
-        <span className="flabel">Description</span>
+      <Field label="Description">
         <input
           type="text"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           placeholder="What is it for?"
-          className="finput"
         />
-      </label>
+      </Field>
       <div className="space-y-1">
-        <span className="flabel">Fields</span>
+        <span className="t-label block mb-1.5">Fields</span>
         {fields.map((row, i) => (
           <div key={i} className="flex gap-2 items-center">
             <input
@@ -261,7 +257,7 @@ const CredentialEditForm = ({ mode, initial, credentialId, onSaved, onCancel }: 
               onChange={(e) => updateField(i, 'key', e.target.value)}
               placeholder="Name, e.g. api_key"
               aria-label="Field name"
-              className="finput font-mono flex-1 min-w-0"
+              className="t-value flex-1 min-w-0"
             />
             <input
               type="password"
@@ -270,20 +266,18 @@ const CredentialEditForm = ({ mode, initial, credentialId, onSaved, onCancel }: 
               onChange={(e) => updateField(i, 'value', e.target.value)}
               placeholder="Value"
               aria-label="Field value"
-              className="finput font-mono flex-1 min-w-0"
+              className="t-value flex-1 min-w-0"
             />
             {fields.length > 1 && (
-              <button type="button" className="btn btn--sm" onClick={() => removeField(i)} aria-label="Remove field">×</button>
+              <Button kind="icon" small tip="Remove field" onClick={() => removeField(i)}><Icon name="x" small /></Button>
             )}
           </div>
         ))}
         <button type="button" className="link" onClick={addField}>Add field</button>
       </div>
       <div className="flex gap-2">
-        <button type="button" className="btn btn--sm" onClick={onCancel}>Cancel</button>
-        <button type="button" className="btn btn--sm btn--primary" onClick={handleSave} disabled={saving || (mode === 'create' && !serviceName.trim())}>
-          {saving ? 'Saving...' : 'Save'}
-        </button>
+        <Button small onClick={onCancel}>Cancel</Button>
+        <Button kind="main" small busy={saving} onClick={handleSave} disabled={saving || (mode === 'create' && !serviceName.trim())}>Save</Button>
       </div>
     </div>
   );

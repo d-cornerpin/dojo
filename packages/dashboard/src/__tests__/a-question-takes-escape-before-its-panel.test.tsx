@@ -4,14 +4,14 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
-import { Question } from '../components/Question';
+import { Question } from '../components/ui';
 import { useEscape } from '../lib/escape';
 
 const Panel = ({ onClose, children }: { onClose: () => void; children: ReactNode }) => { useEscape(true, onClose, true); return <section>{children}</section>; };
 const Row = () => {
   const [asking, setAsking] = useState(false);
   return asking
-    ? <Question onCancel={() => setAsking(false)}><span>Delete this squad?</span></Question>
+    ? <Question ask="Delete this squad?" yes="Yes, delete" onYes={() => {}} onCancel={() => setAsking(false)} />
     : <button type="button" onClick={() => setAsking(true)}>Delete</button>;
 };
 

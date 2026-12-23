@@ -6,6 +6,7 @@ import * as api from '../../lib/api';
 import { ownerChanged, confirmRemoveOwner } from '../../lib/owner-star';
 import { isEnterNotComposing } from '../../lib/enter-key';
 import { SharingLevelSelect, SHARING_LEVEL_HINTS, type SharingLevel } from '../ChannelSafeSenders';
+import { Button, Field, Icon, Note, SwitchRow } from '../ui';
 
 
 // Shape matches packages/server/src/services/imessage-bridge.ts SafeSender.
@@ -274,96 +275,77 @@ export const IMBridgeSettings = ({ onLoaded, onSaved, onDirtyChange, saveLabel =
 
   if (loadFailed) {
     return (
-      <div className="tile space-y-3">
-        <div className="scard__title">iMessage Bridge</div>
-        <p className="note--bad">
+      <div className="card space-y-3">
+        <div className="t-title mb-1.5">iMessage Bridge</div>
+        <Note kind="error" className="mb-3">
           Could not load your approved senders, so they can&apos;t be edited right now. Your saved list has not been changed.
-        </p>
-        <button type="button" onClick={() => { void load(); }} className="btn btn--sm">Retry</button>
+        </Note>
+        <Button small onClick={() => { void load(); }}>Retry</Button>
       </div>
     );
   }
 
   const textField = (label: string, value: string, set: (v: string) => void, placeholder: string, onEnter?: () => void) => (
-    <label className="block min-w-0">
-      <span className="flabel">{label}</span>
+    <Field label={label} className="min-w-0">
       <input
         type="text"
         value={value}
         onChange={(e) => set(e.target.value)}
         onKeyDown={(e) => onEnter && isEnterNotComposing(e) && onEnter()}
         placeholder={placeholder}
-        className="finput"
       />
-    </label>
+    </Field>
   );
 
   const agentCheck = (checked: boolean, set: (v: boolean) => void) => (
     <label
       className="flex items-center gap-2 cursor-pointer select-none"
-      title="For another AI agent, like a family member's assistant. Your agent skips the automatic 'on it' texts and courtesy replies."
+      data-tip="For another AI agent, like a family member's assistant. Your agent skips the automatic 'on it' texts and courtesy replies."
     >
       <input type="checkbox" checked={checked} onChange={(e) => set(e.target.checked)} className="shrink-0" />
-      <span className="fhelp">This contact is an AI agent, not a person</span>
+      <span className="t-desc">This contact is an AI agent, not a person</span>
     </label>
   );
 
   return (
-    <div className="tile space-y-3">
+    <div className="card space-y-3">
       <div>
-        <div className="scard__title">iMessage Bridge</div>
-        <div className="scard__desc">Text your agent over iMessage. {fullDiskAccessWhy()}</div>
+        <div className="t-title mb-1.5">iMessage Bridge</div>
+        <div className="t-desc mb-3.5">Text your agent over iMessage. {fullDiskAccessWhy()}</div>
       </div>
 
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-sm text-ink">Enable iMessage Bridge</span>
-        <button
-          type="button"
-          aria-pressed={enabled}
-          aria-label="Enable iMessage Bridge"
-          onClick={() => setEnabled(!enabled)}
-          className={`switch ${enabled ? 'is-on' : ''}`}
-        />
-      </div>
+      <SwitchRow name="Enable iMessage Bridge" on={enabled} onChange={setEnabled} />
 
       {enabled && (
         <div className="space-y-2">
-          <span className="flabel">Approved senders</span>
-          <p className="fhelp">Only these people and agents can message your Dojo. Star yourself.</p>
+          <span className="t-label block mb-1.5">Approved senders</span>
+          <p className="t-desc mt-1.5">Only these people and agents can message your Dojo. Star yourself.</p>
 
           {senders.map((sender, i) => (
-            <div key={i} className="glass-nested rounded-xl px-3 py-2 space-y-2">
+            <div key={i} className="well round-l px-3 py-2 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0 flex-1">
-                  <button
-                    type="button"
-                    onClick={() => setPrimary(i)}
-                    title={sender.is_primary ? 'Primary user (you)' : 'Set as primary user'}
-                    aria-label={sender.is_primary ? 'Primary user (you)' : 'Set as primary user'}
-                    className={`text-lg leading-none shrink-0 ${sender.is_primary ? 'text-warn-ink' : 'text-ink-2 hover:text-warn-ink'}`}
-                  >
-                    {sender.is_primary ? '\u2605' : '\u2606'}
-                  </button>
-                  <span className="text-sm text-ink font-mono min-w-0 break-all">{sender.address}</span>
+                  <Button kind="icon" small tip={sender.is_primary ? 'Primary user (you)' : 'Set as primary user'} onClick={() => setPrimary(i)}>
+                    <Icon name="star" solid={sender.is_primary} className={sender.is_primary ? 'text-warn' : ''} />
+                  </Button>
+                  <span className="t-body text-ink min-w-0 break-words">{sender.address}</span>
                 </div>
-                <button type="button" onClick={() => removeSender(i)} aria-label={`Remove ${sender.name}`} className="btn btn--sm btn--danger ml-2 shrink-0">
-                  &times;
-                </button>
+                <Button kind="icon" small tip={`Remove ${sender.name}`} onClick={() => removeSender(i)} className="ml-2 shrink-0"><Icon name="x" small /></Button>
               </div>
               {textField('Display name', sender.name === sender.address ? '' : sender.name, (v) => updateField(i, 'name', v), 'Their name')}
               {textField('Who they are', sender.description ?? '', (v) => updateField(i, 'description', v), 'e.g. spouse, teammate')}
               <div>
-                <span className="flabel">Sharing level</span>
+                <span className="t-field block mb-1.5">Sharing level</span>
                 <SharingLevelSelect
                   value={sender.is_primary ? 'open_book' : sender.sharing_level}
                   onChange={(level) => setSharingLevel(i, level)}
                   disabled={sender.is_primary}
                 />
-                <p className="fhelp">
+                <p className="t-desc mt-1.5">
                   {sender.is_primary ? 'You are always Open Book. Star someone else to change this.' : SHARING_LEVEL_HINTS[sender.sharing_level]}
                 </p>
                 {sender.sharing_level === 'project_only' && !sender.description && !sender.is_primary && (
-                  <p className="note--warn">Project Only needs a description that names the project.</p>
+                  <Note kind="warn" className="mb-3">Project Only needs a description that names the project.</Note>
                 )}
               </div>
               {!sender.is_primary && agentCheck(sender.is_agent === true, (v) => setIsAgentFlag(i, v))}
@@ -371,64 +353,56 @@ export const IMBridgeSettings = ({ onLoaded, onSaved, onDirtyChange, saveLabel =
           ))}
 
           {senders.length === 0 && (
-            <div className="note--warn">iMessage is on, but nobody can reach it until you add a sender.</div>
+            <Note kind="warn" className="mb-3">iMessage is on, but nobody can reach it until you add a sender.</Note>
           )}
 
           {showAddInput ? (
-            <div className="glass-nested rounded-xl px-3 py-3 space-y-2">
-              <label className="block">
-                <span className="flabel">Phone number or Apple ID</span>
+            <div className="well round-l px-3 py-3 space-y-2">
+              <Field label="Phone number or Apple ID">
                 <input
                   type="text"
                   value={newAddress}
                   onChange={(e) => setNewAddress(e.target.value)}
                   placeholder="+12025550110 or user@example.com"
                   autoFocus
-                  className="finput"
                 />
-              </label>
+              </Field>
               {textField('Display name', newName, setNewName, 'Their name')}
               {textField('Who they are', newDescription, setNewDescription, 'e.g. spouse, teammate', addSender)}
               {senders.length > 0 ? (
                 <div>
-                  <span className="flabel">Sharing level</span>
+                  <span className="t-field block mb-1.5">Sharing level</span>
                   <SharingLevelSelect value={newSharingLevel} onChange={setNewSharingLevel} />
-                  <p className="fhelp">{SHARING_LEVEL_HINTS[newSharingLevel]}</p>
+                  <p className="t-desc mt-1.5">{SHARING_LEVEL_HINTS[newSharingLevel]}</p>
                   {agentCheck(newIsAgent, setNewIsAgent)}
                 </div>
               ) : (
-                <p className="fhelp">The first sender is you, at Open Book.</p>
+                <p className="t-desc mt-1.5">The first sender is you, at Open Book.</p>
               )}
-              <div className="srow">
-                <button type="button" onClick={addSender} disabled={!newAddress.trim()} className="btn btn--sm">Add sender</button>
-                <button
-                  type="button"
-                  onClick={() => { setShowAddInput(false); setNewAddress(''); setNewName(''); setNewDescription(''); setNewSharingLevel('dont_overshare'); setNewIsAgent(false); }}
-                  className="btn btn--sm"
-                >
+              <div className="flex items-center gap-2">
+                <Button small onClick={addSender} disabled={!newAddress.trim()}>Add sender</Button>
+                <Button small onClick={() => { setShowAddInput(false); setNewAddress(''); setNewName(''); setNewDescription(''); setNewSharingLevel('dont_overshare'); setNewIsAgent(false); }}>
                   Cancel
-                </button>
+                </Button>
               </div>
             </div>
           ) : (
-            <button type="button" onClick={() => setShowAddInput(true)} className="link">+ Add sender</button>
+            <Button kind="word" small onClick={() => setShowAddInput(true)}><Icon name="plus" small /> Add sender</Button>
           )}
         </div>
       )}
 
-      {error && <div className="note--bad">{error}</div>}
+      {error && <Note kind="error" className="mb-3">{error}</Note>}
 
-      <div className="srow">
-        <button type="button" onClick={handleSave} disabled={saving || saveDisabled} className="btn btn--primary">
-          {saving ? 'Saving...' : saveLabel(enabled)}
-        </button>
-        {saved && <span className="fhelp">Saved</span>}
+      <div className="flex items-center gap-2">
+        <Button kind="main" busy={saving} onClick={handleSave} disabled={saving || saveDisabled}>{saveLabel(enabled)}</Button>
+        {saved && <span className="t-desc">Saved</span>}
       </div>
 
       {enabled && permissions && permissions.full_disk !== 'granted' && (
-        <div className="note--warn">
+        <Note kind="warn" className="mb-3">
           {fullDiskAccessInstructions(permissions.serverExecPath)} {FULL_DISK_ACCESS_VERIFY}
-        </div>
+        </Note>
       )}
     </div>
   );

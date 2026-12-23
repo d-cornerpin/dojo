@@ -6,6 +6,7 @@ import { useToast } from '../../hooks/useToast';
 import { RouterConfig } from '../RouterConfig';
 import { RouterTest } from '../RouterTest';
 import { RouterWindowSection, type RouterWindowData } from './RouterWindowSection';
+import { Loading, Note } from '../ui';
 
 
 
@@ -80,8 +81,8 @@ export const RouterTab = () => {
     return { error: result.error ?? 'The router test could not be run.' };
   };
 
-  if (loading) return <div className="loading-state">Loading...</div>;
-  if (!config) return <p className="note--bad">Could not load the router settings. Nothing has been changed.</p>;
+  if (loading) return <Loading />;
+  if (!config) return <Note kind="error" className="mb-3">Could not load the router settings. Nothing has been changed.</Note>;
 
   return (
     <div className="scards">

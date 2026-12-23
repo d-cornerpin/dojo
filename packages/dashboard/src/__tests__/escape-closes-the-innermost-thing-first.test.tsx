@@ -11,7 +11,7 @@ vi.mock('../lib/api', async () => {
 });
 
 import { TaskCard } from '../components/TaskCard';
-import { ModalShell } from '../components/ModalShell';
+import { Dialog } from '../components/ui';
 import { ToastProvider } from '../hooks/useToast';
 import { useEscape } from '../lib/escape';
 
@@ -43,7 +43,7 @@ describe('Escape', () => {
   it('stays with a dialog that may not close now, and does not reach the panel behind it', () => {
     const closePanel = vi.fn();
     const closeDialog = vi.fn();
-    render(<Panel onClose={closePanel}><ModalShell onClose={closeDialog} closeOnEscape={false}><p>Saving</p></ModalShell></Panel>);
+    render(<Panel onClose={closePanel}><Dialog onClose={closeDialog} title="Saving" locked><p>Saving</p></Dialog></Panel>);
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(closeDialog).not.toHaveBeenCalled();

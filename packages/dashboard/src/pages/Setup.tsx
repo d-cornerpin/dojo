@@ -13,7 +13,7 @@ import { WebSocketProvider } from '../hooks/useWebSocket';
 import { ToastProvider, useToast } from '../hooks/useToast';
 import { Dojo3Notifications } from '../components/Dojo3Notifications';
 import { DojoTutorial } from '../components/DojoTutorial';
-import { YourProfileStep, StepLoadFailed } from './SetupProfileStep';
+import { YourProfileStep } from './SetupProfileStep';
 import { formatCost } from '../lib/model-cost';
 
 import { ImportWizard } from '../components/ImportWizard';
@@ -21,6 +21,7 @@ import { LaunchButton } from '../components/SetupLaunchButton';
 import { AgentModelOption, modelLabel } from '../components/AgentModelOption';
 import { AddProviderForm } from '../components/settings/ProvidersTab';
 import { IMBridgeSettings } from '../components/settings/IMBridgeSettings';
+import { Button, Field, LoadFailed, Note, Select, Icon } from '../components/ui';
 
 type Step = 'welcome' | 'dependencies' | 'permissions' | 'provider' | 'models' | 'your-profile' | 'primary-agent' | 'pm-agent' | 'trainer-agent' | 'dreamer' | 'imessage' | 'workspace' | 'web-search' | 'voice' | 'complete';
 
@@ -162,7 +163,7 @@ const SetupWizard = () => {
               {STEPS.map((step, i) => (
                 <div key={step} className="dojo3-setup__progseg">
                   <span className={`dojo3-setup__dot ${i < currentIndex ? 'is-done' : i === currentIndex ? 'is-current' : ''}`}>
-                {i < currentIndex ? '\u2713' : i + 1}
+                {i < currentIndex ? <Icon name="check" small /> : i + 1}
                   </span>
                   {i < STEPS.length - 1 && (
                     <span className={`dojo3-setup__rail ${i < currentIndex ? 'is-done' : ''}`} />
@@ -228,17 +229,17 @@ const SetupWizard = () => {
 
         {/* Provider confirmation dialog */}
         {showProviderConfirm && (
-          <div className="note--warn mt-4">
+          <Note kind="warn" className="mt-4 mb-3">
             <p>Only Ollama, which runs on this Mac, is set up. Complex tasks work much better with a cloud provider such as Anthropic or OpenAI.</p>
             <div className="flex flex-wrap gap-2 mt-2">
-              <button onClick={() => setShowProviderConfirm(false)} className="btn btn--sm btn--primary">
+              <Button kind="main" small onClick={() => setShowProviderConfirm(false)}>
                 I'll add one
-              </button>
-              <button onClick={goNextForce} className="btn btn--sm">
+              </Button>
+              <Button small onClick={goNextForce}>
                 Continue anyway
-              </button>
+              </Button>
             </div>
-          </div>
+          </Note>
         )}
 
           </div>
@@ -246,23 +247,15 @@ const SetupWizard = () => {
           {/* Fixed footer: the nav stays put while the card scrolls */}
           <div className="dojo3-setup__footer">
             <div className="dojo3-setup__nav">
-              <button
-                onClick={goBack}
-                disabled={currentIndex === 0}
-                className="btn dojo3-setup__back"
-              >
+              <Button onClick={goBack} disabled={currentIndex === 0}>
                 Back
-              </button>
+              </Button>
               {currentStep === 'complete' ? (
                 <LaunchButton />
               ) : (
-                <button
-                  onClick={goNext}
-                  disabled={isNextDisabled}
-                  className="btn btn--primary"
-                >
+                <Button kind="main" onClick={goNext} disabled={isNextDisabled}>
                   Next
-                </button>
+                </Button>
               )}
             </div>
           </div>
@@ -312,7 +305,7 @@ const WelcomeStep = () => {
       </p>
 
       {loading ? (
-        <p className="scard__desc text-center py-4">Checking...</p>
+        <p className="t-desc mb-3.5 text-center py-4">Checking...</p>
       ) : (
         <div className="space-y-3">
           {[
@@ -320,14 +313,14 @@ const WelcomeStep = () => {
             { label: 'Database', ok: health?.db },
           ].map((check) => (
             <div key={check.label} className="flex items-center gap-3">
-              <span className="text-lg" aria-label={check.ok ? 'OK' : 'Not working'}>{check.ok ? '\u2705' : '\u274C'}</span>
+              <span role="img" aria-label={check.ok ? 'OK' : 'Not working'} className={check.ok ? 'text-good' : 'text-error'}><Icon name={check.ok ? 'check' : 'x'} /></span>
               <span className="text-ink">{check.label}</span>
             </div>
           ))}
         </div>
       )}
 
-      <p className="border-t border-hair pt-4 text-center fhelp">
+      <p className="border-t border-hair pt-4 text-center t-desc mt-1.5">
         Moving from another Mac?{' '}
         <button type="button" onClick={() => setShowImport(true)} className="link">
           Import your Dojo
@@ -365,18 +358,18 @@ export const ProviderStep = ({ onReady, onCloudProviderChange }: { onReady?: (re
 
   return (
     <div className="space-y-4">
-      <p className="scard__desc">
+      <p className="t-desc mb-3.5">
         Connect a cloud AI provider for your agents. You can add more in Settings.
       </p>
 
       {providers.length > 0 && (
         <div className="space-y-2">
-          <h3 className="scard__title">Configured providers</h3>
+          <h3 className="t-title mb-1.5">Configured providers</h3>
           <div className="space-y-1.5">
             {providers.map((p) => (
-              <div key={p.id} className="flex items-center justify-between gap-2 glass-nested px-3 py-2 rounded-lg">
-                <span className="text-sm text-ink min-w-0 break-words">{p.name}</span>
-                <span className="fhelp shrink-0">{p.isValidated ? '\u2713 Connected' : 'Not connected'}</span>
+              <div key={p.id} className="flex items-center justify-between gap-2 well px-3 py-2 round-s">
+                <span className="t-body text-ink min-w-0 break-words">{p.name}</span>
+                <span className="t-desc shrink-0">{p.isValidated ? 'Connected' : 'Not connected'}</span>
               </div>
             ))}
           </div>
@@ -384,7 +377,7 @@ export const ProviderStep = ({ onReady, onCloudProviderChange }: { onReady?: (re
       )}
 
       <div className="space-y-4">
-        <h3 className="scard__title">{hasCloudProvider ? 'Add another provider' : 'Add a cloud provider'}</h3>
+        <h3 className="t-title mb-1.5">{hasCloudProvider ? 'Add another provider' : 'Add a cloud provider'}</h3>
         <AddProviderForm
           key={formKey}
           onValidated={(cloud) => { if (cloud) cloudFound(); }}
@@ -449,7 +442,7 @@ export const SetupBrowseModels = ({ providerId, providerName, onModelsAdded }: {
 
   return (
     <div className="space-y-3">
-      <p className="scard__desc">
+      <p className="t-desc mb-3.5">
         {providerName} has thousands of models. Search for the ones you want.
       </p>
 
@@ -461,44 +454,40 @@ export const SetupBrowseModels = ({ providerId, providerName, onModelsAdded }: {
           onKeyDown={(e) => isEnterNotComposing(e) && handleSearch()}
           placeholder="Search models, e.g. claude or llama"
           aria-label={`Search ${providerName} models`}
-          className="finput flex-1 min-w-0"
+          className="flex-1 min-w-0"
         />
-        <button onClick={handleSearch} disabled={searching || !query.trim()} className="btn shrink-0">
-          {searching ? 'Searching...' : 'Search'}
-        </button>
+        <Button busy={searching} onClick={handleSearch} disabled={searching || !query.trim()} className="shrink-0">Search</Button>
       </div>
 
-      {searchError && <p className="note--bad">{searchError}</p>}
+      {searchError && <Note kind="error" className="mb-3">{searchError}</Note>}
 
       {results.length > 0 && (
         <div className="space-y-1.5 max-h-64 overflow-y-auto">
           {results.map((model) => (
-            <div key={model.apiModelId} className="flex items-center justify-between glass-nested p-2.5 rounded-lg">
+            <div key={model.apiModelId} className="flex items-center justify-between well p-2.5 round-s">
               <div className="min-w-0 flex-1">
-                <div className="text-sm text-ink break-words">{model.name}</div>
-                <div className="fhelp flex flex-wrap items-center gap-x-2">
+                <div className="t-body text-ink break-words">{model.name}</div>
+                <div className="t-desc mt-1.5 flex flex-wrap items-center gap-x-2">
                   <span className="break-all">{model.apiModelId}</span>
                   {model.contextWindow && <span>{(model.contextWindow / 1000).toFixed(0)}k context</span>}
                   <span>In: {formatCost(model.inputCostPerM)}/M</span>
                   <span>Out: {formatCost(model.outputCostPerM)}/M</span>
                 </div>
               </div>
-              <button onClick={() => handleAdd(model)} disabled={adding === model.apiModelId} className="btn btn--sm ml-2 shrink-0">
-                {adding === model.apiModelId ? 'Adding...' : 'Add & enable'}
-              </button>
+              <Button small busy={adding === model.apiModelId} onClick={() => handleAdd(model)} className="ml-2 shrink-0">Add & enable</Button>
             </div>
           ))}
         </div>
       )}
 
       {searched && results.length === 0 && !searching && !searchError && (
-        <p className="fhelp text-center">No models match &ldquo;{query}&rdquo;.</p>
+        <p className="t-desc mt-1.5 text-center">No models match &ldquo;{query}&rdquo;.</p>
       )}
 
-      {addError && <p className="note--bad">{addError}</p>}
+      {addError && <Note kind="error" className="mb-3">{addError}</Note>}
 
       {addedCount > 0 && (
-        <p className="note--ok">{addedCount} model{addedCount !== 1 ? 's' : ''} added and enabled.</p>
+        <Note kind="good" className="mb-3">{addedCount} model{addedCount !== 1 ? 's' : ''} added and enabled.</Note>
       )}
     </div>
   );
@@ -561,36 +550,36 @@ export const ModelsStep = () => {
     else setSaved(true);
   };
 
-  if (loading) return <p className="scard__desc text-center py-8">Loading...</p>;
-  if (error) return <p className="note--bad">{error}</p>;
+  if (loading) return <p className="t-desc mb-3.5 text-center py-8">Loading...</p>;
+  if (error) return <Note kind="error" className="mb-3">{error}</Note>;
 
   return (
     <div className="space-y-4">
       {/* Direct providers (Anthropic, OpenAI, Ollama): show toggle checkboxes */}
       {hasDirectProviders && models.length > 0 && (
         <>
-          <p className="scard__desc">Pick the models your agents may use. You can change this in Settings.</p>
+          <p className="t-desc mb-3.5">Pick the models your agents may use. You can change this in Settings.</p>
           <div className="space-y-2 max-h-64 overflow-y-auto">
             {models.map((model) => {
               const providerName = providers.find((p) => p.id === model.providerId)?.name;
               return (
-              <label key={model.id} className="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-tint cursor-pointer">
+              <label key={model.id} className="flex items-center gap-3 px-3 py-2 round-s hover:bg-tint cursor-pointer">
                 <input type="checkbox" checked={selected.has(model.id)} onChange={() => toggleModel(model.id)}
-                  className="w-4 h-4 rounded shrink-0" />
+                  className="w-4 h-4 round-s shrink-0" />
                 <div className="min-w-0 break-words">
-                  <span className="text-sm text-ink">{model.name}</span>
+                  <span className="t-body text-ink">{model.name}</span>
                   {providerName && (
-                    <span className="fhelp ml-2">{providerName}</span>
+                    <span className="t-desc ml-2">{providerName}</span>
                   )}
                 </div>
               </label>
               );
             })}
           </div>
-          {saveError && <p className="note--bad">{saveError}</p>}
-          <button onClick={handleSave} disabled={selected.size === 0} className="btn btn--primary">
-            {saved ? `\u2713 ${selected.size} enabled` : `Enable ${selected.size} model${selected.size === 1 ? '' : 's'}`}
-          </button>
+          {saveError && <Note kind="error" className="mb-3">{saveError}</Note>}
+          <Button kind="main" onClick={handleSave} disabled={selected.size === 0}>
+            {saved ? `${selected.size} enabled` : `Enable ${selected.size} model${selected.size === 1 ? '' : 's'}`}
+          </Button>
         </>
       )}
 
@@ -601,7 +590,7 @@ export const ModelsStep = () => {
 
       {/* No models at all and no aggregator */}
       {!hasAggregatorProviders && models.length === 0 && (
-        <p className="scard__desc text-center py-4">This provider offers no models.</p>
+        <p className="t-desc mb-3.5 text-center py-4">This provider offers no models.</p>
       )}
     </div>
   );
@@ -707,59 +696,54 @@ export const PrimaryAgentStep = ({ onReady }: { onReady?: (ready: boolean) => vo
     setSaved(true);
   };
 
-  if (loadFailed) return <StepLoadFailed onRetry={() => setLoadTry((n) => n + 1)} />;
+  if (loadFailed) return <LoadFailed what="your saved settings for this step" onRetry={() => setLoadTry((n) => n + 1)} />;
 
   return (
     <div className="space-y-4">
-      <p className="scard__desc">
+      <p className="t-desc mb-3.5">
         Your <strong className="text-ink">main agent</strong> is the one you talk to. It manages other agents, does tasks, searches the web, controls your Mac, and messages you here or by iMessage.
       </p>
 
-      <div>
-        <label className="flabel" htmlFor="primary-name">Agent name</label>
+      <Field label="Agent name">
         <input id="primary-name" type="text" value={agentName} onChange={(e) => { setAgentName(e.target.value); setSaved(false); }} placeholder="Your agent's name"
-          className="finput" />
-      </div>
+        />
+      </Field>
 
       {models.length > 0 && (
-        <div>
-          <label className="flabel" htmlFor="primary-model">Model</label>
-          <select id="primary-model" value={selectedModel} onChange={(e) => { setSelectedModel(e.target.value); setSaved(false); }}
-            className="finput field--select">
+        <Field label="Model">
+          <Select id="primary-model" value={selectedModel} onChange={(e) => { setSelectedModel(e.target.value); setSaved(false); }}>
             {models.map((m) => <AgentModelOption key={m.id} model={m} label={labelOf(m)} />)}
-          </select>
-        </div>
+          </Select>
+        </Field>
       )}
 
       <div>
-        <span className="flabel">Communication style</span>
+        <span className="t-label block mb-1.5">Communication style</span>
         <div className="flex flex-wrap gap-4">
           {['casual', 'balanced', 'formal'].map((s) => (
             <label key={s} className="flex items-center gap-2 cursor-pointer">
               <input type="radio" name="style" value={s} checked={style === s} onChange={() => { setStyle(s); setStyleChosen(true); setRestyled(true); setSaved(false); }}
                 className="w-4 h-4" />
-              <span className="text-sm text-ink capitalize">{s}</span>
+              <span className="t-body text-ink capitalize">{s}</span>
             </label>
           ))}
         </div>
       </div>
 
-      <div>
-        <label className="flabel" htmlFor="primary-rules">Instructions (optional)</label>
+      <Field label="Instructions (optional)" help="You can change this later with Settings on the agent's card in Agents.">
         <textarea id="primary-rules" value={personality} onChange={(e) => { setPersonality(e.target.value); setRestyled(true); setSaved(false); }} rows={4}
-          placeholder="e.g. Explain your reasoning. Ask before making changes."
-          className="glass-textarea w-full resize-none" />
-        <p className="fhelp">You can change this later with Settings on the agent's card in Agents.</p>
-      </div>
+        placeholder="e.g. Explain your reasoning. Ask before making changes."
+        className="w-full resize-none" />
+      </Field>
 
-      {error && <div className="note--bad" role="alert">{error}</div>}
+      {error && <Note kind="error" className="mb-3">{error}</Note>}
       {saved && noRules && (
-        <div className="note--warn">Your agent's personality has no Rules section, so its style and rules were not changed.</div>
+        <Note kind="warn" className="mb-3">Your agent's personality has no Rules section, so its style and rules were not changed.</Note>
       )}
 
-      <button onClick={handleSave} disabled={!agentName.trim() || saved} className="btn btn--primary">
-        {saved ? `\u2713 ${agentName} configured` : `Configure ${agentName || 'agent'}`}
-      </button>
+      <Button kind="main" onClick={handleSave} disabled={!agentName.trim() || saved}>
+        {saved ? `${agentName} configured` : `Configure ${agentName || 'agent'}`}
+      </Button>
     </div>
   );
 };
@@ -809,34 +793,30 @@ export const PMAgentStep = ({ onReady }: { onReady?: (ready: boolean) => void })
     setSaved(!refused);
   };
 
-  if (loadFailed) return <StepLoadFailed onRetry={() => setLoadTry((n) => n + 1)} />;
+  if (loadFailed) return <LoadFailed what="your saved settings for this step" onRetry={() => setLoadTry((n) => n + 1)} />;
 
   return (
     <div className="space-y-4">
-      <p className="scard__desc">
+      <p className="t-desc mb-3.5">
         The <strong className="text-ink">project manager</strong> tracks tasks, reminds agents about work that has stopped moving, and tells you about problems.
       </p>
 
-      <div>
-        <label className="flabel" htmlFor="pm-name">Name</label>
+      <Field label="Name">
         <input id="pm-name" type="text" value={pmName} onChange={(e) => { setPmName(e.target.value); setSaved(false); }}
-          placeholder="e.g. Scout" className="finput" />
-      </div>
+        placeholder="e.g. Scout" />
+      </Field>
 
       {models.length > 0 && (
-        <div>
-          <label className="flabel" htmlFor="pm-model">Model</label>
-          <select id="pm-model" value={selectedModel} onChange={(e) => { setSelectedModel(e.target.value); setSaved(false); }}
-            className="finput field--select">
+        <Field label="Model" help="A cheaper model is enough.">
+          <Select id="pm-model" value={selectedModel} onChange={(e) => { setSelectedModel(e.target.value); setSaved(false); }}>
             {models.map((m) => <AgentModelOption key={m.id} model={m} label={labelOf(m) + freeMark(m)} />)}
-          </select>
-          <p className="fhelp">A cheaper model is enough.</p>
-        </div>
+          </Select>
+        </Field>
       )}
 
-      <button onClick={handleSave} disabled={saved || !pmName.trim()} className="btn btn--primary">
-        {saved ? '\u2713 Saved' : 'Save'}
-      </button>
+      <Button kind="main" onClick={handleSave} disabled={saved || !pmName.trim()}>
+        {saved ? 'Saved' : 'Save'}
+      </Button>
     </div>
   );
 };
@@ -885,34 +865,30 @@ export const TrainerAgentStep = ({ onReady }: { onReady?: (ready: boolean) => vo
     setSaved(!refused);
   };
 
-  if (loadFailed) return <StepLoadFailed onRetry={() => setLoadTry((n) => n + 1)} />;
+  if (loadFailed) return <LoadFailed what="your saved settings for this step" onRetry={() => setLoadTry((n) => n + 1)} />;
 
   return (
     <div className="space-y-4">
-      <p className="scard__desc">
+      <p className="t-desc mb-3.5">
         The <strong className="text-ink">technique trainer</strong> turns repeated work into techniques your agents can reuse.
       </p>
 
-      <div>
-        <label className="flabel" htmlFor="trainer-name">Name</label>
+      <Field label="Name">
         <input id="trainer-name" type="text" value={trainerName} onChange={(e) => { setTrainerName(e.target.value); setSaved(false); }}
-          placeholder="e.g. Coach" className="finput" />
-      </div>
+        placeholder="e.g. Coach" />
+      </Field>
 
       {models.length > 0 && (
-        <div>
-          <label className="flabel" htmlFor="trainer-model">Model</label>
-          <select id="trainer-model" value={selectedModel} onChange={(e) => { setSelectedModel(e.target.value); setSaved(false); }}
-            className="finput field--select">
+        <Field label="Model" help="A capable model works best: it writes detailed instructions.">
+          <Select id="trainer-model" value={selectedModel} onChange={(e) => { setSelectedModel(e.target.value); setSaved(false); }}>
             {models.map((m) => <AgentModelOption key={m.id} model={m} label={labelOf(m) + freeMark(m)} />)}
-          </select>
-          <p className="fhelp">A capable model works best: it writes detailed instructions.</p>
-        </div>
+          </Select>
+        </Field>
       )}
 
-      <button onClick={handleSave} disabled={saved || !trainerName.trim()} className="btn btn--primary">
-        {saved ? '\u2713 Saved' : 'Save'}
-      </button>
+      <Button kind="main" onClick={handleSave} disabled={saved || !trainerName.trim()}>
+        {saved ? 'Saved' : 'Save'}
+      </Button>
     </div>
   );
 };
@@ -962,35 +938,32 @@ export const DreamerStep = ({ onReady }: { onReady?: (ready: boolean) => void })
     setSaved(r.ok);
   };
 
-  if (loadFailed) return <StepLoadFailed onRetry={() => setLoadTry((n) => n + 1)} />;
+  if (loadFailed) return <LoadFailed what="your saved settings for this step" onRetry={() => setLoadTry((n) => n + 1)} />;
 
   return (
     <div className="space-y-4">
-      <p className="scard__desc">
+      <p className="t-desc mb-3.5">
         Each night the <strong className="text-ink">Dreamer</strong> reads the day's conversations and saves what matters to the Vault, so your agents do not forget it.
       </p>
 
       <div>
-        <label className="flabel" htmlFor="dreamer-model">Model</label>
+        <label className="t-field block mb-1.5" htmlFor="dreamer-model">Model</label>
         {models.length > 0 && (
-          <select id="dreamer-model" value={selectedModel} onChange={(e) => { setSelectedModel(e.target.value); setSaved(false); }}
-            className="finput field--select">
+          <Select id="dreamer-model" value={selectedModel} onChange={(e) => { setSelectedModel(e.target.value); setSaved(false); }}>
             {models.map((m) => <AgentModelOption key={m.id} model={m} label={labelOf(m) + freeMark(m)} />)}
-          </select>
+          </Select>
         )}
-        <p className="fhelp">It runs every night, so cost counts. A mid-size model such as Sonnet works well.</p>
+        <p className="t-desc mt-1.5">It runs every night, so cost counts. A mid-size model such as Sonnet works well.</p>
       </div>
 
-      <div>
-        <label className="flabel" htmlFor="dreamer-time">Time</label>
+      <Field label="Time" help="Pick a time when you are not using the Dojo.">
         <input id="dreamer-time" type="time" value={dreamTime} onChange={(e) => { setDreamTime(e.target.value); setSaved(false); }}
-          className="finput" />
-        <p className="fhelp">Pick a time when you are not using the Dojo.</p>
-      </div>
+        />
+      </Field>
 
-      <button onClick={handleSave} disabled={saved} className="btn btn--primary">
-        {saved ? '\u2713 Saved' : 'Save'}
-      </button>
+      <Button kind="main" onClick={handleSave} disabled={saved}>
+        {saved ? 'Saved' : 'Save'}
+      </Button>
     </div>
   );
 };
@@ -1022,7 +995,7 @@ export const IMessageStep = ({ onReady }: { onReady?: (ready: boolean) => void }
 
   return (
     <div className="space-y-4">
-      <p className="scard__desc">
+      <p className="t-desc mb-3.5">
         Text your main agent from your phone and get its alerts by iMessage. Needs Full Disk Access.
       </p>
       <IMBridgeSettings
@@ -1033,8 +1006,8 @@ export const IMessageStep = ({ onReady }: { onReady?: (ready: boolean) => void }
         saveLabel={(on) => (sending ? 'Sending...' : on ? 'Save and test' : 'Leave off')}
       />
       {welcome && (welcome.ok
-        ? <div role="status" className="note--ok">{welcome.text}</div>
-        : <div role="alert" className="note--bad">{welcome.text}</div>)}
+        ? <Note kind="good" role="status" className="mb-3">{welcome.text}</Note>
+        : <Note kind="error" className="mb-3">{welcome.text}</Note>)}
     </div>
   );
 };
@@ -1088,8 +1061,8 @@ export const WorkspaceStep = () => {
   if (connected) {
     return (
       <div className="space-y-4">
-        <p className="scard__desc">Your agents can use Gmail, Calendar, Drive, Docs, Sheets and Slides.</p>
-        <div className="note--ok break-words">{'\u2713'} Connected as <strong>{email}</strong></div>
+        <p className="t-desc mb-3.5">Your agents can use Gmail, Calendar, Drive, Docs, Sheets and Slides.</p>
+        <Note kind="good" className="mb-3">Connected as <strong>{email}</strong></Note>
       </div>
     );
   }
@@ -1097,34 +1070,32 @@ export const WorkspaceStep = () => {
   if (saved) {
     return (
       <div className="space-y-4">
-        <p className="scard__desc">Connect Google so your agents can use Gmail, Calendar, Drive, Docs, Sheets and Slides.</p>
-        <p className="note--info">Skipped. You can connect later in Settings.</p>
+        <p className="t-desc mb-3.5">Connect Google so your agents can use Gmail, Calendar, Drive, Docs, Sheets and Slides.</p>
+        <Note className="mb-3">Skipped. You can connect later in Settings.</Note>
       </div>
     );
   }
 
   return (
     <div className="space-y-4">
-      <p className="scard__desc">
+      <p className="t-desc mb-3.5">
         Connect Google so your agents can use Gmail, Calendar, Drive, Docs, Sheets and Slides.
         Your main agent gets full access; other agents can only read.
       </p>
 
       <div className="flex flex-wrap gap-2">
-        <button onClick={handleConnect} disabled={connecting} className="btn btn--primary">
-          {connecting ? 'Waiting for sign-in...' : 'Sign in with Google'}
-        </button>
-        <button onClick={() => setSaved(true)} className="btn">Skip</button>
+        <Button kind="main" busy={connecting} onClick={handleConnect}>Sign in with Google</Button>
+        <Button onClick={() => setSaved(true)}>Skip</Button>
       </div>
 
       {connecting && (
         <div className="flex items-center gap-3">
-          <p className="fhelp">Finish signing in in the window that opened.</p>
-          <button onClick={() => setConnecting(false)} className="btn btn--sm">Cancel</button>
+          <p className="t-desc mt-1.5">Finish signing in in the window that opened.</p>
+          <Button small onClick={() => setConnecting(false)}>Cancel</Button>
         </div>
       )}
 
-      {error && <div className="note--bad" role="alert">{error}</div>}
+      {error && <Note kind="error" className="mb-3">{error}</Note>}
     </div>
   );
 };
@@ -1178,31 +1149,28 @@ export const WebSearchStep = ({ onReady }: { onReady?: (ready: boolean) => void 
 
   return (
     <div className="space-y-4">
-      <p className="scard__desc">
+      <p className="t-desc mb-3.5">
         Lets your agents search the web. It needs a Brave Search API key; there is a free tier at brave.com/search/api.
         You can add it later in Settings.
       </p>
 
-      <div>
-        <label className="flabel" htmlFor="search-provider">Search provider</label>
-        <select id="search-provider" value={provider} onChange={(e) => { setProvider(e.target.value); setSaved(false); }}
-          className="finput field--select">
+      <Field label="Search provider">
+        <Select id="search-provider" value={provider} onChange={(e) => { setProvider(e.target.value); setSaved(false); }}>
           <option value="brave">Brave Search</option>
-        </select>
-      </div>
+        </Select>
+      </Field>
 
       <div>
-        <label className="flabel" htmlFor="search-key">API key (optional)</label>
-        <input id="search-key" type="password" value={apiKey} onChange={(e) => { setApiKey(e.target.value); setSaved(false); }}
-          placeholder="BSA..." className="finput" />
-        {hasExistingKey && !apiKey.trim() && <p className="fhelp">A key is already saved. Enter a new one to replace it.</p>}
+        <Field label="API key (optional)">
+          <input id="search-key" type="password" value={apiKey} onChange={(e) => { setApiKey(e.target.value); setSaved(false); }}
+          placeholder="BSA..." />
+        </Field>
+        {hasExistingKey && !apiKey.trim() && <p className="t-desc mt-1.5">A key is already saved. Enter a new one to replace it.</p>}
       </div>
 
-      {error && <div className="note--bad" role="alert">{error}</div>}
+      {error && <Note kind="error" className="mb-3">{error}</Note>}
 
-      <button onClick={handleSave} disabled={validating || saved} className="btn btn--primary">
-        {validating ? 'Checking...' : saved ? (!hasExistingKey && !apiKey.trim() ? '\u2713 Skipped' : '\u2713 Saved') : apiKey.trim() ? 'Validate & save' : 'Skip for now'}
-      </button>
+      <Button kind="main" busy={validating} onClick={handleSave} disabled={validating || saved}>{saved ? (!hasExistingKey && !apiKey.trim() ? 'Skipped' : 'Saved') : apiKey.trim() ? 'Validate & save' : 'Skip for now'}</Button>
     </div>
   );
 };
@@ -1214,14 +1182,14 @@ const CompleteStep = () => {
 
   return (
     <div className="text-center space-y-4">
-      <h3 className="text-xl font-semibold text-ink">You're all set!</h3>
-      <p className="scard__desc">New to the Dojo? Take a short tour.</p>
+      <h3 className="t-page text-ink">You're all set!</h3>
+      <p className="t-desc mb-3.5">New to the Dojo? Take a short tour.</p>
       <div>
-        <button type="button" onClick={() => setShowTutorial(true)} className="btn dojo3-tut-open">
+        <Button onClick={() => setShowTutorial(true)}>
           Show me around
-        </button>
+        </Button>
       </div>
-      <p className="fhelp">
+      <p className="t-desc mt-1.5">
         Click <strong className="text-ink">Enter</strong>, then tap a suggestion in your first chat.
         A tap sends one normal message; a suggestion that sets up a routine then runs on its own schedule, and each run costs a message.
       </p>

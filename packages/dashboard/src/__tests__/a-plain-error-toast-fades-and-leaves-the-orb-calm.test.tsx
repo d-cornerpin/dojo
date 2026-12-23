@@ -46,7 +46,7 @@ describe('a plain error toast', () => {
   it('is amber, not coral', () => {
     mount();
     fireEvent.click(screen.getByText('plain'));
-    expect(screen.getByText('The save did not go through.').closest('.dojo3-note')!.className).toContain('dojo3-note--warning');
+    expect(screen.getByText('The save did not go through.').closest('.toast')!.querySelector('.text-warn')).not.toBeNull();
   });
   it('CONTROL: a card that needs him stays and holds the red', () => {
     mount();

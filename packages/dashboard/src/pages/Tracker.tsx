@@ -1,4 +1,3 @@
-import { Question } from '../components/Question';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import type { Project, ProjectDetail, Task, AgentDetail } from '@dojo/shared';
@@ -15,8 +14,8 @@ import { HOLD_WORDS, STATUS_WORDS, entryWords, statusWords, whoWords } from '../
 import { TaskRunHistory } from '../components/TaskRunHistory';
 import { TaskScheduleForm, DEFAULT_SCHEDULE, type ScheduleConfig } from '../components/TaskScheduleForm';
 import { STARTER_ROUTINES, starterSchedule } from '../components/StarterRoutines';
-import { ModalShell } from '../components/ModalShell';
 import { PanelHead } from '../components/PanelHead';
+import { Button, Dialog, Field, Loading, Note, Question, Select, Icon } from '../components/ui';
 
 // ── Task Detail Slide-Out Panel ──
 
@@ -91,48 +90,40 @@ export const TaskDetailPanel = ({
   };
 
   return (
-    <ModalShell
-      onClose={onClose}
-      label={task.title}
-      backdropClassName="glass-modal-backdrop"
-      panelClassName="glass-modal max-w-lg w-full mx-4 max-h-[85vh] overflow-y-auto"
-      closeOnEscape={!saving}
-      closeOnBackdrop={!saving}
-    >
-        <div className="p-6 space-y-6">
+    <Dialog title={task.title} size="wide" locked={saving} onClose={onClose}>
+        <div className="space-y-6">
           <div className="pr-8">
-            <h2 className="text-lg font-semibold text-ink">{task.title}</h2>
             {task.status === 'complete' && (
-              <Link to={`/techniques/new?task=${task.id}`} className="btn btn--sm mt-2">Save as technique</Link>
+              <Link to={`/techniques/new?task=${task.id}`} className="btn btn--quiet btn--s mt-2">Save as technique</Link>
             )}
           </div>
 
           {/* Description */}
           {task.description && (
             <div>
-              <h3 className="flabel">Description</h3>
-              <p className="text-sm text-ink-2 whitespace-pre-wrap">{task.description}</p>
+              <h3 className="t-label mb-1.5">Description</h3>
+              <p className="t-body text-ink-2 whitespace-pre-wrap">{task.description}</p>
             </div>
           )}
 
           {/* Goal, result and evidence: what a decider reads before deciding. */}
           {(task.goal || task.result || task.evidence.length > 0) && (
-            <div className="space-y-3 glass-nested rounded-lg p-3 border border-hair">
+            <div className="space-y-3 well round-s p-3 border border-hair">
               {task.goal && (
                 <div>
-                  <h3 className="flabel">Goal</h3>
-                  <p className="text-sm text-ink whitespace-pre-wrap">{task.goal}</p>
+                  <h3 className="t-label mb-1.5">Goal</h3>
+                  <p className="t-body text-ink whitespace-pre-wrap">{task.goal}</p>
                 </div>
               )}
               {task.result && (
                 <div>
-                  <h3 className="flabel">Result</h3>
-                  <p className="text-sm text-ink whitespace-pre-wrap">{task.result}</p>
+                  <h3 className="t-label mb-1.5">Result</h3>
+                  <p className="t-body text-ink whitespace-pre-wrap">{task.result}</p>
                 </div>
               )}
               {task.evidence.length > 0 && (
                 <div>
-                  <h3 className="flabel">Evidence</h3>
+                  <h3 className="t-label mb-1.5">Evidence</h3>
                   <div className="space-y-1.5">
                     {task.evidence.map((ev, i) => {
                       const { kind, ...rest } = ev;
@@ -140,8 +131,8 @@ export const TaskDetailPanel = ({
                         .map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`)
                         .join(' / ');
                       return (
-                        <div key={i} className="text-xs">
-                          <span className="uppercase tracking-wide text-ink-2 mr-2">{kind}</span>
+                        <div key={i} className="t-desc">
+                          <span className="uppercase text-ink-2 mr-2">{kind}</span>
                           <span className="text-ink-2 whitespace-pre-wrap">{detail || '(no detail)'}</span>
                         </div>
                       );
@@ -154,20 +145,14 @@ export const TaskDetailPanel = ({
 
           {/* Status */}
           <div>
-            <h3 className="flabel">Status</h3>
-            <select
-              value={status}
-              onChange={async (e) => {
+            <h3 className="t-field mb-1.5">Status</h3>
+            <Select value={status} onChange={async (e) => {
                 const prevStatus = status;
                 const newStatus = e.target.value;
                 setStatus(newStatus);
                 const ok = await handleFieldUpdate({ status: newStatus });
                 if (!ok) setStatus(prevStatus);
-              }}
-              disabled={saving}
-              aria-label="Status"
-              className="finput field--select"
-            >
+              }} disabled={saving} aria-label="Status">
               <option value="on_deck">{STATUS_WORDS.on_deck}</option>
               <option value="in_progress">{STATUS_WORDS.in_progress}</option>
               <option value="paused">{HOLD_WORDS.paused}</option>
@@ -175,12 +160,12 @@ export const TaskDetailPanel = ({
               {(['handed_in', 'sent_back', 'fallen'] as string[]).includes(task.status) && <option value={task.status} disabled>{STATUS_WORDS[task.status]}</option>}
               <option value="complete">{STATUS_WORDS.complete}</option>
               <option value="cancelled">{STATUS_WORDS.cancelled}</option>
-            </select>
+            </Select>
             {task.status === 'handed_in' && (
-              <div className="note--warn mt-2">
+              <Note kind="warn" className="mt-2 mb-3">
                 <div className="mb-1">Handed in: waiting for a decision</div>
                 {task.handIn && (
-                  <div className="text-xs text-ink-2 mb-2 space-y-1">
+                  <div className="t-desc text-ink-2 mb-2 space-y-1">
                     <div className="whitespace-pre-wrap">{task.handIn.outcome === 'finished' ? 'Finished' : "Can't be done"}: {task.handIn.note}</div>
                     {task.handIn.proof.map((line, i) => <div key={i} className="whitespace-pre-wrap">{i + 1}. {line}</div>)}
                   </div>
@@ -190,73 +175,55 @@ export const TaskDetailPanel = ({
                   onChange={(e) => setDecisionReason(e.target.value)}
                   placeholder="Reason, one line"
                   aria-label="Reason for your decision"
-                  className="finput"
                 />
                 <div className="flex gap-2 mt-2">
                   {(['approve', 'send_back'] as const).map((verdict) => (
-                    <button
-                      key={verdict}
-                      onClick={async () => {
+                    <Button small key={verdict} onClick={async () => {
                         setSaving(true);
                         const res = await api.decideTask(task.id, verdict, decisionReason);
                         if (res.ok) { setDecisionReason(''); onUpdate(); } else toast.error(res.error ?? 'That did not go through.');
                         setSaving(false);
-                      }}
-                      disabled={saving || decisionReason.trim() === ''}
-                      className="btn btn--sm"
-                    >
+                      }} disabled={saving || decisionReason.trim() === ''}>
                       {verdict === 'approve' ? 'Approve' : 'Send back'}
-                    </button>
+                    </Button>
                   ))}
                 </div>
-              </div>
+              </Note>
             )}
           </div>
 
           {/* Priority */}
           <div>
-            <h3 className="flabel">Priority</h3>
-            <select
-              value={priority}
-              onChange={async (e) => {
+            <h3 className="t-field mb-1.5">Priority</h3>
+            <Select value={priority} onChange={async (e) => {
                 const prevPriority = priority;
                 const newPriority = e.target.value;
                 setPriority(newPriority as Task['priority']);
                 const ok = await handleFieldUpdate({ priority: newPriority });
                 if (!ok) setPriority(prevPriority);
-              }}
-              disabled={saving}
-              aria-label="Priority"
-              className="finput field--select"
-            >
+              }} disabled={saving} aria-label="Priority">
               <option value="high">High</option>
               <option value="normal">Normal</option>
               <option value="low">Low</option>
-            </select>
+            </Select>
           </div>
 
           {/* Assigned Agent */}
           <div>
-            <h3 className="flabel">Assigned to</h3>
-            <select
-              value={assignedTo}
-              onChange={async (e) => {
+            <h3 className="t-field mb-1.5">Assigned to</h3>
+            <Select value={assignedTo} onChange={async (e) => {
                 const prevAgent = assignedTo;
                 const newAgent = e.target.value;
                 setAssignedTo(newAgent);
                 const ok = await handleFieldUpdate({ assignedTo: newAgent || null });
                 if (!ok) setAssignedTo(prevAgent);
-              }}
-              disabled={saving}
-              aria-label="Assigned to"
-              className="finput field--select"
-            >
+              }} disabled={saving} aria-label="Assigned to">
               <option value="">Unassigned</option>
               {task.assignedTo && !agents.some((a) => a.id === task.assignedTo) && <option value={task.assignedTo}>Ended agent</option>}
               {agents.map((a) => (
                 <option key={a.id} value={a.id}>{a.name}</option>
               ))}
-            </select>
+            </Select>
             {task.assignedTo && (
               <Link
                 to={`/agents/${task.assignedTo}`}
@@ -270,12 +237,12 @@ export const TaskDetailPanel = ({
           {/* Dependencies */}
           {task.dependsOn.length > 0 && (
             <div>
-              <h3 className="flabel">Waits for</h3>
+              <h3 className="t-label mb-1.5">Waits for</h3>
               <div className="space-y-1">
                 {task.dependsOn.map((depId) => {
                   const depTask = allTasks.find(t => t.id === depId);
                   return (
-                    <div key={depId} className="text-sm text-ink-2">
+                    <div key={depId} className="t-body text-ink-2">
                       {depTask ? `${depTask.title} (${statusWords(depTask.status)})` : 'A task not shown here'}
                     </div>
                   );
@@ -290,13 +257,13 @@ export const TaskDetailPanel = ({
           {/* Run History */}
           {task.scheduleStatus && task.scheduleStatus !== 'unscheduled' && task.runCount > 0 && (
             <div>
-              <h3 className="flabel">Past runs</h3>
+              <h3 className="t-label mb-1.5">Past runs</h3>
               <TaskRunHistory taskId={task.id} />
             </div>
           )}
 
           {/* Meta */}
-          <div className="text-xs text-ink-3 space-y-1">
+          <div className="t-desc text-ink-3 space-y-1">
             {task.stepNumber && (
               <div>Step {task.stepNumber}{task.totalSteps ? ` of ${task.totalSteps}` : ''}</div>
             )}
@@ -309,24 +276,24 @@ export const TaskDetailPanel = ({
 
           {/* Activity log: task_log entries, newest first. */}
           <div>
-            <h3 className="flabel">Activity</h3>
+            <h3 className="t-label mb-1.5">Activity</h3>
             {logLoading ? (
-              <div className="fhelp">Loading...</div>
+              <div className="t-desc mt-1.5">Loading...</div>
             ) : logEntries.length === 0 ? (
-              <div className="fhelp">Nothing yet.</div>
+              <div className="t-desc mt-1.5">Nothing yet.</div>
             ) : (
-              <div className="glass-nested rounded-xl p-3 mb-3 max-h-72 overflow-y-auto space-y-2">
+              <div className="well round-l p-3 mb-3 max-h-72 overflow-y-auto space-y-2">
                 {logEntries.map((e) => {
                   const kindColor: Record<string, string> = {
                     reject: 'text-error-ink',
                   };
                   const k = kindColor[e.entryKind] ?? 'text-ink';
                   return (
-                    <div key={e.id} className="text-xs text-ink-2 border-l-2 border-hair pl-2 break-words">
+                    <div key={e.id} className="t-desc text-ink-2 border-l-2 border-hair pl-2 break-words">
                       <div className="flex flex-wrap items-baseline gap-x-2">
                         <span className="text-ink-2">{formatDate(e.createdAt)}</span>
                         <span className="text-ink-2">{whoWords(e.fromEntity, (id) => agents.find((a) => a.id === id)?.name)}</span>
-                        <span className={`font-semibold ${k}`}>{entryWords(e.entryKind)}</span>
+                        <span className={`font-medium ${k}`}>{entryWords(e.entryKind)}</span>
                         {e.fromStatus && e.toStatus && (
                           <span className="text-ink-2">{statusWords(e.fromStatus)} → {statusWords(e.toStatus)}</span>
                         )}
@@ -345,24 +312,20 @@ export const TaskDetailPanel = ({
               placeholder="Add a note..."
               aria-label="Add a note"
               rows={3}
-              className="glass-textarea w-full resize-none"
+              className="w-full resize-none"
             />
-            <button
-              onClick={handleAddNote}
-              disabled={saving || !noteInput.trim()}
-              className="btn btn--sm mt-2"
-            >
+            <Button small onClick={handleAddNote} disabled={saving || !noteInput.trim()} className="mt-2">
               Add note
-            </button>
+            </Button>
             {task.notes && (
               <details className="mt-3">
-                <summary className="text-xs text-ink-2 cursor-pointer">Earlier notes</summary>
-                <pre className="text-xs text-ink-2 whitespace-pre-wrap font-sans mt-2 p-2 glass-nested rounded">{task.notes}</pre>
+                <summary className="t-desc text-ink-2 cursor-pointer">Earlier notes</summary>
+                <pre className="t-desc text-ink-2 whitespace-pre-wrap mt-2 p-2 well round-s">{task.notes}</pre>
               </details>
             )}
           </div>
         </div>
-    </ModalShell>
+    </Dialog>
   );
 };
 
@@ -434,87 +397,66 @@ const CreateProjectModal = ({
   };
 
   return (
-    <ModalShell
-      onClose={onClose}
-      label="Create project"
-      backdropClassName="glass-modal-backdrop"
-      panelClassName="glass-modal p-6 max-w-lg w-full mx-4 max-h-[80vh] overflow-y-auto"
-      closeOnEscape={!saving}
-      closeOnBackdrop={false}
-    >
-        <h3 className="text-lg font-semibold text-ink mb-4 pr-8">Create project</h3>
+    <Dialog title="Create project" size="wide" locked={saving} closeOnBackdrop={false} onClose={onClose}>
+
 
         {error && (
-          <div className="note--bad mb-4">
+          <Note kind="error" className="mb-4">
             {error}
-          </div>
+          </Note>
         )}
 
         <div className="space-y-4">
-          <div>
-            <label className="flabel">Title</label>
+          <Field label="Title">
             <input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Project title"
               aria-label="Title"
-              className="finput"
             />
-          </div>
+          </Field>
 
-          <div>
-            <label className="flabel">Description</label>
+          <Field label="Description">
             <textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Optional"
               aria-label="Description"
               rows={3}
-              className="glass-textarea w-full resize-none"
+              className="w-full resize-none"
             />
-          </div>
+          </Field>
 
-          <div>
-            <label className="flabel">How complex</label>
-            <select
-              value={level}
-              onChange={(e) => setLevel(Number(e.target.value))}
-              aria-label="How complex"
-              className="finput field--select"
-            >
+          <Field label="How complex">
+            <Select value={level} onChange={(e) => setLevel(Number(e.target.value))} aria-label="How complex">
               <option value={1}>Simple</option>
               <option value={2}>Medium</option>
               <option value={3}>Complex</option>
-            </select>
-          </div>
+            </Select>
+          </Field>
 
           {/* Task builder */}
           <div>
-            <label className="flabel">Tasks</label>
+            <label className="t-field block mb-1.5">Tasks</label>
             {tasks.length > 0 && (
               <div className="space-y-1 mb-2">
                 {tasks.map((t, i) => (
-                  <div key={i} className="flex items-center gap-2 glass-nested rounded-xl px-3 py-2">
-                    <span className="text-xs text-ink-3 font-mono w-6">{i + 1}.</span>
-                    <span className="text-sm text-ink flex-1 min-w-0 break-words">{t.title}</span>
-                    <select
-                      value={t.assignedTo}
-                      onChange={(e) => {
+                  <div key={i} className="flex items-center gap-2 well round-l px-3 py-2">
+                    <span className="t-value text-ink-3 w-6">{i + 1}.</span>
+                    <span className="t-body text-ink flex-1 min-w-0 break-words">{t.title}</span>
+                    <Select value={t.assignedTo} onChange={(e) => {
                         const updated = [...tasks];
                         updated[i] = { ...t, assignedTo: e.target.value };
                         setTasks(updated);
-                      }}
-                      className="finput field--select !w-32"
-                      aria-label="Assign to"
-                    >
+                      }} aria-label="Assign to">
                       <option value="">Unassigned</option>
                       {activeAgents.map((a) => (
                         <option key={a.id} value={a.id}>{a.name}</option>
                       ))}
-                    </select>
+                    </Select>
                     <button
                       onClick={() => removeTask(i)}
-                      className="text-ink-2 hover:text-error-ink text-sm px-1"
+                      className="text-ink-2 hover:text-error-ink t-body px-1"
                       aria-label={`Remove ${t.title}`}
                     >
                       &times;
@@ -530,44 +472,28 @@ const CreateProjectModal = ({
                 placeholder="Add a task..."
                 onKeyDown={(e) => isEnterNotComposing(e) && addTask()}
                 aria-label="New task title"
-                className="finput flex-1 min-w-0"
+                className="flex-1 min-w-0"
               />
-              <select
-                value={taskAssignee}
-                onChange={(e) => setTaskAssignee(e.target.value)}
-                className="finput field--select !w-32"
-                aria-label="Assign the new task to"
-              >
+              <Select value={taskAssignee} onChange={(e) => setTaskAssignee(e.target.value)} aria-label="Assign the new task to">
                 <option value="">Unassigned</option>
                 {activeAgents.map((a) => (
                   <option key={a.id} value={a.id}>{a.name}</option>
                 ))}
-              </select>
-              <button
-                onClick={addTask}
-                disabled={!taskTitle.trim()}
-                className="btn"
-              >
+              </Select>
+              <Button onClick={addTask} disabled={!taskTitle.trim()}>
                 Add
-              </button>
+              </Button>
             </div>
           </div>
         </div>
 
         <div className="flex gap-3 justify-end mt-6">
-          <button type="button" onClick={onClose} className="btn">
+          <Button onClick={onClose}>
             Cancel
-          </button>
-          <button
-            type="button"
-            onClick={handleCreate}
-            disabled={saving || !title.trim()}
-            className="btn btn--primary"
-          >
-            {saving ? 'Creating...' : 'Create project'}
-          </button>
+          </Button>
+          <Button kind="main" busy={saving} onClick={handleCreate} disabled={saving || !title.trim()}>Create project</Button>
         </div>
-    </ModalShell>
+    </Dialog>
   );
 };
 
@@ -724,7 +650,7 @@ export const Tracker = () => {
   // selected project transitions out of 'active' (e.g. just got closed).
   const activeProjects = projects.filter(p => p.status === 'active');
 
-  if (loading) return <div className="loading-state">Loading...</div>;
+  if (loading) return <Loading />;
 
   const selectedProjectTitle = projects.find(p => p.id === selectedProjectId)?.title;
   const progress = projectCounts && doneOfTotal(projectCounts);
@@ -732,38 +658,33 @@ export const Tracker = () => {
   return (
     <>
       <PanelHead title="Tracker">
-        <button type="button" className="btn" onClick={() => setShowCreateProject(true)}>+ Create project</button>
-        <button type="button" className="btn btn--primary" onClick={() => setShowCreateTask(true)}>+ Create task</button>
+        <Button onClick={() => setShowCreateProject(true)}><Icon name="plus" small /> Create project</Button>
+        <Button kind="main" onClick={() => setShowCreateTask(true)}><Icon name="plus" small /> Create task</Button>
       </PanelHead>
       {loadError && (
-        <div className="note--warn">
+        <Note kind="warn" className="mb-3">
           Could not load the tasks, nothing was changed: {loadError}{' '}
           <button type="button" className="link" onClick={loadData}>Retry</button>
-        </div>
+        </Note>
       )}
-      {!loadError && tasks.length === 0 && <p className="fhelp">No tasks yet. Create one to start.</p>}
+      {!loadError && tasks.length === 0 && <p className="t-desc mt-1.5">No tasks yet. Create one to start.</p>}
 
       {/* Toolbar: project filter. Dropdown lists active projects only;
           closed/cancelled ones live in history, not the working view. */}
       <div className="toolbar">
-        <span className="toolbar__label">Project</span>
-        <select
-          className="field field--select"
-          aria-label="Project filter"
-          value={selectedProjectId}
-          onChange={(e) => { setSelectedProjectId(e.target.value); setConfirmDeleteProject(false); }}
-        >
+        <span className="t-label">Project</span>
+        <Select aria-label="Project filter" value={selectedProjectId} onChange={(e) => { setSelectedProjectId(e.target.value); setConfirmDeleteProject(false); }}>
           <option value="all">All active projects</option>
           {activeProjects.map((p) => (
             <option key={p.id} value={p.id}>{p.title}</option>
           ))}
-        </select>
+        </Select>
       </div>
 
       {/* Project action bar, shows when a specific project is selected. */}
       {selectedProjectId !== 'all' && (
-        <div className="tile" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', padding: '11px 16px', margin: '0 2px 16px' }}>
-          <div style={{ font: '400 12px/1.4 var(--dojo3-font-body)', color: 'var(--ink-2)' }}>
+        <div className="card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', padding: '11px 16px', margin: '0 2px 16px' }}>
+          <div className="t-desc text-ink-2">
             Project: <b style={{ color: 'var(--ink)' }}>{selectedProjectTitle}</b>
             {progress && <span style={{ marginLeft: 12, color: 'var(--ink-4)' }}>{progress.done} of {progress.total} done</span>}
             {progress && progress.total > 0 && (
@@ -772,25 +693,12 @@ export const Tracker = () => {
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="btn btn--sm"
-              onClick={() => setCloseProjectModalOpen(true)}
-              title="Closes the project and every open task in it."
-            >
+            <Button small tip="Closes the project and every open task in it." onClick={() => setCloseProjectModalOpen(true)}>
               Close project
-            </button>
+            </Button>
 
             {confirmDeleteProject ? (
-              <Question className="srow" onCancel={() => setConfirmDeleteProject(false)}>
-                <span style={{ font: '500 11px/1 var(--dojo3-font-mono)', color: 'var(--error-ink)' }}>Delete this project and all its tasks?</span>
-                <button type="button" className="btn btn--sm" onClick={() => setConfirmDeleteProject(false)}>
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  className="btn btn--sm btn--danger"
-                  onClick={async () => {
+              <Question ask="Delete this project and all its tasks?" yes="Yes, delete" onYes={async () => {
                     let res = await api.deleteProject(selectedProjectId);
                     setConfirmDeleteProject(false);
                     // Tasks being worked on: the server names them and he may go on.
@@ -804,15 +712,11 @@ export const Tracker = () => {
                     }
                     setSelectedProjectId('all');
                     loadData();
-                  }}
-                >
-                  Yes, delete
-                </button>
-              </Question>
+                  }} onCancel={() => setConfirmDeleteProject(false)} />
             ) : (
-              <button type="button" className="btn btn--sm btn--danger" onClick={() => setConfirmDeleteProject(true)}>
+              <Button kind="danger" small onClick={() => setConfirmDeleteProject(true)}>
                 Delete project
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -908,66 +812,44 @@ const CloseProjectModal = ({
   };
 
   return (
-    <ModalShell
-      onClose={onClose}
-      label={`Close project: ${projectTitle}`}
-      backdropClassName="glass-modal-backdrop"
-      panelClassName="glass-modal p-6 max-w-md w-full mx-4"
-      closeOnEscape={!saving}
-      closeOnBackdrop={false}
-    >
-        <h3 className="text-lg font-semibold text-ink mb-4 pr-8">Close project: {projectTitle}</h3>
+    <Dialog title={`Close project: ${projectTitle}`} size="wide" locked={saving} closeOnBackdrop={false} onClose={onClose}>
+
 
         {error && (
-          <div className="note--bad mb-4">{error}</div>
+          <Note kind="error" className="mb-4">{error}</Note>
         )}
 
-        <div className="text-sm text-ink-2 mb-4">
+        <div className="t-body text-ink-2 mb-4">
           This also closes its open tasks ({openTaskCount}). Each one records who closed it and why.
         </div>
 
         <div className="space-y-4">
-          <div>
-            <label className="flabel">How it ended</label>
-            <select
-              value={status}
-              onChange={e => setStatus(e.target.value as 'complete' | 'cancelled')}
-              aria-label="How it ended"
-              className="finput field--select"
-            >
+          <Field label="How it ended">
+            <Select value={status} onChange={e => setStatus(e.target.value as 'complete' | 'cancelled')} aria-label="How it ended">
               <option value="cancelled">Cancelled: it is not going ahead</option>
               <option value="complete">Done: all the work was finished</option>
-            </select>
-          </div>
+            </Select>
+          </Field>
 
-          <div>
-            <label className="flabel">Reason</label>
+          <Field label="Reason" help="A few words are needed.">
             <textarea
               value={reason}
               onChange={e => setReason(e.target.value)}
               placeholder="Why it is being closed"
               aria-label="Reason"
               rows={3}
-              className="glass-textarea w-full resize-none"
+              className="w-full resize-none"
             />
-            <p className="fhelp">A few words are needed.</p>
-          </div>
+          </Field>
         </div>
 
         <div className="flex gap-3 justify-end mt-6">
-          <button type="button" onClick={onClose} className="btn">
+          <Button onClick={onClose}>
             Cancel
-          </button>
-          <button
-            type="button"
-            onClick={handleClose}
-            disabled={saving || reason.trim().length < 4}
-            className="btn btn--primary"
-          >
-            {saving ? 'Closing...' : 'Close project'}
-          </button>
+          </Button>
+          <Button kind="main" busy={saving} onClick={handleClose} disabled={saving || reason.trim().length < 4}>Close project</Button>
         </div>
-    </ModalShell>
+    </Dialog>
   );
 };
 
@@ -1032,94 +914,75 @@ const CreateTaskModal = ({
   };
 
   return (
-    <ModalShell
-      onClose={onClose}
-      label="Create task"
-      backdropClassName="glass-modal-backdrop"
-      panelClassName="glass-modal p-6 max-w-lg w-full mx-4 max-h-[85vh] overflow-y-auto"
-      closeOnEscape={!saving}
-      closeOnBackdrop={false}
-    >
-        <h3 className="text-lg font-semibold text-ink mb-4 pr-8">Create task</h3>
+    <Dialog title="Create task" size="wide" locked={saving} closeOnBackdrop={false} onClose={onClose}>
 
-        {error && <div className="note--bad mb-4">{error}</div>}
+
+        {error && <Note kind="error" className="mb-4">{error}</Note>}
 
         <div className="space-y-4">
           <div>
-            <label className="flabel">Start from</label>
+            <label className="t-field block mb-1.5">Start from</label>
             <div className="flex flex-wrap gap-1.5">
               {STARTER_ROUTINES.filter((s) => s.schedule).map((s) => (
-                <button
-                  key={s.label}
-                  type="button"
-                  onClick={() => {
+                <Button small key={s.label} onClick={() => {
                     setTitle(s.title);
                     setDescription(s.description);
                     setSchedule(starterSchedule(s));
                     setStarterNo((n) => n + 1);
-                  }}
-                  className="btn btn--sm"
-                >
+                  }}>
                   {s.label}
-                </button>
+                </Button>
               ))}
             </div>
           </div>
 
-          <div>
-            <label className="flabel">Title</label>
+          <Field label="Title">
             <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Task title" aria-label="Title"
-              className="finput" autoFocus />
-          </div>
+            autoFocus />
+          </Field>
 
-          <div>
-            <label className="flabel">Description</label>
+          <Field label="Description">
             <textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What needs to be done..." aria-label="Description"
-              className="glass-textarea" rows={3} />
-          </div>
+            rows={3} />
+          </Field>
 
           <div className="flex gap-3">
-            <div className="flex-1">
-              <label className="flabel">Priority</label>
-              <select value={priority} onChange={(e) => setPriority(e.target.value)} aria-label="Priority" className="finput field--select">
+            <Field label="Priority" className="flex-1">
+              <Select value={priority} onChange={(e) => setPriority(e.target.value)} aria-label="Priority">
                 <option value="high">High</option>
                 <option value="normal">Normal</option>
                 <option value="low">Low</option>
-              </select>
-            </div>
-            <div className="flex-1">
-              <label className="flabel">Assign to</label>
-              <select value={assignedTo} onChange={(e) => setAssignedTo(e.target.value)} aria-label="Assign to" className="finput field--select">
+              </Select>
+            </Field>
+            <Field label="Assign to" className="flex-1">
+              <Select value={assignedTo} onChange={(e) => setAssignedTo(e.target.value)} aria-label="Assign to">
                 <option value="">Unassigned</option>
                 {activeAgents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-              </select>
-            </div>
+              </Select>
+            </Field>
           </div>
 
           {projects.length > 0 && (
-            <div>
-              <label className="flabel">Project</label>
-              <select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="Project" className="finput field--select">
+            <Field label="Project">
+              <Select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="Project">
                 <option value="">No project</option>
                 {projects.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
-              </select>
-            </div>
+              </Select>
+            </Field>
           )}
 
           {/* Schedule */}
-          <div className="glass-nested rounded-xl p-3">
+          <div className="well round-l p-3">
             {/* The key remounts the form on a starter pick so its switches re-read the value. */}
             <TaskScheduleForm key={starterNo} value={schedule} onChange={setSchedule} />
           </div>
         </div>
 
         <div className="flex gap-3 justify-end mt-6">
-          <button type="button" onClick={onClose} className="btn">Cancel</button>
-          <button type="button" onClick={handleCreate} disabled={saving || !title.trim()} className="btn btn--primary">
-            {saving ? 'Creating...' : 'Create task'}
-          </button>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button kind="main" busy={saving} onClick={handleCreate} disabled={saving || !title.trim()}>Create task</Button>
         </div>
-    </ModalShell>
+    </Dialog>
   );
 };
 
@@ -1184,12 +1047,12 @@ export const ScheduleEditor = ({ task, onUpdate }: { task: Task; onUpdate: () =>
 
   return (
     <div>
-      <h3 className="flabel">Schedule</h3>
-      <div className="glass-nested rounded-xl p-3">
+      <h3 className="t-label mb-1.5">Schedule</h3>
+      <div className="well round-l p-3">
         <TaskScheduleForm value={schedule} onChange={handleChange} />
 
         {task.scheduleStatus && task.scheduleStatus !== 'unscheduled' && (
-          <div className="mt-3 pt-3 border-t border-hair space-y-1 text-xs">
+          <div className="mt-3 pt-3 border-t border-hair space-y-1 t-desc">
             {task.nextRunAt && (
               <div className="flex justify-between text-ink-2">
                 <span>Next run</span>
@@ -1211,18 +1074,15 @@ export const ScheduleEditor = ({ task, onUpdate }: { task: Task; onUpdate: () =>
 
         {task.repeatInterval && !task.isPaused && task.scheduleStatus === 'waiting' && (
           <>
-            {runError && <p className="note--bad mt-2">{runError}</p>}
-            <button onClick={handleRunNow} className="btn mt-3 w-full justify-center">Run now</button>
+            {runError && <Note kind="error" className="mt-2 mb-3">{runError}</Note>}
+            <Button onClick={handleRunNow} className="mt-3 w-full">Run now</Button>
           </>
         )}
 
         {dirty && (
           <>
-            {saveError && <p className="note--bad mt-2">{saveError}</p>}
-            <button onClick={handleSave} disabled={saving}
-              className="btn btn--primary mt-3 w-full justify-center">
-              {saving ? 'Saving...' : 'Save schedule'}
-            </button>
+            {saveError && <Note kind="error" className="mt-2 mb-3">{saveError}</Note>}
+            <Button kind="main" busy={saving} onClick={handleSave} className="mt-3 w-full">Save schedule</Button>
           </>
         )}
       </div>

@@ -28,6 +28,7 @@ import { AgentCard } from '../components/AgentCard';
 import { ActiveAgentProvider } from '../components/ActiveAgentProvider';
 import { AuthProvider } from '../hooks/useAuth';
 import { Agents } from '../pages/Agents';
+import { byTip } from './helpers/by-tip';
 
 const agent = (over: Partial<AgentDetail> = {}): AgentDetail => ({
   id: 'a1', name: 'Kite', modelId: 'auto', status: 'idle', config: { orbHue: 172 }, agentType: 'standard', classification: 'ronin',
@@ -54,11 +55,11 @@ describe('the card colour picker', () => {
   it('a refused colour says why and the old one is shown again', async () => {
     vi.mocked(api.updateAgentConfig).mockResolvedValue({ ok: false, error: 'denied' } as never);
     show(agent());
-    fireEvent.click(screen.getByTitle("Set Kite's colour"));
+    fireEvent.click(byTip("Set Kite's colour"));
     expect(activeSwatch()).toBe('Teal');   // the stored colour is the active swatch to begin with
     fireEvent.click(screen.getByRole('button', { name: 'Rose' }));
     await waitFor(() => expect(toast.calls).toContainEqual({ level: 'error', message: 'denied' }));
-    fireEvent.click(screen.getByTitle("Set Kite's colour"));
+    fireEvent.click(byTip("Set Kite's colour"));
     expect(activeSwatch()).toBe('Teal');   // the refusal put the old colour back, not the one it rejected
   });
 });

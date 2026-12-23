@@ -61,21 +61,21 @@ describe('a credential the platform is holding draws a chip', () => {
 
   it('names where the value lives, on the chip itself', () => {
     const { container } = render(<Markdown content={`key: ${TAGGED}`} />);
-    const chip = container.querySelector('.pill');
+    const chip = container.querySelector('.badge');
     expect(chip).not.toBeNull();
-    expect(chip!.getAttribute('title')).toBe(credentialChipTitle('c1'));
+    expect(chip!.getAttribute('data-tip')).toBe(credentialChipTitle('c1'));
   });
 
   it('draws it for the untagged form too', () => {
     const { container } = render(<Markdown content={`key: ${BARE}`} />);
     expect(container.textContent).toContain(CREDENTIAL_CHIP_LABEL);
     expect(container.textContent).not.toContain('redacted-credential');
-    expect(container.querySelector('.pill')!.getAttribute('title')).toBe(credentialChipTitle(null));
+    expect(container.querySelector('.badge')!.getAttribute('data-tip')).toBe(credentialChipTitle(null));
   });
 
   it('draws one chip per placeholder when a line carries several', () => {
     const { container } = render(<Markdown content={`${TAGGED} and ${BARE} and ${TAGGED}`} />);
-    expect(container.querySelectorAll('.pill').length).toBe(3);
+    expect(container.querySelectorAll('.badge').length).toBe(3);
     expect(container.textContent).not.toContain('redacted-credential');
   });
 
@@ -91,6 +91,6 @@ describe('a credential the platform is holding draws a chip', () => {
     const { container } = render(<Markdown content={'**bold** and a [link](https://example.invalid/p)'} />);
     expect(container.querySelector('strong')?.textContent).toBe('bold');
     expect(container.querySelector('a')?.getAttribute('href')).toBe('https://example.invalid/p');
-    expect(container.querySelectorAll('.pill').length).toBe(0);
+    expect(container.querySelectorAll('.badge').length).toBe(0);
   });
 });

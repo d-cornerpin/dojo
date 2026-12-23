@@ -1,8 +1,8 @@
-import { Question } from './Question';
 import { useState, useEffect, useCallback } from 'react';
 import type { SummaryDetail as SummaryDetailType } from '@dojo/shared';
 import * as api from '../lib/api';
 import { parseUtc } from '../lib/dates';
+import { Button, Note, Question, LoadFailed } from './ui';
 
 interface SummaryDetailProps {
   summaryId: string;
@@ -77,15 +77,10 @@ export const SummaryDetail = ({
     setShowDeleteConfirm(false);
   };
 
-  if (loading) return <p className="p-4 text-center fhelp">Loading...</p>;
+  if (loading) return <p className="p-4 text-center t-desc mt-1.5">Loading...</p>;
 
   if (error) {
-    return (
-      <div className="note--bad" role="alert">
-        Could not load this summary: {error}. Nothing was changed.{' '}
-        <button type="button" className="btn btn--sm" onClick={loadDetail}>Retry</button>
-      </div>
-    );
+    return <LoadFailed what="this summary" error={error} onRetry={loadDetail} />;
   }
 
   if (!detail) return null;
@@ -106,27 +101,21 @@ export const SummaryDetail = ({
     <div className="flex flex-col h-full">
       <div className="relative flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-hair">
         <div className="flex items-center gap-2">
-          <span className="scard__title">Depth {detail.depth}</span>
-          <span className="tag">{detail.kind}</span>
+          <span className="t-title mb-1.5">Depth {detail.depth}</span>
+          <span className="badge">{detail.kind}</span>
         </div>
         <div className="flex items-center gap-2">
           {!editing && (
-            <button type="button" className="btn btn--sm" onClick={() => { setEditContent(detail.content); setEditing(true); }}>Edit</button>
+            <Button small onClick={() => { setEditContent(detail.content); setEditing(true); }}>Edit</Button>
           )}
-          <button type="button" className="btn btn--sm btn--danger" onClick={() => setShowDeleteConfirm(true)}>Delete</button>
+          <Button kind="danger" small onClick={() => setShowDeleteConfirm(true)}>Delete</Button>
         </div>
         {showDeleteConfirm && (
-          <Question className="card-confirm" onCancel={() => setShowDeleteConfirm(false)}>
-            Delete this summary?
-            <button type="button" className="btn btn--sm" onClick={() => setShowDeleteConfirm(false)}>Cancel</button>
-            <button type="button" className="btn btn--sm btn--danger" onClick={handleDelete} disabled={deleting}>
-              {deleting ? 'Deleting...' : 'Yes, delete'}
-            </button>
-          </Question>
+          <Question ask="Delete this summary?" yes="Yes, delete" busy={deleting} onYes={handleDelete} onCancel={() => setShowDeleteConfirm(false)} />
         )}
       </div>
 
-      {actionError && <div className="note--bad">{actionError}</div>}
+      {actionError && <Note kind="error" className="mb-3">{actionError}</Note>}
 
       {/* Content */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
@@ -135,30 +124,28 @@ export const SummaryDetail = ({
             <textarea
               value={editContent}
               onChange={(e) => setEditContent(e.target.value)}
-              className="glass-textarea w-full h-64 font-mono resize-y"
+              className="w-full h-64 resize-y"
             />
             <div className="flex gap-2">
-              <button type="button" className="btn btn--sm" onClick={() => setEditing(false)}>Cancel</button>
-              <button type="button" className="btn btn--sm btn--primary" onClick={handleSave} disabled={saving}>
-                {saving ? 'Saving...' : 'Save'}
-              </button>
+              <Button small onClick={() => setEditing(false)}>Cancel</Button>
+              <Button kind="main" small busy={saving} onClick={handleSave}>Save</Button>
             </div>
           </div>
         ) : (
-          <pre className="text-sm text-ink whitespace-pre-wrap break-words font-mono leading-relaxed">{detail.content}</pre>
+          <pre className="t-body text-ink whitespace-pre-wrap break-words">{detail.content}</pre>
         )}
 
-        <p className="fhelp">
+        <p className="t-desc mt-1.5">
           {fmtDate(detail.earliestAt)} to {fmtDate(detail.latestAt)} · made {fmtDate(detail.createdAt)}
           {detail.sourceMessageIds.length > 0 && ` · from ${detail.sourceMessageIds.length} messages`}
         </p>
 
         {([['Parents', detail.parentIds], ['Children', detail.childIds]] as const).map(([title, ids]) => ids.length > 0 && (
           <div key={title}>
-            <h4 className="flabel">{title}</h4>
+            <h4 className="t-label mb-1.5">{title}</h4>
             <div className="flex flex-wrap gap-1.5">
               {ids.map((id) => (
-                <button key={id} type="button" className="btn btn--sm font-mono" onClick={() => onSelect(id)}>{id.slice(0, 8)}...</button>
+                <Button small key={id} onClick={() => onSelect(id)}>{id.slice(0, 8)}...</Button>
               ))}
             </div>
           </div>

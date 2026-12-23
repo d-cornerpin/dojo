@@ -55,7 +55,7 @@ describe('Costs page silent failures', () => {
     render(<Costs />);
     const input = await screen.findByDisplayValue('5');   // the threshold is read: a late read would reset the typed value
     fireEvent.change(input, { target: { value: '-3' } });
-    fireEvent.click(within(input.closest('.srow') as HTMLElement).getByRole('button', { name: 'Save' }));
+    fireEvent.click(within(input.closest('.flex') as HTMLElement).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.getByText('Enter 0 or more.')).toBeTruthy());
   });
 });

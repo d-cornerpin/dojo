@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import * as api from '../lib/api';
+import { Button, Loading, Note } from './ui';
 
 // Settings > Integrations > Screen Sharing. Off by default. Turning it on keeps an existing macOS Screen
 // Sharing setup, or sets one up with an admin prompt on the Mac. The Dojo stores no password.
@@ -42,53 +43,49 @@ export const ScreenShareSettings = () => {
     setBusy(false);
   };
 
-  if (loading) return <div className="tile loading-state">Loading...</div>;
+  if (loading) return <Loading className="card" />;
 
   const enabled = status?.enabled ?? false;
 
   return (
-    <div className="tile space-y-4">
+    <div className="card space-y-4">
       <div>
-        <div className="scard__title">Screen Sharing</div>
-        <div className="scard__desc">See and control this Mac's screen from anywhere when your agent needs you.</div>
-        <p className="fhelp">
+        <div className="t-title mb-1.5">Screen Sharing</div>
+        <div className="t-desc mb-3.5">See and control this Mac's screen from anywhere when your agent needs you.</div>
+        <p className="t-desc mt-1.5">
           To connect, type the password set in System Settings &gt; General &gt; Sharing &gt; Screen Sharing (i) &gt;
           Computer Settings &gt; "VNC viewers may control screen with password". The Dojo never stores it.
         </p>
       </div>
 
       {error && (
-        <div className="note--warn">{error}</div>
+        <Note kind="warn" className="mb-3">{error}</Note>
       )}
 
       {status?.restartStrands && (
-        <div className="note--warn">
+        <Note kind="warn" className="mb-3">
           If this Mac restarts while you are away, it stops at the login window (FileVault is on or automatic login
           is off). The Dojo and Screen Sharing stay off until someone logs in there.
-        </div>
+        </Note>
       )}
 
       {enabled ? (
-        <div className="glass-nested rounded-xl p-3 space-y-2">
+        <div className="well round-l p-3 space-y-2">
           <div className="tech__head">
-            <span className="pill pill--ok"><i className="dot" />Enabled</span>
-            <span className="fhelp">{status?.managedByDojo ? 'Set up by the Dojo' : 'Was already on'}</span>
+            <span className="badge badge--good">Enabled</span>
+            <span className="t-desc">{status?.managedByDojo ? 'Set up by the Dojo' : 'Was already on'}</span>
             <span className="toolbar__spacer" />
-            <span className="fhelp">{status?.running ? 'Running' : 'Not running'}</span>
+            <span className="t-desc">{status?.running ? 'Running' : 'Not running'}</span>
           </div>
-          <button type="button" onClick={onDisable} disabled={busy} className="btn btn--sm">
-            {busy ? 'Working...' : 'Disable'}
-          </button>
+          <Button small busy={busy} onClick={onDisable}>Disable</Button>
         </div>
       ) : (
-        <div className="glass-nested rounded-xl p-3 space-y-2">
-          <p className="fhelp">
+        <div className="well round-l p-3 space-y-2">
+          <p className="t-desc mt-1.5">
             This turns on macOS Screen Sharing. Be at this Mac to approve the admin prompt (and maybe a Privacy
             request), and set the password above.
           </p>
-          <button type="button" onClick={onEnable} disabled={busy} className="btn btn--primary btn--sm">
-            {busy ? 'Enabling...' : 'Enable'}
-          </button>
+          <Button kind="main" small busy={busy} onClick={onEnable}>Enable</Button>
         </div>
       )}
     </div>

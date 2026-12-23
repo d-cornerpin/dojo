@@ -6,6 +6,7 @@ import { PanelHead } from '../components/PanelHead';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { request, requestForm } from '../lib/api';
 import { useToast } from '../hooks/useToast';
+import { Button, Note, Select, Tabs } from '../components/ui';
 
 interface Technique {
   id: string;
@@ -178,35 +179,23 @@ export const Techniques = () => {
             className="hidden"
             onChange={handleImportFile}
           />
-          <button
-            type="button"
-            onClick={handleImportClick}
-            disabled={importing}
-            className="btn"
-            title="Import a .dojo.zip file"
-          >
-            {importing ? 'Importing...' : 'Import'}
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate('/techniques/new')}
-            className="btn btn--primary"
-          >
+          <Button busy={importing} tip="Import a .dojo.zip file" onClick={handleImportClick}>Import</Button>
+          <Button kind="main" onClick={() => navigate('/techniques/new')}>
             New technique
-          </button>
+          </Button>
       </PanelHead>
 
       {importError && (
-        <div className="note--bad">
+        <Note kind="error" className="mb-3">
           Import failed: {importError}
-        </div>
+        </Note>
       )}
 
       {loadError && (
-        <div className="note--bad">
+        <Note kind="error" className="mb-3">
           Could not load techniques: {loadError}{' '}
-          <button type="button" className="btn btn--sm" onClick={() => { void load(); }}>Retry</button>
-        </div>
+          <Button small onClick={() => { void load(); }}>Retry</Button>
+        </Note>
       )}
 
       {/* Toolbar: search + state tabs + tag filter */}
@@ -217,52 +206,35 @@ export const Techniques = () => {
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search techniques"
           aria-label="Search techniques"
-          className="field"
         />
 
-        <div className="tabs" role="tablist">
-          {STATE_FILTERS.map(f => (
-            <button
-              key={f}
-              type="button"
-              onClick={() => setStateFilter(f)}
-              className={`tab ${stateFilter === f ? 'is-active' : ''}`}
-            >
-              {f}
-            </button>
-          ))}
-        </div>
+        <Tabs value={stateFilter} options={STATE_FILTERS.map((f) => ({ v: f, l: f }))} onChange={setStateFilter} />
 
         {allTags.length > 0 && (
-          <select
-            value={tagFilter}
-            onChange={(e) => setTagFilter(e.target.value)}
-            aria-label="Tag filter"
-            className="field field--select"
-          >
+          <Select value={tagFilter} onChange={(e) => setTagFilter(e.target.value)} aria-label="Tag filter">
             <option value="">All tags</option>
             {allTags.map(tag => (
               <option key={tag} value={tag}>{tag}</option>
             ))}
-          </select>
+          </Select>
         )}
       </div>
 
       {/* Grid */}
       {loading ? (
-        <div className="stub">
-          <p className="stub__line">Loading...</p>
+        <div className="empty">
+          <p>Loading...</p>
         </div>
       ) : techniques.length === 0 && !loadError && filtersActive ? (
-        <div className="stub">
-          <p className="stub__line">No techniques match these filters.</p>
+        <div className="empty">
+          <p>No techniques match these filters.</p>
         </div>
       ) : techniques.length === 0 && !loadError ? (
         // "No techniques yet" is a claim: on a failed load it would sit next to
         // the error banner and deny it, so this branch stays gated on !loadError.
-        <div className="stub">
-          <p className="stub__line">No techniques yet</p>
-          <p className="fhelp">Skills your agents learn and share. Create one, or ask an agent to save what it learned.</p>
+        <div className="empty">
+          <p>No techniques yet</p>
+          <p className="t-desc mt-1.5">Skills your agents learn and share. Create one, or ask an agent to save what it learned.</p>
         </div>
       ) : (
         <div className="cards">

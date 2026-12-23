@@ -1,10 +1,9 @@
-import { useEscape } from '../lib/escape';
-import { useState, useRef, useEffect } from 'react';
-import { createPortal } from 'react-dom';
+import { useState } from 'react';
 import type { VaultStats as VaultStatsType } from '../lib/api';
 import { bulkDiscardArchives } from '../lib/api';
 import { formatRelative } from '../lib/dates';
 import { useToast } from '../hooks/useToast';
+import { Icon, Loading, Menu, Question } from './ui';
 
 interface VaultStatsProps {
   stats: VaultStatsType | null;
@@ -13,57 +12,20 @@ interface VaultStatsProps {
 }
 
 export const VaultStats = ({ stats, loading, onArchivesDiscarded }: VaultStatsProps) => {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
   const [busy, setBusy] = useState(false);
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const [discarding, setDiscarding] = useState<{ what: string; filter: { all?: boolean; olderThanDays?: number } } | null>(null);
   const toast = useToast();
 
-  // The menu is drawn on the body so the stats line cannot clip it; it closes on outside click, Escape or scroll.
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onPointer = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (menuRef.current?.contains(target)) return;
-      if (buttonRef.current?.contains(target)) return;
-      setMenuOpen(false);
-    };
-    const onScrollOrResize = () => setMenuOpen(false);
-    document.addEventListener('mousedown', onPointer);
-    window.addEventListener('scroll', onScrollOrResize, true);
-    window.addEventListener('resize', onScrollOrResize);
-    return () => {
-      document.removeEventListener('mousedown', onPointer);
-      window.removeEventListener('scroll', onScrollOrResize, true);
-      window.removeEventListener('resize', onScrollOrResize);
-    };
-  }, [menuOpen]);
-  useEscape(menuOpen, () => setMenuOpen(false));
-
-  if (loading || !stats) {
-    return (
-      <div className="vstats">Loading...</div>
-    );
-  }
+  if (loading || !stats) return <Loading />;
 
   const typeEntries = Object.entries(stats.byType).sort((a, b) => b[1] - a[1]);
 
-  const openMenu = () => {
-    if (buttonRef.current) {
-      const rect = buttonRef.current.getBoundingClientRect();
-      setMenuPos({ top: rect.bottom + 4, left: rect.left });
-    }
-    setMenuOpen(v => !v);
-  };
-
-  const runDiscard = async (filter: { all?: boolean; olderThanDays?: number }, label: string) => {
-    if (busy) return;
-    if (!confirm(`Discard ${label}? They are deleted for good, and no memories are saved from them. Conversations already read are not affected.`)) return;
+  const discard = async () => {
+    if (!discarding) return;
     setBusy(true);
-    setMenuOpen(false);
-    const res = await bulkDiscardArchives(filter);
+    const res = await bulkDiscardArchives(discarding.filter);
     setBusy(false);
+    setDiscarding(null);
     if (res.ok) {
       toast.success(`Discarded ${res.data.deleted} conversation(s)`);
       onArchivesDiscarded?.();
@@ -82,16 +44,13 @@ export const VaultStats = ({ stats, loading, onArchivesDiscarded }: VaultStatsPr
       <span>
         Not yet dreamed <b>{stats.unprocessedArchives}</b>
         {stats.unprocessedArchives > 0 && (
-          <button
-            ref={buttonRef}
-            onClick={openMenu}
-            disabled={busy}
-            className="link"
-            style={{ marginLeft: 6 }}
-            title="Discard conversations the Dreamer has not read"
-          >
-            {busy ? '…' : 'discard ▾'}
-          </button>
+          <Menu label="Discard conversations the Dreamer has not read" kind="word" small disabled={busy} items={[
+            ...[30, 7, 1].map((days) => {
+              const age = `Older than ${days === 1 ? '1 day' : `${days} days`}`;
+              return { label: age, onPick: () => setDiscarding({ what: `conversations ${age.toLowerCase()}`, filter: { olderThanDays: days } }) };
+            }),
+            { label: 'Discard all', danger: true, onPick: () => setDiscarding({ what: 'all unread conversations', filter: { all: true } }) },
+          ]}>Discard <Icon name="down" small /></Menu>
         )}
       </span>
       {stats.lastDreamAt && (
@@ -102,19 +61,9 @@ export const VaultStats = ({ stats, loading, onArchivesDiscarded }: VaultStatsPr
         <span key={type}><b>{count}</b> {type}s</span>
       ))}
 
-      {menuOpen && menuPos && createPortal(
-        <div
-          ref={menuRef}
-          style={{ position: 'fixed', top: menuPos.top, left: menuPos.left, zIndex: 50 }}
-          className="glass-modal-bg rounded py-1 min-w-[200px]"
-        >
-          {[30, 7, 1].map((days) => (
-            <button key={days} onClick={() => runDiscard({ olderThanDays: days }, `conversations older than ${days === 1 ? '1 day' : `${days} days`}`)} className="w-full text-left px-3 py-1.5 text-[11px] text-ink-2 hover:bg-tint">Older than {days === 1 ? '1 day' : `${days} days`}</button>
-          ))}
-          <div className="border-t border-hair my-1" />
-          <button onClick={() => runDiscard({ all: true }, 'ALL unread conversations')} className="w-full text-left px-3 py-1.5 text-[11px] text-error-ink hover:bg-error-soft">Discard all</button>
-        </div>,
-        document.body
+      {discarding && (
+        <Question ask={`Discard ${discarding.what}? They are deleted for good, and no memories are saved from them. Conversations already read are not affected.`}
+          yes="Yes, discard" busy={busy} onYes={() => void discard()} onCancel={() => setDiscarding(null)} />
       )}
     </div>
   );

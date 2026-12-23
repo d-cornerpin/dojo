@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { request } from '../lib/api';
+import { Select, Icon } from './ui';
 
 interface TechniqueOption {
   id: string;
@@ -44,23 +45,23 @@ export const TechniqueSelector = ({ selected, onChange, only }: TechniqueSelecto
     onChange(selected.filter(s => s !== id));
   };
 
-  if (loading) return <p className="text-xs text-ink-3">Loading techniques...</p>;
+  if (loading) return <p className="t-desc text-ink-3">Loading techniques...</p>;
   if (grantable.length === 0) return null;
 
   return (
     <div className="space-y-1.5">
       {/* Selected techniques */}
       {selectedTechniques.map(t => (
-        <div key={t.id} className="flex items-center justify-between px-3 py-1.5 glass-nested rounded-lg">
+        <div key={t.id} className="flex items-center justify-between px-3 py-1.5 well round-s">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-xs">{'\u{1F94B}'}</span>
-            <span className="text-xs text-ink-2 min-w-0 break-words">{t.name}</span>
+            <Icon name="book" small />
+            <span className="t-desc text-ink-2 min-w-0 break-words">{t.name}</span>
           </div>
           <button
             type="button"
             aria-label={`Remove ${t.name}`}
             onClick={() => handleRemove(t.id)}
-            className="text-ink-3 hover:text-error-ink text-sm shrink-0 ml-2 transition-colors"
+            className="text-ink-3 hover:text-error-ink t-body shrink-0 ml-2 transition-colors"
           >
             &times;
           </button>
@@ -70,20 +71,15 @@ export const TechniqueSelector = ({ selected, onChange, only }: TechniqueSelecto
       {/* Add button / dropdown */}
       {showAdd ? (
         <div className="flex items-center gap-2">
-          <select
-            defaultValue=""
-            onChange={(e) => { if (e.target.value) handleAdd(e.target.value); }}
-            className="finput field--select flex-1" aria-label="Technique"
-            autoFocus
-          >
+          <Select defaultValue="" onChange={(e) => { if (e.target.value) handleAdd(e.target.value); }} aria-label="Technique" autoFocus className="flex-1">
             <option value="" disabled>Select a technique...</option>
             {available.map(t => (
               <option key={t.id} value={t.id}>{t.name}</option>
             ))}
-          </select>
+          </Select>
           <button
             onClick={() => setShowAdd(false)}
-            className="text-xs text-ink-3 hover:text-ink-2 transition-colors shrink-0"
+            className="link t-desc shrink-0"
           >
             Cancel
           </button>
@@ -92,15 +88,15 @@ export const TechniqueSelector = ({ selected, onChange, only }: TechniqueSelecto
         available.length > 0 && (
           <button
             onClick={() => setShowAdd(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-ink-3 hover:text-ink-2 hover:bg-tint rounded-lg transition-colors"
+            className="flex items-center gap-1.5 px-3 py-1.5 t-desc text-ink-3 hover:text-ink-2 hover:bg-tint round-s transition-colors"
           >
-            <span className="text-sm">+</span> Add technique
+            <span className="t-body">+</span> Add technique
           </button>
         )
       )}
 
       {selected.length === 0 && !showAdd && (
-        <p className="text-[10px] text-ink-3">None equipped. An equipped technique is loaded ahead of time.</p>
+        <p className="t-desc text-ink-3">None equipped. An equipped technique is loaded ahead of time.</p>
       )}
     </div>
   );

@@ -13,6 +13,7 @@ import { AgentModelOption, modelLabel } from '../components/AgentModelOption';
 import { isListedAgentModel } from '../lib/role-models';
 import { PanelHead } from '../components/PanelHead';
 import { resolveAgentHue } from '../lib/agent-hue';
+import { Button, Select, Switch } from '../components/ui';
 
 // One agent's page (/agents/:id): a panel over the chat, built from the Settings card parts.
 
@@ -23,7 +24,7 @@ const TEXTAREA_STYLE: React.CSSProperties = {
   lineHeight: 1.55,
   padding: '10px 12px',
   resize: 'vertical',
-  fontFamily: 'var(--dojo3-font-mono)',
+  fontFamily: 'var(--f-mono)',
 };
 
 const CLASSIFICATION_LABELS: Record<string, string> = {
@@ -59,22 +60,14 @@ const MemoryCard = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: (
   };
 
   return (
-    <div className="tile">
-      <div className="scard__title">Memory</div>
-      <div className="scard__desc">
+    <div className="card">
+      <div className="t-title mb-1.5">Memory</div>
+      <div className="t-desc mb-3.5">
         On: the Dreamer learns nothing from this agent's chats. Its own history stays.
       </div>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14 }}>
-        <span className="flabel" style={{ marginBottom: 0 }}>Keep out of the Vault</span>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={enabled}
-          aria-label="Keep out of the Vault"
-          onClick={toggle}
-          disabled={saving}
-          className={`switch ${enabled ? 'is-on' : ''}`}
-        />
+        <span className="t-label block mb-1.5" style={{ marginBottom: 0 }}>Keep out of the Vault</span>
+        <Switch label="Keep out of the Vault" on={enabled} onChange={toggle} disabled={saving} />
       </div>
     </div>
   );
@@ -169,7 +162,7 @@ const ConfigBody = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: (
   };
 
   if (loading) {
-    return <div className="stub"><p className="stub__line">Loading...</p></div>;
+    return <div className="empty"><p>Loading...</p></div>;
   }
 
   const modelDirty = selectedModelId !== (agent.modelId === 'auto' ? 'auto' : (agent.modelId ?? ''));
@@ -190,99 +183,76 @@ const ConfigBody = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: (
 
     <div className="scards">
       {/* Name */}
-      <div className="tile">
-        <div className="scard__title">Name</div>
-        <div className="srow">
+      <div className="card">
+        <div className="t-title mb-1.5">Name</div>
+        <div className="flex items-center gap-2">
           <input
-            className="finput"
             aria-label="Name"
             style={{ flex: 1, width: 'auto', minWidth: 0 }}
             value={editedName}
             onChange={(e) => setEditedName(e.target.value)}
           />
-          <button
-            type="button"
-            onClick={saveName}
-            disabled={!editedName.trim() || editedName.trim() === agent.name}
-            className="btn btn--sm"
-          >
+          <Button small onClick={saveName} disabled={!editedName.trim() || editedName.trim() === agent.name}>
             Save
-          </button>
+          </Button>
         </div>
         {isSensei && (
-          <div className="fhelp">This renames it across the whole dojo.</div>
+          <div className="t-desc mt-1.5">This renames it across the whole dojo.</div>
         )}
       </div>
 
       {/* Model */}
-      <div className="tile">
-        <div className="scard__title">Model</div>
-        <div className="scard__desc">
+      <div className="card">
+        <div className="t-title mb-1.5">Model</div>
+        <div className="t-desc mb-3.5">
           Current:{' '}
           {agent.modelId === 'auto' ? 'Auto (Smart Router)' : (agent.model?.name || 'None')}
         </div>
         {listsFailed && (
-          <div className="fhelp">
+          <div className="t-desc mt-1.5">
             Could not load the model list.{' '}
-            <button type="button" className="btn btn--sm" onClick={() => setListsTry((n) => n + 1)}>Retry</button>
+            <Button small onClick={() => setListsTry((n) => n + 1)}>Retry</Button>
           </div>
         )}
-        <div className="srow">
-          <select
-            className="finput field--select"
-            aria-label="Model"
-            // minWidth 0 lets a long model name shrink instead of pushing Save out of the card.
-            style={{ flex: 1, width: 'auto', minWidth: 0 }}
-            value={selectedModelId}
-            onChange={(e) => setSelectedModelId(e.target.value)}
-          >
+        <div className="flex items-center gap-2">
+          <Select aria-label="Model" style={{ flex: 1, width: 'auto', minWidth: 0 }} value={selectedModelId} onChange={(e) => setSelectedModelId(e.target.value)}>
             <option value="">No model selected</option>
             <option value="auto">Auto (Smart Router)</option>
             {models.map((m) => <AgentModelOption key={m.id} model={m} helper={agent.isHelper} label={modelLabel(m, providerNameById)} />)}
-          </select>
-          <button
-            type="button"
-            onClick={saveModel}
-            disabled={!modelDirty || !selectedModelId}
-            className="btn btn--sm"
-          >
+          </Select>
+          <Button small onClick={saveModel} disabled={!modelDirty || !selectedModelId}>
             Save
-          </button>
+          </Button>
         </div>
       </div>
 
       {/* Rank */}
-      <div className="tile">
-        <div className="scard__title">Rank</div>
+      <div className="card">
+        <div className="t-title mb-1.5">Rank</div>
         {isSensei ? (
           <>
-            <div className="scard__desc">Built in: it cannot be dismissed or deleted.</div>
-            <span className="pill pill--norm"><i className="dot" />Sensei (locked)</span>
+            <div className="t-desc mb-3.5">Built in: it cannot be dismissed or deleted.</div>
+            <span className="badge">Sensei (locked)</span>
           </>
         ) : (
           <>
-            <div className="scard__desc">
+            <div className="t-desc mb-3.5">
               {agent.classification === 'ronin'
                 ? 'Stays after restarts. Only you can dismiss it.'
                 : 'Other agents can dismiss it, and it can time out.'}
             </div>
-            <select
-              className="finput field--select"
-              aria-label="Rank"
-              value={agent.classification}
-              onChange={(e) => saveClassification(e.target.value)}
-            >
+            <Select aria-label="Rank" value={agent.classification} onChange={(e) => saveClassification(e.target.value)}>
               <option value="apprentice">{CLASSIFICATION_LABELS.apprentice}</option>
               <option value="ronin">{CLASSIFICATION_LABELS.ronin}</option>
-            </select>
+            </Select>
           </>
         )}
       </div>
 
       {/* System Prompt */}
-      <div className="tile">
-        <div className="scard__title">System prompt</div>
-        <div className="scard__desc">
+      <div className="card">
+        <div className="t-title mb-1.5">System prompt</div>
+        <div className="t-desc mb-3.5">
           {isThisPrimary
             ? "Your main agent's soul. Saving rewrites SOUL.md."
             : isSensei
@@ -291,17 +261,16 @@ const ConfigBody = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: (
         </div>
         {promptLoad.status === 'failed' ? (
           <>
-            <div className="fhelp">Could not load this agent’s prompt, so it can’t be edited right now. The saved prompt has not been changed.</div>
-            <div className="srow" style={{ justifyContent: 'flex-end', marginTop: 10 }}>
-              <button type="button" onClick={promptLoad.reload} className="btn btn--sm">Retry</button>
+            <div className="t-desc mt-1.5">Could not load this agent’s prompt, so it can’t be edited right now. The saved prompt has not been changed.</div>
+            <div className="flex items-center gap-2" style={{ justifyContent: 'flex-end', marginTop: 10 }}>
+              <Button small onClick={promptLoad.reload}>Retry</Button>
             </div>
           </>
         ) : promptLoad.status === 'loading' ? (
-          <div className="fhelp">Loading the prompt...</div>
+          <div className="t-desc mt-1.5">Loading the prompt...</div>
         ) : (
           <>
             <textarea
-              className="finput"
               aria-label="System prompt"
               style={TEXTAREA_STYLE}
               value={systemPrompt}
@@ -309,15 +278,15 @@ const ConfigBody = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: (
               rows={12}
               spellCheck={false}
             />
-            <div className="srow" style={{ justifyContent: 'flex-end', marginTop: 10 }}>
+            <div className="flex items-center gap-2" style={{ justifyContent: 'flex-end', marginTop: 10 }}>
               {promptSaveFailed && (
-                <button type="button" onClick={() => { setPromptSaveFailed(false); promptLoad.reload(); }} className="btn btn--sm">
+                <Button small onClick={() => { setPromptSaveFailed(false); promptLoad.reload(); }}>
                   Load the saved version
-                </button>
+                </Button>
               )}
-              <button type="button" onClick={saveSystemPrompt} className="btn btn--sm">
+              <Button small onClick={saveSystemPrompt}>
                 Save prompt
-              </button>
+              </Button>
             </div>
           </>
         )}
@@ -373,18 +342,18 @@ const AgentConfigFor = ({ id }: { id: string | undefined }) => {
   return (
     <>
       <PanelHead title={agent?.name ?? 'Agent'} meta={agent && CLASSIFICATION_LABELS[agent.classification]} back={{ to: '/agents', label: 'Agents' }}>
-        {agent && <button type="button" className="btn btn--sm" onClick={exportChat}>Export conversation</button>}
-        {agent && agent.status !== 'terminated' && <button type="button" className="btn btn--sm btn--primary" onClick={() => { selectAgent({ id: agent.id, name: agent.name, hue: agent.id === primaryId ? undefined : resolveAgentHue(agent) }); navigate('/'); }}>Chat</button>}
+        {agent && <Button small onClick={exportChat}>Export conversation</Button>}
+        {agent && agent.status !== 'terminated' && <Button kind="main" small onClick={() => { selectAgent({ id: agent.id, name: agent.name, hue: agent.id === primaryId ? undefined : resolveAgentHue(agent) }); navigate('/'); }}>Chat</Button>}
       </PanelHead>
 
       {loading && (
-        <div className="stub"><p className="stub__line">Loading...</p></div>
+        <div className="empty"><p>Loading...</p></div>
       )}
 
       {!loading && (error || !agent) && (
-        <div className="stub">
-          <p className="stub__line">{error ? `Could not load this agent: ${error}` : 'Agent not found.'}</p>
-          {error && <button type="button" className="btn btn--sm" onClick={() => void loadAgent()}>Retry</button>}
+        <div className="empty">
+          <p>{error ? `Could not load this agent: ${error}` : 'Agent not found.'}</p>
+          {error && <Button small onClick={() => void loadAgent()}>Retry</Button>}
         </div>
       )}
 

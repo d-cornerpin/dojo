@@ -20,8 +20,8 @@ describe('the Open Book hint', () => {
   it('says only the owner changes the Dojo, never "treat as owner"', async () => {
     getSetting.mockResolvedValue({ ok: true, data: { key: 'k', value: STORED } });
     render(<ChannelSafeSenders configKey="gmail_approved_senders_acct1" channelLabel="Gmail" description="d" addressPlaceholder="name@x.test" />);
-    await screen.findByText('+ Add safe gmail sender');
-    const hint = screen.getByDisplayValue('Open Book').getAttribute('title') ?? '';
+    await screen.findByText('Add safe gmail sender');
+    const hint = screen.getByDisplayValue('Open Book').getAttribute('data-tip') ?? '';
     expect(hint).not.toMatch(/treat as owner/i);
     expect(hint).toMatch(/only your own words change the Dojo/i);
   });

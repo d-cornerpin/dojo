@@ -2,9 +2,9 @@ import { useState, useEffect } from 'react';
 import * as api from '../lib/api';
 import { MicrosoftActivityLog } from './MicrosoftActivityLog';
 import { ChannelSafeSenders } from './ChannelSafeSenders';
-import { CollapseToggle, usePanelCollapse } from './CollapseToggle';
-import { LoadFailedTile } from './LoadFailedTile';
+import { usePanelCollapse } from '../hooks/usePanelCollapse';
 import { formatDateShort } from '../lib/dates';
+import { Button, Icon, LoadFailed, Loading, Note, Row, SwitchRow } from './ui';
 
 type Slot = 'agent' | 'user';
 
@@ -158,8 +158,8 @@ export const MicrosoftWorkspaceSettings = () => {
 
   // A failed load says so and offers Retry; only a load still in flight shows Loading.
   if (!status) {
-    if (!loadError) return <div className="loading-state">Loading...</div>;
-    return <LoadFailedTile title="Microsoft" message="Could not load your Microsoft accounts" error={loadError} onRetry={loadStatus} />;
+    if (!loadError) return <Loading />;
+    return <div className="card"><h3 className="t-title mb-1.5">Microsoft</h3><LoadFailed what="your Microsoft accounts" error={loadError} onRetry={loadStatus} /></div>;
   }
 
   const renderAccount = (acc: AccountView) => {
@@ -168,12 +168,12 @@ export const MicrosoftWorkspaceSettings = () => {
     const outlookOn = acc.services.outlook ?? true;
 
     return (
-      <div key={acc.id} className="rounded-lg bg-tint border border-hair p-4 space-y-4">
+      <div key={acc.id} className="well p-4 space-y-4">
         <div className="flex items-center gap-3">
-          <span className={`w-2 h-2 rounded-full shrink-0 ${acc.connected ? 'bg-good-ink animate-pulse' : 'bg-error'}`} />
+          <span className={`dot ${acc.connected ? '' : 'dot--error'}`} />
           <div className="min-w-0 flex-1">
-            <p className="text-sm text-ink break-all">{acc.email ?? '(no email)'}</p>
-            <p className="fhelp">
+            <p className="t-body text-ink break-all">{acc.email ?? '(no email)'}</p>
+            <p className="t-desc mt-1.5">
               {acc.accountType === 'entra' ? 'Work/School' : 'Personal'}
               {!acc.connected ? ' · disconnected' : acc.lastVerified ? ` · Verified ${formatDateShort(acc.lastVerified)}` : ''}
               {isPrimary ? ' · primary' : ''}
@@ -184,47 +184,37 @@ export const MicrosoftWorkspaceSettings = () => {
         {acc.connected && (
           <>
             <div className="space-y-1">
-              <p className="flabel">Services</p>
+              <p className="t-label mb-1.5">Services</p>
               {serviceList.map(svc => {
                 const blocked = svc.entraOnly && acc.accountType === 'msa';
                 return (
-                  <label key={svc.key} className={`flex items-center justify-between py-1.5 ${blocked ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}>
-                    <div>
-                      <span className="text-sm text-ink">{svc.label}</span>
-                      <span className="fhelp ml-2">{svc.desc}</span>
-                      {blocked && <span className="fhelp ml-2">(work or school only)</span>}
-                    </div>
-                    <input type="checkbox" checked={!blocked && (acc.services[svc.key] ?? true)} disabled={blocked}
-                      onChange={(e) => !blocked && handleToggle('services', acc, { [svc.key]: e.target.checked })}
-                      className="shrink-0" />
-                  </label>
+                  <SwitchRow
+                    key={svc.key}
+                    name={svc.label}
+                    help={blocked ? `${svc.desc} (work or school only)` : svc.desc}
+                    on={!blocked && (acc.services[svc.key] ?? true)}
+                    disabled={blocked}
+                    onChange={(on) => handleToggle('services', acc, { [svc.key]: on })}
+                  />
                 );
               })}
             </div>
 
-            <label className="flex items-center justify-between py-1.5 cursor-pointer">
-              <div className="min-w-0 pr-3 break-words">
-                <span className="text-sm text-ink">Monitor incoming email</span>
-                <span className="fhelp block">
-                  {outlookOn ? 'Your agent is told when new mail arrives here.' : 'Turn Outlook on first.'}
-                </span>
-              </div>
-              <input type="checkbox" checked={acc.watchEmail && outlookOn} disabled={!outlookOn}
-                onChange={(e) => handleToggle('watch-email', acc, { enabled: e.target.checked })}
-                className="shrink-0 disabled:opacity-30 disabled:cursor-not-allowed" />
-            </label>
+            <SwitchRow
+              name="Monitor incoming email"
+              help={outlookOn ? 'Your agent is told when new mail arrives here.' : 'Turn Outlook on first.'}
+              on={acc.watchEmail && outlookOn}
+              disabled={!outlookOn}
+              onChange={(on) => handleToggle('watch-email', acc, { enabled: on })}
+            />
 
-            <label className="flex items-center justify-between py-1.5 cursor-pointer">
-              <div className="min-w-0 pr-3 break-words">
-                <span className="text-sm text-ink">{acc.kind === 'user' ? 'The agent may send as me' : 'The agent may send from this account'}</span>
-                <span className="fhelp block">
-                  {outlookOn ? `Lets your agent send, reply, forward, answer invitations, invite guests, share files and post in Teams from ${acc.email ?? 'this account'}.` : 'Turn Outlook on first.'}
-                </span>
-              </div>
-              <input type="checkbox" checked={acc.sendEmail && outlookOn} disabled={!outlookOn}
-                onChange={(e) => handleToggle('send-email', acc, { enabled: e.target.checked })}
-                className="shrink-0 disabled:opacity-30 disabled:cursor-not-allowed" />
-            </label>
+            <SwitchRow
+              name={acc.kind === 'user' ? 'The agent may send as me' : 'The agent may send from this account'}
+              help={outlookOn ? `Lets your agent send, reply, forward, answer invitations, invite guests, share files and post in Teams from ${acc.email ?? 'this account'}.` : 'Turn Outlook on first.'}
+              on={acc.sendEmail && outlookOn}
+              disabled={!outlookOn}
+              onChange={(on) => handleToggle('send-email', acc, { enabled: on })}
+            />
 
             {acc.sendEmail && outlookOn && (
               <ChannelSafeSenders
@@ -247,14 +237,10 @@ export const MicrosoftWorkspaceSettings = () => {
         )}
 
         <div className="flex gap-2 pt-1 flex-wrap">
-          <button onClick={() => handleReconnect(acc)} disabled={isReconnecting}
-            className="btn btn--primary btn--sm">
-            {isReconnecting ? 'Waiting for sign-in...' : 'Reconnect'}
-          </button>
-          <button onClick={() => handleDisconnect(acc)}
-            className="btn btn--danger btn--sm ml-auto">
+          <Button kind="main" small busy={isReconnecting} onClick={() => handleReconnect(acc)}>Reconnect</Button>
+          <Button kind="danger" small onClick={() => handleDisconnect(acc)} className="ml-auto">
             {isPrimary ? 'Disconnect' : 'Remove'}
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -275,57 +261,42 @@ export const MicrosoftWorkspaceSettings = () => {
         const collapsed = isCollapsed(kind);
 
         return (
-          <div key={kind} className="tile space-y-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h3 className="scard__title">{meta.title}</h3>
-                {!collapsed && <p className="scard__desc">{meta.subtitle}</p>}
-              </div>
-              <CollapseToggle collapsed={collapsed} onClick={() => toggle(kind)} label={meta.title} />
-            </div>
+          <div key={kind} className="card space-y-4">
+            <Row name={meta.title} help={meta.subtitle} open={!collapsed} onToggle={() => toggle(kind)} />
 
-            {error && kind === errorKind && <div className="note--bad">{error}</div>}
+            {error && kind === errorKind && <Note kind="error" className="mb-3">{error}</Note>}
 
             {collapsed ? (
               <div className="space-y-2">
                 {hasRows ? (
                   <>
                     {accounts.map(a => (
-                      <div key={a.id} className="flex items-center gap-2 text-sm text-ink-2">
-                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${a.connected ? 'bg-good-ink' : 'bg-error'}`} />
+                      <div key={a.id} className="flex items-center gap-2 t-body text-ink-2">
+                        <span className={`dot ${a.connected ? '' : 'dot--error'}`} />
                         <span className="min-w-0 break-all">{a.email ?? a.id}</span>
-                        {a.accountType && <span className="fhelp">{a.accountType === 'entra' ? 'Work/School' : 'Personal'}</span>}
-                        {!a.connected && <span className="text-[11px] text-error-ink shrink-0">disconnected</span>}
+                        {a.accountType && <span className="t-desc">{a.accountType === 'entra' ? 'Work/School' : 'Personal'}</span>}
+                        {!a.connected && <span className="t-desc text-error-ink shrink-0">disconnected</span>}
                       </div>
                     ))}
-                    <button onClick={() => handleAdd(kind, false)} disabled={adding || atCap}
-                      className="btn btn--sm mt-1">
-                      {adding ? 'Waiting for sign-in...' : atCap ? `Maximum ${status.maxPerKind} reached` : meta.addLabel}
-                    </button>
+                    <Button small busy={adding} onClick={() => handleAdd(kind, false)} disabled={adding || atCap} className="mt-1">{atCap ? `Maximum ${status.maxPerKind} reached` : meta.addLabel}</Button>
                   </>
                 ) : (
-                  <button onClick={() => handleAdd(kind, true)} disabled={adding}
-                    className="btn btn--sm">
-                    {adding ? 'Waiting for sign-in...' : 'Sign in'}
-                  </button>
+                  <Button small busy={adding} onClick={() => handleAdd(kind, true)}>Sign in</Button>
                 )}
               </div>
             ) : !hasRows ? (
               <div className="space-y-3">
-                <button onClick={() => handleAdd(kind, true)} disabled={adding}
-                  className="btn btn--primary w-full justify-center">
-                  {adding ? 'Waiting for sign-in...' : 'Sign in with Microsoft'}
-                </button>
+                <Button kind="main" busy={adding} onClick={() => handleAdd(kind, true)} className="w-full">Sign in with Microsoft</Button>
                 {adding && (
-                  <p className="fhelp">Finish signing in in your browser.</p>
+                  <p className="t-desc mt-1.5">Finish signing in in your browser.</p>
                 )}
                 {kind === 'agent' && (
-                  <p className="fhelp">Work account asking for admin approval? Your admin approves once.</p>
+                  <p className="t-desc mt-1.5">Work account asking for admin approval? Your admin approves once.</p>
                 )}
-                <p className="fhelp">
+                <p className="t-desc mt-1.5">
                   No Microsoft account?{' '}
                   <a href="https://signup.live.com/" target="_blank" rel="noopener noreferrer"
-                    className="link">Create one ↗</a>
+                    className="link">Create one <Icon name="external" small /></a>
                 </p>
               </div>
             ) : (
@@ -333,7 +304,7 @@ export const MicrosoftWorkspaceSettings = () => {
                 {accounts.map(renderAccount)}
 
                 {kind === 'agent' && status.todayActivity && (status.todayActivity.reads > 0 || status.todayActivity.writes > 0) && (
-                  <div className="fhelp">
+                  <div className="t-desc mt-1.5">
                     Today: {status.todayActivity.reads} reads, {status.todayActivity.writes} writes
                   </div>
                 )}
@@ -342,36 +313,31 @@ export const MicrosoftWorkspaceSettings = () => {
                 {kind === 'agent' && (
                   <div className="border-t border-hair pt-3">
                     <div className="flex items-center justify-between mb-1">
-                      <p className="flabel mb-0">Office documents</p>
-                      <span className={`badge ${status.officeTools.status === 'failed' ? 'text-error-ink' : 'badge--sensei'}`}>
+                      <p className="t-label mb-0">Office documents</p>
+                      <span className={`badge ${status.officeTools.status === 'failed' ? 'text-error-ink' : 'badge--on'}`}>
                         {status.officeTools.status === 'installed' ? 'Ready' :
                          status.officeTools.status === 'installing' ? 'Installing...' :
                          status.officeTools.status === 'failed' ? 'Failed' : 'Not installed'}
                       </span>
                     </div>
-                    <p className="fhelp mb-2">Creates Word, Excel and PowerPoint files.</p>
+                    <p className="t-desc mt-1.5 mb-2">Creates Word, Excel and PowerPoint files.</p>
                     {status.officeTools.status === 'failed' && status.officeTools.error && (
-                      <p className="note--bad">{status.officeTools.error}</p>
+                      <Note kind="error" className="mb-3">{status.officeTools.error}</Note>
                     )}
                     {(status.officeTools.status === 'not_installed' || status.officeTools.status === 'failed') && (
-                      <button onClick={handleInstallOffice}
-                        className="btn btn--primary btn--sm">
+                      <Button kind="main" small onClick={handleInstallOffice}>
                         {status.officeTools.status === 'failed' ? 'Retry' : 'Install'}
-                      </button>
+                      </Button>
                     )}
                   </div>
                 )}
 
                 <div className="flex items-center gap-2 pt-1">
-                  <button onClick={() => handleAdd(kind, false)} disabled={adding || atCap}
-                    className="btn btn--sm">
-                    {adding ? 'Waiting for sign-in...' : atCap ? `Maximum ${status.maxPerKind} reached` : meta.addLabel}
-                  </button>
+                  <Button small busy={adding} onClick={() => handleAdd(kind, false)} disabled={adding || atCap}>{atCap ? `Maximum ${status.maxPerKind} reached` : meta.addLabel}</Button>
                   {kind === 'agent' && (
-                    <button onClick={() => setShowActivity(!showActivity)}
-                      className="btn btn--sm ml-auto">
+                    <Button small onClick={() => setShowActivity(!showActivity)} className="ml-auto">
                       {showActivity ? 'Hide activity' : 'Activity log'}
-                    </button>
+                    </Button>
                   )}
                 </div>
               </div>
@@ -380,7 +346,7 @@ export const MicrosoftWorkspaceSettings = () => {
         );
       })}
 
-      {showActivity && <div className="tile" style={{ breakInside: 'avoid' }}><MicrosoftActivityLog /></div>}
+      {showActivity && <div className="card" style={{ breakInside: 'avoid' }}><MicrosoftActivityLog /></div>}
     </>
   );
 };

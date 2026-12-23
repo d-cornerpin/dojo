@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { formatTimeOnly } from '../lib/dates';
 import { request } from '../lib/api';
+import { Note, Select } from './ui';
 
 // The activity table behind the Google and Microsoft cards.
 
@@ -56,28 +57,27 @@ export const ActivityLog = ({ source, byAgent }: { source: 'google' | 'microsoft
 
   return (
     <div className="space-y-3">
-      <div className="srow flex-wrap">
-        <select aria-label="Filter by action" value={filterType} onChange={(e) => setFilterType(e.target.value as 'all' | 'read' | 'write')}
-          className="finput field--select !w-auto">
+      <div className="flex items-center gap-2 flex-wrap">
+        <Select aria-label="Filter by action" value={filterType} onChange={(e) => setFilterType(e.target.value as 'all' | 'read' | 'write')}>
           <option value="all">All actions</option>
           <option value="read">Reads only</option>
           <option value="write">Writes only</option>
-        </select>
+        </Select>
         {byAgent && (
           <input type="text" aria-label="Filter by agent" value={filterAgent} onChange={(e) => setFilterAgent(e.target.value)}
-            placeholder="Filter by agent..." className="finput !w-auto flex-1 min-w-0" />
+            placeholder="Filter by agent..." className="!w-auto flex-1 min-w-0" />
         )}
       </div>
 
       {loading ? (
-        <p className="fhelp">Loading...</p>
+        <p className="t-desc mt-1.5">Loading...</p>
       ) : error ? (
-        <p className="note--bad">Could not load activity: {error}</p>
+        <Note kind="error" className="mb-3">Could not load activity: {error}</Note>
       ) : entries.length === 0 ? (
-        <p className="fhelp">No activity yet.</p>
+        <p className="t-desc mt-1.5">No activity yet.</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-xs">
+          <table className="w-full t-desc">
             <thead>
               <tr className="text-ink-2 border-b border-hair">
                 {['Time', 'Agent', 'Action', 'Type', 'Details'].map((h) => (
@@ -92,7 +92,7 @@ export const ActivityLog = ({ source, byAgent }: { source: 'google' | 'microsoft
                   <td className="py-1.5 pr-2 text-ink-2">{entry.agentName ?? entry.agentId.slice(0, 8)}</td>
                   <td className="py-1.5 pr-2 text-ink">{formatAction(entry.action)}</td>
                   <td className="py-1.5 pr-2">
-                    <span className={`badge ${entry.actionType === 'write' ? 'badge--sensei' : 'text-ink-2'}`}>{entry.actionType}</span>
+                    <span className={`badge ${entry.actionType === 'write' ? 'badge--on' : 'text-ink-2'}`}>{entry.actionType}</span>
                     {!entry.success && <span className="badge text-error-ink">failed</span>}
                   </td>
                   <td className="py-1.5 text-ink-2 break-all">{formatDetails(entry)}</td>

@@ -33,7 +33,7 @@ beforeEach(() => {
 describe('the Access panel stored keys help names sudo', () => {
   it('the stored keys & logins row names sudo and still says key store', async () => {
     render(panel);
-    const item = screen.getByText('Use stored keys & logins').closest('.acx-item') as HTMLElement;
+    const item = screen.getByText('Use stored keys & logins').closest('.row') as HTMLElement;
     const help = within(item).getByText(/key store/);
     expect(help.textContent).toContain('sudo');
   });

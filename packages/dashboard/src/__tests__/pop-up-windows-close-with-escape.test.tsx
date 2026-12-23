@@ -7,7 +7,7 @@
 // screen reader, and focus could wander out of the window into the page behind
 // it. Only `DojoTutorial` had ever bothered.
 //
-// The fix is one shared frame — `components/ModalShell` — and these clauses
+// The fix is one shared frame, `components/ui`, and these clauses
 // are its contract, unit-tested against the frame itself. The last clause
 // proves the promise reaches a real window: the Tracker's create-project
 // window, mounted exactly as the page mounts it, disappears on Escape.
@@ -46,7 +46,7 @@ import { ActiveAgentProvider } from '../components/ActiveAgentProvider';
 import { RightDockProvider } from '../components/RightDockProvider';
 import { TechniqueSessionProvider } from '../components/TechniqueSessionProvider';
 import { OrbProvider } from '../components/orb/OrbProvider';
-import { ModalShell } from '../components/ModalShell';
+import { Dialog } from '../components/ui';
 
 /** The shell `App.tsx` puts every page inside — same nesting as the smoke floor. */
 const shell = (page: ReactElement) => (
@@ -68,11 +68,11 @@ const shell = (page: ReactElement) => (
 const mocked = () => vi.mocked(api);
 
 /** A minimal window with two focusable buttons, as any call site uses it. */
-const window_ = (onClose: () => void, extra?: { closeOnEscape?: boolean }) => (
-  <ModalShell onClose={onClose} label="Unit window" {...extra}>
+const window_ = (onClose: () => void, extra?: { locked?: boolean }) => (
+  <Dialog onClose={onClose} title="Unit window" {...extra}>
     <button type="button">First</button>
     <button type="button">Last</button>
-  </ModalShell>
+  </Dialog>
 );
 
 beforeEach(() => {
@@ -86,7 +86,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.clearAllMocks(); });
 
-describe('ModalShell', () => {
+describe('Dialog', () => {
   it('Escape closes the window', () => {
     const onClose = vi.fn();
     render(window_(onClose));
@@ -96,9 +96,9 @@ describe('ModalShell', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('Escape does nothing while closeOnEscape is off', () => {
+  it('Escape does nothing while the window is locked', () => {
     const onClose = vi.fn();
-    render(window_(onClose, { closeOnEscape: false }));
+    render(window_(onClose, { locked: true }));
 
     fireEvent.keyDown(document, { key: 'Escape' });
 
@@ -148,7 +148,7 @@ describe('ModalShell', () => {
 describe('the Tracker create-project window', () => {
   it('Escape closes it', async () => {
     render(shell(<Tracker />));
-    fireEvent.click(await screen.findByRole('button', { name: '+ Create project' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create project' }));
     await screen.findByRole('heading', { name: 'Create project' });
 
     fireEvent.keyDown(document, { key: 'Escape' });

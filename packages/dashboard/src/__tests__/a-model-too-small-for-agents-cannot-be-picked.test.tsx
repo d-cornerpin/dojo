@@ -27,6 +27,7 @@ import { ModelsTab } from '../components/settings/ModelsTab';
 import { AgentCard } from '../components/AgentCard';
 import { ActiveAgentProvider } from '../components/ActiveAgentProvider';
 import { AuthProvider } from '../hooks/useAuth';
+import { allByTip, byTip } from './helpers/by-tip';
 
 const model = (id: string, tooSmall: boolean) =>
   ({ id, name: id, apiModelId: id, providerId: 'p', capabilities: ['chat'], isEnabled: true, inputCostPerM: 1, outputCostPerM: 1, notForAgents: tooSmall ? 'too small for an agent' : null }) as never;
@@ -73,12 +74,12 @@ describe('a model too small for agents cannot be picked', () => {
         <AgentCard agent={cardAgent({ id: 'm1' })} models={tiny32k} providerNameById={{}} onModelChanged={() => undefined} index={1} />
       </ActiveAgentProvider></AuthProvider></MemoryRouter>,
     );
-    fireEvent.click(screen.getAllByTitle('Change model')[0]);
+    fireEvent.click(allByTip('Change model')[0]);
     const helperOptions = optionsNamed(/mid-40k/);
     expect(helperOptions).toHaveLength(1);
     expect(helperOptions[0].disabled).toBe(false);
     expect(helperOptions[0].textContent).not.toMatch(/too small/);
-    fireEvent.click(screen.getByTitle('Change model'));
+    fireEvent.click(byTip('Change model'));
     const mainOptions = optionsNamed(/mid-40k/);
     expect(mainOptions).toHaveLength(1);
     expect(mainOptions[0].disabled).toBe(true);

@@ -1,4 +1,5 @@
 import { useEscape } from '../lib/escape';
+import { Icon, type IconName } from './ui';
 import { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useRightDock } from './RightDockProvider';
@@ -31,16 +32,8 @@ function isVideo(mime: string): boolean {
   return VIDEO_TYPES.has(mime) || mime.startsWith('video/');
 }
 
-function getFileIcon(category: string): string {
-  switch (category) {
-    case 'pdf': return '\uD83D\uDCC4';
-    case 'text': return '\uD83D\uDCDD';
-    case 'office': return '\uD83D\uDCCA';
-    case 'audio': return '\uD83C\uDFB5';  // musical note
-    case 'video': return '\uD83C\uDFAC';  // clapper board
-    default: return '\uD83D\uDCCE';
-  }
-}
+const FILE_ICONS: Record<string, IconName> = { audio: 'music', video: 'video' };
+const fileIcon = (category: string): IconName => FILE_ICONS[category] ?? 'file';
 
 // Build the serve URL from the upload path
 function getImageUrl(att: Attachment): string {
@@ -149,18 +142,18 @@ const ImageLightbox = ({
         <div className="absolute top-3 right-3 flex items-center gap-2">
           <button
             onClick={handleDownload}
-            title="Download image (D)"
-            className="px-3 py-1.5 rounded-lg bg-screen border border-shine hover:border-on-stop text-xs text-on-stop font-medium backdrop-blur transition-colors"
+            data-tip="Download image (D)"
+            className="px-3 py-1.5 round-s bg-screen border border-shine hover:border-on-stop t-field text-on-stop backdrop-blur transition-colors"
           >
-            <span aria-hidden>⬇</span> Download
+            <Icon name="download" small /> Download
           </button>
           <button
             onClick={onClose}
-            title="Close (Esc)"
-            className="w-9 h-9 flex items-center justify-center rounded-lg bg-screen border border-shine hover:border-on-stop text-on-stop backdrop-blur transition-colors"
+            data-tip="Close (Esc)"
+            className="w-9 h-9 flex items-center justify-center round-s bg-screen border border-shine hover:border-on-stop text-on-stop backdrop-blur transition-colors"
             aria-label="Close"
           >
-            <span className="text-xl leading-none">×</span>
+            <Icon name="x" />
           </button>
         </div>
       </div>
@@ -168,7 +161,7 @@ const ImageLightbox = ({
       {/* Optional caption */}
       {caption && (
         <div
-          className="mt-4 max-w-3xl text-center text-xs text-on-stop px-4"
+          className="mt-4 max-w-3xl text-center t-desc text-on-stop px-4"
           onClick={(e) => e.stopPropagation()}
           style={{ cursor: 'default' }}
         >
@@ -183,8 +176,8 @@ const ImageLightbox = ({
 
 // A file the dock cannot preview: its name and size.
 const FileChip = ({ att }: { att: Attachment }) => (
-  <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-tint border border-hair text-[11px] max-w-full">
-    <span>{getFileIcon(att.category)}</span>
+  <div className="flex items-center gap-1.5 px-2 py-1 round-s bg-tint border border-hair t-desc max-w-full">
+    <Icon name={fileIcon(att.category)} />
     <span className="text-ink-2 min-w-0 break-all">{att.filename}</span>
     <span className="text-ink-3 shrink-0">{formatFileSize(att.size)}</span>
   </div>
@@ -197,9 +190,9 @@ const FileChip = ({ att }: { att: Attachment }) => (
 const AudioChip = ({ att }: { att: Attachment }) => {
   const url = getImageUrl(att); // same path-derivation as images
   return (
-    <div className="flex flex-col gap-1 px-2 py-1.5 rounded-lg bg-tint border border-hair min-w-[260px] max-w-[420px]">
-      <div className="flex items-center gap-1.5 text-[11px]">
-        <span>🎵</span>
+    <div className="flex flex-col gap-1 px-2 py-1.5 round-s bg-tint border border-hair min-w-[260px] max-w-[420px]">
+      <div className="flex items-center gap-1.5 t-desc">
+        <Icon name="music" />
         <span className="text-ink-2 min-w-0 break-all flex-1">{att.filename}</span>
         <span className="text-ink-3">{formatFileSize(att.size)}</span>
       </div>
@@ -214,15 +207,15 @@ const AudioChip = ({ att }: { att: Attachment }) => {
 const VideoChip = ({ att }: { att: Attachment }) => {
   const url = getImageUrl(att);
   return (
-    <div className="flex flex-col gap-1 rounded-lg overflow-hidden bg-tint border border-hair max-w-[480px]">
+    <div className="flex flex-col gap-1 round-s overflow-hidden bg-tint border border-hair max-w-[480px]">
       <video
         controls
         preload="metadata"
         src={url}
         className="w-full max-h-[360px] bg-screen"
       />
-      <div className="flex items-center gap-1.5 px-2 py-1 text-[11px]">
-        <span>🎬</span>
+      <div className="flex items-center gap-1.5 px-2 py-1 t-desc">
+        <Icon name="video" />
         <span className="text-ink-2 min-w-0 break-all flex-1">{att.filename}</span>
         <span className="text-ink-3">{formatFileSize(att.size)}</span>
       </div>
@@ -286,7 +279,7 @@ const CanvasOpenChip = ({ att }: { att: Attachment }) => {
     <button
       type="button"
       className="dojo3-canvas-chip"
-      title={`Open ${att.filename} in the canvas`}
+      data-tip={`Open ${att.filename} in the canvas`}
       onClick={() =>
         open({
           kind: 'canvas',
@@ -296,9 +289,7 @@ const CanvasOpenChip = ({ att }: { att: Attachment }) => {
         })
       }
     >
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="3" y="4" width="18" height="16" rx="2" /><path d="M15 4v16" />
-      </svg>
+      <Icon name="external" small />
       <span className="dojo3-canvas-chip__label">Open in canvas</span>
       <span className="dojo3-canvas-chip__name">{att.filename}</span>
     </button>
@@ -312,12 +303,10 @@ const ScreenOpenChip = () => {
     <button
       type="button"
       className="dojo3-canvas-chip"
-      title="Open the shared screen"
+      data-tip="Open the shared screen"
       onClick={() => open({ kind: 'screen', title: 'Screen' })}
     >
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="2" y="3" width="20" height="14" rx="2" /><path d="M8 21h8M12 17v4" />
-      </svg>
+      <Icon name="screen" small />
       <span className="dojo3-canvas-chip__label">Open screen</span>
     </button>
   );
@@ -417,12 +406,12 @@ export const AttachmentChips = ({
                   <img
                     src={url}
                     alt={att.filename}
-                    className="w-14 h-14 rounded-lg object-cover border-2 border-hair transition-colors"
+                    className="w-14 h-14 round-s object-cover border-2 border-hair transition-colors"
                     style={isStacked ? { boxShadow: '0 2px 8px var(--shadow)' } : undefined}
                   />
                   {/* Count badge for stacked images */}
                   {isStacked && i === images.length - 1 && images.length > 2 && (
-                    <div className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-tint-2 backdrop-blur-sm text-[9px] text-ink font-bold flex items-center justify-center border border-hair">
+                    <div className="absolute -top-1 -right-1 w-5 h-5 round bg-tint-2 backdrop-blur-sm t-field text-ink flex items-center justify-center border border-hair">
                       {images.length}
                     </div>
                   )}

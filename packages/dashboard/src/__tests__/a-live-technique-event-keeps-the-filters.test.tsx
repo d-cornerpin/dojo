@@ -56,7 +56,7 @@ describe('A live technique event refreshes the list the filters drew, not the wh
     render(<ToastProvider><MemoryRouter><Techniques /></MemoryRouter></ToastProvider>);
     await waitFor(() => expect(mocked().request).toHaveBeenCalledWith('/techniques?'));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Published' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Published' }));
     await waitFor(() => expect(mocked().request).toHaveBeenCalledWith('/techniques?state=published'));
 
     // The page's own 300ms search-debounce fires once after mount (it used to

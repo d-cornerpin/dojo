@@ -9,6 +9,7 @@ import {
   THROUGHPUT_MIN_TOK_PER_SEC, THROUGHPUT_MAX_TOK_PER_SEC,
 } from '../../lib/provider-edits';
 import { AgentSdkSetup } from './PlatformTab';
+import { Button, Field, Loading, Note, Select, Icon } from '../ui';
 
 
 export const ProvidersTab = () => {
@@ -68,17 +69,17 @@ export const ProvidersTab = () => {
     }
   };
 
-  if (loading) return <div className="loading-state">Loading...</div>;
+  if (loading) return <Loading />;
 
   return (
     <div className="scards">
-      {providers.length === 0 && <p className="fhelp">No providers yet. Add one to start.</p>}
+      {providers.length === 0 && <p className="t-desc mt-1.5">No providers yet. Add one to start.</p>}
           {providers.map((provider) => (
-            <div key={provider.id} className="tile">
+            <div key={provider.id} className="card">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0 break-words">
-                <h3 className="scard__title">{provider.name}</h3>
-                <p className="fhelp">
+                <h3 className="t-title mb-1.5">{provider.name}</h3>
+                <p className="t-desc mt-1.5">
                   {/* 'none' is a real stored auth type (Ollama, local servers): it reads "No key". */}
                   {provider.type} &middot; {provider.authType === 'agent-sdk' ? 'Claude subscription' : provider.authType === 'oauth' ? 'OAuth' : provider.authType === 'none' ? 'No key' : 'API key'}
                   {' · '}{provider.isValidated ? 'connected' : 'not connected'}
@@ -92,30 +93,14 @@ export const ProvidersTab = () => {
                   )}
                 </p>
               </div>
-              <div className="srow flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => setEditingId(editingId === provider.id ? null : provider.id)}
-                  className="btn btn--sm"
-                  aria-expanded={editingId === provider.id}
-                >
+              <div className="flex items-center gap-2 flex-wrap">
+                <Button small onClick={() => setEditingId(editingId === provider.id ? null : provider.id)} aria-expanded={editingId === provider.id}>
                   {editingId === provider.id ? 'Close' : 'Edit'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSyncModels(provider.id)}
-                  disabled={syncing === provider.id}
-                  className="btn btn--sm"
-                >
-                  {syncing === provider.id ? 'Syncing…' : 'Sync Models and Pricing'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDelete(provider.id)}
-                  className="btn btn--sm btn--danger"
-                >
+                </Button>
+                <Button small busy={syncing === provider.id} onClick={() => handleSyncModels(provider.id)}>Sync Models and Pricing</Button>
+                <Button kind="danger" small onClick={() => handleDelete(provider.id)}>
                   Delete
-                </button>
+                </Button>
               </div>
             </div>
             {/* The edit exists because this box is already a provider: changing its name, its
@@ -140,13 +125,9 @@ export const ProvidersTab = () => {
           onCancel={() => setShowAdd(false)}
         />
       ) : (
-        <button
-          type="button"
-          onClick={() => setShowAdd(true)}
-          className="btn btn--primary"
-        >
+        <Button kind="main" onClick={() => setShowAdd(true)}>
           Add provider
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -203,32 +184,28 @@ const PatienceFields = ({
 }) => (
   <>
     <div className="fgrid" style={{ marginBottom: 0 }}>
-      <div>
-        <label className="flabel">Wait for the first word</label>
+      <Field label="Wait for the first word" help="Seconds. Raise it if long messages fail on your own machine.">
         <input
           type="number" step="1" min={PATIENCE_MIN_SEC} max={PATIENCE_MAX_SEC}
           placeholder="standard"
           value={firstChunkSec}
           onChange={(e) => onFirstChunk(e.target.value)}
           disabled={disabled}
-          className="finput disabled:opacity-60"
+          className="disabled:opacity-60"
         />
-        <p className="fhelp">Seconds. Raise it if long messages fail on your own machine.</p>
-      </div>
-      <div>
-        <label className="flabel">Wait during an answer</label>
+      </Field>
+      <Field label="Wait during an answer" help="Seconds of silence allowed once an answer has started.">
         <input
           type="number" step="1" min={PATIENCE_MIN_SEC} max={PATIENCE_MAX_SEC}
           placeholder="standard"
           value={idleSec}
           onChange={(e) => onIdle(e.target.value)}
           disabled={disabled}
-          className="finput disabled:opacity-60"
+          className="disabled:opacity-60"
         />
-        <p className="fhelp">Seconds of silence allowed once an answer has started.</p>
-      </div>
+      </Field>
     </div>
-    <p className="fhelp">
+    <p className="t-desc mt-1.5">
       Blank uses the standard wait (90 and 60 seconds online, 300 and 300 for a server you run). Allowed: {PATIENCE_MIN_SEC} seconds to {PATIENCE_MAX_SEC / 60} minutes.
     </p>
   </>
@@ -349,76 +326,57 @@ const ProviderEditForm = ({ provider, onSaved, onCancel }: {
   };
 
   return (
-    <div className="glass-nested rounded-xl p-3 mt-3 space-y-3">
+    <div className="well round-l p-3 mt-3 space-y-3">
       <div className="fgrid" style={{ marginBottom: 0 }}>
-        <div>
-          <label className="flabel">Name</label>
+        <Field label="Name">
           <input
             type="text" value={name} onChange={(e) => setName(e.target.value)}
-            disabled={busy} className="finput disabled:opacity-60"
+            disabled={busy} className="disabled:opacity-60"
           />
-        </div>
-        <div>
-          <label className="flabel">Type</label>
-          <input type="text" value={provider.type} disabled readOnly className="finput opacity-60" />
-          <p className="fhelp">To change it, delete and add again.</p>
-        </div>
+        </Field>
+        <Field label="Type" help="To change it, delete and add again.">
+          <input type="text" value={provider.type} disabled readOnly className="opacity-60" />
+        </Field>
       </div>
 
       {hasEndpoint && (
-        <div>
-          <label className="flabel">Base URL</label>
+        <Field label="Base URL" help="A new address is checked when you save.">
           <input
             type="text" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)}
             placeholder="http://localhost:8000/v1"
-            disabled={busy} className="finput disabled:opacity-60"
+            disabled={busy} className="disabled:opacity-60"
           />
-          <p className="fhelp">A new address is checked when you save.</p>
-        </div>
+        </Field>
       )}
 
       {canDeclareDialect && (
-        <div>
-          <label className="flabel">Behaves like</label>
-          <select
-            value={behavesLike} onChange={(e) => setBehavesLike(e.target.value)}
-            disabled={busy} className="finput field--select disabled:opacity-60"
-          >
+        <Field label="Behaves like" help={BEHAVES_LIKE_CHOICES.find(ch => ch.value === behavesLike)?.hint
+              ?? 'Right for online services.'}>
+          <Select value={behavesLike} onChange={(e) => setBehavesLike(e.target.value)} disabled={busy}>
             <option value="">Decide from the address</option>
             {BEHAVES_LIKE_CHOICES.map(choice => (
               <option key={choice.value} value={choice.value}>{choice.label}</option>
             ))}
-          </select>
-          <p className="fhelp">
-            {BEHAVES_LIKE_CHOICES.find(ch => ch.value === behavesLike)?.hint
-              ?? 'Right for online services.'}
-          </p>
-        </div>
+          </Select>
+        </Field>
       )}
 
       {canRotateKey && (
-        <div>
-          <label className="flabel">API key</label>
+        <Field label="API key" help="Your saved key is never shown. Type a new one to replace it.">
           <input
             type="password" value={credential} onChange={(e) => setCredential(e.target.value)}
             placeholder="Leave blank to keep your key"
-            disabled={busy} className="finput disabled:opacity-60"
+            disabled={busy} className="disabled:opacity-60"
           />
-          <p className="fhelp">Your saved key is never shown. Type a new one to replace it.</p>
-        </div>
+        </Field>
       )}
 
       {/* The fold is not gated on `armsTheWatchdog`: every provider has a reading speed, and
           only the PATIENCE PAIR inside keeps that gate, where it still means what it says. */}
       <div>
-        <button
-          type="button"
-          onClick={() => setShowPatience(v => !v)}
-          className="btn btn--sm"
-          aria-expanded={showPatience}
-        >
-          {showPatience ? '▾' : '▸'} Speed and patience (advanced)
-        </button>
+        <Button small onClick={() => setShowPatience(v => !v)} aria-expanded={showPatience}>
+          Speed and patience (advanced) <Icon name={showPatience ? 'down' : 'right'} small />
+        </Button>
         {showPatience && (
           <div className="mt-2 space-y-2">
             {armsTheWatchdog && (
@@ -431,8 +389,7 @@ const ProviderEditForm = ({ provider, onSaved, onCancel }: {
               />
             )}
             <div className="fgrid" style={{ marginBottom: 0 }}>
-              <div>
-                <label className="flabel">Reading speed</label>
+              <Field label="Reading speed" help="Tokens per second. Leave empty unless you know it: too low and agents see less, or cannot run.">
                 <input
                   type="number" step="1"
                   min={THROUGHPUT_MIN_TOK_PER_SEC} max={THROUGHPUT_MAX_TOK_PER_SEC}
@@ -440,35 +397,30 @@ const ProviderEditForm = ({ provider, onSaved, onCancel }: {
                   value={tokensPerSec}
                   onChange={(e) => setTokensPerSec(e.target.value)}
                   disabled={busy}
-                  className="finput disabled:opacity-60"
+                  className="disabled:opacity-60"
                 />
-                <p className="fhelp">
-                  Tokens per second. Leave empty unless you know it: too low and agents see less, or cannot run.
-                </p>
-              </div>
+              </Field>
             </div>
           </div>
         )}
       </div>
 
       <div className="flex items-center gap-3">
-        <button type="button" onClick={handleSave} disabled={busy} className="btn btn--sm btn--primary">
-          {status === 'saving' ? 'Saving…' : status === 'validating' ? 'Checking the connection…' : 'Save'}
-        </button>
-        <button type="button" onClick={onCancel} disabled={busy} className="btn btn--sm">
+        <Button kind="main" small busy={status === 'saving'} onClick={handleSave} disabled={busy}>{status === 'validating' ? 'Checking the connection…' : 'Save'}</Button>
+        <Button small onClick={onCancel} disabled={busy}>
           Cancel
-        </button>
-        {status === 'valid' && <span className="fhelp">Saved and connected</span>}
+        </Button>
+        {status === 'valid' && <span className="t-desc">Saved and connected</span>}
       </div>
-      {error && <div className="note--bad break-words">{error}</div>}
+      {error && <Note kind="error" className="mb-3">{error}</Note>}
     </div>
   );
 };
 
 const KeyLinks = ({ keys, signup }: { keys: string; signup: string }) => (
-  <p className="fhelp">
-    <a href={keys} target="_blank" rel="noopener noreferrer" className="link">Get a key ↗</a> ·{' '}
-    <a href={signup} target="_blank" rel="noopener noreferrer" className="link">Sign up ↗</a>
+  <p className="t-desc mt-1.5">
+    <a href={keys} target="_blank" rel="noopener noreferrer" className="link">Get a key <Icon name="external" small /></a> ·{' '}
+    <a href={signup} target="_blank" rel="noopener noreferrer" className="link">Sign up <Icon name="external" small /></a>
   </p>
 );
 
@@ -588,24 +540,17 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel }: {
   };
 
   return (
-    <form onSubmit={handleSubmit} className="tile space-y-3">
+    <form onSubmit={handleSubmit} className="card space-y-3">
       <div className="fgrid" style={{ marginBottom: 0 }}>
-        <div>
-          <label className="flabel">Name</label>
+        <Field label="Name">
           <input
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="finput"
           />
-        </div>
-        <div>
-          <label className="flabel">Type</label>
-          <select
-            value={preset}
-            onChange={(e) => setPreset(e.target.value)}
-            className="finput field--select"
-          >
+        </Field>
+        <Field label="Type">
+          <Select value={preset} onChange={(e) => setPreset(e.target.value)}>
             <option value="anthropic">Anthropic</option>
             <option value="openai">OpenAI</option>
             <option value="openrouter">OpenRouter</option>
@@ -613,64 +558,46 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel }: {
             <option value="deepseek">DeepSeek</option>
             <option value="ollama">Ollama</option>
             <option value="manual">Manual OpenAI API</option>
-          </select>
-        </div>
+          </Select>
+        </Field>
       </div>
 
       {/* The manual choice: a URL the owner types, an optional key, and the dialect declared,
           because none of the three can be guessed from the others. */}
       {isManual && (
         <>
-          <div>
-            <label className="flabel">Base URL</label>
+          <Field label="Base URL" help="The address your server shows.">
             <input
               type="text"
               value={baseUrl}
               onChange={(e) => setBaseUrl(e.target.value)}
               placeholder="http://localhost:8000/v1"
-              className="finput"
             />
-            <p className="fhelp">The address your server shows.</p>
-          </div>
+          </Field>
 
-          <div>
-            <label className="flabel">Behaves like</label>
-            <select
-              value={behavesLike}
-              onChange={(e) => setBehavesLike(e.target.value)}
-              className="finput field--select"
-            >
+          <Field label="Behaves like" help={BEHAVES_LIKE_CHOICES.find(ch => ch.value === behavesLike)?.hint}>
+            <Select value={behavesLike} onChange={(e) => setBehavesLike(e.target.value)}>
               {BEHAVES_LIKE_CHOICES.map(choice => (
                 <option key={choice.value} value={choice.value}>{choice.label}</option>
               ))}
-            </select>
-            <p className="fhelp">
-              {BEHAVES_LIKE_CHOICES.find(ch => ch.value === behavesLike)?.hint}
-            </p>
-          </div>
+            </Select>
+          </Field>
 
-          <div>
-            <label className="flabel">API key (optional)</label>
+          <Field label="API key (optional)">
             <input
               type="password"
               value={credential}
               onChange={(e) => setCredential(e.target.value)}
               placeholder="Blank if your server needs none"
-              className="finput"
             />
-          </div>
+          </Field>
 
           {/* Response patience is folded away: the standard bounds are right for almost
               everything, and the fold opens for the one person whose machine they are wrong for. */}
           <div>
-            <button
-              type="button"
-              onClick={() => setShowPatience(v => !v)}
-              className="btn btn--sm"
-              aria-expanded={showPatience}
-            >
-              {showPatience ? '▾' : '▸'} Waiting times (advanced)
-            </button>
+            <Button small onClick={() => setShowPatience(v => !v)} aria-expanded={showPatience}>
+              Waiting times (advanced) <Icon name={showPatience ? 'down' : 'right'} small />
+            </Button>
             {showPatience && (
               <div className="mt-2 space-y-2">
                 <PatienceFields
@@ -686,65 +613,53 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel }: {
       )}
 
       {preset === 'ollama' && (
-        <div>
-          <label className="flabel">Base URL</label>
+        <Field label="Base URL" help="Free, no account. The Dojo installs and updates it on this Mac; for another machine, enter its address.">
           <input
             type="text"
             value={baseUrl}
             onChange={(e) => setBaseUrl(e.target.value)}
             placeholder="http://localhost:11434"
-            className="finput"
           />
-          <p className="fhelp">
-            Free, no account. The Dojo installs and updates it on this Mac; for another machine, enter its address.
-          </p>
-        </div>
+        </Field>
       )}
 
       {preset !== 'ollama' && !isManual && (
         <>
           {preset === 'anthropic' && (
-            <div>
-              <label className="flabel">Sign in with</label>
-              <select
-                value={authType}
-                onChange={(e) => setAuthType(e.target.value as 'api_key' | 'oauth' | 'agent-sdk')}
-                className="finput field--select"
-              >
+            <Field label="Sign in with">
+              <Select value={authType} onChange={(e) => setAuthType(e.target.value as 'api_key' | 'oauth' | 'agent-sdk')}>
                 <option value="api_key">API key</option>
                 <option value="oauth">OAuth token</option>
                 <option value="agent-sdk">Claude subscription</option>
-              </select>
-            </div>
+              </Select>
+            </Field>
           )}
 
           {authType === 'agent-sdk' && preset === 'anthropic' ? (
             <AgentSdkSetup />
           ) : (
             <div>
-              <label className="flabel">
-                {authType === 'oauth' && preset === 'anthropic' ? 'OAuth token' : 'API key'}
-              </label>
-              <input
-                type="password"
-                value={credential}
-                onChange={(e) => setCredential(e.target.value)}
-                placeholder={preset === 'google-images' ? 'AIza...' : authType === 'oauth' && preset === 'anthropic' ? 'sk-ant-oat...' : 'sk-...'}
-                className="finput"
-              />
+              <Field label={authType === 'oauth' && preset === 'anthropic' ? 'OAuth token' : 'API key'}>
+                <input
+                  type="password"
+                  value={credential}
+                  onChange={(e) => setCredential(e.target.value)}
+                  placeholder={preset === 'google-images' ? 'AIza...' : authType === 'oauth' && preset === 'anthropic' ? 'sk-ant-oat...' : 'sk-...'}
+                />
+              </Field>
               {preset === 'anthropic' && authType !== 'oauth' && (
                 <KeyLinks keys="https://console.anthropic.com/settings/keys" signup="https://console.anthropic.com/signup" />
               )}
               {preset === 'anthropic' && authType === 'oauth' && (
-                <div className="fhelp space-y-1">
+                <div className="t-desc mt-1.5 space-y-1">
                   <p>Get a token with the Claude Code tool:</p>
                   <p>1. Install it:</p>
-                  <code className="block break-all bg-tint px-2 py-1 rounded font-mono text-[10px]">curl -fsSL https://claude.ai/install.sh | bash</code>
+                  <code className="block break-all bg-tint px-2 py-1 round-s t-desc">curl -fsSL https://claude.ai/install.sh | bash</code>
                   <p>2. Make the token:</p>
-                  <code className="block bg-tint px-2 py-1 rounded font-mono text-[10px]">claude setup-token</code>
+                  <code className="block bg-tint px-2 py-1 round-s t-desc">claude setup-token</code>
                   <p>
                     3. Paste it above. Needs a Claude{' '}
-                    <a href="https://claude.ai/upgrade" target="_blank" rel="noopener noreferrer" className="link">Pro/Max plan ↗</a>.
+                    <a href="https://claude.ai/upgrade" target="_blank" rel="noopener noreferrer" className="link">Pro/Max plan <Icon name="external" small /></a>.
                   </p>
                 </div>
               )}
@@ -755,9 +670,9 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel }: {
                 <KeyLinks keys="https://openrouter.ai/settings/keys" signup="https://openrouter.ai/sign-up" />
               )}
               {preset === 'google-images' && (
-                <p className="fhelp">
+                <p className="t-desc mt-1.5">
                   Needs a paid key with billing on. Only makes pictures: in Models, search banana or image.{' '}
-                  <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" className="link">Get a key ↗</a>
+                  <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" className="link">Get a key <Icon name="external" small /></a>
                 </p>
               )}
               {preset === 'deepseek' && (
@@ -768,26 +683,15 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel }: {
         </>
       )}
 
-      {error && <div className="note--bad break-words">{error}</div>}
-      {status === 'valid' && <div className="note--ok">Connected</div>}
+      {error && <Note kind="error" className="mb-3">{error}</Note>}
+      {status === 'valid' && <Note kind="good" className="mb-3">Connected</Note>}
 
-      <div className="srow">
-        <button
-          type="submit"
-          disabled={status === 'saving' || status === 'validating' || status === 'valid' || !canSubmit}
-          className="btn btn--primary btn--sm"
-        >
-          {status === 'saving' ? 'Adding...' : status === 'validating' ? 'Checking...' : 'Add'}
-        </button>
+      <div className="flex items-center gap-2">
+        <Button kind="main" small busy={status === 'saving'} disabled={status === 'saving' || status === 'validating' || status === 'valid' || !canSubmit} type="submit">{status === 'validating' ? 'Checking...' : 'Add'}</Button>
         {onCancel && (
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={status === 'saving' || status === 'validating'}
-            className="btn btn--sm"
-          >
+          <Button small onClick={onCancel} disabled={status === 'saving' || status === 'validating'}>
             Cancel
-          </button>
+          </Button>
         )}
       </div>
     </form>

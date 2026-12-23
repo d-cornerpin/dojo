@@ -19,6 +19,7 @@ vi.mock('../lib/api', async () => {
 });
 
 import { ChannelSafeSenders } from '../components/ChannelSafeSenders';
+import { allByTip } from './helpers/by-tip';
 
 const entry = (address: string) => ({ address, name: address, is_primary: false, sharing_level: 'dont_overshare' });
 const GOOD = JSON.stringify([entry('a@x.test'), entry('b@x.test')]);
@@ -55,8 +56,8 @@ describe('a safe-sender list that could not be loaded', () => {
     getSetting.mockResolvedValueOnce({ ok: false, error: 'x' }).mockResolvedValue({ ok: true, data: { key: 'k', value: GOOD } });
     mount();
     fireEvent.click(await screen.findByText('Retry'));
-    await screen.findByText('Add safe gmail sender'.replace('Add', '+ Add'));
-    fireEvent.click(screen.getAllByTitle(/^Remove /)[0]);
+    await screen.findByText('Add safe gmail sender');
+    fireEvent.click(allByTip(/^Remove /)[0]);
     await waitFor(() => expect(setSetting).toHaveBeenCalledTimes(1));
     const [, value, base] = setSetting.mock.calls[0];
     expect(JSON.parse(value).map((s: { address: string }) => s.address)).toEqual(['b@x.test']);
@@ -68,11 +69,11 @@ describe('edits on a good load', () => {
   it('a second edit builds on the first, not on the first load', async () => {
     getSetting.mockResolvedValue({ ok: true, data: { key: 'k', value: GOOD } });
     mount();
-    await screen.findByText('+ Add safe gmail sender');
-    fireEvent.click(screen.getAllByTitle(/^Remove /)[0]);
+    await screen.findByText('Add safe gmail sender');
+    fireEvent.click(allByTip(/^Remove /)[0]);
     await waitFor(() => expect(setSetting).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.getAllByTitle(/^Remove /).length).toBe(1));
-    fireEvent.click(screen.getAllByTitle(/^Remove /)[0]);
+    await waitFor(() => expect(allByTip(/^Remove /).length).toBe(1));
+    fireEvent.click(allByTip(/^Remove /)[0]);
     await waitFor(() => expect(setSetting).toHaveBeenCalledTimes(2));
     expect(JSON.parse(setSetting.mock.calls[1][1])).toEqual([]);
     expect(setSetting.mock.calls[1][2]).toBe(setSetting.mock.calls[0][1]);
@@ -82,8 +83,8 @@ describe('edits on a good load', () => {
     getSetting.mockResolvedValue({ ok: true, data: { key: 'k', value: GOOD } });
     setSetting.mockResolvedValue({ ok: false, error: 'This list changed since you loaded it, so it was not saved.' });
     mount();
-    await screen.findByText('+ Add safe gmail sender');
-    fireEvent.click(screen.getAllByTitle(/^Remove /)[0]);
+    await screen.findByText('Add safe gmail sender');
+    fireEvent.click(allByTip(/^Remove /)[0]);
     await screen.findByText(/changed since you loaded it/);
     expect(getSetting).toHaveBeenCalledTimes(2);
   });
@@ -95,8 +96,8 @@ describe('the owner entry on a channel list', () => {
     getSetting.mockResolvedValue({ ok: true, data: { key: 'k', value: OWNED } });
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     mount();
-    await screen.findByText('+ Add safe gmail sender');
-    fireEvent.click(screen.getAllByTitle(/^Remove /)[0]);
+    await screen.findByText('Add safe gmail sender');
+    fireEvent.click(allByTip(/^Remove /)[0]);
     await waitFor(() => expect(setSetting).toHaveBeenCalled());
     expect(confirm).toHaveBeenCalled();
     expect(setSetting.mock.calls[0][3]).toEqual({ ownerChange: true });
@@ -106,8 +107,8 @@ describe('the owner entry on a channel list', () => {
     getSetting.mockResolvedValue({ ok: true, data: { key: 'k', value: OWNED } });
     vi.spyOn(window, 'confirm').mockReturnValue(false);
     mount();
-    await screen.findByText('+ Add safe gmail sender');
-    fireEvent.click(screen.getAllByTitle(/^Remove /)[0]);
+    await screen.findByText('Add safe gmail sender');
+    fireEvent.click(allByTip(/^Remove /)[0]);
     expect(setSetting).not.toHaveBeenCalled();
   });
 });

@@ -46,7 +46,7 @@ export const LinkPreview = ({ url }: { url: string }) => {
 
   return (
     <a href={url} target="_blank" rel="noopener noreferrer"
-      className="block my-2 rounded-lg border border-hair bg-tint hover:bg-tint-2 transition-colors overflow-hidden no-underline">
+      className="block my-2 round-s border border-hair bg-tint hover:bg-tint-2 transition-colors overflow-hidden no-underline">
       {data.image && !imgError && (
         <div className="w-full h-36 overflow-hidden bg-tint">
           <img
@@ -59,17 +59,17 @@ export const LinkPreview = ({ url }: { url: string }) => {
       )}
       <div className="px-3 py-2.5">
         {(data.siteName || hostname) && (
-          <p className="text-[10px] text-ink-3 mb-0.5 truncate">
+          <p className="t-desc text-ink-3 mb-0.5 truncate">
             {data.siteName ?? hostname}
           </p>
         )}
         {data.title && (
-          <p className="text-sm font-medium text-ink leading-snug line-clamp-2">
+          <p className="t-field text-ink line-clamp-2">
             {data.title}
           </p>
         )}
         {data.description && (
-          <p className="text-xs text-ink-2 mt-1 leading-relaxed line-clamp-2">
+          <p className="t-desc text-ink-2 mt-1 line-clamp-2">
             {data.description}
           </p>
         )}

@@ -5,7 +5,7 @@ import { request, getVersion } from '../lib/api';
 import { waitForRestart } from '../lib/wait-for-restart';
 import { useUnmountSignal } from '../lib/use-unmount-signal';
 import type { ExportManifest } from './PostMigrationBanner';
-import { ModalShell } from './ModalShell';
+import { Button, Dialog, Field, Note, Dots, Icon } from './ui';
 
 type WizardStep = 'upload' | 'scan' | 'restore' | 'deps' | 'setup';
 const STEP_ORDER: WizardStep[] = ['upload', 'scan', 'restore', 'deps', 'setup'];
@@ -300,21 +300,21 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
       // OOBE isn't authed yet, so settings links would bounce to login: show the
       // path as guidance instead; in the authed dashboard render a real link.
       return isOobe
-        ? <span className="fhelp">After entering the Dojo: {cta.label}</span>
-        : <a href={cta.target} className="btn btn--primary btn--sm">{cta.label}</a>;
+        ? <span className="t-desc">After entering the Dojo: {cta.label}</span>
+        : <a href={cta.target} className="btn btn--main btn--s">{cta.label}</a>;
     }
     if (cta.type === 'open_system_settings') {
-      return <button onClick={() => openSystemSettings(cta.target || 'full_disk')} disabled={busyCta === `sys-${cta.target}`} className="btn btn--primary btn--sm">{cta.label}</button>;
+      return <Button kind="main" small onClick={() => openSystemSettings(cta.target || 'full_disk')} disabled={busyCta === `sys-${cta.target}`}>{cta.label}</Button>;
     }
     if (cta.type === 'reconnect_oauth') {
       const p = cta.target || 'google';
-      return <button onClick={() => reconnectOAuth(p)} disabled={busyCta === `oauth-${p}`} className="btn btn--primary btn--sm">{busyCta === `oauth-${p}` ? 'Opening…' : cta.label}</button>;
+      return <Button kind="main" small busy={busyCta === `oauth-${p}`} onClick={() => reconnectOAuth(p)}>{cta.label}</Button>;
     }
     if (cta.type === 'run_installer') {
-      return <button onClick={rerunInstaller} className="btn btn--sm">{cta.label}</button>;
+      return <Button small onClick={rerunInstaller}>{cta.label}</Button>;
     }
     if (cta.type === 'recheck') {
-      return <button onClick={recheck} className="btn btn--sm">{cta.label}</button>;
+      return <Button small onClick={recheck}>{cta.label}</Button>;
     }
     return null;
   };
@@ -343,12 +343,12 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
   // ── Step bodies ──
   const StatusRow = ({ ok, label, sub }: { ok: boolean | 'pending'; label: string; sub?: string }) => (
     <div className="flex items-start gap-3 py-1.5">
-      <span className={`w-5 text-center shrink-0 ${ok === 'pending' ? 'text-busy-ink animate-pulse' : ok ? 'text-good-ink' : 'text-error-ink'}`}>
-        {ok === 'pending' ? '⏳' : ok ? '✓' : '✗'}
+      <span className={`w-5 text-center shrink-0 ${ok === 'pending' ? 'text-busy-ink' : ok ? 'text-good-ink' : 'text-error-ink'}`}>
+        {ok === 'pending' ? <Dots /> : ok ? <Icon name="check" small /> : <Icon name="x" small />}
       </span>
       <div className="min-w-0">
-        <div className="text-sm break-words">{label}</div>
-        {sub && <div className="fhelp break-words">{sub}</div>}
+        <div className="t-body break-words">{label}</div>
+        {sub && <div className="t-desc mt-1.5 break-words">{sub}</div>}
       </div>
     </div>
   );
@@ -358,51 +358,50 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
   if (step === 'upload') {
     body = (
       <div className="space-y-4">
-        <p className="scard__desc">Pick the <strong>dojo-export.zip</strong> from your other Mac and type its password.</p>
+        <p className="t-desc mb-3.5">Pick the <strong>dojo-export.zip</strong> from your other Mac and type its password.</p>
         {!file ? (
           <div
             onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
             onDragLeave={() => setDragOver(false)}
             onDrop={onDrop}
             onClick={() => fileInputRef.current?.click()}
-            className={`border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-colors ${dragOver ? 'border-busy-ink' : 'border-hair hover:border-ink-4'}`}
+            className={`border-2 border-dashed round-l p-8 text-center cursor-pointer transition-colors ${dragOver ? 'border-busy-ink' : 'border-hair hover:border-ink-4'}`}
           >
-            <p className="text-sm">Drop your <strong>dojo-export.zip</strong></p>
-            <p className="fhelp">or click to choose it</p>
+            <p className="t-body">Drop your <strong>dojo-export.zip</strong></p>
+            <p className="t-desc mt-1.5">or click to choose it</p>
             <input ref={fileInputRef} type="file" accept=".zip" className="hidden"
               onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFile(f); }} />
           </div>
         ) : (
-          <div className="glass-nested rounded-lg p-3 flex items-center justify-between">
+          <div className="well round-s p-3 flex items-center justify-between">
             <div className="min-w-0">
-              <div className="text-sm break-all">{file.name}</div>
-              <div className="fhelp break-words">{fmtBytes(file.size)}{manifest ? ` · from ${manifest.exported_from.hostname}` : ' · reading…'}</div>
+              <div className="t-body break-all">{file.name}</div>
+              <div className="t-desc mt-1.5 break-words">{fmtBytes(file.size)}{manifest ? ` · from ${manifest.exported_from.hostname}` : ' · reading…'}</div>
             </div>
             <button onClick={() => { setFile(null); setManifest(null); }} type="button" className="link shrink-0 ml-3">Change</button>
           </div>
         )}
-        <div>
-          <label className="flabel">Export password</label>
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} className="finput" />
-        </div>
-        {error && <p className="note--bad">{error}</p>}
+        <Field label="Export password">
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        </Field>
+        {error && <Note kind="error" className="mb-3">{error}</Note>}
       </div>
     );
   } else if (step === 'scan') {
     body = (
       <div className="space-y-4">
-        <p className="scard__desc">Checking the file. Nothing on this Mac changes yet.</p>
+        <p className="t-desc mb-3.5">Checking the file. Nothing on this Mac changes yet.</p>
         {scanning && <StatusRow ok="pending" label="Checking the file and password…" />}
         {preflight && (
-          <div className="glass-nested rounded-lg p-3">
+          <div className="well round-s p-3">
             <StatusRow ok={preflight.integrityOk} label="File check" sub={preflight.integrityOk ? 'Complete and undamaged' : 'Damaged, export it again'} />
             <StatusRow ok={preflight.passwordOk} label="Password" sub={preflight.passwordOk ? 'Correct' : 'Wrong password for this file'} />
             <StatusRow ok={preflight.diskOk} label="Disk space" sub={`${fmtBytes(preflight.freeBytes)} free · needs ~${fmtBytes(preflight.manifest.contents.database_size_bytes * 2)}`} />
           </div>
         )}
         {preflight && (
-          <div className="glass-nested rounded-lg p-3 text-xs space-y-1 break-words">
-            <div className="text-sm font-medium mb-1">This export contains</div>
+          <div className="well round-s p-3 t-desc space-y-1 break-words">
+            <div className="t-field mb-1">This export contains</div>
             <div>{preflight.manifest.contents.agents_count} agents · {preflight.manifest.contents.techniques_count} techniques · {preflight.manifest.contents.vault_entries_count} vault entries</div>
             <div>Database {fmtBytes(preflight.manifest.contents.database_size_bytes)} · Providers: {preflight.manifest.contents.providers.join(', ') || 'none'}</div>
             {preflight.manifest.contents.google_workspace_connected && <div>Google Workspace: {preflight.manifest.contents.google_workspace_email}</div>}
@@ -410,8 +409,8 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
           </div>
         )}
         {preflight?.manifest.contents.cloudflare_named_tunnel && (
-          <div className="note--bad space-y-2">
-            <p className="font-medium">⚠ Turn off the Cloudflare tunnel on your old Dojo first</p>
+          <Note kind="error" className="mb-3">
+            <p className="font-medium">Turn off the Cloudflare tunnel on your old Dojo first</p>
             <p>
               Its <strong>named tunnel</strong> can only run on one Mac, or neither connects. On the old Mac, open{' '}
               <strong>Settings → Dojo → Remote access</strong> and turn it off.
@@ -420,28 +419,28 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
               <input type="checkbox" checked={ackTunnel} onChange={(e) => setAckTunnel(e.target.checked)} className="mt-0.5" />
               <span>I&apos;ve turned off the tunnel on my old Dojo.</span>
             </label>
-          </div>
+          </Note>
         )}
         {!isOobe && (
-          <div className="note--warn">
+          <Note kind="warn" className="mb-3">
             This replaces the Dojo on this Mac. It is backed up first.
-          </div>
+          </Note>
         )}
-        {error && <p className="note--bad">{error}</p>}
+        {error && <Note kind="error" className="mb-3">{error}</Note>}
       </div>
     );
   } else if (step === 'restore') {
     body = (
       <div className="space-y-4">
-        <p className="scard__desc">Restoring your agents, files and keys.</p>
-        <div className="relative h-2 bg-tint-2 rounded-full overflow-hidden">
-          <div className="absolute inset-y-0 left-0 bg-busy-ink rounded-full transition-all duration-300" style={{ width: `${Math.max(2, restoreProgress.progress)}%` }} />
+        <p className="t-desc mb-3.5">Restoring your agents, files and keys.</p>
+        <div className="relative h-2 bg-tint-2 round overflow-hidden">
+          <div className="absolute inset-y-0 left-0 bg-busy-ink round transition-all duration-300" style={{ width: `${Math.max(2, restoreProgress.progress)}%` }} />
         </div>
-        <p className="fhelp text-center break-words">{restoreProgress.message || (restoring ? 'Working…' : '')}</p>
+        <p className="t-desc mt-1.5 text-center break-words">{restoreProgress.message || (restoring ? 'Working…' : '')}</p>
         {error && (
           <div className="space-y-2">
-            <p className="note--bad">{error}</p>
-            <button type="button" onClick={() => { void runRestore(); }} className="btn btn--primary btn--sm">Retry</button>
+            <Note kind="error" className="mb-3">{error}</Note>
+            <Button kind="main" small onClick={() => { void runRestore(); }}>Retry</Button>
           </div>
         )}
       </div>
@@ -449,39 +448,39 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
   } else if (step === 'deps') {
     body = (
       <div className="space-y-4">
-        <p className="scard__desc">Installing what your Dojo and its techniques need. This can take a few minutes.</p>
+        <p className="t-desc mb-3.5">Installing what your Dojo and its techniques need. This can take a few minutes.</p>
         <div className="flex items-center gap-3">
-          <span className={`w-5 text-center ${depDone ? 'text-good-ink' : 'text-busy-ink animate-pulse'}`}>{depDone ? '✓' : '⏳'}</span>
-          <span className="text-sm">{depDone ? 'Installed.' : 'Installing…'}</span>
+          <span className={`w-5 text-center ${depDone ? 'text-good-ink' : 'text-busy-ink'}`}>{depDone ? <Icon name="check" small /> : <Dots />}</span>
+          <span className="t-body">{depDone ? 'Installed.' : 'Installing…'}</span>
           <button onClick={() => setShowLog((s) => !s)} type="button" className="link ml-auto">{showLog ? 'Hide log' : 'Show log'}</button>
         </div>
         {showLog && (
-          <pre className="max-h-56 overflow-auto text-[11px] font-mono glass-nested rounded-lg p-2 whitespace-pre-wrap break-all">{depLines.join('\n') || 'Starting…'}</pre>
+          <pre className="max-h-56 overflow-auto t-desc well round-s p-2 whitespace-pre-wrap break-all">{depLines.join('\n') || 'Starting…'}</pre>
         )}
-        {error && <p className="note--bad">{error}</p>}
+        {error && <Note kind="error" className="mb-3">{error}</Note>}
       </div>
     );
   } else { // setup
     body = (
       <div className="space-y-5">
         <div className="flex items-center justify-between">
-          <p className="text-sm">
+          <p className="t-body">
             {remaining === 0 && missingModels === 0
               ? 'Your Dojo is set up and matches the original.'
               : `${remaining} item${remaining === 1 ? '' : 's'} need you${missingModels ? `${remaining ? ', plus' : ''} ${missingModels} model${missingModels === 1 ? '' : 's'} to download` : ''}.`}
           </p>
-          <button type="button" onClick={recheck} className="btn btn--sm shrink-0">Re-check</button>
+          <Button small onClick={recheck} className="shrink-0">Re-check</Button>
         </div>
 
         {actionCards.length > 0 && (
           <div className="space-y-2">
-            <h4 className="flabel">Needs you</h4>
+            <h4 className="t-label mb-1.5">Needs you</h4>
             {actionCards.map((c) => (
-              <div key={c.id} className="glass-nested rounded-lg p-3 flex items-start gap-3">
-                <span className="mt-0.5">{'⚠️'}</span>
+              <div key={c.id} className="well round-s p-3 flex items-start gap-3">
+                <span className="mt-0.5">{<Icon name="alert" small />}</span>
                 <div className="min-w-0 flex-1">
-                  <div className="text-sm break-words">{c.label}</div>
-                  {c.detail && <div className="fhelp break-words">{c.detail}</div>}
+                  <div className="t-body break-words">{c.label}</div>
+                  {c.detail && <div className="t-desc mt-1.5 break-words">{c.detail}</div>}
                 </div>
                 <div className="shrink-0 flex flex-col items-end gap-1">
                   {renderCta(c)}
@@ -494,15 +493,15 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
 
         {emailAccounts.length > 0 && (
           <div className="space-y-2">
-            <h4 className="flabel">Email accounts</h4>
+            <h4 className="t-label mb-1.5">Email accounts</h4>
             {emailAccounts.map((c) => {
               const ok = c.status === 'ok';
               return (
-                <div key={c.id} className="glass-nested rounded-lg p-3 flex items-start gap-3">
-                  <span className={ok ? 'text-good-ink mt-0.5' : 'mt-0.5'}>{ok ? '✓' : '⚠️'}</span>
+                <div key={c.id} className="well round-s p-3 flex items-start gap-3">
+                  <span className={ok ? 'text-good-ink mt-0.5' : 'mt-0.5'}>{ok ? <Icon name="check" small /> : <Icon name="alert" small />}</span>
                   <div className="min-w-0 flex-1">
-                    <div className="text-sm break-words">{c.label}</div>
-                    {c.detail && <div className="fhelp break-words">{ok ? 'Signed in on this Mac.' : c.detail}</div>}
+                    <div className="t-body break-words">{c.label}</div>
+                    {c.detail && <div className="t-desc mt-1.5 break-words">{ok ? 'Signed in on this Mac.' : c.detail}</div>}
                   </div>
                   {!ok && (
                     <div className="shrink-0 flex flex-col items-end gap-1">
@@ -510,7 +509,7 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
                       <button type="button" onClick={recheck} className="link">Re-check</button>
                     </div>
                   )}
-                  {ok && <span className="pill pill--ok">connected</span>}
+                  {ok && <span className="badge badge--good">connected</span>}
                 </div>
               );
             })}
@@ -519,19 +518,19 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
 
         {techniqueCards.length > 0 && (
           <div className="space-y-2">
-            <h4 className="flabel">Technique setup</h4>
+            <h4 className="t-label mb-1.5">Technique setup</h4>
             {techniqueCards.map((c) => (
-              <div key={c.id} className="glass-nested rounded-lg p-3">
+              <div key={c.id} className="well round-s p-3">
                 <div className="flex items-start justify-between gap-3">
-                  <div className="text-sm font-medium min-w-0 break-words">{c.label}</div>
+                  <div className="t-field min-w-0 break-words">{c.label}</div>
                   <button onClick={() => setMarkedDone((p) => new Set(p).add(c.id))} type="button" className="link shrink-0">Mark done</button>
                 </div>
                 <div className="mt-2 space-y-1">
                   {(c.detailItems ?? []).map((it, i) => (
-                    <div key={i} className="flex items-start gap-2 text-xs">
-                      <span className={`shrink-0 ${it.kind === 'install' ? 'text-good-ink' : ''}`}>{it.kind === 'install' ? '✓' : '•'}</span>
+                    <div key={i} className="flex items-start gap-2 t-desc">
+                      <span className={`shrink-0 ${it.kind === 'install' ? 'text-good-ink' : ''}`}>{it.kind === 'install' ? <Icon name="check" small /> : <Icon name="minus" small />}</span>
                       <span className="min-w-0 break-words">
-                        {it.kind === 'install' ? <>Installed: <span className="font-mono break-all">{it.text}</span></> : it.text}
+                        {it.kind === 'install' ? <>Installed: <span className="t-value break-all">{it.text}</span></> : it.text}
                       </span>
                     </div>
                   ))}
@@ -544,15 +543,9 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
         {ollamaModels.length > 0 && (
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <h4 className="flabel">Local models</h4>
+              <h4 className="t-label mb-1.5">Local models</h4>
               {ollamaModels.some((m) => m.status !== 'ok' && !modelDone.has(m.label)) && (
-                <button
-                  onClick={() => pullAllModels(ollamaModels.filter((m) => m.status !== 'ok' && !modelDone.has(m.label)).map((m) => m.label))}
-                  disabled={!!pullingModel}
-                  type="button" className="btn btn--primary btn--sm shrink-0"
-                >
-                  {pullingModel ? 'Downloading…' : 'Download all'}
-                </button>
+                <Button kind="main" small busy={pullingModel !== null} onClick={() => pullAllModels(ollamaModels.filter((m) => m.status !== 'ok' && !modelDone.has(m.label)).map((m) => m.label))} disabled={!!pullingModel} className="shrink-0">Download all</Button>
               )}
             </div>
             {ollamaModels.map((m) => {
@@ -562,32 +555,32 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
               const err = modelErr[name];
               const pct = active && modelProgress && modelProgress.total > 0 ? Math.round((100 * modelProgress.completed) / modelProgress.total) : 0;
               return (
-                <div key={m.id} className="glass-nested rounded-lg p-2.5">
-                  <div className="flex items-center gap-2 text-sm">
-                    <span className={done ? 'text-good-ink' : active ? 'text-busy-ink animate-pulse' : err ? 'text-error-ink' : ''}>
-                      {done ? '✓' : active ? '⏳' : err ? '✗' : '•'}
+                <div key={m.id} className="well round-s p-2.5">
+                  <div className="flex items-center gap-2 t-body">
+                    <span className={done ? 'text-good-ink' : active ? 'text-busy-ink' : err ? 'text-error-ink' : ''}>
+                      {done ? <Icon name="check" small /> : active ? <Dots /> : err ? <Icon name="x" small /> : <Icon name="minus" small />}
                     </span>
-                    <span className="font-mono min-w-0 break-all">{name}</span>
+                    <span className="t-value min-w-0 break-all">{name}</span>
                     <span className="ml-auto">
                       {done ? (
-                        <span className="pill pill--ok">downloaded</span>
+                        <span className="badge badge--good">downloaded</span>
                       ) : active ? (
-                        <span className="fhelp">
+                        <span className="t-desc">
                           {fmtBytes(modelProgress?.completed)}{modelProgress && modelProgress.total > 0 ? ` / ${fmtBytes(modelProgress.total)}` : ''}
                         </span>
                       ) : (
-                        <button onClick={() => pullModel(name)} disabled={!!pullingModel} type="button" className="btn btn--sm">
+                        <Button small onClick={() => pullModel(name)} disabled={!!pullingModel}>
                           {err ? 'Retry' : 'Download'}
-                        </button>
+                        </Button>
                       )}
                     </span>
                   </div>
                   {active && (
-                    <div className="relative h-1.5 bg-tint-2 rounded-full overflow-hidden mt-2">
-                      <div className="absolute inset-y-0 left-0 bg-busy-ink rounded-full transition-all" style={{ width: `${Math.max(3, pct)}%` }} />
+                    <div className="relative h-1.5 bg-tint-2 round overflow-hidden mt-2">
+                      <div className="absolute inset-y-0 left-0 bg-busy-ink round transition-all" style={{ width: `${Math.max(3, pct)}%` }} />
                     </div>
                   )}
-                  {err && !active && <div className="text-xs text-error-ink mt-1 break-words">{err}</div>}
+                  {err && !active && <div className="t-desc text-error-ink mt-1 break-words">{err}</div>}
                 </div>
               );
             })}
@@ -595,23 +588,23 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
         )}
 
         {oldCopy && (
-          <div className="glass-nested rounded-lg p-3 flex items-start gap-3">
+          <div className="well round-s p-3 flex items-start gap-3">
             <div className="min-w-0 flex-1">
-              <div className="text-sm">Your old Dojo folder is still on this Mac ({fmtBytes(oldCopy.bytes)}).</div>
-              <div className="fhelp font-mono break-all">{oldCopy.path}</div>
-              {error && <div className="note--bad">{error}</div>}
+              <div className="t-body">Your old Dojo folder is still on this Mac ({fmtBytes(oldCopy.bytes)}).</div>
+              <div className="t-value mt-1.5 break-all">{oldCopy.path}</div>
+              {error && <Note kind="error" className="mb-3">{error}</Note>}
             </div>
-            <button onClick={deleteOldCopy} disabled={busyCta === 'old-copy'} type="button" className="btn btn--sm btn--danger shrink-0">Delete the old copy</button>
+            <Button kind="danger" small onClick={deleteOldCopy} disabled={busyCta === 'old-copy'} className="shrink-0">Delete the old copy</Button>
           </div>
         )}
 
-        <details className="glass-nested rounded-lg p-3">
-          <summary className="flabel cursor-pointer">Moved over by itself ({automated.length})</summary>
+        <details className="well round-s p-3">
+          <summary className="t-label mb-1.5 cursor-pointer">Moved over by itself ({automated.length})</summary>
           <div className="mt-2 space-y-1">
             {automated.map((c) => (
-              <div key={c.id} className="flex items-center gap-2 text-xs">
-                <span className={c.status === 'ok' ? 'text-good-ink' : c.status === 'in_progress' ? 'text-busy-ink animate-pulse' : ''}>
-                  {c.status === 'ok' ? '✓' : c.status === 'in_progress' ? '⏳' : '⚠️'}
+              <div key={c.id} className="flex items-center gap-2 t-desc">
+                <span className={c.status === 'ok' ? 'text-good-ink' : c.status === 'in_progress' ? 'text-busy-ink' : ''}>
+                  {c.status === 'ok' ? <Icon name="check" small /> : c.status === 'in_progress' ? <Dots /> : <Icon name="alert" small />}
                 </span>
                 <span className="min-w-0 break-words">{c.label}</span>
                 {c.status !== 'ok' && c.cta && <span className="ml-auto">{renderCta(c)}</span>}
@@ -632,17 +625,13 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
 
   const footer = (
     <div className="flex items-center justify-between pt-2">
-      <button
-        onClick={onClose}
-        type="button"
-        className="btn"
-      >
+      <Button onClick={onClose}>
         {step === 'setup' ? 'Close' : 'Cancel'}
-      </button>
+      </Button>
       <div className="flex items-center gap-2">
-        {step === 'upload' && <button onClick={runScan} disabled={!canNext} type="button" className="btn btn--primary">Scan</button>}
-        {step === 'scan' && <button onClick={() => setStep('restore')} disabled={!canNext} type="button" className="btn btn--primary">Import</button>}
-        {step === 'setup' && <button onClick={() => onComplete?.()} className="btn btn--primary">{isOobe ? 'Enter the Dojo' : 'Done'}</button>}
+        {step === 'upload' && <Button kind="main" onClick={runScan} disabled={!canNext}>Scan</Button>}
+        {step === 'scan' && <Button kind="main" onClick={() => setStep('restore')} disabled={!canNext}>Import</Button>}
+        {step === 'setup' && <Button kind="main" onClick={() => onComplete?.()}>{isOobe ? 'Enter the Dojo' : 'Done'}</Button>}
       </div>
     </div>
   );
@@ -651,8 +640,8 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
     <div className="flex flex-wrap items-center gap-1.5 mb-4">
       {STEP_ORDER.map((s, i) => (
         <div key={s} className="flex items-center gap-1.5">
-          <span className={`pill ${i < idx ? 'pill--ok' : i === idx ? 'pill--norm' : ''}`}>
-            {i < idx ? '✓' : i + 1} {STEP_LABELS[s]}
+          <span className={`badge ${i < idx ? 'badge--good' : i === idx ? '' : ''}`}>
+            {i < idx ? <Icon name="check" small /> : i + 1} {STEP_LABELS[s]}
           </span>
         </div>
       ))}
@@ -661,7 +650,7 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
 
   const content = (
     <div className="space-y-1">
-      <h3 className="scard__title">Import a Dojo</h3>
+      <h3 className="t-title mb-1.5">Import a Dojo</h3>
       {stepper}
       {body}
       {footer}
@@ -671,15 +660,8 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
   if (!asModal) return content;
 
   return (
-    <ModalShell
-      onClose={() => onClose?.()}
-      label="Import a Dojo"
-      backdropClassName="fixed inset-0 bg-veil flex items-center justify-center z-[100] p-4"
-      panelClassName="glass-modal-bg rounded-xl p-6 max-w-2xl w-full max-h-[88vh] overflow-y-auto"
-      closeOnEscape={!(scanning || restoring || depRunning || pullingModel !== null)}
-      closeOnBackdrop={false}
-    >
+    <Dialog title="Import a Dojo" size="full" locked={scanning || restoring || depRunning || pullingModel !== null} closeOnBackdrop={false} onClose={() => onClose?.()}>
       {content}
-    </ModalShell>
+    </Dialog>
   );
 };

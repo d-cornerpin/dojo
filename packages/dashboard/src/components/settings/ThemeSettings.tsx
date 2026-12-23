@@ -16,8 +16,8 @@ export const ThemeSettings = () => {
   };
 
   return (
-    <div className="tile">
-      <div className="scard__title">Theme</div>
+    <div className="card">
+      <div className="t-title mb-1.5">Theme</div>
       <div className="themes" role="radiogroup" aria-label="Theme">
         {THEMES.map(({ id, name }) => (
           <label key={id} className="theme">

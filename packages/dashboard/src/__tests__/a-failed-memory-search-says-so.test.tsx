@@ -18,7 +18,7 @@ describe('a failed memory search', () => {
     render(<MemorySearch agentId="a" onSelectResult={() => {}} />);
     fireEvent.change(screen.getByLabelText('Search memory'), { target: { value: 'boiler' } });
 
-    expect((await screen.findByRole('alert')).textContent).toContain('Could not load search results: offline. Nothing was changed.');
+    expect((await screen.findByRole('alert')).textContent).toContain('Could not load search results: offline.');
     expect(screen.queryByText('No matches.')).toBeNull();
 
     vi.mocked(api.searchMemory).mockResolvedValue({ ok: true, data: [] });

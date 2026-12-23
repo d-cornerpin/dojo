@@ -1,4 +1,3 @@
-import { Question } from './Question';
 import { useState } from 'react';
 import type { Task } from '@dojo/shared';
 import * as api from '../lib/api';
@@ -6,6 +5,7 @@ import { useToast } from '../hooks/useToast';
 import { DORMANT_MS } from '@dojo/shared';
 import { formatDateShort, formatShortDateTime, formatTimeSince, parseUtc } from '../lib/dates';
 import { HOLD_WORDS, terminalOutcomeLabel } from '../lib/task-status';
+import { Button, Icon, Question } from './ui';
 
 interface TaskCardProps {
   task: Task;
@@ -48,8 +48,7 @@ export const TaskCard = ({ task, agentIsWorking, onClick, onDeleted }: TaskCardP
   const priorityLabel = priorityLabels[task.priority];
   const isScheduled = task.scheduleStatus && task.scheduleStatus !== 'unscheduled';
 
-  const handleDelete = async (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleDelete = async () => {
     const result = await api.deleteTask(task.id);
     if (result.ok) {
       if (onDeleted) onDeleted();
@@ -82,12 +81,12 @@ export const TaskCard = ({ task, agentIsWorking, onClick, onDeleted }: TaskCardP
   const card = (
     <article
       onClick={onClick}
-      className={`tile kcard${isDim ? ' kcard--dim' : ''}`}
+      className={`card kcard${isDim ? ' kcard--dim' : ''}`}
     >
       <div className="kcard__top">
         {/* The keyboard's way in: its click bubbles to the card. */}
         <button type="button" className="kcard__title text-left">{task.title}</button>
-        {priorityLabel && <span className={`pill ${task.priority === 'high' ? 'pill--down' : 'pill--norm'}`}>{priorityLabel}</span>}
+        {priorityLabel && <span className={`badge ${task.priority === 'high' ? 'badge--error' : ''}`}>{priorityLabel}</span>}
       </div>
 
       {/* A Closed card says whether it could not be done or was cancelled. */}
@@ -104,7 +103,7 @@ export const TaskCard = ({ task, agentIsWorking, onClick, onDeleted }: TaskCardP
 
       {/* A held Working task: its hold and reason, with the resume time if set. */}
       {task.hold && (
-        <div className="kcard__warn" title={task.holdReason ?? undefined}>
+        <div className="kcard__warn" data-tip={task.holdReason ?? undefined}>
           {HOLD_WORDS[task.hold]}: {task.holdReason}
           {isPaused && task.pausedUntil ? ` (until ${formatShortDateTime(task.pausedUntil)})` : ''}
         </div>
@@ -128,16 +127,10 @@ export const TaskCard = ({ task, agentIsWorking, onClick, onDeleted }: TaskCardP
         <span>{formatTimeSince(task.updatedAt)}</span>
       </div>
 
-      <button type="button" className="kcard__x" onClick={(e) => { e.stopPropagation(); setConfirmDelete(true); }} title="Delete task" aria-label="Delete task">
-        &times;
-      </button>
+      <Button kind="icon" small tip="Delete task" className="kcard__x" onClick={(e) => { e.stopPropagation(); setConfirmDelete(true); }}><Icon name="x" small /></Button>
 
       {confirmDelete && (
-        <Question className="card-confirm" onCancel={() => setConfirmDelete(false)}>
-          <span>Delete this task?</span>
-          <button type="button" onClick={(e) => { e.stopPropagation(); setConfirmDelete(false); }} className="btn btn--sm">Cancel</button>
-          <button type="button" onClick={handleDelete} className="btn btn--sm btn--danger">Yes, delete</button>
-        </Question>
+        <Question ask="Delete this task?" yes="Yes, delete" onYes={handleDelete} onCancel={() => setConfirmDelete(false)} />
       )}
     </article>
   );

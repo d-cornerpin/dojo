@@ -4,7 +4,7 @@
  * text on the right. Closes by the x, a backdrop click, "Got it" or Escape.
  */
 import { useState, useEffect } from 'react';
-import { ModalShell } from './ModalShell';
+import { Button, Dialog } from './ui';
 
 interface Chapter {
   id: string;
@@ -113,18 +113,14 @@ export const DojoTutorial = ({ onClose }: { onClose: () => void }) => {
   const atEnd = active === CHAPTERS.length - 1;
 
   return (
-    <ModalShell onClose={onClose} label="How the Dojo works" backdropClassName="dojo3-tut-backdrop" panelClassName="dojo3-tut dojo3-tut--wide [&>.modal-close]:self-end">
-        <header className="dojo3-tut__head">
-          <h2 className="dojo3-tut__title">How the Dojo works</h2>
-        </header>
-
+    <Dialog title="How the Dojo works" size="full" onClose={onClose}>
         <div className="dojo3-tut__main">
           <nav className="dojo3-tut__nav" aria-label="Tour chapters">
             {CHAPTERS.map((c, i) => (
               <button
                 key={c.id}
                 type="button"
-                className={`dojo3-tut__navbtn ${i === active ? 'is-active' : ''}`}
+                className="dojo3-tut__navbtn"
                 aria-current={i === active ? 'true' : undefined}
                 onClick={() => setActive(i)}
               >
@@ -134,29 +130,24 @@ export const DojoTutorial = ({ onClose }: { onClose: () => void }) => {
           </nav>
 
           <div className="dojo3-tut__content" key={chapter.id}>
-            <h3 className="dojo3-tut__sec-title">{chapter.title}</h3>
+            <h3 className="t-title mb-2">{chapter.title}</h3>
             {chapter.body.map((p, i) => (
-              <p key={i} className="dojo3-tut__sec-body">{p}</p>
+              <p key={i} className="t-body mb-3">{p}</p>
             ))}
           </div>
         </div>
 
         <footer className="dojo3-tut__foot">
-          <button
-            type="button"
-            className="btn dojo3-tut__back"
-            onClick={() => setActive((i) => Math.max(i - 1, 0))}
-            disabled={active === 0}
-          >
+          <Button onClick={() => setActive((i) => Math.max(i - 1, 0))} disabled={active === 0}>
             Back
-          </button>
-          <span className="dojo3-tut__count">{active + 1} / {CHAPTERS.length}</span>
+          </Button>
+          <span className="t-desc">{active + 1} / {CHAPTERS.length}</span>
           {atEnd ? (
-            <button type="button" className="btn btn--primary" onClick={onClose}>Got it</button>
+            <Button kind="main" onClick={onClose}>Got it</Button>
           ) : (
-            <button type="button" className="btn btn--primary" onClick={() => setActive((i) => Math.min(i + 1, CHAPTERS.length - 1))}>Next</button>
+            <Button kind="main" onClick={() => setActive((i) => Math.min(i + 1, CHAPTERS.length - 1))}>Next</Button>
           )}
         </footer>
-    </ModalShell>
+    </Dialog>
   );
 };

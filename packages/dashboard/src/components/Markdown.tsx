@@ -10,7 +10,7 @@ import { copyTextToClipboard } from '../lib/clipboard';
 /** Chat markdown: fenced code, inline code, bold, italic, links with OG previews. No deps. */
 export const Markdown = ({ content }: { content: string }) => {
   const elements = parseMarkdown(content);
-  return <div className="text-sm leading-relaxed break-words">{elements}</div>;
+  return <div className="t-talk break-words">{elements}</div>;
 };
 
 // URL detection is split so clickable can be told from previewable.
@@ -127,17 +127,17 @@ export const CodeBlock = ({ code, language }: { code: string; language: string }
   };
 
   return (
-    <div className="my-2 rounded-lg bg-transparent border border-hair overflow-hidden">
+    <div className="my-2 round-s bg-transparent border border-hair overflow-hidden">
       <div className="flex items-center justify-between px-3 py-1.5 bg-tint border-b border-hair">
-        <span className="text-xs text-ink-3 font-mono">{language || 'code'}</span>
+        <span className="t-value text-ink-3">{language || 'code'}</span>
         <button
           onClick={handleCopy}
-          className="text-xs text-ink-3 hover:text-ink-2 transition-colors"
+          className="link t-desc"
         >
           {copied ? 'Copied!' : 'Copy'}
         </button>
       </div>
-      <pre className="px-3 py-2 text-xs font-mono text-ink-2 overflow-x-auto whitespace-pre">
+      <pre className="px-3 py-2 t-value text-ink-2 overflow-x-auto whitespace-pre">
         {code}
       </pre>
     </div>
@@ -159,17 +159,17 @@ const SourceBlock = ({ body, label }: { body: string; label?: string }) => {
   };
 
   return (
-    <div className="my-2 rounded-lg bg-transparent border border-hair overflow-hidden">
+    <div className="my-2 round-s bg-transparent border border-hair overflow-hidden">
       <div className="flex items-center justify-between px-3 py-1.5 bg-tint border-b border-hair">
-        <span className="text-xs text-ink-3">{label || 'source'}</span>
+        <span className="t-desc text-ink-3">{label || 'source'}</span>
         <button
           onClick={handleCopy}
-          className="text-xs text-ink-3 hover:text-ink-2 transition-colors"
+          className="link t-desc"
         >
           {copied ? 'Copied!' : 'Copy'}
         </button>
       </div>
-      <div className="px-3 py-2 text-xs sm:text-sm text-ink whitespace-pre-wrap break-words leading-relaxed">
+      <div className="px-3 py-2 t-talk text-ink whitespace-pre-wrap break-words">
         {body}
       </div>
     </div>
@@ -191,7 +191,7 @@ export function InlineMarkdown({ text }: { text: string }): React.ReactNode {
       parts.push(
         <code
           key={key++}
-          className="px-1.5 py-0.5 bg-transparent border border-hair rounded text-xs font-mono text-busy-ink"
+          className="px-1.5 py-0.5 bg-transparent border border-hair round-s t-value text-busy-ink"
         >
           {codeMatch[2]}
         </code>,
@@ -254,8 +254,7 @@ function renderUrl(url: string, key: number): React.ReactNode[] {
 // a placeholder lives in `lib/credential-placeholder.ts`, this component only draws. The
 // token's literal text is deliberately absent here so the pattern can't drift from the engine's.
 const CredentialChip = ({ tag }: { tag: string | null }) => (
-  <span className="pill pill--norm" title={credentialChipTitle(tag)}>
-    <i className="dot" />{CREDENTIAL_CHIP_LABEL}
+  <span className="badge" data-tip={credentialChipTitle(tag)}>{CREDENTIAL_CHIP_LABEL}
   </span>
 );
 
@@ -353,7 +352,7 @@ function processInlineFormatting(text: string, baseKey: number): React.ReactNode
       const m = winner.match;
       if (m[1]) parts.push(m[1]);
       parts.push(
-        <strong key={key++} className="font-semibold text-ink">
+        <strong key={key++} className="font-medium text-ink">
           {processInline(m[2], baseKey * 100 + key)}
         </strong>,
       );

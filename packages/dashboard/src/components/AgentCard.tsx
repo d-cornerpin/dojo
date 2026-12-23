@@ -1,4 +1,3 @@
-import { Question } from './Question';
 import { useEscape } from '../lib/escape';
 import { useNavigate } from 'react-router-dom';
 import { useState, useEffect, type CSSProperties } from 'react';
@@ -10,6 +9,7 @@ import { useNowDoing } from '../hooks/useNowDoing';
 import { useActiveAgent } from './ActiveAgentProvider';
 import { resolveAgentHue, ORB_PALETTE } from '../lib/agent-hue';
 import { AgentModelOption, modelLabel } from './AgentModelOption';
+import { Button, Question, Select } from './ui';
 
 interface AgentCardProps {
   agent: AgentDetail;
@@ -50,9 +50,9 @@ async function getSenseiRoles(): Promise<Record<string, string>> {
 
 // Classification -> badge style + label. Apprentice reuses the ronin style.
 const classificationBadge: Record<string, { cls: string; label: string }> = {
-  sensei: { cls: 'badge--sensei', label: 'Sensei' },
-  ronin: { cls: 'badge--ronin', label: 'Ronin' },
-  apprentice: { cls: 'badge--ronin', label: 'Apprentice' },
+  sensei: { cls: 'badge--on', label: 'Sensei' },
+  ronin: { cls: '', label: 'Ronin' },
+  apprentice: { cls: '', label: 'Apprentice' },
 };
 
 // The avatar tint (--h) now comes from the shared resolver (lib/agent-hue), so
@@ -73,20 +73,20 @@ const AvatarPicker = ({ current, face, letter, showHues, onPickHue, onPickFace, 
           type="button"
           className={`agent-color-swatch${Math.round(current) === c.hue ? ' is-active' : ''}`}
           style={{ '--h': c.hue } as CSSProperties}
-          title={c.name}
+          data-tip={c.name}
           aria-label={c.name}
           onClick={() => onPickHue(c.hue)}
         />
       ))}
-      <button type="button" className={`agent-color-swatch${face === null ? ' is-active' : ''}`} title="Letter" aria-label="Letter" onClick={() => onPickFace(null)}>{letter}</button>
+      <button type="button" className={`agent-color-swatch${face === null ? ' is-active' : ''}`} data-tip="Letter" aria-label="Letter" onClick={() => onPickFace(null)}>{letter}</button>
       {FACES.map((f) => (
-        <button key={f} type="button" className={`agent-color-swatch${face === f ? ' is-active' : ''}`} title="Face" aria-label="Face" onClick={() => onPickFace(f)}>{f}</button>
+        <button key={f} type="button" className={`agent-color-swatch${face === f ? ' is-active' : ''}`} data-tip="Face" aria-label="Face" onClick={() => onPickFace(f)}>{f}</button>
       ))}
     </div>
   </>
 );
 
-// Status pill: green "Ready" by default; override colour inline for the rest.
+// "Ready" is green; every other status names its own color.
 const statusPresentation: Record<string, { label: string; color?: string }> = {
   idle: { label: 'Ready' },
   paused: { label: 'Paused', color: 'var(--warn-ink)' },   // never "Ready" for an agent the platform parked
@@ -183,8 +183,7 @@ export const AgentCard = ({ agent, models, providerNameById, onModelChanged, ind
 
   // A purge that the server refuses must say why, so the card does not vanish as
   // if it had worked.
-  const handlePurge = async (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handlePurge = async () => {
     const r = await api.purgeAgent(agent.id);
     if (r.ok) {
       onModelChanged();
@@ -217,7 +216,7 @@ export const AgentCard = ({ agent, models, providerNameById, onModelChanged, ind
         e.dataTransfer.setData('agent-id', agent.id);
         e.dataTransfer.effectAllowed = 'move';
       }}
-      title={`Chat with ${agent.name}`}
+      data-tip={`Chat with ${agent.name}`}
     >
       <header className="agent-card__head">
         <div className="agent-card__avatar-wrap" onClick={(e) => e.stopPropagation()}>
@@ -225,7 +224,7 @@ export const AgentCard = ({ agent, models, providerNameById, onModelChanged, ind
             type="button"
             className="agent-card__avatar agent-card__avatar--btn"
             onClick={() => setColorOpen((o) => !o)}
-            title={isThisPrimary ? `Set ${agent.name}'s face` : `Set ${agent.name}'s colour`}
+            data-tip={isThisPrimary ? `Set ${agent.name}'s face` : `Set ${agent.name}'s colour`}
             aria-haspopup="menu"
             aria-expanded={colorOpen}
           >
@@ -251,7 +250,7 @@ export const AgentCard = ({ agent, models, providerNameById, onModelChanged, ind
           {senseiRole && <div className="agent-card__role">{senseiRole}</div>}
           {agent.status === 'working' && nowDoing && <div className="agent-card__role">{nowDoing}</div>}
         </div>
-        <span className="status" title={parkedCause} style={status.color ? { color: status.color } : undefined}>
+        <span className="status" data-tip={parkedCause} style={status.color ? { color: status.color } : undefined}>
           <i style={status.color ? { background: status.color, boxShadow: 'none' } : undefined} />
           {status.label}
         </span>
@@ -262,26 +261,17 @@ export const AgentCard = ({ agent, models, providerNameById, onModelChanged, ind
           <dt>Model</dt>
           {changingModel ? (
             <dd>
-              <select
-                value={isAuto ? 'auto' : (agent.modelId ?? '')}
-                onChange={(e) => { e.stopPropagation(); handleModelChange(e.target.value); }}
-                disabled={saving}
-                autoFocus
-                onBlur={() => !saving && setChangingModel(false)}
-                onClick={(e) => e.stopPropagation()}
-                className="field field--select"
-                style={{ height: 28, lineHeight: '26px', fontSize: 11, maxWidth: 170 }}
-              >
+              <Select value={isAuto ? 'auto' : (agent.modelId ?? '')} onChange={(e) => void handleModelChange(e.target.value)} disabled={saving} autoFocus onBlur={() => !saving && setChangingModel(false)} className="max-w-[170px]">
                 <option value="auto">Auto (Smart Router)</option>
                 {models.map((m) => <AgentModelOption key={m.id} model={m} helper={agent.isHelper} label={modelLabel(m, providerNameById)} />)}
-              </select>
+              </Select>
             </dd>
           ) : (
             <dd
               className={isAuto ? 'acc' : undefined}
               onClick={(e) => { e.stopPropagation(); setChangingModel(true); }}
               style={{ cursor: 'pointer' }}
-              title="Change model"
+              data-tip="Change model"
             >
               {isAuto
                 ? 'Auto (Router)'
@@ -300,42 +290,23 @@ export const AgentCard = ({ agent, models, providerNameById, onModelChanged, ind
       </dl>
 
       <div className="agent-card__foot" onClick={(e) => e.stopPropagation()}>
-        {!ended && <button type="button" className="btn btn--sm btn--primary" onClick={openChat}>Chat</button>}
-        <button type="button" className="btn btn--sm" onClick={() => navigate(`/agents/${agent.id}`)}>Settings</button>
+        {!ended && <Button kind="main" small onClick={openChat}>Chat</Button>}
+        <Button small onClick={() => navigate(`/agents/${agent.id}`)}>Settings</Button>
         {stop.show && (
-          <button
-            type="button"
-            className="btn btn--sm"
-            title={stop.why}
-            onClick={async () => { const r = await api.stopAgent(agent.id); if (!r.ok) toast.error(r.error ?? 'The stop did not go through.'); else toast.info(r.data.said); onModelChanged(); }}
-          >
+          <Button small tip={stop.why} onClick={async () => { const r = await api.stopAgent(agent.id); if (!r.ok) toast.error(r.error ?? 'The stop did not go through.'); else toast.info(r.data.said); onModelChanged(); }}>
             {stop.label}
-          </button>
+          </Button>
         )}
-        {canDismiss && <button type="button" className="btn btn--sm btn--danger" onClick={() => setConfirmTerminate(true)}>Dismiss</button>}
-        {canDelete && <button type="button" className="btn btn--sm btn--danger" onClick={() => setConfirmDelete(true)}>Delete agent</button>}
+        {canDismiss && <Button kind="danger" small onClick={() => setConfirmTerminate(true)}>Dismiss</Button>}
+        {canDelete && <Button kind="danger" small onClick={() => setConfirmDelete(true)}>Delete agent</Button>}
       </div>
 
       {confirmTerminate && (
-        <Question className="card-confirm" onCancel={() => setConfirmTerminate(false)}>
-          <span>Dismiss {agent.name}?</span>
-          <button type="button" className="btn btn--sm" onClick={() => setConfirmTerminate(false)}>Cancel</button>
-          <button
-            type="button"
-            className="btn btn--sm btn--danger"
-            onClick={async () => { const r = await api.terminateAgent(agent.id); if (!r.ok) toast.error(r.error ?? 'The agent could not be dismissed.'); onModelChanged(); setConfirmTerminate(false); }}
-          >
-            Yes, dismiss
-          </button>
-        </Question>
+        <Question ask={<>Dismiss {agent.name}?</>} yes="Yes, dismiss" onYes={async () => { const r = await api.terminateAgent(agent.id); if (!r.ok) toast.error(r.error ?? 'The agent could not be dismissed.'); onModelChanged(); setConfirmTerminate(false); }} onCancel={() => setConfirmTerminate(false)} />
       )}
 
       {confirmDelete && (
-        <Question className="card-confirm" onCancel={() => setConfirmDelete(false)}>
-          <span>Delete {agent.name} for good?</span>
-          <button type="button" className="btn btn--sm" onClick={() => setConfirmDelete(false)}>Cancel</button>
-          <button type="button" className="btn btn--sm btn--danger" onClick={handlePurge}>Yes, delete</button>
-        </Question>
+        <Question ask={<>Delete {agent.name} for good?</>} yes="Yes, delete" onYes={handlePurge} onCancel={() => setConfirmDelete(false)} />
       )}
     </article>
   );

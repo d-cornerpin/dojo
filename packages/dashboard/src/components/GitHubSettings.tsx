@@ -3,9 +3,9 @@ import * as api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { useToast } from '../hooks/useToast';
 import { formatDateShort } from '../lib/dates';
-import { LoadFailedTile } from './LoadFailedTile';
 import { githubCardState, connectLabel, describeScope, connectedAs, scopeRequestSentence,
   problemText, CONNECT_FAILED_FALLBACK, CONNECT_REFUSED_FALLBACK } from '../lib/github-card';
+import { Button, LoadFailed, Note } from './ui';
 
 // Settings > Integrations > GitHub: the agent files problem reports as issues, as you (device-code sign-in).
 // Every fact shown is one the server stored; the rules about the connection are in lib/github-card.ts.
@@ -87,11 +87,11 @@ export const GitHubSettings = () => {
 
   // The title renders even while loading, so the agent's deep-link can find the card.
   if (!status) {
-    if (loadError) return <LoadFailedTile title="GitHub" message="Could not load GitHub status" error={loadError} onRetry={loadStatus} />;
+    if (loadError) return <div className="card"><h3 className="t-title mb-1.5">GitHub</h3><LoadFailed what="GitHub status" error={loadError} onRetry={loadStatus} /></div>;
     return (
-      <div className="tile">
-        <h3 className="scard__title">GitHub</h3>
-        <p className="fhelp">Loading...</p>
+      <div className="card">
+        <h3 className="t-title mb-1.5">GitHub</h3>
+        <p className="t-desc mt-1.5">Loading...</p>
       </div>
     );
   }
@@ -99,16 +99,16 @@ export const GitHubSettings = () => {
   const state = githubCardState(status);
 
   return (
-    <div className="tile space-y-3">
+    <div className="card space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="scard__title">GitHub</h3>
-        {state === 'connected' && <span className="pill pill--ok"><i className="dot" />{connectedAs(status.login)}</span>}
+        <h3 className="t-title mb-1.5">GitHub</h3>
+        {state === 'connected' && <span className="badge badge--good">{connectedAs(status.login)}</span>}
       </div>
 
-      {problem && <div className="note--warn">{problem}</div>}
+      {problem && <Note kind="warn" className="mb-3">{problem}</Note>}
 
       {state === 'unconfigured' && (
-        <p className="fhelp">
+        <p className="t-desc mt-1.5">
           GitHub isn&apos;t set up on this Mac yet. Problem reports are saved as a file you can paste into an issue.
         </p>
       )}
@@ -116,23 +116,23 @@ export const GitHubSettings = () => {
       {state === 'disconnected' && (
         <>
           {status.reauthRequired && (
-            <div className="note--warn">
+            <Note kind="warn" className="mb-3">
               Your GitHub connection stopped working{status.login ? ` (${status.login})` : ''}. Reports are saved
               as a file until you reconnect.
-            </div>
+            </Note>
           )}
-          <p className="scard__desc">Your agent files problem reports on the Dojo&apos;s public tracker, as you.</p>
-          <p className="fhelp">{scopeRequestSentence()}</p>
-          <button className="btn btn--primary btn--sm" onClick={handleConnect} disabled={busy}>
+          <p className="t-desc mb-3.5">Your agent files problem reports on the Dojo&apos;s public tracker, as you.</p>
+          <p className="t-desc mt-1.5">{scopeRequestSentence()}</p>
+          <Button kind="main" small onClick={handleConnect} disabled={busy}>
             {connectLabel(status)}
-          </button>
+          </Button>
         </>
       )}
 
       {state === 'connecting' && (
         <>
-          <p className="fhelp">Open this page and type the code. This updates on its own.</p>
-          <div className="font-mono text-2xl tracking-widest text-ink select-all">
+          <p className="t-desc mt-1.5">Open this page and type the code. This updates on its own.</p>
+          <div className="t-page text-ink select-all">
             {status.userCode}
           </div>
           <a
@@ -140,22 +140,22 @@ export const GitHubSettings = () => {
             className="link break-all"
           >{status.verificationUri}</a>
           <div>
-            <button className="btn btn--sm" onClick={handleCancel} disabled={busy}>Cancel</button>
+            <Button small onClick={handleCancel} disabled={busy}>Cancel</Button>
           </div>
         </>
       )}
 
       {state === 'connected' && (
         <>
-          <p className="fhelp">{describeScope(status.scope)}</p>
+          <p className="t-desc mt-1.5">{describeScope(status.scope)}</p>
           {status.lastOkAt && (
-            <p className="fhelp">Last successful post {formatDateShort(status.lastOkAt)}</p>
+            <p className="t-desc mt-1.5">Last successful post {formatDateShort(status.lastOkAt)}</p>
           )}
-          {status.lastError && <div className="note--warn">{status.lastError}</div>}
+          {status.lastError && <Note kind="warn" className="mb-3">{status.lastError}</Note>}
           <div>
-            <button className="btn btn--sm btn--danger" onClick={handleDisconnect} disabled={busy}>
+            <Button kind="danger" small onClick={handleDisconnect} disabled={busy}>
               Disconnect
-            </button>
+            </Button>
           </div>
         </>
       )}

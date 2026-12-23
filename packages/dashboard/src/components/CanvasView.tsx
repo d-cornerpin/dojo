@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Icon } from './ui';
 import type { WsEvent } from '@dojo/shared';
 import * as api from '../lib/api';
 import { copyTextToClipboard } from '../lib/clipboard';
@@ -35,57 +36,6 @@ interface DescribeData {
   renderUrl?: string | null;
 }
 
-export function RefreshIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" />
-    </svg>
-  );
-}
-function DownloadIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" />
-    </svg>
-  );
-}
-export function CloseIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
-    </svg>
-  );
-}
-function CopyIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-    </svg>
-  );
-}
-function CheckIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
-      <polyline points="20 6 9 17 4 12" />
-    </svg>
-  );
-}
-// Mobile-only tab icons: a monitor (Rendered) and </> (Code). Hidden on desktop,
-// where the text labels show instead (see .dojo3-dock__tab svg rules in index.css).
-function MonitorIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="2" y="3" width="20" height="14" rx="2" /><path d="M8 21h8" /><path d="M12 17v4" />
-    </svg>
-  );
-}
-function CodeIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-      <path d="m16 18 6-6-6-6" /><path d="m8 6-6 6 6 6" /><path d="m14.5 4-5 16" />
-    </svg>
-  );
-}
 
 /*
  * SECURITY: canvas HTML is model-authored, so it renders in an OPAQUE origin,
@@ -324,7 +274,7 @@ export function CanvasView({ dock }: { dock: Extract<DockSpec, { kind: 'canvas' 
   return (
     <div className="dojo3-dock__inner">
       <header className="dojo3-dock__bar">
-        <span className="dojo3-dock__title" title={title}>{title}</span>
+        <span className="dojo3-dock__title" data-tip={title}>{title}</span>
         {isHtmlCanvas && (
           <div className="dojo3-dock__tabs" role="tablist" aria-label="Canvas view">
             <button
@@ -333,9 +283,9 @@ export function CanvasView({ dock }: { dock: Extract<DockSpec, { kind: 'canvas' 
               aria-selected={htmlView === 'rendered'}
               className={`dojo3-dock__tab ${htmlView === 'rendered' ? 'is-active' : ''}`}
               onClick={() => setHtmlView('rendered')}
-              title="Rendered"
+              data-tip="Rendered"
             >
-              <MonitorIcon />
+              <Icon name="screen" />
               <span className="dojo3-dock__tab-label">Rendered</span>
             </button>
             <button
@@ -344,9 +294,9 @@ export function CanvasView({ dock }: { dock: Extract<DockSpec, { kind: 'canvas' 
               aria-selected={htmlView === 'code'}
               className={`dojo3-dock__tab ${htmlView === 'code' ? 'is-active' : ''}`}
               onClick={() => setHtmlView('code')}
-              title="Code"
+              data-tip="Code"
             >
-              <CodeIcon />
+              <Icon name="code" />
               <span className="dojo3-dock__tab-label">Code</span>
             </button>
           </div>
@@ -357,10 +307,10 @@ export function CanvasView({ dock }: { dock: Extract<DockSpec, { kind: 'canvas' 
               type="button"
               className={`dojo3-dock__btn ${copied ? 'is-copied' : ''}`}
               onClick={handleCopy}
-              title={copied ? 'Copied' : 'Copy contents'}
+              data-tip={copied ? 'Copied' : 'Copy contents'}
               aria-label="Copy contents"
             >
-              {copied ? <CheckIcon /> : <CopyIcon />}
+              {copied ? <Icon name="check" /> : <Icon name="copy" />}
             </button>
           )}
           {canDownload && (
@@ -368,17 +318,17 @@ export function CanvasView({ dock }: { dock: Extract<DockSpec, { kind: 'canvas' 
               className="dojo3-dock__btn"
               href={meta!.downloadUrl}
               download={meta!.filename}
-              title="Download"
+              data-tip="Download"
               aria-label="Download"
             >
-              <DownloadIcon />
+              <Icon name="download" />
             </a>
           )}
-          <button type="button" className="dojo3-dock__btn" onClick={refresh} title="Refresh" aria-label="Refresh">
-            <RefreshIcon />
+          <button type="button" className="dojo3-dock__btn" onClick={refresh} data-tip="Refresh" aria-label="Refresh">
+            <Icon name="refresh" />
           </button>
-          <button type="button" className="dojo3-dock__btn" onClick={close} title="Close" aria-label="Close">
-            <CloseIcon />
+          <button type="button" className="dojo3-dock__btn" onClick={close} data-tip="Close" aria-label="Close">
+            <Icon name="x" />
           </button>
         </div>
       </header>

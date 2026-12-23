@@ -9,6 +9,7 @@ import {
   type ClipboardEvent,
   type ChangeEvent,
 } from 'react';
+import { Icon } from './ui';
 import { createPortal } from 'react-dom';
 import { UPLOAD_FILE_CAP_BYTES, UPLOAD_MESSAGE_CAP_BYTES } from '@dojo/shared';
 import * as api from '../lib/api';
@@ -551,13 +552,13 @@ export function Dojo3Composer({
                     <div
                       className="composer__thumb"
                       key={`thumb-${pf.file.name}-${i}`}
-                      title={`${pf.file.name} (${formatFileSize(pf.file.size)})`}
+                      data-tip={`${pf.file.name} (${formatFileSize(pf.file.size)})`}
                     >
                       {pf.previewUrl ? (
                         <img src={pf.previewUrl} alt={pf.file.name} />
                       ) : (
                         <span className="composer__thumb-doc">
-                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6" /></svg>
+                          <Icon name="file" />
                           <span className="composer__thumb-ext">{ext}</span>
                         </span>
                       )}
@@ -568,7 +569,7 @@ export function Dojo3Composer({
                         onClick={() => removeFile(i)}
                         onPointerDown={(e) => e.preventDefault()}
                       >
-                        {'×'}
+                        <Icon name="x" small />
                       </button>
                     </div>
                   );
@@ -612,14 +613,14 @@ export function Dojo3Composer({
                 }
               }}
             >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="M17 8l-5-5-5 5" /><path d="M12 3v12" /></svg>
+              <Icon name="clip" />
               <span>Drop files here or click to browse</span>
             </div>
             {pendingFiles.length > 0 && (
             <div className="composer__chips">
               {pendingFiles.map((pf, i) => (
-                <span className="chip" key={`${pf.file.name}-${i}`} title={pf.file.name}>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6" /></svg>
+                <span className="chip" key={`${pf.file.name}-${i}`} data-tip={pf.file.name}>
+                  <Icon name="file" />
                   <span>{truncateName(pf.file.name)}</span>
                   <span className="chip__size">{formatFileSize(pf.file.size)}</span>
                   <button
@@ -628,7 +629,7 @@ export function Dojo3Composer({
                     aria-label={`Remove ${pf.file.name}`}
                     onClick={() => removeFile(i)}
                   >
-                    {'×'}
+                    <Icon name="x" small />
                   </button>
                 </span>
               ))}
@@ -675,8 +676,7 @@ export function Dojo3Composer({
               aria-pressed={mode === 'file'}
               onPointerDown={(e) => e.preventDefault()}
             >
-              <svg className="ic ic--clip" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21.4 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.2-9.19a4 4 0 0 1 5.65 5.66l-9.2 9.19a2 2 0 0 1-2.82-2.83l8.49-8.48" /></svg>
-              <svg className="ic ic--x" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M18 6L6 18M6 6l12 12" /></svg>
+              <Icon name={mode === 'file' ? 'x' : 'clip'} />
             </button>
 
             {/* VOICE */}
@@ -689,8 +689,7 @@ export function Dojo3Composer({
               aria-label={!voice.enabled ? 'Start voice session' : voice.muted ? 'Unmute microphone' : 'Mute microphone'}
               aria-pressed={voice.enabled}
             >
-              <svg className="ic ic--mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10v1a7 7 0 0 0 14 0v-1" /><path d="M12 18v3" /></svg>
-              <svg className="ic ic--mic-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6a3 3 0 0 1 6 0v4" /><path d="M15 11.6V12a3 3 0 0 1-5.1 2.1" /><path d="M5 10v1a7 7 0 0 0 11.3 5.5" /><path d="M18.6 13.4c.26-.75.4-1.56.4-2.4v-1" /><path d="M12 18v3" /><path d="M3 3l18 18" /></svg>
+              <Icon name={voice.muted ? 'mic-off' : 'mic'} />
             </button>
 
             {/* STOP FOR WORK THAT OUTLIVED THE TURN. Beside send, not instead of it:
@@ -702,9 +701,9 @@ export function Dojo3Composer({
                 onClick={onStop}
                 onPointerDown={(e) => e.preventDefault()}
                 aria-label="Stop background job"
-                title="Stop background job"
+                data-tip="Stop background job"
               >
-                <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2.5" /></svg>
+                <Icon name="stop" />
               </button>
             )}
 
@@ -716,9 +715,9 @@ export function Dojo3Composer({
                 onClick={onStop}
                 onPointerDown={(e) => e.preventDefault()}
                 aria-label="Stop"
-                title="Stop"
+                data-tip="Stop"
               >
-                <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2.5" /></svg>
+                <Icon name="stop" />
               </button>
             ) : (
               <button
@@ -728,9 +727,9 @@ export function Dojo3Composer({
                 onPointerDown={(e) => e.preventDefault()}
                 disabled={!canSend}
                 aria-label="Send message"
-                title="Send"
+                data-tip="Send"
               >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5" /><path d="m5 12 7-7 7 7" /></svg>
+                <Icon name="send" />
               </button>
             )}
           </div>
@@ -764,7 +763,7 @@ export function Dojo3Composer({
                 aria-label="End voice session"
                 onClick={() => { void voice.toggle(); }}
               >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M18 6L6 18M6 6l12 12" /></svg>
+                <Icon name="x" />
               </button>
             </div>
             <div

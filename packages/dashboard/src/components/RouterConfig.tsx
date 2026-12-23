@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import * as api from '../lib/api';
 import { RouterUsage } from './RouterUsage';
 import { AgentModelOption } from './AgentModelOption';
+import { Button, Icon, Select, Switch } from './ui';
 
 interface TierModel {
   modelId: string;
@@ -77,10 +78,10 @@ export const RouterConfig = ({ config, onUpdateTierModels, onUpdateDimension }: 
 
       <RouterUsage />
 
-      <div className="tile">
-        <h3 className="scard__title">Keyword backup weights</h3>
-        <p className="scard__desc">Used only when the router can&apos;t match by meaning.</p>
-        <table className="w-full text-sm">
+      <div className="card">
+        <h3 className="t-title mb-1.5">Keyword backup weights</h3>
+        <p className="t-desc mb-3.5">Used only when the router can&apos;t match by meaning.</p>
+        <table className="w-full t-body">
           <thead>
             <tr className="text-left">
               <th className="py-2">Signal</th>
@@ -98,7 +99,7 @@ export const RouterConfig = ({ config, onUpdateTierModels, onUpdateDimension }: 
             ))}
             {config.dimensions.length === 0 && (
               <tr>
-                <td colSpan={3} className="py-4 text-center fhelp">Nothing to weigh yet.</td>
+                <td colSpan={3} className="py-4 text-center t-desc mt-1.5">Nothing to weigh yet.</td>
               </tr>
             )}
           </tbody>
@@ -166,30 +167,24 @@ const TierPanel = ({
   };
 
   return (
-    <div className="tile">
-      <h3 className="scard__title">{tier.name}</h3>
-      {tier.description && <p className="scard__desc">{tier.description}</p>}
+    <div className="card">
+      <h3 className="t-title mb-1.5">{tier.name}</h3>
+      {tier.description && <p className="t-desc mb-3.5">{tier.description}</p>}
 
       {sortedModels.length === 0 ? (
-        <p className="fhelp mb-3">No models yet.</p>
+        <p className="t-desc mt-1.5 mb-3">No models yet.</p>
       ) : (
         <div className="space-y-1 mb-3">
           {sortedModels.map((model, index) => (
             <div key={model.modelId} className="flex items-center gap-1 py-1">
-              <span className="fhelp w-4 text-center font-mono" style={{ marginTop: 0 }}>{index + 1}</span>
-              <div className="flex-1 min-w-0 break-words text-xs text-ink-2">
+              <span className="t-value w-4 text-center" style={{ marginTop: 0 }}>{index + 1}</span>
+              <div className="flex-1 min-w-0 break-words t-desc text-ink-2">
                 {model.modelName}
                 {model.providerName && <span className="text-ink-3"> ({model.providerName})</span>}
               </div>
-              <button type="button" onClick={() => handleMoveUp(index)} disabled={index === 0 || saving} className="btn btn--sm" title="Move up" aria-label={`Move ${model.modelName} up`}>
-                &#9650;
-              </button>
-              <button type="button" onClick={() => handleMoveDown(index)} disabled={index === sortedModels.length - 1 || saving} className="btn btn--sm" title="Move down" aria-label={`Move ${model.modelName} down`}>
-                &#9660;
-              </button>
-              <button type="button" onClick={() => handleRemove(index)} disabled={saving} className="btn btn--sm btn--danger" title="Remove from tier" aria-label={`Remove ${model.modelName}`}>
-                &times;
-              </button>
+              <Button kind="icon" small tip="Move up" onClick={() => handleMoveUp(index)} disabled={index === 0 || saving} aria-label={`Move ${model.modelName} up`}><Icon name="up" small /></Button>
+              <Button kind="icon" small tip="Move down" onClick={() => handleMoveDown(index)} disabled={index === sortedModels.length - 1 || saving} aria-label={`Move ${model.modelName} down`}><Icon name="down" small /></Button>
+              <Button kind="icon" small tip="Remove from tier" onClick={() => handleRemove(index)} disabled={saving} aria-label={`Remove ${model.modelName}`}><Icon name="x" small /></Button>
             </div>
           ))}
         </div>
@@ -198,29 +193,23 @@ const TierPanel = ({
       {showAddDropdown ? (
         <div className="space-y-2">
           {selectableModels.length === 0 ? (
-            <p className="fhelp">No more models. Turn some on in Models.</p>
+            <p className="t-desc mt-1.5">No more models. Turn some on in Models.</p>
           ) : (
-            <select
-              defaultValue=""
-              onChange={(e) => {
+            <Select defaultValue="" onChange={(e) => {
                 if (e.target.value) handleAdd(e.target.value);
-              }}
-              disabled={saving}
-              aria-label={`Add a model to ${tier.name}`}
-              className="finput field--select"
-            >
+              }} disabled={saving} aria-label={`Add a model to ${tier.name}`}>
               <option value="" disabled>Select a model...</option>
               {selectableModels.map((m) => <AgentModelOption key={m.id} model={m} label={`${m.name} (${m.provider_name})`} />)}
-            </select>
+            </Select>
           )}
-          <button type="button" onClick={() => setShowAddDropdown(false)} className="btn btn--sm">
+          <Button small onClick={() => setShowAddDropdown(false)}>
             Cancel
-          </button>
+          </Button>
         </div>
       ) : (
-        <button type="button" onClick={() => setShowAddDropdown(true)} disabled={saving} className="btn btn--sm">
+        <Button small onClick={() => setShowAddDropdown(true)} disabled={saving}>
           Add model
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -253,7 +242,7 @@ const DimensionRow = ({
   return (
     <tr className="border-t border-hair">
       <td className="py-2 pr-2 break-words">
-        <span className={`text-sm ${dimension.isEnabled ? 'text-ink-2' : 'text-ink-3'}`}>
+        <span className={`t-body ${dimension.isEnabled ? 'text-ink-2' : 'text-ink-3'}`}>
           {dimension.name}
         </span>
       </td>
@@ -268,19 +257,11 @@ const DimensionRow = ({
           onChange={(e) => setWeight(e.target.value)}
           onBlur={handleWeightSave}
           disabled={!dimension.isEnabled || saving}
-          className="finput disabled:opacity-60"
+          className="disabled:opacity-60"
         />
       </td>
       <td className="py-2">
-        <button
-          type="button"
-          role="switch"
-          aria-checked={dimension.isEnabled}
-          aria-label={`Use ${dimension.name}`}
-          onClick={handleToggle}
-          disabled={saving}
-          className={`switch ${dimension.isEnabled ? 'is-on' : ''}`}
-        />
+        <Switch label={`Use ${dimension.name}`} on={dimension.isEnabled} onChange={handleToggle} disabled={saving} />
       </td>
     </tr>
   );

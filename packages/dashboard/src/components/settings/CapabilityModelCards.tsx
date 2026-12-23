@@ -10,6 +10,7 @@ import { engineRoleId, loadEngineRoleIds } from '../../lib/engine-role-ids';
 import { formatDate } from '../../lib/dates';
 import { AgentModelOption } from '../AgentModelOption';
 import { isListedAgentModel } from '../../lib/role-models';
+import { Button, Field, Loading, Note, Select } from '../ui';
 
 
 // Platform-wide fallback vision pick: which vision-capable model takes over when the calling
@@ -49,11 +50,11 @@ const ModelCostLine = ({ model }: { model: Model | null }) => {
     const label = formatUnitPrice(value, model.pricingUnit);
     if (label === null) {
       return (
-        <p className="fhelp">No price is listed for this model.</p>
+        <p className="t-desc mt-1.5">No price is listed for this model.</p>
       );
     }
     return (
-      <p className="fhelp">Cost: {label}</p>
+      <p className="t-desc mt-1.5">Cost: {label}</p>
     );
   }
 
@@ -62,11 +63,11 @@ const ModelCostLine = ({ model }: { model: Model | null }) => {
   const outLabel = formatTokenPrice(model.outputCostPerM);
   if (inLabel === null && outLabel === null) {
     return (
-      <p className="fhelp">No price listed.</p>
+      <p className="t-desc mt-1.5">No price listed.</p>
     );
   }
   return (
-    <p className="fhelp">Cost: {[inLabel !== null && `${inLabel} in`, outLabel !== null && `${outLabel} out`].filter(Boolean).join(' · ')}</p>
+    <p className="t-desc mt-1.5">Cost: {[inLabel !== null && `${inLabel} in`, outLabel !== null && `${outLabel} out`].filter(Boolean).join(' · ')}</p>
   );
 };
 
@@ -131,7 +132,7 @@ export const CapabilityModelCard = ({
     setTimeout(() => setSaved(false), 2000);
   };
 
-  if (load.status !== 'ready') return load.status === 'loading' ? <div className="tile loading-state">Loading...</div> : <div className="note--bad" role="alert">Could not load this model setting, so it can&apos;t be changed right now. Nothing has been changed.{' '}<button type="button" className="btn btn--sm" onClick={load.reload}>Retry</button></div>;
+  if (load.status !== 'ready') return load.status === 'loading' ? <Loading className="card" /> : <Note kind="error" className="mb-3">Could not load this model setting, so it can&apos;t be changed right now. Nothing has been changed.{' '}<Button small onClick={load.reload}>Retry</Button></Note>;
 
   const isExtra = extraOptions.some(o => o.id === selectedId);
   const selectedModel = matchingModels.find(m => m.id === selectedId) ?? null;
@@ -139,74 +140,59 @@ export const CapabilityModelCard = ({
   const selectedExtra = extraOptions.find(o => o.id === selectedId) ?? null;
 
   return (
-    <div className="tile space-y-4">
+    <div className="card space-y-4">
       <div>
-        <div className="scard__title">{title}</div>
-        <p className="scard__desc">{description}</p>
+        <div className="t-title mb-1.5">{title}</div>
+        <p className="t-desc mb-3.5">{description}</p>
       </div>
 
       {!hasAnyOption ? (
-        <div className="note--warn">No model for this is turned on. Turn one on above.</div>
+        <Note kind="warn" className="mb-3">No model for this is turned on. Turn one on above.</Note>
       ) : !selectedId ? (
-        <div className="note--warn">No model picked yet.</div>
+        <Note kind="warn" className="mb-3">No model picked yet.</Note>
       ) : configuredButInvalid ? (
-        <div className="note--warn">The saved model is gone. Pick another.</div>
+        <Note kind="warn" className="mb-3">The saved model is gone. Pick another.</Note>
       ) : null}
 
       {hasAnyOption && (
         <>
           <div>
-            <label className="flabel">Model</label>
-            <select
-              value={selectedId}
-              onChange={(e) => setSelectedId(e.target.value)}
-              className="finput field--select"
-            >
-              <option value="">(none)</option>
-              {extraOptions.length > 0 && (
-                <optgroup label="Local">
-                  {extraOptions.map((o) => (
-                    <option key={o.id} value={o.id}>{o.label}</option>
-                  ))}
-                </optgroup>
-              )}
-              {matchingModels.length > 0 && (
-                <optgroup label={extraOptions.length > 0 ? 'Cloud' : ''}>
-                  {matchingModels.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name} ({m.apiModelId})
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
+            <Field label="Model">
+              <Select value={selectedId} onChange={(e) => setSelectedId(e.target.value)}>
+                <option value="">(none)</option>
+                {extraOptions.length > 0 && (
+                  <optgroup label="Local">
+                    {extraOptions.map((o) => (
+                      <option key={o.id} value={o.id}>{o.label}</option>
+                    ))}
+                  </optgroup>
+                )}
+                {matchingModels.length > 0 && (
+                  <optgroup label={extraOptions.length > 0 ? 'Cloud' : ''}>
+                    {matchingModels.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name} ({m.apiModelId})
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </Select>
+            </Field>
             {selectedExtra
               ? (selectedExtra.costLine ?? (
-                  <p className="fhelp">Free, runs on this Mac.</p>
+                  <p className="t-desc mt-1.5">Free, runs on this Mac.</p>
                 ))
               : <ModelCostLine model={selectedModel} />}
           </div>
 
-          <div className="srow">
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={saving}
-              className="btn btn--primary btn--sm"
-            >
-              {saving ? 'Saving...' : 'Save'}
-            </button>
+          <div className="flex items-center gap-2">
+            <Button kind="main" small busy={saving} onClick={handleSave}>Save</Button>
             {selectedId && (
-              <button
-                type="button"
-                onClick={handleClear}
-                disabled={saving}
-                className="btn btn--sm"
-              >
+              <Button small onClick={handleClear} disabled={saving}>
                 Clear
-              </button>
+              </Button>
             )}
-            {saved && <span className="fhelp">Saved</span>}
+            {saved && <span className="t-desc">Saved</span>}
           </div>
         </>
       )}
@@ -288,8 +274,8 @@ export const HealerCard = ({ models }: { models: Model[] }) => {
   // Read before shown: a failed read must not look like the defaults (auto model, 04:00, active).
   // Save writes what is on screen, and could switch a Healer set to monitor or off back on.
   const load = useGuardedLoad<HealerCfg>('healer', () => api.getHealerConfig());
-  if (load.status === 'loading') return <div className="tile loading-state">Loading...</div>;
-  if (load.status === 'failed') return <div className="note--bad" role="alert">Could not load the Healer settings, so it can&apos;t be changed right now. Nothing has been changed.{' '}<button type="button" className="btn btn--sm" onClick={load.reload}>Retry</button></div>;
+  if (load.status === 'loading') return <Loading className="card" />;
+  if (load.status === 'failed') return <Note kind="error" className="mb-3">Could not load the Healer settings, so it can&apos;t be changed right now. Nothing has been changed.{' '}<Button small onClick={load.reload}>Retry</Button></Note>;
   return <HealerEditor models={models} config={load.data!} refresh={load.refresh} />;
 };
 
@@ -372,45 +358,38 @@ const HealerEditor = ({ models, config, refresh }: { models: Model[]; config: He
 
 
   return (
-    <div className="tile space-y-4">
+    <div className="card space-y-4">
       <div>
-        <div className="scard__title">Healing</div>
-        <p className="scard__desc">Fixes small problems daily and asks before big ones, on the Vitals page.</p>
+        <div className="t-title mb-1.5">Healing</div>
+        <p className="t-desc mb-3.5">Fixes small problems daily and asks before big ones, on the Vitals page.</p>
       </div>
 
       <div>
-        <label className="flabel">Healer model</label>
-        <select
-          value={healerModelId}
-          onChange={(e) => setHealerModelId(e.target.value)}
-          className="finput field--select"
-        >
-          <option value="">Auto (first mid-tier model)</option>
-          {models.filter(isListedAgentModel).map((m) => <AgentModelOption key={m.id} model={m} label={`${m.name} (${m.apiModelId})`} />)}
-        </select>
-        <p className="fhelp">A mid-tier model is enough.</p>
+        <Field label="Healer model" help="A mid-tier model is enough.">
+          <Select value={healerModelId} onChange={(e) => setHealerModelId(e.target.value)}>
+            <option value="">Auto (first mid-tier model)</option>
+            {models.filter(isListedAgentModel).map((m) => <AgentModelOption key={m.id} model={m} label={`${m.name} (${m.apiModelId})`} />)}
+          </Select>
+        </Field>
         {/* The Healer's point is being on a different provider than the main agent,
             so it can still step in when the main provider goes down. */}
         {providerSharedWithPrimary && primaryProviderName && (
-          <div className="note--warn mt-3 break-words">
+          <Note kind="warn" className="mt-3 mb-3">
             Your main agent and Healer both use {primaryProviderName}. If it goes down, both stop. Give one a different service.
-          </div>
+          </Note>
         )}
       </div>
 
-      <div>
-        <label className="flabel">Healing time</label>
+      <Field label="Healing time" help="Default 4:00 AM, after the Dreamer.">
         <input
           type="time"
           value={healerTime}
           onChange={(e) => setHealerTime(e.target.value)}
-          className="finput"
         />
-        <div className="fhelp">Default 4:00 AM, after the Dreamer.</div>
-      </div>
+      </Field>
 
       <div>
-        <label className="flabel">Mode</label>
+        <label className="t-field block mb-1.5">Mode</label>
         <div className="space-y-2">
           {([
             { value: 'active' as const, label: 'Active', desc: 'Fixes routine problems and asks before the rest.' },
@@ -426,33 +405,27 @@ const HealerEditor = ({ models, config, refresh }: { models: Model[]; config: He
                 className="mt-1"
               />
               <div>
-                <span className="text-sm text-ink-2">{option.label}</span>
-                <p className="fhelp" style={{ marginTop: 0 }}>{option.desc}</p>
+                <span className="t-body text-ink-2">{option.label}</span>
+                <p className="t-desc mt-1.5" style={{ marginTop: 0 }}>{option.desc}</p>
               </div>
             </label>
           ))}
         </div>
       </div>
 
-      <div className="srow flex-wrap pt-2">
-        <button type="button" onClick={handleSave} disabled={saving} className="btn btn--primary btn--sm">
-          {saving ? 'Saving...' : 'Save'}
-        </button>
-        <button type="button" onClick={handleRunNow} disabled={running} className="btn btn--sm">
-          {running ? 'Running...' : 'Run now'}
-        </button>
-        {saved && <span className="fhelp">Saved</span>}
+      <div className="flex items-center gap-2 flex-wrap pt-2">
+        <Button kind="main" small busy={saving} onClick={handleSave}>Save</Button>
+        <Button small busy={running} onClick={handleRunNow}>Run now</Button>
+        {saved && <span className="t-desc">Saved</span>}
       </div>
 
       <div>
-        <button type="button" onClick={handleSendReport} disabled={sendingReport} className="btn btn--sm">
-          {sendingReport ? 'Sending...' : 'Email report'}
-        </button>
-        <p className="fhelp">Emails you what the Healer found and fixed, then starts a new log.</p>
+        <Button small busy={sendingReport} onClick={handleSendReport}>Email report</Button>
+        <p className="t-desc mt-1.5">Emails you what the Healer found and fixed, then starts a new log.</p>
       </div>
 
       {lastDiagnostic && (
-        <p className="fhelp pt-2 border-t border-hair">
+        <p className="t-desc mt-1.5 pt-2 border-t border-hair">
           Last check: {formatDate(lastDiagnostic.created_at)}
           {' · '}
           {[

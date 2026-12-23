@@ -42,28 +42,28 @@ describe('Techniques page tells the truth', () => {
   it('a refused toggle leaves the switch as it was and shows the error', async () => {
     serve({ putOk: false });
     view();
-    const sw = (await screen.findAllByRole('button', { name: 'Enabled' }))[0];
-    expect(sw.className).toContain('is-on');
+    const sw = (await screen.findAllByRole('switch', { name: 'Enabled' }))[0];
+    expect(sw.getAttribute('aria-checked')).toBe('true');
     fireEvent.click(sw);
     await waitFor(() => expect(toastError).toHaveBeenCalledWith('refused'));
-    expect(screen.getAllByRole('button', { name: 'Enabled' })[0].className).toContain('is-on');
+    expect(screen.getAllByRole('switch', { name: 'Enabled' })[0].getAttribute('aria-checked')).toBe('true');
   });
 
   it('an accepted toggle flips the switch', async () => {
     serve();
     view();
-    fireEvent.click((await screen.findAllByRole('button', { name: 'Enabled' }))[0]);
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Enabled' })[0].className).not.toContain('is-on'));
+    fireEvent.click((await screen.findAllByRole('switch', { name: 'Enabled' }))[0]);
+    await waitFor(() => expect(screen.getAllByRole('switch', { name: 'Enabled' })[0].getAttribute('aria-checked')).toBe('false'));
     expect(request).toHaveBeenCalledWith('/techniques/t1', expect.objectContaining({ method: 'PUT', body: '{"enabled":false}' }));
   });
 
   it('the Pinned switch sends the pin and shows on', async () => {
     serve();
     view();
-    const sw = (await screen.findAllByRole('button', { name: 'Pinned' }))[0];
-    expect(sw.className).not.toContain('is-on');
+    const sw = (await screen.findAllByRole('switch', { name: 'Pinned' }))[0];
+    expect(sw.getAttribute('aria-checked')).toBe('false');
     fireEvent.click(sw);
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Pinned' })[0].className).toContain('is-on'));
+    await waitFor(() => expect(screen.getAllByRole('switch', { name: 'Pinned' })[0].getAttribute('aria-checked')).toBe('true'));
     expect(request).toHaveBeenCalledWith('/techniques/t1', expect.objectContaining({ method: 'PUT', body: '{"pinned":true}' }));
   });
 
@@ -73,7 +73,7 @@ describe('Techniques page tells the truth', () => {
     const select = (await screen.findByLabelText('Tag filter')) as HTMLSelectElement;
     await waitFor(() => expect(select.options.length).toBe(3));
     fireEvent.change(select, { target: { value: 'x' } });
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Enabled' })).toHaveLength(1));
+    await waitFor(() => expect(screen.getAllByRole('switch', { name: 'Enabled' })).toHaveLength(1));
     const after = screen.getByLabelText('Tag filter') as HTMLSelectElement;
     expect([...after.options].map((o) => o.value)).toContain('y');
   });
@@ -81,13 +81,13 @@ describe('Techniques page tells the truth', () => {
   it('a search that matches nothing says so, with no extra button; clearing the search restores the list', async () => {
     serve();
     view();
-    await screen.findAllByRole('button', { name: 'Enabled' });
+    await screen.findAllByRole('switch', { name: 'Enabled' });
     fireEvent.change(screen.getByLabelText('Search techniques'), { target: { value: 'nomatch' } });
     expect(await screen.findByText('No techniques match these filters.')).toBeTruthy();
     expect(screen.queryByText('No techniques yet')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
     fireEvent.change(screen.getByLabelText('Search techniques'), { target: { value: '' } });
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Enabled' })).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByRole('switch', { name: 'Enabled' })).toHaveLength(2));
   });
 
   it('a published, never-used card says how long it has gone unused', async () => {
@@ -99,7 +99,7 @@ describe('Techniques page tells the truth', () => {
   it('only an imported technique shows the Imported mark', async () => {
     request.mockResolvedValue({ ok: true, data: [{ ...tech('t1', ['x']), importedFrom: 'shared-thing' }, tech('t2', ['y'])] });
     view();
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Enabled' })).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByRole('switch', { name: 'Enabled' })).toHaveLength(2));
     expect(screen.getAllByText('Imported')).toHaveLength(1);
   });
 

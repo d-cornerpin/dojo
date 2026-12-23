@@ -1,8 +1,4 @@
-// Provider health cards, rebuilt onto the dojo3 panel primitives
-// (.cards / .tile.tile--ok / .tile.tile--down + .tech__head + .rows).
-// Healthy and degraded providers render as .tile--ok with an OK pill;
-// down providers render as .tile--down with a Down pill. The error
-// count and last-success timestamp carry through unchanged.
+// One card for each provider: is it answering, when it last did, and how often it failed.
 
 import { formatTimestamp } from '../lib/dates';
 
@@ -26,7 +22,7 @@ const getStatusInfo = (provider: ProviderStatus): { label: string; down: boolean
 
 export const ProviderHealth = ({ providers }: ProviderHealthProps) => {
   if (providers.length === 0) {
-    return <div className="stub"><p className="stub__line">No providers configured.</p></div>;
+    return <div className="empty"><p>No providers configured.</p></div>;
   }
 
   return (
@@ -36,13 +32,12 @@ export const ProviderHealth = ({ providers }: ProviderHealthProps) => {
         return (
           <article
             key={provider.id}
-            className={`tile ${status.down ? 'tile--down' : 'tile--ok'} anim`}
+            className={`card ${status.down ? '' : ''} anim`}
             style={{ ['--ci' as string]: `${120 + i * 30}ms` }}
           >
             <div className="tech__head">
-              <div className="tech__title" style={{ whiteSpace: 'normal' }}>{provider.name}</div>
-              <span className={`pill ${status.down ? 'pill--down' : 'pill--ok'}`}>
-                <i className="dot" />
+              <div className="t-title" style={{ whiteSpace: 'normal' }}>{provider.name}</div>
+              <span className={`badge ${status.down ? 'badge--error' : 'badge--good'}`}>
                 {status.label}
               </span>
             </div>

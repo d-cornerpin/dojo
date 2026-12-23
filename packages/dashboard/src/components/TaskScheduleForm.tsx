@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { parseUtc } from '../lib/dates';
+import { Choice, Field, Select, Switch } from './ui';
 
 /** Convert a Date to "YYYY-MM-DDTHH:MM" in the browser's local timezone (for datetime-local inputs) */
 function toLocalIso(d: Date): string {
@@ -122,21 +123,13 @@ export const TaskScheduleForm = ({ value, onChange }: TaskScheduleFormProps) => 
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <span className="text-sm text-ink-2">Schedule this task</span>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={enabled}
-          aria-label="Schedule this task"
-          onClick={() => handleToggle(!enabled)}
-          className={`switch ${enabled ? 'is-on' : ''}`}
-        />
+        <span className="t-body text-ink-2">Schedule this task</span>
+        <Switch label="Schedule this task" on={enabled} onChange={() => handleToggle(!enabled)} />
       </div>
 
       {enabled && (
         <div className="space-y-3 pl-2 border-l-2 border-hair">
-          <div>
-            <label className="flabel">Starts</label>
+          <Field label="Starts">
             <input
               type="datetime-local"
               value={dateTimeValue}
@@ -147,18 +140,12 @@ export const TaskScheduleForm = ({ value, onChange }: TaskScheduleFormProps) => 
                 update(follows ? { scheduledStart: start, anchorTime: start } : { scheduledStart: start });
               }}
               aria-label="Start date and time"
-              className="finput"
             />
-          </div>
+          </Field>
 
           <div className="flex items-center justify-between">
-            <span className="text-xs text-ink-2">Repeat</span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={repeatEnabled}
-              aria-label="Repeat"
-              onClick={() => {
+            <span className="t-desc text-ink-2">Repeat</span>
+            <Switch label="Repeat" on={repeatEnabled} onChange={() => {
                 setRepeatEnabled(!repeatEnabled);
                 if (repeatEnabled) {
                   update({ repeatInterval: null, repeatUnit: null, repeatEndType: 'never', repeatEndValue: null, anchorTime: null });
@@ -171,16 +158,13 @@ export const TaskScheduleForm = ({ value, onChange }: TaskScheduleFormProps) => 
                     anchorTime: value.anchorTime ?? value.scheduledStart ?? null,
                   });
                 }
-              }}
-              className={`switch ${repeatEnabled ? 'is-on' : ''}`}
-            />
+              }} />
           </div>
 
           {repeatEnabled && (
             <div className="space-y-2">
               {/* Runs at: the anchor's time of day. */}
-              <div>
-                <label className="flabel">Runs at</label>
+              <Field label="Runs at">
                 <input
                   type="time"
                   value={anchorTimeOfDay(value.anchorTime ?? value.scheduledStart)}
@@ -188,26 +172,23 @@ export const TaskScheduleForm = ({ value, onChange }: TaskScheduleFormProps) => 
                     anchorTime: applyTimeOfDayToAnchor(value.anchorTime, value.scheduledStart, e.target.value),
                   })}
                   aria-label="Runs at"
-                  className="finput"
                 />
-              </div>
+              </Field>
               <div className="flex flex-wrap items-center gap-2">
                 {value.repeatUnit !== 'specific_days' && (
                   <>
-                    <span className="text-xs text-ink-2">Every</span>
+                    <span className="t-desc text-ink-2">Every</span>
                     <input
                       type="number"
                       min={1}
                       value={value.repeatInterval ?? 1}
                       onChange={(e) => update({ repeatInterval: Number(e.target.value) })}
                       aria-label="Repeat every"
-                      className="finput !w-20 text-center"
+                      className="!w-20 text-center"
                     />
                   </>
                 )}
-                <select
-                  value={value.repeatUnit ?? 'days'}
-                  onChange={(e) => {
+                <Select value={value.repeatUnit ?? 'days'} onChange={(e) => {
                     const nextUnit = e.target.value;
                     if (nextUnit === 'specific_days') {
                       // Switching to specific_days: interval is fixed at 1, clear it from UI
@@ -215,10 +196,7 @@ export const TaskScheduleForm = ({ value, onChange }: TaskScheduleFormProps) => 
                     } else {
                       update({ repeatUnit: nextUnit, repeatDaysOfWeek: null });
                     }
-                  }}
-                  aria-label="Repeat unit"
-                  className="finput field--select !w-auto"
-                >
+                  }} aria-label="Repeat unit">
                   <option value="minutes">Minutes</option>
                   <option value="hours">Hours</option>
                   <option value="days">Days</option>
@@ -227,65 +205,48 @@ export const TaskScheduleForm = ({ value, onChange }: TaskScheduleFormProps) => 
                   <option value="months">Months</option>
                   <option value="years">Years</option>
                   <option value="specific_days">Chosen days...</option>
-                </select>
+                </Select>
               </div>
 
               {value.repeatUnit === 'specific_days' && (
                 <div>
-                  <label className="flabel">Days</label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {DAY_PILLS.map((pill) => {
-                      const selected = parseDaysCSV(value.repeatDaysOfWeek);
-                      const isOn = selected.has(pill.value);
-                      return (
-                        <button
-                          key={pill.value}
-                          type="button"
-                          onClick={() => {
-                            const next = new Set(selected);
-                            if (isOn) next.delete(pill.value);
-                            else next.add(pill.value);
-                            const csv = [...next].sort((a, b) => a - b).join(',');
-                            update({ repeatDaysOfWeek: csv.length > 0 ? csv : '' });
-                          }}
-                          aria-pressed={isOn}
-                          className={`tab ${isOn ? 'is-active' : ''}`}
-                        >
-                          {pill.label}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <span className="t-field block mb-1.5">Days</span>
+                  <Choice label="Days" value={[...parseDaysCSV(value.repeatDaysOfWeek)].map(String)} options={DAY_PILLS.map((d) => ({ v: String(d.value), l: d.label }))}
+                    onChange={(day) => {
+                      const next = parseDaysCSV(value.repeatDaysOfWeek);
+                      if (!next.delete(Number(day))) next.add(Number(day));
+                      update({ repeatDaysOfWeek: [...next].sort((a, b) => a - b).join(',') });
+                    }} />
                   {!value.repeatDaysOfWeek && (
-                    <p className="fhelp">Pick at least one day.</p>
+                    <p className="t-desc mt-1.5">Pick at least one day.</p>
                   )}
                 </div>
               )}
 
               <div>
-                <label className="flabel">Ends</label>
+                <span className="t-field block mb-1.5">Ends</span>
                 <div className="space-y-1.5">
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input type="radio" checked={value.repeatEndType === 'never'} onChange={() => update({ repeatEndType: 'never', repeatEndValue: null })} />
-                    <span className="text-xs text-ink-2">Never</span>
+                    <span className="t-desc text-ink-2">Never</span>
                   </label>
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input type="radio" checked={value.repeatEndType === 'after_count'} onChange={() => update({ repeatEndType: 'after_count', repeatEndValue: '10' })} />
-                    <span className="text-xs text-ink-2">After</span>
+                    <span className="t-desc text-ink-2">After</span>
                     {value.repeatEndType === 'after_count' && (
                       <input type="number" min={1} value={value.repeatEndValue ?? '10'}
                         onChange={(e) => update({ repeatEndValue: e.target.value })}
-                        aria-label="Number of runs" className="finput !w-20 text-center" />
+                        aria-label="Number of runs" className="!w-20 text-center" />
                     )}
-                    <span className="text-xs text-ink-2">runs</span>
+                    <span className="t-desc text-ink-2">runs</span>
                   </label>
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input type="radio" checked={value.repeatEndType === 'on_date'} onChange={() => update({ repeatEndType: 'on_date', repeatEndValue: localDateDaysFromNow(30) })} />
-                    <span className="text-xs text-ink-2">On</span>
+                    <span className="t-desc text-ink-2">On</span>
                     {value.repeatEndType === 'on_date' && (
                       <input type="date" value={value.repeatEndValue ?? ''}
                         onChange={(e) => update({ repeatEndValue: e.target.value })}
-                        aria-label="End date" className="finput !w-auto" />
+                        aria-label="End date" className="!w-auto" />
                     )}
                   </label>
                 </div>

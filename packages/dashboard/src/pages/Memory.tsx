@@ -3,7 +3,7 @@ import { RECENTLY_HIDDEN_DAYS, type Summary } from '@dojo/shared';
 import * as api from '../lib/api';
 import type { VaultEntry, VaultStats as VaultStatsType } from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
-import { DagTree, LoadFailed } from '../components/DagTree';
+import { DagTree } from '../components/DagTree';
 import { SummaryDetail } from '../components/SummaryDetail';
 import { MemorySearch } from '../components/MemorySearch';
 import { BriefingView } from '../components/BriefingView';
@@ -16,6 +16,7 @@ import { VaultImport } from '../components/VaultImport';
 import { formatDate } from '../lib/dates';
 import { isEnterNotComposing } from '../lib/enter-key';
 import { PanelHead } from '../components/PanelHead';
+import { Button, LoadFailed, Note, Select, Tabs } from '../components/ui';
 
 type RightPanel = 'detail' | 'search' | 'briefing' | 'none';
 type MainTab = 'dag' | 'vault' | 'hidden' | 'dreams' | 'forensic' | 'credentials' | 'contacts';
@@ -226,12 +227,7 @@ export const Memory = () => {
       <PanelHead title="Vault" meta={vaultStats ? `${vaultStats.totalEntries} entries` : null}>
           {mainTab === 'vault' && (
             <>
-              <select
-                className="field field--select"
-                aria-label="Type filter"
-                value={vaultTypeFilter}
-                onChange={(e) => { setVaultTypeFilter(e.target.value); setVaultLimit(VAULT_PAGE); }}
-              >
+              <Select aria-label="Type filter" value={vaultTypeFilter} onChange={(e) => { setVaultTypeFilter(e.target.value); setVaultLimit(VAULT_PAGE); }}>
                 <option value="">All types</option>
                 <option value="fact">Facts</option>
                 <option value="preference">Preferences</option>
@@ -241,9 +237,8 @@ export const Memory = () => {
                 <option value="event">Events</option>
                 <option value="note">Notes</option>
                 <option value="__not_owner">Not yet kept by you</option>
-              </select>
+              </Select>
               <input
-                className="field"
                 type="text"
                 placeholder="Search vault"
                 aria-label="Search vault"
@@ -255,42 +250,18 @@ export const Memory = () => {
           )}
           {mainTab === 'dag' && (
             <>
-              <select
-                className="field field--select"
-                aria-label="Agent"
-                value={agentId}
-                onChange={(e) => setAgentId(e.target.value)}
-              >
+              <Select aria-label="Agent" value={agentId} onChange={(e) => setAgentId(e.target.value)}>
                 {agents.map((a) => (
                   <option key={a.id} value={a.id}>{a.name}</option>
                 ))}
-              </select>
-              <button
-                type="button"
-                className={`btn btn--sm${rightPanel === 'search' ? ' btn--primary' : ''}`}
-                onClick={() => setRightPanel(rightPanel === 'search' ? 'none' : 'search')}
-              >
-                Search
-              </button>
+              </Select>
+              <Button small aria-pressed={rightPanel === "search"} onClick={() => setRightPanel(rightPanel === 'search' ? 'none' : 'search')}>Search</Button>
             </>
           )}
       </PanelHead>
 
       <div className="toolbar">
-        <div className="tabs" role="tablist">
-          {TABS.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={mainTab === tab.id}
-              className={`tab${mainTab === tab.id ? ' is-active' : ''}`}
-              onClick={() => { setMainTab(tab.id); setVaultLimit(VAULT_PAGE); }}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        <Tabs value={mainTab} options={TABS.map((t) => ({ v: t.id, l: t.label }))} onChange={(t) => { setMainTab(t); setVaultLimit(VAULT_PAGE); }} />
       </div>
 
       {/* Vault Entries Tab (also serves the Recently hidden tab) */}
@@ -301,10 +272,10 @@ export const Memory = () => {
           )}
           {vaultError && <LoadFailed what="vault entries" error={vaultError} onRetry={loadVault} />}
           {vaultLoading && vaultEntries.length === 0 ? (
-            <div className="stub"><p className="stub__line">Loading vault entries...</p></div>
+            <div className="empty"><p>Loading vault entries...</p></div>
           ) : vaultError ? null : vaultEntries.length === 0 ? (
-            <div className="stub">
-              <p className="stub__line">
+            <div className="empty">
+              <p>
                 {mainTab === 'hidden'
                   ? `Nothing was hidden in the last ${RECENTLY_HIDDEN_DAYS} days.`
                   : 'No vault entries yet. Your agents add them as they learn.'}
@@ -322,12 +293,12 @@ export const Memory = () => {
             ))
           )}
           <div className="flex gap-2" style={{ marginTop: 16 }}>
-            <button type="button" className="btn btn--sm" onClick={loadVault}>Refresh</button>
+            <Button small onClick={loadVault}>Refresh</Button>
             {vaultEntries.length === vaultLimit && (
-              <button type="button" className="btn btn--sm" onClick={() => setVaultLimit(vaultLimit + VAULT_PAGE)}>Show older</button>
+              <Button small onClick={() => setVaultLimit(vaultLimit + VAULT_PAGE)}>Show older</Button>
             )}
             {mainTab === 'vault' && (
-              <button type="button" className="btn btn--sm" onClick={() => setImportOpen(true)}>Bring in memories</button>
+              <Button small onClick={() => setImportOpen(true)}>Bring in memories</Button>
             )}
           </div>
         </>
@@ -340,12 +311,12 @@ export const Memory = () => {
         <div className="flex flex-col sm:flex-row min-h-0 sm:h-[560px]">
           <div className="w-full sm:w-80 max-h-64 sm:max-h-none border-r border-hair flex flex-col bg-tint">
             <div className="px-4 py-2 border-b border-hair flex items-center justify-between">
-              <span className="flabel">Summaries</span>
-              {!dagError && <span className="flabel">{summaries.length}</span>}
+              <span className="t-label block mb-1.5">Summaries</span>
+              {!dagError && <span className="t-label block mb-1.5">{summaries.length}</span>}
             </div>
             <div className="flex-1 overflow-y-auto">
               {dagLoading ? (
-                <p className="p-4 text-center fhelp">Loading...</p>
+                <p className="p-4 text-center t-desc mt-1.5">Loading...</p>
               ) : dagError ? (
                 <LoadFailed what="summaries" error={dagError} onRetry={loadDag} />
               ) : (
@@ -365,7 +336,7 @@ export const Memory = () => {
             )}
             {rightPanel === 'search' && <MemorySearch agentId={agentId} onSelectResult={handleSearchSelect} />}
             {rightPanel === 'briefing' && <BriefingView agentId={agentId} />}
-            {rightPanel === 'none' && <p className="p-4 text-center fhelp">Pick a summary, or search.</p>}
+            {rightPanel === 'none' && <p className="p-4 text-center t-desc mt-1.5">Pick a summary, or search.</p>}
           </div>
         </div>
       )}
@@ -374,18 +345,10 @@ export const Memory = () => {
           keeps its full operator set. */}
       {mainTab === 'dag' && (
         <div className="toolbar" style={{ marginTop: 14 }}>
-          <button type="button" className="btn btn--sm" onClick={handleCompact} disabled={compacting}>
-            {compacting ? 'Compacting...' : 'Compact now'}
-          </button>
-          <button
-            type="button"
-            className={`btn btn--sm${rightPanel === 'briefing' ? ' btn--primary' : ''}`}
-            onClick={() => setRightPanel(rightPanel === 'briefing' ? 'none' : 'briefing')}
-          >
-            Briefing
-          </button>
+          <Button small busy={compacting} onClick={handleCompact}>Compact now</Button>
+          <Button small aria-pressed={rightPanel === "briefing"} onClick={() => setRightPanel(rightPanel === 'briefing' ? 'none' : 'briefing')}>Briefing</Button>
           {compactResult && (
-            <span role="status" className={compactResult.startsWith('Error') ? 'note--bad' : 'note--ok'}>{compactResult}</span>
+            <span role="status" className={compactResult.startsWith('Error') ? 'text-error-ink' : 'text-good-ink'}>{compactResult}</span>
           )}
         </div>
       )}
@@ -398,18 +361,16 @@ export const Memory = () => {
       {mainTab === 'dreams' && (
         <>
           <div className="toolbar">
-            <span className="toolbar__label">Dream reports</span>
+            <span className="t-label">Dream reports</span>
             <div className="toolbar__spacer" />
-            <button type="button" className="btn btn--sm" onClick={handleDreamNow} disabled={dreaming}>
-              {dreaming ? 'Dreaming...' : 'Dream now'}
-            </button>
-            {dreamNote && <span className="note--warn" role="status">{dreamNote}</span>}
+            <Button small busy={dreaming} onClick={handleDreamNow}>Dream now</Button>
+            {dreamNote && <Note kind="warn" role="status">{dreamNote}</Note>}
           </div>
           {dreamError ? (
             <LoadFailed what="dream reports" error={dreamError} onRetry={loadDreamReports} />
           ) : dreamReports.length === 0 ? (
-            <div className="stub">
-              <p className="stub__line">
+            <div className="empty">
+              <p>
                 No dream reports yet. Dreams run each night, or press Dream now.
               </p>
             </div>
@@ -417,14 +378,14 @@ export const Memory = () => {
             dreamReports.map((report, i) => (
               <article
                 key={report.id}
-                className="tile anim"
+                className="card anim"
                 style={{ '--ci': `${i * 40}ms`, marginBottom: 12 } as React.CSSProperties}
               >
-                <p className="fhelp mb-2">
+                <p className="t-desc mt-1.5 mb-2">
                   {formatDate(report.createdAt)}
                   {report.durationMs ? ` · took ${(report.durationMs / 1000).toFixed(1)}s` : ''}
                 </p>
-                <pre className="text-xs text-ink-2 whitespace-pre-wrap break-words font-mono leading-relaxed">
+                <pre className="t-body text-ink-2 whitespace-pre-wrap break-words">
                   {report.reportText}
                 </pre>
               </article>

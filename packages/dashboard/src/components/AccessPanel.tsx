@@ -6,8 +6,8 @@ import type { AccessCatalog } from '../lib/api';
 import { useToast } from '../hooks/useToast';
 import { TechniqueSelector } from './TechniqueSelector';
 import { useGuardedLoad } from '../lib/load-guard';
-import { CollapseToggle, usePanelCollapse } from './CollapseToggle';
-import { Check, Choice, Item, Row, Toggle, splitLabel } from './AccessControls';
+import { usePanelCollapse } from '../hooks/usePanelCollapse';
+import { splitLabel } from './AccessControls';
 import { KnowsManifestItem, ManageManifestItems, ReachManifestItems } from './AccessManifest';
 import { AccessTryCall } from './AccessTryCall';
 import {
@@ -21,6 +21,7 @@ import { CHANNEL_LABEL, accessDigest, knowsSummary, reachSummary, talkSummary, t
 import {
   buildLegacyAccess, legacyDirty, legacyReachSummary, manageSummary, readLegacyAccess, type LegacyAccess,
 } from '../lib/manifest-edits';
+import { Button, Check, Choice, Note, Row, Select, SwitchRow } from './ui';
 
 // The one place the owner sets what an agent may do: a collapsed digest, then five folded questions.
 // It computes nothing: every control is a field one save sends to the validated resolver.
@@ -118,59 +119,48 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
     else { toast.error(result.error || 'Could not save access.'); }
   };
 
-  // ONE header, drawn in every state, with the chevron always reachable, so the card can be
-  // opened while it is still loading and shut again from anywhere.
   const dirty = stored && draft ? isDirty(stored, draft) || (manifestEditable && legacyDirty(storedLegacy, legacy)) : false;
-  const header = (
-    <div className="acx-head">
-      <div className="acx-head__body">
-        <div className="scard__title">Access</div>
-        <div className="scard__desc">
-          {!stored || !draft
-            ? 'Loading this agent’s access…'
-            : collapsed
-              ? `${accessDigest(stored, { runsPrograms: storedLegacy.execOn })}${dirty ? ' · unsaved changes' : ''}`
-              : `${agent.name} may use only what is turned on here. Changes apply when you press Save.`}
-        </div>
-      </div>
-      <CollapseToggle collapsed={collapsed} onClick={() => toggle('access')} label="Access" />
-    </div>
-  );
+  const loaded = stored && draft;
+  const card = {
+    name: 'Access',
+    help: !loaded
+      ? 'Loading this agent’s access…'
+      : collapsed
+        ? `${accessDigest(stored, { runsPrograms: storedLegacy.execOn })}${dirty ? ' · unsaved changes' : ''}`
+        : `${agent.name} may use only what is turned on here. Changes apply when you press Save.`,
+    open: !collapsed,
+    onToggle: () => toggle('access'),
+  };
 
-  if (collapsed || !stored || !draft) return <div className="tile acx">{header}</div>;
+  if (collapsed || !loaded) return <div className="card max-w-4xl"><Row {...card} /></div>;
 
   const master = hasMaster(draft);
   const on = masterOn(draft);
   const mode = toolMode(draft);
   const inert = inertChannels(draft, catalog?.channelGroups ?? {});
   const reach = legacyReachSummary(legacy);
-  const row = (key: string) => ({ collapsed: isCollapsed(key), onToggle: () => toggle(key) });
+  const row = (key: string) => ({ open: !isCollapsed(key), onToggle: () => toggle(key) });
 
   const accountRows = (provider: Provider, rows: AccountRow[], load: { status: string; reload: () => void }) => (
     load.status === 'failed'
       ? [(
-        <div className="fhelp" key="failed">
+        <div className="t-desc mt-1.5" key="failed">
           Could not load your connected {PROVIDER_LABEL[provider]} accounts, so their access can&apos;t be changed right now.{' '}
-          <button type="button" className="btn btn--sm" onClick={load.reload}>Retry</button>
+          <Button small onClick={load.reload}>Retry</Button>
         </div>
       )]
       : load.status === 'loading'
-        ? [<div className="fhelp" key="loading">Loading your {PROVIDER_LABEL[provider]} accounts…</div>]
+        ? [<div className="t-desc mt-1.5" key="loading">Loading your {PROVIDER_LABEL[provider]} accounts…</div>]
         : rows.length > 0
       ? rows.map((r) => {
         const level = accountLevel(draft, provider, r);
         return (
-          <Item
+          <SwitchRow
             key={r.id}
             name={accountName(provider, r)}
             help={level === 'none' ? 'Not granted.' : undefined}
-            control={(
-              <Toggle
-                label={accountName(provider, r)}
-                on={level !== 'none'}
-                onChange={(v) => edit(setAccountLevel(draft, provider, r, v ? 'read' : 'none', rows))}
-              />
-            )}
+            on={level !== 'none'}
+            onChange={(v) => edit(setAccountLevel(draft, provider, r, v ? 'read' : 'none', rows))}
           >
             {level !== 'none' && (
               <Choice
@@ -180,50 +170,39 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
                 onChange={(v) => edit(setAccountLevel(draft, provider, r, v, rows))}
               />
             )}
-          </Item>
+          </SwitchRow>
         );
       })
       : (['agent', 'user'] as const).map((kind) => (
-        <Item
+        <Row
           key={kind}
           name={`${kind === 'user' ? 'Your' : 'The dojo’s'} ${PROVIDER_LABEL[provider]} account`}
           help="Nothing is connected yet. This applies once one is."
           control={(
-            <select
-              className="finput field--select acx-level"
-              aria-label={`${PROVIDER_LABEL[provider]} ${kind === 'user' ? 'your' : 'dojo'} account access`}
-              value={draft.integrations[provider][kind]}
-              onChange={(e) => edit(setKindLevel(draft, provider, kind, e.target.value as IntegrationLevel))}
-            >
+            <Select aria-label={`${PROVIDER_LABEL[provider]} ${kind === 'user' ? 'your' : 'dojo'} account access`} value={draft.integrations[provider][kind]} onChange={(e) => edit(setKindLevel(draft, provider, kind, e.target.value as IntegrationLevel))}>
               {LEVELS.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
-            </select>
+            </Select>
           )}
         />
       ))
   );
 
   return (
-    <div className="tile acx">
-      {header}
+    <div className="card max-w-4xl">
+      <Row {...card}>
 
       {/* ── Presets ── */}
-      <div className="acx-presets">
+      <div className="flex flex-wrap gap-2">
         {(catalog?.presets ?? []).map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            className="btn btn--sm"
-            title={p.description}
-            onClick={() => edit({ ...clone(p.grants), channels: master ? clone(p.grants).channels : draft.channels })}
-          >
+          <Button small tip={p.description} key={p.id} onClick={() => edit({ ...clone(p.grants), channels: master ? clone(p.grants).channels : draft.channels })}>
             {p.label}
-          </button>
+          </Button>
         ))}
       </div>
-      <div className="fhelp">A profile fills the boxes. Press Save to keep it.</div>
+      <div className="t-desc mt-1.5">A profile fills the boxes. Press Save to keep it.</div>
 
       {/* ── 1 ── */}
-      <Row question="What it can do" state={toolsSummary(draft)} {...row('do')}>
+      <Row name="What it can do" help={toolsSummary(draft)} {...row('do')}>
         <Choice<ToolMode>
           label="How many tools"
           value={mode}
@@ -231,18 +210,18 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
           onChange={(v) => { if (catalog) edit(setToolMode(draft, v, labels)); }}
         />
         {catalogLoad.status === 'failed' && (
-          <div className="fhelp">
+          <div className="t-desc mt-1.5">
             Could not load the tool list, so tool groups can&apos;t be changed right now.{' '}
-            <button type="button" className="btn btn--sm" onClick={catalogLoad.reload}>Retry</button>
+            <Button small onClick={catalogLoad.reload}>Retry</Button>
           </div>
         )}
-        <div className="fhelp">
+        <div className="t-desc mt-1.5">
           {mode === 'full'
             ? 'Every tool group, including new ones.'
             : 'Only the ticked groups.'}
         </div>
         {toolMode(draft) === 'individual' && (
-          <div className="acx-grid">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(232px,1fr))] gap-x-4">
             {(catalog?.categories ?? []).map((cat) => {
               const { name, hint } = splitLabel(cat.label);
               return (
@@ -260,56 +239,44 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
       </Row>
 
       {/* ── 2 ── */}
-      <Row question="What it can reach" state={reachSummary(draft, reach)} {...row('reach')}>
-        <Item
+      <Row name="What it can reach" help={reachSummary(draft, reach)} {...row('reach')}>
+        <SwitchRow
           name="Plaud recordings"
           help="Transcripts and summaries from your voice recorder."
-          control={<Toggle label="Plaud recordings" on={draft.integrations.plaud} onChange={(v) => edit(setPlaud(draft, v))} />}
+          on={draft.integrations.plaud}
+          onChange={(v) => edit(setPlaud(draft, v))}
         />
         {accountRows('google', google, googleLoad)}
         {accountRows('microsoft', microsoft, microsoftLoad)}
         {mailWriteWithoutSend(draft).map((w) => (
-          <div className="note--warn" key={w.provider} style={{ marginTop: 10, marginBottom: 0 }}>
+          <Note kind="warn" key={w.provider} className="mb-3">
             {PROVIDER_LABEL[w.provider]} is read &amp; write, but this agent cannot send its mail. It can leave
             drafts for you to send. To let it send, turn on {w.missing === 'master' ? '“Can talk to people” → Email' : 'Email under “Can talk to people”'} below.
-          </div>
+          </Note>
         ))}
         <ReachManifestItems state={legacy} onChange={setLegacy} editable={manifestEditable} note={manifestNote} />
-        <Item
+        <SwitchRow
           name="Use stored keys & logins"
           help="Read, add, change and delete anything in your key store. It can also run sudo with your saved Mac password."
           risk
-          control={(
-            <Toggle
-              label="Use stored keys & logins"
-              on={credentialsGranted(draft)}
-              onChange={(v) => edit(setCredentials(draft, v))}
-            />
-          )}
+          on={credentialsGranted(draft)}
+          onChange={(v) => edit(setCredentials(draft, v))}
         />
       </Row>
 
       {/* ── 3 ── */}
-      <Row question="Who it can talk to" state={talkSummary(draft)} {...row('talk')}>
+      <Row name="Who it can talk to" help={talkSummary(draft)} {...row('talk')}>
         {master ? (
           <>
-            <Item
-              name="Can talk to people"
-              control={<Toggle label="Can talk to people" on={on} onChange={(v) => edit(setMaster(draft, v))} />}
-            />
+            <SwitchRow name="Can talk to people" on={on} onChange={(v) => edit(setMaster(draft, v))} />
             {on && (
-              <div className="acx-children">
+              <div className="pl-4 border-l border-hair">
                 {ACCESS_CHANNELS.map((channel) => (
-                  <Item
+                  <SwitchRow
                     key={channel}
                     name={CHANNEL_LABEL[channel]}
-                    control={(
-                      <Toggle
-                        label={CHANNEL_LABEL[channel]}
-                        on={draft.channels[channel] !== 'none'}
-                        onChange={(v) => edit(setChannelTier(draft, channel, v ? 'owner' : 'none'))}
-                      />
-                    )}
+                    on={draft.channels[channel] !== 'none'}
+                    onChange={(v) => edit(setChannelTier(draft, channel, v ? 'owner' : 'none'))}
                   >
                     {draft.channels[channel] !== 'none' && (
                       <Choice<'owner' | 'all'>
@@ -319,46 +286,41 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
                         onChange={(v) => edit(setChannelTier(draft, channel, v))}
                       />
                     )}
-                  </Item>
+                  </SwitchRow>
                 ))}
               </div>
             )}
-            {!on && <div className="fhelp">Off: this agent cannot reach any person.</div>}
+            {!on && <div className="t-desc mt-1.5">Off: this agent cannot reach any person.</div>}
             {on && inert.map((r) => (
-              <div className="note--warn" key={r.channel} style={{ marginTop: 10, marginBottom: 0 }}>
+              <Note kind="warn" key={r.channel} className="mb-3">
                 {CHANNEL_LABEL[r.channel]} is on, but the “{splitLabel(r.groups[0]).name}” tool group is off,
                 so the agent would be refused. Tick that group above.
-              </div>
+              </Note>
             ))}
           </>
         ) : (
-          <div className="note--warn" style={{ marginBottom: 0 }}>
+          <Note kind="warn" className="mb-3">
             This helper talks through your main agent, so it has no switch of its own.
-          </div>
+          </Note>
         )}
       </Row>
 
       {/* 4. Techniques: the grant saves with the panel; equipping saves at once and offers only granted ones. */}
-      <Row question="What it knows" state={knowsSummary(draft, legacy.shareProfile)} {...row('knows')}>
+      <Row name="What it knows" help={knowsSummary(draft, legacy.shareProfile)} {...row('knows')}>
         <KnowsManifestItem state={legacy} onChange={setLegacy} editable={manifestEditable} note={manifestNote} />
         {techniqueCatalog.length === 0 ? (
-          <div className="fhelp">No published techniques yet. Publish one and it shows here.</div>
+          <div className="t-desc mt-1.5">No published techniques yet. Publish one and it shows here.</div>
         ) : (
           <>
-            <Item
+            <SwitchRow
               name="Can use techniques"
               help="Step-by-step recipes it may follow."
-              control={(
-                <Toggle
-                  label="Can use techniques"
-                  on={techniqueAccessOn(draft)}
-                  onChange={(v) => edit(setTechniqueAccess(draft, v, techniqueIds))}
-                />
-              )}
+              on={techniqueAccessOn(draft)}
+              onChange={(v) => edit(setTechniqueAccess(draft, v, techniqueIds))}
             />
             {techniqueAccessOn(draft) ? (
-              <div className="acx-children">
-                <div className="acx-grid">
+              <div className="pl-4 border-l border-hair">
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(232px,1fr))] gap-x-4">
                   {techniqueCatalog.map((t) => (
                     <Check
                       key={t.id}
@@ -368,8 +330,8 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
                     />
                   ))}
                 </div>
-                <div className="acx-sub">
-                  <div className="acx-sub__title">Always in its head</div>
+                <div className="mt-3">
+                  <div className="t-label mb-2">Always in its head</div>
                   <TechniqueSelector
                     selected={(agent.equippedTechniques ?? []).filter((id) => techniqueChecked(draft, id))}
                     only={grantedTechniqueIds}
@@ -379,11 +341,11 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
                       else { toast.error(result.error || 'Could not update techniques.'); }
                     }}
                   />
-                  <div className="fhelp">Added to every turn. Saves as soon as you change it.</div>
+                  <div className="t-desc mt-1.5">Added to every turn. Saves as soon as you change it.</div>
                 </div>
               </div>
             ) : (
-              <div className="fhelp">Off: it runs no techniques.</div>
+              <div className="t-desc mt-1.5">Off: it runs no techniques.</div>
             )}
           </>
         )}
@@ -391,27 +353,21 @@ export const AccessPanel = ({ agent, onUpdated, manifestEditable, manifestNote }
 
       {/* ── 5 ── */}
       <Row
-        question="What it may manage"
-        state={manifestEditable ? manageSummary(legacy) : 'Set by the dojo'}
+        name="What it may manage"
+        help={manifestEditable ? manageSummary(legacy) : 'Set by the dojo'}
         {...row('manage')}
       >
         <ManageManifestItems state={legacy} onChange={setLegacy} editable={manifestEditable} note={manifestNote} />
       </Row>
       {manifestEditable && <AccessTryCall agentId={agent.id} />}
 
-      <div className="srow" style={{ justifyContent: 'flex-end', marginTop: 16, gap: 8 }}>
-        <button
-          type="button"
-          className="btn btn--sm"
-          disabled={!dirty || saving}
-          onClick={() => { setDraft(clone(stored)); setLegacy(storedLegacy); }}
-        >
+      <div className="flex justify-end gap-2 mt-4">
+        <Button small disabled={!dirty || saving} onClick={() => { setDraft(clone(stored)); setLegacy(storedLegacy); }}>
           Reset
-        </button>
-        <button type="button" className="btn btn--primary btn--sm" disabled={!dirty || saving} onClick={save}>
-          {saving ? 'Saving…' : 'Save access'}
-        </button>
+        </Button>
+        <Button kind="main" small busy={saving} disabled={!dirty || saving} onClick={save}>Save access</Button>
       </div>
+      </Row>
     </div>
   );
 };

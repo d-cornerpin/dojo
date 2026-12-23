@@ -3,6 +3,7 @@ import * as api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { connectOfferSentence } from '../lib/report-edits';
 import { connectLabel, problemText, CONNECT_FAILED_FALLBACK, CONNECT_REFUSED_FALLBACK } from '../lib/github-card';
+import { Button } from './ui';
 
 // Connect GitHub, offered on the report card: connecting turns the paste-only handover into a
 // filed issue. Existing device flow (api.connectGithub); nothing here posts, decides or stores.
@@ -52,28 +53,28 @@ export const ReportConnectOffer = ({ github, onChanged }: {
   };
 
   return (
-    <div className="space-y-2 rounded-lg border border-hair p-2">
-      {problem && <div className="text-xs text-error-ink">{problem}</div>}
+    <div className="space-y-2 round-s border border-hair p-2">
+      {problem && <div className="t-desc text-error-ink">{problem}</div>}
       {github.loginInProgress ? (
         <>
-          <p className="text-xs text-ink">Open this page and type the code. This card updates on its own.</p>
-          <div className="font-mono text-xl tracking-widest text-ink select-all">{github.userCode}</div>
+          <p className="t-desc text-ink">Open this page and type the code. This card updates on its own.</p>
+          <div className="t-page text-ink select-all">{github.userCode}</div>
           <a
             href={github.verificationUri ?? undefined} target="_blank" rel="noopener noreferrer"
-            className="text-xs text-good-ink underline break-all"
+            className="t-desc text-good-ink underline break-all"
           >{github.verificationUri}</a>
           <div>
-            <button className="px-3 py-1 text-xs rounded glass-btn-secondary" onClick={() => { void cancel(); }} disabled={busy}>
+            <Button small onClick={() => { void cancel(); }} disabled={busy}>
               Cancel sign-in
-            </button>
+            </Button>
           </div>
         </>
       ) : (
         <>
-          <p className="text-xs text-ink-2">{connectOfferSentence()}</p>
-          <button className="px-3 py-1 text-xs rounded glass-btn-secondary" onClick={() => { void start(); }} disabled={busy}>
+          <p className="t-desc text-ink-2">{connectOfferSentence()}</p>
+          <Button small onClick={() => { void start(); }} disabled={busy}>
             {connectLabel(github)}
-          </button>
+          </Button>
         </>
       )}
     </div>

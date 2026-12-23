@@ -68,7 +68,7 @@ describe('the switch card on the Dojo tab', () => {
   it('is the first card of the Dojo tab', async () => {
     const { container } = at('/settings?tab=platform');
     await screen.findByText(TITLE);
-    const titles = Array.from(container.querySelectorAll('.scard__title'));
+    const titles = Array.from(container.querySelectorAll('.card .t-title'));
     expect(titles[0].textContent).toBe(TITLE);
   });
 

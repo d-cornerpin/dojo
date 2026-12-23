@@ -9,6 +9,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import * as api from '../../lib/api';
+import { Note } from '../ui';
 
 export interface RouterWindowData {
   tokens: number;
@@ -42,13 +43,13 @@ export const RouterWindowSection = ({ routerWindow }: { routerWindow: RouterWind
   };
 
   return (
-    <div className="tile space-y-3">
-      <h3 className="scard__title">Context window for automatic choice</h3>
+    <div className="card space-y-3">
+      <h3 className="t-title mb-1.5">Context window for automatic choice</h3>
       {routerWindow === null ? (
-        <p className="fhelp">No models are on the light, standard or heavy tier yet. Add one to a tier.</p>
+        <p className="t-desc mt-1.5">No models are on the light, standard or heavy tier yet. Add one to a tier.</p>
       ) : (
         <>
-          <p className="scard__desc">One memory size for every automatic pick. The smallest model sets the top.</p>
+          <p className="t-desc mb-3.5">One memory size for every automatic pick. The smallest model sets the top.</p>
           <div className="flex items-center gap-3">
             <input
               type="range"
@@ -61,22 +62,22 @@ export const RouterWindowSection = ({ routerWindow }: { routerWindow: RouterWind
               onKeyUp={() => void save()}
               className="flex-1"
             />
-            {saved && <span className="fhelp">Saved</span>}
+            {saved && <span className="t-desc">Saved</span>}
           </div>
-          {error && <p className="note--bad break-words">{error}</p>}
-          <p className="text-sm font-mono text-ink break-words">{k(value)}: the smallest model on the router is {routerWindow.floorModelName} ({k(routerWindow.floorTokens)})</p>
+          {error && <Note kind="error" className="mb-3">{error}</Note>}
+          <p className="t-body text-ink break-words">{k(value)}: the smallest model on the router is {routerWindow.floorModelName} ({k(routerWindow.floorTokens)})</p>
           {routerWindow.minAgentName && routerWindow.minTokens > routerWindow.floorTokens && (
-            <p className="note--warn break-words">
+            <Note kind="warn" className="mb-3">
               {routerWindow.minAgentName} needs more room than {routerWindow.floorModelName} has; it cannot run on automatic until that model is raised or taken off the router.
-            </p>
+            </Note>
           )}
           {routerWindow.minAgentName && routerWindow.minTokens <= routerWindow.floorTokens && (
-            <p className="fhelp">
+            <p className="t-desc mt-1.5">
               The lowest setting, {k(routerWindow.minTokens)}, is the least {routerWindow.minAgentName} can run in.
             </p>
           )}
           {(routerWindow.unmeasuredAgentNames ?? []).length > 0 && (
-            <p className="fhelp">
+            <p className="t-desc mt-1.5">
               Could not measure {(routerWindow.unmeasuredAgentNames ?? []).join(', ')}; the lowest setting leaves {(routerWindow.unmeasuredAgentNames ?? []).length === 1 ? 'it' : 'them'} out.
             </p>
           )}

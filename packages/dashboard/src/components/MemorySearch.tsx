@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import type { SearchResult } from '@dojo/shared';
 import * as api from '../lib/api';
 import { formatDate } from '../lib/dates';
-import { LoadFailed } from './DagTree';
+import { Choice, LoadFailed } from './ui';
 
 type SearchScope = 'both' | 'messages' | 'summaries';
 type SearchMode = 'text' | 'semantic';
@@ -112,7 +112,7 @@ export const MemorySearch = ({ agentId, onSelectResult }: MemorySearchProps) => 
   const highlightMatch = (text: string, q: string) => {
     if (!q.trim()) return text;
     const parts = text.split(new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'));
-    return parts.map((part, i) => (i % 2 ? <mark key={i} className="bg-warn-soft rounded px-0.5">{part}</mark> : part));
+    return parts.map((part, i) => (i % 2 ? <mark key={i} className="bg-warn-soft round-s px-0.5">{part}</mark> : part));
   };
 
   return (
@@ -124,37 +124,24 @@ export const MemorySearch = ({ agentId, onSelectResult }: MemorySearchProps) => 
           onChange={(e) => setQuery(e.target.value)}
           placeholder={mode === 'semantic' ? 'Describe what you remember' : 'Search memory'}
           aria-label="Search memory"
-          className="finput"
         />
         <div className="flex flex-wrap items-center gap-3">
-          <div className="tabs">
-            <button type="button" className={`tab${mode === 'text' ? ' is-active' : ''}`} onClick={() => setMode('text')}>Text</button>
-            <button
-              type="button"
-              className={`tab${mode === 'semantic' ? ' is-active' : ''} disabled:opacity-40 disabled:cursor-not-allowed`}
-              onClick={() => setMode('semantic')}
-              disabled={!embeddingsAvailable}
-              title={embeddingsAvailable ? 'Search by meaning' : 'Not ready yet: your memories are still being indexed'}
-            >
-              Meaning
-            </button>
-          </div>
+          <Choice label="How to search" value={mode} onChange={setMode} options={[
+            { v: 'text', l: 'Text' },
+            { v: 'semantic', l: 'Meaning', off: !embeddingsAvailable, tip: embeddingsAvailable ? 'Search by meaning' : 'Not ready yet: your memories are still being indexed' },
+          ]} />
           {mode === 'text' && (
-            <div className="tabs">
-              {(['both', 'messages', 'summaries'] as SearchScope[]).map((s) => (
-                <button key={s} type="button" className={`tab${scope === s ? ' is-active' : ''}`} onClick={() => setScope(s)}>{s}</button>
-              ))}
-            </div>
+            <Choice<SearchScope> label="Where to search" value={scope} onChange={setScope} options={[{ v: 'both', l: 'Both' }, { v: 'messages', l: 'Messages' }, { v: 'summaries', l: 'Summaries' }]} />
           )}
         </div>
       </div>
 
       {/* Results */}
       <div className="flex-1 overflow-y-auto">
-        {loading && <p className="p-4 text-center fhelp">Loading...</p>}
-        {!searched && !loading && <p className="p-4 text-center fhelp">Search messages and summaries.</p>}
+        {loading && <p className="p-4 text-center t-desc mt-1.5">Loading...</p>}
+        {!searched && !loading && <p className="p-4 text-center t-desc mt-1.5">Search messages and summaries.</p>}
         {error && !loading && <LoadFailed what="search results" error={error} onRetry={() => void doSearch(query)} />}
-        {searched && !error && results.length === 0 && !loading && <p className="p-4 text-center fhelp">No matches.</p>}
+        {searched && !error && results.length === 0 && !loading && <p className="p-4 text-center t-desc mt-1.5">No matches.</p>}
         {results.map((result, idx) => (
           <button
             key={`${result.id}-${idx}`}
@@ -162,12 +149,12 @@ export const MemorySearch = ({ agentId, onSelectResult }: MemorySearchProps) => 
             className="w-full text-left px-4 py-3 border-b border-hair hover:bg-tint transition-colors"
           >
             <div className="flex items-center gap-2 mb-1">
-              <span className="tag">{result.type}</span>
-              {result.similarity !== undefined && <span className="fhelp">{Math.round(result.similarity * 100)}% match</span>}
-              {result.timestamp && <span className="fhelp">{formatDate(result.timestamp)}</span>}
+              <span className="badge">{result.type}</span>
+              {result.similarity !== undefined && <span className="t-desc">{Math.round(result.similarity * 100)}% match</span>}
+              {result.timestamp && <span className="t-desc">{formatDate(result.timestamp)}</span>}
             </div>
             {/* Only a summary opens in full, so only a summary is clipped. */}
-            <div className={`text-xs text-ink-2 break-words${result.type === 'summary' ? ' line-clamp-2' : ''}`}>
+            <div className={`t-desc text-ink-2 break-words${result.type === 'summary' ? ' line-clamp-2' : ''}`}>
               {mode === 'text' ? highlightMatch(result.snippet, query) : result.snippet}
             </div>
           </button>

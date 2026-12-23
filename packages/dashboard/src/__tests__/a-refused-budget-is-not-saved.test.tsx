@@ -56,7 +56,7 @@ const renderCosts = async () => {
 
 const globalSave = () => {
   const input = screen.getByLabelText('Daily budget');
-  return within(input.closest('.srow') as HTMLElement).getByRole('button', { name: 'Save' });
+  return within(input.closest('.flex') as HTMLElement).getByRole('button', { name: 'Save' });
 };
 
 describe('a refused budget is not saved', () => {
@@ -104,7 +104,7 @@ describe('a refused budget is not saved', () => {
     await renderCosts();
 
     const input = await screen.findByDisplayValue('5');   // the threshold is read: Save stays disabled until then
-    fireEvent.click(within(input.closest('.srow') as HTMLElement).getByRole('button', { name: 'Save' }));
+    fireEvent.click(within(input.closest('.flex') as HTMLElement).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(screen.getByText('nope')).toBeTruthy());
     expect(screen.queryByText('Saved'), 'the success word is withheld on refusal').toBeNull();

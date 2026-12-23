@@ -44,7 +44,7 @@ describe('setup steps tell the owner about a refusal', () => {
     vi.mocked(api.setSearchConfig).mockClear();
     render(<WebSearchStep />);
     fireEvent.click(await screen.findByRole('button', { name: /skip for now/i }));
-    await screen.findByRole('button', { name: '\u2713 Skipped' });
+    await screen.findByRole('button', { name: 'Skipped' });
     expect(screen.queryByText(/Saved/)).toBeNull();
     expect(api.setSearchConfig).not.toHaveBeenCalled();
   });

@@ -1,10 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { useToast } from '../hooks/useToast';
 import { useDojoOrb } from './orb/OrbProvider';
+import { Button, Icon } from './ui';
 
 // The dojo3 notification surface: tiered glass cards under the orb that drive its reaction, fed by the
 // shared toast queue (useToast). info/success: teal and a pulse; warning and a plain error: amber and a
 // startle, gone by their timer; a card that needs the person to act (alertOrb) holds the orb red until acted on.
+
+const TINT = { info: 'text-good', warning: 'text-warn', error: 'text-error' };
 
 export function Dojo3Notifications() {
   const { toasts, removeToast } = useToast();
@@ -49,19 +52,10 @@ export function Dojo3Notifications() {
       {toasts.map((t) => {
         const tier = t.level === 'success' ? 'info' : t.level === 'error' && !t.alertOrb ? 'warning' : t.level;
         return (
-          <div key={t.id} className={`dojo3-note dojo3-note--${tier}`} role={t.level === 'error' ? 'alert' : 'status'}>
-            <span className="dojo3-note__dot" aria-hidden="true" />
-            <div className="dojo3-note__msg">
-              <span>{t.message}</span>
-            </div>
-            <button
-              type="button"
-              className="dojo3-note__x"
-              onClick={() => { t.onDismiss?.(); removeToast(t.id); }}
-              aria-label="Dismiss notification"
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
-            </button>
+          <div key={t.id} className="toast" role={t.level === 'error' ? 'alert' : 'status'}>
+            <Icon name={tier === 'info' ? 'check' : 'alert'} className={TINT[tier]} />
+            <span>{t.message}</span>
+            <Button kind="icon" small aria-label="Dismiss notification" tip="Dismiss" onClick={() => { t.onDismiss?.(); removeToast(t.id); }}><Icon name="x" small /></Button>
           </div>
         );
       })}

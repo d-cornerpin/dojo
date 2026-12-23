@@ -1,4 +1,5 @@
 import { useFollowGrowth } from '../hooks/useFollowGrowth';
+import { Icon } from '../components/ui';
 import { useState, useEffect, useRef, useCallback, useMemo, type ReactNode } from 'react';
 import type { ChatChunkEvent, ChatReasoningChunkEvent, ChatMessageEvent, ChatToolCallEvent, ChatToolResultEvent, ChatErrorEvent, ChatWorkingNoteEvent, WsEvent } from '@dojo/shared';
 import { classifyMessageForDisplay, classifyTool, parseInboundChannel, stripInboundChannelMarker, parseOutboundRouting, channelOfSendTool, parseWorkingNote, isOwnerAlertSystemNote, stripSourceEnvelope, stripAttachmentTags, OWNER_ALERT_PROJECT_ATTENTION_PREFIX, WORKING_NOTE_PREFIX, INTERNAL_WORKING_NOTE_PREFIX, NO_REPLY_CLOSED_MARKER } from '@dojo/shared';
@@ -7,7 +8,7 @@ import { summarizeToolTurn, deriveChipLabel, type ToolTurnSummary } from '../lib
 import { toolResultText } from '../lib/tool-result-text';
 import { parseMessageContent, isBackgroundTurnRow, type ContentBlock } from '../lib/message-content';
 import { turnEnds } from '../lib/turn-ends';
-import { inboundBadge, inboundSenderName, outboundBadge, withoutFence } from '../lib/channel-display';
+import { inboundBadge, inboundSenderName, outboundBadge, withoutFence, type ChannelBadge } from '../lib/channel-display';
 import { ToolBadgeGroup, type ToolChipData } from '../components/ToolBadge';
 import * as api from '../lib/api';
 import type { AttachmentInfo } from '../lib/api';
@@ -113,7 +114,7 @@ const WorkingNoteBubble = ({ text }: { text: string }) => {
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="max-w-[92%] sm:max-w-[75%] rounded-lg border border-hair bg-tint px-3 py-1.5 text-left text-[11px] sm:text-xs text-ink-3 italic leading-relaxed"
+        className="max-w-[92%] sm:max-w-[75%] round-s border border-hair bg-tint px-3 py-1.5 text-left t-desc text-ink-3 italic"
       >
         {open ? <span className="whitespace-pre-wrap break-words">{text}</span> : collapsed}
       </button>
@@ -148,27 +149,22 @@ const UserBubble = ({ msg, wordyMode = false, waiting = false, onTakeBack }: {
   return (
     <div className="flex flex-col items-end">
       {badge && !mailbox && (
-        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-tint text-ink-4 text-[10px] font-mono mb-1 mr-1">
-          <span className="text-ink-3">{badge.emoji}</span>
+        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 round bg-tint text-ink-4 t-desc mb-1 mr-1">
+          <Icon name={badge.icon} small className="text-ink-3" />
           <span>{badge.label}</span>
         </div>
       )}
       {fromVoice && !badge && (
-        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-good-soft text-good-ink text-[10px] font-mono mb-1 mr-1">
-          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
-            <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-            <line x1="12" y1="19" x2="12" y2="23" />
-            <line x1="8" y1="23" x2="16" y2="23" />
-          </svg>
+        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 round bg-good-soft text-good-ink t-desc mb-1 mr-1">
+          <Icon name="mic" small />
           <span>via voice</span>
         </div>
       )}
       <div className="bubble-user max-w-[92%] sm:max-w-[75%] px-3 py-2 sm:px-4 sm:py-3 text-ink">
         {mailbox ? (
-          <div className="text-xs sm:text-sm leading-relaxed break-words space-y-1">
-            <div className="flex items-center gap-1.5 font-mono text-[10px] sm:text-[11px] text-ink-4 mb-0.5">
-              <span>{'✉️'}</span>
+          <div className="t-talk break-words space-y-1">
+            <div className="flex items-center gap-1.5 t-desc text-ink-4 mb-0.5">
+              <Icon name="mail" small />
               <span>Email{mailbox.account ? ` · ${mailbox.account}` : ''}</span>
             </div>
             {mailbox.from && (
@@ -178,12 +174,12 @@ const UserBubble = ({ msg, wordyMode = false, waiting = false, onTakeBack }: {
               <div><span className="text-ink-4">Subject: </span>{mailbox.subject}</div>
             )}
             {mailbox.body && (
-              <pre className="whitespace-pre-wrap font-sans break-words mt-1 opacity-80">{mailbox.body}</pre>
+              <pre className="whitespace-pre-wrap break-words mt-1 opacity-80">{mailbox.body}</pre>
             )}
           </div>
         ) : (
           displayContent && (
-            <pre className="whitespace-pre-wrap font-sans text-xs sm:text-sm leading-relaxed break-words">
+            <pre className="whitespace-pre-wrap t-talk break-words">
               {displayContent}
             </pre>
           )
@@ -191,7 +187,7 @@ const UserBubble = ({ msg, wordyMode = false, waiting = false, onTakeBack }: {
         {msg.attachments && msg.attachments.length > 0 && (
           <AttachmentChips attachments={msg.attachments} />
         )}
-        <div className="text-[9px] sm:text-[10px] mt-1.5 sm:mt-2 text-ink-4">
+        <div className="t-desc mt-1.5 sm:mt-2 text-ink-4">
           {formatDate(msg.createdAt)}
         </div>
       </div>
@@ -200,17 +196,11 @@ const UserBubble = ({ msg, wordyMode = false, waiting = false, onTakeBack }: {
   );
 };
 
-/** Routing info from a follow-on system marker like '[Reply routed via iMessage to NAME]'. */
-interface OutboundChannelInfo {
-  label: string;  // e.g. "to the owner via iMessage"
-  emoji: string;
-}
-
 const AssistantBubble = ({
   msg, wordyMode = true, modelNames = {}, outboundChannel, under,
 }: {
   msg: ChatMessage; wordyMode?: boolean; modelNames?: Record<string, string>;
-  outboundChannel?: OutboundChannelInfo | null; under?: ReactNode;
+  outboundChannel?: ChannelBadge | null; under?: ReactNode;
 }) => {
   const { text: rawText, blocks } = parseMessageContent(msg.content);
   const text = rawText?.trim() || '';
@@ -234,8 +224,8 @@ const AssistantBubble = ({
             email. The standalone routing-marker system message is
             hidden in the feed; the info rides this bubble instead. */}
         {outboundChannel && (
-          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-tint text-ink-4 text-[10px] font-mono mb-1 ml-1">
-            <span className="text-ink-3">{outboundChannel.emoji}</span>
+          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 round bg-tint text-ink-4 t-desc mb-1 ml-1">
+            <Icon name={outboundChannel.icon} small className="text-ink-3" />
             <span>{outboundChannel.label}</span>
           </div>
         )}
@@ -243,11 +233,8 @@ const AssistantBubble = ({
             stamped by the server when voice-mode TTS routes this message
             through Kokoro or Hume. */}
         {spokenAloud && (
-          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-good-soft text-good-ink text-[10px] font-mono mb-1 ml-1">
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M3 18v-6a9 9 0 0 1 18 0v6" />
-              <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z" />
-            </svg>
+          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 round bg-good-soft text-good-ink t-desc mb-1 ml-1">
+            <Icon name="mic" small />
             <span>via voice</span>
           </div>
         )}
@@ -257,26 +244,26 @@ const AssistantBubble = ({
             open once they have. Wordy-mode only: in regular chat we just see the
             standard three bouncing dots from the streaming bubble below. */}
         {hasReasoning && wordyMode && (
-          <div className="mb-1.5 rounded-lg border border-hair bg-tint overflow-hidden">
+          <div className="mb-1.5 round-s border border-hair bg-tint overflow-hidden">
             <button
               type="button"
               onClick={() => setReasoningOpen((v) => !v)}
-              className="w-full flex items-center justify-between gap-2 px-3 py-1.5 text-[10px] sm:text-[11px] text-ink-3 hover:text-ink-2 transition-colors"
+              className="w-full flex items-center justify-between gap-2 px-3 py-1.5 t-desc text-ink-3 hover:text-ink-2 transition-colors"
             >
               <span className="inline-flex items-center gap-1.5">
                 <span>{msg.isReasoningStreaming ? 'Thinking…' : 'Thought'}</span>
                 {msg.isReasoningStreaming && (
                   <span className="inline-flex gap-0.5">
-                    <span className="w-1 h-1 rounded-full bg-tint-2 animate-bounce" style={{ animationDelay: '0ms' }} />
-                    <span className="w-1 h-1 rounded-full bg-tint-2 animate-bounce" style={{ animationDelay: '150ms' }} />
-                    <span className="w-1 h-1 rounded-full bg-tint-2 animate-bounce" style={{ animationDelay: '300ms' }} />
+                    <span className="w-1 h-1 round bg-tint-2 animate-bounce" style={{ animationDelay: '0ms' }} />
+                    <span className="w-1 h-1 round bg-tint-2 animate-bounce" style={{ animationDelay: '150ms' }} />
+                    <span className="w-1 h-1 round bg-tint-2 animate-bounce" style={{ animationDelay: '300ms' }} />
                   </span>
                 )}
               </span>
-              <span className="text-ink-3">{reasoningOpen ? '▾' : '▸'}</span>
+              <Icon name={reasoningOpen ? 'down' : 'right'} small />
             </button>
             {reasoningOpen && (
-              <div className="px-3 pb-2.5 pt-0.5 text-[11px] sm:text-xs text-ink-2 whitespace-pre-wrap break-words font-mono leading-relaxed border-t border-hair">
+              <div className="px-3 pb-2.5 pt-0.5 t-desc text-ink-2 whitespace-pre-wrap break-words border-t border-hair">
                 {msg.reasoningContent}
               </div>
             )}
@@ -285,16 +272,16 @@ const AssistantBubble = ({
 
         {/* Text content */}
         {displayText && (
-          <div className="bubble-assistant px-3 py-2 sm:px-4 sm:py-3 whitespace-pre-wrap break-words text-xs sm:text-sm">
+          <div className="bubble-assistant px-3 py-2 sm:px-4 sm:py-3 whitespace-pre-wrap break-words t-talk">
             {wordyMode && msg.modelId && (
-              <div className="text-[9px] sm:text-[10px] text-ink-3 mb-1">{modelNames[msg.modelId] ?? msg.modelId}</div>
+              <div className="t-desc text-ink-3 mb-1">{modelNames[msg.modelId] ?? msg.modelId}</div>
             )}
             <Markdown content={displayText} />
             {msg.isStreaming && (
               <span className="inline-flex gap-1 ml-1 align-middle">
-                <span className="w-1.5 h-1.5 rounded-full bg-accent animate-bounce" style={{ animationDelay: '0ms' }} />
-                <span className="w-1.5 h-1.5 rounded-full bg-accent animate-bounce" style={{ animationDelay: '150ms' }} />
-                <span className="w-1.5 h-1.5 rounded-full bg-accent animate-bounce" style={{ animationDelay: '300ms' }} />
+                <span className="w-1.5 h-1.5 round bg-accent animate-bounce" style={{ animationDelay: '0ms' }} />
+                <span className="w-1.5 h-1.5 round bg-accent animate-bounce" style={{ animationDelay: '150ms' }} />
+                <span className="w-1.5 h-1.5 round bg-accent animate-bounce" style={{ animationDelay: '300ms' }} />
               </span>
             )}
           </div>
@@ -304,9 +291,9 @@ const AssistantBubble = ({
         {!text && msg.isStreaming && (
           <div className="bubble-assistant px-4 py-3">
             <span className="inline-flex gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-accent animate-bounce" style={{ animationDelay: '0ms' }} />
-              <span className="w-1.5 h-1.5 rounded-full bg-accent animate-bounce" style={{ animationDelay: '150ms' }} />
-              <span className="w-1.5 h-1.5 rounded-full bg-accent animate-bounce" style={{ animationDelay: '300ms' }} />
+              <span className="w-1.5 h-1.5 round bg-accent animate-bounce" style={{ animationDelay: '0ms' }} />
+              <span className="w-1.5 h-1.5 round bg-accent animate-bounce" style={{ animationDelay: '150ms' }} />
+              <span className="w-1.5 h-1.5 round bg-accent animate-bounce" style={{ animationDelay: '300ms' }} />
             </span>
           </div>
         )}
@@ -343,7 +330,7 @@ const AssistantBubble = ({
 
         {/* Timestamp */}
         {!msg.isStreaming && (
-          <div className="text-[10px] mt-1 px-1 text-ink-4">
+          <div className="t-desc mt-1 px-1 text-ink-4">
             {formatDate(msg.createdAt)}
           </div>
         )}
@@ -442,7 +429,7 @@ const sendFiles = (msg: ChatMessage, toolUse: ContentBlock) => {
   return (msg.attachments ?? []).filter((a) => named.includes(a.filename));
 };
 
-const ChannelSendBubble = ({ msg, toolUse, serverBadge }: { msg: ChatMessage; toolUse: ContentBlock; serverBadge?: OutboundChannelInfo | null }) => {
+const ChannelSendBubble = ({ msg, toolUse, serverBadge }: { msg: ChatMessage; toolUse: ContentBlock; serverBadge?: ChannelBadge | null }) => {
   const name = toolUse.name ?? '';
   const channel = channelOfSendTool(name);
   if (!channel || !isChannelSendBubbleTool(name)) return null;
@@ -460,18 +447,18 @@ const ChannelSendBubble = ({ msg, toolUse, serverBadge }: { msg: ChatMessage; to
   const badge = serverBadge ?? outboundBadge(channel, sendToolRecipient(name, (toolUse.input as Record<string, unknown>) ?? {}));
   return (
     <div className="flex flex-col items-start">
-      <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-tint text-ink-4 text-[10px] font-mono mb-1 ml-1">
-        <span className="text-ink-3">{badge.emoji}</span>
+      <div className="inline-flex items-center gap-1.5 px-2 py-0.5 round bg-tint text-ink-4 t-desc mb-1 ml-1">
+        <Icon name={badge.icon} small className="text-ink-3" />
         <span>{badge.label}</span>
       </div>
       <div className="bubble-assistant max-w-[75%] px-4 py-3 text-ink">
         {messageText && (
-          <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed break-words">
+          <pre className="whitespace-pre-wrap t-body break-words">
             {messageText}
           </pre>
         )}
         {files.length > 0 && <AttachmentChips attachments={files} variant="media" />}
-        <div className="text-xs mt-2 text-ink-4">
+        <div className="t-desc mt-2 text-ink-4">
           {formatDate(msg.createdAt)}
         </div>
       </div>
@@ -1263,7 +1250,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
   // message and hide the standalone row, so the badge renders left-aligned above the
   // bubble, symmetric with the inbound "from X via iMessage" badge on user bubbles.
   const { outboundChannelByAssistantId, hiddenRoutingMarkerIds } = useMemo(() => {
-    const byAssistant = new Map<string, OutboundChannelInfo>();
+    const byAssistant = new Map<string, ChannelBadge>();
     const hidden = new Set<string>();
     // Replies still sending, per recipient, oldest first: a later verdict row is that reply's newest state.
     const sending = new Map<string, string[]>();
@@ -1366,13 +1353,10 @@ export const Chat = ({ panel = null }: ChatProps) => {
       type="button"
       className="dojo3-jump-latest"
       aria-label="Jump to latest messages"
-      title="Jump to latest"
+      data-tip="Jump to latest"
       onClick={jumpToBottom}
     >
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-           strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M6 9l6 6 6-6" />
-      </svg>
+      <Icon name="down" />
     </button>
   ) : null;
 
@@ -1417,7 +1401,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
       <div ref={messagesContainerRef} className="dojo3-chat-scroll px-2 sm:px-4 md:px-6 py-3 sm:py-6 space-y-2 sm:space-y-4">
         {loadingMore && (
           <div className="text-center py-2">
-            <span className="text-xs text-ink-3">Loading older messages...</span>
+            <span className="t-desc text-ink-3">Loading older messages...</span>
           </div>
         )}
         {/* Brief in-stage loader while the switched-to agent's history loads.
@@ -1425,16 +1409,15 @@ export const Chat = ({ panel = null }: ChatProps) => {
             reads as a transition, not a cut. */}
         {loading && (
           <div className="flex-1 flex items-center justify-center h-full">
-            <span className="text-xs text-ink-3 animate-pulse">Loading…</span>
+            <span className="t-desc text-ink-3 animate-pulse">Loading…</span>
           </div>
         )}
 
         {!loading && messages.length === 0 && (
           <div className="flex-1 flex items-center justify-center h-full">
-            <div className="text-center animate-fade-up">
-              <div className="text-4xl mb-4">{'\u{1F4AC}'}</div>
-              <h2 className="text-xl font-semibold text-ink-2 mb-2">Chat with {agentName || 'your agent'}</h2>
-              <p className="text-sm text-ink-2">Send a message to get started.</p>
+            <div className="text-center">
+              <h2 className="t-page text-ink-2 mb-2">Chat with {agentName || 'your agent'}</h2>
+              <p className="t-body text-ink-2">Send a message to get started.</p>
               {isPrimary && !techSession.active && <PurposePicks onPick={(s) => { void handleSend(s); }} />}
             </div>
           </div>
@@ -1509,7 +1492,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
               return (
                 <div key={msg.id} className="dojo3-divider flex items-center gap-3 my-4 px-4">
                   <div className="dojo3-divider__rule dojo3-divider__rule--l flex-1 h-px bg-tint-2" />
-                  <span className="dojo3-divider__label text-xs text-ink-3 shrink-0">{dividerMatch[1]}</span>
+                  <span className="dojo3-divider__label t-desc text-ink-3 shrink-0">{dividerMatch[1]}</span>
                   <div className="dojo3-divider__rule dojo3-divider__rule--r flex-1 h-px bg-tint-2" />
                 </div>
               );
@@ -1524,8 +1507,8 @@ export const Chat = ({ panel = null }: ChatProps) => {
               const badge = outboundBadge(routed.channel, routed.recipient, routed.state);
               return (
                 <div key={msg.id} className="flex justify-start my-1 px-1">
-                  <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-tint text-ink-4 text-[10px] font-mono">
-                    <span className="text-ink-3">{badge.emoji}</span>
+                  <div className="inline-flex items-center gap-1.5 px-2 py-0.5 round bg-tint text-ink-4 t-desc">
+                    <Icon name={badge.icon} small className="text-ink-3" />
                     <span>{badge.label}</span>
                   </div>
                 </div>
@@ -1537,7 +1520,7 @@ export const Chat = ({ panel = null }: ChatProps) => {
             if (!wordyMode && isOwnerAlertSystemNote(trimmedSys)) {
               return (
                 <div key={msg.id} className="flex justify-start my-1">
-                  <div className="max-w-[92%] sm:max-w-[75%] rounded-lg border border-hair bg-tint px-3 py-2 text-[11px] sm:text-xs text-ink-2 whitespace-pre-wrap break-words leading-relaxed">
+                  <div className="max-w-[92%] sm:max-w-[75%] round-s border border-hair bg-tint px-3 py-2 t-desc text-ink-2 whitespace-pre-wrap break-words">
                     {ownerAlertDisplayText(trimmedSys)}
                   </div>
                 </div>

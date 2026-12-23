@@ -1,9 +1,9 @@
-import { Question } from './Question';
 import { useState, type DragEvent } from 'react';
 import type { AgentDetail, Model } from '@dojo/shared';
 import { AgentCard } from './AgentCard';
 import * as api from '../lib/api';
 import { useToast } from '../hooks/useToast';
+import { Button, Question } from './ui';
 
 interface GroupCardProps {
   group: api.AgentGroup;
@@ -75,26 +75,26 @@ export const GroupCard = ({ group, agents, models, providerNameById, onReload }:
               onChange={(e) => setName(e.target.value)}
               autoFocus
               aria-label="Squad name"
-              className="field"
+
               style={{ width: 240, maxWidth: '100%', marginBottom: 8 }}
             />
           ) : (
-            <div className="group__title">{group.name}</div>
+            <div className="t-title">{group.name}</div>
           )}
           {editing ? (
             <textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               aria-label="Squad description"
-              className="field"
+
               rows={2}
-              style={{ width: '100%', maxWidth: 420, height: 'auto', borderRadius: 12, padding: '8px 12px', lineHeight: 1.5, display: 'block' }}
+              className="max-w-[420px]"
             />
           ) : (
-            group.description && <div className="group__desc">{group.description}</div>
+            group.description && <div className="t-desc mt-1">{group.description}</div>
           )}
           {editing && (
-            <label style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 8, fontSize: 11 }} className="text-ink-2">
+            <label className="t-desc text-ink-2 flex items-center gap-2 mt-2">
               <input
                 type="checkbox"
                 checked={dreamerIgnore}
@@ -112,28 +112,21 @@ export const GroupCard = ({ group, agents, models, providerNameById, onReload }:
           <span>{agents.length} agent{agents.length !== 1 ? 's' : ''}</span>
           {editing ? (
             <>
-              <button type="button" className="group__action" onClick={handleSave}>Save</button>
-              <button type="button" className="group__action" onClick={() => setEditing(false)}>Cancel</button>
+              <Button kind="word" small onClick={handleSave}>Save</Button>
+              <Button kind="word" small onClick={() => setEditing(false)}>Cancel</Button>
             </>
           ) : !isSystem ? (
             <>
-              <button type="button" className="group__action" onClick={() => setEditing(true)}>Edit</button>
-              {confirmDelete ? (
-                <Question onCancel={() => setConfirmDelete(false)}>
-                  <span>Delete this squad?</span>
-                  <button type="button" className="group__action" onClick={() => setConfirmDelete(false)}>Cancel</button>
-                  <button type="button" className="group__action" style={{ color: 'var(--error-ink)' }} onClick={handleDelete}>Yes, delete</button>
-                </Question>
-              ) : (
-                <button type="button" className="group__action" onClick={() => setConfirmDelete(true)}>Delete</button>
-              )}
+              <Button kind="word" small onClick={() => setEditing(true)}>Edit</Button>
+              <Button kind="danger" small onClick={() => setConfirmDelete(true)}>Delete</Button>
             </>
           ) : null}
         </div>
+        {confirmDelete && <Question ask="Delete this squad?" yes="Yes, delete" onYes={handleDelete} onCancel={() => setConfirmDelete(false)} />}
       </div>
 
       {agents.length === 0 ? (
-        <p className="text-ink-4" style={{ fontSize: 12, padding: '16px 2px 2px' }}>
+        <p className="empty mt-4">
           {isSystem ? 'No agents in this squad.' : dragOver ? 'Drop here to add to this squad' : 'No agents yet. Drag one here.'}
         </p>
       ) : (

@@ -1,4 +1,3 @@
-import { Question } from '../components/Question';
 import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { AgentDetail, Model } from '@dojo/shared';
@@ -13,10 +12,10 @@ import { GroupCard } from '../components/GroupCard';
 import { PermissionsEditor } from '../components/PermissionsEditor';
 import { createAgentAccess, readLegacyAccess } from '../lib/manifest-edits';
 import { TechniqueSelector } from '../components/TechniqueSelector';
-import { ModalShell } from '../components/ModalShell';
 import { PanelHead } from '../components/PanelHead';
 import { AgentModelOption, modelLabel } from '../components/AgentModelOption';
 import { isListedAgentModel } from '../lib/role-models';
+import { Button, Choice, Dialog, Field, Icon, Loading, Note, Question, Select } from '../components/ui';
 
 // ── Create Agent Modal ──
 
@@ -73,114 +72,78 @@ const CreateAgentModal = ({
   };
 
   return (
-    <ModalShell
-      onClose={onClose}
-      label="Recruit agent"
-      backdropClassName="glass-modal-backdrop"
-      panelClassName="glass-modal p-6 max-w-2xl w-full mx-4 max-h-[85vh] overflow-y-auto"
-      closeOnEscape={!saving}
-      closeOnBackdrop={false}
-    >
-        <h3 className="text-lg font-semibold text-ink mb-4 pr-8">Recruit agent</h3>
+    <Dialog title="Recruit agent" size="wide" locked={saving} closeOnBackdrop={false} onClose={onClose}>
+
 
         <div className="space-y-4">
-          <label className="block">
-            <span className="flabel">Name</span>
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Agent name" className="finput" />
-          </label>
+          <Field label="Name">
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Agent name" />
+          </Field>
 
-          <label className="block">
-            <span className="flabel">System prompt</span>
+          <Field label="System prompt">
             <textarea
               value={systemPrompt}
               onChange={(e) => setSystemPrompt(e.target.value)}
               placeholder="Instructions for the agent..."
               rows={6}
-              className="finput"
               style={{ height: 'auto', lineHeight: 1.55, padding: '10px 12px', resize: 'vertical' }}
             />
-          </label>
+          </Field>
 
           <div className="flex flex-wrap gap-4">
-            <label className="flex-1 min-w-0">
-              <span className="flabel">Model</span>
-              <select value={modelId} onChange={(e) => setModelId(e.target.value)} className="finput field--select">
+            <Field label="Model" className="flex-1 min-w-0">
+              <Select value={modelId} onChange={(e) => setModelId(e.target.value)}>
                 <option value="">No model selected</option>
                 <option value="auto">Auto (Smart Router)</option>
                 {models.map((m) => <AgentModelOption key={m.id} model={m} label={modelLabel(m, providerNameById)} />)}
-              </select>
-            </label>
-            <label className="w-40">
-              <span className="flabel">Time limit (seconds)</span>
-              <input value={timeout} onChange={(e) => setTimeout_(e.target.value)} placeholder="None" type="number" min="0" className="finput" />
-            </label>
+              </Select>
+            </Field>
+            <Field label="Time limit (seconds)" className="w-40">
+              <input value={timeout} onChange={(e) => setTimeout_(e.target.value)} placeholder="None" type="number" min="0" />
+            </Field>
           </div>
 
-          <div role="group" aria-label="Rank">
-            <span className="flabel">Rank</span>
-            {([
-              ['apprentice', 'Apprentice', 'Dismisses itself, and can time out.'],
-              ['ronin', 'Ronin', 'Stays after restarts. Only you can dismiss it.'],
-            ] as const).map(([value, rank, about]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={classification === value}
-                onClick={() => setClassification(value)}
-                className={`radio-card w-full text-left border-0 ${classification === value ? 'is-selected' : ''}`}
-              >
-                <span className="radio-card__dot" />
-                <span>
-                  <span className="radio-card__name block">{rank}</span>
-                  <span className="radio-card__desc block">{about}</span>
-                </span>
-              </button>
-            ))}
+          <div>
+            <span className="t-field block mb-1.5">Rank</span>
+            <Choice label="Rank" value={classification} onChange={setClassification} options={[{ v: 'apprentice', l: 'Apprentice' }, { v: 'ronin', l: 'Ronin' }]} />
+            <p className="t-desc mt-1.5">{classification === 'apprentice' ? 'Dismisses itself, and can time out.' : 'Stays after restarts. Only you can dismiss it.'}</p>
           </div>
 
           {availableGroups.length > 0 && (
-            <label className="block">
-              <span className="flabel">Squad</span>
-              <select value={selectedGroupId} onChange={(e) => setSelectedGroupId(e.target.value)} className="finput field--select">
+            <Field label="Squad">
+              <Select value={selectedGroupId} onChange={(e) => setSelectedGroupId(e.target.value)}>
                 <option value="">No squad</option>
                 {availableGroups.filter(g => g.id !== 'system-group').map((g) => (
                   <option key={g.id} value={g.id}>{g.name}</option>
                 ))}
-              </select>
-            </label>
+              </Select>
+            </Field>
           )}
 
           <div>
             <button type="button" aria-expanded={showPerms} onClick={() => setShowPerms(!showPerms)} className="link">
-              {showPerms ? '\u25BE' : '\u25B8'} Permissions{!showPerms && ' (careful defaults)'}
+              Permissions{!showPerms && ' (careful defaults)'} <Icon name={showPerms ? 'down' : 'right'} small />
             </button>
             {showPerms && (
-              <div className="tile mt-3">
+              <div className="card mt-3">
                 <PermissionsEditor state={access} onChange={setAccess} />
               </div>
             )}
           </div>
 
           <div>
-            <span className="flabel">Always in its head (techniques)</span>
+            <span className="t-label block mb-1.5">Always in its head (techniques)</span>
             <TechniqueSelector selected={equippedTechniques} onChange={setEquippedTechniques} />
           </div>
         </div>
 
         <div className="flex gap-3 justify-end mt-6">
-          <button type="button" onClick={onClose} className="btn">
+          <Button onClick={onClose}>
             Cancel
-          </button>
-          <button
-            type="button"
-            onClick={handleCreate}
-            disabled={saving || !name.trim() || !systemPrompt.trim()}
-            className="btn btn--primary"
-          >
-            {saving ? 'Creating...' : 'Recruit agent'}
-          </button>
+          </Button>
+          <Button kind="main" busy={saving} onClick={handleCreate} disabled={saving || !name.trim() || !systemPrompt.trim()}>Recruit agent</Button>
         </div>
-    </ModalShell>
+    </Dialog>
   );
 };
 
@@ -198,7 +161,7 @@ const TerminatedAgentRow = ({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  const pillClass = agent.status === 'terminated' ? 'pill--norm' : 'pill--down';
+  const pillClass = agent.status === 'terminated' ? '' : 'badge--error';
   const statusLabel = agent.status === 'terminated' ? 'Ended' : agent.status;
 
   const duration = agent.uptime > 0
@@ -217,12 +180,12 @@ const TerminatedAgentRow = ({
         onClick={() => setExpanded(!expanded)}
         className="w-full flex flex-wrap items-center gap-3 px-4 py-2.5 text-left bg-transparent border-0 cursor-pointer"
       >
-        <span className="text-ink-4" style={{ fontSize: 11, width: 12 }}>{expanded ? '-' : '+'}</span>
-        <span className="flex-1 min-w-0 break-words" style={{ fontSize: 13, color: 'var(--ink-2)' }}>{agent.name}</span>
-        <span className={`pill ${pillClass}`}><i className="dot" />{statusLabel}</span>
-        <span className="text-ink-4" style={{ fontSize: 11 }}>{duration}</span>
-        <span className="text-ink-4" style={{ fontSize: 11 }}>{agent.messageCount} msgs</span>
-        <span className="text-ink-4" style={{ fontSize: 11 }}>{formatDateShort(agent.updatedAt)}</span>
+        <Icon name={expanded ? 'down' : 'right'} small className="text-ink-4" />
+        <span className="t-field flex-1 min-w-0 break-words">{agent.name}</span>
+        <span className={`badge ${pillClass}`}>{statusLabel}</span>
+        <span className="t-desc">{duration}</span>
+        <span className="t-desc">{agent.messageCount} msgs</span>
+        <span className="t-desc">{formatDateShort(agent.updatedAt)}</span>
       </button>
 
       {expanded && (
@@ -236,20 +199,7 @@ const TerminatedAgentRow = ({
           </button>
           {agent.classification !== 'sensei' && (
             confirmDelete ? (
-              <Question className="flex flex-wrap items-center gap-2" onCancel={() => { setConfirmDelete(false); setDeleteError(null); }}>
-                <span style={{ fontSize: 11, color: 'var(--error-ink)' }}>Delete {agent.name} for good?</span>
-                <button
-                  type="button"
-                  className="btn btn--sm"
-                  onClick={(e) => { e.stopPropagation(); setConfirmDelete(false); setDeleteError(null); }}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  className="btn btn--danger btn--sm"
-                  onClick={async (e) => {
-                    e.stopPropagation();
+              <Question ask={<>Delete {agent.name} for good?</>} yes="Yes, delete" onYes={async () => {
                     setDeleteError(null);
                     const res = await api.purgeAgent(agent.id);
                     if (res.ok) {
@@ -258,11 +208,7 @@ const TerminatedAgentRow = ({
                     } else {
                       setDeleteError(res.error);
                     }
-                  }}
-                >
-                  Yes, delete
-                </button>
-              </Question>
+                  }} onCancel={() => { setConfirmDelete(false); setDeleteError(null); }} />
             ) : (
               <button
                 type="button"
@@ -275,9 +221,9 @@ const TerminatedAgentRow = ({
             )
           )}
           {deleteError && (
-            <span role="alert" style={{ fontSize: 11, color: 'var(--error-ink)' }}>{deleteError}</span>
+            <span role="alert" className="t-desc text-error-ink">{deleteError}</span>
           )}
-          <span className="text-ink-4" style={{ fontSize: 11, marginLeft: 'auto' }}>
+          <span className="t-desc ml-auto">
             Model: {agent.model?.name || 'None'}
           </span>
         </div>
@@ -395,14 +341,14 @@ export const Agents = () => {
     }
   };
 
-  if (loading) return <div className="loading-state">Loading...</div>;
+  if (loading) return <Loading />;
 
   if (error && agents.length === 0) {
     return (
-      <div className="stub">
-        <p className="stub__line">Could not load your agents.</p>
-        <p className="stub__line" style={{ color: 'var(--error-ink)' }}>{error}</p>
-        <button type="button" className="btn btn--sm" onClick={() => void loadAgents()}>Retry</button>
+      <div className="empty">
+        <p>Could not load your agents.</p>
+        <p style={{ color: 'var(--error-ink)' }}>{error}</p>
+        <Button small onClick={() => void loadAgents()}>Retry</Button>
       </div>
     );
   }
@@ -410,18 +356,18 @@ export const Agents = () => {
   return (
     <>
       <PanelHead title="Agents" meta={`${activeAgents.length} agent${activeAgents.length !== 1 ? 's' : ''}`}>
-        <button type="button" className="btn" onClick={() => navigate('/interagent')}>Agent Threads</button>
-        <button type="button" className="btn" onClick={() => setShowCreateGroup(true)}>+ Form squad</button>
-        <button type="button" className="btn btn--primary" onClick={() => setShowCreate(true)}>+ Recruit agent</button>
+        <Button onClick={() => navigate('/interagent')}>Agent Threads</Button>
+        <Button onClick={() => setShowCreateGroup(true)}><Icon name="plus" small /> Form squad</Button>
+        <Button kind="main" onClick={() => setShowCreate(true)}><Icon name="plus" small /> Recruit agent</Button>
       </PanelHead>
 
-      {error && <div className="note--warn">Could not refresh the agent list: {error}</div>}
+      {error && <Note kind="warn" className="mb-3">Could not refresh the agent list: {error}</Note>}
 
       {/* One warning per machine with more local models in use than it can hold */}
       {ollamaWarnings.length > 0 && (
         <div className="mb-4">
           {ollamaWarnings.map((w) => (
-            <div key={w.providerId} className="note--warn">
+            <Note kind="warn" key={w.providerId} className="mb-3">
               {w.count} local models are in use on <b>{w.providerName}</b>, which runs {w.maxConcurrentModels} at a time. Some agents may wait.{' '}
               <button type="button" className="link" aria-expanded={ollamaWarningExpanded} onClick={() => setOllamaWarningExpanded(!ollamaWarningExpanded)}>
                 {ollamaWarningExpanded ? 'Hide' : 'Learn more'}
@@ -432,7 +378,7 @@ export const Agents = () => {
                   or <Link to="/settings?tab=platform" className="link">raise the limit</Link> if that machine has enough memory.
                 </p>
               )}
-            </div>
+            </Note>
           ))}
         </div>
       )}
@@ -460,11 +406,11 @@ export const Agents = () => {
             <div>
               <button
                 type="button"
-                className="group__title"
+                className="t-title"
                 onClick={() => setHistoryExpanded(!historyExpanded)}
                 style={{ background: 'transparent', border: 0, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
               >
-                <span style={{ fontSize: 10 }}>{historyExpanded ? '\u25BC' : '\u25B6'}</span>
+                <Icon name={historyExpanded ? 'down' : 'right'} small />
                 Recent history
               </button>
             </div>
@@ -479,7 +425,7 @@ export const Agents = () => {
           </div>
 
           {historyExpanded && (
-            <div className="tile" style={{ marginTop: 16, padding: 0, overflow: 'hidden' }}>
+            <div className="card" style={{ marginTop: 16, padding: 0, overflow: 'hidden' }}>
               {visibleTerminated.map((agent) => (
                 <TerminatedAgentRow
                   key={agent.id}
@@ -535,37 +481,25 @@ const CreateGroupModal = ({ onClose, onCreated }: { onClose: () => void; onCreat
   };
 
   return (
-    <ModalShell
-      onClose={onClose}
-      label="Form squad"
-      backdropClassName="glass-modal-backdrop"
-      panelClassName="glass-modal p-6 max-w-md w-full mx-4"
-      closeOnEscape={!saving}
-      closeOnBackdrop={false}
-    >
-        <h3 className="text-lg font-semibold text-ink mb-4 pr-8">Form squad</h3>
-        <p className="fhelp mb-4">A squad gathers agents around a shared purpose. Each of them is told its description.</p>
+    <Dialog title="Form squad" size="wide" locked={saving} closeOnBackdrop={false} onClose={onClose}>
+        <p className="t-desc mt-1.5 mb-4">A squad gathers agents around a shared purpose. Each of them is told its description.</p>
 
-        {error && <div className="note--bad">{error}</div>}
+        {error && <Note kind="error" className="mb-3">{error}</Note>}
 
         <div className="space-y-4">
-          <label className="block">
-            <span className="flabel">Squad name</span>
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g., Research Team" className="finput" autoFocus />
-          </label>
-          <label className="block">
-            <span className="flabel">Description</span>
-            <textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What this squad does..." className="finput" style={{ height: 'auto', lineHeight: 1.5, padding: '8px 12px' }} rows={3} />
-          </label>
+          <Field label="Squad name">
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g., Research Team" autoFocus />
+          </Field>
+          <Field label="Description">
+            <textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What this squad does..." style={{ height: 'auto', lineHeight: 1.5, padding: '8px 12px' }} rows={3} />
+          </Field>
         </div>
 
         <div className="flex gap-3 justify-end mt-6">
-          <button type="button" onClick={onClose} className="btn">Cancel</button>
-          <button type="button" onClick={handleCreate} disabled={saving || !name.trim()} className="btn btn--primary">
-            {saving ? 'Creating...' : 'Form squad'}
-          </button>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button kind="main" busy={saving} onClick={handleCreate} disabled={saving || !name.trim()}>Form squad</Button>
         </div>
-    </ModalShell>
+    </Dialog>
   );
 };
 
@@ -606,15 +540,15 @@ const UngroupedSection = ({
     >
       <div className="group__head">
         <div>
-          <div className="group__title">Unassigned</div>
-          <div className="group__desc">Agents in no squad. Drag one here to take it out of its squad.</div>
+          <div className="t-title">Unassigned</div>
+          <div className="t-desc mt-1">Agents in no squad. Drag one here to take it out of its squad.</div>
         </div>
         <div className="group__side">
           <span>{agents.length} agent{agents.length !== 1 ? 's' : ''}</span>
         </div>
       </div>
       {agents.length === 0 ? (
-        <p className="text-ink-4" style={{ fontSize: 12, padding: '16px 2px 2px' }}>
+        <p className="empty mt-4">
           {dragOver ? 'Drop here to remove from squad' : 'No unassigned agents'}
         </p>
       ) : (

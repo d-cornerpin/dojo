@@ -18,6 +18,7 @@ import { UpdateTab } from '../components/settings/UpdateTab';
 import { VoiceTab } from '../components/settings/VoiceTab';
 import { PanelHead } from '../components/PanelHead';
 import { SETTINGS_TABS, isTab, type Tab } from '../lib/settings-tabs';
+import { Note, Tabs } from '../components/ui';
 
 export const Settings = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -42,7 +43,7 @@ export const Settings = () => {
 
   // Agent-driven deep-link: when navigated with ?section=, scroll the matching
   // settings card into view once its tab has rendered. Matches against the
-  // section heading text (.scard__title) so no per-section anchors are needed.
+  // section heading text (.t-title) so no per-section anchors are needed.
   // The agent emits this via the open_settings tool (ui:navigate -> URL).
   const sectionParam = searchParams.get('section');
   useEffect(() => {
@@ -50,10 +51,10 @@ export const Settings = () => {
     const want = sectionParam.trim().toLowerCase();
     if (!want) return;
     const tryScroll = (): boolean => {
-      const titles = Array.from(document.querySelectorAll('.scard__title')) as HTMLElement[];
+      const titles = Array.from(document.querySelectorAll('.card .t-title')) as HTMLElement[];
       const match = titles.find(t => (t.textContent ?? '').trim().toLowerCase().includes(want));
       if (!match) return false;
-      (match.closest('.tile') ?? match).scrollIntoView({ behavior: 'smooth', block: 'start' });
+      (match.closest('.card') ?? match).scrollIntoView({ behavior: 'smooth', block: 'start' });
       return true;
     };
     if (tryScroll()) return;
@@ -68,26 +69,11 @@ export const Settings = () => {
     setSearchParams({ tab });
   };
 
-  const tabs = SETTINGS_TABS;
-
   return (
-    <div className="settings-page">
+    <>
       <PanelHead title="Settings" />
       <div className="toolbar">
-        <div className="tabs" role="tablist">
-          {tabs.map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === tab.key}
-              onClick={() => handleTabChange(tab.key)}
-              className={`tab ${activeTab === tab.key ? 'is-active' : ''}`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        <Tabs value={activeTab} options={SETTINGS_TABS.map((t) => ({ v: t.key, l: t.label }))} onChange={handleTabChange} />
       </div>
 
       {/* Tab Content */}
@@ -102,9 +88,9 @@ export const Settings = () => {
         <>
           {/* Google and Microsoft send their sign-in back to the address the dashboard was opened on, which they accept only for this Mac. */}
           {!['localhost', '127.0.0.1'].includes(window.location.hostname) && (
-            <div className="note--warn max-w-4xl">
+            <Note kind="warn" className="max-w-4xl mb-3">
               To connect a Google or Microsoft account, open the dashboard on the Mac that runs the Dojo. A sign-in started from another device does not come back. Once connected, the account works from anywhere.
-            </div>
+            </Note>
           )}
           <div className="scards">
             <IMBridgeSettings />
@@ -123,6 +109,6 @@ export const Settings = () => {
       )}
       {activeTab === 'voice' && <VoiceTab />}
       {activeTab === 'update' && <UpdateTab />}
-    </div>
+    </>
   );
 };

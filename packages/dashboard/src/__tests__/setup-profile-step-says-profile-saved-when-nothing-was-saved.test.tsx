@@ -38,7 +38,7 @@ describe('profile step honesty', () => {
     vi.mocked(api.setSetting).mockResolvedValue({ ok: false, error: 'disk full' } as never);
     const onReady = fillAndSave();
     await screen.findByText('disk full');
-    expect(screen.queryByText('\u2713 Profile saved')).toBeNull();
+    expect(screen.queryByText('Profile saved')).toBeNull();
     expect(onReady).not.toHaveBeenCalledWith(true);
     expect(api.updateIdentity).not.toHaveBeenCalled();
   });
@@ -46,7 +46,7 @@ describe('profile step honesty', () => {
   it('says saved when every call is accepted', async () => {
     vi.mocked(api.setSetting).mockResolvedValue({ ok: true, data: {} } as never);
     const onReady = fillAndSave();
-    await screen.findByText('\u2713 Profile saved');
+    await screen.findByText('Profile saved');
     await waitFor(() => expect(onReady).toHaveBeenCalledWith(true));
   });
 });

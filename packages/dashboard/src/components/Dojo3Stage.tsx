@@ -13,6 +13,7 @@ import { RightDock } from './RightDock';
 import { Dojo3Notifications } from './Dojo3Notifications';
 import { ContextGauge } from './ContextGauge';
 import { usePresence } from './PresenceProvider';
+import { Button, Icon } from './ui';
 
 interface Dojo3StageProps {
   children: ReactNode;
@@ -190,14 +191,9 @@ export function Dojo3Stage({
       // A modal / overlay (Recruit Agent, New Contact, confirms, image lightbox)
       // is the front layer and owns its own dismissal, and it renders inside the
       // panel DOM, so it must never read as a click outside the panel:
-      //   - any glass-modal* or aria-modal dialog present anywhere -> suppress
-      //     entirely (covers the dialog AND a tap on its backdrop), and
-      //   - a tap landing inside ANY full-screen fixed overlay (`.fixed.inset-0`,
-      //     e.g. the attachment lightbox / popovers) -> suppress for that tap.
-      if (
-        document.querySelector('.glass-modal-backdrop, .glass-modal, .glass-modal-bg, [aria-modal="true"]') ||
-        t.closest('.fixed.inset-0')
-      ) return;
+      //   - a dialog open anywhere -> suppress entirely (it, or a tap beside it), and
+      //   - a tap inside an open list or menu, or a full-screen overlay (the image lightbox) -> suppress for that tap.
+      if (document.querySelector('[aria-modal="true"]') || t.closest('.popup, .fixed.inset-0')) return;
       if (fanOpen) {
         if (!t.closest('.dojo3-orb-fan') && !t.closest('.dojo3-orb-hit')) {
           setFanOpen(false);
@@ -353,9 +349,7 @@ export function Dojo3Stage({
 
       {/* The one way out of every panel: outside the scroll container, so it stays on screen. */}
       {panel && (
-        <button type="button" className="dojo3-panel__close" onClick={closePanel} aria-label="Close">
-          <span>Close</span> ×
-        </button>
+        <Button kind="icon" tip="Close" className="dojo3-panel__close" onClick={closePanel}><Icon name="x" /></Button>
       )}
 
       <div className="dojo3-haze dojo3-haze--top" aria-hidden="true">
@@ -400,7 +394,7 @@ export function Dojo3Stage({
           className="dojo3-dock-handle"
           onClick={reopenDock}
           aria-label={collapsed.title ? `Re-open canvas: ${collapsed.title}` : 'Re-open canvas'}
-          title={collapsed.title ? `Re-open: ${collapsed.title}` : 'Re-open canvas'}
+          data-tip={collapsed.title ? `Re-open: ${collapsed.title}` : 'Re-open canvas'}
         >
           <span className="dojo3-dock-handle__grip" aria-hidden="true" />
         </button>

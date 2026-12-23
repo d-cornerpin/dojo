@@ -9,7 +9,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { ReactElement } from 'react';
 import { resetFrames } from './helpers/frames';
@@ -62,7 +62,7 @@ const mocked = () => vi.mocked(api);
 /** Renders the page and opens the Create Task dialog. */
 const openCreateTask = async () => {
   render(shell(<Tracker />));
-  fireEvent.click(await screen.findByRole('button', { name: '+ Create task' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Create task' }));
 };
 
 /** The repeat-unit select of the schedule form: the only one listing 'weekdays'. */
@@ -131,7 +131,7 @@ describe('a starter fills the Create Task form', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Morning brief' }));
     expect(mocked().createTask).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Create task' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Create task' }));
     await waitFor(() => expect(mocked().createTask).toHaveBeenCalledTimes(1));
     const body = mocked().createTask.mock.calls[0][0] as Record<string, unknown>;
     expect(body.title).toBe('Morning brief');

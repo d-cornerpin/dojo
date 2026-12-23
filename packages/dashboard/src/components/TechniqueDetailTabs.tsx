@@ -1,9 +1,9 @@
-import { Question } from './Question';
 import { useState, useEffect, useRef } from 'react';
 import { formatDate } from '../lib/dates';
 import { request } from '../lib/api';
 import { formatFileSize } from './composer-restore';
 import { useToast } from '../hooks/useToast';
+import { Button, Note, Question } from './ui';
 
 interface VersionData {
   id: string;
@@ -55,41 +55,41 @@ export const FilesTab = ({ technique }: { technique: { id: string; files: Array<
 
   return (
     <div className="flex flex-wrap items-start gap-4">
-      <div className="tile w-full sm:w-64 overflow-y-auto max-h-[500px]" style={{ padding: 10 }}>
+      <div className="card w-full sm:w-64 overflow-y-auto max-h-[500px]" style={{ padding: 10 }}>
         {dirs.map(d => (
-          <div key={d.path} className="fhelp break-all">{'\u{1F4C1}'} {d.path}/</div>
+          <div key={d.path} className="t-desc mt-1.5 break-all">{d.path}/</div>
         ))}
         {files.map(f => (
           <button
             key={f.path}
             type="button"
             onClick={() => loadFile(f.path)}
-            className={`w-full text-left text-xs py-1.5 px-2 rounded break-all transition-colors ${
+            className={`w-full text-left t-desc py-1.5 px-2 round-s break-all transition-colors ${
               selectedFile === f.path ? 'bg-tint-2 text-ink' : 'text-ink-2 hover:bg-tint'
             }`}
           >
-            {'\u{1F4C4}'} {f.path} <span className="text-ink-4 ml-1">({formatFileSize(f.size)})</span>
+            {f.path} <span className="text-ink-4 ml-1">({formatFileSize(f.size)})</span>
           </button>
         ))}
-        {files.length === 0 && <p className="fhelp">No files yet.</p>}
+        {files.length === 0 && <p className="t-desc mt-1.5">No files yet.</p>}
       </div>
 
-      <div className="tile flex-1 min-w-[16rem]">
+      <div className="card flex-1 min-w-[16rem]">
         {selectedFile ? (
           loadingFile ? (
-            <p className="fhelp">Loading...</p>
+            <p className="t-desc mt-1.5">Loading...</p>
           ) : (
             <div>
-              <div className="fhelp break-all mb-2">{selectedFile}</div>
+              <div className="t-desc mt-1.5 break-all mb-2">{selectedFile}</div>
               {fileError ? (
-                <p className="note--bad">Could not read the file: {fileError}</p>
+                <Note kind="error" className="mb-3">Could not read the file: {fileError}</Note>
               ) : (
-                <pre className="text-xs text-ink-2 font-mono whitespace-pre-wrap break-words overflow-auto max-h-[500px]">{fileContent}</pre>
+                <pre className="t-value text-ink-2 whitespace-pre-wrap break-words overflow-auto max-h-[500px]">{fileContent}</pre>
               )}
             </div>
           )
         ) : (
-          <p className="fhelp">Pick a file to see it.</p>
+          <p className="t-desc mt-1.5">Pick a file to see it.</p>
         )}
       </div>
     </div>
@@ -118,25 +118,25 @@ export const UsageTab = ({ techniqueId }: { techniqueId: string }) => {
     return () => { active = false; };
   }, [techniqueId, attempt]);
 
-  if (loading) return <p className="fhelp">Loading...</p>;
+  if (loading) return <p className="t-desc mt-1.5">Loading...</p>;
   if (error) {
     return (
-      <div className="note--bad">
+      <Note kind="error" className="mb-3">
         Could not load usage: {error}{' '}
-        <button type="button" className="btn btn--sm" onClick={() => setAttempt(n => n + 1)}>Retry</button>
-      </div>
+        <Button small onClick={() => setAttempt(n => n + 1)}>Retry</Button>
+      </Note>
     );
   }
   if (usage.length === 0) {
-    return <div className="tile"><div className="scard__desc" style={{ marginBottom: 0 }}>No usage recorded yet.</div></div>;
+    return <div className="card"><div className="t-desc mb-3.5" style={{ marginBottom: 0 }}>No usage recorded yet.</div></div>;
   }
 
   return (
-    <div className="tile overflow-auto" style={{ padding: 0 }}>
-      <div className="scard__desc p-3" style={{ marginBottom: 0 }}>Spent in turns that used it, last 30 days: ${spent.toFixed(2)}</div>
-      <table className="w-full text-sm">
+    <div className="card overflow-auto" style={{ padding: 0 }}>
+      <div className="t-desc mb-3.5 p-3" style={{ marginBottom: 0 }}>Spent in turns that used it, last 30 days: ${spent.toFixed(2)}</div>
+      <table className="w-full t-body">
         <thead>
-          <tr className="text-xs text-ink-4 border-b border-hair">
+          <tr className="t-desc text-ink-4 border-b border-hair">
             <th className="text-left p-3">Agent</th>
             <th className="text-left p-3">When</th>
             <th className="text-left p-3">Notes</th>
@@ -188,13 +188,13 @@ export const VersionsTab = ({ techniqueId, onRestored }: { techniqueId: string; 
     return () => { active = false; };
   }, [techniqueId, attempt]);
 
-  if (loading) return <p className="fhelp">Loading...</p>;
+  if (loading) return <p className="t-desc mt-1.5">Loading...</p>;
   if (error) {
     return (
-      <div className="note--bad">
+      <Note kind="error" className="mb-3">
         Could not load versions: {error}{' '}
-        <button type="button" className="btn btn--sm" onClick={() => setAttempt(n => n + 1)}>Retry</button>
-      </div>
+        <Button small onClick={() => setAttempt(n => n + 1)}>Retry</Button>
+      </Note>
     );
   }
 
@@ -206,42 +206,38 @@ export const VersionsTab = ({ techniqueId, onRestored }: { techniqueId: string; 
             key={v.id}
             type="button"
             onClick={() => { setSelectedVersion(v); setConfirmRestore(false); }}
-            className={`tile w-full text-left break-words transition-colors ${
+            className={`card w-full text-left break-words transition-colors ${
               selectedVersion?.id === v.id ? 'ring-1 ring-warn-line' : 'hover:bg-tint'
             }`}
             style={{ padding: 12 }}
           >
-            <div className="text-sm">Version {v.versionNumber}</div>
-            <div className="fhelp">{v.changeSummary ?? 'No description'}</div>
-            <div className="text-[10px] text-ink-4 mt-0.5">
+            <div className="t-body">Version {v.versionNumber}</div>
+            <div className="t-desc mt-1.5">{v.changeSummary ?? 'No description'}</div>
+            <div className="t-desc text-ink-4 mt-0.5">
               {v.changedBy ?? 'Dojo'} &middot; {formatDate(v.createdAt)}
             </div>
           </button>
         ))}
       </div>
 
-      <div className="tile relative flex-1 min-w-[16rem]">
+      <div className="card relative flex-1 min-w-[16rem]">
         {selectedVersion ? (
           <>
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-              <span className="text-sm">Version {selectedVersion.versionNumber}</span>
+              <span className="t-body">Version {selectedVersion.versionNumber}</span>
               {selectedVersion.id !== versions[0]?.id && (
-                <button type="button" onClick={() => setConfirmRestore(true)} className="btn btn--sm">Restore this version</button>
+                <Button small onClick={() => setConfirmRestore(true)}>Restore this version</Button>
               )}
             </div>
             {confirmRestore && (
-              <Question className="card-confirm" onCancel={() => setConfirmRestore(false)}>
-                Restore version {selectedVersion.versionNumber}?
-                <button type="button" onClick={() => setConfirmRestore(false)} className="btn btn--sm">Cancel</button>
-                <button type="button" onClick={() => { setConfirmRestore(false); void restore(selectedVersion.versionNumber); }} className="btn btn--sm btn--primary">Yes, restore</button>
-              </Question>
+              <Question ask={<>Restore version {selectedVersion.versionNumber} ?</>} yes="Yes, restore" safe onYes={() => { setConfirmRestore(false); void restore(selectedVersion.versionNumber); }} onCancel={() => setConfirmRestore(false)} />
             )}
-            <pre className="text-xs text-ink-2 font-mono whitespace-pre-wrap break-words overflow-auto max-h-[500px]">
+            <pre className="t-value text-ink-2 whitespace-pre-wrap break-words overflow-auto max-h-[500px]">
               {selectedVersion.techniqueMd}
             </pre>
           </>
         ) : (
-          <p className="fhelp">Pick a version to see it.</p>
+          <p className="t-desc mt-1.5">Pick a version to see it.</p>
         )}
       </div>
     </div>

@@ -1,0 +1,30 @@
+import { useRef, useState, type ReactNode } from 'react';
+import { Button, type ButtonKind } from './Button';
+import { Icon } from './Icon';
+import { Popup } from './Popup';
+
+export type MenuItem = { label: string; onPick: () => void; danger?: boolean; off?: boolean };
+
+/** Lesser actions behind one quiet button: the three dots, or the words given as children. */
+export const Menu = ({ label, items, kind = 'icon', small, disabled, children }: {
+  label: string; items: MenuItem[]; kind?: ButtonKind; small?: boolean; disabled?: boolean; children?: ReactNode;
+}) => {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLSpanElement>(null);
+  return (
+    <span ref={button} className="inline-flex" onClick={(e) => e.stopPropagation()}>
+      <Button kind={kind} small={small} tip={label} disabled={disabled} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {children ?? <Icon name="more" />}
+      </Button>
+      {open && (
+        <Popup anchor={button.current!.firstElementChild as HTMLElement} role="menu" label={label} onClose={() => setOpen(false)}>
+          {items.map((item) => (
+            <button key={item.label} type="button" role="menuitem" disabled={item.off} data-danger={item.danger} onClick={() => { setOpen(false); item.onPick(); }}>
+              {item.label}
+            </button>
+          ))}
+        </Popup>
+      )}
+    </span>
+  );
+};

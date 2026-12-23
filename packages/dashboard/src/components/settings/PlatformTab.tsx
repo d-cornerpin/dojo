@@ -1,7 +1,6 @@
 // ── Settings → The Dojo tab: the cards it stacks: the switch, agent limits, Ollama, remote access,
 // search, migration, theme, orb quality, server control. Also exports AgentSdkSetup for the provider form.
 
-import { Question } from '../Question';
 import { SETTINGS_CARDS } from '@dojo/shared';
 import { useGuardedLoad } from '../../lib/load-guard';
 import { useState, useEffect } from 'react';
@@ -20,6 +19,7 @@ import {
   setOrbQuality,
   type OrbQualityPref,
 } from '../orb/orbQuality';
+import { Button, Choice, Field, LoadFailed, Loading, Note, Question, Select, Icon } from '../ui';
 
 
 export const PlatformTab = () => {
@@ -40,17 +40,10 @@ export const PlatformTab = () => {
 };
 
 // A card whose settings could not be read offers only Retry, never its built-in defaults.
-const CardLoadFailed = ({ what, retry }: { what: string; retry: () => void }) => (
-  <div className="note--bad" role="alert">
-    Could not load {what}, so it can&apos;t be changed right now. Nothing has been changed.{' '}
-    <button type="button" className="btn btn--sm" onClick={retry}>Retry</button>
-  </div>
-);
-
 const SaveState = ({ saved, error }: { saved: boolean; error: string | null }) => (
   <>
-    {saved && <span className="pill pill--ok">Saved</span>}
-    {error && <span className="note--bad">{error}</span>}
+    {saved && <span className="badge badge--good">Saved</span>}
+    {error && <Note kind="error">{error}</Note>}
   </>
 );
 
@@ -136,48 +129,40 @@ const ServerControlSettings = () => {
   };
 
   return (
-    <div className="tile space-y-3">
+    <div className="card space-y-3">
       <div>
-        <div className="scard__title">Restart</div>
-        <div className="scard__desc">Restart the Dojo if it looks stuck. It is back in a few seconds.</div>
+        <div className="t-title mb-1.5">Restart</div>
+        <div className="t-desc mb-3.5">Restart the Dojo if it looks stuck. It is back in a few seconds.</div>
       </div>
 
       {!confirming && !restarting && (
-        <button type="button" onClick={() => setConfirming(true)} className="btn">
+        <Button onClick={() => setConfirming(true)}>
           Restart the Dojo
-        </button>
+        </Button>
       )}
 
       {confirming && !restarting && (
-        <Question className="" onCancel={() => setConfirming(false)}>
-          <div className="note--warn">
-            This stops the Dojo now. The installed app starts it again by itself. If you started it with{' '}
-            <code>npm run dev</code>, you must start it again yourself.
-          </div>
-          <div className="srow flex-wrap">
-            <button type="button" onClick={() => setConfirming(false)} className="btn btn--sm">Cancel</button>
-            <button type="button" onClick={doRestart} className="btn btn--primary btn--sm">Restart now</button>
-          </div>
-        </Question>
+        <Question safe yes="Restart now" onYes={doRestart} onCancel={() => setConfirming(false)} ask={<>
+          This stops the Dojo now. The installed app starts it again by itself. If you started it with{' '}
+          <code>npm run dev</code>, you must start it again yourself.
+        </>} />
       )}
 
-      {restarting && <div className="note--warn">Restarting. This page reconnects by itself.</div>}
+      {restarting && <Note kind="warn" className="mb-3">Restarting. This page reconnects by itself.</Note>}
 
       <div className="space-y-2">
-        <div className="flabel">Old versions</div>
-        <p className="fhelp">
+        <div className="t-label mb-1.5">Old versions</div>
+        <p className="t-desc mt-1.5">
           Each update keeps a copy of the version before it. The newest {keepCount} are worth keeping.
         </p>
-        {backupsLoading && <p className="fhelp">Loading...</p>}
+        {backupsLoading && <p className="t-desc mt-1.5">Loading...</p>}
         {!backupsLoading && backups && (
           <>
-            <p className="fhelp">
+            <p className="t-desc mt-1.5">
               {backups.count === 0 ? 'No backups on disk.' : `${backups.count} backup(s) on disk.`}
             </p>
             {backups.count > keepCount && (
-              <button type="button" onClick={doCleanup} disabled={cleaning} className="btn btn--sm">
-                {cleaning ? 'Cleaning up...' : `Clean up (keep most recent ${keepCount})`}
-              </button>
+              <Button small busy={cleaning} onClick={doCleanup}>{`Clean up (keep most recent ${keepCount})`}</Button>
             )}
           </>
         )}
@@ -207,31 +192,13 @@ const OrbQualitySettings = () => {
   };
 
   return (
-    <div className="tile">
-      <div className="scard__title">Orb</div>
-      <div className="scard__desc">
+    <div className="card">
+      <div className="t-title mb-1.5">Orb</div>
+      <div className="t-desc mb-3.5">
         Lower settings save power.
       </div>
-      {ORB_QUALITY_OPTIONS.map((opt) => {
-        const selected = pref === opt.id;
-        return (
-          <div
-            key={opt.id}
-            role="radio"
-            aria-checked={selected}
-            tabIndex={0}
-            onClick={() => choose(opt.id)}
-            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(opt.id); } }}
-            className={`radio-card ${selected ? 'is-selected' : ''}`}
-          >
-            <span className="radio-card__dot" />
-            <div>
-              <div className="radio-card__name">{opt.name}</div>
-              <div className="radio-card__desc">{opt.desc}</div>
-            </div>
-          </div>
-        );
-      })}
+      <Choice label="Orb" value={pref} options={ORB_QUALITY_OPTIONS.map((o) => ({ v: o.id, l: o.name }))} onChange={choose} />
+      <p className="t-desc mt-2">{ORB_QUALITY_OPTIONS.find((o) => o.id === pref)?.desc}</p>
     </div>
   );
 };
@@ -240,17 +207,17 @@ const MigrationSettings = () => {
   const [showImport, setShowImport] = useState(false);
 
   return (
-    <div className="tile">
-      <div className="scard__title">Migration</div>
-      <div className="scard__desc">
+    <div className="card">
+      <div className="t-title mb-1.5">Migration</div>
+      <div className="t-desc mb-3.5">
         Move your whole Dojo to another Mac, or bring one here.
       </div>
 
-      <div className="srow flex-wrap">
+      <div className="flex items-center gap-2 flex-wrap">
         <MigrationExport />
-        <button type="button" onClick={() => setShowImport(true)} className="btn">
+        <Button onClick={() => setShowImport(true)}>
           Import Dojo
-        </button>
+        </Button>
       </div>
 
       {showImport && (
@@ -269,8 +236,8 @@ export const OllamaSettings = () => {
     const r = await api.getSetting(key);
     return r.ok ? { ok: true as const, data: r.data.value } : r;
   });
-  if (load.status === 'loading') return <div className="tile loading-state">Loading...</div>;
-  if (load.status === 'failed') return <CardLoadFailed what="the Ollama setting" retry={load.reload} />;
+  if (load.status === 'loading') return <Loading className="card" />;
+  if (load.status === 'failed') return <div className="card"><LoadFailed what="the Ollama setting" onRetry={load.reload} /></div>;
   return <OllamaSettingsEditor initial={load.data} />;
 };
 
@@ -295,21 +262,19 @@ const OllamaSettingsEditor = ({ initial }: { initial: string | null }) => {
   };
 
   return (
-    <div className="tile">
-      <div className="scard__title">{SETTINGS_CARDS.ollama.title}</div>
-      <div className="scard__desc">
+    <div className="card">
+      <div className="t-title mb-1.5">{SETTINGS_CARDS.ollama.title}</div>
+      <div className="t-desc mb-3.5">
         How many different agent models each Ollama may keep loaded at once. The Dojo&apos;s own models stay loaded too.
       </div>
       <StandardModels repair />
-      <label className="flabel">Models loaded at once</label>
-      <div className="srow flex-wrap">
-        <input type="number" min={1} max={8} value={maxConcurrent} onChange={(e) => setMaxConcurrent(e.target.value)} className="finput" />
-        <button type="button" onClick={handleSave} disabled={saving} className="btn btn--primary btn--sm">
-          {saving ? 'Saving...' : 'Save'}
-        </button>
+      <label className="t-field block mb-1.5">Models loaded at once</label>
+      <div className="flex items-center gap-2 flex-wrap">
+        <input type="number" min={1} max={8} value={maxConcurrent} onChange={(e) => setMaxConcurrent(e.target.value)} />
+        <Button kind="main" small busy={saving} onClick={handleSave}>Save</Button>
         <SaveState saved={saved} error={error} />
       </div>
-      <div className="fhelp">Agents that need another model wait their turn.</div>
+      <div className="t-desc mt-1.5">Agents that need another model wait their turn.</div>
     </div>
   );
 };
@@ -331,8 +296,8 @@ export const AgentLimitsSettings = () => {
     }
     return { ok: true as const, data: initial };
   });
-  if (load.status === 'loading') return <div className="tile loading-state">Loading...</div>;
-  if (load.status === 'failed') return <CardLoadFailed what="the capacity limits" retry={load.reload} />;
+  if (load.status === 'loading') return <Loading className="card" />;
+  if (load.status === 'failed') return <div className="card"><LoadFailed what="the capacity limits" onRetry={load.reload} /></div>;
   return <AgentLimitsEditor initial={load.data ?? {}} />;
 };
 
@@ -364,29 +329,24 @@ const AgentLimitsEditor = ({ initial }: { initial: Record<string, string> }) => 
   };
 
   return (
-    <div className="tile">
-      <div className="scard__title">Dojo capacity</div>
-      <div className="scard__desc">How many helpers an agent may start, and how deep.</div>
+    <div className="card">
+      <div className="t-title mb-1.5">Dojo capacity</div>
+      <div className="t-desc mb-3.5">How many helpers an agent may start, and how deep.</div>
       <div className="fgrid">
         {AGENT_LIMIT_KEYS.map((item) => (
-          <div key={item.key}>
-            <label className="flabel">{item.label}</label>
+          <Field key={item.key} label={item.label} help={item.description}>
             <input
               type="number"
               min={item.min}
               max={item.max}
               value={values[item.key] ?? item.default}
               onChange={(e) => setValues(prev => ({ ...prev, [item.key]: e.target.value }))}
-              className="finput"
             />
-            <div className="fhelp">{item.description}</div>
-          </div>
+          </Field>
         ))}
       </div>
-      <div className="srow flex-wrap">
-        <button type="button" onClick={handleSave} disabled={saving} className="btn btn--primary">
-          {saving ? 'Saving...' : 'Save limits'}
-        </button>
+      <div className="flex items-center gap-2 flex-wrap">
+        <Button kind="main" busy={saving} onClick={handleSave}>Save limits</Button>
         <SaveState saved={saved} error={error} />
       </div>
     </div>
@@ -395,8 +355,8 @@ const AgentLimitsEditor = ({ initial }: { initial: Record<string, string> }) => 
 
 export const SearchSettings = () => {
   const load = useGuardedLoad<{ provider?: string | null; hasKey: boolean }>('search-config', () => api.getSearchConfig());
-  if (load.status === 'loading') return <div className="tile loading-state">Loading...</div>;
-  if (load.status === 'failed') return <CardLoadFailed what="the search settings" retry={load.reload} />;
+  if (load.status === 'loading') return <Loading className="card" />;
+  if (load.status === 'failed') return <div className="card"><LoadFailed what="the search settings" onRetry={load.reload} /></div>;
   return <SearchSettingsEditor initial={load.data!} />;
 };
 
@@ -449,44 +409,41 @@ const SearchSettingsEditor = ({ initial }: { initial: { provider?: string | null
   };
 
   return (
-    <div className="tile">
-      <div className="scard__title">{SETTINGS_CARDS.webSearch.title}</div>
-      <div className="scard__desc">Lets your agents search the web.</div>
+    <div className="card">
+      <div className="t-title mb-1.5">{SETTINGS_CARDS.webSearch.title}</div>
+      <div className="t-desc mb-3.5">Lets your agents search the web.</div>
 
-      <label className="flabel">Provider</label>
-      <select value={provider} onChange={(e) => setProvider(e.target.value)} className="finput field--select">
-        <option value="brave">Brave Search</option>
-      </select>
+      <Field label="Provider">
+        <Select value={provider} onChange={(e) => setProvider(e.target.value)}>
+          <option value="brave">Brave Search</option>
+        </Select>
+      </Field>
 
-      <label className="flabel mt-3">API key</label>
-      <input
-        type="password"
-        value={apiKey}
-        onChange={(e) => setApiKey(e.target.value)}
-        placeholder={hasKey ? '••••••••••••••••' : 'Brave Search API key'}
-        aria-label="API key"
-        className="finput"
-      />
-      <div className="fhelp mb-3">
+      <Field label="API key" className="mt-3">
+        <input
+          type="password"
+          value={apiKey}
+          onChange={(e) => setApiKey(e.target.value)}
+          placeholder={hasKey ? '••••••••••••••••' : 'Brave Search API key'}
+          aria-label="API key"
+        />
+      </Field>
+      <div className="t-desc mt-1.5 mb-3">
         Free for 2,000 searches a month.{' '}
         <a href="https://api-dashboard.search.brave.com/app/keys" target="_blank" rel="noopener noreferrer" className="link">Get a key</a>
         {' · '}
         <a href="https://api-dashboard.search.brave.com/register" target="_blank" rel="noopener noreferrer" className="link">Sign up</a>
       </div>
 
-      {error && <div className="note--bad">{error}</div>}
-      {validationResult === 'valid' && <div className="note--ok">The key works.</div>}
+      {error && <Note kind="error" className="mb-3">{error}</Note>}
+      {validationResult === 'valid' && <Note kind="good" className="mb-3">The key works.</Note>}
 
-      <div className="srow flex-wrap">
-        <button type="button" onClick={handleSave} disabled={saving || !apiKey.trim()} className="btn btn--primary btn--sm">
-          {saving ? 'Saving...' : 'Save'}
-        </button>
-        <button type="button" onClick={handleValidate} disabled={validating || (!apiKey.trim() && !hasKey)} className="btn btn--sm">
-          {validating ? 'Validating...' : 'Validate'}
-        </button>
+      <div className="flex items-center gap-2 flex-wrap">
+        <Button kind="main" small busy={saving} onClick={handleSave} disabled={saving || !apiKey.trim()}>Save</Button>
+        <Button small busy={validating} onClick={handleValidate} disabled={validating || (!apiKey.trim() && !hasKey)}>Validate</Button>
         <span className="toolbar__spacer" />
-        {saved && <span className="pill pill--ok">Saved</span>}
-        <span className={`pill ${hasKey ? 'pill--ok' : ''}`}>{hasKey ? 'Configured' : 'Not configured'}</span>
+        {saved && <span className="badge badge--good">Saved</span>}
+        <span className={`badge ${hasKey ? 'badge--good' : ''}`}>{hasKey ? 'Configured' : 'Not configured'}</span>
       </div>
     </div>
   );
@@ -514,32 +471,30 @@ export const AgentSdkSetup = () => {
   const done = authResult?.authenticated;
   return (
     <div className="space-y-3">
-      <p className="fhelp">
+      <p className="t-desc mt-1.5">
         Uses your Claude Pro or Max plan. Needs Claude Code installed and signed in.{' '}
-        <a href="https://claude.ai/upgrade" target="_blank" rel="noopener noreferrer" className="link">Get Claude Pro ↗</a>
+        <a href="https://claude.ai/upgrade" target="_blank" rel="noopener noreferrer" className="link">Get Claude Pro <Icon name="external" small /></a>
       </p>
 
-      <div className="space-y-1 fhelp">
-        <div>{status?.cliInstalled ? `✓ Claude Code installed (${status.version})` : '1. Install Claude Code. Run this in your terminal:'}</div>
+      <div className="space-y-1 t-desc mt-1.5">
+        <div>{status?.cliInstalled ? `Claude Code installed (${status.version})` : '1. Install Claude Code. Run this in your terminal:'}</div>
         {!status?.cliInstalled && <code className="block break-all">curl -fsSL https://claude.ai/install.sh | bash</code>}
-        <div>{done ? '✓ Signed in to Claude' : '2. Sign in to your Claude account.'}</div>
+        <div>{done ? 'Signed in to Claude' : '2. Sign in to your Claude account.'}</div>
         {status?.cliInstalled && !done && <div>Run <code>claude</code> in your terminal, sign in, then press Verify.</div>}
       </div>
 
       {status?.cliInstalled && (
-        <div className="srow flex-wrap">
-          <button type="button" onClick={handleVerify} disabled={verifying} className="btn btn--primary btn--sm">
-            {verifying ? 'Verifying...' : 'Verify'}
-          </button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button kind="main" small busy={verifying} onClick={handleVerify}>Verify</Button>
         </div>
       )}
       {authResult && !done && (
-        <div className="note--bad">{authResult.error ?? 'Not signed in. Run `claude` in your terminal and sign in.'}</div>
+        <Note kind="error" className="mb-3">{authResult.error ?? 'Not signed in. Run `claude` in your terminal and sign in.'}</Note>
       )}
 
-      <div className="note--warn">
+      <Note kind="warn" className="mb-3">
         Plan use follows Anthropic&apos;s usage policies. If it gives you trouble, switch to an API key.
-      </div>
+      </Note>
     </div>
   );
 };

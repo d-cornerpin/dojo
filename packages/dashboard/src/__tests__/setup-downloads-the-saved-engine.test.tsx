@@ -50,7 +50,7 @@ describe('first-run voice setup', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ok: true, data: older }), { status: 200 })));
     vi.mocked(api.getVoiceModels).mockImplementation(actual.getVoiceModels);
     render(<VoiceSetupStep />);
-    expect(await screen.findByText('✓ Installed')).toBeTruthy();
+    expect(await screen.findByText('Installed')).toBeTruthy();
     vi.unstubAllGlobals();
   });
 });

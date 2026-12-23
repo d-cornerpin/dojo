@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import * as api from '../lib/api';
 import { METHOD_WORDS } from './RouterTest';
+import { Tabs } from './ui';
 
 // Tier-usage chart for the Router settings tab. Data comes from GET /api/router/stats, which aggregates router_log (one row
 // per auto-router decision) by tier.
@@ -56,7 +57,7 @@ export const RouterUsage = () => {
 
   const bar = (label: string, value: number, top: number) => (
     <div className="brow" key={label}>
-      <span className="brow__label" title={label}>{label}</span>
+      <span className="brow__label" data-tip={label}>{label}</span>
       <span className="bar">
         <i className="is-dim" style={{ width: `${Math.max((value / top) * 100, 1)}%` }} />
       </span>
@@ -65,41 +66,28 @@ export const RouterUsage = () => {
   );
 
   return (
-    <div className="tile">
-      <h3 className="scard__title">Tier usage</h3>
-      <div className="tabs mb-3" role="tablist">
-        {PERIODS.map((p) => (
-          <button
-            key={p}
-            type="button"
-            role="tab"
-            aria-selected={period === p}
-            className={`tab${period === p ? ' is-active' : ''}`}
-            onClick={() => setPeriod(p)}
-          >
-            {p === 'all' ? 'All' : p.toUpperCase()}
-          </button>
-        ))}
-      </div>
+    <div className="card">
+      <h3 className="t-title mb-1.5">Tier usage</h3>
+      <div className="mb-3"><Tabs value={period} options={PERIODS.map((p) => ({ v: p, l: p === 'all' ? 'All' : p.toUpperCase() }))} onChange={setPeriod} /></div>
 
       {loading ? (
-        <p className="fhelp">Loading...</p>
+        <p className="t-desc mt-1.5">Loading...</p>
       ) : !autoRouterEnabled && total === 0 ? (
-        <p className="fhelp">No agent uses Auto yet. Set an agent's model to Auto to start.</p>
+        <p className="t-desc mt-1.5">No agent uses Auto yet. Set an agent's model to Auto to start.</p>
       ) : total === 0 ? (
-        <p className="fhelp">No picks in this period yet.</p>
+        <p className="t-desc mt-1.5">No picks in this period yet.</p>
       ) : (
         <>
           {TIER_ORDER.map((id) => bar(TIER_LABEL[id], counts[id] ?? 0, max))}
 
           {methodKeys.length > 0 && (
             <div style={{ marginTop: 16 }}>
-              <div className="flabel">How tiers were chosen</div>
+              <div className="t-label mb-1.5">How tiers were chosen</div>
               {methodKeys.map((k) => bar(k, methodCounts[k], methodMax))}
             </div>
           )}
 
-          <p className="fhelp">
+          <p className="t-desc mt-1.5">
             {total.toLocaleString()} pick{total === 1 ? '' : 's'}
             {stats && stats.fallbackRate > 0 ? ` · ${Math.round(stats.fallbackRate * 100)}% used another tier` : ''}
           </p>

@@ -3,6 +3,7 @@ import type { PostMigrationCheck } from '@dojo/shared';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { request } from '../lib/api';
 import { ImportWizard } from './ImportWizard';
+import { Button } from './ui';
 
 // Kept here (and imported by ImportWizard as a type) so the manifest shape lives
 // in one place on the dashboard side.
@@ -84,12 +85,12 @@ export const PostMigrationBanner = () => {
 
   return (
     <>
-      <div className="glass-card mx-6 mt-4 px-4 py-3 flex flex-wrap items-center gap-3">
-        <p className="text-sm text-ink flex-1 min-w-0">
+      <div className="card mx-6 mt-4 px-4 py-3 flex flex-wrap items-center gap-3">
+        <p className="t-body text-ink flex-1 min-w-0">
           Finish setting up your imported Dojo: <strong className="text-ink">{remaining}</strong> item{remaining === 1 ? ' needs' : 's need'} you.
         </p>
-        <button onClick={() => setResume(true)} className="glass-btn glass-btn-primary text-xs shrink-0">Resume setup</button>
-        <button onClick={handleDismiss} className="text-ink-2 hover:text-ink text-xs shrink-0">Dismiss</button>
+        <Button kind="main" small onClick={() => setResume(true)} className="shrink-0">Resume setup</Button>
+        <button onClick={handleDismiss} className="link t-desc shrink-0">Dismiss</button>
       </div>
 
       {resume && (

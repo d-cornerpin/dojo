@@ -22,7 +22,7 @@ beforeEach(() => {
   mocked().listReleases.mockResolvedValue({ ok: true, data: { currentVersion: '1.0.0', releases: [] } } as never);
 });
 
-const isPrimary = (name: string) => screen.getByText(name).className.includes('btn--primary');
+const isPrimary = (name: string) => screen.getByRole('radio', { name }).getAttribute('aria-checked') === 'true';
 
 describe('Settings > Update', () => {
   it('keeps the channel just switched to when the slow first check lands afterwards', async () => {

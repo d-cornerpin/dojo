@@ -2,9 +2,9 @@ import { useState, useEffect } from 'react';
 import * as api from '../lib/api';
 import { GoogleActivityLog } from './GoogleActivityLog';
 import { ChannelSafeSenders } from './ChannelSafeSenders';
-import { CollapseToggle, usePanelCollapse } from './CollapseToggle';
-import { LoadFailedTile } from './LoadFailedTile';
+import { usePanelCollapse } from '../hooks/usePanelCollapse';
 import { formatDateShort } from '../lib/dates';
+import { Button, Icon, LoadFailed, Loading, Note, Row, SwitchRow } from './ui';
 
 type Slot = 'agent' | 'user';
 
@@ -168,8 +168,8 @@ export const GoogleWorkspaceSettings = () => {
 
   // A failed load says so and offers Retry; only a load still in flight shows Loading.
   if (!status) {
-    if (!loadError) return <div className="loading-state">Loading...</div>;
-    return <LoadFailedTile title="Google" message="Could not load your Google accounts" error={loadError} onRetry={loadStatus} />;
+    if (!loadError) return <Loading />;
+    return <div className="card"><h3 className="t-title mb-1.5">Google</h3><LoadFailed what="your Google accounts" error={loadError} onRetry={loadStatus} /></div>;
   }
 
   const renderAccount = (acc: AccountView) => {
@@ -181,22 +181,19 @@ export const GoogleWorkspaceSettings = () => {
       : [];
 
     return (
-      <div key={acc.id} className="rounded-lg bg-tint border border-hair p-4 space-y-4">
+      <div key={acc.id} className="well p-4 space-y-4">
         {missing.length > 0 && (
-          <div className="note--warn flex items-center justify-between gap-3 flex-wrap">
+          <Note kind="warn" className="mb-3">
             <p className="min-w-0">New permissions available. Reconnect to enable: {missing.join(', ')}</p>
-            <button onClick={() => handleReconnect(acc)} disabled={isReconnecting}
-              className="btn btn--primary btn--sm shrink-0">
-              {isReconnecting ? 'Waiting...' : 'Reconnect'}
-            </button>
-          </div>
+            <Button kind="main" small busy={isReconnecting} onClick={() => handleReconnect(acc)} className="shrink-0">Reconnect</Button>
+          </Note>
         )}
 
         <div className="flex items-center gap-3">
-          <span className={`w-2 h-2 rounded-full shrink-0 ${acc.connected ? 'bg-good-ink animate-pulse' : 'bg-error'}`} />
+          <span className={`dot ${acc.connected ? '' : 'dot--error'}`} />
           <div className="min-w-0 flex-1">
-            <p className="text-sm text-ink break-all">{acc.email ?? '(no email)'}</p>
-            <p className="fhelp">
+            <p className="t-body text-ink break-all">{acc.email ?? '(no email)'}</p>
+            <p className="t-desc mt-1.5">
               {!acc.connected ? 'Disconnected' : acc.lastVerified ? `Verified ${formatDateShort(acc.lastVerified)}` : 'Connected'}
               {isPrimary ? ' · primary' : ''}
             </p>
@@ -206,43 +203,33 @@ export const GoogleWorkspaceSettings = () => {
         {acc.connected && (
           <>
             <div className="space-y-1">
-              <p className="flabel">Services</p>
+              <p className="t-label mb-1.5">Services</p>
               {services.map(svc => (
-                <label key={svc.key} className="flex items-center justify-between py-1.5 cursor-pointer">
-                  <div>
-                    <span className="text-sm text-ink">{svc.label}</span>
-                    <span className="fhelp ml-2">{svc.desc}</span>
-                  </div>
-                  <input type="checkbox" checked={acc.services[svc.key] ?? true}
-                    onChange={(e) => handleToggle('services', acc, { [svc.key]: e.target.checked })}
-                    className="shrink-0" />
-                </label>
+                <SwitchRow
+                  key={svc.key}
+                  name={svc.label}
+                  help={svc.desc}
+                  on={acc.services[svc.key] ?? true}
+                  onChange={(on) => handleToggle('services', acc, { [svc.key]: on })}
+                />
               ))}
             </div>
 
-            <label className="flex items-center justify-between py-1.5 cursor-pointer">
-              <div className="min-w-0 pr-3 break-words">
-                <span className="text-sm text-ink">Monitor incoming email</span>
-                <span className="fhelp block">
-                  {gmailOn ? 'Your agent is told when new mail arrives here.' : 'Turn Gmail on first.'}
-                </span>
-              </div>
-              <input type="checkbox" checked={acc.watchEmail && gmailOn} disabled={!gmailOn}
-                onChange={(e) => handleToggle('watch-email', acc, { enabled: e.target.checked })}
-                className="shrink-0 disabled:opacity-30 disabled:cursor-not-allowed" />
-            </label>
+            <SwitchRow
+              name="Monitor incoming email"
+              help={gmailOn ? 'Your agent is told when new mail arrives here.' : 'Turn Gmail on first.'}
+              on={acc.watchEmail && gmailOn}
+              disabled={!gmailOn}
+              onChange={(on) => handleToggle('watch-email', acc, { enabled: on })}
+            />
 
-            <label className="flex items-center justify-between py-1.5 cursor-pointer">
-              <div className="min-w-0 pr-3 break-words">
-                <span className="text-sm text-ink">{acc.kind === 'user' ? 'The agent may send as me' : 'The agent may send from this account'}</span>
-                <span className="fhelp block">
-                  {gmailOn ? `Lets your agent send, reply, forward, answer invitations and invite guests from ${acc.email ?? 'this account'}.` : 'Turn Gmail on first.'}
-                </span>
-              </div>
-              <input type="checkbox" checked={acc.sendEmail && gmailOn} disabled={!gmailOn}
-                onChange={(e) => handleToggle('send-email', acc, { enabled: e.target.checked })}
-                className="shrink-0 disabled:opacity-30 disabled:cursor-not-allowed" />
-            </label>
+            <SwitchRow
+              name={acc.kind === 'user' ? 'The agent may send as me' : 'The agent may send from this account'}
+              help={gmailOn ? `Lets your agent send, reply, forward, answer invitations and invite guests from ${acc.email ?? 'this account'}.` : 'Turn Gmail on first.'}
+              on={acc.sendEmail && gmailOn}
+              disabled={!gmailOn}
+              onChange={(on) => handleToggle('send-email', acc, { enabled: on })}
+            />
 
             {acc.sendEmail && gmailOn && (
               <ChannelSafeSenders
@@ -256,14 +243,10 @@ export const GoogleWorkspaceSettings = () => {
         )}
 
         <div className="flex gap-2 pt-1 flex-wrap">
-          <button onClick={() => handleReconnect(acc)} disabled={isReconnecting}
-            className="btn btn--primary btn--sm">
-            {isReconnecting ? 'Waiting for sign-in...' : 'Reconnect'}
-          </button>
-          <button onClick={() => handleDisconnect(acc)}
-            className="btn btn--danger btn--sm ml-auto">
+          <Button kind="main" small busy={isReconnecting} onClick={() => handleReconnect(acc)}>Reconnect</Button>
+          <Button kind="danger" small onClick={() => handleDisconnect(acc)} className="ml-auto">
             {isPrimary ? 'Disconnect' : 'Remove'}
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -284,53 +267,38 @@ export const GoogleWorkspaceSettings = () => {
         const collapsed = isCollapsed(kind);
 
         return (
-          <div key={kind} className="tile space-y-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h3 className="scard__title">{meta.title}</h3>
-                {!collapsed && <p className="scard__desc">{meta.subtitle}</p>}
-              </div>
-              <CollapseToggle collapsed={collapsed} onClick={() => toggle(kind)} label={meta.title} />
-            </div>
+          <div key={kind} className="card space-y-4">
+            <Row name={meta.title} help={meta.subtitle} open={!collapsed} onToggle={() => toggle(kind)} />
 
-            {error && kind === errorKind && <div className="note--bad">{error}</div>}
+            {error && kind === errorKind && <Note kind="error" className="mb-3">{error}</Note>}
 
             {collapsed ? (
               <div className="space-y-2">
                 {hasRows ? (
                   <>
                     {accounts.map(a => (
-                      <div key={a.id} className="flex items-center gap-2 text-sm text-ink-2">
-                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${a.connected ? 'bg-good-ink' : 'bg-error'}`} />
+                      <div key={a.id} className="flex items-center gap-2 t-body text-ink-2">
+                        <span className={`dot ${a.connected ? '' : 'dot--error'}`} />
                         <span className="min-w-0 break-all">{a.email ?? a.id}</span>
-                        {!a.connected && <span className="text-[11px] text-error-ink shrink-0">disconnected</span>}
+                        {!a.connected && <span className="t-desc text-error-ink shrink-0">disconnected</span>}
                       </div>
                     ))}
-                    <button onClick={() => handleAdd(kind, false)} disabled={adding || atCap}
-                      className="btn btn--sm mt-1">
-                      {adding ? 'Waiting for sign-in...' : atCap ? `Maximum ${status.maxPerKind} reached` : meta.addLabel}
-                    </button>
+                    <Button small busy={adding} onClick={() => handleAdd(kind, false)} disabled={adding || atCap} className="mt-1">{atCap ? `Maximum ${status.maxPerKind} reached` : meta.addLabel}</Button>
                   </>
                 ) : (
-                  <button onClick={() => handleAdd(kind, true)} disabled={adding}
-                    className="btn btn--sm">
-                    {adding ? 'Waiting for sign-in...' : 'Sign in'}
-                  </button>
+                  <Button small busy={adding} onClick={() => handleAdd(kind, true)}>Sign in</Button>
                 )}
               </div>
             ) : !hasRows ? (
               <div className="space-y-3">
-                <button onClick={() => handleAdd(kind, true)} disabled={adding}
-                  className="btn btn--primary w-full justify-center">
-                  {adding ? 'Waiting for sign-in...' : 'Sign in with Google'}
-                </button>
+                <Button kind="main" busy={adding} onClick={() => handleAdd(kind, true)} className="w-full">Sign in with Google</Button>
                 {adding && (
-                  <p className="fhelp">Finish signing in in the window that opened.</p>
+                  <p className="t-desc mt-1.5">Finish signing in in the window that opened.</p>
                 )}
-                <p className="fhelp">
+                <p className="t-desc mt-1.5">
                   No Google account?{' '}
                   <a href="https://accounts.google.com/signup" target="_blank" rel="noopener noreferrer"
-                    className="link">Create one ↗</a>
+                    className="link">Create one <Icon name="external" small /></a>
                 </p>
               </div>
             ) : (
@@ -338,21 +306,17 @@ export const GoogleWorkspaceSettings = () => {
                 {accounts.map(renderAccount)}
 
                 {kind === 'agent' && status.todayActivity && (status.todayActivity.reads > 0 || status.todayActivity.writes > 0) && (
-                  <div className="fhelp">
+                  <div className="t-desc mt-1.5">
                     Today: {status.todayActivity.reads} reads, {status.todayActivity.writes} writes
                   </div>
                 )}
 
                 <div className="flex items-center gap-2 pt-1">
-                  <button onClick={() => handleAdd(kind, false)} disabled={adding || atCap}
-                    className="btn btn--sm">
-                    {adding ? 'Waiting for sign-in...' : atCap ? `Maximum ${status.maxPerKind} reached` : meta.addLabel}
-                  </button>
+                  <Button small busy={adding} onClick={() => handleAdd(kind, false)} disabled={adding || atCap}>{atCap ? `Maximum ${status.maxPerKind} reached` : meta.addLabel}</Button>
                   {kind === 'agent' && (
-                    <button onClick={() => setShowActivity(!showActivity)}
-                      className="btn btn--sm ml-auto">
+                    <Button small onClick={() => setShowActivity(!showActivity)} className="ml-auto">
                       {showActivity ? 'Hide activity' : 'Activity log'}
-                    </button>
+                    </Button>
                   )}
                 </div>
               </div>
@@ -361,7 +325,7 @@ export const GoogleWorkspaceSettings = () => {
         );
       })}
 
-      {showActivity && <div className="tile" style={{ breakInside: 'avoid' }}><GoogleActivityLog /></div>}
+      {showActivity && <div className="card" style={{ breakInside: 'avoid' }}><GoogleActivityLog /></div>}
     </>
   );
 };

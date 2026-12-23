@@ -1,6 +1,6 @@
 // The owner's rule: a refused model on the Recruit Agent form is told by toast, not by a red line in the form.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { ReactElement } from 'react';
 
@@ -36,7 +36,7 @@ beforeEach(() => {
 
 const openForm = async () => {
   render(<MemoryRouter><AuthProvider><ActiveAgentProvider><Agents /></ActiveAgentProvider></AuthProvider></MemoryRouter>);
-  fireEvent.click(await screen.findByRole('button', { name: '+ Recruit agent' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Recruit agent' }));
   fireEvent.change(screen.getByPlaceholderText('Agent name'), { target: { value: 'Researcher' } });
   fireEvent.change(screen.getByPlaceholderText('Instructions for the agent...'), { target: { value: 'Read the docs.' } });
 };
@@ -44,7 +44,7 @@ const openForm = async () => {
 describe('the new-agent form and a refused model', () => {
   it('toasts the server sentence and leaves no banner in the form', async () => {
     await openForm();
-    fireEvent.click(screen.getByRole('button', { name: 'Recruit agent' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Recruit agent' }));
     await waitFor(() => expect(toast.calls).toContainEqual({ level: 'error', message: SENTENCE }));
     expect(screen.queryByText(SENTENCE)).toBeNull();
   });

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import * as api from '../lib/api';
 import type { TryAction } from '../lib/api';
+import { Button, Select } from './ui';
 
 const ACTIONS: Array<{ value: TryAction; label: string; placeholder: string }> = [
   { value: 'read', label: 'Read a file', placeholder: '/path/to/a/file' },
@@ -28,26 +29,21 @@ export const AccessTryCall = ({ agentId }: { agentId: string }) => {
   };
 
   return (
-    <div style={{ marginTop: 16 }}>
-      <div className="acx-item__name">What would happen if it tried this?</div>
-      <div className="srow">
-        <select
-          className="finput field--select" style={{ width: 'auto' }} aria-label="Action to try"
-          value={action} onChange={(e) => { setAction(e.target.value as TryAction); setAnswer(null); }}
-        >
+    <div className="mt-4">
+      <div className="t-field mb-2">What would happen if it tried this?</div>
+      <div className="flex items-center gap-2">
+        <Select className="max-w-[180px]" aria-label="Action to try" value={action} onChange={(e) => { setAction(e.target.value as TryAction); setAnswer(null); }}>
           {ACTIONS.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
-        </select>
+        </Select>
         <input
-          className="finput" style={{ width: '100%' }} aria-label="What to try it on"
+          aria-label="What to try it on"
           value={target} placeholder={ACTIONS.find((a) => a.value === action)?.placeholder}
           onChange={(e) => { setTarget(e.target.value); setAnswer(null); }}
         />
-        <button type="button" className="btn btn--sm" disabled={busy || target.trim() === ''} onClick={tryIt}>
-          {busy ? 'Checking…' : 'Try'}
-        </button>
+        <Button small busy={busy} disabled={busy || target.trim() === ''} onClick={tryIt}>Try</Button>
       </div>
-      {answer && <div className="fhelp" role="status">{answer}</div>}
-      <div className="fhelp">Checks the saved settings only.</div>
+      {answer && <div className="t-desc mt-1.5" role="status">{answer}</div>}
+      <div className="t-desc mt-1.5">Checks the saved settings only.</div>
     </div>
   );
 };

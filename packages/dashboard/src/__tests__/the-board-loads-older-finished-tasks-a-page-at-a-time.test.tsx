@@ -2,7 +2,7 @@
 //
 // The server pages the finished columns (Done, Closed) newest first and says whether an
 // older page exists (`closedHasOlder`). The board shows what it was given and, when there is more, the
-// existing small button (`btn btn--sm`) at the foot of those columns asks for the page before, with the
+// existing small button (small button) at the foot of those columns asks for the page before, with the
 // cursor of the oldest finished task it holds. Nothing older is ever fetched unasked.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
@@ -55,7 +55,7 @@ describe('S4: older finished tasks come a page at a time', () => {
     expect(screen.queryByText('Finished last month')).toBeNull();
     const more = screen.getAllByRole('button', { name: 'Show older' });
     expect(more.length).toBeGreaterThan(0);
-    expect(more[0].className).toBe('btn btn--sm');
+    expect(more[0].className).toContain('btn--s');
     fireEvent.click(more[0]);
     await screen.findByText('Finished last month');
     expect(mocked().getTasks).toHaveBeenLastCalledWith(expect.objectContaining({ closedBefore: '2026-11-03 10:00:00', closedBeforeId: 't-new' }));

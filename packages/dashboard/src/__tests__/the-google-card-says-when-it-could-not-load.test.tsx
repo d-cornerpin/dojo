@@ -16,7 +16,7 @@ import { GoogleWorkspaceSettings } from '../components/GoogleWorkspaceSettings';
 describe('the Google card when its load fails', () => {
   it('says it could not load, offers Retry, and Retry shows the accounts', async () => {
     render(<GoogleWorkspaceSettings />);
-    await screen.findByText('Could not load your Google accounts: box down');
+    await screen.findByText(/Could not load your Google accounts: box down/);
     expect(screen.queryByText('Loading...')).toBeNull();
     status.answer = { ok: true, data: { slots: { agent: {}, user: {} }, accounts: [], maxPerKind: 5, lastActivity: null, todayActivity: { reads: 0, writes: 0 } } };
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));

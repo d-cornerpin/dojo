@@ -37,7 +37,7 @@ describe('GitHub card, failed and late loads', () => {
     m.getGithubStatus.mockResolvedValueOnce({ ok: false, error: 'box down' });
     render(<GitHubSettings />);
     await screen.findByText(/Could not load GitHub status: box down/);
-    expect(screen.getByText('GitHub').className).toContain('scard__title');
+    expect(screen.getByText('GitHub').className).toContain('t-title');
     expect(screen.queryByText('Loading...')).toBeNull();
     m.getGithubStatus.mockResolvedValueOnce({ ok: true, data: connecting() });
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));

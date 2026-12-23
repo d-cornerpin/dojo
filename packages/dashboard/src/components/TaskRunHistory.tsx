@@ -3,13 +3,14 @@ import type { WsEvent } from '@dojo/shared';
 import * as api from '../lib/api';
 import { formatShortDateTime, parseUtc } from '../lib/dates';
 import { useWebSocket } from '../hooks/useWebSocket';
+import { Note } from './ui';
 
 interface TaskRunHistoryProps {
   taskId: string;
 }
 
 // Anything else (skipped, incomplete) is neither done nor an error.
-const statusColors: Record<string, string> = { complete: 'pill--ok', running: 'pill--draft', failed: 'pill--down' };
+const statusColors: Record<string, string> = { complete: 'badge--good', running: 'badge--warn', failed: 'badge--error' };
 
 export const formatDuration = (start: string | null, end: string | null): string => {
   if (!start || !end) return '--';
@@ -60,16 +61,16 @@ export const TaskRunHistory = ({ taskId }: TaskRunHistoryProps) => {
     return () => { unsubStarted(); unsubComplete(); };
   }, [subscribe, taskId, load]);
 
-  if (loading) return <p className="fhelp">Loading...</p>;
+  if (loading) return <p className="t-desc mt-1.5">Loading...</p>;
   if (error) {
     return (
-      <p className="note--bad">
+      <Note kind="error" className="mb-3">
         Could not load the past runs: {error}{' '}
         <button type="button" className="link" onClick={() => void load()}>Retry</button>
-      </p>
+      </Note>
     );
   }
-  if (runs.length === 0) return <p className="fhelp">No runs yet</p>;
+  if (runs.length === 0) return <p className="t-desc mt-1.5">No runs yet</p>;
 
   return (
     <div className="space-y-1">
@@ -79,10 +80,10 @@ export const TaskRunHistory = ({ taskId }: TaskRunHistoryProps) => {
             type="button"
             onClick={() => setExpandedRun(expandedRun === run.id ? null : run.id)}
             aria-expanded={expandedRun === run.id}
-            className="w-full flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 glass-nested rounded-lg text-left text-xs text-ink-2"
+            className="w-full flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 well round-s text-left t-desc text-ink-2"
           >
-            <span className="font-mono">#{run.runNumber}</span>
-            <span className={`pill ${statusColors[run.status] ?? 'pill--norm'}`}>{run.statusLabel ?? run.status}</span>
+            <span className="t-value">#{run.runNumber}</span>
+            <span className={`badge ${statusColors[run.status] ?? ''}`}>{run.statusLabel ?? run.status}</span>
             <span>{formatShortDateTime(run.startedAt ?? run.scheduledFor)}</span>
             {run.startedAt && run.completedAt && <span>took {formatDuration(run.startedAt, run.completedAt)}</span>}
             {run.costUsd != null && <span>${run.costUsd.toFixed(2)}</span>}
@@ -91,7 +92,7 @@ export const TaskRunHistory = ({ taskId }: TaskRunHistoryProps) => {
           </button>
 
           {expandedRun === run.id && (run.resultSummary || run.error) && (
-            <div className="ml-4 mb-1 px-3 py-2 glass-nested rounded-lg text-xs break-words">
+            <div className="ml-4 mb-1 px-3 py-2 well round-s t-desc break-words">
               {run.resultSummary && (
                 <div className="text-ink-2 whitespace-pre-wrap">{run.resultSummary}</div>
               )}

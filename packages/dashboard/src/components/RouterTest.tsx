@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Button, Note } from './ui';
 
 interface RouterTestResult {
   scores: Array<{ dimension: string; score: number; weight: number; weighted: number }>;
@@ -44,9 +45,9 @@ export const RouterTest = ({ onTest }: RouterTestProps) => {
   };
 
   return (
-    <div className="tile">
-      <h3 className="scard__title">Test the router</h3>
-      <p className="scard__desc">See which tier and model a message would get.</p>
+    <div className="card">
+      <h3 className="t-title mb-1.5">Test the router</h3>
+      <p className="t-desc mb-3.5">See which tier and model a message would get.</p>
 
       <textarea
         value={prompt}
@@ -54,19 +55,12 @@ export const RouterTest = ({ onTest }: RouterTestProps) => {
         rows={3}
         placeholder="Enter a test prompt..."
         aria-label="Test prompt"
-        className="glass-textarea w-full resize-y mb-3"
+        className="w-full resize-y mb-3"
       />
 
-      <button
-        type="button"
-        onClick={handleTest}
-        disabled={testing || !prompt.trim()}
-        className="btn btn--primary btn--sm"
-      >
-        {testing ? 'Testing...' : 'Test'}
-      </button>
+      <Button kind="main" small busy={testing} onClick={handleTest} disabled={testing || !prompt.trim()}>Test</Button>
 
-      {error && <p className="note--bad mt-3 break-words">Test failed: {error}</p>}
+      {error && <Note kind="error" className="mt-3 mb-3">Test failed: {error}</Note>}
 
       {result && (
         <div className="mt-3 space-y-3">
@@ -80,8 +74,8 @@ export const RouterTest = ({ onTest }: RouterTestProps) => {
 
           {/* Keyword backup scores: present only when the backup decided */}
           {result.scores.length > 0 && (<div className="overflow-x-auto">
-            <h4 className="flabel">Keyword backup scores</h4>
-            <table className="w-full text-xs">
+            <h4 className="t-label mb-1.5">Keyword backup scores</h4>
+            <table className="w-full t-desc">
               <thead>
                 <tr>
                   <th className="py-1 text-left">Signal</th>
@@ -94,9 +88,9 @@ export const RouterTest = ({ onTest }: RouterTestProps) => {
                 {result.scores.map((s) => (
                   <tr key={s.dimension} className="border-t border-hair">
                     <td className="py-1 text-ink-2 break-words">{s.dimension}</td>
-                    <td className="py-1 text-ink-2 text-right font-mono">{s.score.toFixed(3)}</td>
-                    <td className="py-1 text-ink-3 text-right font-mono">{s.weight.toFixed(2)}</td>
-                    <td className="py-1 text-ink-2 text-right font-mono">{s.weighted.toFixed(3)}</td>
+                    <td className="py-1 text-ink-2 text-right t-value">{s.score.toFixed(3)}</td>
+                    <td className="py-1 text-ink-3 text-right t-value">{s.weight.toFixed(2)}</td>
+                    <td className="py-1 text-ink-2 text-right t-value">{s.weighted.toFixed(3)}</td>
                   </tr>
                 ))}
               </tbody>

@@ -3,6 +3,7 @@ import type { Briefing } from '@dojo/shared';
 import * as api from '../lib/api';
 import { formatDate } from '../lib/dates';
 import { useGuardedLoad } from '../lib/load-guard';
+import { Button, Note } from './ui';
 
 interface BriefingViewProps {
   agentId: string;
@@ -48,25 +49,23 @@ export const BriefingView = ({ agentId }: BriefingViewProps) => {
     setRegenerating(false);
   };
 
-  if (load.status === 'loading') return <p className="p-4 text-center fhelp">Loading...</p>;
+  if (load.status === 'loading') return <p className="p-4 text-center t-desc mt-1.5">Loading...</p>;
 
   if (load.status === 'failed') {
     return (
-      <div className="note--bad" role="alert">
+      <Note kind="error" className="mb-3">
         Could not load the briefing. Nothing has been replaced.{' '}
-        <button type="button" className="btn btn--sm" onClick={load.reload}>Retry</button>
-      </div>
+        <Button small onClick={load.reload}>Retry</Button>
+      </Note>
     );
   }
 
   if (!briefing) {
     return (
       <div className="flex flex-col items-center justify-center h-full gap-3">
-        <p className="fhelp">No briefing yet.</p>
-        {error && <p className="note--bad">{error}</p>}
-        <button type="button" className="btn btn--sm btn--primary" onClick={handleRegenerate} disabled={regenerating}>
-          {regenerating ? 'Generating...' : 'Generate briefing'}
-        </button>
+        <p className="t-desc mt-1.5">No briefing yet.</p>
+        {error && <Note kind="error" className="mb-3">{error}</Note>}
+        <Button kind="main" small busy={regenerating} onClick={handleRegenerate}>Generate briefing</Button>
       </div>
     );
   }
@@ -75,20 +74,18 @@ export const BriefingView = ({ agentId }: BriefingViewProps) => {
     <div className="flex flex-col h-full">
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-hair">
         <div>
-          <h3 className="scard__title">Morning briefing</h3>
-          <p className="fhelp">Written {formatDate(briefing.generatedAt)}</p>
+          <h3 className="t-title mb-1.5">Morning briefing</h3>
+          <p className="t-desc mt-1.5">Written {formatDate(briefing.generatedAt)}</p>
         </div>
         <div className="flex items-center gap-2">
           {!editing && (
-            <button type="button" className="btn btn--sm" onClick={() => { setEditContent(briefing.content); setEditing(true); }}>Edit</button>
+            <Button small onClick={() => { setEditContent(briefing.content); setEditing(true); }}>Edit</Button>
           )}
-          <button type="button" className="btn btn--sm" onClick={handleRegenerate} disabled={regenerating}>
-            {regenerating ? 'Regenerating...' : 'Regenerate'}
-          </button>
+          <Button small busy={regenerating} onClick={handleRegenerate}>Regenerate</Button>
         </div>
       </div>
 
-      {error && <div className="note--bad">{error}</div>}
+      {error && <Note kind="error" className="mb-3">{error}</Note>}
 
       {/* Content */}
       <div className="flex-1 overflow-y-auto p-4">
@@ -97,17 +94,15 @@ export const BriefingView = ({ agentId }: BriefingViewProps) => {
             <textarea
               value={editContent}
               onChange={(e) => setEditContent(e.target.value)}
-              className="glass-textarea w-full h-96 font-mono resize-y"
+              className="w-full h-96 resize-y"
             />
             <div className="flex gap-2">
-              <button type="button" className="btn btn--sm" onClick={() => setEditing(false)}>Cancel</button>
-              <button type="button" className="btn btn--sm btn--primary" onClick={handleSave} disabled={saving}>
-                {saving ? 'Saving...' : 'Save'}
-              </button>
+              <Button small onClick={() => setEditing(false)}>Cancel</Button>
+              <Button kind="main" small busy={saving} onClick={handleSave}>Save</Button>
             </div>
           </div>
         ) : (
-          <pre className="text-sm text-ink whitespace-pre-wrap break-words font-mono leading-relaxed">
+          <pre className="t-body text-ink whitespace-pre-wrap break-words">
             {briefing.content}
           </pre>
         )}

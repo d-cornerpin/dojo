@@ -4,6 +4,7 @@ import { formatDate } from '../lib/dates';
 import { request } from '../lib/api';
 import { FilesTab, UsageTab, VersionsTab } from '../components/TechniqueDetailTabs';
 import { PanelHead } from '../components/PanelHead';
+import { Button, Note, Tabs } from '../components/ui';
 
 // ── Types ──
 
@@ -27,15 +28,14 @@ interface TechniqueData {
   files: Array<{ path: string; size: number; isDirectory: boolean }>;
 }
 
-// State -> dojo3 .pill variant. Mirrors TechniqueCard so the detail header
-// reads the same as the grid card the user clicked.
+// Which badge each state wears, as on the technique's card.
 const stateBadge: Record<string, { cls: string; label: string }> = {
-  published: { cls: 'pill--ok', label: 'Published' },
-  draft: { cls: 'pill--draft', label: 'Draft' },
-  review: { cls: 'pill--norm', label: 'Review' },
-  disabled: { cls: 'pill--down', label: 'Disabled' },
-  archived: { cls: 'pill--norm', label: 'Archived' },
-  needs_setup: { cls: 'pill--draft', label: 'Needs setup' },
+  published: { cls: 'badge--good', label: 'Published' },
+  draft: { cls: 'badge--warn', label: 'Draft' },
+  review: { cls: '', label: 'Review' },
+  disabled: { cls: 'badge--error', label: 'Disabled' },
+  archived: { cls: '', label: 'Archived' },
+  needs_setup: { cls: 'badge--warn', label: 'Needs setup' },
 };
 
 const BACK = { to: '/techniques', label: 'Techniques' };
@@ -64,25 +64,25 @@ export const TechniqueDetail = () => {
   useEffect(() => { load(); }, [id]);
 
   if (loading) {
-    return <div className="stub"><p className="stub__line">Loading...</p></div>;
+    return <div className="empty"><p>Loading...</p></div>;
   }
   if (!technique) {
     // A failed read that is not a not-found must not claim the technique is
     // missing, same note the Techniques list draws for its own load failure.
     if (loadError) {
       return (
-        <div className="stub">
-          <div className="note--bad">
+        <div className="empty">
+          <Note kind="error" className="mb-3">
             Could not load this technique: {loadError}{' '}
-            <button type="button" className="btn btn--sm" onClick={() => { void load(); }}>Retry</button>
-          </div>
+            <Button small onClick={() => { void load(); }}>Retry</Button>
+          </Note>
         </div>
       );
     }
     return (
       <>
         <PanelHead title="Technique" back={BACK} />
-        <div className="note--bad">Technique not found.</div>
+        <Note kind="error" className="mb-3">Technique not found.</Note>
       </>
     );
   }
@@ -118,40 +118,26 @@ export const TechniqueDetail = () => {
   return (
     <>
       <PanelHead title={technique.name} back={BACK} meta={`v${technique.version}${technique.authorAgentName ? ` · by ${technique.authorAgentName}` : ''}`}>
-          <span className={`pill ${badge.cls}`}>{badge.label}</span>
-          <button type="button" className="btn btn--sm" onClick={handlePublishToggle}>
+          <span className={`badge ${badge.cls}`}>{badge.label}</span>
+          <Button small onClick={handlePublishToggle}>
             {isPublished ? 'Unpublish' : 'Publish'}
-          </button>
-          <button type="button" className="btn btn--sm btn--primary" onClick={() => navigate(`/techniques/${id}/edit`)}>
+          </Button>
+          <Button kind="main" small onClick={() => navigate(`/techniques/${id}/edit`)}>
             Edit
-          </button>
-          <button type="button" className="btn btn--sm btn--danger" onClick={handleDelete}>
+          </Button>
+          <Button kind="danger" small onClick={handleDelete}>
             Delete
-          </button>
+          </Button>
       </PanelHead>
 
       {actionError && (
-        <div className="note--bad">
+        <Note kind="error" className="mb-3">
           {actionError}
-        </div>
+        </Note>
       )}
 
-      {/* Tab strip, same .tabs pill rail as the rest of the redesign. */}
       <div className="toolbar">
-        <div className="tabs" role="tablist">
-          {tabs.map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === tab.key}
-              className={`tab${activeTab === tab.key ? ' is-active' : ''}`}
-              onClick={() => setActiveTab(tab.key)}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        <Tabs value={activeTab} options={tabs.map((t) => ({ v: t.key, l: t.label }))} onChange={setActiveTab} />
       </div>
 
       {activeTab === 'overview' && <OverviewTab technique={technique} navigate={navigate} />}
@@ -167,26 +153,26 @@ export const TechniqueDetail = () => {
 
 const OverviewTab = ({ technique, navigate }: { technique: TechniqueData; navigate: (to: string) => void }) => (
   <div className="scards">
-    <div className="tile">
-      <div className="scard__title">Description</div>
-      <div className="scard__desc" style={{ marginBottom: 0 }}>
+    <div className="card">
+      <div className="t-title mb-1.5">Description</div>
+      <div className="t-desc mb-3.5" style={{ marginBottom: 0 }}>
         {technique.description || 'No description.'}
       </div>
     </div>
 
     {technique.tags.length > 0 && (
-      <div className="tile">
-        <div className="scard__title">Tags</div>
+      <div className="card">
+        <div className="t-title mb-1.5">Tags</div>
         <div className="tagrow">
           {technique.tags.map((tag) => (
-            <span key={tag} className="tag">{tag}</span>
+            <span key={tag} className="badge badge--own">{tag}</span>
           ))}
         </div>
       </div>
     )}
 
-    <div className="tile">
-      <div className="scard__title">Stats</div>
+    <div className="card">
+      <div className="t-title mb-1.5">Stats</div>
       <div className="brow"><span className="brow__label">Pinned</span><span className="brow__val">{technique.pinned ? 'Yes' : 'No'}</span></div>
       <div className="brow"><span className="brow__label">Times used</span><span className="brow__val">{technique.usageCount}</span></div>
       <div className="brow"><span className="brow__label">Last used</span><span className="brow__val">{technique.lastUsedAt ? formatDate(technique.lastUsedAt) : 'Never'}</span></div>
@@ -212,13 +198,13 @@ const OverviewTab = ({ technique, navigate }: { technique: TechniqueData; naviga
 // ── Instructions Tab (read-only) ──
 
 const InstructionsTab = ({ technique }: { technique: TechniqueData }) => (
-  <div className="tile">
+  <div className="card">
     {technique.instructions ? (
-      <pre className="text-sm text-ink-2 font-mono whitespace-pre-wrap break-words overflow-auto max-h-[600px]">
+      <pre className="t-body text-ink-2 whitespace-pre-wrap break-words overflow-auto max-h-[600px]">
         {technique.instructions}
       </pre>
     ) : (
-      <div className="scard__desc" style={{ marginBottom: 0 }}>No instructions yet.</div>
+      <div className="t-desc mb-3.5" style={{ marginBottom: 0 }}>No instructions yet.</div>
     )}
   </div>
 );

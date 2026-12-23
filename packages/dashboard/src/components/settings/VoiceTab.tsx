@@ -9,6 +9,7 @@ import { invalidateSavedVoiceSettings } from '../../hooks/useVoiceMode';
 import { useToast } from '../../hooks/useToast';
 import { voiceSaveRefusal } from './voice-save-error';
 import { VAD_OPTIONS, STT_LABELS, formatBytes, movesSlider } from './voice-options';
+import { Button, Choice, Field, Icon, Loading, Note, Select, SwitchRow } from '../ui';
 
 
 export const VoiceTab = () => {
@@ -431,40 +432,36 @@ export const VoiceTab = () => {
     setImportMsg({ kind: 'ok', text: `Deleted ${name}.` });
   };
 
-  if (loading) return <div className="loading-state">Loading voice settings...</div>;
+  if (loading) return <Loading />;
   if (loadFailed) {
     return (
-      <div className="tile">
-        <div className="fhelp">Could not load your voice settings, so they can&apos;t be changed right now. Nothing has been changed.</div>
-        <div className="srow" style={{ marginTop: 10 }}>
-          <button type="button" className="btn btn--sm" onClick={() => { setLoading(true); setLoadTry((n) => n + 1); }}>Retry</button>
+      <div className="card">
+        <div className="t-desc mt-1.5">Could not load your voice settings, so they can&apos;t be changed right now. Nothing has been changed.</div>
+        <div className="flex items-center gap-2" style={{ marginTop: 10 }}>
+          <Button small onClick={() => { setLoading(true); setLoadTry((n) => n + 1); }}>Retry</Button>
         </div>
       </div>
     );
   }
 
-  const savedMark = (key: string) => savedKey === key && <span className="fhelp">Saved</span>;
+  const savedMark = (key: string) => savedKey === key && <span className="t-desc">Saved</span>;
 
   const toggleSwitch = (key: string, settingKey: string, on: boolean, set: (v: boolean) => void, label: string) => (
-    <label className="flex items-center gap-3 cursor-pointer">
-      <input
-        type="checkbox"
-        checked={on}
-        onChange={(e) => {
-          const next = e.target.checked;
-          set(next);
-          void saveSetting(settingKey, String(next), key).then((stored) => { if (!stored) set(!next); });
-          invalidateSavedVoiceSettings();
-        }}
-      />
-      <span className="text-sm text-ink">{label}</span>
-    </label>
+    <SwitchRow
+      name={label}
+      on={on}
+      onChange={(next) => {
+        set(next);
+        void saveSetting(settingKey, String(next), key).then((stored) => { if (!stored) set(!next); });
+        invalidateSavedVoiceSettings();
+      }}
+    />
   );
 
   const speedCard = (key: string, settingKey: string, value: number, set: (v: number) => void) => (
-    <div className="tile space-y-3">
-      <h3 className="scard__title">Playback speed</h3>
-      <p className="scard__desc">1.0x is normal speed.</p>
+    <div className="card space-y-3">
+      <h3 className="t-title mb-1.5">Playback speed</h3>
+      <p className="t-desc mb-3.5">1.0x is normal speed.</p>
       <div className="flex items-center gap-3">
         <input
           type="range"
@@ -476,15 +473,14 @@ export const VoiceTab = () => {
           onKeyUp={(e) => { if (movesSlider(e.key)) void saveSetting(settingKey, String(value), key); }}
           className="flex-1 min-w-0"
         />
-        <span className="text-sm font-mono text-ink w-12 text-right">{value.toFixed(2)}x</span>
+        <span className="t-body text-ink w-12 text-right">{value.toFixed(2)}x</span>
         {savedMark(key)}
       </div>
     </div>
   );
 
   const textField = (label: string, key: string, value: string, set: (v: string) => void, fallback: string) => (
-    <label className="block">
-      <span className="flabel">{label}</span>
+    <Field label={label}>
       <input
         type="text"
         value={value}
@@ -496,20 +492,19 @@ export const VoiceTab = () => {
           invalidateSavedVoiceSettings();
         }}
         placeholder={fallback}
-        className="finput"
       />
-    </label>
+    </Field>
   );
 
   const progress = (dl: { downloaded: number; total: number }, bytes: boolean) => {
     const pct = dl.total > 0 ? Math.min(100, (dl.downloaded / dl.total) * 100) : 0;
     return (
       <div className="space-y-1">
-        <div className="flex justify-between gap-2 fhelp">
+        <div className="flex justify-between gap-2 t-desc mt-1.5">
           <span>{bytes ? `${formatBytes(dl.downloaded)} / ${formatBytes(dl.total)}` : ''}</span>
           <span>{pct.toFixed(0)}%</span>
         </div>
-        <div className="h-1.5 bg-tint rounded-full overflow-hidden">
+        <div className="h-1.5 bg-tint round overflow-hidden">
           <div className="h-full bg-good-ink transition-all" style={{ width: `${pct}%` }} />
         </div>
       </div>
@@ -537,17 +532,17 @@ export const VoiceTab = () => {
     return (
       <div
         key={m.id}
-        className={`glass-nested px-3 py-2.5 rounded-lg space-y-2 ${isActive ? 'ring-1 ring-good-line' : ''} ${disabled ? 'opacity-50 pointer-events-none' : ''}`}
+        className={`well px-3 py-2.5 round-s space-y-2 ${isActive ? 'ring-1 ring-good-line' : ''} ${disabled ? 'opacity-50 pointer-events-none' : ''}`}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <label className="flex items-start gap-3 cursor-pointer flex-1 min-w-0">
             <input type="radio" name="stt-model" checked={isActive} onChange={setAsDefault} disabled={disabled} className="mt-1 shrink-0" />
             <div className="min-w-0 break-words">
-              <div className="text-sm text-ink">
+              <div className="t-body text-ink">
                 {STT_LABELS[m.id] ?? m.id}
-                {isActive && <span className="badge badge--sensei ml-2">Default</span>}
+                {isActive && <span className="badge badge--on ml-2">Default</span>}
               </div>
-              <div className="fhelp">
+              <div className="t-desc mt-1.5">
                 {m.installed
                   ? `${formatBytes(m.bytes)} on disk`
                   : m.approxBytes ? `~${formatBytes(m.approxBytes)} to download` : kind === 'moonshine' ? '~65 MB to download' : 'Not installed'}
@@ -555,10 +550,10 @@ export const VoiceTab = () => {
             </div>
           </label>
           {!m.installed && !dl && (
-            <button type="button" onClick={download} disabled={disabled || installing === key} className="btn btn--sm">Download</button>
+            <Button small onClick={download} disabled={disabled || installing === key}>Download</Button>
           )}
           {m.installed && !isActive && (
-            <button type="button" onClick={() => void handleDelete(kind, m.id)} disabled={disabled} className="btn btn--sm btn--danger">Delete</button>
+            <Button kind="danger" small onClick={() => void handleDelete(kind, m.id)} disabled={disabled}>Delete</Button>
           )}
         </div>
         {dl && progress(dl, true)}
@@ -570,118 +565,92 @@ export const VoiceTab = () => {
     <div className="space-y-4">
       {/* Cloud is selectable without a key (picking it shows the key form); it is only saved once a key is on file. */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="tabs" role="group" aria-label="Text-to-speech">
-          {(['local', 'cloud'] as const).map((opt) => (
-            <button
-              key={opt}
-              type="button"
-              aria-pressed={ttsTab === opt}
-              onClick={() => void handleSwitchTtsTab(opt)}
-              className={`tab ${ttsTab === opt ? 'is-active' : ''}`}
-            >
-              {opt === 'local' ? 'Local (Kokoro)' : 'Cloud (Hume)'}
-            </button>
-          ))}
-        </div>
+        <Choice label="Text-to-speech" value={ttsTab} options={[{ v: 'local', l: 'Local (Kokoro)' }, { v: 'cloud', l: 'Cloud (Hume)' }]} onChange={(v) => void handleSwitchTtsTab(v)} />
         {savedMark('engine')}
-        {ttsTab === 'cloud' && !humeKeySet && <span className="fhelp">Needs a key</span>}
+        {ttsTab === 'cloud' && !humeKeySet && <span className="t-desc">Needs a key</span>}
       </div>
 
       <div className="scards">
       {ttsTab === 'local' && (<>
-      <div className="tile space-y-3">
-        <h3 className="scard__title">Voice</h3>
-        <p className="scard__desc">Your agents read replies aloud in this voice.</p>
+      <div className="card space-y-3">
+        <h3 className="t-title mb-1.5">Voice</h3>
+        <p className="t-desc mb-3.5">Your agents read replies aloud in this voice.</p>
         <div className="flex flex-wrap items-center gap-2">
-          <select
-            aria-label="Voice"
-            value={voice}
-            onChange={(e) => { setVoice(e.target.value); void saveSetting('voice.preferred_voice', e.target.value, 'voice'); }}
-            className="finput field--select flex-1 min-w-0"
-          >
+          <Select aria-label="Voice" value={voice} onChange={(e) => { setVoice(e.target.value); void saveSetting('voice.preferred_voice', e.target.value, 'voice'); }} className="flex-1 min-w-0">
             {voices.map((v) => (
               <option key={v.id} value={v.id}>
                 {v.name} · {v.gender === 'Female' ? 'F' : 'M'} · {v.language}{v.id === defaultVoice ? ' (default)' : ''}{v.custom ? ' · custom' : ''}
               </option>
             ))}
-          </select>
-          <button type="button" onClick={() => void handlePreview(voice)} disabled={previewing} className="btn btn--primary">
-            {previewing ? 'Loading...' : 'Preview'}
-          </button>
+          </Select>
+          <Button kind="main" busy={previewing} onClick={() => void handlePreview(voice)}>Preview</Button>
           {savedMark('voice')}
         </div>
-        {previewError && <p className="note--bad">{previewError}</p>}
+        {previewError && <Note kind="error" className="mb-3">{previewError}</Note>}
       </div>
 
       {speedCard('speed', 'voice.playback_speed', speed, setSpeed)}
 
-      <div className="tile space-y-3">
-        <h3 className="scard__title">Custom voices</h3>
-        <p className="scard__desc">Add your own Kokoro voice from a .bin file.</p>
+      <div className="card space-y-3">
+        <h3 className="t-title mb-1.5">Custom voices</h3>
+        <p className="t-desc mb-3.5">Add your own Kokoro voice from a .bin file.</p>
         {voices.filter((v) => v.custom).map((v) => (
-          <div key={v.id} className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="flex-1 min-w-0 break-words text-ink">{v.name} <span className="fhelp">· {v.id}</span></span>
-            <button type="button" onClick={() => void handlePreview(v.id)} disabled={previewing} className="btn btn--sm">Preview</button>
-            <button type="button" onClick={() => void handleDeleteCustomVoice(v.id, v.name)} className="btn btn--sm btn--danger">Delete</button>
+          <div key={v.id} className="flex flex-wrap items-center gap-2 t-body">
+            <span className="flex-1 min-w-0 break-words text-ink">{v.name} <span className="t-desc">· {v.id}</span></span>
+            <Button small onClick={() => void handlePreview(v.id)} disabled={previewing}>Preview</Button>
+            <Button kind="danger" small onClick={() => void handleDeleteCustomVoice(v.id, v.name)}>Delete</Button>
           </div>
         ))}
-        <label className="block">
-          <span className="flabel">Display name</span>
-          <input type="text" value={importName} onChange={(e) => setImportName(e.target.value)} placeholder="My voice" className="finput" />
-        </label>
-        <label className="block">
-          <span className="flabel">Voice id (optional)</span>
+        <Field label="Display name">
+          <input type="text" value={importName} onChange={(e) => setImportName(e.target.value)} placeholder="My voice" />
+        </Field>
+        <Field label="Voice id (optional)">
           <input
             type="text"
             value={importId}
             onChange={(e) => setImportId(e.target.value)}
             placeholder={importName ? buildVoiceId(importName, importLang, importGender) : 'am_myvoice'}
-            className="finput"
           />
-        </label>
-        <label className="block">
-          <span className="flabel">Language</span>
-          <select value={importLang} onChange={(e) => setImportLang(e.target.value as 'en-us' | 'en-gb')} className="finput field--select">
+        </Field>
+        <Field label="Language">
+          <Select value={importLang} onChange={(e) => setImportLang(e.target.value as 'en-us' | 'en-gb')}>
             <option value="en-us">English (US)</option>
             <option value="en-gb">English (UK)</option>
-          </select>
-        </label>
-        <label className="block">
-          <span className="flabel">Gender</span>
-          <select value={importGender} onChange={(e) => setImportGender(e.target.value as 'Male' | 'Female')} className="finput field--select">
+          </Select>
+        </Field>
+        <Field label="Gender">
+          <Select value={importGender} onChange={(e) => setImportGender(e.target.value as 'Male' | 'Female')}>
             <option value="Male">Male</option>
             <option value="Female">Female</option>
-          </select>
-        </label>
+          </Select>
+        </Field>
         <div className="flex flex-wrap items-center gap-2">
           {/* The native file input stays hidden behind a button so it matches the theme. */}
-          <label className="btn btn--sm cursor-pointer">
+          <label className="btn btn--quiet btn--s">
             Choose file
             <input type="file" accept=".bin,application/octet-stream" onChange={(e) => setImportFile(e.target.files?.[0] ?? null)} className="hidden" />
           </label>
-          <span className="fhelp min-w-0 break-words">{importFile ? importFile.name : 'No file chosen'}</span>
+          <span className="t-desc min-w-0 break-words">{importFile ? importFile.name : 'No file chosen'}</span>
         </div>
-        <button type="button" onClick={() => void handleImportVoice()} disabled={importBusy || !importFile || !importName.trim()} className="btn btn--primary">
-          {importBusy ? 'Importing...' : 'Import voice'}
-        </button>
-        {importMsg && <p className={importMsg.kind === 'ok' ? 'note--ok' : 'note--bad'}>{importMsg.text}</p>}
+        <Button kind="main" busy={importBusy} onClick={() => void handleImportVoice()} disabled={importBusy || !importFile || !importName.trim()}>Import voice</Button>
+        {importMsg && <Note kind={importMsg.kind === 'ok' ? 'good' : 'error'}>{importMsg.text}</Note>}
       </div>
       </>)}
 
       {ttsTab === 'cloud' && (<>
-      <div className="tile space-y-3">
-        <h3 className="scard__title">Hume API key</h3>
-        <p className="scard__desc">Cloud voices need a Hume key. It stays on this Mac.</p>
-        <p className="fhelp">
-          <a href="https://platform.hume.ai/settings/keys" target="_blank" rel="noopener noreferrer" className="link">Get a key ↗</a>
+      <div className="card space-y-3">
+        <h3 className="t-title mb-1.5">Hume API key</h3>
+        <p className="t-desc mb-3.5">Cloud voices need a Hume key. It stays on this Mac.</p>
+        <p className="t-desc mt-1.5">
+          <a href="https://platform.hume.ai/settings/keys" target="_blank" rel="noopener noreferrer" className="link">Get a key <Icon name="external" small /></a>
           {' · '}
-          <a href="https://platform.hume.ai/sign-up" target="_blank" rel="noopener noreferrer" className="link">Sign up ↗</a>
+          <a href="https://platform.hume.ai/sign-up" target="_blank" rel="noopener noreferrer" className="link">Sign up <Icon name="external" small /></a>
         </p>
         <div className="flex flex-wrap items-center gap-2">
           {humeKeySet ? (
             <>
-              <span className="fhelp">Key set.</span>
-              <button type="button" onClick={() => void handleClearHumeKey()} className="btn btn--sm btn--danger">Clear key</button>
+              <span className="t-desc">Key set.</span>
+              <Button kind="danger" small onClick={() => void handleClearHumeKey()}>Clear key</Button>
             </>
           ) : (
             <>
@@ -691,35 +660,30 @@ export const VoiceTab = () => {
                 value={humeKeyInput}
                 onChange={(e) => setHumeKeyInput(e.target.value)}
                 placeholder="Paste Hume API key"
-                className="finput flex-1 min-w-0"
+                className="flex-1 min-w-0"
               />
-              <button type="button" onClick={() => void handleSetHumeKey()} disabled={humeKeyBusy || !humeKeyInput.trim()} className="btn btn--primary">
-                {humeKeyBusy ? 'Checking...' : 'Save key'}
-              </button>
+              <Button kind="main" busy={humeKeyBusy} onClick={() => void handleSetHumeKey()} disabled={humeKeyBusy || !humeKeyInput.trim()}>Save key</Button>
             </>
           )}
         </div>
-        {humeKeyMsg && <p className={humeKeyMsg.kind === 'ok' ? 'note--ok' : 'note--bad'}>{humeKeyMsg.text}</p>}
+        {humeKeyMsg && <Note kind={humeKeyMsg.kind === 'ok' ? 'good' : 'error'}>{humeKeyMsg.text}</Note>}
       </div>
 
-      <div className="tile space-y-3">
-        <h3 className="scard__title">Voice</h3>
-        <p className="scard__desc">Hume voices, plus ones saved in your Hume account.</p>
+      <div className="card space-y-3">
+        <h3 className="t-title mb-1.5">Voice</h3>
+        <p className="t-desc mb-3.5">Hume voices, plus ones saved in your Hume account.</p>
         {!humeKeySet ? (
-          <p className="fhelp">Add a Hume key to see the voices.</p>
+          <p className="t-desc mt-1.5">Add a Hume key to see the voices.</p>
         ) : humeVoicesLoading ? (
-          <p className="fhelp">Loading...</p>
+          <p className="t-desc mt-1.5">Loading...</p>
         ) : humeVoicesError ? (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="note--bad flex-1 min-w-0 break-words">{humeVoicesError}</span>
-            <button type="button" onClick={() => void refreshHumeVoices()} className="btn btn--sm">Retry</button>
+            <Note kind="error" className="flex-1 min-w-0">{humeVoicesError}</Note>
+            <Button small onClick={() => void refreshHumeVoices()}>Retry</Button>
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label="Cloud voice"
-              value={cloudVoice}
-              onChange={(e) => {
+            <Select aria-label="Cloud voice" value={cloudVoice} onChange={(e) => {
                 const selected = humeVoices.find((v) => v.id === e.target.value);
                 setCloudVoice(e.target.value);
                 if (selected) {
@@ -727,28 +691,24 @@ export const VoiceTab = () => {
                   void saveSetting('voice.cloud_voice_provider', selected.provider, 'cloud_voice');
                 }
                 void saveSetting('voice.cloud_voice', e.target.value, 'cloud_voice');
-              }}
-              className="finput field--select flex-1 min-w-0"
-            >
+              }} className="flex-1 min-w-0">
               <option value="">Pick a voice</option>
               {humeVoices.map((v) => (
                 <option key={`${v.provider}:${v.id}`} value={v.id}>
                   {v.name} {v.provider === 'CUSTOM_VOICE' ? '· custom' : ''}
                 </option>
               ))}
-            </select>
-            <button type="button" onClick={() => void handleCloudPreview()} disabled={previewing || !cloudVoice} className="btn btn--primary">
-              {previewing ? 'Loading...' : 'Preview'}
-            </button>
+            </Select>
+            <Button kind="main" busy={previewing} onClick={() => void handleCloudPreview()} disabled={previewing || !cloudVoice}>Preview</Button>
             {savedMark('cloud_voice')}
           </div>
         )}
-        {previewError && <p className="note--bad">{previewError}</p>}
+        {previewError && <Note kind="error" className="mb-3">{previewError}</Note>}
       </div>
 
-      <div className="tile space-y-3">
-        <h3 className="scard__title">Speaking style</h3>
-        <p className="scard__desc">How the cloud voice should sound. An agent can change it for one reply.</p>
+      <div className="card space-y-3">
+        <h3 className="t-title mb-1.5">Speaking style</h3>
+        <p className="t-desc mb-3.5">How the cloud voice should sound. An agent can change it for one reply.</p>
         <textarea
           aria-label="Speaking style"
           value={cloudDescription}
@@ -756,10 +716,9 @@ export const VoiceTab = () => {
           onBlur={() => void saveSetting('voice.cloud_voice_description', cloudDescription, 'cloud_desc')}
           placeholder="Speak warmly and conversationally."
           rows={2}
-          className="finput"
           style={{ height: 'auto' }}
         />
-        <div className="flex items-center justify-between fhelp">
+        <div className="flex items-center justify-between t-desc mt-1.5">
           <span>{cloudDescription.length} / 500</span>
           {savedMark('cloud_desc')}
         </div>
@@ -768,9 +727,9 @@ export const VoiceTab = () => {
       {speedCard('cloud_speed', 'voice.cloud_speed', cloudSpeed, setCloudSpeed)}
       </>)}
 
-      <div className="tile space-y-3">
-        <h3 className="scard__title">Turn-taking patience</h3>
-        <p className="scard__desc">How long your agent waits when you pause.</p>
+      <div className="card space-y-3">
+        <h3 className="t-title mb-1.5">Turn-taking patience</h3>
+        <p className="t-desc mb-3.5">How long your agent waits when you pause.</p>
         <div className="flex flex-col gap-2">
           {VAD_OPTIONS.map((opt) => (
             <label key={opt.id} className="flex items-start gap-3 cursor-pointer">
@@ -783,8 +742,8 @@ export const VoiceTab = () => {
                 className="mt-1 shrink-0"
               />
               <div className="min-w-0">
-                <div className="text-sm text-ink">{opt.label}</div>
-                <div className="fhelp">{opt.hint}</div>
+                <div className="t-body text-ink">{opt.label}</div>
+                <div className="t-desc mt-1.5">{opt.hint}</div>
               </div>
             </label>
           ))}
@@ -792,89 +751,82 @@ export const VoiceTab = () => {
         </div>
       </div>
 
-      <div className="tile space-y-3">
-        <h3 className="scard__title">Voice interruption {savedMark('barge')}</h3>
-        <p className="scard__desc">Talking over your agent stops its reply, on the dashboard and on calls.</p>
+      <div className="card space-y-3">
+        <h3 className="t-title mb-1.5">Voice interruption {savedMark('barge')}</h3>
+        <p className="t-desc mb-3.5">Talking over your agent stops its reply, on the dashboard and on calls.</p>
         {toggleSwitch('barge', 'voice.barge_in_enabled', bargeInEnabled, setBargeInEnabled, 'Allow voice to interrupt the agent')}
-        <p className="fhelp">
+        <p className="t-desc mt-1.5">
           On speakers the mic may hear the agent and interrupt it, so headphones work best. When off, a call answers
           you after the reply; on the dashboard, wait until it finishes.
         </p>
       </div>
 
-      <div className="tile space-y-3">
-        <h3 className="scard__title">Sound effects {savedMark('sfx')}</h3>
-        <p className="scard__desc">Chimes when voice mode wakes, sleeps and sends your message.</p>
+      <div className="card space-y-3">
+        <h3 className="t-title mb-1.5">Sound effects {savedMark('sfx')}</h3>
+        <p className="t-desc mb-3.5">Chimes when voice mode wakes, sleeps and sends your message.</p>
         {toggleSwitch('sfx', 'voice.sound_effects_enabled', soundEffectsEnabled, setSoundEffectsEnabled, 'Play voice mode sound effects')}
       </div>
 
-      <div className="tile space-y-3">
-        <h3 className="scard__title">Hands-free wake word {savedMark('wake')}</h3>
-        <p className="scard__desc">Voice mode waits for your phrase before sending speech to the open chat.</p>
+      <div className="card space-y-3">
+        <h3 className="t-title mb-1.5">Hands-free wake word {savedMark('wake')}</h3>
+        <p className="t-desc mb-3.5">Voice mode waits for your phrase before sending speech to the open chat.</p>
         {toggleSwitch('wake', 'voice.wake_word_enabled', wakeWordEnabled, setWakeWordEnabled, 'Enable wake word')}
         <div className={`space-y-3 ${wakeWordEnabled ? '' : 'opacity-50 pointer-events-none'}`}>
           {textField('Wake phrase', 'voice.wake_phrase', wakePhrase, setWakePhrase, defaultWakePhrase)}
           {textField('Sleep phrase (puts it back to sleep)', 'voice.sleep_phrase', sleepPhrase, setSleepPhrase, 'stop listening')}
         </div>
-        <p className="fhelp">Always listening uses more of your Mac's processor.</p>
+        <p className="t-desc mt-1.5">Always listening uses more of your Mac's processor.</p>
       </div>
 
-      <div className="tile space-y-3">
-        <h3 className="scard__title">Speech-to-text model</h3>
-        <p className="scard__desc">Turns your speech into text. The Default one is in use.</p>
+      <div className="card space-y-3">
+        <h3 className="t-title mb-1.5">Speech-to-text model</h3>
+        <p className="t-desc mb-3.5">Turns your speech into text. The Default one is in use.</p>
         {models?.moonshine && sttRow('moonshine', { ...models.moonshine, id: 'moonshine-base' }, false)}
         {models && models.whisperBinaryAvailable === false && (
-          <p className="note--warn">
-            Whisper models are greyed out until you run <code className="font-mono break-all">brew install whisper-cpp</code> in Terminal.
-          </p>
+          <Note kind="warn" className="mb-3">
+            Whisper models are greyed out until you run <code className="t-value break-all">brew install whisper-cpp</code> in Terminal.
+          </Note>
         )}
         {models?.whisper.map((m) => sttRow('whisper', m, models.whisperBinaryAvailable === false))}
         {savedMark('stt')}
-        <p className="fhelp">
+        <p className="t-desc mt-1.5">
           To delete the Default model, pick another first.
           {models && models.freeDiskMb >= 0 ? ` ${(models.freeDiskMb / 1024).toFixed(1)} GB free.` : ''}
         </p>
       </div>
 
       {models?.kokoro && (
-        <div className="tile space-y-3">
-          <h3 className="scard__title">Text-to-speech model</h3>
-          <p className="scard__desc">Kokoro speaks your agents' replies. About 330 MB.</p>
-          <div className="glass-nested px-3 py-2.5 rounded-lg space-y-2">
+        <div className="card space-y-3">
+          <h3 className="t-title mb-1.5">Text-to-speech model</h3>
+          <p className="t-desc mb-3.5">Kokoro speaks your agents' replies. About 330 MB.</p>
+          <div className="well px-3 py-2.5 round-s space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
-                <div className="text-sm text-ink">Kokoro 82M</div>
-                <div className="fhelp">
+                <div className="t-body text-ink">Kokoro 82M</div>
+                <div className="t-desc mt-1.5">
                   {models.kokoro.installed
                     ? `${formatBytes(models.kokoro.bytes)} on disk${models.kokoroLoaded ? ' · in memory' : ''}`
                     : 'Downloads at your first voice session'}
                 </div>
               </div>
               {!models.kokoro.installed && (
-                <button
-                  type="button"
-                  onClick={() => {
+                <Button small busy={installing === `kokoro/${models.kokoro.id}`} onClick={() => {
                     const id = models.kokoro!.id;
                     setDownloads((prev) => ({ ...prev, [`kokoro/${id}`]: { downloaded: 0, total: 100 } }));
                     void handleInstall('kokoro', id);
-                  }}
-                  disabled={installing === `kokoro/${models.kokoro.id}`}
-                  className="btn btn--sm"
-                >
-                  {installing === `kokoro/${models.kokoro.id}` ? 'Downloading...' : 'Download'}
-                </button>
+                  }}>Download</Button>
               )}
             </div>
             {models.kokoro.installed && (
-              <p className="fhelp">The backup voice: it speaks when a cloud voice fails, so it stays installed.</p>
+              <p className="t-desc mt-1.5">The backup voice: it speaks when a cloud voice fails, so it stays installed.</p>
             )}
             {downloads[`kokoro/${models.kokoro.id}`] && progress(downloads[`kokoro/${models.kokoro.id}`], false)}
           </div>
-          {models.totalDiskBytes > 0 && <p className="fhelp">All voice models: {formatBytes(models.totalDiskBytes)}</p>}
+          {models.totalDiskBytes > 0 && <p className="t-desc mt-1.5">All voice models: {formatBytes(models.totalDiskBytes)}</p>}
         </div>
       )}
       </div>
-      {installError && <p className="note--bad">{installError}</p>}
+      {installError && <Note kind="error" className="mb-3">{installError}</Note>}
     </div>
   );
 };

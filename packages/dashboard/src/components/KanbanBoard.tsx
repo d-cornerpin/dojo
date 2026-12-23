@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useCallback, type DragEvent } from 'react'
 import type { Task } from '@dojo/shared';
 import { TaskCard } from './TaskCard';
 import { columnKeyForStatus, COLUMN_WORDS, KANBAN_COLUMN_KEYS, type KanbanColumnKey } from '../lib/task-status';
+import { Button } from './ui';
 
 // Subtle horizontal scrollbar rendered ABOVE the board. The board itself hides
 // its native scrollbar (scrollbar-width: none), and a native one would sit at
@@ -174,11 +175,11 @@ const KanbanColumn = ({
       ))}
 
       {tasks.length === 0 && (
-        <div className="kempty">{dragOver ? 'Drop here' : 'No tasks'}</div>
+        <div className="empty">{dragOver ? 'Drop here' : 'No tasks'}</div>
       )}
 
       {onShowOlder && (
-        <button type="button" className="btn btn--sm" onClick={onShowOlder}>Show older</button>
+        <Button small onClick={onShowOlder}>Show older</Button>
       )}
     </div>
   );

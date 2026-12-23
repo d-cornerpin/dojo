@@ -72,7 +72,7 @@ describe('The Profile tab lists your mailboxes', () => {
     render(<ProfileTab />);
 
     await screen.findByText('Your mailboxes');
-    const tile = screen.getByText('Your mailboxes').closest('.tile') as HTMLElement;
+    const tile = screen.getByText('Your mailboxes').closest('.card') as HTMLElement;
     expect(within(tile).queryAllByRole('textbox')).toHaveLength(0);
   });
 });

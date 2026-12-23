@@ -3,19 +3,20 @@ import type { VaultEntry } from '../lib/api';
 import * as api from '../lib/api';
 import { useToast } from '../hooks/useToast';
 import { formatRelative } from '../lib/dates';
+import { Button, Note } from './ui';
 
 // Map the seven real vault entry types onto the three tbadge variants the
 // prototype ships (fact / procedure / event). Procedures and events keep
 // their own chips; everything else (fact, preference, decision,
 // relationship, note) reads as the indigo "fact" chip.
 export const TBADGE_BY_TYPE: Record<string, string> = {
-  fact: 'tbadge--fact',
-  preference: 'tbadge--fact',
-  decision: 'tbadge--fact',
-  relationship: 'tbadge--fact',
-  note: 'tbadge--fact',
-  procedure: 'tbadge--procedure',
-  event: 'tbadge--event',
+  fact: '',
+  preference: '',
+  decision: '',
+  relationship: '',
+  note: '',
+  procedure: '',
+  event: '',
 };
 
 // FU-2: render an entry's source citation compactly for the meta row. Returns
@@ -121,40 +122,40 @@ export const VaultEntryCard = ({ entry, index = 0, onUpdated, onDeleted }: Vault
     onDeleted();
   };
 
-  const tbadge = TBADGE_BY_TYPE[entry.type] ?? 'tbadge--fact';
+  const tbadge = TBADGE_BY_TYPE[entry.type] ?? '';
   const ago = formatRelative(entry.createdAt);
   const citation = formatCitation(entry.citation);
   // Delete belongs to both action rows; one button, two branches.
   const deleteButton = (
-    <button type="button" className="btn btn--sm btn--danger" onClick={handleDelete} disabled={deleting}>
+    <Button kind="danger" small onClick={handleDelete} disabled={deleting}>
       Delete
-    </button>
+    </Button>
   );
   // A memory the owner has not stood behind yet can be kept.
   const keepButton = !isOwners(entry) ? (
-    <button type="button" className="btn btn--sm" onClick={handleKeep}>Keep</button>
+    <Button small onClick={handleKeep}>Keep</Button>
   ) : null;
 
   return (
     <article
-      className="tile vrow anim"
+      className="card vrow anim"
       tabIndex={0}
       aria-expanded={expanded}
       onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) setExpanded(!expanded); }}
       style={{ '--ci': `${index * 40}ms`, cursor: 'pointer' } as React.CSSProperties}
       onClick={() => setExpanded(!expanded)}
     >
-      <span className={`tbadge ${tbadge}`}>{entry.type}</span>
+      <span className={`badge ${tbadge}`}>{entry.type}</span>
 
       <div className="vrow__body">
         {editing ? (
           // Typing or clicking the editor must never collapse the card.
           <div onClick={(e) => e.stopPropagation()}>
-            <textarea value={draft} onChange={(e) => { setDraft(e.target.value); setEditError(null); }} className="glass-textarea w-full h-40 resize-y" />
-            {editError && <p role="alert" className="note--bad">{editError}</p>}
+            <textarea value={draft} onChange={(e) => { setDraft(e.target.value); setEditError(null); }} className="w-full h-40 resize-y" />
+            {editError && <Note kind="error" className="mb-3">{editError}</Note>}
             <div className="tagrow">
-              <button type="button" className="btn btn--sm" onClick={closeEditor}>Cancel</button>
-              <button type="button" className="btn btn--sm btn--primary" onClick={handleSave} disabled={saving || !draft.trim() || draft === entry.content}>Save</button>
+              <Button small onClick={closeEditor}>Cancel</Button>
+              <Button kind="main" small onClick={handleSave} disabled={saving || !draft.trim() || draft === entry.content}>Save</Button>
             </div>
           </div>
         ) : (
@@ -167,18 +168,18 @@ export const VaultEntryCard = ({ entry, index = 0, onUpdated, onDeleted }: Vault
           <span>{whoSaved(entry)}</span>
           <span>{ago}</span>
           <span>{(entry.confidence * 100).toFixed(0)}% sure</span>
-          {(entry.isPinned || entry.isPermanent) && <span className="pill pill--ok">{entry.isPinned ? 'Pinned' : 'Permanent'}</span>}
+          {(entry.isPinned || entry.isPermanent) && <span className="badge badge--good">{entry.isPinned ? 'Pinned' : 'Permanent'}</span>}
           {entry.retrievalCount > 0 && <span>used {entry.retrievalCount}x</span>}
           {entry.isObsolete && (
             <span>{entry.supersededBy ? 'replaced by a newer memory' : `hidden ${formatRelative(entry.updatedAt)}`}</span>
           )}
-          {citation && <span title={entry.citation ?? undefined}>source: {citation}</span>}
+          {citation && <span data-tip={entry.citation ?? undefined}>source: {citation}</span>}
         </div>
 
         {entry.tags.length > 0 && (
           <div className="tagrow">
             {entry.tags.map((tag) => (
-              <span key={tag} className="tag">{tag}</span>
+              <span key={tag} className="badge badge--own">{tag}</span>
             ))}
           </div>
         )}
@@ -192,22 +193,22 @@ export const VaultEntryCard = ({ entry, index = 0, onUpdated, onDeleted }: Vault
             {entry.isObsolete ? (
               // A hidden memory is restored or deleted; the live actions do not apply.
               <>
-                <button type="button" className="btn btn--sm" onClick={handleRestore}>Bring back</button>
+                <Button small onClick={handleRestore}>Bring back</Button>
                 {deleteButton}
               </>
             ) : (
               <>
                 {keepButton}
-                <button type="button" className="btn btn--sm" onClick={openEditor}>Edit</button>
-                <button type="button" className="btn btn--sm" onClick={handleTogglePin}>
+                <Button small onClick={openEditor}>Edit</Button>
+                <Button small onClick={handleTogglePin}>
                   {entry.isPinned ? 'Unpin' : 'Pin'}
-                </button>
-                <button type="button" className="btn btn--sm" onClick={handleTogglePermanent}>
+                </Button>
+                <Button small onClick={handleTogglePermanent}>
                   {entry.isPermanent ? 'Not permanent' : 'Permanent'}
-                </button>
-                <button type="button" className="btn btn--sm" onClick={handleMarkObsolete}>
+                </Button>
+                <Button small onClick={handleMarkObsolete}>
                   Out of date
-                </button>
+                </Button>
                 {deleteButton}
               </>
             )}

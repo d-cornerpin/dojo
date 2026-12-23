@@ -25,6 +25,7 @@ vi.mock('../hooks/useWebSocket', async () => {
 
 import * as api from '../lib/api';
 import { ContextGauge } from '../components/ContextGauge';
+import { byTip } from './helpers/by-tip';
 
 const mocked = () => vi.mocked(api);
 
@@ -76,8 +77,8 @@ describe('the chat shows how full the context window is', () => {
 
   it('names the summary point in the hover text', async () => {
     render(<ContextGauge agentId="a1" />);
-    const gauge = await screen.findByTitle(/42% of this model/);
-    expect(gauge.getAttribute('title')).toContain('96%');
+    const gauge = await waitFor(() => byTip(/42% of this model/));
+    expect(gauge.getAttribute('data-tip')).toContain('96%');
   });
 
   it('renders nothing before the server has a measure', async () => {

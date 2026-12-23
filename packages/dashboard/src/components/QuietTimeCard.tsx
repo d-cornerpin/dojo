@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import type { AgentDetail } from '@dojo/shared';
 import * as api from '../lib/api';
 import { useToast } from '../hooks/useToast';
+import { Button } from './ui';
 
 // How long this agent may show no sign of work at all before the owner is told it went silent.
 // Empty means the 2-hour default; a known-slow agent can be given longer, with no upper limit.
@@ -35,13 +36,13 @@ export const QuietTimeCard = ({ agent, onUpdated }: { agent: AgentDetail; onUpda
   };
 
   return (
-    <div className="tile">
-      <div className="scard__title">Long jobs</div>
-      <div className="scard__desc">
+    <div className="card">
+      <div className="t-title mb-1.5">Long jobs</div>
+      <div className="t-desc mb-3.5">
         You are told if this agent shows no sign of work for this long. Empty means 2 hours.
       </div>
-      <label className="flabel" htmlFor={`quiet-${agent.id}`}>Quiet time before you are told (minutes)</label>
-      <div className="srow">
+      <label className="t-field block mb-1.5" htmlFor={`quiet-${agent.id}`}>Quiet time before you are told (minutes)</label>
+      <div className="flex items-center gap-2">
         <input
           id={`quiet-${agent.id}`}
           type="number"
@@ -50,11 +51,8 @@ export const QuietTimeCard = ({ agent, onUpdated }: { agent: AgentDetail; onUpda
           placeholder={String(DEFAULT_QUIET_MINUTES)}
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          className="finput"
         />
-        <button type="button" onClick={save} disabled={saving} className="btn btn--primary btn--sm">
-          {saving ? 'Saving...' : 'Save'}
-        </button>
+        <Button kind="main" small busy={saving} onClick={save}>Save</Button>
       </div>
     </div>
   );

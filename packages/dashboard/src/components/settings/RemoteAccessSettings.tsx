@@ -3,6 +3,7 @@
 import { SETTINGS_CARDS } from '@dojo/shared';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import { useTunnel } from './useTunnel';
+import { Button, Loading, Note } from '../ui';
 
 export const RemoteAccessSettings = () => {
   const {
@@ -17,40 +18,38 @@ export const RemoteAccessSettings = () => {
     }
   };
 
-  if (loading) return <div className="tile loading-state">Loading...</div>;
+  if (loading) return <Loading className="card" />;
 
   const isActive = status?.status === 'active';
   const isStarting = status?.status === 'starting';
 
   return (
-    <div className="tile space-y-3">
+    <div className="card space-y-3">
       <div>
-        <div className="scard__title">{SETTINGS_CARDS.remoteAccess.title}</div>
-        <div className="scard__desc">Reach your Dojo from anywhere, through a Cloudflare tunnel.</div>
+        <div className="t-title mb-1.5">{SETTINGS_CARDS.remoteAccess.title}</div>
+        <div className="t-desc mb-3.5">Reach your Dojo from anywhere, through a Cloudflare tunnel.</div>
       </div>
 
       {(isActive || isStarting) && (
-        <div className="note--warn">
+        <Note kind="warn" className="mb-3">
           Your Dojo can be reached from the internet. Use a strong password (Security tab).
-        </div>
+        </Note>
       )}
 
       {loadError && (
-        <div className="note--warn">
+        <Note kind="warn" className="mb-3">
           Could not read the tunnel status: {loadError}{' '}
-          <button type="button" className="btn btn--sm" onClick={() => { void load(); }}>Retry</button>
-        </div>
+          <Button small onClick={() => { void load(); }}>Retry</Button>
+        </Note>
       )}
 
-      {actionError && <div className="note--bad">{actionError}</div>}
+      {actionError && <Note kind="error" className="mb-3">{actionError}</Note>}
 
       {/* only claimed when the status actually ARRIVED */}
       {status && !status.cloudflaredInstalled && (
         <div className="space-y-2">
-          <p className="fhelp">cloudflared is not installed.</p>
-          <button type="button" onClick={handleInstall} disabled={installing} className="btn btn--primary btn--sm">
-            {installing ? 'Installing...' : 'Install cloudflared'}
-          </button>
+          <p className="t-desc mt-1.5">cloudflared is not installed.</p>
+          <Button kind="main" small busy={installing} onClick={handleInstall}>Install cloudflared</Button>
         </div>
       )}
 
@@ -58,9 +57,9 @@ export const RemoteAccessSettings = () => {
         <>
           {isActive && (
             <div className="space-y-2">
-              <div className="srow flex-wrap">
-                <span className="pill pill--ok"><i className="dot" />On</span>
-                <span className="fhelp">{status.mode === 'named' ? 'Named tunnel' : 'Quick tunnel'}</span>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="badge badge--good">On</span>
+                <span className="t-desc">{status.mode === 'named' ? 'Named tunnel' : 'Quick tunnel'}</span>
                 <span className="toolbar__spacer" />
                 {status.url && <button type="button" className="link" onClick={copyUrl}>Copy</button>}
               </div>
@@ -70,31 +69,29 @@ export const RemoteAccessSettings = () => {
               {/* a named tunnel without its URL can be given one without turning it off */}
               {status.mode === 'named' && !status.url && (
                 <div>
-                  <p className="fhelp">Add the public address you set up in Cloudflare.</p>
-                  <div className="srow">
+                  <p className="t-desc mt-1.5">Add the public address you set up in Cloudflare.</p>
+                  <div className="flex items-center gap-2">
                     <input
                       type="text"
                       value={namedUrl}
                       onChange={(e) => setNamedUrl(e.target.value)}
                       placeholder="https://dojo.example.com"
-                      className="finput"
+
                       style={{ flex: 1, width: 'auto' }}
                     />
-                    <button type="button" onClick={handleSaveNamedUrl} disabled={acting || !namedUrl.trim()} className="btn btn--primary btn--sm">
+                    <Button kind="main" small onClick={handleSaveNamedUrl} disabled={acting || !namedUrl.trim()}>
                       Save
-                    </button>
+                    </Button>
                   </div>
                 </div>
               )}
-              <button type="button" onClick={handleDisable} disabled={acting} className="btn btn--sm btn--danger">
-                {acting ? 'Stopping...' : 'Turn off'}
-              </button>
+              <Button kind="danger" small busy={acting} onClick={handleDisable}>Turn off</Button>
             </div>
           )}
 
-          {isStarting && <span className="pill pill--draft"><i className="dot" />Starting</span>}
+          {isStarting && <span className="badge badge--warn">Starting</span>}
 
-          {status?.error && <div className="note--bad">{status.error}</div>}
+          {status?.error && <Note kind="error" className="mb-3">{status.error}</Note>}
 
           {!isActive && !isStarting && (
             <div className="space-y-3">
@@ -102,43 +99,41 @@ export const RemoteAccessSettings = () => {
                 {([['quick', 'Quick tunnel', 'no account needed'], ['named', 'Named tunnel', 'same address every time']] as const).map(([id, name, hint]) => (
                   <label key={id} className="flex items-center gap-2 cursor-pointer">
                     <input type="radio" name="tunnel-mode" checked={mode === id} onChange={() => setMode(id)} className="w-4 h-4" />
-                    <span className="text-xs">{name} <span className="fhelp">({hint})</span></span>
+                    <span className="t-desc">{name} <span className="t-desc">({hint})</span></span>
                   </label>
                 ))}
               </div>
 
-              {mode === 'quick' && <p className="fhelp">A random address that changes at every restart.</p>}
+              {mode === 'quick' && <p className="t-desc mt-1.5">A random address that changes at every restart.</p>}
 
               {mode === 'named' && (
                 <div className="space-y-2">
-                  <p className="fhelp">
+                  <p className="t-desc mt-1.5">
                     Needs a free Cloudflare account and a domain on it.{' '}
                     <a href="https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/get-started/create-remote-tunnel/" target="_blank" rel="noopener noreferrer" className="link">Cloudflare guide →</a>
                   </p>
-                  <div className="flabel">1. Get the token</div>
-                  <ol className="fhelp list-decimal pl-4 space-y-1">
+                  <div className="t-label mb-1.5">1. Get the token</div>
+                  <ol className="t-desc mt-1.5 list-decimal pl-4 space-y-1">
                     <li>Sign in at <a href="https://one.dash.cloudflare.com/" target="_blank" rel="noopener noreferrer" className="link">one.dash.cloudflare.com</a> (not dash.cloudflare.com). Pick a team name the first time.</li>
                     <li>Go to Networks → Connectors → Cloudflare Tunnels → Create a tunnel.</li>
                     <li>Choose Cloudflared, name it (for example dojo) and save.</li>
                     <li>In the install command shown, copy only the long token starting with eyJ, after &quot;service install&quot;.</li>
                   </ol>
-                  <input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Cloudflare tunnel token (eyJ...)" className="finput" />
-                  <div className="flabel">2. Give it an address</div>
-                  <ol className="fhelp list-decimal pl-4 space-y-1">
+                  <input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Cloudflare tunnel token (eyJ...)" />
+                  <div className="t-label mb-1.5">2. Give it an address</div>
+                  <ol className="t-desc mt-1.5 list-decimal pl-4 space-y-1">
                     <li>In your tunnel, open Published application routes → Add a route.</li>
                     <li>Pick a subdomain and your domain. Type HTTP (not HTTPS), URL localhost:3001, then save.</li>
                     <li>Paste the address below.</li>
                   </ol>
-                  <input type="text" value={namedUrl} onChange={(e) => setNamedUrl(e.target.value)} placeholder="https://dojo.example.com" className="finput" />
-                  <p className="fhelp">
+                  <input type="text" value={namedUrl} onChange={(e) => setNamedUrl(e.target.value)} placeholder="https://dojo.example.com" />
+                  <p className="t-desc mt-1.5">
                     No domain there? <a href="https://dash.cloudflare.com/" target="_blank" rel="noopener noreferrer" className="link">Add one (free)</a> or buy one through Cloudflare (about $8 to $10 a year).
                   </p>
                 </div>
               )}
 
-              <button type="button" onClick={handleEnable} disabled={acting || (mode === 'named' && !token.trim())} className="btn btn--primary">
-                {acting ? 'Connecting...' : mode === 'named' ? 'Connect' : 'Turn on'}
-              </button>
+              <Button kind="main" busy={acting} onClick={handleEnable} disabled={acting || (mode === 'named' && !token.trim())}>{mode === 'named' ? 'Connect' : 'Turn on'}</Button>
             </div>
           )}
         </>

@@ -7,9 +7,9 @@ export const SoFarCard = ({ agent }: { agent: AgentDetail }) => {
   const { answered, tasks, runs } = agent.lifetime ?? { answered: 0, tasks: 0, runs: 0 };
   if (answered === 0 && tasks === 0 && runs === 0) return null;
   return (
-    <div className="tile">
-      <div className="scard__title">So far</div>
-      <div className="scard__desc">
+    <div className="card">
+      <div className="t-title mb-1.5">So far</div>
+      <div className="t-desc mb-3.5">
         {count(answered, 'request', 'requests')} answered, {count(tasks, 'task', 'tasks')} finished,{' '}
         {count(runs, 'scheduled run', 'scheduled runs')} done
       </div>

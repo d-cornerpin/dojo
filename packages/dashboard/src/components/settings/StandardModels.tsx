@@ -1,11 +1,12 @@
 // ── The Dojo's two standard local models: their state, read from the server ──
 //
 // Shown on the setup screen (progress while they install themselves; no choice) and in the Ollama
-// tile under Settings → Dojo (with a Repair button). The tags are the server's: the dashboard
+// card under Settings → Dojo (with a Repair button). The tags are the server's: the dashboard
 // names neither model itself (`services/local-standard.ts` is the only place they are written).
 
 import { useState, useEffect, useCallback } from 'react';
 import { request } from '../../lib/api';
+import { Button, Note } from '../ui';
 
 export interface StandardModelsState {
   decision: 'installed' | 'missing' | 'pulling';
@@ -49,21 +50,21 @@ export const StandardModels = ({ repair, onState }: { repair?: boolean; onState?
     setTimeout(() => { void load(); }, POLL_MS);
   };
 
-  if (error) return <div className="note--bad">{error}</div>;
-  if (!state) return <div className="fhelp">Checking the Dojo's own models...</div>;
+  if (error) return <Note kind="error" className="mb-3">{error}</Note>;
+  if (!state) return <div className="t-desc mt-1.5">Checking the Dojo's own models...</div>;
 
   const word = (s: StandardModelsState['decision']): string => (s === 'pulling' ? 'installing' : s);
   const needsRepair = state.ollama === 'running' && !isPulling(state) && (state.decision === 'missing' || state.writer === 'missing');
 
   return (
     <div className="space-y-1.5">
-      <div className="fhelp break-words">
+      <div className="t-desc mt-1.5 break-words">
         {`Dojo's own models: ${state.tags.decision} (decision): ${word(state.decision)}; ${state.tags.writer} (writer): ${word(state.writer)}`}
       </div>
-      {state.lines.map((line) => <div key={line} className="fhelp break-words">{line}</div>)}
-      <div className="fhelp">{state.note}</div>
+      {state.lines.map((line) => <div key={line} className="t-desc mt-1.5 break-words">{line}</div>)}
+      <div className="t-desc mt-1.5">{state.note}</div>
       {repair && needsRepair && (
-        <button type="button" onClick={startRepair} className="btn btn--primary btn--sm">Repair</button>
+        <Button kind="main" small onClick={startRepair}>Repair</Button>
       )}
     </div>
   );

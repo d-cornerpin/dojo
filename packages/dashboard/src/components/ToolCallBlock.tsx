@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Icon, type IconName } from './ui';
 import { classifyTool } from '@dojo/shared';
 import { deriveChipLabel } from '../lib/tool-display';
 import { withoutFence } from '../lib/channel-display';
@@ -10,42 +11,37 @@ interface ToolCallCardProps {
   input: Record<string, unknown>;
 }
 
-// Specific glyphs for the tools worth one; not exhaustive. iconFor() falls back
-// to a bucket icon from classifyTool, so drift here only dulls an icon.
-const toolIcons: Record<string, string> = {
-  exec: '>_',
-  file_read: 'R',
-  file_write: 'W',
-  file_list: 'D',
-  use_technique: '\u{1F94B}',
-  save_technique: '\u{1F94B}',
-  list_techniques: '\u{1F94B}',
-  publish_technique: '\u{1F94B}',
-  update_technique: '\u{1F94B}',
-  web_search: '\u{1F50D}',
-  web_fetch: '\u{1F310}',
-  spawn_agent: '\u{1F916}',
-  kill_agent: '\u{274C}',
-  send_to_agent: '\u{1F4E8}',
-  broadcast_to_group: '\u{1F4E2}',
-  // The work_* tools share one verb family, so one clipboard entry covers all.
-  work_open: '\u{1F4CB}',
-  work_update: '\u{1F4CB}',
-  work_note: '\u{1F4CB}',
+// An icon for the tools worth their own; the rest get the one of their class.
+const toolIcons: Record<string, IconName> = {
+  exec: 'code',
+  file_read: 'file',
+  file_write: 'file',
+  file_list: 'file',
+  use_technique: 'book',
+  save_technique: 'book',
+  list_techniques: 'book',
+  publish_technique: 'book',
+  update_technique: 'book',
+  web_fetch: 'globe',
+  spawn_agent: 'person',
+  kill_agent: 'x',
+  send_to_agent: 'mail',
+  broadcast_to_group: 'mail',
+  work_open: 'list',
+  work_update: 'list',
+  work_note: 'list',
 };
 
-// Bucket-icon fallback keyed off the canonical display class, so an unlisted
-// tool still gets a meaningful glyph rather than a generic placeholder.
-const CLASS_ICONS: Record<ReturnType<typeof classifyTool>, string> = {
-  'effectful-action': '\u{2699}', // gear: it did something in the world
-  retrieval: '\u{1F50D}',         // magnifier: it read/searched
-  delivery: '\u{1F4E4}',          // outbox: it showed the user something
-  bookkeeping: '\u{2022}',        // dot: internal machinery
+const CLASS_ICONS: Record<ReturnType<typeof classifyTool>, IconName> = {
+  'effectful-action': 'tune',
+  retrieval: 'search',
+  delivery: 'send',
+  bookkeeping: 'more',
 };
 
 // The bucket fallback reads the call's arguments, like every other client site,
 // so a reminder gets the effectful gear rather than the bookkeeping dot.
-function iconFor(name: string, input: Record<string, unknown>): string {
+function iconFor(name: string, input: Record<string, unknown>): IconName {
   return toolIcons[name] ?? CLASS_ICONS[classifyTool(name, input)];
 }
 
@@ -99,24 +95,22 @@ export const ToolCallCard = ({ name, input }: ToolCallCardProps) => {
   const headline = deriveChipLabel(name, input);
 
   return (
-    <div className="my-1.5 rounded-lg border border-hair overflow-hidden">
+    <div className="my-1.5 round-s border border-hair overflow-hidden">
       <button
         type="button"
         className="w-full text-left flex items-center gap-2 px-3 py-1.5 cursor-pointer transition-colors"
         aria-expanded={showRaw}
         onClick={() => setShowRaw(!showRaw)}
       >
-        <span className="w-6 h-6 rounded bg-tint text-busy-ink text-xs font-mono flex items-center justify-center shrink-0">
-          {icon}
-        </span>
-        <span className="text-xs font-semibold text-ink-2">{headline}</span>
-        <span className="text-xs text-ink-3 truncate min-w-0 flex-1 font-mono" title={summary}>
+        <Icon name={icon} small className="text-ink-3" />
+        <span className="t-field text-ink-2">{headline}</span>
+        <span className="t-value text-ink-3 truncate min-w-0 flex-1" data-tip={summary}>
           {summary}
         </span>
-        <span className="text-xs text-ink-3 shrink-0">{showRaw ? '-' : '+'}</span>
+        <span className="t-desc text-ink-3 shrink-0">{showRaw ? '-' : '+'}</span>
       </button>
       {showRaw && (
-        <pre className="px-3 py-2 text-xs text-ink-2 font-mono border-t border-hair overflow-x-auto max-h-48 overflow-y-auto whitespace-pre-wrap break-all">
+        <pre className="px-3 py-2 t-value text-ink-2 border-t border-hair overflow-x-auto max-h-48 overflow-y-auto whitespace-pre-wrap break-all">
           {JSON.stringify(input, null, 2)}
         </pre>
       )}
@@ -143,19 +137,19 @@ export const ToolResultBlock = ({ content: raw, isError }: ToolResultBlockProps)
 
   return (
     <div
-      className={`my-1.5 rounded-lg border overflow-hidden ${
+      className={`my-1.5 round-s border overflow-hidden ${
         isError
           ? 'border-error-line bg-error-soft'
           : 'border-good-line bg-good-soft'
       }`}
     >
       <div className="px-3 py-1 flex items-center gap-1.5">
-        <span className={`text-xs font-medium ${isError ? 'text-error-ink' : 'text-good-ink'}`}>
+        <span className={`t-field ${isError ? 'text-error-ink' : 'text-good-ink'}`}>
           {isError ? 'error' : 'result'}
         </span>
       </div>
       <pre
-        className={`px-3 pb-2 text-xs font-mono whitespace-pre-wrap break-words max-h-64 overflow-y-auto ${
+        className={`px-3 pb-2 t-value whitespace-pre-wrap break-words max-h-64 overflow-y-auto ${
           isError ? 'text-error-ink' : 'text-ink-2'
         }`}
       >
@@ -164,7 +158,7 @@ export const ToolResultBlock = ({ content: raw, isError }: ToolResultBlockProps)
       {content.length > TRUNCATE_LENGTH && (
         <button
           onClick={() => setExpanded(!expanded)}
-          className="w-full px-3 py-1 text-xs text-ink-3 hover:text-ink-2 border-t border-hair transition-colors"
+          className="w-full px-3 py-1 t-desc text-ink-3 hover:text-ink-2 border-t border-hair transition-colors"
         >
           {expanded ? 'Show less' : 'Show all'}
         </button>

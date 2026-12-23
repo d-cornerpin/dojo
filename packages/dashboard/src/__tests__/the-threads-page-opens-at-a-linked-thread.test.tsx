@@ -27,7 +27,7 @@ describe('The Threads page opens at a linked thread', () => {
       <MemoryRouter initialEntries={['/interagent?thread=th-2']}><InterAgentLane /></MemoryRouter>,
     );
     expect(await screen.findByText('second thread')).toBeTruthy();
-    const ringed = Array.from(container.querySelectorAll('.tile')).filter((t) => t.classList.contains('ring-good-line'));
+    const ringed = Array.from(container.querySelectorAll('.card')).filter((t) => t.classList.contains('ring-good-line'));
     expect(ringed).toHaveLength(1);
     expect(ringed[0].textContent).toContain('second thread');
   });
@@ -38,7 +38,7 @@ describe('The Threads page opens at a linked thread', () => {
       <MemoryRouter initialEntries={['/interagent?thread=gone']}><InterAgentLane /></MemoryRouter>,
     );
     expect(await screen.findByText(OLDER_LINE)).toBeTruthy();
-    expect(Array.from(container.querySelectorAll('.tile')).some((t) => t.classList.contains('ring-good-line'))).toBe(false);
+    expect(Array.from(container.querySelectorAll('.card')).some((t) => t.classList.contains('ring-good-line'))).toBe(false);
   });
 
   it('rings nothing and shows no line without a link', async () => {
@@ -48,7 +48,7 @@ describe('The Threads page opens at a linked thread', () => {
     );
     expect(await screen.findByText('second thread')).toBeTruthy();
     expect(screen.queryByText(OLDER_LINE)).toBeNull();
-    expect(Array.from(container.querySelectorAll('.tile')).some((t) => t.classList.contains('ring-good-line'))).toBe(false);
+    expect(Array.from(container.querySelectorAll('.card')).some((t) => t.classList.contains('ring-good-line'))).toBe(false);
   });
 
   it('shows no line while the list is still loading', () => {

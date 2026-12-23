@@ -74,7 +74,7 @@ afterEach(() => { vi.clearAllMocks(); });
 describe('The Techniques list always matches the state tab, tag filter and search box', () => {
   it('⚠ a tab clicked right after opening is not undone by the page\'s own debounced reload', async () => {
     mount();
-    fireEvent.click(screen.getByRole('button', { name: 'Drafts' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Drafts' }));
     await waitFor(() => expect(mocked().request).toHaveBeenCalledWith('/techniques?state=draft'));
 
     // Let the 300ms debounce fire; it must not bring the other rows back.
@@ -90,7 +90,7 @@ describe('The Techniques list always matches the state tab, tag filter and searc
     await waitFor(() => expect(mocked().request).toHaveBeenCalledWith('/techniques?'));
 
     fireEvent.change(screen.getByPlaceholderText(/search/i), { target: { value: 'alpha' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Drafts' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Drafts' }));
 
     // Mount load, the tab's load, then the debounced one.
     await waitFor(() => expect(callCount()).toBeGreaterThanOrEqual(3), { timeout: 1500 });
@@ -112,9 +112,9 @@ describe('The Techniques list always matches the state tab, tag filter and searc
     mount();
     await waitFor(() => expect(shown().length).toBe(3));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Drafts' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Drafts' }));
     await waitFor(() => expect(pending['/techniques?state=draft']).toBeDefined());
-    fireEvent.click(screen.getByRole('button', { name: 'Published' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Published' }));
     await waitFor(() => expect(shown()).toEqual(['Alpha Published']));
 
     // The Drafts answer finally arrives, after the Published one.

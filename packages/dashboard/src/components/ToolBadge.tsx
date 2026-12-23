@@ -3,15 +3,15 @@
 // style from drifting across chat pages. Effectful turns read a touch more
 // present, retrieval is muted, and bookkeeping turns never reach here.
 import { useState } from 'react';
+import { Icon } from './ui';
 import { toolFriendlyLabel, type ToolTurnSummary } from '../lib/tool-display';
 import { ToolCallCard, ToolResultBlock } from './ToolCallBlock';
 
 export const ToolBadge = ({ summary }: { summary: ToolTurnSummary }) => {
   const retrieval = summary.primaryClass === 'retrieval';
-  const icon = retrieval ? '\u{1F50D}' : '⚙';
   return (
-    <div className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-tint ${retrieval ? 'text-ink-4' : 'text-ink-2'} text-[11px] font-sans`}>
-      <span className="text-ink-3">{icon}</span>
+    <div className={`inline-flex items-center gap-1.5 px-2 py-0.5 round bg-tint ${retrieval ? 'text-ink-4' : 'text-ink-2'} t-desc`}>
+      <Icon name={retrieval ? 'search' : 'tune'} small className="text-ink-3" />
       <span>{summary.label}</span>
     </div>
   );

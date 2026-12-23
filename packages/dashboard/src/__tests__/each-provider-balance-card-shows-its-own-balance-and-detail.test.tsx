@@ -10,6 +10,7 @@ const request = vi.hoisted(() => vi.fn(async (path: string) => {
 vi.mock('../lib/api', async () => ({ ...(await vi.importActual<Record<string, unknown>>('../lib/api')), request }));
 
 import { OpenRouterBudget, DeepSeekBudget } from '../pages/Costs';
+import { byTip } from './helpers/by-tip';
 
 describe('each provider balance card', () => {
   it('OpenRouter: balance, lifetime spend and its credits link', async () => {
@@ -17,7 +18,7 @@ describe('each provider balance card', () => {
     expect(await screen.findByText('OpenRouter Balance')).toBeTruthy();
     expect(screen.getByText('$37.66')).toBeTruthy();
     expect(screen.getByText('Lifetime spend').nextSibling?.textContent).toBe('$12.35');
-    expect(screen.getByTitle('Open OpenRouter credits page in a new tab').getAttribute('href')).toBe('https://openrouter.ai/settings/credits');
+    expect(byTip('Open OpenRouter credits page in a new tab').getAttribute('href')).toBe('https://openrouter.ai/settings/credits');
   });
 
   it('DeepSeek: balance, topped up with granted, and its top-up link', async () => {
@@ -25,6 +26,6 @@ describe('each provider balance card', () => {
     expect(await screen.findByText('DeepSeek Balance')).toBeTruthy();
     expect(screen.getByText('$120.00')).toBeTruthy();
     expect(screen.getByText('Topped up').nextSibling?.textContent).toBe('$118.00 · Granted $2.00');
-    expect(screen.getByTitle('Open DeepSeek top-up page in a new tab').getAttribute('href')).toBe('https://platform.deepseek.com/top_up');
+    expect(byTip('Open DeepSeek top-up page in a new tab').getAttribute('href')).toBe('https://platform.deepseek.com/top_up');
   });
 });

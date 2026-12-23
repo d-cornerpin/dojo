@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Icon } from './ui';
 import type { AttachmentInfo } from '../lib/api';
 
 // When the server refuses a message the chat hands it back here: the text goes back into the
@@ -38,10 +39,10 @@ export function useRestoredDraft(
   const node = kept.length > 0 ? (
     <div className="composer__thumbs" aria-label="Attached files kept from the unsent message">
       {kept.map((a, i) => (
-        <div className="composer__thumb" key={`kept-${i}`} title={a.filename}>
+        <div className="composer__thumb" key={`kept-${i}`} data-tip={a.filename}>
           <span className="composer__thumb-doc"><span className="composer__thumb-ext">{truncateName(a.filename)}</span></span>
           <button type="button" className="composer__thumb-x" aria-label={`Remove ${a.filename}`}
-            onClick={() => setKept((k) => k.filter((_, j) => j !== i))}>{'×'}</button>
+            onClick={() => setKept((k) => k.filter((_, j) => j !== i))}><Icon name="x" small /></button>
         </div>
       ))}
     </div>

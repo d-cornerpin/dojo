@@ -13,6 +13,7 @@ import { useUnmountSignal } from '../lib/use-unmount-signal';
 import * as api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { formatBytes } from './settings/voice-options';
+import { Button, Note, Select } from './ui';
 
 type Status = 'idle' | 'granted' | 'denied' | 'unsupported';
 
@@ -149,41 +150,41 @@ export const VoiceSetupStep = () => {
   return (
     <div className="space-y-6">
       <div>
-        <h3 className="scard__title">Talk to your agents (optional)</h3>
-        <p className="scard__desc">
+        <h3 className="t-title mb-1.5">Talk to your agents (optional)</h3>
+        <p className="t-desc mb-3.5">
           Speak with your main agent. It all runs on this Mac and no audio leaves it. You can also set this up in Settings, Voice.
         </p>
       </div>
 
       {/* Step 1: Mic permission */}
-      <div className="glass-card p-4 space-y-3">
+      <div className="card p-4 space-y-3">
         <div className="flex items-center justify-between">
-          <h4 className="scard__title">1. Microphone</h4>
-          {micStatus === 'granted' && <span className="fhelp">✓ Allowed</span>}
+          <h4 className="t-title mb-1.5">1. Microphone</h4>
+          {micStatus === 'granted' && <span className="t-desc">Allowed</span>}
         </div>
         {micStatus === 'idle' && (
           <>
-            <p className="fhelp">Your browser asks once.</p>
-            <button onClick={() => void requestMic()} className="btn btn--sm">
+            <p className="t-desc mt-1.5">Your browser asks once.</p>
+            <Button small onClick={() => void requestMic()}>
               Allow microphone
-            </button>
+            </Button>
           </>
         )}
         {micStatus === 'denied' && (
-          <p className="note--bad">Microphone blocked. Allow it in your browser's site settings, then reload.</p>
+          <Note kind="error" className="mb-3">Microphone blocked. Allow it in your browser's site settings, then reload.</Note>
         )}
         {micStatus === 'unsupported' && (
-          <p className="note--bad">This browser cannot use the microphone, so voice will not work here.</p>
+          <Note kind="error" className="mb-3">This browser cannot use the microphone, so voice will not work here.</Note>
         )}
       </div>
 
       {/* Step 2: Download */}
-      <div className="glass-card p-4 space-y-3">
+      <div className="card p-4 space-y-3">
         <div className="flex items-center justify-between">
-          <h4 className="scard__title">2. Voice models</h4>
-          {allModelsDone && <span className="fhelp">✓ Installed</span>}
+          <h4 className="t-title mb-1.5">2. Voice models</h4>
+          {allModelsDone && <span className="t-desc">Installed</span>}
         </div>
-        <p className="fhelp">A one-time download.</p>
+        <p className="t-desc mt-1.5">A one-time download.</p>
 
         {models && (
           <div className="space-y-2">
@@ -191,15 +192,15 @@ export const VoiceSetupStep = () => {
               const dl = downloads[`${item.kind}/${item.id}`];
               const pct = dl && dl.total > 0 ? Math.min(100, (dl.downloaded / dl.total) * 100) : 0;
               return (
-                <div key={`${item.kind}/${item.id}`} className="text-xs space-y-1">
+                <div key={`${item.kind}/${item.id}`} className="t-desc space-y-1">
                   <div className="flex justify-between gap-2">
                     <span className="text-ink min-w-0 break-words">{item.label}</span>
-                    <span className="fhelp shrink-0">
+                    <span className="t-desc shrink-0">
                       {dl ? `${formatBytes(dl.downloaded)} / ${formatBytes(dl.total)}` : `about ${formatBytes(item.approxBytes)}`}
                     </span>
                   </div>
                   {dl && (
-                    <div className="h-1.5 bg-tint rounded-full overflow-hidden">
+                    <div className="h-1.5 bg-tint round overflow-hidden">
                       <div className="h-full bg-good-ink transition-all" style={{ width: `${pct}%` }} />
                     </div>
                   )}
@@ -210,41 +211,29 @@ export const VoiceSetupStep = () => {
         )}
 
         {!allModelsDone && !downloadStarted && (
-          <button onClick={() => void startDownload()} className="btn btn--sm">
+          <Button small onClick={() => void startDownload()}>
             Download voice models
-          </button>
+          </Button>
         )}
-        {error && <p className="note--bad">{error}</p>}
+        {error && <Note kind="error" className="mb-3">{error}</Note>}
       </div>
 
       {/* Step 3: Pick voice */}
-      <div className="glass-card p-4 space-y-3">
-        <h4 className="scard__title">3. Pick a voice</h4>
+      <div className="card p-4 space-y-3">
+        <h4 className="t-title mb-1.5">3. Pick a voice</h4>
         <div className="flex items-center gap-2">
-          <select
-            value={voice}
-            onChange={(e) => void saveVoice(e.target.value)}
-            aria-label="Voice"
-            className="finput field--select flex-1 min-w-0"
-          >
+          <Select value={voice} onChange={(e) => void saveVoice(e.target.value)} aria-label="Voice" className="flex-1 min-w-0">
             {voices.map((v) => (
               <option key={v.id} value={v.id}>
                 {v.name} · {v.gender === 'Female' ? 'F' : 'M'} · {v.language}
               </option>
             ))}
-          </select>
-          <button
-            onClick={() => void previewVoice(voice)}
-            disabled={previewing || !kokoroDone}
-            className="btn btn--sm"
-            title={!kokoroDone ? 'Download the voice models first' : 'Preview this voice'}
-          >
-            {previewing ? '…' : 'Preview'}
-          </button>
+          </Select>
+          <Button small busy={previewing} tip={!kokoroDone ? 'Download the voice models first' : 'Preview this voice'} onClick={() => void previewVoice(voice)} disabled={previewing || !kokoroDone}>Preview</Button>
         </div>
       </div>
 
-      <p className="fhelp">Once voice is on, a mic button appears in the chat box.</p>
+      <p className="t-desc mt-1.5">Once voice is on, a mic button appears in the chat box.</p>
     </div>
   );
 };

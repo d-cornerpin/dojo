@@ -3,16 +3,17 @@
 
 import { useState } from 'react';
 import { DojoTutorial } from '../DojoTutorial';
+import { Button } from '../ui';
 
 export const TourCard = () => {
   const [open, setOpen] = useState(false);
 
   return (
-    <div className="tile">
-      <div className="scard__title">How the Dojo works</div>
-      <div className="scard__desc">A short tour of the orb, your agents, memory and the main settings.</div>
-      <div className="srow">
-        <button type="button" className="btn" onClick={() => setOpen(true)}>Show me around</button>
+    <div className="card">
+      <div className="t-title mb-1.5">How the Dojo works</div>
+      <div className="t-desc mb-3.5">A short tour of the orb, your agents, memory and the main settings.</div>
+      <div className="flex items-center gap-2">
+        <Button onClick={() => setOpen(true)}>Show me around</Button>
       </div>
       {open && <DojoTutorial onClose={() => setOpen(false)} />}
     </div>

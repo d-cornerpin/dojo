@@ -32,19 +32,19 @@ export function ContextGauge({ agentId }: { agentId: string }) {
     <button
       type="button"
       className="dojo3-gauge absolute z-[8] top-[46px] left-[var(--dojo3-wordmark-left)] text-left"
-      title={sentence}
+      data-tip={sentence}
       aria-label={sentence}
       aria-expanded={revealed}
       onClick={() => setRevealed((v) => !v)}
     >
       <span className="flex items-center gap-1.5">
-        <span className="relative h-1 w-16 bg-tint rounded-full overflow-hidden">
+        <span className="relative h-1 w-16 bg-tint round overflow-hidden">
           <span className="block h-full bg-good-ink transition-all" style={{ width: `${percent}%` }} />
           <span className="absolute top-0 h-full w-px bg-ink-4" style={{ left: `${SUMMARISE_AT}%` }} />
         </span>
-        <span className="text-[10px] text-ink-3">{percent}%</span>
+        <span className="t-desc text-ink-3">{percent}%</span>
       </span>
-      {revealed && <span className="mt-1 block max-w-[240px] text-[10px] text-ink-3">{sentence}</span>}
+      {revealed && <span className="mt-1 block max-w-[240px] t-desc text-ink-3">{sentence}</span>}
     </button>
   );
 }

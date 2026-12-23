@@ -23,7 +23,7 @@ describe('a failed load of the dream reports', () => {
     render(<ToastProvider><Memory /></ToastProvider>);
     fireEvent.click(screen.getByRole('tab', { name: /^(Dreams)$/ }));
 
-    expect((await screen.findByRole('alert')).textContent).toContain('Could not load dream reports: offline. Nothing was changed.');
+    expect((await screen.findByRole('alert')).textContent).toContain('Could not load dream reports: offline.');
     expect(screen.queryByText(/No .* yet/)).toBeNull();
 
     const before = vi.mocked(api.getDreamHistory).mock.calls.length;

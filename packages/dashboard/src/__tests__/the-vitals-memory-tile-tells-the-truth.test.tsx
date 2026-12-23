@@ -67,8 +67,8 @@ afterEach(() => { vi.clearAllMocks(); });
 describe('the Vitals memory tile', () => {
   it('shows -- when the resources read has no answer', async () => {
     render(shell(<Health />));
-    const label = await screen.findByText('Memory', { selector: '.stat__label' });
-    await waitFor(() => expect(screen.getByText('Uptime', { selector: '.stat__label' }).nextElementSibling!.textContent).not.toBe('--'));
+    const label = await screen.findByText('Memory', { selector: '.t-label' });
+    await waitFor(() => expect(screen.getByText('Uptime', { selector: '.t-label' }).nextElementSibling!.textContent).not.toBe('--'));
     expect(label.nextElementSibling!.textContent).toBe('--');
   });
 });

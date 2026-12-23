@@ -6,6 +6,7 @@ import { formatDate } from '../lib/dates';
 import { useGuardedLoad } from '../lib/load-guard';
 import { formatUsd } from '../lib/money';
 import { PanelHead } from '../components/PanelHead';
+import { Button, Loading, Note, Select, Tabs, Icon } from '../components/ui';
 
 type Period = '24h' | '7d' | '30d' | 'all';
 
@@ -38,7 +39,7 @@ const BrowList = ({
   barClass?: string;
   formatVal: (v: number) => string;
 }) => {
-  if (rows.length === 0) return <p className="fhelp">Nothing spent yet.</p>;
+  if (rows.length === 0) return <p className="t-desc mt-1.5">Nothing spent yet.</p>;
   const max = Math.max(...rows.map((r) => r.value), 1);
   return (
     <>
@@ -67,7 +68,7 @@ const useWarningThreshold = (path: string) => {
   return { threshold, setThreshold, failed: load.status === 'failed', retry: load.reload };
 };
 
-// ── Provider balance (.tile + .tech__head + .tech__foot) ──
+// ── Provider balance ──
 
 const cents = (v: unknown): number => Math.round(num(v) * 100) / 100;
 
@@ -115,12 +116,12 @@ const BalanceCard = ({ name, balancePath, thresholdPath, addHref, addTitle, deta
   const row = detail(credits);
 
   return (
-    <div className="tile anim" style={{ marginTop: 14 }}>
+    <div className="card anim" style={{ marginTop: 14 }}>
       <div className="tech__head">
-        <div className="scard__title" style={{ margin: 0 }}>{name} Balance</div>
-        <span className="stat__value" style={{ color: balanceColor, fontSize: 17 }}>{formatUsd(balance)}</span>
-        <a href={addHref} target="_blank" rel="noopener noreferrer" className="link" title={addTitle}>
-          Add &#8599;
+        <div className="t-title mb-1.5" style={{ margin: 0 }}>{name} Balance</div>
+        <span className="stat__value" style={{ color: balanceColor }}>{formatUsd(balance)}</span>
+        <a href={addHref} target="_blank" rel="noopener noreferrer" className="link" data-tip={addTitle}>
+          Add <Icon name="external" small />
         </a>
       </div>
       <div className="rows">
@@ -129,14 +130,13 @@ const BalanceCard = ({ name, balancePath, thresholdPath, addHref, addTitle, deta
       <div className="tech__foot">
         <span>Warning threshold</span>
         {thresholdFailed ? (
-          <span className="srow">
-            <span className="note--bad">Could not load the warning threshold, so it can&apos;t be changed.</span>
-            <button type="button" className="btn btn--sm" onClick={retryThreshold}>Retry</button>
+          <span className="flex items-center gap-2">
+            <Note kind="error">Could not load the warning threshold, so it can&apos;t be changed.</Note>
+            <Button small onClick={retryThreshold}>Retry</Button>
           </span>
         ) : (
-        <span className="srow">
+        <span className="flex items-center gap-2">
           <input
-            className="finput"
             type="number"
             step="1"
             min="0"
@@ -145,16 +145,9 @@ const BalanceCard = ({ name, balancePath, thresholdPath, addHref, addTitle, deta
             placeholder="e.g. 10"
             aria-label="Warning threshold"
           />
-          <button
-            type="button"
-            className="btn btn--primary btn--sm"
-            onClick={handleSaveThreshold}
-            disabled={savingThreshold || !threshold}
-          >
-            {savingThreshold ? 'Saving...' : 'Save'}
-          </button>
-          {savedThreshold && <span className="link" style={{ color: 'var(--good-ink)' }}>Saved</span>}
-          {thresholdError && <span className="link" style={{ color: 'var(--error-ink)' }}>{thresholdError}</span>}
+          <Button kind="main" small busy={savingThreshold} onClick={handleSaveThreshold} disabled={savingThreshold || !threshold}>Save</Button>
+          {savedThreshold && <span className="t-desc text-good-ink">Saved</span>}
+          {thresholdError && <span className="t-desc text-error-ink">{thresholdError}</span>}
         </span>
         )}
       </div>
@@ -174,7 +167,7 @@ export const DeepSeekBudget = () => (
     detail={(c) => ({ k: 'Topped up', v: `${formatUsd(cents(c.topped_up_balance))}${cents(c.granted_balance) > 0 ? ` · Granted ${formatUsd(cents(c.granted_balance))}` : ''}` })} />
 );
 
-// ── Pricing index hygiene banner (.tile.hygiene) ──
+// ── Pricing index hygiene banner ──
 
 const PricingSyncBadge = () => {
   const [status, setStatus] = useState<api.LitellmSyncStatus | null>(null);
@@ -202,11 +195,11 @@ const PricingSyncBadge = () => {
   const when = status?.lastRunAt ? formatDate(status.lastRunAt) : null;
 
   return (
-    <div className="tile hygiene anim" style={{ '--ci': '0ms' } as React.CSSProperties}>
+    <div className="card hygiene anim" style={{ '--ci': '0ms' } as React.CSSProperties}>
       <span className="hygiene__title">
-        {ok && <span className="pill pill--ok"><i className="dot" />OK</span>}
-        {failed && <span className="pill pill--down"><i className="dot" />Failed</span>}
-        {!ok && !failed && <span className="pill pill--norm"><i className="dot" />Not run</span>}
+        {ok && <span className="badge badge--good">OK</span>}
+        {failed && <span className="badge badge--error">Failed</span>}
+        {!ok && !failed && <span className="badge">Not run</span>}
         Model prices
       </span>
       <span className="hygiene__stats" style={{ textTransform: 'none', letterSpacing: '.02em' }}>
@@ -215,15 +208,7 @@ const PricingSyncBadge = () => {
         {!ok && !failed && <span>Has not run yet</span>}
       </span>
       {refreshError && <span className="bad">Refresh failed: {refreshError}</span>}
-      <button
-        type="button"
-        className="btn btn--sm"
-        style={{ marginLeft: 'auto' }}
-        onClick={handleRefresh}
-        disabled={refreshing}
-      >
-        {refreshing ? 'Refreshing...' : 'Refresh'}
-      </button>
+      <Button small busy={refreshing} style={{ marginLeft: 'auto' }} onClick={handleRefresh}>Refresh</Button>
     </div>
   );
 };
@@ -236,7 +221,7 @@ function typedLimit(text: string): number | null | undefined {
   return val === 0 ? null : val;
 }
 
-// ── Budget Configuration (.tile + .rows + .bar + .srow) ──
+// ── Budget Configuration ──
 
 const BudgetConfigTile = ({
   budgets,
@@ -282,8 +267,8 @@ const BudgetConfigTile = ({
   const extraAgents = agents.filter((a) => !explicitIds.has(a.id));
 
   return (
-    <div className="tile anim" style={{ marginTop: 14 }}>
-      <div className="scard__title">Budgets</div>
+    <div className="card anim" style={{ marginTop: 14 }}>
+      <div className="t-title mb-1.5">Budgets</div>
       <div className="rows" style={{ marginTop: 6 }}>
         <div>
           <span className="k">Daily budget &middot; {formatUsd(spent)} spent today</span>
@@ -293,9 +278,8 @@ const BudgetConfigTile = ({
       <div className="bar" style={{ margin: '10px 0 14px' }}>
         <i className="is-green" style={{ width: `${Math.max(pct, 0)}%` }} />
       </div>
-      <div className="srow">
+      <div className="flex items-center gap-2">
         <input
-          className="finput"
           type="number"
           step="0.01"
           min="0"
@@ -304,25 +288,13 @@ const BudgetConfigTile = ({
           placeholder="No limit"
           aria-label="Daily budget"
         />
-        <button
-          type="button"
-          className="btn btn--primary btn--sm"
-          onClick={handleSaveGlobal}
-          disabled={savingGlobal}
-        >
-          {savingGlobal ? 'Saving...' : 'Save'}
-        </button>
-        {savedGlobal && <span className="link" style={{ color: 'var(--good-ink)' }}>Saved</span>}
-        {globalError && <span className="link" style={{ color: 'var(--error-ink)' }}>{globalError}</span>}
+        <Button kind="main" small busy={savingGlobal} onClick={handleSaveGlobal}>Save</Button>
+        {savedGlobal && <span className="t-desc text-good-ink">Saved</span>}
+        {globalError && <span className="t-desc text-error-ink">{globalError}</span>}
         <span className="toolbar__spacer" />
-        <button
-          type="button"
-          className="btn btn--sm"
-          onClick={() => setAgentsOpen((o) => !o)}
-          aria-expanded={agentsOpen}
-        >
-          Per agent <span aria-hidden="true">{agentsOpen ? '▴' : '▾'}</span>
-        </button>
+        <Button small onClick={() => setAgentsOpen((o) => !o)} aria-expanded={agentsOpen}>
+          Per agent <Icon name={agentsOpen ? 'down' : 'right'} small />
+        </Button>
       </div>
 
       {agentsOpen && (
@@ -406,9 +378,8 @@ const AgentBudgetRow = ({
         {agentName}
         {limitUsd > 0 ? <span className="text-ink-4"> &middot; {formatUsd(spentUsd)} used</span> : null}
       </span>
-      <span className="srow">
+      <span className="flex items-center gap-2">
         <input
-          className="finput"
           type="number"
           step="0.01"
           min="0"
@@ -417,27 +388,14 @@ const AgentBudgetRow = ({
           placeholder="No limit"
           aria-label={`${agentName} budget`}
         />
-        <select
-          className="field field--select"
-          value={selectedPeriod}
-          aria-label={`${agentName} budget period`}
-          onChange={(e) => setSelectedPeriod(e.target.value)}
-          style={{ height: 34 }}
-        >
+        <Select value={selectedPeriod} aria-label={`${agentName} budget period`} onChange={(e) => setSelectedPeriod(e.target.value)} style={{ height: 34 }}>
           <option value="daily">Daily</option>
           <option value="weekly">Weekly</option>
           <option value="monthly">Monthly</option>
-        </select>
-        <button
-          type="button"
-          className="btn btn--primary btn--sm"
-          onClick={handleSave}
-          disabled={saving}
-        >
-          {saving ? 'Saving...' : 'Set'}
-        </button>
-        {saved && <span className="link" style={{ color: 'var(--good-ink)' }}>Saved</span>}
-        {error && <span className="link" style={{ color: 'var(--error-ink)' }}>{error}</span>}
+        </Select>
+        <Button kind="main" small busy={saving} onClick={handleSave}>Set</Button>
+        {saved && <span className="t-desc text-good-ink">Saved</span>}
+        {error && <span className="t-desc text-error-ink">{error}</span>}
       </span>
     </div>
   );
@@ -523,7 +481,7 @@ export const Costs = () => {
     ? summary.byAgent.reduce((a, b) => (a.totalCost > b.totalCost ? a : b))
     : null;
 
-  if (loading) return <div className="loading-state">Loading...</div>;
+  if (loading) return <Loading />;
 
   const totalSpend = summary?.totalSpend ?? 0;
   const dailyAvg = summary?.dailyAvg ?? 0;
@@ -567,53 +525,40 @@ export const Costs = () => {
   return (
     <>
       <PanelHead title="Ledger" meta="Costs">
-          <div className="tabs" role="tablist">
-            {(['24h', '7d', '30d', 'all'] as Period[]).map((p) => (
-              <button
-                key={p}
-                type="button"
-                role="tab"
-                aria-selected={period === p}
-                className={`tab${period === p ? ' is-active' : ''}`}
-                onClick={() => setPeriod(p)}
-              >
-                {p === 'all' ? 'All' : p.toUpperCase()}
-              </button>
-            ))}
-          </div>
+          <Tabs value={period} options={(['24h', '7d', '30d', 'all'] as const).map((p) => ({ v: p, l: p === 'all' ? 'All' : p.toUpperCase() }))} onChange={setPeriod} />
       </PanelHead>
 
       {/* Pricing-index sync status, boot-time + on-demand LiteLLM refresh */}
       <PricingSyncBadge />
 
       {loadError && (
-        <div className="note--warn">
-          Could not load the costs: {loadError}{' '}<button type="button" className="btn btn--sm" onClick={() => void loadData()}>Retry</button>
-        </div>
+        <Note kind="warn" className="mb-3">
+          Could not load the costs: {loadError}{' '}<Button small onClick={() => void loadData()}>Retry</Button>
+        </Note>
       )}
 
       {/* Summary stat cells */}
       <div className="stats">
-        <div className="tile anim" style={{ '--ci': '40ms' } as React.CSSProperties}>
-          <div className="stat__label">Total Spend</div>
+        <div className="card anim" style={{ '--ci': '40ms' } as React.CSSProperties}>
+          <div className="t-label mb-2">Total Spend</div>
           <div className="stat__value">{loadError ? '--' : usd(totalSpend)}</div>
         </div>
-        <div className="tile anim" style={{ '--ci': '70ms' } as React.CSSProperties}>
-          <div className="stat__label">Daily Average</div>
+        <div className="card anim" style={{ '--ci': '70ms' } as React.CSSProperties}>
+          <div className="t-label mb-2">Daily Average</div>
           <div className="stat__value">{loadError ? '--' : usd(dailyAvg)}</div>
         </div>
-        <div className="tile anim" style={{ '--ci': '100ms' } as React.CSSProperties}>
-          <div className="stat__label">Top Model</div>
+        <div className="card anim" style={{ '--ci': '100ms' } as React.CSSProperties}>
+          <div className="t-label mb-2">Top Model</div>
           <div className="stat__value break-words">{topModelName}</div>
           {mostExpensiveModel && <div className="stat__sub">{usd(mostExpensiveModel.totalCost)}</div>}
         </div>
-        <div className="tile anim" style={{ '--ci': '130ms' } as React.CSSProperties}>
-          <div className="stat__label">Top Agent</div>
+        <div className="card anim" style={{ '--ci': '130ms' } as React.CSSProperties}>
+          <div className="t-label mb-2">Top Agent</div>
           <div className="stat__value break-words">{topAgentName}</div>
           {mostExpensiveAgent && <div className="stat__sub">{usd(mostExpensiveAgent.totalCost)}</div>}
         </div>
-        <div className="tile anim" style={{ '--ci': '160ms' } as React.CSSProperties}>
-          <div className="stat__label">Budget</div>
+        <div className="card anim" style={{ '--ci': '160ms' } as React.CSSProperties}>
+          <div className="t-label mb-2">Budget</div>
           {budgetLimit > 0 ? (
             <>
               <div className="stat__value">{usd(budgetSpent)} / {usd(budgetLimit)}</div>
@@ -626,8 +571,8 @@ export const Costs = () => {
           )}
         </div>
         {localWork && (
-          <div className="tile anim" style={{ '--ci': '190ms' } as React.CSSProperties}>
-            <div className="stat__label">Local work</div>
+          <div className="card anim" style={{ '--ci': '190ms' } as React.CSSProperties}>
+            <div className="t-label mb-2">Local work</div>
             <div className="stat__value">{usd(localWork.usd)}</div>
             <div className="stat__sub">{`at ${localWork.priceModelName}'s rate`}</div>
           </div>
@@ -636,24 +581,24 @@ export const Costs = () => {
 
       {/* Spend breakdown cards */}
       <div className="cards" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))' }}>
-        <div className="tile anim" style={{ '--ci': '190ms' } as React.CSSProperties}>
-          <div className="scard__title">Spend by Model</div>
+        <div className="card anim" style={{ '--ci': '190ms' } as React.CSSProperties}>
+          <div className="t-title mb-1.5">Spend by Model</div>
           <BrowList rows={modelRows} barClass="is-blue" formatVal={usd} />
         </div>
-        <div className="tile anim" style={{ '--ci': '220ms' } as React.CSSProperties}>
-          <div className="scard__title">Spend by Agent</div>
+        <div className="card anim" style={{ '--ci': '220ms' } as React.CSSProperties}>
+          <div className="t-title mb-1.5">Spend by Agent</div>
           <BrowList rows={agentRows} barClass="is-green" formatVal={usd} />
         </div>
-        <div className="tile anim" style={{ '--ci': '250ms' } as React.CSSProperties}>
-          <div className="scard__title">Spend by Tier</div>
+        <div className="card anim" style={{ '--ci': '250ms' } as React.CSSProperties}>
+          <div className="t-title mb-1.5">Spend by Tier</div>
           <BrowList rows={tierRows} barClass="is-dim" formatVal={usd} />
         </div>
         {cacheShare && (
-          <div className="tile anim" style={{ '--ci': '280ms' } as React.CSSProperties}>
-            <div className="scard__title">Cache share</div>
+          <div className="card anim" style={{ '--ci': '280ms' } as React.CSSProperties}>
+            <div className="t-title mb-1.5">Cache share</div>
             <div className="stat__value">{Math.round(cacheShare.share * 100)}%</div>
             {cacheMissLines.map(([n, why]) => n > 0 && (
-              <p className="text-ink-4" style={{ fontSize: 12 }} key={why}>{why}: {n} {n === 1 ? 'time' : 'times'}.</p>
+              <p className="t-desc" key={why}>{why}: {n} {n === 1 ? 'time' : 'times'}.</p>
             ))}
           </div>
         )}

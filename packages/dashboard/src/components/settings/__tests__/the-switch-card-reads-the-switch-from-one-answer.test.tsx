@@ -20,7 +20,7 @@ describe('the switch card reads the switch', () => {
     api.getRaised.mockResolvedValue(answer(true));
     render(<LooksSettings />);
     await waitFor(() => expect(screen.getByText(/Last 7 days: 0 looks and follow-ups/)).toBeTruthy());
-    expect((screen.getByRole('checkbox', { name: 'On' }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole('switch', { name: 'On' }).getAttribute('aria-checked')).toBe('true');
     expect(api.getSetting).not.toHaveBeenCalled();
   });
 
@@ -28,6 +28,6 @@ describe('the switch card reads the switch', () => {
     api.getRaised.mockResolvedValue(answer(false));
     render(<LooksSettings />);
     await waitFor(() => expect(screen.getByText(/Last 7 days: 0 looks and follow-ups/)).toBeTruthy());
-    expect((screen.getByRole('checkbox', { name: 'On' }) as HTMLInputElement).checked).toBe(false);
+    expect(screen.getByRole('switch', { name: 'On' }).getAttribute('aria-checked')).toBe('false');
   });
 });

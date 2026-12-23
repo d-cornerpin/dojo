@@ -7,6 +7,7 @@ import { useWebSocket } from '../hooks/useWebSocket';
 import { useActiveAgent } from '../components/ActiveAgentProvider';
 import { formatDate } from '../lib/dates';
 import { withoutFence } from '../lib/channel-display';
+import { Button, Note } from '../components/ui';
 
 // What the viewed agent received from other agents and the engine, apart from the owner's chat.
 // Live rows arrive as `interagent:message`.
@@ -33,7 +34,7 @@ interface ThreadGroup {
 
 const IntentChip = ({ intent, engine }: { intent: string | null; engine: boolean }) => {
   if (!intent) return null;
-  return <span className={`pill ${engine ? 'pill--draft' : 'pill--norm'}`}>{intent.replace(/[_-]+/g, ' ')}</span>;
+  return <span className={`badge ${engine ? 'badge--warn' : ''}`}>{intent.replace(/[_-]+/g, ' ')}</span>;
 };
 
 const MessageRow = ({ msg, recipientFallback }: { msg: InterAgentMessage; recipientFallback: string }) => {
@@ -44,16 +45,16 @@ const MessageRow = ({ msg, recipientFallback }: { msg: InterAgentMessage; recipi
   return (
     <div className="py-2 border-t border-hair first:border-t-0">
       <div className="flex flex-wrap items-center gap-1.5 mb-1">
-        <span className="text-xs font-medium text-ink">{sender}</span>
-        <span className="text-ink-4 text-[11px]">to {recipient}</span>
+        <span className="t-field text-ink">{sender}</span>
+        <span className="text-ink-4 t-desc">to {recipient}</span>
         <IntentChip intent={msg.intent} engine={engine} />
         {msg.requiresResponse && (
-          <span className="pill pill--norm">Reply needed</span>
+          <span className="badge">Reply needed</span>
         )}
-        <span className="text-ink-4 text-[10px] ml-auto">{formatDate(msg.createdAt)}</span>
+        <span className="text-ink-4 t-desc ml-auto">{formatDate(msg.createdAt)}</span>
       </div>
       {body && (
-        <pre className="whitespace-pre-wrap font-sans text-xs sm:text-sm leading-relaxed break-words text-ink">
+        <pre className="whitespace-pre-wrap t-talk break-words text-ink">
           {body}
         </pre>
       )}
@@ -169,7 +170,7 @@ export function InterAgentLane() {
     return Array.from(byKey.values()).sort((a, b) => (a.lastAt < b.lastAt ? 1 : -1));
   }, [messages]);
 
-  // Deep link from chat (?thread=…): ring that thread's tile; if it is older than
+  // Deep link from chat (?thread=…): ring that thread's card; if it is older than
   // the newest messages loaded, say so above the list.
   const linkedMissing = linkedThread !== null && !groups.some((g) => g.key === linkedThread);
 
@@ -178,26 +179,26 @@ export function InterAgentLane() {
       <PanelHead title="Agent Threads" back={{ to: '/agents', label: 'Agents' }} />
 
       {loading ? (
-        <p className="text-ink-4" style={{ fontSize: 12 }}>Loading...</p>
+        <p className="t-desc">Loading...</p>
       ) : loadError !== null && groups.length === 0 ? (
-        <div className="note--bad">
+        <Note kind="error" className="mb-3">
           <p>Could not load these messages: {loadError}</p>
-          <button type="button" className="btn btn--sm mt-2" onClick={() => void loadHistory()}>Retry</button>
-        </div>
+          <Button small onClick={() => void loadHistory()} className="mt-2">Retry</Button>
+        </Note>
       ) : groups.length === 0 ? (
-        <p className="text-ink-4" style={{ fontSize: 12 }}>
+        <p className="t-desc">
           No messages yet. What other agents and the dojo send {agentName || 'this agent'} shows up here.
         </p>
       ) : (
         <>
           {linkedMissing && (
-            <p className="text-ink-4" style={{ fontSize: 12 }}>That thread is older than the newest {LOADED_MESSAGES} messages shown here.</p>
+            <p className="t-desc">That thread is older than the newest {LOADED_MESSAGES} messages shown here.</p>
           )}
           <div className="space-y-3">
           {groups.map((group, i) => (
             <div
               key={group.key}
-              className={`tile anim${linkedThread === group.key ? ' ring-1 ring-good-line' : ''}`}
+              className={`card anim${linkedThread === group.key ? ' ring-1 ring-good-line' : ''}`}
               ref={linkedThread === group.key ? (el) => {
                 if (el && scrolledThreadRef.current !== linkedThread) {
                   scrolledThreadRef.current = linkedThread;
@@ -207,8 +208,8 @@ export function InterAgentLane() {
               style={{ '--ci': `${40 + i * 30}ms` } as React.CSSProperties}
             >
               <div className="flex items-center gap-2 mb-1">
-                <span className="text-sm font-medium text-ink">{group.label}</span>
-                <span className="text-ink-4 text-[10px] ml-auto">
+                <span className="t-field text-ink">{group.label}</span>
+                <span className="text-ink-4 t-desc ml-auto">
                   {group.messages.length} message{group.messages.length === 1 ? '' : 's'}
                 </span>
               </div>

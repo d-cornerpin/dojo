@@ -25,9 +25,9 @@ export function AnswerFooter({ msg, isNewest, working, wordyMode, calls, threadI
   return (
     <>
       {choices && <ChoiceChips options={choices.map((o) => ({ label: o, sentence: o }))} onPick={onPick} />}
-      {line && <div className="text-ink-4 text-[10px] font-mono mt-1 ml-1">{line}</div>}
+      {line && <div className="text-ink-4 t-desc mt-1 ml-1">{line}</div>}
       {threadIds.length > 0 && (
-        <button type="button" className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-tint text-ink-4 text-[10px] font-mono mt-1 ml-1" onClick={() => navigate('/interagent?thread=' + threadIds[0])}>
+        <button type="button" className="inline-flex items-center gap-1.5 px-2 py-0.5 round bg-tint text-ink-4 t-desc mt-1 ml-1" onClick={() => navigate('/interagent?thread=' + threadIds[0])}>
           Helpers' own words
         </button>
       )}
