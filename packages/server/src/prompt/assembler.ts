@@ -700,7 +700,8 @@ export function renderCurrentTimeMessage(): string {
   });
   // The second sentence explains the per-message time stamps (renderMessageTimeStamp) and stops the model
   // imitating them; it lives in the volatile lane so it costs the cached prefix nothing.
-  return `[Current time: ${localStr} (${now.toISOString()}). Bracketed times like [Jul 16, 2026, 11:41 AM UTC-07:00] before earlier messages are when EACH message happened; subtract from the current time for any "how long ago / how long have I been at this" question instead of guessing. Never prefix your own replies with a bracketed time.]`;
+  const asWritten = now.toLocaleString('sv-SE', { timeZone: tz }).slice(0, 16).replace(' ', 'T');
+  return `[Current time: ${localStr} (${asWritten} is the form a reminder or schedule time takes). Bracketed times like [Jul 16, 2026, 11:41 AM UTC-07:00] before earlier messages are when EACH message happened; subtract from the current time for any "how long ago / how long have I been at this" question instead of guessing. Never prefix your own replies with a bracketed time.]`;
 }
 
 // The user-visibility law: the engine guarantees this fact, the model keeps judgment over what to relay.

@@ -32,6 +32,7 @@ import { taskWriteRefusal, standardEditRefusal, escalationPointer } from '../wor
 import { turnContext, getWorkOriginForAgent } from '../agent/turn-context.js';
 import { WORK_EDITABLE_TASK_FIELDS } from '../agent/work-verb-schema.js';
 import { formatTimeForAgent } from '../services/format-time.js';
+import { ageInWords } from '../work/hand-back-facts.js';
 import { setHold, clearHold, ownerAskedToLift, holdOf } from '../work/done/hold.js';
 import { workingExpr } from '../work/terminal-states.js';
 import { delegatedTaskOf } from '../work/done/who-decides.js';
@@ -87,6 +88,14 @@ const zoneArg = (args: Record<string, unknown>): string | undefined => {
   return typeof tz === 'string' && tz.trim() ? tz.trim() : undefined;
 };
 
+// A time still to come, to the nearest minute and in its two largest units: an age's rounding down reads a unit short.
+function timeToCome(ms: number): string {
+  const total = Math.round(Math.max(0, ms) / 60_000);
+  const m = total >= 1440 ? Math.round(total / 60) * 60 : total;
+  const parts = [m - (m % 1440), (m % 1440) - (m % 60), m % 60].filter(Boolean);
+  return parts.slice(0, 2).map((p) => ageInWords(p * 60_000)).join(' ') || 'less than a minute';
+}
+
 // One-line wall-clock echo for any schedule write, so the local time sits beside the canonical UTC instant;
 // formatTimeForAgent renders both forms.
 function scheduleEchoLines(scheduledStartIso: string | null, nextRunIso: string | null): string[] {
@@ -95,7 +104,7 @@ function scheduleEchoLines(scheduledStartIso: string | null, nextRunIso: string 
     lines.push(`Scheduled (local): ${formatTimeForAgent(scheduledStartIso)}`);
   }
   if (nextRunIso) {
-    lines.push(`Next run (local): ${formatTimeForAgent(nextRunIso)}`);
+    lines.push(`Next run (local): ${formatTimeForAgent(nextRunIso)}, ${timeToCome(tsToMs(nextRunIso)! - Date.now())} from now`);
   }
   if (scheduledStartIso || nextRunIso) {
     lines.push('If this local time is NOT what the user asked for, re-call with the corrected time on the Mac\'s clock, "YYYY-MM-DDThh:mm" with no zone; the engine converts it.');

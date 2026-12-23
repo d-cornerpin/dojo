@@ -37,7 +37,7 @@
 // Zones are chosen on opposite sides of UTC so a sign error cannot pass both,
 // and Tokyo (UTC+9, no DST) makes the shift subtract rather than add.
 // ════════════════════════════════════════════════════════════════════════════
-import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest';
 import Database from 'better-sqlite3';
 
 const mockDb = { current: null as Database.Database | null };
@@ -198,6 +198,22 @@ describe("work_open: the reply's next run is the instant the caller asked for", 
       ).toBe(echoed);
     });
   }
+});
+
+describe('the reply says how far away the next run is, to the nearest minute', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it.each([
+    ['2026-08-07T03:00', '3 hours'],
+    ['2026-08-07T00:02', '2 minutes'],
+    ['2026-08-07T01:30', '1 hour 30 minutes'],
+    ['2026-08-08T00:00', '1 day'],
+  ])('asked at 20 seconds past midnight for %s it says %s', async (when, distance) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-08-07T00:00:20-07:00'));
+    const res = await trackerHandlers['work_open:reminder']({ agentId: AGENT, args: { what: 'stretch', when } } as never);
+    expect(res.content).toMatch(new RegExp(`^Next run \\(local\\): .*, ${distance} from now$`, 'm'));
+  });
 });
 
 // ── 2 · BOTH FIELDS, BOTH SIDES OF UTC ──────────────────────────────────────
