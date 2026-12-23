@@ -108,7 +108,7 @@ export function getRecentMessages(agentId: string, count: number, pickupSeq?: nu
   const params: Record<string, unknown> = { agentId, count };
   const clauses = ['agent_id = @agentId', IN_MAIN_VIEW];
   if (sessionBoundary) { clauses.push('created_at >= (unixepoch(@boundary) * 1000)'); params.boundary = sessionBoundary; }
-  if (pickupSeq != null) { clauses.push(NOT_PICKED_UP); params.pickupSeq = pickupSeq; }
+  if (pickupSeq != null) { clauses.push(NOT_PICKED_UP); Object.assign(params, pickupOf(agentId), { pickupSeq }); }
 
   const rows = db.prepare(`
     SELECT * FROM (
@@ -120,11 +120,15 @@ export function getRecentMessages(agentId: string, count: number, pickupSeq?: nu
   return rows.map(rowToMessage);
 }
 
-// Written after the turn picked up, a user row is not shown this turn, nor a note the turn raised to the owner: read back
-// as the agent's latest reply it turns the next words to the owner. No boundary hides nothing.
-const AWAITING_PICKUP = `(role = 'user' OR origin_intent IS '${RAISE_TO_OWNER_INTENT}') AND seq > @pickupSeq`;
+// Written after the turn picked up, a user row is not shown this turn, nor a note raised to the owner, by this turn or an
+// earlier try at the same request: read back as the latest reply it turns the next words to the owner. No boundary hides nothing.
+const AWAITING_PICKUP = `((role = 'user' AND seq > @pickupSeq) OR (origin_intent IS '${RAISE_TO_OWNER_INTENT}' AND (seq > @pickupSeq
+  OR EXISTS (SELECT 1 FROM turns t WHERE t.root_id = @ask AND t.agent_id = messages.agent_id AND t.turn_number = messages.turn_number))))`;
 const NOT_PICKED_UP = `NOT (${AWAITING_PICKUP})`;
-const pickupOf = (agentId: string): number => turnBoundary.get(agentId) ?? Number.MAX_SAFE_INTEGER;
+const pickupOf = (agentId: string): { pickupSeq: number; ask: string | null } => {
+  const root = turnContext(agentId)?.root;
+  return { pickupSeq: turnBoundary.get(agentId) ?? Number.MAX_SAFE_INTEGER, ask: root?.kind === 'ask' ? root.id : null };
+};
 const idSet = (rows: unknown): Set<string> => new Set((rows as { id: string }[]).map((row) => row.id));
 
 /** The rows the assembler shows only as an EVENTS-lane gist: engine notices and unauthorised person inbound. */
@@ -149,7 +153,7 @@ export function inKeptView(agentId: string): (row: Pick<Message, 'id' | 'convers
 export function idsInView(agentId: string, fromSeq = turnContext(agentId)?.viewFromSeq, dropGist = false): Set<string> {
   if (fromSeq === undefined) return new Set();
   const rows = getDb().prepare(`SELECT ${dropGist ? SELECT_COLS : 'id, conversation_id, turn_number'} FROM messages WHERE agent_id = @agentId AND seq >= @fromSeq AND ${NOT_PICKED_UP} AND ${IN_MAIN_VIEW}`)
-    .all({ agentId, fromSeq, pickupSeq: pickupOf(agentId) }) as MessageRow[];
+    .all({ agentId, fromSeq, ...pickupOf(agentId) }) as MessageRow[];
   const shows = inKeptView(agentId);
   const inView = rows.filter((row) => shows({ id: row.id, conversationId: row.conversation_id, turnNumber: row.turn_number }));
   return idSet(dropGist ? inView.filter((row) => !shownOnlyAsGist(rowToMessage(row))) : inView);
@@ -157,7 +161,7 @@ export function idsInView(agentId: string, fromSeq = turnContext(agentId)?.viewF
 
 /** Rows hidden since this turn picked up: not in view yet, and not for recall to show early. */
 export const idsAwaitingPickup = (agentId: string): Set<string> => idSet(getDb()
-  .prepare(`SELECT id FROM messages WHERE agent_id = @agentId AND ${AWAITING_PICKUP}`).all({ agentId, pickupSeq: pickupOf(agentId) }));
+  .prepare(`SELECT id FROM messages WHERE agent_id = @agentId AND ${AWAITING_PICKUP}`).all({ agentId, ...pickupOf(agentId) }));
 
 /** The newest message row of `agentId`, or of every agent when none is named (null: no row yet). */
 export const newestMessageSeq = (agentId?: string): number | null => ((agentId
@@ -179,7 +183,7 @@ export function boardAgentRows(
 ): { tail: Message[]; present: Message[] } {
   const db = getDb();
   const since = (Math.floor(Date.now() / DAY_MS) - 7) * DAY_MS;
-  const params = { agentId, turn: turnNumber, trigger: triggerId, conv: conversationId ?? null, boundary: sessionBoundaryText(agentId), since, block, pickupSeq: pickupOf(agentId) };
+  const params = { agentId, turn: turnNumber, trigger: triggerId, conv: conversationId ?? null, boundary: sessionBoundaryText(agentId), since, block, ...pickupOf(agentId) };
   const where = `agent_id = @agentId AND ${CONVERSATION_ROW} AND ${NOT_PICKED_UP} AND (@conv IS NULL OR conversation_id = @conv)
     AND seq >= MIN(COALESCE((SELECT MIN(seq) FROM messages WHERE agent_id = @agentId AND created_at >= @since), 9e18),
       COALESCE((SELECT seq FROM messages WHERE agent_id = @agentId AND ${CONVERSATION_ROW} ORDER BY seq DESC LIMIT 1 OFFSET @block - 1), 0))
