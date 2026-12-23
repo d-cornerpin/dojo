@@ -1,0 +1,16 @@
+[package]
+name = "dojo-voice"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+ptts = { version = "=0.10.1", features = ["hf"] }
+xn = "=0.2.16"
+serde_json = "1"
+base64 = "0.22"
+
+[profile.release]
+strip = true
+lto = "thin"
+codegen-units = 4

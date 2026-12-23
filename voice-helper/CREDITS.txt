@@ -1,0 +1,17 @@
+The Dojo's own voice
+
+Phonon by Gradium, built on Kyutai's Mimi and Pocket TTS.
+
+Phonon 31M, the model and its tokenizer: Gradium, Apache License 2.0
+  https://huggingface.co/gradium/phonon-31m-en
+The voices: Gradium, Apache License 2.0
+  https://huggingface.co/gradium/phonon-voices
+ptts, the library that runs the model: Gradium, MIT or Apache License 2.0
+  https://github.com/gradium-ai/xn-ptts
+Mimi and Pocket TTS: Kyutai, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+  https://huggingface.co/kyutai/mimi and https://huggingface.co/kyutai/pocket-tts
+  Phonon builds on both.
+
+The program dojo-voice also holds the libraries below, each with the licence it names and the text its
+authors ship. A library with no text ships none; its MIT or Apache 2.0 text is the one printed under ptts.
+The Rust standard library's own notices are in COPYRIGHT-library.html beside this file.

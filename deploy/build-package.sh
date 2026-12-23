@@ -146,6 +146,16 @@ node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('$PROJECT_ROO
 mkdir -p "$DEST/platform/templates"
 cp "$PROJECT_ROOT/templates/"*.md "$DEST/platform/templates/"
 
+# The Mac's own voice, at the same path below platform/ as in the repository.
+echo "📦 Building the voice program..."
+bash "$PROJECT_ROOT/voice-helper/build.sh" || fail "the voice program did not build (the reason is above). Nothing was shipped."
+mkdir -p "$DEST/platform/voice-helper"
+cp -R "$PROJECT_ROOT/voice-helper/build" "$DEST/platform/voice-helper/"
+VOICE="$DEST/platform/voice-helper/build/dojo-voice"
+[[ "$("$VOICE" 2>&1)" == *"usage: dojo-voice"* ]] || fail "the packaged voice program does not run. Nothing was shipped."
+[[ "$(vtool -show-build "$VOICE" | grep -c 'minos 13\.0$')" == 2 ]] || fail "the voice program is not Apple silicon and Intel for macOS 13. Nothing was shipped."
+! grep -qaF "$HOME" "$VOICE" || fail "the voice program names a folder of this Mac's user. Nothing was shipped."
+
 # Watchdog (SIBLING copy, install.sh uses this on a fresh install)
 mkdir -p "$DEST/watchdog"
 cp -r "$PROJECT_ROOT/watchdog/dist" "$DEST/watchdog/"

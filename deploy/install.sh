@@ -150,6 +150,8 @@ if [[ ! -d "$SCRIPT_DIR/platform" ]]; then
     echo "❌ Platform files not found in $SCRIPT_DIR/platform/"
     exit 1
 fi
+# A zip opened from a browser marks every file as downloaded, and macOS refuses a marked program that is not notarized.
+xattr -d com.apple.quarantine "$SCRIPT_DIR/platform/voice-helper/build/dojo-voice" 2>/dev/null || true
 if ! node "$SCRIPT_DIR/platform/packages/server/dist/update/install-tree-cli.js" "$SCRIPT_DIR/platform"; then
     echo "❌ The platform could not be installed (the reason is above). Your existing Dojo, if any, was not changed."
     exit 1

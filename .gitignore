@@ -70,3 +70,8 @@ DOJO-AUDIT-*.md
 
 # Local session workspace (never tracked)
 .superpowers/
+
+# The Mac's own voice: the pinned Rust, its build folder and the built program
+/voice-helper/toolchain/
+/voice-helper/target/
+/voice-helper/build/
