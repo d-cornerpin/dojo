@@ -15,7 +15,7 @@ vi.mock('../model-manager.js', async (orig) => {
     ...real,
     listInstalledModels: () => [
       { kind: 'whisper', id: 'base.en', filename: 'f', bytes: 0, installed: disk.on.has('base.en') },
-      { kind: 'kokoro', id: real.KOKORO_MODEL_ID, filename: 'f', bytes: 0, installed: disk.on.has('kokoro') },
+      { kind: 'phonon', id: real.PHONON_MODEL_ID, filename: 'f', bytes: 0, installed: disk.on.has('phonon') },
       { kind: 'moonshine', id: real.MOONSHINE_MODEL_ID, filename: 'f', bytes: 0, installed: disk.on.has('moonshine') },
     ],
   };
@@ -34,17 +34,17 @@ const missing = async (): Promise<string[]> => {
 
 describe('what the saved voice engines still need', () => {
   it('a fresh box needs the local voice, then the default speech model', async () => {
-    expect(await missing()).toEqual(['kokoro/onnx-community/Kokoro-82M-v1.0-ONNX', 'moonshine/moonshine-base']);
+    expect(await missing()).toEqual(['phonon/gradium/phonon-31m-en', 'moonshine/moonshine-base']);
   });
 
   it('a saved Whisper size is the speech model that is needed', async () => {
-    disk.on.add('kokoro');
+    disk.on.add('phonon');
     mockDb.current!.prepare("INSERT INTO config (key, value) VALUES ('voice.stt_model', 'base.en')").run();
     expect(await missing()).toEqual(['whisper/base.en']);
   });
 
   it('nothing is needed when the voice and the saved speech model are on disk', async () => {
-    disk.on.add('kokoro');
+    disk.on.add('phonon');
     disk.on.add('moonshine');
     expect(await missing()).toEqual([]);
   });

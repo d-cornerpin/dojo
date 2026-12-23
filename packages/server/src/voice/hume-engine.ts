@@ -1,5 +1,5 @@
 /**
- * Hume Octave TTS (cloud), the second engine beside Kokoro. Uses the `hume` SDK's streamInput WebSocket in
+ * Hume Octave TTS (cloud), the second engine beside Phonon. Uses the `hume` SDK's streamInput WebSocket in
  * instant mode with PCM (48 kHz mono int16 LE), decoded to Float32 and wrapped by pcmFloatToWav. voice-ws.ts
  * streams whole sentences into a HumeStreamSession, flushing after each. API keys live in secrets.yaml
  * via setProviderCredential('hume', key); this module never persists them.

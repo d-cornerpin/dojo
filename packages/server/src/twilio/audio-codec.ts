@@ -1,5 +1,5 @@
 // Twilio Media Streams audio codec: μ-law 8 kHz mono in 20 ms frames (160 samples) on the wire,
-// while Moonshine STT wants 16 kHz mono Float32 and Kokoro emits 24 kHz mono Float32.
+// while Moonshine STT wants 16 kHz mono Float32 and the local voice emits 24 kHz mono Float32.
 
 const MU_LAW_BIAS = 0x84;
 const MU_LAW_CLIP = 32635;

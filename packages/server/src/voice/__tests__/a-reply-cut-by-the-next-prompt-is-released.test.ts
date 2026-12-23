@@ -8,7 +8,6 @@ vi.mock('../hume-engine.js', async () => (await import('./helpers/voice-world.js
 vi.mock('../tts-service.js', async (orig) => (await import('./helpers/voice-world.js')).ttsMock(await orig()));
 vi.mock('../stt-service.js', async () => (await import('./helpers/voice-world.js')).sttMock());
 vi.mock('../smart-turn.js', async () => (await import('./helpers/voice-world.js')).smartTurnMock());
-vi.mock('../custom-voices.js', () => ({ checkCustomVoiceUsable: () => ({ ok: true }) }));
 vi.mock('../../gateway/ws.js', async () => (await import('./helpers/voice-world.js')).wsMock());
 vi.mock('../../config/loader.js', async (orig) => ({ ...(await orig<object>()), getJwtSecret: () => 'secret' }));
 vi.mock('../../db/connection.js', async () => (await import('./helpers/voice-world.js')).dbMock());

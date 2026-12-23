@@ -164,15 +164,9 @@ vi.mock('node:net', () => {
 
 vi.mock('node:child_process', () => ({ spawn: h.spawn }));
 
-// The import chain (stt-service → tts-service → custom-voices) reads these
-// constants at module-eval time (VOICE_ROOT in custom-voices, KOKORO_CACHE_DIR
-// in tts-service), so the mock must supply the whole surface rather than
-// partial-spread the real module — importOriginal re-enters the graph and
-// crashes the worker on kokoro-js's phonemizer blob.
 vi.mock('../model-manager.js', () => ({
   VOICE_ROOT: '/tmp/dojo-voice',
   MODELS_DIR: '/tmp/dojo-voice/models',
-  KOKORO_CACHE_DIR: '/tmp/dojo-voice/kokoro',
   MOONSHINE_CACHE_DIR: '/tmp/dojo-voice/moonshine',
   WHISPER_MODELS: {
     'base.en': { size: 'base.en', filename: 'ggml-base.en.bin', url: 'u', approxBytes: 1, label: 'l' },
@@ -181,22 +175,16 @@ vi.mock('../model-manager.js', () => ({
     'large-v3-turbo': { size: 'large-v3-turbo', filename: 'ggml-large-v3-turbo-q5_0.bin', url: 'u', approxBytes: 1, label: 'l' },
   },
   DEFAULT_WHISPER: 'large-v3-turbo',
-  KOKORO_MODEL_ID: 'onnx-community/Kokoro-82M-v1.0-ONNX',
   MOONSHINE_MODEL_ID: 'onnx-community/moonshine-base-ONNX',
   moonshineLocalDir: () => '/tmp/dojo-voice/moonshine/onnx-community/moonshine-base-ONNX',
   isMoonshineFullyDownloaded: () => true,
   moonshineCacheBytes: () => 0,
-  kokoroLocalDir: () => '/tmp/dojo-voice/kokoro',
-  isKokoroFullyDownloaded: () => true,
-  kokoroCacheBytes: () => 0,
   totalVoiceDiskBytes: () => 0,
   whisperPath: () => '/m.bin',
   isWhisperInstalled: () => true,
   ensureWhisperModel: vi.fn(),
-  ensureKokoroFiles: vi.fn(),
   ensureMoonshineFiles: vi.fn(),
   listInstalledModels: () => [],
-  isKokoroCached: () => true,
   deleteModel: vi.fn(),
   freeDiskMb: async () => 0,
 }));

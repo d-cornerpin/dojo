@@ -32,7 +32,7 @@ vi.mock('../../../../../home.js', async () => {
 
 // The live call the answer parts are queued to; null means no call session.
 const spoken: string[] = [];
-const callSession: { current: { isEnded: () => boolean; queueAgentSay: (t: string) => void; getSpeechGeneration: () => number } | null } = { current: null };
+const callSession: { current: { isEnded: () => boolean; queueAgentSay: (t: string) => unknown; getSpeechGeneration: () => number } | null } = { current: null };
 vi.mock('../../../../../twilio/call-session.js', () => ({ getCallSession: () => callSession.current }));
 
 const mockDb: { current: Database.Database | null } = { current: null };
@@ -69,9 +69,10 @@ const FAKE_HOME = path.join((process.env.DOJO_TEST_HOME_ROOT || realOs.tmpdir())
 // No space after the full stop, so no clause boundary: the whole answer stays past the last cut.
 const ANSWER = "It is three o'clock.";
 const NO_REPLY = '[no-reply]';
+const EMOJI_LAST = 'I will look at the whole folder for you now! 🎉';
 
 // ── The stub: one server, the openai-compatible wire ──
-type Behaviour = 'short-answer' | 'only-no-reply';
+type Behaviour = 'short-answer' | 'only-no-reply' | 'emoji-last';
 const script: { openai: Behaviour[] } = { openai: [] };
 const requests = { openai: 0 };
 
@@ -89,7 +90,7 @@ const oaChunk = (delta: Record<string, unknown>, finish: string | null = null): 
 
 const serveOpenAI = (res: http.ServerResponse, mode: Behaviour): void => {
   res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
-  res.write(oaChunk({ role: 'assistant', content: mode === 'only-no-reply' ? NO_REPLY : ANSWER }));
+  res.write(oaChunk({ role: 'assistant', content: mode === 'only-no-reply' ? NO_REPLY : mode === 'emoji-last' ? EMOJI_LAST : ANSWER }));
   res.write(oaChunk({}, 'stop'));
   res.end('data: [DONE]\n\n');
 };
@@ -237,5 +238,15 @@ describe('the last words on a call are spoken when the answer ends', () => {
     // A required reply is never streamed, so its text is the answer itself, not the buffer.
     const t = await run(inputs('CA-test', { forceReplyPending: true, phoneStreamFlushedAny: true }));
     expect(spoken).toEqual([ANSWER]); // once, not replayed by finalize on top of the earlier round's speech
+  });
+
+  it('an emoji after a sentence came to what the sentence came to', async () => {
+    script.openai = ['emoji-last'];
+    seedOpenAI();
+    for (const heard of [true, false]) {
+      callSession.current = { isEnded: () => false, queueAgentSay: async (t) => heard && t !== '🎉', getSpeechGeneration: () => 0 };
+      const said = await Promise.all((await run(inputs())).phoneStreamSaid);
+      expect(said.filter(Boolean).join(' ')).toBe(heard ? EMOJI_LAST : '');
+    }
   });
 });

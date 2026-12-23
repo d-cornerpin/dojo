@@ -791,6 +791,11 @@ async function main(): Promise<void> {
     logger.warn('Failed to start the Healer self-watchdog or the frequent auto-fix', { error: err instanceof Error ? err.message : String(err) });
   }
 
+  // A Mac that still has Kokoro moves to Phonon in the background (a no-op afterwards).
+  void import('./voice/from-kokoro.js').then((m) => m.moveFromKokoro()).catch((err) => {
+    logger.warn('Moving to the new local voice failed; the next start tries again', { error: err instanceof Error ? err.message : String(err) });
+  });
+
   // Injury recovery is event-driven (runtime.ts calls onAgentInjured() when an agent enters 'error');
   // rehydrate the agents injured before a restart, since the grace-period timers are in-memory.
   try {

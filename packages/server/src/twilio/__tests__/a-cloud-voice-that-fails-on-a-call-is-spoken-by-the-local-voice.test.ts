@@ -37,9 +37,8 @@ vi.mock('../../voice/hume-engine.js', () => ({
 // Each sentence's local audio is a steady tone whose level names it (First 0.1, Second 0.4, Third 0.7).
 const level = (text: string): number => ({ 'First.': 0.1, 'Second.': 0.4, 'Third.': 0.7 })[text] ?? 0.2;
 vi.mock('../../voice/tts-service.js', () => ({
-  DEFAULT_VOICE: 'af_default',
   synthesizeOnce: async (text: string) => {
-    if (localBroken) throw new Error('kokoro down');
+    if (localBroken) throw new Error('phonon down');
     if (text === localGate.text) await localGate.wait;
     localSaid.push(text);
     return { pcm: new Float32Array(2400).fill(level(text)), sampleRate: 24000 };

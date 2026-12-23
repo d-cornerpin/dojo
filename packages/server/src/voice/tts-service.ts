@@ -1,279 +1,184 @@
-import { KokoroTTS } from 'kokoro-js';
-import { AutoTokenizer, Tensor, env as transformersEnv } from '@huggingface/transformers';
-import { spawn } from 'node:child_process';
-import { createRequire } from 'node:module';
+import { execFile, spawn } from 'node:child_process';
+import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
-import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import readline from 'node:readline';
+import { promisify } from 'node:util';
 import { createLogger } from '../logger.js';
-import { KOKORO_MODEL_ID, KOKORO_CACHE_DIR, ensureKokoroFiles, isKokoroFullyDownloaded, kokoroLocalDir } from './model-manager.js';
-import { listCustomVoices, installCustomVoicePatch } from './custom-voices.js';
+import { broadcast } from '../gateway/ws.js';
+import { ownerConditionCleared, tellOwner } from '../healer/owner-notices.js';
+import { PHONON_DIR, PHONON_PROGRAM, PHONON_QUIET_MS, ensurePhononFiles, isPhononDownloaded } from './model-manager.js';
+import { DEFAULT_VOICE, isVoice } from './voices.js';
+import { pcm16ToFloat, wavToFloat32 } from './wav.js';
 
 const logger = createLogger('voice-tts');
 
-// Keep the transformers cache under ~/.dojo/voice/kokoro/ (not node_modules, which npm install wipes) so the
-// dashboard can tell whether the model is on disk. Must be set before the first from_pretrained call.
-try {
-  fs.mkdirSync(KOKORO_CACHE_DIR, { recursive: true });
-  // Serve the Kokoro files from disk ourselves (model-manager.ensureKokoroFiles downloads them): with a local
-  // model root and remote models off, transformers takes its local-file branch and never touches the cache
-  // layer, which throws "Unable to get model file path or buffer."
-  const env = transformersEnv as {
-    cacheDir?: string;
-    localModelPath?: string;
-    allowRemoteModels?: boolean;
-  };
-  env.cacheDir = KOKORO_CACHE_DIR;
-  env.localModelPath = KOKORO_CACHE_DIR;
-  env.allowRemoteModels = false;
-  migrateLegacyKokoroCache();
-} catch (err) {
-  logger.warn('Failed to configure Kokoro env; loads may fail', {
-    error: err instanceof Error ? err.message : String(err),
-  });
+export interface Speech { pcm: Float32Array; sampleRate: number }
+interface Phonon {
+  say: (text: string, voice: string, pace: number) => Promise<Speech>;
+  stop: () => void;
 }
 
-/** Move a Kokoro cache left in the old node_modules location to the pinned location, once. */
-function migrateLegacyKokoroCache(): void {
-  // Walk up from this file to the repo root. fileURLToPath, never new URL().pathname: the latter stays
-  // percent-encoded, so an install path containing a space would silently find nothing.
-  const here = path.dirname(fileURLToPath(import.meta.url));
-  const repoRoot = path.resolve(here, '../../../..');
-  const legacyRoot = path.join(repoRoot, 'node_modules/@huggingface/transformers/.cache');
-  const legacyKokoro = path.join(legacyRoot, 'onnx-community/Kokoro-82M-v1.0-ONNX');
-  const newKokoro = path.join(KOKORO_CACHE_DIR, 'onnx-community/Kokoro-82M-v1.0-ONNX');
-  try {
-    if (!fs.existsSync(legacyKokoro)) return;
-    if (fs.existsSync(newKokoro)) return; // already migrated
-    fs.mkdirSync(path.dirname(newKokoro), { recursive: true });
-    fs.renameSync(legacyKokoro, newKokoro);
-    logger.info('Migrated legacy Kokoro cache out of node_modules', { from: legacyKokoro, to: newKokoro });
-  } catch (err) {
-    // A rename across filesystems can fail (EXDEV); the model then re-downloads, which is acceptable.
-    logger.warn('Kokoro cache migration failed (non-fatal)', {
-      error: err instanceof Error ? err.message : String(err),
-    });
-  }
+const wordsOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
+let downloading: Promise<void> | null = null;
+const DOWNLOADING = 'The new voice is still downloading';
+let notOnDisk = DOWNLOADING;
+
+/** Download what Phonon still needs, one download at a time whoever asks, its progress shown on the dashboard. */
+export function downloadPhonon(): Promise<void> {
+  downloading ??= ensurePhononFiles((data) => broadcast({ type: 'voice:model_download', data }))
+    .then(() => { notOnDisk = DOWNLOADING; }, (err) => { notOnDisk = `The new voice could not be downloaded (${wordsOf(err)})`; throw err; })
+    .finally(() => { downloading = null; });
+  return downloading;
 }
-
-export const DEFAULT_VOICE = 'am_michael';
-
-export type LoadProgress = {
-  stage: string;
-  /** 0-100 percent for the file currently downloading. */
-  progress: number;
-  /** Bytes downloaded for the current file, if transformers reports it. */
-  loaded?: number;
-  /** Total bytes for the current file, if known. */
-  total?: number;
-};
-export type LoadProgressCallback = (p: LoadProgress) => void;
-
-let modelPromise: Promise<KokoroTTS> | null = null;
-
-// One small program: open the session once, answer ready (or its error), then answer each request with the
-// waveform samples or its error. It dies with the server: SIGKILL on disconnect. The replies go through
-// process.send with a callback, so a closed channel passes the error to the callback instead of throwing.
-const MODEL_CHILD_SOURCE = `
-// With -e there is no script path in argv, so the two parameters start at argv[1].
-const [ortPath, modelPath] = process.argv.slice(1);
-const { Tensor, InferenceSession } = require(ortPath);
-const reply = (msg) => { try { process.send(msg, () => {}); } catch { process.exit(0); } };
-let session;
-InferenceSession.create(modelPath).then(
-  (s) => { session = s; reply({ ready: true }); },
-  (err) => { reply({ loadError: String((err && err.message) || err) }); process.exit(1); }
-);
-process.on('message', (req) => {
-  // The feeds arrived as plain {type, data, dims}; the run wants real tensors.
-  const feeds = {};
-  for (const name of Object.keys(req.feeds)) {
-    const f = req.feeds[name];
-    feeds[name] = new Tensor(f.type, f.data, f.dims);
-  }
-  session.run(feeds).then(
-    (out) => reply({ id: req.id, samples: out.waveform.data }),
-    (err) => reply({ id: req.id, error: String((err && err.message) || err) })
-  );
-});
-process.on('disconnect', () => process.kill(process.pid, 'SIGKILL'));
-`;
 
 /**
- * The model runs in its own process: onnxruntime-node runs the session synchronously inside its `run` (a
- * sentence freezes the whole server behind it), and a worker thread shares one constructor across threads
- * with the server's own onnxruntime models, which crashes the process. A failed run rejects its own call;
- * the child ending rejects every waiting call and runs `onGone`, so the next sentence starts a new child.
+ * Start the program that speaks: one JSON line in for each sentence, JSON lines out with its sound in pieces. A
+ * sentence it refuses rejects that call only; the program ending rejects every waiting call and runs `onGone`. While
+ * it loads or owes sound, it is ended when no line has come for PHONON_QUIET_MS.
  */
-function startModelProcess(onGone: (reason: string) => void): Promise<(inputs: Record<string, Tensor>) => Promise<{ waveform: Tensor }>> {
+function startPhonon(onGone: () => void): Promise<Phonon> {
   return new Promise((resolve, reject) => {
-    const ortPath = createRequire(import.meta.url).resolve('onnxruntime-node');
-    const child = spawn(process.execPath, ['-e', MODEL_CHILD_SOURCE, ortPath, path.join(kokoroLocalDir(), 'onnx', 'model_quantized.onnx')], {
-      stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
-      serialization: 'advanced',
-    });
-    child.unref();
-    child.channel?.unref();
-    const waiting = new Map<number, { resolve: (s: Float32Array) => void; reject: (e: Error) => void }>();
+    const child = spawn(PHONON_PROGRAM, [PHONON_DIR], { stdio: 'pipe' });
+    const waiting = new Map<number, { pieces: Buffer[]; resolve: (s: Speech) => void; reject: (e: Error) => void }>();
     let nextId = 0;
-    let state: 'loading' | 'ready' | 'gone' = 'loading';
-    const ended = (reason: string) => {
-      if (state === 'gone') return;
-      const wasReady = state === 'ready';
-      state = 'gone';
-      const err = new Error(`the local voice process ended (${reason})`);
-      for (const p of waiting.values()) p.reject(err);
+    let sampleRate = 0;
+    let lastWords = '';
+    let quiet: NodeJS.Timeout | undefined;
+    const waitForLine = (): void => {
+      clearTimeout(quiet);
+      if (sampleRate > 0 && waiting.size === 0) return;
+      quiet = setTimeout(() => { lastWords = 'it stopped answering'; child.kill('SIGKILL'); }, PHONON_QUIET_MS);
+    };
+    waitForLine();
+    const ended = (reason: string): void => {
+      clearTimeout(quiet);
+      const err = new Error(`The local voice cannot run on this Mac (${lastWords || reason})`);
+      for (const w of waiting.values()) w.reject(err);
       waiting.clear();
-      if (wasReady) onGone(reason);
-      else reject(err);
+      reject(err);   // without effect once it was ready
+      onGone();
     };
     child.once('error', (err) => ended(err.message));
-    child.once('close', (code, signal) => ended(signal ?? `code ${code}`));
-    child.on('message', (msg: { ready?: boolean; loadError?: string; id?: number; samples?: Float32Array; error?: string }) => {
+    child.once('close', (code, signal) => ended(`it ended with ${signal ?? `code ${code}`}`));
+    child.stdin.on('error', () => { /* it ended: 'close' says so */ });
+    child.stderr.on('data', (words: Buffer) => { lastWords = words.toString().trim().slice(-200) || lastWords; });
+    readline.createInterface({ input: child.stdout }).on('line', (line) => {
+      let msg: { ready?: number; id?: number; pcm?: string; done?: boolean; error?: string };
+      try { msg = JSON.parse(line) as typeof msg; } catch { return; }   // a line its end cut off
       if (msg.ready) {
-        state = 'ready';
-        resolve((inputs) => new Promise((res, rej) => {
-          const id = nextId++;
-          const feeds: Record<string, { type: string; data: Tensor['data']; dims: number[] }> = {};
-          for (const [name, t] of Object.entries(inputs)) feeds[name] = { type: t.type, data: t.data, dims: t.dims };
-          waiting.set(id, { resolve: (s) => res({ waveform: new Tensor('float32', s, [1, s.length]) }), reject: rej });
-          child.send({ id, feeds }, (err) => {
-            // Only when the channel itself failed: on success the callback fires with no error.
-            if (err && waiting.delete(id)) rej(new Error(`sending to the local voice process failed: ${err.message}`));
-          });
-        }));
+        sampleRate = msg.ready;
+        waitForLine();
+        resolve({
+          say: (text, voice, pace) => new Promise((res, rej) => {
+            const id = nextId++;
+            waiting.set(id, { pieces: [], resolve: res, reject: rej });
+            if (waiting.size === 1) waitForLine();
+            child.stdin.write(`${JSON.stringify({ id, text, voice, pace })}\n`);
+          }),
+          stop: () => child.kill('SIGKILL'),
+        });
         return;
       }
-      if (msg.loadError) {
-        if (state === 'loading') reject(new Error(msg.loadError));
-        state = 'gone';
-        child.kill('SIGKILL');
-        return;
-      }
-      if (msg.id === undefined) return;
-      const p = waiting.get(msg.id);
-      if (!p) return;
-      waiting.delete(msg.id);
-      if (msg.error) p.reject(new Error(msg.error));
-      else if (msg.samples) p.resolve(msg.samples);
-      else p.reject(new Error('the local voice process answered a request without samples'));
+      const w = waiting.get(msg.id ?? -1);
+      if (!w) return;
+      if (!msg.pcm) waiting.delete(msg.id!);
+      waitForLine();
+      if (msg.pcm) { w.pieces.push(Buffer.from(msg.pcm, 'base64')); return; }
+      if (msg.error) w.reject(new Error(msg.error));
+      else w.resolve({ pcm: pcm16ToFloat(Buffer.concat(w.pieces)), sampleRate });
     });
   });
 }
 
-/** Load and cache the Kokoro model; `onProgress` is honored only on the first call. */
-export function loadKokoro(onProgress?: LoadProgressCallback): Promise<KokoroTTS> {
-  if (modelPromise) return modelPromise;
-  logger.info('Loading Kokoro model', { modelId: KOKORO_MODEL_ID });
+let phonon: Promise<Phonon> | null = null;
 
-  const promise = (async () => {
-    // Download every required file first: with remote models off, a missing file would crash
-    // from_pretrained rather than fall back to a fetch. Idempotent.
-    if (!isKokoroFullyDownloaded()) {
-      logger.info('Kokoro files missing; downloading direct (bypassing transformers cache layer)');
-      await ensureKokoroFiles((p) => {
-        if (onProgress) {
-          const pct = p.bytesTotal > 0 ? (p.bytesDownloaded / p.bytesTotal) * 100 : 0;
-          onProgress({
-            stage: 'kokoro',
-            progress: pct,
-            loaded: p.bytesDownloaded,
-            total: p.bytesTotal,
-          });
-        }
-      });
-    }
-    // The tokenizer and voice rules stay here; only the model run moves to the child.
-    const tokenizer = await AutoTokenizer.from_pretrained(KOKORO_MODEL_ID);
-    const model = await startModelProcess((reason) => {
-      logger.warn('Local voice process ended; the next sentence starts a new one', { reason });
-      if (modelPromise === promise) modelPromise = null;
-    });
-    const tts = new KokoroTTS(model as never, tokenizer);
-    // Teach the instance about imported custom voicepacks; built-in voices keep their original path.
-    await installCustomVoicePatch(tts);
-    return tts;
+/** Phonon, loaded and kept: downloaded first when it is not on disk, started again after it ended. */
+export function loadPhonon(): Promise<Phonon> {
+  if (phonon) return phonon;
+  const loading: Promise<Phonon> = (async () => {
+    if (!isPhononDownloaded()) await downloadPhonon();
+    return startPhonon(() => { if (phonon === loading) phonon = null; });
   })();
-  modelPromise = promise;
-  // Drop a rejected promise so the next call retries instead of replaying the first failure forever.
-  promise.catch((err) => {
-    logger.warn('Kokoro load rejected: clearing cached promise so retry works', {
-      error: err instanceof Error ? err.message : String(err),
-    });
-    if (modelPromise === promise) modelPromise = null;
+  phonon = loading;
+  // A failed load is not kept, so the next sentence tries again.
+  loading.catch((err) => {
+    logger.warn('Phonon could not be loaded', { error: wordsOf(err) });
+    if (phonon === loading) phonon = null;
   });
-  return modelPromise;
+  return loading;
 }
 
-export function isKokoroLoaded(): boolean {
-  return modelPromise !== null;
+export function isPhononLoaded(): boolean {
+  return phonon !== null;
 }
 
-export function listVoices(): Array<{ id: string; name: string; language: string; gender: string; custom?: boolean }> {
-  // Mirror of the voice table in node_modules/kokoro-js/dist/kokoro.js (avoids forcing a model load); keep in sync.
-  const voices: Record<string, { name: string; language: string; gender: string }> = {
-    af_heart: { name: 'Heart', language: 'en-us', gender: 'Female' },
-    af_alloy: { name: 'Alloy', language: 'en-us', gender: 'Female' },
-    af_aoede: { name: 'Aoede', language: 'en-us', gender: 'Female' },
-    af_bella: { name: 'Bella', language: 'en-us', gender: 'Female' },
-    af_jessica: { name: 'Jessica', language: 'en-us', gender: 'Female' },
-    af_kore: { name: 'Kore', language: 'en-us', gender: 'Female' },
-    af_nicole: { name: 'Nicole', language: 'en-us', gender: 'Female' },
-    af_nova: { name: 'Nova', language: 'en-us', gender: 'Female' },
-    af_river: { name: 'River', language: 'en-us', gender: 'Female' },
-    af_sarah: { name: 'Sarah', language: 'en-us', gender: 'Female' },
-    af_sky: { name: 'Sky', language: 'en-us', gender: 'Female' },
-    am_adam: { name: 'Adam', language: 'en-us', gender: 'Male' },
-    am_echo: { name: 'Echo', language: 'en-us', gender: 'Male' },
-    am_eric: { name: 'Eric', language: 'en-us', gender: 'Male' },
-    am_fenrir: { name: 'Fenrir', language: 'en-us', gender: 'Male' },
-    am_liam: { name: 'Liam', language: 'en-us', gender: 'Male' },
-    am_michael: { name: 'Michael', language: 'en-us', gender: 'Male' },
-    am_onyx: { name: 'Onyx', language: 'en-us', gender: 'Male' },
-    am_puck: { name: 'Puck', language: 'en-us', gender: 'Male' },
-    am_santa: { name: 'Santa', language: 'en-us', gender: 'Male' },
-    bf_emma: { name: 'Emma', language: 'en-gb', gender: 'Female' },
-    bf_isabella: { name: 'Isabella', language: 'en-gb', gender: 'Female' },
-    bm_george: { name: 'George', language: 'en-gb', gender: 'Male' },
-    bm_lewis: { name: 'Lewis', language: 'en-gb', gender: 'Male' },
-    bf_alice: { name: 'Alice', language: 'en-gb', gender: 'Female' },
-    bf_lily: { name: 'Lily', language: 'en-gb', gender: 'Female' },
-    bm_daniel: { name: 'Daniel', language: 'en-gb', gender: 'Male' },
-    bm_fable: { name: 'Fable', language: 'en-gb', gender: 'Male' },
-  };
-  const builtIns = Object.entries(voices).map(([id, v]) => ({ id, ...v }));
-  const customs = listCustomVoices().map((v) => ({
-    id: v.id,
-    name: v.name,
-    language: v.language,
-    gender: v.gender,
-    custom: true as const,
-  }));
-  return [...builtIns, ...customs];
+/** End the program: its files are being deleted. */
+export function stopPhonon(): void {
+  void phonon?.then((p) => p.stop(), () => { /* it never started */ });
 }
 
-/** One-shot synthesis. Returns a WAV buffer. */
-export async function synthesizeOnce(
-  text: string,
-  voice: string = DEFAULT_VOICE,
-  speed = 1,
-): Promise<{ wav: Buffer; pcm: Float32Array; sampleRate: number }> {
-  const tts = await loadKokoro();
-  const audio = await tts.generate(text, { voice: voice as keyof typeof tts.voices, speed });
-  const wav = Buffer.from(audio.toWav());
-  return { wav, pcm: audio.audio, sampleRate: audio.sampling_rate };
+/** The speed the user chose as Phonon's own control, which bends unevenly around normal and reaches no further. */
+const paceOf = (speed: number): number => Math.max(-0.6, Math.min(0.4, (1 - speed) * (speed > 1 ? 1.25 : 2)));
+
+/** One sentence in the local voice, or the reason why not. */
+export async function speakWithPhonon(text: string, voice: string, speed: number): Promise<Speech> {
+  if (!isPhononDownloaded()) {
+    void downloadPhonon().catch(() => { /* the next sentence says why */ });
+    throw new Error(notOnDisk);
+  }
+  try {
+    return await (await loadPhonon()).say(text, voice, paceOf(speed));
+  } catch (err) {
+    // A refusal that names the voice's own file: the file is damaged, so it goes and is fetched again.
+    const file = `${voice}.safetensors`;
+    if (!isVoice(voice) || !wordsOf(err).includes(file)) throw err;
+    await fs.rm(path.join(PHONON_DIR, 'voices', file), { force: true });
+    notOnDisk = 'The file of the chosen voice was damaged and is being fetched again';
+    void downloadPhonon().catch(() => { /* the next sentence says why */ });
+    throw new Error(notOnDisk);
+  }
 }
 
-export interface TtsChunk {
+/** macOS's own voice, on every Mac without a download. It writes a file and plays nothing here. */
+async function speakWithMac(text: string, speed: number): Promise<Speech> {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'dojo-say-'));
+  try {
+    const file = path.join(dir, 'said.wav');
+    const said = promisify(execFile)('/usr/bin/say', ['-o', file, '--file-format=WAVE', '--data-format=LEI16@24000', '-r', String(Math.round(175 * speed)), '-f', '-']);
+    said.child.stdin?.on('error', () => { /* it ended: the promise says so */ });
+    said.child.stdin?.end(text);
+    await said;
+    return { pcm: wavToFloat32(await fs.readFile(file)), sampleRate: 24_000 };
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+}
+
+const CARD = 'localvoice';
+
+/** One sentence as sound. When Phonon cannot speak it, the Mac's own voice does and the owner is told why. */
+export async function synthesizeOnce(text: string, voice: string = DEFAULT_VOICE, speed = 1): Promise<Speech> {
+  try {
+    const speech = await speakWithPhonon(text, voice, speed);
+    ownerConditionCleared(CARD);
+    return speech;
+  } catch (err) {
+    logger.warn("The Mac's own voice speaks this sentence", { reason: wordsOf(err) });
+    // A single sentence Phonon refused leaves it running: nothing for the owner to know.
+    if (!isPhononDownloaded() || !isPhononLoaded()) tellOwner(CARD, `${wordsOf(err)}, so the Mac's own voice speaks for now.`);
+    return speakWithMac(text, speed);
+  }
+}
+
+export interface TtsChunk extends Speech {
   text: string;
-  pcm: Float32Array;
-  sampleRate: number;
 }
 
 /**
- * Producer/consumer queue of pre-split clauses. The kokoro-js sentence splitter makes first audio wait for a
- * full sentence; here the caller pushes ready clauses and synthesizeClauseStream synthesizes one at a time.
- * The surface mirrors TextSplitterStream so call sites only swap the queue.
+ * Producer/consumer queue of pre-split clauses: the caller pushes ready clauses and synthesizeClauseStream
+ * synthesizes one at a time.
  */
 export class ClauseQueue {
   private items: string[] = [];
@@ -301,9 +206,6 @@ export class ClauseQueue {
     }
   }
 
-  /** No-op for compatibility with kokoro-js's TextSplitterStream API. */
-  flush(): void { /* clauses are flushed at push time */ }
-
   async *[Symbol.asyncIterator](): AsyncGenerator<string, void, void> {
     while (true) {
       if (this.items.length > 0) {
@@ -321,24 +223,18 @@ export function createClauseQueue(): ClauseQueue {
   return new ClauseQueue();
 }
 
-/** Synthesize each queued clause with its own `generate` call, yielding PCM as each finishes. */
+/** Synthesize the queued clauses one by one, yielding the sound of each as it finishes. */
 export async function* synthesizeClauseStream(
   queue: ClauseQueue,
   voice: string = DEFAULT_VOICE,
   speed = 1,
   signal?: AbortSignal,
 ): AsyncGenerator<TtsChunk, void, void> {
-  const tts = await loadKokoro();
   for await (const clauseText of queue) {
     if (signal?.aborted) {
       logger.debug('Clause TTS stream aborted by caller');
       return;
     }
-    const audio = await tts.generate(clauseText, { voice: voice as keyof typeof tts.voices, speed });
-    yield {
-      text: clauseText,
-      pcm: audio.audio,
-      sampleRate: audio.sampling_rate,
-    };
+    yield { text: clauseText, ...await synthesizeOnce(clauseText, voice, speed) };
   }
 }

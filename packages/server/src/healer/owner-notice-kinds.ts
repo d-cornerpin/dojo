@@ -65,6 +65,8 @@ const KINDS: Record<string, Kind> = {
   routine: action((id) => routineStillFailing(id)),
   slept: { cls: () => 'informational', stands: () => true },
   bootdropped: { cls: () => 'informational', stands: () => true },
+  newvoice: { cls: () => 'informational', stands: () => true },
+  localvoice: action(() => true),
   fitunchecked: informational,
   healerask: action(() => !!one("SELECT 1 FROM healer_proposals WHERE status = 'pending'")),
   tip: { cls: () => 'informational', stands: () => true },

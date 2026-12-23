@@ -12,7 +12,7 @@ import { setConfiguredMusicGenModelId } from './music-gen-model.js';
 import { setConfiguredFallbackVisionModelId, getConfiguredFallbackVisionModelId } from './vision-model.js';
 import { refuseUnfitLocalModel } from '../agent/local-model-fit.js';
 import { setConfiguredTranscriptionModelId, LOCAL_TRANSCRIPTION_IDS } from './transcription-model.js';
-import { listVoices } from '../voice/tts-service.js';
+import { LOCAL_SPEED, VOICES } from '../voice/voices.js';
 import { isHumeConfigured, listHumeVoices } from '../voice/hume-engine.js';
 
 export type CapabilitySlot = 'image' | 'video' | 'tts' | 'music' | 'vision' | 'transcription';
@@ -130,7 +130,7 @@ export async function setCapabilityModel(slot: CapabilitySlot, modelId: string):
   return { ok: true, message: `Set the ${target.label} model to "${row.name}" (${row.id}).` };
 }
 
-// Voice: names match the local Kokoro library (built-in + imported) first, then the Hume cloud library,
+// Voice: names match the local voices first, then the Hume cloud library,
 // flipping the TTS engine to match. Voice settings are read fresh when a voice session starts (voice-ws.ts).
 
 export interface SetVoiceResult {
@@ -149,12 +149,11 @@ export async function setVoice(opts: { voice?: string; speed?: number }): Promis
     if (!want) return { ok: false, message: 'A voice name or id is required.' };
     const wantLower = want.toLowerCase();
 
-    // 1. Local Kokoro (built-in + custom imports).
-    const local = listVoices();
+    // 1. The local voices.
     const localMatch =
-      local.find(v => v.id.toLowerCase() === wantLower) ??
-      local.find(v => v.name.toLowerCase() === wantLower) ??
-      local.find(v => v.name.toLowerCase().includes(wantLower));
+      VOICES.find(v => v.id.toLowerCase() === wantLower) ??
+      VOICES.find(v => v.name.toLowerCase() === wantLower) ??
+      VOICES.find(v => v.name.toLowerCase().includes(wantLower));
     if (localMatch) {
       setConfigValue('voice.preferred_voice', localMatch.id);
       setConfigValue('voice.tts_engine', 'local');
@@ -177,9 +176,10 @@ export async function setVoice(opts: { voice?: string; speed?: number }): Promis
         setConfigValue('voice.tts_engine', 'cloud');
         changes.push(`voice set to ${cloudMatch.name} (cloud / Hume)`);
       } else {
-        const sample = local.slice(0, 12).map(v => v.name).join(', ');
+        const groups = [...new Set(VOICES.map(v => v.group))]
+          .map(group => `${group}: ${VOICES.filter(v => v.group === group).map(v => v.name).join(', ')}`).join('. ');
         const cloudNote = isHumeConfigured() ? ' (the Hume cloud library was checked too)' : '';
-        return { ok: false, message: `No voice matching "${want}"${cloudNote}. Some on-device voices: ${sample}. Use an exact voice name or id.` };
+        return { ok: false, message: `No voice matching "${want}"${cloudNote}. The on-device voices are: ${groups}. Use an exact voice name or id.` };
       }
     }
   }
@@ -192,7 +192,8 @@ export async function setVoice(opts: { voice?: string; speed?: number }): Promis
     // Set both engine speeds so slowing down or speeding up behaves the same on local or cloud.
     setConfigValue('voice.playback_speed', String(s));
     setConfigValue('voice.cloud_speed', String(s));
-    changes.push(`playback speed set to ${s}x`);
+    const beyond = s < LOCAL_SPEED.min || s > LOCAL_SPEED.max;
+    changes.push(`playback speed set to ${s}x${beyond ? ` (the on-device voice only reaches ${LOCAL_SPEED.min}x to ${LOCAL_SPEED.max}x and stops there)` : ''}`);
   }
 
   if (changes.length === 0) {

@@ -157,13 +157,6 @@ vi.mock('./src/services/ollama-host.js', async (importOriginal) => ({
   getOllamaHost: () => (globalThis as { __fakeOllamaHost?: unknown }).__fakeOllamaHost ?? null,
 }));
 
-// kokoro-js: its import loads the espeak phonemizer blob, which installs process-wide error handlers that crash the
-// worker. No test loads the real TTS model; a file that drives TTS mocks it with its own fake.
-vi.mock('kokoro-js', () => ({
-  KokoroTTS: class { static from_pretrained = (): never => { throw new Error('no test loads the real TTS model'); }; },
-  TextSplitterStream: class {},
-}));
-
 // A real timer a file leaves armed is cleared when the file ends: fired after teardown it reaches a closed test
 // database and fails a green run. Runs after the file's own afterAll; fake timers are never touched.
 type RealTimers = { setTimeout: typeof setTimeout; setInterval: typeof setInterval; clearTimeout: typeof clearTimeout };

@@ -58,10 +58,9 @@ const localSaid: string[] = [];
 let localBroken = false;
 vi.mock('../tts-service.js', async (orig) => ({
   ...(await orig<typeof import('../tts-service.js')>()),
-  loadKokoro: async () => ({}),
-  isKokoroLoaded: () => true,
+  loadPhonon: async () => ({}),
   async* synthesizeClauseStream(queue: AsyncIterable<string>) {
-    if (localBroken) throw new Error('kokoro down');
+    if (localBroken) throw new Error('phonon down');
     for await (const c of queue) { await gate; localSaid.push(c); yield { text: c, pcm: new Float32Array(4), sampleRate: 24000 }; }
   },
 }));
@@ -70,8 +69,6 @@ vi.mock('../stt-service.js', () => ({
   parseSttModelKey: () => ({ kind: 'moonshine' }), pcmFloatToWav: () => Buffer.from('local'),
 }));
 vi.mock('../smart-turn.js', () => ({ predictTurnComplete: vi.fn(), TURN_COMPLETE_THRESHOLD: 0.5, warmUpSmartTurn: async () => {} }));
-vi.mock('../custom-voices.js', () => ({ checkCustomVoiceUsable: () => ({ ok: true }) }));
-vi.mock('../model-manager.js', () => ({ KOKORO_MODEL_ID: 'k' }));
 vi.mock('../../gateway/ws.js', () => ({
   broadcast: (e: WsEvent) => emit(e),
   onBroadcast: (h: (e: WsEvent) => void) => { bus.add(h); return () => { bus.delete(h); }; },

@@ -46,6 +46,18 @@ describe('sanitizeForSpeech — structure', () => {
   });
 });
 
+describe('sanitizeForSpeech — nothing to say', () => {
+  it('drops a text with no letter and no digit', () => {
+    for (const t of ['🎉', '👍🏽', '❤️', '→', '•', '**', '...', '?!', '$', ' 🎉🎉! ']) expect(sanitizeForSpeech(t)).toBe('');
+  });
+
+  it('keeps a text with a letter or a digit in any script', () => {
+    expect(sanitizeForSpeech('5%')).toBe('5 percent');
+    expect(sanitizeForSpeech('$5')).toBe('5 dollars');
+    for (const t of ['🎉 ok', 'はい', '好', 'Да!', '٣']) expect(sanitizeForSpeech(t)).toBe(t);
+  });
+});
+
 describe('sanitizeForSpeech — links and URLs', () => {
   it('keeps link text and drops the URL', () => {
     expect(sanitizeForSpeech('See [the docs](https://example.com/a) now')).toBe('See the docs now');

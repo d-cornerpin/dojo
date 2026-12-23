@@ -11,7 +11,6 @@ vi.mock('../../costs/tracker.js', () => ({ recordCost: () => {} }));
 vi.mock('../../config/platform.js', () => ({ getPrimaryAgentName: () => 'Agent' }));
 vi.mock('../../voice/stt-service.js', () => ({ DEFAULT_STT_MODEL_KEY: 'moonshine-base', parseSttModelKey: () => ({ kind: 'moonshine' }) }));
 vi.mock('../../voice/tts-service.js', () => ({
-  DEFAULT_VOICE: 'af_default',
   pcmFloatToWav: () => Buffer.alloc(44),
   synthesizeOnce: async (text: string) => { localSaid.push(text); return { pcm: new Float32Array(4), sampleRate: 24000 }; },
 }));

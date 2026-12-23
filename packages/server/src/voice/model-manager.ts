@@ -4,21 +4,33 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createLogger } from '../logger.js';
 import { homeDir } from '../home.js';
+import { VOICES } from './voices.js';
 
 const logger = createLogger('voice-models');
 
 export const VOICE_ROOT = path.join(homeDir(), '.dojo', 'voice');
 export const MODELS_DIR = path.join(VOICE_ROOT, 'models');
-/**
- * Pinned cache dir for @huggingface/transformers (used by kokoro-js), outside node_modules so `npm install`
- * does not wipe it. tts-service.ts assigns it to `transformersEnv.cacheDir` at import time.
- */
-export const KOKORO_CACHE_DIR = path.join(VOICE_ROOT, 'kokoro');
-/** Legacy locations checked as a fallback so existing installs aren't forced to re-download. */
-const KOKORO_LEGACY_HF_CACHE = path.join(homeDir(), '.cache', 'huggingface');
-// fileURLToPath, never `.pathname`: a `file:` URL is %-encoded, so a spaced install path would silently miss.
+
+/** A file of a model, where it comes from and about how big it is (a content-length header overrides the size). */
+interface ModelFile { path: string; url: string; approxBytes: number }
+
+// Phonon, the local voice: the model and every English voice, each repository pinned to one commit. The program
+// that speaks it sits beside packages/ in a development tree and in the shipped platform alike.
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
-const KOKORO_LEGACY_NODE_MODULES_CACHE = path.join(repoRoot, 'node_modules/@huggingface/transformers/.cache');
+export const PHONON_PROGRAM = path.join(repoRoot, 'voice-helper', 'build', 'dojo-voice');
+/** The program is ended when it owes a line this long; on a Mac at seven times its load it was silent for 2 s. */
+export const PHONON_QUIET_MS = 10_000;
+export const PHONON_DIR = path.join(VOICE_ROOT, 'phonon');
+export const PHONON_MODEL_ID = 'gradium/phonon-31m-en';
+const PHONON_MODEL_URL = `https://huggingface.co/${PHONON_MODEL_ID}/resolve/92741c5b07d085ff840e26fea8ce43110b87852f`;
+const PHONON_VOICES_URL = 'https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403';
+const PHONON_FILES: ModelFile[] = [
+  { path: 'config.json', url: `${PHONON_MODEL_URL}/config.json`, approxBytes: 4_634 },
+  { path: 'tokenizer.json', url: `${PHONON_MODEL_URL}/tokenizer.json`, approxBytes: 277_967 },
+  { path: 'model.q8.gguf', url: `${PHONON_MODEL_URL}/model.q8.gguf`, approxBytes: 64_512_352 },
+  ...VOICES.map(({ id }) => ({ path: `voices/${id}.safetensors`, url: `${PHONON_VOICES_URL}/voices/${id}.safetensors`, approxBytes: 256_136 })),
+];
+export const PHONON_BYTES = PHONON_FILES.reduce((sum, f) => sum + f.approxBytes, 0);
 
 export type WhisperSize = 'base.en' | 'small.en' | 'medium.en' | 'large-v3-turbo';
 
@@ -63,21 +75,17 @@ export const WHISPER_MODELS: Record<WhisperSize, WhisperSpec> = {
 
 export const DEFAULT_WHISPER: WhisperSize = 'large-v3-turbo';
 
-/** Kokoro is loaded via kokoro-js which caches under HF cache. */
-export const KOKORO_MODEL_ID = 'onnx-community/Kokoro-82M-v1.0-ONNX';
-
-// Moonshine (STT) runs on the same transformers.js runtime as Kokoro, so it uses the same workaround:
-// download every file straight from the HF resolve URLs into MOONSHINE_CACHE_DIR.
+// Moonshine (STT) runs on transformers.js, whose own cache layer fails on these files: every file is downloaded
+// straight from the HF resolve URLs into MOONSHINE_CACHE_DIR.
 
 export const MOONSHINE_CACHE_DIR = path.join(VOICE_ROOT, 'moonshine');
 export const MOONSHINE_MODEL_ID = 'onnx-community/moonshine-base-ONNX';
 
 /**
  * Files the ASR pipeline needs for Moonshine at dtype='q8' (transformers appends `_quantized` to the
- * encoder/decoder names; the merged decoder serves both initial and incremental decoding). Byte counts
- * are progress hints, overridden by the content-length header when present.
+ * encoder/decoder names; the merged decoder serves both initial and incremental decoding).
  */
-const MOONSHINE_REQUIRED_FILES: Array<{ path: string; approxBytes: number }> = [
+const MOONSHINE_REQUIRED_FILES: ModelFile[] = [
   { path: 'config.json',                              approxBytes: 922 },
   { path: 'generation_config.json',                   approxBytes: 147 },
   { path: 'preprocessor_config.json',                 approxBytes: 128 },
@@ -86,50 +94,30 @@ const MOONSHINE_REQUIRED_FILES: Array<{ path: string; approxBytes: number }> = [
   { path: 'tokenizer_config.json',                    approxBytes: 135_735 },
   { path: 'onnx/encoder_model_quantized.onnx',         approxBytes: 20_513_063 },
   { path: 'onnx/decoder_model_merged_quantized.onnx',  approxBytes: 42_498_870 },
-];
+].map((f) => ({ ...f, url: `https://huggingface.co/${MOONSHINE_MODEL_ID}/resolve/main/${f.path}` }));
 
 export function moonshineLocalDir(): string {
   return path.join(MOONSHINE_CACHE_DIR, 'onnx-community', 'moonshine-base-ONNX');
 }
 
-export function isMoonshineFullyDownloaded(): boolean {
-  const base = moonshineLocalDir();
-  return MOONSHINE_REQUIRED_FILES.every((f) => {
-    try { return fs.statSync(path.join(base, f.path)).size > 0; } catch { return false; }
-  });
-}
+const allOnDisk = (dir: string, files: ModelFile[]): boolean => files.every((f) => {
+  try { return fs.statSync(path.join(dir, f.path)).size > 0; } catch { return false; }
+});
+
+export const isMoonshineFullyDownloaded = (): boolean => allOnDisk(moonshineLocalDir(), MOONSHINE_REQUIRED_FILES);
+export const isPhononDownloaded = (): boolean => allOnDisk(PHONON_DIR, PHONON_FILES);
 
 export function moonshineCacheBytes(): number {
   return dirSizeSync(moonshineLocalDir());
 }
 
-/**
- * Every file Kokoro's `style_text_to_speech_2` config needs, downloaded directly into KOKORO_CACHE_DIR
- * so transformers reads them locally and never touches its own cache layer (see tts-service.ts).
- */
-const KOKORO_REQUIRED_FILES: Array<{ path: string; approxBytes: number }> = [
-  { path: 'config.json',              approxBytes: 50 },
-  { path: 'tokenizer_config.json',    approxBytes: 120 },
-  { path: 'tokenizer.json',           approxBytes: 50_000 },
-  { path: 'onnx/model_quantized.onnx', approxBytes: 92_361_116 },
-];
-
-export function kokoroLocalDir(): string {
-  return path.join(KOKORO_CACHE_DIR, 'onnx-community', 'Kokoro-82M-v1.0-ONNX');
-}
-
-/** All required files present + non-empty. */
-export function isKokoroFullyDownloaded(): boolean {
-  const base = kokoroLocalDir();
-  return KOKORO_REQUIRED_FILES.every((f) => {
-    try {
-      return fs.statSync(path.join(base, f.path)).size > 0;
-    } catch { return false; }
-  });
-}
+/** What a Mac that spoke with Kokoro still holds. The bare folder came with every start, so it is no sign. */
+const KOKORO_DIR = path.join(VOICE_ROOT, 'kokoro');
+export const isKokoroOnDisk = (): boolean => fs.existsSync(path.join(KOKORO_DIR, 'onnx-community'));
+export const deleteKokoro = (): Promise<void> => fsp.rm(KOKORO_DIR, { recursive: true, force: true });
 
 export interface DownloadProgress {
-  kind: 'whisper' | 'kokoro' | 'moonshine';
+  kind: 'whisper' | 'phonon' | 'moonshine';
   modelId: string;
   bytesDownloaded: number;
   bytesTotal: number;
@@ -235,7 +223,7 @@ export async function ensureWhisperModel(
 }
 
 export interface InstalledModelInfo {
-  kind: 'whisper' | 'kokoro' | 'moonshine';
+  kind: 'whisper' | 'phonon' | 'moonshine';
   id: string;
   filename: string;
   bytes: number;
@@ -263,13 +251,12 @@ export function listInstalledModels(): InstalledModelInfo[] {
     });
   }
 
-  // Kokoro lives in the HF transformers cache. Best-effort size lookup.
   out.push({
-    kind: 'kokoro',
-    id: KOKORO_MODEL_ID,
-    filename: KOKORO_MODEL_ID,
-    bytes: kokoroCacheBytes(),
-    installed: isKokoroCached(),
+    kind: 'phonon',
+    id: PHONON_MODEL_ID,
+    filename: PHONON_MODEL_ID,
+    bytes: dirSizeSync(PHONON_DIR),
+    installed: isPhononDownloaded(),
   });
 
   // Moonshine: the canonical "installed" check is every required file present; cache size is a soft signal.
@@ -284,40 +271,20 @@ export function listInstalledModels(): InstalledModelInfo[] {
   return out;
 }
 
-/** All locations the Kokoro model files might live, in preference order. */
-function kokoroCachePaths(): string[] {
-  return [
-    kokoroLocalDir(),
-    path.join(KOKORO_LEGACY_NODE_MODULES_CACHE, 'onnx-community', 'Kokoro-82M-v1.0-ONNX'),
-    path.join(KOKORO_LEGACY_HF_CACHE, 'hub', 'models--onnx-community--Kokoro-82M-v1.0-ONNX'),
-  ];
-}
-
-export function isKokoroCached(): boolean {
-  // Authoritative check: every required file exists in the pinned local dir. Legacy paths fall back to size
-  // until the migration moves them.
-  if (isKokoroFullyDownloaded()) return true;
-  return kokoroCachePaths().slice(1).some((p) => {
-    try { return fs.existsSync(p) && dirSizeSync(p) > 1024 * 1024; }
-    catch { return false; }
-  });
-}
-
 /**
- * Generic direct download for transformers.js model files into a pinned local dir, bypassing the
- * @huggingface/transformers cache layer. Idempotent: skips files already present with non-zero size, and
- * streams through .partial then renames so a crash never leaves a half file.
+ * Direct download of a model's files into its own folder. Idempotent: skips files already present with
+ * non-zero size, and streams through .partial then renames so a crash never leaves a half file.
  */
 async function ensureModelFiles(
-  kind: 'kokoro' | 'moonshine',
+  kind: 'phonon' | 'moonshine',
   modelId: string,
   baseDir: string,
-  requiredFiles: Array<{ path: string; approxBytes: number }>,
+  requiredFiles: ModelFile[],
   onProgress?: ProgressCallback,
 ): Promise<void> {
   await ensureDir(baseDir);
 
-  const filesToFetch: Array<{ path: string; dest: string; approxBytes: number }> = [];
+  const filesToFetch: Array<ModelFile & { dest: string }> = [];
   let totalBytes = 0;
   let alreadyHave = 0;
   for (const f of requiredFiles) {
@@ -328,7 +295,7 @@ async function ensureModelFiles(
     if (onDisk > 0) {
       alreadyHave += onDisk;
     } else {
-      filesToFetch.push({ path: f.path, dest, approxBytes: f.approxBytes });
+      filesToFetch.push({ ...f, dest });
     }
   }
 
@@ -341,13 +308,12 @@ async function ensureModelFiles(
   onProgress?.({ kind, modelId, bytesDownloaded: runningBytes, bytesTotal: totalBytes });
 
   for (const file of filesToFetch) {
-    const url = `https://huggingface.co/${modelId}/resolve/main/${file.path}`;
     const tmp = file.dest + '.partial';
     try { await fsp.unlink(tmp); } catch { /* ignore */ }
     await ensureDir(path.dirname(file.dest));
 
-    logger.info(`Downloading ${kind} file`, { file: file.path, url });
-    const res = await fetch(url);
+    logger.info(`Downloading ${kind} file`, { file: file.path, url: file.url });
+    const res = await fetch(file.url);
     if (!res.ok || !res.body) {
       throw new Error(`${kind} file download failed (${file.path}): HTTP ${res.status} ${res.statusText}`);
     }
@@ -395,95 +361,9 @@ async function ensureModelFiles(
   onProgress?.({ kind, modelId, bytesDownloaded: totalBytes, bytesTotal: totalBytes });
 }
 
-/** Download every required Kokoro file directly into KOKORO_CACHE_DIR, like ensureModelFiles. Idempotent. */
-export async function ensureKokoroFiles(onProgress?: ProgressCallback): Promise<void> {
-  const base = kokoroLocalDir();
-  await ensureDir(base);
-
-  // First pass: total the bytes still needed so progress is in real bytes, counting finished files.
-  const filesToFetch: Array<{ path: string; dest: string; approxBytes: number; alreadyHaveBytes: number }> = [];
-  let totalBytes = 0;
-  let alreadyHave = 0;
-  for (const f of KOKORO_REQUIRED_FILES) {
-    const dest = path.join(base, f.path);
-    let onDisk = 0;
-    try { onDisk = fs.statSync(dest).size; } catch { /* missing */ }
-    totalBytes += Math.max(onDisk, f.approxBytes);
-    if (onDisk > 0) {
-      alreadyHave += onDisk;
-    } else {
-      filesToFetch.push({ path: f.path, dest, approxBytes: f.approxBytes, alreadyHaveBytes: 0 });
-    }
-  }
-
-  if (filesToFetch.length === 0) {
-    onProgress?.({ kind: 'kokoro', modelId: KOKORO_MODEL_ID, bytesDownloaded: totalBytes, bytesTotal: totalBytes });
-    return;
-  }
-
-  let runningBytes = alreadyHave;
-  // Emit the initial progress so the UI shows "starting at X / total".
-  onProgress?.({ kind: 'kokoro', modelId: KOKORO_MODEL_ID, bytesDownloaded: runningBytes, bytesTotal: totalBytes });
-
-  for (const file of filesToFetch) {
-    const url = `https://huggingface.co/${KOKORO_MODEL_ID}/resolve/main/${file.path}`;
-    const tmp = file.dest + '.partial';
-    try { await fsp.unlink(tmp); } catch { /* ignore */ }
-    await ensureDir(path.dirname(file.dest));
-
-    logger.info('Downloading Kokoro file', { file: file.path, url });
-    const res = await fetch(url);
-    if (!res.ok || !res.body) {
-      throw new Error(`Kokoro file download failed (${file.path}): HTTP ${res.status} ${res.statusText}`);
-    }
-
-    // Fold a real content-length into the total so the bar reflects the actual size.
-    const cl = res.headers.get('content-length');
-    if (cl) {
-      const actualBytes = Number(cl);
-      if (Number.isFinite(actualBytes) && actualBytes > 0) {
-        totalBytes = totalBytes - file.approxBytes + actualBytes;
-      }
-    }
-
-    const reader = res.body.getReader();
-    const writer = fs.createWriteStream(tmp);
-    const watch = watchDownloadWriter(writer);
-    let lastReport = runningBytes;
-    const REPORT_EVERY = 256 * 1024; // 256 KB
-
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        await new Promise<void>((resolve) => {
-          writer.write(Buffer.from(value), () => resolve());
-        });
-        const writeErr = watch.firstError();
-        if (writeErr) throw writeErr;
-        runningBytes += value.byteLength;
-        if (onProgress && runningBytes - lastReport >= REPORT_EVERY) {
-          lastReport = runningBytes;
-          onProgress({
-            kind: 'kokoro', modelId: KOKORO_MODEL_ID,
-            bytesDownloaded: Math.min(runningBytes, totalBytes),
-            bytesTotal: totalBytes,
-          });
-        }
-      }
-    } finally {
-      await watch.close();
-    }
-
-    const streamErr = watch.firstError();
-    if (streamErr) throw streamErr;
-
-    await fsp.rename(tmp, file.dest);
-    logger.info('Kokoro file written', { file: file.path, bytes: runningBytes - alreadyHave });
-  }
-
-  // Final 100% tick so the bar finishes cleanly.
-  onProgress?.({ kind: 'kokoro', modelId: KOKORO_MODEL_ID, bytesDownloaded: totalBytes, bytesTotal: totalBytes });
+/** Download the Phonon model and all its voices into PHONON_DIR. Idempotent. */
+export async function ensurePhononFiles(onProgress?: ProgressCallback): Promise<void> {
+  return ensureModelFiles('phonon', PHONON_MODEL_ID, PHONON_DIR, PHONON_FILES, onProgress);
 }
 
 /** Download every required Moonshine file directly into MOONSHINE_CACHE_DIR. Idempotent. */
@@ -508,21 +388,9 @@ function dirSizeSync(dir: string): number {
         try {
           total += fs.statSync(full).size;
         } catch { /* ignore */ }
-      } else if (entry.isSymbolicLink()) {
-        // HF cache uses symlinks into blobs/; follow them.
-        try {
-          const stat = fs.statSync(full);
-          if (stat.isFile()) total += stat.size;
-        } catch { /* ignore */ }
       }
     }
   } catch { /* dir missing */ }
-  return total;
-}
-
-export function kokoroCacheBytes(): number {
-  let total = 0;
-  for (const p of kokoroCachePaths()) total += dirSizeSync(p);
   return total;
 }
 
@@ -534,7 +402,7 @@ export function totalVoiceDiskBytes(): number {
   return total;
 }
 
-export async function deleteModel(kind: 'whisper' | 'kokoro' | 'moonshine', id: string): Promise<void> {
+export async function deleteModel(kind: 'whisper' | 'phonon' | 'moonshine', id: string): Promise<void> {
   if (kind === 'whisper') {
     if (!(id in WHISPER_MODELS)) {
       throw new Error(`Unknown whisper size: ${id}`);
@@ -544,16 +412,12 @@ export async function deleteModel(kind: 'whisper' | 'kokoro' | 'moonshine', id: 
     logger.info('Deleted whisper model', { size: id });
     return;
   }
-  if (kind === 'kokoro') {
-    // Wipe every known cache location so re-download is guaranteed.
-    for (const dir of kokoroCachePaths()) {
-      try { await fsp.rm(dir, { recursive: true, force: true }); } catch { /* ignore */ }
-    }
-    logger.info('Deleted kokoro cache (all known locations)');
+  if (kind === 'phonon') {
+    await fsp.rm(PHONON_DIR, { recursive: true, force: true });
+    logger.info('Deleted the Phonon files');
     return;
   }
   if (kind === 'moonshine') {
-    // Single pinned location, mirrors the Kokoro cleanup.
     try { await fsp.rm(moonshineLocalDir(), { recursive: true, force: true }); } catch { /* ignore */ }
     logger.info('Deleted moonshine cache');
     return;

@@ -13,9 +13,11 @@ import { Writable } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  ensureKokoroFiles,
   ensureMoonshineFiles,
+  ensurePhononFiles,
   ensureWhisperModel,
+  isPhononDownloaded,
+  PHONON_DIR,
   whisperPath,
 } from '../model-manager.js';
 
@@ -63,6 +65,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   fs.rmSync(whisperPath('base.en'), { force: true });
+  fs.rmSync(PHONON_DIR, { recursive: true, force: true });
 });
 
 describe('a failed model download write is an error, not a crash', () => {
@@ -78,10 +81,22 @@ describe('a failed model download write is an error, not a crash', () => {
     await expect(ensureMoonshineFiles()).rejects.toMatchObject({ code: 'ENOSPC' });
   });
 
-  it('kokoro: the caller sees ENOSPC', async () => {
+  it('phonon: the caller sees ENOSPC', async () => {
     stubFetch(1);
     everyWriteFails();
-    await expect(ensureKokoroFiles()).rejects.toMatchObject({ code: 'ENOSPC' });
+    await expect(ensurePhononFiles()).rejects.toMatchObject({ code: 'ENOSPC' });
+  });
+
+  it('phonon: one download brings the model and all 42 voices, each repository at a fixed commit, with one progress', async () => {
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => { asked.push(url); return new Response(new Uint8Array(8)); });
+    const progress: number[] = [];
+    await ensurePhononFiles((p) => progress.push(p.bytesDownloaded / p.bytesTotal));
+    expect(isPhononDownloaded()).toBe(true);
+    expect(asked).toHaveLength(45);
+    expect(asked.every((u) => /^https:\/\/huggingface\.co\/gradium\/phonon-(31m-en|voices)\/resolve\/[0-9a-f]{40}\//.test(u))).toBe(true);
+    expect(progress.at(-1)).toBe(1);
+    expect(progress).toEqual([...progress].sort((a, b) => a - b));
   });
 
   it('the success path still writes the model and leaves no .partial', async () => {

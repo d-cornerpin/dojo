@@ -2732,14 +2732,14 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'set_voice',
-    description: 'Change the voice you speak with and/or its playback speed, on the user\'s behalf ("use the Bella voice", "switch to a British voice", "slow your voice down", "talk a bit faster"). Do this yourself with this tool when asked, don\'t tell the user to change it in Settings. The voice name is matched against the on-device Kokoro voices (built-in + any the user imported) first, then the Hume cloud library if cloud voice is set up; if nothing matches it returns some valid voice names instead of changing anything. Speed is 0.5–2 where 1 is normal. Provide a voice, a speed, or both. Changes take effect the next time voice mode starts.',
+    description: 'Change the voice you speak with and/or its playback speed, on the user\'s behalf ("use the Easton voice", "switch to a British voice", "slow your voice down", "talk a bit faster"). Do this yourself with this tool when asked, don\'t tell the user to change it in Settings. The voice name is matched against the on-device voices first, then the Hume cloud library if cloud voice is set up; if nothing matches it returns every on-device voice by group (US women, US men, UK women, UK men, Characters) instead of changing anything. Speed is 0.5–2 where 1 is normal. Provide a voice, a speed, or both. Changes take effect the next time voice mode starts.',
     effects: [],
     input_schema: {
       type: 'object',
       properties: {
         voice: {
           type: 'string',
-          description: 'A voice name or id (e.g. "Bella", "am_michael"). Matched against on-device then cloud voices.',
+          description: 'A voice name or id (e.g. "Easton", "Maeve"). Matched against on-device then cloud voices.',
         },
         speed: {
           type: 'number',

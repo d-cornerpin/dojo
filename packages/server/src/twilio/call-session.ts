@@ -270,7 +270,7 @@ export class CallSession {
         // Onset starts buffering only: whether this sound really speaks, and what it may cut off, waits
         // until it has lasted MIN_SPEECH_MS.
         this.spokeOver = this.isAgentSpeaking();
-        this.voiceSettings = loadVoiceSettings('phone');
+        this.voiceSettings = loadVoiceSettings();
         // Prepend the lookback ring (it already ends with the current frame) so the first phoneme is not clipped.
         for (const c of this.lookbackRing) {
           this.speechBuffer.push(c);

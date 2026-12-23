@@ -11,8 +11,7 @@ vi.mock('hume', () => ({ HumeClient: class {} }));
 vi.mock('../hume-engine.js', () => ({ isHumeConfigured: () => false, HumeStreamSession: class {} }));
 vi.mock('../tts-service.js', async (orig) => ({
   ...(await orig<typeof import('../tts-service.js')>()),
-  loadKokoro: async () => ({}),
-  isKokoroLoaded: () => true,
+  loadPhonon: async () => ({}),
 }));
 vi.mock('../stt-service.js', () => ({
   transcribeBuffer: async () => ({ text: heard.shift() ?? '', durationMs: 1 }), ensureSttReady: async () => {},
@@ -21,8 +20,6 @@ vi.mock('../stt-service.js', () => ({
 vi.mock('../smart-turn.js', () => ({
   predictTurnComplete: async () => doneness.shift() ?? 0.9, TURN_COMPLETE_THRESHOLD: 0.5, warmUpSmartTurn: async () => {},
 }));
-vi.mock('../custom-voices.js', () => ({ checkCustomVoiceUsable: () => ({ ok: true }) }));
-vi.mock('../model-manager.js', () => ({ KOKORO_MODEL_ID: 'k' }));
 vi.mock('../../agent/runtime.js', () => ({ preemptAgentForUrgentMessage: () => {} }));
 vi.mock('../../gateway/ws.js', () => ({ broadcast: () => {}, onBroadcast: () => () => {} }));
 vi.mock('../../gateway/routes/chat.js', () => ({

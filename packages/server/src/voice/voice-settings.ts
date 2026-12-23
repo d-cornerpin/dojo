@@ -4,7 +4,7 @@
 import { getDb } from '../db/connection.js';
 import { getPrimaryAgentName } from '../config/platform.js';
 import { DEFAULT_STT_MODEL_KEY, parseSttModelKey } from './stt-service.js';
-import { DEFAULT_VOICE } from './tts-service.js';
+import { DEFAULT_VOICE, isVoice } from './voices.js';
 import { isHumeConfigured } from './hume-engine.js';
 
 export interface VoiceSettings {
@@ -32,9 +32,6 @@ const speedOf = (value: string, fallback: number): number => {
   return Number.isFinite(n) && n >= 0.5 && n <= 2 ? n : fallback;
 };
 
-// A call with no voice chosen speaks in this local voice; dashboard voice uses DEFAULT_VOICE.
-const PHONE_DEFAULT_VOICE = 'af_bella';
-
 // Smart Turn hold: when the model says the user is mid-thought, wait longer the less confident it is that
 // they are done (lower p), within a [min, max] range set by the `voice.vad_sensitivity` patience level; a
 // phone utterance ends after this range's min of silence. A continuation arriving in the hold merges and
@@ -45,9 +42,9 @@ export const HOLD_RANGES: Record<'quick' | 'normal' | 'patient', { min: number; 
   patient: { min: 1200, max: 4000 },
 };
 
-export function loadVoiceSettings(surface: 'dashboard' | 'phone' = 'dashboard'): VoiceSettings {
+export function loadVoiceSettings(): VoiceSettings {
   const s: VoiceSettings = {
-    voice: surface === 'phone' ? PHONE_DEFAULT_VOICE : DEFAULT_VOICE, speed: 1, sttModel: DEFAULT_STT_MODEL_KEY,
+    voice: DEFAULT_VOICE, speed: 1, sttModel: DEFAULT_STT_MODEL_KEY,
     wakeWordEnabled: false, wakePhrase: `hey ${getPrimaryAgentName().toLowerCase()}`, sleepPhrase: 'stop listening',
     ttsEngine: 'local', cloudVoice: '', cloudVoiceProvider: 'HUME_AI', cloudDescription: null, cloudSpeed: 1,
     // The unset defaults match the dashboard's initial 'quick' and the switch's off state.
@@ -56,7 +53,7 @@ export function loadVoiceSettings(surface: 'dashboard' | 'phone' = 'dashboard'):
   try {
     const rows = getDb().prepare("SELECT key, value FROM config WHERE key LIKE 'voice.%'").all() as Array<{ key: string; value: string }>;
     for (const { key, value } of rows) {
-      if (key === 'voice.preferred_voice' && value) s.voice = value;
+      if (key === 'voice.preferred_voice' && isVoice(value)) s.voice = value;
       if (key === 'voice.playback_speed') s.speed = speedOf(value, s.speed);
       if (key === 'voice.stt_model' && value) {
         const parsed = parseSttModelKey(value);

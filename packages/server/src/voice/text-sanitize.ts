@@ -66,7 +66,8 @@ export function sanitizeForSpeech(text: string): string {
 
   s = normalizeForSpeech(s);
 
-  return s;
+  // With no letter and no digit in any script (a lone emoji) there is nothing to say.
+  return /[\p{L}\p{N}]/u.test(s) ? s : '';
 }
 
 /** Default minimum fragment length (chars) for clause-level flushing. */

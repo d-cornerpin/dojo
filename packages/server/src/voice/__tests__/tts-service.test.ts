@@ -1,89 +1,14 @@
-// TTS service (branch v35): WAV encoding, clause queue, voice list, model load/retry.
-import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest';
-import { EventEmitter } from 'node:events';
-import fs from 'node:fs';
-import path from 'node:path';
+// The clause queue, WAV encoding, and one chunk of sound per clause.
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { askedOfPhonon, samplesOf, setUpVoice } from './helpers/stand-in-voice.js';
 
-// The module does real work at import (it creates KOKORO_CACHE_DIR and sets
-// transformers settings), so we mock its deps before importing it and
-// point the cache dir at a temp path that afterAll() removes. The model now
-// runs in a spawned child, so spawn is mocked with an EventEmitter that
-// answers ready (or a load error) right away.
-const t = vi.hoisted(() => ({
-  dir: (process.env.TMPDIR ?? '/tmp') + '/tts-test-' + process.pid,
-  generate: undefined as unknown,
-  custom: [] as unknown[],
-  spawns: 0,
-  loadFails: false,
-  tokenizerFails: false,
-}));
-
-vi.mock('node:child_process', () => ({
-  spawn: () => {
-    t.spawns += 1;
-    const child = Object.assign(new EventEmitter(), {
-      // Like the real child.send: the callback fires with no error on success.
-      send: (_msg: unknown, cb?: (err?: Error) => void) => {
-        setImmediate(() => cb?.());
-        return true;
-      },
-      kill: () => true,
-      unref: () => {},
-    });
-    setImmediate(() => child.emit('message', t.loadFails ? { loadError: 'net' } : { ready: true }));
-    return child;
-  },
-}));
-
-vi.mock('kokoro-js', () => ({
-  // The product builds the class with (model, tokenizer); generate is what the tests steer.
-  KokoroTTS: class {
-    generate: (...a: unknown[]) => unknown;
-    constructor(_model: unknown, _tokenizer: unknown) {
-      this.generate = (...a: unknown[]) => (t.generate as (...x: unknown[]) => unknown)(...a);
-    }
-  },
-  TextSplitterStream: class {},
-}));
-vi.mock('@huggingface/transformers', () => ({
-  env: {},
-  AutoTokenizer: { from_pretrained: async () => { if (t.tokenizerFails) throw new Error('tokenizer.json unreadable'); return {}; } },
-  Tensor: class {
-    type: string;
-    data: unknown;
-    dims: number[];
-    constructor(type: string, data: unknown, dims: number[]) {
-      this.type = type;
-      this.data = data;
-      this.dims = dims;
-    }
-  },
-}));
-vi.mock('../model-manager.js', () => ({
-  KOKORO_MODEL_ID: 'm',
-  KOKORO_CACHE_DIR: t.dir,
-  ensureKokoroFiles: vi.fn(),
-  isKokoroFullyDownloaded: () => true,
-  kokoroLocalDir: () => path.join(t.dir, 'model'),
-}));
-vi.mock('../custom-voices.js', () => ({
-  listCustomVoices: () => t.custom,
-  installCustomVoicePatch: vi.fn(async () => undefined),
-}));
+vi.mock('../model-manager.js', async (orig) => (await import('./helpers/stand-in-voice.js')).modelManagerMock(await orig()));
 
 import { pcmFloatToWav } from '../wav.js';
-import { ClauseQueue, createClauseQueue, listVoices } from '../tts-service.js';
+import { ClauseQueue, createClauseQueue, stopPhonon, synthesizeClauseStream, type TtsChunk } from '../tts-service.js';
 
-beforeEach(() => {
-  t.custom = [];
-  t.spawns = 0;
-  t.loadFails = false;
-  t.tokenizerFails = false;
-});
-
-afterAll(() => {
-  fs.rmSync(t.dir, { recursive: true, force: true });
-});
+beforeAll(() => setUpVoice());
+afterAll(() => stopPhonon());
 
 describe('pcmFloatToWav', () => {
   it('encodes a 16-bit PCM WAV header and clamps samples beyond +/-1', () => {
@@ -153,100 +78,25 @@ describe('ClauseQueue', () => {
   });
 });
 
-describe('listVoices', () => {
-  it('lists 28 built-in voices with no custom entries', () => {
-    const voices = listVoices();
-    expect(voices.length).toBe(28);
-    expect(voices[0]).toEqual({ id: 'af_heart', name: 'Heart', language: 'en-us', gender: 'Female' });
-    const fable = voices.find((v) => v.id === 'bm_fable')!;
-    expect(fable.language).toBe('en-gb');
-    expect(fable.gender).toBe('Male');
-    expect(new Set(voices.map((v) => v.id)).size).toBe(voices.length);
-    expect(voices.every((v) => !('custom' in v))).toBe(true);
-  });
-
-  it('appends custom voices with a custom flag', () => {
-    t.custom = [{ id: 'am_mine', name: 'Mine', language: 'en-us', gender: 'Male' }];
-    const voices = listVoices();
-    expect(voices.length).toBe(29);
-    expect(voices[voices.length - 1]).toEqual({
-      id: 'am_mine',
-      name: 'Mine',
-      language: 'en-us',
-      gender: 'Male',
-      custom: true,
-    });
-  });
-});
-
-describe('loadKokoro', () => {
-  it('caches the loaded model across calls', async () => {
-    vi.resetModules();
-    const svc = await import('../tts-service.js');
-    const a = svc.loadKokoro();
-    const b = svc.loadKokoro();
-    expect(a).toBe(b);
-    const tts = await a;
-    // One model child for both callers, and the instance answers like a KokoroTTS.
-    expect(t.spawns).toBe(1);
-    expect(svc.isKokoroLoaded()).toBe(true);
-    expect(typeof tts.generate).toBe('function');
-  });
-
-  it('drops a failed load so the next call retries', async () => {
-    t.loadFails = true;
-    vi.resetModules();
-    const svc = await import('../tts-service.js');
-    await expect(svc.loadKokoro()).rejects.toThrow('net');
-    await Promise.resolve();
-    expect(svc.isKokoroLoaded()).toBe(false);
-    t.loadFails = false;
-    await expect(svc.loadKokoro()).resolves.toBeTruthy();
-    expect(t.spawns).toBe(2);
-  });
-
-  it('a tokenizer that cannot be read starts no model process, and the next call loads', async () => {
-    t.tokenizerFails = true;
-    vi.resetModules();
-    const svc = await import('../tts-service.js');
-    await expect(svc.loadKokoro()).rejects.toThrow('tokenizer.json unreadable');
-    expect(t.spawns).toBe(0);
-    t.tokenizerFails = false;
-    await expect(svc.loadKokoro()).resolves.toBeTruthy();
-    expect(t.spawns).toBe(1);
-  });
-});
-
 describe('synthesizeClauseStream', () => {
-  it('yields one chunk per clause', async () => {
-    const generate = vi.fn(async () => ({ audio: new Float32Array([0.1]), sampling_rate: 24000 }));
-    t.generate = generate;
-    vi.resetModules();
-    const svc = await import('../tts-service.js');
-    const q = svc.createClauseQueue();
-    q.push('a', 'b');
+  const chunksOf = async (signal?: AbortSignal): Promise<TtsChunk[]> => {
+    const q = createClauseQueue();
+    q.push('one', 'two');
     q.close();
-    const chunks: svc.TtsChunk[] = [];
-    for await (const c of svc.synthesizeClauseStream(q)) chunks.push(c);
-    expect(chunks.map((c) => c.text)).toEqual(['a', 'b']);
-    expect(chunks.every((c) => c.sampleRate === 24000)).toBe(true);
-    expect(chunks.every((c) => c.pcm.length === 1)).toBe(true);
-    expect(generate).toHaveBeenCalledTimes(2);
+    const chunks: TtsChunk[] = [];
+    for await (const c of synthesizeClauseStream(q, 'v', 1, signal)) chunks.push(c);
+    return chunks;
+  };
+
+  it('asks nothing when aborted before the first clause', async () => {
+    expect(await chunksOf(AbortSignal.abort())).toEqual([]);
+    expect(askedOfPhonon()).toEqual([]);
   });
 
-  it('yields nothing and never generates when aborted before iterating', async () => {
-    const generate = vi.fn(async () => ({ audio: new Float32Array([0.1]), sampling_rate: 24000 }));
-    t.generate = generate;
-    vi.resetModules();
-    const svc = await import('../tts-service.js');
-    const q = svc.createClauseQueue();
-    q.push('a');
-    q.close();
-    const ac = new AbortController();
-    ac.abort();
-    const chunks: svc.TtsChunk[] = [];
-    for await (const c of svc.synthesizeClauseStream(q, svc.DEFAULT_VOICE, 1, ac.signal)) chunks.push(c);
-    expect(chunks).toEqual([]);
-    expect(generate).not.toHaveBeenCalled();
+  it('yields one chunk per clause', async () => {
+    const chunks = await chunksOf();
+    expect(chunks.map((c) => c.text)).toEqual(['one', 'two']);
+    expect(chunks.every((c) => c.sampleRate === 24000)).toBe(true);
+    expect(Array.from(chunks[0].pcm)).toEqual(Array.from(Float32Array.from(samplesOf('one'))));
   });
 });

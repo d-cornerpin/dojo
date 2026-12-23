@@ -1,9 +1,9 @@
 /**
  * Voice settings & model management API.
  *
- *   GET    /api/voice/voices                      : list Kokoro voice presets
+ *   GET    /api/voice/voices                      : list the local voices
  *   GET    /api/voice/models                      : installed STT/TTS models + disk usage
- *   POST   /api/voice/models/:kind/:id            : download (whisper) / preload (kokoro)
+ *   POST   /api/voice/models/:kind/:id            : download (whisper) / load (phonon)
  *   DELETE /api/voice/models/:kind/:id            : delete a model file from disk
  *   POST   /api/voice/preview                     : synthesize a short clip in a voice
  *
@@ -19,20 +19,23 @@ import {
   WHISPER_MODELS,
   DEFAULT_WHISPER,
   ensureWhisperModel,
-  ensureKokoroFiles,
   ensureMoonshineFiles,
   listInstalledModels,
   deleteModel,
   totalVoiceDiskBytes,
   freeDiskMb,
-  KOKORO_MODEL_ID,
+  PHONON_BYTES,
+  PHONON_MODEL_ID,
   type WhisperSize,
 } from './model-manager.js';
 import { loadVoiceSettings } from './voice-settings.js';
-import { synthesizeOnce, listVoices, DEFAULT_VOICE, loadKokoro, isKokoroLoaded } from './tts-service.js';
+import { speakWithPhonon, loadPhonon, isPhononLoaded, stopPhonon } from './tts-service.js';
+import { VOICES, DEFAULT_VOICE } from './voices.js';
+import { pcmFloatToWav } from './wav.js';
 import { DEFAULT_STT_MODEL_KEY, isWhisperBinaryAvailable, ensureSttReady } from './stt-service.js';
 import {
   installCustomVoice,
+  listCustomVoices,
   deleteCustomVoice,
   isValidCustomVoiceId,
   EXPECTED_VOICE_BYTES,
@@ -56,7 +59,8 @@ voiceRouter.get('/voices', (c) => {
   return c.json({
     ok: true,
     data: {
-      voices: listVoices(),
+      // An imported voice is listed for its card only: Phonon cannot speak it.
+      voices: [...VOICES, ...listCustomVoices().map((v) => ({ ...v, custom: true }))],
       defaultVoice: DEFAULT_VOICE,
     },
   });
@@ -82,14 +86,14 @@ voiceRouter.get('/models', async (c) => {
       };
     });
 
-  const kokoro = models.find((m) => m.kind === 'kokoro') ?? null;
+  const phonon = models.find((m) => m.kind === 'phonon') ?? null;
   const moonshine = models.find((m) => m.kind === 'moonshine') ?? null;
 
   // What the saved engines still need on disk, in install order: the local voice (cloud voice falls back to
   // it) and the speech model the owner chose. The setup screens and the voice button all read this list.
   const stt = loadVoiceSettings().sttModel;
-  const missing: Array<{ kind: 'kokoro' | 'whisper' | 'moonshine'; id: string; label: string; approxBytes: number }> = [];
-  if (!kokoro?.installed) missing.push({ kind: 'kokoro', id: KOKORO_MODEL_ID, label: 'Kokoro voice synthesis', approxBytes: 96 * 1024 * 1024 });
+  const missing: Array<{ kind: 'phonon' | 'whisper' | 'moonshine'; id: string; label: string; approxBytes: number }> = [];
+  if (!phonon?.installed) missing.push({ kind: 'phonon', id: PHONON_MODEL_ID, label: 'Phonon voice synthesis', approxBytes: PHONON_BYTES });
   if (stt === 'moonshine-base') {
     if (!moonshine?.installed) missing.push({ kind: 'moonshine', id: stt, label: 'Moonshine speech recognition', approxBytes: 64 * 1024 * 1024 });
   } else if (!whisper.find((m) => m.id === stt)?.installed) {
@@ -100,7 +104,7 @@ voiceRouter.get('/models', async (c) => {
     ok: true,
     data: {
       whisper,
-      kokoro,
+      phonon,
       moonshine,
       missing,
       defaultWhisper: DEFAULT_WHISPER,
@@ -109,7 +113,7 @@ voiceRouter.get('/models', async (c) => {
       // download buttons) when the local whisper.cpp binary is not present.
       // Moonshine has no native dep, so this flag only gates Whisper UI.
       whisperBinaryAvailable: isWhisperBinaryAvailable(),
-      kokoroLoaded: isKokoroLoaded(),
+      phononLoaded: isPhononLoaded(),
       totalDiskBytes: totalBytes,
       freeDiskMb: freeMb,
     },
@@ -151,25 +155,13 @@ voiceRouter.post('/models/:kind/:id', (c) => {
     })();
     return c.json({ ok: true, data: { kind, id, started: true } }, 202);
   }
-  if (kind === 'kokoro') {
+  if (kind === 'phonon') {
     void (async () => {
       try {
-        await ensureKokoroFiles((p) => {
-          broadcast({
-            type: 'voice:model_download',
-            data: { kind: 'kokoro', modelId: id, bytesDownloaded: p.bytesDownloaded, bytesTotal: p.bytesTotal },
-          });
-        });
-        await loadKokoro();
-        broadcast({
-          type: 'voice:model_download',
-          data: { kind: 'kokoro', modelId: id, bytesDownloaded: 1, bytesTotal: 1 },
-        });
+        await loadPhonon();
+        broadcast({ type: 'voice:model_download', data: { kind, modelId: id, bytesDownloaded: 1, bytesTotal: 1 } });
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        const stack = err instanceof Error ? err.stack : undefined;
-        logger.error('kokoro install failed', { error: msg, stack });
-        broadcast({ type: 'voice:model_install_error', data: { kind: 'kokoro', modelId: id, error: msg } });
+        broadcast({ type: 'voice:model_install_error', data: { kind, modelId: id, error: err instanceof Error ? err.message : String(err) } });
       }
     })();
     return c.json({ ok: true, data: { kind, id, started: true } }, 202);
@@ -209,10 +201,11 @@ voiceRouter.post('/models/:kind/:id', (c) => {
 voiceRouter.delete('/models/:kind/:id', async (c) => {
   const kind = c.req.param('kind');
   const id = c.req.param('id');
-  if (kind !== 'whisper' && kind !== 'kokoro' && kind !== 'moonshine') {
+  if (kind !== 'whisper' && kind !== 'phonon' && kind !== 'moonshine') {
     return c.json({ ok: false, error: `unknown model kind: ${kind}` }, 400);
   }
   try {
+    if (kind === 'phonon') stopPhonon();
     await deleteModel(kind, id);
     return c.json({ ok: true, data: { kind, id, deleted: true } });
   } catch (err) {
@@ -382,8 +375,8 @@ voiceRouter.post('/preview', async (c) => {
       });
     }
     const voice = typeof body.voice === 'string' && body.voice.length > 0 ? body.voice : DEFAULT_VOICE;
-    const result = await synthesizeOnce(text, voice, speed);
-    return new Response(result.wav, {
+    const { pcm, sampleRate } = await speakWithPhonon(text, voice, speed);
+    return new Response(pcmFloatToWav(pcm, sampleRate), {
       status: 200,
       headers: { 'Content-Type': 'audio/wav', 'Cache-Control': 'no-store' },
     });

@@ -12,7 +12,6 @@ vi.mock('../../voice/hume-engine.js', async () => (await import('../../voice/__t
 vi.mock('../../voice/tts-service.js', async (orig) => (await import('../../voice/__tests__/helpers/voice-world.js')).ttsMock(await orig()));
 vi.mock('../../voice/stt-service.js', async () => (await import('../../voice/__tests__/helpers/voice-world.js')).sttMock());
 vi.mock('../../voice/smart-turn.js', async () => (await import('../../voice/__tests__/helpers/voice-world.js')).smartTurnMock());
-vi.mock('../../voice/custom-voices.js', () => ({ checkCustomVoiceUsable: () => ({ ok: true }) }));
 vi.mock('../../gateway/ws.js', async () => (await import('../../voice/__tests__/helpers/voice-world.js')).wsMock());
 vi.mock('../../config/loader.js', async (orig) => ({ ...(await orig<object>()), getJwtSecret: () => 'secret' }));
 vi.mock('../../gateway/routes/chat.js', () => ({ submitUserMessage: vi.fn() }));

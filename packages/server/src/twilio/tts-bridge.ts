@@ -1,4 +1,4 @@
-// Twilio TTS bridge: synthesizes one utterance with the engine set in Settings, Voice (Kokoro or Hume) and
+// Twilio TTS bridge: synthesizes one utterance with the engine set in Settings, Voice (Phonon or Hume) and
 // returns PCM for the call session's μ-law encoder. The settings are read per utterance, so a change applies
 // on the next one; the user's choice wins even though Hume's socket open adds 100-300 ms.
 
@@ -18,7 +18,7 @@ export async function synthesizeForTwilio(
   text: string,
   call: { cloudDown: boolean; agentId: string },
 ): Promise<{ pcm: Float32Array; sampleRate: number } | null> {
-  const settings = loadVoiceSettings('phone');
+  const settings = loadVoiceSettings();
   if (settings.ttsEngine === 'cloud' && !call.cloudDown) {
     try {
       return await synthesizeCloud(text, settings, call.agentId);
@@ -38,7 +38,7 @@ async function synthesizeLocal(text: string, settings: VoiceSettings): Promise<{
     const result = await synthesizeOnce(text, settings.voice, settings.speed);
     return { pcm: result.pcm, sampleRate: result.sampleRate };
   } catch (err) {
-    logger.warn('Kokoro synthesis failed (sentence skipped)', {
+    logger.warn('No local voice could speak (sentence skipped)', {
       error: err instanceof Error ? err.message : String(err),
     });
     return null;

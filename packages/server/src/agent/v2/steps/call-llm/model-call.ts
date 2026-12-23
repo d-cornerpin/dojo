@@ -26,6 +26,7 @@ import { reassembleForFitIfNeeded, estimateAssembledArrayTokens } from './reasse
 import { forgetTurnArray } from './append-only-turn.js';
 import { SystemPromptTooLargeError } from '../../../../memory/budget.js';
 import { isRowLabelOnly, stripLeadingTimeStamp } from '../../../../memory/message-stamp.js';
+import { sanitizeForSpeech } from '../../../../voice/text-sanitize.js';
 import { parseDeliveryCue } from '../../../../voice/cue-parser.js';
 import { freeFallbackDown } from './free-fallback-down.js';
 import { createLogger } from '../../../../logger.js';
@@ -126,8 +127,11 @@ export async function callWithRetryAndFallback(
       // Set before the async enqueue, or the turn-end check could read false and replay the reply.
       // Safe: `ended` is a one-way latch, so a session live at turn end was live when parts queued.
       turnCtx.phoneStreamFlushedAny = true;
+      const before = turnCtx.phoneStreamSaid.at(-1);
       turnCtx.phoneStreamSaid.push((async () => {
         try {
+          // A part with nothing to say (a lone emoji) was heard when the part before it was.
+          if (before && !sanitizeForSpeech(part).trim()) return await before ? part : '';
           const { getCallSession } = await (callModule ??= import('../../../../twilio/call-session.js'));
           const session = getCallSession(turnCtx.phoneStreamCallSid as string);
           if (!session || session.isEnded() || abortController.signal.aborted) return '';

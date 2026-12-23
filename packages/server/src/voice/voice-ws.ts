@@ -16,15 +16,13 @@ import { turnAnswersSpokenRequest } from '../memory/served-ask.js';
 import { submitUserMessage } from '../gateway/routes/chat.js';
 import { transcribeBuffer, pcmFloatToWav, ensureSttReady } from './stt-service.js';
 import { loadVoiceSettings, HOLD_RANGES, type VoiceSettings } from './voice-settings.js';
-import { synthesizeClauseStream, createClauseQueue, DEFAULT_VOICE, loadKokoro, isKokoroLoaded } from './tts-service.js';
+import { synthesizeClauseStream, createClauseQueue, loadPhonon } from './tts-service.js';
 import { recordAtDoor, recordedId } from '../agent/v2/outbound.js';
-import { checkCustomVoiceUsable } from './custom-voices.js';
 import { StreamingSpeechBuffer } from './text-sanitize.js';
 import { HumeStreamSession } from './hume-engine.js';
 import { createCueExtractor } from './cue-parser.js';
 import { getDb } from '../db/connection.js';
 import { markSpokenAloud } from '../memory/message-store.js';
-import { KOKORO_MODEL_ID } from './model-manager.js';
 import { predictTurnComplete, TURN_COMPLETE_THRESHOLD, warmUpSmartTurn } from './smart-turn.js';
 import { isBackchannel, isPhantom, endsWithQuestion } from './backchannel.js';
 import type { WsEvent } from '@dojo/shared';
@@ -68,8 +66,6 @@ interface VoiceSession {
   lastUtteranceEndAt: number;
   // One-shot guard: the cloud-to-local fallback notice is sent at most once per session.
   cloudFallbackNotified: boolean;
-  // One-shot guard: the custom-voice-unavailable warning is logged at most once per session.
-  customVoiceWarned: boolean;
 }
 
 // Mark an assistant message as voice-delivered and broadcast chat:source_updated so dashboards update
@@ -296,7 +292,6 @@ export function verifyAndOpenVoiceSession(ws: WSContext, token: string | null, a
       activeBurstPush: null,
       lastUtteranceEndAt: 0,
       cloudFallbackNotified: false,
-      customVoiceWarned: false,
     };
     sessions.set(ws, session);
     heldLineWatch ??= onBroadcast((event) => {
@@ -320,16 +315,12 @@ export function verifyAndOpenVoiceSession(ws: WSContext, token: string | null, a
       sendJson(ws, { type: 'voice:state', agentId, state: 'passive' });
     }
 
-    // Pre-warm STT and TTS during the first utterance: first load is slow on both (whisper-server,
-    // Kokoro), so waiting for the reply text would miss the whole first response.
+    // Pre-warm STT and TTS during the first utterance: first load is slow (whisper-server, a
+    // missing voice model), so waiting for the reply text would miss the whole first response.
     void ensureSttReady(saved.sttModel).catch((err) => {
       logger.warn('STT preload failed', { error: err instanceof Error ? err.message : String(err) });
     });
-    if (!isKokoroLoaded()) {
-      void loadKokoro().catch((err) => {
-        logger.warn('Kokoro preload failed', { error: err instanceof Error ? err.message : String(err) });
-      });
-    }
+    void loadPhonon().catch(() => { /* logged there; each sentence says why */ });
     // Preload Smart Turn; until ready the turn gate uses the conjunction heuristic.
     void warmUpSmartTurn();
     // A spoken turn with no burst waiting (a continuation, a late answer) is read aloud too.
@@ -811,25 +802,7 @@ function startTtsForAgent(
     return;
   }
 
-  // Pre-flight a custom voicepack (and the model-version pin); if unusable, fall back to the default
-  // voice for this burst and warn once per session, instead of failing on every clause.
-  let effectiveVoice = settings.voice;
-  const voiceCheck = checkCustomVoiceUsable(settings.voice, KOKORO_MODEL_ID);
-  if (!voiceCheck.ok) {
-    effectiveVoice = DEFAULT_VOICE;
-    if (!session.customVoiceWarned) {
-      session.customVoiceWarned = true;
-      logger.warn('Custom voice unavailable, using default voice for this session', {
-        agentId: session.agentId,
-        requestedVoice: settings.voice,
-        fallbackVoice: DEFAULT_VOICE,
-        reason: voiceCheck.reason,
-      });
-    }
-  }
-
-  // Clause-level TTS: Kokoro runs one clause at a time so first audio lands within ~30 chars of the
-  // reply.
+  // Clause-level TTS: one clause at a time, so first audio lands within ~30 chars of the reply.
   const splitter = createClauseQueue();
   session.splitter = splitter;
   const sanitizer = new StreamingSpeechBuffer();
@@ -851,13 +824,13 @@ function startTtsForAgent(
       outcome: 'delivered', channel: 'voice', tool: 'speech-out',
       agentId: session.agentId, recipientId: 'owner', messageId, detail: 'local',
     }), 'voice: local TTS spoke', { agentId: session.agentId, messageId });
-    logger.info('TTS streaming started', { agentId: session.agentId, messageId, voice: effectiveVoice });
+    logger.info('TTS streaming started', { agentId: session.agentId, messageId, voice: settings.voice });
     if (opts?.forceLocal) notifyCloudVoiceFallbackOnce(session);
     sendJson(session.ws, { type: 'voice:tts_start', agentId: session.agentId, messageId });
     sendJson(session.ws, { type: 'voice:state', agentId: session.agentId, state: 'speaking' });
     void (async () => {
       try {
-        for await (const chunk of synthesizeClauseStream(splitter, effectiveVoice, settings.speed, abort.signal)) {
+        for await (const chunk of synthesizeClauseStream(splitter, settings.voice, settings.speed, abort.signal)) {
           if (abort.signal.aborted) break;
           sentenceCount++;
           logger.debug('TTS sentence sent', {
@@ -1058,7 +1031,6 @@ function startTtsForAgent(
           splitter.push(tail);
           startStreaming();
         }
-        try { splitter.flush(); } catch { /* ignore */ }
         logger.debug('Voice bubble done, flushed splitter', {
           agentId: session.agentId,
           bubble: bubbleCount,
@@ -1116,7 +1088,7 @@ function startTtsForAgent(
 }
 
 /**
- * Cloud (Hume) TTS burst: same lifecycle as the Kokoro burst (chat:chunk, agent:status idle, quiet-timer
+ * Cloud (Hume) TTS burst: same lifecycle as the local burst (chat:chunk, agent:status idle, quiet-timer
  * fallback) but one HumeStreamSession socket per burst, flushed at sentence boundaries. A leading
  * ((deliver: ...)) cue becomes the turn's description. A failed open or a mid-reply failure re-drives the
  * unspoken rest of the reply through local (the next reply tries cloud again).

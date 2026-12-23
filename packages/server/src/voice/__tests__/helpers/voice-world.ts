@@ -6,7 +6,6 @@
 //   vi.mock('../tts-service.js', async (orig) => (await import('./helpers/voice-world.js')).ttsMock(await orig()));
 //   vi.mock('../stt-service.js', async () => (await import('./helpers/voice-world.js')).sttMock());
 //   vi.mock('../smart-turn.js', async () => (await import('./helpers/voice-world.js')).smartTurnMock());
-//   vi.mock('../custom-voices.js', () => ({ checkCustomVoiceUsable: () => ({ ok: true }) }));
 //   vi.mock('../../gateway/ws.js', async () => (await import('./helpers/voice-world.js')).wsMock());
 //   vi.mock('../../config/loader.js', async (orig) => ({ ...(await orig<object>()), getJwtSecret: () => 'secret' }));
 import Database from 'better-sqlite3';
@@ -22,7 +21,7 @@ export const ws = { send: (s: unknown) => { if (typeof s === 'string') sent.push
 
 export const humeEngineMock = () => ({ isHumeConfigured: () => false, HumeStreamSession: class {} });
 export const ttsMock = (orig: object) => ({
-  ...orig, loadKokoro: async () => ({}), isKokoroLoaded: () => true,
+  ...orig, loadPhonon: async () => ({}),
   async* synthesizeClauseStream(queue: AsyncIterable<string>) { for await (const c of queue) { spoken.push(c); yield { text: c, pcm: new Float32Array(4), sampleRate: 24000 }; } },
 });
 export const sttMock = () => ({ transcribeBuffer: async () => ({ text: heard.shift() ?? '', durationMs: 1 }), ensureSttReady: async () => {},

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import { createLogger } from '../logger.js';
+import { wavToFloat32 } from './wav.js';
 import {
   WHISPER_MODELS,
   ensureWhisperModel,
@@ -237,8 +238,7 @@ class WhisperEngine implements SttEngine {
 
 // Moonshine engine: an in-process transformers.js ASR pipeline. Files are downloaded into MOONSHINE_CACHE_DIR
 // by ensureMoonshineFiles (the transformers cache layer is bypassed, see model-manager.ts ensureModelFiles).
-// The absolute model dir goes straight to pipeline() so env.localModelPath, which tts-service.ts pins for
-// Kokoro at import time, is never involved.
+// The absolute model dir goes straight to pipeline().
 
 type TransformersPipeline = {
   (audio: Float32Array | { array: Float32Array; sampling_rate: number }, options?: Record<string, unknown>): Promise<{ text: string }>;
@@ -313,63 +313,6 @@ class MoonshineEngine implements SttEngine {
       if (pipe.dispose) await pipe.dispose();
     } catch { /* ignore */ }
   }
-}
-
-/**
- * Decode a WAV buffer into a mono Float32Array in [-1, 1]: 16-bit PCM (what pcmFloatToWav writes) or
- * 32-bit float (what kokoro-js emits). Walks the chunk list, so extra chunks before `data` still parse.
- */
-function wavToFloat32(wav: Buffer): Float32Array {
-  if (wav.length < 44 || wav.toString('ascii', 0, 4) !== 'RIFF' || wav.toString('ascii', 8, 12) !== 'WAVE') {
-    throw new Error('wavToFloat32: not a RIFF/WAVE file');
-  }
-  let formatCode = 0;
-  let numChannels = 0;
-  let bitsPerSample = 0;
-  let dataOffset = -1;
-  let dataSize = 0;
-  let off = 12;
-  while (off + 8 <= wav.length) {
-    const id = wav.toString('ascii', off, off + 4);
-    const size = wav.readUInt32LE(off + 4);
-    const bodyStart = off + 8;
-    if (id === 'fmt ') {
-      formatCode = wav.readUInt16LE(bodyStart);
-      numChannels = wav.readUInt16LE(bodyStart + 2);
-      bitsPerSample = wav.readUInt16LE(bodyStart + 14);
-    } else if (id === 'data') {
-      dataOffset = bodyStart;
-      dataSize = size;
-      break;
-    }
-    // Chunks are padded to an even length per the spec.
-    off = bodyStart + size + (size % 2);
-  }
-  if (dataOffset < 0) throw new Error('wavToFloat32: no data chunk found');
-  if (numChannels !== 1) {
-    // Voice mode always sends mono; anything else is an upstream misconfiguration, so fail loudly.
-    throw new Error(`wavToFloat32: expected mono, got ${numChannels} channels`);
-  }
-  // 16-bit signed PCM (format 1).
-  if (formatCode === 1 && bitsPerSample === 16) {
-    const samples = dataSize / 2;
-    const out = new Float32Array(samples);
-    for (let i = 0; i < samples; i++) {
-      const s = wav.readInt16LE(dataOffset + i * 2);
-      out[i] = s < 0 ? s / 0x8000 : s / 0x7FFF;
-    }
-    return out;
-  }
-  // 32-bit IEEE float (format 3).
-  if (formatCode === 3 && bitsPerSample === 32) {
-    const samples = dataSize / 4;
-    const out = new Float32Array(samples);
-    for (let i = 0; i < samples; i++) {
-      out[i] = wav.readFloatLE(dataOffset + i * 4);
-    }
-    return out;
-  }
-  throw new Error(`wavToFloat32: unsupported format code=${formatCode}, bits=${bitsPerSample}`);
 }
 
 // One resident engine per model key, kept once loaded: dashboard voice, phone calls and the transcribe tool
