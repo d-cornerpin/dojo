@@ -157,7 +157,7 @@ export const EFFECT_IMPORT_EXCLUSIONS = [
   {
     file: 'voice/tts-service.ts',
     klass: 'agent-triggered',
-    why: 'the local TTS engine\'s own model and cache files, platform-named.',
+    why: 'runs the local voice program and macOS\'s `say`, both at fixed paths. Previews, calls and spoken replies reach it; the words go in on standard input, never through a shell or as an argument, and `say` writes to a scratch folder of its own.',
   },
   {
     file: 'voice/custom-voices.ts',
