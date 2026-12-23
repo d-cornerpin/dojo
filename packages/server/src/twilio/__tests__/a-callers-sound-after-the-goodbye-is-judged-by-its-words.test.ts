@@ -6,6 +6,7 @@ const endCallMock = vi.hoisted(() => vi.fn(async () => ({ ok: true })));
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const stt = vi.hoisted(() => ({ text: '' }));
+vi.mock('../../voice/smart-turn.js', () => ({ predictTurnComplete: async () => null, TURN_COMPLETE_THRESHOLD: 0.5, warmUpSmartTurn: async () => {} }));
 vi.mock('../../voice/stt-service.js', () => ({
   ensureSttReady: async () => {},
   transcribeBuffer: async () => ({ text: stt.text }),

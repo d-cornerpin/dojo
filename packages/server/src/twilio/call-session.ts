@@ -36,6 +36,7 @@ import { sanitizeForSpeech } from '../voice/text-sanitize.js';
 import { isBackchannel, isPhantom, isEchoOf, endsWithQuestion } from '../voice/backchannel.js';
 import { loadVoiceSettings, HOLD_RANGES, type VoiceSettings } from '../voice/voice-settings.js';
 import { pcmFloatToWav } from '../voice/wav.js';
+import { predictTurnComplete, TURN_COMPLETE_THRESHOLD, warmUpSmartTurn } from '../voice/smart-turn.js';
 
 const logger = createLogger('twilio-call-session');
 
@@ -95,6 +96,8 @@ export class CallSession {
   private speechConfirmed = false;
   // The saved voice settings for the utterance being heard; read once at onset, not per frame.
   private voiceSettings: VoiceSettings | null = null;
+  // The pause Smart Turn was asked about; replaced when the caller goes on, so a late answer ends no later pause.
+  private askedPause: { finished: boolean } | null = null;
 
   private framesReceived = 0;
   private framesLogged = 0;
@@ -200,8 +203,9 @@ export class CallSession {
     // queued immediately).
     this.kickTtsPump();
 
-    // Pre-warm STT (Moonshine's first load takes ~600 ms) so the first utterance does not pay for it.
+    // Pre-warm Smart Turn and STT (Moonshine's first load takes ~600 ms) so the first utterance does not pay for it.
     // Fire-and-forget; a no-op once loaded.
+    void warmUpSmartTurn();
     void (async () => {
       try {
         const { ensureSttReady } = await import('../voice/stt-service.js');
@@ -260,6 +264,7 @@ export class CallSession {
 
     if (energy > VAD_ENERGY_THRESHOLD) {
       this.silenceMs = 0;
+      this.askedPause = null;
       this.speechMs += VAD_FRAME_MS;
       if (!this.hasSpeech) {
         // Onset starts buffering only: whether this sound really speaks, and what it may cut off, waits
@@ -318,10 +323,16 @@ export class CallSession {
       if (this.hasSpeech) this.silenceMs += VAD_FRAME_MS;
     }
 
-    // The turn ends after the pause the saved patience gives: quick 600 ms, patient 1500 ms. A sound not yet
-    // confirmed as speech is dropped after only MIN_SPEECH_MS of quiet, so separate short sounds never add up.
-    if (this.hasSpeech && this.voiceSettings && this.silenceMs >= (this.speechConfirmed ? 300 + HOLD_RANGES[this.voiceSettings.turnPatience].min : MIN_SPEECH_MS)) {
-      const buf = this.flushBuffer();
+    // The turn ends after the pause the saved patience gives: quick 600 ms, patient 1500 ms; after the quick pause
+    // Smart Turn is asked once, and a finished sentence ends the turn then. A sound not yet confirmed as speech is
+    // dropped after only MIN_SPEECH_MS of quiet, so separate short sounds never add up.
+    if (!this.hasSpeech || !this.voiceSettings) return;
+    const pauseMs = this.speechConfirmed ? 300 + HOLD_RANGES[this.voiceSettings.turnPatience].min : MIN_SPEECH_MS;
+    if (this.silenceMs >= pauseMs || this.askedPause?.finished) {
+      const buf = this.heardSoFar();
+      this.speechBuffer = [];
+      this.speechSamples = 0;
+      this.askedPause = null;
       const spokeOver = this.spokeOver; this.spokeOver = false;
       const speechMsCaptured = this.speechMs;
       this.silenceMs = 0;
@@ -340,19 +351,20 @@ export class CallSession {
         speechMs: speechMsCaptured,
       });
       await this.handleUtterance(buf, spokeOver);
+    } else if (this.speechConfirmed && !this.askedPause && this.silenceMs >= 300 + HOLD_RANGES.quick.min) {
+      const pause = { finished: false };
+      this.askedPause = pause;
+      void predictTurnComplete(this.heardSoFar(), 16000).then((p) => { pause.finished = p !== null && p >= TURN_COMPLETE_THRESHOLD; });
     }
   }
 
-  private flushBuffer(): Float32Array {
-    const total = this.speechSamples;
-    const out = new Float32Array(total);
+  private heardSoFar(): Float32Array {
+    const out = new Float32Array(this.speechSamples);
     let offset = 0;
     for (const chunk of this.speechBuffer) {
       out.set(chunk, offset);
       offset += chunk.length;
     }
-    this.speechBuffer = [];
-    this.speechSamples = 0;
     return out;
   }
 

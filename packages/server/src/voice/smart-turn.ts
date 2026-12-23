@@ -1,6 +1,6 @@
 // Smart Turn: acoustic end-of-turn detection. A local ONNX model (pipecat-ai/smart-turn, on the same
 // onnxruntime-node the Moonshine STT path uses) outputs P(turn complete) in [0, 1] from a Whisper log-mel
-// spectrogram (1, 80, 800) of up to 8 s of 16 kHz mono audio; above 0.5 the speaker is done.
+// spectrogram (1, 80, 800) of up to 8 s of 16 kHz mono audio.
 //
 // The feature extractor needs the waveform normalized (zero-mean/unit-variance) by us, and n_samples /
 // nb_max_frames passed explicitly. Every failure degrades: predictTurnComplete returns null and the caller
@@ -25,8 +25,12 @@ const SAMPLE_RATE = 16_000;
 const N_SAMPLES = 8 * SAMPLE_RATE; // 128_000
 const NB_MAX_FRAMES = 800;
 
-/** P(complete) above this means the turn is done. */
-export const TURN_COMPLETE_THRESHOLD = 0.5;
+const QUIET_FRAME = 0.02 * SAMPLE_RATE;
+// A pause is heard from its first 200 ms: longer quiet makes an unfinished sentence sound finished.
+const END_QUIET_SAMPLES = 0.2 * SAMPLE_RATE;
+
+/** P(complete) at or above this means the turn is done. */
+export const TURN_COMPLETE_THRESHOLD = 0.8;
 
 export function isSmartTurnDownloaded(): boolean {
   try {
@@ -193,7 +197,27 @@ function resampleTo16k(pcm: Float32Array, srcRate: number): Float32Array {
   return out;
 }
 
-/** do_normalize: zero-mean/unit-variance over the valid samples, (x - mean) / sqrt(var + 1e-7). */
+/**
+ * The 8 s the model hears, laid out as it was trained: the sound at the end with little quiet after it, and
+ * silence before it when it is shorter.
+ */
+function modelWindow(audio: Float32Array): Float32Array {
+  const loudness: number[] = [];
+  for (let i = 0; i < audio.length; i += QUIET_FRAME) {
+    const frame = audio.subarray(i, i + QUIET_FRAME);
+    loudness.push(Math.sqrt(frame.reduce((sum, v) => sum + v * v, 0) / frame.length));
+  }
+  // Quiet is measured against the loudest moment too, so a faint microphone loses no words.
+  const quiet = Math.min(0.01, 0.05 * loudness.reduce((a, b) => Math.max(a, b), 0));
+  while (loudness.length > 0 && loudness[loudness.length - 1] <= quiet) loudness.pop();
+  const end = Math.min(audio.length, loudness.length * QUIET_FRAME + END_QUIET_SAMPLES);
+  const heard = audio.subarray(Math.max(0, end - N_SAMPLES), end);
+  const out = new Float32Array(N_SAMPLES);
+  out.set(heard, N_SAMPLES - heard.length);
+  return out;
+}
+
+/** do_normalize: zero-mean/unit-variance over the whole window, (x - mean) / sqrt(var + 1e-7). */
 function normalizeWaveform(a: Float32Array): Float32Array {
   let mean = 0;
   for (let i = 0; i < a.length; i++) mean += a[i];
@@ -219,9 +243,7 @@ export async function predictTurnComplete(
 ): Promise<number | null> {
   if (!isSmartTurnDownloaded()) return null;
   try {
-    let audio = resampleTo16k(pcm, sampleRate);
-    if (audio.length > N_SAMPLES) audio = audio.slice(audio.length - N_SAMPLES);
-    const norm = normalizeWaveform(audio);
+    const norm = normalizeWaveform(modelWindow(resampleTo16k(pcm, sampleRate)));
     const fe = await getFeatureExtractor();
     const feats = await fe(norm, { max_length: N_SAMPLES });
     const ort = await getOrt();

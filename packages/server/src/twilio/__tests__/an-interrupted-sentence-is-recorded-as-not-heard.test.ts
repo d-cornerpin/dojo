@@ -8,6 +8,7 @@ const synthGate: { wait: Promise<void> | null } = { wait: null };
 // This test is about talking over the agent, so the interruption switch is saved on.
 const bargeRows = [{ key: 'voice.barge_in_enabled', value: 'true' }];
 
+vi.mock('../../voice/smart-turn.js', () => ({ predictTurnComplete: async () => null, TURN_COMPLETE_THRESHOLD: 0.5, warmUpSmartTurn: async () => {} }));
 vi.mock('../tts-bridge.js', () => ({
   synthesizeForTwilio: async (text: string) => {
     if (text.startsWith('Unspeakable')) return null;

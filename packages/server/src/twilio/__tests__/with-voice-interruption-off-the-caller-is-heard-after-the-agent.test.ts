@@ -7,6 +7,7 @@ const config = vi.hoisted((): { rows: Array<{ key: string; value: string }> } =>
 const sent = vi.hoisted((): string[] => []);
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
+vi.mock('../../voice/smart-turn.js', () => ({ predictTurnComplete: async () => null, TURN_COMPLETE_THRESHOLD: 0.5, warmUpSmartTurn: async () => {} }));
 vi.mock('../../voice/stt-service.js', () => ({
   ensureSttReady: async () => {},
   transcribeBuffer: transcribeMock,

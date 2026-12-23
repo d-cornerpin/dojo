@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
 const runtime = vi.hoisted(() => ({ submit: vi.fn() }));
 const audio = vi.hoisted(() => ({ level: 0 }));
 
+vi.mock('../../voice/smart-turn.js', () => ({ predictTurnComplete: async () => null, TURN_COMPLETE_THRESHOLD: 0.5, warmUpSmartTurn: async () => {} }));
 vi.mock('../../logger.js', () => {
   const noop = (): void => {};
   return {

@@ -44,6 +44,7 @@ import type { AddressInfo } from 'node:net';
 
 // The platform resolves `~/.dojo` in exactly one place, `src/home.ts`, so that is what this test
 // redirects. Computed inside the factory, which runs before this module's bindings initialise.
+vi.mock('../../../../../voice/smart-turn.js', () => ({ predictTurnComplete: async () => null, TURN_COMPLETE_THRESHOLD: 0.5, warmUpSmartTurn: async () => {} }));
 vi.mock('../../../../../home.js', async () => {
   const p = await import('node:path');
   const o = await import('node:os');

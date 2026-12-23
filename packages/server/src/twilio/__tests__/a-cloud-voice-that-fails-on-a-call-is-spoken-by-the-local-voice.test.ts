@@ -13,6 +13,7 @@ const localSaid: string[] = [];
 const localGate: { text: string; wait: Promise<void> | null } = { text: '', wait: null };
 const handleMessageMock = vi.hoisted(() => vi.fn(async () => {}));
 
+vi.mock('../../voice/smart-turn.js', () => ({ predictTurnComplete: async () => null, TURN_COMPLETE_THRESHOLD: 0.5, warmUpSmartTurn: async () => {} }));
 vi.mock('hume', () => ({ HumeClient: class {} }));
 vi.mock('../../voice/hume-engine.js', () => ({
   HUME_SAMPLE_RATE: 48000,
