@@ -3,6 +3,7 @@
 // call to the voice-stream WebSocket, which attaches to the placeholder session created here on `start`.
 // An opening_message, if given, is queued on that session and spoken first.
 
+import { settingsPath } from '@dojo/shared';
 import { createLogger } from '../logger.js';
 import { placeCall } from './client.js';
 import { openAgentCall } from '../agent/abortable-call.js';
@@ -59,7 +60,7 @@ export async function executeVoiceCall(input: VoiceCallInput): Promise<VoiceCall
 
   const base = outsideBase();
   if (!base) {
-    return { ok: false, message: 'Voice NOT placed - the Cloudflare tunnel is not active. Voice calls require a public webhook URL for Twilio to hand the call to the dojo. Start the tunnel in Settings → Dojo → Remote Access first.' };
+    return { ok: false, message: 'Voice NOT placed - the Cloudflare tunnel is not active. Voice calls require a public webhook URL for Twilio to hand the call to the dojo. Start the tunnel in ' + settingsPath('remoteAccess') + ' first.' };
   }
   const voiceWebhook = `${base}/api/twilio/webhook/voice`;
   const statusWebhook = `${base}/api/twilio/webhook/voice-status`;

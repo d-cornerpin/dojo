@@ -201,13 +201,13 @@ export const Techniques = () => {
       </header>
 
       {importError && (
-        <div className="note--warn" style={{ color: 'var(--dojo3-rust)' }}>
+        <div className="note--bad">
           Import failed: {importError}
         </div>
       )}
 
       {loadError && (
-        <div className="note--warn" style={{ color: 'var(--dojo3-rust)' }}>
+        <div className="note--bad">
           Could not load techniques: {loadError}{' '}
           <button type="button" className="btn btn--sm" onClick={() => { void load(); }}>Retry</button>
         </div>

@@ -62,7 +62,7 @@ export const ProfileTab = () => {
       // shown under it, and it becomes the base of the next save.
       setSavedMeanwhile(result.current);
       profileLoad.adopt({ ...(profileLoad.data ?? {}), content: result.current });
-      setSaveError('Your profile changed since you loaded it (your agent or another page saved it), so it was not saved. What is saved now is shown below; your text is kept. Save again to replace it with yours.');
+      setSaveError('Your profile changed since you loaded it, so it was not saved. The saved text is below and yours is kept; Save again to replace it.');
     } else {
       setSaveError(result.error || 'Could not save.');   // what the owner typed stays; the saved text loads only on request
     }
@@ -71,18 +71,18 @@ export const ProfileTab = () => {
 
   const failedBox = (what: string, retry: () => void) => (
     <>
-      <div className="fhelp">Could not load {what}, so it can&apos;t be changed right now. Nothing has been changed.</div>
+      <div className="note--bad">Could not load {what}, so it can&apos;t be changed right now. Nothing has been changed.</div>
       <div className="srow"><button type="button" className="btn btn--sm" onClick={retry}>Retry</button></div>
     </>
   );
 
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="scards">
       <div className="tile space-y-3">
-        <div className="scard__title">Your Name</div>
-        <div className="scard__desc">Used in memory summaries and agent conversations to identify you.</div>
+        <div className="scard__title">Your name</div>
+        <div className="scard__desc">So your agents know what to call you.</div>
         {loadingName ? (
-          <div className="h-10 glass-nested rounded-xl animate-pulse" />
+          <div className="fhelp">Loading...</div>
         ) : nameLoad.status === 'failed' ? (
           failedBox('your name', nameLoad.reload)
         ) : (
@@ -99,29 +99,28 @@ export const ProfileTab = () => {
                 className="btn btn--primary btn--sm">
                 {savingName ? 'Saving...' : 'Save'}
               </button>
-              {savedName && <span className="text-xs text-cp-teal">Saved!</span>}
+              {savedName && <span className="pill pill--ok">Saved</span>}
             </div>
-            {nameError && <div className="fhelp" role="alert">{nameError}</div>}
+            {nameError && <div className="note--bad" role="alert">{nameError}</div>}
           </>
         )}
       </div>
       <div className="tile space-y-3">
-        <div className="scard__title">Your Mailboxes</div>
+        <div className="scard__title">Your mailboxes</div>
         <div className="scard__desc">
-          Filled in automatically from the Google and Microsoft accounts you connect as your own
-          (Settings → Channels, Google and Microsoft cards). Disconnect an account there to remove it here.
+          From the Google and Microsoft accounts you connect as your own, under Channels.
         </div>
         {loadingProfile ? (
-          <div className="h-10 glass-nested rounded-xl animate-pulse" />
+          <div className="fhelp">Loading...</div>
         ) : profileLoad.status === 'failed' ? (
-          <div className="scard__desc" style={{ marginBottom: 0 }}>Your mailboxes could not be loaded.</div>
+          <div className="scard__desc">Your mailboxes could not be loaded.</div>
         ) : mailboxes.length === 0 ? (
-          <div className="scard__desc" style={{ marginBottom: 0 }}>None yet. Connect your own Google or Microsoft account and it appears here.</div>
+          <div className="scard__desc">None yet. Connect your own Google or Microsoft account and it appears here.</div>
         ) : (
           <ul className="space-y-1">
             {mailboxes.map((m) => (
-              <li key={m.accountId} className="srow">
-                <span className="font-mono text-sm">{m.address}</span>
+              <li key={m.accountId} className="flex flex-wrap items-baseline gap-x-2">
+                <span className="font-mono text-sm min-w-0 break-all">{m.address}</span>
                 <span className="text-xs">{PROVIDER_LABEL[m.provider]}</span>
               </li>
             ))}
@@ -129,16 +128,15 @@ export const ProfileTab = () => {
         )}
       </div>
       <div className="tile space-y-3">
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="scard__title">About You</div>
-            <div className="scard__desc" style={{ marginBottom: 0 }}>
-              Information about you that an agent knows when "Knows who you are" is on in its settings, under "What it knows".
-              Your preferences, businesses, projects, communication style, etc.
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="scard__title">About you</div>
+            <div className="scard__desc">
+              What agents with &quot;Knows who you are&quot; on know about you: work, preferences, style.
             </div>
           </div>
           <div className="srow shrink-0">
-            {savedProfile && <span className="text-xs text-cp-teal">Saved!</span>}
+            {savedProfile && <span className="pill pill--ok">Saved</span>}
             {profileLoad.status === 'ready' && (
               <button type="button" onClick={handleSaveProfile} disabled={savingProfile}
                 className="btn btn--primary btn--sm">
@@ -148,7 +146,7 @@ export const ProfileTab = () => {
           </div>
         </div>
         {saveError && (
-          <div className="text-xs text-cp-coral">
+          <div className="note--bad">
             {saveError}{' '}
             {savedMeanwhile === null && (
               <button type="button" className="btn btn--sm" onClick={() => { setSaveError(null); profileLoad.reload(); }}>Load the saved version</button>
@@ -156,7 +154,7 @@ export const ProfileTab = () => {
           </div>
         )}
         {loadingProfile ? (
-          <div className="h-40 glass-nested rounded-xl animate-pulse" />
+          <div className="fhelp">Loading...</div>
         ) : profileLoad.status === 'failed' ? (
           failedBox('your profile', profileLoad.reload)
         ) : (

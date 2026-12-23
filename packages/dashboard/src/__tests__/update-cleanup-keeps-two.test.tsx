@@ -56,7 +56,7 @@ afterEach(() => { vi.clearAllMocks(); });
 describe('the backups clean-up keeps what the server keeps', () => {
   it('the button names two, and a press asks the server to keep two', async () => {
     render(<MemoryRouter><PlatformTab /></MemoryRouter>);
-    const button = await screen.findByRole('button', { name: /Clean up old backups/ });
+    const button = await screen.findByRole('button', { name: /Clean up/ });
     expect(button.textContent, 'the button says how many stay').toContain('keep most recent 2');
     fireEvent.click(button);
     await waitFor(() => expect(mocked().cleanupPlatformBackups).toHaveBeenCalledTimes(1));

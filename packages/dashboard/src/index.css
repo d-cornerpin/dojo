@@ -48,24 +48,24 @@
        text/border/glass token derives from this one value. */
     --ui-on-base-ch: 30 28 25;
 
-    /* Accent palette */
-    --cp-amber-ch: 245 166 35;
+    /* Accent palette: inks that read on the cream stage (the --dojo3-* ink values). */
+    --cp-amber-ch: 138 99 40;
     --cp-amber: rgb(var(--cp-amber-ch));
-    --cp-amber-light-ch: 255 186 66;
+    --cp-amber-light-ch: 164 118 46;
     --cp-amber-light: rgb(var(--cp-amber-light-ch));
-    --cp-teal-ch: 0 212 170;
+    --cp-teal-ch: 46 122 82;
     --cp-teal: rgb(var(--cp-teal-ch));
-    --cp-teal-light-ch: 74 237 196;
+    --cp-teal-light-ch: 60 122 74;
     --cp-teal-light: rgb(var(--cp-teal-light-ch));
-    --cp-coral-ch: 255 107 138;
+    --cp-coral-ch: 156 68 52;
     --cp-coral: rgb(var(--cp-coral-ch));
-    --cp-blue-ch: 91 141 239;
+    --cp-blue-ch: 77 86 148;
     --cp-blue: rgb(var(--cp-blue-ch));
-    --cp-blue-light-ch: 123 164 247;
+    --cp-blue-light-ch: 77 86 148;
     --cp-blue-light: rgb(var(--cp-blue-light-ch));
-    --cp-purple-ch: 167 139 250;
+    --cp-purple-ch: 109 84 156;
     --cp-purple: rgb(var(--cp-purple-ch));
-    --cp-purple-deep-ch: 139 92 246;
+    --cp-purple-deep-ch: 109 84 156;
     --cp-purple-deep: rgb(var(--cp-purple-deep-ch));
 
     /* ── Text ── */
@@ -154,10 +154,8 @@
     font-variant-numeric: tabular-nums;
   }
 
-  ::-webkit-scrollbar { width: 6px; height: 6px; }
-  ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb { background: rgb(var(--ui-on-base-ch) / 0.1); border-radius: 3px; }
-  ::-webkit-scrollbar-thumb:hover { background: rgb(var(--ui-on-base-ch) / 0.2); }
+  /* Whatever scrolls shows one thin bar, down or sideways. */
+  * { scrollbar-width: thin; scrollbar-color: rgb(var(--ui-on-base-ch) / 0.3) transparent; }
 }
 
 @layer components {
@@ -485,34 +483,6 @@
   .toggle-switch[aria-checked="true"] .toggle-knob {
     transform: translateX(19px);
   }
-
-  /* Inline alert banners */
-  .alert-banner {
-    padding: 8px 12px;
-    border-radius: 8px;
-    font-size: 12px;
-    border: 1px solid;
-  }
-  .alert-error {
-    background: rgb(var(--cp-coral-ch) / 0.1);
-    border-color: rgb(var(--cp-coral-ch) / 0.2);
-    color: var(--cp-coral);
-  }
-  .alert-success {
-    background: rgb(var(--cp-teal-ch) / 0.1);
-    border-color: rgb(var(--cp-teal-ch) / 0.2);
-    color: var(--cp-teal-light);
-  }
-  .alert-warning {
-    background: rgb(var(--cp-amber-ch) / 0.1);
-    border-color: rgb(var(--cp-amber-ch) / 0.2);
-    color: var(--cp-amber);
-  }
-  .alert-info {
-    background: rgb(var(--cp-blue-ch) / 0.1);
-    border-color: rgb(var(--cp-blue-ch) / 0.2);
-    color: var(--cp-blue-light);
-  }
 }
 
 /* ════════════════════════════════════════
@@ -836,7 +806,6 @@
   background: rgba(248, 226, 184, 0.45);
   box-shadow: inset 0 0 0 1px rgba(217, 165, 92, 0.45), 0 0 14px -4px rgba(243, 221, 180, 0.7);
 }
-.dojo3-dock__tab:focus-visible { outline: 2px solid var(--dojo3-focus); outline-offset: 2px; }
 .dojo3-dock__actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .dojo3-dock__btn {
   width: 32px; height: 32px; border-radius: 50%;
@@ -847,7 +816,6 @@
   transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
 }
 .dojo3-dock__btn:hover { background: rgba(250, 233, 202, 0.5); color: #5c4b34; box-shadow: 0 0 12px -3px rgba(238, 196, 120, 0.5); }
-.dojo3-dock__btn:focus-visible { outline: 2px solid var(--dojo3-focus); outline-offset: 2px; }
 .dojo3-dock__btn { text-decoration: none; }
 .dojo3-dock__btn.is-copied { color: var(--dojo3-green-ink); background: rgba(95, 192, 111, 0.16); box-shadow: inset 0 0 0 1px rgba(95, 192, 111, 0.34); }
 .dojo3-dock__body { flex: 1 1 auto; min-height: 0; position: relative; overflow: auto; }
@@ -975,7 +943,6 @@
   transform: translateY(-1px);
   box-shadow: 0 7px 16px -8px rgba(160, 110, 44, 0.5), 0 0 14px -4px rgba(243, 221, 180, 0.7);
 }
-.dojo3-canvas-chip:focus-visible { outline: 2px solid var(--dojo3-focus, #dcab63); outline-offset: 2px; }
 .dojo3-canvas-chip svg { flex: none; }
 .dojo3-canvas-chip__label { white-space: nowrap; }
 .dojo3-canvas-chip__name {
@@ -1225,8 +1192,9 @@
   opacity: 0;
   transition: max-width 0.35s ease, opacity 0.3s ease, margin 0.35s ease;
 }
-.dojo3-wordmark:hover .dojo3-wordmark__state,
-.dojo3-wordmark:focus-visible .dojo3-wordmark__state {
+/* While another agent is on stage, the way back to the main agent is always written out. */
+.dojo3-wordmark.is-agent .dojo3-wordmark__state {
+  color: var(--dojo3-amber-deep);
   max-width: 180px;
   opacity: 1;
   margin-left: -2px;
@@ -1958,7 +1926,6 @@
     color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
 }
 .dojo3-fan-btn:hover { color: #4a3a26; }
-.dojo3-fan-btn:focus-visible { outline: 2px solid var(--dojo3-focus); outline-offset: 2px; }
 /* Trace + Reset are chat functions, not pages: a hairline rule sets them
    apart from the page tabs. The line sits in the extra gap before Trace. */
 .dojo3-fan-btn--sep { position: relative; margin-left: 9px; }
@@ -2098,6 +2065,8 @@
   background: radial-gradient(circle at 35% 30%, #fff8e8, #ecbe7c 70%);
   box-shadow: 0 0 9px rgba(243, 221, 180, 0.95);
 }
+/* Every control shows the same ring when the keyboard reaches it. */
+.dojo3-stage :is(button, a, input, select, textarea, [tabindex], [role="radio"]):focus-visible { outline: 2px solid var(--dojo3-amber-ink); outline-offset: 2px; }
 .dojo3-stage .text-ui { color: var(--dojo3-ink); }
 .dojo3-stage .text-secondary { color: var(--dojo3-ink-2); }
 .dojo3-stage .text-tertiary { color: var(--dojo3-ink-4); }
@@ -2122,7 +2091,7 @@
   z-index: 7;
   overflow-y: auto;
   overflow-x: hidden;
-  scrollbar-width: none;
+  overflow-wrap: anywhere;
   /* padded so content scrolls under the orb at the top and clears the
      composer at the bottom (mirrors the chat scroller) */
   padding-top: calc(var(--dojo3-orb-top) + var(--dojo3-orb-size) + 60px);
@@ -2134,51 +2103,38 @@
     transparent 0, rgba(0,0,0,.5) 7%, #000 18%, #000 86%, rgba(0,0,0,.4) 96%, transparent 100%);
   animation: dojo3PanelIn 0.42s cubic-bezier(.30, 1.3, .42, 1) both;
 }
-.dojo3-panel::-webkit-scrollbar { display: none; }
 @keyframes dojo3PanelIn {
   from { opacity: 0; filter: blur(9px); transform: translateY(-14px) scale(0.985); }
   to { opacity: 1; filter: blur(0); transform: none; }
 }
-.dojo3-panel__head {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 18px;
-  padding: 22px 24px 16px;
-  border-bottom: 1px solid rgba(140, 116, 84, 0.14);
-}
-.dojo3-panel__title {
-  margin: 0;
-  font: 600 21px/1 "Space Grotesk", var(--font-sans), system-ui, sans-serif;
-  color: var(--dojo3-ink);
-}
-.dojo3-panel__meta {
-  margin-top: 6px;
-  font: 500 10px/1 var(--font-mono), ui-monospace, monospace;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--dojo3-ink-4);
-}
 .dojo3-panel__close {
-  width: 34px;
+  position: absolute;
+  /* in the gap between the orb and the panel's top, clear of the page's own header actions */
+  top: calc(var(--dojo3-orb-top) + var(--dojo3-orb-size) + 26px);
+  right: max(3.5%, calc(50% - 492px));
+  z-index: 7;
   height: 34px;
-  border-radius: 50%;
+  padding: 0 13px;
+  border-radius: 999px;
   border: 1px solid rgba(150, 126, 94, 0.20);
-  background: rgba(255, 253, 248, 0.38);
-  color: #6b5a42;
-  font-size: 22px;
-  line-height: 1;
-  display: grid;
-  place-items: center;
+  background: rgba(255, 253, 248, 0.62);
+  color: var(--dojo3-ink-2);
+  font: 500 12px/1 var(--dojo3-font-ui);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   cursor: pointer;
-  transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+  transition: background 0.2s ease, color 0.2s ease;
 }
-.dojo3-panel__close:hover {
-  background: rgba(178, 120, 92, 0.18);
-  color: #7c4232;
-  box-shadow: 0 0 12px -2px rgba(178, 120, 92, 0.40);
+.dojo3-panel__close:hover { background: rgba(178, 120, 92, 0.18); color: var(--dojo3-rust); }
+/* The close of every dialog: it stays at the dialog's top right while the dialog scrolls. */
+.modal-close {
+  position: sticky; top: 12px; float: right; z-index: 2; margin: 12px 12px -40px 0;
+  width: 28px; height: 28px; border-radius: 50%; border: 1px solid rgba(150, 126, 94, 0.20);
+  background: rgba(255, 253, 248, 0.8); color: var(--dojo3-ink-2); font-size: 18px; line-height: 1; cursor: pointer;
 }
+.modal-close:hover:not(:disabled) { background: rgba(178, 120, 92, 0.18); color: var(--dojo3-rust); }
+.modal-close:disabled { opacity: .4; cursor: not-allowed; }
 .dojo3-panel__body {
   /* the panel itself scrolls now; the body is just the content region */
   color: var(--dojo3-ink);
@@ -2223,7 +2179,7 @@
 .dojo3-panel__body .text-tertiary,
 .dojo3-panel__body .text-ui\/25,
 .dojo3-panel__body .text-ui\/40 {
-  color: var(--dojo3-ink-4);
+  color: var(--dojo3-ink-3);
 }
 
 .dojo3-composer-scrim {
@@ -2391,7 +2347,6 @@
   transition: background .2s ease, color .2s ease;
 }
 .dojo3-stage .composer__presence:hover { background: rgba(250, 240, 222, 0.5); color: var(--dojo3-ink); }
-.dojo3-stage .composer__presence:focus-visible { outline: 2px solid var(--dojo3-focus); outline-offset: 2px; }
 .dojo3-stage .composer__presence-dot {
   width: 8px; height: 8px; border-radius: 50%; flex: none;
   background: radial-gradient(circle at 35% 30%, #b6e3c0, #4e9e7a);
@@ -2416,7 +2371,6 @@
 }
 .dojo3-stage .composer__btn:hover { background: rgba(250, 240, 222, 0.6); color: var(--dojo3-ink); }
 .dojo3-stage .composer__btn:active { transform: scale(0.94); }
-.dojo3-stage .composer__btn:focus-visible { outline: 2px solid var(--dojo3-focus); outline-offset: 2px; }
 .dojo3-stage .composer__btn svg { width: 19px; height: 19px; display: none; }
 .dojo3-stage .composer__btn .ic--clip,
 .dojo3-stage .composer__btn .ic--mic { display: block; }
@@ -2773,7 +2727,6 @@
   color: #7c4232;
   box-shadow: 0 0 12px -2px rgba(178, 120, 92, 0.40);
 }
-.dojo3-stage .voice-capsule__end:focus-visible { outline: 2px solid var(--dojo3-focus); outline-offset: 2px; }
 .dojo3-stage .voice-capsule__end svg { width: 14px; height: 14px; }
 
 @keyframes dojo3-voice-pulse {
@@ -2906,14 +2859,12 @@
     -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 2.5%, #000 95%, transparent 100%);
     mask-image: linear-gradient(to bottom, transparent 0, #000 2.5%, #000 95%, transparent 100%);
   }
-  /* Float the close up into the thin top strip (above the page's own header).
-     Needs .dojo3-stage to out-specify the base rule defined later in the file. */
-  .dojo3-stage .dojo3-panel__close--float {
-    top: 11px;
-  }
-  .dojo3-panel__head {
-    padding: 16px 18px 12px;
-  }
+  /* On a phone the board shows one column and the edge of the next, and stops on a column. */
+  .dojo3-stage .kcol { flex-basis: 78vw; }
+  .dojo3-stage .kanban { scroll-snap-type: x mandatory; }
+  /* The close sits in the thin top strip, above the page's own header; the x alone on a phone. */
+  .dojo3-panel__close { top: 11px; }
+  .dojo3-panel__close span { display: none; }
   /* On a phone the single horizontal rail can't fit nine tabs, and trying to
      horizontal-scroll it inside a clip-path collapses the row on iOS Safari
      (every tab piles up centered behind the orb). So on mobile the rail WRAPS
@@ -3054,13 +3005,14 @@
   backdrop-filter: blur(16px) saturate(1.2); -webkit-backdrop-filter: blur(16px) saturate(1.2);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.6), inset 0 -12px 20px -14px rgba(226,178,106,.45), 0 16px 34px -18px rgba(108,80,42,.38);
   padding: 14px 16px 13px; transition: transform .25s ease, box-shadow .25s ease;
+  display: flex; flex-direction: column;
 }
 .dojo3-stage .dojo3-panel .agent-card { animation: dojo3-msgIn .45s cubic-bezier(.22,.9,.26,1) backwards; animation-delay: var(--ci); }
 .dojo3-stage .agent-card:hover {
   transform: translateY(-2px);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.7), inset 0 -12px 20px -14px rgba(226,178,106,.50), 0 22px 40px -18px rgba(108,80,42,.45), 0 0 24px -8px rgba(243,221,180,.50);
 }
-.dojo3-stage .agent-card__head { display: flex; align-items: center; gap: 10px; margin-bottom: 13px; }
+.dojo3-stage .agent-card__head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 13px; }
 .dojo3-stage .agent-card__avatar {
   width: 38px; height: 38px; border-radius: 12px; flex-shrink: 0; display: grid; place-items: center;
   font: 600 15px/1 var(--dojo3-font-ui); color: hsl(var(--h), 42%, 36%);
@@ -3071,7 +3023,6 @@
 .dojo3-stage .agent-card__avatar-wrap { position: relative; flex-shrink: 0; }
 .dojo3-stage .agent-card__avatar--btn { cursor: pointer; padding: 0; transition: transform .14s ease, box-shadow .18s ease; }
 .dojo3-stage .agent-card__avatar--btn:hover { transform: translateY(-1px); box-shadow: inset 0 0 0 1px hsla(var(--h),48%,50%,.30), inset 0 1px 0 rgba(255,255,255,.6), 0 0 0 3px hsla(var(--h),60%,60%,.22); }
-.dojo3-stage .agent-card__avatar--btn:focus-visible { outline: 2px solid var(--dojo3-focus); outline-offset: 2px; }
 .dojo3-stage .agent-color-backdrop { position: fixed; inset: 0; z-index: 60; }
 .dojo3-stage .agent-color-pop {
   position: absolute; top: 46px; left: 0; z-index: 61;
@@ -3092,17 +3043,17 @@
 .dojo3-stage .agent-color-swatch:hover { transform: scale(1.14); }
 .dojo3-stage .agent-color-swatch.is-active { box-shadow: inset 0 0 0 1px hsla(var(--h),48%,50%,.35), 0 0 0 2px var(--dojo3-ink-3); }
 .dojo3-stage .agent-card__id { min-width: 0; }
-.dojo3-stage .agent-card__name { display: flex; align-items: center; gap: 7px; font: 600 14px/1.2 var(--dojo3-font-ui); color: var(--dojo3-ink); white-space: nowrap; }
+.dojo3-stage .agent-card__name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; font: 600 14px/1.25 var(--dojo3-font-ui); color: var(--dojo3-ink); }
 .dojo3-stage .badge { font: 500 8.5px/1 var(--dojo3-font-mono); letter-spacing: .14em; text-transform: uppercase; padding: 3px 7px; border-radius: 999px; }
 .dojo3-stage .badge--sensei { color: var(--dojo3-amber-deep); background: rgba(222,172,92,.18); box-shadow: inset 0 0 0 1px rgba(217,165,92,.40); }
 .dojo3-stage .badge--ronin  { color: var(--dojo3-indigo); background: rgba(140,152,222,.14); box-shadow: inset 0 0 0 1px rgba(140,152,222,.38); }
-.dojo3-stage .agent-card__role { margin-top: 4px; font: 400 11px/1.3 var(--dojo3-font-body); color: var(--dojo3-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dojo3-stage .agent-card__role { margin-top: 4px; font: 400 11px/1.3 var(--dojo3-font-body); color: var(--dojo3-ink-3); }
 .dojo3-stage .status { margin-left: auto; flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; font: 500 9.5px/1 var(--dojo3-font-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--dojo3-green-ink); }
 .dojo3-stage .status i { width: 5px; height: 5px; border-radius: 50%; background: var(--dojo3-green); box-shadow: 0 0 7px rgba(95,192,111,.85); }
 .dojo3-stage .agent-card__stats { display: flex; flex-direction: column; gap: 8px; }
 .dojo3-stage .agent-card__stats > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .dojo3-stage .agent-card__stats dt { font: 400 11.5px/1 var(--dojo3-font-body); color: var(--dojo3-ink-3); }
-.dojo3-stage .agent-card__stats dd { font: 500 11.5px/1 var(--dojo3-font-mono); color: var(--dojo3-ink-2); font-variant-numeric: tabular-nums; max-width: 62%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dojo3-stage .agent-card__stats dd { font: 500 11.5px/1.3 var(--dojo3-font-mono); color: var(--dojo3-ink-2); font-variant-numeric: tabular-nums; max-width: 62%; text-align: right; }
 .dojo3-stage .agent-card__stats dd.acc { color: var(--dojo3-amber-ink); }
 /* details/settings gear: swaps in for the status pill on card hover so the
    card-click stays "chat with this agent" while config remains reachable */
@@ -3116,7 +3067,11 @@
 .dojo3-stage .agent-card:hover .status { display: none; }
 .dojo3-stage .agent-card:hover .agent-card__cog { display: grid; }
 .dojo3-stage .agent-card__cog:hover { color: var(--dojo3-ink); background: rgba(255, 253, 248, 0.55); }
-.dojo3-stage .agent-card__cog:focus-visible { display: grid; outline: 2px solid var(--dojo3-focus); outline-offset: 2px; }
+.dojo3-stage .agent-card__cog:focus-visible { display: grid; }
+/* The card's actions are always on show: talk to the agent, open its page, stop or dismiss it. */
+.dojo3-stage .agent-card__foot { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 12px; }
+/* The one "are you sure" a card shows over itself. */
+.dojo3-stage .card-confirm { position: absolute; inset: 0; z-index: 2; border-radius: 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; padding: 8px; background: rgba(255,253,248,.94); font: 500 12px/1.3 var(--dojo3-font-ui); color: var(--dojo3-ink); }
 
 /* stub */
 .dojo3-stage .stub {
@@ -3131,93 +3086,42 @@
 /* panel chrome: header, buttons, toolbar, tabs, fields */
 .dojo3-stage .phead { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 0 2px 16px; }
 .dojo3-stage .phead__title { font: 600 21px/1 var(--dojo3-font-ui); letter-spacing: .015em; color: var(--dojo3-ink); }
-.dojo3-stage .phead__meta { font: 500 10px/1 var(--dojo3-font-mono); letter-spacing: .16em; text-transform: uppercase; color: var(--dojo3-ink-4); }
+.dojo3-stage .phead__meta { font: 500 10px/1 var(--dojo3-font-mono); letter-spacing: .16em; text-transform: uppercase; color: var(--dojo3-ink-3); }
+.dojo3-stage .phead__back { flex-basis: 100%; font: 500 12px/1 var(--dojo3-font-ui); color: var(--dojo3-amber-deep); }
+.dojo3-stage .phead__back:hover { color: var(--dojo3-ink); }
 .dojo3-stage .phead__actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.dojo3-stage .btn {
-  appearance: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
-  height: 34px; padding: 0 16px; border-radius: 999px; font: 500 12px/1 var(--dojo3-font-ui); letter-spacing: .03em; color: #5e4d36;
-  border: 1px solid transparent;
-  background: linear-gradient(180deg, var(--dojo3-glass-hi), var(--dojo3-glass-lo)) padding-box, var(--dojo3-edge) border-box;
-  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.8), 0 8px 18px -10px rgba(108,80,42,.4);
-  transition: transform .2s ease, box-shadow .2s ease, color .2s ease; white-space: nowrap;
-}
-.dojo3-stage .btn:hover { transform: translateY(-1px); color: #4a3a26; box-shadow: inset 0 1px 0 rgba(255,255,255,.85), 0 12px 24px -10px rgba(108,80,42,.45), 0 0 16px -4px rgba(243,221,180,.5); }
-.dojo3-stage .btn:focus-visible { outline: 2px solid var(--dojo3-focus); outline-offset: 2px; }
-.dojo3-stage .btn--primary {
-  color: #fffaf0;
-  background: linear-gradient(180deg, #f9e2b2, #e0a958) padding-box, linear-gradient(135deg, rgba(255,238,204,.95), rgba(212,148,68,.95)) border-box;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.65), inset 0 -6px 10px -4px rgba(146,96,34,.35), 0 10px 22px -10px rgba(160,110,44,.5);
-}
-.dojo3-stage .btn--primary:hover { color: #fffaf0; box-shadow: inset 0 1px 0 rgba(255,255,255,.65), inset 0 -6px 10px -4px rgba(146,96,34,.35), 0 14px 26px -10px rgba(160,110,44,.55), 0 0 20px -2px rgba(238,188,110,.6); }
-.dojo3-stage .btn--sm { height: 28px; padding: 0 12px; font-size: 11px; }
-.dojo3-stage .btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
-/* Destructive action: keeps the glass-pill silhouette of .btn but tints the
-   label coral, matching the subtle "Disconnect / Remove / Delete" intent
-   rather than a loud filled-red button. */
-.dojo3-stage .btn--danger { color: var(--cp-coral); }
-.dojo3-stage .btn--danger:hover { color: var(--cp-coral); box-shadow: inset 0 1px 0 rgba(255,255,255,.85), 0 12px 24px -10px rgba(108,80,42,.45), 0 0 16px -4px rgb(var(--cp-coral-ch) / 0.45); }
-
-/* The wrapper is a pure CSS scope, not a layout box: display:contents makes
-   it generate no box, so the page lays out exactly as it did before the
-   wrapper was added, while .settings-page still works as an ancestor selector. */
-.dojo3-stage .settings-page { display: contents; }
-
-/* ── Settings-panel button normalization ──────────────────────────────────
-   Every button inside the Settings page (.settings-page wrapper) is forced
-   onto the .btn design system, even when authored with the legacy glass-btn-*
-   classes or ad-hoc Tailwind. New buttons added to settings inherit the pill
-   silhouette automatically. DON'T hand-roll button CSS here: use `btn` /
-   `btn--primary` / `btn--sm` / `btn--danger`, or a `glass-btn-*` class and it
-   gets normalized. The (0,3,0) selector outranks inline utilities (px-*,
-   rounded-*, text-*), so per-button overrides can't drift the look. */
-.dojo3-stage .settings-page .glass-btn,
-.dojo3-stage .settings-page .glass-btn-primary,
-.dojo3-stage .settings-page .glass-btn-secondary,
-.dojo3-stage .settings-page .glass-btn-destructive,
-.dojo3-stage .settings-page .glass-btn-ghost {
+/* The one button family. Inside Settings the older glass-btn-* names are the same buttons. */
+.dojo3-stage :is(.btn, :where(.settings-page) :is(.glass-btn, .glass-btn-primary, .glass-btn-secondary, .glass-btn-destructive, .glass-btn-ghost)) {
   appearance: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  height: 34px; padding: 0 16px; border-radius: 999px;
-  font: 500 12px/1 var(--dojo3-font-ui); letter-spacing: .03em; color: #5e4d36;
+  height: 34px; padding: 0 16px; border-radius: 999px; font: 500 12px/1 var(--dojo3-font-ui); letter-spacing: .03em; color: var(--dojo3-ink-2);
   border: 1px solid transparent;
   background: linear-gradient(180deg, var(--dojo3-glass-hi), var(--dojo3-glass-lo)) padding-box, var(--dojo3-edge) border-box;
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.8), 0 8px 18px -10px rgba(108,80,42,.4);
   transition: transform .2s ease, box-shadow .2s ease, color .2s ease; white-space: nowrap;
 }
-.dojo3-stage .settings-page .glass-btn:not(:disabled):hover,
-.dojo3-stage .settings-page .glass-btn-primary:not(:disabled):hover,
-.dojo3-stage .settings-page .glass-btn-secondary:not(:disabled):hover,
-.dojo3-stage .settings-page .glass-btn-ghost:not(:disabled):hover {
-  transform: translateY(-1px); color: #4a3a26;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.85), 0 12px 24px -10px rgba(108,80,42,.45), 0 0 16px -4px rgba(243,221,180,.5);
-}
-.dojo3-stage .settings-page .glass-btn-primary {
-  color: #fffaf0;
+.dojo3-stage :is(.btn, :where(.settings-page) :is(.glass-btn, .glass-btn-primary, .glass-btn-secondary, .glass-btn-destructive, .glass-btn-ghost)):not(:disabled):hover { transform: translateY(-1px); color: var(--dojo3-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.85), 0 12px 24px -10px rgba(108,80,42,.45), 0 0 16px -4px rgba(243,221,180,.5); }
+.dojo3-stage :is(.btn--primary, :where(.settings-page) .glass-btn-primary), .dojo3-stage :is(.btn--primary, :where(.settings-page) .glass-btn-primary):not(:disabled):hover {
+  color: var(--dojo3-ink);
   background: linear-gradient(180deg, #f9e2b2, #e0a958) padding-box, linear-gradient(135deg, rgba(255,238,204,.95), rgba(212,148,68,.95)) border-box;
   box-shadow: inset 0 1px 0 rgba(255,255,255,.65), inset 0 -6px 10px -4px rgba(146,96,34,.35), 0 10px 22px -10px rgba(160,110,44,.5);
 }
-.dojo3-stage .settings-page .glass-btn-primary:not(:disabled):hover {
-  color: #fffaf0;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.65), inset 0 -6px 10px -4px rgba(146,96,34,.35), 0 14px 26px -10px rgba(160,110,44,.55), 0 0 20px -2px rgba(238,188,110,.6);
-}
-.dojo3-stage .settings-page .glass-btn-destructive { color: var(--cp-coral); }
-.dojo3-stage .settings-page .glass-btn-destructive:not(:disabled):hover { color: var(--cp-coral); box-shadow: inset 0 1px 0 rgba(255,255,255,.85), 0 12px 24px -10px rgba(108,80,42,.45), 0 0 16px -4px rgb(var(--cp-coral-ch) / 0.45); }
-.dojo3-stage .settings-page .glass-btn:disabled,
-.dojo3-stage .settings-page .glass-btn-primary:disabled,
-.dojo3-stage .settings-page .glass-btn-secondary:disabled,
-.dojo3-stage .settings-page .glass-btn-destructive:disabled,
-.dojo3-stage .settings-page .glass-btn-ghost:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+.dojo3-stage .btn--sm { height: 28px; padding: 0 12px; font-size: 11px; }
+.dojo3-stage :is(.btn, :where(.settings-page) :is(.glass-btn, .glass-btn-primary, .glass-btn-secondary, .glass-btn-destructive, .glass-btn-ghost)):disabled { opacity: .45; cursor: not-allowed; transform: none; }
+/* Something that removes or disconnects: the same pill, its label in the warning ink. */
+.dojo3-stage :is(.btn--danger, :where(.settings-page) .glass-btn-destructive) { color: var(--dojo3-rust); }
+
+/* A pure CSS scope, not a layout box. */
+.dojo3-stage .settings-page { display: contents; }
 
 .dojo3-stage .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 2px 18px; }
 .dojo3-stage .toolbar__label { font: 500 9.5px/1 var(--dojo3-font-mono); letter-spacing: .16em; text-transform: uppercase; color: var(--dojo3-ink-4); }
 .dojo3-stage .toolbar__spacer { margin-left: auto; }
 .dojo3-stage .tabs {
-  display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; border: 1px solid transparent;
+  display: inline-flex; gap: 2px; padding: 3px; border-radius: 17px; border: 1px solid transparent;
   background: linear-gradient(180deg, rgba(255,253,249,.55), rgba(251,243,229,.35)) padding-box, var(--dojo3-edge-soft) border-box;
-  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); max-width: 100%; overflow-x: auto; scrollbar-width: none;
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); max-width: 100%; flex-wrap: wrap;
 }
-.dojo3-stage .tabs::-webkit-scrollbar { display: none; }
 .dojo3-stage .tab {
   appearance: none; border: 0; cursor: pointer; white-space: nowrap; padding: 7px 13px; border-radius: 999px;
   font: 500 10.5px/1 var(--dojo3-font-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--dojo3-ink-3); background: transparent;
@@ -3225,7 +3129,6 @@
 }
 .dojo3-stage .tab:hover { color: #4a3a26; }
 .dojo3-stage .tab.is-active { color: var(--dojo3-amber-deepest); background: rgba(248,226,184,.45); box-shadow: inset 0 0 0 1px rgba(217,165,92,.45), 0 0 14px -4px rgba(243,221,180,.7); }
-.dojo3-stage .tab:focus-visible { outline: 2px solid var(--dojo3-focus); outline-offset: 2px; }
 .dojo3-stage .field {
   height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid transparent;
   background: linear-gradient(180deg, rgba(255,253,249,.5), rgba(251,243,229,.32)) padding-box, var(--dojo3-edge-soft) border-box;
@@ -3298,15 +3201,14 @@
 .dojo3-stage .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fffdf8; box-shadow: 0 2px 5px rgba(60,45,25,.3); transition: transform .25s cubic-bezier(.3,1.3,.5,1); }
 .dojo3-stage .switch.is-on { background: linear-gradient(180deg, #f0c577, #d99c4b); box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 0 12px -2px rgba(238,188,110,.6); }
 .dojo3-stage .switch.is-on::after { transform: translateX(16px); }
-.dojo3-stage .switch:focus-visible { outline: 2px solid var(--dojo3-focus); outline-offset: 2px; }
 
 /* key-value rows, links */
 .dojo3-stage .rows { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 .dojo3-stage .rows > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .dojo3-stage .rows .k { font: 400 11.5px/1 var(--dojo3-font-body); color: var(--dojo3-ink-3); }
 .dojo3-stage .rows .v { font: 500 11.5px/1 var(--dojo3-font-mono); color: var(--dojo3-ink-2); font-variant-numeric: tabular-nums; max-width: 62%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dojo3-stage .link { color: var(--dojo3-amber-ink); font: 500 11px/1 var(--dojo3-font-mono); letter-spacing: .08em; cursor: pointer; background: none; border: 0; padding: 0; }
-.dojo3-stage .link:hover { color: var(--dojo3-amber-deep); }
+.dojo3-stage .link { color: var(--dojo3-amber-deep); font: 500 12px/1.3 var(--dojo3-font-ui); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; background: none; border: 0; padding: 0; }
+.dojo3-stage .link:hover { color: var(--dojo3-ink); }
 .dojo3-stage .mono-url { font: 500 11.5px/1.4 var(--dojo3-font-mono); color: var(--dojo3-green-ink); letter-spacing: .01em; word-break: break-all; }
 
 /* vault */
@@ -3332,15 +3234,18 @@
 .dojo3-stage .hygiene__title { color: var(--dojo3-green-deep); display: inline-flex; align-items: center; gap: 8px; }
 .dojo3-stage .hygiene__stats { margin-left: auto; display: flex; gap: 16px; flex-wrap: wrap; letter-spacing: .04em; text-transform: none; color: var(--dojo3-ink-3); }
 .dojo3-stage .hygiene__stats .ok { color: var(--dojo3-green-ink); } .dojo3-stage .hygiene__stats .bad { color: var(--dojo3-rust); } .dojo3-stage .hygiene__stats .warn { color: var(--dojo3-amber-deep); }
-.dojo3-stage .kanban { display: flex; gap: 14px; align-items: flex-start; overflow-x: auto; padding: 2px 2px 12px; scrollbar-width: none; }
-.dojo3-stage .kanban::-webkit-scrollbar { display: none; }
+/* The board's panel is wide, so six columns fit a desktop window; on less room the board scrolls sideways,
+   a column at a time, with the bar above it. */
+.dojo3-panel:has(.kanban) { width: min(96%, 1400px); }
+.dojo3-stage:has(.kanban) .dojo3-panel__close { right: max(2%, calc(50% - 700px)); }
+.dojo3-stage .kanban { display: flex; gap: 14px; align-items: flex-start; overflow-x: auto; padding: 2px 2px 12px; scrollbar-width: none; scroll-snap-type: x proximity; }
 
 /* subtle custom horizontal scrollbar above the board (KanbanScrollbar) */
 .dojo3-stage .kscroll { position: relative; height: 7px; margin: 0 2px 10px; border-radius: 999px; background: rgba(120,98,72,.09); box-shadow: inset 0 1px 1px rgba(108,80,42,.07); cursor: pointer; touch-action: none; }
 .dojo3-stage .kscroll__thumb { position: absolute; top: 0; height: 100%; min-width: 40px; border-radius: 999px; background: rgba(152,126,92,.34); cursor: grab; transition: background .15s ease; touch-action: none; }
 .dojo3-stage .kscroll__thumb:hover { background: rgba(152,126,92,.52); }
 .dojo3-stage .kscroll__thumb:active { cursor: grabbing; background: rgba(152,126,92,.62); }
-.dojo3-stage .kcol { flex: 0 0 216px; }
+.dojo3-stage .kcol { flex: 1 0 184px; min-width: 0; scroll-snap-align: start; }
 .dojo3-stage .kcol__head { display: flex; align-items: center; gap: 8px; margin-bottom: 11px; padding: 0 3px; }
 .dojo3-stage .kcol__title { font: 600 13px/1 var(--dojo3-font-ui); color: var(--dojo3-ink); }
 .dojo3-stage .kcol--progress .kcol__title { color: var(--dojo3-indigo); }
@@ -3348,14 +3253,19 @@
 .dojo3-stage .kcol--complete .kcol__title { color: var(--dojo3-green-ink); }
 .dojo3-stage .kcol--amber    .kcol__title { color: var(--dojo3-amber-deep); }
 .dojo3-stage .kcol__count { font: 500 9.5px/1 var(--dojo3-font-mono); padding: 3px 7px; border-radius: 999px; background: rgba(255,252,246,.5); box-shadow: inset 0 0 0 1px rgba(152,126,92,.22); color: var(--dojo3-ink-3); }
-.dojo3-stage .kcard { padding: 12px 13px; }
+.dojo3-stage .kcard { padding: 12px 13px; position: relative; cursor: pointer; }
+/* The delete mark has the card's corner to itself: the title row keeps clear of it. */
+.dojo3-stage .kcard__top { padding-right: 16px; }
+.dojo3-stage .kcard__x { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; border: 0; border-radius: 50%; background: transparent; color: var(--dojo3-ink-3); font-size: 15px; line-height: 1; cursor: pointer; }
+.dojo3-stage .kcard__x:hover { background: rgba(178, 120, 92, 0.18); color: var(--dojo3-rust); }
 .dojo3-stage .kcard + .kcard { margin-top: 10px; }
 .dojo3-stage .kcard__top { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
 .dojo3-stage .kcard__title { font: 600 12.5px/1.35 var(--dojo3-font-ui); color: var(--dojo3-ink); min-width: 0; }
 .dojo3-stage .kcard__line { margin-top: 7px; font: 500 10px/1.5 var(--dojo3-font-mono); color: #5d6da8; }
 .dojo3-stage .kcard__sub  { margin-top: 3px; font: 500 10px/1.5 var(--dojo3-font-mono); color: var(--dojo3-ink-3); }
 .dojo3-stage .kcard__warn { margin-top: 3px; font: 500 10px/1.5 var(--dojo3-font-mono); color: var(--dojo3-amber-deep); }
-.dojo3-stage .kcard__foot { margin-top: 9px; display: flex; justify-content: space-between; font: 500 10px/1 var(--dojo3-font-mono); color: var(--dojo3-ink-4); }
+.dojo3-stage .kcard__foot { margin-top: 9px; display: flex; justify-content: space-between; gap: 10px; font: 500 10px/1.35 var(--dojo3-font-mono); color: var(--dojo3-ink-3); }
+.dojo3-stage .kcard__foot > :last-child { flex-shrink: 0; }
 .dojo3-stage .kcard--dim { opacity: .65; }
 .dojo3-stage .kempty { min-height: 90px; border-radius: 16px; display: grid; place-items: center; font: 500 10.5px/1 var(--dojo3-font-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--dojo3-ink-4); background: rgba(255,253,248,.18); box-shadow: inset 0 0 0 1px rgba(152,126,92,.18); }
 
@@ -3366,8 +3276,12 @@
 .dojo3-stage .scards { columns: 2 310px; column-gap: 14px; max-width: 56rem; }
 .dojo3-stage .scards > .tile { break-inside: avoid; -webkit-column-break-inside: avoid; margin-bottom: 14px; }
 .dojo3-stage .scard__title { font: 600 14.5px/1.25 var(--dojo3-font-ui); color: var(--dojo3-ink); margin-bottom: 7px; }
-.dojo3-stage .scard__desc { font: 400 11.5px/1.55 var(--dojo3-font-body); color: var(--dojo3-ink-3); margin-bottom: 14px; }
+.dojo3-stage .scard__desc { font: 400 12px/1.5 var(--dojo3-font-body); color: var(--dojo3-ink-2); margin-bottom: 14px; }
 .dojo3-stage .fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+/* A table's column headings wear the label look, each over its own column. */
+.dojo3-panel__body th { font: 500 9.5px/1.2 var(--dojo3-font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dojo3-ink-3); }
+/* A label that follows other content in a card keeps its distance from it. */
+.dojo3-stage .tile > * + .flabel { margin-top: 14px; }
 .dojo3-stage .flabel { display: block; font: 500 9.5px/1 var(--dojo3-font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dojo3-ink-3); margin-bottom: 7px; }
 .dojo3-stage .finput {
   width: 100%; height: 34px; padding: 0 12px; border-radius: 12px; border: 1px solid transparent;
@@ -3375,8 +3289,12 @@
   font: 400 12.5px/32px var(--dojo3-font-body); color: var(--dojo3-ink); box-shadow: inset 0 1px 2px rgba(108,80,42,.08); outline: none;
 }
 .dojo3-stage .finput:focus { box-shadow: inset 0 1px 2px rgba(108,80,42,.08), 0 0 0 1px rgba(246,220,168,.45), 0 0 18px -6px rgba(243,221,180,.6); }
-.dojo3-stage .fhelp { margin-top: 6px; font: 400 10px/1.5 var(--dojo3-font-body); color: var(--dojo3-ink-4); }
-.dojo3-stage .note--warn { padding: 10px 13px; border-radius: 12px; margin-bottom: 12px; font: 500 10.5px/1.55 var(--dojo3-font-mono); letter-spacing: .02em; color: var(--dojo3-amber-ink); background: rgba(238,196,120,.13); box-shadow: inset 0 0 0 1px rgba(217,165,92,.3); }
+.dojo3-stage .fhelp { margin-top: 6px; font: 400 11px/1.5 var(--dojo3-font-body); color: var(--dojo3-ink-3); }
+/* The one notice box: its tint says what kind, its ink is that tint's readable ink. */
+.dojo3-stage :is(.note--ok, .note--warn, .note--bad, .note--info) { padding: 10px 13px; border-radius: 12px; margin-bottom: 12px; font: 400 12px/1.5 var(--dojo3-font-body); color: var(--dojo3-amber-deepest); background: rgba(238,196,120,.16); box-shadow: inset 0 0 0 1px rgba(217,165,92,.34); }
+.dojo3-stage .note--ok { color: var(--dojo3-green-deep); background: rgba(95,192,111,.12); box-shadow: inset 0 0 0 1px rgba(95,192,111,.34); }
+.dojo3-stage .note--bad { color: var(--dojo3-rust); background: rgba(208,106,84,.11); box-shadow: inset 0 0 0 1px rgba(208,106,84,.36); }
+.dojo3-stage .note--info { color: var(--dojo3-indigo); background: rgba(140,152,222,.12); box-shadow: inset 0 0 0 1px rgba(140,152,222,.36); }
 .dojo3-stage .radio-card { display: flex; gap: 11px; align-items: flex-start; padding: 13px 14px; border-radius: 14px; cursor: pointer; background: rgba(255,253,248,.3); box-shadow: inset 0 0 0 1px rgba(152,126,92,.2); transition: box-shadow .2s ease, background .2s ease; }
 .dojo3-stage .radio-card + .radio-card { margin-top: 10px; }
 .dojo3-stage .radio-card__dot { width: 14px; height: 14px; border-radius: 50%; margin-top: 2px; flex-shrink: 0; box-shadow: inset 0 0 0 1.5px rgba(152,126,92,.45); transition: box-shadow .2s ease, background .2s ease; }
@@ -3456,7 +3374,6 @@
   content: ""; display: block; width: 4px; height: 8px; margin: 1px 0 0 5px;
   border: solid #fffdf8; border-width: 0 2px 2px 0; transform: rotate(42deg);
 }
-.dojo3-stage .acx-check input[type="checkbox"]:focus-visible { outline: 2px solid var(--dojo3-focus); outline-offset: 2px; }
 .dojo3-stage .acx-check__body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .dojo3-stage .acx-check__name { font: 500 12px/1.35 var(--dojo3-font-ui); color: var(--dojo3-ink); }
 .dojo3-stage .acx-check__hint { font: 400 10px/1.4 var(--dojo3-font-body); color: var(--dojo3-ink-4); }
@@ -3486,20 +3403,6 @@
 /* horizontal padding only; the panel itself pads top/bottom for the orb and
    composer and applies the fade, so content flows the full page height */
 .dojo3-stage .dojo3-pbody { padding: 0 24px; }
-
-/* floating close for self-headered (rebuilt) panels: the page owns its
-   .phead, so the close control floats in the panel's top-right corner */
-/* The close floats at the panel column's top-right, OUTSIDE the scrolling
-   panel (a stage child) so it stays put as the cards scroll. Closing is
-   also available via the orb (step up), Esc, and clicking the margins. */
-.dojo3-panel__close--float {
-  position: absolute;
-  /* sit in the gap between the orb and the panel top, so it never collides
-     with the page's own header actions (Recruit Agent, Create, tabs, ...) */
-  top: calc(var(--dojo3-orb-top) + var(--dojo3-orb-size) + 26px);
-  right: max(3.5%, calc(50% - 492px));
-  z-index: 7;
-}
 
 /* third layer: modals over busy panel content get a MORE OPAQUE glass
    (the owner, 2026-06-16) so the content below does not read through. */

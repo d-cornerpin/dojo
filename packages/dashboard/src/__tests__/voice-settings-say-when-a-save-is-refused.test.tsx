@@ -52,7 +52,7 @@ describe('Voice settings and refused saves', () => {
     fireEvent.click(box);
     const calls = (toastMod as unknown as { __calls: Array<{ level: string; message: string }> }).__calls;
     await waitFor(() => expect(calls.some((c) => c.level === 'error' && /was not saved: disk full/.test(c.message))).toBe(true));
-    expect(document.querySelector('.alert-banner')).toBeNull();
+    expect(document.querySelector('.note--bad')).toBeNull();
     await waitFor(() => expect(box.checked).toBe(before));
   });
 
@@ -63,7 +63,7 @@ describe('Voice settings and refused saves', () => {
     const before = box.checked;
     fireEvent.click(box);
     await waitFor(() => expect(api.setSetting).toHaveBeenCalled());
-    await screen.findAllByText('Saved!');
+    await screen.findAllByText('Saved');
     expect(screen.queryByText(/was not saved/)).toBeNull();
     expect(box.checked).toBe(!before);
   });

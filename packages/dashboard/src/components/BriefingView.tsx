@@ -119,7 +119,7 @@ export const BriefingView = ({ agentId }: BriefingViewProps) => {
 
       {/* Error banner */}
       {error && (
-        <div className="alert-banner alert-error">
+        <div className="note--bad">
           {error}
         </div>
       )}

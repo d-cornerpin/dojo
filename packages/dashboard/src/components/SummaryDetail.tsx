@@ -174,7 +174,7 @@ export const SummaryDetail = ({
       {/* A failed save/delete rides here so the editor and its text survive; a load
           failure still blanks the panel above. */}
       {actionError && (
-        <div className="alert-banner alert-error text-xs">{actionError}</div>
+        <div className="note--bad">{actionError}</div>
       )}
 
       {/* Content */}

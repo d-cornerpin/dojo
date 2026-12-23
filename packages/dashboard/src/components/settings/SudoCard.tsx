@@ -32,18 +32,18 @@ export const SudoCard = () => {
   return (
     <div className="tile space-y-3">
       <div className="scard__title">Let your agent use sudo</div>
-      <div className="scard__desc">Off by default. On: your Mac password is saved as the saved login named mac, and the Dojo types it in for your main agent&apos;s sudo lines, so the agent never sees the password. Turning it off deletes that saved login; your agent runs the same either way, and sudo lines with no saved login go on asking for the password as before.</div>
+      <div className="scard__desc">Off by default. On: your Mac password is saved as the login named mac and typed into your main agent&apos;s sudo commands, so the agent never sees it. Turning it off deletes that login. Your agent runs the same either way; sudo then asks for the password.</div>
       {logins.status === 'failed' ? (
         <div className="space-y-2">
-          <div className="note--warn" role="alert">Could not load your saved logins, so this can&apos;t be shown right now.</div>
-          <button className="btn btn--sm" onClick={logins.reload}>Retry</button>
+          <div className="note--bad" role="alert">Could not load your saved logins, so this can&apos;t be shown right now.</div>
+          <button type="button" className="btn btn--sm" onClick={logins.reload}>Retry</button>
         </div>
       ) : (
         <>
-          {/* Ticking off is only an intent to type a password; the switch turns on when the reload shows the login. */}
-          <div className="flex items-center justify-between">
-            <label htmlFor="sudo-on" className="text-sm text-ui/70">On</label>
-            {mac && !editing && <span className="text-xs text-ui/55">Saved</span>}
+          {/* Ticking is only an intent to type a password; the switch shows on once the reload has the login. */}
+          <div className="srow flex-wrap justify-between">
+            <label htmlFor="sudo-on" className="text-sm">On</label>
+            {mac && !editing && <span className="pill pill--ok">Saved</span>}
             {mac && !editing && <button className="btn btn--sm" onClick={() => { setError(null); setEditing(true); }}>Change password</button>}
             <input id="sudo-on" type="checkbox" checked={Boolean(mac)} disabled={logins.status !== 'ready' || busy} onChange={(e) => { if (e.target.checked) { setError(null); setEditing(true); } else void turnOff(); }} />
           </div>
@@ -52,12 +52,12 @@ export const SudoCard = () => {
               <label className="flabel">Mac password</label>
               <input type="password" autoComplete="new-password" className="finput" value={password} onChange={(e) => setPassword(e.target.value)} />
             </div>
-            <div className="flex gap-2">
-              <button className="btn btn--primary" onClick={() => void save()} disabled={busy || !password}>{busy ? 'Saving...' : 'Save'}</button>
+            <div className="srow flex-wrap">
               <button className="btn btn--sm" onClick={() => { setEditing(false); setPassword(''); setError(null); }}>Cancel</button>
+              <button className="btn btn--primary btn--sm" onClick={() => void save()} disabled={busy || !password}>{busy ? 'Saving...' : 'Save'}</button>
             </div>
           </>)}
-          {error && <div className="note--warn" role="alert">{error}</div>}
+          {error && <div className="note--bad" role="alert">{error}</div>}
         </>
       )}
     </div>

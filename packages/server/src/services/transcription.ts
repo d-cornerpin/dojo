@@ -2,6 +2,7 @@
 // are charged $0; cloud posts a multipart body to /v1/audio/transcriptions (OpenAI-compatible), whose
 // JSON `duration` gives per-minute cost. Audio bytes are resolved upstream by the tool dispatcher.
 
+import { settingsPath } from '@dojo/shared';
 import path from 'node:path';
 import { decodeToWav16kMono, extractAudioFromVideo } from '../agent/effects/transcode.js';
 import { createLogger } from '../logger.js';
@@ -326,7 +327,7 @@ export async function transcribeAudio(req: TranscribeAudioRequest): Promise<Tran
       ok: false,
       code: 'NO_MODEL_CONFIGURED',
       error:
-        'No transcription model is configured. Go to Settings → Models → Transcription Model and pick either a local engine (Whisper / Moonshine) or a cloud model. Tell the person you are talking to transcription is unavailable until this is configured: do not retry.',
+        'No transcription model is configured. Go to ' + settingsPath('transcriptionModel') + ' and pick either a local engine (Whisper / Moonshine) or a cloud model. Tell the person you are talking to transcription is unavailable until this is configured: do not retry.',
     };
   }
 

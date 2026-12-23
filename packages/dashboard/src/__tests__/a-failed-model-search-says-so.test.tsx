@@ -38,7 +38,7 @@ describe('a failed model search says so', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
 
     expect(await screen.findByText('key rejected')).toBeTruthy();
-    expect(screen.queryByText(/No models found/)).toBeNull();
+    expect(screen.queryByText(/No models match/)).toBeNull();
   });
 
   it('Enter while a search is running does not fire a second request', async () => {

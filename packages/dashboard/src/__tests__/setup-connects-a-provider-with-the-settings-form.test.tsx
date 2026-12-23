@@ -26,7 +26,7 @@ describe('the setup provider step', () => {
     render(<ProviderStep onCloudProviderChange={onCloud} />);
     expect(await screen.findByRole('option', { name: 'Manual OpenAI API' })).toBeTruthy();
     fireEvent.change(document.querySelector('input[type="password"]') as HTMLInputElement, { target: { value: 'sk-test' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add & Validate' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(onCloud).toHaveBeenCalledWith(true), { timeout: 400 });
   });
   it('a validated manual server is not a cloud provider', async () => {
@@ -34,7 +34,7 @@ describe('the setup provider step', () => {
     render(<ProviderStep onCloudProviderChange={onCloud} />);
     fireEvent.change((await screen.findAllByRole('combobox'))[0], { target: { value: 'manual' } });
     fireEvent.change(screen.getByPlaceholderText('http://localhost:8000/v1'), { target: { value: 'http://localhost:8000/v1' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add & Validate' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(api.validateProvider).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 50));
     expect(onCloud).not.toHaveBeenCalledWith(true);

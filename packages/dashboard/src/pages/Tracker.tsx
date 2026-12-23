@@ -104,20 +104,11 @@ export const TaskDetailPanel = ({
       closeOnBackdrop={!saving}
     >
         <div className="p-6 space-y-6">
-          {/* Header */}
-          <div className="flex items-start justify-between">
-            <h2 className="text-lg font-semibold text-ui pr-4">{task.title}</h2>
-            <div className="flex items-center gap-2">
-              {task.status === 'complete' && (
-                <Link to={`/techniques/new?task=${task.id}`} className="btn btn--sm">Save as technique</Link>
-              )}
-              <button
-                onClick={onClose}
-                className="text-ui/40 hover:text-ui/70 transition-colors text-xl leading-none"
-              >
-                &times;
-              </button>
-            </div>
+          <div className="pr-8">
+            <h2 className="text-lg font-semibold text-ui">{task.title}</h2>
+            {task.status === 'complete' && (
+              <Link to={`/techniques/new?task=${task.id}`} className="btn btn--sm mt-2">Save as technique</Link>
+            )}
           </div>
 
           {/* Description */}
@@ -460,7 +451,7 @@ const CreateProjectModal = ({
         <h3 className="text-lg font-semibold text-ui mb-4">Create Project</h3>
 
         {error && (
-          <div className="alert-banner alert-error mb-4">
+          <div className="note--bad mb-4">
             {error}
           </div>
         )}
@@ -929,7 +920,7 @@ const CloseProjectModal = ({
         <h3 className="text-lg font-semibold text-ui mb-4">Close project: {projectTitle}</h3>
 
         {error && (
-          <div className="alert-banner alert-error mb-4">{error}</div>
+          <div className="note--bad mb-4">{error}</div>
         )}
 
         <div className="text-sm text-ui/70 mb-4">

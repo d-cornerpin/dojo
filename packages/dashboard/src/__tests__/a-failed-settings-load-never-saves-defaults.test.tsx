@@ -53,7 +53,7 @@ describe('a failed read leaves no editor and no write', () => {
     fns.getSetting.mockImplementation(async (k: string) => k === 'spawn_max_children' ? FAIL : ok({ key: k, value: '7' }));
     render(<AgentLimitsSettings />);
     await screen.findByText('Retry');
-    expect(screen.queryByText('Save Limits')).toBeNull();
+    expect(screen.queryByText('Save limits')).toBeNull();
     expect(writes()).toBe(0);
   });
 
@@ -81,7 +81,7 @@ describe('a failed read leaves no editor and no write', () => {
     expect(writes()).toBe(0);
   });
 
-  it('Profile: no About You editor, no Save', async () => {
+  it('Profile: no About you editor, no Save', async () => {
     fns.getSetting.mockResolvedValue(ok({ key: 'owner_name', value: 'Tutor' }));
     fns.getIdentity.mockResolvedValue(FAIL);
     const { container } = render(<ProfileTab />);

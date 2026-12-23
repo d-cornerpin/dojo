@@ -3,15 +3,7 @@ import * as api from '../lib/api';
 import { useGuardedLoad } from '../lib/load-guard';
 import { ownerChanged, confirmRemoveOwner } from '../lib/owner-star';
 
-// Per-channel safe-sender allowlist (Gmail / Outlook / Teams).
-// Mirrors the iMessage safe-sender UX in Settings.tsx but trimmed: no
-// primary/star concept (the dashboard user is implicitly primary), no
-// default-sender, no bridge-running coupling. Backed by a config key
-// holding a JSON-array of SafeSender records.
-//
-// Empty list ⇒ no one on this channel can trigger an agent auto-reply.
-// Notifications still surface; the agent just doesn't send back without
-// the user being explicitly on the list.
+// Per-channel safe-sender list (Gmail, Outlook, Teams). An empty list means nobody there gets an automatic reply.
 
 export type SharingLevel = 'open_book' | 'dont_overshare' | 'cautious' | 'project_only';
 
@@ -63,6 +55,21 @@ function parseSenders(raw: string | undefined): SafeSender[] | null {
     return null;
   }
 }
+
+export const SharingLevelSelect = ({ value, onChange, disabled, label = 'Sharing level', className = '' }: {
+  value: SharingLevel; onChange: (level: SharingLevel) => void; disabled?: boolean; label?: string; className?: string;
+}) => (
+  <select
+    aria-label={label}
+    value={value}
+    onChange={(e) => onChange(e.target.value as SharingLevel)}
+    disabled={disabled}
+    title={SHARING_LEVEL_HINTS[value]}
+    className={`finput field--select disabled:opacity-60 ${className}`}
+  >
+    {Object.entries(SHARING_LEVEL_LABELS).map(([k, text]) => <option key={k} value={k}>{text}</option>)}
+  </select>
+);
 
 export interface ChannelSafeSendersProps {
   /** Config key the list is stored under (e.g., `gmail_approved_senders`). */
@@ -165,66 +172,60 @@ export const ChannelSafeSenders = ({
     ));
   };
 
-  if (loading) {
-    return <div className="text-xs text-ui/40 italic">Loading {channelLabel} safe senders…</div>;
-  }
+  if (loading) return <div className="fhelp">Loading {channelLabel} safe senders...</div>;
 
   if (loadFailed) {
     return (
-      <div className="mt-3 pt-3 border-t border-ui/[0.08]">
-        <span className="text-sm text-ui/70">Safe {channelLabel} senders</span>
-        <p className="text-xs text-cp-coral mt-1">
+      <div className="mt-3 pt-3 border-t border-ui/[0.08] space-y-2">
+        <span className="flabel">Safe {channelLabel} senders</span>
+        <p className="note--bad">
           Could not load your {channelLabel} safe senders, so they can&apos;t be edited right now. Your saved list has not been changed.
         </p>
-        <button onClick={load.reload} className="text-xs text-cp-amber hover:text-cp-amber/80 mt-1">
-          Retry
-        </button>
+        <button type="button" onClick={load.reload} className="btn btn--sm">Retry</button>
       </div>
     );
   }
 
+  const field = (label: string, value: string, set: (v: string) => void, placeholder: string) => (
+    <label className="block">
+      <span className="flabel">{label}</span>
+      <input type="text" value={value} onChange={(e) => set(e.target.value)} placeholder={placeholder} className="finput" />
+    </label>
+  );
+
   return (
-    <div className="mt-3 pt-3 border-t border-ui/[0.08]">
-      <div className="flex items-center justify-between mb-1">
-        <span className="text-sm text-ui/70">Safe {channelLabel} senders</span>
-        {saved && <span className="text-xs text-cp-teal">Saved</span>}
-        {saving && <span className="text-xs text-ui/40 italic">Saving…</span>}
+    <div className="mt-3 pt-3 border-t border-ui/[0.08] space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="flabel">Safe {channelLabel} senders</span>
+        {saved && <span className="fhelp">Saved</span>}
+        {saving && <span className="fhelp">Saving...</span>}
       </div>
-      <p className="text-xs text-ui/25 mb-2">{description}</p>
+      <p className="fhelp">{description}</p>
 
       {senders.length === 0 ? (
-        <p className="text-xs text-ui/40 italic py-2">
-          List is empty, the agent won&apos;t auto-reply to anyone on {channelLabel} until you add them here.
-        </p>
+        <p className="fhelp">List is empty, so your agent won&apos;t auto-reply to anyone on {channelLabel}.</p>
       ) : (
-        <ul className="space-y-1.5 mb-2">
+        <ul className="space-y-1.5">
           {senders.map((s) => (
-            <li
-              key={s.address}
-              className="flex items-center gap-2 px-2 py-1.5 rounded bg-ui/[0.03] border border-ui/[0.06]"
-            >
-              <div className="flex-1 min-w-0">
-                <div className="text-sm text-ui/85 truncate">{s.name}</div>
-                <div className="text-xs text-ui/40 truncate">{s.address}</div>
-                {s.description && (
-                  <div className="text-xs text-ui/40 italic mt-0.5 truncate">{s.description}</div>
-                )}
+            <li key={s.address} className="flex flex-wrap items-center gap-2 px-2 py-1.5 rounded glass-nested">
+              <div className="flex-1 min-w-0 break-words">
+                <div className="text-sm text-ui">{s.name}</div>
+                <div className="fhelp">{s.address}</div>
+                {s.description && <div className="fhelp">{s.description}</div>}
               </div>
-              <select
+              <SharingLevelSelect
+                label={`Sharing level for ${s.name}`}
                 value={s.sharing_level}
-                onChange={(e) => handleChangeSharing(s.address, e.target.value as SharingLevel)}
+                onChange={(level) => handleChangeSharing(s.address, level)}
                 disabled={saving}
-                className="text-xs rounded border border-ui/[0.12] bg-ui/[0.04] text-ui/70 px-1.5 py-0.5"
-                title={SHARING_LEVEL_HINTS[s.sharing_level]}
-              >
-                {Object.entries(SHARING_LEVEL_LABELS).map(([k, label]) => (
-                  <option key={k} value={k}>{label}</option>
-                ))}
-              </select>
+                className="!w-auto"
+              />
               <button
+                type="button"
                 onClick={() => handleRemove(s.address)}
                 disabled={saving}
-                className="text-xs text-cp-coral/70 hover:text-cp-coral px-1.5"
+                className="btn btn--sm btn--danger"
+                aria-label={`Remove ${s.name}`}
                 title={`Remove ${s.name}`}
               >
                 ✕
@@ -235,76 +236,29 @@ export const ChannelSafeSenders = ({
       )}
 
       {showAdd ? (
-        <div className="space-y-2 p-2 rounded bg-ui/[0.03] border border-ui/[0.08]">
+        <div className="space-y-2 p-2 rounded glass-nested">
+          {field('Address', newAddress, setNewAddress, addressPlaceholder)}
+          {field('Display name (optional)', newName, setNewName, 'Their name')}
+          {field('Note (optional)', newDescription, setNewDescription, 'e.g. spouse, business partner')}
           <div>
-            <label className="text-xs text-ui/55 block mb-1">Address</label>
-            <input
-              type="text"
-              value={newAddress}
-              onChange={(e) => setNewAddress(e.target.value)}
-              placeholder={addressPlaceholder}
-              className="w-full px-2 py-1 text-sm rounded bg-ui/[0.05] border border-ui/[0.12] text-ui focus:outline-none focus:border-cp-amber"
-            />
+            <span className="flabel">Sharing level</span>
+            <SharingLevelSelect value={newSharingLevel} onChange={setNewSharingLevel} />
+            <p className="fhelp">{SHARING_LEVEL_HINTS[newSharingLevel]}</p>
           </div>
-          <div>
-            <label className="text-xs text-ui/55 block mb-1">Display name (optional)</label>
-            <input
-              type="text"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder="e.g., full name of the contact"
-              className="w-full px-2 py-1 text-sm rounded bg-ui/[0.05] border border-ui/[0.12] text-ui focus:outline-none focus:border-cp-amber"
-            />
-          </div>
-          <div>
-            <label className="text-xs text-ui/55 block mb-1">Note (optional)</label>
-            <input
-              type="text"
-              value={newDescription}
-              onChange={(e) => setNewDescription(e.target.value)}
-              placeholder="e.g., Spouse, business partner, etc."
-              className="w-full px-2 py-1 text-sm rounded bg-ui/[0.05] border border-ui/[0.12] text-ui focus:outline-none focus:border-cp-amber"
-            />
-          </div>
-          <div>
-            <label className="text-xs text-ui/55 block mb-1">Sharing policy</label>
-            <select
-              value={newSharingLevel}
-              onChange={(e) => setNewSharingLevel(e.target.value as SharingLevel)}
-              className="w-full px-2 py-1 text-sm rounded bg-ui/[0.05] border border-ui/[0.12] text-ui"
-            >
-              {Object.entries(SHARING_LEVEL_LABELS).map(([k, label]) => (
-                <option key={k} value={k}>{label}</option>
-              ))}
-            </select>
-            <p className="text-xs text-ui/40 italic mt-1">{SHARING_LEVEL_HINTS[newSharingLevel]}</p>
-          </div>
-          {error && <p className="text-xs text-cp-coral">{error}</p>}
-          <div className="flex gap-2">
-            <button
-              onClick={handleAdd}
-              disabled={saving}
-              className="px-3 py-1 glass-btn-primary text-xs rounded transition-colors disabled:opacity-50"
-            >
-              {saving ? 'Saving…' : 'Add'}
+          {error && <p className="note--bad">{error}</p>}
+          <div className="srow">
+            <button type="button" onClick={handleAdd} disabled={saving} className="btn btn--primary btn--sm">
+              {saving ? 'Saving...' : 'Add'}
             </button>
-            <button
-              onClick={() => { setShowAdd(false); setError(null); }}
-              className="px-3 py-1 text-xs text-ui/55 hover:text-ui/80"
-            >
-              Cancel
-            </button>
+            <button type="button" onClick={() => { setShowAdd(false); setError(null); }} className="btn btn--sm">Cancel</button>
           </div>
         </div>
       ) : (
-        <button
-          onClick={() => setShowAdd(true)}
-          className="text-xs text-cp-amber hover:text-cp-amber/80"
-        >
+        <button type="button" onClick={() => setShowAdd(true)} className="link">
           + Add safe {channelLabel.toLowerCase()} sender
         </button>
       )}
-      {error && !showAdd && <p className="text-xs text-cp-coral mt-1">{error}</p>}
+      {error && !showAdd && <p className="note--bad">{error}</p>}
     </div>
   );
 };

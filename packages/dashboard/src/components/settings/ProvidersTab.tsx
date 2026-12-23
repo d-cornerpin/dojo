@@ -38,13 +38,13 @@ export const ProvidersTab = () => {
       ? (modelsResult.data as Array<{ id: string; providerId: string }>).filter(m => m.providerId === id).map(m => m.id)
       : [];
 
-    let warning = 'Delete this provider? This will also remove its models.';
+    let warning = 'Delete this provider and its models?';
     if (providerModelIds.length > 0) {
       const usage = await api.checkModelUsage(providerModelIds);
       if (usage.ok && usage.data.usages.length > 0) {
         const affected = usage.data.usages.flatMap(u => u.usedBy.map((a: { name: string }) => a.name));
         const unique = [...new Set(affected)];
-        warning += `\n\nCurrently used by: ${unique.join(', ')}. They will be left with no model until you pick a new one.`;
+        warning += `\n\nUsed by ${unique.join(', ')}. They will have no model until you pick one.`;
       }
     }
 
@@ -71,24 +71,19 @@ export const ProvidersTab = () => {
   if (loading) return <div className="loading-state">Loading...</div>;
 
   return (
-    <div className="space-y-4 max-w-4xl">
-      {providers.length === 0 ? (
-        <p className="text-ui/40 text-sm">No providers configured.</p>
-      ) : (
-        <div className="space-y-3">
+    <div className="scards">
+      {providers.length === 0 && <p className="fhelp">No providers yet. Add one to start.</p>}
           {providers.map((provider) => (
             <div key={provider.id} className="tile">
-            <div className="flex items-start justify-between gap-3">
-              {/* min-w-0 / shrink-0: the meta line wraps instead of pushing into the buttons. */}
-              <div className="min-w-0">
-                <h3 className="text-sm font-medium text-ui">{provider.name}</h3>
-                <p className="text-xs text-ui/40 mt-0.5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 break-words">
+                <h3 className="scard__title">{provider.name}</h3>
+                <p className="fhelp">
                   {/* 'none' is a real stored auth type (Ollama, local servers): it reads "No key". */}
-                  {provider.type} &middot; {provider.authType === 'agent-sdk' ? 'Agent SDK' : provider.authType === 'oauth' ? 'OAuth' : provider.authType === 'none' ? 'No key' : 'API Key'}
-                  {provider.behavesLike ? ` · behaves like ${provider.behavesLike}` : ''} {provider.isValidated ? '(validated)' : '(not validated)'}
-                  {/* Patience is still readable at a glance here: its editor lives in Edit now. */}
+                  {provider.type} &middot; {provider.authType === 'agent-sdk' ? 'Claude subscription' : provider.authType === 'oauth' ? 'OAuth' : provider.authType === 'none' ? 'No key' : 'API key'}
+                  {' · '}{provider.isValidated ? 'connected' : 'not connected'}
                   {(provider.firstChunkTimeoutMs !== null || provider.streamIdleTimeoutMs !== null) && (
-                    <span className="text-cp-teal">
+                    <span>
                       {' '}· waits {[
                         provider.firstChunkTimeoutMs !== null && `${msToSecInput(provider.firstChunkTimeoutMs)}s for the first word`,
                         provider.streamIdleTimeoutMs !== null && `${msToSecInput(provider.streamIdleTimeoutMs)}s during an answer`,
@@ -97,9 +92,7 @@ export const ProvidersTab = () => {
                   )}
                 </p>
               </div>
-              {/* The row's actions are real buttons: `btn btn--sm` is the page's own pill
-                  (cursor, hover lift, focus ring), so nothing new is invented here. */}
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="srow flex-wrap">
                 <button
                   type="button"
                   onClick={() => setEditingId(editingId === provider.id ? null : provider.id)}
@@ -136,8 +129,6 @@ export const ProvidersTab = () => {
             )}
             </div>
           ))}
-        </div>
-      )}
 
       {showAdd ? (
         <AddProviderForm
@@ -154,7 +145,7 @@ export const ProvidersTab = () => {
           onClick={() => setShowAdd(true)}
           className="btn btn--primary"
         >
-          Add Provider
+          Add provider
         </button>
       )}
     </div>
@@ -167,17 +158,17 @@ const BEHAVES_LIKE_CHOICES = [
   {
     value: 'generic-openai-compatible',
     label: 'Generic OpenAI-compatible',
-    hint: 'Plain chat completions. Pick this unless the model below is listed.',
+    hint: 'Pick this unless your model is listed below.',
   },
   {
     value: 'deepseek-native',
     label: 'DeepSeek (e.g. a local DeepSeek V4)',
-    hint: "Hands the model its own reasoning back on tool-call turns, sends DeepSeek's thinking switch, and drops temperature/top-p while it is thinking.",
+    hint: 'For DeepSeek models you run yourself.',
   },
   {
     value: 'openrouter-proxy',
     label: 'OpenRouter-style proxy',
-    hint: 'A gateway in front of other models: unified reasoning switch, explicit prompt-cache marker.',
+    hint: 'For a gateway in front of other models.',
   },
 ] as const;
 
@@ -222,11 +213,7 @@ const PatienceFields = ({
           disabled={disabled}
           className="finput disabled:opacity-60"
         />
-        <p className="text-[11px] text-ui/40 mt-1">
-          Seconds. A model running on your own machine reads the whole prompt before it can say
-          anything, and on a long one that can take several minutes. Raise this if long messages
-          fail but short ones work.
-        </p>
+        <p className="fhelp">Seconds. Raise it if long messages fail on your own machine.</p>
       </div>
       <div>
         <label className="flabel">Wait during an answer</label>
@@ -238,15 +225,11 @@ const PatienceFields = ({
           disabled={disabled}
           className="finput disabled:opacity-60"
         />
-        <p className="text-[11px] text-ui/40 mt-1">
-          Seconds of silence allowed <em>after</em> the answer has started. This one catches a
-          dead connection, so leave it alone unless a slow machine is stopping mid-answer.
-        </p>
+        <p className="fhelp">Seconds of silence allowed once an answer has started.</p>
       </div>
     </div>
-    <p className="text-[11px] text-ui/25 italic">
-      Blank means 90s / 60s for a service on the internet, and 300s / 300s for Ollama or a server
-      on your own network. Anything from {PATIENCE_MIN_SEC} seconds to {PATIENCE_MAX_SEC / 60} minutes is allowed.
+    <p className="fhelp">
+      Blank uses the standard wait (90 and 60 seconds online, 300 and 300 for a server you run). Allowed: {PATIENCE_MIN_SEC} seconds to {PATIENCE_MAX_SEC / 60} minutes.
     </p>
   </>
 );
@@ -374,18 +357,11 @@ const ProviderEditForm = ({ provider, onSaved, onCancel }: {
             type="text" value={name} onChange={(e) => setName(e.target.value)}
             disabled={busy} className="finput disabled:opacity-60"
           />
-          <p className="text-[11px] text-ui/40 mt-1">
-            What you call it. Nothing else uses it, models, keys and assignments all follow the
-            provider itself, so renaming is safe.
-          </p>
         </div>
         <div>
           <label className="flabel">Type</label>
           <input type="text" value={provider.type} disabled readOnly className="finput opacity-60" />
-          <p className="text-[11px] text-ui/40 mt-1">
-            Can't be changed, a different type is a different provider. Delete this one and add
-            it again.
-          </p>
+          <p className="fhelp">To change it, delete and add again.</p>
         </div>
       </div>
 
@@ -397,9 +373,7 @@ const ProviderEditForm = ({ provider, onSaved, onCancel }: {
             placeholder="http://localhost:8000/v1"
             disabled={busy} className="finput disabled:opacity-60"
           />
-          <p className="text-[11px] text-ui/40 mt-1">
-            Change this if the machine moved. Saving a new URL re-checks the connection.
-          </p>
+          <p className="fhelp">A new address is checked when you save.</p>
         </div>
       )}
 
@@ -410,30 +384,27 @@ const ProviderEditForm = ({ provider, onSaved, onCancel }: {
             value={behavesLike} onChange={(e) => setBehavesLike(e.target.value)}
             disabled={busy} className="finput field--select disabled:opacity-60"
           >
-            <option value="">Decide from the URL (default)</option>
+            <option value="">Decide from the address</option>
             {BEHAVES_LIKE_CHOICES.map(choice => (
               <option key={choice.value} value={choice.value}>{choice.label}</option>
             ))}
           </select>
-          <p className="text-[11px] text-ui/40 mt-1">
+          <p className="fhelp">
             {BEHAVES_LIKE_CHOICES.find(ch => ch.value === behavesLike)?.hint
-              ?? 'Reads the dialect off the address, which is right for every hosted service. Declare one when the address cannot say, a local server.'}
+              ?? 'Right for online services.'}
           </p>
         </div>
       )}
 
       {canRotateKey && (
         <div>
-          <label className="flabel">API Key</label>
+          <label className="flabel">API key</label>
           <input
             type="password" value={credential} onChange={(e) => setCredential(e.target.value)}
-            placeholder="Leave blank to keep the key you already saved"
+            placeholder="Leave blank to keep your key"
             disabled={busy} className="finput disabled:opacity-60"
           />
-          <p className="text-[11px] text-ui/40 mt-1">
-            A saved key is never shown back to you. Leave this empty and it stays exactly as it
-            is; type a new one to replace it, and the connection is re-checked.
-          </p>
+          <p className="fhelp">Your saved key is never shown. Type a new one to replace it.</p>
         </div>
       )}
 
@@ -471,11 +442,8 @@ const ProviderEditForm = ({ provider, onSaved, onCancel }: {
                   disabled={busy}
                   className="finput disabled:opacity-60"
                 />
-                <p className="text-[11px] text-ui/40 mt-1">
-                  Tokens per second this machine loads a prompt at. Leave it empty unless you know
-                  it: the engine then plans each turn so its prompt loads inside the patience above.
-                  Be careful with a low one: it shortens what the agent sees and can stop it from
-                  running. Clear the box to undo that.
+                <p className="fhelp">
+                  Tokens per second. Leave empty unless you know it: too low and agents see less, or cannot run.
                 </p>
               </div>
             </div>
@@ -490,12 +458,19 @@ const ProviderEditForm = ({ provider, onSaved, onCancel }: {
         <button type="button" onClick={onCancel} disabled={busy} className="btn btn--sm">
           Cancel
         </button>
-        {status === 'valid' && <span className="text-xs text-cp-teal">Saved and connected</span>}
-        {error && <span className="text-xs text-cp-coral">{error}</span>}
+        {status === 'valid' && <span className="fhelp">Saved and connected</span>}
       </div>
+      {error && <div className="note--bad break-words">{error}</div>}
     </div>
   );
 };
+
+const KeyLinks = ({ keys, signup }: { keys: string; signup: string }) => (
+  <p className="fhelp">
+    <a href={keys} target="_blank" rel="noopener noreferrer" className="link">Get a key ↗</a> ·{' '}
+    <a href={signup} target="_blank" rel="noopener noreferrer" className="link">Sign up ↗</a>
+  </p>
+);
 
 export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel }: { onAdded: () => void; onCreated?: () => void; onValidated?: (cloud: boolean) => void; onCancel?: () => void }) => {
   const [name, setName] = useState('');
@@ -655,11 +630,7 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel }: {
               placeholder="http://localhost:8000/v1"
               className="finput"
             />
-            <p className="text-[11px] text-ui/40 mt-1">
-              Any server that speaks the OpenAI API, a local DeepSeek, vLLM, LM Studio, or a
-              gateway on your network. Paste the URL the server prints; with or without the
-              trailing <span className="font-mono">/v1</span> both work.
-            </p>
+            <p className="fhelp">The address your server shows.</p>
           </div>
 
           <div>
@@ -673,24 +644,20 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel }: {
                 <option key={choice.value} value={choice.value}>{choice.label}</option>
               ))}
             </select>
-            <p className="text-[11px] text-ui/40 mt-1">
+            <p className="fhelp">
               {BEHAVES_LIKE_CHOICES.find(ch => ch.value === behavesLike)?.hint}
             </p>
           </div>
 
           <div>
-            <label className="flabel">API Key <span className="text-ui/40">(optional)</span></label>
+            <label className="flabel">API key (optional)</label>
             <input
               type="password"
               value={credential}
               onChange={(e) => setCredential(e.target.value)}
-              placeholder="Leave blank if the server needs no key"
+              placeholder="Blank if your server needs none"
               className="finput"
             />
-            <p className="text-[11px] text-ui/40 mt-1">
-              Most local servers accept anything here, leave it blank. A key you do type is
-              stored the same way every other provider's key is.
-            </p>
           </div>
 
           {/* Response patience is folded away: the standard bounds are right for almost
@@ -702,7 +669,7 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel }: {
               className="btn btn--sm"
               aria-expanded={showPatience}
             >
-              {showPatience ? '▾' : '▸'} Response patience (advanced)
+              {showPatience ? '▾' : '▸'} Waiting times (advanced)
             </button>
             {showPatience && (
               <div className="mt-2 space-y-2">
@@ -728,9 +695,8 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel }: {
             placeholder="http://localhost:11434"
             className="finput"
           />
-          <p className="text-[11px] text-ui/40 mt-1">
-            Ollama runs models locally, no account needed. On this Mac the Dojo installs Ollama at setup and keeps it
-            current by itself; for Ollama on another machine, enter that machine's address.
+          <p className="fhelp">
+            Free, no account. The Dojo installs and updates it on this Mac; for another machine, enter its address.
           </p>
         </div>
       )}
@@ -739,15 +705,15 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel }: {
         <>
           {preset === 'anthropic' && (
             <div>
-              <label className="flabel">Auth Type</label>
+              <label className="flabel">Sign in with</label>
               <select
                 value={authType}
                 onChange={(e) => setAuthType(e.target.value as 'api_key' | 'oauth' | 'agent-sdk')}
                 className="finput field--select"
               >
-                <option value="api_key">API Key</option>
-                <option value="oauth">OAuth Token</option>
-                <option value="agent-sdk">Agent SDK (Subscription)</option>
+                <option value="api_key">API key</option>
+                <option value="oauth">OAuth token</option>
+                <option value="agent-sdk">Claude subscription</option>
               </select>
             </div>
           )}
@@ -757,109 +723,53 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel }: {
           ) : (
             <div>
               <label className="flabel">
-                {authType === 'oauth' && preset === 'anthropic' ? 'OAuth Token' : 'API Key'}
+                {authType === 'oauth' && preset === 'anthropic' ? 'OAuth token' : 'API key'}
               </label>
               <input
                 type="password"
                 value={credential}
                 onChange={(e) => setCredential(e.target.value)}
-                placeholder={
-                  preset === 'deepseek' ? 'sk-... (DeepSeek API key from platform.deepseek.com)' :
-                  preset === 'google-images' ? 'AIza... (Google AI Studio API key)' :
-                  preset === 'openai' ? 'sk-...' :
-                  authType === 'oauth' ? 'sk-ant-oat...' : 'sk-...'
-                }
+                placeholder={preset === 'google-images' ? 'AIza...' : authType === 'oauth' && preset === 'anthropic' ? 'sk-ant-oat...' : 'sk-...'}
                 className="finput"
               />
-              {/* Per-provider help: where to grab a key (or create an
-                  account first). Each link opens the provider's
-                  console keys page in a new tab. */}
               {preset === 'anthropic' && authType !== 'oauth' && (
-                <p className="text-[11px] text-ui/40 mt-1">
-                  Don't have a key?{' '}
-                  <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener noreferrer" className="text-cp-teal hover:text-cp-teal/80 underline">
-                    Create one at Anthropic Console ↗
-                  </a>{' '}
-                  · No account?{' '}
-                  <a href="https://console.anthropic.com/signup" target="_blank" rel="noopener noreferrer" className="text-cp-teal hover:text-cp-teal/80 underline">
-                    Sign up ↗
-                  </a>
-                </p>
+                <KeyLinks keys="https://console.anthropic.com/settings/keys" signup="https://console.anthropic.com/signup" />
               )}
               {preset === 'anthropic' && authType === 'oauth' && (
-                <div className="text-[11px] text-ui/40 mt-1 space-y-1">
-                  <p className="text-ui/55">Get a token with the Claude Code CLI:</p>
+                <div className="fhelp space-y-1">
+                  <p>Get a token with the Claude Code tool:</p>
                   <p>1. Install it:</p>
-                  <code className="block bg-ui/[0.05] px-2 py-1 rounded font-mono text-[10px] text-ui/55">curl -fsSL https://claude.ai/install.sh | bash</code>
-                  <p>2. Generate the token:</p>
-                  <code className="block bg-ui/[0.05] px-2 py-1 rounded font-mono text-[10px] text-ui/55">claude setup-token</code>
+                  <code className="block break-all bg-ui/[0.05] px-2 py-1 rounded font-mono text-[10px]">curl -fsSL https://claude.ai/install.sh | bash</code>
+                  <p>2. Make the token:</p>
+                  <code className="block bg-ui/[0.05] px-2 py-1 rounded font-mono text-[10px]">claude setup-token</code>
                   <p>
-                    3. Paste it above (starts with <span className="font-mono">sk-ant-oat</span>). Needs a Claude{' '}
-                    <a href="https://claude.ai/upgrade" target="_blank" rel="noopener noreferrer" className="text-cp-teal hover:text-cp-teal/80 underline">Pro/Max plan ↗</a>.
+                    3. Paste it above. Needs a Claude{' '}
+                    <a href="https://claude.ai/upgrade" target="_blank" rel="noopener noreferrer" className="link">Pro/Max plan ↗</a>.
                   </p>
                 </div>
               )}
               {preset === 'openai' && (
-                <p className="text-[11px] text-ui/40 mt-1">
-                  Don't have a key?{' '}
-                  <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer" className="text-cp-teal hover:text-cp-teal/80 underline">
-                    Create one at OpenAI Platform ↗
-                  </a>{' '}
-                  · No account?{' '}
-                  <a href="https://platform.openai.com/signup" target="_blank" rel="noopener noreferrer" className="text-cp-teal hover:text-cp-teal/80 underline">
-                    Sign up ↗
-                  </a>
-                </p>
+                <KeyLinks keys="https://platform.openai.com/api-keys" signup="https://platform.openai.com/signup" />
               )}
               {preset === 'openrouter' && (
-                <p className="text-[11px] text-ui/40 mt-1">
-                  Don't have a key?{' '}
-                  <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener noreferrer" className="text-cp-teal hover:text-cp-teal/80 underline">
-                    Create one at OpenRouter ↗
-                  </a>{' '}
-                  · No account?{' '}
-                  <a href="https://openrouter.ai/sign-up" target="_blank" rel="noopener noreferrer" className="text-cp-teal hover:text-cp-teal/80 underline">
-                    Sign up ↗
-                  </a>
-                </p>
+                <KeyLinks keys="https://openrouter.ai/settings/keys" signup="https://openrouter.ai/sign-up" />
               )}
               {preset === 'google-images' && (
-                <p className="text-[11px] text-ui/40 mt-1">
-                  Needs a paid key: billing must be on for the key's project. Used only to make pictures; in Models,
-                  search for banana or image.{' '}
-                  <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" className="text-cp-teal hover:text-cp-teal/80 underline">
-                    Get a key in Google AI Studio ↗
-                  </a>
+                <p className="fhelp">
+                  Needs a paid key with billing on. Only makes pictures: in Models, search banana or image.{' '}
+                  <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" className="link">Get a key ↗</a>
                 </p>
               )}
               {preset === 'deepseek' && (
-                <p className="text-[11px] text-ui/40 mt-1">
-                  Don't have a key?{' '}
-                  <a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener noreferrer" className="text-cp-teal hover:text-cp-teal/80 underline">
-                    Create one at DeepSeek Platform ↗
-                  </a>{' '}
-                  · No account?{' '}
-                  <a href="https://platform.deepseek.com/sign_up" target="_blank" rel="noopener noreferrer" className="text-cp-teal hover:text-cp-teal/80 underline">
-                    Sign up ↗
-                  </a>
-                </p>
+                <KeyLinks keys="https://platform.deepseek.com/api_keys" signup="https://platform.deepseek.com/sign_up" />
               )}
             </div>
           )}
         </>
       )}
 
-      {error && (
-        <div className="alert-banner alert-error">
-          {error}
-        </div>
-      )}
-
-      {status === 'valid' && (
-        <div className="alert-banner alert-success">
-          Validated
-        </div>
-      )}
+      {error && <div className="note--bad break-words">{error}</div>}
+      {status === 'valid' && <div className="note--ok">Connected</div>}
 
       <div className="srow">
         <button
@@ -867,14 +777,14 @@ export const AddProviderForm = ({ onAdded, onCreated, onValidated, onCancel }: {
           disabled={status === 'saving' || status === 'validating' || status === 'valid' || !canSubmit}
           className="btn btn--primary btn--sm"
         >
-          {status === 'saving' ? 'Adding...' : status === 'validating' ? 'Validating...' : 'Add & Validate'}
+          {status === 'saving' ? 'Adding...' : status === 'validating' ? 'Checking...' : 'Add'}
         </button>
         {onCancel && (
           <button
             type="button"
             onClick={onCancel}
             disabled={status === 'saving' || status === 'validating'}
-            className="px-4 py-2 text-sm text-ui/55 hover:text-ui/90 disabled:text-gray-700 transition-colors"
+            className="btn btn--sm"
           >
             Cancel
           </button>

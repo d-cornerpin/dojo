@@ -739,7 +739,7 @@ export const PrimaryAgentStep = ({ onReady }: { onReady?: (ready: boolean) => vo
 
   if (loadFailed) {
     return (
-      <div className="note--warn" style={{ color: 'var(--dojo3-rust)' }} role="alert">
+      <div className="note--bad" role="alert">
         Could not load your saved settings for this step, so it can&apos;t be changed right now. Nothing has been changed.{' '}
         <button type="button" className="btn btn--sm" onClick={() => setLoadTry((n) => n + 1)}>Retry</button>
       </div>
@@ -858,7 +858,7 @@ export const PMAgentStep = ({ onReady }: { onReady?: (ready: boolean) => void })
 
   if (loadFailed) {
     return (
-      <div className="note--warn" style={{ color: 'var(--dojo3-rust)' }} role="alert">
+      <div className="note--bad" role="alert">
         Could not load your saved settings for this step, so it can&apos;t be changed right now. Nothing has been changed.{' '}
         <button type="button" className="btn btn--sm" onClick={() => setLoadTry((n) => n + 1)}>Retry</button>
       </div>
@@ -953,7 +953,7 @@ export const TrainerAgentStep = ({ onReady }: { onReady?: (ready: boolean) => vo
 
   if (loadFailed) {
     return (
-      <div className="note--warn" style={{ color: 'var(--dojo3-rust)' }} role="alert">
+      <div className="note--bad" role="alert">
         Could not load your saved settings for this step, so it can&apos;t be changed right now. Nothing has been changed.{' '}
         <button type="button" className="btn btn--sm" onClick={() => setLoadTry((n) => n + 1)}>Retry</button>
       </div>
@@ -1049,7 +1049,7 @@ export const DreamerStep = ({ onReady }: { onReady?: (ready: boolean) => void })
 
   if (loadFailed) {
     return (
-      <div className="note--warn" style={{ color: 'var(--dojo3-rust)' }} role="alert">
+      <div className="note--bad" role="alert">
         Could not load your saved settings for this step, so it can&apos;t be changed right now. Nothing has been changed.{' '}
         <button type="button" className="btn btn--sm" onClick={() => setLoadTry((n) => n + 1)}>Retry</button>
       </div>

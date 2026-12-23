@@ -31,7 +31,7 @@ describe('the Ollama card', () => {
     render(<OllamaSettings />);
     fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.getByText('must be 1 to 8')).toBeTruthy());
-    expect(screen.queryByText('Saved!')).toBeNull();
+    expect(screen.queryByText('Saved')).toBeNull();
   });
 
   it('field failure 2: the card says what the number really controls today, with no stale sizing advice', async () => {
@@ -39,14 +39,14 @@ describe('the Ollama card', () => {
     await screen.findByRole('button', { name: 'Save' });
     expect(screen.queryByText(/Set to 1 for 16GB/)).toBeNull();
     expect(screen.getByText(/How many different agent models each Ollama may keep loaded at once/)).toBeTruthy();
-    expect(screen.getByText(/The Dojo's own two models and the embedder always stay loaded beside them/)).toBeTruthy();
+    expect(screen.getByText(/The Dojo's own models stay loaded too/)).toBeTruthy();
   });
 
   it('an accepted value says Saved!', async () => {
     vi.mocked(api.setSetting).mockResolvedValue({ ok: true, data: { key: 'k', value: '2' } });
     render(<OllamaSettings />);
     fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(screen.getByText('Saved!')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Saved')).toBeTruthy());
   });
 });
 
@@ -57,9 +57,9 @@ describe('the Dojo Capacity card', () => {
         ? { ok: false, error: 'too high' }
         : { ok: true, data: { key, value: '2' } });
     render(<AgentLimitsSettings />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Save Limits' }));
-    await waitFor(() => expect(screen.getByText('Max Spawn Depth: too high')).toBeTruthy());
-    expect(screen.queryByText('Saved!')).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Save limits' }));
+    await waitFor(() => expect(screen.getByText('Helper levels: too high')).toBeTruthy());
+    expect(screen.queryByText('Saved')).toBeNull();
     expect(api.setSetting).toHaveBeenCalledTimes(2);
   });
 });

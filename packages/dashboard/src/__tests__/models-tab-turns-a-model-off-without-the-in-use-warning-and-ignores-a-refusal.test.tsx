@@ -35,9 +35,9 @@ afterEach(() => { vi.restoreAllMocks(); vi.clearAllMocks(); });
 const openAndFindSwitch = async () => {
   render(<ModelsTab />);
   const group = await screen.findByText('Prov');
-  if (!document.querySelector('button[aria-pressed]')) fireEvent.click(group);
+  if (!document.querySelector('button[role="switch"]')) fireEvent.click(group);
   return (await waitFor(() => {
-    const el = document.querySelector('button[aria-pressed]');
+    const el = document.querySelector('button[role="switch"]');
     if (!el) throw new Error('no switch');
     return el;
   })) as HTMLElement;

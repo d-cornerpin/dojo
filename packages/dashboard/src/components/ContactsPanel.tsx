@@ -347,12 +347,7 @@ const ContactEditDrawer = ({ contact, onClose, onSaved }: DrawerProps) => {
         closeOnBackdrop={!saving && !deleting}
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-ui/[0.06]">
-          <h3 className="text-base font-semibold text-ui">
-            {contact ? 'Edit contact' : 'New contact'}
-          </h3>
-          <button className="text-ui/40 hover:text-ui/70 text-xl leading-none" onClick={onClose}>
-            ×
-          </button>
+          <h3 className="text-base font-semibold text-ui pr-8">{contact ? 'Edit contact' : 'New contact'}</h3>
         </div>
 
         <div className="px-5 py-4 space-y-3">

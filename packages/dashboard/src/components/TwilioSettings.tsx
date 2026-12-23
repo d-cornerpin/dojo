@@ -4,13 +4,7 @@ import { useToast } from '../hooks/useToast';
 import { CollapseToggle, usePanelCollapse } from './CollapseToggle';
 import { copyTextToClipboard } from '../lib/clipboard';
 
-// Twilio channel card. Lives on the Channels tab (it's a messaging channel,
-// like the iMessage bridge). A master-enable toggle gates the whole panel:
-// when off, everything below collapses. When on, the connect flow appears
-// ("paste Account SID + Auth Token, Test, Connect", API-key auth, not OAuth),
-// and once connected the card grows additional sections: feature toggles,
-// numbers management, safe-sender lists for SMS + Voice, and webhook URLs to
-// copy into the Twilio console.
+// Settings > Channels: the Twilio card (connect with a SID and token, then features, numbers, safe lists, webhooks).
 
 export const TwilioSettings = () => {
   const toast = useToast();
@@ -65,7 +59,7 @@ export const TwilioSettings = () => {
   };
 
   const handleDisconnect = async () => {
-    if (!confirm('Disconnect Twilio? This clears the stored Auth Token and disables SMS/Voice. Numbers and safe-sender lists are kept so reconnecting restores them.')) return;
+    if (!confirm('Disconnect Twilio? The Auth Token is erased and texts and calls stop. Numbers and safe lists are kept.')) return;
     setDisconnecting(true);
     const r = await api.clearTwilioCredentialsApi();
     setDisconnecting(false);
@@ -91,26 +85,24 @@ export const TwilioSettings = () => {
   if (loading || !config) {
     return (
       <div className="tile">
-        <div className="flex items-center gap-2 mb-2">
+        <div className="flex items-center gap-2">
           <h3 className="scard__title">Twilio</h3>
-          <span className="text-[10px] px-1.5 py-0.5 rounded bg-cp-amber/20 text-cp-amber uppercase tracking-wide font-mono">Beta</span>
+          <span className="badge badge--sensei">Beta</span>
         </div>
-        <p className="text-xs text-ui/40">Loading…</p>
+        <p className="fhelp">Loading...</p>
       </div>
     );
   }
 
   return (
-    <div className="tile space-y-4">
-      <div className="flex items-center justify-between">
+    <div className="tile space-y-3">
+      <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <h3 className="scard__title">Twilio</h3>
-          <span className="text-[10px] px-1.5 py-0.5 rounded bg-cp-amber/20 text-cp-amber uppercase tracking-wide font-mono">Beta</span>
+          <span className="badge badge--sensei">Beta</span>
         </div>
         <div className="flex items-center gap-2">
-          {config.configured && (
-            <span className="text-xs px-2 py-0.5 rounded-full bg-cp-teal/20 text-cp-teal">Connected</span>
-          )}
+          {config.configured && <span className="pill pill--ok"><i className="dot" />Connected</span>}
           <CollapseToggle collapsed={collapsed} onClick={() => toggle('twilio')} label="Twilio" />
         </div>
       </div>
@@ -120,35 +112,33 @@ export const TwilioSettings = () => {
           {config.configured ? (
             config.numbers.length > 0 ? (
               config.numbers.map(n => (
-                <div key={n.number} className="flex items-center gap-2 text-sm text-ui/60">
+                <div key={n.number} className="flex items-center gap-2 text-sm text-ui/70">
                   <span className="w-1.5 h-1.5 rounded-full bg-cp-teal shrink-0" />
                   <span>{n.number}</span>
-                  {n.isDefault && <span className="text-[10px] text-ui/30">default</span>}
+                  {n.isDefault && <span className="fhelp">default</span>}
                 </div>
               ))
             ) : (
-              <p className="text-xs text-ui/40">Connected · no numbers added yet</p>
+              <p className="fhelp">Connected, no numbers yet</p>
             )
           ) : (
-            <p className="text-xs text-ui/40">{config.enabled ? 'Enabled · not connected' : 'Not enabled'}</p>
+            <p className="fhelp">{config.enabled ? 'On, not connected' : 'Off'}</p>
           )}
         </div>
       )}
 
       {!collapsed && (
-        <p className="text-xs text-ui/40">
-          Twilio gives your agents two new channels: SMS (text the user, text people on their behalf, receive replies) and Voice (place + receive phone calls, real-time spoken conversation). Personal Twilio accounts only. No call recording.
-        </p>
+        <p className="scard__desc">Texts and phone calls for your agent. Personal accounts only. No call recording.</p>
       )}
 
-      {/* Master enable, mirrors the iMessage Bridge toggle. When off, the rest
-          of the panel collapses. */}
       {!collapsed && (
-        <div className="flex items-center justify-between">
-          <label className="text-sm text-ui/70">Enable Twilio</label>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-sm text-ui">Enable Twilio</span>
           <button
             type="button"
-            aria-pressed={config.enabled}
+            role="switch"
+            aria-checked={config.enabled}
+            aria-label="Enable Twilio"
             onClick={() => void handlePatch({ enabled: !config.enabled })}
             className={`switch ${config.enabled ? 'is-on' : ''}`}
           />
@@ -172,14 +162,10 @@ export const TwilioSettings = () => {
 
           {config.configured && (
             <>
-              <div className="text-sm text-ui/80">
-                Account SID: <code className="text-xs">{config.accountSid?.slice(0, 12)}…</code>
-                <button
-                  onClick={handleDisconnect}
-                  disabled={disconnecting}
-                  className="ml-3 px-2 py-0.5 text-[11px] glass-btn rounded transition-colors disabled:opacity-60"
-                >
-                  {disconnecting ? 'Disconnecting…' : 'Disconnect'}
+              <div className="flex flex-wrap items-center gap-2 text-sm text-ui">
+                <span>Account SID: <code className="text-xs">{config.accountSid?.slice(0, 12)}...</code></span>
+                <button type="button" onClick={handleDisconnect} disabled={disconnecting} className="btn btn--sm btn--danger">
+                  {disconnecting ? 'Disconnecting...' : 'Disconnect'}
                 </button>
               </div>
 
@@ -213,7 +199,7 @@ const ConnectForm = ({
         value={sid}
         onChange={e => onChangeSid(e.target.value)}
         placeholder="ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-        className="glass-input w-full font-mono text-xs"
+        className="finput"
         autoComplete="off"
       />
     </FieldRow>
@@ -223,44 +209,36 @@ const ConnectForm = ({
         value={token}
         onChange={e => onChangeToken(e.target.value)}
         placeholder="••••••••"
-        className="glass-input w-full font-mono text-xs"
+        className="finput"
         autoComplete="new-password"
       />
     </FieldRow>
-    <div className="flex items-center gap-2 pt-1">
-      <button
-        onClick={onTest}
-        disabled={testing || !sid.trim() || !token.trim()}
-        className="px-3 py-1.5 glass-btn text-xs rounded-lg transition-colors disabled:opacity-50"
-      >
-        {testing ? 'Testing…' : 'Test'}
+    <div className="srow">
+      <button type="button" onClick={onTest} disabled={testing || !sid.trim() || !token.trim()} className="btn btn--sm">
+        {testing ? 'Testing...' : 'Test'}
       </button>
-      <button
-        onClick={onConnect}
-        disabled={saving || !sid.trim() || !token.trim()}
-        className="px-3 py-1.5 glass-btn-primary text-xs rounded-lg transition-colors disabled:opacity-50"
-      >
-        {saving ? 'Connecting…' : 'Connect'}
+      <button type="button" onClick={onConnect} disabled={saving || !sid.trim() || !token.trim()} className="btn btn--primary btn--sm">
+        {saving ? 'Connecting...' : 'Connect'}
       </button>
     </div>
-    <p className="text-[11px] text-ui/40">
-      Find your credentials at <a href="https://console.twilio.com" target="_blank" rel="noopener noreferrer" className="text-cp-teal hover:text-cp-teal/80 underline">console.twilio.com</a>. The Auth Token is encrypted at rest using the credentials master key.
+    <p className="fhelp">
+      Get both at <a href="https://console.twilio.com" target="_blank" rel="noopener noreferrer" className="link">console.twilio.com</a>. The token is stored encrypted.
     </p>
   </div>
 );
 
 const FeatureToggles = ({ config, onPatch }: { config: api.TwilioConfigDto; onPatch: (p: api.TwilioSettingsPatchDto) => void }) => (
   <div className="border-t border-ui/[0.06] pt-3 space-y-2">
-    <h4 className="text-xs font-medium text-ui/70 uppercase tracking-wider">Features</h4>
+    <h4 className="flabel">Features</h4>
     <ToggleRow
       label="SMS"
-      hint="Inbound + outbound text messages."
+      hint="Send and receive texts."
       checked={config.smsEnabled}
       onChange={v => onPatch({ smsEnabled: v })}
     />
     <ToggleRow
       label="Voice calls"
-      hint="Inbound + outbound phone calls with real-time speech."
+      hint="Make and answer phone calls."
       checked={config.voiceEnabled}
       onChange={v => onPatch({ voiceEnabled: v })}
     />
@@ -313,87 +291,63 @@ const NumbersSection = ({ config, reload }: { config: api.TwilioConfigDto; reloa
 
   return (
     <div className="border-t border-ui/[0.06] pt-3 space-y-2">
-      <h4 className="text-xs font-medium text-ui/70 uppercase tracking-wider">Phone numbers</h4>
-      <p className="text-[11px] text-ui/40">
-        Add the Twilio phone numbers you own. Format: E.164 (+12025550110). Each number can independently allow SMS / Voice.
-      </p>
-      {config.numbers.length === 0 && (
-        <p className="text-xs text-ui/40 italic">No numbers configured yet.</p>
-      )}
+      <h4 className="flabel">Phone numbers</h4>
+      <p className="fhelp">Add the Twilio numbers you own, like +12025550110.</p>
+      {config.numbers.length === 0 && <p className="fhelp">No numbers yet.</p>}
       {config.numbers.length > 0 && (
         <div className="space-y-1">
           {config.numbers.map(n => (
-            <div key={n.number} className="flex items-center gap-2 px-2 py-1.5 rounded bg-ui/[0.03] text-xs">
+            <div key={n.number} className="flex flex-wrap items-center gap-2 px-2 py-1.5 rounded glass-nested text-xs">
               <span className="font-mono">{n.number}</span>
-              {n.label && <span className="text-ui/55">· {n.label}</span>}
+              {n.label && <span className="text-ui/70 min-w-0 break-words">· {n.label}</span>}
               {n.isDefault ? (
-                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-cp-teal/20 text-cp-teal">default</span>
+                <span className="badge badge--sensei">default</span>
               ) : (
-                <button onClick={() => handleSetDefault(n.number)} className="text-[10px] text-ui/40 hover:text-ui/80">make default</button>
+                <button type="button" onClick={() => handleSetDefault(n.number)} className="link">make default</button>
               )}
-              <label className="ml-auto flex items-center gap-1 text-[10px] text-ui/55">
+              <label className="ml-auto flex items-center gap-1 fhelp">
                 <input type="checkbox" checked={n.smsEnabled} onChange={e => handleToggleSms(n.number, e.target.checked)} />
                 SMS
               </label>
-              <label className="flex items-center gap-1 text-[10px] text-ui/55">
+              <label className="flex items-center gap-1 fhelp">
                 <input type="checkbox" checked={n.voiceEnabled} onChange={e => handleToggleVoice(n.number, e.target.checked)} />
                 Voice
               </label>
-              <button onClick={() => handleRemove(n.number)} className="text-[10px] text-red-400 hover:text-red-300">×</button>
+              <button type="button" onClick={() => handleRemove(n.number)} aria-label={`Remove ${n.number}`} className="btn btn--sm btn--danger">×</button>
             </div>
           ))}
         </div>
       )}
-      <div className="flex items-end gap-2 pt-1">
-        <div className="flex-1">
-          <span className="block text-[10px] text-ui/40 mb-1">New number</span>
-          <input
-            value={newNumber}
-            onChange={e => setNewNumber(e.target.value)}
-            placeholder="+12025550110"
-            className="glass-input w-full font-mono text-xs"
-          />
-        </div>
-        <div className="flex-1">
-          <span className="block text-[10px] text-ui/40 mb-1">Label (optional)</span>
-          <input
-            value={newLabel}
-            onChange={e => setNewLabel(e.target.value)}
-            placeholder="e.g. main, work"
-            className="glass-input w-full text-xs"
-          />
-        </div>
-        <button
-          onClick={handleAdd}
-          disabled={adding || !newNumber.trim()}
-          className="px-3 py-1.5 glass-btn text-xs rounded transition-colors disabled:opacity-50"
-        >
-          {adding ? '…' : 'Add'}
-        </button>
-      </div>
+      <FieldRow label="New number">
+        <input value={newNumber} onChange={e => setNewNumber(e.target.value)} placeholder="+12025550110" className="finput" />
+      </FieldRow>
+      <FieldRow label="Label (optional)">
+        <input value={newLabel} onChange={e => setNewLabel(e.target.value)} placeholder="e.g. main, work" className="finput" />
+      </FieldRow>
+      <button type="button" onClick={handleAdd} disabled={adding || !newNumber.trim()} className="btn btn--sm">
+        {adding ? 'Adding...' : 'Add number'}
+      </button>
     </div>
   );
 };
 
 export const VoiceSettingsSection = ({ config, onPatch }: { config: api.TwilioConfigDto; onPatch: (p: api.TwilioSettingsPatchDto) => Promise<void> }) => {
-  // The PATCH answer replaces `config`, so these two fields type into a local
-  // draft and save on blur, otherwise React puts the old value back after
-  // every key press and each keystroke is a server call.
+  // Type into a local draft and save on blur: the PATCH answer replaces `config`.
   const [minutes, setMinutes] = useState(String(config.voiceMaxMinutesPerCall));
   const [greeting, setGreeting] = useState(config.voiceVoicemailGreeting);
   useEffect(() => setMinutes(String(config.voiceMaxMinutesPerCall)), [config.voiceMaxMinutesPerCall]);
   useEffect(() => setGreeting(config.voiceVoicemailGreeting), [config.voiceVoicemailGreeting]);
   return (
     <div className="border-t border-ui/[0.06] pt-3 space-y-2">
-      <h4 className="text-xs font-medium text-ui/70 uppercase tracking-wider">Voice settings</h4>
-      <FieldRow label="Unknown caller action">
+      <h4 className="flabel">Calls</h4>
+      <FieldRow label="Unknown callers">
         <select
           value={config.voiceUnknownCallerAction}
           onChange={e => onPatch({ voiceUnknownCallerAction: e.target.value as 'reject' | 'voicemail' | 'agent' })}
-          className="glass-select text-xs"
+          className="finput field--select"
         >
-          <option value="reject">Reject (drop the call)</option>
-          <option value="voicemail">Voicemail (greeting + transcribe message)</option>
+          <option value="reject">Reject the call</option>
+          <option value="voicemail">Take a voicemail</option>
           <option value="agent">Connect to agent (anyone can reach your agent)</option>
         </select>
       </FieldRow>
@@ -409,7 +363,8 @@ export const VoiceSettingsSection = ({ config, onPatch }: { config: api.TwilioCo
             if (Number.isInteger(n) && n >= 1 && n <= 120 && n !== config.voiceMaxMinutesPerCall) void onPatch({ voiceMaxMinutesPerCall: n });
             else setMinutes(String(config.voiceMaxMinutesPerCall));
           }}
-          className="glass-input w-24 text-xs"
+          className="finput"
+          style={{ width: 96 }}
         />
       </FieldRow>
       {config.voiceUnknownCallerAction === 'voicemail' && (
@@ -421,7 +376,8 @@ export const VoiceSettingsSection = ({ config, onPatch }: { config: api.TwilioCo
               if (greeting !== config.voiceVoicemailGreeting) void onPatch({ voiceVoicemailGreeting: greeting });
             }}
             rows={3}
-            className="glass-textarea w-full text-xs"
+            className="finput"
+            style={{ height: 'auto' }}
           />
         </FieldRow>
       )}
@@ -464,55 +420,33 @@ const SafeSenderSection = ({ kind }: { kind: 'sms' | 'voice' }) => {
 
   return (
     <div className="border-t border-ui/[0.06] pt-3 space-y-2">
-      <h4 className="text-xs font-medium text-ui/70 uppercase tracking-wider">
-        {kind === 'sms' ? 'SMS safe-sender allowlist' : 'Voice safe-caller allowlist'}
-      </h4>
-      <p className="text-[11px] text-ui/40">
+      <h4 className="flabel">{kind === 'sms' ? 'People your agent may text' : 'Safe callers'}</h4>
+      <p className="fhelp">
         {kind === 'sms'
-          ? 'Phone numbers the agent is authorized to text proactively, and to auto-reply to when they text the owner. Format: E.164 (+12025550110). Unknown senders arrive as notifications; the agent decides whether to surface or ignore.'
-          : 'Phone numbers the agent will pick up calls from when the unknown-caller policy is set to "Connect to agent" or "Voicemail". Without this allowlist, all unknown callers follow the unknown-caller policy.'}
+          ? 'Your agent may text these numbers on its own and auto-reply to them. Others only show as notices.'
+          : 'Your agent picks up calls from these numbers. Everyone else follows the unknown-caller setting.'}
       </p>
-      {loading && <p className="text-xs text-ui/40 italic">Loading…</p>}
-      {!loading && list.length === 0 && <p className="text-xs text-ui/40 italic">Empty.</p>}
+      {loading && <p className="fhelp">Loading...</p>}
+      {!loading && list.length === 0 && <p className="fhelp">Nobody yet.</p>}
       {!loading && list.length > 0 && (
         <div className="space-y-1">
           {list.map(s => (
-            <div key={s.address} className="flex items-center gap-2 px-2 py-1.5 rounded bg-ui/[0.03] text-xs">
-              <span>{s.name}</span>
-              <span className="font-mono text-ui/55">{s.address}</span>
-              {s.is_primary && <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-cp-blue/20 text-cp-blue">primary</span>}
-              <button onClick={() => handleRemove(s.address)} className="ml-auto text-[10px] text-red-400 hover:text-red-300">×</button>
+            <div key={s.address} className="flex flex-wrap items-center gap-2 px-2 py-1.5 rounded glass-nested text-xs">
+              <span className="min-w-0 break-words">{s.name}</span>
+              <span className="font-mono text-ui/70">{s.address}</span>
+              {s.is_primary && <span className="badge badge--ronin">primary</span>}
+              <button type="button" onClick={() => handleRemove(s.address)} aria-label={`Remove ${s.name}`} className="btn btn--sm btn--danger ml-auto">×</button>
             </div>
           ))}
         </div>
       )}
-      <div className="flex items-end gap-2 pt-1">
-        <div className="flex-1">
-          <span className="block text-[10px] text-ui/40 mb-1">Name</span>
-          <input
-            value={newName}
-            onChange={e => setNewName(e.target.value)}
-            placeholder="Their name"
-            className="glass-input w-full text-xs"
-          />
-        </div>
-        <div className="flex-1">
-          <span className="block text-[10px] text-ui/40 mb-1">Number</span>
-          <input
-            value={newAddress}
-            onChange={e => setNewAddress(e.target.value)}
-            placeholder="+12025550110"
-            className="glass-input w-full font-mono text-xs"
-          />
-        </div>
-        <button
-          onClick={handleAdd}
-          disabled={!newName.trim() || !newAddress.trim()}
-          className="px-3 py-1.5 glass-btn text-xs rounded transition-colors disabled:opacity-50"
-        >
-          Add
-        </button>
-      </div>
+      <FieldRow label="Name">
+        <input value={newName} onChange={e => setNewName(e.target.value)} placeholder="Their name" className="finput" />
+      </FieldRow>
+      <FieldRow label="Number">
+        <input value={newAddress} onChange={e => setNewAddress(e.target.value)} placeholder="+12025550110" className="finput" />
+      </FieldRow>
+      <button type="button" onClick={handleAdd} disabled={!newName.trim() || !newAddress.trim()} className="btn btn--sm">Add</button>
     </div>
   );
 };
@@ -526,18 +460,14 @@ const WebhookSection = ({ config }: { config: api.TwilioConfigDto }) => {
   };
   return (
     <div className="border-t border-ui/[0.06] pt-3 space-y-2">
-      <h4 className="text-xs font-medium text-ui/70 uppercase tracking-wider">Webhook URLs</h4>
-      <p className="text-[11px] text-ui/40">
-        Paste these into the corresponding fields on each Twilio number's configuration page in the console. The URLs are derived from the active Cloudflare tunnel.
-      </p>
-      {config.webhookError && (
-        <p className="text-xs text-amber-400">{config.webhookError}</p>
-      )}
+      <h4 className="flabel">Webhook URLs</h4>
+      <p className="fhelp">Paste these into each number's page in the Twilio console. They use your remote access address.</p>
+      {config.webhookError && <p className="note--warn">{config.webhookError}</p>}
       {config.webhooks && (
         <div className="space-y-1.5">
-          <WebhookRow label="SMS inbound (Messaging → A MESSAGE COMES IN)" url={config.webhooks.sms} onCopy={url => copy(url, 'SMS')} />
-          <WebhookRow label="Voice inbound (Voice → A CALL COMES IN)" url={config.webhooks.voice} onCopy={url => copy(url, 'Voice')} />
-          <WebhookRow label="Voice status callback (Voice → CALL STATUS CHANGES)" url={config.webhooks.voiceStatus} onCopy={url => copy(url, 'Voice status')} />
+          <WebhookRow label="Texts (Messaging: A message comes in)" url={config.webhooks.sms} onCopy={url => copy(url, 'SMS')} />
+          <WebhookRow label="Calls (Voice: A call comes in)" url={config.webhooks.voice} onCopy={url => copy(url, 'Voice')} />
+          <WebhookRow label="Call status (Voice: Call status changes)" url={config.webhooks.voiceStatus} onCopy={url => copy(url, 'Voice status')} />
         </div>
       )}
     </div>
@@ -546,10 +476,10 @@ const WebhookSection = ({ config }: { config: api.TwilioConfigDto }) => {
 
 const WebhookRow = ({ label, url, onCopy }: { label: string; url: string; onCopy: (u: string) => void }) => (
   <div className="text-xs space-y-1">
-    <div className="text-ui/55">{label}</div>
+    <div className="fhelp">{label}</div>
     <div className="flex items-center gap-2">
-      <code className="flex-1 px-2 py-1 rounded bg-ui/[0.04] text-[10px] font-mono break-all">{url}</code>
-      <button onClick={() => onCopy(url)} className="px-2 py-1 glass-btn text-[10px] rounded transition-colors">Copy</button>
+      <code className="flex-1 min-w-0 px-2 py-1 rounded bg-ui/[0.04] text-[10px] font-mono break-all">{url}</code>
+      <button type="button" onClick={() => onCopy(url)} className="btn btn--sm">Copy</button>
     </div>
   </div>
 );
@@ -561,18 +491,18 @@ const ToggleRow = ({ label, hint, checked, onChange, disabled }: { label: string
       checked={checked}
       onChange={e => onChange(e.target.checked)}
       disabled={disabled}
-      className="mt-0.5"
+      className="mt-0.5 shrink-0"
     />
-    <div className="flex-1">
+    <div className="flex-1 min-w-0">
       <div className="text-xs text-ui">{label}</div>
-      {hint && <div className="text-[11px] text-ui/40">{hint}</div>}
+      {hint && <div className="fhelp">{hint}</div>}
     </div>
   </label>
 );
 
 const FieldRow = ({ label, children }: { label: string; children: React.ReactNode }) => (
   <label className="block">
-    <span className="block text-[10px] text-ui/55 uppercase tracking-wider mb-1">{label}</span>
+    <span className="flabel">{label}</span>
     {children}
   </label>
 );

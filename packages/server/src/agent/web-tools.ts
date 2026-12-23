@@ -8,7 +8,7 @@ import { outsideSpan } from '../tools/external-content.js';
 import { askText, skipNote } from './ask-text.js';
 import { getSearchApiKey } from '../config/loader.js';
 import { checkPermission } from './permissions.js';
-import { SEARCH_HOST } from '@dojo/shared';
+import { SEARCH_HOST, settingsPath } from '@dojo/shared';
 // web_fetch is bounded in two phases: the server gets 15s to answer, then the body read gets its own
 // deadline sized from the declared content-length, between the base and the ceiling.
 const WEB_FETCH_HEADERS_TIMEOUT_MS = 15_000;
@@ -77,7 +77,7 @@ export async function webSearch(
   const apiKey = getSearchApiKey();
 
   if (!apiKey) {
-    return 'Web search not configured. Add a Brave Search API key in Settings → Dojo → Web Search Provider.';
+    return 'Web search not configured. Add a Brave Search API key in ' + settingsPath('webSearch') + '.';
   }
 
   // Permission check

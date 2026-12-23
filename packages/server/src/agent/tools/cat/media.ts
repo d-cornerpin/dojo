@@ -10,6 +10,7 @@
 // the deferred IIFE's later caption/attachment is the PAYLOAD, after the turn, not an ack.
 // ════════════════════════════════════════════════════════════════════════════
 
+import { settingsPath } from '@dojo/shared';
 import { getDb } from '../../../db/connection.js';
 import { broadcast } from '../../../gateway/ws.js';
 import { getModelCapabilities } from '../../../services/capabilities.js';
@@ -75,7 +76,7 @@ const handlers = {
     if (!modelChoice) {
       content =
         `No image-generation model is configured. ` +
-        `Go to Settings → Models → Image Generation Model and pick an image-capable model (e.g. Gemini 2.5 Flash Image on OpenRouter). ` +
+        `Go to ${settingsPath('imageModel')} and pick an image-capable model (e.g. Gemini 2.5 Flash Image on OpenRouter). ` +
         `Tell ${userWords(currentAddress(agentId))} image generation is unavailable until this is configured, do not retry.`;
       isError = true;
       return { content, isError };
@@ -260,8 +261,8 @@ const handlers = {
       : getEffectiveAudioGenModel();
     if (!modelChoice) {
       content = isMusic
-        ? `No music-generation model is configured. Go to Settings → Models → Music Generation Model and pick a music-capable model (e.g. Google Lyria). Tell ${userWords(currentAddress(agentId))} music generation is unavailable until this is configured, do not retry.`
-        : `No audio-generation model is configured. Go to Settings → Models → Text-to-Speech (TTS) Model and pick an audio-capable model. Tell ${userWords(currentAddress(agentId))} audio generation is unavailable until this is configured, do not retry.`;
+        ? `No music-generation model is configured. Go to ${settingsPath('musicModel')} and pick a music-capable model (e.g. Google Lyria). Tell ${userWords(currentAddress(agentId))} music generation is unavailable until this is configured, do not retry.`
+        : `No audio-generation model is configured. Go to ${settingsPath('ttsModel')} and pick an audio-capable model. Tell ${userWords(currentAddress(agentId))} audio generation is unavailable until this is configured, do not retry.`;
       isError = true;
       return { content, isError };
     }
@@ -320,7 +321,7 @@ const handlers = {
     if (!modelChoice) {
       content =
         `No video-generation model is configured. ` +
-        `Go to Settings → Models → Video Generation Model and pick a video-capable model. ` +
+        `Go to ${settingsPath('videoModel')} and pick a video-capable model. ` +
         `Tell ${userWords(currentAddress(agentId))} video generation is unavailable until this is configured, do not retry.`;
       isError = true;
       return { content, isError };
@@ -329,7 +330,7 @@ const handlers = {
     if (modelChoice.source === 'failover') {
       content =
         `The video model chosen in Settings is not usable right now, so no video was started: the Dojo never starts a video on a stand-in model by itself. ` +
-        `Ask ${userWords(currentAddress(agentId))} which video model to use (Settings, Models, Video Generation Model), then call video_create again.`;
+        `Ask ${userWords(currentAddress(agentId))} which video model to use (${settingsPath('videoModel')}), then call video_create again.`;
       isError = true;
       return { content, isError };
     }

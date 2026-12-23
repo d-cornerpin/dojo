@@ -39,7 +39,7 @@ describe('the Profile tab name save', () => {
     fireEvent.change(box, { target: { value: 'Tutor' } });
     fireEvent.click(screen.getAllByRole('button', { name: 'Save' })[0]);
     await waitFor(() => expect(screen.getByText('The name could not be stored.')).toBeTruthy());
-    expect(screen.queryByText('Saved!')).toBeNull();
+    expect(screen.queryByText('Saved')).toBeNull();
   });
   it('the About You text names the real toggle', async () => {
     mocked().getIdentity.mockResolvedValue({ ok: true, data: { content: '# User Profile', mailboxes: [] } } as never);

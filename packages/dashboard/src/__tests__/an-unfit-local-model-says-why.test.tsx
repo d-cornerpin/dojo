@@ -34,10 +34,10 @@ describe('a capability model card (the Fallback Vision card)', () => {
   it('shows the server\'s refusal and does not say Saved', async () => {
     const models = [{ id: 'm-big', name: 'big-local:9b', isEnabled: true, capabilities: ['vision'] }] as never;
     render(<FallbackVisionModelCard models={models} />);
-    await waitFor(() => expect(screen.getByText('Fallback Vision Model')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Fallback vision model')).toBeTruthy());
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'm-big' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(toast.calls).toContainEqual({ level: 'error', message: SENTENCE }));
-    expect(screen.queryByText('Saved!')).toBeNull();
+    expect(screen.queryByText('Saved')).toBeNull();
   });
 });

@@ -30,7 +30,7 @@ afterEach(() => { vi.clearAllMocks(); asked.paths.length = 0; });
 describe('Settings → Models', () => {
   it('has no System Model card and no Summarization Model card', async () => {
     render(<ModelsTab />);
-    await waitFor(() => expect(screen.getByText('Fallback Vision Model')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Fallback vision model')).toBeTruthy());
     expect(screen.queryByText('System Model')).toBeNull();
     expect(screen.queryByText('Summarization Model')).toBeNull();
     expect(screen.queryByText(/Summarization model/i)).toBeNull();

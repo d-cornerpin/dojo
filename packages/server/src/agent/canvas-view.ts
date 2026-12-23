@@ -3,6 +3,7 @@
 // an image file goes as pixels; text/markdown/code comes back as text (cheaper and more accurate).
 // Vision uses getEffectiveVisionModel: the agent's own model if it can see, else the fallback model.
 
+import { settingsPath } from '@dojo/shared';
 import * as effectFs from './effects/fs.js';
 import path from 'node:path';
 import type { BrowserContext } from 'playwright';
@@ -90,7 +91,7 @@ async function describeImage(
   const visionModel = getEffectiveVisionModel(agentId);
   if (!visionModel) {
     return 'A snapshot of the canvas was captured, but no vision-capable model is configured to read it. ' +
-      'Pick a fallback vision model in Settings → Models → Fallback Vision Model, or switch this agent to a vision-capable model in Settings → Models.';
+      'Pick a fallback vision model in ' + settingsPath('fallbackVision') + ', or switch this agent to a vision-capable model in Settings → Models.';
   }
   const accuracy =
     ' Report only what is actually rendered. If an image is missing, broken, or shows a' +

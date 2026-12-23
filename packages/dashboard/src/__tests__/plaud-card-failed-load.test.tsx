@@ -39,7 +39,7 @@ describe('Plaud card, failed and late loads', () => {
     render(<PlaudSettings />);
     await screen.findByText(/Could not load Plaud status: box down/);
     expect(screen.getByRole('button', { name: 'Retry' }).className).toContain('btn--sm');
-    expect(screen.queryByText('Loading…')).toBeNull();
+    expect(screen.queryByText('Loading...')).toBeNull();
     m.getPlaudStatus.mockResolvedValueOnce({ ok: true, data: status() });
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await screen.findByRole('button', { name: 'Connect Plaud' });

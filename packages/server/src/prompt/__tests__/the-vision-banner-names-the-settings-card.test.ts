@@ -1,5 +1,5 @@
 // The vision banner for a text-only model with no fallback tells the agent where the owner can fix it.
-// The text it shows must read exactly `(Settings → Models → Fallback Vision Model)` and
+// The text it shows must read exactly `(Settings → Models → Fallback vision model)` and
 // `(Settings → Models)`, driven through the assembler's exported banner renderer.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -36,7 +36,7 @@ import { renderVisionCapBanner } from '../assembler.js';
 describe('the vision banner names the settings card', () => {
   it('names the fallback card and the models tab exactly when nothing can see', () => {
     const banner = renderVisionCapBanner('bot', 'text-only');
-    expect(banner).toContain('(Settings → Models → Fallback Vision Model)');
+    expect(banner).toContain('(Settings → Models → Fallback vision model)');
     expect(banner).toContain('(Settings → Models)');
   });
 });

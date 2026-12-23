@@ -30,7 +30,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 const pressUpdateNow = async () => {
   render(<UpdateTab /> as ReactElement);
   await act(async () => { await vi.advanceTimersByTimeAsync(10); });
-  fireEvent.click(screen.getByText('Update Now'));
+  fireEvent.click(screen.getByText('Install update'));
   await act(async () => { await vi.advanceTimersByTimeAsync(10); });
   fireEvent.click(screen.getByText('Update now'));
   await act(async () => { await vi.advanceTimersByTimeAsync(10); });

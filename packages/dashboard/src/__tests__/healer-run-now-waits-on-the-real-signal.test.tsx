@@ -32,7 +32,7 @@ afterEach(() => { vi.useRealTimers(); });
 const start = async () => {
   render(<HealerCard models={[]} />);
   await flush();
-  fireEvent.click(screen.getByRole('button', { name: 'Run Now' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Run now' }));
   await flush();
 };
 

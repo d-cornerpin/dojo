@@ -75,7 +75,7 @@ async function importUntilItFails() {
   fireEvent.change(container.querySelector('input[type=password]') as HTMLInputElement,
     { target: { value: 'longenough1' } });
   fireEvent.click(screen.getByRole('button', { name: 'Scan' }));
-  await waitFor(() => expect(screen.getByText('Archive integrity')).toBeTruthy());
+  await waitFor(() => expect(screen.getByText('File check')).toBeTruthy());
   fireEvent.click(screen.getByRole('button', { name: 'Import' }));
   await waitFor(() => expect(screen.getByText('disk full')).toBeTruthy());
 }
@@ -98,10 +98,10 @@ describe('the import retry', () => {
     await importUntilItFails();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(screen.getByText('Restored. Dojo is restarting onto your data…')).toBeTruthy());
-    expect(screen.queryByText('Installing dependencies…')).toBeNull();
+    expect(screen.queryByText('Installing…')).toBeNull();
     restarted.now();
     await waitFor(() => expect(
-      screen.queryByText('Dependencies installed.') ?? screen.queryByText('Installing dependencies…'),
+      screen.queryByText('Installed.') ?? screen.queryByText('Installing…'),
     ).toBeTruthy());
   });
 });

@@ -2,6 +2,7 @@
 // authenticated by the X-Twilio-Signature header (HMAC-SHA1 of the canonical URL plus sorted POST params).
 // /api/twilio/* (everything else): JWT-protected by the gateway's auth middleware.
 
+import { settingsPath } from '@dojo/shared';
 import { Hono } from 'hono';
 import type { AppEnv } from '../server.js';
 import { createLogger } from '../../logger.js';
@@ -41,7 +42,7 @@ export const twilioRouter = new Hono<AppEnv>();
 
 function getWebhookBase(): { ok: true; base: string } | { ok: false; reason: string } {
   const base = outsideBase();
-  return base ? { ok: true, base } : { ok: false, reason: 'No active Cloudflare tunnel. Start the tunnel in Settings → Dojo → Remote Access before configuring Twilio webhooks.' };
+  return base ? { ok: true, base } : { ok: false, reason: 'No active Cloudflare tunnel. Start the tunnel in ' + settingsPath('remoteAccess') + ' before configuring Twilio webhooks.' };
 }
 
 // ── Signature verification middleware for webhook subroutes ─────────

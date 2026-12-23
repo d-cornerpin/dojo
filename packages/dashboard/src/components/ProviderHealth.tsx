@@ -40,7 +40,7 @@ export const ProviderHealth = ({ providers }: ProviderHealthProps) => {
             style={{ ['--ci' as string]: `${120 + i * 30}ms` }}
           >
             <div className="tech__head">
-              <div className="tech__title">{provider.name}</div>
+              <div className="tech__title" style={{ whiteSpace: 'normal' }}>{provider.name}</div>
               <span className={`pill ${status.down ? 'pill--down' : 'pill--ok'}`}>
                 <i className="dot" />
                 {status.label}

@@ -35,8 +35,8 @@ describe('a refused change in a model row', () => {
     const token = screen.getByRole('button', { name: 'Token' });
     fireEvent.click(screen.getByRole('button', { name: 'Megapixel' }));
     await waitFor(() => expect(toasts.calls.map((c) => c.message)).toContain('nope'));
-    expect(token.className).toContain('bg-cp-amber/20');
-    expect(screen.getByRole('button', { name: 'Megapixel' }).className).not.toContain('bg-cp-amber/20');
+    expect(token.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Megapixel' }).getAttribute('aria-pressed')).toBe('false');
   });
   it('a refused thinking switch goes back and says why', async () => {
     renderRow();

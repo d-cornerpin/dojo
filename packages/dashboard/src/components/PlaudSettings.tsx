@@ -5,50 +5,27 @@ import { useToast } from '../hooks/useToast';
 import { formatDateShort } from '../lib/dates';
 import { LoadFailedTile } from './LoadFailedTile';
 
-// Plaud is a meeting-recording / AI-summary service. Single account per Dojo
-// install (no slot model); connecting runs `plaud login` on the Dojo host.
-// The CLI may open the sign-in browser on that host even when asked not to, so
-// the card says where the sign-in finishes and keeps the printed URL for
-// anyone driving the dashboard from another device.
-// `reauthRequired` is a third state served by the route, never re-derived here:
-// an expired login must never render as Connected.
+// Plaud: one account per Dojo. The sign-in may open a browser on the Mac, so the card says where it finishes and
+// keeps the link for another device. An expired login (`reauthRequired`) never shows as Connected.
 
 // The signed-out / login-expired part of the card.
 const PlaudDisconnectedPanel = ({ status, onConnect }: { status: api.PlaudStatus; onConnect: () => void }) => (
     <>
       {status.reauthRequired && (
-        <div className="alert-banner alert-warning text-xs">
-          <p className="font-medium mb-1">
-            Your Plaud login has expired{status.email ? ` (${status.email})` : ''}.
-          </p>
-          <p className="text-ui/55">
-            Your agents can&apos;t reach your recordings until you reconnect. Nothing else is
-            affected.
-          </p>
+        <div className="note--warn">
+          Your Plaud login has expired{status.email ? ` (${status.email})` : ''}. Your agents can&apos;t reach your
+          recordings until you reconnect.
         </div>
       )}
-      <button
-        onClick={onConnect}
-        className="px-4 py-2 glass-btn-primary text-sm font-medium rounded-lg transition-colors"
-      >
+      <button type="button" onClick={onConnect} className="btn btn--primary btn--sm">
         {status.reauthRequired ? 'Reconnect Plaud' : 'Connect Plaud'}
       </button>
-      <p className="text-xs text-ui/55">
-        Signing in happens <span className="font-medium">on the Mac that runs Dojo</span>: a
-        browser window opens there, and the sign-in has to be completed on that machine. If
-        you&apos;re reading this from your phone or another computer, use the link that appears
-        below once you click, or go over to the Mac.
+      <p className="fhelp">
+        The sign-in finishes on the Mac that runs the Dojo. On another device, use the link that appears.
       </p>
-      <p className="text-[11px] text-ui/40">
+      <p className="fhelp">
         No Plaud account?{' '}
-        <a
-          href="https://www.plaud.ai/"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-cp-teal hover:text-cp-teal/80 underline"
-        >
-          Sign up at plaud.ai ↗
-        </a>
+        <a href="https://www.plaud.ai/" target="_blank" rel="noopener noreferrer" className="link">Sign up at plaud.ai ↗</a>
       </p>
     </>
 );
@@ -165,85 +142,49 @@ export const PlaudSettings = () => {
     return (
       <div className="tile">
         <h3 className="scard__title">Plaud</h3>
-        <p className="text-xs text-ui/40 mt-2">Loading…</p>
+        <p className="fhelp">Loading...</p>
       </div>
     );
   }
 
   return (
     <div className="tile space-y-3">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <h3 className="scard__title">Plaud</h3>
-        {status.connected && (
-          <span className="text-xs px-2 py-0.5 rounded-full bg-cp-teal/20 text-cp-teal">Connected</span>
-        )}
-        {status.reauthRequired && !connecting && (
-          <span className="text-xs px-2 py-0.5 rounded-full bg-cp-amber/20 text-cp-amber">Login expired</span>
-        )}
+        {status.connected && <span className="pill pill--ok"><i className="dot" />Connected</span>}
+        {status.reauthRequired && !connecting && <span className="badge badge--sensei">Login expired</span>}
       </div>
-      <p className="text-xs text-ui/40">
-        Plaud captures meeting audio (device or app) and auto-generates transcripts and summaries. Connect to give your agents read access to recordings, transcripts, AI summaries, and signed audio download URLs.
-      </p>
+      <p className="scard__desc">Lets your agents read your Plaud recordings, transcripts and summaries.</p>
 
-      {/* ── Disconnected / expired state ── */}
       {!status.connected && !connecting && (
-          <PlaudDisconnectedPanel status={status} onConnect={handleConnect} />
+        <PlaudDisconnectedPanel status={status} onConnect={handleConnect} />
       )}
 
-      {/* ── Connecting state ── */}
       {connecting && (
         <div className="space-y-2">
           {authUrl ? (
             <>
-              <div className="alert-banner alert-info text-xs">
-                <p className="font-medium mb-1">Open this URL to sign in to Plaud:</p>
-                <a
-                  href={authUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="underline text-cp-blue break-all"
-                >
-                  {authUrl}
-                </a>
-                <p className="mt-2 text-ui/55">
-                  A browser may already have opened on the Mac that runs Dojo, finishing the
-                  sign-in there works too. The dashboard will update automatically once you
-                  complete it.
-                </p>
+              <div className="note--info">
+                <p>Open this link to sign in to Plaud:</p>
+                <a href={authUrl} target="_blank" rel="noreferrer" className="underline break-all">{authUrl}</a>
+                <p className="mt-2">A browser may already be open on the Mac; signing in there works too.</p>
               </div>
-              <button
-                onClick={handleCancel}
-                className="px-3 py-2 text-sm text-ui/55 hover:text-ui/90 transition-colors"
-              >
-                Cancel
-              </button>
+              <button type="button" onClick={handleCancel} className="btn btn--sm">Cancel</button>
             </>
           ) : (
-            <p className="text-xs text-ui/55 italic">Starting Plaud login… waiting for the auth URL.</p>
+            <p className="fhelp">Starting Plaud login...</p>
           )}
         </div>
       )}
 
-      {/* ── Connected state ── */}
       {status.connected && !connecting && (
         <>
-          <div className="text-sm text-ui/80">
+          <div className="text-sm text-ui break-words">
             Connected as <span className="font-medium">{status.email ?? '(unknown email)'}</span>
-            {status.connectedAt && (
-              <span className="text-xs text-ui/40 ml-2">
-                since {formatDateShort(status.connectedAt)}
-              </span>
-            )}
+            {status.connectedAt && <span className="fhelp ml-2">since {formatDateShort(status.connectedAt)}</span>}
           </div>
-          <p className="text-xs text-ui/40">
-            Available agent tools: <code>plaud_list_recordings</code>, <code>plaud_recent_recordings</code>, <code>plaud_search_recordings</code>, <code>plaud_get_recording</code>, <code>plaud_get_transcript</code>, <code>plaud_get_summary</code>, <code>plaud_get_audio_url</code>, <code>plaud_account_info</code>.
-          </p>
-          <button
-            onClick={handleDisconnect}
-            disabled={disconnecting}
-            className="px-3 py-2 glass-btn text-sm rounded-lg transition-colors disabled:opacity-60"
-          >
-            {disconnecting ? 'Disconnecting…' : 'Disconnect'}
+          <button type="button" onClick={handleDisconnect} disabled={disconnecting} className="btn btn--sm btn--danger">
+            {disconnecting ? 'Disconnecting...' : 'Disconnect'}
           </button>
         </>
       )}

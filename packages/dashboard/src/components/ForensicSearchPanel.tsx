@@ -160,9 +160,9 @@ export const ForensicSearchPanel = () => {
             {searching ? 'Searching...' : 'Search'}
           </button>
         </div>
-        {error && <div className="alert-banner alert-error text-xs">{error}</div>}
+        {error && <div className="note--bad">{error}</div>}
         {lastPurge && (
-          <div className="alert-banner alert-success text-xs">
+          <div className="note--ok">
             Purged {lastPurge.deleted} of {lastPurge.total}.
             {lastPurge.failures.length > 0 && ` ${lastPurge.failures.length} failed.`}
           </div>

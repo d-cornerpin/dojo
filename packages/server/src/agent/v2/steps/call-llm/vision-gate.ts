@@ -1,4 +1,5 @@
 // The vision gate: a model that cannot see gets each picture described by the fallback model, or told it was dropped.
+import { settingsPath } from '@dojo/shared';
 import { v4 as uuidv4 } from 'uuid';
 import type Anthropic from '@anthropic-ai/sdk';
 import { broadcast } from '../../../../gateway/ws.js';
@@ -213,7 +214,7 @@ export async function enforceModelCapabilities(
             `The image${imagesStripped === 1 ? '' : 's'} ${imagesStripped === 1 ? 'was' : 'were'} dropped, you literally cannot see ${imagesStripped === 1 ? 'it' : 'them'}. ` +
             (fallbackUsable
               ? `The platform's fallback vision model is configured but every caption attempt failed (network or provider error). `
-              : `The platform also has no fallback vision model configured, once one is set in Settings → Models → Fallback Vision Model, future uploads will be auto-captioned for you. `) +
+              : `The platform also has no fallback vision model configured, once one is set in ${settingsPath('fallbackVision')}, future uploads will be auto-captioned for you. `) +
             `Reply briefly telling ${userWords(currentAddress(agentId))} you couldn't read the image${imagesStripped === 1 ? '' : 's'} this turn. ` +
             `Do NOT try to describe the image. Do NOT continue any prior topic, respond ONLY about the image${imagesStripped === 1 ? '' : 's'} they just sent.]`
           );
@@ -227,8 +228,8 @@ export async function enforceModelCapabilities(
 
       if (imagesStripped > 0) {
         const userMsg = fallbackUsable
-          ? `Couldn't describe ${imagesStripped} image${imagesStripped === 1 ? '' : 's'} via the fallback vision model, check Settings → Models → Fallback Vision Model and the model's provider status.`
-          : `This model can't see images. ${imagesStripped} image${imagesStripped === 1 ? '' : 's'} skipped, pick a fallback vision model in Settings → Models → Fallback Vision Model or switch this agent to a vision-capable model in Settings → Models.`;
+          ? `Couldn't describe ${imagesStripped} image${imagesStripped === 1 ? '' : 's'} via the fallback vision model, check ${settingsPath('fallbackVision')} and the model's provider status.`
+          : `This model can't see images. ${imagesStripped} image${imagesStripped === 1 ? '' : 's'} skipped, pick a fallback vision model in ${settingsPath('fallbackVision')} or switch this agent to a vision-capable model in Settings → Models.`;
         logger.warn('Vision gate: stripped images from turn', {
           modelId, imagesStripped, imagesCaptioned, fallbackUsable,
         }, agentId);

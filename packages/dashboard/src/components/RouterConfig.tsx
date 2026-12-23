@@ -64,58 +64,47 @@ export const RouterConfig = ({ config, onUpdateTierModels, onUpdateDimension }: 
   };
 
   return (
-    <div className="space-y-6">
-      {/* Tier panels */}
-      <div>
-        <h3 className="card-header mb-3">Tier Configuration</h3>
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          {/* The 'system' tier is not router-related: it is the Dojo's own writer, installed by setup. */}
-          {config.tiers.filter((tier) => tier.id !== 'system').map((tier) => (
-            <TierPanel
-              key={tier.id}
-              tier={tier}
-              availableModels={availableModels}
-              onUpdate={(models) => handleTierUpdate(tier.id, models)}
-            />
-          ))}
-        </div>
-      </div>
+    <>
+      {/* The 'system' tier is not router-related: it is the Dojo's own writer, installed by setup. */}
+      {config.tiers.filter((tier) => tier.id !== 'system').map((tier) => (
+        <TierPanel
+          key={tier.id}
+          tier={tier}
+          availableModels={availableModels}
+          onUpdate={(models) => handleTierUpdate(tier.id, models)}
+        />
+      ))}
 
-      {/* Tier-usage chart, directly under the tier configuration. */}
       <RouterUsage />
 
-      {/* Dimension weights */}
-      <div>
-        <h3 className="card-header mb-3">Dimension Weights</h3>
-        <div className="glass-card overflow-hidden">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-ui/40 text-xs uppercase tracking-wider border-b border-ui/[0.06]">
-                <th className="px-4 py-3">Dimension</th>
-                <th className="px-4 py-3 w-32">Weight</th>
-                <th className="px-4 py-3 w-24 text-center">Enabled</th>
+      <div className="tile">
+        <h3 className="scard__title">Keyword backup weights</h3>
+        <p className="scard__desc">Used only when the router can&apos;t match by meaning.</p>
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left">
+              <th className="py-2">Signal</th>
+              <th className="py-2 w-24">Weight</th>
+              <th className="py-2 w-14">On</th>
+            </tr>
+          </thead>
+          <tbody>
+            {config.dimensions.map((dim) => (
+              <DimensionRow
+                key={dim.id}
+                dimension={dim}
+                onUpdate={(updates) => onUpdateDimension(dim.id, updates)}
+              />
+            ))}
+            {config.dimensions.length === 0 && (
+              <tr>
+                <td colSpan={3} className="py-4 text-center fhelp">Nothing to weigh yet.</td>
               </tr>
-            </thead>
-            <tbody>
-              {config.dimensions.map((dim) => (
-                <DimensionRow
-                  key={dim.id}
-                  dimension={dim}
-                  onUpdate={(updates) => onUpdateDimension(dim.id, updates)}
-                />
-              ))}
-              {config.dimensions.length === 0 && (
-                <tr>
-                  <td colSpan={3} className="px-4 py-6 text-center text-ui/25 text-sm">
-                    No dimensions configured
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+            )}
+          </tbody>
+        </table>
       </div>
-    </div>
+    </>
   );
 };
 
@@ -176,56 +165,29 @@ const TierPanel = ({
     setSaving(false);
   };
 
-  const tierColors: Record<string, string> = {
-    tier1: 'border-cp-purple/30',
-    tier2: 'border-cp-blue/30',
-    tier3: 'border-cp-teal/30',
-  };
+  return (
+    <div className="tile">
+      <h3 className="scard__title">{tier.name}</h3>
+      {tier.description && <p className="scard__desc">{tier.description}</p>}
 
-  const inner = (
-    <>
       {sortedModels.length === 0 ? (
-        <p className="text-xs text-ui/25 mb-3">No models assigned</p>
+        <p className="fhelp mb-3">No models yet.</p>
       ) : (
         <div className="space-y-1 mb-3">
           {sortedModels.map((model, index) => (
-            <div
-              key={model.modelId}
-              className="flex items-center gap-2 py-1.5 px-2 text-ui/25 rounded"
-            >
-              <span className="text-xs text-ui/40 w-4 text-center font-mono">
-                {index + 1}
-              </span>
-              <div className="flex-1 min-w-0">
-                <span className="text-xs text-ui/70 truncate block">
-                  {model.modelName}
-                  {model.providerName && (
-                    <span className="text-ui/40"> ({model.providerName})</span>
-                  )}
-                </span>
+            <div key={model.modelId} className="flex items-center gap-1 py-1">
+              <span className="fhelp w-4 text-center font-mono" style={{ marginTop: 0 }}>{index + 1}</span>
+              <div className="flex-1 min-w-0 break-words text-xs text-ui/70">
+                {model.modelName}
+                {model.providerName && <span className="text-ui/40"> ({model.providerName})</span>}
               </div>
-              <button
-                onClick={() => handleMoveUp(index)}
-                disabled={index === 0 || saving}
-                className="text-ui/40 hover:text-ui/70 disabled:text-gray-700 text-xs px-1"
-                title="Move up"
-              >
+              <button type="button" onClick={() => handleMoveUp(index)} disabled={index === 0 || saving} className="btn btn--sm" title="Move up" aria-label={`Move ${model.modelName} up`}>
                 &#9650;
               </button>
-              <button
-                onClick={() => handleMoveDown(index)}
-                disabled={index === sortedModels.length - 1 || saving}
-                className="text-ui/40 hover:text-ui/70 disabled:text-gray-700 text-xs px-1"
-                title="Move down"
-              >
+              <button type="button" onClick={() => handleMoveDown(index)} disabled={index === sortedModels.length - 1 || saving} className="btn btn--sm" title="Move down" aria-label={`Move ${model.modelName} down`}>
                 &#9660;
               </button>
-              <button
-                onClick={() => handleRemove(index)}
-                disabled={saving}
-                className="text-ui/40 hover:text-cp-coral disabled:text-ui/25 text-xs px-1"
-                title="Remove from tier"
-              >
+              <button type="button" onClick={() => handleRemove(index)} disabled={saving} className="btn btn--sm btn--danger" title="Remove from tier" aria-label={`Remove ${model.modelName}`}>
                 &times;
               </button>
             </div>
@@ -233,11 +195,10 @@ const TierPanel = ({
         </div>
       )}
 
-      {/* Add Model */}
       {showAddDropdown ? (
-        <div className="space-y-1">
+        <div className="space-y-2">
           {selectableModels.length === 0 ? (
-            <p className="text-xs text-ui/25">No available models. Enable models in the Models tab first.</p>
+            <p className="fhelp">No more models. Turn some on in Models.</p>
           ) : (
             <select
               defaultValue=""
@@ -245,38 +206,22 @@ const TierPanel = ({
                 if (e.target.value) handleAdd(e.target.value);
               }}
               disabled={saving}
-              className="glass-select w-full"
+              aria-label={`Add a model to ${tier.name}`}
+              className="finput field--select"
             >
               <option value="" disabled>Select a model...</option>
               {selectableModels.map((m) => <AgentModelOption key={m.id} model={m} label={`${m.name} (${m.provider_name})`} />)}
             </select>
           )}
-          <button
-            onClick={() => setShowAddDropdown(false)}
-            className="text-xs text-ui/40 hover:text-ui/70 transition-colors"
-          >
+          <button type="button" onClick={() => setShowAddDropdown(false)} className="btn btn--sm">
             Cancel
           </button>
         </div>
       ) : (
-        <button
-          onClick={() => setShowAddDropdown(true)}
-          disabled={saving}
-          className="flex items-center gap-1 text-xs text-cp-blue hover:text-cp-blue-light disabled:text-ui/25 transition-colors"
-        >
-          <span className="text-lg leading-none">+</span> Add Model
+        <button type="button" onClick={() => setShowAddDropdown(true)} disabled={saving} className="btn btn--sm">
+          Add model
         </button>
       )}
-    </>
-  );
-
-  return (
-    <div className={`glass-card rounded-xl p-4 ${tierColors[tier.id] || 'text-ui/25'}`}>
-      <div className="mb-3">
-        <h4 className="text-sm font-medium text-ui">{tier.name}</h4>
-        <p className="text-xs text-ui/40 mt-0.5">{tier.description}</p>
-      </div>
-      {inner}
     </div>
   );
 };
@@ -307,34 +252,35 @@ const DimensionRow = ({
 
   return (
     <tr className="border-t border-ui/[0.06]">
-      <td className="px-4 py-2.5">
-        <span className={`text-sm ${dimension.isEnabled ? 'text-ui/70' : 'text-ui/25'}`}>
+      <td className="py-2 pr-2 break-words">
+        <span className={`text-sm ${dimension.isEnabled ? 'text-ui/70' : 'text-ui/40'}`}>
           {dimension.name}
         </span>
       </td>
-      <td className="px-4 py-2.5">
-        <div className="flex items-center gap-1">
-          <input
-            type="number"
-            step="0.05"
-            min="0"
-            max="1"
-            value={weight}
-            onChange={(e) => setWeight(e.target.value)}
-            onBlur={handleWeightSave}
-            disabled={!dimension.isEnabled || saving}
-            className="glass-input w-16 disabled:text-ui/25"
-          />
-        </div>
+      <td className="py-2 pr-2">
+        <input
+          type="number"
+          step="0.05"
+          min="0"
+          max="1"
+          aria-label={`${dimension.name} weight`}
+          value={weight}
+          onChange={(e) => setWeight(e.target.value)}
+          onBlur={handleWeightSave}
+          disabled={!dimension.isEnabled || saving}
+          className="finput disabled:opacity-60"
+        />
       </td>
-      <td className="px-4 py-2.5 text-center">
+      <td className="py-2">
         <button
+          type="button"
+          role="switch"
+          aria-checked={dimension.isEnabled}
+          aria-label={`Use ${dimension.name}`}
           onClick={handleToggle}
           disabled={saving}
-          className={`toggle-switch ${dimension.isEnabled ? 'toggle-on' : ''}`}
-        >
-          <span className="toggle-knob" />
-        </button>
+          className={`switch ${dimension.isEnabled ? 'is-on' : ''}`}
+        />
       </td>
     </tr>
   );

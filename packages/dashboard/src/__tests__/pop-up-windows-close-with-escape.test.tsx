@@ -134,14 +134,14 @@ describe('ModalShell', () => {
     opener.remove();
   });
 
-  it('Tab from the last focusable wraps to the first', () => {
+  it('Tab from the last focusable wraps to the window\'s close button', () => {
     render(window_(vi.fn()));
     const last = screen.getByRole('button', { name: 'Last' });
     last.focus();
 
     fireEvent.keyDown(last, { key: 'Tab' });
 
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'First' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close' }));
   });
 });
 

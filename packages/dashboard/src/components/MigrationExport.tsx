@@ -28,7 +28,7 @@ export const MigrationExport = () => {
     }
 
     setExporting(true);
-    setStage('Exporting... this may take a moment.');
+    setStage('Exporting...');
 
     try {
       // `requestRaw`, not `request`: the body is a ZIP to hand the browser, not an
@@ -69,103 +69,61 @@ export const MigrationExport = () => {
         Export Dojo
       </button>
 
-      {/* Portaled out of the settings cards: they sit inside a CSS multi-column
-          container (.scards), which establishes a stacking context the modal
-          would otherwise be trapped under, landing it behind the Server panel.
-          Target the .dojo3-stage element (not <body>): it escapes .scards while
-          staying inside the stage's scope, so the champagne theme overrides
-          (.dojo3-stage .fixed.inset-0 .glass-modal-bg) still apply and the modal
-          stays readable. The stage has no transform/filter, so `fixed inset-0`
-          still resolves to the viewport. Falls back to <body> if no stage. */}
+      {/* Portaled out of .scards (its columns would trap the modal under other cards), into the
+          stage so the theme's modal styles still apply. */}
       {showModal && createPortal(
         <ModalShell
           onClose={() => setShowModal(false)}
-          label="Export Your Dojo"
+          label="Export your Dojo"
           backdropClassName="fixed inset-0 bg-black/60 flex items-center justify-center z-[100] p-4"
           panelClassName="glass-modal-bg rounded-xl p-6 max-w-md w-full"
           closeOnEscape={!exporting}
           closeOnBackdrop={false}
         >
-            <h2 className="text-lg font-bold text-ui mb-2">Export Your Dojo</h2>
-            <p className="text-ui/55 text-sm mb-4">
-              This will create an encrypted backup of your entire dojo: all agents, settings, vault,
-              techniques, and configuration. You&apos;ll need the password to import on another machine.
+            <h2 className="scard__title">Export your Dojo</h2>
+            <p className="scard__desc">
+              Saves your whole Dojo to one encrypted file. You need this password to open it on another Mac.
             </p>
 
             {!exporting ? (
-              <form onSubmit={handleExport} className="space-y-4">
+              <form onSubmit={handleExport} className="space-y-3">
                 <div>
-                  <label className="block text-sm text-ui/70 mb-1">Encryption Password</label>
-                  <input
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Minimum 8 characters"
-                    className="glass-input"
-                    autoFocus
-                  />
+                  <label className="flabel">Password</label>
+                  <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" className="finput" autoFocus />
                 </div>
                 <div>
-                  <label className="block text-sm text-ui/70 mb-1">Confirm Password</label>
-                  <input
-                    type="password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Re-enter password"
-                    className="glass-input"
-                  />
+                  <label className="flabel">Confirm password</label>
+                  <input type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="finput" />
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setShowDetails(!showDetails)}
-                  className="text-xs text-ui/40 hover:text-ui/55 transition-colors"
-                >
+                <button type="button" onClick={() => setShowDetails(!showDetails)} aria-expanded={showDetails} className="link">
                   {showDetails ? '▾' : '▸'} What&apos;s included
                 </button>
 
                 {showDetails && (
-                  <div className="text-xs text-ui/40 bg-ui/[0.03] rounded-lg p-3 space-y-1">
-                    <p>• All agents, their personalities, and configurations</p>
-                    <p>• All vault entries and conversation archives</p>
-                    <p>• All techniques and their files</p>
-                    <p>• API keys and provider settings (encrypted)</p>
-                    <p>• Google Workspace auth tokens (if connected)</p>
-                    <p>• iMessage, remote access, and all other settings</p>
-                    <p className="text-ui/25 mt-2">Excludes: logs, Ollama model weights, node_modules</p>
+                  <div className="fhelp">
+                    Your agents, memory, techniques, settings, and your API keys and account sign-ins (encrypted).
+                    Logs and downloaded models are left out.
                   </div>
                 )}
 
-                {error && (
-                  <p className="text-cp-coral text-sm">{error}</p>
-                )}
+                {error && <p className="note--bad">{error}</p>}
 
-                <div className="flex gap-3">
-                  <button
-                    type="button"
-                    onClick={() => { setShowModal(false); setPassword(''); setConfirmPassword(''); setError(null); }}
-                    className="flex-1 px-4 py-2 bg-ui/[0.05] hover:bg-ui/[0.12] text-ui/70 text-sm rounded-lg transition-colors"
-                  >
+                <div className="srow justify-end flex-wrap">
+                  <button type="button" onClick={() => { setShowModal(false); setPassword(''); setConfirmPassword(''); setError(null); }} className="btn">
                     Cancel
                   </button>
-                  <button
-                    type="submit"
-                    disabled={!password || !confirmPassword}
-                    className="flex-1 px-4 py-2 glass-btn-primary disabled:cursor-not-allowed text-sm font-medium rounded-lg transition-colors"
-                  >
+                  <button type="submit" disabled={!password || !confirmPassword} className="btn btn--primary">
                     Export
                   </button>
                 </div>
               </form>
             ) : (
-              <div className="space-y-4">
-                <div className="relative h-2 bg-ui/[0.12] rounded-full overflow-hidden">
-                  <div
-                    className="absolute inset-y-0 left-0 bg-cp-blue rounded-full transition-all duration-300 animate-pulse"
-                    style={{ width: '60%' }}
-                  />
+              <div className="space-y-3">
+                <div className="h-2 bg-ui/[0.12] rounded-full overflow-hidden">
+                  <div className="h-full bg-[var(--dojo3-indigo)] rounded-full animate-pulse" style={{ width: '60%' }} />
                 </div>
-                <p className="text-sm text-ui/55 text-center">{stage}</p>
+                <p className="fhelp text-center">{stage}</p>
               </div>
             )}
         </ModalShell>,

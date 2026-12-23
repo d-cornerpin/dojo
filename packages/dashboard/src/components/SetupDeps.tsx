@@ -439,7 +439,7 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
             const isVerifying = statusText.includes('verifying') || statusText.includes('writing');
 
             return (
-              <div className="alert-banner alert-warning mb-3">
+              <div className="note--warn mb-3">
                 <div className="flex items-center justify-between mb-2">
                   <div className="flex items-center gap-2">
                     <span className="animate-spin">{'\u{1F504}'}</span>
@@ -477,7 +477,7 @@ export const SetupDeps = ({ onReady }: { onReady?: (ready: boolean) => void }) =
           })()}
 
           {pullError && (
-            <div className="alert-banner alert-error mb-3">{pullError}</div>
+            <div className="note--bad mb-3">{pullError}</div>
           )}
 
           {installedModels.length > 0 && (

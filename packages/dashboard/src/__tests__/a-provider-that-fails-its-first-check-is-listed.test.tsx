@@ -44,12 +44,12 @@ const renderTab = () => render(
 // Fill the add form the way the owner does: the openai preset, a key the fake
 // server will refuse, and submit.
 const addOpenaiThatFailsItsCheck = (container: HTMLElement) => {
-  fireEvent.click(screen.getByRole('button', { name: 'Add Provider' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add provider' }));
   const typeSelect = container.querySelector('select') as HTMLSelectElement;
   fireEvent.change(typeSelect, { target: { value: 'openai' } });
   const keyBox = container.querySelector('input[type="password"]') as HTMLInputElement;
   fireEvent.change(keyBox, { target: { value: 'sk-not-a-real-key' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Add & Validate' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add' }));
 };
 
 beforeEach(() => {
@@ -60,14 +60,14 @@ beforeEach(() => {
 describe('a provider that fails its first check', () => {
   it('the form says the add worked but the check did not', async () => {
     const { container } = renderTab();
-    await screen.findByText('No providers configured.');
+    await screen.findByText('No providers yet. Add one to start.');
     addOpenaiThatFailsItsCheck(container);
     await screen.findByText(/Provider added but validation failed/);
   });
 
   it('the provider is listed behind the form even though the check failed', async () => {
     const { container } = renderTab();
-    await screen.findByText('No providers configured.');
+    await screen.findByText('No providers yet. Add one to start.');
     addOpenaiThatFailsItsCheck(container);
     await waitFor(() => expect(api.getProviders).toHaveBeenCalledTimes(2));
     // The card title outside the form. The form stays open after a failed check and its

@@ -42,6 +42,6 @@ describe('Settings > Update', () => {
     expect(screen.queryByText('1.5.0')).toBeNull();
     expect(screen.getByText('2.0.0-pre')).toBeTruthy();
     // The check button is not left stuck.
-    expect(screen.getByText('Check for Updates')).toBeTruthy();
+    expect(screen.getByText('Check for updates')).toBeTruthy();
   });
 });

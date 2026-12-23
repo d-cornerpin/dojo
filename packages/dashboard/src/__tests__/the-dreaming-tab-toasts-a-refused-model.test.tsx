@@ -41,6 +41,6 @@ describe('the Dreaming tab', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Save' })[0]);   // the Dreamer's own (the Healer card follows)
     await waitFor(() => expect(toast.calls).toContainEqual({ level: 'error', message: SENTENCE }));
     expect(screen.queryByText(SENTENCE)).toBeNull();
-    expect(screen.queryByText('Saved!')).toBeNull();
+    expect(screen.queryByText('Saved')).toBeNull();
   });
 });

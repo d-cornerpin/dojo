@@ -5,6 +5,7 @@
 // One runner binds every spawn to the owner's stop: `runBoundToTheStop`, imported as
 // `run` from `stop-bound-run.ts`; no call here runs unbound.
 
+import { settingsPath } from '@dojo/shared';
 import fs from 'node:fs';
 import { createLogger } from '../logger.js';
 import { callModel } from './model.js';
@@ -130,7 +131,7 @@ export async function screenRead(
     // vision, else the user's configured platform fallback; null means neither.
     const visionModel = getEffectiveVisionModel(agentId);
     if (!visionModel) {
-      return `Screenshot saved to: ${screenshotPath}\nNo vision-capable model is configured. Either set a fallback vision model in Settings → Models → Fallback Vision Model, or switch the calling agent to a vision-capable model in Settings → Models.`;
+      return `Screenshot saved to: ${screenshotPath}\nNo vision-capable model is configured. Either set a fallback vision model in ${settingsPath('fallbackVision')}, or switch the calling agent to a vision-capable model in Settings → Models.`;
     }
     logger.info('screen_screenshot: model selected', {
       modelId: visionModel.modelId,

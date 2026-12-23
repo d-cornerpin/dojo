@@ -81,10 +81,10 @@ export const RouterTab = () => {
   };
 
   if (loading) return <div className="loading-state">Loading...</div>;
-  if (!config) return <p className="text-ui/40">Unable to load router config.</p>;
+  if (!config) return <p className="note--bad">Could not load the router settings. Nothing has been changed.</p>;
 
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="scards">
       <RouterWindowSection routerWindow={routerWindow} />
       <RouterConfig
         config={config}

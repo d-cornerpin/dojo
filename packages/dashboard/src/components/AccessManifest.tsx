@@ -30,7 +30,7 @@ interface Props {
 }
 
 const Locked = ({ note }: { note: string }) => (
-  <div className="note--warn" style={{ textTransform: 'none', letterSpacing: 'normal', marginBottom: 0 }}>
+  <div className="note--warn" style={{ marginBottom: 0 }}>
     {note}
   </div>
 );

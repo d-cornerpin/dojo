@@ -37,7 +37,7 @@ describe('the import restart wait', () => {
     await waitFor(() => expect(screen.getByText('dojo.zip')).toBeTruthy());
     fireEvent.change(container.querySelector('input[type=password]') as HTMLInputElement, { target: { value: 'longenough1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Scan' }));
-    await waitFor(() => expect(screen.getByText('Archive integrity')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('File check')).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Import' }));
     await waitFor(() => expect(seen.signal).not.toBeNull());
     expect(seen.signal?.aborted).toBe(false);

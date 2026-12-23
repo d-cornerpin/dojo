@@ -33,8 +33,8 @@ afterEach(() => { vi.clearAllMocks(); });
 describe('the primary agent has no model', () => {
   it('the Set Model picker never offers the decision model, and a refusal is shown', async () => {
     render(<ModelsTab />);
-    await waitFor(() => expect(screen.getByText('Primary agent has no model assigned')).toBeTruthy());
-    const picker = screen.getByRole('option', { name: 'Set Model' }).closest('select') as HTMLSelectElement;
+    await waitFor(() => expect(screen.getByText(/can't respond to messages without a model/)).toBeTruthy());
+    const picker = screen.getByRole('option', { name: 'Set model' }).closest('select') as HTMLSelectElement;
     const offered = [...picker.options].map((o) => o.value);
     expect(offered).toContain('local-9b');
     expect(offered).not.toContain('decider');

@@ -3,6 +3,7 @@
 // OpenAI-compatible `/v1/chat/completions` with `modalities: ['image']` (what OpenRouter serves) for every other.
 // Every returned part that truly is a picture or an SVG is saved under its own type in ~/.dojo/uploads/generated/.
 
+import { settingsPath } from '@dojo/shared';
 import * as effectFs from '../agent/effects/fs.js';
 import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
@@ -133,7 +134,7 @@ async function dialImage(req: GenerateImageRequest, slot: AgentCallSlot): Promis
     return {
       ok: false,
       error: `Model ${row.apiModelId} does not have image_generation capability. ` +
-             `Pick a different model in Settings → Models → Image Generation Model, or refresh capabilities on this row.`,
+             `Pick a different model in ${settingsPath('imageModel')}, or refresh capabilities on this row.`,
       code: 'CAPABILITY_MISSING',
     };
   }

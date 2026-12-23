@@ -72,7 +72,7 @@ export const UpdateTab = () => {
   };
 
   const handleUpdate = async () => {
-    if (!confirm('This downloads the latest version and restarts Dojo as soon as no agent is in the middle of something. Continue?')) return;
+    if (!confirm('Download the latest version and restart the Dojo once no agent is mid-task?')) return;
     setUpdating(true);
     setError(null);
     setUpdateResult(null);
@@ -99,13 +99,10 @@ export const UpdateTab = () => {
     <div className="scards">
       <div className="tile space-y-4">
         <div>
-          <div className="scard__title">Software Update</div>
-          <p className="text-xs text-ui/40 mt-1">
-            Check for and install updates from the Agent DOJO repository.
-          </p>
+          <div className="scard__title">Updates</div>
         </div>
-        <div className="flex items-center justify-between py-2">
-          <span className="text-sm text-ui/55">Update Channel</span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-sm">Update channel</span>
           <div className="flex gap-1">
             <button
               type="button"
@@ -127,35 +124,35 @@ export const UpdateTab = () => {
         </div>
 
         {channel === 'preflight' && (
-          <div className="alert-banner alert-warning text-xs">
-            Preflight installs bleeding-edge pre-release builds for testing, they may be unstable.
-            Switching back to Stable won't downgrade you automatically; it just points future updates at the stable channel.
+          <div className="note--warn">
+            Preflight installs early test builds that may be unstable. Going back to Stable does not
+            downgrade you; later updates come from Stable.
           </div>
         )}
 
-        <div className="flex items-center justify-between py-2">
-          <span className="text-sm text-ui/55">Current Version</span>
-          <span className="text-sm text-ui/90 font-mono">{updateInfo?.currentVersion ?? '...'}</span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-sm">Current version</span>
+          <span className="text-sm font-mono break-all">{updateInfo?.currentVersion ?? '...'}</span>
         </div>
 
         {updateInfo?.latestVersion && (
-          <div className="flex items-center justify-between py-2">
-            <span className="text-sm text-ui/55">Latest Version</span>
-            <span className="text-sm text-ui/90 font-mono">{updateInfo.latestVersion}</span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm">Latest version</span>
+            <span className="text-sm font-mono break-all">{updateInfo.latestVersion}</span>
           </div>
         )}
 
         {updateInfo && !updateInfo.updateAvailable && !updateInfo.error && (
-          <div className="alert-banner alert-success text-sm">
+          <div className="note--ok">
             You're up to date.
           </div>
         )}
 
         {updateInfo?.updateAvailable && (
-          <div className="alert-banner alert-warning text-sm">
+          <div className="note--warn">
             Update available: {updateInfo.latestVersion}
             {updateInfo.downloadSize && (
-              <span className="text-xs text-cp-amber/60 ml-2">
+              <span className="fhelp ml-2">
                 ({(updateInfo.downloadSize / 1024).toFixed(0)} KB)
               </span>
             )}
@@ -165,21 +162,21 @@ export const UpdateTab = () => {
         {/* Notes stay visible after installing: the newest release becomes what is installed. */}
         {updateInfo?.releaseNotes && (updateInfo.updateAvailable || updateInfo.latestVersion === updateInfo.currentVersion) && (
           <div>
-            <span className="text-xs text-ui/40">{updateInfo.updateAvailable ? 'Release Notes' : `What's new in ${updateInfo.currentVersion}`}</span>
-            <div className="mt-1 text-xs text-ui/55 bg-ui/[0.03] rounded p-2 max-h-60 overflow-y-auto">
+            <span className="flabel">{updateInfo.updateAvailable ? 'Release notes' : `What's new in ${updateInfo.currentVersion}`}</span>
+            <div className="mt-1 text-xs break-words max-h-60 overflow-y-auto">
               <CanvasMarkdown content={updateInfo.releaseNotes} />
             </div>
           </div>
         )}
 
         {error && (
-          <div className="alert-banner alert-error">
+          <div className="note--bad">
             {error}
           </div>
         )}
 
         {updateResult && (
-          <div className="alert-banner alert-info text-sm">
+          <div className="note--info">
             {updateResult}
           </div>
         )}
@@ -188,14 +185,14 @@ export const UpdateTab = () => {
         <DiskSpaceNotice disk={updateInfo?.disk} />
         <DataBackupNotice backup={dbBackup} />
 
-        <div className="srow pt-2">
+        <div className="srow flex-wrap">
           <button
             type="button"
             onClick={checkUpdates}
             disabled={checking || updating}
             className="btn btn--sm"
           >
-            {checking ? 'Checking...' : 'Check for Updates'}
+            {checking ? 'Checking...' : 'Check for updates'}
           </button>
 
           {updateInfo?.updateAvailable && (
@@ -210,7 +207,7 @@ export const UpdateTab = () => {
                 ? 'Not enough free disk space, see the warning above'
                 : undefined}
             >
-              {updating ? 'Updating...' : 'Update Now'}
+              {updating ? 'Updating...' : 'Install update'}
             </button>
           )}
 
@@ -226,8 +223,8 @@ export const UpdateTab = () => {
         </div>
 
         {updating && (
-          <div className="text-xs text-ui/40">
-            Downloading and installing update. The server will restart automatically. This page will reload when the new version is running.
+          <div className="fhelp">
+            Downloading and installing. The Dojo restarts and this page reloads by itself.
             {restart.status && <div data-testid="restart-status">{restart.status}</div>}
           </div>
         )}
@@ -259,7 +256,7 @@ const RollbackSection = ({ currentVersion }: { currentVersion: string | null }) 
   }, []);
 
   const handleRollback = async (tag: string, version: string) => {
-    if (!confirm(`Roll back to ${version}? This will download that version, replace the current install, and restart the server.`)) return;
+    if (!confirm(`Roll back to ${version}? This downloads it, replaces what is installed and restarts the Dojo.`)) return;
     setRollingBack(tag);
     setError(null);
     setResult(null);
@@ -269,63 +266,44 @@ const RollbackSection = ({ currentVersion }: { currentVersion: string | null }) 
       const failure = await restart.follow(r.data.newVersion ?? version, r.data.previousVersion ?? currentVersion, 'rollback');
       if (failure) { setError(failure); setResult(null); setRollingBack(null); }
     } else {
-      setError(r.error ?? 'Rollback failed');
+      setError(r.error ?? 'Could not go back');
       setRollingBack(null);
     }
   };
 
   return (
     <div className="tile space-y-3">
-      <div className="scard__title">Previous Releases</div>
-      <p className="text-xs text-ui/40">
-        Roll back to a previous version if the current release has issues.
-      </p>
+      <div className="scard__title">Earlier versions</div>
+      <div className="scard__desc">Roll back to one if this version has problems.</div>
 
-      {loading && <p className="text-xs text-ui/25">Loading releases...</p>}
+      {loading && <p className="fhelp">Loading...</p>}
 
       {result && (
-        <div className="alert-banner alert-info text-sm">
+        <div className="note--info">
           {result}
           {restart.status && rollingBack && <div data-testid="restart-status">{restart.status}</div>}
         </div>
       )}
       {error && (
-        <div className="alert-banner alert-error">
+        <div className="note--bad">
           {error}
         </div>
       )}
 
       <div className="space-y-1 max-h-[500px] overflow-y-auto">
         {releases.map(r => (
-          <div
-            key={r.tag}
-            className={`flex items-center justify-between p-2.5 rounded-lg ${
-              r.isCurrent
-                ? 'bg-cp-amber/10 border border-cp-amber/20'
-                : 'glass-nested'
-            }`}
-          >
+          <div key={r.tag} className={`flex items-center justify-between gap-2 p-2.5 rounded-lg ${r.isCurrent ? '' : 'glass-nested'}`}>
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-mono text-ui/90">{r.version}</span>
-                {r.isCurrent && (
-                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-cp-amber/20 text-cp-amber font-medium">
-                    current
-                  </span>
-                )}
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-mono break-all">{r.version}</span>
+                {r.isCurrent && <span className="pill pill--norm">current</span>}
               </div>
-              <div className="text-[10px] text-ui/40 mt-0.5 truncate">
-                {r.name} · {formatDateShort(r.publishedAt)}
-              </div>
+              <div className="fhelp break-words">{r.name} · {formatDateShort(r.publishedAt)}</div>
             </div>
 
             {!r.isCurrent && r.downloadUrl && (
-              <button
-                onClick={() => handleRollback(r.tag, r.version)}
-                disabled={!!rollingBack}
-                className="shrink-0 ml-2 px-3 py-1.5 text-xs bg-ui/[0.05] hover:bg-ui/[0.08] border border-ui/[0.10] text-ui/70 hover:text-ui rounded-lg transition-colors disabled:opacity-30"
-              >
-                {rollingBack === r.tag ? 'Rolling back...' : 'Rollback'}
+              <button type="button" onClick={() => handleRollback(r.tag, r.version)} disabled={!!rollingBack} className="btn btn--sm shrink-0">
+                {rollingBack === r.tag ? 'Rolling back...' : 'Roll back'}
               </button>
             )}
           </div>

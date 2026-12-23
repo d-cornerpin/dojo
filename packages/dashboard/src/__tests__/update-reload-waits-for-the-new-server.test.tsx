@@ -148,7 +148,7 @@ describe('waitForRestart', () => {
   });
 });
 
-describe('Update Now', () => {
+describe('Install update', () => {
   it('shows the failure and frees the button when the server rolled the update back', async () => {
     vi.stubGlobal('confirm', () => true);
     const reload = vi.fn();
@@ -162,10 +162,10 @@ describe('Update Now', () => {
 
     render(<UpdateTab /> as ReactElement);
     await act(async () => { await vi.advanceTimersByTimeAsync(10); });
-    fireEvent.click(screen.getByText('Update Now'));
+    fireEvent.click(screen.getByText('Install update'));
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
     expect(screen.getByText(/did not start/i)).toBeTruthy();
-    expect(screen.getByText('Update Now')).toBeTruthy();
+    expect(screen.getByText('Install update')).toBeTruthy();
     expect(reload).not.toHaveBeenCalled();
   });
 });

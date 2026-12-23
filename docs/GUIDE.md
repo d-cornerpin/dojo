@@ -75,19 +75,19 @@ House rules. The tabs are Dojo, Providers, Models, Router, Profile, Security, Se
 
 The Dojo's own machinery.
 - Your agent acts on its own: off until you turn it on. On, the agent looks over what changed by itself and comes back to what it promised. The card shows what that cost in the last 7 days.
-- Server: a Restart server button, for when the Dojo looks stuck or asks for a restart.
+- Restart: a "Restart the Dojo" button, for when the Dojo looks stuck or asks for a restart.
 - Migration: move your Dojo to another Mac, or bring one in.
-- Ollama (Local Models): the free models that run on this Mac, and how many stay loaded at once ("Max Concurrent Models").
-- Dojo Capacity: how many helpers one agent may have at once, and how deep helpers may make helpers.
-- Web Search Provider: which search service the agents use.
+- Local models: the free models that run on this Mac, and how many stay loaded at once ("Models loaded at once").
+- Dojo capacity: how many helpers one agent may have at once, and how deep helpers may make helpers.
+- Web search: which search service the agents use.
 - Tour: the "How the Dojo works" card reopens the short tour.
-- Remote Access: reach your Dojo from anywhere through a Cloudflare tunnel.
+- Remote access: reach your Dojo from anywhere through a Cloudflare tunnel.
 - Orb: how much effort the animated orb spends drawing.
 
 ### Settings → Providers
 
 The companies whose models the Dojo can use.
-- "Add Provider" connects one with its key or address.
+- "Add provider" connects one with its key or address.
 - Edit a provider to change its key. Remove one you no longer use.
 
 ### Settings → Models
@@ -95,7 +95,7 @@ The companies whose models the Dojo can use.
 The models you allow the agents to use.
 - Browse and switch on the models you want.
 - Add a model that is not on the list.
-- The Fallback Vision Model card picks the model that reads pictures when the agent's own model cannot. Each agent's own model is chosen on its page under Agents.
+- The "Fallback vision model" card picks the model that reads pictures when the agent's own model cannot. Each agent's own model is chosen on its page under Agents.
 
 ### Settings → Router
 
@@ -107,15 +107,15 @@ How the Dojo picks a model for each message when an agent is set to choose autom
 ### Settings → Profile
 
 Who you are, so the agents know.
-- Your Name.
-- Your Mailboxes.
-- About You: a few lines the agents read to know you better.
+- Your name.
+- Your mailboxes.
+- About you: a few lines the agents read to know you better.
 
 ### Settings → Security
 
 - Where your data can leave this Mac: a list of what is sent out and to whom.
 - Let your agent use sudo: off until you turn it on. On, your Mac password is saved and the Dojo types it in for your main agent's admin commands. The agent never sees it.
-- Change Password: needs at least 8 characters.
+- Change password: needs at least 8 characters.
 - Sign out clears your sign-in in this browser. A sign-in lasts while you keep using the Dojo and ends after 30 days unused.
 
 ### Settings → Sensei
@@ -152,8 +152,8 @@ How the agent sounds and listens.
 
 ### Settings → Update
 
-- Software Update: check for a new version and read what changed before you update. Choose the Stable or the Preflight (early test) channel.
-- Previous Releases: go back to an older version if an update does not suit you.
+- Updates: check for a new version and read what changed before you update. Choose the Stable or the Preflight (early test) channel.
+- Earlier versions: roll back to an older version if an update does not suit you.
 - "What's new" shows what changed in the version you have now. When an update waits for a quiet moment, "Update now" applies it.
 
 ## How do I
@@ -165,7 +165,7 @@ Settings → Channels. Open the card for the channel (iMessage Bridge, Twilio, G
 Settings → Channels → User's Google Accounts (your own mail) or Agent's Google Accounts (the agent's mail). Use the add button on the card and sign in. A Microsoft account has its own card on the same tab. Do it on the Mac that runs the Dojo.
 
 ### Add a provider
-Settings → Providers → Add Provider. Enter the key or address, save, then switch on its models under Settings → Models.
+Settings → Providers → Add provider. Enter the key or address, save, then switch on its models under Settings → Models.
 
 ### Set a model
 Settings → Models to allow models. Then open the agent from Agents and pick its model. To let the Dojo choose per message, set the agent to automatic and tune it under Settings → Router.
@@ -180,7 +180,7 @@ Tracker → "+ Create Task", then set its schedule (once, or repeating). A start
 Ledger shows what each agent and model cost. Set a budget there to stop spending past a limit.
 
 ### Update or roll back
-Settings → Update. Check for updates, read the notes, then update. To go back, choose a version under Previous Releases.
+Settings → Update. Check for updates, read the notes, then update. To go back, choose a version under Earlier versions.
 
 ### Change the agent's personality
 Open the agent from Agents and edit its personality, or send the sentence in the Agents section above to have it tighten its own.

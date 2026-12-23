@@ -81,7 +81,7 @@ describe('a fresh user box draws the Connect flow', () => {
     expect((button as HTMLButtonElement).disabled).toBe(false);
 
     expect(
-      screen.queryByText(/isn't set up on this box yet/i),
+      screen.queryByText(/isn't set up on this Mac yet/i),
       'the dead-end sentence must not be what a user box says',
     ).toBeNull();
   });
@@ -90,7 +90,7 @@ describe('a fresh user box draws the Connect flow', () => {
     serve(BLANKED_BUILD);
     render(<GitHubSettings />);
 
-    expect(await screen.findByText(/isn't set up on this box yet/i)).toBeTruthy();
+    expect(await screen.findByText(/isn't set up on this Mac yet/i)).toBeTruthy();
     expect(
       screen.queryByRole('button', { name: /connect github/i }),
       'a button that cannot work must not be drawn',

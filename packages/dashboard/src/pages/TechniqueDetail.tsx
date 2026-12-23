@@ -69,7 +69,7 @@ export const TechniqueDetail = () => {
     if (loadError) {
       return (
         <div className="stub">
-          <div className="note--warn" style={{ color: 'var(--dojo3-rust)' }}>
+          <div className="note--bad">
             Could not load this technique: {loadError}{' '}
             <button type="button" className="btn btn--sm" onClick={() => { void load(); }}>Retry</button>
           </div>
@@ -152,7 +152,7 @@ export const TechniqueDetail = () => {
       </header>
 
       {actionError && (
-        <div className="note--warn" style={{ color: 'var(--dojo3-rust)' }}>
+        <div className="note--bad">
           {actionError}
         </div>
       )}

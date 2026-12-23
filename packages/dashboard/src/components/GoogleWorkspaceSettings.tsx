@@ -46,13 +46,13 @@ const services = [
 const SLOT_META: Record<Slot, { title: string; subtitle: string; addLabel: string }> = {
   agent: {
     title: "Agent's Google Accounts",
-    subtitle: "Accounts the agent acts as. Unprefixed tools (gmail_inbox, calendar_agenda, …) hit these. Up to 5.",
-    addLabel: 'Add another agent account',
+    subtitle: "Accounts your agent uses as itself. Up to 5.",
+    addLabel: 'Add account',
   },
   user: {
     title: "User's Google Accounts",
-    subtitle: "Your own Google accounts. The agent reaches these via user-prefixed tools (user_gmail_inbox, …). Up to 5.",
-    addLabel: 'Add another user account',
+    subtitle: "Your own accounts, for your agent to use for you. Up to 5.",
+    addLabel: 'Add account',
   },
 };
 
@@ -183,11 +183,8 @@ export const GoogleWorkspaceSettings = () => {
     return (
       <div key={acc.id} className="rounded-lg bg-ui/[0.03] border border-ui/[0.08] p-4 space-y-4">
         {missing.length > 0 && (
-          <div className="alert-banner alert-warning flex items-center justify-between gap-3 flex-wrap">
-            <div className="min-w-0">
-              <p className="text-sm font-medium">New permissions available</p>
-              <p className="text-xs text-ui/55 mt-0.5">Reconnect to enable: {missing.join(', ')}</p>
-            </div>
+          <div className="note--warn flex items-center justify-between gap-3 flex-wrap">
+            <p className="min-w-0">New permissions available. Reconnect to enable: {missing.join(', ')}</p>
             <button onClick={() => handleReconnect(acc)} disabled={isReconnecting}
               className="btn btn--primary btn--sm shrink-0">
               {isReconnecting ? 'Waiting...' : 'Reconnect'}
@@ -198,8 +195,8 @@ export const GoogleWorkspaceSettings = () => {
         <div className="flex items-center gap-3">
           <span className={`w-2 h-2 rounded-full shrink-0 ${acc.connected ? 'bg-cp-teal animate-pulse' : 'bg-cp-coral'}`} />
           <div className="min-w-0 flex-1">
-            <p className="text-sm text-ui/70 truncate">{acc.email ?? '(no email)'}</p>
-            <p className="text-xs text-ui/25">
+            <p className="text-sm text-ui break-all">{acc.email ?? '(no email)'}</p>
+            <p className="fhelp">
               {!acc.connected ? 'Disconnected' : acc.lastVerified ? `Verified ${formatDateShort(acc.lastVerified)}` : 'Connected'}
               {isPrimary ? ' · primary' : ''}
             </p>
@@ -209,49 +206,49 @@ export const GoogleWorkspaceSettings = () => {
         {acc.connected && (
           <>
             <div className="space-y-1">
-              <p className="form-label">Services</p>
+              <p className="flabel">Services</p>
               {services.map(svc => (
                 <label key={svc.key} className="flex items-center justify-between py-1.5 cursor-pointer">
                   <div>
-                    <span className="text-sm text-ui/70">{svc.label}</span>
-                    <span className="text-xs text-ui/25 ml-2">{svc.desc}</span>
+                    <span className="text-sm text-ui">{svc.label}</span>
+                    <span className="fhelp ml-2">{svc.desc}</span>
                   </div>
                   <input type="checkbox" checked={acc.services[svc.key] ?? true}
                     onChange={(e) => handleToggle('services', acc, { [svc.key]: e.target.checked })}
-                    className="rounded border-ui/[0.15] bg-ui/[0.05] text-cp-amber focus:ring-cp-amber focus:ring-offset-0" />
+                    className="accent-cp-amber shrink-0" />
                 </label>
               ))}
             </div>
 
             <label className="flex items-center justify-between py-1.5 cursor-pointer">
-              <div className="min-w-0 pr-3">
-                <span className="text-sm text-ui/70">Monitor incoming email</span>
-                <span className="text-xs text-ui/25 block mt-0.5">
-                  {gmailOn ? 'Notify the agent whenever new mail arrives in this inbox.' : 'Enable Gmail above first.'}
+              <div className="min-w-0 pr-3 break-words">
+                <span className="text-sm text-ui">Monitor incoming email</span>
+                <span className="fhelp block">
+                  {gmailOn ? 'Your agent is told when new mail arrives here.' : 'Turn Gmail on first.'}
                 </span>
               </div>
               <input type="checkbox" checked={acc.watchEmail && gmailOn} disabled={!gmailOn}
                 onChange={(e) => handleToggle('watch-email', acc, { enabled: e.target.checked })}
-                className="rounded border-ui/[0.15] bg-ui/[0.05] text-cp-amber focus:ring-cp-amber focus:ring-offset-0 disabled:opacity-30 disabled:cursor-not-allowed" />
+                className="accent-cp-amber shrink-0 disabled:opacity-30 disabled:cursor-not-allowed" />
             </label>
 
             <label className="flex items-center justify-between py-1.5 cursor-pointer">
-              <div className="min-w-0 pr-3">
-                <span className="text-sm text-ui/70">{acc.kind === 'user' ? 'The agent may send as me' : 'The agent may send from this account'}</span>
-                <span className="text-xs text-ui/25 block mt-0.5">
-                  {gmailOn ? `Lets the agent send, reply and forward mail, answer meeting invitations and invite guests from ${acc.email ?? 'this account'}.` : 'Enable Gmail above first.'}
+              <div className="min-w-0 pr-3 break-words">
+                <span className="text-sm text-ui">{acc.kind === 'user' ? 'The agent may send as me' : 'The agent may send from this account'}</span>
+                <span className="fhelp block">
+                  {gmailOn ? `Lets your agent send, reply, forward, answer invitations and invite guests from ${acc.email ?? 'this account'}.` : 'Turn Gmail on first.'}
                 </span>
               </div>
               <input type="checkbox" checked={acc.sendEmail && gmailOn} disabled={!gmailOn}
                 onChange={(e) => handleToggle('send-email', acc, { enabled: e.target.checked })}
-                className="rounded border-ui/[0.15] bg-ui/[0.05] text-cp-amber focus:ring-cp-amber focus:ring-offset-0 disabled:opacity-30 disabled:cursor-not-allowed" />
+                className="accent-cp-amber shrink-0 disabled:opacity-30 disabled:cursor-not-allowed" />
             </label>
 
             {acc.sendEmail && gmailOn && (
               <ChannelSafeSenders
                 configKey={`gmail_approved_senders_${acc.id}`}
                 channelLabel={`Gmail (${acc.email ?? acc.id})`}
-                description={`Senders the agent may AUTO-reply to from ${acc.email ?? 'this account'}. When one of these people replies on a thread (subject starts with Re:), the agent's response routes back via email automatically. This list is independent per account.`}
+                description={`Your agent emails these people back on its own when they reply (Re:). Each account has its own list.`}
                 addressPlaceholder="name@example.com"
               />
             )}
@@ -291,12 +288,12 @@ export const GoogleWorkspaceSettings = () => {
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <h3 className="scard__title">{meta.title}</h3>
-                {!collapsed && <p className="text-xs text-ui/40 mt-1">{meta.subtitle}</p>}
+                {!collapsed && <p className="scard__desc">{meta.subtitle}</p>}
               </div>
               <CollapseToggle collapsed={collapsed} onClick={() => toggle(kind)} label={meta.title} />
             </div>
 
-            {error && kind === errorKind && <div className="alert-banner alert-error">{error}</div>}
+            {error && kind === errorKind && <div className="note--bad">{error}</div>}
 
             {collapsed ? (
               <div className="space-y-2">
@@ -305,19 +302,19 @@ export const GoogleWorkspaceSettings = () => {
                     {accounts.map(a => (
                       <div key={a.id} className="flex items-center gap-2 text-sm text-ui/60">
                         <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${a.connected ? 'bg-cp-teal' : 'bg-cp-coral'}`} />
-                        <span className="truncate">{a.email ?? a.id}</span>
-                        {!a.connected && <span className="text-[11px] text-cp-coral/80 shrink-0">disconnected</span>}
+                        <span className="min-w-0 break-all">{a.email ?? a.id}</span>
+                        {!a.connected && <span className="text-[11px] text-cp-coral shrink-0">disconnected</span>}
                       </div>
                     ))}
                     <button onClick={() => handleAdd(kind, false)} disabled={adding || atCap}
                       className="btn btn--sm mt-1">
-                      {adding ? 'Waiting for sign-in...' : atCap ? `Maximum ${status.maxPerKind} reached` : `＋ ${meta.addLabel}`}
+                      {adding ? 'Waiting for sign-in...' : atCap ? `Maximum ${status.maxPerKind} reached` : meta.addLabel}
                     </button>
                   </>
                 ) : (
                   <button onClick={() => handleAdd(kind, true)} disabled={adding}
                     className="btn btn--sm">
-                    {adding ? 'Waiting for sign-in...' : 'Not connected, sign in'}
+                    {adding ? 'Waiting for sign-in...' : 'Sign in'}
                   </button>
                 )}
               </div>
@@ -325,17 +322,15 @@ export const GoogleWorkspaceSettings = () => {
               <div className="space-y-3">
                 <button onClick={() => handleAdd(kind, true)} disabled={adding}
                   className="btn btn--primary w-full justify-center">
-                  {adding ? 'Waiting for sign-in...' : `Sign in with Google${kind === 'user' ? ' (User account)' : ''}`}
+                  {adding ? 'Waiting for sign-in...' : 'Sign in with Google'}
                 </button>
                 {adding && (
-                  <p className="text-xs text-ui/25">
-                    Complete the sign-in in the browser window that opened. This page will update automatically.
-                  </p>
+                  <p className="fhelp">Finish signing in in the window that opened.</p>
                 )}
-                <p className="text-[11px] text-ui/40">
+                <p className="fhelp">
                   No Google account?{' '}
                   <a href="https://accounts.google.com/signup" target="_blank" rel="noopener noreferrer"
-                    className="text-cp-teal hover:text-cp-teal/80 underline">Create one ↗</a>
+                    className="link">Create one ↗</a>
                 </p>
               </div>
             ) : (
@@ -343,7 +338,7 @@ export const GoogleWorkspaceSettings = () => {
                 {accounts.map(renderAccount)}
 
                 {kind === 'agent' && status.todayActivity && (status.todayActivity.reads > 0 || status.todayActivity.writes > 0) && (
-                  <div className="text-xs text-ui/25">
+                  <div className="fhelp">
                     Today: {status.todayActivity.reads} reads, {status.todayActivity.writes} writes
                   </div>
                 )}
@@ -351,12 +346,12 @@ export const GoogleWorkspaceSettings = () => {
                 <div className="flex items-center gap-2 pt-1">
                   <button onClick={() => handleAdd(kind, false)} disabled={adding || atCap}
                     className="btn btn--sm">
-                    {adding ? 'Waiting for sign-in...' : atCap ? `Maximum ${status.maxPerKind} reached` : `＋ ${meta.addLabel}`}
+                    {adding ? 'Waiting for sign-in...' : atCap ? `Maximum ${status.maxPerKind} reached` : meta.addLabel}
                   </button>
                   {kind === 'agent' && (
                     <button onClick={() => setShowActivity(!showActivity)}
                       className="btn btn--sm ml-auto">
-                      {showActivity ? 'Hide Activity' : 'Activity Log'}
+                      {showActivity ? 'Hide activity' : 'Activity log'}
                     </button>
                   )}
                 </div>

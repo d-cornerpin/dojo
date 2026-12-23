@@ -1,6 +1,7 @@
 // ── Settings → The Dojo tab: the cards it stacks: the switch, agent limits, Ollama, remote access,
 // search, migration, orb quality, server control. Also exports AgentSdkSetup for the provider form.
 
+import { SETTINGS_CARDS } from '@dojo/shared';
 import { useGuardedLoad } from '../../lib/load-guard';
 import { useState, useEffect } from 'react';
 import * as api from '../../lib/api';
@@ -35,8 +36,22 @@ export const PlatformTab = () => {
   );
 };
 
-// Remote-admin escape valve: in production launchd (KeepAlive=true) restarts the process
-// within seconds; in dev (tsx watch) nothing restarts it, so the confirm dialog says so.
+// A card whose settings could not be read offers only Retry, never its built-in defaults.
+const CardLoadFailed = ({ what, retry }: { what: string; retry: () => void }) => (
+  <div className="note--bad" role="alert">
+    Could not load {what}, so it can&apos;t be changed right now. Nothing has been changed.{' '}
+    <button type="button" className="btn btn--sm" onClick={retry}>Retry</button>
+  </div>
+);
+
+const SaveState = ({ saved, error }: { saved: boolean; error: string | null }) => (
+  <>
+    {saved && <span className="pill pill--ok">Saved</span>}
+    {error && <span className="note--bad">{error}</span>}
+  </>
+);
+
+// Under launchd the server restarts itself; a hand-started dev server does not, so the confirm says so.
 const ServerControlSettings = () => {
   const [confirming, setConfirming] = useState(false);
   const [restarting, setRestarting] = useState(false);
@@ -68,8 +83,8 @@ const ServerControlSettings = () => {
     const mode = result.data?.mode ?? 'production';
     toast.info(
       mode === 'production'
-        ? 'Restarting server. Reconnecting in a few seconds…'
-        : 'Server exiting. Dev mode: re-run `npm run dev` to bring it back.',
+        ? 'Restarting. Back in a few seconds.'
+        : 'The Dojo stopped. Start it again yourself (npm run dev).',
     );
     // Leave the "restarting" overlay up; the reconnect logic reloads the page when the
     // server returns, so there is deliberately no setRestarting(false) here.
@@ -89,10 +104,9 @@ const ServerControlSettings = () => {
       setCleaning(false);
       return;
     }
-    toast.info(`Cleaning up ${data?.targetCount ?? '?'} backup(s) in the background. This can take a few minutes.`);
+    toast.info(`Cleaning up ${data?.targetCount ?? '?'} backup(s). This can take a few minutes.`);
 
-    // Poll every 5s until the cleanup finishes: each request returns instantly, so
-    // Cloudflare's 100s ceiling is never a factor and the rm -rf runs server-side.
+    // Poll until the server-side cleanup finishes.
     const start = Date.now();
     const MAX_POLL_MS = 10 * 60 * 1000; // 10-minute ceiling on our patience
     while (Date.now() - start < MAX_POLL_MS) {
@@ -114,85 +128,52 @@ const ServerControlSettings = () => {
         return;
       }
     }
-    // Polling timeout (10 min) - tell the user the job is still running.
-    toast.warning('Cleanup is taking longer than expected. It is still running in the background; refresh the page later to check.');
+    toast.warning('Cleanup is still running. Check back later.');
     setCleaning(false);
   };
 
   return (
     <div className="tile space-y-3">
       <div>
-        <div className="scard__title">Server</div>
-        <div className="scard__desc">
-          Most settings on this tab hot-reload and do not need a restart. Use this if you've changed
-          something deeper (model registry, OAuth config) that asked for a restart, or if the server
-          looks stuck and you want to recycle it without SSHing to the host.
-        </div>
+        <div className="scard__title">Restart</div>
+        <div className="scard__desc">Restart the Dojo if it looks stuck. It is back in a few seconds.</div>
       </div>
 
       {!confirming && !restarting && (
-        <button
-          type="button"
-          onClick={() => setConfirming(true)}
-          className="btn"
-        >
-          Restart server
+        <button type="button" onClick={() => setConfirming(true)} className="btn">
+          Restart the Dojo
         </button>
       )}
 
       {confirming && !restarting && (
-        <div className="space-y-2">
-          <div className="note--warn" style={{ textTransform: 'none', letterSpacing: 'normal' }}>
-            This exits the server process immediately. In production it auto-restarts via launchd
-            within a few seconds. <strong>If you're running `npm run dev`</strong>, tsx watch will
-            NOT bring it back, you'll need to re-run the command in your terminal.
+        <div>
+          <div className="note--warn">
+            This stops the Dojo now. The installed app starts it again by itself. If you started it with{' '}
+            <code>npm run dev</code>, you must start it again yourself.
           </div>
-          <div className="srow">
-            <button
-              type="button"
-              onClick={doRestart}
-              className="btn btn--primary btn--sm"
-            >
-              Yes, restart now
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirming(false)}
-              className="px-3 py-2 text-sm text-ui/55 hover:text-ui/90 transition-colors"
-            >
-              Cancel
-            </button>
+          <div className="srow flex-wrap">
+            <button type="button" onClick={() => setConfirming(false)} className="btn btn--sm">Cancel</button>
+            <button type="button" onClick={doRestart} className="btn btn--primary btn--sm">Restart now</button>
           </div>
         </div>
       )}
 
-      {restarting && (
-        <div className="note--warn" style={{ textTransform: 'none', letterSpacing: 'normal' }}>
-          Restarting server… the dashboard will reconnect automatically once it's back up.
-        </div>
-      )}
+      {restarting && <div className="note--warn">Restarting. This page reconnects by itself.</div>}
 
-      <div className="pt-3 border-t border-ui/10 space-y-2">
-        <div className="text-sm font-medium text-ui/80">Platform backups</div>
-        <p className="text-xs text-ui/40">
-          Each auto-update saves a copy of the previous platform under <code>~/.dojo/platform.backup-&lt;version&gt;</code> for rollback safety. Updates from v2.7.18+ auto-prune the oldest, keeping the most recent {backups?.keepDefault ?? 2}. Use this if older backups have piled up and you need disk space now.
+      <div className="space-y-2">
+        <div className="flabel">Old versions</div>
+        <p className="fhelp">
+          Each update keeps a copy of the version before it. The newest {keepCount} are worth keeping.
         </p>
-        {backupsLoading && <p className="text-xs text-ui/40 italic">Loading backups…</p>}
+        {backupsLoading && <p className="fhelp">Loading...</p>}
         {!backupsLoading && backups && (
           <>
-            <p className="text-xs text-ui/55">
-              {backups.count === 0
-                ? 'No backups on disk.'
-                : `${backups.count} backup(s) on disk.`}
+            <p className="fhelp">
+              {backups.count === 0 ? 'No backups on disk.' : `${backups.count} backup(s) on disk.`}
             </p>
             {backups.count > keepCount && (
-              <button
-                type="button"
-                onClick={doCleanup}
-                disabled={cleaning}
-                className="btn btn--sm"
-              >
-                {cleaning ? 'Cleaning up…' : `Clean up old backups (keep most recent ${keepCount})`}
+              <button type="button" onClick={doCleanup} disabled={cleaning} className="btn btn--sm">
+                {cleaning ? 'Cleaning up...' : `Clean up (keep most recent ${keepCount})`}
               </button>
             )}
           </>
@@ -203,9 +184,9 @@ const ServerControlSettings = () => {
 };
 
 const ORB_QUALITY_OPTIONS: { id: OrbQualityPref; name: string; desc: string }[] = [
-  { id: 'full', name: 'Full', desc: 'The standard animated glass orb.' },
-  { id: 'lite', name: 'Lite', desc: 'Same orb at lower resolution and frame rate. Noticeably lighter on the GPU (a touch softer), good for thin laptops.' },
-  { id: 'static', name: 'Static', desc: 'The orb, frozen. No animation and almost no power, but it still looks like the real orb and still shows task icons.' },
+  { id: 'full', name: 'Full', desc: 'The animated glass orb.' },
+  { id: 'lite', name: 'Lite', desc: 'Softer and slower, easier on a laptop.' },
+  { id: 'static', name: 'Static', desc: 'Frozen, so it uses almost no power. Still shows task icons.' },
 ];
 
 const OrbQualitySettings = () => {
@@ -226,7 +207,7 @@ const OrbQualitySettings = () => {
     <div className="tile">
       <div className="scard__title">Orb</div>
       <div className="scard__desc">
-        How much effort the animated orb spends rendering. Lower settings save power and run cooler on lightweight laptops.
+        Lower settings save power.
       </div>
       {ORB_QUALITY_OPTIONS.map((opt) => {
         const selected = pref === opt.id;
@@ -259,10 +240,10 @@ const MigrationSettings = () => {
     <div className="tile">
       <div className="scard__title">Migration</div>
       <div className="scard__desc">
-        Export your entire dojo to move it to another machine, or import from a previous export.
+        Move your whole Dojo to another Mac, or bring one here.
       </div>
 
-      <div className="srow">
+      <div className="srow flex-wrap">
         <MigrationExport />
         <button type="button" onClick={() => setShowImport(true)} className="btn">
           Import Dojo
@@ -286,14 +267,7 @@ export const OllamaSettings = () => {
     return r.ok ? { ok: true as const, data: r.data.value } : r;
   });
   if (load.status === 'loading') return <div className="tile loading-state">Loading...</div>;
-  if (load.status === 'failed') {
-    return (
-      <div className="note--warn" style={{ color: 'var(--dojo3-rust)' }} role="alert">
-        Could not load the Ollama setting, so it can&apos;t be changed right now. Nothing has been changed.{' '}
-        <button type="button" className="btn btn--sm" onClick={load.reload}>Retry</button>
-      </div>
-    );
-  }
+  if (load.status === 'failed') return <CardLoadFailed what="the Ollama setting" retry={load.reload} />;
   return <OllamaSettingsEditor initial={load.data} />;
 };
 
@@ -319,44 +293,27 @@ const OllamaSettingsEditor = ({ initial }: { initial: string | null }) => {
 
   return (
     <div className="tile">
-      <div className="scard__title">Ollama (Local Models)</div>
+      <div className="scard__title">{SETTINGS_CARDS.ollama.title}</div>
       <div className="scard__desc">
-        How many different agent models each Ollama may keep loaded at once; an agent that needs another model waits its turn.
-        The Dojo's own two models and the embedder always stay loaded beside them, and the Dojo sets Ollama's own limit to fit.
+        How many different agent models each Ollama may keep loaded at once. The Dojo&apos;s own models stay loaded too.
       </div>
       <StandardModels repair />
-      <label className="flabel">Max Concurrent Models</label>
-      <div className="srow">
-        <input
-          type="number"
-          min={1}
-          max={8}
-          value={maxConcurrent}
-          onChange={(e) => setMaxConcurrent(e.target.value)}
-          className="finput"
-        />
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={saving}
-          className="btn btn--primary btn--sm"
-        >
+      <label className="flabel">Models loaded at once</label>
+      <div className="srow flex-wrap">
+        <input type="number" min={1} max={8} value={maxConcurrent} onChange={(e) => setMaxConcurrent(e.target.value)} className="finput" />
+        <button type="button" onClick={handleSave} disabled={saving} className="btn btn--primary btn--sm">
           {saving ? 'Saving...' : 'Save'}
         </button>
-        {saved && <span className="text-xs text-cp-teal">Saved!</span>}
-        {error && <span className="text-xs text-cp-coral">{error}</span>}
+        <SaveState saved={saved} error={error} />
       </div>
-      <div className="fhelp">
-        When agents use more local models than this limit, requests queue until the current model finishes.
-        A 7B model uses ~4GB RAM, a 30B model uses ~16GB.
-      </div>
+      <div className="fhelp">Agents that need another model wait their turn.</div>
     </div>
   );
 };
 
 const AGENT_LIMIT_KEYS = [
-  { key: 'spawn_max_children', label: 'Max Children Per Agent', description: 'Maximum sub-agents a single parent can have active at once', default: 3, min: 1, max: 20 },
-  { key: 'spawn_max_depth', label: 'Max Spawn Depth', description: 'How many levels deep agents can spawn sub-agents (primary agent = depth 0)', default: 2, min: 1, max: 10 },
+  { key: 'spawn_max_children', label: 'Helpers per agent', description: 'Most running at once.', default: 3, min: 1, max: 20 },
+  { key: 'spawn_max_depth', label: 'Helper levels', description: 'How deep helpers may start helpers.', default: 2, min: 1, max: 10 },
 ];
 
 export const AgentLimitsSettings = () => {
@@ -372,14 +329,7 @@ export const AgentLimitsSettings = () => {
     return { ok: true as const, data: initial };
   });
   if (load.status === 'loading') return <div className="tile loading-state">Loading...</div>;
-  if (load.status === 'failed') {
-    return (
-      <div className="note--warn" style={{ color: 'var(--dojo3-rust)' }} role="alert">
-        Could not load the capacity limits, so it can&apos;t be changed right now. Nothing has been changed.{' '}
-        <button type="button" className="btn btn--sm" onClick={load.reload}>Retry</button>
-      </div>
-    );
-  }
+  if (load.status === 'failed') return <CardLoadFailed what="the capacity limits" retry={load.reload} />;
   return <AgentLimitsEditor initial={load.data ?? {}} />;
 };
 
@@ -412,10 +362,8 @@ const AgentLimitsEditor = ({ initial }: { initial: Record<string, string> }) => 
 
   return (
     <div className="tile">
-      <div className="scard__title">Dojo Capacity</div>
-      <div className="scard__desc">
-        Controls how many agents can run and how they are spawned. Changes take effect immediately.
-      </div>
+      <div className="scard__title">Dojo capacity</div>
+      <div className="scard__desc">How many helpers an agent may start, and how deep.</div>
       <div className="fgrid">
         {AGENT_LIMIT_KEYS.map((item) => (
           <div key={item.key}>
@@ -432,17 +380,11 @@ const AgentLimitsEditor = ({ initial }: { initial: Record<string, string> }) => 
           </div>
         ))}
       </div>
-      <div className="srow">
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={saving}
-          className="btn btn--primary"
-        >
-          {saving ? 'Saving...' : 'Save Limits'}
+      <div className="srow flex-wrap">
+        <button type="button" onClick={handleSave} disabled={saving} className="btn btn--primary">
+          {saving ? 'Saving...' : 'Save limits'}
         </button>
-        {saved && <span className="text-xs text-cp-teal">Saved!</span>}
-        {error && <span className="text-xs text-cp-coral">{error}</span>}
+        <SaveState saved={saved} error={error} />
       </div>
     </div>
   );
@@ -451,14 +393,7 @@ const AgentLimitsEditor = ({ initial }: { initial: Record<string, string> }) => 
 export const SearchSettings = () => {
   const load = useGuardedLoad<{ provider?: string | null; hasKey: boolean }>('search-config', () => api.getSearchConfig());
   if (load.status === 'loading') return <div className="tile loading-state">Loading...</div>;
-  if (load.status === 'failed') {
-    return (
-      <div className="note--warn" style={{ color: 'var(--dojo3-rust)' }} role="alert">
-        Could not load the search settings, so it can&apos;t be changed right now. Nothing has been changed.{' '}
-        <button type="button" className="btn btn--sm" onClick={load.reload}>Retry</button>
-      </div>
-    );
-  }
+  if (load.status === 'failed') return <CardLoadFailed what="the search settings" retry={load.reload} />;
   return <SearchSettingsEditor initial={load.data!} />;
 };
 
@@ -491,20 +426,14 @@ const SearchSettingsEditor = ({ initial }: { initial: { provider?: string | null
   };
 
   const handleValidate = async () => {
-    const keyToValidate = apiKey.trim() || undefined;
-    if (!keyToValidate && !hasKey) {
-      setError('Enter an API key first');
+    const keyToValidate = apiKey.trim();
+    setError(null);
+    setValidationResult(null);
+    if (!keyToValidate) {
+      setError('Type a key to check it.');
       return;
     }
     setValidating(true);
-    setError(null);
-    setValidationResult(null);
-
-    if (!keyToValidate) {
-      setError('Enter an API key to validate');
-      setValidating(false);
-      return;
-    }
 
     const result = await api.validateSearchKey(provider, keyToValidate);
     if (result.ok && result.data.valid) {
@@ -516,88 +445,45 @@ const SearchSettingsEditor = ({ initial }: { initial: { provider?: string | null
     setValidating(false);
   };
 
-
   return (
     <div className="tile">
-      <div className="scard__title">Web Search Provider</div>
-      <div className="scard__desc">
-        Configure web search for the web_search tool.
-      </div>
+      <div className="scard__title">{SETTINGS_CARDS.webSearch.title}</div>
+      <div className="scard__desc">Lets your agents search the web.</div>
 
       <label className="flabel">Provider</label>
-      <select
-        value={provider}
-        onChange={(e) => setProvider(e.target.value)}
-        className="finput field--select"
-        style={{ marginBottom: 14 }}
-      >
+      <select value={provider} onChange={(e) => setProvider(e.target.value)} className="finput field--select">
         <option value="brave">Brave Search</option>
       </select>
 
-      <label className="flabel">Brave Search API Key</label>
+      <label className="flabel mt-3">API key</label>
       <input
         type="password"
         value={apiKey}
         onChange={(e) => setApiKey(e.target.value)}
-        placeholder={hasKey ? '••••••••••••••••' : 'Enter Brave Search API key'}
+        placeholder={hasKey ? '••••••••••••••••' : 'Brave Search API key'}
         aria-label="API key"
         className="finput"
       />
-      <div className="fhelp" style={{ marginBottom: 14 }}>
-        Brave Search has a free tier (2,000 queries/month).{' '}
-        <a
-          href="https://api-dashboard.search.brave.com/app/keys"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="link"
-        >
-          Get a key
-        </a>{' '}
-        · No account?{' '}
-        <a
-          href="https://api-dashboard.search.brave.com/register"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="link"
-        >
-          Sign up
-        </a>
+      <div className="fhelp mb-3">
+        Free for 2,000 searches a month.{' '}
+        <a href="https://api-dashboard.search.brave.com/app/keys" target="_blank" rel="noopener noreferrer" className="link">Get a key</a>
+        {' · '}
+        <a href="https://api-dashboard.search.brave.com/register" target="_blank" rel="noopener noreferrer" className="link">Sign up</a>
       </div>
 
-      {error && (
-        <div className="note--warn" style={{ textTransform: 'none', letterSpacing: 'normal' }}>
-          {error}
-        </div>
-      )}
+      {error && <div className="note--bad">{error}</div>}
+      {validationResult === 'valid' && <div className="note--ok">The key works.</div>}
 
-      {validationResult === 'valid' && (
-        <div className="note--warn" style={{ textTransform: 'none', letterSpacing: 'normal' }}>
-          API key is valid
-        </div>
-      )}
-
-      <div className="srow">
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={saving || !apiKey.trim()}
-          className="btn btn--primary btn--sm"
-        >
+      <div className="srow flex-wrap">
+        <button type="button" onClick={handleSave} disabled={saving || !apiKey.trim()} className="btn btn--primary btn--sm">
           {saving ? 'Saving...' : 'Save'}
         </button>
-        <button
-          type="button"
-          onClick={handleValidate}
-          disabled={validating || (!apiKey.trim() && !hasKey)}
-          className="btn btn--sm"
-        >
+        <button type="button" onClick={handleValidate} disabled={validating || (!apiKey.trim() && !hasKey)} className="btn btn--sm">
           {validating ? 'Validating...' : 'Validate'}
         </button>
         <span className="toolbar__spacer" />
-        {saved && <span className="text-xs text-cp-teal">Saved!</span>}
-        <span className={`pill ${hasKey ? 'pill--ok' : ''}`}>
-          {hasKey ? 'Configured' : 'Not configured'}
-        </span>
+        {saved && <span className="pill pill--ok">Saved</span>}
+        <span className={`pill ${hasKey ? 'pill--ok' : ''}`}>{hasKey ? 'Configured' : 'Not configured'}</span>
       </div>
     </div>
   );
@@ -622,76 +508,34 @@ export const AgentSdkSetup = () => {
     setVerifying(false);
   };
 
+  const done = authResult?.authenticated;
   return (
     <div className="space-y-3">
-      <p className="text-xs text-ui/40">
-        Use your Claude Pro or Max subscription through the Agent SDK. Requires two things: the Claude Code CLI installed, and a signed-in Claude account.{' '}
-        <a
-          href="https://claude.ai/upgrade"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-cp-teal hover:text-cp-teal/80 underline"
-        >
-          Don't have Claude Pro? Sign up ↗
-        </a>
+      <p className="fhelp">
+        Uses your Claude Pro or Max plan. Needs Claude Code installed and signed in.{' '}
+        <a href="https://claude.ai/upgrade" target="_blank" rel="noopener noreferrer" className="link">Get Claude Pro ↗</a>
       </p>
 
-      <div className="space-y-2 text-xs">
-        <div className="flex items-center gap-2">
-          <span className={status?.cliInstalled ? 'text-cp-teal' : 'text-cp-amber'}>
-            {status?.cliInstalled ? '\u2713' : '1.'}
-          </span>
-          <span className="text-ui/55">
-            {status?.cliInstalled
-              ? `Claude Code CLI installed (${status.version})`
-              : 'Install Claude Code CLI'}
-          </span>
-        </div>
-        {!status?.cliInstalled && (
-          <div className="text-ui/25 ml-5 space-y-1">
-            <p>Run this in your terminal:</p>
-            <code className="block bg-ui/[0.05] px-2 py-1 rounded text-[11px]">curl -fsSL https://claude.ai/install.sh | bash</code>
-          </div>
-        )}
-
-        <div className="flex items-center gap-2">
-          <span className={authResult?.authenticated ? 'text-cp-teal' : status?.cliInstalled ? 'text-cp-amber' : 'text-ui/25'}>
-            {authResult?.authenticated ? '\u2713' : '2.'}
-          </span>
-          <span className={status?.cliInstalled ? 'text-ui/55' : 'text-ui/25'}>
-            {authResult?.authenticated ? 'Signed in to Claude' : 'Sign in to your Claude account'}
-          </span>
-        </div>
-        {status?.cliInstalled && !authResult?.authenticated && (
-          <div className="text-ui/25 ml-5 space-y-1">
-            <p>Run this in your terminal and sign in with your Claude Pro/Max account:</p>
-            <code className="block bg-ui/[0.05] px-2 py-1 rounded text-[11px]">claude</code>
-            <p>Then click Verify below.</p>
-          </div>
-        )}
+      <div className="space-y-1 fhelp">
+        <div>{status?.cliInstalled ? `✓ Claude Code installed (${status.version})` : '1. Install Claude Code. Run this in your terminal:'}</div>
+        {!status?.cliInstalled && <code className="block break-all">curl -fsSL https://claude.ai/install.sh | bash</code>}
+        <div>{done ? '✓ Signed in to Claude' : '2. Sign in to your Claude account.'}</div>
+        {status?.cliInstalled && !done && <div>Run <code>claude</code> in your terminal, sign in, then press Verify.</div>}
       </div>
 
       {status?.cliInstalled && (
-        <div className="flex items-center gap-3">
-          <button
-            onClick={handleVerify}
-            disabled={verifying}
-            className="px-3 py-1.5 glass-btn-primary text-xs font-medium rounded-lg transition-colors"
-          >
-            {verifying ? 'Verifying...' : 'Verify Connection'}
+        <div className="srow flex-wrap">
+          <button type="button" onClick={handleVerify} disabled={verifying} className="btn btn--primary btn--sm">
+            {verifying ? 'Verifying...' : 'Verify'}
           </button>
-          {authResult && !authResult.authenticated && (
-            <span className="text-xs text-cp-coral">
-              {authResult.error ?? 'Not authenticated. Run `claude` in your terminal and sign in.'}
-            </span>
-          )}
         </div>
       )}
+      {authResult && !done && (
+        <div className="note--bad">{authResult.error ?? 'Not signed in. Run `claude` in your terminal and sign in.'}</div>
+      )}
 
-      <div className="alert-banner alert-warning">
-        <p className="text-[10px] text-cp-amber/70">
-          Agent SDK subscription billing is subject to Anthropic's usage policies. If you experience issues, switch to API Key.
-        </p>
+      <div className="note--warn">
+        Plan use follows Anthropic&apos;s usage policies. If it gives you trouble, switch to an API key.
       </div>
     </div>
   );

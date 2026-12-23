@@ -3,6 +3,7 @@
 // Playwright-backed web_browse tool
 // ════════════════════════════════════════
 
+import { settingsPath } from '@dojo/shared';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
 import { createLogger } from '../logger.js';
 import { callModel } from './model.js';
@@ -173,7 +174,7 @@ export class BrowserSession {
     if (!visionModel) {
       const currentUrl = this.page.url();
       const title = await this.page.title();
-      return `Screenshot captured of ${outsideSpan(`"${title}"`)} (${currentUrl}). No vision-capable model is configured to describe the page. Pick a fallback vision model in Settings → Models → Fallback Vision Model, or switch the calling agent to a vision-capable model in Settings → Models.`;
+      return `Screenshot captured of ${outsideSpan(`"${title}"`)} (${currentUrl}). No vision-capable model is configured to describe the page. Pick a fallback vision model in ${settingsPath('fallbackVision')}, or switch the calling agent to a vision-capable model in Settings → Models.`;
     }
 
     try {

@@ -511,11 +511,7 @@ const ToolResultBubble = ({ msg }: { msg: ChatMessage }) => {
 
 
 interface ChatProps {
-  panel?: {
-    title?: string;
-    meta?: string;
-    content: ReactNode;
-  } | null;
+  panel?: { content: ReactNode } | null;
 }
 
 export const Chat = ({ panel = null }: ChatProps) => {

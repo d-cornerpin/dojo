@@ -50,7 +50,7 @@ describe('a refused router dimension save says so', () => {
     mocked().updateDimension.mockResolvedValue({ ok: false, error: REFUSAL } as never);
     render(<ToastProvider><RouterTab /></ToastProvider>);
     await screen.findByText('Task fit');
-    fireEvent.click(document.querySelector('.toggle-switch') as HTMLElement);
+    fireEvent.click(document.querySelector('[role="switch"]') as HTMLElement);
     await waitFor(() => expect(api.updateDimension).toHaveBeenCalledWith('task-fit', { isEnabled: false }));
     await waitFor(() => expect(toasts.calls).toContainEqual({ level: 'error', message: REFUSAL }));
   });

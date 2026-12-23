@@ -26,7 +26,7 @@ const REFUSAL = {
 /** Every textbox on the page, in order: your name, your profile, and the one shown read-only. */
 const boxes = () => screen.getAllByRole('textbox').map((el) => el as HTMLTextAreaElement);
 const boxHolding = (value: string) => boxes().find((box) => box.value === value);
-const profileSaveButton = () => within(screen.getByText('About You').closest('.tile') as HTMLElement)
+const profileSaveButton = () => within(screen.getByText('About you').closest('.tile') as HTMLElement)
   .getByRole('button', { name: 'Save' });
 
 beforeEach(() => {
@@ -40,7 +40,7 @@ describe('A refused profile save keeps both texts', () => {
     mocked().updateIdentity.mockResolvedValueOnce(REFUSAL as never);
     render(<ProfileTab />);
 
-    await screen.findByText('About You');
+    await screen.findByText('About you');
     fireEvent.change(boxHolding('OLD') as HTMLTextAreaElement, { target: { value: 'MINE' } });
     fireEvent.click(profileSaveButton());
 
@@ -54,7 +54,7 @@ describe('A refused profile save keeps both texts', () => {
     mocked().updateIdentity.mockResolvedValueOnce(REFUSAL as never).mockResolvedValueOnce({ ok: true, data: undefined } as never);
     render(<ProfileTab />);
 
-    await screen.findByText('About You');
+    await screen.findByText('About you');
     fireEvent.change(boxHolding('OLD') as HTMLTextAreaElement, { target: { value: 'MINE' } });
     fireEvent.click(profileSaveButton());
     await screen.findByText(/Your profile changed since you loaded it/);

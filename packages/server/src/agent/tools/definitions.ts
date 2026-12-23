@@ -2662,7 +2662,7 @@ export const toolDefinitions: ToolDefinition[] = [
         },
         section: {
           type: 'string',
-          description: 'Optional. The heading of the specific section/card to scroll to within the tab (e.g. "Hands-free wake word", "Twilio", "Web Search Provider"). Best-effort match against the section titles on that tab.',
+          description: 'Optional. The heading of the specific section/card to scroll to within the tab (e.g. "Hands-free wake word", "Twilio", "Web search"). Best-effort match against the section titles on that tab.',
         },
       },
       required: ['tab'],

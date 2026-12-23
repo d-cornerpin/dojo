@@ -119,7 +119,7 @@ export const UsageTab = ({ techniqueId }: { techniqueId: string }) => {
   if (loading) return <p className="text-ui/40">Loading usage...</p>;
   if (error) {
     return (
-      <div className="note--warn" style={{ color: 'var(--dojo3-rust)' }}>
+      <div className="note--bad">
         Could not load usage: {error}{' '}
         <button type="button" className="btn btn--sm" onClick={() => setAttempt(n => n + 1)}>Retry</button>
       </div>
@@ -189,7 +189,7 @@ export const VersionsTab = ({ techniqueId, onRestored }: { techniqueId: string; 
   if (loading) return <p className="text-ui/40">Loading versions...</p>;
   if (error) {
     return (
-      <div className="note--warn" style={{ color: 'var(--dojo3-rust)' }}>
+      <div className="note--bad">
         Could not load versions: {error}{' '}
         <button type="button" className="btn btn--sm" onClick={() => setAttempt(n => n + 1)}>Retry</button>
       </div>

@@ -1,5 +1,6 @@
 // Cloudflare tunnel manager: quick tunnels (trycloudflare.com) and named tunnels (custom domain).
 
+import { settingsPath } from '@dojo/shared';
 import { sendAlert } from './imessage-bridge.js';
 import { spawn, execSync, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
@@ -156,7 +157,7 @@ function recognizeKnownTunnelFailure(tail: string): string | null {
   // Quick tunnel rate limit: match the "429 Too Many Requests" status text; cloudflared prints "quick Tunnel"
   // with a space, so a "QuickTunnel" token never matches.
   if (/429\s*Too\s*Many\s*Requests/i.test(tail)) {
-    return 'Quick tunnel rate-limited (429 Too Many Requests). Cloudflare throttles account-less trycloudflare.com tunnels when restarted often. Wait a few minutes and try again, or set up a named tunnel in Settings → Dojo → Remote Access for a permanent URL.';
+    return 'Quick tunnel rate-limited (429 Too Many Requests). Cloudflare throttles account-less trycloudflare.com tunnels when restarted often. Wait a few minutes and try again, or set up a named tunnel in ' + settingsPath('remoteAccess') + ' for a permanent URL.';
   }
   // Cloudflare global rate limit: the challenge page carries "error code: 1015" even when no 429 line is captured.
   if (/error code:\s*1015/i.test(tail)) {
@@ -164,7 +165,7 @@ function recognizeKnownTunnelFailure(tail: string): string | null {
   }
   // No cloudflared binary at exec time (it can disappear mid-session if Homebrew removes it).
   if (/cloudflared.*not found|command not found/i.test(tail)) {
-    return 'cloudflared binary is missing. Install it from Settings → Dojo → Remote Access (Install cloudflared button) and try again.';
+    return 'cloudflared binary is missing. Install it from ' + settingsPath('remoteAccess') + ' (Install cloudflared button) and try again.';
   }
   // Connector failed to register, usually an auth or cert problem on a named tunnel.
   if (/Connector registration error|Failed to fetch tunnel/i.test(tail)) {

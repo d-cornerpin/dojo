@@ -36,7 +36,7 @@ describe('the capability model Clear button', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Clear' })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     await waitFor(() => expect(toast.calls).toContainEqual({ level: 'error', message: 'nope' }));
-    expect(screen.queryByText('Saved!')).toBeNull();
+    expect(screen.queryByText('Saved')).toBeNull();
     expect(select().value).toBe('m-chat');
   });
 
@@ -45,7 +45,7 @@ describe('the capability model Clear button', () => {
     render(<FallbackVisionModelCard models={models} />);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Clear' })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
-    await waitFor(() => expect(screen.getByText('Saved!')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Saved')).toBeTruthy());
     expect(select().value).toBe('');
   });
 });

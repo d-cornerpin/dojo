@@ -7,7 +7,7 @@ import { useToast } from '../../hooks/useToast';
 import { parseUtc } from '../../lib/dates';
 import { formatCost } from '../../lib/model-cost';
 import { isEnterNotComposing } from '../../lib/enter-key';
-import { ProviderModelGroup } from './ModelRows';
+import { ProviderModelGroup, CAPABILITIES, PRICE_UNITS, priceUnitsFor, type PricingUnit } from './ModelRows';
 import {
   FallbackVisionModelCard, ImageGenModelCard, VideoGenModelCard, AudioGenModelCard,
   MusicGenModelCard, TranscriptionModelCard,
@@ -55,40 +55,42 @@ export const BrowseModels = ({ providerId, providerName, onModelAdded }: { provi
 
   return (
     <div className="tile space-y-3">
-      <h3 className="scard__title">Browse {providerName} Models</h3>
-      <p className="text-xs text-ui/40">Search the model catalog and add models you want to use.</p>
-      <div className="flex gap-2">
+      <h3 className="scard__title">Browse {providerName} models</h3>
+      <div className="srow">
         <input
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => isEnterNotComposing(e) && handleSearch()}
-          placeholder="Search models... (e.g., claude, llama, gpt)"
-          className="glass-input flex-1"
+          placeholder="Search models, e.g. llama"
+          aria-label="Search models"
+          className="finput flex-1 min-w-0"
+          style={{ width: 'auto' }}
         />
         <button
+          type="button"
           onClick={handleSearch}
           disabled={searching || !query.trim()}
-          className="px-4 py-2 glass-btn-primary text-sm font-medium rounded-lg transition-colors shrink-0"
+          className="btn btn--sm shrink-0"
         >
           {searching ? 'Searching...' : 'Search'}
         </button>
       </div>
 
-      {searchError && <p className="text-xs text-cp-coral">{searchError}</p>}
+      {searchError && <p className="note--bad break-words">{searchError}</p>}
 
       {results.length > 0 && (
         <div className="space-y-1.5 max-h-[400px] overflow-y-auto">
           {results.map((model) => (
-            <div key={model.apiModelId} className="flex items-center justify-between glass-nested p-2.5 rounded-lg">
-              <div className="min-w-0 flex-1">
-                <div className="text-sm text-ui/90 truncate">{model.name}</div>
-                <div className="text-[10px] text-ui/40 flex items-center gap-2 mt-0.5">
-                  <span className="truncate">{model.apiModelId}</span>
-                  {model.contextWindow && <span>{(model.contextWindow / 1000).toFixed(0)}k ctx</span>}
-                  {model.maxOutputTokens && <span>{(model.maxOutputTokens / 1000).toFixed(0)}k out</span>}
+            <div key={model.apiModelId} className="flex items-center justify-between gap-2 glass-nested p-2.5 rounded-lg">
+              <div className="min-w-0 flex-1 break-words">
+                <div className="text-sm text-ui/90">{model.name}</div>
+                <div className="fhelp flex flex-wrap items-center gap-x-2">
+                  <span className="break-all">{model.apiModelId}</span>
+                  {model.contextWindow && <span>{(model.contextWindow / 1000).toFixed(0)}k context</span>}
+                  {model.maxOutputTokens && <span>{(model.maxOutputTokens / 1000).toFixed(0)}k reply</span>}
                   {model.priceAvailable === false ? (
-                    <span className="text-cp-coral font-medium">No price from API (set on add)</span>
+                    <span>No price listed</span>
                   ) : (
                     <>
                       <span>In: {formatCost(model.inputCostPerM)}/M</span>
@@ -97,10 +99,7 @@ export const BrowseModels = ({ providerId, providerName, onModelAdded }: { provi
                   )}
                 </div>
               </div>
-              <button
-                onClick={() => setPricingModalModel(model)}
-                className="ml-2 px-3 py-1 text-xs bg-cp-teal/20 text-cp-teal hover:bg-cp-teal/30 rounded-lg transition-colors shrink-0"
-              >
+              <button type="button" onClick={() => setPricingModalModel(model)} className="btn btn--sm shrink-0">
                 Add
               </button>
             </div>
@@ -109,7 +108,7 @@ export const BrowseModels = ({ providerId, providerName, onModelAdded }: { provi
       )}
 
       {searched && results.length === 0 && !searching && !searchError && (
-        <p className="text-xs text-ui/25 text-center py-2">No models found matching "{query}"</p>
+        <p className="fhelp">No models match "{query}".</p>
       )}
 
       {pricingModalModel && (
@@ -129,17 +128,6 @@ export const BrowseModels = ({ providerId, providerName, onModelAdded }: { provi
 // Add-from-catalog pricing modal: pre-fills a catalog price, says so in red when the
 // provider lists none; every unit is offered so per-song / per-clip models price correctly.
 
-type AddModalUnit = 'token' | 'megapixel' | 'second' | 'character' | 'minute' | 'item';
-
-const ADD_MODAL_UNITS: { unit: AddModalUnit; label: string; inputLabel: string; hint: string }[] = [
-  { unit: 'token', label: 'Token', inputLabel: '$ / M tokens', hint: 'Per million input/output tokens.' },
-  { unit: 'item', label: 'Item', inputLabel: '$ / item', hint: 'Flat price per generated item (a song, an image, a clip).' },
-  { unit: 'second', label: 'Second', inputLabel: '$ / second', hint: 'Per second of generated media (video / audio).' },
-  { unit: 'megapixel', label: 'Megapixel', inputLabel: '$ / megapixel', hint: 'Per output megapixel (image gen).' },
-  { unit: 'minute', label: 'Minute', inputLabel: '$ / minute', hint: 'Per minute of input audio (transcription).' },
-  { unit: 'character', label: 'Character', inputLabel: '$ / character', hint: 'Per character of input text (TTS).' },
-];
-
 const AddModelPricingModal = ({
   providerId,
   model,
@@ -155,7 +143,7 @@ const AddModelPricingModal = ({
 
   // Default unit: token when the catalog gave a price, else guessed from the output
   // modality (video → second, image → megapixel, audio → item) so generators land right.
-  const guessUnit = (): AddModalUnit => {
+  const guessUnit = (): PricingUnit => {
     if (priceAvailable) return 'token';
     const mods = model.outputModalities ?? [];
     if (mods.includes('video')) return 'second';
@@ -164,7 +152,7 @@ const AddModelPricingModal = ({
     return 'token';
   };
 
-  const [unit, setUnit] = useState<AddModalUnit>(guessUnit());
+  const [unit, setUnit] = useState<PricingUnit>(guessUnit());
   const [inputPrice, setInputPrice] = useState(
     model.inputCostPerM !== null && model.inputCostPerM !== undefined ? String(model.inputCostPerM) : '',
   );
@@ -197,11 +185,8 @@ const AddModelPricingModal = ({
     } as api.BrowseModelResult & { priceSetByOwner?: boolean });
     setAdding(false);
     if (result.ok) onAdded();
-    else setError(result.error ?? 'Failed to add model');
+    else setError(result.error ?? 'The model could not be added.');
   };
-
-  const activeHint = ADD_MODAL_UNITS.find(u => u.unit === unit)?.hint ?? '';
-  const activeInputLabel = ADD_MODAL_UNITS.find(u => u.unit === unit)?.inputLabel ?? '$ / unit';
 
   return (
     <>
@@ -216,92 +201,77 @@ const AddModelPricingModal = ({
         closeOnEscape={!adding}
         closeOnBackdrop={!adding}
       >
-        <h3 className="text-sm font-semibold text-ui/90">Add model</h3>
-        <p className="text-xs text-ui/50 mt-0.5 truncate">{model.name}</p>
-        <p className="text-[10px] text-ui/35 truncate">{model.apiModelId}</p>
+        <h3 className="scard__title">Add model</h3>
+        <p className="fhelp break-words">{model.name}</p>
+        <p className="fhelp break-all">{model.apiModelId}</p>
 
         {priceAvailable ? (
-          <p className="mt-3 text-[11px] text-ui/45">Pricing was pulled from the provider catalog. Adjust if needed.</p>
+          <p className="fhelp mt-3">Price from the provider. Change it if needed.</p>
         ) : (
-          <p className="mt-3 text-[11px] text-cp-coral">
-            This provider's catalog doesn't expose a price for this model. Enter one below, or leave it blank to set it later.
-          </p>
+          <p className="note--warn mt-3">No price listed. Enter one, or leave blank to set it later.</p>
         )}
 
         <div className="mt-4">
-          <label className="block text-[11px] font-medium text-ui/60 mb-1">Priced by</label>
-          <div className="flex flex-wrap gap-1.5">
-            {ADD_MODAL_UNITS.map(({ unit: u, label }) => (
+          <label className="flabel">Priced by</label>
+          <div className="tabs">
+            {(Object.keys(PRICE_UNITS) as PricingUnit[]).map((u) => (
               <button
                 key={u}
                 type="button"
+                aria-pressed={unit === u}
                 onClick={() => setUnit(u)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors ${
-                  unit === u
-                    ? 'bg-cp-teal/25 text-cp-teal'
-                    : 'bg-ui/[0.05] text-ui/50 hover:bg-ui/[0.08]'
-                }`}
+                className={`tab${unit === u ? ' is-active' : ''}`}
               >
-                {label}
+                {PRICE_UNITS[u].label}
               </button>
             ))}
           </div>
-          <p className="mt-1.5 text-[10px] text-ui/35">{activeHint}</p>
+          <p className="fhelp">{PRICE_UNITS[unit].hint}</p>
         </div>
 
         <div className="mt-4">
           {unit === 'token' ? (
             <div className="flex gap-2">
               <div className="flex-1">
-                <label className="block text-[10px] text-ui/45 mb-1">Input $ / M</label>
+                <label className="flabel">Input $/M</label>
                 <input
                   type="number" min="0" step="any" value={inputPrice}
                   onChange={(e) => setInputPrice(e.target.value)}
-                  placeholder="blank = unknown"
-                  className="glass-input w-full text-sm"
+                  placeholder="unknown"
+                  className="finput"
                 />
               </div>
               <div className="flex-1">
-                <label className="block text-[10px] text-ui/45 mb-1">Output $ / M</label>
+                <label className="flabel">Output $/M</label>
                 <input
                   type="number" min="0" step="any" value={outputPrice}
                   onChange={(e) => setOutputPrice(e.target.value)}
-                  placeholder="blank = unknown"
-                  className="glass-input w-full text-sm"
+                  placeholder="unknown"
+                  className="finput"
                 />
               </div>
             </div>
           ) : (
             <div>
-              <label className="block text-[10px] text-ui/45 mb-1">{activeInputLabel}</label>
+              <label className="flabel">{PRICE_UNITS[unit].inputLabel}</label>
               <input
                 type="number" min="0" step="any" value={unitPrice}
                 onChange={(e) => setUnitPrice(e.target.value)}
-                placeholder="blank = unknown"
-                className="glass-input w-full text-sm"
+                placeholder="unknown"
+                className="finput"
               />
             </div>
           )}
         </div>
 
-        {error && <p className="mt-3 text-[11px] text-cp-coral">{error}</p>}
+        {error && <p className="note--bad mt-3">{error}</p>}
 
         <div className="mt-5 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={adding}
-            className="px-3 py-1.5 rounded-lg text-xs text-ui/60 hover:text-ui/90 hover:bg-ui/[0.06] transition-colors disabled:opacity-40"
-          >
+          <button type="button" onClick={onClose} disabled={adding} className="btn btn--sm">
             Cancel
           </button>
-          <button
-            type="button"
-            onClick={handleConfirm}
-            disabled={adding}
-            className="px-4 py-1.5 rounded-lg text-xs font-medium bg-cp-teal/20 text-cp-teal hover:bg-cp-teal/30 transition-colors disabled:opacity-40"
-          >
-            {adding ? 'Adding…' : 'Add model'}
+          <button type="button" onClick={handleConfirm} disabled={adding} className="btn btn--sm btn--primary">
+            {adding ? 'Adding...' : 'Add model'}
           </button>
         </div>
       </ModalShell>
@@ -309,62 +279,25 @@ const AddModelPricingModal = ({
   );
 };
 
-const MANUAL_ADD_CAPABILITIES = [
-  { key: 'tools', label: 'Tools', desc: 'Function/tool calling' },
-  { key: 'vision', label: 'Vision', desc: 'Image input' },
-  { key: 'thinking', label: 'Thinking', desc: 'Extended reasoning' },
-  { key: 'image_generation', label: 'Image Gen', desc: 'Image output' },
-  { key: 'video_generation', label: 'Video Gen', desc: 'Video output' },
-  { key: 'audio_generation', label: 'TTS', desc: 'Text-to-speech: reads text aloud' },
-  { key: 'music_generation', label: 'Music Gen', desc: 'Composes music / sound effects from a prompt' },
-  { key: 'transcription', label: 'Transcription', desc: 'Speech-to-text' },
-] as const;
-
-type ManualAddPricingUnit = 'token' | 'megapixel' | 'second' | 'character' | 'minute' | 'item';
-
 const ManualAddModel = ({ providerId, onModelAdded }: { providerId: string; onModelAdded: () => void }) => {
   const [expanded, setExpanded] = useState(false);
   const [modelId, setModelId] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [selectedCaps, setSelectedCaps] = useState<Set<string>>(new Set());
-  const [pricingUnit, setPricingUnit] = useState<ManualAddPricingUnit>('token');
+  const [pricingUnit, setPricingUnit] = useState<PricingUnit>('token');
   const [inputPrice, setInputPrice] = useState('');
   const [outputPrice, setOutputPrice] = useState('');
   const [unitPrice, setUnitPrice] = useState('');
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Units follow the ticked capabilities; token is always allowed, the rest mirror the ModelRow rules.
-  const supportsImageGen = selectedCaps.has('image_generation');
-  const supportsVideoGen = selectedCaps.has('video_generation');
-  const supportsAudioGen = selectedCaps.has('audio_generation');
-  const supportsMusicGen = selectedCaps.has('music_generation');
-  const supportsTranscription = selectedCaps.has('transcription');
-  const availableUnits: ManualAddPricingUnit[] = ['token'];
-  if (supportsImageGen) availableUnits.push('megapixel');
-  if (supportsVideoGen || supportsAudioGen || supportsMusicGen) availableUnits.push('second');
-  if (supportsAudioGen) availableUnits.push('character');
-  if (supportsTranscription) availableUnits.push('minute');
-  if (supportsImageGen || supportsVideoGen || supportsAudioGen || supportsMusicGen) availableUnits.push('item');
+  const availableUnits = priceUnitsFor(selectedCaps);
 
   // If the user untoggled a capability that the current unit depended
   // on, snap back to token so we don't submit an invalid combo.
   useEffect(() => {
     if (!availableUnits.includes(pricingUnit)) setPricingUnit('token');
   }, [availableUnits, pricingUnit]);
-
-  const UNIT_LABEL: Record<ManualAddPricingUnit, string> = {
-    token: 'Token', megapixel: 'Megapixel', second: 'Second',
-    character: 'Character', minute: 'Minute', item: 'Item',
-  };
-  const UNIT_HINT: Record<ManualAddPricingUnit, string> = {
-    token: 'Per million tokens. Enter 0 for free; blank for unknown.',
-    megapixel: 'Per output megapixel. Useful for OpenRouter image-gen SKUs that don\'t price by token.',
-    second: 'Per second of generated media. Typical for video and some audio models.',
-    character: 'Per character of input text. Common for TTS providers.',
-    minute: 'Per minute of input audio. Common for transcription providers.',
-    item: 'Flat price per generated item (a song, an image, a clip). Common for music models that bill per track.',
-  };
 
   const toggleCap = (key: string) => {
     setSelectedCaps(prev => {
@@ -385,12 +318,12 @@ const ManualAddModel = ({ providerId, onModelAdded }: { providerId: string; onMo
 
   const handleAdd = async () => {
     const trimmedId = modelId.trim();
-    if (!trimmedId) { setError('Model ID is required'); return; }
+    if (!trimmedId) { setError('Enter a model ID'); return; }
     setError(null);
     setAdding(true);
 
     // The chosen unit can go stale between toggles; snap to token rather than submit an invalid combo.
-    const effectiveUnit: ManualAddPricingUnit =
+    const effectiveUnit: PricingUnit =
       availableUnits.includes(pricingUnit) ? pricingUnit : 'token';
 
     const result = await api.addProviderModel(providerId, {
@@ -405,7 +338,7 @@ const ManualAddModel = ({ providerId, onModelAdded }: { providerId: string; onMo
       capabilities: Array.from(selectedCaps),
       // A typed token price (even "0" = free) is the owner's own.
       priceSetByOwner: effectiveUnit === 'token' && (parsePrice(inputPrice) !== null || parsePrice(outputPrice) !== null),
-    } as api.BrowseModelResult & { capabilities?: string[]; pricingUnit?: ManualAddPricingUnit; costPerUnit?: number | null; priceSetByOwner?: boolean });
+    } as api.BrowseModelResult & { capabilities?: string[]; pricingUnit?: PricingUnit; costPerUnit?: number | null; priceSetByOwner?: boolean });
 
     setAdding(false);
     if (result.ok) {
@@ -419,57 +352,49 @@ const ManualAddModel = ({ providerId, onModelAdded }: { providerId: string; onMo
       setExpanded(false);
       onModelAdded();
     } else {
-      setError(result.error ?? 'Failed to add model');
+      setError(result.error ?? 'The model could not be added.');
     }
   };
 
   return (
     <div className="border-t border-ui/[0.06] pt-3 mt-3">
-      <button
-        onClick={() => setExpanded(!expanded)}
-        className="text-xs text-ui/40 hover:text-ui/70 transition-colors"
-      >
-        {expanded ? '▾ Hide manual add' : '▸ Manual add (model not in catalog?)'}
+      <button type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded} className="link">
+        {expanded ? '▾' : '▸'} Add a model by its ID
       </button>
 
       {expanded && (
         <div className="mt-3 space-y-3">
-          <p className="text-[10px] text-ui/25">
-            For models not listed in the catalog (e.g. new image models, private endpoints).
-            Enter the exact model ID from the provider and select its capabilities.
-          </p>
+          <p className="fhelp">For a model the search does not list.</p>
 
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={modelId}
-              onChange={(e) => setModelId(e.target.value)}
-              placeholder="Model ID (e.g. black-forest-labs/flux.2-max)"
-              className="glass-input flex-1 font-mono"
-            />
-          </div>
+          <input
+            type="text"
+            value={modelId}
+            onChange={(e) => setModelId(e.target.value)}
+            placeholder="Model ID, exactly as the provider writes it"
+            aria-label="Model ID"
+            className="finput"
+          />
 
           <input
             type="text"
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
-            placeholder="Display name (optional, defaults to model ID)"
-            className="glass-input w-full"
+            placeholder="Name (optional)"
+            aria-label="Name"
+            className="finput"
           />
 
           <div>
-            <label className="form-label mb-2">Capabilities</label>
+            <label className="flabel">What it can do</label>
             <div className="flex flex-wrap gap-2">
-              {MANUAL_ADD_CAPABILITIES.map(cap => (
+              {CAPABILITIES.map(cap => (
                 <button
                   key={cap.key}
+                  type="button"
+                  aria-pressed={selectedCaps.has(cap.key)}
                   onClick={() => toggleCap(cap.key)}
-                  title={cap.desc}
-                  className={`px-2.5 py-1 rounded text-[11px] font-medium border transition-colors ${
-                    selectedCaps.has(cap.key)
-                      ? 'bg-cp-blue/20 text-cp-blue-light border-cp-blue/40'
-                      : 'bg-ui/[0.03] text-ui/40 border-ui/[0.10] hover:border-ui/[0.15]'
-                  }`}
+                  title={cap.title}
+                  className={`btn btn--sm ${selectedCaps.has(cap.key) ? 'btn--primary' : ''}`}
                 >
                   {cap.label}
                 </button>
@@ -479,76 +404,59 @@ const ManualAddModel = ({ providerId, onModelAdded }: { providerId: string; onMo
 
           <div>
             <div className="flex items-center justify-between mb-2 gap-2 flex-wrap">
-              <label className="form-label">Pricing (optional)</label>
+              <label className="flabel" style={{ marginBottom: 0 }}>Price (optional)</label>
               {availableUnits.length > 1 && (
-                <div className="flex rounded-md overflow-hidden border border-ui/[0.10] text-[11px] font-medium">
+                <div className="tabs">
                   {availableUnits.map((unit) => (
                     <button
                       key={unit}
-                      onClick={() => setPricingUnit(unit)}
-                      className={`px-2.5 py-1 transition-colors ${
-                        pricingUnit === unit
-                          ? 'bg-cp-amber/20 text-cp-amber'
-                          : 'bg-ui/[0.03] text-ui/40 hover:text-ui/70'
-                      }`}
                       type="button"
+                      aria-pressed={pricingUnit === unit}
+                      onClick={() => setPricingUnit(unit)}
+                      className={`tab${pricingUnit === unit ? ' is-active' : ''}`}
                     >
-                      {UNIT_LABEL[unit]}
+                      {PRICE_UNITS[unit].label}
                     </button>
                   ))}
                 </div>
               )}
             </div>
             {pricingUnit === 'token' ? (
-              <>
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={inputPrice}
-                    onChange={(e) => setInputPrice(e.target.value)}
-                    placeholder="Input $/M, blank if unknown"
-                    className="glass-input w-full"
-                  />
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={outputPrice}
-                    onChange={(e) => setOutputPrice(e.target.value)}
-                    placeholder="Output $/M, blank if unknown"
-                    className="glass-input w-full"
-                  />
-                </div>
-                <p className="text-[10px] text-ui/25 mt-1">{UNIT_HINT.token}</p>
-              </>
-            ) : (
-              <>
+              <div className="grid grid-cols-2 gap-2">
                 <input
-                  type="number"
-                  step="0.001"
-                  min="0"
-                  value={unitPrice}
-                  onChange={(e) => setUnitPrice(e.target.value)}
-                  placeholder={`$ per ${pricingUnit}, blank if unknown`}
-                  className="glass-input w-full"
+                  type="number" step="0.01" min="0"
+                  value={inputPrice}
+                  onChange={(e) => setInputPrice(e.target.value)}
+                  placeholder="Input $/M"
+                  aria-label="Input $/M"
+                  className="finput"
                 />
-                <p className="text-[10px] text-ui/25 mt-1">{UNIT_HINT[pricingUnit]}</p>
-              </>
+                <input
+                  type="number" step="0.01" min="0"
+                  value={outputPrice}
+                  onChange={(e) => setOutputPrice(e.target.value)}
+                  placeholder="Output $/M"
+                  aria-label="Output $/M"
+                  className="finput"
+                />
+              </div>
+            ) : (
+              <input
+                type="number" step="0.001" min="0"
+                value={unitPrice}
+                onChange={(e) => setUnitPrice(e.target.value)}
+                placeholder={PRICE_UNITS[pricingUnit].inputLabel}
+                aria-label={PRICE_UNITS[pricingUnit].inputLabel}
+                className="finput"
+              />
             )}
+            <p className="fhelp">{PRICE_UNITS[pricingUnit].hint}</p>
           </div>
 
-          <div className="flex items-center gap-3">
-            <button
-              onClick={handleAdd}
-              disabled={adding || !modelId.trim()}
-              className="px-4 py-2 glass-btn-primary text-sm font-medium rounded-lg transition-colors"
-            >
-              {adding ? 'Adding...' : 'Add Model'}
-            </button>
-            {error && <span className="text-xs text-cp-coral">{error}</span>}
-          </div>
+          <button type="button" onClick={handleAdd} disabled={adding || !modelId.trim()} className="btn btn--sm">
+            {adding ? 'Adding...' : 'Add model'}
+          </button>
+          {error && <p className="note--bad">{error}</p>}
         </div>
       )}
     </div>
@@ -595,7 +503,7 @@ export const ModelsTab = () => {
         if (!window.confirm(`Could not check which agents use this model (${usage.error}). Turn it off anyway?`)) return;
       } else if (usage.data.usages.length > 0) {
         const affected = usage.data.usages[0].usedBy.map(u => u.name).join(', ');
-        if (!window.confirm(`This model is currently used by: ${affected}.\n\nDisabling it moves them to another model of 64K or more. Continue?`)) {
+        if (!window.confirm(`Used by ${affected}.\n\nTurning it off moves them to another model of 64K or more. Continue?`)) {
           return;
         }
       }
@@ -634,23 +542,19 @@ export const ModelsTab = () => {
 
   return (
     <div className="space-y-3 max-w-4xl">
-      {!primaryKnown && <div className="note--warn">Could not read the primary agent's model right now.</div>}
+      {!primaryKnown && <div className="note--warn">Could not read the main agent&apos;s model right now.</div>}
       {showWarning && (
-        <div className="alert-banner alert-warning flex items-center justify-between gap-4">
-          <div>
-            <h3 className="text-sm font-medium text-cp-amber">Primary agent has no model assigned</h3>
-            <p className="text-xs text-cp-amber/70 mt-0.5">
-              Your primary agent can't respond to messages without a model. Pick one below.
-            </p>
-          </div>
+        <div className="note--warn flex flex-wrap items-center justify-between gap-3">
+          <p>Your main agent can&apos;t respond to messages without a model.</p>
           <select
             onChange={(e) => handleSetPrimaryModel(e.target.value)}
             disabled={settingModel}
             defaultValue=""
-            className="px-3 py-2 bg-ui/[0.05] border border-cp-amber/40 rounded-lg text-sm text-ui/90 focus:outline-none focus:ring-2 focus:ring-cp-amber min-w-[180px]"
+            aria-label="Model for your main agent"
+            className="finput field--select"
           >
             <option value="" disabled>
-              {settingModel ? 'Setting...' : 'Set Model'}
+              {settingModel ? 'Setting...' : 'Set model'}
             </option>
             {enabledModels.filter(isListedAgentModel).map((m) => <AgentModelOption key={m.id} model={m} label={m.name} />)}
           </select>
@@ -658,7 +562,7 @@ export const ModelsTab = () => {
       )}
 
       {providers.length === 0 ? (
-        <p className="text-ui/40 text-sm">No providers configured. Add one in the Providers tab first.</p>
+        <p className="fhelp">No providers yet. Add one in the Providers tab.</p>
       ) : (
         providers.map(provider => {
           const providerModels = models

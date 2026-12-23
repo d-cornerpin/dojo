@@ -1,6 +1,6 @@
 // MODALSHELL: the one frame every pop-up window hangs from. It gives backdrop > panel, a
-// modal dialog role, Escape closing the topmost window only, focus entering on open and
-// returning to the opener on close, and Tab kept inside. The LOOK stays a call-site matter:
+// modal dialog role, the same close button at the top right, Escape closing the topmost window
+// only, focus entering on open and returning to the opener on close, and Tab kept inside. The LOOK stays a call-site matter:
 // class names pass through, and a backdrop click closes only when target !== currentTarget.
 
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
@@ -41,7 +41,9 @@ export const ModalShell = ({
     if (!panel) return undefined;
     openPanels.push(panel);
     const opener = document.activeElement as HTMLElement | null;
-    const first = panel.querySelector<HTMLElement>(FOCUSABLE) ?? panel;
+    // The close button comes first in the panel; the caret belongs in the window's own first control.
+    const all = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE));
+    const first = all.find((el) => !el.classList.contains('modal-close')) ?? all[0] ?? panel;
     first.focus();
     // A first field that cannot take focus (e.g. a display:none file input)
     // would leave the window with nothing focused at all; the panel can.
@@ -99,6 +101,7 @@ export const ModalShell = ({
         className={panelClassName}
         onKeyDown={onPanelKeyDown}
       >
+        <button type="button" className="modal-close" onClick={onClose} disabled={!closeOnEscape} aria-label="Close">×</button>
         {children}
       </div>
     </div>

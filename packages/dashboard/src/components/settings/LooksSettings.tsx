@@ -25,17 +25,17 @@ export const LooksSettings = () => {
     <div className="tile space-y-4">
       <div>
         <div className="scard__title">Your agent acts on its own</div>
-        <div className="scard__desc">Off: your agent starts nothing on its own, no looks and no coming back by itself for a promise; it still texts or calls you when someone else&apos;s conversation needs you. On: it acts by itself, coming back to what it promised at the time it set, and every 45 minutes at most while you are active looking over what changed (mail, messages, your calendar, tasks and its memory) and what that brings back from earlier. Reaching you when someone else&apos;s conversation needs you does not depend on the switch, on or off. Each look is a short turn of your agent&apos;s model; what looks and follow-ups cost shows below.</div>
+        <div className="scard__desc">Off: your agent starts nothing on its own. On: it keeps promises when it said it would, and looks over what changed (mail, messages, calendar, tasks, its memory) while you are active, at most every 45 minutes. Either way, it still texts or calls you when someone else&apos;s conversation needs you. Each check is a short, paid turn of its model.</div>
       </div>
-      <div className="flex items-center justify-between">
-        <label htmlFor="initiative-on" className="text-sm text-ui/70">On</label>
+      <div className="srow justify-between">
+        <label htmlFor="initiative-on" className="text-sm">On</label>
         <input id="initiative-on" type="checkbox" checked={enabled} disabled={!data} onChange={(e) => { void toggle(e.target.checked); }} />
       </div>
-      {saveError && <p role="alert" className="text-xs text-cp-coral">{saveError}</p>}
+      {saveError && <p role="alert" className="note--bad">{saveError}</p>}
       {failed ? (
-        <p className="text-xs text-cp-coral">Could not load this right now.</p>
+        <p className="note--bad">Could not load this right now.</p>
       ) : data && (
-        <p className="text-xs text-ui/25">{`Last 7 days: ${data.count} looks and follow-ups, ${tokensRead(data.inputTokens)} tokens read, $${data.costUsd.toFixed(2)}.`}</p>
+        <p className="fhelp">{`Last 7 days: ${data.count} looks and follow-ups, ${tokensRead(data.inputTokens)} tokens read, $${data.costUsd.toFixed(2)}.`}</p>
       )}
     </div>
   );

@@ -30,7 +30,7 @@ describe('the primary agent look-up', () => {
     render(<ModelsTab />);
     await waitFor(() => expect(screen.getByText(/Could not read/)).toBeTruthy());
     expect(screen.queryByText(/can't respond to messages without a model/)).toBeNull();
-    expect(screen.queryByRole('option', { name: 'Set Model' })).toBeNull();
+    expect(screen.queryByRole('option', { name: 'Set model' })).toBeNull();
   });
 
   it('still warns when the primary agent really has no model', async () => {

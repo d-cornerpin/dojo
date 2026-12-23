@@ -38,8 +38,7 @@ export const QuietTimeCard = ({ agent, onUpdated }: { agent: AgentDetail; onUpda
     <div className="tile">
       <div className="scard__title">Long jobs</div>
       <div className="scard__desc">
-        This agent is left alone to work for as long as a job takes. You are told only if it shows no sign of
-        work at all for this long. Give a slow agent more time; leave it empty for the default of 2 hours.
+        You are told if this agent shows no sign of work for this long. Empty means 2 hours.
       </div>
       <label className="flabel" htmlFor={`quiet-${agent.id}`}>Quiet time before you are told (minutes)</label>
       <div className="srow">

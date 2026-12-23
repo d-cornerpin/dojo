@@ -1,4 +1,4 @@
-// ── Settings → The Profile tab: "Your Mailboxes".
+// ── Settings → The Profile tab: "Your mailboxes".
 //
 // The list is READ-ONLY (owner ruling 2026-10-27): it fills itself from the
 // `mailboxes` the identity read now carries, and an owner with nothing connected
@@ -44,7 +44,7 @@ describe('The Profile tab lists your mailboxes', () => {
     identityAnswers({ content: '# User Profile', mailboxes: TWO_MAILBOXES });
     render(<ProfileTab />);
 
-    await screen.findByText('Your Mailboxes');
+    await screen.findByText('Your mailboxes');
     expect(screen.getByText('me@gmail.test')).toBeTruthy();
     expect(screen.getByText('me@work.test')).toBeTruthy();
     expect(screen.getByText('Google')).toBeTruthy();
@@ -71,8 +71,8 @@ describe('The Profile tab lists your mailboxes', () => {
     identityAnswers({ content: '# User Profile', mailboxes: TWO_MAILBOXES });
     render(<ProfileTab />);
 
-    await screen.findByText('Your Mailboxes');
-    const tile = screen.getByText('Your Mailboxes').closest('.tile') as HTMLElement;
+    await screen.findByText('Your mailboxes');
+    const tile = screen.getByText('Your mailboxes').closest('.tile') as HTMLElement;
     expect(within(tile).queryAllByRole('textbox')).toHaveLength(0);
   });
 });

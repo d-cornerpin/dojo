@@ -34,19 +34,19 @@ describe('the router window slider', () => {
     fireEvent.mouseUp(slider());
 
     await waitFor(() => expect(screen.getByText('model-a needs about 20 GB at that window.')).toBeTruthy());
-    expect(screen.queryByText('Saved!'), 'the success word is withheld on refusal').toBeNull();
+    expect(screen.queryByText('Saved'), 'the success word is withheld on refusal').toBeNull();
     expect(slider().value).toBe('32000');
     expect(mocked().setSetting).toHaveBeenCalledWith('router.context_window', '48000');
   });
 
-  it('an accepted window shows Saved! and no error', async () => {
+  it('an accepted window shows Saved and no error', async () => {
     mocked().setSetting.mockResolvedValue({ ok: true, data: undefined } as never);
     render(<RouterWindowSection routerWindow={win} />);
 
     fireEvent.change(slider(), { target: { value: '48000' } });
     fireEvent.mouseUp(slider());
 
-    await waitFor(() => expect(screen.getByText('Saved!')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Saved')).toBeTruthy());
     expect(slider().value).toBe('48000');
   });
 });

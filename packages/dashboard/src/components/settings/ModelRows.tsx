@@ -36,8 +36,8 @@ export const ProviderModelGroup = ({
         className="w-full px-4 py-3 flex items-center justify-between text-sm font-medium text-ui/70 hover:bg-ui/[0.03] transition-colors"
       >
         <div className="flex items-center gap-2">
-          <span>{provider.name}</span>
-          <span className="text-xs text-ui/25">{enabledCount}/{models.length} enabled</span>
+          <span className="break-words min-w-0">{provider.name}</span>
+          <span className="text-xs text-ui/25">{enabledCount}/{models.length} on</span>
         </div>
         <CollapseChevron collapsed={!open} className="text-ui/40" />
       </button>
@@ -122,132 +122,79 @@ const OllamaHostRamRow = ({ provider, onChange }: { provider: Provider; onChange
   };
 
   if (isLocal) {
-    return (
-      <div className="glass-nested rounded-xl p-3 flex items-center gap-3 text-xs">
-        <span className="text-ui/40 w-20">Host RAM</span>
-        <span className="text-ui/70 font-mono">auto-detected (this machine)</span>
-        <span className="text-[10px] text-ui/25 italic">
-          num_ctx recommendations use os.totalmem()
-        </span>
-      </div>
-    );
+    return <p className="fhelp">Memory: read from this Mac.</p>;
   }
 
   return (
-    <div className="glass-nested rounded-xl p-3 flex items-center gap-3 text-xs">
-      <label className="text-ui/40 w-20" title="Total RAM of the remote Ollama host in GB. The dojo uses this value to auto-size num_ctx recommendations for every model on this provider.">
-        Host RAM
-      </label>
-      <input
-        type="number"
-        step="1"
-        min="1"
-        max="2048"
-        placeholder="GB"
-        value={ramInput}
-        onChange={(e) => setRamInput(e.target.value)}
-        onBlur={handleSave}
-        disabled={saving}
-        className="glass-input w-20 font-mono text-right disabled:opacity-60"
-      />
-      <span className="text-[10px] text-ui/25">GB</span>
-      {saved && <span className="text-xs text-cp-teal">Saved, recomputing…</span>}
-      {error && <span className="text-xs text-cp-coral">{error}</span>}
-      {!saved && !error && (
-        <span className="text-[10px] text-ui/25 italic">
-          {provider.hostRamGb === null
-            ? 'set this to enable num_ctx recommendations for remote models'
-            : `num_ctx auto-sized for ${provider.hostRamGb} GB`}
-        </span>
+    <div className="glass-nested rounded-xl p-3 flex flex-wrap items-center gap-3 text-xs">
+      <label className="flabel" style={{ marginBottom: 0 }}>Memory (GB)</label>
+      <div className="w-24">
+        <input
+          type="number"
+          step="1"
+          min="1"
+          max="2048"
+          placeholder="GB"
+          aria-label="Memory of that machine in GB"
+          value={ramInput}
+          onChange={(e) => setRamInput(e.target.value)}
+          onBlur={handleSave}
+          disabled={saving}
+          className="finput disabled:opacity-60"
+        />
+      </div>
+      {saved && <span className="fhelp">Saved</span>}
+      {error && <span className="note--bad">{error}</span>}
+      {!saved && !error && provider.hostRamGb === null && (
+        <span className="fhelp">Set it to get a suggested context size.</span>
       )}
     </div>
   );
 };
 
-const CAPABILITY_LABELS: Record<string, { label: string; className: string; title: string }> = {
-  tools: {
-    label: 'Tools',
-    className: 'bg-cp-blue/15 text-cp-blue-light border-cp-blue/30',
-    title: 'Supports function/tool calling',
-  },
-  vision: {
-    label: 'Vision',
-    className: 'bg-cp-purple/15 text-cp-purple border-cp-purple/30',
-    title: 'Can accept image inputs',
-  },
-  thinking: {
-    label: 'Thinking',
-    className: 'bg-cp-amber/15 text-cp-amber-light border-cp-amber/30',
-    title: 'Supports extended reasoning / thinking',
-  },
-  embedding: {
-    label: 'Embedding',
-    className: 'bg-cp-teal/15 text-cp-teal-light border-cp-teal/30',
-    title: 'Embedding model (not for chat)',
-  },
-  image_generation: {
-    label: 'Image Gen',
-    className: 'bg-cp-amber/15 text-cp-amber border-cp-amber/30',
-    title: 'Can generate images via the image_create tool',
-  },
-  video_generation: {
-    label: 'Video Gen',
-    className: 'bg-cp-coral/15 text-cp-coral border-cp-coral/30',
-    title: 'Can generate video via the video_create tool',
-  },
-  audio_generation: {
-    label: 'TTS',
-    className: 'bg-cp-teal/15 text-cp-teal border-cp-teal/30',
-    title: 'Text-to-speech: reads text aloud as a voice. Drives the tts_create tool.',
-  },
-  music_generation: {
-    label: 'Music Gen',
-    className: 'bg-cp-purple/15 text-cp-purple border-cp-purple/30',
-    title: 'Composes music or sound effects from a creative prompt. Different from TTS, does NOT read text aloud.',
-  },
-  transcription: {
-    label: 'Transcription',
-    className: 'bg-cp-blue/15 text-cp-blue border-cp-blue/30',
-    title: 'Can convert audio to text via the transcribe_audio tool',
-  },
+export const CAPABILITIES: ReadonlyArray<{ key: string; label: string; title: string }> = [
+  { key: 'tools', label: 'Tools', title: 'Can use tools' },
+  { key: 'vision', label: 'Vision', title: 'Can look at pictures' },
+  { key: 'thinking', label: 'Thinking', title: 'Can think before answering' },
+  { key: 'image_generation', label: 'Images', title: 'Makes pictures' },
+  { key: 'video_generation', label: 'Video', title: 'Makes video' },
+  { key: 'audio_generation', label: 'Speech', title: 'Reads text aloud' },
+  { key: 'music_generation', label: 'Music', title: 'Makes music and sound effects' },
+  { key: 'transcription', label: 'Transcription', title: 'Turns audio into text' },
+];
+// Shown on a model, never offered as a choice: an embedding model is not one an owner tags.
+const EMBEDDING = { key: 'embedding', label: 'Embedding', title: 'For search, not for chat' };
+
+export type PricingUnit = 'token' | 'megapixel' | 'second' | 'character' | 'minute' | 'item';
+
+export const PRICE_UNITS: Record<PricingUnit, { label: string; inputLabel: string; hint: string }> = {
+  token: { label: 'Token', inputLabel: '$/M', hint: 'Per million tokens. 0 is free; blank is unknown.' },
+  megapixel: { label: 'Megapixel', inputLabel: '$/MP', hint: 'Per megapixel of picture.' },
+  second: { label: 'Second', inputLabel: '$/sec', hint: 'Per second of video or audio.' },
+  character: { label: 'Character', inputLabel: '$/char', hint: 'Per character of text.' },
+  minute: { label: 'Minute', inputLabel: '$/min', hint: 'Per minute of audio.' },
+  item: { label: 'Item', inputLabel: '$/item', hint: 'Per song, picture or clip.' },
 };
 
-// Capability keys the user can toggle in the edit UI. Kept separate from the manual-add
-// list (MANUAL_ADD_CAPABILITIES, elsewhere) so either can evolve without coupling the flows.
-const EDITABLE_CAPABILITIES = [
-  { key: 'tools', label: 'Tools' },
-  { key: 'vision', label: 'Vision' },
-  { key: 'thinking', label: 'Thinking' },
-  { key: 'image_generation', label: 'Image Gen' },
-  { key: 'video_generation', label: 'Video Gen' },
-  { key: 'audio_generation', label: 'TTS' },
-  { key: 'music_generation', label: 'Music Gen' },
-  { key: 'transcription', label: 'Transcription' },
-] as const;
+/** Token always; each other unit only when the matching ability is on. */
+export const priceUnitsFor = (capabilities: ReadonlySet<string>): PricingUnit[] => {
+  const has = (c: string) => capabilities.has(c);
+  const media = has('video_generation') || has('audio_generation') || has('music_generation');
+  const units: PricingUnit[] = ['token'];
+  if (has('image_generation')) units.push('megapixel');
+  if (media) units.push('second');
+  if (has('audio_generation')) units.push('character');
+  if (has('transcription')) units.push('minute');
+  if (has('image_generation') || media) units.push('item');
+  return units;
+};
 
 const CapabilityBadges = ({ capabilities }: { capabilities: string[] }) => {
-  const known = capabilities.filter(c => CAPABILITY_LABELS[c]);
-  if (known.length === 0) {
-    return (
-      <div className="mt-1.5 flex items-center gap-1">
-        <span className="text-[10px] text-ui/25 italic">capabilities unknown</span>
-      </div>
-    );
-  }
+  const known = [...CAPABILITIES, EMBEDDING].filter(c => capabilities.includes(c.key));
+  if (known.length === 0) return <span className="fhelp">Abilities unknown</span>;
   return (
-    <div className="mt-1.5 flex flex-wrap items-center gap-1">
-      {known.map(c => {
-        const meta = CAPABILITY_LABELS[c];
-        return (
-          <span
-            key={c}
-            title={meta.title}
-            className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium border ${meta.className}`}
-          >
-            {meta.label}
-          </span>
-        );
-      })}
+    <div className="flex flex-wrap items-center gap-1">
+      {known.map(c => <span key={c.key} title={c.title} className="pill">{c.label}</span>)}
     </div>
   );
 };
@@ -275,50 +222,13 @@ export const ModelRow = ({
         : String(model.costPerMegapixel))
       : String(model.costPerUnit),
   );
-  type PricingUnitChoice = 'token' | 'megapixel' | 'second' | 'character' | 'minute' | 'item';
-  const [pricingUnit, setPricingUnit] = useState<PricingUnitChoice>(model.pricingUnit ?? 'token');
+  const [pricingUnit, setPricingUnit] = useState<PricingUnit>(model.pricingUnit ?? 'token');
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
-  const supportsImageGen = model.capabilities.includes('image_generation');
   const supportsVideoGen = model.capabilities.includes('video_generation');
   const supportsAudioGen = model.capabilities.includes('audio_generation');
-  const supportsMusicGen = model.capabilities.includes('music_generation');
-  const supportsTranscription = model.capabilities.includes('transcription');
-
-  // Pricing units for this capability set: token always; each other unit only when its
-  // capability is on; 'item' (flat per song / image / clip) for any generation capability.
-  const availableUnits: PricingUnitChoice[] = ['token'];
-  if (supportsImageGen) availableUnits.push('megapixel');
-  if (supportsVideoGen || supportsAudioGen || supportsMusicGen) availableUnits.push('second');
-  if (supportsAudioGen) availableUnits.push('character');
-  if (supportsTranscription) availableUnits.push('minute');
-  if (supportsImageGen || supportsVideoGen || supportsAudioGen || supportsMusicGen) availableUnits.push('item');
+  const availableUnits = priceUnitsFor(new Set(model.capabilities));
   const showUnitToggle = availableUnits.length > 1;
-
-  const UNIT_LABEL: Record<PricingUnitChoice, string> = {
-    token: 'Token',
-    megapixel: 'Megapixel',
-    second: 'Second',
-    character: 'Character',
-    minute: 'Minute',
-    item: 'Item',
-  };
-  const UNIT_PLACEHOLDER: Record<PricingUnitChoice, string> = {
-    token: '',
-    megapixel: '$ per output megapixel',
-    second: '$ per second of output',
-    character: '$ per character of input',
-    minute: '$ per minute of input',
-    item: '$ per generated item (song / image / clip)',
-  };
-  const UNIT_INPUT_LABEL: Record<PricingUnitChoice, string> = {
-    token: '$/M',
-    megapixel: '$/MP',
-    second: '$/sec',
-    character: '$/char',
-    minute: '$/min',
-    item: '$/item',
-  };
 
   // Local optimistic state for the thinking toggle. Mirrors the prop but
   // flips instantly on click while the PATCH is in flight.
@@ -347,7 +257,7 @@ export const ModelRow = ({
       setEditingCaps(false);
       onPricingChange(); // reload models so badges + downstream pickers refresh
     } else {
-      toast.error(result.error ?? 'Failed to save capabilities');
+      toast.error(result.error ?? 'The abilities could not be saved.');
     }
   };
   const handleCapsCancel = () => {
@@ -401,7 +311,7 @@ export const ModelRow = ({
     setSaving(false);
   };
 
-  const handleUnitToggle = async (next: PricingUnitChoice) => {
+  const handleUnitToggle = async (next: PricingUnit) => {
     if (next === pricingUnit) return;
     const prev = pricingUnit;
     setPricingUnit(next);
@@ -499,39 +409,33 @@ export const ModelRow = ({
 
   return (
     <div className="tile">
-      <div className="flex items-center justify-between mb-3">
-        <div>
-          <h3 className="text-sm font-medium text-ui">
+      <div className="flex items-start justify-between gap-3 mb-3">
+        <div className="min-w-0 break-words">
+          <h3 className="scard__title">
             {model.name}
-            {isPrimaryModel && (
-              <span className="ml-2 text-xs text-cp-blue font-normal">(primary agent model)</span>
-            )}
+            {isPrimaryModel && <span className="fhelp"> (main agent&apos;s model)</span>}
           </h3>
-          <p className="text-xs text-ui/40 mt-0.5">
+          <p className="fhelp">
             {model.apiModelId}
             {model.contextWindow ? ` | ${Math.round(model.contextWindow / 1000)}k context` : ''}
-            {' | '}{model.providerId}
             <UnsetWindowNote model={model} />
           </p>
           {editingCaps ? (
             <div className="mt-1.5 flex flex-wrap items-center gap-2">
-              {EDITABLE_CAPABILITIES.map((cap) => {
+              {CAPABILITIES.map((cap) => {
                 const checked = draftCaps.has(cap.key);
                 return (
                   <button
                     key={cap.key}
                     type="button"
+                    aria-pressed={checked}
                     onClick={() => {
                       const next = new Set(draftCaps);
                       if (checked) next.delete(cap.key);
                       else next.add(cap.key);
                       setDraftCaps(next);
                     }}
-                    className={`px-2 py-0.5 rounded text-[10px] font-medium border transition-colors ${
-                      checked
-                        ? 'bg-cp-amber/20 text-cp-amber border-cp-amber/40'
-                        : 'bg-ui/[0.03] text-ui/40 border-ui/[0.10] hover:border-ui/[0.15]'
-                    }`}
+                    className={`btn btn--sm ${checked ? 'btn--primary' : ''}`}
                   >
                     {cap.label}
                   </button>
@@ -541,15 +445,15 @@ export const ModelRow = ({
                 type="button"
                 onClick={handleCapsSave}
                 disabled={savingCaps || !capsChanged}
-                className="px-2 py-0.5 text-[10px] glass-btn-primary rounded transition-colors disabled:opacity-40"
+                className="btn btn--sm"
               >
-                {savingCaps ? '...' : 'Save'}
+                {savingCaps ? 'Saving...' : 'Save'}
               </button>
               <button
                 type="button"
                 onClick={handleCapsCancel}
                 disabled={savingCaps}
-                className="px-2 py-0.5 text-[10px] text-ui/40 hover:text-ui/70 transition-colors"
+                className="link"
               >
                 Cancel
               </button>
@@ -563,8 +467,8 @@ export const ModelRow = ({
                   setDraftCaps(new Set(model.capabilities));
                   setEditingCaps(true);
                 }}
-                className="text-[10px] text-ui/40 hover:text-ui/70 underline transition-colors"
-                title="Override the probed capabilities. Use when the provider didn't advertise a real capability of this model."
+                className="link"
+                title="Fix what this model can do"
               >
                 Edit
               </button>
@@ -573,7 +477,7 @@ export const ModelRow = ({
           {supportsThinking && (
             <label
               className="mt-2 inline-flex items-center gap-2 cursor-pointer select-none"
-              title="When unchecked, the model is asked to skip extended thinking. Works for Ollama and OpenRouter models today; other providers store the preference for future use."
+              title="Off asks the model to answer without thinking first. Works with Ollama and OpenRouter models."
             >
               <input
                 type="checkbox"
@@ -581,15 +485,13 @@ export const ModelRow = ({
                 onChange={handleThinkingToggle}
                 className="h-3.5 w-3.5 rounded border-ui/[0.15] bg-ui/[0.05] accent-amber-500 cursor-pointer"
               />
-              <span className="text-[11px] text-ui/55">
-                Enable thinking
-              </span>
+              <span className="text-[11px] text-ui/55">Enable thinking</span>
             </label>
           )}
           {supportsThinking && thinkingLevels.length > 0 && (
             <label
               className="mt-2 ml-3 inline-flex items-center gap-2 select-none"
-              title="How hard the model thinks before it answers. High is the provider's default; Low is quicker and cheaper; Max thinks longest."
+              title="Low is quicker and cheaper. Max thinks longest."
             >
               <span className="text-[11px] text-ui/55">Thinking level</span>
               <select
@@ -608,13 +510,15 @@ export const ModelRow = ({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            aria-pressed={model.isEnabled}
+            role="switch"
+            aria-checked={model.isEnabled}
+            aria-label={`Use ${model.name}`}
             onClick={onToggle}
             className={`switch ${model.isEnabled ? 'is-on' : ''}`}
           />
           <button
             onClick={async () => {
-              if (!confirm(`Delete "${model.name}"? This removes it from the dojo entirely.`)) return;
+              if (!confirm(`Delete "${model.name}"? It is removed from the Dojo.`)) return;
               const result = await api.deleteModel(model.id);
               if (result.ok) {
                 toast.success(`${model.name} deleted`);
@@ -623,107 +527,97 @@ export const ModelRow = ({
                 toast.error(result.error ?? 'Delete failed');
               }
             }}
-            className="w-6 h-6 flex items-center justify-center rounded text-ui/25 hover:text-cp-coral hover:bg-cp-coral/10 transition-colors"
+            className="btn btn--sm btn--danger"
             title="Delete model"
+            aria-label="Delete model"
           >
-            <span className="text-sm leading-none">×</span>
+            ×
           </button>
         </div>
       </div>
 
       {showUnitToggle && (
-        <div className="flex items-center gap-2 mb-2">
-          <span className="text-[11px] text-ui/40">Priced by</span>
-          <div className="flex rounded-md overflow-hidden border border-ui/[0.10] text-[11px] font-medium">
+        <div className="flex items-center gap-2 mb-2 flex-wrap">
+          <span className="flabel" style={{ marginBottom: 0 }}>Priced by</span>
+          <div className="tabs">
             {availableUnits.map((unit) => (
               <button
                 key={unit}
+                type="button"
+                aria-pressed={pricingUnit === unit}
                 onClick={() => handleUnitToggle(unit)}
-                className={`px-2.5 py-1 transition-colors ${
-                  pricingUnit === unit
-                    ? 'bg-cp-amber/20 text-cp-amber'
-                    : 'bg-ui/[0.03] text-ui/40 hover:text-ui/70'
-                }`}
+                className={`tab${pricingUnit === unit ? ' is-active' : ''}`}
               >
-                {UNIT_LABEL[unit]}
+                {PRICE_UNITS[unit].label}
               </button>
             ))}
           </div>
         </div>
       )}
-      <div className="flex items-center gap-4 flex-wrap">
+      <div className="srow flex-wrap">
         {pricingUnit === 'token' ? (
           <>
-            <div className="flex items-center gap-2">
-              <label className="text-xs text-ui/40 w-20">Input $/M</label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={inputCost}
-                onChange={(e) => setInputCost(e.target.value)}
-                onBlur={() => hasChanges && handleSave()}
-                className="glass-input w-24 font-mono text-right"
-              />
-            </div>
-            <div className="flex items-center gap-2">
-              <label className="text-xs text-ui/40 w-20">Output $/M</label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={outputCost}
-                onChange={(e) => setOutputCost(e.target.value)}
-                onBlur={() => hasChanges && handleSave()}
-                className="glass-input w-24 font-mono text-right"
-              />
-            </div>
+            <label className="flabel" style={{ marginBottom: 0 }}>Input $/M</label>
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              aria-label="Input $/M"
+              value={inputCost}
+              onChange={(e) => setInputCost(e.target.value)}
+              onBlur={() => hasChanges && handleSave()}
+              className="finput"
+            />
+            <label className="flabel" style={{ marginBottom: 0 }}>Output $/M</label>
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              aria-label="Output $/M"
+              value={outputCost}
+              onChange={(e) => setOutputCost(e.target.value)}
+              onBlur={() => hasChanges && handleSave()}
+              className="finput"
+            />
           </>
         ) : (
-          <div className="flex items-center gap-2">
-            <label className="text-xs text-ui/40 w-20" title={UNIT_PLACEHOLDER[pricingUnit]}>
-              {UNIT_INPUT_LABEL[pricingUnit]}
+          <>
+            <label className="flabel" style={{ marginBottom: 0 }} title={PRICE_UNITS[pricingUnit].hint}>
+              {PRICE_UNITS[pricingUnit].inputLabel}
             </label>
             <input
               type="number"
               step="0.001"
               min="0"
+              aria-label={PRICE_UNITS[pricingUnit].inputLabel}
               value={unitCost}
               onChange={(e) => setUnitCost(e.target.value)}
               onBlur={() => hasChanges && handleSave()}
-              placeholder="leave blank if unknown"
-              className="glass-input w-40 font-mono text-right"
+              placeholder="unknown"
+              className="finput"
             />
-          </div>
+          </>
         )}
         {hasChanges && (
-          <button
-            onClick={handleSave}
-            disabled={saving}
-            className="px-2 py-1 text-xs glass-btn-primary rounded transition-colors"
-          >
-            {saving ? '...' : 'Save'}
+          <button type="button" onClick={handleSave} disabled={saving} className="btn btn--sm">
+            {saving ? 'Saving...' : 'Save'}
           </button>
         )}
-        {saved && <span className="text-xs text-cp-teal">Saved</span>}
+        {saved && <span className="fhelp">Saved</span>}
       </div>
 
       {/* Price-unknown hint: no rate on file (NULL, not an explicit 0), so usage bills at $0
           and never counts toward the budget, keeping a paid model with a failed lookup visible. */}
       {model.priceUnknown && (
-        <p className="mt-1.5 text-[11px] text-cp-coral">
-          Price unknown, set a rate above. Until then this model is billed at $0 and does not count toward your budget.
+        <p className="note--warn mt-2">
+          Price unknown. Until you set one, it counts as $0 and not toward your budget.
         </p>
       )}
 
       {isOllama && (
-        <div className="mt-3 flex items-center gap-4">
-          <div className="flex items-center gap-2">
-            <label
-              htmlFor={contextInputId(model.id)}
-              className="text-xs text-ui/40 w-20"
-              title="Context window (num_ctx) passed to Ollama for every call to this model. The pre-filled value is a RAM-aware recommendation based on your machine's memory and this model's architecture. Higher values use more RAM."
-            >
+        <div className="mt-3">
+          <div className="srow flex-wrap">
+            <label htmlFor={contextInputId(model.id)} className="flabel" style={{ marginBottom: 0 }}>
               Context
             </label>
             <input
@@ -737,29 +631,29 @@ export const ModelRow = ({
               onChange={(e) => setNumCtxInput(e.target.value)}
               onBlur={handleNumCtxSave}
               disabled={ctxSaving}
-              className="glass-input w-28 font-mono text-right disabled:opacity-60"
+              className="finput disabled:opacity-60"
             />
-            <span className="text-[10px] text-ui/25">tokens</span>
             {model.numCtxRecommended !== null && (
               <button
+                type="button"
                 onClick={handleNumCtxReset}
                 disabled={ctxSaving || (model.numCtxOverride === null && numCtxInput === String(model.numCtxRecommended))}
-                className="text-[10px] text-ui/40 hover:text-ui/70 underline disabled:text-ui/25 disabled:no-underline disabled:cursor-default"
-                title={`Reset to auto-sized recommendation (${model.numCtxRecommended.toLocaleString()} tokens)`}
+                className="link disabled:opacity-40"
+                title={`Use the suggested ${model.numCtxRecommended.toLocaleString()} tokens`}
               >
                 reset
               </button>
             )}
+            {ctxSaved && <span className="fhelp">Saved</span>}
           </div>
-          {ctxSaved && <span className="text-xs text-cp-teal">Saved</span>}
-          {ctxError && <span className="text-xs text-cp-coral">{ctxError}</span>}
-          <span className="text-[10px] text-ui/25 italic">
+          {ctxError && <p className="note--bad">{ctxError}</p>}
+          <p className="fhelp">
             {model.numCtxOverride !== null
-              ? 'override set, reset for auto-sized default'
+              ? 'Set by you.'
               : model.numCtxRecommended !== null
-              ? `auto-sized for your RAM (~${Math.round(model.numCtxRecommended / 1024)}k tokens)`
-              : 'higher = more RAM'}
-          </span>
+              ? `Suggested for your memory (about ${Math.round(model.numCtxRecommended / 1024)}k).`
+              : 'Higher uses more memory.'}
+          </p>
         </div>
       )}
 
@@ -798,7 +692,7 @@ const ModelLimitsEditor = ({ model, onSaved, showContext }: { model: Model; onSa
     const trimmed = raw.trim();
     const next = trimmed === '' ? null : Number(trimmed);
     if (next !== null && (!Number.isInteger(next) || next <= 0)) {
-      setError('Must be a whole number of tokens, or blank');
+      setError('Enter a whole number, or leave blank');
       return;
     }
     if (next === (current ?? null)) return; // no change
@@ -815,56 +709,51 @@ const ModelLimitsEditor = ({ model, onSaved, showContext }: { model: Model; onSa
   };
 
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-4">
-      <div className="flex items-center gap-2">
+    <div className="mt-3">
+      <div className="srow flex-wrap">
         <label
-          className="text-xs text-ui/40 w-20"
-          title="The most tokens this model may generate in one reply. Models that think before they answer spend this budget on reasoning first, so a low value can produce an empty reply. Blank = let discovery decide."
+          className="flabel" style={{ marginBottom: 0 }}
+          title="The longest reply. Too low can leave a thinking model with an empty reply."
         >
-          Max output
+          Max reply
         </label>
         <input
           type="number"
           step="1"
           min="1"
           placeholder="auto"
+          aria-label="Max reply in tokens"
           value={maxOut}
           onChange={(e) => setMaxOut(e.target.value)}
           onBlur={() => save('maxOutputTokens', maxOut, model.maxOutputTokens)}
           disabled={saving}
-          className="glass-input w-28 font-mono text-right disabled:opacity-60"
+          className="finput disabled:opacity-60"
         />
-        <span className="text-[10px] text-ui/25">tokens</span>
+        {showContext && <>
+          <label
+            htmlFor={contextInputId(model.id)}
+            className="flabel" style={{ marginBottom: 0 }}
+            title="How much it can read at once. Match your server's setting."
+          >
+            Context
+          </label>
+          <input
+            type="number"
+            step="1"
+            min="1"
+            id={contextInputId(model.id)}
+            placeholder="auto"
+            value={ctx}
+            onChange={(e) => setCtx(e.target.value)}
+            onBlur={() => save('contextWindow', ctx, model.contextWindow)}
+            disabled={saving}
+            className="finput disabled:opacity-60"
+          />
+        </>}
+        {saved && <span className="fhelp">Saved</span>}
       </div>
-      {showContext && <div className="flex items-center gap-2">
-        <label
-          htmlFor={contextInputId(model.id)}
-          className="text-xs text-ui/40"
-          title="How much this model can read in one call, prompt and reply together. Set it to what your server is actually configured for, a wrong value here shrinks the room left for the reply."
-        >
-          Context
-        </label>
-        <input
-          type="number"
-          step="1"
-          min="1"
-          id={contextInputId(model.id)}
-          placeholder="auto"
-          value={ctx}
-          onChange={(e) => setCtx(e.target.value)}
-          onBlur={() => save('contextWindow', ctx, model.contextWindow)}
-          disabled={saving}
-          className="glass-input w-28 font-mono text-right disabled:opacity-60"
-        />
-        <span className="text-[10px] text-ui/25">tokens</span>
-      </div>}
-      {saved && <span className="text-xs text-cp-teal">Saved</span>}
-      {error && <span className="text-xs text-cp-coral">{error}</span>}
-      {!saved && !error && (
-        <span className="text-[10px] text-ui/25 italic">
-          blank = discovered automatically
-        </span>
-      )}
+      {error && <p className="note--bad">{error}</p>}
+      <p className="fhelp">In tokens. Blank is automatic.</p>
     </div>
   );
 };
@@ -916,9 +805,7 @@ export const GenerationParamsEditor = ({ model, onSaved }: { model: Model; onSav
 
   if (!spec) {
     return (
-      <div className="mt-3 text-[10px] text-ui/25 italic">
-        Generation params not seeded yet, restart the server to backfill, then edit here.
-      </div>
+      <p className="fhelp">Video settings are not ready yet. Restart the Dojo, then edit them here.</p>
     );
   }
 
@@ -962,19 +849,19 @@ export const GenerationParamsEditor = ({ model, onSaved }: { model: Model; onSav
       setTimeout(() => setSaved(false), 1500);
       onSaved();
     } else {
-      toast.error(result.error ?? 'Failed to save generation params');
+      toast.error(result.error ?? 'The video settings could not be saved.');
     }
   };
 
   const handleReset = async () => {
-    if (!confirm('Reset to the seeded defaults? Your edits will be cleared.')) return;
+    if (!confirm('Reset to the defaults? Your edits will be cleared.')) return;
     setSaving(true);
     const result = await api.updateModelGenerationParams(model.id, null);
     setSaving(false);
     if (result.ok) {
       onSaved();
     } else {
-      toast.error(result.error ?? 'Failed to reset generation params');
+      toast.error(result.error ?? 'The video settings could not be reset.');
     }
   };
 
@@ -984,13 +871,13 @@ export const GenerationParamsEditor = ({ model, onSaved }: { model: Model; onSav
         type="button"
         onClick={() => setOpen((o) => !o)}
         className="text-[11px] text-ui/55 hover:text-ui/80 transition-colors flex items-center gap-1"
-        title="The agent must supply these params to use video_create. Edit the accepted values and how each maps to this model's request body."
+        title="The choices an agent has when it makes a video."
       >
         <span>{open ? '▾' : '▸'}</span>
         Generation parameters
       </button>
       {open && (
-        <div className="mt-2 space-y-2">
+        <div className="mt-2 space-y-2 overflow-x-auto">
           <div className="grid grid-cols-[80px_1fr_52px_52px_64px_84px_70px] gap-1.5 text-[9px] uppercase tracking-wide text-ui/30 px-0.5">
             <span>Param</span>
             <span>Allowed values</span>
@@ -1004,42 +891,47 @@ export const GenerationParamsEditor = ({ model, onSaved }: { model: Model; onSav
             const d = draft[name];
             return (
               <div key={name} className="grid grid-cols-[80px_1fr_52px_52px_64px_84px_70px] gap-1.5 items-center">
-                <label className="inline-flex items-center gap-1 text-[11px] text-ui/60" title="Uncheck to drop this param from the request body for this model (the agent still must supply it).">
+                <label className="inline-flex items-center gap-1 text-[11px] text-ui/60" title="Untick to leave this out of the request to the model.">
                   <input
                     type="checkbox"
                     checked={d.accepted}
                     onChange={(e) => setField(name, 'accepted', e.target.checked)}
                     className="h-3 w-3 rounded border-ui/[0.15] bg-ui/[0.05] accent-amber-500"
                   />
-                  <span className="truncate">{name}</span>
+                  <span className="break-all">{name}</span>
                 </label>
                 <input
                   type="text"
+                  aria-label={`${name} values`}
                   value={d.values}
                   onChange={(e) => setField(name, 'values', e.target.value)}
-                  placeholder="comma-separated; blank = use min/max"
+                  placeholder="comma-separated; blank uses min and max"
                   className="glass-input text-[11px] font-mono"
                 />
                 <input
                   type="text"
+                  aria-label={`${name} min`}
                   value={d.min}
                   onChange={(e) => setField(name, 'min', e.target.value)}
                   className="glass-input text-[11px] font-mono text-right"
                 />
                 <input
                   type="text"
+                  aria-label={`${name} max`}
                   value={d.max}
                   onChange={(e) => setField(name, 'max', e.target.value)}
                   className="glass-input text-[11px] font-mono text-right"
                 />
                 <input
                   type="text"
+                  aria-label={`${name} default`}
                   value={d.default}
                   onChange={(e) => setField(name, 'default', e.target.value)}
                   className="glass-input text-[11px] font-mono text-right"
                 />
                 <input
                   type="text"
+                  aria-label={`${name} wireField`}
                   value={d.wireField}
                   onChange={(e) => setField(name, 'wireField', e.target.value)}
                   className="glass-input text-[11px] font-mono"
@@ -1055,26 +947,14 @@ export const GenerationParamsEditor = ({ model, onSaved }: { model: Model; onSav
               </div>
             );
           })}
-          <div className="flex items-center gap-3 pt-1">
-            <button
-              onClick={handleSave}
-              disabled={saving}
-              className="px-2 py-1 text-xs glass-btn-primary rounded transition-colors"
-            >
-              {saving ? '...' : 'Save'}
+          <div className="srow flex-wrap pt-1">
+            <button type="button" onClick={handleSave} disabled={saving} className="btn btn--sm">
+              {saving ? 'Saving...' : 'Save'}
             </button>
-            <button
-              onClick={handleReset}
-              disabled={saving}
-              className="text-[10px] text-ui/40 hover:text-ui/70 underline transition-colors"
-              title="Clear your edits and re-apply the family-seeded defaults."
-            >
+            <button type="button" onClick={handleReset} disabled={saving} className="link">
               reset to defaults
             </button>
-            {saved && <span className="text-xs text-cp-teal">Saved</span>}
-            <span className="text-[10px] text-ui/25 italic">
-              aspect_ratio + resolution compose the size field
-            </span>
+            {saved && <span className="fhelp">Saved</span>}
           </div>
         </div>
       )}
@@ -1103,9 +983,7 @@ export const VoiceCatalogEditor = ({ model, onSaved }: { model: Model; onSaved: 
 
   if (!catalog) {
     return (
-      <div className="mt-3 text-[10px] text-ui/25 italic">
-        Voice catalog not seeded yet, restart the server to backfill, then edit here.
-      </div>
+      <p className="fhelp">Voices are not ready yet. Restart the Dojo, then edit them here.</p>
     );
   }
 
@@ -1127,19 +1005,19 @@ export const VoiceCatalogEditor = ({ model, onSaved }: { model: Model; onSaved: 
       setTimeout(() => setSaved(false), 1500);
       onSaved();
     } else {
-      toast.error(result.error ?? 'Failed to save voice catalog');
+      toast.error(result.error ?? 'The voices could not be saved.');
     }
   };
 
   const handleReset = async () => {
-    if (!confirm('Reset to the seeded voices? Your edits will be cleared.')) return;
+    if (!confirm('Reset to the default voices? Your edits will be cleared.')) return;
     setSaving(true);
     const result = await api.updateModelVoiceCatalog(model.id, null);
     setSaving(false);
     if (result.ok) {
       onSaved();
     } else {
-      toast.error(result.error ?? 'Failed to reset voice catalog');
+      toast.error(result.error ?? 'The voices could not be reset.');
     }
   };
 
@@ -1149,7 +1027,7 @@ export const VoiceCatalogEditor = ({ model, onSaved }: { model: Model; onSaved: 
         type="button"
         onClick={() => setOpen((o) => !o)}
         className="text-[11px] text-ui/55 hover:text-ui/80 transition-colors flex items-center gap-1"
-        title="The voices the agent may pick from for tts_create. The id sets the base timbre; the description is the vibe the agent matches against a request."
+        title="The voices your agent can choose from."
       >
         <span>{open ? '▾' : '▸'}</span>
         Voices ({draft.length})
@@ -1166,6 +1044,7 @@ export const VoiceCatalogEditor = ({ model, onSaved }: { model: Model; onSaved: 
             <div key={i} className="grid grid-cols-[96px_1fr_84px_28px] gap-1.5 items-center">
               <input
                 type="text"
+                aria-label="Voice id"
                 value={v.id}
                 onChange={(e) => setVoice(i, 'id', e.target.value)}
                 placeholder="onyx"
@@ -1173,6 +1052,7 @@ export const VoiceCatalogEditor = ({ model, onSaved }: { model: Model; onSaved: 
               />
               <input
                 type="text"
+                aria-label="Character"
                 value={v.description}
                 onChange={(e) => setVoice(i, 'description', e.target.value)}
                 placeholder="deep and authoritative"
@@ -1190,8 +1070,9 @@ export const VoiceCatalogEditor = ({ model, onSaved }: { model: Model; onSaved: 
               <button
                 type="button"
                 onClick={() => removeVoice(i)}
-                className="text-ui/30 hover:text-red-400 transition-colors text-sm"
+                className="btn btn--sm btn--danger"
                 title="Remove this voice"
+                aria-label="Remove this voice"
               >
                 ×
               </button>
@@ -1200,30 +1081,18 @@ export const VoiceCatalogEditor = ({ model, onSaved }: { model: Model; onSaved: 
           <button
             type="button"
             onClick={addVoice}
-            className="text-[10px] text-ui/40 hover:text-ui/70 underline transition-colors"
+            className="link"
           >
             + add voice
           </button>
-          <div className="flex items-center gap-3 pt-1">
-            <button
-              onClick={handleSave}
-              disabled={saving}
-              className="px-2 py-1 text-xs glass-btn-primary rounded transition-colors"
-            >
-              {saving ? '...' : 'Save'}
+          <div className="srow flex-wrap pt-1">
+            <button type="button" onClick={handleSave} disabled={saving} className="btn btn--sm">
+              {saving ? 'Saving...' : 'Save'}
             </button>
-            <button
-              onClick={handleReset}
-              disabled={saving}
-              className="text-[10px] text-ui/40 hover:text-ui/70 underline transition-colors"
-              title="Clear your edits and re-apply the family-seeded voices."
-            >
+            <button type="button" onClick={handleReset} disabled={saving} className="link">
               reset to defaults
             </button>
-            {saved && <span className="text-xs text-cp-teal">Saved</span>}
-            <span className="text-[10px] text-ui/25 italic">
-              character/accent/emotion goes in the spoken text, not the id
-            </span>
+            {saved && <span className="fhelp">Saved</span>}
           </div>
         </div>
       )}

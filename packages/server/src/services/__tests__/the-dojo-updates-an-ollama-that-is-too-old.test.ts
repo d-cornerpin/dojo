@@ -168,7 +168,7 @@ describe('what the Dojo truly cannot fix: ONE plain card, and no endless pulling
     expect(owner()).toEqual([OLLAMA_TOO_OLD_WORDS]);
     expect(standingOwnerNotices().map((c) => c.words)).toEqual([OLLAMA_TOO_OLD_WORDS]);
     expect(OLLAMA_TOO_OLD_WORDS).toMatch(/^Dojo: /);
-    expect(OLLAMA_TOO_OLD_WORDS).toContain('Settings → Dojo → Ollama (Local Models)');
+    expect(OLLAMA_TOO_OLD_WORDS).toContain('Settings → Dojo → Local models');
     const shown = [...standardProgressLines(), state.note, OLLAMA_TOO_OLD_WORDS].join('\n');
     expect(shown).toContain('it runs as another user or as the system');
     expect(shown).not.toMatch(NO_CHORES);
@@ -355,7 +355,7 @@ describe('round 3: one sequenced Ollama upkeep, and no wrong advice', () => {
   it('L5: every Ollama card starts "Dojo:", names the real Settings path, and asks for no chore', () => {
     for (const w of [STANDARD_MODELS_MISSING_WORDS, OLLAMA_LIMIT_FAILED_WORDS, OLLAMA_TOO_OLD_WORDS, OLLAMA_DOWN_WORDS, uncheckedFitWords('A model')]) expect(w).toMatch(/^Dojo: /);
     for (const w of [OLLAMA_TOO_OLD_WORDS, OLLAMA_DOWN_WORDS, STANDARD_MODELS_MISSING_WORDS]) { expect(w).not.toMatch(NO_CHORES); expect(w).not.toContain('—'); }
-    expect(STANDARD_MODELS_MISSING_WORDS).toContain('Settings → Dojo → Ollama');
+    expect(STANDARD_MODELS_MISSING_WORDS).toContain('Settings → Dojo → Local models');
     expect(STANDARD_MODELS_MISSING_WORDS).not.toContain('Platform');
   });
 

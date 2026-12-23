@@ -25,11 +25,7 @@ interface Dojo3StageProps {
   wordyMode: boolean;
   onToggleWordyMode: () => void;
   onNewSession: () => void | Promise<void>;
-  panel?: {
-    title?: string;
-    meta?: string;
-    content: ReactNode;
-  } | null;
+  panel?: { content: ReactNode } | null;
 }
 
 // The ten controls render as a wrapping cluster of labeled glass pills that
@@ -359,34 +355,15 @@ export function Dojo3Stage({
       </main>
 
       {panel && (
-        <section className="dojo3-panel" aria-label={panel.title ?? 'Panel'}>
-          {panel.title && (
-            <header className="dojo3-panel__head">
-              <div>
-                <h2 className="dojo3-panel__title">{panel.title}</h2>
-                {panel.meta && <p className="dojo3-panel__meta">{panel.meta}</p>}
-              </div>
-              <button type="button" className="dojo3-panel__close" onClick={closePanel} aria-label="Close panel">
-                ×
-              </button>
-            </header>
-          )}
-          <div className={`dojo3-panel__body ${panel.title ? '' : 'dojo3-pbody'}`}>
-            {panel.content}
-          </div>
+        <section className="dojo3-panel" aria-label="Panel">
+          <div className="dojo3-panel__body dojo3-pbody">{panel.content}</div>
         </section>
       )}
 
-      {/* self-headered panels: close floats at the panel's top-right,
-          outside the scroll container so it stays put */}
-      {panel && !panel.title && (
-        <button
-          type="button"
-          className="dojo3-panel__close dojo3-panel__close--float"
-          onClick={closePanel}
-          aria-label="Close panel"
-        >
-          ×
+      {/* The one way out of every panel: outside the scroll container, so it stays on screen. */}
+      {panel && (
+        <button type="button" className="dojo3-panel__close" onClick={closePanel} aria-label="Close">
+          <span>Close</span> ×
         </button>
       )}
 

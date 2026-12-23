@@ -49,19 +49,19 @@ export const StandardModels = ({ repair, onState }: { repair?: boolean; onState?
     setTimeout(() => { void load(); }, POLL_MS);
   };
 
-  if (error) return <div className="alert-banner alert-error">{error}</div>;
-  if (!state) return <div className="text-xs text-ui/40">Checking the Dojo's own models...</div>;
+  if (error) return <div className="note--bad">{error}</div>;
+  if (!state) return <div className="fhelp">Checking the Dojo's own models...</div>;
 
   const word = (s: StandardModelsState['decision']): string => (s === 'pulling' ? 'installing' : s);
   const needsRepair = state.ollama === 'running' && !isPulling(state) && (state.decision === 'missing' || state.writer === 'missing');
 
   return (
     <div className="space-y-1.5">
-      <div className="text-xs text-ui/70">
+      <div className="fhelp break-words">
         {`Dojo's own models: ${state.tags.decision} (decision): ${word(state.decision)}; ${state.tags.writer} (writer): ${word(state.writer)}`}
       </div>
-      {state.lines.map((line) => <div key={line} className="text-xs text-ui/55">{line}</div>)}
-      <div className="text-xs text-ui/40">{state.note}</div>
+      {state.lines.map((line) => <div key={line} className="fhelp break-words">{line}</div>)}
+      <div className="fhelp">{state.note}</div>
       {repair && needsRepair && (
         <button type="button" onClick={startRepair} className="btn btn--primary btn--sm">Repair</button>
       )}

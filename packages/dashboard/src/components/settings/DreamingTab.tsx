@@ -20,7 +20,7 @@ export const DreamingTab = () => {
   if (load.status === 'loading') return <div className="tile loading-state">Loading...</div>;
   if (load.status === 'failed') {
     return (
-      <div className="note--warn" style={{ color: 'var(--dojo3-rust)' }} role="alert">
+      <div className="note--bad" role="alert">
         Could not load the dreaming settings, so it can&apos;t be changed right now. Nothing has been changed.{' '}
         <button type="button" className="btn btn--sm" onClick={load.reload}>Retry</button>
       </div>
@@ -65,97 +65,78 @@ const DreamingEditor = ({ initial }: { initial: DreamingConfig }) => {
 
   const handleRunNow = async () => {
     if (running) return;
-    if (!confirm('Start a Dreamer cycle now? It will process all unprocessed conversation archives.')) return;
+    if (!confirm('Start Dreaming now? It reads every chat it has not processed yet.')) return;
     setRunning(true);
     setRunStatus({ kind: 'idle', message: '' });
     const result = await api.triggerDream();
     if (result.ok) {
       setRunStatus({ kind: 'ok', message: result.data.message });
     } else {
-      setRunStatus({ kind: 'err', message: result.error || 'Failed to start Dreamer.' });
+      setRunStatus({ kind: 'err', message: result.error || 'Dreaming could not be started.' });
     }
     setRunning(false);
     setTimeout(() => setRunStatus({ kind: 'idle', message: '' }), 6000);
   };
 
   return (
-    <div className="max-w-4xl">
-      <div className="scards">
+    <div className="scards">
       <div className="tile space-y-4">
         <div>
           <div className="scard__title">Dreaming</div>
-          <p className="text-xs text-ui/40 mt-1">
-            Configure how the dojo processes its daily conversations into long-term memories overnight. A temporary "Dreamer" agent is spawned to do the work -- it uses the tracker, extracts knowledge, and dismisses itself when done.
-          </p>
+          <p className="scard__desc">Turns each day&apos;s chats into long-term memory, overnight.</p>
         </div>
 
         <div>
-          <label className="flabel">Dreamer Model</label>
+          <label className="flabel">Dreamer model</label>
           <select
             value={dreamModelId}
             onChange={(e) => setDreamModelId(e.target.value)}
             className="finput field--select"
           >
-            <option value="">Auto (first available Standard tier model)</option>
+            <option value="">Auto (first Standard tier model)</option>
             {models.map((m) => <AgentModelOption key={m.id} model={m} label={`${m.name} (${m.apiModelId})`} />)}
           </select>
-          <div className="fhelp">
-            The model the Dreamer agent uses. Standard tier recommended for good extraction quality at reasonable cost.
-          </div>
+          <div className="fhelp">A Standard tier model works well.</div>
         </div>
 
         <div>
-          <label className="flabel">Dream Time</label>
+          <label className="flabel">Dream time</label>
           <input
             type="time"
             value={dreamTime}
             onChange={(e) => setDreamTime(e.target.value)}
             className="finput"
           />
-          <div className="fhelp">
-            When the Dreamer agent wakes up to process the day's conversations. Default: 3:00 AM.
-          </div>
+          <div className="fhelp">Default 3:00 AM.</div>
         </div>
 
         <div className="srow pt-2 flex-wrap">
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={saving}
-            className="btn btn--primary btn--sm"
-          >
+          <button type="button" onClick={handleSave} disabled={saving} className="btn btn--primary btn--sm">
             {saving ? 'Saving...' : 'Save'}
           </button>
-          <button
-            type="button"
-            onClick={handleRunNow}
-            disabled={running}
-            className="btn btn--sm"
-            title="Wake the Dreamer now to process unprocessed archives"
-          >
-            {running ? 'Starting...' : 'Run Now'}
+          <button type="button" onClick={handleRunNow} disabled={running} className="btn btn--sm">
+            {running ? 'Starting...' : 'Run now'}
           </button>
-          {saved && <span className="text-xs text-cp-teal">Saved!</span>}
-          {runStatus.kind === 'ok' && <span className="text-xs text-cp-teal">{runStatus.message}</span>}
-          {runStatus.kind === 'err' && <span className="text-xs text-cp-coral">{runStatus.message}</span>}
+          {saved && <span className="fhelp">Saved</span>}
         </div>
+        {runStatus.kind === 'ok' && <p className="note--ok break-words">{runStatus.message}</p>}
+        {runStatus.kind === 'err' && <p className="note--bad break-words">{runStatus.message}</p>}
 
         {/* Last dream report: inside the Dreamer panel, not its own card. */}
         {lastDream && (
           <div className="border-t border-ui/[0.06] pt-3 space-y-2">
-            <div className="flabel">Last Dream</div>
-            <p className="text-[10px] text-ui/25">
+            <div className="flabel">Last dream</div>
+            <p className="fhelp">
               {formatDate(lastDream.createdAt)}
               {lastDream.durationMs && ` (${(lastDream.durationMs / 1000).toFixed(1)}s)`}
             </p>
-            <pre className="text-xs text-ui/55 whitespace-pre-wrap font-mono bg-ui/[0.03] rounded p-2">
-              {lastDream.reportText ?? 'No report text available'}
+            <pre className="text-xs text-ui/55 whitespace-pre-wrap break-words font-mono bg-ui/[0.03] rounded p-2">
+              {lastDream.reportText ?? 'No report text'}
             </pre>
           </div>
         )}
       </div>
       <HealerCard models={models} />
-      </div>
     </div>
   );
 };

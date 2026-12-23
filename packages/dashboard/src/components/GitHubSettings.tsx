@@ -7,32 +7,20 @@ import { LoadFailedTile } from './LoadFailedTile';
 import { githubCardState, connectLabel, describeScope, connectedAs, scopeRequestSentence,
   problemText, CONNECT_FAILED_FALLBACK, CONNECT_REFUSED_FALLBACK } from '../lib/github-card';
 
-// Settings -> Integrations -> GitHub: a problem report stops being a file you paste by hand
-// and becomes an issue your agent opens AS YOU. Device flow (no redirect, no callback: the
-// user types a short code at github.com/login/device and the server polls), which is why
-// this card works through a tunnel while the Google/Microsoft ones above it do not.
-// Doctrine (`memory/integration-status-lane.ts`): NEVER AN INVENTED FRESHNESS. This card never
-// probes GitHub to look fresher than it is; every fact is one the engine stored or measured,
-// and `GET /api/github/status` makes no outbound request (a test holds that). The rules where
-// being wrong would be a LIE ABOUT A CONNECTION live in `lib/github-card.ts`, driven from the
-// server's suite; what is left here is JSX and the text of the last failed sign-in, which is
-// on the wire and in no ledger. The title string `GitHub` is load-bearing: `open_settings`
-// deep-links by `?section=<text>` matched against `.scard__title`.
+// Settings > Integrations > GitHub: the agent files problem reports as issues, as you (device-code sign-in).
+// Every fact shown is one the server stored; the rules about the connection are in lib/github-card.ts.
+// The title `GitHub` is what `?section=` links match.
 
 export const GitHubSettings = () => {
   const [status, setStatus] = useState<api.GithubStatus | null>(null);
   const [busy, setBusy] = useState(false);
-  // The last sign-in that did not finish, from the `github:connect_failed` frame or a
-  // refused POST /connect. It is an event, not a state, with no ledger behind it, so it
-  // is cleared the moment a new attempt starts.
+  // The last sign-in that did not finish; cleared when a new attempt starts.
   const [problem, setProblem] = useState<string | null>(null);
   const toast = useToast();
   const { subscribe } = useWebSocket();
   const loadedRef = useRef(false);
 
-  // REFETCH ON EVENT, never a partial merge: a frame says "something changed", and the answer
-  // to what is now true comes from the door that owns it.
-  // Only the newest answer is applied: a slow older one must not put an old screen back.
+  // Refetch on every event; only the newest answer is applied.
   const [loadError, setLoadError] = useState<string | null>(null);
   const loadSeq = useRef(0);
   const loadStatus = async () => {
@@ -72,8 +60,7 @@ export const GitHubSettings = () => {
     setProblem(null);
     const result = await api.connectGithub();
     setBusy(false);
-    // An unconfigured or unreachable box answers 400 with a SENTENCE; render it, do not
-    // sit on a spinner that never resolves.
+    // A refusal is a sentence; show it.
     if (!result.ok) setProblem(problemText(result.error, CONNECT_REFUSED_FALLBACK));
     loadStatus();
   };
@@ -104,7 +91,7 @@ export const GitHubSettings = () => {
     return (
       <div className="tile">
         <h3 className="scard__title">GitHub</h3>
-        <p className="text-xs text-ui/40 mt-2">Loading…</p>
+        <p className="fhelp">Loading...</p>
       </div>
     );
   }
@@ -113,21 +100,16 @@ export const GitHubSettings = () => {
 
   return (
     <div className="tile space-y-3">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="scard__title">GitHub</h3>
-        {state === 'connected' && (
-          <span className="text-xs px-2 py-0.5 rounded-full bg-cp-teal/20 text-cp-teal">
-            {connectedAs(status.login)}
-          </span>
-        )}
+        {state === 'connected' && <span className="pill pill--ok"><i className="dot" />{connectedAs(status.login)}</span>}
       </div>
 
       {problem && <div className="note--warn">{problem}</div>}
 
       {state === 'unconfigured' && (
-        <p className="text-xs text-ui/55">
-          GitHub isn&apos;t set up on this box yet. Problem reports will be saved as a file you
-          can paste into an issue yourself.
+        <p className="fhelp">
+          GitHub isn&apos;t set up on this Mac yet. Problem reports are saved as a file you can paste into an issue.
         </p>
       )}
 
@@ -135,17 +117,12 @@ export const GitHubSettings = () => {
         <>
           {status.reauthRequired && (
             <div className="note--warn">
-              Your GitHub connection stopped working{status.login ? ` (${status.login})` : ''}.
-              Reports will be saved as a file until you reconnect. Nothing else is affected.
+              Your GitHub connection stopped working{status.login ? ` (${status.login})` : ''}. Reports are saved
+              as a file until you reconnect.
             </div>
           )}
-          <p className="text-xs text-ui/55">
-            Your agent can file problem reports as issues on the Dojo&apos;s public issue
-            tracker, posted as you.
-          </p>
-          {/* Derived from GITHUB_EXPECTED_SCOPE, never retyped here: a hardcoded copy would
-              be a claim about the user's private code that no component test could judge. */}
-          <p className="text-xs text-ui/40">{scopeRequestSentence()}</p>
+          <p className="scard__desc">Your agent files problem reports on the Dojo&apos;s public tracker, as you.</p>
+          <p className="fhelp">{scopeRequestSentence()}</p>
           <button className="btn btn--primary btn--sm" onClick={handleConnect} disabled={busy}>
             {connectLabel(status)}
           </button>
@@ -154,15 +131,13 @@ export const GitHubSettings = () => {
 
       {state === 'connecting' && (
         <>
-          <p className="text-xs text-ui/55">
-            Open that page and type this code. This window will update on its own.
-          </p>
-          <div className="font-mono text-2xl tracking-widest text-ui/90 select-all">
+          <p className="fhelp">Open this page and type the code. This updates on its own.</p>
+          <div className="font-mono text-2xl tracking-widest text-ui select-all">
             {status.userCode}
           </div>
           <a
             href={status.verificationUri ?? undefined} target="_blank" rel="noopener noreferrer"
-            className="text-xs text-cp-teal hover:text-cp-teal/80 underline break-all"
+            className="link break-all"
           >{status.verificationUri}</a>
           <div>
             <button className="btn btn--sm" onClick={handleCancel} disabled={busy}>Cancel</button>
@@ -172,12 +147,9 @@ export const GitHubSettings = () => {
 
       {state === 'connected' && (
         <>
-          {/* Described from what GitHub GRANTED, never from what we asked for. */}
-          <p className="text-xs text-ui/40">{describeScope(status.scope)}</p>
+          <p className="fhelp">{describeScope(status.scope)}</p>
           {status.lastOkAt && (
-            <p className="text-xs text-ui/40">
-              Last successful post {formatDateShort(status.lastOkAt)}
-            </p>
+            <p className="fhelp">Last successful post {formatDateShort(status.lastOkAt)}</p>
           )}
           {status.lastError && <div className="note--warn">{status.lastError}</div>}
           <div>

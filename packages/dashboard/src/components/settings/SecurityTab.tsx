@@ -49,18 +49,18 @@ export const SecurityTab = () => {
     <div className="scards">
     <div className="tile space-y-3">
       <div className="scard__title">Where your data can leave this Mac</div>
-      <div className="scard__desc">Read-only. Change each one where it is set up in Settings: Providers, Channels, Integrations, Voice, Models, and the Dojo tab (Remote Access, Search).</div>
+      <div className="scard__desc">Read-only. Change these under Providers, Channels, Integrations, Voice, Models or Dojo.</div>
       {exits.status === 'loading' ? (
-        <div className="h-10 glass-nested rounded-xl animate-pulse" />
+        <div className="fhelp">Loading...</div>
       ) : exits.status === 'failed' ? (
-        <div className="scard__desc" style={{ marginBottom: 0 }}>The list could not be loaded.</div>
+        <div className="scard__desc">The list could not be loaded.</div>
       ) : items.length === 0 ? (
-        <div className="scard__desc" style={{ marginBottom: 0 }}>Nothing leaves this Mac right now.</div>
+        <div className="scard__desc">Nothing leaves this Mac right now.</div>
       ) : (
         <ul className="space-y-1">
           {items.map((e, i) => (
-            <li key={i} className="srow">
-              <span className="font-mono text-sm">{e.where}</span>
+            <li key={i} className="flex flex-wrap items-baseline gap-x-2">
+              <span className="font-mono text-sm min-w-0 break-all">{e.where}</span>
               <span className="text-xs">{e.what}</span>
             </li>
           ))}
@@ -68,11 +68,11 @@ export const SecurityTab = () => {
       )}
     </div>
     <SudoCard />
-    <form onSubmit={handleSubmit} className="tile space-y-4 max-w-4xl">
-      <div className="scard__title">Change Password</div>
+    <form onSubmit={handleSubmit} className="tile space-y-4">
+      <div className="scard__title">Change password</div>
 
       <div>
-        <label className="flabel">Current Password</label>
+        <label className="flabel">Current password</label>
         <input
           type="password"
           value={currentPassword}
@@ -82,7 +82,7 @@ export const SecurityTab = () => {
       </div>
 
       <div>
-        <label className="flabel">New Password</label>
+        <label className="flabel">New password</label>
         <input
           type="password"
           value={newPassword}
@@ -93,7 +93,7 @@ export const SecurityTab = () => {
       </div>
 
       <div>
-        <label className="flabel">Confirm New Password</label>
+        <label className="flabel">Confirm new password</label>
         <input
           type="password"
           value={confirmPassword}
@@ -103,25 +103,23 @@ export const SecurityTab = () => {
       </div>
 
       {error && (
-        <div className="note--warn" style={{ textTransform: 'none', letterSpacing: 'normal' }}>
+        <div className="note--bad">
           {error}
         </div>
       )}
 
       {success && (
-        <div className="note--warn" style={{ textTransform: 'none', letterSpacing: 'normal' }}>
-          Password changed successfully!
+        <div className="note--ok">
+          Password changed.
         </div>
       )}
 
-      <button
-        type="submit"
-        disabled={saving || !currentPassword || !newPassword || !confirmPassword}
-        className="btn btn--primary"
-      >
-        {saving ? 'Changing...' : 'Change Password'}
-      </button>
-      <button type="button" className="btn" onClick={() => void logout()}>Sign out</button>
+      <div className="srow flex-wrap">
+        <button type="submit" disabled={saving || !currentPassword || !newPassword || !confirmPassword} className="btn btn--primary">
+          {saving ? 'Saving...' : 'Change password'}
+        </button>
+        <button type="button" className="btn" onClick={() => void logout()}>Sign out</button>
+      </div>
     </form>
     </div>
   );

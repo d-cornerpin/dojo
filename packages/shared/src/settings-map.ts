@@ -18,18 +18,25 @@ export const SETTINGS_TAB_LIST: { key: SettingsTabKey; label: string }[] = [
   { key: 'update', label: 'Update' },
 ];
 
-/** Cards a message may name: the tab that holds each, and the title the card shows. */
+/** Cards a message may name: the tab that holds each, and the title the card shows (the dashboard draws the title from here). */
 export const SETTINGS_CARDS = {
-  ollama: { tab: 'platform', title: 'Ollama (Local Models)' },
+  ollama: { tab: 'platform', title: 'Local models' },
+  webSearch: { tab: 'platform', title: 'Web search' },
+  remoteAccess: { tab: 'platform', title: 'Remote access' },
   agentGoogle: { tab: 'channels', title: "Agent's Google Accounts" },
   userGoogle: { tab: 'channels', title: "User's Google Accounts" },
-  fallbackVision: { tab: 'models', title: 'Fallback Vision Model' },
+  fallbackVision: { tab: 'models', title: 'Fallback vision model' },
+  imageModel: { tab: 'models', title: 'Image generation model' },
+  videoModel: { tab: 'models', title: 'Video generation model' },
+  musicModel: { tab: 'models', title: 'Music generation model' },
+  ttsModel: { tab: 'models', title: 'Text-to-speech model' },
+  transcriptionModel: { tab: 'models', title: 'Transcription model' },
 } as const satisfies Record<string, { tab: SettingsTabKey; title: string }>;
 
 const settingsTabLabel = (tab: SettingsTabKey): string =>
   SETTINGS_TAB_LIST.find((t) => t.key === tab)?.label ?? tab;
 
-/** "Settings → Dojo" for a tab, "Settings → Dojo → Ollama (Local Models)" for a card on it. */
+/** "Settings → Dojo" for a tab, "Settings → Dojo → Local models" for a card on it. */
 export function settingsPath(target: SettingsTabKey | keyof typeof SETTINGS_CARDS): string {
   const card = (SETTINGS_CARDS as Record<string, { tab: SettingsTabKey; title: string }>)[target];
   if (card) return `Settings → ${settingsTabLabel(card.tab)} → ${card.title}`;

@@ -16,6 +16,7 @@ import { SecurityTab } from '../components/settings/SecurityTab';
 import { DreamingTab } from '../components/settings/DreamingTab';
 import { UpdateTab } from '../components/settings/UpdateTab';
 import { VoiceTab } from '../components/settings/VoiceTab';
+import { PanelHead } from '../components/PanelHead';
 import { SETTINGS_TABS, isTab, type Tab } from '../lib/settings-tabs';
 
 export const Settings = () => {
@@ -71,15 +72,7 @@ export const Settings = () => {
 
   return (
     <div className="settings-page">
-      {/* Self-headered panel: the page owns its prototype .phead. */}
-      <header className="phead">
-        <h2 className="phead__title">Settings</h2>
-        <span className="phead__meta">House rules</span>
-      </header>
-
-      {/* Tab bar, prototype .tabs/.tab pill row. Horizontally scrollable
-          on narrow viewports (the .tabs primitive handles overflow), so
-          the same control works on phones without a separate dropdown. */}
+      <PanelHead title="Settings" />
       <div className="toolbar">
         <div className="tabs" role="tablist">
           {tabs.map((tab) => (
@@ -109,7 +102,7 @@ export const Settings = () => {
         <>
           {/* Google and Microsoft send their sign-in back to the address the dashboard was opened on, which they accept only for this Mac. */}
           {!['localhost', '127.0.0.1'].includes(window.location.hostname) && (
-            <div className="note--warn max-w-4xl" style={{ textTransform: 'none', letterSpacing: 'normal', marginBottom: 18 }}>
+            <div className="note--warn max-w-4xl">
               To connect a Google or Microsoft account, open the dashboard on the Mac that runs the Dojo. A sign-in started from another device does not come back. Once connected, the account works from anywhere.
             </div>
           )}
