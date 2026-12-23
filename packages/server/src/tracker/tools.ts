@@ -115,6 +115,9 @@ function scheduleEchoLines(scheduledStartIso: string | null, nextRunIso: string 
 const REPEAT_UNITS = ['minutes', 'hours', 'days', 'weeks', 'months', 'years', 'weekdays', 'specific_days'];
 const isSet = (v: unknown): boolean => v !== undefined && v !== null && v !== '';
 
+// Only a rhythm shorter than a day starts by itself; a day or longer asks for its first time.
+const underADay = (unit: unknown): boolean => unit === 'minutes' || unit === 'hours';
+
 // Why a schedule could never run, in one plain sentence, or null when it can. It judges the values the row
 // holds after the write: `changes` over `current` (a new anchor is read from `changes` only). The agent
 // doors and the dashboard's routes all ask this one check before they write.
@@ -322,6 +325,10 @@ export async function trackerCreateTask(agentId: string, args: Record<string, un
     const dependsOn = args.dependsOn as string[] | undefined;
     const phase = args.phase as number | undefined;
 
+    // Such a rhythm with no first time starts now; a reminder first comes after one interval.
+    const startsItself = !isSet(args.scheduled_start) && underADay(args.repeat_unit);
+    const wait = args.kind === 'reminder' && !args.watch ? (Number(args.repeat_interval) || 0) * (args.repeat_unit === 'hours' ? 3_600_000 : 60_000) : 0;
+    if (startsItself) args.scheduled_start = new Date(Date.now() + wait).toISOString();
     { const no = toolScheduleError(args); if (no) return no; }
     const parsedWatch = args.watch ? parseWatch(args.watch) : null;
     if (parsedWatch && !parsedWatch.ok) return `Error: ${parsedWatch.error} Nothing was saved.`;
@@ -349,13 +356,13 @@ export async function trackerCreateTask(agentId: string, args: Record<string, un
         SELECT w.id AS id, substr(w.id, 1, 8) as id8 FROM work w
         WHERE ${taskScope('w')} AND w.requester_id = ?
           AND LOWER(w.title) = LOWER(?)
-          AND (w.scheduled_start IS ? OR (? AND w.watch_json IS NOT NULL))
+          AND CASE WHEN ? THEN w.repeat_interval IS ? AND w.repeat_unit IS ? ELSE w.scheduled_start IS ? OR (? AND w.watch_json IS NOT NULL) END
           AND COALESCE(w.assignee_agent, '') = COALESCE(?, '')
           AND ${workingExpr('w', true)}
           AND w.opened_at >= ?
         ORDER BY w.opened_at DESC
         LIMIT 1
-      `).get(agentId, title, tsToMs(args.scheduled_start as string | undefined), watch ? 1 : 0, assignedTo ?? null, Date.now() - 5 * 60_000) as { id: string; id8: string } | undefined;
+      `).get(agentId, title, startsItself ? 1 : 0, args.repeat_interval ?? null, args.repeat_unit ?? null, tsToMs(args.scheduled_start as string | undefined), watch ? 1 : 0, assignedTo ?? null, Date.now() - 5 * 60_000) as { id: string; id8: string } | undefined;
       if (exact) {
         return (
           `Error: a task with this exact title and time was created by you in the last 5 minutes (id=${exact.id8}, assigned to the same agent). ` +
@@ -542,15 +549,15 @@ export async function trackerCreateTask(agentId: string, args: Record<string, un
   }
 }
 
-// Thin wrapper over trackerCreateTask for "the user asked for a reminder". With no `when` it returns an
-// ASK_USER instruction so the agent asks the user and re-fires; otherwise it creates a kind='reminder' task
+// Thin wrapper over trackerCreateTask for "the user asked for a reminder". With no `when`, unless it watches or repeats
+// within a day, it returns ASK_USER so the agent asks; otherwise it creates a kind='reminder' task
 // with the supplied schedule, which the scheduler fires with the reminder template (scheduler/runner.ts).
 export async function reminderCreate(agentId: string, args: Record<string, unknown>): Promise<string> {
   const what = (args.what as string | undefined)?.trim();
   if (!what) return 'Error: `what` is required (the reminder text).';
 
   const when = (args.when as string | undefined)?.trim();
-  if (!when && !args.watch) {
+  if (!when && !args.watch && !underADay(args.repeat_unit)) {
     return (
       'ASK_USER: This reminder needs a time. Ask the person you are talking to when they would like to be ' +
       'reminded ("in 5 minutes", "tomorrow at 8am", "every Monday at 9am"). ' +
