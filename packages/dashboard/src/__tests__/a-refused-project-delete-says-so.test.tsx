@@ -72,12 +72,12 @@ const renderOnProject = async () => {
   render(<MemoryRouter><Tracker /></MemoryRouter>);
   await screen.findByText('Alpha one');
   fireEvent.change(screen.getByLabelText('Project filter'), { target: { value: 'p1' } });
-  await screen.findByRole('button', { name: 'Delete Project' });
+  await screen.findByRole('button', { name: 'Delete project' });
 };
 
 /** Arm the confirm row, then answer it. */
 const clickYesDelete = () => {
-  fireEvent.click(screen.getByRole('button', { name: 'Delete Project' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Delete project' }));
   fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
 };
 

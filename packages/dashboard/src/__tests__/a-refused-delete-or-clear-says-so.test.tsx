@@ -107,7 +107,7 @@ describe('the task card delete', () => {
       </ToastProvider>,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Delete task' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
     await screen.findByText('locked');
     expect(onDeleted).not.toHaveBeenCalled();
   });
@@ -122,7 +122,7 @@ describe('the task card delete', () => {
       </ToastProvider>,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Delete task' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
     await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
   });
 });

@@ -178,7 +178,7 @@ const KanbanColumn = ({
       )}
 
       {onShowOlder && (
-        <button type="button" className="btn btn--sm" onClick={onShowOlder}>Show older finished tasks</button>
+        <button type="button" className="btn btn--sm" onClick={onShowOlder}>Show older</button>
       )}
     </div>
   );

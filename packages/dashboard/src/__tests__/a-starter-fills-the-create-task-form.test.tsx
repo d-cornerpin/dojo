@@ -62,7 +62,7 @@ const mocked = () => vi.mocked(api);
 /** Renders the page and opens the Create Task dialog. */
 const openCreateTask = async () => {
   render(shell(<Tracker />));
-  fireEvent.click(await screen.findByRole('button', { name: '+ Create Task' }));
+  fireEvent.click(await screen.findByRole('button', { name: '+ Create task' }));
 };
 
 /** The repeat-unit select of the schedule form: the only one listing 'weekdays'. */
@@ -72,7 +72,7 @@ const unitSelect = (): HTMLSelectElement =>
 
 /** The starter pills: buttons wearing the schedule form's day-pill classes. */
 const pills = (): NodeListOf<Element> =>
-  document.querySelectorAll('button[class*="rounded-lg text-xs font-medium"]');
+  screen.getByText('Start from').nextElementSibling!.querySelectorAll('button');
 
 beforeEach(() => {
   resetFrames();
@@ -94,7 +94,7 @@ describe('a starter fills the Create Task form', () => {
     expect((screen.getByPlaceholderText('Task title') as HTMLInputElement).value).toBe('Morning brief');
     expect((screen.getByPlaceholderText('What needs to be done...') as HTMLTextAreaElement).value)
       .toBe('Write my morning brief and send it to me.');
-    expect(document.querySelectorAll('button.toggle-switch')[0].className).toContain('toggle-on');
+    expect(screen.getByRole('switch', { name: 'Schedule this task' }).getAttribute('aria-checked')).toBe('true');
     expect(unitSelect().value).toBe('weekdays');
     expect((document.querySelector('input[type="time"]') as HTMLInputElement).value).toBe('07:30');
   });
@@ -104,7 +104,7 @@ describe('a starter fills the Create Task form', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Day journal' }));
 
     expect((screen.getByPlaceholderText('Task title') as HTMLInputElement).value).toBe('Day journal');
-    expect(document.querySelectorAll('button.toggle-switch')[0].className).toContain('toggle-on');
+    expect(screen.getByRole('switch', { name: 'Schedule this task' }).getAttribute('aria-checked')).toBe('true');
     expect(unitSelect().value).toBe('minutes');
     expect((document.querySelector('input[type="number"]') as HTMLInputElement).value).toBe('30');
     expect((screen.getByPlaceholderText('What needs to be done...') as HTMLTextAreaElement).value)
@@ -121,7 +121,7 @@ describe('a starter fills the Create Task form', () => {
     expect((screen.getByPlaceholderText('Task title') as HTMLInputElement).value).toBe('Inbox tidy');
     expect((screen.getByPlaceholderText('What needs to be done...') as HTMLTextAreaElement).value)
       .toBe('Every evening, archive newsletters and receipts in my inbox and tell me how many you filed.');
-    expect(document.querySelectorAll('button.toggle-switch')[0].className).toContain('toggle-on');
+    expect(screen.getByRole('switch', { name: 'Schedule this task' }).getAttribute('aria-checked')).toBe('true');
     expect(unitSelect().value).toBe('days');
     expect((document.querySelector('input[type="time"]') as HTMLInputElement).value).toBe('18:00');
   });
@@ -131,7 +131,7 @@ describe('a starter fills the Create Task form', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Morning brief' }));
     expect(mocked().createTask).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Create Task' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create task' }));
     await waitFor(() => expect(mocked().createTask).toHaveBeenCalledTimes(1));
     const body = mocked().createTask.mock.calls[0][0] as Record<string, unknown>;
     expect(body.title).toBe('Morning brief');

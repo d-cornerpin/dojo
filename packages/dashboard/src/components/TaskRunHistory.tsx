@@ -1,21 +1,15 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { WsEvent } from '@dojo/shared';
 import * as api from '../lib/api';
-import { parseUtc } from '../lib/dates';
+import { formatShortDateTime, parseUtc } from '../lib/dates';
 import { useWebSocket } from '../hooks/useWebSocket';
 
 interface TaskRunHistoryProps {
   taskId: string;
 }
 
-const statusColors: Record<string, string> = {
-  complete: 'glass-badge-teal',
-  running: 'glass-badge-amber',
-  failed: 'glass-badge-coral',
-  skipped: 'glass-badge-gray',
-  // A run that ran and left items is not done and not an error; its label names what is left.
-  incomplete: 'glass-badge-gray',
-};
+// Anything else (skipped, incomplete) is neither done nor an error.
+const statusColors: Record<string, string> = { complete: 'pill--ok', running: 'pill--draft', failed: 'pill--down' };
 
 export const formatDuration = (start: string | null, end: string | null): string => {
   if (!start || !end) return '--';
@@ -38,24 +32,17 @@ export const formatDuration = (start: string | null, end: string | null): string
   return m > 0 ? `${h}h ${m}m` : `${h}h`;
 };
 
-const formatTime = (iso: string | null): string => {
-  if (!iso) return '--';
-  const d = parseUtc(iso);
-  if (!d) return '--';
-  return d.toLocaleString('en-US', {
-    month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
-  });
-};
-
 export const TaskRunHistory = ({ taskId }: TaskRunHistoryProps) => {
   const { subscribe } = useWebSocket();
   const [runs, setRuns] = useState<api.TaskRun[]>([]);
   const [loading, setLoading] = useState(true);
   const [expandedRun, setExpandedRun] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const result = await api.getTaskRuns(taskId);
     if (result.ok) setRuns(result.data);
+    setError(result.ok ? null : result.error);
     setLoading(false);
   }, [taskId]);
 
@@ -73,50 +60,43 @@ export const TaskRunHistory = ({ taskId }: TaskRunHistoryProps) => {
     return () => { unsubStarted(); unsubComplete(); };
   }, [subscribe, taskId, load]);
 
-  if (loading) return <p className="text-sm text-ui/40 py-4">Loading run history...</p>;
-  if (runs.length === 0) return <p className="text-sm text-ui/25 py-4">No runs yet</p>;
+  if (loading) return <p className="fhelp">Loading...</p>;
+  if (error) {
+    return (
+      <p className="note--bad">
+        Could not load the past runs: {error}{' '}
+        <button type="button" className="link" onClick={() => void load()}>Retry</button>
+      </p>
+    );
+  }
+  if (runs.length === 0) return <p className="fhelp">No runs yet</p>;
 
   return (
     <div className="space-y-1">
-      <div className="flex items-center gap-3 px-3 py-2 text-[10px] text-ui/25 uppercase tracking-wide">
-        <span className="w-8">#</span>
-        <span className="w-28">Scheduled</span>
-        <span className="w-28">Started</span>
-        <span className="w-16">Duration</span>
-        <span className="w-16">Cost</span>
-        <span className="w-40">Status</span>
-        <span className="flex-1">Agent</span>
-      </div>
-
       {runs.map((run) => (
         <div key={run.id}>
-          <div
+          <button
+            type="button"
             onClick={() => setExpandedRun(expandedRun === run.id ? null : run.id)}
-            className="flex items-center gap-3 px-3 py-2 glass-nested rounded-lg cursor-pointer hover:bg-ui/[0.05] transition-colors"
+            aria-expanded={expandedRun === run.id}
+            className="w-full flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 glass-nested rounded-lg text-left text-xs text-ui/70"
           >
-            <span className="w-8 text-xs text-ui/55 font-mono">{run.runNumber}</span>
-            <span className="w-28 text-xs text-ui/55">{formatTime(run.scheduledFor)}</span>
-            <span className="w-28 text-xs text-ui/55">{formatTime(run.startedAt)}</span>
-            <span className="w-16 text-xs text-ui/55 font-mono">{formatDuration(run.startedAt, run.completedAt)}</span>
-            <span className="w-16 text-xs text-ui/55 font-mono">
-              {run.costUsd == null ? '--' : '$' + run.costUsd.toFixed(2)}
-              {run.unpriced && <span className="text-cp-amber"> (set a rate)</span>}
-            </span>
-            <span className="w-40">
-              <span className={`glass-badge text-[10px] ${statusColors[run.status] ?? 'glass-badge-gray'} whitespace-nowrap ${run.statusLabel ? '' : 'capitalize'}`}>
-                {run.statusLabel ?? run.status}
-              </span>
-            </span>
-            <span className="flex-1 text-xs text-ui/55 truncate">{run.agentName ?? run.assignedTo ?? '--'}</span>
-          </div>
+            <span className="font-mono">#{run.runNumber}</span>
+            <span className={`pill ${statusColors[run.status] ?? 'pill--norm'}`}>{run.statusLabel ?? run.status}</span>
+            <span>{formatShortDateTime(run.startedAt ?? run.scheduledFor)}</span>
+            {run.startedAt && run.completedAt && <span>took {formatDuration(run.startedAt, run.completedAt)}</span>}
+            {run.costUsd != null && <span>${run.costUsd.toFixed(2)}</span>}
+            {run.unpriced && <span className="text-[var(--dojo3-amber-ink)]">(set a rate)</span>}
+            <span className="min-w-0 break-words">{run.agentName ?? run.assignedTo}</span>
+          </button>
 
           {expandedRun === run.id && (run.resultSummary || run.error) && (
-            <div className="ml-8 mr-3 mb-1 px-3 py-2 glass-nested rounded-lg text-xs">
+            <div className="ml-4 mb-1 px-3 py-2 glass-nested rounded-lg text-xs break-words">
               {run.resultSummary && (
                 <div className="text-ui/70 whitespace-pre-wrap">{run.resultSummary}</div>
               )}
               {run.error && (
-                <div className="text-cp-coral mt-1">{run.error}</div>
+                <div className="text-[var(--dojo3-rust)] mt-1">{run.error}</div>
               )}
             </div>
           )}

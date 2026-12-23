@@ -148,12 +148,12 @@ describe('ModalShell', () => {
 describe('the Tracker create-project window', () => {
   it('Escape closes it', async () => {
     render(shell(<Tracker />));
-    fireEvent.click(await screen.findByRole('button', { name: '+ Create Project' }));
-    await screen.findByRole('heading', { name: 'Create Project' });
+    fireEvent.click(await screen.findByRole('button', { name: '+ Create project' }));
+    await screen.findByRole('heading', { name: 'Create project' });
 
     fireEvent.keyDown(document, { key: 'Escape' });
 
     await waitFor(() =>
-      expect(screen.queryByRole('heading', { name: 'Create Project' })).toBeNull());
+      expect(screen.queryByRole('heading', { name: 'Create project' })).toBeNull());
   });
 });

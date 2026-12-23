@@ -42,10 +42,10 @@ Reusable know-how you teach an agent.
 ## Tracker
 
 The task board: projects, tasks and schedules.
-- "+ Create Project" and "+ Create Task" add work for the agents.
+- "+ Create task" and "+ Create project" add work for the agents.
 - Open a task to see its progress, change who owns it, or edit its schedule.
 - Move a card between columns to change its state.
-- "+ Create Task" has a "Start from" row: each button fills in a starter routine.
+- "+ Create task" has a "Start from" row: each button fills in a starter routine.
 
 ## Files
 
@@ -174,7 +174,7 @@ Settings → Models to allow models. Then open the agent from Agents and pick it
 Agents → "+ Recruit agent". Name it, say what it is for, pick its model, then set what it may do in its Access panel. Or ask your main agent to make one for you.
 
 ### Set up a routine
-Tracker → "+ Create Task", then set its schedule (once, or repeating). A starter routine can fill in the schedule for you. You can also ask your agent to set one up.
+Tracker → "+ Create task", then set its schedule (once, or repeating). A starter routine can fill in the schedule for you. You can also ask your agent to set one up.
 
 ### Read costs
 Ledger shows what each agent and model cost. Set a budget there to stop spending past a limit.

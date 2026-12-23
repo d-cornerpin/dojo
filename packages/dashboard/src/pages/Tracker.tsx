@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import type { Project, ProjectDetail, Task, AgentDetail } from '@dojo/shared';
 import type { WsEvent, TrackerTaskUpdatedEvent, TrackerProjectUpdatedEvent } from '@dojo/shared';
 import * as api from '../lib/api';
-import { formatDate } from '../lib/dates';
+import { formatDate, formatShortDateTime } from '../lib/dates';
 import { isEnterNotComposing } from '../lib/enter-key';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { useToast } from '../hooks/useToast';
@@ -15,6 +15,7 @@ import { TaskRunHistory } from '../components/TaskRunHistory';
 import { TaskScheduleForm, DEFAULT_SCHEDULE, type ScheduleConfig } from '../components/TaskScheduleForm';
 import { STARTER_ROUTINES, starterSchedule } from '../components/StarterRoutines';
 import { ModalShell } from '../components/ModalShell';
+import { PanelHead } from '../components/PanelHead';
 
 // ── Task Detail Slide-Out Panel ──
 
@@ -88,12 +89,6 @@ export const TaskDetailPanel = ({
     setSaving(false);
   };
 
-  const priorityColors: Record<string, string> = {
-    high: 'text-cp-coral',
-    normal: 'text-cp-amber',
-    low: 'text-cp-teal',
-  };
-
   return (
     <ModalShell
       onClose={onClose}
@@ -114,7 +109,7 @@ export const TaskDetailPanel = ({
           {/* Description */}
           {task.description && (
             <div>
-              <h3 className="text-xs font-semibold text-ui/55 uppercase tracking-wide mb-1">Description</h3>
+              <h3 className="flabel">Description</h3>
               <p className="text-sm text-ui/70 whitespace-pre-wrap">{task.description}</p>
             </div>
           )}
@@ -124,19 +119,19 @@ export const TaskDetailPanel = ({
             <div className="space-y-3 glass-nested rounded-lg p-3 border border-ui/10">
               {task.goal && (
                 <div>
-                  <h3 className="text-xs font-semibold text-ui/55 uppercase tracking-wide mb-1">Goal</h3>
+                  <h3 className="flabel">Goal</h3>
                   <p className="text-sm text-ui/80 whitespace-pre-wrap">{task.goal}</p>
                 </div>
               )}
               {task.result && (
                 <div>
-                  <h3 className="text-xs font-semibold text-ui/55 uppercase tracking-wide mb-1">Agent result</h3>
+                  <h3 className="flabel">Result</h3>
                   <p className="text-sm text-ui/80 whitespace-pre-wrap">{task.result}</p>
                 </div>
               )}
               {task.evidence.length > 0 && (
                 <div>
-                  <h3 className="text-xs font-semibold text-ui/55 uppercase tracking-wide mb-1">Evidence</h3>
+                  <h3 className="flabel">Evidence</h3>
                   <div className="space-y-1.5">
                     {task.evidence.map((ev, i) => {
                       const { kind, ...rest } = ev;
@@ -145,7 +140,7 @@ export const TaskDetailPanel = ({
                         .join(' / ');
                       return (
                         <div key={i} className="text-xs">
-                          <span className="text-cp-amber uppercase tracking-wide mr-2">{kind}</span>
+                          <span className="uppercase tracking-wide text-ui/55 mr-2">{kind}</span>
                           <span className="text-ui/70 whitespace-pre-wrap">{detail || '(no detail)'}</span>
                         </div>
                       );
@@ -158,7 +153,7 @@ export const TaskDetailPanel = ({
 
           {/* Status */}
           <div>
-            <h3 className="text-xs font-semibold text-ui/55 uppercase tracking-wide mb-1">Status</h3>
+            <h3 className="flabel">Status</h3>
             <select
               value={status}
               onChange={async (e) => {
@@ -169,7 +164,8 @@ export const TaskDetailPanel = ({
                 if (!ok) setStatus(prevStatus);
               }}
               disabled={saving}
-              className="glass-select w-full"
+              aria-label="Status"
+              className="finput field--select"
             >
               <option value="on_deck">{STATUS_WORDS.on_deck}</option>
               <option value="in_progress">{STATUS_WORDS.in_progress}</option>
@@ -180,8 +176,8 @@ export const TaskDetailPanel = ({
               <option value="cancelled">{STATUS_WORDS.cancelled}</option>
             </select>
             {task.status === 'handed_in' && (
-              <div className="mt-2 glass-nested rounded-lg p-2 border border-cp-amber/30">
-                <div className="text-xs text-cp-amber mb-1">Handed in: waiting for a decision</div>
+              <div className="note--warn mt-2">
+                <div className="mb-1">Handed in: waiting for your decision</div>
                 {task.handIn && (
                   <div className="text-xs text-ui/70 mb-2 space-y-1">
                     <div className="whitespace-pre-wrap">{task.handIn.outcome === 'finished' ? 'Finished' : "Can't be done"}: {task.handIn.note}</div>
@@ -192,7 +188,8 @@ export const TaskDetailPanel = ({
                   value={decisionReason}
                   onChange={(e) => setDecisionReason(e.target.value)}
                   placeholder="Reason, one line"
-                  className="w-full px-2 py-1 text-xs glass-input rounded"
+                  aria-label="Reason for your decision"
+                  className="finput"
                 />
                 <div className="flex gap-2 mt-2">
                   {(['approve', 'send_back'] as const).map((verdict) => (
@@ -205,7 +202,7 @@ export const TaskDetailPanel = ({
                         setSaving(false);
                       }}
                       disabled={saving || decisionReason.trim() === ''}
-                      className="px-2 py-1 text-xs glass-btn-primary rounded disabled:opacity-50"
+                      className="btn btn--sm"
                     >
                       {verdict === 'approve' ? 'Approve' : 'Send back'}
                     </button>
@@ -217,7 +214,7 @@ export const TaskDetailPanel = ({
 
           {/* Priority */}
           <div>
-            <h3 className="text-xs font-semibold text-ui/55 uppercase tracking-wide mb-1">Priority</h3>
+            <h3 className="flabel">Priority</h3>
             <select
               value={priority}
               onChange={async (e) => {
@@ -228,7 +225,8 @@ export const TaskDetailPanel = ({
                 if (!ok) setPriority(prevPriority);
               }}
               disabled={saving}
-              className={`glass-select w-full ${priorityColors[priority] || ''}`}
+              aria-label="Priority"
+              className="finput field--select"
             >
               <option value="high">High</option>
               <option value="normal">Normal</option>
@@ -238,7 +236,7 @@ export const TaskDetailPanel = ({
 
           {/* Assigned Agent */}
           <div>
-            <h3 className="text-xs font-semibold text-ui/55 uppercase tracking-wide mb-1">Assigned Agent</h3>
+            <h3 className="flabel">Assigned to</h3>
             <select
               value={assignedTo}
               onChange={async (e) => {
@@ -249,7 +247,8 @@ export const TaskDetailPanel = ({
                 if (!ok) setAssignedTo(prevAgent);
               }}
               disabled={saving}
-              className="glass-select w-full"
+              aria-label="Assigned to"
+              className="finput field--select"
             >
               <option value="">Unassigned</option>
               {task.assignedTo && !agents.some((a) => a.id === task.assignedTo) && <option value={task.assignedTo}>Ended agent</option>}
@@ -260,9 +259,9 @@ export const TaskDetailPanel = ({
             {task.assignedTo && (
               <Link
                 to={`/agents/${task.assignedTo}`}
-                className="text-xs text-cp-blue hover:text-cp-blue/80 mt-1 inline-block"
+                className="link mt-1 inline-block"
               >
-                View agent details
+                Open agent
               </Link>
             )}
           </div>
@@ -270,14 +269,13 @@ export const TaskDetailPanel = ({
           {/* Dependencies */}
           {task.dependsOn.length > 0 && (
             <div>
-              <h3 className="text-xs font-semibold text-ui/55 uppercase tracking-wide mb-1">Dependencies</h3>
+              <h3 className="flabel">Waits for</h3>
               <div className="space-y-1">
                 {task.dependsOn.map((depId) => {
                   const depTask = allTasks.find(t => t.id === depId);
                   return (
-                    <div key={depId} className="text-sm text-ui/55 flex items-center gap-2">
-                      <span className={`w-2 h-2 rounded-full shrink-0 ${depTask?.status === 'complete' ? 'bg-cp-teal' : depTask?.status === 'in_progress' ? 'bg-cp-blue' : 'bg-ui/[0.12]'}`} />
-                      {depTask?.title ?? depId}
+                    <div key={depId} className="text-sm text-ui/70">
+                      {depTask ? `${depTask.title} (${statusWords(depTask.status)})` : 'A task not shown here'}
                     </div>
                   );
                 })}
@@ -291,7 +289,7 @@ export const TaskDetailPanel = ({
           {/* Run History */}
           {task.scheduleStatus && task.scheduleStatus !== 'unscheduled' && task.runCount > 0 && (
             <div>
-              <h3 className="text-xs font-semibold text-ui/55 uppercase tracking-wide mb-2">Run History</h3>
+              <h3 className="flabel">Past runs</h3>
               <TaskRunHistory taskId={task.id} />
             </div>
           )}
@@ -310,28 +308,22 @@ export const TaskDetailPanel = ({
 
           {/* Activity log: task_log entries, newest first. */}
           <div>
-            <h3 className="text-xs font-semibold text-ui/55 uppercase tracking-wide mb-2">Activity log</h3>
+            <h3 className="flabel">Activity</h3>
             {logLoading ? (
-              <div className="text-sm text-ui/55 italic">loading...</div>
+              <div className="fhelp">Loading...</div>
             ) : logEntries.length === 0 ? (
-              <div className="text-sm text-ui/55 italic">no entries yet</div>
+              <div className="fhelp">Nothing yet.</div>
             ) : (
               <div className="glass-nested rounded-xl p-3 mb-3 max-h-72 overflow-y-auto space-y-2">
                 {logEntries.map((e) => {
                   const kindColor: Record<string, string> = {
-                    transition: 'text-cp-teal',
-                    observation: 'text-ui/80',
-                    reject: 'text-cp-coral',
-                    user_verdict_request: 'text-cp-amber',
-                    user_verdict_applied: 'text-cp-teal',
-                    auto_sweep: 'text-ui/55',
-                    legacy_note: 'text-ui/55',
+                    reject: 'text-[var(--dojo3-rust)]',
                   };
-                  const k = kindColor[e.entryKind] ?? 'text-ui/70';
+                  const k = kindColor[e.entryKind] ?? 'text-ui/80';
                   return (
-                    <div key={e.id} className="text-xs text-ui/70 border-l-2 border-ui/20 pl-2">
-                      <div className="flex items-baseline gap-2">
-                        <span className="text-ui/50">{formatDate(e.createdAt)}</span>
+                    <div key={e.id} className="text-xs text-ui/70 border-l-2 border-ui/20 pl-2 break-words">
+                      <div className="flex flex-wrap items-baseline gap-x-2">
+                        <span className="text-ui/55">{formatDate(e.createdAt)}</span>
                         <span className="text-ui/55">{whoWords(e.fromEntity, (id) => agents.find((a) => a.id === id)?.name)}</span>
                         <span className={`font-semibold ${k}`}>{entryWords(e.entryKind)}</span>
                         {e.fromStatus && e.toStatus && (
@@ -349,16 +341,17 @@ export const TaskDetailPanel = ({
             <textarea
               value={noteInput}
               onChange={(e) => setNoteInput(e.target.value)}
-              placeholder="Add an observation..."
+              placeholder="Add a note..."
+              aria-label="Add a note"
               rows={3}
               className="glass-textarea w-full resize-none"
             />
             <button
               onClick={handleAddNote}
               disabled={saving || !noteInput.trim()}
-              className="mt-2 px-3 py-1.5 text-sm glass-btn-primary rounded-lg transition-colors"
+              className="btn btn--sm mt-2"
             >
-              Add observation
+              Add note
             </button>
             {task.notes && (
               <details className="mt-3">
@@ -442,13 +435,13 @@ const CreateProjectModal = ({
   return (
     <ModalShell
       onClose={onClose}
-      label="Create Project"
+      label="Create project"
       backdropClassName="glass-modal-backdrop"
       panelClassName="glass-modal p-6 max-w-lg w-full mx-4 max-h-[80vh] overflow-y-auto"
       closeOnEscape={!saving}
       closeOnBackdrop={false}
     >
-        <h3 className="text-lg font-semibold text-ui mb-4">Create Project</h3>
+        <h3 className="text-lg font-semibold text-ui mb-4 pr-8">Create project</h3>
 
         {error && (
           <div className="note--bad mb-4">
@@ -458,48 +451,51 @@ const CreateProjectModal = ({
 
         <div className="space-y-4">
           <div>
-            <label className="text-xs font-semibold text-ui/55 uppercase tracking-wide block mb-1">Title</label>
+            <label className="flabel">Title</label>
             <input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Project title"
-              className="glass-input w-full"
+              aria-label="Title"
+              className="finput"
             />
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-ui/55 uppercase tracking-wide block mb-1">Description</label>
+            <label className="flabel">Description</label>
             <textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Optional description"
+              placeholder="Optional"
+              aria-label="Description"
               rows={3}
               className="glass-textarea w-full resize-none"
             />
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-ui/55 uppercase tracking-wide block mb-1">Level</label>
+            <label className="flabel">How complex</label>
             <select
               value={level}
               onChange={(e) => setLevel(Number(e.target.value))}
-              className="glass-select w-full"
+              aria-label="How complex"
+              className="finput field--select"
             >
-              <option value={1}>Level 1 - Simple</option>
-              <option value={2}>Level 2 - Medium</option>
-              <option value={3}>Level 3 - Complex</option>
+              <option value={1}>Simple</option>
+              <option value={2}>Medium</option>
+              <option value={3}>Complex</option>
             </select>
           </div>
 
           {/* Task builder */}
           <div>
-            <label className="text-xs font-semibold text-ui/55 uppercase tracking-wide block mb-1">Tasks</label>
+            <label className="flabel">Tasks</label>
             {tasks.length > 0 && (
               <div className="space-y-1 mb-2">
                 {tasks.map((t, i) => (
                   <div key={i} className="flex items-center gap-2 glass-nested rounded-xl px-3 py-2">
                     <span className="text-xs text-ui/40 font-mono w-6">{i + 1}.</span>
-                    <span className="text-sm text-ui/90 flex-1 truncate">{t.title}</span>
+                    <span className="text-sm text-ui/90 flex-1 min-w-0 break-words">{t.title}</span>
                     <select
                       value={t.assignedTo}
                       onChange={(e) => {
@@ -507,7 +503,8 @@ const CreateProjectModal = ({
                         updated[i] = { ...t, assignedTo: e.target.value };
                         setTasks(updated);
                       }}
-                      className="glass-select"
+                      className="finput field--select !w-32"
+                      aria-label="Assign to"
                     >
                       <option value="">Unassigned</option>
                       {activeAgents.map((a) => (
@@ -516,7 +513,8 @@ const CreateProjectModal = ({
                     </select>
                     <button
                       onClick={() => removeTask(i)}
-                      className="text-ui/40 hover:text-cp-coral transition-colors text-sm"
+                      className="text-ui/55 hover:text-[var(--dojo3-rust)] text-sm px-1"
+                      aria-label={`Remove ${t.title}`}
                     >
                       &times;
                     </button>
@@ -524,18 +522,20 @@ const CreateProjectModal = ({
                 ))}
               </div>
             )}
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <input
                 value={taskTitle}
                 onChange={(e) => setTaskTitle(e.target.value)}
                 placeholder="Add a task..."
                 onKeyDown={(e) => isEnterNotComposing(e) && addTask()}
-                className="glass-input flex-1"
+                aria-label="New task title"
+                className="finput flex-1 min-w-0"
               />
               <select
                 value={taskAssignee}
                 onChange={(e) => setTaskAssignee(e.target.value)}
-                className="glass-select"
+                className="finput field--select !w-32"
+                aria-label="Assign the new task to"
               >
                 <option value="">Unassigned</option>
                 {activeAgents.map((a) => (
@@ -545,7 +545,7 @@ const CreateProjectModal = ({
               <button
                 onClick={addTask}
                 disabled={!taskTitle.trim()}
-                className="px-3 py-2 text-sm bg-ui/[0.08] hover:bg-ui/[0.12] disabled:opacity-50 text-ui/90 rounded-lg transition-colors"
+                className="btn"
               >
                 Add
               </button>
@@ -563,7 +563,7 @@ const CreateProjectModal = ({
             disabled={saving || !title.trim()}
             className="btn btn--primary"
           >
-            {saving ? 'Creating...' : 'Create Project'}
+            {saving ? 'Creating...' : 'Create project'}
           </button>
         </div>
     </ModalShell>
@@ -730,20 +730,22 @@ export const Tracker = () => {
 
   return (
     <>
-      {/* Self-headered panel: the page owns its prototype .phead. */}
-      <header className="phead">
-        <h2 className="phead__title">Tracker</h2>
-        <div className="phead__actions">
-          <button type="button" className="btn" onClick={() => setShowCreateTask(true)}>+ Create Task</button>
-          <button type="button" className="btn btn--primary" onClick={() => setShowCreateProject(true)}>+ Create Project</button>
+      <PanelHead title="Tracker">
+        <button type="button" className="btn" onClick={() => setShowCreateProject(true)}>+ Create project</button>
+        <button type="button" className="btn btn--primary" onClick={() => setShowCreateTask(true)}>+ Create task</button>
+      </PanelHead>
+      {loadError && (
+        <div className="note--warn">
+          Could not load the tasks, nothing was changed: {loadError}{' '}
+          <button type="button" className="link" onClick={loadData}>Retry</button>
         </div>
-      </header>
-      {loadError && <div className="note--warn">Could not load the tasks: {loadError}</div>}
+      )}
+      {!loadError && tasks.length === 0 && <p className="fhelp">No tasks yet. Create one to start.</p>}
 
       {/* Toolbar: project filter. Dropdown lists active projects only;
           closed/cancelled ones live in history, not the working view. */}
       <div className="toolbar">
-        <span className="toolbar__label">View project</span>
+        <span className="toolbar__label">Project</span>
         <select
           className="field field--select"
           aria-label="Project filter"
@@ -773,17 +775,20 @@ export const Tracker = () => {
               type="button"
               className="btn btn--sm"
               onClick={() => setCloseProjectModalOpen(true)}
-              title="Mark the project and every open task as resolved in one call, leaves an audit note on each task. Use when the project was abandoned, duplicated, or finished but never closed out."
+              title="Closes the project and every open task in it."
             >
-              Close + Resolve Open Tasks
+              Close project
             </button>
 
             {confirmDeleteProject ? (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span style={{ font: '500 11px/1 var(--dojo3-font-mono)', color: 'var(--dojo3-rust)' }}>Delete this project and all its tasks?</span>
+                <button type="button" className="btn btn--sm" onClick={() => setConfirmDeleteProject(false)}>
+                  Cancel
+                </button>
                 <button
                   type="button"
-                  className="btn btn--sm"
+                  className="btn btn--sm btn--danger"
                   onClick={async () => {
                     let res = await api.deleteProject(selectedProjectId);
                     setConfirmDeleteProject(false);
@@ -802,13 +807,10 @@ export const Tracker = () => {
                 >
                   Yes, delete
                 </button>
-                <button type="button" className="btn btn--sm" onClick={() => setConfirmDeleteProject(false)}>
-                  Cancel
-                </button>
               </div>
             ) : (
-              <button type="button" className="btn btn--sm" onClick={() => setConfirmDeleteProject(true)}>
-                Delete Project
+              <button type="button" className="btn btn--sm btn--danger" onClick={() => setConfirmDeleteProject(true)}>
+                Delete project
               </button>
             )}
           </div>
@@ -893,10 +895,6 @@ const CloseProjectModal = ({
   const [error, setError] = useState<string | null>(null);
 
   const handleClose = async () => {
-    if (reason.trim().length < 4) {
-      setError('Reason is required (≥ 4 characters).');
-      return;
-    }
     setSaving(true);
     setError(null);
     const result = await api.closeProject(projectId, { status, reason: reason.trim() });
@@ -917,38 +915,41 @@ const CloseProjectModal = ({
       closeOnEscape={!saving}
       closeOnBackdrop={false}
     >
-        <h3 className="text-lg font-semibold text-ui mb-4">Close project: {projectTitle}</h3>
+        <h3 className="text-lg font-semibold text-ui mb-4 pr-8">Close project: {projectTitle}</h3>
 
         {error && (
           <div className="note--bad mb-4">{error}</div>
         )}
 
         <div className="text-sm text-ui/70 mb-4">
-          This closes the project AND every still-open task on it ({openTaskCount} open). Each task gets an audit note explaining who closed it and why.
+          This also closes its open tasks ({openTaskCount}). Each one records who closed it and why.
         </div>
 
         <div className="space-y-4">
           <div>
-            <label className="text-xs font-semibold text-ui/55 uppercase tracking-wide block mb-1">Resolution</label>
+            <label className="flabel">How it ended</label>
             <select
               value={status}
               onChange={e => setStatus(e.target.value as 'complete' | 'cancelled')}
-              className="glass-select w-full"
+              aria-label="How it ended"
+              className="finput field--select"
             >
-              <option value="cancelled">Cancelled, abandoned, duplicated, or scope changed</option>
-              <option value="complete">Complete, all work was actually done</option>
+              <option value="cancelled">Cancelled: it is not going ahead</option>
+              <option value="complete">Done: all the work was finished</option>
             </select>
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-ui/55 uppercase tracking-wide block mb-1">Reason (required)</label>
+            <label className="flabel">Reason</label>
             <textarea
               value={reason}
               onChange={e => setReason(e.target.value)}
-              placeholder='e.g. "Duplicate of project xyz" or "Scope shifted to project abc"'
+              placeholder="Why it is being closed"
+              aria-label="Reason"
               rows={3}
               className="glass-textarea w-full resize-none"
             />
+            <p className="fhelp">A few words are needed.</p>
           </div>
         </div>
 
@@ -962,7 +963,7 @@ const CloseProjectModal = ({
             disabled={saving || reason.trim().length < 4}
             className="btn btn--primary"
           >
-            {saving ? 'Closing...' : `Close & resolve ${openTaskCount} task${openTaskCount === 1 ? '' : 's'}`}
+            {saving ? 'Closing...' : 'Close project'}
           </button>
         </div>
     </ModalShell>
@@ -1032,19 +1033,19 @@ const CreateTaskModal = ({
   return (
     <ModalShell
       onClose={onClose}
-      label="Create Task"
+      label="Create task"
       backdropClassName="glass-modal-backdrop"
-      panelClassName="glass-modal p-6 max-w-lg w-full mx-4"
+      panelClassName="glass-modal p-6 max-w-lg w-full mx-4 max-h-[85vh] overflow-y-auto"
       closeOnEscape={!saving}
       closeOnBackdrop={false}
     >
-        <h3 className="text-lg font-semibold text-ui mb-4">Create Task</h3>
+        <h3 className="text-lg font-semibold text-ui mb-4 pr-8">Create task</h3>
 
-        {error && <div className="mb-4 px-3 py-2 rounded-xl bg-cp-coral/10 border border-cp-coral/20 text-cp-coral text-sm">{error}</div>}
+        {error && <div className="note--bad mb-4">{error}</div>}
 
         <div className="space-y-4">
           <div>
-            <label className="text-xs font-semibold text-ui/55 uppercase tracking-wide block mb-1">Start from</label>
+            <label className="flabel">Start from</label>
             <div className="flex flex-wrap gap-1.5">
               {STARTER_ROUTINES.filter((s) => s.schedule).map((s) => (
                 <button
@@ -1056,7 +1057,7 @@ const CreateTaskModal = ({
                     setSchedule(starterSchedule(s));
                     setStarterNo((n) => n + 1);
                   }}
-                  className="px-2.5 py-1 rounded-lg text-xs font-medium transition-colors bg-ui/[0.05] text-ui/55 border border-ui/[0.10] hover:bg-ui/[0.08]"
+                  className="btn btn--sm"
                 >
                   {s.label}
                 </button>
@@ -1065,29 +1066,29 @@ const CreateTaskModal = ({
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-ui/55 uppercase tracking-wide block mb-1">Title</label>
-            <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Task title"
-              className="glass-input" autoFocus />
+            <label className="flabel">Title</label>
+            <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Task title" aria-label="Title"
+              className="finput" autoFocus />
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-ui/55 uppercase tracking-wide block mb-1">Description</label>
-            <textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What needs to be done..."
+            <label className="flabel">Description</label>
+            <textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What needs to be done..." aria-label="Description"
               className="glass-textarea" rows={3} />
           </div>
 
           <div className="flex gap-3">
             <div className="flex-1">
-              <label className="text-xs font-semibold text-ui/55 uppercase tracking-wide block mb-1">Priority</label>
-              <select value={priority} onChange={(e) => setPriority(e.target.value)} className="glass-select w-full">
+              <label className="flabel">Priority</label>
+              <select value={priority} onChange={(e) => setPriority(e.target.value)} aria-label="Priority" className="finput field--select">
                 <option value="high">High</option>
                 <option value="normal">Normal</option>
                 <option value="low">Low</option>
               </select>
             </div>
             <div className="flex-1">
-              <label className="text-xs font-semibold text-ui/55 uppercase tracking-wide block mb-1">Assign To</label>
-              <select value={assignedTo} onChange={(e) => setAssignedTo(e.target.value)} className="glass-select w-full">
+              <label className="flabel">Assign to</label>
+              <select value={assignedTo} onChange={(e) => setAssignedTo(e.target.value)} aria-label="Assign to" className="finput field--select">
                 <option value="">Unassigned</option>
                 {activeAgents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
               </select>
@@ -1096,9 +1097,9 @@ const CreateTaskModal = ({
 
           {projects.length > 0 && (
             <div>
-              <label className="text-xs font-semibold text-ui/55 uppercase tracking-wide block mb-1">Project</label>
-              <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="glass-select w-full">
-                <option value="">No project (standalone task)</option>
+              <label className="flabel">Project</label>
+              <select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="Project" className="finput field--select">
+                <option value="">No project</option>
                 {projects.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
               </select>
             </div>
@@ -1114,7 +1115,7 @@ const CreateTaskModal = ({
         <div className="flex gap-3 justify-end mt-6">
           <button type="button" onClick={onClose} className="btn">Cancel</button>
           <button type="button" onClick={handleCreate} disabled={saving || !title.trim()} className="btn btn--primary">
-            {saving ? 'Creating...' : 'Create Task'}
+            {saving ? 'Creating...' : 'Create task'}
           </button>
         </div>
     </ModalShell>
@@ -1182,7 +1183,7 @@ export const ScheduleEditor = ({ task, onUpdate }: { task: Task; onUpdate: () =>
 
   return (
     <div>
-      <h3 className="text-xs font-semibold text-ui/55 uppercase tracking-wide mb-2">Schedule</h3>
+      <h3 className="flabel">Schedule</h3>
       <div className="glass-nested rounded-xl p-3">
         <TaskScheduleForm value={schedule} onChange={handleChange} />
 
@@ -1190,18 +1191,18 @@ export const ScheduleEditor = ({ task, onUpdate }: { task: Task; onUpdate: () =>
           <div className="mt-3 pt-3 border-t border-ui/[0.06] space-y-1 text-xs">
             {task.nextRunAt && (
               <div className="flex justify-between text-ui/55">
-                <span>Next Run</span>
-                <span className="text-cp-blue">{formatDate(task.nextRunAt)}</span>
+                <span>Next run</span>
+                <span>{formatShortDateTime(task.nextRunAt)}</span>
               </div>
             )}
             <div className="flex justify-between text-ui/55">
               <span>Status</span>
-              <span className={task.isPaused ? 'text-cp-amber' : 'text-cp-teal'}>
+              <span className="capitalize">
                 {task.isPaused ? 'Paused' : task.scheduleStatus}
               </span>
             </div>
             <div className="flex justify-between text-ui/55">
-              <span>Completed Runs</span>
+              <span>Runs so far</span>
               <span>{task.runCount}</span>
             </div>
           </div>
@@ -1209,17 +1210,17 @@ export const ScheduleEditor = ({ task, onUpdate }: { task: Task; onUpdate: () =>
 
         {task.repeatInterval && !task.isPaused && task.scheduleStatus === 'waiting' && (
           <>
-            {runError && <p className="text-xs text-cp-coral mt-2">{runError}</p>}
-            <button onClick={handleRunNow} className="glass-btn text-xs mt-3 w-full py-2">Run now</button>
+            {runError && <p className="note--bad mt-2">{runError}</p>}
+            <button onClick={handleRunNow} className="btn mt-3 w-full justify-center">Run now</button>
           </>
         )}
 
         {dirty && (
           <>
-            {saveError && <p className="text-xs text-cp-coral mt-2">{saveError}</p>}
+            {saveError && <p className="note--bad mt-2">{saveError}</p>}
             <button onClick={handleSave} disabled={saving}
-              className="glass-btn glass-btn-primary text-xs mt-3 w-full py-2">
-              {saving ? 'Saving...' : 'Save Schedule'}
+              className="btn btn--primary mt-3 w-full justify-center">
+              {saving ? 'Saving...' : 'Save schedule'}
             </button>
           </>
         )}

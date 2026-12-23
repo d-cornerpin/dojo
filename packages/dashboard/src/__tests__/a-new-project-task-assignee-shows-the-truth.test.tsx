@@ -78,7 +78,7 @@ const assigneeSelects = (): HTMLSelectElement[] =>
  *  clicks Add, and returns the two assignee selects the task now has. */
 const openModalAndAddTask = async (): Promise<{ rowSelect: HTMLSelectElement; addSelect: HTMLSelectElement }> => {
   render(shell(<Tracker />));
-  fireEvent.click(await screen.findByRole('button', { name: '+ Create Project' }));
+  fireEvent.click(await screen.findByRole('button', { name: '+ Create project' }));
   fireEvent.change(screen.getByPlaceholderText('Project title'), { target: { value: 'Ship it' } });
   fireEvent.change(screen.getByPlaceholderText('Add a task...'), { target: { value: 'Do it' } });
   fireEvent.click(screen.getByRole('button', { name: 'Add' }));
@@ -120,7 +120,7 @@ describe('a task added to a new project shows its real assignee', () => {
 
   it('Create Project sends the task with no assignee', async () => {
     await openModalAndAddTask();
-    fireEvent.click(screen.getByRole('button', { name: 'Create Project' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create project' }));
 
     await waitFor(() => expect(mocked().createProject).toHaveBeenCalledTimes(1));
     const [body] = mocked().createProject.mock.calls[0];
@@ -133,7 +133,7 @@ describe('a task added to a new project shows its real assignee', () => {
     fireEvent.change(rowSelect, { target: { value: 'a1' } });
     expect(shown(rowSelect)).toBe('Helper');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Create Project' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create project' }));
     await waitFor(() => expect(mocked().createProject).toHaveBeenCalledTimes(1));
     const [body] = mocked().createProject.mock.calls[0];
     expect(body.tasks?.[0].assignedTo).toBe('a1');

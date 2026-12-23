@@ -13,11 +13,8 @@ interface TaskCardProps {
   onDeleted?: () => void;
 }
 
-const priorityLabels: Record<string, string> = {
-  high: 'High',
-  normal: 'Normal',
-  low: 'Low',
-};
+// Only a priority that differs from the ordinary one is worth a tag.
+const priorityLabels: Record<string, string> = { high: 'High', low: 'Low' };
 
 // Instants arrive as Z-less UTC text; every read goes through `lib/dates.ts`.
 
@@ -47,7 +44,7 @@ const formatRepeat = (interval: number, unit: string, daysCSV: string | null = n
 export const TaskCard = ({ task, agentIsWorking, onClick, onDeleted }: TaskCardProps) => {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const toast = useToast();
-  const priorityLabel = priorityLabels[task.priority] || priorityLabels.normal;
+  const priorityLabel = priorityLabels[task.priority];
   const isScheduled = task.scheduleStatus && task.scheduleStatus !== 'unscheduled';
 
   const handleDelete = async (e: React.MouseEvent) => {
@@ -85,11 +82,10 @@ export const TaskCard = ({ task, agentIsWorking, onClick, onDeleted }: TaskCardP
     <article
       onClick={onClick}
       className={`tile kcard${isDim ? ' kcard--dim' : ''}`}
-      style={{ cursor: 'pointer', position: 'relative' }}
     >
       <div className="kcard__top">
         <div className="kcard__title">{task.title}</div>
-        <span className="pill pill--norm">{priorityLabel}</span>
+        {priorityLabel && <span className={`pill ${task.priority === 'high' ? 'pill--down' : 'pill--norm'}`}>{priorityLabel}</span>}
       </div>
 
       {/* A Closed card says whether it could not be done or was cancelled. */}
@@ -130,34 +126,15 @@ export const TaskCard = ({ task, agentIsWorking, onClick, onDeleted }: TaskCardP
         <span>{formatTimeSince(task.updatedAt)}</span>
       </div>
 
-      {/* Delete affordance: small floating control in the card corner. */}
-      <button
-        type="button"
-        onClick={(e) => { e.stopPropagation(); setConfirmDelete(true); }}
-        title="Delete task"
-        aria-label="Delete task"
-        style={{
-          position: 'absolute', top: 8, right: 10, lineHeight: 1,
-          background: 'transparent', border: 0, cursor: 'pointer',
-          fontSize: 14, color: 'var(--dojo3-ink-4)', padding: 2,
-        }}
-      >
+      <button type="button" className="kcard__x" onClick={(e) => { e.stopPropagation(); setConfirmDelete(true); }} title="Delete task" aria-label="Delete task">
         &times;
       </button>
 
-      {/* Delete confirmation overlay */}
       {confirmDelete && (
-        <div
-          onClick={(e) => e.stopPropagation()}
-          style={{
-            position: 'absolute', inset: 0, borderRadius: 18,
-            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-            background: 'rgba(58,44,28,0.55)', backdropFilter: 'blur(3px)', zIndex: 2,
-          }}
-        >
-          <span style={{ font: '500 11px/1 var(--dojo3-font-mono)', color: '#fffaf0' }}>Delete?</span>
-          <button type="button" onClick={handleDelete} className="btn btn--sm">Yes</button>
-          <button type="button" onClick={(e) => { e.stopPropagation(); setConfirmDelete(false); }} className="btn btn--sm">No</button>
+        <div className="card-confirm" onClick={(e) => e.stopPropagation()}>
+          <span>Delete this task?</span>
+          <button type="button" onClick={(e) => { e.stopPropagation(); setConfirmDelete(false); }} className="btn btn--sm">Cancel</button>
+          <button type="button" onClick={handleDelete} className="btn btn--sm btn--danger">Yes, delete</button>
         </div>
       )}
     </article>
