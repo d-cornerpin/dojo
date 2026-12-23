@@ -8,7 +8,7 @@ import { stopAffordance } from '../lib/stop-affordance';
 import { useToast } from '../hooks/useToast';
 import { useNowDoing } from '../hooks/useNowDoing';
 import { useActiveAgent } from './ActiveAgentProvider';
-import { resolveAgentHue, ORB_PALETTE, CHAMPAGNE_HUE } from '../lib/agent-hue';
+import { resolveAgentHue, ORB_PALETTE } from '../lib/agent-hue';
 import { AgentModelOption, modelLabel } from './AgentModelOption';
 
 interface AgentCardProps {
@@ -131,8 +131,8 @@ export const AgentCard = ({ agent, models, providerNameById, onModelChanged, ind
 
   const badge = classificationBadge[agent.classification] ?? classificationBadge.apprentice;
   const isThisPrimary = primaryId != null && agent.id === primaryId;
-  // One hue for both the avatar box and the orb. Primary is always champagne.
-  const hue = isThisPrimary ? CHAMPAGNE_HUE : (localHue ?? resolveAgentHue(agent, false));
+  // One hue for both the avatar box and the orb. The primary wears the theme's.
+  const hue = localHue ?? resolveAgentHue(agent);
   const status = statusPresentation[agent.status] ?? statusPresentation.idle;
   // A parked agent's true cause (the server's owner-facing words) rides the pill as its tooltip.
   const parkedCause = agent.status === 'paused' ? agent.parkedCause ?? undefined : undefined;
@@ -195,7 +195,7 @@ export const AgentCard = ({ agent, models, providerNameById, onModelChanged, ind
   };
 
   const cardStyle = {
-    '--h': hue,
+    '--h': isThisPrimary ? 'var(--hue)' : hue,
     '--ci': `${index * 35}ms`,
     position: 'relative',
     cursor: 'pointer',

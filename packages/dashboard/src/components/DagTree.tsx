@@ -48,8 +48,8 @@ const TreeNode = ({ summary, childrenMap, selectedId, onSelect, level }: TreeNod
       <div
         className={`dag-row flex items-start gap-2 px-2 py-1.5 rounded cursor-pointer transition-colors ${
           isSelected
-            ? 'bg-tint ring-1 ring-busy'
-            : 'hover:bg-tint-2'
+            ? 'bg-tint-2 ring-1 ring-busy'
+            : 'hover:bg-tint'
         }`}
         style={{ paddingLeft: `${level * 16 + 8}px` }}
       >

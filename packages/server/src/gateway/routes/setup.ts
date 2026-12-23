@@ -3,6 +3,7 @@ import { getDb } from '../../db/connection.js';
 import { getDashboardPasswordHash } from '../../config/loader.js';
 import { issueSession } from '../middleware/auth.js';
 import { isPastFirstRun, markFirstRunComplete } from '../../config/setup-state.js';
+import { getConfigValue } from '../../config/config-value.js';
 import { createLogger } from '../../logger.js';
 import { getPrimaryAgentId } from '../../config/platform.js';
 import type { SetupStatus } from '@dojo/shared';
@@ -37,6 +38,7 @@ setupRouter.get('/status', (c) => {
       models: enabledModelCount > 0,
       identity: hasPassword,
     },
+    theme: getConfigValue('theme'),
   };
 
   return c.json({ ok: true, data: status });

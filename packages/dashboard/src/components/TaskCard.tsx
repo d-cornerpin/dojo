@@ -147,8 +147,8 @@ export const TaskCard = ({ task, agentIsWorking, onClick, onDeleted }: TaskCardP
       <div className={isActive ? 'card-working-wrap' : 'relative'}>
         {isActive && (
           <>
-            <div className="card-working-glow card-glow-amber" />
-            <div className="card-working-border card-glow-amber" />
+            <div className="card-working-glow" />
+            <div className="card-working-border" />
           </>
         )}
         {isBlocked && <div className="card-error-glow" />}

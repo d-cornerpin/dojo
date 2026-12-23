@@ -132,7 +132,7 @@ export const CodeBlock = ({ code, language }: { code: string; language: string }
         <span className="text-xs text-ink-3 font-mono">{language || 'code'}</span>
         <button
           onClick={handleCopy}
-          className="text-xs text-ink-3 transition-colors"
+          className="text-xs text-ink-3 hover:text-ink-2 transition-colors"
         >
           {copied ? 'Copied!' : 'Copy'}
         </button>
@@ -254,7 +254,7 @@ function renderUrl(url: string, key: number): React.ReactNode[] {
 // a placeholder lives in `lib/credential-placeholder.ts`, this component only draws. The
 // token's literal text is deliberately absent here so the pattern can't drift from the engine's.
 const CredentialChip = ({ tag }: { tag: string | null }) => (
-  <span className="pill pill--draft" title={credentialChipTitle(tag)}>
+  <span className="pill pill--norm" title={credentialChipTitle(tag)}>
     <i className="dot" />{CREDENTIAL_CHIP_LABEL}
   </span>
 );

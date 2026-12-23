@@ -51,6 +51,7 @@ import {
 } from '../twilio/voice-stream.js';
 import { voiceAssetsRouter } from '../voice/voice-assets.js';
 import { voiceRouter } from '../voice/voice-routes.js';
+import { getConfigValue } from '../config/config-value.js';
 import { getPrimaryAgentId, getPMAgentId } from '../config/platform.js';
 import { getDb } from '../db/connection.js';
 import { createLogger } from '../logger.js';
@@ -299,8 +300,10 @@ export function createServer() {
         }
         const indexPath = path.join(dashboardDist, 'index.html');
         if (fs.existsSync(indexPath)) {
+          // The page names the chosen theme, so no other theme shows while it loads.
+          const theme = getConfigValue('theme') ?? '';
           const html = fs.readFileSync(indexPath, 'utf-8');
-          return c.html(html);
+          return c.html(/^[a-z]+$/.test(theme) ? html.replace('<html', `<html data-theme="${theme}"`) : html);
         }
         return c.json({ ok: false, error: 'Dashboard not found' }, 404);
       });

@@ -257,7 +257,7 @@ const ConfigBody = ({ agent, onUpdated }: { agent: AgentDetailType; onUpdated: (
         {isSensei ? (
           <>
             <div className="scard__desc">Built in: it cannot be dismissed or deleted.</div>
-            <span className="pill pill--draft"><i className="dot" />Sensei (locked)</span>
+            <span className="pill pill--norm"><i className="dot" />Sensei (locked)</span>
           </>
         ) : (
           <>
@@ -374,7 +374,7 @@ const AgentConfigFor = ({ id }: { id: string | undefined }) => {
     <>
       <PanelHead title={agent?.name ?? 'Agent'} meta={agent && CLASSIFICATION_LABELS[agent.classification]} back={{ to: '/agents', label: 'Agents' }}>
         {agent && <button type="button" className="btn btn--sm" onClick={exportChat}>Export conversation</button>}
-        {agent && agent.status !== 'terminated' && <button type="button" className="btn btn--sm btn--primary" onClick={() => { selectAgent({ id: agent.id, name: agent.name, hue: agent.id === primaryId ? undefined : resolveAgentHue(agent, false) }); navigate('/'); }}>Chat</button>}
+        {agent && agent.status !== 'terminated' && <button type="button" className="btn btn--sm btn--primary" onClick={() => { selectAgent({ id: agent.id, name: agent.name, hue: agent.id === primaryId ? undefined : resolveAgentHue(agent) }); navigate('/'); }}>Chat</button>}
       </PanelHead>
 
       {loading && (

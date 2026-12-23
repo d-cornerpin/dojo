@@ -165,7 +165,7 @@ export function TechniqueMatDock() {
             ))}
 
             <label
-              className="block mt-2 border border-dashed border-hair rounded-lg p-3 text-center cursor-pointer transition-colors"
+              className="block mt-2 border border-dashed border-hair hover:border-ink-4 rounded-lg p-3 text-center cursor-pointer transition-colors"
               onDragOver={(e) => { e.preventDefault(); e.currentTarget.classList.add('border-warn-line', 'bg-warn-soft'); }}
               onDragLeave={(e) => { e.currentTarget.classList.remove('border-warn-line', 'bg-warn-soft'); }}
               onDrop={(e) => {

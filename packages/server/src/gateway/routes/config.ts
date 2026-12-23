@@ -21,7 +21,7 @@ import { setAgentModel, modelKeyAgentId } from '../../agent/model-switch.js';
 import { refuseBadClockTime, CLOCK_TIME_SETTING_KEYS } from '../../config/clock-time.js';
 import { whereDataLeaves } from '../../services/capability-registry.js';
 import { TERMINAL_JOB_STATUS_SQL } from '../../services/media-job-status.js';
-import { setConfigValue } from '../../config/config-value.js';
+import { getConfigValue, setConfigValue } from '../../config/config-value.js';
 
 const logger = createLogger('config-routes');
 
@@ -115,10 +115,8 @@ configRouter.post('/pricing-sync/run', async (c) => {
 
 // GET /settings/:key
 configRouter.get('/settings/:key', (c) => {
-  const db = getDb();
   const key = c.req.param('key');
-  const row = db.prepare('SELECT value FROM config WHERE key = ?').get(key) as { value: string } | undefined;
-  return c.json({ ok: true, data: { key, value: row?.value ?? null } });
+  return c.json({ ok: true, data: { key, value: getConfigValue(key) } });
 });
 
 // PUT /settings/:key

@@ -365,7 +365,7 @@ export const ImportWizard = ({ isOobe = false, asModal = false, initialStep, onC
             onDragLeave={() => setDragOver(false)}
             onDrop={onDrop}
             onClick={() => fileInputRef.current?.click()}
-            className={`border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-colors ${dragOver ? 'border-busy-ink' : 'border-hair'}`}
+            className={`border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-colors ${dragOver ? 'border-busy-ink' : 'border-hair hover:border-ink-4'}`}
           >
             <p className="text-sm">Drop your <strong>dojo-export.zip</strong></p>
             <p className="fhelp">or click to choose it</p>

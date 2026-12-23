@@ -65,7 +65,7 @@ export const FilesTab = ({ technique }: { technique: { id: string; files: Array<
             type="button"
             onClick={() => loadFile(f.path)}
             className={`w-full text-left text-xs py-1.5 px-2 rounded break-all transition-colors ${
-              selectedFile === f.path ? 'bg-tint text-ink' : 'text-ink-2 hover:bg-tint-2'
+              selectedFile === f.path ? 'bg-tint-2 text-ink' : 'text-ink-2 hover:bg-tint'
             }`}
           >
             {'\u{1F4C4}'} {f.path} <span className="text-ink-4 ml-1">({formatFileSize(f.size)})</span>

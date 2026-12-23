@@ -81,7 +81,7 @@ export function ActiveAgentProvider({ children }: { children: ReactNode }) {
       }
       // Trusted now, and refreshed: a rename or new colour set on another device shows on this load.
       setSelected((cur) =>
-        cur && cur.id === id ? { id, name: agent.name, hue: resolveAgentHue(agent, false) } : cur,
+        cur && cur.id === id ? { id, name: agent.name, hue: resolveAgentHue(agent) } : cur,
       );
     });
   }, []);

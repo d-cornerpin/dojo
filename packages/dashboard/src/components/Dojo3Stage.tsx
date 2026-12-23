@@ -165,7 +165,7 @@ export function Dojo3Stage({
   }, [isAway, dojoOrb]);
 
   /* Per-agent hue: the orb takes on the active agent's colour, the same hue as
-     that agent's avatar box. The primary keeps the dojo's signature champagne
+     that agent's avatar box. The primary keeps the theme's own
      (null = no shift); a selected sub-agent uses its chosen colour, falling back
      to a stable derived hue if none was picked. */
   useEffect(() => {
@@ -365,7 +365,6 @@ export function Dojo3Stage({
         <i /><i /><i /><i /><i />
       </div>
 
-      <div className="dojo3-composer-scrim" aria-hidden="true" />
       {jumpToLatest}
       {composer}
       </div>

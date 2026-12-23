@@ -41,8 +41,8 @@ export type OrbEngine = {
   startTask: (name: OrbTaskName, opts?: OrbTaskOpts) => void;
   endTask: (name?: OrbTaskName) => void;
   resize: () => void;
-  /** Tint the orb toward an agent's hue (degrees, 0..360). null/0 = the
-   *  signature champagne. The shift animates smoothly. */
+  /** Tint the orb toward an agent's hue (degrees, 0..360). null = the
+   *  theme's own. The shift animates smoothly. */
   setHue: (deg: number | null) => void;
   /** Drive the orb's pulse from a live audio level (0..1) during a voice
    *  session; pass null to return to the simulated envelope. */
@@ -67,6 +67,22 @@ export function createOrbEngine(opts: {
   const img = opts.bgImg;
   const stageEl = opts.stageEl;
 
+  /* ---------- the theme's colors, read from the page; 0..1 each ---------- */
+  const dot = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  function tone(name: string): [number, number, number, number] {
+    if (!dot) return [1, 1, 1, 1];
+    dot.clearRect(0, 0, 1, 1);
+    dot.fillStyle = getComputedStyle(document.documentElement).getPropertyValue(name);
+    dot.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = dot.getImageData(0, 0, 1, 1).data;
+    return [r / 255, g / 255, b / 255, a / 255];
+  }
+  /** The tone as a canvas color, its strength scaled. */
+  function wash(name: string, strength = 1): string {
+    const [r, g, b, a] = tone(name);
+    return `rgba(${r * 255},${g * 255},${b * 255},${a * strength})`;
+  }
+
   /* ---------- backdrop: paints the offscreen image the shader refracts ---------- */
   function makeBackdrop(): void { if (destroyed) return;
     /* Paint at the viewport aspect (capped): cover-scaling a fixed landscape
@@ -84,11 +100,11 @@ export function createOrbEngine(opts: {
     const x = c.getContext('2d');
     if (!x) return;
 
-    /* parchment wash */
+    /* the page's own depths */
     const g = x.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, '#f3ead8');
-    g.addColorStop(0.45, '#efe5d0');
-    g.addColorStop(1, '#e7dabf');
+    g.addColorStop(0, wash('--bg-a'));
+    g.addColorStop(0.45, wash('--bg-b'));
+    g.addColorStop(1, wash('--bg-c'));
     x.fillStyle = g;
     x.fillRect(0, 0, W, H);
 
@@ -97,18 +113,18 @@ export function createOrbEngine(opts: {
     const glowR = Math.min(W * 0.62, H * 0.46);
     const gy = H * (aspect >= 1 ? 0.16 : 0.12);
     const r = x.createRadialGradient(W / 2, gy, 16, W / 2, gy, glowR);
-    r.addColorStop(0, 'rgba(255,250,238,0.92)');
-    r.addColorStop(0.25, 'rgba(252,240,216,0.42)');
-    r.addColorStop(0.6, 'rgba(248,232,200,0.11)');
-    r.addColorStop(1, 'rgba(248,232,200,0)');
+    r.addColorStop(0, wash('--glow1'));
+    r.addColorStop(0.25, wash('--glow1', 0.46));
+    r.addColorStop(0.6, wash('--glow1', 0.12));
+    r.addColorStop(1, wash('--glow1', 0));
     x.fillStyle = r;
     x.fillRect(0, 0, W, H);
 
 
     /* corner vignette */
     const v = x.createRadialGradient(W / 2, H * 0.45, H * 0.3, W / 2, H * 0.45, H * 1.05);
-    v.addColorStop(0, 'rgba(110,88,60,0)');
-    v.addColorStop(1, 'rgba(110,88,60,0.15)');
+    v.addColorStop(0, wash('--shadow', 0));
+    v.addColorStop(1, wash('--shadow', 0.4));
     x.fillStyle = v;
     x.fillRect(0, 0, W, H);
 
@@ -159,7 +175,11 @@ uniform float u_wobSpeed;
 uniform float u_swirl;       /* internal caustic motion */
 uniform float u_squish;      /* anisotropic squash amount */
 uniform float u_warmth;      /* 0 cool pearl .. 1 warm amber */
-uniform float u_hueShift;    /* radians: rotates the whole orb toward the active agent's hue (0 = signature champagne) */
+uniform vec3  u_hi;          /* the theme's light, middle and deep tone, and the dark of the orb's core */
+uniform vec3  u_mid;
+uniform vec3  u_deep;
+uniform vec3  u_dark;
+uniform float u_hueShift;    /* radians: rotates the whole orb toward the active agent's hue (0 = the theme's own) */
 uniform float u_alert;       /* 0 none .. 0.5 warning(amber) .. 1 error(red): a held alert tint over the whole orb, independent of hue */
 uniform float u_ring;        /* rim ring brightness */
 uniform float u_streak;      /* equator streak brightness */
@@ -228,9 +248,9 @@ vec4 flareF(vec2 u, float t, float env, float amp){
   float hot2 = exp(-dot(hp2,hp2)*140.0)*0.5;
   float shimmer = 0.85 + 0.15*fbm(vec2(u.x*1.5 - t*0.6, 2.0));
   float I = (B + hot + hot2) * amp * (0.5 + 0.5*env) * shimmer;
-  vec3 c = vec3(1.0,0.93,0.86)*I
-         + vec3(1.0,0.76,0.78)*core*reach*amp*0.30   /* pink core */
-         + vec3(1.0,0.83,0.55)*glow*reach*amp*0.18;  /* gold haze */
+  vec3 c = mix(vec3(1.0), u_hi, 0.7)*I
+         + u_hi*core*reach*amp*0.30
+         + u_mid*glow*reach*amp*0.18;
   return vec4(c, I);
 }
 
@@ -255,7 +275,7 @@ vec4 causticArc(vec2 us, float t, float phi, float rho, float w,
   float shimmer = 0.8 + 0.2*fbm(vec2(th*2.0 + t*0.18, rr*1.5 - t*0.1));
   vec3 spec = spectrum(clamp(s*0.45 + 0.40, 0.0, 0.75));
   spec = clamp(spec*spec*2.0, 0.0, 1.0);            /* deepen saturation */
-  spec = mix(spec, vec3(1.0,0.88,0.62), goldMix);   /* some arcs lean gold */
+  spec = mix(spec, u_mid, goldMix);   /* some arcs lean to the theme */
   float I = angI * amp * shimmer;
   fog += exp(-s*s*0.30) * angI * amp;   /* footprint, used to burn fog */
   /* strictly additive light: a white-hot core plus positive spectral
@@ -384,9 +404,9 @@ void main(){
   float aa = 1.5 / r;            /* anti-alias width in q units */
 
   /* ----- palette ----- */
-  vec3 warmHi = mix(vec3(0.99,0.985,0.97), vec3(1.0,0.94,0.82), u_warmth);
-  vec3 warmMid= mix(vec3(0.96,0.94,0.92), vec3(0.97,0.86,0.66), u_warmth);
-  vec3 amber  = vec3(0.93,0.62,0.30);
+  vec3 warmHi = mix(vec3(0.99), u_hi, u_warmth);
+  vec3 warmMid= mix(vec3(0.94), u_mid, u_warmth);
+  vec3 amber  = u_deep;
   /* anger runs the palette hot */
   warmHi  = mix(warmHi,  vec3(1.0,0.66,0.48),  u_anger*0.6);
   warmMid = mix(warmMid, vec3(0.99,0.56,0.40), u_anger*0.7);
@@ -447,7 +467,7 @@ void main(){
     col = refracted;
     /* glass transmission: slightly darker, saturated, warm */
     float luma = dot(col, vec3(0.299,0.587,0.114));
-    col = mix(vec3(luma), col, 1.18) * mix(vec3(0.90,0.885,0.87), vec3(0.92,0.88,0.83), u_warmth);
+    col = mix(vec3(luma), col, 1.18) * 0.93 * mix(vec3(0.95), mix(vec3(1.0), u_hi, 0.5), u_warmth);
 
     /* internal volume: smoky core and a darker upper hemisphere,
        falling to a luminous floor, like the reference comps */
@@ -547,10 +567,10 @@ void main(){
     vec3 hb = ( bg(screenPx + vec2( so, 0.0)) + bg(screenPx + vec2(-so, 0.0))
               + bg(screenPx + vec2(0.0,  so)) + bg(screenPx + vec2(0.0, -so)) ) * 0.25;
     float lumaH = dot(hb, vec3(0.299,0.587,0.114));
-    vec3 hazePage = mix(hb, vec3(lumaH), 0.30) * vec3(0.74,0.71,0.675)
+    vec3 hazePage = mix(hb, vec3(lumaH), 0.30) * 0.745 * mix(vec3(1.0), u_hi, 0.45)
                   + vec3(0.040,0.036,0.030);
 
-    vec3 smokeCol = vec3(0.36,0.31,0.27);   /* contact-shadow tint */
+    vec3 smokeCol = u_dark;   /* contact-shadow tint */
 
     /* warm halo hugging the rim, lifted a touch to pierce the fog */
     float halo = (exp(-d*11.0) * (0.5 + 0.5*u_env) * 0.75
@@ -606,7 +626,7 @@ void main(){
     /* the bright cast light (halo, lens-flare wings, bloom), scaled by
        u_atmos so it doesn't blow out the chat on a narrow screen */
     vec3 add = (warmHi*(halo + oRing)
-             + vec3(1.0,0.93,0.80)*wispGlint) * u_atmos;
+             + u_hi*wispGlint) * u_atmos;
     float dark = shadow;
 
     /* caustics carry the page with them: their pixels become
@@ -644,7 +664,7 @@ void main(){
     vec2 unitC = (r > 0.0) ? rel / r : vec2(0.0);
 
     /* 1) faint warm tint: the glass has a slight body color */
-    vec3 glassTint = mix(vec3(1.0,0.985,0.96), vec3(1.0,0.93,0.80), u_warmth);
+    vec3 glassTint = mix(vec3(1.0), u_hi, u_warmth);
 
     /* 2) domed sheen: a gentle brightness lift that grows toward the
        edge of the clear zone, so the film reads as a curved surface
@@ -688,7 +708,7 @@ void main(){
       float row_ = floor(u_taskIcon / u_atlasCols);
       vec2 uvI = (vec2(col_, row_) + cell) / vec2(u_atlasCols, u_atlasRows);
       float glyph = texture2D(u_icons, uvI).a;
-      vec3 warmGlyph = mix(vec3(0.99,0.985,0.97), vec3(1.0,0.94,0.82), u_warmth);
+      vec3 warmGlyph = mix(vec3(0.99), u_hi, u_warmth);
       /* soft inner edge so the white line picks up the glass warmth */
       vec3 glyphCol = mix(vec3(1.0), warmGlyph, 0.35);
       float gA = glyph * u_taskAmt * (0.55 + 0.45 * (1.0 - dot(gp, gp)));
@@ -701,7 +721,7 @@ void main(){
 
   /* Per-agent hue: rotate the whole orb (body, glow, refraction) around the
      luma axis toward the active agent's color. u_hueShift = 0 keeps the
-     signature champagne. Rotation preserves brightness, so the carefully-tuned
+     theme's own. Rotation preserves brightness, so the carefully-tuned
      shading/refraction structure survives: only the chroma turns. */
   if (abs(u_hueShift) > 0.001) {
     const vec3 kAxis = vec3(0.57735026919);
@@ -973,6 +993,10 @@ void main(){
       'u_swirl',
       'u_squish',
       'u_warmth',
+      'u_hi',
+      'u_mid',
+      'u_deep',
+      'u_dark',
       'u_hueShift',
       'u_alert',
       'u_ring',
@@ -1026,7 +1050,8 @@ void main(){
     };
     uploadHandler = upload;
     if (img.complete && img.naturalWidth) upload();
-    else img.addEventListener('load', upload);
+    img.addEventListener('load', upload);
+    paintTones();
 
     /* Second texture: the task glyph atlas, white line-art the shader tints. */
     iconTex = glc.createTexture();
@@ -1424,8 +1449,8 @@ void main(){
   }
 
   /* The orb tints toward the active agent's hue: the target shift (radians from
-     the signature champagne ~42°, so hue 42 = no shift) eases in, never snaps. */
-  const CHAMPAGNE_HUE_DEG = 42;
+     the theme's own hue) eases in, never snaps. */
+  let agentHueDeg: number | null = null;
   let hueShiftTarget = 0; // radians
   let hueShift = 0;       // radians (eased)
   /* held alert tint: 0 none, 0.5 warning(amber), 1 error(red). Eased so it
@@ -1434,9 +1459,11 @@ void main(){
   let alertLevel = 0;
   function setAlert(level: number): void { alertTarget = Math.max(0, Math.min(1, level)); }
   function setHue(deg: number | null): void {
+    agentHueDeg = deg;
     if (deg == null) { hueShiftTarget = 0; return; }
-    // shortest signed delta from champagne to the agent hue, in [-180,180]
-    let d = ((deg - CHAMPAGNE_HUE_DEG) % 360 + 540) % 360 - 180;
+    // shortest signed delta from the theme's hue to the agent's, in [-180,180]
+    const own = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hue'));
+    const d = ((deg - own) % 360 + 540) % 360 - 180;
     hueShiftTarget = (d * Math.PI) / 180;
   }
 
@@ -1901,6 +1928,14 @@ void main(){
     start();
   };
 
+  function paintTones(): void {
+    for (const [uniform, name] of [['u_hi', '--orb-hi'], ['u_mid', '--accent-hi'], ['u_deep', '--accent-lo'], ['u_dark', '--orb-core']])
+      glc.uniform3fv(U[uniform], tone(name).slice(0, 3));
+  }
+  /* A change of theme repaints the glass and what it bends. */
+  const themeWatch = new MutationObserver(() => { paintTones(); makeBackdrop(); setHue(agentHueDeg); });
+  themeWatch.observe(document.documentElement, { attributeFilter: ['data-theme'] });
+
   makeBackdrop();
 
   addEventListener('resize', onResize);
@@ -1928,6 +1963,7 @@ void main(){
     running = false;
     cancelAnimationFrame(rafId); if (backdropTimer) { clearTimeout(backdropTimer); backdropTimer = null; }
 
+    themeWatch.disconnect();
     removeEventListener('resize', onResize);
     removeEventListener('pointermove', onPointerMove);
     removeEventListener('pointerleave', onPointerLeave);

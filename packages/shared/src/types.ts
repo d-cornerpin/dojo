@@ -222,6 +222,8 @@ export interface SetupStatus {
     models: boolean;
     identity: boolean;
   };
+  /** The chosen theme's id, for a page that is not signed in yet; null before a choice. */
+  theme: string | null;
 }
 
 export interface ToolCall {

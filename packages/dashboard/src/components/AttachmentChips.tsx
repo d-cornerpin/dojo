@@ -150,14 +150,14 @@ const ImageLightbox = ({
           <button
             onClick={handleDownload}
             title="Download image (D)"
-            className="px-3 py-1.5 rounded-lg bg-screen border border-shine text-xs text-on-stop font-medium backdrop-blur transition-colors"
+            className="px-3 py-1.5 rounded-lg bg-screen border border-shine hover:border-on-stop text-xs text-on-stop font-medium backdrop-blur transition-colors"
           >
             <span aria-hidden>⬇</span> Download
           </button>
           <button
             onClick={onClose}
             title="Close (Esc)"
-            className="w-9 h-9 flex items-center justify-center rounded-lg bg-screen border border-shine text-on-stop backdrop-blur transition-colors"
+            className="w-9 h-9 flex items-center justify-center rounded-lg bg-screen border border-shine hover:border-on-stop text-on-stop backdrop-blur transition-colors"
             aria-label="Close"
           >
             <span className="text-xl leading-none">×</span>
@@ -168,7 +168,7 @@ const ImageLightbox = ({
       {/* Optional caption */}
       {caption && (
         <div
-          className="mt-4 max-w-3xl text-center text-xs text-ink-2 px-4"
+          className="mt-4 max-w-3xl text-center text-xs text-on-stop px-4"
           onClick={(e) => e.stopPropagation()}
           style={{ cursor: 'default' }}
         >

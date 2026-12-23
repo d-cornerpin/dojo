@@ -1,5 +1,5 @@
 // ── Settings → The Dojo tab: the cards it stacks: the switch, agent limits, Ollama, remote access,
-// search, migration, orb quality, server control. Also exports AgentSdkSetup for the provider form.
+// search, migration, theme, orb quality, server control. Also exports AgentSdkSetup for the provider form.
 
 import { Question } from '../Question';
 import { SETTINGS_CARDS } from '@dojo/shared';
@@ -13,6 +13,7 @@ import { ImportWizard } from '../ImportWizard';
 import { StandardModels } from './StandardModels';
 import { LooksSettings } from './LooksSettings';
 import { TourCard } from './TourCard';
+import { ThemeSettings } from './ThemeSettings';
 import {
   getOrbQualityCached,
   refreshOrbQualityFromServer,
@@ -31,6 +32,7 @@ export const PlatformTab = () => {
       <SearchSettings />
       <MigrationSettings />
       <TourCard />
+      <ThemeSettings />
       <OrbQualitySettings />
       <ServerControlSettings />
     </div>

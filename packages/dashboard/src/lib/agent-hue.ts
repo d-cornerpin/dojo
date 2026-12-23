@@ -1,15 +1,12 @@
 /** One hue drives BOTH the agent's avatar box and the orb tint, so they always match. */
-/** Order: primary gets the fixed champagne, then a chosen orbHue, then a stable hue from the id. */
-
-/** Signature champagne hue; the primary orb never shifts, it matches the orb engine's CHAMPAGNE_HUE_DEG. */
-export const CHAMPAGNE_HUE = 42;
+/** The primary wears the theme's own hue (--hue); another agent its chosen orbHue, else a stable hue from the id. */
 
 export interface OrbColor {
   name: string;
   hue: number;
 }
 
-/** Curated hues that sit well in the warm champagne scheme; the user picks one per non-primary agent. */
+/** Curated hues that sit well in the schemes; the user picks one per non-primary agent. */
 export const ORB_PALETTE: OrbColor[] = [
   { name: 'Rose', hue: 350 },
   { name: 'Coral', hue: 14 },
@@ -38,12 +35,7 @@ export function chosenHue(config: Record<string, unknown> | undefined | null): n
   return typeof v === 'number' && v >= 0 && v < 360 ? v : null;
 }
 
-/** The hue an agent's avatar + orb should use. */
-export function resolveAgentHue(
-  agent: { id: string; config?: Record<string, unknown> } | null | undefined,
-  isPrimary: boolean,
-): number {
-  if (isPrimary) return CHAMPAGNE_HUE;
-  if (!agent) return CHAMPAGNE_HUE;
+/** The hue a non-primary agent's avatar + orb use. */
+export function resolveAgentHue(agent: { id: string; config?: Record<string, unknown> }): number {
   return chosenHue(agent.config) ?? agentHue(agent.id);
 }

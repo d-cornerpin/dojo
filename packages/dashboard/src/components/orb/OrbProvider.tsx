@@ -18,7 +18,7 @@ export interface DojoOrbApi {
   endTask: (name?: OrbTaskName) => void;
   /** Re-run the orb's layout (e.g. after the stage width changes). */
   resize: () => void;
-  /** Tint the orb toward an agent's hue (degrees 0..360; null = champagne). */
+  /** Tint the orb toward an agent's hue (degrees 0..360; null = the theme's own). */
   setHue: (deg: number | null) => void;
   /** Drive the orb's pulse from a live audio level (0..1); null = simulated. */
   setEnv: (level: number | null) => void;
