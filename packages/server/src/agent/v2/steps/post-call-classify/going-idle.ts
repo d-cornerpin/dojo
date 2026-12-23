@@ -80,6 +80,7 @@ export async function runGoingIdle(
       WHERE ${taskScope('w')} AND w.agent_id = ?
         AND ${workingExpr('w')}
         AND w.is_paused = 0 AND NOT ${heldExpr('w')}
+        AND w.task_kind IS NOT 'reminder'   -- a reminder's run is its message, not work to carry on
       ORDER BY w.updated_at DESC
       LIMIT 5
     `).all(agentId) as Array<{ id: string; title: string }>;
