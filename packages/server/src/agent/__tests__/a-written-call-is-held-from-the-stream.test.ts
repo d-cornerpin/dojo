@@ -37,7 +37,8 @@ async function streamedBy(form: Form, text: string) {
   const result = await (await import('../model.js')).callModel({
     agentId: `a-${form}`, modelId: `m-${form}`, messages: structuredClone(HISTORY), systemPrompt: 'You are a helpful agent.', onChunk,
   });
-  return { result, streamed: onChunk.mock.calls.map((c) => String(c[0])).join('') };
+  const sent = onChunk.mock.calls.map((c) => String(c[0]));
+  return { result, streamed: sent.join(''), pieces: sent };
 }
 
 describe.each(['compatible', 'ollama', 'sdk'] as const)('a written call is held from the %s stream', (form) => {
@@ -58,5 +59,60 @@ describe.each(['compatible', 'ollama', 'sdk'] as const)('a written call is held 
     const { result, streamed } = await streamedBy(form, text);
     expect(result.toolCalls).toEqual([]);
     expect(streamed).toBe(text);
+  });
+});
+
+// The subscription runs only the tagged form, so the other forms are checked where the engine runs them.
+const FORMS = {
+  fenced: '```json\n{"name": "file_read", "arguments": {"arg": "/y"}}\n```',
+  invoke: '<invoke name="file_read">\n<parameter name="arg">/y</parameter>\n</invoke>',
+  minimax: '<minimax:tool_call>\n<invoke name="file_read">\n<parameter name="arg">/y</parameter>\n</invoke>\n</minimax:tool_call>',
+  pipe: '<|tool_call>call:file_read(arg="/y")<tool_call|>',
+  functionCall: '<function_call name="file_read" arguments=\'{"arg": "/y"}\' />',
+};
+
+describe.each(['compatible', 'ollama'] as const)('every written form is held from the %s stream', (form) => {
+  it.each(Object.entries(FORMS))('the %s form never reaches the stream, and the words before it do', async (_name, block) => {
+    const { result, streamed } = await streamedBy(form, `Reading it now.\n${block}`);
+    expect(result.toolCalls).toHaveLength(1);
+    expect(streamed.trim()).toBe('Reading it now.');
+  });
+
+  it('an ordinary JSON block goes out as soon as it closes, and the words after it keep streaming', async () => {
+    const text = 'Your file:\n```json\n{"name": "my-package", "version": "1.0.0"}\n```\nSave it as package.json and install.';
+    const { streamed, pieces } = await streamedBy(form, text);
+    expect(streamed).toBe(text);
+    expect(pieces.at(-1)!.length).toBeLessThanOrEqual(5);
+  });
+
+  const README = '<invoke name="file_read">\n<parameter name="arg">\n# Title\n```\nnpm start\n```\nThe end.\n</parameter>\n</invoke>';
+  const EXAMPLE = 'Like so:\n```xml\n<invoke name="not_a_tool">\n</invoke>\n```\n';
+
+  it('a tag shown inside a code block that is no call arrives whole when the answer ends', async () => {
+    const text = `${EXAMPLE}That is all there is to the format.`;
+    expect((await streamedBy(form, text)).streamed).toBe(text);
+  });
+
+  it.each([
+    ['inside a code fence, its file text holding a code block', `Writing it.\n\`\`\`xml\n${README}\n\`\`\``],
+    ['after a json fence is only mentioned in the words', `Writing it, no \`\`\`json needed.\n${README}`],
+    ['as a json block after a json fence is only mentioned', `Writing it, not as \`\`\`json text.\n${FORMS.fenced}`],
+  ])('a call that runs is never shown: %s', async (_where, text) => {
+    const { result, streamed } = await streamedBy(form, text);
+    expect(result.toolCalls).toHaveLength(1);
+    expect(streamed).not.toMatch(/npm start|The end|"arguments"/);
+  });
+
+  it('words after a real call are not lost when an example of the tag came first', async () => {
+    const { streamed } = await streamedBy(form, `${EXAMPLE}${FORMS.invoke}\nI will tell you what it says.`);
+    expect(streamed).toContain('I will tell you what it says.');
+  });
+
+  it.each([
+    'Here:\n```json\n{"name": "file_read", "argu',
+    'Here: <invoke name="file_read">\n<parameter name="arg">/y',
+    'Run `ls` and then ``',
+  ])('an answer cut off in the middle loses nothing: %s', async (text) => {
+    expect((await streamedBy(form, text)).streamed).toBe(text);
   });
 });

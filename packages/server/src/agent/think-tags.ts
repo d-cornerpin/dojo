@@ -59,27 +59,3 @@ export function thinkTagSplitter() {
 
   return { push, end };
 }
-
-/** Holds the stream back from an opening call tag until the whole answer has been read for calls. */
-export function writtenCallHold(show?: (text: string) => void) {
-  const OPEN = '<tool_call>';
-  let seen = '';
-  let shown = 0;
-  const upTo = (end: number): void => {
-    if (end > shown) { show?.(seen.slice(shown, end)); shown = end; }
-  };
-  return {
-    push(chunk: string): void {
-      seen += chunk;
-      const tag = seen.indexOf(OPEN);
-      const lt = seen.lastIndexOf('<');   // a piece may end inside the tag
-      upTo(tag >= 0 ? tag : lt >= 0 && OPEN.startsWith(seen.slice(lt)) ? lt : seen.length);
-    },
-    /** `words` is the answer without the calls read from it; none means no call was read and the rest goes out whole. */
-    end(words?: string): void {
-      if (words === undefined) return upTo(seen.length);
-      const said = seen.slice(0, shown).trim();
-      if (words.startsWith(said) && words.length > said.length) show?.(words.slice(said.length));
-    },
-  };
-}

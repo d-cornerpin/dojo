@@ -6,8 +6,8 @@ import { getDb } from '../db/connection.js';
 import { getProviderCredential } from '../config/loader.js';
 import { isPrimaryAgent } from '../config/platform.js';
 import { createLogger } from '../logger.js';
-import { extractTextToolCalls, formatToolsForPrompt, toolCallArguments } from './text-tool-fallback.js';
-import { thinkTagSplitter, writtenCallHold, type Split } from './think-tags.js';
+import { extractTextToolCalls, formatToolsForPrompt, toolCallArguments, writtenCallHold } from './text-tool-fallback.js';
+import { thinkTagSplitter, type Split } from './think-tags.js';
 import { isContextOverflowError } from './context-overflow.js';
 import { AgentError } from './errors.js';
 import { apiRootIsBareHost, contractForModel, contractForModelId, type ModelContract } from './model-contract.js';
@@ -934,7 +934,7 @@ async function callOllamaModel(
 
     // Reasoning written inline between think tags goes where the server's own reasoning goes.
     const splitter = thinkTagSplitter();
-    const hold = writtenCallHold(onChunk);
+    const hold = writtenCallHold(onChunk, filtered.map(t => t.name));
     const route = ({ text, thinking }: Split) => {
       fullThinking += thinking;
       if (text) hold.push(text);
@@ -1659,7 +1659,7 @@ async function callOpenAIModel(
 
     // Reasoning written inline between think tags goes where the server's own reasoning goes.
     const splitter = thinkTagSplitter();
-    const hold = writtenCallHold(onChunk);
+    const hold = writtenCallHold(onChunk, filtered.map(t => t.name));
     const route = ({ text, thinking }: Split) => {
       if (thinking) { fullReasoning += thinking; params.onReasoningChunk?.(thinking); }
       if (text) hold.push(text);
@@ -1958,7 +1958,7 @@ async function callAnthropicSdkModel(
 
   const startTime = Date.now();
   const streamedChunks: string[] = [];
-  const hold = writtenCallHold(onChunk);
+  const hold = writtenCallHold(onChunk, toolDefs.map(t => t.name));
 
   try {
     const result = await callAnthropicViaSdk({

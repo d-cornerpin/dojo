@@ -8,7 +8,8 @@ import type { ToolDefinition } from './tools/types.js';
 
 const logger = createLogger('text-tool-fallback');
 
-const TRIGGERS = ['<invoke name="', '<tool_call>', '<|tool_call>', '<function_call'];
+/** How each written form the reader takes begins, the `json` fence apart. */
+const TRIGGERS = ['<invoke name="', '<tool_call>', '<|tool_call>', '<function_call', '<minimax:tool_call>'];
 const FENCED = /```json\s*(\{[\s\S]*?\})\s*```/g;
 
 /** The one rule for both text-call paths: a call is taken only when its name was offered on this call. */
@@ -169,4 +170,42 @@ export function extractTextToolCalls(
     });
   }
   return { toolCalls, cleanText: cleanText.trim() };
+}
+
+/** Holds the stream back from anything that may open a written call, until the answer has been read for calls.
+ *  A call tag holds to the end; a `json` block goes out once it closes with no tag in it and no call read from it. */
+export function writtenCallHold(show?: (text: string) => void, offered: string[] = []) {
+  const openings = [...TRIGGERS, '```json'];
+  const fence = /^[ \t]*```[ \t]*\n/gm;   // a closing line, never the opening of a next block
+  let seen = '';
+  let shown = 0;
+  let from = 0;   // openings before this were cleared with their `json` block
+  const upTo = (end: number): void => {
+    if (end > shown) { show?.(seen.slice(shown, end)); shown = end; }
+  };
+  return {
+    push(chunk: string): void {
+      seen += chunk;
+      for (let found; (found = openings.map(o => seen.indexOf(o, from)).filter(i => i >= 0)).length > 0;) {
+        const open = Math.min(...found);
+        upTo(open);
+        if (!seen.startsWith('```', open)) return;
+        fence.lastIndex = open + 3;
+        if (!fence.test(seen)) return;
+        const end = fence.lastIndex;
+        if (TRIGGERS.some(t => seen.slice(open, end).includes(t)) || extractTextToolCalls(seen.slice(0, end), offered).toolCalls.length > 0) return;
+        upTo(end);
+        from = end;
+      }
+      let tail = Math.max(0, seen.length - 20);   // a piece may end inside an opening
+      while (tail < seen.length && !openings.some(o => o.startsWith(seen.slice(tail)))) tail++;
+      upTo(tail);
+    },
+    /** `words` is the answer without the calls read from it; none means no call was read and the rest goes out whole. */
+    end(words?: string): void {
+      if (words === undefined) return upTo(seen.length);
+      const said = seen.slice(0, shown).trim();
+      if (words.startsWith(said) && words.length > said.length) show?.(words.slice(said.length));
+    },
+  };
 }
