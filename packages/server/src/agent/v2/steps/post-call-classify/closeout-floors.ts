@@ -54,7 +54,8 @@ function demoteToWorkingNote(
 export function holdAndSteer(
   state: AgentTurnState,
   at: { agentId: string; messageId: string; turnNumber: number; sc: PostCallScratch; db?: PostCallClassifyContext['db'] },
-  p: { floor: SteerFloorId; text: string; steer: string; key?: string },
+  /** `unsent`: the reply stays owed, and the agent is shown the words nobody has; false when a live call heard them. Absent: the person has the answer. */
+  p: { floor: SteerFloorId; text: string; steer: string; key?: string; unsent?: boolean },
 ): StepOutcome | null {
   if (steerFired(state.steerQueue, p.floor, p.key)) return null;
   at.sc.persistedContent = null;
@@ -63,8 +64,8 @@ export function holdAndSteer(
     why: `held once by the reply check "${p.floor}"; the agent was told and decides whether to send it`,
     owed: () => tasksOwingADelivery(at.agentId, state.turnStartMs, jobTaskOf(at.agentId, at.db!)?.id ?? null),
   } : undefined);
-  return continueLoop(persistEngineSteer(state, {
-    agentId: at.agentId, content: p.steer, turnNumber: at.turnNumber, floor: p.floor, atLoop: state.loopCount, key: p.key,
+  return continueLoop(persistEngineSteer(p.unsent === undefined ? state : advance(state, { replyHeld: true }), {
+    agentId: at.agentId, content: p.unsent ? `[Engine: nobody has received this reply you just wrote: "${p.text}"]\n${p.steer}` : p.steer, rowContent: p.steer, turnNumber: at.turnNumber, floor: p.floor, atLoop: state.loopCount, key: p.key,
   }, { broadcast }));
 }
 
@@ -112,8 +113,6 @@ export function runCloseoutFloors(
         + 'a final reply of [no-reply] sends nothing, and anything new you write is sent.]',
     });
     if (held) {
-      // The line that rode a tool call is not promoted later: a final [no-reply] sends nothing.
-      turnCtx.deferredUserReplyWithTools = null;
       logger.info('v2: held a redundant closeout and told the agent (field fix 3 #11)', {
         agentId, turnNumber, loopCount: state.loopCount,
       }, agentId);

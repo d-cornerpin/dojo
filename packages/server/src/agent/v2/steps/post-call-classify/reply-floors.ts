@@ -22,6 +22,7 @@ import { repairArgTypes } from '../../../tools/validate-args.js';
 import { toolDefinitionsByName } from '../../../tools/definitions.js';
 import { channelOfSendTool, classifyTool, isBareNoReplySentinel, offeredChoices } from '@dojo/shared';
 import { fileHandoverWords } from '../../turn-address.js';
+import { onLiveCall } from '../../forced-reply.js';
 import { CHOICES_RULE } from '../../../../prompt/assembler.js';
 import { proceed, type StepOutcome } from '../step-outcome.js';
 import { holdAndSteer } from './closeout-floors.js';
@@ -258,13 +259,15 @@ export async function runReplyFloors(
   // Shared prologue: a terminal reply on a non-inter-agent turn. The first guard to fire re-enters.
   if (persistedContent && !isBareNoReplySentinel(persistedContent) && result.toolCalls.length === 0 && !interAgentTurn) {
     const reply = persistedContent;
+    // A live call has already heard the reply a check holds.
+    const live = onLiveCall(ctx.latestUserSource, ctx.inboundChannel);
     for (const guard of TRUTH_GUARDS) {
       if (!guard.gate(state, ctx, reply)) continue;
       const verdict = guard.decide(state, ctx, reply);
       if (!verdict) continue;
       // Held like any reply check: its streamed bubble becomes a working note, and the agent corrects it or does the thing.
       const held = holdAndSteer(state, { agentId, messageId: ctx.messageId, turnNumber, sc, db },
-        { floor: guard.floor, text: reply, steer: verdict.content, key: verdict.key });
+        { floor: guard.floor, text: reply, steer: verdict.content, key: verdict.key, unsent: !live });
       if (held) return held;
     }
   }
@@ -307,11 +310,11 @@ export async function runReplyFloors(
     && persistedContent.length > SMS_PART_CHARS
   ) {
     const held = holdAndSteer(state, { agentId, messageId: ctx.messageId, turnNumber, sc, db: ctx.db }, {
-      floor: 'long-text-reply', text: persistedContent,
+      floor: 'long-text-reply', text: persistedContent, unsent: true,
       steer: `[Engine: not sent yet] This reply is ${persistedContent.length} characters, long for a text message. `
         + 'A long answer belongs in a file: write the full answer with file_write, then reply in a few lines and '
         + fileHandoverWords(addr)
-        + 'It has not been sent: write the same reply again and it is sent as it is.',
+        + 'Write the same reply again and it is sent as it is.',
     });
     if (held) {
       logger.info('v2: held a long text reply and told the agent to put it in a file', { turnNumber }, agentId);
@@ -324,13 +327,13 @@ export async function runReplyFloors(
   if (
     persistedContent && !isBareNoReplySentinel(persistedContent) && result.toolCalls.length === 0
     && ctx.counterparty.kind === 'user' && !interAgentTurn
-    && ctx.inboundChannel !== 'phone' && ctx.latestUserSource !== 'voice'
+    && !onLiveCall(ctx.latestUserSource, ctx.inboundChannel)
     && offeredChoices(persistedContent) === null
   ) {
     const sentence = inlineChoiceQuestion(persistedContent);
     if (sentence) {
       const held = holdAndSteer(state, { agentId, messageId: ctx.messageId, turnNumber, sc, db: ctx.db }, {
-        floor: 'inline-choices', text: persistedContent,
+        floor: 'inline-choices', text: persistedContent, unsent: true,
         steer: `[Engine: not sent yet] Your reply asks the person to choose and runs the options together in one sentence: `
           + `"${sentence.length > 120 ? `${sentence.slice(0, 120)}…` : sentence}". The rule: ${CHOICES_RULE}. `
           + 'Write the reply again in that form; written again as it is, it is sent as it is.',

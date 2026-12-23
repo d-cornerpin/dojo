@@ -9,7 +9,7 @@ import { insertMessageIfAbsent, START_ACK_ORIGIN_INTENT } from '../../../../memo
 import { resolveRecipientDisplay } from '../../../../contacts/resolve-recipient.js';
 import type { TurnContext } from '../../../turn-context.js';
 import { engineAckReachesTheirChannel, type TurnCounterparty } from '../../counterparty.js';
-import { withOutboundAsync } from '../../outbound.js';
+import { recordHeld, withOutboundAsync } from '../../outbound.js';
 import { replyAddressFor, writeRoutingPill } from '../../channel-sender.js';
 import { queueReply } from '../../deliveries.js';
 import { engineMayRouteTo } from '../../../access/engine-route.js';
@@ -107,12 +107,13 @@ export function runTurnClosures(
       if (counterparty.channel === 'phone' && inbound?.phoneCallSid) {
         const { getCallSession } = await import('../../../../twilio/call-session.js');
         const session = getCallSession(inbound.phoneCallSid);
+        let heard = false;
         if (session && !session.isEnded()) {
           const generation = session.getSpeechGeneration();
           // This line already went to the call as the model wrote it when the turn is a streamed one: it
           // was heard when a handed-over part was; a continued job's line is spoken here, and its row keeps
           // the words so the turn's end says only what follows them.
-          const heard = turnCtx.phoneStreamCallSid
+          heard = turnCtx.phoneStreamCallSid
             ? (await Promise.all([...turnCtx.phoneStreamSaid])).some(Boolean)
             : await withOutboundAsync(
               {
@@ -127,6 +128,8 @@ export function runTurnClosures(
           const label = `phone call to ${resolveRecipientDisplay('phone', inbound.phoneFromNumber ?? counterparty.senderId ?? '(unknown)')}`;
           persistRoutingMarker(heard ? label : withRoutingState(label, 'not delivered', 'the caller did not hear it'));
         }
+        // A start line nobody heard is on the ledger as held, so no turn of this request counts it as said.
+        if (startLine && !heard) recordHeld({ agentId, tool: 'engine-ack', channel: 'phone', conversationId: turnCtx.root?.conversationId ?? null }, 'the caller did not hear it');
         return;
       }
       if (!engineAckReachesTheirChannel(counterparty) || !counterparty.senderId) return;

@@ -101,4 +101,23 @@ describe('one instruction, one reply', () => {
     expect(asked('On it.')).toBe(0);
     expect(askState()).toBe('open');
   });
+
+  it.each([['nothing said', []], ['the line said again beside a tool call', [{ content: 'Understood, never again.', toolCalls: [call('work_update')] }]]])(
+    'a turn cut after its start line, then %s: the turn that serves the request again asks with that line, not for a second one', async (_name, first) => {
+    expect((await submitUserMessage(AGENT, 'Never tell me about the deals shop again.')).ok).toBe(true);
+    model.script.push(
+      { toolCalls: [call('vault_search', { query: 'x' })], during: () => { vi.setSystemTime(Date.now() + 31_000); } },
+      { content: 'Understood, never again.', toolCalls: [call('vault_remember', { content: 'x' })] },
+      { during: () => { throw Object.assign(new Error('400 bad request'), { status: 400 }); } },
+    );
+    await runV2Turn(AGENT).catch(() => undefined);
+    expect(askState()).toBe('open');
+    vi.setSystemTime(Date.now() + 3_600_000);
+    model.script.length = 0;
+    model.script.push(...first, { content: '[no-reply]' }, { content: '[no-reply]' });
+    await runV2Turn(AGENT);
+    expect(asked('Understood, never again.')).toBe(1);
+    expect(told()).toEqual(['Understood, never again.']);
+    expect(askState()).toBe('abandoned');
+  });
 });

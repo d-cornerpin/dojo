@@ -1,18 +1,19 @@
-// The `[no-reply]` sentinel: a trailing one is stripped, a bare one ends the turn silently with a closed
+// The `[no-reply]` sentinel: a bare one ends the turn silently with a closed
 // marker. A captured answer is promoted instead.
 
 import { v4 as uuidv4 } from 'uuid';
-import { NO_REPLY_CLOSED_MARKER, NO_REPLY_TAIL_RE, isBareNoReplySentinel } from '@dojo/shared';
+import { NO_REPLY_CLOSED_MARKER, isBareNoReplySentinel } from '@dojo/shared';
 import { broadcast } from '../../../../gateway/ws.js';
 import { createLogger } from '../../../../logger.js';
 import { insertMessageIfAbsent } from '../../../../memory/message-store.js';
 import { type AgentTurnState } from '../../state.js';
+import { startLineHeard } from '../../person-shown-this-turn.js';
 import { proceed, type StepOutcome } from '../step-outcome.js';
 import type { PostCallClassifyContext, PostCallScratch } from './index.js';
 
 const logger = createLogger('v2-loop');
 
-/** The no-reply sentinel: stripped when trailing, promoted when owed, else a silent end. */
+/** The bare no-reply sentinel: an owed captured answer is promoted, else a silent end. */
 export async function runNoReply(
   state: AgentTurnState,
   ctx: PostCallClassifyContext,
@@ -24,21 +25,7 @@ export async function runNoReply(
   } = ctx;
   let { persistedContent } = sc;
   // A bare sentinel is swallowed (never echoed to iMessage or chat) and a system marker persisted, so the
-  // next turn sees the silence and nothing routes. A sentinel appended after a real reply is just stripped.
-  if (
-    persistedContent &&
-    result.toolCalls.length === 0 &&
-    NO_REPLY_TAIL_RE.test(persistedContent) &&
-    !isBareNoReplySentinel(persistedContent)
-  ) {
-    const cleaned = persistedContent.replace(NO_REPLY_TAIL_RE, '').trimEnd();
-    if (cleaned.length > 0) {
-      logger.info('v2: stripped trailing [no-reply] sentinel from user-facing message', {
-        agentId, originalLength: persistedContent.length, cleanedLength: cleaned.length,
-      }, agentId);
-      persistedContent = cleaned;
-    }
-  }
+  // next turn sees the silence and nothing routes.
   const isBareNoReply =
     persistedContent !== null &&
     result.toolCalls.length === 0 &&
@@ -53,7 +40,9 @@ export async function runNoReply(
     !state.surfacedReplyThisTurn &&
     !turnCtx.deferredDeliveredByAck &&
     turnCtx.deferredUserReplyWithTools &&
-    turnCtx.deferredUserReplyWithTools.trim().length > 0
+    turnCtx.deferredUserReplyWithTools.trim().length > 0 &&
+    // Words beside a call after a start line are its echo or its answer: only the agent, once asked, can say.
+    (turnCtx.startLineWasAnswer || startLineHeard(agentId, turnNumber) === null)
   ) {
     persistedContent = turnCtx.deferredUserReplyWithTools.trim();
     turnCtx.deferredUserReplyWithTools = null;

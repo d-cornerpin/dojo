@@ -2,7 +2,7 @@
 // waits on it. The ack pair is written on `turnCtx`, not returned, because the timer and later gates read it.
 
 import { v4 as uuidv4 } from 'uuid';
-import { INTERNAL_WORKING_NOTE_PREFIX, WORKING_NOTE_PREFIX, isBareNoReplySentinel, stripMoodMarker } from '@dojo/shared';
+import { INTERNAL_WORKING_NOTE_PREFIX, NO_REPLY_TAIL_RE, WORKING_NOTE_PREFIX, isBareNoReplySentinel, stripMoodMarker } from '@dojo/shared';
 import { broadcast } from '../../../../gateway/ws.js';
 import { createLogger } from '../../../../logger.js';
 import { redactHandedCredentials } from '../../../../credentials/secret-fields.js';
@@ -13,6 +13,7 @@ import { persistEngineSteer } from '../../engine-steer.js';
 import { steerFired } from '../../steer-queue.js';
 import { wordsNotYetSent, wordsSentTo } from '../../deliveries.js';
 import { userWords } from '../../turn-address.js';
+import { silenceIsAsked } from '../../forced-reply.js';
 import { outputPersistenceClassifier } from '../../classifiers/output.js';
 import { isRowLabelOnly, stripLeadingTimeStamp } from '../../../../memory/message-stamp.js';
 import { answersALiveAsk, deliverAsAnswerToLiveAsk } from './answer-to-a-live-ask.js';
@@ -56,6 +57,12 @@ export async function runTerminalText(
     const destamped = stripLeadingTimeStamp(persistedContent).trim();
     persistedContent = destamped.length > 0 ? destamped : null;
   }
+  // [no-reply] chooses silence only alone and with no tool call; after words or beside a call it is no word for anyone.
+  if (persistedContent && (result.toolCalls.length > 0 || !isBareNoReplySentinel(persistedContent))) {
+    persistedContent = persistedContent.replace(NO_REPLY_TAIL_RE, '').trimEnd() || null;
+  }
+  // A final reply replaces the words that rode an earlier tool call, also when a check then holds it.
+  if (persistedContent && result.toolCalls.length === 0 && !isBareNoReplySentinel(persistedContent)) turnCtx.deferredUserReplyWithTools = null;
   if (persistedContent && turnCtx.startLineWasAnswer === 'asked') turnCtx.startLineWasAnswer = isBareNoReplySentinel(persistedContent) ? 'yes' : 'no';
   // Inter-agent turns suppress text even beside tool calls; other turns only standalone trailing text.
   if (persistenceDecision.decision === 'suppress' && (result.toolCalls.length === 0 || interAgentTurn)) {
@@ -114,6 +121,8 @@ export async function runTerminalText(
         })).state;
       }
     }
+    // A held reply is still owed: words beside a later call never stand in for it while the agent can yet be asked.
+    if (state.replyHeld && !turnCtx.forcedReplySpent && silenceIsAsked(turnCtx, ctx, ctx.inboundChannel)) turnCtx.deferredUserReplyWithTools = null;
     // Demote, don't discard: streamed narration becomes a model-invisible working note and the bubble converts
     // in place. The note is the owner's to read only when the turn serves a waiting person.
     if (!interAgentTurn && !deliveredAsStartLine && !deliveredAsAnswerToLiveAsk && !isRowLabelOnly(persistedContent)) {

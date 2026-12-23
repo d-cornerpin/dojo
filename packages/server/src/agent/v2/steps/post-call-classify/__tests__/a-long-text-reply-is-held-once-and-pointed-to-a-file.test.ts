@@ -49,7 +49,8 @@ describe('a long text reply is held once and pointed to a file', () => {
     expect(steers[0]).toContain('imessage_send to owner-handle');
     expect(steers[0]).toContain('attachments');
     expect(steers[0]).not.toContain('show_to_user');
-    expect(steers[0]).toContain('It has not been sent: write the same reply again and it is sent as it is.');
+    expect(steers[0]).toContain('nobody has received this reply');
+    expect(steers[0]).toContain('Write the same reply again and it is sent as it is.');
     expect(steers[0].split('[').length).toBe(steers[0].split(']').length);
   });
 

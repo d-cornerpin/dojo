@@ -17,10 +17,13 @@ export function personShownALineThisTurn(agentId: string, turnNumber: number): b
   }
 }
 
-/** The start line this turn's person has, word for word; null when none was said or its send is not done. */
+/** The start line this turn's person has on the request it serves, said now or in an earlier turn that was cut, word for
+ *  word; null when none was said or its send is not done. */
 export function startLineHeard(agentId: string, turnNumber: number): string | null {
-  const row = getDb().prepare(`SELECT content FROM messages m WHERE agent_id = ? AND turn_number = ? AND origin_intent = ?
-    AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.agent_id = m.agent_id AND d.turn_number = m.turn_number AND d.tool = 'engine-ack' AND d.outcome <> 'delivered')`)
-    .get(agentId, turnNumber, START_ACK_ORIGIN_INTENT) as { content: string } | undefined;
+  const row = getDb().prepare(`SELECT content FROM messages m WHERE agent_id = ? AND origin_intent = ?
+    AND turn_number IN (SELECT t.turn_number FROM turns n JOIN turns t ON t.agent_id = n.agent_id AND t.root_id = n.root_id WHERE n.agent_id = m.agent_id AND n.turn_number = ?)
+    AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.agent_id = m.agent_id AND d.turn_number = m.turn_number AND d.tool = 'engine-ack' AND d.outcome <> 'delivered')
+    ORDER BY turn_number DESC, seq DESC LIMIT 1`)
+    .get(agentId, START_ACK_ORIGIN_INTENT, turnNumber) as { content: string } | undefined;
   return row ? stripMoodMarker(row.content).trim() : null;
 }

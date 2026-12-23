@@ -11,7 +11,7 @@ import { clearSteerQueueFor, steerFired, type SteerFloorId } from '../../steer-q
 import { outputTruncationClassifier } from '../../classifiers/output.js';
 import { continueLoop, proceed, requestExit, type StepOutcome } from '../step-outcome.js';
 import type { PostCallClassifyContext } from './index.js';
-import { replyCanBeRequired, silenceIsAnAnswer } from '../../forced-reply.js';
+import { silenceIsAnAnswer, silenceIsAsked } from '../../forced-reply.js';
 import { messageKeptWords } from '../../error-format.js';
 import { fileHandoverWords } from '../../turn-address.js';
 
@@ -127,9 +127,8 @@ export function runEmptyResponse(state: AgentTurnState, ctx: PostCallClassifyCon
     // The nudge asks for a reply to someone: an engine or notification turn addresses nobody and ends instead.
     const to = ctx.turnCtx.address;
     if (!to || to.kind === 'engine' || to.kind === 'notification') return requestExit(state, 'empty-response-no-person');
-    // A person still owed is answered by the required reply at the loop's exit, where one follows.
-    const followed = replyCanBeRequired(ctx.latestUserSource, ctx.inboundChannel, ctx.turnCtx, ctx.counterpartyIsAgentSender);
-    if (owesAPerson && followed) return requestExit(state, 'empty-response-owed');
+    // A person still owed: the loop's exit asks the agent, where it can.
+    if (owesAPerson && silenceIsAsked(ctx.turnCtx, ctx, ctx.inboundChannel)) return requestExit(state, 'empty-response-owed');
     // Then one explicit nudge, as a steer.
     if (!steerFired(state.steerQueue, 'empty-response')) {
       logger.warn('v2: model returned empty after silent retry, nudging', {

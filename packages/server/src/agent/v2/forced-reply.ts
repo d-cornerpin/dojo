@@ -11,28 +11,38 @@ import { advance } from './state.js';
 import { userWords } from './turn-address.js';
 import { channelOfConversation } from '../../memory/conversations.js';
 
-type TurnRequest = Pick<TurnContext, 'conversationId' | 'address'>;
+type TurnRequest = Pick<TurnContext, 'conversationId' | 'address'> & Partial<Pick<TurnContext, 'state'>>;
 
 /** May this request end with no reply: a peer box (two boxes made to answer each other never stop), or mail (its own
- *  conversation's channel, wherever the reply may go), unless the owner's own confirmed words to the agent alone. */
+ *  conversation's channel, wherever the reply may go), unless the owner's own confirmed words to the agent alone
+ *  or a reply was written and held. */
 export const silenceIsAnAnswer = (turn: TurnRequest, peerBox: boolean): boolean =>
-  peerBox || (channelOfConversation(turn.conversationId) === 'email' && (turn.address?.isOwner !== true || turn.address.inboundContext?.chatType === 'group'));
+  peerBox || (!turn.state?.replyHeld && channelOfConversation(turn.conversationId) === 'email' && (turn.address?.isOwner !== true || turn.address.inboundContext?.chatType === 'group'));
 
-/** A live call (voice, phone) and a request that may end with no reply are never given the must-answer call. */
-export const replyCanBeRequired = (latestUserSource: string | null, inboundChannel: string | null, turn: TurnRequest, peerBox: boolean): boolean =>
-  latestUserSource !== 'voice' && inboundChannel !== 'phone' && !silenceIsAnAnswer(turn, peerBox);
+/** The person hears this turn's words as they are written. */
+export const onLiveCall = (latestUserSource: string | null, inboundChannel: string | null): boolean => latestUserSource === 'voice' || inboundChannel === 'phone';
+
+interface AskAt { agentId: string; turnNumber: number; latestUserSource: string | null; counterpartyIsAgentSender: boolean }
+
+/** The start line that is all the person has; null when there is none, or a reply was written and held after it. */
+const lineAlone = (turnCtx: TurnContext, p: AskAt): string | null => (turnCtx.state?.replyHeld ? null : startLineHeard(p.agentId, p.turnNumber));
+
+/** Does a silent end get its one question: the required reply (never on a live call, nor where silence is an answer), or
+ *  whether a start line said it all. */
+export const silenceIsAsked = (turnCtx: TurnContext, p: AskAt, inboundChannel: string | null): boolean =>
+  (!onLiveCall(p.latestUserSource, inboundChannel) && !silenceIsAnAnswer(turnCtx, p.counterpartyIsAgentSender)) || lineAlone(turnCtx, p) !== null;
 
 /** The required reply: a turn ending silent with someone owed makes one more call, steered so the model writes the answer; after a
  *  start line it is asked with that line quoted, and may choose silence. Armed spent first, so it never arms twice; it re-enters past the gates. */
 export async function forcedReplyDue(
   turnCtx: TurnContext,
-  p: { agentId: string; turnNumber: number; latestUserSource: string | null; counterpartyIsAgentSender: boolean },
+  p: AskAt,
 ): Promise<boolean> {
   const state = turnCtx.state!;
   if (turnCtx.forcedReplySpent || state.engineCutExit !== null || turnParkedTheJob(p.agentId)) return false;
-  const told = startLineHeard(p.agentId, p.turnNumber);
-  if (state.lastAssistantTextForIM || turnCtx.deferredUserReplyWithTools || (told === null && personShownALineThisTurn(p.agentId, p.turnNumber)) || turnDeliveredToPerson(p.agentId, p.turnNumber, turnCtx.root?.conversationId)) return false;
-  if (!replyCanBeRequired(p.latestUserSource, state.inboundChannel, turnCtx, p.counterpartyIsAgentSender)) return false;
+  const told = lineAlone(turnCtx, p);
+  if (state.lastAssistantTextForIM || turnCtx.deferredUserReplyWithTools || (told === null && !state.replyHeld && personShownALineThisTurn(p.agentId, p.turnNumber)) || turnDeliveredToPerson(p.agentId, p.turnNumber, turnCtx.root?.conversationId)) return false;
+  if (!silenceIsAsked(turnCtx, p, state.inboundChannel)) return false;
   const owesItsDeliverable = turnCtx.root?.kind === 'occurrence'
     && DELIVERABLE_OWING_TASK_KINDS.includes(turnCtx.servedWork?.taskKind ?? '')
     && !turnDeliveredToPerson(p.agentId, p.turnNumber, turnCtx.root?.conversationId);

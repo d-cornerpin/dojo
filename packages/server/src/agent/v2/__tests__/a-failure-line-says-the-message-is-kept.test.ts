@@ -195,7 +195,7 @@ const ctxFor = (over: Partial<PostCallClassifyContext> = {}): PostCallClassifyCo
   counterpartyIsAgentSender: false,
   hasUnansweredUser: true,
   triggerRow: null,
-  // A live phone call never gets the must-answer call (`replyCanBeRequired`), so when the ladder
+  // A live phone call never gets the must-answer call (`silenceIsAsked`), so when the ladder
   // gives up, its toast is the last word on the turn.
   inboundChannel: 'phone',
   ...over,
