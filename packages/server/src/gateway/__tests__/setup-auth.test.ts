@@ -15,9 +15,8 @@
 // backfill migration (125) makes the DB itself honest; the gate refuses to
 // depend on it having run.
 //
-// The gate is `isPastFirstRun()` in config/setup-state.ts — deliberately NOT
-// `isSetupCompleted()` in config/platform.ts, which answers the spawn-gate
-// version of the same question and fails the opposite way (see both files).
+// The door is shut by the finished flag (`isPastFirstRun()`, config/setup-state.ts) or by a password; the flag
+// is deliberately NOT read through `isSetupCompleted()` in config/platform.ts, which fails the opposite way.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import Database from 'better-sqlite3';
@@ -74,7 +73,7 @@ function freshDb(opts: { setupRow?: 'true' | 'false' | null } = {}): void {
  * handlers themselves are not under test here; the door is.
  *
  * Each call re-imports the middleware through a reset module registry so the
- * `isPastFirstRun()` cache starts cold, the way it does on a fresh boot.
+ * middleware starts as it does on a fresh boot.
  */
 async function buildApp(): Promise<Hono> {
   vi.resetModules();

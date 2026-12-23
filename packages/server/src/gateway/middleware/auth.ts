@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type { Context, Next } from 'hono';
 import jwt from 'jsonwebtoken';
-import { getJwtSecret } from '../../config/loader.js';
+import { getDashboardPasswordHash, getJwtSecret } from '../../config/loader.js';
 import { isPastFirstRun } from '../../config/setup-state.js';
 import { createLogger } from '../../logger.js';
 
@@ -25,8 +25,8 @@ const ALWAYS_PUBLIC_PREFIXES = [
   '/api/twilio/voice-stream', // Twilio Media Streams WS; admits only a call the signed voice webhook announced
 ];
 
-// OOBE ONLY: open until first run completes. These routes install software and provision the first agent,
-// so they must never be reachable on a finished box (the migration router lives only at /api/migration).
+// OOBE ONLY: open until a password is set or first run completes. These routes install software and provision the
+// first agent, so they must never be reachable on a finished box (the migration router lives only at /api/migration).
 const OOBE_ONLY_PREFIXES = [
   '/api/setup/',
 ];
@@ -104,8 +104,8 @@ export const authMiddleware = async (c: Context, next: Next): Promise<Response |
     return next();
   }
 
-  // Open only until first run is finished, then these take the token path.
-  if (OOBE_ONLY_PREFIXES.some(p => requestPath.startsWith(p)) && !isPastFirstRun()) {
+  // Open only on a box with no password whose setup is unfinished; otherwise these take the token path.
+  if (OOBE_ONLY_PREFIXES.some(p => requestPath.startsWith(p)) && !isPastFirstRun() && !getDashboardPasswordHash()) {
     return next();
   }
 

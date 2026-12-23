@@ -36,7 +36,7 @@ function LoginStage() {
   useEffect(() => {
     const check = async () => {
       const result = await api.getSetupStatus();
-      setIsFirstRun(result.ok ? result.data.isFirstRun : false);
+      setIsFirstRun(result.ok ? result.data.isFirstRun && !result.data.steps.identity : false);
     };
     check();
   }, []);

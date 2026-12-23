@@ -4,8 +4,8 @@
 // set up (setup doors answered "Authentication required" before the owner ever set a password).
 //
 // THE REQUIREMENT: there is one meaning of "no password" and it lives in the single reader, getDashboardPasswordHash():
-// an absent, empty or blank hash is null. A box that finished setup (flag row) or holds a real hash is never sent back
-// to the wizard, whatever else is on disk.
+// an absent, empty or blank hash is null. A box that finished setup (flag row) is never sent back to the wizard,
+// whatever else is on disk.
 //
 // TEST HYGIENE: DOJO_HOME is a throwaway temp directory and the database is in memory; the real ~/.dojo is never touched.
 
@@ -44,7 +44,6 @@ beforeEach(async () => {
 });
 afterAll(() => { fs.rmSync(fixtureHome, { recursive: true, force: true }); });
 
-// setup-state caches per process; take a fresh copy for each case.
 const freshIsPastFirstRun = async (): Promise<boolean> => (await import('../setup-state.js')).isPastFirstRun();
 
 describe('one meaning of "no password"', () => {
@@ -70,10 +69,6 @@ describe('the first-run gate agrees', () => {
   it('a box that finished setup is past first run even with an empty hash', async () => {
     writeSecrets('dashboard_password_hash: ""\n');
     mockDb.current!.prepare("INSERT INTO config (key, value) VALUES ('setup_completed', 'true')").run();
-    expect(await freshIsPastFirstRun()).toBe(true);
-  });
-  it('a legacy box with a real hash and no flag is past first run', async () => {
-    writeSecrets('dashboard_password_hash: "$2b$12$abcdefghijklmnopqrstuv"\n');
     expect(await freshIsPastFirstRun()).toBe(true);
   });
 });

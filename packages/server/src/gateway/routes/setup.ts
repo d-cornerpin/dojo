@@ -12,15 +12,15 @@ const logger = createLogger('setup');
 
 const setupRouter = new Hono<AppEnv>();
 
-// Reachable without a token during first run only (a fresh box has no credential); isPastFirstRun() is the
-// one authority the auth middleware also consults. /complete mints a JWT, so it also refuses on its own account.
+// Reachable without a token only while there is no password and setup is unfinished (see the auth middleware).
+// /complete mints a JWT, so it also refuses on its own account.
 // Read-only /status is always public (the login screen reads it pre-token).
 
 setupRouter.get('/status', (c) => {
   const db = getDb();
 
   // Count only real providers/models, not the sentinels seeded on every fresh DB (the '__system__' provider
-  // and the enabled 'auto' model), or a brand-new install would look already configured.
+  // and the enabled 'auto' model), or a brand-new install would show those steps done.
   const providerCount = (
     db.prepare("SELECT COUNT(*) as count FROM providers WHERE id != '__system__'").get() as { count: number }
   ).count;
@@ -30,11 +30,8 @@ setupRouter.get('/status', (c) => {
     }
   ).count;
   const hasPassword = getDashboardPasswordHash() !== null;
-
-  // Same first-run signal as the auth middleware, so the dashboard is never shown a wizard whose routes 401;
-  // the real provider/model counts keep installs that predate the flag out of the wizard.
   const status: SetupStatus = {
-    isFirstRun: !isPastFirstRun() && providerCount === 0 && enabledModelCount === 0,
+    isFirstRun: !isPastFirstRun(),
     steps: {
       providers: providerCount > 0,
       models: enabledModelCount > 0,

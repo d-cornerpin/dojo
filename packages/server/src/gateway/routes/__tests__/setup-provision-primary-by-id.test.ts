@@ -1,4 +1,4 @@
-// Re-running setup after first run must never create a second primary agent, repoint the primary,
+// Running setup again, finished or not, must never create a second primary agent, repoint the primary,
 // or delete a real agent that happens to share a placeholder id. The primary is found by the
 // stored primary_agent_id, never by the name typed in the wizard.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -18,8 +18,6 @@ vi.mock('../../../db/connection.js', async () => {
     getDbPath: () => p.join(os.tmpdir(), 'dojo-setup-primary-id', 'dojo.db'),
   };
 });
-const past = { value: true };
-vi.mock('../../../config/setup-state.js', () => ({ isPastFirstRun: () => past.value, markFirstRunComplete: vi.fn() }));
 
 import { runMigrations } from '../../../db/migrations.js';
 import { setupDepsRouter } from '../setup-deps.js';
@@ -39,11 +37,10 @@ beforeEach(() => {
   d.pragma('foreign_keys = ON');
   mockDb.current = d;
   runMigrations();
-  past.value = true;
   d.prepare('DELETE FROM agents').run();
 });
 
-describe('provision-agent with primary:true after first run', () => {
+describe('provision-agent with primary:true', () => {
   it('renames the stored primary and creates nothing, whatever id the caller derived', async () => {
     seedAgent('alpha', 'Alpha');
     db().prepare("INSERT OR REPLACE INTO config (key, value) VALUES ('primary_agent_id', 'alpha')").run();

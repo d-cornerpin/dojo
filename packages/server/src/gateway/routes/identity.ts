@@ -6,7 +6,6 @@ import { DEFAULT_SOUL_MD as DEFAULT_SOUL, DEFAULT_USER_MD as DEFAULT_USER } from
 import { noteRouteFailure } from './route-failure.js';
 import { homeDir } from '../../home.js';
 import { writeOobeSoul } from '../../prompt/soul-rerun.js';
-import { isPastFirstRun } from '../../config/setup-state.js';
 import { refuseStaleWholeDocument } from './whole-document-guard.js';
 import { readUserProfile, readUserProfileForEditor, writeUserProfile, composeUserProfile, userProfileIsEngineSeeded } from '../../prompt/user-profile.js';
 import { ownerMailboxes } from '../../services/owner-mailboxes.js';
@@ -107,7 +106,7 @@ identityRouter.post('/identity/generate', async (c) => {
   // one soul door and the one profile door.
   const { communicationStyle, rules = '', userName = '', userRole = '', userPreferences = '' } = body;
 
-  const { soul, noRules } = writeOobeSoul({ communicationStyle, rules }, isPastFirstRun(), body.restyle === true);
+  const { soul, noRules } = writeOobeSoul({ communicationStyle, rules }, body.restyle === true);
 
   // Only while no human has written in it: a guard of "absent, or under 20 characters" cannot tell the
   // engine's own ~600-byte seed from an owner's profile.

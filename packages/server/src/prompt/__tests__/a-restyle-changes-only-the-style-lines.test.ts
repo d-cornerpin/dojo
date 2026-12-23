@@ -32,56 +32,56 @@ afterEach(() => { fs.rmSync(home.dir, { recursive: true, force: true }); });
 describe('a restyle changes only the style lines', () => {
   it('(a) an edited soul restyled to formal keeps every other line and holds the formal guide once', () => {
     put(edited(OOBE_STYLE_GUIDES.balanced));
-    writeOobeSoul({ communicationStyle: 'formal', rules: '' }, true, true);
+    writeOobeSoul({ communicationStyle: 'formal', rules: '' }, true);
     expect(onDisk()).toBe(edited(OOBE_STYLE_GUIDES.formal));
     expect(count(onDisk(), OOBE_STYLE_GUIDES.formal)).toBe(1);
   });
   it('(b) a soul holding the guide an earlier version shipped, restyled to formal, holds only the formal guide', () => {
     put(edited(PAST_STYLE_GUIDES[0]));
-    writeOobeSoul({ communicationStyle: 'formal', rules: '' }, true, true);
+    writeOobeSoul({ communicationStyle: 'formal', rules: '' }, true);
     expect(onDisk()).toBe(edited(OOBE_STYLE_GUIDES.formal));
     for (const line of PAST_STYLE_GUIDES[0].split('\n')) expect(onDisk()).not.toContain(line);
   });
   it('(c) a formal soul with only a rule added keeps formal and ends with the rule', () => {
     put(edited(OOBE_STYLE_GUIDES.formal));
-    writeOobeSoul({ rules: 'Use metric units.' }, true, true);
+    writeOobeSoul({ rules: 'Use metric units.' }, true);
     expect(onDisk()).toContain(OOBE_STYLE_GUIDES.formal);
     expect(onDisk()).not.toContain(OOBE_STYLE_GUIDES.balanced);
     expect(onDisk().endsWith('Use metric units.\n')).toBe(true);
   });
   it('(d) the same rule sent twice is appended once', () => {
     put(edited(OOBE_STYLE_GUIDES.formal));
-    writeOobeSoul({ rules: 'Use metric units.' }, true, true);
-    writeOobeSoul({ rules: 'Use metric units.' }, true, true);
+    writeOobeSoul({ rules: 'Use metric units.' }, true);
+    writeOobeSoul({ rules: 'Use metric units.' }, true);
     expect(count(onDisk(), 'Use metric units.')).toBe(1);
   });
   it('(e) a soul with no known guide gets the asked guide right before Rules and keeps its own line', () => {
     put(DEFAULT_SOUL_MD.replace('## Core Traits\n', '## Core Traits\n- My own line.\n'));
-    writeOobeSoul({ communicationStyle: 'formal', rules: '' }, true, true);
+    writeOobeSoul({ communicationStyle: 'formal', rules: '' }, true);
     expect(onDisk()).toBe(edited(OOBE_STYLE_GUIDES.formal));
   });
   it('(f) an edited soul that was not restyled is left alone', () => {
     put(edited(OOBE_STYLE_GUIDES.balanced));
-    const out = writeOobeSoul({ communicationStyle: 'formal', rules: 'Use metric units.' }, true, false);
+    const out = writeOobeSoul({ communicationStyle: 'formal', rules: 'Use metric units.' }, false);
     expect(onDisk()).toBe(edited(OOBE_STYLE_GUIDES.balanced));
     expect(out).toEqual({ soul: edited(OOBE_STYLE_GUIDES.balanced), noRules: false });
   });
   it('(g) a soul with no Rules heading is unchanged, says so, and no backup copy is made', () => {
     put('MY WORDS\n');
-    const out = writeOobeSoul({ communicationStyle: 'formal', rules: '' }, true, true);
+    const out = writeOobeSoul({ communicationStyle: 'formal', rules: '' }, true);
     expect(onDisk()).toBe('MY WORDS\n');
     expect(out).toEqual({ soul: 'MY WORDS\n', noRules: true });
     expect(fs.readdirSync(path.dirname(file()))).toEqual(['SOUL.md']);
   });
-  it('(h) first run composes the shipped default with the asked style, whatever was stored', () => {
-    put('MY WORDS\n');
-    const out = writeOobeSoul({ communicationStyle: 'casual', rules: '' }, false, false);
+  it('(h) the untouched shipped default is composed with the asked style, restyled or not', () => {
+    put(DEFAULT_SOUL_MD);
+    const out = writeOobeSoul({ communicationStyle: 'casual', rules: '' }, false);
     expect(onDisk()).toBe(DEFAULT_SOUL_MD.replace('\n## Rules\n', `${OOBE_STYLE_GUIDES.casual}\n\n## Rules\n`));
     expect(out.soul).toBe(onDisk());
   });
   it('(i) an edited soul with no known guide re-run with only a rule gains no style lines', () => {
     put(DEFAULT_SOUL_MD.replace('## Core Traits\n', '## Core Traits\n- My own line.\n'));
-    writeOobeSoul({ rules: 'Use metric units.' }, true, true);
+    writeOobeSoul({ rules: 'Use metric units.' }, true);
     for (const guide of Object.values(OOBE_STYLE_GUIDES)) for (const line of guide.split('\n')) expect(onDisk()).not.toContain(line);
     expect(onDisk()).toContain('- My own line.');
     expect(onDisk().endsWith('Use metric units.\n')).toBe(true);

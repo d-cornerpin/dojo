@@ -8,7 +8,6 @@ import { getDb } from '../../db/connection.js';
 import { createLogger } from '../../logger.js';
 import { resolveProvision } from './setup-primary-id.js';
 import { setPlatformConfig } from '../../config/platform.js';
-import { deleteAllForAgent } from '../../memory/message-store.js';
 import { noteRouteFailure, routeFailure } from './route-failure.js';
 import { homeDir } from '../../home.js';
 import { CHAT_DB_PATH, messagesReadable } from '../../services/imessage-health.js';
@@ -435,7 +434,7 @@ setupDepsRouter.post('/provision-agent', async (c) => {
 
   const db = getDb();
 
-  const { id, placeholders } = resolveProvision(db, requestedId, primary);
+  const id = resolveProvision(db, requestedId, primary);
   // Check if agent already exists with this ID
   const existing = db.prepare('SELECT id, model_id FROM agents WHERE id = ?').get(id) as { id: string; model_id: string | null } | undefined;
 
@@ -455,15 +454,6 @@ setupDepsRouter.post('/provision-agent', async (c) => {
     if (modelId) await setAgentModel(id, modelId);
     logger.info('Agent updated during OOBE', { id, name });
     return c.json({ ok: true, data: { id, name, action: 'updated' } });
-  }
-
-  for (const oldId of placeholders) {
-    const old = db.prepare('SELECT id FROM agents WHERE id = ?').get(oldId);
-    if (old && oldId !== id) {
-      deleteAllForAgent(oldId);
-      db.prepare('DELETE FROM agents WHERE id = ?').run(oldId);
-      logger.info('Removed placeholder agent', { oldId, newId: id });
-    }
   }
 
   // OOBE provisioning is a person setting the box up. The main agent's row and its pointer land together,

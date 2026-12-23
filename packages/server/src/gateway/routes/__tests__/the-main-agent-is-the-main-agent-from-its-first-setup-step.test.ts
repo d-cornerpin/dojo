@@ -5,7 +5,6 @@ import Database from 'better-sqlite3';
 
 const mockDb = { current: null as Database.Database | null };
 vi.mock('../../../db/connection.js', () => ({ getDb: () => mockDb.current!, closeDb: vi.fn(), getDbPath: () => ':memory:' }));
-vi.mock('../../../config/setup-state.js', () => ({ isPastFirstRun: () => false, markFirstRunComplete: vi.fn() }));
 
 import { runMigrations } from '../../../db/migrations.js';
 import { setupDepsRouter } from '../setup-deps.js';
