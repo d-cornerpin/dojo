@@ -7,8 +7,9 @@ const LONG = 10;
 const setValue = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!;
 
 /** The one pulldown. Underneath it is the browser's own select, so forms, labels and screen readers know it; with a
- *  mouse or the keyboard the Dojo's own list opens, under a finger the phone's own picker does. */
-export const Select = ({ className = '', ...rest }: SelectHTMLAttributes<HTMLSelectElement>) => {
+ *  mouse or the keyboard the Dojo's own list opens, under a finger the phone's own picker does. `plain` is for a row
+ *  that names it: the value at the right, without a box. */
+export const Select = ({ className = '', plain, ...rest }: SelectHTMLAttributes<HTMLSelectElement> & { plain?: boolean }) => {
   const select = useRef<HTMLSelectElement>(null);
   const [open, setOpen] = useState(false);
   const [find, setFind] = useState('');
@@ -27,7 +28,7 @@ export const Select = ({ className = '', ...rest }: SelectHTMLAttributes<HTMLSel
   const group = (o?: HTMLOptionElement): string => (o?.parentElement instanceof HTMLOptGroupElement ? o.parentElement.label : '');
 
   return (
-    <span className={`select ${className}`} onClick={(e) => e.stopPropagation()}>
+    <span className={`select ${plain ? 'select--plain' : ''} ${className}`} onClick={(e) => e.stopPropagation()}>
       <select
         {...rest}
         ref={select}

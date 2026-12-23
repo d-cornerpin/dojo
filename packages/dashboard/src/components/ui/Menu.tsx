@@ -1,9 +1,10 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { Fragment, useRef, useState, type ReactNode } from 'react';
 import { Button, type ButtonKind } from './Button';
 import { Icon } from './Icon';
 import { Popup } from './Popup';
 
-export type MenuItem = { label: string; onPick: () => void; danger?: boolean; off?: boolean };
+/** `on` says whether an entry of a choice is the chosen one; `line` starts a new group above the entry. */
+export type MenuItem = { label: string; onPick: () => void; danger?: boolean; off?: boolean; on?: boolean; line?: boolean };
 
 /** Lesser actions behind one quiet button: the three dots, or the words given as children. */
 export const Menu = ({ label, items, kind = 'icon', small, disabled, children }: {
@@ -19,9 +20,20 @@ export const Menu = ({ label, items, kind = 'icon', small, disabled, children }:
       {open && (
         <Popup anchor={button.current!.firstElementChild as HTMLElement} role="menu" label={label} onClose={() => setOpen(false)}>
           {items.map((item) => (
-            <button key={item.label} type="button" role="menuitem" disabled={item.off} data-danger={item.danger} onClick={() => { setOpen(false); item.onPick(); }}>
-              {item.label}
-            </button>
+            <Fragment key={item.label}>
+              {item.line && <hr />}
+              <button
+                type="button"
+                role={item.on === undefined ? 'menuitem' : 'menuitemradio'}
+                aria-checked={item.on}
+                disabled={item.off}
+                data-danger={item.danger}
+                onClick={() => { setOpen(false); item.onPick(); }}
+              >
+                <span>{item.label}</span>
+                {item.on && <Icon name="check" small />}
+              </button>
+            </Fragment>
           ))}
         </Popup>
       )}

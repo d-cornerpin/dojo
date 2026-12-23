@@ -337,6 +337,10 @@
 .select { position: relative; display: inline-flex; align-items: center; width: 100%; min-width: 0; }
 :is(.toolbar, .phead__actions) :is(.select, input) { width: auto; max-width: 260px; }
 .select > .icon { position: absolute; right: 12px; color: var(--ink-3); pointer-events: none; }
+.select--plain { width: auto; }
+.select--plain select { width: auto; max-width: 100%; padding: 0 20px 0 8px; background: none; field-sizing: content; }
+.select--plain select:not(:focus-visible) { box-shadow: none; }
+.select--plain > .icon { right: 0; }
 
 .popup { position: fixed; z-index: 70; max-width: min(420px, calc(100vw - 16px)); padding: 6px; overflow-y: auto; border: 1px solid transparent; border-radius: var(--r-l); background: var(--solid); box-shadow: var(--sh-lift); }
 .popup button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 34px; padding: 0 12px; border: 0; border-radius: var(--r-s); background: none; font: var(--t-field); color: var(--ink); text-align: left; cursor: pointer; }
@@ -345,6 +349,7 @@
 .popup button:disabled { opacity: .45; cursor: not-allowed; }
 .popup button[data-danger="true"] { color: var(--error-ink); }
 .popup input { margin-bottom: 6px; }
+.popup hr { height: 1px; margin: 6px 12px; border: 0; background: var(--hair); }
 .popup__group { padding: 9px 12px 6px; }
 .tip { position: fixed; z-index: 80; max-width: 240px; padding: 7px 11px; border-radius: var(--r-s); font: var(--t-desc); color: var(--ink); background: linear-gradient(var(--raised), var(--raised)), var(--bg-b); box-shadow: 0 0 0 1px var(--hair), 0 14px 26px -14px var(--shadow); pointer-events: none; overflow-wrap: anywhere; }
 
@@ -358,6 +363,10 @@
 :is(.choice, .tabs) button:hover:not(:disabled, [data-on="true"]) { color: var(--ink); }
 
 .card { padding: 16px; border: 1px solid transparent; border-radius: var(--r-l); background: var(--glass); backdrop-filter: blur(16px) saturate(1.2); box-shadow: inset 0 1px 0 var(--hl), inset 0 -12px 20px -16px var(--inglow), 0 14px 30px -18px var(--shadow); }
+.card--open {
+  background: linear-gradient(170deg, var(--glass-hi), var(--glass-lo)) padding-box, linear-gradient(var(--raised), var(--raised)) padding-box, linear-gradient(var(--bg-b), var(--bg-b)) padding-box, var(--edge-lit) border-box;
+  box-shadow: var(--sh-lift);
+}
 /* A field or a quoted text inside a card: the same sunk surface a control has. */
 .well { border-radius: var(--r-s); background: var(--well); box-shadow: inset 0 0 0 1px var(--hair); }
 .row + .row { border-top: 1px solid var(--hair); }

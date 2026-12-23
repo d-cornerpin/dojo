@@ -24,7 +24,7 @@ export const Popup = ({ anchor, role, label, onClose, children }: {
     style.minWidth = `${at.width}px`;
     style.maxHeight = `${up ? above : below}px`;
     if (up) style.bottom = `${window.innerHeight - at.top + 4}px`; else style.top = `${at.bottom + 4}px`;
-    (box.current!.querySelector<HTMLElement>('input, [aria-selected="true"]') ?? box.current!.querySelector('button'))?.focus();
+    (box.current!.querySelector<HTMLElement>('input, [aria-selected="true"], [aria-checked="true"]') ?? box.current!.querySelector('button'))?.focus();
   }, [anchor]);
 
   useEffect(() => {

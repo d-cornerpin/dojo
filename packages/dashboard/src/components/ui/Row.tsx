@@ -3,13 +3,14 @@ import { Icon } from './Icon';
 import { Switch } from './Switch';
 
 /** A setting, or any line in a card: its name left, one control right. `children` stand under it. A row with
- *  `onToggle` has more behind it: a small arrow says so, and its name opens it in place. */
-export const Row = ({ name, help, control, risk, open, onToggle, children }: {
-  name: string; help?: string; control?: ReactNode; risk?: boolean; open?: boolean; onToggle?: () => void; children?: ReactNode;
+ *  `onToggle` has more behind it: a small arrow says so, and its name opens it in place. `title` is for the row whose
+ *  name is the title of its card. */
+export const Row = ({ name, title, help, control, risk, open, onToggle, children }: {
+  name: string; title?: boolean; help?: string; control?: ReactNode; risk?: boolean; open?: boolean; onToggle?: () => void; children?: ReactNode;
 }) => {
   const words = (
     <>
-      <span className="t-field">{name}</span>
+      <span className={title ? 't-title' : 't-field'}>{name}</span>
       {risk && <Icon name="alert" small className="text-warn" />}
       {onToggle && <Icon name={open ? 'down' : 'right'} small />}
     </>
