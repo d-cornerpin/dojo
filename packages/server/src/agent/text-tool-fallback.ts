@@ -25,23 +25,31 @@ export function toolCallArguments(parsed: unknown, raw: string): Record<string, 
   return { __malformed_args: raw.slice(0, 500) };
 }
 
+/** `block`, stepping over a code fence that stands beside words of the answer: that is an example, matched first as
+ *  group 1. `reply` is offered only when a reply is required, and a required reply is read fenced or not. */
+function outsideExamples(text: string, offered: ReadonlySet<string>, block: RegExp): RegExp {
+  const fence = /^[ \t]*```[\s\S]*?^[ \t]*```/gm;
+  const beside = !offered.has('reply') && text.replace(fence, '').trim();
+  return new RegExp(`(${beside ? fence.source : ''})${beside ? '|' : ''}${block.source}`, 'gm');
+}
+
 /** The one reader of the `<tool_call>` form; unreadable arguments carry `__malformed_args`, which the tool door refuses. */
 export function parseToolCallsFromText(text: string, offered: ReadonlySet<string>, idPrefix: string): { cleanText: string; toolCalls: ToolCall[] } {
   const toolCalls: ToolCall[] = [];
-  let cleanText = text;
-  for (const m of text.matchAll(/<tool_call>\s*<name>([\s\S]*?)<\/name>\s*<arguments>([\s\S]*?)<\/arguments>\s*<\/tool_call>/g)) {
-    const name = m[1].trim();
-    if (!isOfferedTool(offered, name)) continue;
-    const raw = m[2].trim();
+  const block = /<tool_call>\s*<name>([\s\S]*?)<\/name>\s*<arguments>([\s\S]*?)<\/arguments>\s*<\/tool_call>/;
+  const cleanText = text.replace(outsideExamples(text, offered, block), (whole, example: string, rawName: string, rawArgs: string) => {
+    const name = rawName?.trim();
+    if (example || !isOfferedTool(offered, name)) return whole;
+    const raw = rawArgs.trim();
     let args: Record<string, unknown>;
     try { args = toolCallArguments(JSON.parse(raw), raw); } catch {
       logger.warn('Failed to parse tool call arguments', { name, rawLength: raw.length });
       args = { __malformed_args: raw.slice(0, 500) };
     }
     toolCalls.push({ id: `${idPrefix}${toolCalls.length}`, name, arguments: args });
-    cleanText = cleanText.replace(m[0], '').trim();
-  }
-  return { cleanText, toolCalls };
+    return '';
+  });
+  return { cleanText: toolCalls.length > 0 ? cleanText.trim() : cleanText, toolCalls };
 }
 
 /** Formats tool definitions into the prompt as text; the model answers with <tool_call> XML blocks. */
@@ -148,7 +156,7 @@ export function extractTextToolCalls(
   if (toolCalls.length === 0) return { toolCalls, cleanText: fullText };
   let cleanText = fullText.replace(/<minimax:tool_call>[\s\S]*?<\/minimax:tool_call>/g, '')
     .replace(/<invoke name="[^"]*">[\s\S]*?<\/invoke>/g, '')
-    .replace(/<tool_call>[\s\S]*?<\/tool_call>/g, '')
+    .replace(outsideExamples(fullText, offered, /<tool_call>[\s\S]*?<\/tool_call>/), (_, example?: string) => example ?? '')
     .replace(/<\|tool_call>[\s\S]*?<(?:tool_call\||\|tool_call)>/g, '')
     .replace(/<function_call[^>]*\/>/g, '');
   // A fenced block goes only when it was itself the accepted call; any other ```json example is the answer.
