@@ -1,13 +1,22 @@
-// Completion report: a one-shot task the owner asked for that finished on an A2A turn (the reply went
-// to the other agent) gets one bounded, engine-triggered follow-up turn to the owner.
+// What a turn that did not serve the owner may leave them unaware of gets one engine-triggered follow-up turn:
+// a finished one-shot task they asked for (completion report), and a contact's message nothing told them of.
 
 import { v4 as uuidv4 } from 'uuid';
+import type { ChannelKind } from '@dojo/shared';
 import { createLogger } from '../../../../logger.js';
 import { insertEngineEventIfAbsent } from '../../../../memory/message-store.js';
 import { taskScope, tsToMs } from '../../../../work/tracker-view.js';
 import { peerOriginSql } from '../../../../work/peer-origin.js';
 import { handedInSinceExpr, handInNoteExpr, ownerEvidencedClose } from '../../../../work/done/record.js';
 import { queueSelfWake } from '../../../shared-state.js';
+import { getOwnerName, isPrimaryAgent } from '../../../../config/platform.js';
+import { resolveRecipientDisplay } from '../../../../contacts/resolve-recipient.js';
+import { unpromptedSendsToOwner } from '../../../../services/owner-now.js';
+import { personWords } from '../../../../tracker/owner-words.js';
+import { requestsTakenUpBy } from '../../../../work/task-turns.js';
+import { turnParkedTheJob } from '../../engine-exit.js';
+import { wordsSentTo } from '../../deliveries.js';
+import { deliveryLabel } from '../../turn-address.js';
 import type { FinalizeContext } from './index.js';
 
 const logger = createLogger('v2-loop');
@@ -63,5 +72,40 @@ export async function scheduleCompletionReport(ctx: FinalizeContext): Promise<vo
         agentId, error: err instanceof Error ? err.message : String(err),
       }, agentId);
     }
+  }
+}
+
+const ownerShouldKnow = (owner: string, person: string, channel: string, words: string): string =>
+  `[Engine event: does ${owner} need to know?] ${person} wrote to you by ${channel}: ${words} You have answered ${person}. ${owner} does not see that conversation, and nothing has told ${owner} of this message. If ${owner} would want to know of it now or has to act on it, tell ${owner} now, by a door listed under [${owner} now] that reaches them now. Do not write to ${person} again. What you write in this turn appears on ${owner}'s dashboard: if ${owner} need not hear of it now, write only [no-reply].`;
+
+/** A contact was answered and nothing told the owner: asks the agent once, after the reply, whether they need to know. */
+export function askWhetherOwnerShouldKnow(ctx: FinalizeContext): void {
+  const { agentId, turnNumber, turnCtx: { address: to, root }, db, counterparty } = ctx;
+  if (!isPrimaryAgent(agentId) || !to?.routed || to.isOwner || to.deliveryChannel === 'phone'
+    || counterparty.senderIsAgent || turnParkedTheJob(agentId)) return;
+  try {
+    // Asked only when this turn's words reached the person, or are on their way.
+    if (!wordsSentTo(agentId, turnNumber, root?.conversationId ?? null).length) return;
+    const taken = requestsTakenUpBy(agentId, turnNumber);
+    const request = db.prepare('SELECT m.content, m.channel, m.inbound_meta, m.created_at FROM work w JOIN messages m ON m.id = w.root_id WHERE w.id = ?');
+    const rows = taken.map((id) => request.get(id) as (Parameters<typeof personWords>[0] & { created_at: number }) | undefined)
+      .flatMap((row) => (row ? [row] : []));
+    const words = rows.map((row) => `"${personWords(row).trim().slice(0, 600)}"`).join(' and ');
+    if (!words) return;
+    // Once for a request: not when any turn that took it up told the owner, or already asked. The ledger keeps whole seconds.
+    const since = Math.min(...rows.map((row) => row.created_at)) - 1000;
+    const sameRequest = (turn: number | null): boolean => turn !== null && requestsTakenUpBy(agentId, turn).some((id) => taken.includes(id));
+    const asked = db.prepare("SELECT turn_number AS turnNumber FROM messages WHERE agent_id = ? AND origin_intent = 'owner_should_know' AND created_at >= ?")
+      .all(agentId, since) as Array<{ turnNumber: number | null }>;
+    if (asked.some((q) => sameRequest(q.turnNumber))
+      || unpromptedSendsToOwner(since).some((s) => s.outcome === 'delivered' && sameRequest(s.turnNumber))) return;
+    const person = resolveRecipientDisplay(to.deliveryChannel as ChannelKind, to.senderId) || to.name;
+    const content = ownerShouldKnow(getOwnerName(), person, deliveryLabel(to.deliveryChannel), words);
+    insertEngineEventIfAbsent({ work: null, id: `owner-should-know-${agentId}-${turnNumber}`, agentId, content, sourceAgentId: null, originIntent: 'owner_should_know', turnNumber });
+    queueSelfWake(agentId, 'owner-should-know');
+  } catch (err) {
+    logger.warn('the question whether the owner should know was not written (non-fatal)', {
+      agentId, turnNumber, error: err instanceof Error ? err.message : String(err),
+    }, agentId);
   }
 }

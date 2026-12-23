@@ -12,7 +12,7 @@ import { proceed, type StepOutcome } from '../step-outcome.js';
 import { recoverDeferredReply } from './deferred-recovery.js';
 import { routeTerminalReply } from './route-reply.js';
 import { surfaceStrandedAttachments } from './stranded-attachments.js';
-import { scheduleCompletionReport } from './close-the-loop.js';
+import { askWhetherOwnerShouldKnow, scheduleCompletionReport } from './close-the-loop.js';
 
 export const FINALIZE_PHASE: TurnPhase = 'finalize';
 
@@ -42,6 +42,7 @@ export async function runFinalize(state: AgentTurnState, ctx: FinalizeContext): 
   state = await surfaceStrandedAttachments(state, ctx);
   state = await routeTerminalReply(state, ctx);
   await scheduleCompletionReport(ctx);
+  askWhetherOwnerShouldKnow(ctx);
 
   stopStatusHeartbeat(agentId);
 
