@@ -11,7 +11,7 @@ vi.mock('../lib/api', async () => {
     getVoicePresets: vi.fn(async () => ({ ok: true, data: { voices: [], defaultVoice: 'v1' } })),
     getVoiceModels: vi.fn(async () => ({
       ok: true,
-      data: { whisper: [], kokoro: { id: 'k', installed: true, bytes: 1 }, defaultWhisper: 'base.en', defaultSttModel: 'base.en', kokoroLoaded: false, totalDiskBytes: 0, freeDiskMb: 50000 },
+      data: { whisper: [], phonon: { id: 'k', installed: true, bytes: 1 }, defaultWhisper: 'base.en', defaultSttModel: 'base.en', phononLoaded: false, totalDiskBytes: 0, freeDiskMb: 50000 },
     })),
     getSetting: vi.fn(async () => ({ ok: true, data: { value: null } })),
     getHumeStatus: vi.fn(async () => ({ ok: true, data: { hasKey: false } })),

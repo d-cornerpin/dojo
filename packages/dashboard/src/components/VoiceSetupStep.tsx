@@ -1,9 +1,8 @@
 /**
  * OOBE step that walks new users through voice-mode setup:
  *   1. Microphone permission
- *   2. Download voice models (~1 GB total, in background)
+ *   2. Download voice models (in the background)
  *   3. Pick a voice (preview each)
- *   4. Optional "say hello" test
  *
  * Entirely skippable. Settings → Voice can do all of this later.
  */
@@ -13,7 +12,8 @@ import { useUnmountSignal } from '../lib/use-unmount-signal';
 import * as api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { formatBytes } from './settings/voice-options';
-import { Button, Note, Select } from './ui';
+import { DownloadBar, useClip, VoicePicker } from './VoicePicker';
+import { Button, Note, Row } from './ui';
 
 type Status = 'idle' | 'granted' | 'denied' | 'unsupported';
 
@@ -21,11 +21,12 @@ export const VoiceSetupStep = () => {
   const ws = useWebSocket();
   const [micStatus, setMicStatus] = useState<Status>('idle');
   const [voices, setVoices] = useState<api.VoicePreset[]>([]);
-  const [voice, setVoice] = useState('am_michael');
+  const [voice, setVoice] = useState('');
+  const [defaultVoice, setDefaultVoice] = useState('');
   const [models, setModels] = useState<api.VoiceModelsResponse | null>(null);
   const [downloads, setDownloads] = useState<Record<string, { downloaded: number; total: number }>>({});
   const [downloadStarted, setDownloadStarted] = useState(false);
-  const [previewing, setPreviewing] = useState(false);
+  const clip = useClip();
   const [error, setError] = useState<string | null>(null);
   const closeSignal = useUnmountSignal();
 
@@ -40,7 +41,8 @@ export const VoiceSetupStep = () => {
       if (cancelled) return;
       if (presetsRes.ok) {
         setVoices(presetsRes.data.voices);
-        setVoice(vSetting.ok && vSetting.data.value ? vSetting.data.value : presetsRes.data.defaultVoice);
+        setDefaultVoice(presetsRes.data.defaultVoice);
+        if (vSetting.ok && vSetting.data.value) setVoice(vSetting.data.value);
       } else {
         setError('Could not load the voice list.');
       }
@@ -111,24 +113,6 @@ export const VoiceSetupStep = () => {
     }
   };
 
-  const previewVoice = async (id: string) => {
-    setPreviewing(true);
-    let url: string | null = null;
-    try {
-      const blob = await api.fetchVoicePreview(id);
-      const made = URL.createObjectURL(blob);
-      url = made;
-      const audio = new Audio(made);
-      audio.onended = () => URL.revokeObjectURL(made);
-      await audio.play();
-    } catch (err) {
-      if (url) URL.revokeObjectURL(url);
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setPreviewing(false);
-    }
-  };
-
   const saveVoice = async (id: string) => {
     const prev = voice;
     setVoice(id);
@@ -144,96 +128,51 @@ export const VoiceSetupStep = () => {
     }
   };
 
-  const kokoroDone = models?.kokoro?.installed === true;
+  const localDone = models?.phonon?.installed === true;
   const allModelsDone = models?.missing.length === 0;
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h3 className="t-title mb-1.5">Talk to your agents (optional)</h3>
-        <p className="t-desc mb-3.5">
-          Speak with your main agent. It all runs on this Mac and no audio leaves it. You can also set this up in Settings, Voice.
-        </p>
-      </div>
+    <div>
+      <h3 className="t-title mb-1.5">Talk to your agents (optional)</h3>
+      <p className="t-desc mb-3">It all runs on this Mac and no audio leaves it. You can change this later in Settings, Voice.</p>
 
-      {/* Step 1: Mic permission */}
-      <div className="card p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <h4 className="t-title mb-1.5">1. Microphone</h4>
-          {micStatus === 'granted' && <span className="t-desc">Allowed</span>}
-        </div>
-        {micStatus === 'idle' && (
-          <>
-            <p className="t-desc mt-1.5">Your browser asks once.</p>
-            <Button small onClick={() => void requestMic()}>
-              Allow microphone
-            </Button>
-          </>
-        )}
-        {micStatus === 'denied' && (
-          <Note kind="error" className="mb-3">Microphone blocked. Allow it in your browser's site settings, then reload.</Note>
-        )}
-        {micStatus === 'unsupported' && (
-          <Note kind="error" className="mb-3">This browser cannot use the microphone, so voice will not work here.</Note>
-        )}
-      </div>
+      <Row
+        name="Microphone"
+        help={micStatus === 'idle' ? 'Your browser asks once.' : undefined}
+        control={micStatus === 'granted'
+          ? <span className="t-desc">Allowed</span>
+          : micStatus === 'idle' && <Button small onClick={() => void requestMic()}>Allow microphone</Button>}
+      >
+        {micStatus === 'denied' ? <Note kind="error">Microphone blocked. Allow it in your browser's site settings, then reload.</Note>
+          : micStatus === 'unsupported' ? <Note kind="error">This browser cannot use the microphone, so voice will not work here.</Note>
+          : null}
+      </Row>
 
-      {/* Step 2: Download */}
-      <div className="card p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <h4 className="t-title mb-1.5">2. Voice models</h4>
-          {allModelsDone && <span className="t-desc">Installed</span>}
-        </div>
-        <p className="t-desc mt-1.5">A one-time download.</p>
+      <Row name="Voice models" help={allModelsDone ? undefined : 'A one-time download.'} control={allModelsDone && <span className="t-desc">Installed</span>}>
+        {!allModelsDone || error ? (<>
+        {models?.missing.map((item) => {
+          const dl = downloads[`${item.kind}/${item.id}`];
+          return (
+            <div key={`${item.kind}/${item.id}`} className="t-desc space-y-1">
+              <div className="flex justify-between gap-2">
+                <span className="text-ink min-w-0 break-words">{item.label}</span>
+                <span className="shrink-0">{dl ? `${formatBytes(dl.downloaded)} / ${formatBytes(dl.total)}` : `about ${formatBytes(item.approxBytes)}`}</span>
+              </div>
+              {dl && <DownloadBar {...dl} />}
+            </div>
+          );
+        })}
+        {!allModelsDone && !downloadStarted && <Button small onClick={() => void startDownload()}>Download voice models</Button>}
+        {error && <Note kind="error">{error}</Note>}
+        </>) : null}
+      </Row>
 
-        {models && (
-          <div className="space-y-2">
-            {models.missing.map((item) => {
-              const dl = downloads[`${item.kind}/${item.id}`];
-              const pct = dl && dl.total > 0 ? Math.min(100, (dl.downloaded / dl.total) * 100) : 0;
-              return (
-                <div key={`${item.kind}/${item.id}`} className="t-desc space-y-1">
-                  <div className="flex justify-between gap-2">
-                    <span className="text-ink min-w-0 break-words">{item.label}</span>
-                    <span className="t-desc shrink-0">
-                      {dl ? `${formatBytes(dl.downloaded)} / ${formatBytes(dl.total)}` : `about ${formatBytes(item.approxBytes)}`}
-                    </span>
-                  </div>
-                  {dl && (
-                    <div className="h-1.5 bg-tint round overflow-hidden">
-                      <div className="h-full bg-good-ink transition-all" style={{ width: `${pct}%` }} />
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
+      <Row name="Voice">
+        <VoicePicker voices={voices} value={voice} fallback={defaultVoice} clip={clip} ready={localDone} onChange={(id) => void saveVoice(id)} />
+        {clip.error && <Note kind="error">{clip.error}</Note>}
+      </Row>
 
-        {!allModelsDone && !downloadStarted && (
-          <Button small onClick={() => void startDownload()}>
-            Download voice models
-          </Button>
-        )}
-        {error && <Note kind="error" className="mb-3">{error}</Note>}
-      </div>
-
-      {/* Step 3: Pick voice */}
-      <div className="card p-4 space-y-3">
-        <h4 className="t-title mb-1.5">3. Pick a voice</h4>
-        <div className="flex items-center gap-2">
-          <Select value={voice} onChange={(e) => void saveVoice(e.target.value)} aria-label="Voice" className="flex-1 min-w-0">
-            {voices.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.name} · {v.gender === 'Female' ? 'F' : 'M'} · {v.language}
-              </option>
-            ))}
-          </Select>
-          <Button small busy={previewing} tip={!kokoroDone ? 'Download the voice models first' : 'Preview this voice'} onClick={() => void previewVoice(voice)} disabled={previewing || !kokoroDone}>Preview</Button>
-        </div>
-      </div>
-
-      <p className="t-desc mt-1.5">Once voice is on, a mic button appears in the chat box.</p>
+      <p className="t-desc">Once voice is on, a mic button appears in the chat box.</p>
     </div>
   );
 };

@@ -13,7 +13,7 @@ import { request } from '../lib/door';
 const posts: string[] = [];
 const onDisk = new Set<string>();
 const missing: api.VoiceMissingModel[] = [
-  { kind: 'kokoro', id: 'k1', label: 'Kokoro voice synthesis', approxBytes: 1 },
+  { kind: 'phonon', id: 'k1', label: 'Phonon voice synthesis', approxBytes: 1 },
   { kind: 'moonshine', id: 'moonshine-base', label: 'Moonshine speech recognition', approxBytes: 1 },
 ];
 
@@ -22,7 +22,7 @@ beforeEach(() => {
   onDisk.clear();
   vi.mocked(request).mockImplementation(async (path: string, options?: RequestInit) => {
     if (options?.method === 'POST') { posts.push(path); return { ok: true, data: {} }; }
-    return { ok: true, data: { whisper: [], kokoro: { installed: onDisk.has('kokoro') }, moonshine: { installed: onDisk.has('moonshine') } } };
+    return { ok: true, data: { whisper: [], phonon: { installed: onDisk.has('phonon') }, moonshine: { installed: onDisk.has('moonshine') } } };
   });
 });
 afterEach(() => { vi.mocked(request).mockReset(); vi.useRealTimers(); });
@@ -32,10 +32,10 @@ describe('installing the missing voice models', () => {
     vi.useFakeTimers();
     const done = api.installMissingVoiceModels(missing);
     await vi.advanceTimersByTimeAsync(1600);
-    expect(posts).toEqual(['/voice/models/kokoro/k1']);
-    onDisk.add('kokoro');
+    expect(posts).toEqual(['/voice/models/phonon/k1']);
+    onDisk.add('phonon');
     await vi.advanceTimersByTimeAsync(1600);
-    expect(posts).toEqual(['/voice/models/kokoro/k1', '/voice/models/moonshine/moonshine-base']);
+    expect(posts).toEqual(['/voice/models/phonon/k1', '/voice/models/moonshine/moonshine-base']);
     onDisk.add('moonshine');
     await vi.advanceTimersByTimeAsync(1600);
     expect(await done).toEqual({ ok: true, data: null });
@@ -44,6 +44,6 @@ describe('installing the missing voice models', () => {
   it('stops at the first refusal', async () => {
     vi.mocked(request).mockImplementation(async (path: string) => { posts.push(path); return { ok: false, error: 'disk full' }; });
     expect(await api.installMissingVoiceModels(missing)).toEqual({ ok: false, error: 'disk full' });
-    expect(posts).toEqual(['/voice/models/kokoro/k1']);
+    expect(posts).toEqual(['/voice/models/phonon/k1']);
   });
 });

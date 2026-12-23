@@ -15,9 +15,9 @@ vi.mock('../lib/api', async () => {
       data: {
         whisper: [{ id: 'base.en', installed: false, bytes: 0, approxBytes: 1000 }],
         moonshine: { installed: true, bytes: 1 },
-        kokoro: { id: 'k', installed: true, bytes: 1 },
+        phonon: { id: 'k', installed: true, bytes: 1 },
         defaultWhisper: 'base.en',
-        kokoroLoaded: false,
+        phononLoaded: false,
         totalDiskBytes: 0,
         freeDiskMb: 50000,
       },

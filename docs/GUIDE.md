@@ -143,11 +143,11 @@ Other services the agent can use.
 ### Settings → Voice
 
 How the agent sounds and listens.
-- Pick the voice, the speed and the speech models.
+- Pick the voice, the speed and the speech models. The voice on this Mac is Phonon: 42 English voices in five groups, with Easton first. Preview plays the one chosen. Or use a cloud voice from Hume.
 - Set how long the Dojo waits before it thinks you have finished speaking.
 - Voice interruption: off until you turn it on. On, talking while the agent speaks stops its reply, in dashboard voice and on phone calls.
 - Turn on sound effects and the hands-free wake word.
-- Import a custom voice.
+- Import a custom voice file. The voice on this Mac cannot speak imported voices, so they are not in the list of voices.
 - A change of voice, speed, patience or speech model shows in the dashboard after you reload the page.
 
 ### Settings → Update

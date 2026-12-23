@@ -15,10 +15,10 @@ vi.mock('../lib/api', async () => {
       ok: true,
       data: {
         whisper: [{ id: 'base.en', installed: false, bytes: 0, approxBytes: 1000 }],
-        kokoro: { id: 'k', installed: false, bytes: 0 },
+        phonon: { id: 'k', installed: false, bytes: 0 },
         defaultWhisper: 'base.en',
-        missing: [{ kind: 'kokoro', id: 'k', label: 'Kokoro voice synthesis', approxBytes: 1000 }],
-        kokoroLoaded: false,
+        missing: [{ kind: 'phonon', id: 'k', label: 'Phonon voice synthesis', approxBytes: 1000 }],
+        phononLoaded: false,
         totalDiskBytes: 0,
         freeDiskMb: 50000,
       },

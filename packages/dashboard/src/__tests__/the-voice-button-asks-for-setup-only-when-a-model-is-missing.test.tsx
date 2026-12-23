@@ -20,7 +20,7 @@ vi.mock('../lib/api', () => ({
   getSetting: vi.fn(async () => ({ ok: true, data: { value: '' } })),
   getVoiceModels: vi.fn(async () => ({
     ok: true,
-    data: { whisper: [], kokoro: { id: 'k', installed: true, bytes: 1 }, moonshine: { installed: true }, missing: made.missing, freeDiskMb: 50000 },
+    data: { whisper: [], phonon: { id: 'k', installed: true, bytes: 1 }, moonshine: { installed: true }, missing: made.missing, freeDiskMb: 50000 },
   })),
 }));
 vi.mock('../hooks/useWebSocket', async () => {

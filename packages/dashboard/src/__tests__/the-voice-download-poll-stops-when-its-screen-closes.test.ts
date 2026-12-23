@@ -15,10 +15,10 @@ describe('a voice download whose screen closed', () => {
   it('makes no more requests once its signal is aborted', async () => {
     vi.useFakeTimers();
     vi.mocked(request).mockImplementation(async (_p: string, options?: RequestInit) => (options?.method === 'POST'
-      ? { ok: true, data: { kind: 'kokoro', id: 'k' } }
-      : { ok: true, data: { whisper: [], kokoro: { installed: false }, moonshine: { installed: false } } }));
+      ? { ok: true, data: { kind: 'phonon', id: 'k' } }
+      : { ok: true, data: { whisper: [], phonon: { installed: false }, moonshine: { installed: false } } }));
     const screen = new AbortController();
-    const p = api.installVoiceModel('kokoro', 'k', screen.signal);
+    const p = api.installVoiceModel('phonon', 'k', screen.signal);
     await vi.advanceTimersByTimeAsync(4000);
     screen.abort();
     await vi.advanceTimersByTimeAsync(2000);

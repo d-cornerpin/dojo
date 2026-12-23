@@ -12,12 +12,12 @@ import * as api from '../lib/api';
 import { noteVoiceInstallFailure } from '../lib/voice-install-failures';
 import { request } from '../lib/door';
 
-let kokoroInstalled = false;
+let phononInstalled = false;
 beforeEach(() => {
-  kokoroInstalled = false;
+  phononInstalled = false;
   vi.mocked(request).mockImplementation(async (_p: string, options?: RequestInit) => {
-    if (options?.method === 'POST') return { ok: true, data: { kind: 'kokoro', id: 'k' } };
-    return { ok: true, data: { whisper: [], kokoro: { installed: kokoroInstalled }, moonshine: { installed: false } } };
+    if (options?.method === 'POST') return { ok: true, data: { kind: 'phonon', id: 'k' } };
+    return { ok: true, data: { whisper: [], phonon: { installed: phononInstalled }, moonshine: { installed: false } } };
   });
 });
 afterEach(() => { vi.mocked(request).mockReset(); vi.useRealTimers(); });
@@ -25,21 +25,21 @@ afterEach(() => { vi.mocked(request).mockReset(); vi.useRealTimers(); });
 describe('installVoiceModel has no clock', () => {
   it('is still waiting after an hour, and finishes when the model lands', async () => {
     vi.useFakeTimers();
-    const p = api.installVoiceModel('kokoro', 'k');
+    const p = api.installVoiceModel('phonon', 'k');
     let settled = false;
     void p.then(() => { settled = true; });
     await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
     expect(settled).toBe(false);
-    kokoroInstalled = true;
+    phononInstalled = true;
     await vi.advanceTimersByTimeAsync(2000);
-    expect(await p).toEqual({ ok: true, data: { kind: 'kokoro', id: 'k' } });
+    expect(await p).toEqual({ ok: true, data: { kind: 'phonon', id: 'k' } });
   });
 
   it('ends with the server\'s own reason when the install-failed frame arrives', async () => {
     vi.useFakeTimers();
-    const p = api.installVoiceModel('kokoro', 'k');
+    const p = api.installVoiceModel('phonon', 'k');
     await vi.advanceTimersByTimeAsync(3000);
-    noteVoiceInstallFailure('kokoro', 'k', 'disk full');
+    noteVoiceInstallFailure('phonon', 'k', 'disk full');
     await vi.advanceTimersByTimeAsync(2000);
     expect(await p).toEqual({ ok: false, error: 'disk full' });
   });
@@ -48,11 +48,11 @@ describe('installVoiceModel has no clock', () => {
     vi.useFakeTimers();
     let up = true;
     vi.mocked(request).mockImplementation(async (_p: string, options?: RequestInit) => {
-      if (options?.method === 'POST') return { ok: true, data: { kind: 'kokoro', id: 'k' } };
+      if (options?.method === 'POST') return { ok: true, data: { kind: 'phonon', id: 'k' } };
       if (!up) return { ok: false, error: 'down' };
-      return { ok: true, data: { whisper: [], kokoro: { installed: false }, moonshine: { installed: false } } };
+      return { ok: true, data: { whisper: [], phonon: { installed: false }, moonshine: { installed: false } } };
     });
-    const p = api.installVoiceModel('kokoro', 'k');
+    const p = api.installVoiceModel('phonon', 'k');
     await vi.advanceTimersByTimeAsync(3000);   // up, still downloading: keeps waiting
     up = false;
     await vi.advanceTimersByTimeAsync(3000);   // down: keeps waiting

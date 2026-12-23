@@ -946,11 +946,13 @@ export const getRaised = () => request<{ on: boolean; looks: { count: number; in
 export interface VoicePreset {
   id: string;
   name: string;
-  language: string;
-  gender: string;
-  /** True when this preset was imported by the user (vs a Kokoro built-in). */
+  /** The pulldown's heading. A voice the user imported has none. */
+  group?: string;
+  /** True when this preset was imported by the user. */
   custom?: boolean;
 }
+
+export type VoiceKind = 'whisper' | 'phonon' | 'moonshine';
 
 export interface CustomVoiceMeta {
   id: string;
@@ -961,7 +963,7 @@ export interface CustomVoiceMeta {
 }
 
 export interface VoiceModelInfo {
-  kind: 'whisper' | 'kokoro';
+  kind: VoiceKind;
   id: string;
   filename: string;
   bytes: number;
@@ -972,7 +974,7 @@ export interface VoiceModelInfo {
 
 export interface VoiceModelsResponse {
   whisper: VoiceModelInfo[];
-  kokoro: VoiceModelInfo | null;
+  phonon: VoiceModelInfo | null;
   // Moonshine (STT, transformers.js, no native deps). Optional in the type
   // so an older server build that hasn't shipped it still parses cleanly.
   moonshine?: VoiceModelInfo | null;
@@ -985,7 +987,7 @@ export interface VoiceModelsResponse {
   // greys out Whisper rows + the "switch to Whisper" button when this is
   // false (the binary is macOS Homebrew only today).
   whisperBinaryAvailable?: boolean;
-  kokoroLoaded: boolean;
+  phononLoaded: boolean;
   totalDiskBytes: number;
   freeDiskMb: number;
   /** What the saved voice engines still need on disk, in install order; empty when voice is ready. */
@@ -993,7 +995,7 @@ export interface VoiceModelsResponse {
 }
 
 export interface VoiceMissingModel {
-  kind: 'whisper' | 'kokoro' | 'moonshine';
+  kind: VoiceKind;
   id: string;
   label: string;
   approxBytes: number;
@@ -1009,7 +1011,7 @@ export const getVoiceModels = async (): Promise<ApiResponse<VoiceModelsResponse>
   return res.ok ? { ok: true, data: { ...res.data, missing: res.data.missing ?? [] } } : res;
 };
 
-export const installVoiceModel = async (kind: 'whisper' | 'kokoro' | 'moonshine', id: string, signal?: AbortSignal): Promise<ApiResponse<{ kind: string; id: string }>> => {
+export const installVoiceModel = async (kind: VoiceKind, id: string, signal?: AbortSignal): Promise<ApiResponse<{ kind: string; id: string }>> => {
   // The server returns 202 at once and streams progress over the `voice:model_download` WS frame
   // (a 1.5GB download held on one HTTP response hits Cloudflare's 524 cap); we poll until it is on disk.
   const kicked = await request<{ kind: string; id: string }>(`/voice/models/${kind}/${encodeURIComponent(id)}`, { method: 'POST' });
@@ -1027,7 +1029,7 @@ export const installVoiceModel = async (kind: 'whisper' | 'kokoro' | 'moonshine'
       ? models.data.whisper.find(m => m.id === id)?.installed === true
       : kind === 'moonshine'
         ? models.data.moonshine?.installed === true
-        : models.data.kokoro?.installed === true;
+        : models.data.phonon?.installed === true;
     if (installed) return { ok: true, data: { kind, id } };
     if (sawDown) return { ok: false, error: VOICE_INSTALL_RESTARTED };  // back up, no model: the download died with it
   }
@@ -1044,7 +1046,7 @@ export const installMissingVoiceModels = async (missing: VoiceMissingModel[], si
   return { ok: true, data: null };
 };
 
-export const deleteVoiceModel = async (kind: 'whisper' | 'kokoro' | 'moonshine', id: string): Promise<ApiResponse<{ kind: string; id: string; deleted: boolean }>> => {
+export const deleteVoiceModel = async (kind: VoiceKind, id: string): Promise<ApiResponse<{ kind: string; id: string; deleted: boolean }>> => {
   return request(`/voice/models/${kind}/${encodeURIComponent(id)}`, { method: 'DELETE' });
 };
 

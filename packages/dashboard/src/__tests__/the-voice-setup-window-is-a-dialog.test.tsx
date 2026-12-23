@@ -6,7 +6,7 @@ import type { ReactElement } from 'react';
 vi.mock('../lib/api', async () => {
   const { apiStub } = await import('./helpers/api-stub');
   return apiStub(await vi.importActual<Record<string, unknown>>('../lib/api'), {
-    getVoiceModels: vi.fn(async () => ({ ok: true, data: { missing: [{ kind: 'kokoro', id: 'k', label: 'Voice', approxBytes: 1 }], freeDiskMb: 50000 } })),
+    getVoiceModels: vi.fn(async () => ({ ok: true, data: { missing: [{ kind: 'phonon', id: 'k', label: 'Voice', approxBytes: 1 }], freeDiskMb: 50000 } })),
   });
 });
 vi.mock('../hooks/useWebSocket', async () => {

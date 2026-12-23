@@ -18,13 +18,13 @@ import { VoiceSetupStep } from '../components/VoiceSetupStep';
 
 const mocked = () => vi.mocked(api);
 const voices = [
-  { id: 'v1', name: 'Alpha', language: 'en-us', gender: 'Female' },
-  { id: 'v2', name: 'Beta', language: 'en-us', gender: 'Male' },
+  { id: 'v1', name: 'Alpha', group: 'US women' },
+  { id: 'v2', name: 'Beta', group: 'US men' },
 ];
 const models = {
   whisper: [{ id: 'w1', installed: false, bytes: 0 }],
-  kokoro: { id: 'k1', installed: false, bytes: 0 },
-  missing: [{ kind: 'kokoro', id: 'k1', label: 'Kokoro voice synthesis', approxBytes: 1 }],
+  phonon: { id: 'k1', installed: false, bytes: 0 },
+  missing: [{ kind: 'phonon', id: 'k1', label: 'Phonon voice synthesis', approxBytes: 1 }],
 };
 
 beforeEach(() => {
@@ -69,7 +69,7 @@ describe('voice setup step failures', () => {
   });
 
   it('lets go of the preview sound file when playback fails', async () => {
-    mocked().getVoiceModels.mockResolvedValue({ ok: true, data: { ...models, kokoro: { id: 'k1', installed: true, bytes: 1 } } } as never);
+    mocked().getVoiceModels.mockResolvedValue({ ok: true, data: { ...models, phonon: { id: 'k1', installed: true, bytes: 1 } } } as never);
     mocked().fetchVoicePreview.mockResolvedValue(new Blob(['x']) as never);
     const create = vi.fn(() => 'blob:one');
     const revoke = vi.fn();
