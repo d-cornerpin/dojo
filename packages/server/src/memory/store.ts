@@ -6,6 +6,7 @@ import { getDb } from '../db/connection.js';
 import { estimateTokensFromChars } from './budget.js';
 import type { Message } from '@dojo/shared';
 import { deriveOrigin, legacyOriginInputs } from '@dojo/shared';
+import { RAISE_TO_OWNER_INTENT } from './origin-intents.js';
 import { sessionBoundaryText } from './session-boundary.js';
 import { turnContext } from '../agent/turn-context.js';
 import { turnBoundary } from '../agent/turn-state.js';
@@ -119,8 +120,9 @@ export function getRecentMessages(agentId: string, count: number, pickupSeq?: nu
   return rows.map(rowToMessage);
 }
 
-// A user row written after the turn picked up is not shown this turn; no boundary hides nothing.
-const AWAITING_PICKUP = "role = 'user' AND seq > @pickupSeq";
+// Written after the turn picked up, a user row is not shown this turn, nor a note the turn raised to the owner: read back
+// as the agent's latest reply it turns the next words to the owner. No boundary hides nothing.
+const AWAITING_PICKUP = `(role = 'user' OR origin_intent IS '${RAISE_TO_OWNER_INTENT}') AND seq > @pickupSeq`;
 const NOT_PICKED_UP = `NOT (${AWAITING_PICKUP})`;
 const pickupOf = (agentId: string): number => turnBoundary.get(agentId) ?? Number.MAX_SAFE_INTEGER;
 const idSet = (rows: unknown): Set<string> => new Set((rows as { id: string }[]).map((row) => row.id));
@@ -153,7 +155,7 @@ export function idsInView(agentId: string, fromSeq = turnContext(agentId)?.viewF
   return idSet(dropGist ? inView.filter((row) => !shownOnlyAsGist(rowToMessage(row))) : inView);
 }
 
-/** User rows written after this turn picked up: not in view yet, and not for recall to show early. */
+/** Rows hidden since this turn picked up: not in view yet, and not for recall to show early. */
 export const idsAwaitingPickup = (agentId: string): Set<string> => idSet(getDb()
   .prepare(`SELECT id FROM messages WHERE agent_id = @agentId AND ${AWAITING_PICKUP}`).all({ agentId, pickupSeq: pickupOf(agentId) }));
 
@@ -191,7 +193,7 @@ export function boardAgentRows(
      ORDER BY seq LIMIT -1 OFFSET @skip
   `).all({ ...params, skip }) as MessageRow[];
   const present = db.prepare(`
-    SELECT ${SELECT_COLS} FROM messages WHERE agent_id = @agentId AND turn_number = @turn
+    SELECT ${SELECT_COLS} FROM messages WHERE agent_id = @agentId AND turn_number = @turn AND ${NOT_PICKED_UP}
     UNION
     SELECT ${SELECT_COLS} FROM messages WHERE id = @trigger AND agent_id = @agentId
      ORDER BY seq
